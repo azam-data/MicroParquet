@@ -29,6 +29,9 @@ pub const INK_DARK: ChartInk =
     ChartInk { surface: 0x1a1a19, ink: 0xf0efec, ink2: 0xc3c2b7, muted: 0x898781, grid: 0x2c2c2a, baseline: 0x383835, deemph: 0x55544f };
 
 pub fn ink(dark: bool) -> ChartInk {
+    if !crate::design::is_custom_theme_active() {
+        return if dark { INK_DARK } else { INK_LIGHT };
+    }
     let p = crate::design::active_palette(dark);
     ChartInk {
         surface: p.surfaces.surface.u32_rgb(),
@@ -39,6 +42,11 @@ pub fn ink(dark: bool) -> ChartInk {
         baseline: p.lines.border_strong.u32_rgb(),
         deemph: p.data.deemphasis.u32_rgb(),
     }
+}
+
+/// Tile-matched chart surface from the single DS1 token source (eliminates the off-white box on tiles).
+pub fn tile_surface(dark: bool) -> u32 {
+    crate::design::active_palette(dark).surfaces.surface.u32_rgb()
 }
 
 /// The categorical slots, in fixed order, never cycled: blue, orange, aqua, yellow, magenta, green, violet, red.
@@ -57,21 +65,24 @@ pub const HUE_DEEP: [u32; SLOTS] = [0x014a94, 0xac3c01, 0x037952, 0xad7502, 0xac
 /// The four status colours with their names (good, warning, serious, critical).
 pub const STATUS_COLOURS: [(&str, u32); 4] = [("good", STATUS_GOOD), ("warning", STATUS_WARNING), ("serious", STATUS_SERIOUS), ("critical", STATUS_CRITICAL)];
 
-/// Returns the series colour for `slot`: slot 0 follows the active DS1 brand colour; custom theme
-/// overrides apply when configured, otherwise slots 1..7 keep the validated 8-colour set.
+/// Returns the series colour for `slot`. Keeps the validated 8-colour palette by default, and
+/// follows the active DS1 theme brand/series whenever a custom theme is active.
 pub fn series_colour(slot: usize, dark: bool) -> Option<u32> {
     if slot >= SLOTS {
         return None;
     }
-    let pal = crate::design::active_palette(dark);
-    if slot == 0 {
-        return Some(pal.brand.brand.u32_rgb());
-    }
-    let spec = crate::design::active_theme_spec();
-    if let Some(hex) = spec.series.get(slot) {
-        if let Some(c) = crate::design::Rgb::from_hex(hex) {
-            return Some(c.u32_rgb());
+    if crate::design::is_custom_theme_active() {
+        let pal = crate::design::active_palette(dark);
+        if slot == 0 {
+            return Some(pal.brand.brand.u32_rgb());
         }
+        let spec = crate::design::active_theme_spec();
+        if let Some(hex) = spec.series.get(slot) {
+            if let Some(c) = crate::design::Rgb::from_hex(hex) {
+                return Some(c.u32_rgb());
+            }
+        }
+        return Some(pal.data.series[slot].u32_rgb());
     }
     let t = if dark { &SERIES_DARK } else { &SERIES_LIGHT };
     t.get(slot).copied()
@@ -117,6 +128,9 @@ pub fn sequential_index(rank: usize, dark: bool) -> usize {
 pub const HEAT_NEUTRAL_LIGHT: u32 = 0xe1e0d9;
 pub const HEAT_NEUTRAL_DARK: u32 = 0x2c2c2a;
 pub fn heat_neutral(dark: bool) -> u32 {
+    if !crate::design::is_custom_theme_active() {
+        return if dark { HEAT_NEUTRAL_DARK } else { HEAT_NEUTRAL_LIGHT };
+    }
     crate::design::active_palette(dark).lines.border_subtle.u32_rgb()
 }
 /// The text colour on a neutral cell.
@@ -125,6 +139,9 @@ pub fn heat_neutral_text(dark: bool) -> u32 {
 }
 
 pub fn sequential_colour(rank: usize, dark: bool) -> u32 {
+    if !crate::design::is_custom_theme_active() {
+        return SEQUENTIAL[sequential_index(rank, dark)];
+    }
     let pal = crate::design::active_palette(dark);
     pal.data.sequential[sequential_index(rank, dark)].u32_rgb()
 }
@@ -141,6 +158,15 @@ pub const DIVERGING_ZERO: u32 = 0xc3c2b7;
 
 /// The colour of a signed bar: brand above zero, bad below, de-emphasis grey for an exact zero.
 pub fn diverging_colour(v: f64) -> u32 {
+    if !crate::design::is_custom_theme_active() {
+        return if v == 0.0 {
+            DIVERGING_ZERO
+        } else if v < 0.0 {
+            DIVERGING_NEGATIVE
+        } else {
+            DIVERGING_POSITIVE
+        };
+    }
     let pal = crate::design::active_palette(false);
     if v == 0.0 {
         pal.data.deemphasis.u32_rgb()

@@ -88,7 +88,14 @@ fn round(r: [f32; 4]) -> egui::Rounding {
 /// Paints a finished layout.
 pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
     let full = egui::Rect::from_min_size(l.rect.min, egui::vec2(l.rect.width(), l.needed_height.max(l.rect.height())));
-    painter.rect_filled(full, 0.0, l.surface);
+    let bg = if l.surface == theme::hex(ct::INK_LIGHT.surface) {
+        theme::hex(ct::tile_surface(false))
+    } else if l.surface == theme::hex(ct::INK_DARK.surface) {
+        theme::hex(ct::tile_surface(true))
+    } else {
+        l.surface
+    };
+    painter.rect_filled(full, 0.0, bg);
     for p in &l.prims {
         match p {
             Prim::Rect { rect, fill, round: r } => {

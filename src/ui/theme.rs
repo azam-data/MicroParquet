@@ -100,7 +100,7 @@ pub const fn rgb(c: micro_parquet::design::Rgb) -> Color32 {
 }
 
 /// Converts a DS1 [`micro_parquet::design::Rgba`] to an egui [`Color32`].
-pub const fn rgba(c: micro_parquet::design::Rgba) -> Color32 {
+pub fn rgba(c: micro_parquet::design::Rgba) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
 }
 

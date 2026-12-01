@@ -10,9 +10,9 @@ pub mod tokens;
 
 pub use engine::{
     active_palette, active_theme_spec, check_colorblind_series, colour_distance, contrast_ratio,
-    default_edition_preset, derive_palette, highlight_series_colours, load_theme, save_theme,
-    set_active_theme, simulate_cvd, themes_dir, ContrastNudge, ContrastReport, CvdKind,
-    ThemePreset, ThemeSpec, MIN_TEXT_CONTRAST,
+    default_edition_preset, derive_palette, highlight_series_colours, is_custom_theme_active,
+    load_theme, save_theme, set_active_theme, simulate_cvd, themes_dir, with_theme_override,
+    ContrastNudge, ContrastReport, CvdKind, ThemePreset, ThemeSpec, MIN_TEXT_CONTRAST,
 };
 pub use pbi::{import_powerbi_theme, PbiImportReport};
 pub use tokens::{

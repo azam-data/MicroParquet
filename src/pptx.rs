@@ -712,7 +712,7 @@ fn slides_of(s: &PptxSlide, background: bool) -> Vec<SlideOut> {
     }
 }
 
-fn theme_xml() -> String {
+pub fn theme_xml() -> String {
     let p = crate::design::active_palette(false);
     let app = crate::edition::APP_NAME;
     format!(

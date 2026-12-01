@@ -300,9 +300,21 @@ pub fn derive_palette(spec: &ThemeSpec, dark: bool) -> (Palette, ContrastReport)
         info: derive_status("status.info", info_base, surfaces.surface, dark, &mut report),
     };
 
-    let mut series = if dark { DEFAULT_SERIES_DARK } else { DEFAULT_SERIES_LIGHT };
-    // Slot 0 follows the active brand colour so changing the brand changes single- and first-series charts.
+    let base_series = if dark { DEFAULT_SERIES_DARK } else { DEFAULT_SERIES_LIGHT };
+    let mut series = base_series;
+    // Slot 0 follows the active brand colour; drop any colliding default slot and backfill with
+    // base_series[0] so every preset (Teal, Emerald, Crimson, etc.) stays colour-blind distinct.
     series[0] = brand.brand;
+    let collides_with_brand = |c: Rgb| {
+        CvdKind::ALL.iter().any(|&k| colour_distance(simulate_cvd(brand.brand, k), simulate_cvd(c, k)) < 65.0)
+    };
+    let mut rest: Vec<Rgb> = base_series[1..].iter().copied().filter(|&c| !collides_with_brand(c)).collect();
+    if !collides_with_brand(base_series[0]) {
+        rest.push(base_series[0]);
+    }
+    for (idx, c) in rest.into_iter().take(7).enumerate() {
+        series[idx + 1] = c;
+    }
     for (i, hex) in spec.series.iter().take(8).enumerate() {
         if let Some(c) = Rgb::from_hex(hex) {
             series[i] = c;
@@ -402,12 +414,17 @@ pub fn highlight_series_colours(count: usize, highlight: Option<usize>, dark: bo
         .collect()
 }
 
-// --------------------------------------------------------------------------- Global active theme
+// --------------------------------------------------------------------------- Global & thread-local active theme
 
 struct ActiveTheme {
     spec: ThemeSpec,
     light: Palette,
     dark: Palette,
+    custom: bool,
+}
+
+thread_local! {
+    static THREAD_THEME: std::cell::RefCell<Option<ActiveTheme>> = const { std::cell::RefCell::new(None) };
 }
 
 fn active_lock() -> &'static RwLock<ActiveTheme> {
@@ -416,27 +433,60 @@ fn active_lock() -> &'static RwLock<ActiveTheme> {
         let spec = ThemeSpec::default();
         let (light, _) = derive_palette(&spec, false);
         let (dark, _) = derive_palette(&spec, true);
-        RwLock::new(ActiveTheme { spec, light, dark })
+        RwLock::new(ActiveTheme { spec, light, dark, custom: false })
     })
 }
 
 pub fn active_theme_spec() -> ThemeSpec {
+    if let Some(s) = THREAD_THEME.with(|t| t.borrow().as_ref().map(|a| a.spec.clone())) {
+        return s;
+    }
     active_lock().read().unwrap().spec.clone()
 }
 
 pub fn active_palette(dark: bool) -> Palette {
+    if let Some(p) = THREAD_THEME.with(|t| t.borrow().as_ref().map(|a| if dark { a.dark } else { a.light })) {
+        return p;
+    }
     let g = active_lock().read().unwrap();
     if dark { g.dark } else { g.light }
 }
 
+/// True when a non-default theme (user-selected preset, custom brand, or Power BI import) is active.
+pub fn is_custom_theme_active() -> bool {
+    if let Some(c) = THREAD_THEME.with(|t| t.borrow().as_ref().map(|a| a.custom)) {
+        return c;
+    }
+    active_lock().read().unwrap().custom
+}
+
 pub fn set_active_theme(spec: ThemeSpec) -> (ContrastReport, ContrastReport) {
+    let custom = spec != ThemeSpec::default();
     let (light, rl) = derive_palette(&spec, false);
     let (dark, rd) = derive_palette(&spec, true);
     let mut g = active_lock().write().unwrap();
     g.spec = spec;
     g.light = light;
     g.dark = dark;
+    g.custom = custom;
     (rl, rd)
+}
+
+/// Runs `f` with a thread-local theme override (safe for parallel tests; automatically restored).
+pub fn with_theme_override<R>(spec: ThemeSpec, f: impl FnOnce() -> R) -> R {
+    let (light, _) = derive_palette(&spec, false);
+    let (dark, _) = derive_palette(&spec, true);
+    let prev = THREAD_THEME.with(|t| {
+        t.borrow_mut().replace(ActiveTheme { spec, light, dark, custom: true })
+    });
+    struct Guard(Option<ActiveTheme>);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            THREAD_THEME.with(|t| *t.borrow_mut() = self.0.take());
+        }
+    }
+    let _g = Guard(prev);
+    f()
 }
 
 /// Directory `<data_dir>/themes` where custom themes live.

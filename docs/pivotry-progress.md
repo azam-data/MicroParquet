@@ -40,6 +40,16 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 | DS0.3 / DS0.4 / DS0.6 | Done | `be865b0` | Added `src/ui/ds0_bench.rs` and `docs/design/ds0-baseline.md`: 5-scenario speed baseline (`5,000-mark chart`: 215.48 ms / 15,109 shapes; `12-tile dashboard idle`: 13.34 ms / 39 stroked rects; `100k-row table`: 11.21 ms), spaciousness baseline (116 pt fixed chrome, 59.8% canvas at 1320×740), and Source Sans 3 tabular-figure specimen (`docs/design/shots/ds0/specimen-tabular-figures[-dark].png`, digits `0`–`9` verified identical width at 12/14/20/32 pt). |
 | DS0.5 | Done | *(this commit)* | Verified cloud container export preview capabilities (`docs/design/ds0-export-capabilities.md`: App UI, PDF via `pdftoppm`, HTML via headless Chrome; PPTX/Excel via XML tests + owner check) and logged DS0 decisions in `docs/design-system-decisions.md`. |
 
+## Milestone 1 — Phase DS1 (One Token Source & Theme Engine)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS1.1 / DS1.2 | Done | `29e7ba0` | Added `src/design/` (`tokens.rs`, `engine.rs`, `pbi.rs`, `mod.rs`): 6 role groups, WCAG 2.1 ≥ 4.5:1 auto-nudging, CVD simulation & distance checks, 6 colour-named presets (Royal blue for MicroParquet, Deep teal for Pivotry), `<data_dir>/themes/*.json` persistence, and Power BI theme JSON importer with unsupported-key reporting. |
+| DS1.3 | Done | `d879b57` | Added DS1 egui adapters (`rgb`, `rgba`, `from_design`, `active_tokens`) in `src/ui/theme.rs`, wired `apply_ui_theme` to `active_tokens`, rewired `src/charts/tokens.rs` (`single_series_colour`, `highlight_series_colour`, `tile_surface`), and eliminated the warm `#FCFCFB` chart box in `src/ui/chart_render.rs`. |
+| DS1.4 | Done | `319d010` | Generated light & dark HTML CSS variables from `src/design/html_css_variables()`, injected them in `src/report_html.rs`, and removed all hand-typed hex colours from `assets/report/page.css`. |
+| DS1.5 | Done | `5edff3f` | Rewired `src/dashboard_pdf.rs` and `src/pptx.rs` (including dynamic `ppt/theme/theme1.xml` with Segoe UI & DS1 palette) to read directly from `crate::design::active_palette(false)`. |
+| DS1.6 | Done | *(this commit)* | Added `tests/phase3/ds1_tokens.rs` (brand propagation across Chart/HTML/PDF/PPTX via thread-local `with_theme_override`, no off-white chart box, WCAG 4.5:1 & CVD checks across all 6 presets, Power BI import, zero hand-typed hex in `page.css`), fixed CVD series-0 collision for Teal/Emerald presets, and verified 1,117/1,117 MicroParquet tests + Pivotry DS1 tests pass with zero regressions. |
+
 ## Next Phase
 
-- **DS1** (One token source `src/design/` and theme engine, including Power BI theme JSON import) — ready to start once DS0 is reviewed.
+- **DS2** (The dashboard look: Chart style v2, unified `tile()` frame, KPI card v2, Table v2, template gallery) — ready to start once DS1 is reviewed.
