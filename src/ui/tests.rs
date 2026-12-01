@@ -391,6 +391,7 @@ fn columns_dialog_formats_are_undone_with_their_step() {
 
 /// One step of every type that a tool modal makes, with settings other than the modals' defaults.
 fn one_step_per_modal() -> Vec<TransformStep> {
+    #[cfg(feature = "banking")]
     let bucket = CustomBucketDef::default_presets().into_iter().nth(1).expect("a second preset");
     vec![
         TransformStep::SelectAndReorderColumns { cols: vec!["Balance".into(), "Branch".into()] },
@@ -404,8 +405,11 @@ fn one_step_per_modal() -> Vec<TransformStep> {
         },
         TransformStep::MathFormula { new_col: "Bal_K".into(), left_col: "Balance".into(), op: MathOp::Mul, right_is_col: false, right_val_or_col: "0.001".into() },
         TransformStep::NormalizeEntity { source_col: "Branch".into(), new_col: "Branch_N".into() },
+        #[cfg(feature = "banking")]
         TransformStep::MaturityBucket { mat_col: "Matdat".into(), cutoff_date: "2026-06-30".into(), bucket_def: bucket, null_as_sight: false, new_col: "Bkt".into() },
+        #[cfg(feature = "banking")]
         TransformStep::RateShockSim { bal_col: "Balance".into(), rate_col: "Rate".into(), mat_col: "Matdat".into(), cutoff_date: "2026-06-30".into(), shock_bps: -150.0, side_col: Some("Side".into()), reprice_col: None, beta_file: None, product_col: None, floor_pct: None, },
+        #[cfg(feature = "banking")]
         TransformStep::FtpCurveMap {
             opndat_col: "Opndat".into(),
             matdat_col: "Matdat".into(),
@@ -417,6 +421,7 @@ fn one_step_per_modal() -> Vec<TransformStep> {
 
             curve_mode: Default::default(), currency: "BDT".into(),
         },
+        #[cfg(feature = "banking")]
         TransformStep::BankingHygieneAudit {
             opndat_col: "Opndat".into(),
             matdat_col: "Matdat".into(),
@@ -431,6 +436,7 @@ fn one_step_per_modal() -> Vec<TransformStep> {
             rate_min_pct: 1.5,
             rate_max_pct: 22.0,
         },
+        #[cfg(feature = "banking")]
         TransformStep::DurationAnalysis {
             bal_col: "Balance".into(),
             rate_col: "Rate".into(),
@@ -441,6 +447,7 @@ fn one_step_per_modal() -> Vec<TransformStep> {
             default_sight_years: 0.25,
             side_col: None,
         },
+        #[cfg(feature = "banking")]
         TransformStep::LoanClassificationProvision {
             bal_col: "Balance".into(),
             cl_status_col: "CL".into(),
@@ -450,6 +457,7 @@ fn one_step_per_modal() -> Vec<TransformStep> {
             cutoff_date: "2026-06-30".into(),
             collateral_type_col: Some("Collateral".into()),
         },
+        #[cfg(feature = "banking")]
         TransformStep::LoanLimitUtilization { limit_col: "Limit".into(), bal_col: "Balance".into(), ccf_pct: 50.0 },
         TransformStep::GroupByPivot {
             group_cols: vec!["Branch".into()],

@@ -142,7 +142,7 @@ fn w7_a_pick_of_deep_green_draws_the_item_in_037952_in_all_five_renderers_and_a_
 #[test]
 fn w7_a_house_colour_colours_a_new_chart_and_a_template_and_the_charts_own_pick_overrides_it() {
     let root = crate::common::dir("w7_house");
-    micro_parquet::rules::set_data_dir_override(Some(root.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(root.clone()));
     // no file: the palette
     assert_eq!(house::list(), vec![]);
     let mut fresh = spec();
@@ -157,20 +157,23 @@ fn w7_a_house_colour_colours_a_new_chart_and_a_template_and_the_charts_own_pick_
     let d = chart(&ChartSpec { colour_map: ColourMap::default(), ..spec() });
     assert_eq!((bar_fill(&d, "TD", false), bar_fill(&d, "TD", true)), (DEEP_GREEN, DEEP_GREEN), "a new chart");
     // a template: Deposit / loan mix over a table with TD
-    let (mix_spec, mix) = {
-        let mut df = micro_parquet::charts::samples::mix();
-        let names: Vec<&str> = df.column("Product").expect("Product").str().expect("text").into_iter().map(|v| if v == Some("Term deposit") { "TD" } else { v.unwrap_or("") }).collect();
-        df.with_column(Series::new("Product".into(), names)).expect("renamed");
-        let tmpl = micro_parquet::charts::templates::prepare(micro_parquet::charts::templates::Template::DepositMix, &df, &micro_parquet::charts::templates::Ctx { divisor: 1.0, suffix: "Cr".into(), ..Default::default() }).expect("the template");
-        let d = compute(tmpl.table.clone().expect("table").lazy(), &tmpl.spec).expect("the template's chart");
-        (tmpl.spec, d)
-    };
-    assert_eq!(mix_spec.colour_map.get("TD"), Some(Colour::Fixed(DEEP_GREEN)), "a template: its own slot for TD is outranked");
-    assert_ne!(mix_spec.colour_map.get("Savings"), Some(Colour::Fixed(DEEP_GREEN)));
-    let l = layout_chart(&mix, egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(1200.0, 700.0)), &opts(false), &ApproxMeasure);
-    let green = egui::Color32::from_rgb(3, 121, 82);
-    assert!(format!("{:?}", l.prims).contains(&format!("{:?}", green)), "a template's chart draws TD in the house colour");
-    assert!(chart_pair(&mix, &opts(false)).expect("html").light.to_string().contains("#037952"), "and so does its page");
+    #[cfg(feature = "banking")]
+    {
+        let (mix_spec, mix) = {
+            let mut df = micro_parquet::charts::samples::mix();
+            let names: Vec<&str> = df.column("Product").expect("Product").str().expect("text").into_iter().map(|v| if v == Some("Term deposit") { "TD" } else { v.unwrap_or("") }).collect();
+            df.with_column(Series::new("Product".into(), names)).expect("renamed");
+            let tmpl = micro_parquet::charts::templates::prepare(micro_parquet::charts::templates::Template::DepositMix, &df, &micro_parquet::charts::templates::Ctx { divisor: 1.0, suffix: "Cr".into(), ..Default::default() }).expect("the template");
+            let d = compute(tmpl.table.clone().expect("table").lazy(), &tmpl.spec).expect("the template's chart");
+            (tmpl.spec, d)
+        };
+        assert_eq!(mix_spec.colour_map.get("TD"), Some(Colour::Fixed(DEEP_GREEN)), "a template: its own slot for TD is outranked");
+        assert_ne!(mix_spec.colour_map.get("Savings"), Some(Colour::Fixed(DEEP_GREEN)));
+        let l = layout_chart(&mix, egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(1200.0, 700.0)), &opts(false), &ApproxMeasure);
+        let green = egui::Color32::from_rgb(3, 121, 82);
+        assert!(format!("{:?}", l.prims).contains(&format!("{:?}", green)), "a template's chart draws TD in the house colour");
+        assert!(chart_pair(&mix, &opts(false)).expect("html").light.to_string().contains("#037952"), "and so does its page");
+    }
     // a chart that was made before the house colour: its stored slot for TD is outranked
     assert_eq!(bar_fill(&chart(&fresh), "TD", false), DEEP_GREEN, "a chart whose map has a slot for TD");
     // the chart's own pick comes first
@@ -201,7 +204,7 @@ fn w7_a_house_colour_colours_a_new_chart_and_a_template_and_the_charts_own_pick_
         let e = house::load_from(&root.join("house_colours.json")).expect_err("refused");
         assert!(e.contains(why), "{why}: {e}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -421,7 +424,7 @@ fn w7_a_chart_of_one_series_lists_it_by_its_measure_and_a_pick_there_colours_it_
 
     // a house colour on the measure's name colours it, the chart's own pick comes first and Automatic gives the house colour back
     let root = crate::common::dir("w7_one_house");
-    micro_parquet::rules::set_data_dir_override(Some(root));
+    micro_parquet::paths::set_data_dir_override(Some(root));
     house::set("sum of balance", ColourPick::swatch(2, 2)).expect("saved");
     let h = compute(frame(), &one_series(ChartKind::Bar)).expect("house");
     assert!(drawn(&h, false).contains(&DEEP_GREEN), "a house colour");
@@ -431,5 +434,5 @@ fn w7_a_chart_of_one_series_lists_it_by_its_measure_and_a_pick_there_colours_it_
     own.colour_map.clear_pick("Sum of Balance");
     assert!(drawn(&compute(frame(), &own).expect("cleared"), false).contains(&DEEP_GREEN), "Automatic gives the house colour back");
     house::remove("sum of balance").expect("removed");
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }

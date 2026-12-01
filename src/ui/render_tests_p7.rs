@@ -262,6 +262,7 @@ fn c1_the_screenshots_of_every_form_are_written_when_python_with_pillow_is_there
     std::fs::create_dir_all(&tmp).expect("tmp");
     let (ppp, w, h) = SIZES3[0];
     let mut forms = all_forms();
+    #[cfg(feature = "banking")]
     forms.extend(template_forms());
     forms.extend(label_forms());
     for (name, data) in forms {
@@ -306,6 +307,7 @@ fn label_forms() -> Vec<(&'static str, ChartData)> {
 }
 
 /// The banking templates on their guide examples (name of the screenshot, chart), for the guide's images.
+#[cfg(feature = "banking")]
 fn template_forms() -> Vec<(&'static str, ChartData)> {
     use micro_parquet::charts::samples as sm;
     use micro_parquet::charts::templates::{prepare, yield_curves, Ctx, Template};
@@ -366,7 +368,7 @@ fn chart_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
 
 pub(crate) fn chart_rig_with(name: &str, df: DataFrame, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let src = parquet_source(&root, "book", df);
     app.create_tab_from_source("book".into(), src, vec![], HashMap::new());
@@ -421,7 +423,7 @@ fn c1_the_table_toggle_and_open_as_chart_tab_work_when_their_real_rects_are_clic
         rig.app.close_tab(at);
         assert!(rig.app.chart_tabs.is_empty(), "{what}: closed");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ================================================================================ C2: menu, gallery, studio
@@ -533,7 +535,7 @@ fn c2_the_charts_menu_sits_between_banking_and_export_is_clickable_and_its_items
         // Ctrl+K finds the commands
         assert!(micro_parquet::commands::command(CommandId::ChartNew).is_some());
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 fn gallery_title() -> String {
@@ -600,7 +602,7 @@ fn c2_the_gallery_shows_every_card_with_its_use_and_avoid_lines_and_a_click_take
             assert_eq!(rig.app.chart.spec.kind, check, "{what}: the card {id} sets the form");
         }
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -655,7 +657,7 @@ fn c2_the_studio_controls_work_by_real_clicks_titles_reference_lines_and_measure
         assert_eq!(shown.layout.panels.len(), 2, "{what}: two measures are two linked panels, never a second axis: {:?} {:?} {:?}", shown.layout.message, rig.app.chart.error, rig.app.chart.data.as_ref().map(|d| (d.measure_count(), d.categories.len())));
         assert_eq!(rig.app.chart.data.as_ref().map(|d| d.measure_count()), Some(2), "{what}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -711,7 +713,7 @@ fn c2_a_chart_is_saved_by_name_and_opened_again_identically_by_real_clicks() {
         assert_eq!(rig.app.active_tool, ActiveToolModal::ChartOpen, "{what}: the dialog stays open on a refusal");
         assert!(p.boxes.iter().any(|(t, _)| t.contains("does not have: Nonexistent")), "{what}: the refusal names the column");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------------------------ C3
@@ -830,11 +832,14 @@ fn c3_export_preview_advanced_options_and_the_chart_book_work_by_real_clicks() {
         assert!(b.contains("<h1>ALCO charts</h1>"), "{what}");
         assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: the dialog closed");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------------------------ C5
 
+#[cfg(feature = "banking")]
+mod banking_c5 {
+use super::*;
 use micro_parquet::charts::samples::ladder_table;
 
 fn settle_tabs(rig: &mut Rig, tabs: usize) {
@@ -892,7 +897,7 @@ fn c5_the_gallery_lists_the_banking_templates_and_a_click_on_the_gap_ladder_char
         // (the side panel's right edge can round up by a pixel at a fractional scale)
         assert_rules(&shown, rig.ctx.screen_rect().expand(2.0), &what);
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -911,5 +916,6 @@ fn c5_chart_this_applies_the_one_template_that_fits_and_says_so_when_none_does()
     rig.draw(6);
     rig.app.chart_this_result();
     assert!(rig.app.status_message.contains("No banking template fits"), "{}", rig.app.status_message);
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
+} // mod banking_c5

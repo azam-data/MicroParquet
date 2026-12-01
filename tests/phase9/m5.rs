@@ -291,7 +291,7 @@ fn m5_a_project_with_measures_round_trips_and_headless_writes_the_same_pivot_tab
     for f in ["data", "proj", "temp", "out"] {
         std::fs::create_dir_all(root.join(f)).expect("folder");
     }
-    micro_parquet::rules::set_data_dir_override(Some(root.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(root.clone()));
     let paths = PortablePaths { root_dir: root.clone(), macros_dir: root.join("m"), schemas_dir: root.join("s"), curves_dir: root.join("c"), buckets_file: root.join("b.json"), temp_dir: root.join("temp") };
     // the yield example as files
     let df = tb(&[("2026-01-01", "2026-01-31"), ("2028-01-01", "2028-01-31")], &|_| 1.0, 0.5);

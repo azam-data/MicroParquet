@@ -282,7 +282,7 @@ fn r25_the_data_labels_controls_work_by_real_clicks_at_the_three_sizes() {
         rig.draw(4);
         assert_eq!(rig.app.chart.spec.labels.unit, micro_parquet::charts::spec::LabelUnit::Lakh, "{what}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 fn names_df(n: usize) -> DataFrame {
@@ -352,7 +352,7 @@ fn s7_labels_that_do_not_fit_offer_horizontal_bars_in_one_click_and_the_donut_ge
         assert_eq!(rig.app.chart.data.as_ref().map(|d| d.categories.len()), Some(5), "{what}: 4 parts and Other");
         assert!(rig.app.chart.rects.fields.iter().all(|(n, _)| n != "Many parts"), "{what}: five parts need no advice");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]

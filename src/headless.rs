@@ -212,6 +212,7 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
+    #[cfg(feature = "banking")]
     #[test]
     fn p2_headless_pack_gives_the_same_workbook_as_the_dialog_path() {
         let root = std::env::temp_dir().join(format!("mp_p6_headless_{}", std::process::id()));
@@ -360,6 +361,7 @@ mod tests {
 
     /// C6: `--export-html` writes the chart book of the run, the same file as the dialog's path; a chart
     /// that cannot be drawn stops the run and nothing is written.
+    #[cfg(feature = "banking")]
     #[test]
     fn c6_headless_export_html_gives_the_same_chart_book_as_the_dialog_path_and_a_failing_item_writes_nothing() {
         let root = std::env::temp_dir().join(format!("mp_c6_headless_{}", std::process::id()));

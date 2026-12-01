@@ -513,7 +513,11 @@ impl MicroParquetApp {
         }
         self.tabs.remove(idx);
         let new_len = self.tabs.len();
-        for sel in [&mut self.active_tab, &mut self.join.left_tab, &mut self.join.right_tab, &mut self.recon.prev_tab, &mut self.recon.curr_tab] {
+        for sel in [&mut self.active_tab, &mut self.join.left_tab, &mut self.join.right_tab] {
+            *sel = tab_index_after_close(*sel, idx, new_len);
+        }
+        #[cfg(feature = "banking")]
+        for sel in [&mut self.recon.prev_tab, &mut self.recon.curr_tab] {
             *sel = tab_index_after_close(*sel, idx, new_len);
         }
         if self.tab_rename.as_ref().is_some_and(|r| Some(r.tab_id) == closed_id) {

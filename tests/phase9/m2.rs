@@ -320,7 +320,7 @@ fn project_rig(name: &str) -> (std::path::PathBuf, PortablePaths) {
         std::fs::create_dir_all(root.join(f)).expect("folder");
     }
     std::fs::write(root.join("data/Accounts.csv"), "OPENED,BAL\n2026-01-31,100\n2026-02-28,200\n").expect("accounts");
-    micro_parquet::rules::set_data_dir_override(Some(root.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(root.clone()));
     let paths = PortablePaths { root_dir: root.clone(), macros_dir: root.join("m"), schemas_dir: root.join("s"), curves_dir: root.join("c"), buckets_file: root.join("b.json"), temp_dir: root.join("temp") };
     (root, paths)
 }

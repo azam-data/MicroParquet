@@ -1,16 +1,19 @@
 //! D0: the Phase 9 baseline replay and the dashboard model.
 
 use crate::common::fixtures_dir;
+#[cfg(feature = "banking")]
 use crate::p10_p9_baseline as base;
 use std::collections::BTreeMap;
 
 /// Writes the fixture. Run on the Phase 9 code only: `cargo test --test phase3 d0_write_the_phase9 -- --ignored`.
+#[cfg(feature = "banking")]
 #[test]
 #[ignore]
 fn d0_write_the_phase9_replay_fixture() {
     base::generate(&fixtures_dir().join("phase9_replay"), &std::env::temp_dir().join(format!("mp_d0_gen_{}", std::process::id())));
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn d0_the_phase9_samples_replay_to_the_hashes_the_phase9_code_gave() {
     let fx = fixtures_dir().join("phase9_replay");

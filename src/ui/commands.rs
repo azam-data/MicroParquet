@@ -28,25 +28,45 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::SplitDate => ph::CALENDAR,
         CommandId::JoinTabs => ph::LINK,
         CommandId::CopyTable => ph::CLIPBOARD_TEXT,
+        #[cfg(feature = "banking")]
         CommandId::Buckets => ph::CALENDAR,
+        #[cfg(feature = "banking")]
         CommandId::GapLadder => ph::CHART_BAR,
+        #[cfg(feature = "banking")]
         CommandId::IrrbbLadder => ph::CHART_BAR,
+        #[cfg(feature = "banking")]
         CommandId::IrrbbSix => ph::CHART_LINE,
+        #[cfg(feature = "banking")]
         CommandId::BehaviourProfile => ph::CALCULATOR,
+        #[cfg(feature = "banking")]
         CommandId::RateProfile => ph::PERCENT,
+        #[cfg(feature = "banking")]
         CommandId::RateShock => ph::CHART_LINE,
+        #[cfg(feature = "banking")]
         CommandId::Duration => ph::TIMER,
+        #[cfg(feature = "banking")]
         CommandId::Ftp => ph::CALCULATOR,
+        #[cfg(feature = "banking")]
         CommandId::YieldCurves => ph::CHART_LINE,
+        #[cfg(feature = "banking")]
         CommandId::Provision => ph::BANK,
+        #[cfg(feature = "banking")]
         CommandId::ClassifyOverdue => ph::CALENDAR,
+        #[cfg(feature = "banking")]
         CommandId::Cl1Summary => ph::TABLE,
+        #[cfg(feature = "banking")]
         CommandId::IfrsEcl => ph::CHART_LINE,
+        #[cfg(feature = "banking")]
         CommandId::Liquidity => ph::CHART_BAR,
+        #[cfg(feature = "banking")]
         CommandId::ExportCl1 => ph::TABLE,
+        #[cfg(feature = "banking")]
         CommandId::Limits => ph::CREDIT_CARD,
+        #[cfg(feature = "banking")]
         CommandId::Reconcile => ph::SCALES,
+        #[cfg(feature = "banking")]
         CommandId::ClMigration => ph::ARROWS_LEFT_RIGHT,
+        #[cfg(feature = "banking")]
         CommandId::Audit => ph::SHIELD_CHECK,
         CommandId::ExportParquet | CommandId::ExportCsv => ph::EXPORT,
         CommandId::ExportXlsx => ph::FILE_XLS,
@@ -83,6 +103,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::ProjectSave | CommandId::ProjectSaveAs => ph::FLOPPY_DISK,
         CommandId::ProjectClose => ph::X_CIRCLE,
         CommandId::Packs => ph::TABLE,
+        #[cfg(feature = "banking")]
         CommandId::Mudaraba => ph::SCALES,
         CommandId::DqScorecard => ph::SCALES,
         CommandId::MomVariance => ph::CHART_LINE,
@@ -114,6 +135,7 @@ pub fn toolbar_label(id: CommandId) -> &'static str {
         CommandId::Columns => "Columns",
         CommandId::CalcColumn => "Calc column",
         CommandId::Pivot => "Pivot",
+        #[cfg(feature = "banking")]
         CommandId::RateProfile => "Rate profile",
         CommandId::ToggleChart => "Chart",
         CommandId::ToggleSql => "SQL",
@@ -170,12 +192,17 @@ impl MicroParquetApp {
     /// Why a command cannot run now (shown greyed in the search and the menus).
     pub(crate) fn command_unavailable(&self, id: CommandId) -> Option<String> {
         // a tab of a project that did not open has no rows: nothing to export, copy or script
-        if self.active_is_unavailable()
-            && matches!(
-                id,
-                CommandId::ExportParquet | CommandId::ExportCsv | CommandId::ExportXlsx | CommandId::ExportCl1 | CommandId::ExportPdf | CommandId::ExportSplit | CommandId::CopyTable | CommandId::PythonExport | CommandId::SaveMacro
-            )
-        {
+        #[cfg(feature = "banking")]
+        let is_export_or_macro = matches!(
+            id,
+            CommandId::ExportParquet | CommandId::ExportCsv | CommandId::ExportXlsx | CommandId::ExportCl1 | CommandId::ExportPdf | CommandId::ExportSplit | CommandId::CopyTable | CommandId::PythonExport | CommandId::SaveMacro
+        );
+        #[cfg(not(feature = "banking"))]
+        let is_export_or_macro = matches!(
+            id,
+            CommandId::ExportParquet | CommandId::ExportCsv | CommandId::ExportXlsx | CommandId::ExportPdf | CommandId::ExportSplit | CommandId::CopyTable | CommandId::PythonExport | CommandId::SaveMacro
+        );
+        if self.active_is_unavailable() && is_export_or_macro {
             return Some("This tab could not be opened, so it has nothing to export. Its reason is in the main area.".to_string());
         }
         if id == CommandId::ExportTabPptx && !(self.active_is_chart_tab() || self.tab_is_pivot(self.active_tab)) {
@@ -257,38 +284,58 @@ impl MicroParquetApp {
             }
             CommandId::JoinTabs => self.active_tool = ActiveToolModal::JoinTabs,
             CommandId::CopyTable => self.copy_table_to_clipboard(ctx),
+            #[cfg(feature = "banking")]
             CommandId::GapLadder => self.open_gap_ladder(),
+            #[cfg(feature = "banking")]
             CommandId::IrrbbLadder => self.open_cf_ladder(),
+            #[cfg(feature = "banking")]
             CommandId::IrrbbSix => self.open_irrbb(),
+            #[cfg(feature = "banking")]
             CommandId::BehaviourProfile => self.open_behaviour_profile(),
+            #[cfg(feature = "banking")]
             CommandId::Buckets => {
                 self.buckets.presets = CustomBucketDef::load_all_presets(&self.paths.buckets_file);
                 self.active_tool = ActiveToolModal::MaturityBucket;
             }
+            #[cfg(feature = "banking")]
             CommandId::RateProfile => {
                 self.rate_band.presets = RateBandDef::load_all_presets(&self.paths.rate_bands_file());
                 self.active_tool = ActiveToolModal::RateBand;
             }
+            #[cfg(feature = "banking")]
             CommandId::RateShock => {
                 self.shock.reload_beta_files();
                 self.active_tool = ActiveToolModal::RateShockSim;
             }
+            #[cfg(feature = "banking")]
             CommandId::Duration => self.active_tool = ActiveToolModal::DurationAnalysis,
+            #[cfg(feature = "banking")]
             CommandId::Ftp => {
                 self.ftp.reload_store();
                 self.ftp.choose_default_source();
                 self.active_tool = ActiveToolModal::FtpCurveMap;
             }
+            #[cfg(feature = "banking")]
             CommandId::YieldCurves => self.open_yield_curves(),
+            #[cfg(feature = "banking")]
             CommandId::Provision => self.active_tool = ActiveToolModal::LoanProvision,
+            #[cfg(feature = "banking")]
             CommandId::ClassifyOverdue => self.open_classify_overdue(),
+            #[cfg(feature = "banking")]
             CommandId::Cl1Summary => self.open_cl1_summary(),
+            #[cfg(feature = "banking")]
             CommandId::IfrsEcl => self.open_ifrs9(),
+            #[cfg(feature = "banking")]
             CommandId::Liquidity => self.open_liquidity(),
+            #[cfg(feature = "banking")]
             CommandId::ExportCl1 => self.export_cl1_excel(),
+            #[cfg(feature = "banking")]
             CommandId::Limits => self.active_tool = ActiveToolModal::LoanLimitUtil,
+            #[cfg(feature = "banking")]
             CommandId::Reconcile => self.active_tool = ActiveToolModal::ReconcilePeriods,
+            #[cfg(feature = "banking")]
             CommandId::ClMigration => self.open_cl_migration(),
+            #[cfg(feature = "banking")]
             CommandId::Audit => self.active_tool = ActiveToolModal::BankingAudit,
             CommandId::ExportParquet => self.run_guarded_export(GuardedExport::Parquet),
             CommandId::ExportCsv => self.run_guarded_export(GuardedExport::Csv),
@@ -348,6 +395,7 @@ impl MicroParquetApp {
             CommandId::ExportTabPptx => self.export_tab_pptx(),
             CommandId::SavedRuns => self.open_saved_runs(),
             CommandId::Packs => self.open_packs(),
+            #[cfg(feature = "banking")]
             CommandId::Mudaraba => self.open_mudaraba(),
             CommandId::DqScorecard => self.open_dq(),
             CommandId::MomVariance => self.open_mom(),

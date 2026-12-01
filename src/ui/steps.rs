@@ -891,15 +891,25 @@ impl MicroParquetApp {
                     (theme::ph::TABLE, "Pivot", ActiveToolModal::PivotBuilder),
                     (theme::ph::BUILDINGS, "Normalise names", ActiveToolModal::NormalizeEntity),
                     (theme::ph::BROOM, "Clean line breaks", ActiveToolModal::CleanLineBreaks),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CALENDAR, "Maturity buckets", ActiveToolModal::MaturityBucket),
+                    #[cfg(feature = "banking")]
                     (theme::ph::PERCENT, "Rate profile", ActiveToolModal::RateBand),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CHART_LINE, "Rate shock", ActiveToolModal::RateShockSim),
+                    #[cfg(feature = "banking")]
                     (theme::ph::TIMER, "Duration / \u{394}EVE", ActiveToolModal::DurationAnalysis),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CALCULATOR, "FTP", ActiveToolModal::FtpCurveMap),
+                    #[cfg(feature = "banking")]
                     (theme::ph::BANK, "Provision", ActiveToolModal::LoanProvision),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CALENDAR, "Classify by overdue", ActiveToolModal::ClassifyOverdue),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CHART_LINE, "IFRS 9 ECL", ActiveToolModal::IfrsEcl),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CREDIT_CARD, "Limits", ActiveToolModal::LoanLimitUtil),
+                    #[cfg(feature = "banking")]
                     (theme::ph::SHIELD_CHECK, "Hygiene audit", ActiveToolModal::BankingAudit),
                 ] {
                     if ui.button(format!("{}  {}", icon, name)).clicked() {

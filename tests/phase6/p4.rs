@@ -264,9 +264,9 @@ fn p4_the_scorecard_is_a_tab_with_a_failing_rows_view_a_saved_run_and_steps_befo
     let again = compile_tab_lazy(&s2, &st2, &d).expect("compiles").collect().expect("collects");
     assert!(t.equals_missing(&again));
     // the rules file is a parameter file of the run, with its sample flag
-    micro_parquet::rules::set_data_dir_override(Some(d.clone()));
-    let (_, used) = micro_parquet::rules::track_used_files(|| compile_tab_lazy(&mk(DqView::Scorecard, vec![]), &[], &d).and_then(|lf| Ok(lf.collect()?)).expect("runs"));
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(Some(d.clone()));
+    let (_, used) = micro_parquet::paths::track_used_files(|| compile_tab_lazy(&mk(DqView::Scorecard, vec![]), &[], &d).and_then(|lf| Ok(lf.collect()?)).expect("runs"));
+    micro_parquet::paths::set_data_dir_override(None);
     assert!(used.iter().any(|u| u.kind == "Data-quality rules" && u.file == "dq_rules/acceptance.json"), "{used:?}");
 }
 

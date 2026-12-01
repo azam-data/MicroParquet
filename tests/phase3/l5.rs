@@ -134,6 +134,9 @@ fn l5_one_version_number_everywhere() {
 }
 
 // ------------------------------------------------------------------------ compatibility
+#[cfg(feature = "banking")]
+mod banking_l5_compat {
+use super::*;
 
 fn strip_keys(v: &mut serde_json::Value, keys: &[&str]) {
     match v {
@@ -284,4 +287,5 @@ fn l5_preset_and_rule_files_from_earlier_phases_still_load() {
     let again = micro_parquet::banking::ProvisionConfig::load_or_create(&d).unwrap();
     assert_eq!(cfg.cl_code_map.len(), again.cl_code_map.len());
     std::fs::remove_dir_all(&d).ok();
+}
 }

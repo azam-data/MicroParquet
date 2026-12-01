@@ -1220,23 +1220,32 @@ impl MicroParquetApp {
     /// studio opens with it, every setting still editable); with several (or no) fitting templates the
     /// gallery's "Banking templates" is shown.
     pub(crate) fn chart_this_result(&mut self) {
-        use micro_parquet::charts::templates::detect;
-        let found = self.tabs.get(self.active_tab).map(|t| detect(&t.cached_slice)).unwrap_or_default();
-        match found.as_slice() {
-            [one] => match self.chart_apply_template(*one) {
-                Ok(m) => self.status_message = m,
-                Err(e) => self.status_message = e,
-            },
-            [] => {
-                self.chart_attach_tab();
-                self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
-                self.status_message = "No banking template fits this tab, so the studio is open on it. Charts \u{25b8} New chart \u{25b8} Banking templates lists them.".to_string();
+        #[cfg(feature = "banking")]
+        {
+            use micro_parquet::charts::templates::detect;
+            let found = self.tabs.get(self.active_tab).map(|t| detect(&t.cached_slice)).unwrap_or_default();
+            match found.as_slice() {
+                [one] => match self.chart_apply_template(*one) {
+                    Ok(m) => self.status_message = m,
+                    Err(e) => self.status_message = e,
+                },
+                [] => {
+                    self.chart_attach_tab();
+                    self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+                    self.status_message = "No banking template fits this tab, so the studio is open on it. Charts \u{25b8} New chart \u{25b8} Banking templates lists them.".to_string();
+                }
+                _ => self.open_chart_gallery(),
             }
-            _ => self.open_chart_gallery(),
+        }
+        #[cfg(not(feature = "banking"))]
+        {
+            self.chart_attach_tab();
+            self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
         }
     }
 
     /// The scale and thresholds a template's finding is written with.
+    #[cfg(feature = "banking")]
     pub(crate) fn chart_template_ctx(&self, t: micro_parquet::charts::templates::Template) -> micro_parquet::charts::templates::Ctx {
         use micro_parquet::charts::templates::{Ctx, Template};
         let mut ctx = Ctx { decimals: self.global_decimals, ..Ctx::default() };
@@ -1259,6 +1268,7 @@ impl MicroParquetApp {
     /// Applies a banking template to the active tab: its table (when the chart needs numbers the tab does not
     /// have as columns) opens as a tab of its own, and the studio shows the template's chart with the
     /// finding as its title. Returns the message for the status line.
+    #[cfg(feature = "banking")]
     pub(crate) fn chart_apply_template(&mut self, t: micro_parquet::charts::templates::Template) -> Result<String, String> {
         use micro_parquet::charts::templates::{prepare, yield_curves, CurveInput, Template};
         let ctx = self.chart_template_ctx(t);
@@ -1293,6 +1303,7 @@ impl MicroParquetApp {
 
     /// Opens one prepared template chart: its table as a tab (when the chart needs numbers the tab does
     /// not have as columns) with the spec applied when the tab has loaded, or the spec on the active tab.
+    #[cfg(feature = "banking")]
     fn chart_open_prepared(&mut self, prepared: micro_parquet::charts::templates::Prepared) -> Result<(), String> {
         match prepared.table {
             Some(mut df) => {

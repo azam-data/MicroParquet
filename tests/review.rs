@@ -1,3 +1,4 @@
+#![cfg(feature = "banking")]
 // Review harness: exercises MicroParquet's calculation code against hand-checked cases.
 // Expected values come from docs/phase1-spec.md. Tests for work outside Phase 1
 // (Phase 2) keep their evidence printout and assert only what is already settled.

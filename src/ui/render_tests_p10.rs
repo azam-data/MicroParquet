@@ -31,7 +31,7 @@ fn sum_by(field: &str) -> TransformStep {
 /// A project with: the data tab "Book" (Risk, Region, Balance), its chart tab, a second data tab "Other" and a pivot tab on it.
 fn rig10(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let book_src = parquet_source(&root, "book", book(60, &["Dhaka", "Ctg"]));
     app.create_tab_from_source("Book".into(), book_src, vec![], HashMap::new());
@@ -844,7 +844,7 @@ fn d5_a_design_is_imported_slots_are_drawn_named_saved_applied_and_filled_by_cli
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig10("p10d5_flow", ppp, w, h);
         let what = rig.what.clone();
-        let data = micro_parquet::rules::data_dir();
+        let data = micro_parquet::paths::data_dir();
         let pic = rig.app.paths.root_dir.join("design_1920.png");
         test_png(&pic, 1920, 1080);
         rig.app.run_command(&rig.ctx.clone(), CommandId::Dashboard);
@@ -943,7 +943,7 @@ fn d5_a_design_is_imported_slots_are_drawn_named_saved_applied_and_filled_by_cli
 fn d5_the_project_copy_shows_the_design_when_the_data_folder_has_none_and_another_picture_under_the_name_is_reported() {
     let first = SIZES3[0];
     let mut rig = rig10("p10d5_copy", first.0, first.1, first.2);
-    let data = micro_parquet::rules::data_dir();
+    let data = micro_parquet::paths::data_dir();
     let pic = rig.app.paths.root_dir.join("design.png");
     test_png(&pic, 1600, 1000);
     let design = micro_parquet::templates::design_from_file(&pic).expect("design");

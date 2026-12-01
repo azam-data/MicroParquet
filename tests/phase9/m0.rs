@@ -239,7 +239,7 @@ fn rig(name: &str) -> Rig {
     }
     std::fs::write(root.join("data/Accounts.csv"), "BRANCH,BAL\nB1,100\nB2,200\nB3,300\n").expect("accounts");
     std::fs::write(root.join("data/Branches.csv"), "CODE,REGION\nB1,Dhaka\nB2,Dhaka\nB3,Sylhet\n").expect("branches");
-    micro_parquet::rules::set_data_dir_override(Some(root.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(root.clone()));
     let paths = PortablePaths { root_dir: root.clone(), macros_dir: root.join("m"), schemas_dir: root.join("s"), curves_dir: root.join("c"), buckets_file: root.join("b.json"), temp_dir: root.join("temp") };
     Rig { root, paths }
 }

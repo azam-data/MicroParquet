@@ -152,6 +152,7 @@ fn f0_trim_spaces_on_all_text_values_is_the_difference_between_the_menu_and_the_
     assert!(py.contains("strip_chars(\" \")"), "{py}");
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn f0_delta_nii_blank_rate_error_names_the_column_of_the_account_numbers() {
     let n = 7;

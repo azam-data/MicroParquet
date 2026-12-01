@@ -16,7 +16,7 @@ use polars::prelude::{NamedFrom, Series};
 /// A tab "Deposits" made from `df`, with the test's data folder as `portable_data`.
 pub(crate) fn rig8(name: &str, ppp: f32, w: f32, h: f32, df: DataFrame) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let src = parquet_source(&root, "deposits", df);
     app.create_tab_from_source("Deposits".into(), src, vec![], HashMap::new());
@@ -464,6 +464,7 @@ fn w2_the_filter_by_choice_filters_on_day_name_by_real_clicks_at_three_sizes() {
 
 // ================================================================================ W3: rate bands
 
+#[cfg(feature = "banking")]
 #[test]
 fn w3_the_number_the_bands_tick_box_is_off_and_works_by_a_real_click_at_three_sizes() {
     let en = '\u{2013}';
@@ -1260,7 +1261,15 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_in_the_edit_menu_and_ctrl_k_by
             assert_eq!(rig.app.command_unavailable(cid).as_deref(), Some(note.as_str()), "{what}: {cid:?}");
         }
         // every command that adds a step in place is greyed; the others are not
-        for cid in [CommandId::Filter, CommandId::Sort, CommandId::Columns, CommandId::CalcColumn, CommandId::Pivot, CommandId::RateProfile] {
+        for cid in [
+            CommandId::Filter,
+            CommandId::Sort,
+            CommandId::Columns,
+            CommandId::CalcColumn,
+            CommandId::Pivot,
+            #[cfg(feature = "banking")]
+            CommandId::RateProfile,
+        ] {
             assert_eq!(rig.app.command_unavailable(cid).as_deref(), Some(note.as_str()), "{what}: {cid:?}");
         }
         for cid in [CommandId::JoinTabs, CommandId::CopyTable, CommandId::ChartNew, CommandId::ExportCsv, CommandId::ToggleTheme, CommandId::OpenFile] {
@@ -2202,7 +2211,7 @@ fn w7_the_studio_lists_the_names_with_their_swatch_and_the_picker_works_by_real_
     for dark in [false, true] {
         for (ppp, w, h) in SIZES3 {
             let mut rig = colour_rig("p8w7a", ppp, w, h, dark);
-            micro_parquet::rules::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
+            micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
             let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
             let auto = studio_bar_fill(&rig, "Dhaka");
             let slot = match rig.app.chart.data.as_ref().and_then(|d| d.spec.colour_map.get("Dhaka")) {
@@ -2310,7 +2319,7 @@ fn w7_the_studio_lists_the_names_with_their_swatch_and_the_picker_works_by_real_
             click_field(&mut rig, "Reset colours");
             rig.draw(3);
             assert_eq!(studio_bar_fill(&rig, "Dhaka"), 0x3a2196, "{what}: Reset keeps the house colour");
-            micro_parquet::rules::set_data_dir_override(None);
+            micro_parquet::paths::set_data_dir_override(None);
         }
     }
 }
@@ -2327,7 +2336,7 @@ fn tok_dark(slot: usize) -> u32 {
 fn w7_right_click_on_a_mark_then_colour_opens_the_picker_for_its_series_at_three_sizes() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = colour_rig("p8w7b", ppp, w, h, false);
-        micro_parquet::rules::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
+        micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
         let what = rig.what.clone();
         show_studio_chart(&mut rig);
         let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(PLOT_ID)).expect("chart");
@@ -2351,7 +2360,7 @@ fn w7_right_click_on_a_mark_then_colour_opens_the_picker_for_its_series_at_three
         rig.app.status_message.clear();
         rig.app.open_colour_picker(crate::ui::colour_picker::PickTarget::Studio, "Other");
         assert!(rig.app.status_message.contains("Top N puts together") && rig.app.active_tool == ActiveToolModal::None, "{what}: {}", rig.app.status_message);
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -2360,7 +2369,7 @@ fn w7_view_house_colours_lists_adds_edits_and_removes_by_real_clicks_at_three_si
     for dark in [false, true] {
         for (ppp, w, h) in SIZES3 {
             let mut rig = colour_rig("p8w7c", ppp, w, h, dark);
-            micro_parquet::rules::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
+            micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
             let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
             menu_item(&mut rig, "View", "House colours");
             assert_eq!(rig.app.active_tool, ActiveToolModal::HouseColours, "{what}: View ▸ House colours… opens the dialog");
@@ -2419,7 +2428,7 @@ fn w7_view_house_colours_lists_adds_edits_and_removes_by_real_clicks_at_three_si
             let b = house_field(&rig, "Done");
             click_rect(&mut rig, b);
             assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}");
-            micro_parquet::rules::set_data_dir_override(None);
+            micro_parquet::paths::set_data_dir_override(None);
         }
     }
 }
@@ -2428,7 +2437,7 @@ fn w7_view_house_colours_lists_adds_edits_and_removes_by_real_clicks_at_three_si
 fn w7_a_chart_tab_takes_the_pick_without_being_calculated_again_and_a_chart_of_one_colour_says_so() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = colour_rig("p8w7d", ppp, w, h, false);
-        micro_parquet::rules::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
+        micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
         let what = rig.what.clone();
         // a donut colours each part: its names are the categories
         let mut s = rig.app.chart.spec.clone();
@@ -2468,7 +2477,7 @@ fn w7_a_chart_tab_takes_the_pick_without_being_calculated_again_and_a_chart_of_o
         pump_until(&mut rig, "the waterfall", &|r| !r.app.chart.busy && r.app.chart.data.as_ref().is_some_and(|d| d.spec.kind == ChartKind::Waterfall));
         rig.app.studio_chart_action(crate::ui::chart_render::ChartAction::Colour(micro_parquet::charts::data::MarkRef { category: "Ctg".into(), series: None, facet: None }));
         assert!(rig.app.status_message.contains("one colour for everything") && rig.app.active_tool == ActiveToolModal::None, "{what}: {}", rig.app.status_message);
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -2490,7 +2499,7 @@ fn w7_a_chart_of_one_series_lists_its_measure_in_colours_and_a_pick_there_colour
     for dark in [false, true] {
         for (ppp, w, h) in SIZES3 {
             let mut rig = colour_rig("p8w7e", ppp, w, h, dark);
-            micro_parquet::rules::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
+            micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
             let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
             // Balance by Month, no series: one colour, listed by its measure
             let mut s = rig.app.chart.spec.clone();
@@ -2571,7 +2580,7 @@ fn w7_a_chart_of_one_series_lists_its_measure_in_colours_and_a_pick_there_colour
             rig.draw(3);
             assert_eq!(rig.app.chart.spec.colour_map.pick_of(name), None, "{what}: Reset colours clears the pick");
             assert!(studio_bar_fills(&rig).iter().all(|f| *f == auto), "{what}");
-            micro_parquet::rules::set_data_dir_override(None);
+            micro_parquet::paths::set_data_dir_override(None);
         }
     }
 }
@@ -3164,7 +3173,7 @@ fn w11_the_studio_options_are_clicked_on_and_the_stacked_chart_labels_its_segmen
         for (ppp, w, h) in SIZES3 {
             let mut rig = chart_rig_with("p8w11a", stack_book(), ppp, w, h);
             rig.app.dark_mode = dark;
-            micro_parquet::rules::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
+            micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
             let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
             rig.draw(4);
             pump_until(&mut rig, "the first chart", &|r| !r.app.chart.busy && r.app.chart.data.is_some());
@@ -3457,7 +3466,7 @@ fn w8_pictures_of_the_colour_picker_with_a_warning_and_the_house_colours() {
         let mut rig = colour_rig("p8w8f", SHOT_PPP, SHOT_W, SHOT_H, dark);
         styled(&mut rig, dark);
         let what = rig.what.clone();
-        micro_parquet::rules::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
+        micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
         click_field(&mut rig, "Colours");
         let r = show_field(&mut rig, "Colour of Dhaka");
         click_rect(&mut rig, r);
@@ -3484,7 +3493,7 @@ fn w8_pictures_of_the_colour_picker_with_a_warning_and_the_house_colours() {
         let d = assert_dialog_fits(&rig.ctx, &title, &what);
         assert!(has_text(&rig.draw(2), "#037952"), "{what}: TD is listed");
         shoot(&mut rig, "house-colours", dark, d.window.expand(10.0));
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 

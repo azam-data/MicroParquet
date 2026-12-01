@@ -406,6 +406,7 @@ fn s5_text_size_scales_labels_ticks_axis_names_and_legend_but_not_titles_in_ever
         assert!(out.contains("1300"), "the workbook's tick and legend text is 13 pt: {out}");
     }
     // at Larger: no collisions, no clipping, every form and template, three sizes, both themes
+    #[cfg(feature = "banking")]
     for (name, d) in crate::p7_f::every_chart() {
         let mut d = d;
         d.spec.text_size = TextSize::Larger;
@@ -496,6 +497,7 @@ fn s6_a_chart_tab_in_a_pdf_is_the_chart_on_the_first_page_and_the_table_only_whe
 
 // ---------------------------------------------------------------------------- 7. the IFRS 9 summary's sample row
 
+#[cfg(feature = "banking")]
 fn ecl_table() -> DataFrame {
     DataFrame::new(vec![
         Series::new("Stage".into(), [1i64, 2, 3, 3]),
@@ -507,10 +509,12 @@ fn ecl_table() -> DataFrame {
     .unwrap()
 }
 
+#[cfg(feature = "banking")]
 fn ecl_step() -> micro_parquet::models::TransformStep {
     serde_json::from_value(serde_json::json!({"IfrsEcl": {"fixed_segment": "Corporate", "drawn_col": "Drawn", "eir_col": "EIR", "maturity_col": "Matdat", "classified_stage3": true, "cutoff_date": "2026-10-31"}})).expect("step")
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn s9_the_ifrs9_summary_emits_a_sample_parameters_row_on_the_sample_file_and_the_chart_copies_it() {
     use micro_parquet::charts::templates::{prepare, Ctx, Template};
@@ -583,6 +587,7 @@ fn s8_the_page_hides_overlapping_all_labels_only_when_labels_are_all() {
 
 // ------------------------------------------------------------------------------------------------ 9. months as "Aug 2026"
 
+#[cfg(feature = "banking")]
 #[test]
 fn s10_the_deposit_mix_writes_months_as_aug_2026_and_two_days_of_one_month_keep_the_whole_date() {
     use micro_parquet::charts::templates::{prepare, Ctx, Template};

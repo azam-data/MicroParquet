@@ -53,12 +53,15 @@ pub fn run() -> eframe::Result<()> {
     let paths = PortablePaths::init();
     // Provisioning rule files: write defaults on first run, upgrade untouched old defaults,
     // and warn about edited files from an older version (shown in the status bar).
+    #[cfg(feature = "banking")]
     let rule_notice: Option<String> =
         match micro_parquet::banking::ProvisionConfig::load_or_create(&paths.root_dir) {
             Ok(cfg) if cfg.warnings.is_empty() => None,
             Ok(cfg) => Some(format!("\u{E4E0} {}", cfg.warnings.join(" | "))),
             Err(e) => Some(format!("\u{E4E0} Provisioning rule files: {:#}", e)),
         };
+    #[cfg(not(feature = "banking"))]
+    let rule_notice: Option<String> = None;
     if let Some(n) = &rule_notice {
         eprintln!("[MicroParquet] {}", n);
     }
@@ -170,6 +173,7 @@ pub enum ActiveToolModal {
     /// Charts ▸ Chart book (HTML) (Phase 7 C3).
     ChartBook,
     /// The Mudaraba profit distribution (Phase 6 P5).
+    #[cfg(feature = "banking")]
     Mudaraba,
     /// The data-quality scorecard (Phase 6 P4).
     DqScorecard,
@@ -194,28 +198,47 @@ pub enum ActiveToolModal {
     PivotBuilder,
     StackFiles,
     JoinTabs,
+    #[cfg(feature = "banking")]
     ReconcilePeriods,
+    #[cfg(feature = "banking")]
     ClMigration,
+    #[cfg(feature = "banking")]
     GapLadder,
+    #[cfg(feature = "banking")]
     IrrbbLadder,
+    #[cfg(feature = "banking")]
     IrrbbSix,
+    #[cfg(feature = "banking")]
     BehaviourProfile,
+    #[cfg(feature = "banking")]
     YieldCurves,
+    #[cfg(feature = "banking")]
     MaturityBucket,
+    #[cfg(feature = "banking")]
     RateBand,
+    #[cfg(feature = "banking")]
     RateShockSim,
+    #[cfg(feature = "banking")]
     FtpCurveMap,
+    #[cfg(feature = "banking")]
     BankingAudit,
+    #[cfg(feature = "banking")]
     DurationAnalysis,
+    #[cfg(feature = "banking")]
     LoanProvision,
     /// Classify by overdue (Phase 5 R4).
+    #[cfg(feature = "banking")]
     ClassifyOverdue,
     /// CL-1 summary (Phase 5 R5).
+    #[cfg(feature = "banking")]
     Cl1Summary,
     /// LCR / NSFR (Phase 5 R6).
+    #[cfg(feature = "banking")]
     Liquidity,
     /// IFRS 9 ECL (Phase 5 R7).
+    #[cfg(feature = "banking")]
     IfrsEcl,
+    #[cfg(feature = "banking")]
     LoanLimitUtil,
     SaveMacro,
     PythonCodePreview,
@@ -345,6 +368,7 @@ pub struct MicroParquetApp {
     pub mom: MomState,
     pub movers: MoversState,
     pub dq: DqState,
+    #[cfg(feature = "banking")]
     pub mud: MudState,
     /// The value picker of the filter or conditional-column dialog that is open, and the number
     /// of distinct values last listed for each column (for "3 of 42 selected").
@@ -370,28 +394,48 @@ pub struct MicroParquetApp {
     pub tab_notes: HashMap<u64, String>,
     /// The key each tab's report job in flight was made for.
     pub pivot_report_key: HashMap<u64, (u64, u64)>,
+    #[cfg(feature = "banking")]
     pub cl_migration: ClMigrationState,
+    #[cfg(feature = "banking")]
     pub gap: GapState,
+    #[cfg(feature = "banking")]
     pub cf: CfLadderState,
+    #[cfg(feature = "banking")]
     pub irrbb: IrrbbState,
+    #[cfg(feature = "banking")]
     pub behaviour: BehaviourState,
+    #[cfg(feature = "banking")]
     pub curves: CurvesState,
     pub stack: StackState,
     pub join: JoinState,
+    #[cfg(feature = "banking")]
     pub recon: ReconcileState,
+    #[cfg(feature = "banking")]
     pub buckets: BucketState,
+    #[cfg(feature = "banking")]
     pub rate_band: RateBandState,
+    #[cfg(feature = "banking")]
     pub shock: ShockState,
+    #[cfg(feature = "banking")]
     pub ftp: FtpState,
+    #[cfg(feature = "banking")]
     pub audit: AuditState,
+    #[cfg(feature = "banking")]
     pub duration: DurationState,
+    #[cfg(feature = "banking")]
     pub provision: ProvisionState,
+    #[cfg(feature = "banking")]
     pub overdue: OverdueState,
+    #[cfg(feature = "banking")]
     pub cl1: Cl1State,
+    #[cfg(feature = "banking")]
     pub liq: LiqState,
+    #[cfg(feature = "banking")]
     pub ecl: EclState,
     /// The IFRS 9 summary tab to open once the step has been added to the active tab.
+    #[cfg(feature = "banking")]
     pub pending_ecl_summary: Option<TabSource>,
+    #[cfg(feature = "banking")]
     pub limits: LimitState,
     pub macros: MacroState,
     pub export: ExportState,
@@ -400,7 +444,9 @@ pub struct MicroParquetApp {
 
 impl MicroParquetApp {
     pub fn new(paths: PortablePaths, egui_ctx: egui::Context) -> Self {
+        #[cfg(feature = "banking")]
         let presets = CustomBucketDef::load_all_presets(&paths.buckets_file);
+        #[cfg(feature = "banking")]
         let rate_presets = RateBandDef::load_all_presets(&paths.rate_bands_file());
         let (settings, settings_note) = micro_parquet::settings::Settings::load(&paths.root_dir);
         let (start_zoom, zoom_note) = settings.start_zoom(theme::UI_ZOOM_DEFAULT);
@@ -498,6 +544,7 @@ impl MicroParquetApp {
             mom: MomState::default(),
             movers: MoversState::default(),
             dq: DqState::default(),
+            #[cfg(feature = "banking")]
             mud: MudState::default(),
             picker: PickerPanel::default(),
             picker_totals: HashMap::new(),
@@ -515,27 +562,47 @@ impl MicroParquetApp {
             pivot_reports: HashMap::new(),
             tab_notes: HashMap::new(),
             pivot_report_key: HashMap::new(),
+            #[cfg(feature = "banking")]
             cl_migration: ClMigrationState::default(),
+            #[cfg(feature = "banking")]
             gap: GapState::default(),
+            #[cfg(feature = "banking")]
             cf: CfLadderState::default(),
+            #[cfg(feature = "banking")]
             irrbb: IrrbbState::default(),
+            #[cfg(feature = "banking")]
             behaviour: BehaviourState::default(),
+            #[cfg(feature = "banking")]
             curves: CurvesState::default(),
             stack: StackState::default(),
             join: JoinState::default(),
+            #[cfg(feature = "banking")]
             recon: ReconcileState::default(),
+            #[cfg(feature = "banking")]
             buckets: BucketState { presets, ..BucketState::default() },
+            #[cfg(feature = "banking")]
             rate_band: RateBandState { presets: rate_presets, ..RateBandState::default() },
+            #[cfg(feature = "banking")]
             shock: ShockState::default(),
+            #[cfg(feature = "banking")]
             ftp: FtpState::default(),
+            #[cfg(feature = "banking")]
             audit: AuditState::default(),
+            #[cfg(feature = "banking")]
             duration: DurationState::default(),
+            #[cfg(feature = "banking")]
             provision: ProvisionState::default(),
+            #[cfg(feature = "banking")]
             overdue: OverdueState::default(),
+            #[cfg(feature = "banking")]
             cl1: Cl1State::default(),
+            #[cfg(feature = "banking")]
             liq: LiqState::default(),
+            #[cfg(feature = "banking")]
             ecl: EclState::default(),
+            #[cfg(feature = "banking")]
             pending_ecl_summary: None,
+            #[cfg(feature = "banking")]
             limits: LimitState::default(),
             macros: MacroState::default(),
             export: ExportState::default(),

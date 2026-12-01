@@ -5,6 +5,7 @@
 use crate::p7_c1::lay;
 use crate::p7_c3::forms;
 use crate::p7_c4::{inspect, tmp};
+#[cfg(feature = "banking")]
 use crate::p7_c5::{all_cases, chart_of};
 use micro_parquet::chart::{ChartAgg, ChartKind, ChartSpec};
 use micro_parquet::charts::calc::compute;
@@ -15,6 +16,7 @@ use micro_parquet::charts::layout::{layout_chart, subtitle_text, ApproxMeasure, 
 use micro_parquet::charts::python::chart_to_python;
 use micro_parquet::charts::samples as sm;
 use micro_parquet::charts::spec::{ChartScale, Stack};
+#[cfg(feature = "banking")]
 use micro_parquet::charts::templates::{prepare, Ctx, Template};
 use micro_parquet::charts::tokens as t;
 use micro_parquet::charts::xlsx::write_chart_xlsx;
@@ -24,6 +26,7 @@ fn crore() -> LayoutOpts {
     LayoutOpts { dark: false, divisor: 1.0, decimals: 2, unit: "BDT Crore".into(), bare: false, colours: None }
 }
 
+#[cfg(feature = "banking")]
 fn ctx() -> Ctx {
     Ctx { divisor: 1.0, suffix: "Cr".into(), dq_green: Some(98.0), dq_amber: Some(95.0), ..Default::default() }
 }

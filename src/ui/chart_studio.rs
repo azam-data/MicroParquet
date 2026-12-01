@@ -10,6 +10,7 @@ use micro_parquet::charts::gallery::{apply_card, card_by_id, cards_for, fit_colu
 use micro_parquet::charts::data::ChartData;
 use micro_parquet::charts::library;
 use micro_parquet::charts::spec::{ChartAgg, ChartKind, ChartSpec, MeasureSpec, RefLine, Stack, Status, Transform};
+#[cfg(feature = "banking")]
 use micro_parquet::charts::templates::Template;
 use micro_parquet::charts::suggest::{looks_ordered, suggest, ColKind, SuggestCol, SuggestFlags, Suggestion};
 use micro_parquet::charts::thumbnail::paint_thumbnail;
@@ -177,8 +178,11 @@ impl MicroParquetApp {
         let mut take_card: Option<&'static Card> = None;
         let mut run_suggest = false;
         let mut use_suggestion = false;
+        #[cfg(feature = "banking")]
         let mut take_template: Option<Template> = None;
+        #[cfg(feature = "banking")]
         let template_fits: Vec<Template> = self.tabs.get(self.active_tab).map(|t| micro_parquet::charts::templates::detect(&t.cached_slice)).unwrap_or_default();
+        #[cfg(feature = "banking")]
         let template_message = self.chart_gallery.template_message.clone();
         let columns = self.chart_suggest_columns();
         let mut picked = self.chart_gallery.picked.clone();
@@ -281,41 +285,44 @@ impl MicroParquetApp {
                         }
                     });
                 }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(theme::semibold("Banking templates"));
-                    ui.label(egui::RichText::new("The chart a banker would draw from a tool's result, with the finding as its title. Open the tool's result tab, then click its card (greyed cards do not fit this tab).").color(tk.muted));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_M, theme::SPACE_M);
-                    for tpl in Template::all() {
-                        let fits_tab = *tpl == Template::YieldCurves || template_fits.contains(tpl);
-                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_TEMPLATE_CARD_H), egui::Sense::click());
-                        let hover = resp.hovered() && fits_tab;
-                        ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if hover { tk.accent } else { tk.border }));
-                        let text_w = rect.width() - 2.0 * theme::SPACE_S;
-                        let ink = if fits_tab { tk.ink } else { tk.muted };
-                        let mut y = rect.top() + theme::SPACE_S;
-                        for (text, font, colour) in [
-                            (tpl.name().to_string(), egui::FontId::new(theme::TEXT_BASE, theme::family_semibold()), ink),
-                            (format!("From: {}", tpl.source()), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2),
-                            (tpl.form().to_string(), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2),
-                            (format!("Use it when {}", tpl.use_when()), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2),
-                            (format!("Avoid it when {}", tpl.avoid_when()), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2),
-                        ] {
-                            let g = ui.painter().layout(text, font, if fits_tab { colour } else { tk.muted }, text_w);
-                            let gh = g.size().y;
-                            ui.painter().galley(egui::pos2(rect.left() + theme::SPACE_S, y), g, colour);
-                            y += gh + theme::SPACE_XS;
+                #[cfg(feature = "banking")]
+                {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label(theme::semibold("Banking templates"));
+                        ui.label(egui::RichText::new("The chart a banker would draw from a tool's result, with the finding as its title. Open the tool's result tab, then click its card (greyed cards do not fit this tab).").color(tk.muted));
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_M, theme::SPACE_M);
+                        for tpl in Template::all() {
+                            let fits_tab = *tpl == Template::YieldCurves || template_fits.contains(tpl);
+                            let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_TEMPLATE_CARD_H), egui::Sense::click());
+                            let hover = resp.hovered() && fits_tab;
+                            ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if hover { tk.accent } else { tk.border }));
+                            let text_w = rect.width() - 2.0 * theme::SPACE_S;
+                            let ink = if fits_tab { tk.ink } else { tk.muted };
+                            let mut y = rect.top() + theme::SPACE_S;
+                            for (text, font, colour) in [
+                                (tpl.name().to_string(), egui::FontId::new(theme::TEXT_BASE, theme::family_semibold()), ink),
+                                (format!("From: {}", tpl.source()), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2),
+                                (tpl.form().to_string(), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2),
+                                (format!("Use it when {}", tpl.use_when()), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2),
+                                (format!("Avoid it when {}", tpl.avoid_when()), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2),
+                            ] {
+                                let g = ui.painter().layout(text, font, if fits_tab { colour } else { tk.muted }, text_w);
+                                let gh = g.size().y;
+                                ui.painter().galley(egui::pos2(rect.left() + theme::SPACE_S, y), g, colour);
+                                y += gh + theme::SPACE_XS;
+                            }
+                            rects.templates.push((tpl.id().to_string(), rect));
+                            if resp.clicked() {
+                                take_template = Some(*tpl);
+                            }
                         }
-                        rects.templates.push((tpl.id().to_string(), rect));
-                        if resp.clicked() {
-                            take_template = Some(*tpl);
-                        }
+                    });
+                    if let Some(m) = &template_message {
+                        ui.add(egui::Label::new(egui::RichText::new(m).color(tk.danger)).wrap());
                     }
-                });
-                if let Some(m) = &template_message {
-                    ui.add(egui::Label::new(egui::RichText::new(m).color(tk.danger)).wrap());
                 }
             });
             d.footer(|ui| {
@@ -343,6 +350,7 @@ impl MicroParquetApp {
             self.chart_use_card(card);
             close = true;
         }
+        #[cfg(feature = "banking")]
         if let Some(tpl) = take_template {
             match self.chart_apply_template(tpl) {
                 Ok(_) => close = true,
