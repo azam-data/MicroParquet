@@ -171,7 +171,74 @@ pub(crate) fn cell_kind(c: &polars::prelude::Series) -> CellKind {
     }
 }
 
-/// The text of one cell, as the grid shows it.
+/// The text of one cell, as the grid shows it, plus whether it is null.
+fn cell_text_and_null(
+    c: &polars::prelude::Series,
+    r_idx: usize,
+    col_formats: &HashMap<String, ColumnFormatSpec>,
+    num_format: NumberDisplayFormat,
+    global_decimals: usize,
+) -> (String, bool) {
+    let cname = c.name().as_str();
+    let spec = col_formats.get(cname);
+    match c.get(r_idx) {
+        Ok(AnyValue::Null) => (theme::BLANK_CELL.to_string(), true),
+        Ok(AnyValue::Float64(v)) => (format_metric_value(v, cname, spec, num_format, global_decimals), false),
+        Ok(AnyValue::Float32(v)) => (format_metric_value(v as f64, cname, spec, num_format, global_decimals), false),
+        Ok(AnyValue::String(s)) => (s.to_string(), false),
+        Ok(AnyValue::Int64(v)) if !TabState::is_likely_id_column(cname) => (format_with_commas(v as f64, 0), false),
+        Ok(other) => (format!("{}", other), false),
+        Err(_) => ("".to_string(), false),
+    }
+}
+
+/// DS3.2: Visible-window cell string cache so scrolling/idle table frames avoid re-formatting every visible cell.
+fn cached_cell_text(
+    c: &polars::prelude::Series,
+    r_idx: usize,
+    col_formats: &HashMap<String, ColumnFormatSpec>,
+    num_format: NumberDisplayFormat,
+    global_decimals: usize,
+) -> (std::sync::Arc<str>, bool) {
+    use std::cell::RefCell;
+    use std::collections::hash_map::DefaultHasher;
+    use std::fmt::Write as _;
+    use std::hash::{Hash, Hasher};
+
+    thread_local! {
+        static CACHE: RefCell<HashMap<(usize, usize, u64), (std::sync::Arc<str>, bool)>> = RefCell::new(HashMap::new());
+    }
+
+    let series_id = c.as_ref() as *const dyn polars::series::SeriesTrait as *const () as usize;
+    let mut h = DefaultHasher::new();
+    c.len().hash(&mut h);
+    c.name().as_str().hash(&mut h);
+    global_decimals.hash(&mut h);
+    struct Hw<'a>(&'a mut DefaultHasher);
+    impl std::fmt::Write for Hw<'_> {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
+    }
+    let _ = write!(Hw(&mut h), "{:?}|{:?}", num_format, col_formats.get(c.name().as_str()));
+    let key = (series_id, r_idx, h.finish());
+
+    CACHE.with(|cache| {
+        if let Some(hit) = cache.borrow().get(&key) {
+            return hit.clone();
+        }
+        let (txt, is_null) = cell_text_and_null(c, r_idx, col_formats, num_format, global_decimals);
+        let entry: (std::sync::Arc<str>, bool) = (std::sync::Arc::from(txt), is_null);
+        let mut map = cache.borrow_mut();
+        if map.len() > 4096 {
+            map.clear();
+        }
+        map.insert(key, entry.clone());
+        entry
+    })
+}
+
 fn cell_text(
     c: &polars::prelude::Series,
     r_idx: usize,
@@ -179,17 +246,7 @@ fn cell_text(
     num_format: NumberDisplayFormat,
     global_decimals: usize,
 ) -> String {
-    let cname = c.name().as_str();
-    let spec = col_formats.get(cname);
-    match c.get(r_idx) {
-        Ok(AnyValue::Null) => theme::BLANK_CELL.to_string(),
-        Ok(AnyValue::Float64(v)) => format_metric_value(v, cname, spec, num_format, global_decimals),
-        Ok(AnyValue::Float32(v)) => format_metric_value(v as f64, cname, spec, num_format, global_decimals),
-        Ok(AnyValue::String(s)) => s.to_string(),
-        Ok(AnyValue::Int64(v)) if !TabState::is_likely_id_column(cname) => format_with_commas(v as f64, 0),
-        Ok(other) => format!("{}", other),
-        Err(_) => "".to_string(),
-    }
+    cached_cell_text(c, r_idx, col_formats, num_format, global_decimals).0.to_string()
 }
 
 /// The summary choice shown for a column: the user's, else the default for its type.
@@ -319,7 +376,7 @@ impl MicroParquetApp {
             .map(|(c, kind)| {
                 let m = EguiMetrics { ctx: &ctx, mono_cells: *kind != CellKind::Text };
                 let samples: Vec<String> = (0..num_rows.min(SAMPLE_ROWS))
-                    .map(|r| cell_text(c, r, col_formats, num_format, global_decimals))
+                    .map(|r| cached_cell_text(c, r, col_formats, num_format, global_decimals).0.to_string())
                     .collect();
                 let (sel, sum) = match summary {
                     Some(sv) => {
@@ -490,13 +547,12 @@ impl MicroParquetApp {
                                             let cell = ui.max_rect().expand2(egui::vec2(ui.spacing().item_spacing.x / 2.0, ui.spacing().item_spacing.y / 2.0));
                                             ui.painter().rect_filled(cell, 0.0, fill);
                                         }
-                                        let text = cell_text(c, r_idx, col_formats, num_format, global_decimals);
+                                        let (text, is_null) = cached_cell_text(c, r_idx, col_formats, num_format, global_decimals);
                                         // a blank cell shows a muted dash, never the word "null" (a text that
                                         // really says "null" is data and keeps its colour)
-                                        let is_null = matches!(c.get(r_idx), Ok(AnyValue::Null));
                                         let rich = match kind {
-                                            CellKind::Text => egui::RichText::new(text.clone()),
-                                            _ => theme::mono(text.clone()),
+                                            CellKind::Text => egui::RichText::new(text.as_ref()),
+                                            _ => theme::mono(text.as_ref()),
                                         }
                                         .color(if is_null { tk.muted } else { tk.ink });
                                         let layout = if *kind == CellKind::Number {
@@ -537,7 +593,7 @@ impl MicroParquetApp {
                                             let cut = text.chars().count() > 6
                                                 && r.rect.width() >= ui.max_rect().width() - 0.5;
                                             if cut {
-                                                r.on_hover_text(text.clone());
+                                                r.on_hover_text(text.as_ref());
                                             }
                                         });
                                     });

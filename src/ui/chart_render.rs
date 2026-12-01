@@ -247,16 +247,39 @@ pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
         l.surface
     };
     painter.rect_filled(full, 0.0, bg);
-    for p in &l.prims {
-        match p {
+    let grid_light = theme::hex(ct::INK_LIGHT.grid);
+    let grid_dark = theme::hex(ct::INK_DARK.grid);
+    let mut i = 0;
+    while i < l.prims.len() {
+        match &l.prims[i] {
             Prim::Rect { rect, fill, round: r } => {
                 painter.rect_filled(*rect, round(*r), *fill);
+                i += 1;
             }
             Prim::Line { a, b, w, col } => {
                 // DS2.1: quiet horizontal gridlines at 60% alpha.
-                let is_grid = *col == theme::hex(ct::INK_LIGHT.grid) || *col == theme::hex(ct::INK_DARK.grid);
+                let is_grid = *col == grid_light || *col == grid_dark;
                 let stroke_col = if is_grid { col.linear_multiply(0.60) } else { *col };
-                painter.line_segment([*a, *b], egui::Stroke::new(*w, stroke_col));
+                let stroke = egui::Stroke::new(*w, stroke_col);
+                // DS3.2: batch consecutive connected segments of the same stroke into one polyline shape.
+                let mut pts = vec![*a, *b];
+                let mut j = i + 1;
+                while j < l.prims.len() {
+                    if let Prim::Line { a: na, b: nb, w: nw, col: ncol } = &l.prims[j] {
+                        if (*nw - *w).abs() < 1e-4 && *ncol == *col && (*na - *pts.last().unwrap()).length_sq() < 1e-4 {
+                            pts.push(*nb);
+                            j += 1;
+                            continue;
+                        }
+                    }
+                    break;
+                }
+                if pts.len() == 2 {
+                    painter.line_segment([pts[0], pts[1]], stroke);
+                } else {
+                    painter.add(egui::Shape::line(pts, stroke));
+                }
+                i = j;
             }
             Prim::Tris { tris, fill } => {
                 // DS2.1: soft vertical gradient under translucent area fills (full alpha at top, fading toward baseline).
@@ -286,15 +309,18 @@ pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
                     mesh.add_triangle(base, base + 1, base + 2);
                 }
                 painter.add(egui::Shape::mesh(mesh));
+                i += 1;
             }
             Prim::Circle { c, r, fill, ring } => {
                 if let Some((w, col)) = ring {
                     painter.circle_filled(*c, *r + *w, *col);
                 }
                 painter.circle_filled(*c, *r, *fill);
+                i += 1;
             }
             Prim::Outline { c, r, w, col } => {
                 painter.circle_stroke(*c, *r, egui::Stroke::new(*w, *col));
+                i += 1;
             }
         }
     }

@@ -238,7 +238,6 @@ impl MicroParquetApp {
                 self.project.fp_checked_at = now;
                 self.project.dirty = self.project_unsaved();
             }
-            ctx.request_repaint_after(std::time::Duration::from_millis(500));
         } else {
             self.project.dirty = false;
         }
