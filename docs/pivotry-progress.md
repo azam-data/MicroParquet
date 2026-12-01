@@ -67,8 +67,16 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 | DS3.1 | Done | `f68cb7b` | Added `Arc<ChartLayout>` thread-local layout cache + atomic layout counter in `src/ui/chart_render.rs` and zero-allocation fingerprint gate in `src/ui/dashboard.rs::dashboard_tick`. |
 | DS3.2 | Done | `3a8d413` | Added min-max bucket down-sampling for dense line/area series in `src/charts/layout.rs`, consecutive `Prim::Line` polyline batching in `src/ui/chart_render.rs`, visible-window `cached_cell_text` in `src/ui/table.rs`, and removed the unconditional 500 ms idle repaint loop in `src/ui/project.rs`. |
 | DS3.3 | Done | `1d07f94` | Configured `[profile.release.package.{epaint,egui,emath}] opt-level = 3` in `Cargo.toml` while keeping Polars at `opt-level = "z"`. |
-| DS3.4 | Done | *(this commit)* | Added motion layer & skeleton tiles (`src/ui/motion.rs`), `Settings::reduce_motion` (`src/settings.rs`, Display settings checkbox in `src/ui/settings_dialog.rs`), dense X-axis label striding (`src/charts/layout.rs`), DS3 acceptance tests (`src/ui/ds3_tests.rs`), and before/after benchmark report (`docs/design/ds3-perf.md`: `5,000-mark chart` 215.48 ms → 4.99 ms / 15,109 → 131 shapes, `12-tile dashboard idle` 13.34 ms → 5.89 ms with 0 layout calls and 0 idle repaints). |
+| DS3.4 | Done | `3ccd5c7` | Added motion layer & skeleton tiles (`src/ui/motion.rs`), `Settings::reduce_motion` (`src/settings.rs`, Display settings checkbox in `src/ui/settings_dialog.rs`), dense X-axis label striding (`src/charts/layout.rs`), DS3 acceptance tests (`src/ui/ds3_tests.rs`), and before/after benchmark report (`docs/design/ds3-perf.md`: `5,000-mark chart` 215.48 ms → 4.99 ms / 15,109 → 131 shapes, `12-tile dashboard idle` 13.34 ms → 5.89 ms with 0 layout calls and 0 idle repaints). |
+
+## Milestone 1 — Phase DS4 (Component Kit and App Chrome)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS4.1–DS4.3 | Done | *(this batch)* | Created `src/ui/kit/{mod,buttons,fields,chips}.rs`: buttons (`Primary`/`Secondary`/`Ghost`/`Danger`, loading, disabled-with-reason, 2 px focus ring), icon button, segmented control, checkbox, radio, toggle switch, text/number/search/date/combo fields with unit suffix & inline errors, selectable chips, removable filter pills, status badges with icon prefix, and delta pills. |
+| DS4.4–DS4.6 | Done | *(this batch)* | Created `src/ui/kit/{nav,overlays,dialogs}.rs`: closable tab items, rail items, breadcrumbs, single-row toolbar, elevation-2 popover frame, menu/command-palette rows, rich tooltip body, clamped S/M/L (`420`/`640`/`960`) modal dialog with scrim + `Esc`/`Ctrl+Enter`, notice banners, empty states, progress bars, and skeletons. |
+| DS4.7 | Done | *(this batch)* | Added interactive `Help > Design kit` gallery (`src/ui/kit/gallery.rs`, wired in `src/ui/top_bar.rs` & `src/app.rs`), component spec table (`docs/design/kit.md`), zero-raw-colour lint (`tests/phase3/ds4_kit.rs`), and multi-size light/dark UI acceptance tests (`src/ui/ds4_tests.rs`). Verified on both MicroParquet and Pivotry (`--no-default-features`). |
 
 ## Next Phase
 
-- **DS4** (Component kit and app chrome: `ui/kit/` buttons, fields, chips, nav, menus, dialogs, and `Help > Design kit` gallery) — ready to start once DS3 is reviewed.
+- **DS5** (Every other view on the same kit: data grid, pivot builder, chart studio, assistant, start screen, status bar) — ready to start once DS4 is reviewed.

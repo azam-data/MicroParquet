@@ -300,3 +300,4 @@ mod p14_m1;
 mod ob1_pivotry;
 mod ds1_tokens;
 mod ds2_dashboard;
+mod ds4_kit;

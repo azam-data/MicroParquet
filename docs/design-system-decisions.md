@@ -35,4 +35,12 @@ Decisions recorded across phases DS0–DS9 (see [`docs/design-system-plan.md`](d
 5. **Paint-path release optimization (`Cargo.toml`)**: Added `[profile.release.package.{epaint,egui,emath}] opt-level = 3` while keeping Polars and remaining crates at `opt-level = "z"`.
 6. **Motion layer & Reduce motion (`src/ui/motion.rs`, `src/settings.rs`, `src/ui/settings_dialog.rs`)**: Added `ease_out_cubic`, `progress`, and `draw_skeleton_tile` (wired into pending dashboard tiles) honoring persisted `Settings::reduce_motion`.
 
+## DS4 — Component Kit & App Chrome (1 Dec 2026)
+
+1. **Unified component kit (`src/ui/kit/`)**: Created modular, token-driven widgets in `buttons.rs` (DS4.1), `fields.rs` (DS4.2), `chips.rs` (DS4.3), `nav.rs` (DS4.4), `overlays.rs` (DS4.5), `dialogs.rs` (DS4.6), and `gallery.rs` (DS4.7), documented in [`docs/design/kit.md`](design/kit.md).
+2. **Focus ring & disabled-reason guarantees**: Every interactive kit widget paints a 2 px brand focus ring (`pal.lines.focus_ring`) via `kit::paint_focus_ring`, and disabled controls accept `disabled_reason: Option<&str>` surfaced on hover via `kit::apply_disabled_reason`.
+3. **Zero raw colours in kit**: Enforced by `tests/phase3/ds4_kit.rs` (`ds4_kit_modules_contain_zero_raw_rgb_literals`) — every kit file reads exclusively from `micro_parquet::design`.
+4. **Design Kit gallery (`Help > Design kit`)**: Live interactive showcase modal (`DialogSize::Large`, 960 px clamped to `800×560` and `1320×740`, `Esc` closes) wired into `top_bar.rs` and `app.rs`.
+
+
 

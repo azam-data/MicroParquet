@@ -288,6 +288,8 @@ pub struct MicroParquetApp {
     /// A step reopened in its modal (edit in place).
     pub editing: Option<ui::step_edit::EditingStep>,
     pub(crate) show_about: bool,
+    /// DS4.7: Help > Design kit gallery modal state.
+    pub kit_gallery: ui::kit::gallery::KitGalleryState,
     /// Phase 14: the help assistant panel.
     pub assistant: ui::assistant::AssistantUi,
     /// The shell: the view, the rail, the Settings dialog (UI revamp).
@@ -487,6 +489,7 @@ impl MicroParquetApp {
             insert_after: None,
             editing: None,
             show_about: false,
+            kit_gallery: ui::kit::gallery::KitGalleryState::default(),
             assistant: ui::assistant::AssistantUi { open: settings.assistant_open, ..Default::default() },
             ws: ui::shell::WorkspaceUi { view: settings.last_view.as_deref().and_then(micro_parquet::workspace::View::from_name).unwrap_or_default(), ..Default::default() },
             row_details_open: false,
@@ -736,6 +739,7 @@ impl MicroParquetApp {
         self.render_messages(ctx);
         self.render_command_palette(ctx);
         self.render_settings_dialog(ctx);
+        ui::kit::gallery::show_gallery(ctx, &mut self.kit_gallery, self.settings.reduce_motion);
         self.render_quit_guard(ctx);
         self.render_chart_popout(ctx);
     }
