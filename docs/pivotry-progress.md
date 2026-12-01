@@ -81,9 +81,15 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| DS5.1–DS5.2 | Done | *(this batch)* | Switched `src/ui/table.rs` to no-zebra Table v2 with distinct Null (`—`), Blank (`(blank)` italic muted), and Zero (`0`) rendering; added `tile::card_frame` in `src/ui/tile.rs` and wrapped Chart tabs in `src/ui/chart.rs` on `tile::page_canvas` + `tile::card_frame`. |
-| DS5.3–DS5.6 | Done | *(this batch)* | Upgraded Model ER cards & orthogonal `* -> 1` links (`src/ui/model_page.rs`), Assistant mode/warn badges & waiting skeleton (`src/ui/assistant.rs`), Start screen & empty-state cards on `tile::card_frame` + `kit::buttons` (`src/ui/shell.rs`), clickable status-bar provenance + brand progress pill (`src/ui/status.rs`), and added `src/ui/ds5_tests.rs`. Verified 21/21 MicroParquet (`ds5_tests` + `render_tests_ui` + `render_tests_p14`) and Pivotry (`--no-default-features`). |
+| DS5.1–DS5.2 | Done | `2257d02` | Switched `src/ui/table.rs` to no-zebra Table v2 with distinct Null (`—`), Blank (`(blank)` italic muted), and Zero (`0`) rendering; added `tile::card_frame` in `src/ui/tile.rs` and wrapped Chart tabs in `src/ui/chart.rs` on `tile::page_canvas` + `tile::card_frame`. |
+| DS5.3–DS5.6 | Done | `93074b3` | Upgraded Model ER cards & orthogonal `* -> 1` links (`src/ui/model_page.rs`), Assistant mode/warn badges & waiting skeleton (`src/ui/assistant.rs`), Start screen & empty-state cards on `tile::card_frame` + `kit::buttons` (`src/ui/shell.rs`), clickable status-bar provenance + brand progress pill (`src/ui/status.rs`), and added `src/ui/ds5_tests.rs`. Verified 21/21 MicroParquet (`ds5_tests` + `render_tests_ui` + `render_tests_p14`) and 15/15 Pivotry (`--no-default-features`). |
+
+## Milestone 1 — Phase DS6 (Auto-Explore / X-Ray)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS6.1–DS6.3 | Done | *(this commit)* | Added offline rule-based table profiler, shape recogniser (`Deposit`/`Advances`/`TrialBalance`/`Investment`/`MaturityLadder`/`Generic`), reconciled 6–12 tile composer, and `explore_plan_to_dashboard_page` in `src/explore.rs`; wired `"Explore this table"` tab context menu + 1-step `undo_explore` in `src/ui/tabs.rs` & `src/ui/dashboard.rs`; verified 5-fixture reconciliation, determinism, and mixed-column notice tests (`tests/phase3/ds6_explore.rs`) on both MicroParquet and Pivotry (`--no-default-features`). |
 
 ## Next Phase
 
-- **DS6** (Auto-explore / X-ray: offline rule-based table profiler, story picker, banking-shape recognition, and reconciled 6–12 tile starter dashboard) — ready to start once DS5 is reviewed.
+- **DS7** (Export fidelity: HTML, PDF, PPTX, Excel parity checks & token verification) — proceeding now.

@@ -51,6 +51,13 @@ Decisions recorded across phases DS0–DS9 (see [`docs/design-system-plan.md`](d
 5. **Start screen & empty states (`src/ui/shell.rs`)**: Unified `render_hint` onto `tile::page_canvas`, `tile::card_frame`, and `kit::buttons::button` (`Primary` / `Secondary`) so every empty view and the Start screen share the same card language.
 6. **Status bar (`src/ui/status.rs`)**: Made model link counts and as-of provenance clickable to jump directly to Model view, and styled the job progress bar with DS1 brand fill + pill rounding.
 
+## DS6 — Auto-Explore / X-Ray (1 Dec 2026)
+
+1. **Offline, deterministic profiler (`src/explore.rs`)**: `explore_table(df, name)` profiles column roles (`Date`, `Measure`, `Rate`, `Dimension`, `Identifier`, `Flag`, `Text`, `MixedBad`), scores dimensions by cardinality (3–20 ideal) and analytical name hints, recognises banking shapes (`Deposit`, `Advances`, `TrialBalance`, `Investment`, `MaturityLadder`) or `Generic`, and produces 6–12 reconciled tiles with deterministic JSON output.
+2. **Reconciliation & loud failure**: Every grouped bar/donut/top-3 share tile is checked against the DataFrame column sum and dropped + reported if mismatched; mixed-type or 100%-null columns emit explicit `ExploreTileKind::Notice` tiles.
+3. **One-step undo & tab entry point (`src/ui/tabs.rs`, `src/ui/dashboard.rs`)**: Added `"Explore this table"` to data-tab context menus, converting plans into editable `DashPage`s via `explore_plan_to_dashboard_page` with `undo_explore` snapshot restore.
+
+
 
 
 

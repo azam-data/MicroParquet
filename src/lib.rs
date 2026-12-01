@@ -29,6 +29,7 @@ pub mod dq;
 #[cfg(feature = "banking")]
 pub mod ecl;
 pub mod edition;
+pub mod explore;
 pub mod engine;
 pub mod forecast;
 pub mod forecast_chart;

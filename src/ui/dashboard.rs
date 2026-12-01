@@ -112,6 +112,9 @@ pub struct DashboardUi {
     pub last_tick_fp: Option<u64>,
     pub tick_skips: u64,
     pub tick_runs: u64,
+    /// DS6.2: Starter-dashboard banner text and 1-step undo snapshot after Auto-explore.
+    pub explore_banner: Option<String>,
+    pub undo_explore: Option<Option<Dashboard>>,
     /// The layout the page was asked to switch to, waiting for the dialog's answer: `true` is Free.
     pub pending_layout: Option<bool>,
     /// The drag in progress on a Free page.
@@ -463,6 +466,45 @@ impl MicroParquetApp {
             let scope = scope_of(&f.id);
             self.dashboard_ui.scopes.insert(scope, f.id.clone());
             self.jobs.submit(JobKey::tab(JobKind::DashValues, scope), "Reading the values of the filter", false, move |ctx| dash_values_job(base, steps, filter, sig, temp, ctx));
+        }
+    }
+
+    /// DS6.2: Generates an offline, reconciled starter dashboard from tab `idx` with 1-step undo.
+    pub(crate) fn explore_tab(&mut self, idx: usize) {
+        let Some(tab) = self.tabs.get(idx) else { return };
+        if tab.cached_slice.is_empty() {
+            self.status_message = "Open or load the table before exploring it.".to_string();
+            return;
+        }
+        let df = tab.cached_slice.clone();
+        let tab_id = tab.id;
+        let title = tab.title.clone();
+        self.project.active = true;
+        self.model_ensure_key(tab_id);
+        let tab_key = self.project.keys.get(&tab_id).cloned().unwrap_or_else(|| format!("tab_{tab_id}"));
+        let plan = micro_parquet::explore::explore_table(&df, &title);
+        let page = micro_parquet::explore::explore_plan_to_dashboard_page(&plan, &tab_key);
+        self.dashboard_ui.undo_explore = Some(self.project.dashboard.clone());
+        self.dashboard_ui.explore_banner = Some(plan.banner);
+        self.project.dashboard = Some(Dashboard {
+            id: format!("explore_{tab_id}"),
+            title: format!("Explore: {title}"),
+            pages: vec![page],
+            ..Default::default()
+        });
+        self.dashboard_ui.open = true;
+        self.dashboard_ui.page = 0;
+        self.dashboard_ui.last_tick_fp = None;
+        self.ws.view = micro_parquet::workspace::View::Dashboard;
+    }
+
+    /// DS6.2: Restores the dashboard state from before Auto-explore.
+    pub(crate) fn undo_explore(&mut self) {
+        if let Some(prev) = self.dashboard_ui.undo_explore.take() {
+            self.project.dashboard = prev;
+            self.dashboard_ui.explore_banner = None;
+            self.dashboard_ui.page = 0;
+            self.dashboard_ui.last_tick_fp = None;
         }
     }
 

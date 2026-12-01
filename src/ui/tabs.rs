@@ -556,6 +556,7 @@ impl MicroParquetApp {
         let mut send_to_report_tab: Option<usize> = None;
         let mut tab_to_close: Option<usize> = None;
         let mut duplicate_tab: Option<usize> = None;
+        let mut explore_tab_idx: Option<usize> = None;
         let mut rerun_tab: Option<usize> = None;
         let mut save_run_tab: Option<usize> = None;
         let mut select: Option<usize> = None;
@@ -672,6 +673,10 @@ impl MicroParquetApp {
                                             ui.close_menu();
                                         }
                                     } else if !self.chart_tabs.contains_key(&tab_id) && !self.tab_is_pivot(idx) {
+                                        if ui.button("Explore this table").on_hover_text("Build a reconciled starter dashboard from this table offline").clicked() {
+                                            explore_tab_idx = Some(idx);
+                                            ui.close_menu();
+                                        }
                                         if ui.button("Send to report").on_hover_text("Show this table in the Report view too").clicked() {
                                             send_to_report_tab = Some(idx);
                                             ui.close_menu();
@@ -759,6 +764,9 @@ impl MicroParquetApp {
                 self.tabs.push(cloned);
                 self.active_tab = self.tabs.len() - 1;
             }
+        }
+        if let Some(idx) = explore_tab_idx {
+            self.explore_tab(idx);
         }
         if let Some(idx) = tab_to_close {
             self.close_tab(idx);
