@@ -323,7 +323,10 @@ pub const COMMANDS: &[Command] = &[
     c(I::SortLists, "Custom sort lists\u{2026}", G::View, "order tenor custom list rank sequence high medium low", N::Nothing),
     c(I::CalendarSettings, "Calendar\u{2026}", G::View, "fiscal year start month week start saturday sunday monday date parts quarter", N::Nothing),
     c(I::HouseColours, "House colours\u{2026}", G::View, "house colour colours palette brand name item pick swatch hex", N::Nothing),
+    #[cfg(feature = "banking")]
     c(I::About, "About MicroParquet", G::Help, "version data folder path", N::Nothing),
+    #[cfg(not(feature = "banking"))]
+    c(I::About, "About Pivotry", G::Help, "version data folder path", N::Nothing),
     c(I::Settings, "Settings\u{2026}", G::Workspace, "preferences options units numbers decimals crore display calendar fiscal colours sort lists toolbar panels", N::Nothing),
     c(I::GoReport, "Go to the Report view", G::Workspace, "pivots charts dashboards saved views switch", N::Nothing),
     c(I::GoData, "Go to the Data view", G::Workspace, "source files steps sql columns tables switch", N::Nothing),

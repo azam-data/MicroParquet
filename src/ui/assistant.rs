@@ -9,7 +9,10 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 
 /// The questions offered on an empty panel.
+#[cfg(feature = "banking")]
 pub const EXAMPLES: [&str; 3] = ["How do I run a liquidity gap ladder?", "What does the CL-1 summary do?", "How is the NIM calculated?"];
+#[cfg(not(feature = "banking"))]
+pub const EXAMPLES: [&str; 3] = ["How do I build a pivot table?", "How do I link tables in the Model?", "How do I export a dashboard to PDF?"];
 
 pub struct Message {
     pub question: String,

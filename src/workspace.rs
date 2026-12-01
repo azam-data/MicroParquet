@@ -640,7 +640,16 @@ pub fn empty_hint(view: View, s: HintState) -> Option<Hint> {
             title: "No data yet",
             line: "Open a CSV or Parquet file to start. Everything you open here can feed pivots, charts and dashboards.",
             cards: vec![
-                card("Open a file", "A CSV or Parquet file from the core banking system", "Open file\u{2026}", HintAction::Run(CommandId::OpenFile)),
+                card(
+                    "Open a file",
+                    if crate::edition::HAS_BANKING {
+                        "A CSV or Parquet file from the core banking system"
+                    } else {
+                        "A CSV, Excel, Parquet, or JSON file"
+                    },
+                    "Open file\u{2026}",
+                    HintAction::Run(CommandId::OpenFile),
+                ),
                 card("Stack several files", "Months or branches in separate files, joined into one table", "Stack files\u{2026}", HintAction::Run(CommandId::Stack)),
                 card("Convert a folder", "Many CSV files to Parquet in one go", "Batch convert\u{2026}", HintAction::Run(CommandId::Batch)),
             ],
@@ -686,7 +695,10 @@ pub fn empty_dashboard_hint(chart_tabs: usize, pivot_tabs: usize) -> Hint {
 // ------------------------------------------------------------------------------------------------- the palette
 
 /// The suggestions the search shows before anything is typed: a phrase to type and what it finds.
+#[cfg(feature = "banking")]
 pub const TRY_TYPING: &[(&str, &str)] = &[("nim", "Model measures"), ("as of", "Set the as-of date"), ("crore", "Show money in Crore"), ("gap", "Liquidity gap ladder")];
+#[cfg(not(feature = "banking"))]
+pub const TRY_TYPING: &[(&str, &str)] = &[("pivot", "Build a pivot table"), ("chart", "New chart"), ("as of", "Set the as-of date"), ("export", "Export dashboard or table")];
 
 /// The hint's rows for the empty search: the recent commands (those that exist), newest first, at most `n`.
 pub fn recent_for_palette(recent: &[CommandId], n: usize) -> Vec<CommandId> {

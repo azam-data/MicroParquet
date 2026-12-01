@@ -233,7 +233,7 @@ impl MicroParquetApp {
                     ui.close_menu();
                     self.kit_gallery.open = true;
                 }
-                if ui.button("About MicroParquet").clicked() {
+                if ui.button(format!("About {}", micro_parquet::edition::APP_NAME)).clicked() {
                     ui.close_menu();
                     self.show_about = true;
                 }

@@ -899,7 +899,8 @@ impl MicroParquetApp {
             Err(e) => format!("could not be read: {:#}", e),
         };
         let folder = self.paths.root_dir.display().to_string();
-        theme::modal("About MicroParquet").open(&mut open).default_width(theme::DIALOG_W_ABOUT).show(ctx, |d| {
+        let about_title = format!("About {}", micro_parquet::edition::APP_NAME);
+        theme::modal(&about_title).open(&mut open).default_width(theme::DIALOG_W_ABOUT).show(ctx, |d| {
             d.body(|ui| {
                 ui.set_max_width(ui.available_width());
                 let wrap = |ui: &mut egui::Ui, text: String| {
