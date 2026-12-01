@@ -100,8 +100,14 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| DS8.1–DS8.4 | Done | *(this commit)* | Added persisted `Settings::compact_density` & `Settings::theme_preset` (`src/settings.rs`), live 6-colour theme picker + mini-dashboard preview + Comfortable/Compact density toggle in `Settings > Display` (`src/ui/settings_dialog.rs`), screen-reader `chart_accessible_summary` in `src/ui/chart_render.rs`, fixed dark-mode tritanopia collision on `DEFAULT_SERIES_DARK[3]` (`#E13D5A`), and verified all 6 presets in both light & dark (`src/ui/ds8_tests.rs`) on both MicroParquet (2/2) and Pivotry (2/2). |
+| DS8.1–DS8.4 | Done | `fc77b60` | Added persisted `Settings::compact_density` & `Settings::theme_preset` (`src/settings.rs`), live 6-colour theme picker + mini-dashboard preview + Comfortable/Compact density toggle in `Settings > Display` (`src/ui/settings_dialog.rs`), screen-reader `chart_accessible_summary` in `src/ui/chart_render.rs`, fixed dark-mode tritanopia collision on `DEFAULT_SERIES_DARK[3]` (`#E13D5A`), and verified all 6 presets in both light & dark (`src/ui/ds8_tests.rs`) on both MicroParquet (2/2) and Pivotry (2/2). |
+
+## Milestone 1 — Phase DS9 (Hardening and Release)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS9 | Done | *(this commit)* | Completed full dual-edition DS0–DS9 verification (`phase3` integration: MicroParquet 24/24 incl. all Phase 10 `ItemData` hashes & OB1 round-trip, Pivotry 16/16; UI acceptance: MicroParquet 11/11, Pivotry 11/11) and published `docs/design/ds9-final-report.md` with performance summary and owner acceptance checklist. |
 
 ## Next Phase
 
-- **DS9** (Hardening and release: final DS0–DS9 report, owner acceptance checklist, full dual-edition verification) — proceeding now.
+- **All Design System phases (DS0–DS9) are complete.** Next up in `docs/pivotry-plan.md`: **OB2** (Pivotry rename/wording polish & connectors) or **OB3a** (shared 6-panel shell).
