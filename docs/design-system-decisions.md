@@ -63,6 +63,13 @@ Decisions recorded across phases DS0–DS9 (see [`docs/design-system-plan.md`](d
 2. **Parameterized PDF page engine (`src/dashboard_pdf.rs`)**: Added `PdfPageConfig` (`a4_landscape()`, `a4_portrait()`, custom `page_w_mm`/`page_h_mm`/`margin_mm`, optional `confidentiality` text, `show_page_numbers`) and `export_dashboard_pdf_with_config` so Pivotry's `OB3c` Report Studio composes directly on the same vector PDF engine.
 3. **Cross-format parity tests (`tests/phase3/ds7_exports.rs`)**: Verifies HTML CSS rules + DS1 vars, A4 landscape & portrait PDF generation with confidentiality footer, and PPTX `ppt/theme/theme1.xml` with `Segoe UI` and active DS1 brand hex under custom theme override.
 
+## DS8 — Bank Themes, Accessibility & Density (1 Dec 2026)
+
+1. **Live 6-colour preset picker & density switch (`src/ui/settings_dialog.rs`, `src/settings.rs`)**: Added colour-named preset chips (`Royal blue`, `Teal`, `Emerald`, `Crimson`, `Navy and gold`, `Graphite`), a live mini-dashboard preview strip, and `Comfortable` / `Compact` density switch in `Settings > Display`. Switching a preset updates `design::set_active_theme`, clears the chart layout cache, and repaints immediately without restart.
+2. **Chart screen-reader summary (`src/ui/chart_render.rs`)**: Added `chart_accessible_summary(data)` wired via `resp.widget_info(...)` so every painted chart exposes kind, title/measure, categories, series, and row count to assistive technologies.
+3. **Dark-mode CVD fix (`src/design/tokens.rs`)**: Shifted `DEFAULT_SERIES_DARK[3]` from `#F87171` to `#E13D5A` after DS8.4 caught a dark-mode tritanopia collision (distance 23.7) against `#FBBF24` amber. All 6 presets now pass WCAG ≥ 4.5:1 contrast and all 3 CVD simulations in both light and dark modes (`src/ui/ds8_tests.rs`).
+
+
 
 
 

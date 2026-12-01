@@ -51,6 +51,12 @@ pub struct Settings {
     /// DS3.4: When true, all UI transitions, chart draw-ins, and skeleton shimmers snap immediately with no animation.
     #[serde(default)]
     pub reduce_motion: bool,
+    /// DS8.2: Compact density tightens table row height and chrome spacing.
+    #[serde(default)]
+    pub compact_density: bool,
+    /// DS8.1: Selected DS1 colour preset label (e.g. "Royal blue", "Teal", "Crimson").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_preset: Option<String>,
     /// The assistant panel was open when the window closed (Phase 14).
     #[serde(default)]
     pub assistant_open: bool,

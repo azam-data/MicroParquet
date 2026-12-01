@@ -143,6 +143,8 @@ mod ds4_tests;
 #[cfg(test)]
 mod ds5_tests;
 #[cfg(test)]
+mod ds8_tests;
+#[cfg(test)]
 mod tests;
 pub mod theme;
 

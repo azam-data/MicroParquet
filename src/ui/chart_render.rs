@@ -38,6 +38,24 @@ pub fn clear_chart_layout_cache() {
     });
 }
 
+/// DS8.3: Builds a concise screen-reader summary of a painted chart (kind, title/measure, categories, series).
+pub fn chart_accessible_summary(data: &ChartData) -> String {
+    let title = if !data.spec.title.is_empty() {
+        data.spec.title.clone()
+    } else {
+        data.measure_names
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "Chart".to_string())
+    };
+    let n_cat = data.categories.len();
+    let n_ser = data.series.len().max(1);
+    format!(
+        "{:?} chart: {} ({} categories, {} series, {} rows)",
+        data.spec.kind, title, n_cat, n_ser, data.total_rows
+    )
+}
+
 #[derive(Default)]
 struct ChartCache {
     layouts: HashMap<LayoutCacheKey, Arc<ChartLayout>>,
@@ -436,6 +454,9 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
     };
 
     paint_layout(&ui.painter_at(rect), &layout);
+    // DS8.3: Expose structured text summary of painted chart for screen readers / accessibility.
+    let a11y_summary = chart_accessible_summary(data);
+    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Other, true, a11y_summary.clone()));
     let mut hover = None;
     let mut tooltip = None;
     let mut action: Option<ChartAction> = None;

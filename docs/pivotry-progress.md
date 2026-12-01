@@ -94,8 +94,14 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| DS7.1–DS7.5 | Done | *(this commit)* | Added responsive `<=900px` reflow, `prefers-reduced-motion`, and `:focus-visible` rules to `assets/report/page.css`; added parameterized `PdfPageConfig` (`a4_landscape`/`a4_portrait`, margins, confidentiality, page numbers) and `export_dashboard_pdf_with_config` in `src/dashboard_pdf.rs`; verified HTML/PDF/PPTX cross-format parity and custom DS1 brand propagation in `tests/phase3/ds7_exports.rs` on both MicroParquet (3/3) and Pivotry (3/3). |
+| DS7.1–DS7.5 | Done | `bca9882` | Added responsive `<=900px` reflow, `prefers-reduced-motion`, and `:focus-visible` rules to `assets/report/page.css`; added parameterized `PdfPageConfig` (`a4_landscape`/`a4_portrait`, margins, confidentiality, page numbers) and `export_dashboard_pdf_with_config` in `src/dashboard_pdf.rs`; verified HTML/PDF/PPTX cross-format parity and custom DS1 brand propagation in `tests/phase3/ds7_exports.rs` on both MicroParquet (3/3) and Pivotry (3/3). |
+
+## Milestone 1 — Phase DS8 (Bank Themes, Accessibility, Density)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS8.1–DS8.4 | Done | *(this commit)* | Added persisted `Settings::compact_density` & `Settings::theme_preset` (`src/settings.rs`), live 6-colour theme picker + mini-dashboard preview + Comfortable/Compact density toggle in `Settings > Display` (`src/ui/settings_dialog.rs`), screen-reader `chart_accessible_summary` in `src/ui/chart_render.rs`, fixed dark-mode tritanopia collision on `DEFAULT_SERIES_DARK[3]` (`#E13D5A`), and verified all 6 presets in both light & dark (`src/ui/ds8_tests.rs`) on both MicroParquet (2/2) and Pivotry (2/2). |
 
 ## Next Phase
 
-- **DS8** (Bank themes, accessibility, density: Settings theme picker with live preview, density toggle, accessibility text summaries, contrast & colour-blind verification) — proceeding now.
+- **DS9** (Hardening and release: final DS0–DS9 report, owner acceptance checklist, full dual-edition verification) — proceeding now.
