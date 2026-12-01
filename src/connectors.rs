@@ -1,0 +1,863 @@
+//! OB2: General data connectors for Pivotry and MicroParquet (zero new crates).
+//!
+//! Supports:
+//! - Excel `.xlsx` (sheet listing, header-row detection, merged-cell & text-number warnings)
+//! - JSON & NDJSON (with recursive nested-object flattening)
+//! - HTML `<table>` extraction
+//! - Clipboard paste (TSV / CSV / semicolon / pipe auto-detection)
+//! - Folder append with `_source_file` provenance column
+//! - Locale-neutral date format detection (refuses ambiguous dates loudly)
+
+use anyhow::{anyhow, bail, Context, Result};
+use polars::prelude::*;
+use serde::{Deserialize, Serialize};
+use serde_json::Value as JsonValue;
+use std::collections::{BTreeMap, HashMap};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ImportWarning {
+    MergedCells { count: usize, sample: String },
+    NumbersStoredAsText { column: String, count: usize },
+    SkippedFile { file: String, reason: String },
+}
+
+#[derive(Clone, Debug)]
+pub struct ImportTable {
+    pub name: String,
+    pub df: DataFrame,
+    pub header_row_1based: usize,
+    pub warnings: Vec<ImportWarning>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct XlsxSheetInfo {
+    pub name: String,
+    pub target_xml: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct FolderAppendReport {
+    pub df: DataFrame,
+    pub files_loaded: Vec<String>,
+    pub warnings: Vec<ImportWarning>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DateFormatGuess {
+    IsoYmd,
+    DmySlash,
+    MdySlash,
+    DmyDashMonth,
+    Ambiguous,
+    None,
+}
+
+// ----------------------------------------------------------------------------- XML / Entity helpers
+
+fn unescape_xml(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+}
+
+fn attr_val<'a>(tag: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("{key}=\"");
+    let start = tag.find(&needle)? + needle.len();
+    let end = tag[start..].find('"')? + start;
+    Some(&tag[start..end])
+}
+
+fn col_letters_to_index(cell_ref: &str) -> Option<usize> {
+    let mut idx: usize = 0;
+    let mut found = false;
+    for b in cell_ref.bytes() {
+        if b.is_ascii_alphabetic() {
+            found = true;
+            idx = idx * 26 + ((b.to_ascii_uppercase() - b'A') as usize + 1);
+        } else {
+            break;
+        }
+    }
+    if found && idx > 0 { Some(idx - 1) } else { None }
+}
+
+fn read_zip_text(zip: &mut ::zip::ZipArchive<std::fs::File>, name: &str) -> Option<String> {
+    let mut f = zip.by_name(name).ok()?;
+    let mut s = String::new();
+    f.read_to_string(&mut s).ok()?;
+    Some(s)
+}
+
+fn parse_shared_strings(xml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(si_start) = rest.find("<si") {
+        let after_si = &rest[si_start..];
+        let Some(si_end) = after_si.find("</si>") else { break };
+        let block = &after_si[..si_end];
+        let mut text = String::new();
+        let mut b = block;
+        while let Some(t_start) = b.find("<t") {
+            let after_t = &b[t_start..];
+            let Some(gt) = after_t.find('>') else { break };
+            let content = &after_t[gt + 1..];
+            let Some(t_end) = content.find("</t>") else { break };
+            text.push_str(&unescape_xml(&content[..t_end]));
+            b = &content[t_end + 4..];
+        }
+        out.push(text);
+        rest = &after_si[si_end + 5..];
+    }
+    out
+}
+
+/// Lists all worksheets in an `.xlsx` workbook in workbook order.
+pub fn list_xlsx_sheets(path: &Path) -> Result<Vec<XlsxSheetInfo>> {
+    let file = std::fs::File::open(path).with_context(|| format!("Cannot open {}", path.display()))?;
+    let mut zip = ::zip::ZipArchive::new(file).context("Not a valid .xlsx ZIP archive")?;
+
+    let rels_xml = read_zip_text(&mut zip, "xl/_rels/workbook.xml.rels").unwrap_or_default();
+    let mut rels: HashMap<String, String> = HashMap::new();
+    let mut r = rels_xml.as_str();
+    while let Some(pos) = r.find("<Relationship ") {
+        let after = &r[pos..];
+        let Some(end) = after.find('>') else { break };
+        let tag = &after[..end + 1];
+        if let (Some(id), Some(target)) = (attr_val(tag, "Id"), attr_val(tag, "Target")) {
+            let norm = if target.starts_with("xl/") {
+                target.to_string()
+            } else {
+                format!("xl/{}", target.trim_start_matches('/'))
+            };
+            rels.insert(id.to_string(), norm);
+        }
+        r = &after[end + 1..];
+    }
+
+    let wb_xml = read_zip_text(&mut zip, "xl/workbook.xml")
+        .ok_or_else(|| anyhow!("xl/workbook.xml missing in {}", path.display()))?;
+    let mut sheets = Vec::new();
+    let mut w = wb_xml.as_str();
+    while let Some(pos) = w.find("<sheet ") {
+        let after = &w[pos..];
+        let Some(end) = after.find('>') else { break };
+        let tag = &after[..end + 1];
+        if let Some(name) = attr_val(tag, "name") {
+            let rid = attr_val(tag, "r:id").unwrap_or("");
+            let target = rels
+                .get(rid)
+                .cloned()
+                .unwrap_or_else(|| format!("xl/worksheets/sheet{}.xml", sheets.len() + 1));
+            sheets.push(XlsxSheetInfo {
+                name: unescape_xml(name),
+                target_xml: target,
+            });
+        }
+        w = &after[end + 1..];
+    }
+    if sheets.is_empty() {
+        bail!("No worksheets found in {}", path.display());
+    }
+    Ok(sheets)
+}
+
+#[derive(Clone, Debug)]
+enum RawCell {
+    Empty,
+    Number(f64),
+    Text(String),
+    Bool(bool),
+}
+
+impl RawCell {
+    fn is_empty(&self) -> bool {
+        match self {
+            RawCell::Empty => true,
+            RawCell::Text(s) => s.trim().is_empty(),
+            _ => false,
+        }
+    }
+
+    fn as_text(&self) -> String {
+        match self {
+            RawCell::Empty => String::new(),
+            RawCell::Number(v) => {
+                if v.fract() == 0.0 && v.abs() < 1e15 {
+                    format!("{}", *v as i64)
+                } else {
+                    format!("{v}")
+                }
+            }
+            RawCell::Text(s) => s.clone(),
+            RawCell::Bool(b) => if *b { "true".into() } else { "false".into() },
+        }
+    }
+}
+
+fn build_dataframe_from_rows(headers: &[String], data_rows: &[Vec<RawCell>], warnings: &mut Vec<ImportWarning>) -> Result<DataFrame> {
+    let n_cols = headers.len();
+    let n_rows = data_rows.len();
+    let mut used_names: HashMap<String, usize> = HashMap::new();
+    let mut cols: Vec<Series> = Vec::with_capacity(n_cols);
+
+    for ci in 0..n_cols {
+        let base = if headers[ci].trim().is_empty() {
+            format!("Column_{}", ci + 1)
+        } else {
+            headers[ci].trim().to_string()
+        };
+        let count = used_names.entry(base.clone()).or_insert(0);
+        *count += 1;
+        let col_name = if *count == 1 { base } else { format!("{base}_{count}") };
+
+        let mut num_count = 0usize;
+        let mut text_num_count = 0usize;
+        let mut pure_text_count = 0usize;
+        let mut bool_count = 0usize;
+
+        for row in data_rows {
+            match row.get(ci).unwrap_or(&RawCell::Empty) {
+                RawCell::Empty => {}
+                RawCell::Number(_) => num_count += 1,
+                RawCell::Bool(_) => bool_count += 1,
+                RawCell::Text(s) => {
+                    let t = s.trim();
+                    if t.is_empty() {
+                        continue;
+                    }
+                    if t.replace(',', "").parse::<f64>().is_ok() {
+                        text_num_count += 1;
+                    } else {
+                        pure_text_count += 1;
+                    }
+                }
+            }
+        }
+
+        if text_num_count > 0 && (num_count > 0 || pure_text_count == 0) {
+            warnings.push(ImportWarning::NumbersStoredAsText {
+                column: col_name.clone(),
+                count: text_num_count,
+            });
+        }
+
+        if pure_text_count == 0 && bool_count == 0 && num_count > 0 && text_num_count == 0 {
+            let mut vals: Vec<Option<f64>> = Vec::with_capacity(n_rows);
+            for row in data_rows {
+                match row.get(ci).unwrap_or(&RawCell::Empty) {
+                    RawCell::Number(v) => vals.push(Some(*v)),
+                    _ => vals.push(None),
+                }
+            }
+            cols.push(Series::new(col_name.into(), vals).into());
+        } else if pure_text_count == 0 && num_count == 0 && text_num_count == 0 && bool_count > 0 {
+            let mut vals: Vec<Option<bool>> = Vec::with_capacity(n_rows);
+            for row in data_rows {
+                match row.get(ci).unwrap_or(&RawCell::Empty) {
+                    RawCell::Bool(b) => vals.push(Some(*b)),
+                    _ => vals.push(None),
+                }
+            }
+            cols.push(Series::new(col_name.into(), vals).into());
+        } else {
+            let mut vals: Vec<Option<String>> = Vec::with_capacity(n_rows);
+            for row in data_rows {
+                let cell = row.get(ci).unwrap_or(&RawCell::Empty);
+                if cell.is_empty() {
+                    vals.push(None);
+                } else {
+                    vals.push(Some(cell.as_text()));
+                }
+            }
+            cols.push(Series::new(col_name.into(), vals).into());
+        }
+    }
+
+    DataFrame::new(cols).context("Failed to construct DataFrame")
+}
+
+/// Reads an Excel `.xlsx` worksheet into a Polars `DataFrame`, auto-detecting the header row
+/// and reporting merged cells and numbers stored as text explicitly in `warnings`.
+pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTable> {
+    let sheets = list_xlsx_sheets(path)?;
+    let chosen = match sheet_name {
+        Some(want) => sheets
+            .iter()
+            .find(|s| s.name == want)
+            .ok_or_else(|| anyhow!("Sheet '{}' not found in {}", want, path.display()))?,
+        None => &sheets[0],
+    };
+
+    let file = std::fs::File::open(path)?;
+    let mut zip = ::zip::ZipArchive::new(file)?;
+    let shared = read_zip_text(&mut zip, "xl/sharedStrings.xml")
+        .map(|x| parse_shared_strings(&x))
+        .unwrap_or_default();
+    let sheet_xml = read_zip_text(&mut zip, &chosen.target_xml)
+        .ok_or_else(|| anyhow!("Worksheet XML '{}' missing", chosen.target_xml))?;
+
+    let mut warnings = Vec::new();
+    // Detect merged cells loudly
+    if let Some(mc_start) = sheet_xml.find("<mergeCells") {
+        if let Some(mc_end) = sheet_xml[mc_start..].find("</mergeCells>") {
+            let block = &sheet_xml[mc_start..mc_start + mc_end];
+            let mut count = 0usize;
+            let mut sample = String::new();
+            let mut b = block;
+            while let Some(p) = b.find("<mergeCell ") {
+                let after = &b[p..];
+                let Some(gt) = after.find('>') else { break };
+                if let Some(r) = attr_val(&after[..gt + 1], "ref") {
+                    if sample.is_empty() {
+                        sample = r.to_string();
+                    }
+                    count += 1;
+                }
+                b = &after[gt + 1..];
+            }
+            if count > 0 {
+                warnings.push(ImportWarning::MergedCells { count, sample });
+            }
+        }
+    }
+
+    // Parse rows & cells
+    let mut raw_rows: Vec<(usize, Vec<RawCell>)> = Vec::new();
+    let mut max_col = 0usize;
+    let mut rest = sheet_xml.as_str();
+    while let Some(r_start) = rest.find("<row ") {
+        let after_r = &rest[r_start..];
+        let Some(r_end) = after_r.find("</row>") else { break };
+        let r_block = &after_r[..r_end];
+        let row_num = attr_val(r_block, "r").and_then(|v| v.parse::<usize>().ok()).unwrap_or(raw_rows.len() + 1);
+
+        let mut cells: Vec<RawCell> = Vec::new();
+        let mut cr = r_block;
+        while let Some(c_pos) = cr.find("<c ") {
+            let after_c = &cr[c_pos..];
+            let Some(tag_end) = after_c.find('>') else { break };
+            let open_tag = &after_c[..tag_end + 1];
+            let self_closing = open_tag.ends_with("/>");
+            let cell_body = if self_closing {
+                ""
+            } else if let Some(c_end) = after_c[tag_end + 1..].find("</c>") {
+                &after_c[tag_end + 1..tag_end + 1 + c_end]
+            } else {
+                ""
+            };
+
+            let col_idx = attr_val(open_tag, "r")
+                .and_then(col_letters_to_index)
+                .unwrap_or(cells.len());
+            if col_idx >= cells.len() {
+                cells.resize(col_idx + 1, RawCell::Empty);
+            }
+            max_col = max_col.max(col_idx + 1);
+
+            let ctype = attr_val(open_tag, "t").unwrap_or("");
+            let parsed = if ctype == "inlineStr" {
+                if let Some(ts) = cell_body.find("<t") {
+                    let at = &cell_body[ts..];
+                    if let (Some(gt), Some(te)) = (at.find('>'), at.find("</t>")) {
+                        RawCell::Text(unescape_xml(&at[gt + 1..te]))
+                    } else {
+                        RawCell::Empty
+                    }
+                } else {
+                    RawCell::Empty
+                }
+            } else if let Some(vs) = cell_body.find("<v>") {
+                let av = &cell_body[vs + 3..];
+                let raw_v = av.find("</v>").map(|e| &av[..e]).unwrap_or("");
+                match ctype {
+                    "s" => raw_v
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|i| shared.get(i))
+                        .map(|s| RawCell::Text(s.clone()))
+                        .unwrap_or(RawCell::Empty),
+                    "str" => RawCell::Text(unescape_xml(raw_v)),
+                    "b" => RawCell::Bool(raw_v == "1"),
+                    "e" => RawCell::Text(unescape_xml(raw_v)),
+                    _ => raw_v
+                        .parse::<f64>()
+                        .map(RawCell::Number)
+                        .unwrap_or_else(|_| RawCell::Text(unescape_xml(raw_v))),
+                }
+            } else {
+                RawCell::Empty
+            };
+            cells[col_idx] = parsed;
+            cr = if self_closing {
+                &after_c[tag_end + 1..]
+            } else if let Some(c_end) = after_c[tag_end + 1..].find("</c>") {
+                &after_c[tag_end + 1 + c_end + 4..]
+            } else {
+                &after_c[tag_end + 1..]
+            };
+        }
+
+        if cells.iter().any(|c| !c.is_empty()) {
+            raw_rows.push((row_num, cells));
+        }
+        rest = &after_r[r_end + 6..];
+    }
+
+    if raw_rows.is_empty() || max_col == 0 {
+        return Ok(ImportTable {
+            name: chosen.name.clone(),
+            df: DataFrame::empty(),
+            header_row_1based: 1,
+            warnings,
+        });
+    }
+
+    // Header-row detection: first row with >= 2 non-empty cells and majority text
+    let hdr_pos = raw_rows
+        .iter()
+        .position(|(_, cells)| {
+            let non_empty: Vec<&RawCell> = cells.iter().filter(|c| !c.is_empty()).collect();
+            let text_cnt = non_empty.iter().filter(|c| matches!(c, RawCell::Text(_))).count();
+            non_empty.len() >= 2 && text_cnt * 2 >= non_empty.len()
+        })
+        .unwrap_or(0);
+
+    let header_row_1based = raw_rows[hdr_pos].0;
+    let mut headers = Vec::with_capacity(max_col);
+    for ci in 0..max_col {
+        let h = raw_rows[hdr_pos]
+            .1
+            .get(ci)
+            .map(RawCell::as_text)
+            .unwrap_or_default();
+        headers.push(h);
+    }
+    let data_rows: Vec<Vec<RawCell>> = raw_rows[hdr_pos + 1..].iter().map(|(_, r)| r.clone()).collect();
+    let df = build_dataframe_from_rows(&headers, &data_rows, &mut warnings)?;
+
+    Ok(ImportTable {
+        name: chosen.name.clone(),
+        df,
+        header_row_1based,
+        warnings,
+    })
+}
+
+// ----------------------------------------------------------------------------- JSON & NDJSON
+
+fn flatten_json_value(prefix: &str, val: &JsonValue, out: &mut BTreeMap<String, RawCell>) {
+    match val {
+        JsonValue::Object(map) => {
+            for (k, v) in map {
+                let key = if prefix.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{prefix}_{k}")
+                };
+                flatten_json_value(&key, v, out);
+            }
+        }
+        JsonValue::Null => {
+            if !prefix.is_empty() {
+                out.insert(prefix.to_string(), RawCell::Empty);
+            }
+        }
+        JsonValue::Bool(b) => {
+            out.insert(prefix.to_string(), RawCell::Bool(*b));
+        }
+        JsonValue::Number(n) => {
+            if let Some(f) = n.as_f64() {
+                out.insert(prefix.to_string(), RawCell::Number(f));
+            } else {
+                out.insert(prefix.to_string(), RawCell::Text(n.to_string()));
+            }
+        }
+        JsonValue::String(s) => {
+            out.insert(prefix.to_string(), RawCell::Text(s.clone()));
+        }
+        JsonValue::Array(arr) => {
+            let joined = serde_json::to_string(arr).unwrap_or_default();
+            out.insert(prefix.to_string(), RawCell::Text(joined));
+        }
+    }
+}
+
+fn json_records_to_table(name: &str, records: &[JsonValue]) -> Result<ImportTable> {
+    let mut flattened: Vec<BTreeMap<String, RawCell>> = Vec::with_capacity(records.len());
+    let mut headers: Vec<String> = Vec::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+
+    for rec in records {
+        let mut row_map = BTreeMap::new();
+        flatten_json_value("", rec, &mut row_map);
+        for k in row_map.keys() {
+            if !seen.contains_key(k) {
+                seen.insert(k.clone(), headers.len());
+                headers.push(k.clone());
+            }
+        }
+        flattened.push(row_map);
+    }
+
+    let mut rows: Vec<Vec<RawCell>> = Vec::with_capacity(flattened.len());
+    for map in flattened {
+        let mut r = vec![RawCell::Empty; headers.len()];
+        for (k, v) in map {
+            if let Some(&ci) = seen.get(&k) {
+                r[ci] = v;
+            }
+        }
+        rows.push(r);
+    }
+
+    let mut warnings = Vec::new();
+    let df = build_dataframe_from_rows(&headers, &rows, &mut warnings)?;
+    Ok(ImportTable {
+        name: name.to_string(),
+        df,
+        header_row_1based: 1,
+        warnings,
+    })
+}
+
+/// Reads a JSON file (array of objects, object containing an array, or single object) and flattens nested keys.
+pub fn read_json_file(path: &Path) -> Result<ImportTable> {
+    let raw = std::fs::read_to_string(path).with_context(|| format!("Cannot read {}", path.display()))?;
+    let val: JsonValue = serde_json::from_str(&raw).context("Invalid JSON syntax")?;
+    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("json").to_string();
+    let records = match val {
+        JsonValue::Array(arr) => arr,
+        JsonValue::Object(ref map) => {
+            if let Some((_, JsonValue::Array(arr))) = map.iter().find(|(_, v)| v.is_array()) {
+                arr.clone()
+            } else {
+                vec![val]
+            }
+        }
+        _ => bail!("JSON root must be an array of objects or an object"),
+    };
+    json_records_to_table(&name, &records)
+}
+
+/// Reads a newline-delimited JSON (`.ndjson` / `.jsonl`) file and flattens nested keys.
+pub fn read_ndjson_file(path: &Path) -> Result<ImportTable> {
+    let raw = std::fs::read_to_string(path).with_context(|| format!("Cannot read {}", path.display()))?;
+    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("ndjson").to_string();
+    let mut records = Vec::new();
+    for (i, line) in raw.lines().enumerate() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        let v: JsonValue = serde_json::from_str(t)
+            .with_context(|| format!("Invalid JSON on line {}", i + 1))?;
+        records.push(v);
+    }
+    json_records_to_table(&name, &records)
+}
+
+// ----------------------------------------------------------------------------- HTML tables
+
+fn strip_html_tags(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut in_tag = false;
+    for ch in s.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    unescape_xml(&out).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn find_tag_ci(haystack: &str, needle_lower: &str, from: usize) -> Option<usize> {
+    let lower = haystack.to_ascii_lowercase();
+    lower[from..].find(needle_lower).map(|p| from + p)
+}
+
+/// Extracts every `<table>` from an HTML document into typed `ImportTable`s.
+pub fn read_html_tables(html: &str) -> Result<Vec<ImportTable>> {
+    let mut tables = Vec::new();
+    let mut pos = 0usize;
+    while let Some(ts) = find_tag_ci(html, "<table", pos) {
+        let Some(te) = find_tag_ci(html, "</table>", ts) else { break };
+        let block = &html[ts..te];
+        let mut parsed_rows: Vec<Vec<String>> = Vec::new();
+        let mut rpos = 0usize;
+        while let Some(rs) = find_tag_ci(block, "<tr", rpos) {
+            let Some(re) = find_tag_ci(block, "</tr>", rs) else { break };
+            let rblock = &block[rs..re];
+            let mut cells = Vec::new();
+            let mut cpos = 0usize;
+            while cpos < rblock.len() {
+                let next_th = find_tag_ci(rblock, "<th", cpos);
+                let next_td = find_tag_ci(rblock, "<td", cpos);
+                let (cs, close_tag) = match (next_th, next_td) {
+                    (Some(a), Some(b)) if a < b => (a, "</th>"),
+                    (Some(a), None) => (a, "</th>"),
+                    (_, Some(b)) => (b, "</td>"),
+                    (None, None) => break,
+                };
+                let Some(gt) = rblock[cs..].find('>') else { break };
+                let content_start = cs + gt + 1;
+                let Some(ce) = find_tag_ci(rblock, close_tag, content_start) else { break };
+                cells.push(strip_html_tags(&rblock[content_start..ce]));
+                cpos = ce + close_tag.len();
+            }
+            if !cells.is_empty() {
+                parsed_rows.push(cells);
+            }
+            rpos = re + 5;
+        }
+
+        if !parsed_rows.is_empty() {
+            let max_c = parsed_rows.iter().map(|r| r.len()).max().unwrap_or(0);
+            let mut headers = parsed_rows[0].clone();
+            headers.resize(max_c, String::new());
+            let data_rows: Vec<Vec<RawCell>> = parsed_rows[1..]
+                .iter()
+                .map(|r| {
+                    (0..max_c)
+                        .map(|ci| {
+                            let s = r.get(ci).map(|x| x.as_str()).unwrap_or("").trim();
+                            if s.is_empty() {
+                                RawCell::Empty
+                            } else if let Ok(v) = s.replace(',', "").parse::<f64>() {
+                                RawCell::Number(v)
+                            } else {
+                                RawCell::Text(s.to_string())
+                            }
+                        })
+                        .collect()
+                })
+                .collect();
+            let mut warnings = Vec::new();
+            let df = build_dataframe_from_rows(&headers, &data_rows, &mut warnings)?;
+            tables.push(ImportTable {
+                name: format!("Table {}", tables.len() + 1),
+                df,
+                header_row_1based: 1,
+                warnings,
+            });
+        }
+        pos = te + 8;
+    }
+    Ok(tables)
+}
+
+// ----------------------------------------------------------------------------- Clipboard paste
+
+fn split_delimited_line(line: &str, delim: char) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    let mut chars = line.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '"' {
+            if in_quotes && chars.peek() == Some(&'"') {
+                cur.push('"');
+                chars.next();
+            } else {
+                in_quotes = !in_quotes;
+            }
+        } else if ch == delim && !in_quotes {
+            fields.push(cur.trim().to_string());
+            cur.clear();
+        } else {
+            cur.push(ch);
+        }
+    }
+    fields.push(cur.trim().to_string());
+    fields
+}
+
+/// Parses tabular text copied from Excel, Google Sheets, or a CSV/pipe table.
+pub fn parse_clipboard_table(text: &str) -> Result<ImportTable> {
+    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() {
+        bail!("Clipboard text is empty");
+    }
+    let first = lines[0];
+    let delim = ['\t', ',', ';', '|']
+        .into_iter()
+        .max_by_key(|&d| first.matches(d).count())
+        .filter(|&d| first.matches(d).count() > 0)
+        .unwrap_or('\t');
+
+    let headers = split_delimited_line(first, delim);
+    let data_rows: Vec<Vec<RawCell>> = lines[1..]
+        .iter()
+        .map(|line| {
+            split_delimited_line(line, delim)
+                .into_iter()
+                .map(|cell| {
+                    if cell.is_empty() {
+                        RawCell::Empty
+                    } else if let Ok(v) = cell.replace(',', "").parse::<f64>() {
+                        RawCell::Number(v)
+                    } else {
+                        RawCell::Text(cell)
+                    }
+                })
+                .collect()
+        })
+        .collect();
+
+    let mut warnings = Vec::new();
+    let df = build_dataframe_from_rows(&headers, &data_rows, &mut warnings)?;
+    Ok(ImportTable {
+        name: "Clipboard".into(),
+        df,
+        header_row_1based: 1,
+        warnings,
+    })
+}
+
+// ----------------------------------------------------------------------------- Folder append
+
+/// Walks `dir` deterministically, loads supported files (`.csv`, `.parquet`, `.xlsx`, `.json`, `.ndjson`),
+/// attaches a `_source_file` column, and diagonally concatenates them into one `DataFrame`.
+pub fn append_folder_tables(dir: &Path) -> Result<FolderAppendReport> {
+    let mut paths: Vec<PathBuf> = walkdir::WalkDir::new(dir)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.into_path())
+        .collect();
+    paths.sort();
+
+    let mut frames: Vec<DataFrame> = Vec::new();
+    let mut files_loaded = Vec::new();
+    let mut warnings = Vec::new();
+
+    for p in paths {
+        let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+        let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        let loaded: Result<DataFrame> = match ext.as_str() {
+            "csv" => CsvReadOptions::default()
+                .with_has_header(true)
+                .try_into_reader_with_file_path(Some(p.clone()))
+                .and_then(|r| r.finish())
+                .map_err(|e| anyhow!("{e}")),
+            "parquet" => std::fs::File::open(&p)
+                .map_err(|e| anyhow!("{e}"))
+                .and_then(|f| ParquetReader::new(f).finish().map_err(|e| anyhow!("{e}"))),
+            "xlsx" => read_xlsx_sheet(&p, None).map(|mut t| {
+                warnings.append(&mut t.warnings);
+                t.df
+            }),
+            "json" => read_json_file(&p).map(|mut t| {
+                warnings.append(&mut t.warnings);
+                t.df
+            }),
+            "ndjson" | "jsonl" => read_ndjson_file(&p).map(|mut t| {
+                warnings.append(&mut t.warnings);
+                t.df
+            }),
+            _ => continue,
+        };
+
+        match loaded {
+            Ok(mut df) => {
+                let src_col = Series::new("_source_file".into(), vec![fname.as_str(); df.height()]);
+                let _ = df.with_column(src_col);
+                frames.push(df);
+                files_loaded.push(fname);
+            }
+            Err(e) => {
+                warnings.push(ImportWarning::SkippedFile {
+                    file: fname,
+                    reason: format!("{e}"),
+                });
+            }
+        }
+    }
+
+    if frames.is_empty() {
+        bail!("No supported data files found in {}", dir.display());
+    }
+
+    let lfs: Vec<LazyFrame> = frames.into_iter().map(|d| d.lazy()).collect();
+    let combined = concat(
+        lfs,
+        UnionArgs {
+            diagonal: true,
+            ..Default::default()
+        },
+    )?
+    .collect()?;
+
+    Ok(FolderAppendReport {
+        df: combined,
+        files_loaded,
+        warnings,
+    })
+}
+
+// ----------------------------------------------------------------------------- Locale-neutral date detection
+
+/// Detects ISO (`YYYY-MM-DD`), `DD-MMM-YYYY`, `DD/MM/YYYY`, or `MM/DD/YYYY` across `samples`.
+/// Refuses to guess and returns `DateFormatGuess::Ambiguous` whenever slash dates never exceed 12.
+pub fn detect_date_format(samples: &[&str]) -> DateFormatGuess {
+    let mut iso = 0usize;
+    let mut dmy_mon = 0usize;
+    let mut slash = 0usize;
+    let mut first_gt_12 = false;
+    let mut second_gt_12 = false;
+
+    for raw in samples {
+        let s = raw.trim();
+        if s.is_empty() {
+            continue;
+        }
+        let dash: Vec<&str> = s.split('-').collect();
+        if dash.len() == 3 {
+            if dash[0].len() == 4 && dash[0].chars().all(|c| c.is_ascii_digit()) {
+                iso += 1;
+                continue;
+            }
+            if dash[1].len() == 3 && dash[1].chars().all(|c| c.is_ascii_alphabetic()) {
+                dmy_mon += 1;
+                continue;
+            }
+        }
+        let sl: Vec<&str> = s.split('/').collect();
+        if sl.len() == 3 {
+            if let (Ok(a), Ok(b), Ok(y)) = (sl[0].parse::<u32>(), sl[1].parse::<u32>(), sl[2].parse::<u32>()) {
+                if y >= 1900 && y <= 2200 {
+                    slash += 1;
+                    if a > 12 {
+                        first_gt_12 = true;
+                    }
+                    if b > 12 {
+                        second_gt_12 = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if iso > 0 && slash == 0 && dmy_mon == 0 {
+        DateFormatGuess::IsoYmd
+    } else if dmy_mon > 0 && slash == 0 && iso == 0 {
+        DateFormatGuess::DmyDashMonth
+    } else if slash > 0 && iso == 0 && dmy_mon == 0 {
+        match (first_gt_12, second_gt_12) {
+            (true, false) => DateFormatGuess::DmySlash,
+            (false, true) => DateFormatGuess::MdySlash,
+            _ => DateFormatGuess::Ambiguous,
+        }
+    } else if iso + dmy_mon + slash == 0 {
+        DateFormatGuess::None
+    } else {
+        DateFormatGuess::Ambiguous
+    }
+}
