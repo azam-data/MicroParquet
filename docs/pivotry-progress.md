@@ -136,8 +136,15 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| OB3c | Done | *(this commit)* | Added `src/report_studio.rs` (`PaperSize::{A4, Letter}`, `Orientation::{Portrait, Landscape}`, `ReportBlock::{SectionHeading, Narrative, KpiStrip, FlowTable, PageBreak}`, `ReportDocument`, `resolve_live_text` with missing-key reporting, `paginate_report` with repeated table headers and auto-generated TOC page numbers, and `export_report_pdf` vector PDF export via `printpdf` + DS1 palette + running headers/footers), exported in `src/lib.rs`, and verified `tests/phase3/ob3c_report_studio.rs` on MicroParquet (2/2, 0.38s) and Pivotry `--no-default-features` (2/2, 0.41s). |
+| OB3c | Done | `ac61c65` | Added `src/report_studio.rs` (`PaperSize::{A4, Letter}`, `Orientation::{Portrait, Landscape}`, `ReportBlock::{SectionHeading, Narrative, KpiStrip, FlowTable, PageBreak}`, `ReportDocument`, `resolve_live_text` with missing-key reporting, `paginate_report` with repeated table headers and auto-generated TOC page numbers, and `export_report_pdf` vector PDF export via `printpdf` + DS1 palette + running headers/footers), exported in `src/lib.rs`, and verified `tests/phase3/ob3c_report_studio.rs` on MicroParquet (2/2, 0.38s) and Pivotry `--no-default-features` (2/2, 0.41s). |
 
-## Next Phase
+## Milestone 1 — Phase OB4 (Pivotry v0.1 Release Packaging, Icons & Governance)
 
-- **OB4** (Milestone 1 packaging, installer & release gates) — ready to start next.
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| OB4 | Done | *(this commit)* | Generated Pivotry deep-teal 2×2 turning-grid brand icons (`tools/gen_pivotry_icon.py` → `assets/icon/pivotry.{svg,ico,icns}`, `pivotry_256.png`, `pivotry_icon_256.rgba`) and wired them in `src/ui/theme.rs` & `build.rs`; added `README-PIVOTRY.md`, `CONTRIBUTING.md` (DCO sign-off), `CODE_OF_CONDUCT.md`, `docs/release-notes/pivotry-v0.1.0.md`, and updated `README.md` & `THIRD_PARTY_NOTICES.md`; updated `.github/workflows/main.yml` for dual-edition Windows portable zips + macOS `.app` bundles (`v*` and `pivotry-v*` tags) with notices and release binary guard; verified `tests/phase3/ob4_release.rs` on MicroParquet (2/2) and Pivotry (2/2) plus `cargo check --release --no-default-features --bin pivotry`. |
+
+## Milestone 1 Status & Next Phases
+
+- **Milestone 1 (Pivotry v0.1 Public Preview): COMPLETE** (`OB0`, `OB1`, `DS0`–`DS9`, `OB2`, `OB3a`, `OB3b`, `OB3c`, `OB4`).
+- **Next (Milestone 2 / 3):** **OB2p** (Bangladesh Bank PDF publication recipes & series store with vintages) and **OB3d** (DAX-style formula measures with `ALL()`, safe divide, rank & running total).

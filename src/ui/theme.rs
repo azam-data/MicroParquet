@@ -331,23 +331,55 @@ const LOGO_PLANK_ROUND: f32 = 34.0;
 /// Side of the window icon (`assets/icon/icon_256.rgba`, RGBA, 4 bytes a pixel).
 pub const APP_ICON_SIDE: u32 = 256;
 
-/// Paints the app logo in `rect` (a square): the tile, then the three planks.
+/// Paints the app logo in `rect` (a square): three rising planks for MicroParquet,
+/// or the deep-teal 2x2 pivot grid for Pivotry.
 pub fn paint_app_logo(painter: &egui::Painter, rect: egui::Rect) {
     let s = rect.width() / LOGO_UNITS;
-    painter.rect_filled(rect, APP_MARK_RADIUS, LOGO_TILE);
-    for i in 0..3 {
-        let plank = egui::Rect::from_min_max(
-            rect.min + egui::vec2(LOGO_PLANK_X[i] * s, LOGO_PLANK_TOP[i] * s),
-            rect.min + egui::vec2((LOGO_PLANK_X[i] + LOGO_PLANK_W) * s, LOGO_PLANK_BASE * s),
+    #[cfg(feature = "banking")]
+    {
+        painter.rect_filled(rect, APP_MARK_RADIUS, LOGO_TILE);
+        for i in 0..3 {
+            let plank = egui::Rect::from_min_max(
+                rect.min + egui::vec2(LOGO_PLANK_X[i] * s, LOGO_PLANK_TOP[i] * s),
+                rect.min + egui::vec2((LOGO_PLANK_X[i] + LOGO_PLANK_W) * s, LOGO_PLANK_BASE * s),
+            );
+            painter.rect_filled(plank, LOGO_PLANK_ROUND * s, LOGO_PLANKS[i]);
+        }
+    }
+    #[cfg(not(feature = "banking"))]
+    {
+        let bg = active_tokens(false).accent;
+        painter.rect_filled(rect, APP_MARK_RADIUS, bg);
+        let r = 52.0 * s;
+        let cells: [(f32, f32, f32, f32, Color32); 4] = [
+            (196.0, 216.0, 472.0, 492.0, Color32::WHITE),
+            (196.0, 532.0, 472.0, 808.0, hex(0x99F6E4)),
+            (512.0, 532.0, 788.0, 808.0, hex(0x5EEAD4)),
+            (542.0, 198.0, 806.0, 462.0, Color32::WHITE),
+        ];
+        for (x0, y0, x1, y1, col) in cells {
+            let cell = egui::Rect::from_min_max(
+                rect.min + egui::vec2(x0 * s, y0 * s),
+                rect.min + egui::vec2(x1 * s, y1 * s),
+            );
+            painter.rect_filled(cell, r, col);
+        }
+        let inner = egui::Rect::from_min_max(
+            rect.min + egui::vec2(626.0 * s, 282.0 * s),
+            rect.min + egui::vec2(722.0 * s, 378.0 * s),
         );
-        painter.rect_filled(plank, LOGO_PLANK_ROUND * s, LOGO_PLANKS[i]);
+        painter.rect_filled(inner, 22.0 * s, bg);
     }
 }
 
 /// The window and taskbar icon (replaces eframe's default "e").
 pub fn app_icon() -> egui::IconData {
+    #[cfg(feature = "banking")]
+    let bytes: &[u8] = include_bytes!("../../assets/icon/icon_256.rgba");
+    #[cfg(not(feature = "banking"))]
+    let bytes: &[u8] = include_bytes!("../../assets/icon/pivotry_icon_256.rgba");
     egui::IconData {
-        rgba: include_bytes!("../../assets/icon/icon_256.rgba").to_vec(),
+        rgba: bytes.to_vec(),
         width: APP_ICON_SIDE,
         height: APP_ICON_SIDE,
     }

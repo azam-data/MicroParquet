@@ -1,10 +1,18 @@
-name: Build & Release MicroParquet (Windows & macOS M4 .app)
+name: Build & Release MicroParquet & Pivotry (Windows & macOS M4 .app)
 
 on:
   workflow_dispatch: # Allows manual 1-click build in the GitHub Actions tab
     inputs:
+      editions:
+        description: 'Which edition(s) to build (a v* tag builds both; pivotry-v* builds Pivotry)'
+        type: choice
+        options:
+          - both
+          - pivotry
+          - microparquet
+        default: both
       platforms:
-        description: 'Which platforms to build (a pushed v* tag always builds both)'
+        description: 'Which platforms to build (a pushed tag always builds both)'
         type: choice
         options:
           - windows
@@ -13,14 +21,15 @@ on:
         default: windows
   push:
     tags:
-      - 'v*'         # Publishes a GitHub Release when you push a tag like v1.1.0 (a manual run never does)
+      - 'v*'          # Publishes MicroParquet + Pivotry release archives
+      - 'pivotry-v*'  # Publishes Pivotry Standard release archives
 
 permissions:
   contents: write
 
 jobs:
   plan:
-    name: Choose the platforms
+    name: Choose editions and platforms
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.pick.outputs.matrix }}
@@ -29,15 +38,27 @@ jobs:
         id: pick
         env:
           PLATFORMS: ${{ github.event_name == 'workflow_dispatch' && inputs.platforms || 'both' }}
+          EDITIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.editions || (startsWith(github.ref, 'refs/tags/pivotry-v') && 'pivotry' || 'both') }}
         run: |
-          WIN='{"os_name":"Windows-x64-Portable","runner":"windows-latest","target":"x86_64-pc-windows-msvc","bin_name":"MicroParquet.exe","archive_name":"MicroParquet-Windows-x64-Portable.zip"}'
-          MAC='{"os_name":"macOS-Apple-Silicon-M4-App","runner":"macos-latest","target":"aarch64-apple-darwin","bin_name":"MicroParquet","archive_name":"MicroParquet-macOS-AppleSilicon-App.zip"}'
-          case "$PLATFORMS" in
-            windows) LIST="$WIN" ;;
-            macos) LIST="$MAC" ;;
-            both) LIST="$WIN,$MAC" ;;
-            *) echo "Unknown platforms '$PLATFORMS'. Use windows, macos or both."; exit 1 ;;
-          esac
+          MP_WIN='{"edition":"microparquet","app_name":"MicroParquet","bundle_id":"com.azamdata.microparquet","icon_icns":"assets/icon/microparquet.icns","readme":"README.md","cargo_flags":"","os_name":"MicroParquet-Windows-x64-Portable","runner":"windows-latest","target":"x86_64-pc-windows-msvc","bin_target":"MicroParquet","bin_name":"MicroParquet.exe","archive_name":"MicroParquet-Windows-x64-Portable.zip"}'
+          MP_MAC='{"edition":"microparquet","app_name":"MicroParquet","bundle_id":"com.azamdata.microparquet","icon_icns":"assets/icon/microparquet.icns","readme":"README.md","cargo_flags":"","os_name":"MicroParquet-macOS-Apple-Silicon-App","runner":"macos-latest","target":"aarch64-apple-darwin","bin_target":"MicroParquet","bin_name":"MicroParquet","archive_name":"MicroParquet-macOS-AppleSilicon-App.zip"}'
+          PV_WIN='{"edition":"pivotry","app_name":"Pivotry","bundle_id":"com.azamdata.pivotry","icon_icns":"assets/icon/pivotry.icns","readme":"README-PIVOTRY.md","cargo_flags":"--no-default-features","os_name":"Pivotry-Windows-x64-Portable","runner":"windows-latest","target":"x86_64-pc-windows-msvc","bin_target":"pivotry","bin_name":"pivotry.exe","archive_name":"Pivotry-Windows-x64-Portable.zip"}'
+          PV_MAC='{"edition":"pivotry","app_name":"Pivotry","bundle_id":"com.azamdata.pivotry","icon_icns":"assets/icon/pivotry.icns","readme":"README-PIVOTRY.md","cargo_flags":"--no-default-features","os_name":"Pivotry-macOS-Apple-Silicon-App","runner":"macos-latest","target":"aarch64-apple-darwin","bin_target":"pivotry","bin_name":"pivotry","archive_name":"Pivotry-macOS-AppleSilicon-App.zip"}'
+
+          ITEMS=()
+          if [ "$EDITIONS" = "both" ] || [ "$EDITIONS" = "microparquet" ]; then
+            if [ "$PLATFORMS" = "both" ] || [ "$PLATFORMS" = "windows" ]; then ITEMS+=("$MP_WIN"); fi
+            if [ "$PLATFORMS" = "both" ] || [ "$PLATFORMS" = "macos" ]; then ITEMS+=("$MP_MAC"); fi
+          fi
+          if [ "$EDITIONS" = "both" ] || [ "$EDITIONS" = "pivotry" ]; then
+            if [ "$PLATFORMS" = "both" ] || [ "$PLATFORMS" = "windows" ]; then ITEMS+=("$PV_WIN"); fi
+            if [ "$PLATFORMS" = "both" ] || [ "$PLATFORMS" = "macos" ]; then ITEMS+=("$PV_MAC"); fi
+          fi
+          if [ "${#ITEMS[@]}" -eq 0 ]; then
+            echo "Empty build matrix for EDITIONS=$EDITIONS PLATFORMS=$PLATFORMS"
+            exit 1
+          fi
+          LIST=$(IFS=,; echo "${ITEMS[*]}")
           echo "matrix={\"include\":[$LIST]}" >> "$GITHUB_OUTPUT"
 
   # A tag push runs the tests first: nothing is built or released from a tag whose tests fail.
@@ -51,8 +72,8 @@ jobs:
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v4
-      # The v1.7.0 release was built with Cargo.toml still at 1.6.0: a pushed tag must name the version.
-      - name: Check the tag matches Cargo.toml
+      # The v1.7.0 release was built with Cargo.toml still at 1.6.0: a pushed v* tag must name the version.
+      - name: Check the v* tag matches Cargo.toml
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG: ${{ github.ref_name }}
@@ -68,6 +89,13 @@ jobs:
         run: cargo test
       - name: cargo test --no-default-features (Pivotry)
         run: cargo test --no-default-features
+      - name: Verify Pivotry release binary guard
+        run: |
+          if cargo check --release --bin pivotry 2>/dev/null; then
+            echo "ERROR: pivotry compiled with banking feature enabled!"
+            exit 1
+          fi
+          cargo check --release --no-default-features --bin pivotry
 
   build:
     name: Build (${{ matrix.os_name }})
@@ -97,33 +125,44 @@ jobs:
         run: cargo clippy --all-features --target ${{ matrix.target }}
 
       - name: 4. Compile Release Binary
-        run: cargo build --release --bin MicroParquet --target ${{ matrix.target }}
+        run: cargo build --release ${{ matrix.cargo_flags }} --bin ${{ matrix.bin_target }} --target ${{ matrix.target }}
 
       - name: 5. Package Portable Archive (Windows)
         if: matrix.runner == 'windows-latest'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "dist/portable_data/macros"
-          New-Item -ItemType Directory -Force -Path "dist/portable_data/schemas"
-          New-Item -ItemType Directory -Force -Path "dist/portable_data/curves"
-          New-Item -ItemType Directory -Force -Path "dist/portable_data/temp_scratch"
+          if ("${{ matrix.edition }}" -eq "microparquet") {
+            New-Item -ItemType Directory -Force -Path "dist/portable_data/macros"
+            New-Item -ItemType Directory -Force -Path "dist/portable_data/schemas"
+            New-Item -ItemType Directory -Force -Path "dist/portable_data/curves"
+            New-Item -ItemType Directory -Force -Path "dist/portable_data/temp_scratch"
+          } else {
+            New-Item -ItemType Directory -Force -Path "dist/pivotry_data/macros"
+            New-Item -ItemType Directory -Force -Path "dist/pivotry_data/schemas"
+            New-Item -ItemType Directory -Force -Path "dist/pivotry_data/themes"
+            New-Item -ItemType Directory -Force -Path "dist/pivotry_data/temp_scratch"
+          }
           Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" -Destination "dist/"
+          Copy-Item "LICENSE" -Destination "dist/"
+          Copy-Item "THIRD_PARTY_NOTICES.md" -Destination "dist/"
+          Copy-Item "${{ matrix.readme }}" -Destination "dist/README.md"
           Compress-Archive -Path "dist/*" -DestinationPath "${{ matrix.archive_name }}" -Force
 
       - name: 5. Package macOS .app Bundle (Apple Silicon M4)
         if: matrix.runner != 'windows-latest'
         shell: bash
         run: |
-          APP_DIR="dist/MicroParquet.app"
-          # portable_data is created next to the .app (or in ~/Library/Application Support/MicroParquet
-          # when that folder is read-only) on first run; nothing is packed inside the bundle.
+          APP_DIR="dist/${{ matrix.app_name }}.app"
           VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
           mkdir -p "${APP_DIR}/Contents/MacOS"
           mkdir -p "${APP_DIR}/Contents/Resources"
 
-          cp "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" "${APP_DIR}/Contents/MacOS/MicroParquet"
-          chmod +x "${APP_DIR}/Contents/MacOS/MicroParquet"
-          cp assets/icon/microparquet.icns "${APP_DIR}/Contents/Resources/MicroParquet.icns"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" "${APP_DIR}/Contents/MacOS/${{ matrix.app_name }}"
+          chmod +x "${APP_DIR}/Contents/MacOS/${{ matrix.app_name }}"
+          cp "${{ matrix.icon_icns }}" "${APP_DIR}/Contents/Resources/${{ matrix.app_name }}.icns"
+          cp LICENSE "${APP_DIR}/Contents/Resources/LICENSE"
+          cp THIRD_PARTY_NOTICES.md "${APP_DIR}/Contents/Resources/THIRD_PARTY_NOTICES.md"
+          cp "${{ matrix.readme }}" "${APP_DIR}/Contents/Resources/README.md"
 
           cat > "${APP_DIR}/Contents/Info.plist" << EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -131,15 +170,15 @@ jobs:
           <plist version="1.0">
           <dict>
               <key>CFBundleExecutable</key>
-              <string>MicroParquet</string>
+              <string>${{ matrix.app_name }}</string>
               <key>CFBundleIdentifier</key>
-              <string>com.azamdata.microparquet</string>
+              <string>${{ matrix.bundle_id }}</string>
               <key>CFBundleName</key>
-              <string>MicroParquet</string>
+              <string>${{ matrix.app_name }}</string>
               <key>CFBundleDisplayName</key>
-              <string>MicroParquet</string>
+              <string>${{ matrix.app_name }}</string>
               <key>CFBundleIconFile</key>
-              <string>MicroParquet</string>
+              <string>${{ matrix.app_name }}</string>
               <key>CFBundleVersion</key>
               <string>${VERSION}</string>
               <key>CFBundleShortVersionString</key>
@@ -162,7 +201,7 @@ jobs:
 
       - name: 5c. Find the release notes of this tag
         id: notes
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/pivotry-v'))
         shell: bash
         run: |
           f="docs/release-notes/${GITHUB_REF_NAME}.md"
@@ -174,11 +213,10 @@ jobs:
           name: ${{ matrix.os_name }}
           path: ${{ matrix.archive_name }}
 
-      - name: 7. Publish to GitHub Releases (only when a v* tag is pushed; a manual run never publishes)
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      - name: 7. Publish to GitHub Releases (only when a v* or pivotry-v* tag is pushed; a manual run never publishes)
+        if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/pivotry-v'))
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ matrix.archive_name }}
-          # the notes written for this version (docs/release-notes/<tag>.md), then GitHub's list of changes
           body_path: ${{ steps.notes.outputs.path }}
           generate_release_notes: true

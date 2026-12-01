@@ -94,11 +94,16 @@ fn main() {
     // The .exe's own icon (Explorer, a pinned taskbar shortcut); the window icon is set at run time.
     #[cfg(windows)]
     {
-        println!("cargo:rerun-if-changed=assets/icon/microparquet.ico");
+        let icon_path = if std::env::var_os("CARGO_FEATURE_BANKING").is_some() {
+            "assets/icon/microparquet.ico"
+        } else {
+            "assets/icon/pivotry.ico"
+        };
+        println!("cargo:rerun-if-changed={icon_path}");
         let mut res = winresource::WindowsResource::new();
-        res.set_icon("assets/icon/microparquet.ico");
+        res.set_icon(icon_path);
         if let Err(e) = res.compile() {
-            panic!("Could not embed the Windows icon (assets/icon/microparquet.ico): {e}");
+            panic!("Could not embed the Windows icon ({icon_path}): {e}");
         }
     }
 }
