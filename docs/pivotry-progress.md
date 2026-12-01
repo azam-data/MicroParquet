@@ -31,6 +31,15 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 | Binary guard | `cargo check --release --bin pivotry` | Pass — fails at compile time with `error: Build pivotry with --no-default-features` in `src/bin/pivotry.rs:4`; `cargo check --release --no-default-features --bin pivotry` exits 0 |
 | `.mpproj` round-trip | `ob1_pivotry::ob1_mpproj_with_banking_steps_round_trips_unchanged` (both editions) | Pass — banking steps deserialize as `Unavailable` in Pivotry, pipeline runs cleanly, and saved JSON matches original verbatim |
 
+## Milestone 1 — Phase DS0 (Baseline & Measuring Tools)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS0.1 | Done | `5f93da7` | Added 16-screen canonical screenshot harness (`src/ui/ds0_harness.rs`) and `tools/contact_sheet.py`; generated light & dark baseline PNGs + 4×4 contact sheets for both MicroParquet (`docs/design/shots/ds0/microparquet/`) and Pivotry (`docs/design/shots/ds0/pivotry/`). |
+| DS0.2 | Done | `93a6640` | Added `tools/ds_audit.py` and `docs/design/ds0-audit.md`: 42 raw colour literals (11 prod files), 8 raw size/stroke literals (5 prod files), 390 `pub const` entries in `src/ui/theme.rs`, 8 independent palette files. |
+| DS0.3 / DS0.4 / DS0.6 | Done | `be865b0` | Added `src/ui/ds0_bench.rs` and `docs/design/ds0-baseline.md`: 5-scenario speed baseline (`5,000-mark chart`: 215.48 ms / 15,109 shapes; `12-tile dashboard idle`: 13.34 ms / 39 stroked rects; `100k-row table`: 11.21 ms), spaciousness baseline (116 pt fixed chrome, 59.8% canvas at 1320×740), and Source Sans 3 tabular-figure specimen (`docs/design/shots/ds0/specimen-tabular-figures[-dark].png`, digits `0`–`9` verified identical width at 12/14/20/32 pt). |
+| DS0.5 | Done | *(this commit)* | Verified cloud container export preview capabilities (`docs/design/ds0-export-capabilities.md`: App UI, PDF via `pdftoppm`, HTML via headless Chrome; PPTX/Excel via XML tests + owner check) and logged DS0 decisions in `docs/design-system-decisions.md`. |
+
 ## Next Phase
 
-- **DS0** (Baseline and measuring tools) — ready to start once OB1 is reviewed.
+- **DS1** (One token source `src/design/` and theme engine, including Power BI theme JSON import) — ready to start once DS0 is reviewed.
