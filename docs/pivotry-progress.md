@@ -121,11 +121,23 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| OB3a.1 | Done | *(this batch)* | Created `src/shell6.rs`: shared 6-panel navigation model (`Panel6`: `Home`, `Data`, `Model`, `Measures`, `Visuals`, `DashboardStudio`, `ReportStudio`), `RailGroup` (`Prepare`/`Analyse`/`Present`), `AppMode` (`Author`/`Viewer`), studio insert guard (`studio_allows_insert` refusing raw data tables), and bounded `GlobalUndoStack`. |
-| OB3a.2 | Done | *(this batch)* | Added `MeasureKind` (`Stock`/`Flow`/`Ratio` with `allows_date_sum()`), `TimePreset` (`MTD`/`QTD`/`YTD`/`SPLY`/`Rolling3m`/`Rolling12m`), `RagBand`/`RagStatus` evaluation, and `MeasureMeta` (folders & target bands) to `src/measures.rs`. |
-| OB3a.3 | Done | *(this batch)* | Created `src/ui/shell6.rs` on DS4 kit components: collapsible labelled rail (`168 px` ↔ `48 px`) with Author/Viewer toggle, Measures panel, Visuals filter bar & Tableau-style shelf strip (unlimited Rows), and Report studio A4 Portrait/Landscape preview. |
-| OB3a.4 | Done | *(this batch)* | Added `tests/phase3/ob3a_shell.rs` (5-level Nested pivot indenting levels `0..=4` + PDF & PPTX export, 6-panel Viewer mode, studio insert guard, `GlobalUndoStack`, `MeasureMeta`/`RagBand`) and `src/ui/ob3a_tests.rs` (light/dark at `800×560` & `1320×740`). Verified on MicroParquet (3/3 + 1/1) and Pivotry `--no-default-features` (3/3 + 1/1). |
+| OB3a.1 | Done | `bcc0c38` | Created `src/shell6.rs`: shared 6-panel navigation model (`Panel6`: `Home`, `Data`, `Model`, `Measures`, `Visuals`, `DashboardStudio`, `ReportStudio`), `RailGroup` (`Prepare`/`Analyse`/`Present`), `AppMode` (`Author`/`Viewer`), studio insert guard (`studio_allows_insert` refusing raw data tables), and bounded `GlobalUndoStack`. |
+| OB3a.2 | Done | `7241632` | Added `MeasureKind` (`Stock`/`Flow`/`Ratio` with `allows_date_sum()`), `TimePreset` (`MTD`/`QTD`/`YTD`/`SPLY`/`Rolling3m`/`Rolling12m`), `RagBand`/`RagStatus` evaluation, and `MeasureMeta` (folders & target bands) to `src/measures.rs`. |
+| OB3a.3 | Done | `18b6284` | Created `src/ui/shell6.rs` on DS4 kit components: collapsible labelled rail (`168 px` ↔ `48 px`) with Author/Viewer toggle, Measures panel, Visuals filter bar & Tableau-style shelf strip (unlimited Rows), and Report studio A4 Portrait/Landscape preview. |
+| OB3a.4 | Done | `25169b3` | Added `tests/phase3/ob3a_shell.rs` (5-level Nested pivot indenting levels `0..=4` + PDF & PPTX export, 6-panel Viewer mode, studio insert guard, `GlobalUndoStack`, `MeasureMeta`/`RagBand`) and `src/ui/ob3a_tests.rs` (light/dark at `800×560` & `1320×740`). Verified on MicroParquet (3/3 + 1/1) and Pivotry `--no-default-features` (3/3 + 1/1). |
+
+## Milestone 1 — Phase OB3b (Chart Wave A)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| OB3b | Done | `d819acd` | Added `src/charts/wave_a.rs` (`WaveAChart::{Combo, Funnel, Gauge, Bullet, Radar, Pareto, SmallMultiples}`, `layout_wave_a`, `wave_a_echarts_option`), exported in `src/charts/mod.rs`, and verified `tests/phase3/ob3b_charts.rs` on MicroParquet (1/1, 0.01s) and Pivotry `--no-default-features` (1/1, 0.02s). |
+
+## Milestone 1 — Phase OB3c (Paginated Report Studio)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| OB3c | Done | *(this commit)* | Added `src/report_studio.rs` (`PaperSize::{A4, Letter}`, `Orientation::{Portrait, Landscape}`, `ReportBlock::{SectionHeading, Narrative, KpiStrip, FlowTable, PageBreak}`, `ReportDocument`, `resolve_live_text` with missing-key reporting, `paginate_report` with repeated table headers and auto-generated TOC page numbers, and `export_report_pdf` vector PDF export via `printpdf` + DS1 palette + running headers/footers), exported in `src/lib.rs`, and verified `tests/phase3/ob3c_report_studio.rs` on MicroParquet (2/2, 0.38s) and Pivotry `--no-default-features` (2/2, 0.41s). |
 
 ## Next Phase
 
-- **OB3b / OB3c** (General chart library extensions & full paginated Report Studio composition) — ready to start once OB3a is reviewed.
+- **OB4** (Milestone 1 packaging, installer & release gates) — ready to start next.

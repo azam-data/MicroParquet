@@ -62,6 +62,7 @@ pub mod pivot_time;
 pub mod pivot_view;
 pub mod pptx;
 pub mod report_html;
+pub mod report_studio;
 #[cfg(feature = "banking")]
 pub mod rules;
 pub mod connectors;
