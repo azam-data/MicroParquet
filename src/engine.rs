@@ -2646,7 +2646,7 @@ pub fn apply_steps_to(lf: LazyFrame, steps: &[TransformStep]) -> Result<LazyFram
 
 fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
     match step {
-        TransformStep::Skipped { .. } => Ok(lf),
+        TransformStep::Skipped { .. } | TransformStep::Unavailable { .. } => Ok(lf),
         TransformStep::SelectAndReorderColumns { cols } => {
             let exprs: Vec<Expr> = cols.iter().map(|c| col(c)).collect();
             Ok(lf.select(exprs))

@@ -36,7 +36,8 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::SortRows { .. }
         | TransformStep::ConvertToNumber { .. }
         | TransformStep::SqlQuery { .. }
-        | TransformStep::Skipped { .. } => return None,
+        | TransformStep::Skipped { .. }
+        | TransformStep::Unavailable { .. } => return None,
     })
 }
 

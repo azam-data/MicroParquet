@@ -43,6 +43,7 @@ fn has_python_translation(step: &TransformStep) -> bool {
             | TransformStep::ClassifyOverdue { .. }
             | TransformStep::IfrsEcl { .. }
             | TransformStep::PivotTable { .. }
+            | TransformStep::Unavailable { .. }
     )
 }
 
@@ -1265,7 +1266,8 @@ pub fn generate_python_polars_code(
             | TransformStep::LoanLimitUtilization { .. }
             | TransformStep::ClassifyOverdue { .. }
             | TransformStep::IfrsEcl { .. }
-            | TransformStep::PivotTable { .. } => {
+            | TransformStep::PivotTable { .. }
+            | TransformStep::Unavailable { .. } => {
                 py.push_str(&format!(
                     "raise NotImplementedError(\"Step {} '{}' has no Python translation in this version; run it in MicroParquet\")\n\n",
                     idx + 1,

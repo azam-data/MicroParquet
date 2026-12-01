@@ -2042,9 +2042,124 @@ impl SqlJoinKind {
     }
 }
 
-/// Serializable transformation step stored in a Tab's Applied Steps & .mpq.json Macros
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub enum TransformStep {
+macro_rules! define_transform_step {
+    (
+        $(
+            $(#[doc = $doc:literal])*
+            $(#[cfg($cfg_meta:meta)])?
+            $variant:ident {
+                $(
+                    $(#[doc = $fdoc:literal])*
+                    $(#[serde($($serde_arg:tt)*)])?
+                    $field:ident : $fty:ty
+                ),* $(,)?
+            }
+        ),* $(,)?
+    ) => {
+        /// Serializable transformation step stored in a Tab's Applied Steps & .mpq.json Macros
+        #[derive(Clone, Debug)]
+        pub enum TransformStep {
+            $(
+                $(#[doc = $doc])*
+                $(#[cfg($cfg_meta)])?
+                $variant {
+                    $(
+                        $(#[doc = $fdoc])*
+                        $field: $fty,
+                    )*
+                },
+            )*
+            /// A step saved by another edition (e.g. a banking step opened in Pivotry).
+            /// Preserved untouched on save so round-tripping never silently drops steps.
+            Unavailable {
+                kind: String,
+                raw: serde_json::Value,
+            },
+        }
+
+        #[derive(Deserialize)]
+        enum KnownTransformStep {
+            $(
+                $(#[cfg($cfg_meta)])?
+                $variant {
+                    $(
+                        $(#[serde($($serde_arg)*)])?
+                        $field: $fty,
+                    )*
+                },
+            )*
+        }
+
+        impl From<KnownTransformStep> for TransformStep {
+            fn from(k: KnownTransformStep) -> Self {
+                match k {
+                    $(
+                        $(#[cfg($cfg_meta)])?
+                        KnownTransformStep::$variant { $($field),* } => TransformStep::$variant { $($field),* },
+                    )*
+                }
+            }
+        }
+
+        #[derive(Serialize)]
+        enum KnownTransformStepRef<'a> {
+            $(
+                $(#[cfg($cfg_meta)])?
+                $variant {
+                    $(
+                        $(#[serde($($serde_arg)*)])?
+                        $field: &'a $fty,
+                    )*
+                },
+            )*
+        }
+
+        const KNOWN_STEP_VARIANTS: &[&str] = &[
+            $(
+                $(#[cfg($cfg_meta)])?
+                stringify!($variant),
+            )*
+        ];
+
+        impl Serialize for TransformStep {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                match self {
+                    TransformStep::Unavailable { raw, .. } => raw.serialize(serializer),
+                    $(
+                        $(#[cfg($cfg_meta)])?
+                        TransformStep::$variant { $($field),* } => {
+                            KnownTransformStepRef::$variant { $($field),* }.serialize(serializer)
+                        }
+                    )*
+                }
+            }
+        }
+
+        impl<'de> Deserialize<'de> for TransformStep {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let val = serde_json::Value::deserialize(deserializer)?;
+                let unknown_kind = match &val {
+                    serde_json::Value::Object(map) if map.len() == 1 => {
+                        let k = map.keys().next().unwrap();
+                        (!KNOWN_STEP_VARIANTS.contains(&k.as_str())).then(|| k.clone())
+                    }
+                    serde_json::Value::String(s) if !KNOWN_STEP_VARIANTS.contains(&s.as_str()) => {
+                        Some(s.clone())
+                    }
+                    _ => None,
+                };
+                if let Some(kind) = unknown_kind {
+                    return Ok(TransformStep::Unavailable { kind, raw: val });
+                }
+                KnownTransformStep::deserialize(val)
+                    .map(Into::into)
+                    .map_err(serde::de::Error::custom)
+            }
+        }
+    };
+}
+
+define_transform_step! {
     SelectAndReorderColumns {
         cols: Vec<String>,
     },
@@ -2378,6 +2493,11 @@ impl TransformStep {
         matches!(self, TransformStep::Skipped { .. })
     }
 
+    /// True for a step saved by another edition (or a `Skipped` wrapper around one).
+    pub fn is_unavailable(&self) -> bool {
+        matches!(self.inner(), TransformStep::Unavailable { .. })
+    }
+
     /// True for a filter that is turned on (rows are removed by it, so the control total is
     /// expected to differ from the source's).
     pub fn is_active_filter(&self) -> bool {
@@ -2409,6 +2529,7 @@ impl TransformStep {
             TransformStep::GroupByPivot { .. } | TransformStep::PivotTable { .. } => "Pivot",
             TransformStep::SqlQuery { .. } => "SQL",
             TransformStep::SplitDate { .. } => "Split date",
+            TransformStep::Unavailable { .. } => "Unavailable step",
             TransformStep::Skipped { .. } => "Off",
         }
     }
@@ -2555,6 +2676,9 @@ impl TransformStep {
             TransformStep::SqlQuery { .. } => "SQL Query Transform".to_string(),
             TransformStep::SplitDate { column, parts, .. } => {
                 format!("Split date: {} \u{2192} {} column{}", column, parts.len(), if parts.len() == 1 { "" } else { "s" })
+            }
+            TransformStep::Unavailable { kind, .. } => {
+                format!("Unavailable step (needs the Banking add-on): {}", kind)
             }
         }
     }
@@ -3152,4 +3276,62 @@ pub enum Shade {
     Upgrade,
     /// To a worse grade.
     Downgrade,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unavailable_step_round_trips_losslessly() {
+        let json = serde_json::json!({
+            "FutureBankingStep": {
+                "balance_col": "Balance",
+                "shock_bps": 200,
+                "nested": { "flag": true, "items": [1, "a"] }
+            }
+        });
+        let step: TransformStep = serde_json::from_value(json.clone()).expect("unknown tag deserializes as Unavailable");
+        assert!(step.is_unavailable());
+        assert!(!step.is_skipped());
+        match &step {
+            TransformStep::Unavailable { kind, raw } => {
+                assert_eq!(kind, "FutureBankingStep");
+                assert_eq!(raw, &json);
+            }
+            other => panic!("expected Unavailable, got {:?}", other),
+        }
+        let reserialized = serde_json::to_value(&step).expect("Unavailable serializes");
+        assert_eq!(reserialized, json);
+    }
+
+    #[test]
+    fn skipped_unavailable_step_round_trips_losslessly() {
+        let json = serde_json::json!({
+            "Skipped": {
+                "step": {
+                    "FutureBankingStep": {
+                        "balance_col": "Balance",
+                        "shock_bps": 200
+                    }
+                }
+            }
+        });
+        let step: TransformStep = serde_json::from_value(json.clone()).expect("Skipped(Unavailable) deserializes");
+        assert!(step.is_skipped());
+        assert!(step.is_unavailable());
+        let reserialized = serde_json::to_value(&step).expect("Skipped(Unavailable) serializes");
+        assert_eq!(reserialized, json);
+    }
+
+    #[test]
+    fn malformed_known_step_still_fails_loudly() {
+        let json = serde_json::json!({
+            "RenameColumn": {
+                "old_name": 123
+            }
+        });
+        let res: Result<TransformStep, _> = serde_json::from_value(json);
+        assert!(res.is_err(), "malformed known step should fail deserialization");
+    }
 }
