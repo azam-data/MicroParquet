@@ -128,6 +128,8 @@ mod render_tests_fb;
 #[cfg(test)]
 mod render_tests_p14;
 #[cfg(test)]
+mod ds0_harness;
+#[cfg(test)]
 mod tests;
 pub mod theme;
 

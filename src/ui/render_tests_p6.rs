@@ -1552,7 +1552,7 @@ fn p1_book() -> DataFrame {
 }
 
 /// A tab "Loans" and the repricing-gap result tab made from it; the data folder is the test's own.
-fn p1_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
+pub(super) fn p1_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
     micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
@@ -2314,7 +2314,7 @@ fn p5_a_product_without_a_weightage_stops_the_build_and_is_named() {
 #[test]
 fn p6_the_gap_dialog_has_the_stress_option_that_needs_a_profile_and_names_the_tab_stressed() {
     for (ppp, w, h) in SCREENS {
-        let mut rig = p1_rig("p6p6a", ppp, w, h);
+        let mut rig = banking_p6_p1p2::p1_rig("p6p6a", ppp, w, h);
         let what = rig.what.clone();
         let root = rig.app.paths.root_dir.clone();
         let dir = root.join("behaviour");
