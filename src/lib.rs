@@ -68,6 +68,7 @@ pub mod connectors;
 pub mod samples;
 pub mod schema_templates;
 pub mod settings;
+pub mod shell6;
 pub mod target;
 pub mod whatif;
 pub mod sort_lists;
