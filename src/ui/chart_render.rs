@@ -102,14 +102,35 @@ pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
                 painter.rect_filled(*rect, round(*r), *fill);
             }
             Prim::Line { a, b, w, col } => {
-                painter.line_segment([*a, *b], egui::Stroke::new(*w, *col));
+                // DS2.1: quiet horizontal gridlines at 60% alpha.
+                let is_grid = *col == theme::hex(ct::INK_LIGHT.grid) || *col == theme::hex(ct::INK_DARK.grid);
+                let stroke_col = if is_grid { col.linear_multiply(0.60) } else { *col };
+                painter.line_segment([*a, *b], egui::Stroke::new(*w, stroke_col));
             }
             Prim::Tris { tris, fill } => {
+                // DS2.1: soft vertical gradient under translucent area fills (full alpha at top, fading toward baseline).
+                let (mut y_min, mut y_max) = (f32::MAX, f32::MIN);
+                if fill.a() < 250 {
+                    for tri in tris {
+                        for v in tri {
+                            y_min = y_min.min(v.y);
+                            y_max = y_max.max(v.y);
+                        }
+                    }
+                }
+                let span = (y_max - y_min).max(1.0);
                 let mut mesh = egui::epaint::Mesh::default();
                 for t in tris {
                     let base = mesh.vertices.len() as u32;
                     for v in t {
-                        mesh.colored_vertex(*v, *fill);
+                        let c = if fill.a() < 250 {
+                            let frac = ((v.y - y_min) / span).clamp(0.0, 1.0);
+                            let a = ((fill.a() as f32) * (1.15 - 0.85 * frac)).round().clamp(8.0, 255.0) as u8;
+                            egui::Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), a)
+                        } else {
+                            *fill
+                        };
+                        mesh.colored_vertex(*v, c);
                     }
                     mesh.add_triangle(base, base + 1, base + 2);
                 }
