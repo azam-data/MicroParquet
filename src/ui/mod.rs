@@ -134,6 +134,7 @@ mod ds0_harness;
 mod ds0_bench;
 pub mod kit;
 pub mod motion;
+pub mod shell6;
 #[cfg(test)]
 mod ds2_tests;
 #[cfg(test)]
@@ -144,6 +145,8 @@ mod ds4_tests;
 mod ds5_tests;
 #[cfg(test)]
 mod ds8_tests;
+#[cfg(test)]
+mod ob3a_tests;
 #[cfg(test)]
 mod tests;
 pub mod theme;
