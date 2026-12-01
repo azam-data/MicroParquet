@@ -1731,62 +1731,116 @@ impl MicroParquetApp {
         }
     }
 
-    /// A KPI card: the number, the change with its arrow and words, and the sparkline. A tooltip carries the same words.
+    /// DS2.3 KPI card v2: responsive hero number, soft-tinted delta pill (arrow + words, never colour alone),
+    /// target graphic, and full-width sparkline with soft area fill.
     fn draw_kpi(ui: &mut egui::Ui, tk: &theme::Tokens, spec: &KpiSpec, v: &KpiValue, default_unit: KpiUnit, id: &str, rects: &mut Vec<(String, egui::Rect)>) {
         let kv = view(spec, v, default_unit);
-        let tone_colour = |t: Tone| match t {
-            Tone::Good => tk.success,
-            Tone::Bad => tk.danger,
-            Tone::Neutral => tk.muted,
-        };
+        let dark = ui.visuals().dark_mode;
+        let pal = micro_parquet::design::active_palette(dark);
+        let avail_h = ui.available_height();
+        let avail_w = ui.available_width();
+
         let number = match kv.threshold {
-            Some(ThresholdColour::Amber) => tk.warning,
-            Some(ThresholdColour::Red) => tk.danger,
-            Some(ThresholdColour::Green) => tk.success,
-            None => tk.ink,
+            Some(ThresholdColour::Amber) => theme::rgb(pal.status.warn.fg),
+            Some(ThresholdColour::Red) => theme::rgb(pal.status.bad.fg),
+            Some(ThresholdColour::Green) => theme::rgb(pal.status.good.fg),
+            None => theme::rgb(pal.text.primary),
         };
-        let big = ui.add(egui::Label::new(theme::semibold(kv.value_text.clone()).size(theme::TEXT_KPI).color(number)).truncate());
+        // Scale hero font smoothly with tile height & width so numbers never clip at small/medium/large sizes.
+        let base_pt = if avail_h < 95.0 || avail_w < 165.0 {
+            18.0
+        } else if avail_h < 135.0 || avail_w < 230.0 {
+            24.0
+        } else {
+            micro_parquet::design::type_scale::DISPLAY
+        };
+        let char_budget = (avail_w / (kv.value_text.chars().count().max(1) as f32 * 0.56)).clamp(14.0, base_pt);
+        let hero_pt = base_pt.min(char_budget);
+        let big = ui.add(egui::Label::new(theme::semibold(kv.value_text.clone()).size(hero_pt).color(number)).truncate());
         rects.push((format!("KPI value {}", id), big.rect));
+
         if !kv.change_text.is_empty() {
             let text = if kv.arrow.is_empty() { kv.change_text.clone() } else { format!("{} {}", kv.arrow, kv.change_text) };
-            let r = ui.add(egui::Label::new(egui::RichText::new(text).color(tone_colour(kv.tone))).truncate());
-            rects.push((format!("KPI change {}", id), r.rect));
+            let (fg, bg) = match kv.tone {
+                Tone::Good => (theme::rgb(pal.status.good.fg), theme::rgb(pal.status.good.soft)),
+                Tone::Bad => (theme::rgb(pal.status.bad.fg), theme::rgb(pal.status.bad.soft)),
+                Tone::Neutral => (theme::rgb(pal.text.secondary), theme::rgb(pal.surfaces.surface_sunken)),
+            };
+            let pill = egui::Frame::none()
+                .fill(bg)
+                .rounding(egui::Rounding::same(micro_parquet::design::radius::CHIP))
+                .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(text).size(micro_parquet::design::type_scale::CAPTION).color(fg)).truncate())
+                });
+            rects.push((format!("KPI change {}", id), pill.response.rect));
             if !kv.words.is_empty() {
-                r.on_hover_text(format!("{} against the earlier period", kv.words));
+                pill.response.on_hover_text(format!("{} against the earlier period", kv.words));
             }
         }
         if let Some(why) = &kv.reason {
-            ui.label(egui::RichText::new(why.clone()).size(theme::TEXT_LABEL).color(tk.muted));
+            ui.label(egui::RichText::new(why.clone()).size(micro_parquet::design::type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
         }
-        if !kv.target_text.is_empty() {
-            let r = ui.add(egui::Label::new(egui::RichText::new(kv.target_text.clone()).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
+        if !kv.target_text.is_empty() && avail_h >= 110.0 {
+            let r = ui.add(egui::Label::new(egui::RichText::new(kv.target_text.clone()).size(micro_parquet::design::type_scale::CAPTION).color(theme::rgb(pal.text.secondary))).wrap());
             rects.push((format!("KPI target {}", id), r.rect));
         }
         if let Some(g) = &kv.graphic {
             Self::draw_graphic(ui, tk, g, id, rects);
         }
-        for n in v.notes.iter().take(2) {
-            ui.label(egui::RichText::new(n.clone()).size(theme::TEXT_LABEL).color(tk.muted));
+        if avail_h >= 135.0 {
+            for n in v.notes.iter().take(2) {
+                ui.label(egui::RichText::new(n.clone()).size(micro_parquet::design::type_scale::CAPTION).color(theme::rgb(pal.text.tertiary)));
+            }
         }
-        ui.label(egui::RichText::new(v.period.clone()).size(theme::TEXT_LABEL).color(tk.muted));
-        if !kv.spark.is_empty() {
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(theme::KPI_SPARK_W), theme::KPI_SPARK_H), egui::Sense::hover());
+        if !v.period.is_empty() && avail_h >= 85.0 {
+            ui.label(egui::RichText::new(v.period.clone()).size(micro_parquet::design::type_scale::CAPTION).color(theme::rgb(pal.text.tertiary)));
+        }
+        if !kv.spark.is_empty() && ui.available_height() >= 18.0 {
+            let spark_h = ui.available_height().clamp(18.0, theme::KPI_SPARK_H + 6.0);
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(24.0), spark_h), egui::Sense::hover());
             rects.push((format!("KPI spark {}", id), rect));
             let vals: Vec<f64> = kv.spark.iter().flatten().copied().collect();
             let (lo, hi) = vals.iter().fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
             let span = if hi > lo { hi - lo } else { 1.0 };
             let n = kv.spark.len().max(2) - 1;
-            let pt = |i: usize, y: f64| egui::pos2(rect.left() + rect.width() * i as f32 / n as f32, rect.bottom() - rect.height() * ((y - lo) / span) as f32);
-            // a gap breaks the line: each run of numbers is its own line
+            let pad_y = 2.0_f32;
+            let pt = |i: usize, y: f64| {
+                egui::pos2(
+                    rect.left() + rect.width() * i as f32 / n as f32,
+                    rect.bottom() - pad_y - (rect.height() - 2.0 * pad_y).max(2.0) * ((y - lo) / span) as f32,
+                )
+            };
+            let brand = theme::rgb(pal.brand.brand);
+            let fill_top = egui::Color32::from_rgba_unmultiplied(pal.brand.brand.r, pal.brand.brand.g, pal.brand.brand.b, 48);
+            let fill_bot = egui::Color32::from_rgba_unmultiplied(pal.brand.brand.r, pal.brand.brand.g, pal.brand.brand.b, 4);
+            // a gap breaks the line: each run of numbers gets a soft vertical fill under the curve + 2 px stroke
             let mut run: Vec<egui::Pos2> = Vec::new();
             let flush = |run: &mut Vec<egui::Pos2>, painter: &egui::Painter| {
                 match run.len() {
                     0 => {}
                     1 => {
-                        painter.circle_filled(run[0], theme::KPI_SPARK_DOT, tk.accent);
+                        painter.circle_filled(run[0], theme::KPI_SPARK_DOT, brand);
                     }
                     _ => {
-                        painter.add(egui::Shape::line(run.clone(), theme::line_thick(tk.accent)));
+                        let mut mesh = egui::epaint::Mesh::default();
+                        for w in run.windows(2) {
+                            let (p0, p1) = (w[0], w[1]);
+                            let b0 = egui::pos2(p0.x, rect.bottom());
+                            let b1 = egui::pos2(p1.x, rect.bottom());
+                            let base = mesh.vertices.len() as u32;
+                            mesh.colored_vertex(p0, fill_top);
+                            mesh.colored_vertex(p1, fill_top);
+                            mesh.colored_vertex(b1, fill_bot);
+                            mesh.colored_vertex(b0, fill_bot);
+                            mesh.add_triangle(base, base + 1, base + 2);
+                            mesh.add_triangle(base, base + 2, base + 3);
+                        }
+                        painter.add(egui::Shape::mesh(mesh));
+                        painter.add(egui::Shape::line(run.clone(), egui::Stroke::new(micro_parquet::design::stroke::CHART_LINE, brand)));
+                        if let Some(&last) = run.last() {
+                            painter.circle_filled(last, theme::KPI_SPARK_DOT, brand);
+                        }
                     }
                 }
                 run.clear();
