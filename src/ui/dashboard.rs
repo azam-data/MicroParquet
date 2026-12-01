@@ -1221,7 +1221,7 @@ impl MicroParquetApp {
         let size = egui::vec2(PAGE_W as f32 * scale, page.height() as f32 * scale);
         let (area, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         let area = area.translate(egui::vec2(theme::SPACE_S, 0.0));
-        ui.painter().rect(area, theme::RADIUS_PANEL, tk.surface, theme::line(tk.border));
+        crate::ui::tile::page_canvas(ui, area, self.dark_mode);
         rects.push(("Page area".into(), area));
         // a click on the page, not on an item, closes the tile's settings (the items are added after this, so they take their own clicks)
         if ui.interact(area, ui.id().with("dash_page_bg"), egui::Sense::click()).clicked() {
@@ -1282,17 +1282,8 @@ impl MicroParquetApp {
                 }
             }
             let is_static = matches!(item.kind, DashItemKind::Text(_) | DashItemKind::Image(_));
-            // a text box or a picture has no card: it shows on the page itself, with an outline while it is selected or under the pointer
-            let (fill, stroke) = if !is_static {
-                (tk.surface, if selected { theme::line_thick(tk.accent) } else { theme::line(tk.border) })
-            } else if selected {
-                (egui::Color32::TRANSPARENT, theme::line_thick(tk.accent))
-            } else if click.hovered() {
-                (egui::Color32::TRANSPARENT, theme::line(tk.border))
-            } else {
-                (egui::Color32::TRANSPARENT, egui::Stroke::NONE)
-            };
-            ui.painter().rect(rect, theme::RADIUS_CONTROL, fill, stroke);
+            // DS2.2: every tile border, radius (10 px), hairline, elevation-1 shadow, and 2 px brand selection outline is drawn in tile::tile_frame().
+            crate::ui::tile::tile_frame(ui, rect, self.dark_mode, selected, click.hovered(), is_static);
             rects.push((format!("Item {}", item.id), rect));
             // a right click on an item (over a chart or a table too) opens its menu
             let on_mark = matches!(item.kind, DashItemKind::Chart(_)) && crate::ui::chart_render::last_shown(ui.ctx(), egui::Id::new(("dash_chart", item.id.clone()))).is_some_and(|c| c.hover.is_some());
@@ -1337,32 +1328,35 @@ impl MicroParquetApp {
                 self.draw_static_item(ui, rect, item, scale);
                 continue;
             }
-            let inner = rect.shrink(theme::SPACE_XS);
+            let pad = crate::ui::tile::tile_padding(rect);
+            let inner = rect.shrink(pad);
             let title = item.title_override.clone().or_else(|| resolved.as_ref().ok().map(|r| r.title.clone())).unwrap_or_else(|| "Item".to_string());
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
             child.set_clip_rect(inner.intersect(ui.clip_rect()));
-            // on a Free page a bar above the title moves the item (a table or a chart under the pointer would take a drag of its own)
+            // on a Free page an invisible top-edge grab moves the item (dots show on hover/selection)
             if free {
-                let (bar, resp) = child.allocate_exact_size(egui::vec2(inner.width(), theme::DASH_HANDLE), egui::Sense::drag());
-                for k in -1..=1 {
-                    child.painter().circle_filled(bar.center() + egui::vec2(k as f32 * theme::SPACE_S, 0.0), 1.0, tk.muted);
-                }
+                let (bar, resp) = crate::ui::tile::tile_move_grab(&mut child, inner.width(), self.dark_mode, selected || click.hovered());
                 rects.push((format!("Move {}", item.id), bar));
                 resp.clone().on_hover_cursor(egui::CursorIcon::Grab);
                 if let Some(a) = self.free_drag(&resp, page, ii, Handle::Move, scale) {
                     acts.push(a);
                 }
             }
-            // the title opens the source tab
+            let view = self.dashboard_ui.items.get(&item.id).cloned().unwrap_or_default();
+            // Consistent unit/provenance subtitle across all tile types.
+            let subtitle: Option<String> = view
+                .scale
+                .as_ref()
+                .map(|(_, _, u)| u.trim().to_string())
+                .filter(|u| !u.is_empty());
             let key = item.source_key().map(|k| k.to_string());
-            let t = child.add(egui::Label::new(theme::semibold(title.clone()).color(if key.is_some() { tk.accent } else { tk.ink })).truncate().sense(egui::Sense::click()));
+            let t = crate::ui::tile::tile_header(&mut child, &title, subtitle.as_deref(), key.is_some(), self.dark_mode, rect.height());
             rects.push((format!("Title {}", item.id), t.rect));
             if t.clicked() {
                 if let (Some(k), Ok(_)) = (&key, &resolved) {
                     *open_tab = Some(k.clone());
                 }
             }
-            let view = self.dashboard_ui.items.get(&item.id).cloned().unwrap_or_default();
             let (not_applied, tabs_ok) = match &resolved {
                 Ok(res) => (self.dash_picks_for(page, res.data_tab.as_deref(), &item.id).1, true),
                 Err(_) => (Vec::new(), false),
@@ -1385,7 +1379,7 @@ impl MicroParquetApp {
                 }
                 (Ok(res), Some(ItemData::Chart(data)), _) => {
                     let (divisor, decimals, unit) = view.scale.clone().unwrap_or((1.0, 2, String::new()));
-                    let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor, decimals, unit, bare: false, colours: None };
+                    let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor, decimals, unit, bare: true, colours: None };
                     let own = page.state.drill_of(&item.id).len();
                     // the item's own drill: "All › FDR › Dhaka" with Back, per item
                     if data.spec.has_drill() {

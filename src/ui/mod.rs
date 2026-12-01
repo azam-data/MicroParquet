@@ -96,6 +96,7 @@ pub mod step_edit;
 pub mod steps;
 pub mod table;
 pub mod tabs;
+pub mod tile;
 pub mod top_bar;
 pub mod value_picker;
 pub mod zoom;
