@@ -1367,7 +1367,7 @@ impl MicroParquetApp {
         let drill = self.studio_drill_ctx();
         let out = crate::ui::chart_render::show_chart_with(ui, egui::Id::new("chart_plot"), data, &opts, None, Some(&drill));
         let plot = out.layout.panels.first().map(|p| p.plot).unwrap_or(out.rect);
-        (plot, out.layout.colour_map, out.layout.labels_dont_fit, out.action)
+        (plot, out.layout.colour_map.clone(), out.layout.labels_dont_fit, out.action)
     }
 }
 

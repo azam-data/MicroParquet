@@ -108,6 +108,10 @@ pub struct DashboardUi {
     pub confirm_delete: bool,
     /// DS2.4: Presentation mode (full-screen canvas, chrome hidden, type scaled x1.25; Esc exits).
     pub presentation_mode: bool,
+    /// DS3.1: Cheap zero-allocation fingerprint of the last `dashboard_tick` pass so idle frames skip cloning & signature rebuilds.
+    pub last_tick_fp: Option<u64>,
+    pub tick_skips: u64,
+    pub tick_runs: u64,
     /// The layout the page was asked to switch to, waiting for the dialog's answer: `true` is Free.
     pub pending_layout: Option<bool>,
     /// The drag in progress on a Free page.
@@ -360,11 +364,65 @@ impl MicroParquetApp {
         format!("{}|{:?}", self.dash_sig(res, picks), drill)
     }
 
+    /// Cheap zero-allocation fingerprint of every input `dashboard_tick` reads so idle frames
+    /// skip cloning `Dashboard` / `DashPage` and rebuilding item/filter signatures.
+    fn dash_tick_fingerprint(&self) -> Option<u64> {
+        use std::collections::hash_map::DefaultHasher;
+        use std::fmt::Write as _;
+        use std::hash::{Hash, Hasher};
+
+        struct HashWriter<'a>(&'a mut DefaultHasher);
+        impl std::fmt::Write for HashWriter<'_> {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                self.0.write(s.as_bytes());
+                Ok(())
+            }
+        }
+
+        let dash = self.project.dashboard.as_ref()?;
+        let page_idx = self.dashboard_ui.page.min(dash.pages.len().saturating_sub(1));
+        let page = dash.pages.get(page_idx)?;
+
+        let mut h = DefaultHasher::new();
+        page_idx.hash(&mut h);
+        dash.pages.len().hash(&mut h);
+        page.id.hash(&mut h);
+        let _ = write!(HashWriter(&mut h), "{:?}", page.items);
+        let _ = write!(HashWriter(&mut h), "{:?}", page.filters);
+        let _ = write!(HashWriter(&mut h), "{:?}", page.state);
+        self.project.keys.len().hash(&mut h);
+        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.measures);
+        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.as_of);
+        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.what_if.scope());
+        self.tabs.len().hash(&mut h);
+        for t in &self.tabs {
+            t.id.hash(&mut h);
+            t.exec_steps.hash(&mut h);
+            t.steps.len().hash(&mut h);
+            t.title.hash(&mut h);
+            let _ = write!(HashWriter(&mut h), "{:?}", t.source);
+            let n = t.exec_steps.min(t.steps.len());
+            let _ = write!(HashWriter(&mut h), "{:?}", &t.steps[..n]);
+            if let Some(ct) = self.chart_tabs.get(&t.id) {
+                let _ = write!(HashWriter(&mut h), "{:?}", ct);
+            }
+        }
+        Some(h.finish())
+    }
+
     /// Called every frame: the items of the open page and the values of its filters are calculated again when what they read changed.
     pub(crate) fn dashboard_tick(&mut self) {
         if !self.dashboard_ui.open {
             return;
         }
+        let Some(fp) = self.dash_tick_fingerprint() else { return };
+        if self.dashboard_ui.last_tick_fp == Some(fp) {
+            self.dashboard_ui.tick_skips = self.dashboard_ui.tick_skips.saturating_add(1);
+            return;
+        }
+        self.dashboard_ui.last_tick_fp = Some(fp);
+        self.dashboard_ui.tick_runs = self.dashboard_ui.tick_runs.saturating_add(1);
+
         let Some(dash) = self.project.dashboard.clone() else { return };
         let Some(page) = dash.pages.get(self.dashboard_ui.page.min(dash.pages.len().saturating_sub(1))).cloned() else { return };
         for item in &page.items {
