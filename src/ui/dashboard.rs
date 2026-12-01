@@ -1744,7 +1744,7 @@ impl MicroParquetApp {
 
     /// DS2.3 KPI card v2: responsive hero number, soft-tinted delta pill (arrow + words, never colour alone),
     /// target graphic, and full-width sparkline with soft area fill.
-    fn draw_kpi(ui: &mut egui::Ui, tk: &theme::Tokens, spec: &KpiSpec, v: &KpiValue, default_unit: KpiUnit, id: &str, rects: &mut Vec<(String, egui::Rect)>) {
+    pub(crate) fn draw_kpi(ui: &mut egui::Ui, tk: &theme::Tokens, spec: &KpiSpec, v: &KpiValue, default_unit: KpiUnit, id: &str, rects: &mut Vec<(String, egui::Rect)>) {
         let kv = view(spec, v, default_unit);
         let dark = ui.visuals().dark_mode;
         let pal = micro_parquet::design::active_palette(dark);

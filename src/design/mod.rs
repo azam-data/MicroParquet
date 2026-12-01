@@ -6,6 +6,7 @@
 
 pub mod engine;
 pub mod pbi;
+pub mod templates;
 pub mod tokens;
 
 pub use engine::{
@@ -15,6 +16,7 @@ pub use engine::{
     ContrastNudge, ContrastReport, CvdKind, ThemePreset, ThemeSpec, MIN_TEXT_CONTRAST,
 };
 pub use pbi::{import_powerbi_theme, PbiImportReport};
+pub use templates::{builtin_templates, validate_template, LayoutTemplate, TemplateForm};
 pub use tokens::{
     motion, radius, spacing, stroke, type_scale, BrandRoles, DataPalette, Lines, Palette, Rgb,
     Rgba, StatusRoles, StatusTone, Surfaces, TextRoles, DEFAULT_SERIES_DARK, DEFAULT_SERIES_LIGHT,

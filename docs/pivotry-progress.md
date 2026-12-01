@@ -48,8 +48,18 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 | DS1.3 | Done | `d879b57` | Added DS1 egui adapters (`rgb`, `rgba`, `from_design`, `active_tokens`) in `src/ui/theme.rs`, wired `apply_ui_theme` to `active_tokens`, rewired `src/charts/tokens.rs` (`single_series_colour`, `highlight_series_colour`, `tile_surface`), and eliminated the warm `#FCFCFB` chart box in `src/ui/chart_render.rs`. |
 | DS1.4 | Done | `319d010` | Generated light & dark HTML CSS variables from `src/design/html_css_variables()`, injected them in `src/report_html.rs`, and removed all hand-typed hex colours from `assets/report/page.css`. |
 | DS1.5 | Done | `5edff3f` | Rewired `src/dashboard_pdf.rs` and `src/pptx.rs` (including dynamic `ppt/theme/theme1.xml` with Segoe UI & DS1 palette) to read directly from `crate::design::active_palette(false)`. |
-| DS1.6 | Done | *(this commit)* | Added `tests/phase3/ds1_tokens.rs` (brand propagation across Chart/HTML/PDF/PPTX via thread-local `with_theme_override`, no off-white chart box, WCAG 4.5:1 & CVD checks across all 6 presets, Power BI import, zero hand-typed hex in `page.css`), fixed CVD series-0 collision for Teal/Emerald presets, and verified 1,117/1,117 MicroParquet tests + Pivotry DS1 tests pass with zero regressions. |
+| DS1.6 | Done | `1f22cec` | Added `tests/phase3/ds1_tokens.rs` (brand propagation across Chart/HTML/PDF/PPTX via thread-local `with_theme_override`, no off-white chart box, WCAG 4.5:1 & CVD checks across all 6 presets, Power BI import, zero hand-typed hex in `page.css`), fixed CVD series-0 collision for Teal/Emerald presets, and verified 1,117/1,117 MicroParquet tests + Pivotry DS1 tests pass with zero regressions. |
+
+## Milestone 1 — Phase DS2 (The Dashboard Look)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS2.1 | Done | `42a56b9` | Chart style v2 painter refinements in `src/ui/chart_render.rs`: 60% alpha horizontal-only gridlines and soft vertical alpha gradient under translucent area fills. |
+| DS2.2 | Done | `96e9606` | Created unified tile primitive `src/ui/tile.rs` (`tile_frame`, `tile_padding`, `tile_header`, `tile_move_grab`, `page_canvas`), painted cool-slate grey dashboard canvas, routed all tile borders through `tile::tile_frame()`, and passed `bare: true` to `LayoutOpts` for dashboard chart tiles to remove duplicate titles. |
+| DS2.3 | Done | `29e07f2` | Upgraded `draw_kpi` in `src/ui/dashboard.rs` to KPI card v2: responsive hero font scaling across small/medium/large tiles, soft-tinted delta pill (arrow + words), and full-width sparkline with soft vertical gradient fill + end-point dot. |
+| DS2.4 | Done | `b8d2a5a` | Upgraded `draw_dash_table` in `src/ui/dashboard.rs` to Table v2 (`striped(false)` no zebra, right-aligned tabular numbers, bold totals/subtotals rows) and added `DashboardUi::presentation_mode` with `Present` toggle button and `Esc` exit. |
+| DS2.5 | Done | *(this commit)* | Added 7 built-in screen/A4 dashboard layout templates (`src/design/templates.rs`), DS2 integration tests (`tests/phase3/ds2_dashboard.rs`: 7 valid non-overlapping templates, tile-border lint, horizontal-only gridlines & 9-series `"Other"` folding), and DS2 UI acceptance tests (`src/ui/ds2_tests.rs`: KPI card v2 no-clip at `180×110`/`280×160`/`420×220`, 12-tile dashboard fit at `800×560`, Presentation mode `Esc` exit). Verified across both MicroParquet (`p10_d0` 8/8 hashes unchanged, `render_tests_p10` 17/17, `ds2_` 3/3, `ds2_tests` 2/2) and Pivotry (`--no-default-features`: `ds2_` 3/3, `ds2_tests` 2/2). |
 
 ## Next Phase
 
-- **DS2** (The dashboard look: Chart style v2, unified `tile()` frame, KPI card v2, Table v2, template gallery) — ready to start once DS1 is reviewed.
+- **DS3** (Speed and smoothness: layout cache, revision counters, string cache, repaint discipline, mesh merging, release-profile experiment, motion layer) — ready to start once DS2 is reviewed.
