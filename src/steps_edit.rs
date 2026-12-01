@@ -204,14 +204,24 @@ pub fn source_files(source: &TabSource) -> Vec<&Path> {
             v.extend(source_files(right_source));
             v
         }
-        TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::ClMigration { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
+        TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
             let mut v = source_files(prev_source);
             v.extend(source_files(curr_source));
             v
         }
+        #[cfg(feature = "banking")]
+        TabSource::ClMigration { prev_source, curr_source, .. } => {
+            let mut v = source_files(prev_source);
+            v.extend(source_files(curr_source));
+            v
+        }
+        #[cfg(feature = "banking")]
         TabSource::GapLadder { inputs, .. } => inputs.iter().flat_map(|i| source_files(&i.source)).collect(),
+        #[cfg(feature = "banking")]
         TabSource::IrrbbLadder { inputs, .. } | TabSource::Irrbb { inputs, .. } => inputs.iter().flat_map(|i| source_files(&i.source)).collect(),
-        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::DqScorecard { source, .. } | TabSource::MudarabaPool { source, .. } | TabSource::TopMovers { source, .. } => source_files(source),
+        TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => source_files(source),
+        #[cfg(feature = "banking")]
+        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => source_files(source),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => Vec::new(),
     }
 }
@@ -244,10 +254,12 @@ pub fn pipeline_hash(source: &TabSource, steps: &[TransformStep]) -> u64 {
         hash_step(s, &mut h);
     }
     // an FTP step that reads the curve store follows the curve files too
+    #[cfg(feature = "banking")]
     if steps.iter().any(uses_curve_store) {
         crate::curves::curves_stamp().hash(&mut h);
     }
     // so does a rate shock that reads a beta file
+    #[cfg(feature = "banking")]
     if steps.iter().any(uses_beta_file) {
         crate::betas::betas_stamp().hash(&mut h);
     }
@@ -255,11 +267,13 @@ pub fn pipeline_hash(source: &TabSource, steps: &[TransformStep]) -> u64 {
 }
 
 /// True for a rate-shock step (turned off or not) that reads a beta file.
+#[cfg(feature = "banking")]
 fn uses_beta_file(step: &TransformStep) -> bool {
     matches!(step.inner(), TransformStep::RateShockSim { beta_file: Some(b), .. } if !b.trim().is_empty())
 }
 
 /// True for an FTP step (turned off or not) that takes its curve from the store.
+#[cfg(feature = "banking")]
 fn uses_curve_store(step: &TransformStep) -> bool {
     matches!(step.inner(), TransformStep::FtpCurveMap { curve_mode, .. } if *curve_mode != crate::models::FtpCurveMode::Inline)
 }

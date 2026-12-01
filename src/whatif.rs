@@ -198,7 +198,15 @@ pub fn check_role(m: &crate::measures::NamedMeasure, role: Role) -> Result<(), S
 /// The IRRBB parallel shock in basis points of the rule file in force at `as_of` for the currency (a regulatory size, read from the
 /// data file, never kept here).
 pub fn parallel_shock_bp(as_of: chrono::NaiveDate, currency: &str) -> anyhow::Result<f64> {
-    let f = crate::rules::load_shocks(as_of)?;
-    let c = f.data.for_currency(currency, &f.meta.file)?;
-    Ok(c.parallel_bp)
+    #[cfg(feature = "banking")]
+    {
+        let f = crate::rules::load_shocks(as_of)?;
+        let c = f.data.for_currency(currency, &f.meta.file)?;
+        Ok(c.parallel_bp)
+    }
+    #[cfg(not(feature = "banking"))]
+    {
+        let _ = (as_of, currency);
+        anyhow::bail!("IRRBB shock rule files require the banking feature.")
+    }
 }

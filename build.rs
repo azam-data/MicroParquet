@@ -20,6 +20,42 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 /// them on a PC that has no docs folder. Writes `$OUT_DIR/guide_embedded.rs`, a list of (file name, text).
 fn embed_guide() {
     println!("cargo:rerun-if-changed=docs/guide");
+    println!("cargo:rerun-if-env-changed=CARGO_FEATURE_BANKING");
+    let has_banking = std::env::var_os("CARGO_FEATURE_BANKING").is_some();
+    const BANKING_GUIDES: &[&str] = &[
+        "behaviour-profile.md",
+        "chart-behaviour-profile.md",
+        "chart-classified-trend.md",
+        "chart-cl-migration.md",
+        "chart-deposit-mix.md",
+        "chart-ecl-by-stage.md",
+        "chart-gap-ladder.md",
+        "chart-irrbb-scenarios.md",
+        "chart-lcr-nsfr.md",
+        "chart-nii-bridge.md",
+        "chart-rate-profile.md",
+        "chart-repricing-gap.md",
+        "chart-yield-curves.md",
+        "cl1-summary.md",
+        "classify-by-overdue.md",
+        "cl-migration.md",
+        "cl-provisioning.md",
+        "duration-dv01-eve.md",
+        "ftp-curve-mapper.md",
+        "gap-ladder.md",
+        "hygiene-audit.md",
+        "ifrs9-ecl.md",
+        "irrbb-cashflow-ladder.md",
+        "irrbb-six-scenarios.md",
+        "lcr-nsfr.md",
+        "limit-utilisation.md",
+        "maturity-bucketer.md",
+        "mudaraba-profit-distribution.md",
+        "period-reconcile.md",
+        "rate-profile.md",
+        "rate-shock-nii.md",
+        "yield-curves.md",
+    ];
     let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
     let dir = std::path::Path::new(&manifest).join("docs").join("guide");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
@@ -27,6 +63,7 @@ fn embed_guide() {
             rd.filter_map(|e| e.ok())
                 .map(|e| e.file_name().to_string_lossy().to_string())
                 .filter(|n| n.ends_with(".md"))
+                .filter(|n| has_banking || !BANKING_GUIDES.contains(&n.as_str()))
                 .collect()
         })
         .unwrap_or_default();

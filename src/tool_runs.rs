@@ -6,11 +6,17 @@
 //! into tabs through a [`RunEnv`]. Rule, curve, beta, behaviour and map files are named too and
 //! read again when the run is made, exactly as the dialog does.
 
+#[cfg(feature = "banking")]
 use crate::banking::{ClMigrationSpec, GapBehaviour, GapInputSpec, RateShockSpec};
+#[cfg(feature = "banking")]
 use crate::cashflow::{CashFlowMode, CfInputSpec, Scenario};
+#[cfg(feature = "banking")]
 use crate::cl1::Cl1Spec;
+#[cfg(feature = "banking")]
 use crate::ecl::EclSummarySpec;
+#[cfg(feature = "banking")]
 use crate::irrbb::{Compounding, IrrbbSpec};
+#[cfg(feature = "banking")]
 use crate::liquidity::LiqSpec;
 use crate::models::*;
 use anyhow::{anyhow, bail, Context, Result};
@@ -106,6 +112,7 @@ pub struct CalendarRun {
     pub last_year: i32,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct RepricingGapRun {
@@ -113,6 +120,7 @@ pub struct RepricingGapRun {
     pub spec: RateShockSpec,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct GapInputRun {
@@ -122,6 +130,7 @@ pub struct GapInputRun {
     pub product_col: String,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct GapLadderRun {
@@ -138,12 +147,14 @@ pub struct GapLadderRun {
     pub stress_tdrr: bool,
 }
 
+#[cfg(feature = "banking")]
 impl Default for GapLadderRun {
     fn default() -> Self {
         Self { inputs: Vec::new(), preset: String::new(), preset_def: None, cutoff: String::new(), null_as_sight: true, behaviour_file: String::new(), stress_tdrr: false }
     }
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct CfInputRun {
@@ -151,6 +162,7 @@ pub struct CfInputRun {
     pub spec: CfInputSpec,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct IrrbbLadderRun {
@@ -162,6 +174,7 @@ pub struct IrrbbLadderRun {
     pub blank_maturity_on: bool,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct IrrbbSixRun {
@@ -180,6 +193,7 @@ pub struct IrrbbSixRun {
     pub view: IrrbbView,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct ClMigrationRun {
@@ -198,6 +212,7 @@ pub struct MomVarianceRun {
     pub view: MomView,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct MudarabaRun {
@@ -221,6 +236,7 @@ pub struct TopMoversRun {
     pub spec: crate::movers::MoversSpec,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct Cl1SummaryRun {
@@ -230,6 +246,7 @@ pub struct Cl1SummaryRun {
     pub template_file: String,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct LiquidityRun {
@@ -240,6 +257,7 @@ pub struct LiquidityRun {
     pub view: LiquidityView,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct EclSummaryRun {
@@ -306,17 +324,26 @@ pub struct PivotTabRun {
 #[serde(tag = "tool", rename_all = "snake_case")]
 pub enum ToolRun {
     Calendar(CalendarRun),
+    #[cfg(feature = "banking")]
     RepricingGap(RepricingGapRun),
+    #[cfg(feature = "banking")]
     GapLadder(GapLadderRun),
+    #[cfg(feature = "banking")]
     IrrbbLadder(IrrbbLadderRun),
+    #[cfg(feature = "banking")]
     IrrbbSix(IrrbbSixRun),
+    #[cfg(feature = "banking")]
     ClMigration(ClMigrationRun),
     MomVariance(MomVarianceRun),
     DqScorecard(DqScorecardRun),
     TopMovers(TopMoversRun),
+    #[cfg(feature = "banking")]
     Mudaraba(MudarabaRun),
+    #[cfg(feature = "banking")]
     Cl1Summary(Cl1SummaryRun),
+    #[cfg(feature = "banking")]
     Liquidity(LiquidityRun),
+    #[cfg(feature = "banking")]
     EclSummary(EclSummaryRun),
     PeriodReconcile(PeriodReconcileRun),
     Join(JoinRun),
@@ -366,17 +393,26 @@ impl ToolRun {
     pub fn tool_name(&self) -> &'static str {
         match self {
             ToolRun::Calendar(_) => "Calendar",
+            #[cfg(feature = "banking")]
             ToolRun::RepricingGap(_) => "Repricing gap",
+            #[cfg(feature = "banking")]
             ToolRun::GapLadder(_) => "Gap ladder",
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbLadder(_) => "IRRBB cash-flow ladder",
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbSix(_) => "IRRBB (six scenarios)",
+            #[cfg(feature = "banking")]
             ToolRun::ClMigration(_) => "CL migration",
             ToolRun::MomVariance(_) => "MoM variance",
             ToolRun::DqScorecard(_) => "Data-quality scorecard",
             ToolRun::TopMovers(_) => "Top movers",
+            #[cfg(feature = "banking")]
             ToolRun::Mudaraba(_) => "Mudaraba profit distribution",
+            #[cfg(feature = "banking")]
             ToolRun::Cl1Summary(_) => "CL-1 summary",
+            #[cfg(feature = "banking")]
             ToolRun::Liquidity(_) => "LCR/NSFR",
+            #[cfg(feature = "banking")]
             ToolRun::EclSummary(_) => "IFRS 9 ECL summary",
             ToolRun::PeriodReconcile(_) => "Period reconcile",
             ToolRun::Join(_) => "Join",
@@ -428,10 +464,15 @@ impl ToolRun {
     pub fn each_source_name(&mut self, f: &mut dyn FnMut(&mut String)) {
         match self {
             ToolRun::Calendar(_) => {}
+            #[cfg(feature = "banking")]
             ToolRun::RepricingGap(r) => f(&mut r.source),
+            #[cfg(feature = "banking")]
             ToolRun::GapLadder(r) => r.inputs.iter_mut().for_each(|i| f(&mut i.source)),
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbLadder(r) => r.inputs.iter_mut().for_each(|i| f(&mut i.source)),
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbSix(r) => r.inputs.iter_mut().for_each(|i| f(&mut i.source)),
+            #[cfg(feature = "banking")]
             ToolRun::ClMigration(r) => {
                 f(&mut r.prev);
                 f(&mut r.curr);
@@ -442,9 +483,13 @@ impl ToolRun {
             }
             ToolRun::DqScorecard(r) => f(&mut r.source),
             ToolRun::TopMovers(r) => f(&mut r.source),
+            #[cfg(feature = "banking")]
             ToolRun::Mudaraba(r) => f(&mut r.source),
+            #[cfg(feature = "banking")]
             ToolRun::Cl1Summary(r) => f(&mut r.source),
+            #[cfg(feature = "banking")]
             ToolRun::Liquidity(r) => f(&mut r.source),
+            #[cfg(feature = "banking")]
             ToolRun::EclSummary(r) => f(&mut r.source),
             ToolRun::PeriodReconcile(r) => {
                 f(&mut r.prev);
@@ -464,16 +509,25 @@ impl ToolRun {
     pub fn set_cutoff(&mut self, cutoff: &str) -> bool {
         let c = cutoff.trim().to_string();
         match self {
+            #[cfg(feature = "banking")]
             ToolRun::RepricingGap(r) => r.spec.cutoff_date = c,
+            #[cfg(feature = "banking")]
             ToolRun::GapLadder(r) => r.cutoff = c,
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbLadder(r) => r.cutoff = c,
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbSix(r) => r.cutoff = c,
+            #[cfg(feature = "banking")]
             ToolRun::EclSummary(r) => match &mut r.ecl_step {
                 Some(TransformStep::IfrsEcl { cutoff_date, .. }) => *cutoff_date = c,
                 _ => return false,
             },
-            _ => return false,
+            _ => {
+                let _ = c;
+                return false;
+            }
         }
+        #[cfg(feature = "banking")]
         true
     }
 
@@ -490,10 +544,12 @@ impl ToolRun {
                 no_extra_steps(tab_steps)?;
                 Ok(ToolRun::Calendar(CalendarRun { settings: *settings, first_year: *first_year, last_year: *last_year }))
             }
+            #[cfg(feature = "banking")]
             TabSource::RepricingGap { source, steps, spec } => {
                 no_extra_steps(tab_steps)?;
                 Ok(ToolRun::RepricingGap(RepricingGapRun { source: name(source, steps)?, spec: spec.clone() }))
             }
+            #[cfg(feature = "banking")]
             TabSource::GapLadder { inputs, preset, cutoff_date, null_as_sight, behaviour, .. } => {
                 no_extra_steps(tab_steps)?;
                 let mut runs = Vec::new();
@@ -503,6 +559,7 @@ impl ToolRun {
                 }
                 Ok(ToolRun::GapLadder(GapLadderRun { inputs: runs, preset: preset.name.clone(), preset_def: Some(preset.clone()), cutoff: cutoff_date.clone(), null_as_sight: *null_as_sight, behaviour_file: behaviour.as_ref().map(|b| b.file_name.clone()).unwrap_or_default(), stress_tdrr: behaviour.as_ref().is_some_and(|b| b.stress_tdrr) }))
             }
+            #[cfg(feature = "banking")]
             TabSource::IrrbbLadder { inputs, cutoff_date, mode, scenario, behaviour, blank_maturity_on } => {
                 no_extra_steps(tab_steps)?;
                 let mut runs = Vec::new();
@@ -511,6 +568,7 @@ impl ToolRun {
                 }
                 Ok(ToolRun::IrrbbLadder(IrrbbLadderRun { inputs: runs, cutoff: cutoff_date.clone(), mode: *mode, scenario: *scenario, behaviour_file: behaviour.as_ref().map(|b| b.0.clone()).unwrap_or_default(), blank_maturity_on: *blank_maturity_on }))
             }
+            #[cfg(feature = "banking")]
             TabSource::Irrbb { inputs, spec, view } => {
                 no_extra_steps(tab_steps)?;
                 let mut runs = Vec::new();
@@ -531,6 +589,7 @@ impl ToolRun {
                     view: *view,
                 }))
             }
+            #[cfg(feature = "banking")]
             TabSource::ClMigration { prev_source, prev_steps, curr_source, curr_steps, spec } => {
                 no_extra_steps(tab_steps)?;
                 Ok(ToolRun::ClMigration(ClMigrationRun { prev: name(prev_source, prev_steps)?, curr: name(curr_source, curr_steps)?, spec: spec.clone() }))
@@ -539,6 +598,7 @@ impl ToolRun {
                 no_extra_steps(tab_steps)?;
                 Ok(ToolRun::MomVariance(MomVarianceRun { prev: name(prev_source, prev_steps)?, curr: name(curr_source, curr_steps)?, spec: spec.clone(), view: *view }))
             }
+            #[cfg(feature = "banking")]
             TabSource::MudarabaPool { source, steps, spec } => {
                 no_extra_steps(tab_steps)?;
                 Ok(ToolRun::Mudaraba(MudarabaRun { source: name(source, steps)?, spec: spec.clone() }))
@@ -551,16 +611,19 @@ impl ToolRun {
                 no_extra_steps(tab_steps)?;
                 Ok(ToolRun::TopMovers(TopMoversRun { source: name(source, steps)?, spec: spec.clone() }))
             }
+            #[cfg(feature = "banking")]
             TabSource::Cl1Summary { source, steps, spec, .. } => {
                 no_extra_steps(tab_steps)?;
                 Ok(ToolRun::Cl1Summary(Cl1SummaryRun { source: name(source, steps)?, spec: spec.clone(), template_file: format!("report_templates/{}", crate::cl1::TEMPLATE_FILE) }))
             }
+            #[cfg(feature = "banking")]
             TabSource::Liquidity { source, steps, spec, map_file, view, .. } => {
                 no_extra_steps(tab_steps)?;
                 // the file name only (a map is read from portable_data/liquidity_maps)
                 let file = map_file.rsplit(['/', '\\']).next().unwrap_or(map_file).to_string();
                 Ok(ToolRun::Liquidity(LiquidityRun { source: name(source, steps)?, spec: spec.clone(), map_file: file, view: *view }))
             }
+            #[cfg(feature = "banking")]
             TabSource::EclSummary { source, steps, spec } => {
                 no_extra_steps(tab_steps)?;
                 // the ECL step was added to the tab the summary reads: the run keeps it apart
@@ -590,6 +653,7 @@ impl ToolRun {
     /// Every problem (a tab that is not open, a file that is missing, a column that is not there) is an error
     /// that says what to do; nothing is made from part of a run.
     pub fn to_sources(&self, env: &dyn RunEnv) -> Result<Vec<(String, TabSource)>> {
+        #[cfg(feature = "banking")]
         let paths = env.paths();
         let tab = |name: &str| -> Result<RunTab> {
             if name.trim().is_empty() {
@@ -599,10 +663,12 @@ impl ToolRun {
         };
         match self {
             ToolRun::Calendar(r) => Ok(vec![("Calendar".to_string(), TabSource::Calendar { settings: r.settings, first_year: r.first_year, last_year: r.last_year })]),
+            #[cfg(feature = "banking")]
             ToolRun::RepricingGap(r) => {
                 let t = tab(&r.source)?;
                 Ok(vec![(format!("Repricing gap ({})", r.source), TabSource::RepricingGap { source: Box::new(t.source), steps: t.steps, spec: r.spec.clone() })])
             }
+            #[cfg(feature = "banking")]
             ToolRun::GapLadder(r) => {
                 if chrono::NaiveDate::parse_from_str(r.cutoff.trim(), "%Y-%m-%d").is_err() {
                     bail!("The saved run's cutoff date '{}' is not YYYY-MM-DD (for example 2026-10-31).", r.cutoff);
@@ -641,12 +707,14 @@ impl ToolRun {
                 let title = if r.stress_tdrr { format!("Gap ladder ({}) (stressed)", preset.name) } else { format!("Gap ladder ({})", preset.name) };
                 Ok(vec![(title, TabSource::GapLadder { inputs, preset, cutoff_date: r.cutoff.trim().to_string(), null_as_sight: r.null_as_sight, limits, behaviour })])
             }
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbLadder(r) => {
                 chrono::NaiveDate::parse_from_str(r.cutoff.trim(), "%Y-%m-%d").map_err(|_| anyhow!("The saved run's cutoff date '{}' is not YYYY-MM-DD (for example 2026-10-31).", r.cutoff))?;
                 let inputs = cf_inputs(&r.inputs, &tab)?;
                 let behaviour = load_behaviour_opt(&r.behaviour_file)?;
                 Ok(vec![("IRRBB cash-flow ladder".to_string(), TabSource::IrrbbLadder { inputs, cutoff_date: r.cutoff.trim().to_string(), mode: r.mode, scenario: r.scenario, behaviour, blank_maturity_on: r.blank_maturity_on })])
             }
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbSix(r) => {
                 let cutoff = chrono::NaiveDate::parse_from_str(r.cutoff.trim(), "%Y-%m-%d").map_err(|_| anyhow!("The saved run's cutoff date '{}' is not YYYY-MM-DD (for example 2026-10-31).", r.cutoff))?;
                 if !(r.tier1.is_finite() && r.tier1 > 0.0) {
@@ -665,6 +733,7 @@ impl ToolRun {
                 };
                 Ok(vec![(title.to_string(), TabSource::Irrbb { inputs, spec: Box::new(spec), view: r.view })])
             }
+            #[cfg(feature = "banking")]
             ToolRun::ClMigration(r) => {
                 if r.prev == r.curr {
                     bail!("The saved CL migration names the same tab for both months ('{}'). Choose two different tabs.", r.prev);
@@ -688,6 +757,7 @@ impl ToolRun {
                 };
                 Ok(vec![(title.to_string(), TabSource::MomVariance { prev_source: Box::new(p.source), prev_steps: p.steps, curr_source: Box::new(c.source), curr_steps: c.steps, spec: r.spec.clone(), view: r.view })])
             }
+            #[cfg(feature = "banking")]
             ToolRun::Mudaraba(r) => {
                 let t = tab(&r.source)?;
                 r.spec.dates()?;
@@ -707,11 +777,13 @@ impl ToolRun {
                 r.spec.check()?;
                 Ok(vec![("Top movers".to_string(), TabSource::TopMovers { source: Box::new(t.source), steps: t.steps, spec: r.spec.clone() })])
             }
+            #[cfg(feature = "banking")]
             ToolRun::Cl1Summary(r) => {
                 let t = tab(&r.source)?;
                 let template = crate::cl1::load_template()?;
                 Ok(vec![("CL-1 summary".to_string(), TabSource::Cl1Summary { source: Box::new(t.source), steps: t.steps, spec: r.spec.clone(), template: Box::new(template) })])
             }
+            #[cfg(feature = "banking")]
             ToolRun::Liquidity(r) => {
                 let t = tab(&r.source)?;
                 let map = crate::liquidity::load_map(&r.map_file)?;
@@ -721,6 +793,7 @@ impl ToolRun {
                 };
                 Ok(vec![(title.to_string(), TabSource::Liquidity { source: Box::new(t.source), steps: t.steps, spec: r.spec.clone(), map: Box::new(map), map_file: r.map_file.clone(), view: r.view })])
             }
+            #[cfg(feature = "banking")]
             ToolRun::EclSummary(r) => {
                 let t = tab(&r.source)?;
                 let mut steps = t.steps;
@@ -794,6 +867,7 @@ impl ToolRun {
     }
 }
 
+#[cfg(feature = "banking")]
 fn cf_inputs(runs: &[CfInputRun], tab: &dyn Fn(&str) -> Result<RunTab>) -> Result<Vec<CfTabInput>> {
     if runs.is_empty() {
         bail!("The saved run has no input tabs.");
@@ -806,6 +880,7 @@ fn cf_inputs(runs: &[CfInputRun], tab: &dyn Fn(&str) -> Result<RunTab>) -> Resul
     Ok(v)
 }
 
+#[cfg(feature = "banking")]
 fn load_behaviour_opt(file: &str) -> Result<Option<(String, crate::behaviour::BehaviourFile)>> {
     if file.trim().is_empty() {
         return Ok(None);
@@ -876,8 +951,11 @@ pub fn list_runs(dir: &Path) -> Vec<String> {
 pub fn describe(run: &ToolRun) -> String {
     let n = run.source_names().len();
     match run {
+        #[cfg(feature = "banking")]
         ToolRun::GapLadder(r) => format!("{}: {} tab(s), cutoff {}", run.tool_name(), n, r.cutoff),
+        #[cfg(feature = "banking")]
         ToolRun::IrrbbLadder(r) => format!("{}: {} tab(s), cutoff {}", run.tool_name(), n, r.cutoff),
+        #[cfg(feature = "banking")]
         ToolRun::IrrbbSix(r) => format!("{}: {} tab(s), cutoff {}", run.tool_name(), n, r.cutoff),
         _ => format!("{}: {} source tab(s)", run.tool_name(), n),
     }

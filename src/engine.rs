@@ -1,3 +1,4 @@
+#[cfg(feature = "banking")]
 use crate::banking::{
     apply_banking_hygiene_audit, apply_duration_analysis, apply_entity_normalizer,
     apply_ftp_curve_map, apply_loan_classification_provision, apply_loan_limit_utilization,
@@ -1709,14 +1710,24 @@ pub fn collect_masked_columns(source: &TabSource, out: &mut Vec<String>) {
             collect_masked_columns(left_source, out);
             collect_masked_columns(right_source, out);
         }
-        TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::ClMigration { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
+        TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
             collect_masked_columns(prev_source, out);
             collect_masked_columns(curr_source, out);
         }
+        #[cfg(feature = "banking")]
+        TabSource::ClMigration { prev_source, curr_source, .. } => {
+            collect_masked_columns(prev_source, out);
+            collect_masked_columns(curr_source, out);
+        }
+        #[cfg(feature = "banking")]
         TabSource::GapLadder { inputs, .. } => inputs.iter().for_each(|i| collect_masked_columns(&i.source, out)),
+        #[cfg(feature = "banking")]
         TabSource::IrrbbLadder { inputs, .. } => inputs.iter().for_each(|i| collect_masked_columns(&i.source, out)),
+        #[cfg(feature = "banking")]
         TabSource::Irrbb { inputs, .. } => inputs.iter().for_each(|i| collect_masked_columns(&i.source, out)),
-        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::DqScorecard { source, .. } | TabSource::MudarabaPool { source, .. } | TabSource::TopMovers { source, .. } => collect_masked_columns(source, out),
+        TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => collect_masked_columns(source, out),
+        #[cfg(feature = "banking")]
+        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => collect_masked_columns(source, out),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => {}
     }
 }
@@ -1730,13 +1741,22 @@ pub fn source_masks_pii(source: &TabSource) -> bool {
         TabSource::JoinedTabs { left_source, right_source, .. } => {
             source_masks_pii(left_source) || source_masks_pii(right_source)
         }
-        TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::ClMigration { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
+        TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
             source_masks_pii(prev_source) || source_masks_pii(curr_source)
         }
+        #[cfg(feature = "banking")]
+        TabSource::ClMigration { prev_source, curr_source, .. } => {
+            source_masks_pii(prev_source) || source_masks_pii(curr_source)
+        }
+        #[cfg(feature = "banking")]
         TabSource::GapLadder { inputs, .. } => inputs.iter().any(|i| source_masks_pii(&i.source)),
+        #[cfg(feature = "banking")]
         TabSource::IrrbbLadder { inputs, .. } => inputs.iter().any(|i| source_masks_pii(&i.source)),
+        #[cfg(feature = "banking")]
         TabSource::Irrbb { inputs, .. } => inputs.iter().any(|i| source_masks_pii(&i.source)),
-        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::DqScorecard { source, .. } | TabSource::MudarabaPool { source, .. } | TabSource::TopMovers { source, .. } => source_masks_pii(source),
+        TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => source_masks_pii(source),
+        #[cfg(feature = "banking")]
+        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => source_masks_pii(source),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => false,
     }
 }
@@ -1863,11 +1883,6 @@ pub fn source_parse_failures(source: &TabSource, temp_dir: &Path) -> Result<Vec<
             curr_source,
             ..
         }
-        | TabSource::ClMigration {
-            prev_source,
-            curr_source,
-            ..
-        }
         | TabSource::MomVariance {
             prev_source,
             curr_source,
@@ -1876,17 +1891,30 @@ pub fn source_parse_failures(source: &TabSource, temp_dir: &Path) -> Result<Vec<
             parts.extend(source_parse_failures(prev_source, temp_dir)?);
             parts.extend(source_parse_failures(curr_source, temp_dir)?);
         }
+        #[cfg(feature = "banking")]
+        TabSource::ClMigration {
+            prev_source,
+            curr_source,
+            ..
+        } => {
+            parts.extend(source_parse_failures(prev_source, temp_dir)?);
+            parts.extend(source_parse_failures(curr_source, temp_dir)?);
+        }
+        #[cfg(feature = "banking")]
         TabSource::GapLadder { inputs, .. } => {
             for i in inputs {
                 parts.extend(source_parse_failures(&i.source, temp_dir)?);
             }
         }
+        #[cfg(feature = "banking")]
         TabSource::IrrbbLadder { inputs, .. } | TabSource::Irrbb { inputs, .. } => {
             for i in inputs {
                 parts.extend(source_parse_failures(&i.source, temp_dir)?);
             }
         }
-        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::DqScorecard { source, .. } | TabSource::MudarabaPool { source, .. } | TabSource::TopMovers { source, .. } => parts.extend(source_parse_failures(source, temp_dir)?),
+        TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => parts.extend(source_parse_failures(source, temp_dir)?),
+        #[cfg(feature = "banking")]
+        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => parts.extend(source_parse_failures(source, temp_dir)?),
         TabSource::Calendar { .. } => {}
         TabSource::Unavailable { reason } => anyhow::bail!("{}", reason),
     }
@@ -2409,6 +2437,7 @@ fn declared_orders(step: &TransformStep) -> Vec<(String, crate::sort_lists::Sort
         // Split date: its text parts are in the Calendar order of the step's own week start
         TransformStep::SplitDate { calendar, .. } => step.split_date_names().into_iter().filter_map(|(part, name)| part.sort_order(calendar).map(|o| (name, o))).collect(),
         // an unnumbered rate band column (W3): its labels in band order (a numbered one sorts as text)
+        #[cfg(feature = "banking")]
         TransformStep::RateBand { band_def, new_col, .. } if !band_def.numbered => match band_def.band_order() {
             Ok(values) => vec![(new_col.clone(), crate::sort_lists::SortOrder::List { name: "Rate bands".to_string(), values, case_insensitive: false })],
             Err(_) => Vec::new(),
@@ -2490,6 +2519,7 @@ pub fn compile_tab_lazy(
             )
         }
 
+        #[cfg(feature = "banking")]
         TabSource::PeriodReconcile {
             prev_source,
             prev_steps,
@@ -2511,6 +2541,11 @@ pub fn compile_tab_lazy(
                 cl_status_col.as_deref(),
             )?
         }
+        #[cfg(not(feature = "banking"))]
+        TabSource::PeriodReconcile { .. } => {
+            anyhow::bail!("Period reconcile requires the banking feature.")
+        }
+        #[cfg(feature = "banking")]
         TabSource::MudarabaPool { source, steps, spec } => {
             let df = compile_tab_lazy(source, steps, temp_dir)?.collect().context("The Mudaraba distribution could not read the deposit table")?;
             let params = crate::islamic::load_psr(spec.dates()?.1)?;
@@ -2520,7 +2555,10 @@ pub fn compile_tab_lazy(
         TabSource::DqScorecard { source, steps, rules, view } => {
             let df = compile_tab_lazy(source, steps, temp_dir)?.collect().context("The scorecard could not read the table")?;
             let types = dq_type_stats(source, rules, temp_dir)?;
+            #[cfg(feature = "banking")]
             let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::paths::data_dir())?.cl_code_map;
+            #[cfg(not(feature = "banking"))]
+            let cl_map: Vec<(String, String)> = Vec::new();
             let res = crate::dq::run_scorecard(&df, &types, rules, &cl_map)?;
             crate::paths::note_used_file("Data-quality rules", &format!("{}/{}.json", crate::dq::DQ_FOLDER, rules.name), &rules.as_of, &rules.source, rules.sample);
             match view {
@@ -2547,11 +2585,13 @@ pub fn compile_tab_lazy(
                 crate::models::MomView::Bridge => crate::mom::bridge_of(&df, spec)?.lazy(),
             }
         }
+        #[cfg(feature = "banking")]
         TabSource::EclSummary { source, steps, spec } => {
             let df = compile_tab_lazy(source, steps, temp_dir)?.collect().context("The IFRS 9 summary could not read the table")?;
             let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::paths::data_dir())?.cl_code_map;
             crate::ecl::summary_frame(&df, spec, &cl_map, crate::ecl::sample_parameters_note(steps).as_deref())?.lazy()
         }
+        #[cfg(feature = "banking")]
         TabSource::Liquidity { source, steps, spec, map, map_file, view } => {
             let df = compile_tab_lazy(source, steps, temp_dir)?.collect().context("LCR / NSFR could not read the GL table")?;
             let ev = crate::liquidity::run_df(&df, spec, map, map_file)?;
@@ -2560,15 +2600,18 @@ pub fn compile_tab_lazy(
                 crate::models::LiquidityView::Summary => crate::liquidity::summary_frame(&ev, map, map_file)?.lazy(),
             }
         }
+        #[cfg(feature = "banking")]
         TabSource::Cl1Summary { source, steps, spec, template } => {
             let input = compile_tab_lazy(source, steps, temp_dir)?;
             crate::cl1::cl1_lazy(input, spec, template)?
         }
+        #[cfg(feature = "banking")]
         TabSource::RepricingGap { source, steps, spec } => {
             let input = compile_tab_lazy(source, steps, temp_dir)?;
             let betas = rate_shock_betas(spec)?;
             crate::banking::build_repricing_gap_betas(input, spec, &betas)?.lazy()
         }
+        #[cfg(feature = "banking")]
         TabSource::GapLadder {
             inputs,
             preset,
@@ -2583,6 +2626,7 @@ pub fn compile_tab_lazy(
             }
             crate::banking::build_gap_ladder_behaviour(lfs, preset, cutoff_date, *null_as_sight, limits.as_ref(), behaviour.as_ref())?.lazy()
         }
+        #[cfg(feature = "banking")]
         TabSource::Irrbb { inputs, spec, view } => {
             let mut lfs = Vec::with_capacity(inputs.len());
             for i in inputs {
@@ -2594,6 +2638,7 @@ pub fn compile_tab_lazy(
                 crate::models::IrrbbView::CashFlows => crate::irrbb::cashflows_frame(&out)?.lazy(),
             }
         }
+        #[cfg(feature = "banking")]
         TabSource::IrrbbLadder { inputs, cutoff_date, mode, scenario, behaviour, blank_maturity_on } => {
             let cutoff = NaiveDate::parse_from_str(cutoff_date.trim(), "%Y-%m-%d").context("Cutoff Date must be YYYY-MM-DD")?;
             let mut lfs = Vec::with_capacity(inputs.len());
@@ -2604,6 +2649,7 @@ pub fn compile_tab_lazy(
             let res = crate::cashflow::build_ladder(lfs, &settings, behaviour.as_ref().map(|b| &b.1))?;
             crate::cashflow::ladder_frame(&res)?.lazy()
         }
+        #[cfg(feature = "banking")]
         TabSource::ClMigration {
             prev_source,
             prev_steps,
@@ -2858,8 +2904,41 @@ fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
         TransformStep::NormalizeEntity {
             source_col,
             new_col,
-        } => Ok(apply_entity_normalizer(lf, source_col, new_col)),
+        } => {
+            #[cfg(feature = "banking")]
+            {
+                Ok(apply_entity_normalizer(lf, source_col, new_col))
+            }
+            #[cfg(not(feature = "banking"))]
+            {
+                let norm_expr = col(source_col)
+                    .cast(DataType::String)
+                    .str()
+                    .to_uppercase()
+                    .str()
+                    .replace_all(lit(r"[.,\-()/]+"), lit(" "), false)
+                    .str()
+                    .replace_all(lit(r"\bLIMITED\b"), lit("LTD"), false)
+                    .str()
+                    .replace_all(lit(r"\bINCORPORATED\b"), lit("INC"), false)
+                    .str()
+                    .replace_all(lit(r"\bCOMPANY\b"), lit("CO"), false)
+                    .str()
+                    .replace_all(lit(r"\bCORPORATION\b"), lit("CORP"), false)
+                    .str()
+                    .replace_all(lit(r"\bBANGLADESH\b"), lit("BD"), false)
+                    .str()
+                    .replace_all(lit(r"\bPRIVATE\b"), lit("PVT"), false)
+                    .str()
+                    .replace_all(lit(r"\s+"), lit(" "), false)
+                    .str()
+                    .strip_chars(lit(" "))
+                    .alias(new_col);
+                Ok(lf.with_column(norm_expr))
+            }
+        }
         TransformStep::CleanLineBreaks { columns, trim_all } => apply_clean_line_breaks(lf, columns, *trim_all),
+        #[cfg(feature = "banking")]
         TransformStep::MaturityBucket {
             mat_col,
             cutoff_date,
@@ -2867,7 +2946,9 @@ fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
             null_as_sight,
             new_col,
         } => apply_maturity_bucket(lf, mat_col, cutoff_date, bucket_def, *null_as_sight, new_col),
+        #[cfg(feature = "banking")]
         TransformStep::RateBand { rate_col, band_def, new_col } => crate::banking::apply_rate_band(lf, rate_col, band_def, new_col),
+        #[cfg(feature = "banking")]
         TransformStep::RateShockSim {
             bal_col,
             rate_col,
@@ -2895,6 +2976,7 @@ fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
             let betas = rate_shock_betas(&spec)?;
             crate::banking::apply_rate_shock_betas(lf, &spec, &betas)
         }
+        #[cfg(feature = "banking")]
         TransformStep::FtpCurveMap {
             opndat_col,
             matdat_col,
@@ -2922,6 +3004,7 @@ fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
                 crate::banking::apply_ftp_dated_curves(lf, opndat_col, matdat_col, bal_col, rate_col, &curves, dated, *is_liability, *interpolation)
             }
         },
+        #[cfg(feature = "banking")]
         TransformStep::BankingHygieneAudit {
             opndat_col,
             matdat_col,
@@ -2949,6 +3032,7 @@ fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
             *rate_min_pct,
             *rate_max_pct,
         ),
+        #[cfg(feature = "banking")]
         TransformStep::DurationAnalysis {
             bal_col,
             rate_col,
@@ -2969,6 +3053,7 @@ fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
             *default_sight_years,
             side_col.as_deref(),
         ),
+        #[cfg(feature = "banking")]
         TransformStep::LoanClassificationProvision {
             bal_col,
             cl_status_col,
@@ -2987,12 +3072,15 @@ fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
             collateral_type_col.as_deref(),
             cutoff_date,
         ),
+        #[cfg(feature = "banking")]
         TransformStep::LoanLimitUtilization {
             limit_col,
             bal_col,
             ccf_pct,
         } => apply_loan_limit_utilization(lf, limit_col, bal_col, *ccf_pct),
+        #[cfg(feature = "banking")]
         TransformStep::ClassifyOverdue { .. } => crate::overdue::apply_classify_overdue(lf, &crate::overdue::spec_of(step)?),
+        #[cfg(feature = "banking")]
         TransformStep::IfrsEcl { .. } => crate::ecl::apply_ifrs_ecl(lf, &crate::ecl::spec_of(step)?),
         TransformStep::GroupByPivot {
             group_cols,
@@ -3166,6 +3254,7 @@ pub fn apply_clean_line_breaks(lf: LazyFrame, columns: &[String], trim_all: bool
 }
 
 /// The betas a rate-shock step reads: the content of its beta file, or none when it has none.
+#[cfg(feature = "banking")]
 pub fn rate_shock_betas(spec: &RateShockSpec) -> Result<Vec<crate::betas::BetaRow>> {
     match spec.beta_file.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(name) => crate::betas::load_beta_rows(&crate::betas::betas_dir(), name),
@@ -3950,6 +4039,7 @@ pub fn analyze_records(path: &Path, config: &IngestionConfig) -> Result<RecordAn
 }
 
 /// Rows where the open or the maturity date is missing (after conversion to a date).
+#[cfg(feature = "banking")]
 pub fn count_missing_ftp_dates(lf: LazyFrame, opndat_col: &str, matdat_col: &str) -> Result<usize> {
     let lf = ensure_date(lf, opndat_col)?;
     let lf = ensure_date(lf, matdat_col)?;
@@ -3997,7 +4087,14 @@ pub fn blank_balance_notes(
     steps: &[TransformStep],
     temp_dir: &Path,
 ) -> Result<Vec<String>> {
+    #[cfg(not(feature = "banking"))]
+    {
+        let _ = (source, steps, temp_dir);
+        return Ok(Vec::new());
+    }
+    #[cfg(feature = "banking")]
     let mut notes = Vec::new();
+    #[cfg(feature = "banking")]
     for (i, step) in steps.iter().enumerate() {
         if let TransformStep::FtpCurveMap { curve_mode, currency, .. } = step {
             if !matches!(curve_mode, crate::models::FtpCurveMode::Inline) {
@@ -4074,6 +4171,7 @@ pub fn blank_balance_notes(
             ));
         }
     }
+    #[cfg(feature = "banking")]
     Ok(notes)
 }
 

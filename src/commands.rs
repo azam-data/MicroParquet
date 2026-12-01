@@ -39,28 +39,48 @@ pub enum CommandId {
     JoinTabs,
     CopyTable,
     // Banking
+    #[cfg(feature = "banking")]
     Buckets,
+    #[cfg(feature = "banking")]
     GapLadder,
+    #[cfg(feature = "banking")]
     IrrbbLadder,
+    #[cfg(feature = "banking")]
     IrrbbSix,
+    #[cfg(feature = "banking")]
     Liquidity,
+    #[cfg(feature = "banking")]
     BehaviourProfile,
+    #[cfg(feature = "banking")]
     RateProfile,
+    #[cfg(feature = "banking")]
     RateShock,
+    #[cfg(feature = "banking")]
     Duration,
+    #[cfg(feature = "banking")]
     Ftp,
+    #[cfg(feature = "banking")]
     YieldCurves,
+    #[cfg(feature = "banking")]
     Provision,
+    #[cfg(feature = "banking")]
     ClassifyOverdue,
+    #[cfg(feature = "banking")]
     IfrsEcl,
+    #[cfg(feature = "banking")]
     Cl1Summary,
+    #[cfg(feature = "banking")]
     Limits,
+    #[cfg(feature = "banking")]
     Reconcile,
+    #[cfg(feature = "banking")]
     ClMigration,
+    #[cfg(feature = "banking")]
     Audit,
     Packs,
     MomVariance,
     TopMovers,
+    #[cfg(feature = "banking")]
     Mudaraba,
     DqScorecard,
     // Charts
@@ -76,6 +96,7 @@ pub enum CommandId {
     ExportParquet,
     ExportCsv,
     ExportXlsx,
+    #[cfg(feature = "banking")]
     ExportCl1,
     ExportPdf,
     ExportSplit,
@@ -222,26 +243,46 @@ pub const COMMANDS: &[Command] = &[
     c(I::Normaliser, "Counterparty name normaliser\u{2026}", G::Transform, "clean entity names ltd", N::Tab),
     c(I::JoinTabs, "SQL join of two open tabs\u{2026}", G::Transform, "merge lookup left right", N::TwoTabs),
     c(I::CopyTable, "Copy the table to the clipboard", G::Transform, "excel powerpoint slides paste spreadsheet", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::Buckets, "Maturity bucketer (SLP / LCR / custom)\u{2026}", G::Banking, "alm gap liquidity tenor", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::GapLadder, "Liquidity gap ladder\u{2026}", G::Banking, "alm gap slp cumulative inflow outflow mismatch limit buckets", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::IrrbbLadder, "IRRBB cash-flow ladder\u{2026}", G::Banking, "irrbb cash flow ladder bucket repricing eve nmd prepayment cpr tdrr behaviour schedule instalment", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::IrrbbSix, "IRRBB (six scenarios): \u{394}EVE and \u{394}NII\u{2026}", G::Banking, "irrbb eve nii outlier tier 1 parallel short steepener flattener shock bb guideline 15 percent", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::Liquidity, "LCR / NSFR from GL balances\u{2026}", G::Banking, "lcr nsfr liquidity coverage net stable funding hqla asf rsf gl trial balance dos circular 01 2015 sdad", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::BehaviourProfile, "Behaviour profile (core and volatile deposits)\u{2026}", G::Banking, "behavioural behavioral casa nmd non-maturity deposit savings current core volatile cpr tdrr prepayment early redemption irrbb caps", N::Nothing),
+    #[cfg(feature = "banking")]
     c(I::RateProfile, "Rate profile (rate bands)\u{2026}", G::Banking, "rate band bucket interest lending deposit yield cost profile", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::RateShock, "Interest rate shock / \u{394}NII\u{2026}", G::Banking, "nii irrbb bps delta income", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::Duration, "Duration, DV01 and \u{394}EVE\u{2026}", G::Banking, "eve irrbb modified macaulay", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::Ftp, "FTP yield curve mapper\u{2026}", G::Banking, "funds transfer pricing margin", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::YieldCurves, "Yield curves (dated FTP curves)\u{2026}", G::Banking, "curve ftp tenor store csv import dated origination", N::Nothing),
     c(I::MomVariance, "MoM variance and commentary\u{2026}", G::Banking, "month on month change prev curr volume rate mix effect interest materiality narrative alco paper", N::TwoTabs),
+    #[cfg(feature = "banking")]
     c(I::Provision, "Classified-loan provision and BFP\u{2026}", G::Banking, "cl npl bangladesh bank base", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::ClassifyOverdue, "Classify by overdue\u{2026}", G::Banking, "cl classification overdue dpd days past due months std sma ss df bl brpd 15 2024 grade stage override", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::IfrsEcl, "IFRS 9 ECL\u{2026}", G::Banking, "ifrs9 ifrs 9 ecl expected credit loss stage 1 2 3 sicr pd lgd ead ccf scenario cure brpd 06 2026 provision shortfall", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::Cl1Summary, "CL-1 summary\u{2026}", G::Banking, "cl1 classified loans return bangladesh bank grade category outstanding base for provision template excel", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::Limits, "Limit utilisation, over-limit and undrawn CCF\u{2026}", G::Banking, "credit exposure", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::Reconcile, "Two-period variance and CL migration\u{2026}", G::Banking, "compare previous current movement", N::TwoTabs),
+    #[cfg(feature = "banking")]
     c(I::ClMigration, "CL migration matrix\u{2026}", G::Banking, "classified loans grade upgrade downgrade npl roll rate movement transition", N::TwoTabs),
+    #[cfg(feature = "banking")]
     c(I::Audit, "Core banking dirty-data auditor\u{2026}", G::Edit, "hygiene audit data checks ghost exceptions quality", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::Mudaraba, "Mudaraba profit distribution\u{2026}", G::Banking, "islamic window psr weightage profit sharing ratio mudarib depositors pool crr investable shariah", N::Tab),
     c(I::Packs, "Report packs: build and run\u{2026}", G::Banking, "monthly workbook cover slots items alco return pack headless", N::Nothing),
     c(I::TopMovers, "Top movers (biggest monthly changes)\u{2026}", G::Banking, "top movers biggest change month on month gainers losers largest increase decrease account customer gl head balance variance ranking", N::Tab),
@@ -256,6 +297,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::ExportChartHtml, "Chart to HTML\u{2026}", G::Export, "echarts html page interactive png svg sankey treemap offline web browser share", N::Tab),
     c(I::ExportTabPptx, "Chart or pivot to PowerPoint\u{2026}", G::Export, "pptx powerpoint slide deck present chart pivot table share one slide", N::Tab),
     c(I::ExportChartXlsx, "Chart to Excel\u{2026}", G::Export, "xlsx native editable chart workbook spreadsheet columns bars line waterfall heatmap", N::Tab),
+    #[cfg(feature = "banking")]
     c(I::ExportCl1, "Export the CL-1 summary to Excel\u{2026}", G::Export, "cl1 excel xlsx template return layout merged headers", N::Tab),
     c(I::ExportPdf, "Export tabs to a PDF report\u{2026}", G::Export, "save print", N::Tab),
     c(I::ExportSplit, "Split export by column\u{2026}", G::Export, "partition branch files", N::Tab),
@@ -301,10 +343,42 @@ pub const COMMANDS: &[Command] = &[
 /// order, so the commands of one heading are next to each other).
 pub fn banking_section(id: CommandId) -> Option<&'static str> {
     match id {
-        CommandId::Buckets | CommandId::GapLadder | CommandId::IrrbbLadder | CommandId::IrrbbSix | CommandId::Liquidity | CommandId::BehaviourProfile | CommandId::RateProfile | CommandId::RateShock | CommandId::Duration | CommandId::Ftp | CommandId::YieldCurves | CommandId::MomVariance => Some("Treasury & ALM"),
-        CommandId::Provision | CommandId::ClassifyOverdue | CommandId::IfrsEcl | CommandId::Cl1Summary | CommandId::Limits | CommandId::Reconcile | CommandId::ClMigration => Some("Loans & credit"),
+        #[cfg(feature = "banking")]
+        CommandId::Buckets
+        | CommandId::GapLadder
+        | CommandId::IrrbbLadder
+        | CommandId::IrrbbSix
+        | CommandId::Liquidity
+        | CommandId::BehaviourProfile
+        | CommandId::RateProfile
+        | CommandId::RateShock
+        | CommandId::Duration
+        | CommandId::Ftp
+        | CommandId::YieldCurves => Some("Treasury & ALM"),
+        CommandId::MomVariance => {
+            if cfg!(feature = "banking") {
+                Some("Treasury & ALM")
+            } else {
+                Some("Variance & reports")
+            }
+        }
+        #[cfg(feature = "banking")]
+        CommandId::Provision
+        | CommandId::ClassifyOverdue
+        | CommandId::IfrsEcl
+        | CommandId::Cl1Summary
+        | CommandId::Limits
+        | CommandId::Reconcile
+        | CommandId::ClMigration => Some("Loans & credit"),
+        #[cfg(feature = "banking")]
         CommandId::Mudaraba => Some("Islamic window"),
-        CommandId::Packs | CommandId::TopMovers => Some("Reports"),
+        CommandId::Packs | CommandId::TopMovers => {
+            if cfg!(feature = "banking") {
+                Some("Reports")
+            } else {
+                Some("Variance & reports")
+            }
+        }
         _ => None,
     }
 }
@@ -320,12 +394,18 @@ pub fn in_group(group: CommandGroup) -> impl Iterator<Item = &'static Command> {
 
 /// The toolbar: groups of buttons (File / Edit / View / Banking / Export / Help are menus that never fold).
 pub const TOOLBAR_BUTTONS_FILE: &[CommandId] = &[I::OpenFile, I::Stack, I::Batch];
+#[cfg(feature = "banking")]
 pub const TOOLBAR_BUTTONS_TRANSFORM: &[CommandId] = &[I::Filter, I::Sort, I::Columns, I::CalcColumn, I::Pivot, I::RateProfile];
+#[cfg(not(feature = "banking"))]
+pub const TOOLBAR_BUTTONS_TRANSFORM: &[CommandId] = &[I::Filter, I::Sort, I::Columns, I::CalcColumn, I::Pivot];
 pub const TOOLBAR_BUTTONS_VIEW: &[CommandId] = &[I::ToggleChart, I::ToggleSql];
 /// The items of the Edit menu below Undo and Redo (Undo and Redo come first).
 pub const EDIT_MENU: &[CommandId] = &[I::Undo, I::Redo, I::Conditional, I::Normaliser, I::CleanBreaks, I::SplitDate, I::JoinTabs, I::CopyTable];
 /// Edit ▸ "Data checks".
+#[cfg(feature = "banking")]
 pub const DATA_CHECKS: &[CommandId] = &[I::Audit, I::DqScorecard];
+#[cfg(not(feature = "banking"))]
+pub const DATA_CHECKS: &[CommandId] = &[I::DqScorecard];
 
 /// Every toolbar button in the order the bar draws them.
 pub fn toolbar_buttons() -> Vec<CommandId> {
@@ -368,26 +448,27 @@ pub const CHART_TAB_STEP_REASON: &str = "Not on a chart tab.";
 /// The commands that add a step to the active tab in place (their dialogs end in "Add" on that tab). On a chart tab
 /// they are greyed: the tab has no steps of its own (they are its source tab's), and the steps panel says so.
 pub fn adds_step_to_active_tab(id: CommandId) -> bool {
-    matches!(
-        id,
+    match id {
         CommandId::Filter
-            | CommandId::Sort
-            | CommandId::Columns
-            | CommandId::CalcColumn
-            | CommandId::Pivot
-            | CommandId::Conditional
-            | CommandId::Normaliser
-            | CommandId::CleanBreaks
-            | CommandId::SplitDate
-            | CommandId::Buckets
-            | CommandId::RateProfile
-            | CommandId::Duration
-            | CommandId::Ftp
-            | CommandId::Provision
-            | CommandId::ClassifyOverdue
-            | CommandId::IfrsEcl
-            | CommandId::Limits
-    )
+        | CommandId::Sort
+        | CommandId::Columns
+        | CommandId::CalcColumn
+        | CommandId::Pivot
+        | CommandId::Conditional
+        | CommandId::Normaliser
+        | CommandId::CleanBreaks
+        | CommandId::SplitDate => true,
+        #[cfg(feature = "banking")]
+        CommandId::Buckets
+        | CommandId::RateProfile
+        | CommandId::Duration
+        | CommandId::Ftp
+        | CommandId::Provision
+        | CommandId::ClassifyOverdue
+        | CommandId::IfrsEcl
+        | CommandId::Limits => true,
+        _ => false,
+    }
 }
 
 /// Why a command cannot run now; `None` when it can.

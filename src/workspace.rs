@@ -76,7 +76,14 @@ pub fn home_view(id: CommandId) -> Option<View> {
         | I::CleanBreaks
         | I::JoinTabs
         | I::CopyTable
-        | I::GapLadder
+        | I::DqScorecard
+        | I::MomVariance
+        | I::TopMovers
+        | I::Packs
+        | I::SavedRuns
+        | I::ToggleSql => Some(View::Data),
+        #[cfg(feature = "banking")]
+        I::GapLadder
         | I::IrrbbLadder
         | I::IrrbbSix
         | I::Liquidity
@@ -87,13 +94,7 @@ pub fn home_view(id: CommandId) -> Option<View> {
         | I::Reconcile
         | I::ClMigration
         | I::Audit
-        | I::DqScorecard
-        | I::MomVariance
-        | I::TopMovers
-        | I::Mudaraba
-        | I::Packs
-        | I::SavedRuns
-        | I::ToggleSql => Some(View::Data),
+        | I::Mudaraba => Some(View::Data),
         _ => None,
     }
 }
@@ -107,7 +108,9 @@ pub fn workflow_of(id: CommandId) -> &'static str {
     match id {
         I::OpenFile | I::DirectConvert | I::Batch | I::Stack | I::SaveMacro | I::LoadMacro | I::LoadMacroNewTab | I::Undo | I::Redo | I::ToggleSql => "Data",
         I::PythonExport => "Share",
-        I::SavedRuns | I::Pivot | I::Audit | I::DqScorecard => "Analyse",
+        I::SavedRuns | I::Pivot | I::DqScorecard => "Analyse",
+        #[cfg(feature = "banking")]
+        I::Audit => "Analyse",
         I::ToggleChart => "Visualise",
         I::Settings | I::TogglePanel => "Settings",
         I::GoReport | I::GoDashboard | I::GoData | I::GoModel | I::SendToReport | I::ToggleAnalytics => "Workspace",
@@ -165,7 +168,10 @@ pub enum MenuEntry {
 /// What a menu lists, in order.
 pub fn menu_entries(kind: MenuKind) -> Vec<MenuEntry> {
     use CommandId as I;
+    #[cfg(feature = "banking")]
     use MenuEntry::{Cmd, Separator, Sub};
+    #[cfg(not(feature = "banking"))]
+    use MenuEntry::{Cmd, Separator};
     match kind {
         MenuKind::Prepare => vec![
             Cmd(I::Conditional),
@@ -183,24 +189,36 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuEntry> {
             Cmd(I::LoadMacroNewTab),
         ],
         MenuKind::Analyse => {
-            let mut sections: Vec<(&'static str, Vec<CommandId>)> = Vec::new();
-            for c in cmds::in_group(CommandGroup::Banking) {
-                let name = cmds::banking_section(c.id).unwrap_or("Other");
-                match sections.iter_mut().find(|(n, _)| *n == name) {
-                    Some((_, v)) => v.push(c.id),
-                    None => sections.push((name, vec![c.id])),
+            #[cfg(feature = "banking")]
+            {
+                let mut sections: Vec<(&'static str, Vec<CommandId>)> = Vec::new();
+                for c in cmds::in_group(CommandGroup::Banking) {
+                    let name = cmds::banking_section(c.id).unwrap_or("Other");
+                    match sections.iter_mut().find(|(n, _)| *n == name) {
+                        Some((_, v)) => v.push(c.id),
+                        None => sections.push((name, vec![c.id])),
+                    }
                 }
+                let mut v: Vec<MenuEntry> = sections.into_iter().map(|(n, ids)| Sub(n, ids)).collect();
+                v.push(Separator);
+                v.push(Sub("Data checks", cmds::DATA_CHECKS.to_vec()));
+                v.push(Cmd(I::SavedRuns));
+                v
             }
-            let mut v: Vec<MenuEntry> = sections.into_iter().map(|(n, ids)| Sub(n, ids)).collect();
-            v.push(Separator);
-            v.push(Sub("Data checks", cmds::DATA_CHECKS.to_vec()));
-            v.push(Cmd(I::SavedRuns));
-            v
+            #[cfg(not(feature = "banking"))]
+            {
+                let mut v: Vec<MenuEntry> = cmds::in_group(CommandGroup::Banking).map(|c| Cmd(c.id)).collect();
+                v.push(Separator);
+                v.extend(cmds::DATA_CHECKS.iter().copied().map(Cmd));
+                v.push(Cmd(I::SavedRuns));
+                v
+            }
         }
         MenuKind::ShareData => vec![
             Cmd(I::ExportParquet),
             Cmd(I::ExportCsv),
             Cmd(I::ExportXlsx),
+            #[cfg(feature = "banking")]
             Cmd(I::ExportCl1),
             Cmd(I::ExportPdf),
             Cmd(I::ExportSplit),
@@ -738,6 +756,7 @@ mod tests {
         assert!(menu_entries(MenuKind::Analyse).iter().filter(|e| !matches!(e, MenuEntry::Separator)).count() <= 8, "the Analyse menu is short: the long banking list is in sub-menus");
     }
 
+    #[cfg(feature = "banking")]
     #[test]
     fn the_analyse_menu_keeps_the_banking_sections_in_order() {
         let entries = menu_entries(MenuKind::Analyse);
@@ -772,7 +791,9 @@ mod tests {
 
     #[test]
     fn a_command_runs_in_its_view() {
+        #[cfg(feature = "banking")]
         assert_eq!(home_view(CommandId::GapLadder), Some(View::Data));
+        assert_eq!(home_view(CommandId::MomVariance), Some(View::Data));
         assert_eq!(home_view(CommandId::Filter), Some(View::Data));
         assert_eq!(home_view(CommandId::Dashboard), Some(View::Dashboard));
         assert_eq!(home_view(CommandId::ModelKeyCheck), Some(View::Model));
@@ -788,7 +809,9 @@ mod tests {
             assert!(names.contains(n), "no command under {n}");
         }
         assert!(!names.contains(""), "a command without a workflow");
+        #[cfg(feature = "banking")]
         assert_eq!(workflow_of(CommandId::GapLadder), "Analyse");
+        assert_eq!(workflow_of(CommandId::MomVariance), "Analyse");
         assert_eq!(workflow_of(CommandId::Pivot), "Analyse");
         assert_eq!(workflow_of(CommandId::ExportCsv), "Share");
         assert_eq!(workflow_of(CommandId::Filter), "Data");
@@ -882,8 +905,8 @@ mod tests {
 
     #[test]
     fn the_empty_search_lists_only_commands_that_exist() {
-        let r = recent_for_palette(&[CommandId::GapLadder, CommandId::Pivot, CommandId::ExportPdf, CommandId::Filter], 3);
-        assert_eq!(r, vec![CommandId::GapLadder, CommandId::Pivot, CommandId::ExportPdf]);
+        let r = recent_for_palette(&[CommandId::MomVariance, CommandId::Pivot, CommandId::ExportPdf, CommandId::Filter], 3);
+        assert_eq!(r, vec![CommandId::MomVariance, CommandId::Pivot, CommandId::ExportPdf]);
         assert_eq!(TRY_TYPING.len(), 4);
     }
 }

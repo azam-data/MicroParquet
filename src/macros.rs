@@ -33,18 +33,18 @@ pub fn load_macro_from_file(path: &Path) -> Result<MacroRecipe> {
 
 /// True when the Python generator has a translation for this step.
 fn has_python_translation(step: &TransformStep) -> bool {
-    !matches!(
-        step,
+    match step {
+        #[cfg(feature = "banking")]
         TransformStep::RateShockSim { .. }
-            | TransformStep::FtpCurveMap { .. }
-            | TransformStep::BankingHygieneAudit { .. }
-            | TransformStep::LoanClassificationProvision { .. }
-            | TransformStep::LoanLimitUtilization { .. }
-            | TransformStep::ClassifyOverdue { .. }
-            | TransformStep::IfrsEcl { .. }
-            | TransformStep::PivotTable { .. }
-            | TransformStep::Unavailable { .. }
-    )
+        | TransformStep::FtpCurveMap { .. }
+        | TransformStep::BankingHygieneAudit { .. }
+        | TransformStep::LoanClassificationProvision { .. }
+        | TransformStep::LoanLimitUtilization { .. }
+        | TransformStep::ClassifyOverdue { .. }
+        | TransformStep::IfrsEcl { .. } => false,
+        TransformStep::PivotTable { .. } | TransformStep::Unavailable { .. } => false,
+        _ => true,
+    }
 }
 
 /// "Step N '<label>'" for every step the Python export cannot reproduce, for UI warnings.
@@ -1092,6 +1092,7 @@ pub fn generate_python_polars_code(
                     ));
                 }
             }
+            #[cfg(feature = "banking")]
             TransformStep::MaturityBucket {
                 mat_col,
                 cutoff_date,
@@ -1122,6 +1123,7 @@ pub fn generate_python_polars_code(
                     bucket_def.overflow_label, new_col
                 ));
             }
+            #[cfg(feature = "banking")]
             TransformStep::RateBand { rate_col, band_def, new_col } => {
                 let labels = match band_def.labels() {
                     Ok(l) => l,
@@ -1150,6 +1152,7 @@ pub fn generate_python_polars_code(
                 }
                 py.push_str(&format!("\n      .otherwise({})\n      .alias(\"{}\")\n)\n\n", lit(&labels.above), new_col));
             }
+            #[cfg(feature = "banking")]
             TransformStep::DurationAnalysis {
                 bal_col,
                 rate_col,
@@ -1259,15 +1262,21 @@ pub fn generate_python_polars_code(
                     query
                 ));
             }
+            #[cfg(feature = "banking")]
             TransformStep::RateShockSim { .. }
             | TransformStep::FtpCurveMap { .. }
             | TransformStep::BankingHygieneAudit { .. }
             | TransformStep::LoanClassificationProvision { .. }
             | TransformStep::LoanLimitUtilization { .. }
             | TransformStep::ClassifyOverdue { .. }
-            | TransformStep::IfrsEcl { .. }
-            | TransformStep::PivotTable { .. }
-            | TransformStep::Unavailable { .. } => {
+            | TransformStep::IfrsEcl { .. } => {
+                py.push_str(&format!(
+                    "raise NotImplementedError(\"Step {} '{}' has no Python translation in this version; run it in MicroParquet\")\n\n",
+                    idx + 1,
+                    py_escape(&step.short_label())
+                ));
+            }
+            TransformStep::PivotTable { .. } | TransformStep::Unavailable { .. } => {
                 py.push_str(&format!(
                     "raise NotImplementedError(\"Step {} '{}' has no Python translation in this version; run it in MicroParquet\")\n\n",
                     idx + 1,

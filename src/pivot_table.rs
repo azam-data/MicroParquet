@@ -1031,9 +1031,16 @@ pub fn pivot_rows_of(steps: &[TransformStep], steps_run: usize) -> PivotRows {
             }
             TransformStep::ConditionalColumn { .. }
             | TransformStep::MathFormula { .. }
-            | TransformStep::NormalizeEntity { .. }
-            | TransformStep::MaturityBucket { .. }
-            | TransformStep::RateBand { .. } => {
+            | TransformStep::NormalizeEntity { .. } => {
+                if let Some(c) = written_column(s) {
+                    if labels.iter().any(|l| l == c) {
+                        return no(format!("a step after the pivot ({}) writes over '{}', a row field of the pivot.", s.title(), c));
+                    }
+                    later_made.push(c.to_string());
+                }
+            }
+            #[cfg(feature = "banking")]
+            TransformStep::MaturityBucket { .. } | TransformStep::RateBand { .. } => {
                 if let Some(c) = written_column(s) {
                     if labels.iter().any(|l| l == c) {
                         return no(format!("a step after the pivot ({}) writes over '{}', a row field of the pivot.", s.title(), c));
@@ -1120,9 +1127,9 @@ fn written_column(step: &TransformStep) -> Option<&str> {
     match step {
         TransformStep::ConditionalColumn { new_col, .. }
         | TransformStep::MathFormula { new_col, .. }
-        | TransformStep::NormalizeEntity { new_col, .. }
-        | TransformStep::MaturityBucket { new_col, .. }
-        | TransformStep::RateBand { new_col, .. } => Some(new_col.as_str()),
+        | TransformStep::NormalizeEntity { new_col, .. } => Some(new_col.as_str()),
+        #[cfg(feature = "banking")]
+        TransformStep::MaturityBucket { new_col, .. } | TransformStep::RateBand { new_col, .. } => Some(new_col.as_str()),
         _ => None,
     }
 }
@@ -1158,9 +1165,13 @@ fn track_pivot_totals(steps: &[TransformStep]) -> PivotTracking {
             TransformStep::SortRows { .. } | TransformStep::FilterRows { .. } | TransformStep::FilterGroup { .. } | TransformStep::CleanLineBreaks { .. } | TransformStep::SplitDate { .. } => {}
             TransformStep::ConditionalColumn { .. }
             | TransformStep::MathFormula { .. }
-            | TransformStep::NormalizeEntity { .. }
-            | TransformStep::MaturityBucket { .. }
-            | TransformStep::RateBand { .. } => {
+            | TransformStep::NormalizeEntity { .. } => {
+                if written_column(s).is_some_and(|c| labels.iter().any(|l| l == c)) {
+                    t.lost = true;
+                }
+            }
+            #[cfg(feature = "banking")]
+            TransformStep::MaturityBucket { .. } | TransformStep::RateBand { .. } => {
                 if written_column(s).is_some_and(|c| labels.iter().any(|l| l == c)) {
                     t.lost = true;
                 }
