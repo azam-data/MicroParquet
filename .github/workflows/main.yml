@@ -64,8 +64,10 @@ jobs:
           fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: cargo test
+      - name: cargo test (MicroParquet)
         run: cargo test
+      - name: cargo test --no-default-features (Pivotry)
+        run: cargo test --no-default-features
 
   build:
     name: Build (${{ matrix.os_name }})
@@ -92,10 +94,10 @@ jobs:
 
       - name: 3c. Clippy (informational, not blocking)
         continue-on-error: true
-        run: cargo clippy --target ${{ matrix.target }}
+        run: cargo clippy --all-features --target ${{ matrix.target }}
 
       - name: 4. Compile Release Binary
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --release --bin MicroParquet --target ${{ matrix.target }}
 
       - name: 5. Package Portable Archive (Windows)
         if: matrix.runner == 'windows-latest'
