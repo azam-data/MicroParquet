@@ -227,13 +227,16 @@ impl MicroParquetApp {
                         }
                     });
                 });
-                let (state_text, state_ink) = match &self.assistant.model {
-                    ModelState::Ready(_) => ("Local model running on this PC", tk.success),
-                    ModelState::Starting(_) => ("Loading the local model\u{2026}", tk.warning),
-                    ModelState::Failed(_) => ("Local model not running. The guide book is searched.", tk.warning),
-                    ModelState::Off => ("Searching the guide book. Works offline; nothing leaves this PC.", tk.muted),
+                let (mode_badge, mode_tone, state_text, state_ink) = match &self.assistant.model {
+                    ModelState::Ready(_) => ("Local model", crate::ui::kit::chips::BadgeTone::Good, "Running on this PC", tk.success),
+                    ModelState::Starting(_) => ("Starting", crate::ui::kit::chips::BadgeTone::Warn, "Loading the local model\u{2026}", tk.warning),
+                    ModelState::Failed(_) => ("Offline guide", crate::ui::kit::chips::BadgeTone::Warn, "Local model not running. The guide book is searched.", tk.warning),
+                    ModelState::Off => ("Offline guide", crate::ui::kit::chips::BadgeTone::Info, "Searching the guide book. Works offline; nothing leaves this PC.", tk.muted),
                 };
-                ui.label(egui::RichText::new(state_text).size(theme::TEXT_LABEL).color(state_ink));
+                ui.horizontal_wrapped(|ui| {
+                    crate::ui::kit::chips::status_badge(ui, mode_badge, mode_tone);
+                    ui.label(egui::RichText::new(state_text).size(theme::TEXT_LABEL).color(state_ink));
+                });
                 ui.add_space(theme::SPACE_XS);
                 // the question box sits at the bottom; the conversation takes the room above it
                 egui::TopBottomPanel::bottom("assistant_input").frame(egui::Frame::none()).show_separator_line(false).show_inside(ui, |ui| {
@@ -297,19 +300,26 @@ impl MicroParquetApp {
                 ui.label(egui::RichText::new(&m.question).color(tk.ink));
             });
             ui.add_space(theme::SPACE_XS);
-            let (tag, tag_ink) = match m.answer.kind {
-                AnswerKind::Guide => ("From the guide book", tk.muted),
-                AnswerKind::Model => ("Written by the local model from the guide book", tk.muted),
-                AnswerKind::ModelGeneral => ("General explanation by the local model. Not from the guide book: check it against your own policy.", tk.warning),
-                AnswerKind::NotCalculated => ("Not calculated", tk.warning),
-                AnswerKind::NotCovered => ("Not covered", tk.warning),
+            let (tag, warn_badge) = match m.answer.kind {
+                AnswerKind::Guide => ("From the guide book", false),
+                AnswerKind::Model => ("Written by the local model from the guide book", false),
+                AnswerKind::ModelGeneral => ("General explanation by the local model. Not from the guide book: check it against your own policy.", true),
+                AnswerKind::NotCalculated => ("Not calculated", true),
+                AnswerKind::NotCovered => ("Not covered", true),
             };
-            ui.label(egui::RichText::new(tag).size(theme::TEXT_LABEL).color(tag_ink));
+            if warn_badge {
+                crate::ui::kit::chips::status_badge(ui, tag, crate::ui::kit::chips::BadgeTone::Warn);
+            } else {
+                ui.label(egui::RichText::new(tag).size(theme::TEXT_LABEL).color(tk.muted));
+            }
             ui.add(egui::Label::new(egui::RichText::new(asst::display_text(&m.answer.text)).color(tk.ink)).selectable(true));
             if m.waiting {
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(egui::RichText::new("The local model is writing a clearer answer\u{2026}").size(theme::TEXT_LABEL).color(tk.muted));
+                });
+                ui.allocate_ui(egui::vec2(ui.available_width().max(80.0), 36.0), |ui| {
+                    crate::ui::kit::dialogs::skeleton(ui, self.settings.reduce_motion);
                 });
             }
             if let Some(n) = &m.answer.note {

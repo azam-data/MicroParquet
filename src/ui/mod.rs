@@ -141,6 +141,8 @@ mod ds3_tests;
 #[cfg(test)]
 mod ds4_tests;
 #[cfg(test)]
+mod ds5_tests;
+#[cfg(test)]
 mod tests;
 pub mod theme;
 

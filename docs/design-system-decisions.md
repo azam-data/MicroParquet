@@ -42,5 +42,15 @@ Decisions recorded across phases DS0–DS9 (see [`docs/design-system-plan.md`](d
 3. **Zero raw colours in kit**: Enforced by `tests/phase3/ds4_kit.rs` (`ds4_kit_modules_contain_zero_raw_rgb_literals`) — every kit file reads exclusively from `micro_parquet::design`.
 4. **Design Kit gallery (`Help > Design kit`)**: Live interactive showcase modal (`DialogSize::Large`, 960 px clamped to `800×560` and `1320×740`, `Esc` closes) wired into `top_bar.rs` and `app.rs`.
 
+## DS5 — Every Other View on the Same Kit (1 Dec 2026)
+
+1. **Data grid (`src/ui/table.rs`)**: Switched to Table v2 no-zebra styling (`striped(false)`) and visually distinguished `Null` (muted `—`), empty/blank strings (italic muted `(blank)`), and numeric `0` (crisp primary ink).
+2. **Chart tabs (`src/ui/chart.rs`, `src/ui/tile.rs`)**: Added `tile::card_frame(dark)` matching `tile_frame` token-for-token and wrapped Chart tabs on `tile::page_canvas` so charts look identical in a tab, a dashboard tile, and PDF.
+3. **Model ER view (`src/ui/model_page.rs`)**: Upgraded table nodes to DS1/DS2 cards with top header tint band + brand key dot, switched relationship links to orthogonal routing (`*` → `1` cardinality markers), and moved summary cards onto `tile::card_frame`.
+4. **Assistant panel (`src/ui/assistant.rs`)**: Added a mode status badge (`Offline guide` / `Local model` / `Starting`), rendered non-guide warnings as `kit::chips::status_badge(..., BadgeTone::Warn)`, and added `kit::dialogs::skeleton` shimmer while waiting for the local model.
+5. **Start screen & empty states (`src/ui/shell.rs`)**: Unified `render_hint` onto `tile::page_canvas`, `tile::card_frame`, and `kit::buttons::button` (`Primary` / `Secondary`) so every empty view and the Start screen share the same card language.
+6. **Status bar (`src/ui/status.rs`)**: Made model link counts and as-of provenance clickable to jump directly to Model view, and styled the job progress bar with DS1 brand fill + pill rounding.
+
+
 
 

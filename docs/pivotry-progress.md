@@ -73,10 +73,17 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| DS4.1–DS4.3 | Done | *(this batch)* | Created `src/ui/kit/{mod,buttons,fields,chips}.rs`: buttons (`Primary`/`Secondary`/`Ghost`/`Danger`, loading, disabled-with-reason, 2 px focus ring), icon button, segmented control, checkbox, radio, toggle switch, text/number/search/date/combo fields with unit suffix & inline errors, selectable chips, removable filter pills, status badges with icon prefix, and delta pills. |
-| DS4.4–DS4.6 | Done | *(this batch)* | Created `src/ui/kit/{nav,overlays,dialogs}.rs`: closable tab items, rail items, breadcrumbs, single-row toolbar, elevation-2 popover frame, menu/command-palette rows, rich tooltip body, clamped S/M/L (`420`/`640`/`960`) modal dialog with scrim + `Esc`/`Ctrl+Enter`, notice banners, empty states, progress bars, and skeletons. |
-| DS4.7 | Done | *(this batch)* | Added interactive `Help > Design kit` gallery (`src/ui/kit/gallery.rs`, wired in `src/ui/top_bar.rs` & `src/app.rs`), component spec table (`docs/design/kit.md`), zero-raw-colour lint (`tests/phase3/ds4_kit.rs`), and multi-size light/dark UI acceptance tests (`src/ui/ds4_tests.rs`). Verified on both MicroParquet and Pivotry (`--no-default-features`). |
+| DS4.1–DS4.3 | Done | `da564b0` | Created `src/ui/kit/{buttons,fields,chips}.rs`: buttons (`Primary`/`Secondary`/`Ghost`/`Danger`, loading, disabled-with-reason, 2 px focus ring), icon button, segmented control, checkbox, radio, toggle switch, text/number/search/date/combo fields with unit suffix & inline errors, selectable chips, removable filter pills, status badges with icon prefix, and delta pills. |
+| DS4.4–DS4.6 | Done | `2254629` | Created `src/ui/kit/{nav,overlays,dialogs}.rs`: closable tab items, rail items, breadcrumbs, single-row toolbar, elevation-2 popover frame, menu/command-palette rows, rich tooltip body, clamped S/M/L (`420`/`640`/`960`) modal dialog with scrim + `Esc`/`Ctrl+Enter`, notice banners, empty states, progress bars, and skeletons. |
+| DS4.7 | Done | `4364ac1` | Added `src/ui/kit/{mod,gallery}.rs`, interactive `Help > Design kit` gallery (wired in `src/ui/top_bar.rs` & `src/app.rs`), component spec table (`docs/design/kit.md`), zero-raw-colour lint (`tests/phase3/ds4_kit.rs`), and multi-size light/dark UI acceptance tests (`src/ui/ds4_tests.rs`). Verified on both MicroParquet and Pivotry (`--no-default-features`). |
+
+## Milestone 1 — Phase DS5 (Every Other View on the Same Kit)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS5.1–DS5.2 | Done | *(this batch)* | Switched `src/ui/table.rs` to no-zebra Table v2 with distinct Null (`—`), Blank (`(blank)` italic muted), and Zero (`0`) rendering; added `tile::card_frame` in `src/ui/tile.rs` and wrapped Chart tabs in `src/ui/chart.rs` on `tile::page_canvas` + `tile::card_frame`. |
+| DS5.3–DS5.6 | Done | *(this batch)* | Upgraded Model ER cards & orthogonal `* -> 1` links (`src/ui/model_page.rs`), Assistant mode/warn badges & waiting skeleton (`src/ui/assistant.rs`), Start screen & empty-state cards on `tile::card_frame` + `kit::buttons` (`src/ui/shell.rs`), clickable status-bar provenance + brand progress pill (`src/ui/status.rs`), and added `src/ui/ds5_tests.rs`. Verified 21/21 MicroParquet (`ds5_tests` + `render_tests_ui` + `render_tests_p14`) and Pivotry (`--no-default-features`). |
 
 ## Next Phase
 
-- **DS5** (Every other view on the same kit: data grid, pivot builder, chart studio, assistant, start screen, status bar) — ready to start once DS4 is reviewed.
+- **DS6** (Auto-explore / X-ray: offline rule-based table profiler, story picker, banking-shape recognition, and reconciled 6–12 tile starter dashboard) — ready to start once DS5 is reviewed.
