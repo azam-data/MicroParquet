@@ -9,7 +9,7 @@
 //! Totals are computed from the data (not added up from the cells), so an average, a weighted
 //! average, a minimum or a distinct count has a true total too.
 
-use crate::banking::weighted_rate_exprs;
+use crate::summary::weighted_rate_exprs;
 use crate::engine::natural_sort_key;
 use crate::sort_lists::SortOrder;
 use crate::models::*;

@@ -217,7 +217,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("mp_p6_headless_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("temp")).expect("folder");
-        micro_parquet::rules::set_data_dir_override(Some(root.clone()));
+        micro_parquet::paths::set_data_dir_override(Some(root.clone()));
         let paths = PortablePaths { root_dir: root.clone(), macros_dir: root.join("m"), schemas_dir: root.join("s"), curves_dir: root.join("c"), buckets_file: root.join("b.json"), temp_dir: root.join("temp") };
         let deposits = root.join("deposits.csv");
         std::fs::write(&deposits, "ACNO,BAL,MAT,PROD\nD1,100,2026-12-31,SB\nD2,50,2027-06-30,TD\nD3,25,2026-11-30,TD\n").expect("csv");
@@ -308,7 +308,7 @@ mod tests {
         let bad = crate::CliArgs::parse_from(["MicroParquet", "--headless", "--pack", "mini", "--slot", &format!("Deposits={}", deposits.display()), "--export-xlsx", "x.xlsx"]);
         assert!(format!("{:#}", run_headless_cli(&bad, &paths).expect_err("no cutoff")).contains("--cutoff"));
         assert!(!root.join("x.xlsx").exists());
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -319,7 +319,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("mp_w4_headless_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("temp")).expect("folder");
-        micro_parquet::rules::set_data_dir_override(Some(root.clone()));
+        micro_parquet::paths::set_data_dir_override(Some(root.clone()));
         let paths = PortablePaths { root_dir: root.clone(), macros_dir: root.join("m"), schemas_dir: root.join("s"), curves_dir: root.join("c"), buckets_file: root.join("b.json"), temp_dir: root.join("temp") };
         let loans = root.join("loans.csv");
         std::fs::write(&loans, "ACNO,BAL,PROD\nL1,100,SB\nL2,50,TD\nL3,25,TD\n").expect("csv");
@@ -354,7 +354,7 @@ mod tests {
         let e = format!("{:#}", run_headless_cli(&args, &paths).expect_err("a missing file"));
         assert!(e.contains("loans.csv"), "{e}");
         assert!(std::fs::read_dir(&out2).map(|d| d.count()).unwrap_or(0) == 0, "nothing is written");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -365,7 +365,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("mp_c6_headless_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("temp")).expect("folder");
-        micro_parquet::rules::set_data_dir_override(Some(root.clone()));
+        micro_parquet::paths::set_data_dir_override(Some(root.clone()));
         let paths = PortablePaths { root_dir: root.clone(), macros_dir: root.join("m"), schemas_dir: root.join("s"), curves_dir: root.join("c"), buckets_file: root.join("b.json"), temp_dir: root.join("temp") };
         let deposits = root.join("deposits.csv");
         std::fs::write(&deposits, "ACNO,BAL,MAT,PROD\nD1,100,2026-12-31,SB\nD2,50,2027-06-30,TD\nD3,25,2026-11-30,TD\n").expect("csv");
@@ -463,7 +463,7 @@ mod tests {
         let e = format!("{:#}", run_headless_cli(&crate::CliArgs::parse_from(argv4), &paths).expect_err("failing chart"));
         assert!(e.contains("'Gap'") && e.contains("Nothing"), "{e}");
         assert!(!fx.exists() && !fh.exists(), "nothing is written when an item fails");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -45,12 +45,21 @@ impl Problems {
     }
 }
 
+/// The column that most likely holds the account number (Actnum, Account No, A/C ...), for messages that list accounts.
+pub fn guess_account_column(names: &[String]) -> Option<String> {
+    const WORDS: [&str; 7] = ["actnum", "acctnum", "acct_no", "account", "a/c", "acno", "ac_no"];
+    names.iter().find(|n| {
+        let l = n.to_lowercase();
+        WORDS.iter().any(|w| l.contains(w))
+    }).cloned()
+}
+
 /// The key of each row for messages: the value of the account-number column (the first column
 /// whose name looks like one), or "row N". The second part is the label for the message
 /// ("values of Account_No" or "rows").
 pub fn row_keys(df: &DataFrame) -> (Vec<String>, String) {
     let names: Vec<String> = df.get_column_names().iter().map(|n| n.to_string()).collect();
-    let acct = crate::banking::guess_account_column(&names);
+    let acct = guess_account_column(&names);
     let vals: Option<Vec<Option<String>>> = acct.as_ref().and_then(|a| df.column(a).ok()).and_then(|c| c.cast(&DataType::String).ok()).and_then(|c| c.str().ok().map(|s| s.into_iter().map(|v| v.map(str::to_string)).collect()));
     let keys: Vec<String> = (0..df.height())
         .map(|i| match vals.as_ref().and_then(|v| v.get(i)).and_then(|v| v.as_deref()).map(str::trim).filter(|s| !s.is_empty()) {

@@ -1,7 +1,6 @@
 //! The summary row (Phase 3 T3): one aggregation per column over the whole result, computed in a
 //! single pass. Exports add the same values as a totals row.
 
-use crate::banking::weighted_rate_exprs;
 use crate::models::{
     format_metric_value, format_with_commas, ColumnFormatSpec, NumberDisplayFormat, SummaryAgg,
     SummarySpec, TabState,
@@ -285,4 +284,25 @@ pub fn format_summary_value(
 /// True when the value is a money-like number a scale applies to (not a count or a date).
 pub fn is_scalable(cell: &SummaryCell) -> bool {
     matches!(cell.value, Some(SummaryValue::Number(_)))
+}
+
+/// Weighted average of `v` by `w` for use inside an aggregation: only rows where both are known
+/// count. Returns `(rate, mixed_sign)`. When those weights are a mix of positive and negative
+/// (e.g. +1000 and -999) the ratio is not a meaningful rate, so `rate` is null and `mixed_sign`
+/// is true. Groups whose weights all have one sign (all positive, or all negative) compute
+/// normally; zero weights have no sign. `rate` is also null when the weights sum to 0.
+pub fn weighted_rate_exprs(v: Expr, w: Expr) -> (Expr, Expr) {
+    let mask = v.clone().is_not_null().and(w.clone().is_not_null());
+    let num = (v * w.clone()).filter(mask.clone()).sum();
+    let den = w.clone().filter(mask.clone()).sum();
+    let count_where = |cond: Expr| cond.and(mask.clone()).cast(DataType::Int64).sum();
+    let mixed = count_where(w.clone().gt(lit(0.0)))
+        .gt(lit(0i64))
+        .and(count_where(w.lt(lit(0.0))).gt(lit(0i64)));
+    let rate = when(mixed.clone())
+        .then(lit(NULL).cast(DataType::Float64))
+        .when(den.clone().eq(lit(0.0)))
+        .then(lit(NULL).cast(DataType::Float64))
+        .otherwise(num / den);
+    (rate, mixed)
 }

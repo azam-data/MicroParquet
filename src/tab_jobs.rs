@@ -600,7 +600,7 @@ pub fn compute_dq_job(req: DqRequest, ctx: &JobCtx) -> Result<DqJobResult> {
     let shown = (|| -> anyhow::Result<DqShown> {
         let df = compile_tab_lazy(&source, &steps, &temp_dir)?.collect()?;
         let types = crate::engine::dq_type_stats(&source, &rules, &temp_dir)?;
-        let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::rules::data_dir())?.cl_code_map;
+        let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::paths::data_dir())?.cl_code_map;
         let result = crate::dq::run_scorecard(&df, &types, &rules, &cl_map)?;
         let mut previews = Vec::new();
         for (i, r) in result.rules.iter().enumerate() {

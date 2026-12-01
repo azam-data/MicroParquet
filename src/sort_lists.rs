@@ -183,7 +183,7 @@ pub struct SortList {
 
 /// `portable_data/sort_lists` (or the folder a test put in its place).
 pub fn sort_lists_dir() -> PathBuf {
-    crate::rules::data_dir().join("sort_lists")
+    crate::paths::data_dir().join("sort_lists")
 }
 
 fn file_for(dir: &Path, name: &str) -> PathBuf {

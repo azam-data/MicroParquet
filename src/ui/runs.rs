@@ -139,7 +139,7 @@ impl MicroParquetApp {
                 // the rule files the run reads are those its tab reads when it is made (as the report pack's Cover lists them)
                 let files = match self.tabs.get(idx) {
                     Some(t) => {
-                        let (_, used) = micro_parquet::rules::track_used_files(|| micro_parquet::engine::compile_tab_lazy(&t.source, &tab_steps(t), &self.paths.temp_dir).map(|_| ()));
+                        let (_, used) = micro_parquet::paths::track_used_files(|| micro_parquet::engine::compile_tab_lazy(&t.source, &tab_steps(t), &self.paths.temp_dir).map(|_| ()));
                         hash_used_files(&used)
                     }
                     None => Vec::new(),

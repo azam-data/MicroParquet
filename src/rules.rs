@@ -14,72 +14,16 @@ use chrono::NaiveDate;
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
 
-thread_local! {
-    static RULES_DIR_OVERRIDE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Makes this thread read `portable_data/rules/<kind>` and `portable_data/behaviour` from `dir`
-/// instead (tests, headless runs). `dir` plays the role of `portable_data`.
-pub fn set_data_dir_override(dir: Option<PathBuf>) {
-    RULES_DIR_OVERRIDE.with(|d| *d.borrow_mut() = dir);
-    // the house colours are read from this folder too (Phase 8 W7)
-    crate::charts::colours::house::invalidate();
-}
-
-/// A rule, curve, profile or parameter file a run read (Phase 6 P2: the report pack's cover lists them).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct UsedFile {
-    /// What it is ("Rule file", "Behaviour profile", ...).
-    pub kind: String,
-    /// The file as the output names it (`irrbb_shocks/2021-04-13.json`).
-    pub file: String,
-    pub as_of: String,
-    pub source: String,
-    /// A sample the owner must confirm before the numbers go into a return.
-    pub sample: bool,
-}
-
-thread_local! {
-    static USED_FILES: std::cell::RefCell<Option<Vec<UsedFile>>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Records that this thread's run read a file (a no-op unless [`track_used_files`] is active).
-pub fn note_used_file(kind: &str, file: &str, as_of: &str, source: &str, sample: bool) {
-    USED_FILES.with(|u| {
-        if let Some(v) = u.borrow_mut().as_mut() {
-            let f = UsedFile { kind: kind.to_string(), file: file.to_string(), as_of: as_of.to_string(), source: source.to_string(), sample };
-            if !v.contains(&f) {
-                v.push(f);
-            }
-        }
-    });
-}
-
-/// Runs `work` and returns what it gave with the files it read on this thread, in the order first read.
-pub fn track_used_files<R>(work: impl FnOnce() -> R) -> (R, Vec<UsedFile>) {
-    let before = USED_FILES.with(|u| u.borrow_mut().replace(Vec::new()));
-    let r = work();
-    let used = USED_FILES.with(|u| std::mem::replace(&mut *u.borrow_mut(), before)).unwrap_or_default();
-    (r, used)
-}
-
-/// `portable_data` (or the folder a test or headless run put in its place).
-pub fn data_dir() -> PathBuf {
-    data_root()
-}
-
-fn data_root() -> PathBuf {
-    RULES_DIR_OVERRIDE.with(|d| d.borrow().clone()).unwrap_or_else(crate::models::portable_root_dir)
-}
+pub use crate::paths::{data_dir, note_used_file, set_data_dir_override, track_used_files, write_text_if_missing, UsedFile};
 
 /// `portable_data/rules/<kind>`.
 pub fn rules_dir(kind: &str) -> PathBuf {
-    data_root().join("rules").join(kind)
+    crate::paths::data_dir().join("rules").join(kind)
 }
 
 /// `portable_data/behaviour`.
 pub fn behaviour_dir() -> PathBuf {
-    data_root().join("behaviour")
+    crate::paths::data_dir().join("behaviour")
 }
 
 /// The file that was used, for the output ("which rule file was used").
@@ -126,20 +70,6 @@ pub const SHIPPED_RULES: &[(&str, BuiltIn)] = &[("irrbb_shocks", IRRBB_SHOCKS), 
 pub fn write_builtin_if_missing(dir: &Path, builtin: BuiltIn) {
     let (date, text) = builtin;
     write_text_if_missing(&dir.join(format!("{date}.json")), text);
-}
-
-/// Writes `text` to `path` when there is no file there (the folder is made); an existing file is
-/// never touched. A failed write is not an error.
-pub fn write_text_if_missing(path: &Path, text: &str) {
-    use std::io::Write;
-    if let Some(dir) = path.parent() {
-        if std::fs::create_dir_all(dir).is_err() {
-            return;
-        }
-    }
-    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
-        let _ = f.write_all(text.as_bytes());
-    }
 }
 
 /// The "sample" flag of a rule or policy file: a file that does not say is treated as a sample (the

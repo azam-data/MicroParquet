@@ -3141,3 +3141,15 @@ impl SplitExportFormat {
         }
     }
 }
+
+/// How a cell of a result table is shaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shade {
+    None,
+    /// A limit is breached (the liquidity gap ladder).
+    Breach,
+    /// To a better grade.
+    Upgrade,
+    /// To a worse grade.
+    Downgrade,
+}

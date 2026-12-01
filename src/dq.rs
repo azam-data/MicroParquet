@@ -21,7 +21,7 @@ pub const SAMPLE_FILE: &str = "sample.json";
 pub const FAILING_PREVIEW: usize = 20;
 
 pub fn dq_dir() -> PathBuf {
-    crate::rules::data_dir().join(DQ_FOLDER)
+    crate::paths::data_dir().join(DQ_FOLDER)
 }
 
 /// How the two columns of a consistency rule compare.
@@ -223,7 +223,7 @@ fn stem(name: &str) -> Result<String> {
 }
 
 pub fn list_rulesets(dir: &Path) -> Vec<String> {
-    crate::rules::write_text_if_missing(&dir.join(SAMPLE_FILE), SAMPLE_RULES);
+    crate::paths::write_text_if_missing(&dir.join(SAMPLE_FILE), SAMPLE_RULES);
     let mut v: Vec<String> = std::fs::read_dir(dir).map(|rd| rd.flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(str::to_string)).collect()).unwrap_or_default();
     v.sort_by_key(|n| n.to_lowercase());
     v
@@ -231,7 +231,7 @@ pub fn list_rulesets(dir: &Path) -> Vec<String> {
 
 pub fn load_ruleset(dir: &Path, name: &str) -> Result<DqRuleSet> {
     let s = stem(name)?;
-    crate::rules::write_text_if_missing(&dir.join(SAMPLE_FILE), SAMPLE_RULES);
+    crate::paths::write_text_if_missing(&dir.join(SAMPLE_FILE), SAMPLE_RULES);
     let path = dir.join(format!("{}.json", s));
     let text = std::fs::read_to_string(&path).with_context(|| format!("Could not read the rule set {}", path.display()))?;
     // the thresholds decide Green, Amber and Red: a file that does not state them is refused, never given 98 / 95
@@ -244,7 +244,7 @@ pub fn load_ruleset(dir: &Path, name: &str) -> Result<DqRuleSet> {
     let mut set: DqRuleSet = serde_json::from_str(&text).map_err(|e| anyhow!("The rule set {} is not valid: {}.", path.display(), e))?;
     set.name = s;
     set.check().map_err(|e| anyhow!("The rule set {}: {:#}", path.display(), e))?;
-    crate::rules::note_used_file("Data-quality rules", &format!("{}/{}.json", DQ_FOLDER, set.name), &set.as_of, &set.source, set.sample);
+    crate::paths::note_used_file("Data-quality rules", &format!("{}/{}.json", DQ_FOLDER, set.name), &set.as_of, &set.source, set.sample);
     Ok(set)
 }
 

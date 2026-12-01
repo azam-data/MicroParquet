@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 pub const RUNS_FOLDER: &str = "runs";
 
 pub fn runs_dir() -> PathBuf {
-    crate::rules::data_dir().join(RUNS_FOLDER)
+    crate::paths::data_dir().join(RUNS_FOLDER)
 }
 
 /// A source tab as a run needs it: where its rows come from and the steps that run.
@@ -69,8 +69,8 @@ pub struct FileHash {
 }
 
 /// The hashes of the files a run read (those that can be read now).
-pub fn hash_used_files(used: &[crate::rules::UsedFile]) -> Vec<FileHash> {
-    let root = crate::rules::data_dir();
+pub fn hash_used_files(used: &[crate::paths::UsedFile]) -> Vec<FileHash> {
+    let root = crate::paths::data_dir();
     used.iter()
         .filter_map(|u| crate::packs::file_hash(&root.join(&u.file)).ok().map(|h| FileHash { kind: u.kind.clone(), file: u.file.clone(), blake3: h }))
         .collect()
@@ -78,7 +78,7 @@ pub fn hash_used_files(used: &[crate::rules::UsedFile]) -> Vec<FileHash> {
 
 /// Warnings for the saved files that have changed (or are gone) since the run was saved.
 pub fn changed_files_warning(saved: &[FileHash]) -> Option<String> {
-    let root = crate::rules::data_dir();
+    let root = crate::paths::data_dir();
     let changed: Vec<String> = saved
         .iter()
         .filter(|f| crate::packs::file_hash(&root.join(&f.file)).map(|h| h != f.blake3).unwrap_or(true))

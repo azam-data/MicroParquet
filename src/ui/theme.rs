@@ -672,12 +672,12 @@ pub fn danger(ui: &egui::Ui) -> Color32 {
     t(ui).danger
 }
 /// The fill of an upgrade (green) and of a downgrade (amber) in the CL migration matrix.
-pub fn migration_fill(tk: &Tokens, shade: micro_parquet::banking::Shade) -> Option<Color32> {
+pub fn migration_fill(tk: &Tokens, shade: micro_parquet::models::Shade) -> Option<Color32> {
     match shade {
-        micro_parquet::banking::Shade::Upgrade => Some(tk.success_soft),
-        micro_parquet::banking::Shade::Downgrade => Some(tk.warning.gamma_multiply(SHADE_AMBER_STRENGTH)),
-        micro_parquet::banking::Shade::Breach => Some(tk.danger.gamma_multiply(SHADE_DANGER_STRENGTH)),
-        micro_parquet::banking::Shade::None => None,
+        micro_parquet::models::Shade::Upgrade => Some(tk.success_soft),
+        micro_parquet::models::Shade::Downgrade => Some(tk.warning.gamma_multiply(SHADE_AMBER_STRENGTH)),
+        micro_parquet::models::Shade::Breach => Some(tk.danger.gamma_multiply(SHADE_DANGER_STRENGTH)),
+        micro_parquet::models::Shade::None => None,
     }
 }
 

@@ -309,14 +309,7 @@ fn effective_days_expr(spec: &RateShockSpec) -> Expr {
     }
 }
 
-/// The column that most likely holds the account number (Actnum, Account No, A/C ...), for messages that list accounts.
-pub fn guess_account_column(names: &[String]) -> Option<String> {
-    const WORDS: [&str; 7] = ["actnum", "acctnum", "acct_no", "account", "a/c", "acno", "ac_no"];
-    names.iter().find(|n| {
-        let l = n.to_lowercase();
-        WORDS.iter().any(|w| l.contains(w))
-    }).cloned()
-}
+pub use crate::problems::guess_account_column;
 
 /// With a floor, a row with no current rate cannot be checked against it: stop with the count and
 /// the first 5 account numbers (the rows are numbered when no column looks like an account number).
@@ -800,26 +793,7 @@ pub fn build_period_reconcile_lazy(
     build_period_reconcile_lazy_with(prev_lf, curr_lf, key_col, bal_col, rate_col, cl_status_col, &cl_map)
 }
 
-/// Weighted average of `v` by `w` for use inside an aggregation: only rows where both are known
-/// count. Returns `(rate, mixed_sign)`. When those weights are a mix of positive and negative
-/// (e.g. +1000 and -999) the ratio is not a meaningful rate, so `rate` is null and `mixed_sign`
-/// is true. Groups whose weights all have one sign (all positive, or all negative) compute
-/// normally; zero weights have no sign. `rate` is also null when the weights sum to 0.
-pub fn weighted_rate_exprs(v: Expr, w: Expr) -> (Expr, Expr) {
-    let mask = v.clone().is_not_null().and(w.clone().is_not_null());
-    let num = (v * w.clone()).filter(mask.clone()).sum();
-    let den = w.clone().filter(mask.clone()).sum();
-    let count_where = |cond: Expr| cond.and(mask.clone()).cast(DataType::Int64).sum();
-    let mixed = count_where(w.clone().gt(lit(0.0)))
-        .gt(lit(0i64))
-        .and(count_where(w.lt(lit(0.0))).gt(lit(0i64)));
-    let rate = when(mixed.clone())
-        .then(lit(NULL).cast(DataType::Float64))
-        .when(den.clone().eq(lit(0.0)))
-        .then(lit(NULL).cast(DataType::Float64))
-        .otherwise(num / den);
-    (rate, mixed)
-}
+pub use crate::summary::weighted_rate_exprs;
 
 /// Per key and period: balance sum, balance-weighted rate (rows where rate and balance are both
 /// known; null when their balances sum to 0 or are a mix of positive and negative, which is
@@ -1911,17 +1885,7 @@ pub fn cl_grades() -> [&'static str; 5] {
     CL_GRADES
 }
 
-/// How a cell of a result table is shaded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shade {
-    None,
-    /// A limit is breached (the liquidity gap ladder).
-    Breach,
-    /// To a better grade.
-    Upgrade,
-    /// To a worse grade.
-    Downgrade,
-}
+pub use crate::models::Shade;
 
 /// Upgrade (to a grade earlier in STD, SMA, SS, DF, BL), downgrade, or neither (the diagonal,
 /// New, Closed/Repaid, totals).

@@ -90,7 +90,7 @@ fn agg_exprs(spec: &ChartSpec) -> (Expr, Option<Expr>) {
         ChartAgg::Min => (col("__v").min().cast(DataType::Float64), None),
         ChartAgg::Max => (col("__v").max().cast(DataType::Float64), None),
         ChartAgg::WeightedAvg => {
-            let (rate, mixed) = crate::banking::weighted_rate_exprs(col("__v"), col("__w"));
+            let (rate, mixed) = crate::summary::weighted_rate_exprs(col("__v"), col("__w"));
             (rate.cast(DataType::Float64), Some(mixed))
         }
     }

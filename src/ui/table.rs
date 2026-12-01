@@ -303,7 +303,7 @@ impl MicroParquetApp {
         let weight_guess = micro_parquet::tab_jobs::guess_balance_column(df);
         // a pivot tab: its value cells (every column but the row fields) can show their rows, or say why they cannot (set by the caller)
         let show_rows: Option<crate::ui::drill::PivotRowsUi> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_show_rows", tab_id))));
-        let shading: Option<Vec<Vec<micro_parquet::banking::Shade>>> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_shading", tab_id))));
+        let shading: Option<Vec<Vec<micro_parquet::models::Shade>>> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_shading", tab_id))));
         // why a cell of a time aggregation is blank (Phase 9 M3), set by the caller; the cells drawn with a reason are noted for the tests
         let blank_notes: Vec<micro_parquet::pivot_table::CellNote> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_notes", tab_id)))).unwrap_or_default();
         let mut noted_cells: Vec<(String, egui::Rect)> = Vec::new();

@@ -119,7 +119,7 @@ impl MicroParquetApp {
             let background = match &page.background {
                 Some(bg) => {
                     let copy = dash.templates.iter().find(|t| t.name == bg.name);
-                    Some(micro_parquet::templates::resolve(&micro_parquet::rules::data_dir(), &bg.name, copy).map_err(|e| format!("{:#}", e))?.png)
+                    Some(micro_parquet::templates::resolve(&micro_parquet::paths::data_dir(), &bg.name, copy).map_err(|e| format!("{:#}", e))?.png)
                 }
                 None => None,
             };

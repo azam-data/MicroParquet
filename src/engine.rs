@@ -2,8 +2,9 @@ use crate::banking::{
     apply_banking_hygiene_audit, apply_duration_analysis, apply_entity_normalizer,
     apply_ftp_curve_map, apply_loan_classification_provision, apply_loan_limit_utilization,
     apply_maturity_bucket, build_period_reconcile_lazy, RateShockSpec,
-    ensure_date, weighted_rate_exprs, FTP_MISSING_DATE,
+    ensure_date, FTP_MISSING_DATE,
 };
+use crate::summary::weighted_rate_exprs;
 use crate::models::{
     column_name_tokens, parquet_native_type, parquet_needs_conversion, portable_root_dir, AggFunc, AggSpec, BlankRule, CondOp, CondRule,
     FilterCondition, GroupJoin,
@@ -2513,15 +2514,15 @@ pub fn compile_tab_lazy(
         TabSource::MudarabaPool { source, steps, spec } => {
             let df = compile_tab_lazy(source, steps, temp_dir)?.collect().context("The Mudaraba distribution could not read the deposit table")?;
             let params = crate::islamic::load_psr(spec.dates()?.1)?;
-            crate::rules::note_used_file("Mudaraba parameters (PSR)", &params.meta.file, &params.meta.as_of.format("%Y-%m-%d").to_string(), &params.meta.source, params.meta.sample);
+            crate::paths::note_used_file("Mudaraba parameters (PSR)", &params.meta.file, &params.meta.as_of.format("%Y-%m-%d").to_string(), &params.meta.source, params.meta.sample);
             crate::islamic::build_mudaraba(&df, spec, &params)?.lazy()
         }
         TabSource::DqScorecard { source, steps, rules, view } => {
             let df = compile_tab_lazy(source, steps, temp_dir)?.collect().context("The scorecard could not read the table")?;
             let types = dq_type_stats(source, rules, temp_dir)?;
-            let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::rules::data_dir())?.cl_code_map;
+            let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::paths::data_dir())?.cl_code_map;
             let res = crate::dq::run_scorecard(&df, &types, rules, &cl_map)?;
-            crate::rules::note_used_file("Data-quality rules", &format!("{}/{}.json", crate::dq::DQ_FOLDER, rules.name), &rules.as_of, &rules.source, rules.sample);
+            crate::paths::note_used_file("Data-quality rules", &format!("{}/{}.json", crate::dq::DQ_FOLDER, rules.name), &rules.as_of, &rules.source, rules.sample);
             match view {
                 crate::models::DqView::Scorecard => crate::dq::scorecard_frame(&res)?.lazy(),
                 crate::models::DqView::Failing(i) => crate::dq::failing_frame(&df, &res, *i, None)?.lazy(),
@@ -2548,7 +2549,7 @@ pub fn compile_tab_lazy(
         }
         TabSource::EclSummary { source, steps, spec } => {
             let df = compile_tab_lazy(source, steps, temp_dir)?.collect().context("The IFRS 9 summary could not read the table")?;
-            let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::rules::data_dir())?.cl_code_map;
+            let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::paths::data_dir())?.cl_code_map;
             crate::ecl::summary_frame(&df, spec, &cl_map, crate::ecl::sample_parameters_note(steps).as_deref())?.lazy()
         }
         TabSource::Liquidity { source, steps, spec, map, map_file, view } => {
