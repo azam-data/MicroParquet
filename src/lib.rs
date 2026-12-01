@@ -24,6 +24,7 @@ pub mod dashboard;
 pub mod dash_export;
 pub mod dashboard_pdf;
 pub mod dates;
+pub mod design;
 pub mod dq;
 #[cfg(feature = "banking")]
 pub mod ecl;
