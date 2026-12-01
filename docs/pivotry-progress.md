@@ -106,8 +106,17 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| DS9 | Done | *(this commit)* | Completed full dual-edition DS0–DS9 verification (`phase3` integration: MicroParquet 24/24 incl. all Phase 10 `ItemData` hashes & OB1 round-trip, Pivotry 16/16; UI acceptance: MicroParquet 11/11, Pivotry 11/11) and published `docs/design/ds9-final-report.md` with performance summary and owner acceptance checklist. |
+| DS9 | Done | `ecc096e` | Completed full dual-edition DS0–DS9 verification (`phase3` integration: MicroParquet 24/24 incl. all Phase 10 `ItemData` hashes & OB1 round-trip, Pivotry 16/16; UI acceptance: MicroParquet 11/11, Pivotry 11/11) and published `docs/design/ds9-final-report.md` with performance summary and owner acceptance checklist. |
+
+## Milestone 1 — Phase OB2 (General Data Connectors, Samples & Pivotry Rename Pass)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| OB2.1 | Done | *(this batch)* | Completed Pivotry rename & wording pass across `src/workspace.rs` (Start screen & `TRY_TYPING`), `src/ui/assistant.rs` (`EXAMPLES`), `src/ui/top_bar.rs`, `src/app.rs`, and `src/commands.rs` (`About Pivotry` vs `About MicroParquet`). |
+| OB2.2 | Done | *(this batch)* | Added pure-Rust zero-new-dependency general data connectors in `src/connectors.rs`: Excel `.xlsx` (sheet listing, header-row auto-detection, explicit `MergedCells` & `NumbersStoredAsText` warnings), JSON & NDJSON with recursive nested-object flattening, HTML `<table>` extractor, Clipboard TSV/CSV/pipe parser, Folder append with `_source_file` provenance, and locale-neutral date format detector refusing ambiguous dates. |
+| OB2.3 | Done | *(this batch)* | Added 3 built-in offline general-BI sample datasets (`RetailSales`, `SaasSubscriptions`, `RegionalBudget`) in `src/samples.rs`. |
+| OB2.4 | Done | *(this batch)* | Added `tests/phase3/ob2_connectors.rs` covering real `.xlsx` round-trip, warnings, nested JSON/NDJSON, HTML tables, clipboard, folder append, date detection, sample datasets + Auto-explore, and Pivotry wording lint. Verified on MicroParquet (6/6) and Pivotry `--no-default-features` (7/7). |
 
 ## Next Phase
 
-- **All Design System phases (DS0–DS9) are complete.** Next up in `docs/pivotry-plan.md`: **OB2** (Pivotry rename/wording polish & connectors) or **OB3a** (shared 6-panel shell).
+- **OB3a** (Shared 6-panel shell: `Data`, `Model`, `Measures`, `Visuals`, `Dashboard studio`, `Report studio` + unlimited-depth Nested pivot rows) — ready to start once OB2 is reviewed.
