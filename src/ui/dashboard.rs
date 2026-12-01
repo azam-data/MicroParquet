@@ -1441,7 +1441,10 @@ impl MicroParquetApp {
                     child.label(egui::RichText::new(format!("Could not be calculated: {}", e)).color(tk.danger));
                 }
                 (_, None, None) => {
-                    child.label(egui::RichText::new(if tabs_ok { "Calculating\u{2026}" } else { "" }).color(tk.muted));
+                    if tabs_ok {
+                        child.label(egui::RichText::new("Calculating\u{2026}").size(micro_parquet::design::type_scale::CAPTION).color(tk.muted));
+                        crate::ui::motion::draw_skeleton_tile(&mut child, self.settings.reduce_motion);
+                    }
                 }
                 (_, Some(ItemData::Problem(p)), _) => {
                     child.label(egui::RichText::new(p.clone()).color(tk.danger));

@@ -132,8 +132,11 @@ mod render_tests_p14;
 mod ds0_harness;
 #[cfg(test)]
 mod ds0_bench;
+pub mod motion;
 #[cfg(test)]
 mod ds2_tests;
+#[cfg(test)]
+mod ds3_tests;
 #[cfg(test)]
 mod tests;
 pub mod theme;

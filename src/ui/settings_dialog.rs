@@ -149,6 +149,14 @@ impl MicroParquetApp {
         ui.add_space(theme::SPACE_S);
         let r = ui.checkbox(&mut self.show_summary_row, "Summary row under the table");
         rects.push(("Summary row".to_string(), r.rect));
+        ui.add_space(theme::SPACE_XS);
+        let rm = ui
+            .checkbox(&mut self.settings.reduce_motion, "Reduce motion")
+            .on_hover_text("Disable transitions, chart draw-ins, and loading shimmers");
+        rects.push(("Reduce motion".to_string(), rm.rect));
+        if rm.changed() {
+            self.save_settings();
+        }
     }
 
     fn settings_units(&mut self, ui: &mut egui::Ui, rects: &mut Vec<(String, egui::Rect)>) {

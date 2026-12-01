@@ -1512,7 +1512,16 @@ fn category_labels(b: &mut Builder, p: &Plan, plot: Rect, band: f32, horizontal:
     let Some(pl) = cat_plan else { return };
     let y = plot.bottom() + t::MIN_SPACE_PX / 2.0 + 1.0;
     let y_angled = plot.bottom() + tick_h / 2.0 + 2.0;
+    let n_lbl = pl.labels.len();
+    let step = if n_lbl > 40 && band < 24.0 {
+        ((42.0 / band.max(0.05)).ceil() as usize).max(1)
+    } else {
+        1
+    };
     for (i, label) in pl.labels.iter().enumerate() {
+        if step > 1 && i % step != 0 && i + 1 != n_lbl {
+            continue;
+        }
         let x = plot.left() + band * (i as f32 + 0.5);
         if pl.fit == super::catlabels::CatFit::Angled {
             b.put_angled(Role::Category, label, pos2(x, y_angled), t::tick_pt(), Face::Regular, ink_c);
