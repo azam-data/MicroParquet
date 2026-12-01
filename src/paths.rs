@@ -72,20 +72,20 @@ pub fn choose_portable_root(
 ) -> PathBuf {
     let exe_dir = exe.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     if !macos {
-        return exe_dir.join("portable_data");
+        return exe_dir.join(crate::edition::PORTABLE_DIR_NAME);
     }
     let bundle = exe.ancestors().find(|a| {
         a.extension().is_some_and(|e| e.eq_ignore_ascii_case("app"))
     });
     let Some(bundle) = bundle else {
-        return exe_dir.join("portable_data");
+        return exe_dir.join(crate::edition::PORTABLE_DIR_NAME);
     };
-    let beside = bundle.parent().unwrap_or(Path::new(".")).join("portable_data");
+    let beside = bundle.parent().unwrap_or(Path::new(".")).join(crate::edition::PORTABLE_DIR_NAME);
     if writable(&beside) {
         return beside;
     }
     match home {
-        Some(h) => h.join("Library").join("Application Support").join("MicroParquet"),
+        Some(h) => h.join("Library").join("Application Support").join(crate::edition::MACOS_APP_SUPPORT_DIR),
         None => beside,
     }
 }

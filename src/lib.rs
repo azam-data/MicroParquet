@@ -20,6 +20,7 @@ pub mod dashboard_pdf;
 pub mod dates;
 pub mod dq;
 pub mod ecl;
+pub mod edition;
 pub mod engine;
 pub mod forecast;
 pub mod forecast_chart;

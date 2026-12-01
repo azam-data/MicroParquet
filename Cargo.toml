@@ -5,9 +5,18 @@ edition = "2021"
 description = "Ultra-Low-RAM Portable CSV/Parquet Workstation & Banking Analytics Engine"
 license = "MIT"
 
+[features]
+default = ["banking"]
+banking = []
+
 [[bin]]
 name = "MicroParquet"
 path = "src/main.rs"
+required-features = ["banking"]
+
+[[bin]]
+name = "pivotry"
+path = "src/bin/pivotry.rs"
 
 [dependencies]
 eframe = "0.29"
