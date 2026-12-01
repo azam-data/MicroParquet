@@ -36,7 +36,7 @@ Goal: every screen and every export looks like one polished corporate product (t
 
 ## 2. Ground rules for every phase
 
-- No new crates, no web fonts, no network. Source Sans 3 and JetBrains Mono stay embedded.
+- No new crates or dependencies in DS0 to DS9 (the approved connector and PDF crates belong to Pivotry's OB2 and OB2p, not to this plan), no web fonts, no network. Source Sans 3 and JetBrains Mono stay embedded.
 - A phase changes how things look and feel, **never a number**. Each phase must pass the existing calculation tests (`tests/review.rs`, phase tests) untouched. Where a label or unit text changes, the test is changed in the same commit and listed in the report.
 - New serialised fields (theme choice, density, tile options) get `#[serde(default)]` so old projects and macros still load.
 - Light and dark are written together. Per the lean-session rule, only the light screenshots are opened by the build session; you check the dark ones.
@@ -273,6 +273,8 @@ canvas ────────────────────────�
 
 ### DS5: The views (3 sessions)
 
+**Scope note (1 Dec 2026).** MicroParquet and Pivotry will both move to one shared six-panel shell (Data, Model, Measures, Visuals, Dashboard studio, Report studio), built once in Pivotry's OB3a. In MicroParquet the banking and ALM tools sit inside Data (the Analyse menu), and the banking templates sit inside Visuals and Report studio. DS5 therefore focuses strictly on the reusable inner workspace components: the data grid, the chart tile frame, the model ER cards, the assistant panel and the start screen. Do not invest in the old four-view navigation chrome (view tabs, view headers, top-level layout), because OB3a replaces it for both apps.
+
 | ID | View | What changes |
 |---|---|---|
 | DS5.1 | **Data view** | Grid per DS2.4 table rules; column header shows a small type icon (date, number, text) and a sort arrow; null cells show a muted "—" (never blank, never zero); selected column and row use `brand_soft`; filter pills row above the grid; summary band restyled as a quiet footer; density switch; right panel (column inspector) in the standard panel frame; schema dialog rebuilt on the kit table so its twelve fixed column widths become one column spec. Null, zero, blank and parse-failure cells look different from each other. |
@@ -340,7 +342,7 @@ Metabase's X-ray builds a starter dashboard from any table. MicroParquet's versi
 | ID | Task |
 |---|---|
 | DS7.1 | **HTML.** Generated CSS variables and an ECharts theme from `design`; tile and KPI CSS equal to the screen; embedded font subset; responsive (columns reflow below 900 px); dark theme toggle follows `prefers-color-scheme` plus a button; `prefers-reduced-motion` honoured; ARIA roles and a "view as table" fallback per chart; the 5 MB email size check stays (fonts add under 100 KB). |
-| DS7.2 | **PDF.** A4 landscape with the page header (optional bank logo from the theme), tile frames, KPI v2, tables v2; page numbers; "Internal, confidential" text as a setting; always white background (print-safe), even when the app is in dark mode. |
+| DS7.2 | **PDF.** The page layout is built as parameterised primitives: page size, portrait or landscape, margins, a running header and footer with optional bank logo from the theme, page numbers (Page n of N) and repeating table headers, so Pivotry's Report studio (OB3c) composes on top of them without rewriting pagination. Dashboard defaults stay A4 landscape with tile frames, KPI v2 and tables v2; "Internal, confidential" text as a setting; always white background (print-safe), even when the app is in dark mode. |
 | DS7.3 | **PPTX.** Real `theme1.xml` with the bank theme colours and fonts, a slide master with title, footer and logo placeholder, native charts styled to chart style v2 (no chart title, light gridlines, series colours from theme so the user can recolour in one click), KPI cards as grouped shapes, tables with the table v2 style. 16:9 stays. |
 | DS7.4 | **Excel.** Workbook theme colours; header style (bold, `surface_sunken` fill, bottom rule); number formats for Crore, lakh grouping, percent, bps and brackets for negatives; freeze panes; column widths fitted; gridlines hidden on report sheets; landscape, fit to one page wide; native charts styled (no border, light gridlines, theme colours, legend at top or none). |
 | DS7.5 | **Parity checks.** One "export gallery" test builds the same sample dashboard to all four formats, renders what the container can (PDF to PNG, HTML through Playwright, PPTX through LibreOffice if available) and writes a contact sheet. Colour test: every hex in the outputs belongs to the token set. XML golden tests for PPTX chart parts. |
@@ -424,7 +426,7 @@ Stub proofs follow the lean-session rule: one or two key tests per task, named i
 8. Release profile: try `opt-level = 3` for the paint path only, keep the exe growth under about 15%; decided by measurement in DS3.
 9. Explore is rule-based and offline, deterministic, at most 12 tiles, and drops any tile that does not reconcile.
 10. Print and PDF are always light.
-11. No new dependencies in any phase.
+11. No new dependencies in any phase of DS0 to DS9; the approved connector and PDF crates live in Pivotry's OB2 and OB2p.
 
 **Answered (26 Nov):** brand colour is royal blue; the reference machine for speed targets is the office laptop (Intel Core Ultra 5, Windows 11, 8 GB RAM, integrated graphics); the desktop has 16 GB and is the easy case. Every speed and memory target is judged on the 8 GB laptop.
 
