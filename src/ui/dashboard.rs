@@ -106,6 +106,8 @@ pub struct DashboardUi {
     pub values: HashMap<String, FilterValues>,
     pub add_filter: Option<AddFilter>,
     pub confirm_delete: bool,
+    /// DS2.4: Presentation mode (full-screen canvas, chrome hidden, type scaled x1.25; Esc exits).
+    pub presentation_mode: bool,
     /// The layout the page was asked to switch to, waiting for the dialog's answer: `true` is Free.
     pub pending_layout: Option<bool>,
     /// The drag in progress on a Free page.
@@ -585,6 +587,15 @@ impl MicroParquetApp {
                     }
                 });
                 rects.push(("Export".into(), r.response.rect));
+                if self.dashboard_ui.presentation_mode && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.dashboard_ui.presentation_mode = false;
+                }
+                let present_label = if self.dashboard_ui.presentation_mode { "Exit present" } else { "Present" };
+                let pb = ui.selectable_label(self.dashboard_ui.presentation_mode, present_label).on_hover_text("Presentation mode (Esc to exit)");
+                rects.push(("Present".into(), pb.rect));
+                if pb.clicked() {
+                    self.dashboard_ui.presentation_mode = !self.dashboard_ui.presentation_mode;
+                }
                 // Phase 13: saved views of the page's filters, one click each
                 let n_views = dash.pages[pi].views.len();
                 let r = ui.menu_button(format!("{}  Views{}", theme::ph::BOOKMARK_SIMPLE, if n_views > 0 { format!(" ({})", n_views) } else { String::new() }), |ui| {
@@ -1951,21 +1962,37 @@ impl MicroParquetApp {
                 *clicked = Some((level, plain.to_string()));
             }
         };
+        let pal = micro_parquet::design::active_palette(ui.visuals().dark_mode);
+        let head_col = theme::rgb(pal.text.secondary);
+        let ink_col = theme::rgb(pal.text.primary);
         egui::ScrollArea::both().id_salt(("dash_table", id.to_string())).auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new(("dash_grid", id.to_string())).striped(true).spacing(egui::vec2(theme::SPACE_M, 2.0)).show(ui, |ui| {
+            // DS2.4 Table v2: no zebra stripes, clean breathing room, right-aligned tabular numbers, bold totals row.
+            egui::Grid::new(("dash_grid", id.to_string())).striped(false).spacing(egui::vec2(micro_parquet::design::spacing::LG, 4.0)).show(ui, |ui| {
                 match &t.nested {
                     Some(n) => {
-                        ui.label(theme::semibold(n.label_header.clone()));
+                        ui.label(theme::semibold(n.label_header.clone()).size(micro_parquet::design::type_scale::SMALL).color(head_col));
                         for (k, c) in n.values.get_columns().iter().enumerate() {
-                            ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(k), unit)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(k), unit)).size(micro_parquet::design::type_scale::SMALL).color(head_col));
+                            });
                         }
                         ui.end_row();
                         for (i, r) in n.rows.iter().enumerate().take(300) {
-                            let plain = if r.is_subtotal() || r.label == micro_parquet::pivot_table::GRAND_TOTAL_LABEL { "" } else { r.label.as_str() };
-                            label(ui, format!("{}{}", "\u{a0}\u{a0}".repeat(r.level), r.label), plain, r.level, &mut clicked);
+                            let is_total = r.is_subtotal() || r.label == micro_parquet::pivot_table::GRAND_TOTAL_LABEL;
+                            let plain = if is_total { "" } else { r.label.as_str() };
+                            let shown = format!("{}{}", "\u{a0}\u{a0}".repeat(r.level), r.label);
+                            if is_total {
+                                ui.label(theme::semibold(shown).color(ink_col));
+                            } else {
+                                label(ui, shown, plain, r.level, &mut clicked);
+                            }
                             let line_blank = r.is_blank();
                             for (k, c) in n.values.get_columns().iter().enumerate() {
-                                let cell = ui.add(egui::Label::new(text(c, i, Some(k))).sense(egui::Sense::click()));
+                                let val_str = text(c, i, Some(k));
+                                let rich = if is_total { theme::semibold(val_str).color(ink_col) } else { egui::RichText::new(val_str).color(ink_col) };
+                                let cell = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.add(egui::Label::new(rich).sense(egui::Sense::click()))
+                                }).inner;
                                 cell_rects.push((format!("Cell {} {} {}", id, i, c.name()), cell.rect));
                                 if cell.double_clicked() && !line_blank {
                                     cell_hit = Some((i, c.name().to_string(), Some(r.keys.clone())));
@@ -1977,20 +2004,30 @@ impl MicroParquetApp {
                     None => {
                         for (ci, c) in cols.iter().enumerate() {
                             if ci < t.label_columns {
-                                ui.label(theme::semibold(c.name().to_string()));
+                                ui.label(theme::semibold(c.name().to_string()).size(micro_parquet::design::type_scale::SMALL).color(head_col));
                             } else {
-                                ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(ci - t.label_columns), unit)));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(ci - t.label_columns), unit)).size(micro_parquet::design::type_scale::SMALL).color(head_col));
+                                });
                             }
                         }
                         ui.end_row();
                         for i in 0..t.df.height().min(300) {
+                            let row_is_total = cols.first().is_some_and(|c| text(c, i, None) == micro_parquet::pivot_table::GRAND_TOTAL_LABEL);
                             for (ci, c) in cols.iter().enumerate() {
                                 let s = text(c, i, ci.checked_sub(t.label_columns));
                                 if ci < t.label_columns {
                                     let plain = if s == micro_parquet::pivot_table::GRAND_TOTAL_LABEL { "" } else { s.as_str() };
-                                    label(ui, s.clone(), plain, ci, &mut clicked);
+                                    if row_is_total {
+                                        ui.label(theme::semibold(s).color(ink_col));
+                                    } else {
+                                        label(ui, s.clone(), plain, ci, &mut clicked);
+                                    }
                                 } else {
-                                    let cell = ui.add(egui::Label::new(s).sense(egui::Sense::click())).on_hover_text("Double-click to see the rows behind this number");
+                                    let rich = if row_is_total { theme::semibold(s).color(ink_col) } else { egui::RichText::new(s).color(ink_col) };
+                                    let cell = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        ui.add(egui::Label::new(rich).sense(egui::Sense::click())).on_hover_text("Double-click to see the rows behind this number")
+                                    }).inner;
                                     cell_rects.push((format!("Cell {} {} {}", id, i, c.name()), cell.rect));
                                     if cell.double_clicked() {
                                         cell_hit = Some((i, c.name().to_string(), None));
