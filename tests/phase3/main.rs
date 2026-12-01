@@ -305,3 +305,4 @@ mod ds6_explore;
 mod ds7_exports;
 mod ob2_connectors;
 mod ob3a_shell;
+mod ob3b_charts;

@@ -24,4 +24,5 @@ pub mod suggest;
 pub mod templates;
 pub mod thumbnail;
 pub mod tokens;
+pub mod wave_a;
 pub mod xlsx;
