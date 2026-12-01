@@ -22,6 +22,39 @@ const FOOTER_MM: f32 = 7.0;
 const PAD_MM: f32 = 1.5;
 const MM_PER_PT: f32 = 25.4 / 72.0;
 
+/// DS7.2: Parameterized PDF page geometry & chrome so Pivotry's OB3c Report Studio
+/// can compose A4 portrait or landscape pages on the same engine.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PdfPageConfig {
+    pub page_w_mm: f32,
+    pub page_h_mm: f32,
+    pub margin_mm: f32,
+    pub confidentiality: Option<String>,
+    pub show_page_numbers: bool,
+}
+
+impl PdfPageConfig {
+    pub fn a4_landscape() -> Self {
+        Self {
+            page_w_mm: PAGE_W_MM,
+            page_h_mm: PAGE_H_MM,
+            margin_mm: MARGIN_MM,
+            confidentiality: None,
+            show_page_numbers: true,
+        }
+    }
+
+    pub fn a4_portrait() -> Self {
+        Self {
+            page_w_mm: 210.0,
+            page_h_mm: 297.0,
+            margin_mm: 10.0,
+            confidentiality: None,
+            show_page_numbers: true,
+        }
+    }
+}
+
 pub struct PdfDashItem {
     pub id: String,
     pub title: String,
@@ -276,22 +309,30 @@ fn colour_of_spark() -> u32 {
 }
 
 pub fn export_dashboard_pdf(plan: &DashPdfPlan, out: &std::path::Path) -> Result<DashPdfReport> {
+    export_dashboard_pdf_with_config(plan, &PdfPageConfig::a4_landscape(), out)
+}
+
+pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig, out: &std::path::Path) -> Result<DashPdfReport> {
     if plan.pages.is_empty() {
         bail!("The dashboard has no pages to put in a PDF.");
     }
     let pal = crate::design::active_palette(false);
     let ink_pri = pal.text.primary.u32_rgb();
     let ink_sec = pal.text.secondary.u32_rgb();
-    let (doc, p0, l0) = PdfDocument::new(plan.title.as_str(), Mm(PAGE_W_MM), Mm(PAGE_H_MM), "Layer 1");
+    let (doc, p0, l0) = PdfDocument::new(plan.title.as_str(), Mm(cfg.page_w_mm), Mm(cfg.page_h_mm), "Layer 1");
     let fonts = add_fonts(&doc)?;
     let measure = PdfMeasure::new();
     let mut report = DashPdfReport::default();
     let total = plan.pages.len();
     for (pi, page) in plan.pages.iter().enumerate() {
-        let (pg, ly) = if pi == 0 { (p0, l0) } else { doc.add_page(Mm(PAGE_W_MM), Mm(PAGE_H_MM), "Layer 1") };
+        let (pg, ly) = if pi == 0 { (p0, l0) } else { doc.add_page(Mm(cfg.page_w_mm), Mm(cfg.page_h_mm), "Layer 1") };
         let layer = doc.get_page(pg).get_layer(ly);
-        let (left0, top0, s) = page_fit(page.page_h);
-        text(&layer, &fonts.semibold, &format!("{} \u{b7} {}", plan.title, page.title), 11.0, MARGIN_MM, MARGIN_MM, ink_pri);
+        let avail_w = cfg.page_w_mm - 2.0 * cfg.margin_mm;
+        let avail_h = cfg.page_h_mm - 2.0 * cfg.margin_mm - HEADER_MM - FOOTER_MM;
+        let s = (avail_w as f64 / PAGE_W).min(avail_h as f64 / page.page_h) as f32;
+        let left0 = cfg.margin_mm + (avail_w - s * PAGE_W as f32) / 2.0;
+        let top0 = cfg.margin_mm + HEADER_MM;
+        text(&layer, &fonts.semibold, &format!("{} \u{b7} {}", plan.title, page.title), 11.0, cfg.margin_mm, cfg.margin_mm, ink_pri);
         let (pw, ph) = (s * PAGE_W as f32, s * page.page_h as f32);
         match &page.background {
             Some(b) => draw_background(&layer, b, left0, top0, pw, ph)?,
@@ -349,8 +390,20 @@ pub fn export_dashboard_pdf(plan: &DashPdfPlan, out: &std::path::Path) -> Result
                 },
             }
         }
-        let foot = format!("{}   \u{b7}   Page {} of {}", page.footer, pi + 1, total);
-        text(&layer, &fonts.regular, &foot, 8.0, MARGIN_MM, PAGE_H_MM - MARGIN_MM - 3.0, ink_sec);
+        let mut foot_parts: Vec<String> = Vec::new();
+        if !page.footer.is_empty() {
+            foot_parts.push(page.footer.clone());
+        }
+        if let Some(conf) = &cfg.confidentiality {
+            if !conf.is_empty() {
+                foot_parts.push(conf.clone());
+            }
+        }
+        if cfg.show_page_numbers {
+            foot_parts.push(format!("Page {} of {}", pi + 1, total));
+        }
+        let foot = foot_parts.join("   \u{b7}   ");
+        text(&layer, &fonts.regular, &foot, 8.0, cfg.margin_mm, cfg.page_h_mm - cfg.margin_mm - 3.0, ink_sec);
     }
     let tmp = out.with_extension("pdf.part");
     let file = std::fs::File::create(&tmp).with_context(|| format!("The file {} could not be written. Close it in your PDF reader and try again.", out.display()))?;

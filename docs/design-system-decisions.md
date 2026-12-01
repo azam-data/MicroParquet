@@ -57,6 +57,13 @@ Decisions recorded across phases DS0–DS9 (see [`docs/design-system-plan.md`](d
 2. **Reconciliation & loud failure**: Every grouped bar/donut/top-3 share tile is checked against the DataFrame column sum and dropped + reported if mismatched; mixed-type or 100%-null columns emit explicit `ExploreTileKind::Notice` tiles.
 3. **One-step undo & tab entry point (`src/ui/tabs.rs`, `src/ui/dashboard.rs`)**: Added `"Explore this table"` to data-tab context menus, converting plans into editable `DashPage`s via `explore_plan_to_dashboard_page` with `undo_explore` snapshot restore.
 
+## DS7 — Export Fidelity (1 Dec 2026)
+
+1. **HTML responsive, reduced-motion & focus rules (`assets/report/page.css`)**: Added `@media (max-width:900px)` single-column reflow, `@media (prefers-reduced-motion:reduce)`, and `:focus-visible` 2 px `var(--brand)` outline alongside DS1 CSS custom properties.
+2. **Parameterized PDF page engine (`src/dashboard_pdf.rs`)**: Added `PdfPageConfig` (`a4_landscape()`, `a4_portrait()`, custom `page_w_mm`/`page_h_mm`/`margin_mm`, optional `confidentiality` text, `show_page_numbers`) and `export_dashboard_pdf_with_config` so Pivotry's `OB3c` Report Studio composes directly on the same vector PDF engine.
+3. **Cross-format parity tests (`tests/phase3/ds7_exports.rs`)**: Verifies HTML CSS rules + DS1 vars, A4 landscape & portrait PDF generation with confidentiality footer, and PPTX `ppt/theme/theme1.xml` with `Segoe UI` and active DS1 brand hex under custom theme override.
+
+
 
 
 

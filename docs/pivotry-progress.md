@@ -88,8 +88,14 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| DS6.1–DS6.3 | Done | *(this commit)* | Added offline rule-based table profiler, shape recogniser (`Deposit`/`Advances`/`TrialBalance`/`Investment`/`MaturityLadder`/`Generic`), reconciled 6–12 tile composer, and `explore_plan_to_dashboard_page` in `src/explore.rs`; wired `"Explore this table"` tab context menu + 1-step `undo_explore` in `src/ui/tabs.rs` & `src/ui/dashboard.rs`; verified 5-fixture reconciliation, determinism, and mixed-column notice tests (`tests/phase3/ds6_explore.rs`) on both MicroParquet and Pivotry (`--no-default-features`). |
+| DS6.1–DS6.3 | Done | `f65f91d` | Added offline rule-based table profiler, shape recogniser (`Deposit`/`Advances`/`TrialBalance`/`Investment`/`MaturityLadder`/`Generic`), reconciled 6–12 tile composer, and `explore_plan_to_dashboard_page` in `src/explore.rs`; wired `"Explore this table"` tab context menu + 1-step `undo_explore` in `src/ui/tabs.rs` & `src/ui/dashboard.rs`; verified 5-fixture reconciliation, determinism, and mixed-column notice tests (`tests/phase3/ds6_explore.rs`) on both MicroParquet and Pivotry (`--no-default-features`). |
+
+## Milestone 1 — Phase DS7 (Export Fidelity)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| DS7.1–DS7.5 | Done | *(this commit)* | Added responsive `<=900px` reflow, `prefers-reduced-motion`, and `:focus-visible` rules to `assets/report/page.css`; added parameterized `PdfPageConfig` (`a4_landscape`/`a4_portrait`, margins, confidentiality, page numbers) and `export_dashboard_pdf_with_config` in `src/dashboard_pdf.rs`; verified HTML/PDF/PPTX cross-format parity and custom DS1 brand propagation in `tests/phase3/ds7_exports.rs` on both MicroParquet (3/3) and Pivotry (3/3). |
 
 ## Next Phase
 
-- **DS7** (Export fidelity: HTML, PDF, PPTX, Excel parity checks & token verification) — proceeding now.
+- **DS8** (Bank themes, accessibility, density: Settings theme picker with live preview, density toggle, accessibility text summaries, contrast & colour-blind verification) — proceeding now.
