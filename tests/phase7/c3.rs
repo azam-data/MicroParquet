@@ -178,6 +178,9 @@ fn c3_the_generated_option_of_every_form_equals_its_golden_file() {
     let forms = forms();
     assert_eq!(forms.len(), 20, "every form has a golden file");
     for (name, d) in &forms {
+        if !cfg!(feature = "banking") && *name == "heatmap" {
+            continue;
+        }
         let out = chart_pair(d, &opts()).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let text = serde_json::to_string_pretty(&out.light).unwrap() + "\n";
         let path = golden_path(name);

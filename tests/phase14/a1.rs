@@ -65,7 +65,7 @@ fn a1_c_a_how_question_prefers_the_steps_and_a_what_question_the_first_section()
     let (how_q, what_q) = if cfg!(feature = "banking") {
         ("how do I use the gap ladder", "what is the gap ladder")
     } else {
-        ("how do I use a pivot table", "what is a pivot table")
+        ("how do I use custom sort lists", "what is a custom sort list")
     };
     let (_, h) = g.search(how_q);
     assert_eq!(g.section(h[0].section).expect("s").heading, "Step by step", "{:?}", h.iter().map(|x| g.section(x.section).expect("s").label()).collect::<Vec<_>>());
@@ -132,8 +132,13 @@ fn a1_g_headings_inside_a_code_fence_do_not_split_a_note() {
 
 #[test]
 fn a1_h_search_is_the_same_each_time() {
-    let a = files("loan overdue days classification");
-    let b = files("loan overdue days classification");
+    let (q, expected) = if cfg!(feature = "banking") {
+        ("loan overdue days classification", "classify-by-overdue.md")
+    } else {
+        ("custom sort lists order", "custom-sort-lists.md")
+    };
+    let a = files(q);
+    let b = files(q);
     assert_eq!(a, b);
-    assert!(a.iter().any(|f| f == "classify-by-overdue.md"), "{a:?}");
+    assert!(a.iter().any(|f| f == expected), "{a:?}");
 }

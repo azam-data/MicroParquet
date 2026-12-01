@@ -99,7 +99,10 @@ fn nothing_overlaps_at_1280_by_720_and_105_percent() {
 }
 
 /// The toolbar buttons by the names `bar_rects_at` gives their rectangles.
-const ITEM_NAMES: [&str; 15] = ["OpenFile", "Stack", "Batch", "Prepare", "Analyse", "Share", "Filter", "Sort", "Columns", "CalcColumn", "Pivot", "RateProfile", "ToggleChart", "ToggleSql", "SendToReport"];
+#[cfg(feature = "banking")]
+const ITEM_NAMES: &[&str] = &["OpenFile", "Stack", "Batch", "Prepare", "Analyse", "Share", "Filter", "Sort", "Columns", "CalcColumn", "Pivot", "RateProfile", "ToggleChart", "ToggleSql", "SendToReport"];
+#[cfg(not(feature = "banking"))]
+const ITEM_NAMES: &[&str] = &["OpenFile", "Stack", "Batch", "Prepare", "Analyse", "Share", "Filter", "Sort", "Columns", "CalcColumn", "Pivot", "ToggleChart", "ToggleSql", "SendToReport"];
 
 #[test]
 fn nothing_overlaps_at_any_window_width_the_menus_and_search_never_go_and_buttons_fold_from_the_right() {
@@ -147,7 +150,7 @@ fn the_bar_items_are_the_toolbar_commands() {
     let old: Vec<CommandId> = micro_parquet::commands::toolbar_buttons();
     let in_bar: Vec<CommandId> = view_bar(View::Data).iter().filter_map(|(i, _)| if let BarItem::Cmd(id) = i { Some(*id) } else { None }).filter(|id| old.contains(id)).collect();
     assert_eq!(in_bar, old, "the Data view keeps the buttons it had, in the same order");
-    assert_eq!(in_bar.len(), 11);
+    assert_eq!(in_bar.len(), if cfg!(feature = "banking") { 11 } else { 10 });
 }
 
 #[test]

@@ -174,10 +174,13 @@ fn w4_f_scenarios_are_checked_old_projects_load_and_the_ireb_style_shock_comes_f
     let back: Model = serde_json::from_str(&serde_json::to_string(&m2).expect("json")).expect("round trip");
     assert_eq!(back, m2);
     // the IRRBB parallel shock is the size in the rule file in force at the date: positive and finite (never typed in here)
-    let bp = parallel_shock_bp(d("2026-02-28"), "BDT").expect("the shipped IRRBB shock file lists BDT");
-    assert!(bp.is_finite() && bp > 0.0, "{bp}");
-    let e = parallel_shock_bp(d("2026-02-28"), "XXX").expect_err("unknown currency").to_string();
-    assert!(e.contains("XXX"), "{e}");
+    #[cfg(feature = "banking")]
+    {
+        let bp = parallel_shock_bp(d("2026-02-28"), "BDT").expect("the shipped IRRBB shock file lists BDT");
+        assert!(bp.is_finite() && bp > 0.0, "{bp}");
+        let e = parallel_shock_bp(d("2026-02-28"), "XXX").expect_err("unknown currency").to_string();
+        assert!(e.contains("XXX"), "{e}");
+    }
     // renames and removals follow the measure
     let mut x = what_if(&[("Deposits", Role::Volume)]);
     x.rename_measure("Deposits", "Total deposits");

@@ -246,12 +246,12 @@ fn ui6_the_empty_search_lists_what_you_used_last_and_phrases_to_try_and_a_click_
     for want in ["RECENT", "TRY TYPING", "ALL ACTIONS"] {
         assert!(texts.iter().any(|t| t == want), "{what}: '{want}' in {:?}", texts.iter().take(40).collect::<Vec<_>>());
     }
+    let recent_head = texts.iter().position(|t| t == "RECENT").expect("heading");
+    let try_head = texts.iter().position(|t| t == "TRY TYPING").expect("heading");
     #[cfg(feature = "banking")]
     let first_recent = texts.iter().position(|t| t.contains("Liquidity gap ladder")).expect("the gap ladder is listed");
     #[cfg(not(feature = "banking"))]
-    let first_recent = texts.iter().position(|t| t.contains("Pivot")).expect("pivot is listed");
-    let recent_head = texts.iter().position(|t| t == "RECENT").expect("heading");
-    let try_head = texts.iter().position(|t| t == "TRY TYPING").expect("heading");
+    let first_recent = texts.iter().enumerate().skip(recent_head + 1).find(|(_, t)| t.contains("Pivot")).map(|(i, _)| i).expect("pivot is listed");
     assert!(recent_head < first_recent && first_recent < try_head, "{what}: the recent commands come first");
     // the workflow tag at the right of a result is the new name, not the old menu
     #[cfg(feature = "banking")]
