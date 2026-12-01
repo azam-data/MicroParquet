@@ -64,6 +64,8 @@ pub mod pptx;
 pub mod report_html;
 #[cfg(feature = "banking")]
 pub mod rules;
+pub mod connectors;
+pub mod samples;
 pub mod schema_templates;
 pub mod settings;
 pub mod target;
