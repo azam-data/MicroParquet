@@ -1,5 +1,4 @@
-:root{--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--grid:#e1e0d9;--base:#c3c2b7;--accent:#2a78d6}
-:root[data-theme="dark"]{--surface:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--base:#383835;--accent:#6da7ec}
+/* Theme variables (:root and :root[data-theme="dark"]) are generated from src/design/ at export time. */
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--surface);color:var(--ink);font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif;font-size:14px}
 .mp-wrap{max-width:1180px;margin:0 auto;padding:12px 20px 28px}

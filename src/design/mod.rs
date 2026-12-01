@@ -20,43 +20,20 @@ pub use tokens::{
     Rgba, StatusRoles, StatusTone, Surfaces, TextRoles, DEFAULT_SERIES_DARK, DEFAULT_SERIES_LIGHT,
 };
 
-/// Generates CSS custom properties for both light (`:root`) and dark (`[data-theme="dark"]`)
+/// Generates CSS custom properties for both light (`:root`) and dark (`:root[data-theme="dark"]`)
 /// themes from the active DS1 palettes (DS1.4).
 pub fn html_css_variables() -> String {
     let l = active_palette(false);
     let d = active_palette(true);
     let fmt_block = |sel: &str, p: &Palette| {
         format!(
-            "{sel} {{\n\
-             \x20 --canvas: {};\n\
-             \x20 --surface: {};\n\
-             \x20 --surface-raised: {};\n\
-             \x20 --surface-sunken: {};\n\
-             \x20 --border-subtle: {};\n\
-             \x20 --border-strong: {};\n\
-             \x20 --text-primary: {};\n\
-             \x20 --text-secondary: {};\n\
-             \x20 --text-tertiary: {};\n\
-             \x20 --brand: {};\n\
-             \x20 --brand-hover: {};\n\
-             \x20 --brand-soft: {};\n\
-             \x20 --on-brand: {};\n\
-             \x20 --good: {};\n\
-             \x20 --good-soft: {};\n\
-             \x20 --warn: {};\n\
-             \x20 --warn-soft: {};\n\
-             \x20 --bad: {};\n\
-             \x20 --bad-soft: {};\n\
-             \x20 --info: {};\n\
-             \x20 --bg: {};\n\
-             \x20 --paper: {};\n\
-             \x20 --ink: {};\n\
-             \x20 --muted: {};\n\
-             \x20 --line: {};\n\
-             \x20 --accent: {};\n\
-             \x20 --amber: {};\n\
-             \x20 --amber-bg: {};\n\
-             \x20 --hover: {};\n\
+            "{sel}{{\
+             --canvas:{};--surface:{};--surface-raised:{};--surface-sunken:{};\
+             --border-subtle:{};--border-strong:{};\
+             --text-primary:{};--text-secondary:{};--text-tertiary:{};\
+             --brand:{};--brand-hover:{};--brand-soft:{};--on-brand:{};\
+             --good:{};--good-soft:{};--warn:{};--warn-soft:{};--bad:{};--bad-soft:{};--info:{};\
+             --ink:{};--ink2:{};--muted:{};--grid:{};--base:{};--accent:{}\
              }}\n",
             p.surfaces.canvas.hex(),
             p.surfaces.surface.hex(),
@@ -78,19 +55,15 @@ pub fn html_css_variables() -> String {
             p.status.bad.fg.hex(),
             p.status.bad.soft.hex(),
             p.status.info.fg.hex(),
-            // Legacy page.css aliases mapped cleanly to DS1 role tokens:
-            p.surfaces.canvas.hex(),
-            p.surfaces.surface.hex(),
             p.text.primary.hex(),
             p.text.secondary.hex(),
+            p.text.tertiary.hex(),
             p.lines.border_subtle.hex(),
+            p.lines.border_strong.hex(),
             p.brand.brand.hex(),
-            p.status.warn.fg.hex(),
-            p.status.warn.soft.hex(),
-            p.surfaces.surface_sunken.hex(),
         )
     };
-    format!("{}{}", fmt_block(":root", &l), fmt_block("[data-theme=\"dark\"]", &d))
+    format!("{}{}", fmt_block(":root", &l), fmt_block(":root[data-theme=\"dark\"]", &d))
 }
 
 #[cfg(test)]
