@@ -477,8 +477,17 @@ impl MicroParquetApp {
         } else {
             let data = info.data.clone();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let h = ui.available_height().max(theme::CHART_MIN_H);
-                chart_action = crate::ui::chart_render::show_chart_with(ui, egui::Id::new(("chart_tab", id)), &data, &opts, Some(h), Some(&drill_ctx)).action;
+                let avail = ui.available_rect_before_wrap();
+                crate::ui::tile::page_canvas(ui, avail, dark);
+                let pad = crate::ui::tile::tile_padding(avail);
+                egui::Frame::none().inner_margin(egui::Margin::same(micro_parquet::design::spacing::MD)).show(ui, |ui| {
+                    crate::ui::tile::card_frame(dark)
+                        .inner_margin(egui::Margin::same(pad))
+                        .show(ui, |ui| {
+                            let h = (ui.available_height() - 8.0).max(theme::CHART_MIN_H);
+                            chart_action = crate::ui::chart_render::show_chart_with(ui, egui::Id::new(("chart_tab", id)), &data, &opts, Some(h), Some(&drill_ctx)).action;
+                        });
+                });
             });
         }
         if let Some(depth) = crumb {

@@ -20,6 +20,25 @@ pub fn tile_padding(rect: Rect) -> f32 {
     }
 }
 
+/// Returns an `egui::Frame` styled identically to `tile_frame` (radius 10, surface fill, hairline border,
+/// subtle elevation-1 shadow in light mode) for flow-laid cards in Chart tabs, Model view, and Start screen.
+pub fn card_frame(dark: bool) -> egui::Frame {
+    let pal = design::active_palette(dark);
+    let mut f = egui::Frame::none()
+        .fill(theme::rgb(pal.surfaces.surface))
+        .stroke(Stroke::new(stroke::HAIRLINE, theme::rgb(pal.lines.border_subtle)))
+        .rounding(Rounding::same(radius::TILE));
+    if !dark {
+        f = f.shadow(egui::epaint::Shadow {
+            offset: Vec2::new(0.0, 1.5),
+            blur: 4.0,
+            spread: 0.0,
+            color: Color32::from_black_alpha(12),
+        });
+    }
+    f
+}
+
 /// Paints the canonical tile card frame (radius 10, hairline border, soft elevation-1 shadow in
 /// light mode, 2 px brand outline when selected). Static text/image items render transparently
 /// with an outline only on hover or selection.
