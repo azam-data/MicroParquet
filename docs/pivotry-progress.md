@@ -112,11 +112,20 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| OB2.1 | Done | *(this batch)* | Completed Pivotry rename & wording pass across `src/workspace.rs` (Start screen & `TRY_TYPING`), `src/ui/assistant.rs` (`EXAMPLES`), `src/ui/top_bar.rs`, `src/app.rs`, and `src/commands.rs` (`About Pivotry` vs `About MicroParquet`). |
-| OB2.2 | Done | *(this batch)* | Added pure-Rust zero-new-dependency general data connectors in `src/connectors.rs`: Excel `.xlsx` (sheet listing, header-row auto-detection, explicit `MergedCells` & `NumbersStoredAsText` warnings), JSON & NDJSON with recursive nested-object flattening, HTML `<table>` extractor, Clipboard TSV/CSV/pipe parser, Folder append with `_source_file` provenance, and locale-neutral date format detector refusing ambiguous dates. |
-| OB2.3 | Done | *(this batch)* | Added 3 built-in offline general-BI sample datasets (`RetailSales`, `SaasSubscriptions`, `RegionalBudget`) in `src/samples.rs`. |
-| OB2.4 | Done | *(this batch)* | Added `tests/phase3/ob2_connectors.rs` covering real `.xlsx` round-trip, warnings, nested JSON/NDJSON, HTML tables, clipboard, folder append, date detection, sample datasets + Auto-explore, and Pivotry wording lint. Verified on MicroParquet (6/6) and Pivotry `--no-default-features` (7/7). |
+| OB2.1 | Done | `e3d747a` | Completed Pivotry rename & wording pass across `src/workspace.rs` (Start screen & `TRY_TYPING`), `src/ui/assistant.rs` (`EXAMPLES`), `src/ui/top_bar.rs`, `src/app.rs`, and `src/commands.rs` (`About Pivotry` vs `About MicroParquet`). |
+| OB2.2 | Done | `730b55f` | Added pure-Rust zero-new-dependency general data connectors in `src/connectors.rs`: Excel `.xlsx` (sheet listing, header-row auto-detection, explicit `MergedCells` & `NumbersStoredAsText` warnings), JSON & NDJSON with recursive nested-object flattening, HTML `<table>` extractor, Clipboard TSV/CSV/pipe parser, Folder append with `_source_file` provenance, and locale-neutral date format detector refusing ambiguous dates. |
+| OB2.3 | Done | `7bb4d6e` | Added 3 built-in offline general-BI sample datasets (`RetailSales`, `SaasSubscriptions`, `RegionalBudget`) in `src/samples.rs`. |
+| OB2.4 | Done | `a0f4ba2` | Added `tests/phase3/ob2_connectors.rs` covering real `.xlsx` round-trip, warnings, nested JSON/NDJSON, HTML tables, clipboard, folder append, date detection, sample datasets + Auto-explore, and Pivotry wording lint. Verified on MicroParquet (6/6) and Pivotry `--no-default-features` (7/7). |
+
+## Milestone 1 — Phase OB3a (Shared 6-Panel Shell, Measures Metadata & 5-Level Nested Pivots)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| OB3a.1 | Done | *(this batch)* | Created `src/shell6.rs`: shared 6-panel navigation model (`Panel6`: `Home`, `Data`, `Model`, `Measures`, `Visuals`, `DashboardStudio`, `ReportStudio`), `RailGroup` (`Prepare`/`Analyse`/`Present`), `AppMode` (`Author`/`Viewer`), studio insert guard (`studio_allows_insert` refusing raw data tables), and bounded `GlobalUndoStack`. |
+| OB3a.2 | Done | *(this batch)* | Added `MeasureKind` (`Stock`/`Flow`/`Ratio` with `allows_date_sum()`), `TimePreset` (`MTD`/`QTD`/`YTD`/`SPLY`/`Rolling3m`/`Rolling12m`), `RagBand`/`RagStatus` evaluation, and `MeasureMeta` (folders & target bands) to `src/measures.rs`. |
+| OB3a.3 | Done | *(this batch)* | Created `src/ui/shell6.rs` on DS4 kit components: collapsible labelled rail (`168 px` ↔ `48 px`) with Author/Viewer toggle, Measures panel, Visuals filter bar & Tableau-style shelf strip (unlimited Rows), and Report studio A4 Portrait/Landscape preview. |
+| OB3a.4 | Done | *(this batch)* | Added `tests/phase3/ob3a_shell.rs` (5-level Nested pivot indenting levels `0..=4` + PDF & PPTX export, 6-panel Viewer mode, studio insert guard, `GlobalUndoStack`, `MeasureMeta`/`RagBand`) and `src/ui/ob3a_tests.rs` (light/dark at `800×560` & `1320×740`). Verified on MicroParquet (3/3 + 1/1) and Pivotry `--no-default-features` (3/3 + 1/1). |
 
 ## Next Phase
 
-- **OB3a** (Shared 6-panel shell: `Data`, `Model`, `Measures`, `Visuals`, `Dashboard studio`, `Report studio` + unlimited-depth Nested pivot rows) — ready to start once OB2 is reviewed.
+- **OB3b / OB3c** (General chart library extensions & full paginated Report Studio composition) — ready to start once OB3a is reviewed.
