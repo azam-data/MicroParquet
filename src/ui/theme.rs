@@ -94,6 +94,51 @@ pub const DARK: Tokens = Tokens {
     danger: hex(0xF97066),
 };
 
+/// Converts a DS1 [`micro_parquet::design::Rgb`] to an egui [`Color32`].
+pub const fn rgb(c: micro_parquet::design::Rgb) -> Color32 {
+    Color32::from_rgb(c.r, c.g, c.b)
+}
+
+/// Converts a DS1 [`micro_parquet::design::Rgba`] to an egui [`Color32`].
+pub const fn rgba(c: micro_parquet::design::Rgba) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+}
+
+/// Builds egui [`Tokens`] from the single-source DS1 [`micro_parquet::design::Palette`].
+pub fn from_design(p: &micro_parquet::design::Palette) -> Tokens {
+    Tokens {
+        bg: rgb(p.surfaces.canvas),
+        surface: rgb(p.surfaces.surface),
+        border: rgb(p.lines.border_subtle),
+        grid: rgb(p.surfaces.surface_sunken),
+        zebra: rgb(p.surfaces.canvas),
+        header_bg: rgb(p.surfaces.surface_sunken),
+        ink: rgb(p.text.primary),
+        ink2: rgb(p.text.secondary),
+        muted: rgb(p.text.tertiary),
+        accent: rgb(p.brand.brand),
+        accent_dark: rgb(p.brand.hover),
+        accent_soft: rgb(p.brand.soft),
+        accent_soft_border: rgb(p.brand.soft_border),
+        summary_bg: rgb(p.brand.pressed),
+        summary_fg: rgb(p.text.on_brand),
+        summary_divider: rgb(p.lines.border_strong),
+        selector_on_bg: rgb(p.surfaces.surface),
+        selector_on_border: rgb(p.lines.border_strong),
+        selector_on_fg: rgb(p.brand.brand),
+        selector_off_fg: rgb(p.text.disabled),
+        success: rgb(p.status.good.fg),
+        success_soft: rgb(p.status.good.soft),
+        warning: rgb(p.status.warn.fg),
+        danger: rgb(p.status.bad.fg),
+    }
+}
+
+/// Live DS1-derived egui tokens for the active theme.
+pub fn active_tokens(dark: bool) -> Tokens {
+    from_design(&micro_parquet::design::active_palette(dark))
+}
+
 /// The token set for the current theme.
 pub fn tokens(dark: bool) -> &'static Tokens {
     if dark {
@@ -808,7 +853,7 @@ pub fn apply_ui_theme(ctx: &egui::Context, dark_mode: bool, zoom: f32) {
     ctx.set_zoom_factor(zoom);
     // Ctrl+= / Ctrl+- / Ctrl+0 are the app's own (View > Zoom): egui's would zoom a second time
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
-    let tk = tokens(dark_mode);
+    let tk = active_tokens(dark_mode);
 
     let mut style = (*ctx.style()).clone();
     style.text_styles.insert(egui::TextStyle::Body, FontId::new(TEXT_BASE, FontFamily::Proportional));
