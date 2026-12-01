@@ -847,3 +847,112 @@ pub fn ratio_value(name: &str, num: &[(Measured, f64)], den: &[(Measured, f64)],
     let r = n / d;
     Measured::Value(if percent { r * 100.0 } else { r })
 }
+
+// ------------------------------------------------------------------------------------------------ OB3a.2 Measure metadata
+
+/// Semantic behaviour of a measure: balances (Stock) and Ratios are never summed across dates.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum MeasureKind {
+    Stock,
+    #[default]
+    Flow,
+    Ratio,
+}
+
+impl MeasureKind {
+    pub const ALL: [MeasureKind; 3] = [MeasureKind::Stock, MeasureKind::Flow, MeasureKind::Ratio];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MeasureKind::Stock => "Stock (balance)",
+            MeasureKind::Flow => "Flow (period sum)",
+            MeasureKind::Ratio => "Ratio (%)",
+        }
+    }
+
+    /// Only Flow measures may be summed across multiple dates; Stock & Ratio must use closing/average or recompute.
+    pub fn allows_date_sum(self) -> bool {
+        matches!(self, MeasureKind::Flow)
+    }
+}
+
+/// Time-intelligence presets toggled as checkboxes on a measure in the OB3a Measures panel.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TimePreset {
+    Mtd,
+    Qtd,
+    Ytd,
+    Sply,
+    Rolling3m,
+    Rolling12m,
+}
+
+impl TimePreset {
+    pub const ALL: [TimePreset; 6] = [
+        TimePreset::Mtd,
+        TimePreset::Qtd,
+        TimePreset::Ytd,
+        TimePreset::Sply,
+        TimePreset::Rolling3m,
+        TimePreset::Rolling12m,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TimePreset::Mtd => "MTD",
+            TimePreset::Qtd => "QTD",
+            TimePreset::Ytd => "YTD",
+            TimePreset::Sply => "Same period last year",
+            TimePreset::Rolling3m => "Rolling 3M",
+            TimePreset::Rolling12m => "Rolling 12M",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RagStatus {
+    Green,
+    Amber,
+    Red,
+}
+
+/// Red / Amber / Green target band stored on a measure and reused by KPI cards.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct RagBand {
+    pub red_threshold: f64,
+    pub green_threshold: f64,
+    /// When true, values >= green_threshold are Green and < red_threshold are Red.
+    /// When false (e.g. NPL ratio, churn), values <= green_threshold are Green and > red_threshold are Red.
+    pub higher_is_better: bool,
+}
+
+impl RagBand {
+    pub fn evaluate(self, value: f64) -> RagStatus {
+        if self.higher_is_better {
+            if value >= self.green_threshold {
+                RagStatus::Green
+            } else if value >= self.red_threshold {
+                RagStatus::Amber
+            } else {
+                RagStatus::Red
+            }
+        } else if value <= self.green_threshold {
+            RagStatus::Green
+        } else if value <= self.red_threshold {
+            RagStatus::Amber
+        } else {
+            RagStatus::Red
+        }
+    }
+}
+
+/// OB3a.2 metadata attached to a named measure (folder organisation, kind, time presets, RAG band).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct MeasureMeta {
+    pub folder: Option<String>,
+    pub kind: MeasureKind,
+    pub time_presets: Vec<TimePreset>,
+    pub target_band: Option<RagBand>,
+}
+
