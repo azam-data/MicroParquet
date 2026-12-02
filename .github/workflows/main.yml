@@ -45,6 +45,12 @@ jobs:
           PV_WIN='{"edition":"pivotry","app_name":"Pivotry","bundle_id":"com.azamdata.pivotry","icon_icns":"assets/icon/pivotry.icns","readme":"README-PIVOTRY.md","cargo_flags":"--no-default-features","os_name":"Pivotry-Windows-x64-Portable","runner":"windows-latest","target":"x86_64-pc-windows-msvc","bin_target":"pivotry","bin_name":"pivotry.exe","archive_name":"Pivotry-Windows-x64-Portable.zip"}'
           PV_MAC='{"edition":"pivotry","app_name":"Pivotry","bundle_id":"com.azamdata.pivotry","icon_icns":"assets/icon/pivotry.icns","readme":"README-PIVOTRY.md","cargo_flags":"--no-default-features","os_name":"Pivotry-macOS-Apple-Silicon-App","runner":"macos-latest","target":"aarch64-apple-darwin","bin_target":"pivotry","bin_name":"pivotry","archive_name":"Pivotry-macOS-AppleSilicon-App.zip"}'
 
+          case "$PLATFORMS" in
+            windows|macos|both) ;;
+            *) echo "Unknown platforms '$PLATFORMS'. Use windows, macos or both."; exit 1 ;;
+          esac
+
+          EDITIONS="${EDITIONS:-microparquet}"
           ITEMS=()
           if [ "$EDITIONS" = "both" ] || [ "$EDITIONS" = "microparquet" ]; then
             if [ "$PLATFORMS" = "both" ] || [ "$PLATFORMS" = "windows" ]; then ITEMS+=("$MP_WIN"); fi
@@ -73,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The v1.7.0 release was built with Cargo.toml still at 1.6.0: a pushed v* tag must name the version.
-      - name: Check the v* tag matches Cargo.toml
+      - name: Check the tag matches Cargo.toml
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG: ${{ github.ref_name }}

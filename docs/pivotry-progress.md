@@ -160,7 +160,17 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| Wave B / C | Done | *(this commit)* | Added `src/charts/wave_b.rs` (`Sunburst`, `CalendarHeatmap`, `Candlestick`, `SlopeChart`, `GanttTimeline` — explicitly labelled `"HTML-first (ECharts)"`, offline DS1-themed ECharts JSON + native `ChartLayout` preview) and `src/charts/maps.rs` (offline filled choropleth maps with pure-Rust RFC 7946 GeoJSON loader, external map-pack discovery via `discover_map_packs` with zero compiled-in boundary files, alias matching + loud unmatched-region reporting, ECharts map option + native polygon projection); added optional external map packs under `assets/map_packs/` (`bangladesh_divisions.geojson`, `world_regions.geojson`, `README.md`); verified `tests/phase3/ob_charts_bc.rs` on MicroParquet (2/2, 0.17s) and Pivotry `--no-default-features` (2/2, 0.02s). |
+| Wave B / C | Done | `dc4f98c` | Added `src/charts/wave_b.rs` (`Sunburst`, `CalendarHeatmap`, `Candlestick`, `SlopeChart`, `GanttTimeline` — explicitly labelled `"HTML-first (ECharts)"`, offline DS1-themed ECharts JSON + native `ChartLayout` preview) and `src/charts/maps.rs` (offline filled choropleth maps with pure-Rust RFC 7946 GeoJSON loader, external map-pack discovery via `discover_map_packs` with zero compiled-in boundary files, alias matching + loud unmatched-region reporting, ECharts map option + native polygon projection); added optional external map packs under `assets/map_packs/` (`bangladesh_divisions.geojson`, `world_regions.geojson`, `README.md`); verified `tests/phase3/ob_charts_bc.rs` on MicroParquet (2/2, 0.17s) and Pivotry `--no-default-features` (2/2, 0.02s). |
+
+## Final Full-Suite Verification (`feat/pivotry-shared-core`)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| MicroParquet (`lib` + `review` + `phase3`) | `cargo test --lib --test review --test phase3` | **Pass** — `33` lib + `60` review + `1,050` phase3 = **1,143 passed, 0 failed** (3 ignored) |
+| Pivotry (`--no-default-features`, `lib` + `phase3`) | `cargo test --no-default-features --lib --test phase3` | **Pass** — `32` lib + `733` phase3 = **765 passed, 0 failed** (2 ignored) |
+| Pivotry release binary guard | `cargo check --release --bin pivotry` | **Pass** — blocked at compile time with `Build pivotry with --no-default-features` |
+| Pivotry release build check | `cargo check --release --no-default-features --bin pivotry` | **Pass** (`22.16s`) |
+| Clippy | `cargo clippy --all-features` | **Pass** (exit 0, `31.61s`) |
 
 ## Overall Roadmap Status
 

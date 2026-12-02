@@ -129,7 +129,10 @@ fn p6_the_build_workflow_chooses_its_platforms_and_a_release_needs_a_tag_push_af
     assert!(text.contains("needs: [plan, test]") && text.contains("needs.test.result == 'success'"), "the build waits for the tests");
     // a release is published by a tag push only: a manual run (even on a tag) never publishes
     let publish = text.split("7. Publish to GitHub Releases").nth(1).expect("the publish step");
-    assert!(publish.contains("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"), "{publish}");
+    assert!(
+        publish.contains("if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/pivotry-v'))"),
+        "{publish}"
+    );
     // the manual run has artifacts only: the upload step has no condition
     let upload = text.split("6. Upload Build Artifact").nth(1).and_then(|t| t.split("7. Publish").next()).expect("the upload step");
     assert!(!upload.contains("if:"), "{upload}");
