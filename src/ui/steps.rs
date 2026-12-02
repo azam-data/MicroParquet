@@ -725,10 +725,11 @@ impl MicroParquetApp {
                     let is_sel = selected == Some(i);
                     let issue = tab.issues.iter().find(|x| x.index == i);
                     let skipped = step.is_skipped();
+                    let unavailable = step.is_unavailable();
                     let beyond = tab.issues.first().is_some_and(|f| i > f.index);
                     let title_color = if issue.is_some() {
                         tk.danger
-                    } else if skipped || beyond {
+                    } else if skipped || beyond || unavailable {
                         tk.muted
                     } else {
                         tk.ink
@@ -747,13 +748,19 @@ impl MicroParquetApp {
                                     Some(("Error", tk.danger))
                                 } else if skipped {
                                     Some(("Off", tk.muted))
+                                } else if unavailable {
+                                    Some(("Banking", tk.muted))
                                 } else if beyond {
                                     Some(("Not run", tk.muted))
                                 } else {
                                     None
                                 };
                                 let c = if beyond { None } else { tab.step_counts.get(i + 1).copied() };
-                                let detail = step.short_label();
+                                let detail = if let TransformStep::Unavailable { kind, .. } = step.inner() {
+                                    format!("Unavailable step (needs the Banking add-on): {}", kind)
+                                } else {
+                                    step.short_label()
+                                };
                                 let spec = StepRowSpec {
                                     title: step.title(),
                                     struck: skipped,
@@ -798,8 +805,14 @@ impl MicroParquetApp {
                                             }
                                             return;
                                         }
-                                        let editable = !skipped && crate::ui::step_edit::step_is_editable(step);
-                                        let why = if skipped { "Turn the step on to edit it." } else { "Set to Number and SQL steps have no editor: delete the step and add it again." };
+                                        let editable = !skipped && !unavailable && crate::ui::step_edit::step_is_editable(step);
+                                        let why = if unavailable {
+                                            "This step needs the Banking add-on to edit; keeping it here preserves it when saving."
+                                        } else if skipped {
+                                            "Turn the step on to edit it."
+                                        } else {
+                                            "Set to Number and SQL steps have no editor: delete the step and add it again."
+                                        };
                                         if small(ui, "edit", theme::ph::PENCIL_SIMPLE, None, editable, "Edit", why).clicked() {
                                             do_edit = Some(i);
                                         }
@@ -810,10 +823,10 @@ impl MicroParquetApp {
                                             do_down = Some(i);
                                         }
                                         let (icon, tip) = if skipped { (theme::ph::EYE, "Turn on") } else { (theme::ph::EYE_SLASH, "Turn off (skip)") };
-                                        if small(ui, "hide", icon, None, true, tip, tip).clicked() {
+                                        if small(ui, "hide", icon, None, !unavailable, tip, "Unavailable steps cannot be toggled here.").clicked() {
                                             do_skip = Some(i);
                                         }
-                                        if small(ui, "duplicate", theme::ph::COPY, None, true, "Duplicate", "Duplicate").clicked() {
+                                        if small(ui, "duplicate", theme::ph::COPY, None, !unavailable, "Duplicate", "Unavailable steps cannot be duplicated.").clicked() {
                                             do_dup = Some(i);
                                         }
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -842,7 +855,7 @@ impl MicroParquetApp {
                     let dot_y = rect.top() + theme::STEP_DOT_Y;
                     let dot_color = if issue.is_some() {
                         tk.danger
-                    } else if skipped || beyond {
+                    } else if skipped || beyond || unavailable {
                         tk.muted
                     } else {
                         tk.accent
@@ -878,15 +891,25 @@ impl MicroParquetApp {
                     (theme::ph::TABLE, "Pivot", ActiveToolModal::PivotBuilder),
                     (theme::ph::BUILDINGS, "Normalise names", ActiveToolModal::NormalizeEntity),
                     (theme::ph::BROOM, "Clean line breaks", ActiveToolModal::CleanLineBreaks),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CALENDAR, "Maturity buckets", ActiveToolModal::MaturityBucket),
+                    #[cfg(feature = "banking")]
                     (theme::ph::PERCENT, "Rate profile", ActiveToolModal::RateBand),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CHART_LINE, "Rate shock", ActiveToolModal::RateShockSim),
+                    #[cfg(feature = "banking")]
                     (theme::ph::TIMER, "Duration / \u{394}EVE", ActiveToolModal::DurationAnalysis),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CALCULATOR, "FTP", ActiveToolModal::FtpCurveMap),
+                    #[cfg(feature = "banking")]
                     (theme::ph::BANK, "Provision", ActiveToolModal::LoanProvision),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CALENDAR, "Classify by overdue", ActiveToolModal::ClassifyOverdue),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CHART_LINE, "IFRS 9 ECL", ActiveToolModal::IfrsEcl),
+                    #[cfg(feature = "banking")]
                     (theme::ph::CREDIT_CARD, "Limits", ActiveToolModal::LoanLimitUtil),
+                    #[cfg(feature = "banking")]
                     (theme::ph::SHIELD_CHECK, "Hygiene audit", ActiveToolModal::BankingAudit),
                 ] {
                     if ui.button(format!("{}  {}", icon, name)).clicked() {

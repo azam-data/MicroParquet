@@ -20,48 +20,65 @@ mod p4;
 // binary links all of Polars, and the CI runner's disk is small.
 #[path = "../phase4/common.rs"]
 mod common;
+#[cfg(feature = "banking")]
 #[path = "../phase4/guide.rs"]
 mod guide;
 #[path = "../phase4/v1.rs"]
 mod v1;
+#[cfg(feature = "banking")]
 #[path = "../phase4/v2.rs"]
 mod v2;
+#[cfg(feature = "banking")]
 #[path = "../phase4/v3.rs"]
 mod v3;
+#[cfg(feature = "banking")]
 mod v3_support {
     pub use crate::v3::two_bucket_preset;
     pub use micro_parquet::banking::*;
 }
+#[cfg(feature = "banking")]
 #[path = "../phase4/v4.rs"]
 mod v4;
+#[cfg(feature = "banking")]
 #[path = "../phase4/v5.rs"]
 mod v5;
+#[cfg(feature = "banking")]
 #[path = "../phase4/r.rs"]
 mod r;
 
 // Phase 5 tests (tests/phase5/) are compiled into this binary too, for the same reason.
 #[path = "../phase5/f0.rs"]
 mod f0;
+#[cfg(feature = "banking")]
 #[path = "../phase5/a4.rs"]
 mod a4;
+#[cfg(feature = "banking")]
 #[path = "../phase5/r1.rs"]
 mod r1;
+#[cfg(feature = "banking")]
 #[path = "../phase5/r2.rs"]
 mod r2;
+#[cfg(feature = "banking")]
 #[path = "../phase5/r3.rs"]
 mod r3_p5;
+#[cfg(feature = "banking")]
 #[path = "../phase5/r4.rs"]
 mod r4;
+#[cfg(feature = "banking")]
 #[path = "../phase5/r5.rs"]
 mod r5;
+#[cfg(feature = "banking")]
 #[path = "../phase5/r6.rs"]
 mod r6;
+#[cfg(feature = "banking")]
 #[path = "../phase5/r7.rs"]
 mod r7;
+#[cfg(feature = "banking")]
 #[path = "../phase5/d9.rs"]
 mod d9;
 #[path = "../phase5/c2.rs"]
 mod c2;
+#[cfg(feature = "banking")]
 #[path = "../phase5/guide.rs"]
 mod guide5;
 
@@ -74,16 +91,20 @@ mod u1;
 mod u5;
 #[path = "../phase6/u7.rs"]
 mod u7;
+#[cfg(feature = "banking")]
 #[path = "../phase6/p1.rs"]
 mod p1;
+#[cfg(feature = "banking")]
 #[path = "../phase6/p2.rs"]
 mod p2;
 #[path = "../phase6/p3.rs"]
 mod p3;
 #[path = "../phase6/p4.rs"]
 mod p4_dq;
+#[cfg(feature = "banking")]
 #[path = "../phase6/p5.rs"]
 mod p5_islamic;
+#[cfg(feature = "banking")]
 #[path = "../phase6/p6.rs"]
 mod p6_stress;
 #[path = "../phase6/k2.rs"]
@@ -94,6 +115,7 @@ mod k3;
 mod k4;
 #[path = "../phase6/l2.rs"]
 mod l2_pdf;
+#[cfg(feature = "banking")]
 #[path = "../phase6/guide.rs"]
 mod guide6;
 
@@ -110,18 +132,25 @@ mod p7_d;
 mod p7_c3;
 #[path = "../phase7/c4.rs"]
 mod p7_c4;
+#[cfg(feature = "banking")]
 #[path = "../phase7/c5.rs"]
 mod p7_c5;
+#[cfg(feature = "banking")]
 #[path = "../phase7/f.rs"]
 mod p7_f;
+#[cfg(feature = "banking")]
 #[path = "../phase7/c6.rs"]
 mod p7_c6;
+#[cfg(feature = "banking")]
 #[path = "../phase7/c7.rs"]
 mod p7_c7;
+#[cfg(feature = "banking")]
 #[path = "../phase7/c8.rs"]
 mod p7_c8;
+#[cfg(feature = "banking")]
 #[path = "../phase7/g.rs"]
 mod p7_g;
+#[cfg(feature = "banking")]
 #[path = "../phase7/r.rs"]
 mod p7_r;
 #[path = "../phase7/s.rs"]
@@ -130,6 +159,7 @@ mod p7_s;
 // Phase 8 tests (tests/phase8/) are compiled into this binary too.
 #[path = "../phase8/common8.rs"]
 mod common8;
+#[cfg(feature = "banking")]
 #[path = "../phase8/p7_baseline.rs"]
 mod p7_baseline;
 #[path = "../phase8/w0.rs"]
@@ -140,12 +170,14 @@ mod p8_w1;
 mod p8_w2;
 #[path = "../phase8/q.rs"]
 mod p8_q;
+#[cfg(feature = "banking")]
 #[path = "../phase8/w3.rs"]
 mod p8_w3;
 #[path = "../phase8/w5.rs"]
 mod p8_w5;
 #[path = "../phase8/w6.rs"]
 mod p8_w6;
+#[cfg(feature = "banking")]
 #[path = "../phase8/w4.rs"]
 mod p8_w4;
 #[path = "../phase8/w7.rs"]
@@ -162,8 +194,10 @@ mod p8_w11;
 mod p8_w8;
 
 // Phase 9 tests (tests/phase9/) are compiled into this binary too.
+#[cfg(feature = "banking")]
 #[path = "../phase9/p8_baseline.rs"]
 mod p9_p8_baseline;
+#[cfg(feature = "banking")]
 #[path = "../phase9/b0.rs"]
 mod p9_b0;
 #[path = "../phase9/p1.rs"]
@@ -262,3 +296,18 @@ mod p14_a1;
 mod p14_a2;
 #[path = "../phase14/m1.rs"]
 mod p14_m1;
+
+mod ob1_pivotry;
+mod ds1_tokens;
+mod ds2_dashboard;
+mod ds4_kit;
+mod ds6_explore;
+mod ds7_exports;
+mod ob2_connectors;
+mod ob3a_shell;
+mod ob3b_charts;
+mod ob3c_report_studio;
+mod ob4_release;
+mod ob2p_pdf_publications;
+mod ob3d_formula_measures;
+mod ob_charts_bc;

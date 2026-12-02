@@ -649,10 +649,12 @@ pub fn render_page(plan: &ReportPlan, answers_json: &str, looks: &[PageLook]) ->
     if looks.len() != plan.pages.len() || plan.pages.iter().zip(looks).any(|(p, l)| p.items.len() != l.rects.len()) {
         bail!("The page layout does not match the dashboard. Open the dashboard again and export again.");
     }
-    let mut s = String::with_capacity(ECHARTS_JS.len() + answers_json.len() + PAGE_JS.len() + PAGE_CSS.len() + 16_384);
+    let css_vars = crate::design::html_css_variables();
+    let mut s = String::with_capacity(ECHARTS_JS.len() + answers_json.len() + PAGE_JS.len() + css_vars.len() + PAGE_CSS.len() + 16_384);
     s.push_str(PAGE_HEAD);
     s.push_str(&escape_script(&plan.title));
     s.push_str("</title><style>");
+    s.push_str(&css_vars);
     s.push_str(PAGE_CSS);
     s.push_str("</style></head><body><div id=\"app\"></div><script>");
     s.push_str(ECHARTS_JS);
@@ -669,7 +671,8 @@ pub fn render_page(plan: &ReportPlan, answers_json: &str, looks: &[PageLook]) ->
 /// The size of `render_page`'s file before it is written (the picture is counted as the data URI the file holds).
 pub fn estimate_page(plan: &ReportPlan, answers_json_len: usize, looks: &[PageLook]) -> SizeParts {
     let template: usize = looks.iter().filter_map(|l| l.background.as_ref()).map(|b| b.len() + 2).sum();
-    let other = PAGE_HEAD.len() + escape_script(&plan.title).len() + PAGE_CSS.len() + PAGE_JS.len() + looks_json(looks).len() + themes_json().len() + designs_json(plan, looks).len().saturating_sub(template) + 330;
+    let css_vars_len = crate::design::html_css_variables().len();
+    let other = PAGE_HEAD.len() + escape_script(&plan.title).len() + css_vars_len + PAGE_CSS.len() + PAGE_JS.len() + looks_json(looks).len() + themes_json().len() + designs_json(plan, looks).len().saturating_sub(template) + 330;
     SizeParts { echarts: ECHARTS_JS.len(), shell: other, template, answers: answers_json_len }
 }
 

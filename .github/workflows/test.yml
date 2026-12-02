@@ -22,8 +22,20 @@ jobs:
       # The PDF page checks of Phase 8 (W11) read the pages with pdftotext; without it they are skipped.
       - name: Install poppler-utils (pdftotext)
         run: sudo apt-get install -y poppler-utils
-      - name: cargo test
+      - name: cargo test (MicroParquet — default banking feature)
         run: cargo test
+      - name: cargo test --no-default-features (Pivotry — general BI)
+        run: cargo test --no-default-features
+      - name: cargo clippy --all-features
+        run: cargo clippy --all-features
+      - name: Verify Pivotry release binary guard
+        run: |
+          if cargo check --release --bin pivotry >/tmp/guard.log 2>&1; then
+            cat /tmp/guard.log
+            echo "ERROR: pivotry release check unexpectedly succeeded with banking enabled"
+            exit 1
+          fi
+          grep -q "Build pivotry with --no-default-features" /tmp/guard.log
 
   actionlint:
     name: actionlint (workflow files)

@@ -54,7 +54,7 @@ impl MicroParquetApp {
                 continue;
             }
             let copy = dash.templates.iter().find(|t| t.name == bg.name);
-            match templates::resolve(&micro_parquet::rules::data_dir(), &bg.name, copy).and_then(|r| texture_of(ctx, &format!("bg-{}", r.blake3), &r.png).map(|t| (r, t))) {
+            match templates::resolve(&micro_parquet::paths::data_dir(), &bg.name, copy).and_then(|r| texture_of(ctx, &format!("bg-{}", r.blake3), &r.png).map(|t| (r, t))) {
                 Ok((r, tex)) => {
                     if let Some(w) = r.warning {
                         self.dashboard_ui.design_notes.insert(bg.name.clone(), w);
@@ -86,7 +86,7 @@ impl MicroParquetApp {
             return;
         };
         let copy = dash.templates.iter().find(|t| t.name == name).cloned();
-        let r = match templates::resolve(&micro_parquet::rules::data_dir(), name, copy.as_ref()) {
+        let r = match templates::resolve(&micro_parquet::paths::data_dir(), name, copy.as_ref()) {
             Ok(r) => r,
             Err(e) => {
                 self.dashboard_ui.notice = format!("{:#}", e);
@@ -117,7 +117,7 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         ui.label(theme::semibold("Design"));
         let mut names: Vec<String> = dash.template_library.iter().map(|t| t.name.clone()).collect();
-        for n in templates::list_folder(&micro_parquet::rules::data_dir()) {
+        for n in templates::list_folder(&micro_parquet::paths::data_dir()) {
             if !names.contains(&n) {
                 names.push(n);
             }
@@ -311,7 +311,7 @@ impl MicroParquetApp {
     fn save_design(&mut self, ed: &TplEdit) -> anyhow::Result<()> {
         let name = ed.name.trim().to_string();
         let Some(dash) = self.project.dashboard.as_mut() else { anyhow::bail!("Dashboards belong to a project. Save or open a project first.") };
-        templates::save_to_folder(&micro_parquet::rules::data_dir(), &name, &ed.design, &ed.slots)?;
+        templates::save_to_folder(&micro_parquet::paths::data_dir(), &name, &ed.design, &ed.slots)?;
         let copy = templates::project_copy(&name, &ed.design, &ed.slots);
         let tref = TemplateRef { name: name.clone(), blake3: ed.design.blake3.clone() };
         dash.templates.retain(|t| t.name != name);

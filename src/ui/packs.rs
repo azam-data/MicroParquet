@@ -53,7 +53,12 @@ impl MicroParquetApp {
     pub(crate) fn open_packs(&mut self) {
         self.packs.saved = list_packs(&packs_dir());
         if self.packs.cutoff.trim().is_empty() {
-            self.packs.cutoff = crate::ui::cashflow_ladder::last_month_end(chrono::Local::now().date_naive());
+            self.packs.cutoff = {
+                use chrono::Datelike;
+                let today = chrono::Local::now().date_naive();
+                let first = today.with_day(1).unwrap_or(today);
+                (first - chrono::Duration::days(1)).format("%Y-%m-%d").to_string()
+            };
         }
         self.packs.message = None;
         self.sync_pack_files();
@@ -376,6 +381,7 @@ impl MicroParquetApp {
                                         it.chart = Some(pick);
                                     }
                                 }
+                                #[cfg(feature = "banking")]
                                 for t in micro_parquet::charts::templates::Template::all().iter().filter(|t| **t != micro_parquet::charts::templates::Template::YieldCurves) {
                                     let pick = micro_parquet::charts::pack::PackChart::Template { template: t.id().to_string() };
                                     if ui.selectable_label(it.chart.as_ref() == Some(&pick), format!("Template: {}", t.name())).clicked() {

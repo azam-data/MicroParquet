@@ -29,7 +29,7 @@ fn rig(name: &str) -> Rig {
     }
     std::fs::write(root.join("data/Loans.csv"), LOANS).expect("loans");
     std::fs::write(root.join("data/Rates.csv"), RATES).expect("rates");
-    micro_parquet::rules::set_data_dir_override(Some(root.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(root.clone()));
     let paths = PortablePaths { root_dir: root.clone(), macros_dir: root.join("m"), schemas_dir: root.join("s"), curves_dir: root.join("c"), buckets_file: root.join("b.json"), temp_dir: root.join("temp") };
     Rig { root, paths }
 }
@@ -74,6 +74,7 @@ fn session(r: &Rig) -> Vec<TabSnapshot> {
         right_cols_to_keep: vec!["RATE".into()],
         keep_first_duplicate_right: false,
     };
+    #[cfg(feature = "banking")]
     let gap = TabSource::GapLadder {
         inputs: vec![GapTabInput { source: loans.clone(), steps: vec![], spec: micro_parquet::banking::GapInputSpec { role: micro_parquet::banking::GapRole::Asset, amount_col: "BAL".into(), maturity_col: "MAT".into() } }],
         preset: CustomBucketDef::default_presets()[0].clone(),
@@ -82,6 +83,8 @@ fn session(r: &Rig) -> Vec<TabSnapshot> {
         limits: None,
         behaviour: None,
     };
+    #[cfg(not(feature = "banking"))]
+    let gap = join.clone();
     // the chart tab: the chart's table, in a Parquet file the program made
     let (_, chart_src) = chart_tab_source(&loans, &[], &chart_spec(), &r.paths.temp_dir).expect("the chart table");
     let mut s = vec![

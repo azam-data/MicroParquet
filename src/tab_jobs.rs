@@ -287,14 +287,20 @@ fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
         status.push_str(&format!(" 🔑 {}", n));
     }
     let status = with_balance_notes(&status, &source, &steps, &temp_dir);
+    #[cfg(feature = "banking")]
     let mut status = status;
     if let Some(rate_used) = reconcile_rate_used {
+        #[cfg(feature = "banking")]
         match crate::banking::reconcile_status_note(lf, rate_used) {
             Ok(n) => status.push_str(&n),
             Err(e) => status.push_str(&format!(
                 " ⚠ Could not summarise the reconcile (keys with several rows, mixed-sign balances): {:#}",
                 e
             )),
+        }
+        #[cfg(not(feature = "banking"))]
+        {
+            let _ = (&lf, rate_used);
         }
     }
     let tab = TabState {
@@ -600,7 +606,10 @@ pub fn compute_dq_job(req: DqRequest, ctx: &JobCtx) -> Result<DqJobResult> {
     let shown = (|| -> anyhow::Result<DqShown> {
         let df = compile_tab_lazy(&source, &steps, &temp_dir)?.collect()?;
         let types = crate::engine::dq_type_stats(&source, &rules, &temp_dir)?;
-        let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::rules::data_dir())?.cl_code_map;
+        #[cfg(feature = "banking")]
+        let cl_map = crate::banking::ProvisionConfig::load_or_create(&crate::paths::data_dir())?.cl_code_map;
+        #[cfg(not(feature = "banking"))]
+        let cl_map: Vec<(String, String)> = Vec::new();
         let result = crate::dq::run_scorecard(&df, &types, &rules, &cl_map)?;
         let mut previews = Vec::new();
         for (i, r) in result.rules.iter().enumerate() {
@@ -825,6 +834,7 @@ pub fn export_tabs_xlsx(
 /// The CL-1 summary tab as an Excel sheet laid out like its template (merged group headers, the
 /// unit line under the title, the template's cell positions). The tab's table is rebuilt from its
 /// source; steps added to the tab afterwards are not part of the sheet.
+#[cfg(feature = "banking")]
 pub fn export_cl1_xlsx(source: &TabSource, temp_dir: &Path, out_path: &Path, num_format: NumberDisplayFormat, decimals: usize, ctx: &JobCtx) -> Result<ExportOutcome> {
     let TabSource::Cl1Summary { template, .. } = source else {
         anyhow::bail!("Open a CL-1 summary tab first (Banking \u{25b8} Loans & credit \u{25b8} CL-1 summary), then export it.");

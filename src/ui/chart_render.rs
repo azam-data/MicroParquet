@@ -9,6 +9,177 @@ use crate::ui::prelude::*;
 use micro_parquet::charts::data::{ChartData, MarkRef};
 use micro_parquet::charts::layout::{hit_target, hit_test, layout_chart, tooltip_rect, ChartLayout, Face, Hover, LayoutOpts, Measure, Prim, TOOLTIP_PADDING};
 use micro_parquet::charts::tokens as ct;
+use std::cell::{Cell, RefCell};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
+thread_local! {
+    static LAYOUT_CALL_COUNT: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Number of `layout_chart` invocations performed on the current thread since last reset.
+pub fn chart_layout_call_count() -> u64 {
+    LAYOUT_CALL_COUNT.with(|c| c.get())
+}
+
+/// Resets the thread-local `layout_chart` call counter (for deterministic DS3 performance tests).
+pub fn reset_chart_layout_call_count() {
+    LAYOUT_CALL_COUNT.with(|c| c.set(0));
+}
+
+/// Clears the thread-local chart layout cache (for deterministic DS3 cache tests).
+pub fn clear_chart_layout_cache() {
+    CHART_CACHE.with(|c| {
+        let mut cache = c.borrow_mut();
+        cache.layouts.clear();
+        cache.needed_heights.clear();
+    });
+}
+
+/// DS8.3: Builds a concise screen-reader summary of a painted chart (kind, title/measure, categories, series).
+pub fn chart_accessible_summary(data: &ChartData) -> String {
+    let title = if !data.spec.title.is_empty() {
+        data.spec.title.clone()
+    } else {
+        data.measure_names
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "Chart".to_string())
+    };
+    let n_cat = data.categories.len();
+    let n_ser = data.series.len().max(1);
+    format!(
+        "{:?} chart: {} ({} categories, {} series, {} rows)",
+        data.spec.kind, title, n_cat, n_ser, data.total_rows
+    )
+}
+
+#[derive(Default)]
+struct ChartCache {
+    layouts: HashMap<LayoutCacheKey, Arc<ChartLayout>>,
+    needed_heights: HashMap<HeightCacheKey, f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct HeightCacheKey {
+    data_hash: u64,
+    opts_hash: u64,
+    theme_hash: u64,
+    width_q: i32,
+    avail_h_q: i32,
+    ppp_q: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct LayoutCacheKey {
+    data_hash: u64,
+    opts_hash: u64,
+    theme_hash: u64,
+    min_x_q: i32,
+    min_y_q: i32,
+    width_q: i32,
+    height_q: i32,
+    ppp_q: u32,
+}
+
+thread_local! {
+    static CHART_CACHE: RefCell<ChartCache> = RefCell::new(ChartCache::default());
+}
+
+struct HashWriter<'a>(&'a mut DefaultHasher);
+impl std::fmt::Write for HashWriter<'_> {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.0.write(s.as_bytes());
+        Ok(())
+    }
+}
+
+fn hash_chart_data(data: &ChartData) -> u64 {
+    let mut h = DefaultHasher::new();
+    let _ = write!(HashWriter(&mut h), "{:?}", data.spec);
+    data.categories.hash(&mut h);
+    data.series.hash(&mut h);
+    data.values.len().hash(&mut h);
+    for row in &data.values {
+        row.len().hash(&mut h);
+        for v in row {
+            match v {
+                Some(x) => {
+                    1u8.hash(&mut h);
+                    x.to_bits().hash(&mut h);
+                }
+                None => 0u8.hash(&mut h),
+            }
+        }
+    }
+    data.total_rows.hash(&mut h);
+    data.distinct_categories.hash(&mut h);
+    data.folded_categories.hash(&mut h);
+    data.notes.hash(&mut h);
+    data.measure_names.hash(&mut h);
+    data.extra.len().hash(&mut h);
+    for e in &data.extra {
+        e.values.len().hash(&mut h);
+        for r in &e.values {
+            for v in r {
+                v.map(f64::to_bits).hash(&mut h);
+            }
+        }
+    }
+    data.size.is_some().hash(&mut h);
+    if let Some(sz) = &data.size {
+        for r in &sz.values {
+            for v in r {
+                v.map(f64::to_bits).hash(&mut h);
+            }
+        }
+    }
+    data.facets.len().hash(&mut h);
+    for f in &data.facets {
+        let _ = write!(HashWriter(&mut h), "{:?}", f);
+    }
+    data.points.len().hash(&mut h);
+    for p in &data.points {
+        p.x.to_bits().hash(&mut h);
+        p.y.to_bits().hash(&mut h);
+        p.size.map(f64::to_bits).hash(&mut h);
+        p.series.hash(&mut h);
+    }
+    data.points_total.hash(&mut h);
+    data.hist.is_some().hash(&mut h);
+    if let Some(hist) = &data.hist {
+        let _ = write!(HashWriter(&mut h), "{:?}", hist);
+    }
+    data.boxes.len().hash(&mut h);
+    for b in &data.boxes {
+        let _ = write!(HashWriter(&mut h), "{:?}", b);
+    }
+    h.finish()
+}
+
+fn hash_layout_opts(opts: &LayoutOpts) -> u64 {
+    let mut h = DefaultHasher::new();
+    opts.dark.hash(&mut h);
+    opts.divisor.to_bits().hash(&mut h);
+    opts.decimals.hash(&mut h);
+    opts.unit.hash(&mut h);
+    opts.bare.hash(&mut h);
+    let _ = write!(HashWriter(&mut h), "{:?}", opts.colours);
+    h.finish()
+}
+
+fn hash_active_theme(dark: bool) -> u64 {
+    let mut h = DefaultHasher::new();
+    let pal = micro_parquet::design::active_palette(dark);
+    let custom = micro_parquet::design::is_custom_theme_active();
+    custom.hash(&mut h);
+    let _ = write!(HashWriter(&mut h), "{:?}", pal);
+    let _ = write!(HashWriter(&mut h), "{:?}", micro_parquet::charts::colours::house::list());
+    h.finish()
+}
 
 /// Measures text with the real fonts (Source Sans 3 regular and semibold).
 pub struct EguiMeasure<'a>(pub &'a egui::Context);
@@ -30,7 +201,7 @@ impl Measure for EguiMeasure<'_> {
 /// What `show_chart` drew (the render tests read it).
 #[derive(Clone, Debug)]
 pub struct ChartShown {
-    pub layout: ChartLayout,
+    pub layout: Arc<ChartLayout>,
     /// The whole chart, in screen coordinates.
     pub rect: egui::Rect,
     pub hover: Option<Hover>,
@@ -88,34 +259,88 @@ fn round(r: [f32; 4]) -> egui::Rounding {
 /// Paints a finished layout.
 pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
     let full = egui::Rect::from_min_size(l.rect.min, egui::vec2(l.rect.width(), l.needed_height.max(l.rect.height())));
-    painter.rect_filled(full, 0.0, l.surface);
-    for p in &l.prims {
-        match p {
+    let bg = if l.surface == theme::hex(ct::INK_LIGHT.surface) {
+        theme::hex(ct::tile_surface(false))
+    } else if l.surface == theme::hex(ct::INK_DARK.surface) {
+        theme::hex(ct::tile_surface(true))
+    } else {
+        l.surface
+    };
+    painter.rect_filled(full, 0.0, bg);
+    let grid_light = theme::hex(ct::INK_LIGHT.grid);
+    let grid_dark = theme::hex(ct::INK_DARK.grid);
+    let mut i = 0;
+    while i < l.prims.len() {
+        match &l.prims[i] {
             Prim::Rect { rect, fill, round: r } => {
                 painter.rect_filled(*rect, round(*r), *fill);
+                i += 1;
             }
             Prim::Line { a, b, w, col } => {
-                painter.line_segment([*a, *b], egui::Stroke::new(*w, *col));
+                // DS2.1: quiet horizontal gridlines at 60% alpha.
+                let is_grid = *col == grid_light || *col == grid_dark;
+                let stroke_col = if is_grid { col.linear_multiply(0.60) } else { *col };
+                let stroke = egui::Stroke::new(*w, stroke_col);
+                // DS3.2: batch consecutive connected segments of the same stroke into one polyline shape.
+                let mut pts = vec![*a, *b];
+                let mut j = i + 1;
+                while j < l.prims.len() {
+                    if let Prim::Line { a: na, b: nb, w: nw, col: ncol } = &l.prims[j] {
+                        if (*nw - *w).abs() < 1e-4 && *ncol == *col && (*na - *pts.last().unwrap()).length_sq() < 1e-4 {
+                            pts.push(*nb);
+                            j += 1;
+                            continue;
+                        }
+                    }
+                    break;
+                }
+                if pts.len() == 2 {
+                    painter.line_segment([pts[0], pts[1]], stroke);
+                } else {
+                    painter.add(egui::Shape::line(pts, stroke));
+                }
+                i = j;
             }
             Prim::Tris { tris, fill } => {
+                // DS2.1: soft vertical gradient under translucent area fills (full alpha at top, fading toward baseline).
+                let (mut y_min, mut y_max) = (f32::MAX, f32::MIN);
+                if fill.a() < 250 {
+                    for tri in tris {
+                        for v in tri {
+                            y_min = y_min.min(v.y);
+                            y_max = y_max.max(v.y);
+                        }
+                    }
+                }
+                let span = (y_max - y_min).max(1.0);
                 let mut mesh = egui::epaint::Mesh::default();
                 for t in tris {
                     let base = mesh.vertices.len() as u32;
                     for v in t {
-                        mesh.colored_vertex(*v, *fill);
+                        let c = if fill.a() < 250 {
+                            let frac = ((v.y - y_min) / span).clamp(0.0, 1.0);
+                            let a = ((fill.a() as f32) * (1.15 - 0.85 * frac)).round().clamp(8.0, 255.0) as u8;
+                            egui::Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), a)
+                        } else {
+                            *fill
+                        };
+                        mesh.colored_vertex(*v, c);
                     }
                     mesh.add_triangle(base, base + 1, base + 2);
                 }
                 painter.add(egui::Shape::mesh(mesh));
+                i += 1;
             }
             Prim::Circle { c, r, fill, ring } => {
                 if let Some((w, col)) = ring {
                     painter.circle_filled(*c, *r + *w, *col);
                 }
                 painter.circle_filled(*c, *r, *fill);
+                i += 1;
             }
             Prim::Outline { c, r, w, col } => {
                 painter.circle_stroke(*c, *r, egui::Stroke::new(*w, *col));
+                i += 1;
             }
         }
     }
@@ -170,14 +395,70 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
     let ctx = ui.ctx().clone();
     let m = EguiMeasure(&ctx);
     let width = ui.available_width().max(theme::CHART_MIN_W);
-    let h = height.unwrap_or_else(|| ui.available_height().clamp(theme::CHART_MIN_H, theme::CHART_MAX_H));
-    // small multiples can need more height than they were given
-    let probe = layout_chart(data, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, h)), opts, &m);
-    let h = probe.needed_height.max(h);
+    let avail_h = height.unwrap_or_else(|| ui.available_height().clamp(theme::CHART_MIN_H, theme::CHART_MAX_H));
+
+    let data_hash = hash_chart_data(data);
+    let opts_hash = hash_layout_opts(opts);
+    let theme_hash = hash_active_theme(opts.dark);
+    let ppp_q = (ctx.pixels_per_point() * 100.0).round() as u32;
+    let width_q = width.round() as i32;
+    let avail_h_q = avail_h.round() as i32;
+
+    let h_key = HeightCacheKey { data_hash, opts_hash, theme_hash, width_q, avail_h_q, ppp_q };
+    // Small multiples can need more height than they were given; cache the probed needed_height
+    // so steady-state frames make 0 layout_chart calls instead of 2.
+    let needed_h = if data.facets.is_empty() {
+        avail_h
+    } else if let Some(cached_h) = CHART_CACHE.with(|c| c.borrow().needed_heights.get(&h_key).copied()) {
+        cached_h
+    } else {
+        LAYOUT_CALL_COUNT.with(|c| c.set(c.get() + 1));
+        let probe = layout_chart(data, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, avail_h)), opts, &m);
+        let nh = probe.needed_height.max(avail_h);
+        CHART_CACHE.with(|c| {
+            let mut cache = c.borrow_mut();
+            if cache.needed_heights.len() > 128 {
+                cache.needed_heights.clear();
+            }
+            cache.needed_heights.insert(h_key, nh);
+        });
+        nh
+    };
+
+    let h = needed_h.max(avail_h);
     let live = drill.filter(|d| d.kind_ok);
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, h), if live.is_some() { egui::Sense::click() } else { egui::Sense::hover() });
-    let layout = layout_chart(data, rect, opts, &m);
+
+    let l_key = LayoutCacheKey {
+        data_hash,
+        opts_hash,
+        theme_hash,
+        min_x_q: rect.min.x.round() as i32,
+        min_y_q: rect.min.y.round() as i32,
+        width_q: rect.width().round() as i32,
+        height_q: rect.height().round() as i32,
+        ppp_q,
+    };
+
+    let layout: Arc<ChartLayout> = if let Some(cached) = CHART_CACHE.with(|c| c.borrow().layouts.get(&l_key).cloned()) {
+        cached
+    } else {
+        LAYOUT_CALL_COUNT.with(|c| c.set(c.get() + 1));
+        let built = Arc::new(layout_chart(data, rect, opts, &m));
+        CHART_CACHE.with(|c| {
+            let mut cache = c.borrow_mut();
+            if cache.layouts.len() > 96 {
+                cache.layouts.clear();
+            }
+            cache.layouts.insert(l_key, built.clone());
+        });
+        built
+    };
+
     paint_layout(&ui.painter_at(rect), &layout);
+    // DS8.3: Expose structured text summary of painted chart for screen readers / accessibility.
+    let a11y_summary = chart_accessible_summary(data);
+    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Other, true, a11y_summary.clone()));
     let mut hover = None;
     let mut tooltip = None;
     let mut action: Option<ChartAction> = None;

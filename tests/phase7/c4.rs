@@ -273,11 +273,12 @@ fn c4_a_heatmap_is_the_data_range_under_a_three_colour_scale_with_every_pair() {
     assert_eq!(cf[0]["colours"], serde_json::json!(["FFCDE2FB", "FF3987E5", "FF0D366B"]), "the ramp's two ends and its middle");
     // 4 rows × 4 columns under the header at row 4: B5:E8
     assert_eq!(cf[0]["range"], "B5:E8");
-    // every pair is a cell, a missing one is 0 (the CL order STD, SMA, SS, DF on both axes)
+    // every pair is a cell, a missing one is 0 (the CL order STD, SMA, SS, DF in MicroParquet; alphabetical in Pivotry)
+    let want_axes = if cfg!(feature = "banking") { ["STD", "SMA", "SS", "DF"] } else { ["DF", "SMA", "SS", "STD"] };
     let cols: Vec<&str> = ["B", "C", "D", "E"].iter().map(|c| j["cells"][format!("{c}4")].as_str().unwrap()).collect();
-    assert_eq!(cols, ["STD", "SMA", "SS", "DF"]);
+    assert_eq!(cols, want_axes);
     let rows: Vec<&str> = (5..9).map(|i| j["cells"][format!("A{i}")].as_str().unwrap()).collect();
-    assert_eq!(rows, ["STD", "SMA", "SS", "DF"]);
+    assert_eq!(rows, want_axes);
     for rr in 5..9 {
         for c in ["B", "C", "D", "E"] {
             assert!(j["cells"][format!("{c}{rr}")].is_number(), "{c}{rr}");

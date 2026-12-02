@@ -18,15 +18,25 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         TransformStep::MathFormula { .. } => ActiveToolModal::MathFormula,
         TransformStep::NormalizeEntity { .. } => ActiveToolModal::NormalizeEntity,
         TransformStep::CleanLineBreaks { .. } => ActiveToolModal::CleanLineBreaks,
+        #[cfg(feature = "banking")]
         TransformStep::MaturityBucket { .. } => ActiveToolModal::MaturityBucket,
+        #[cfg(feature = "banking")]
         TransformStep::RateBand { .. } => ActiveToolModal::RateBand,
+        #[cfg(feature = "banking")]
         TransformStep::RateShockSim { .. } => ActiveToolModal::RateShockSim,
+        #[cfg(feature = "banking")]
         TransformStep::FtpCurveMap { .. } => ActiveToolModal::FtpCurveMap,
+        #[cfg(feature = "banking")]
         TransformStep::BankingHygieneAudit { .. } => ActiveToolModal::BankingAudit,
+        #[cfg(feature = "banking")]
         TransformStep::DurationAnalysis { .. } => ActiveToolModal::DurationAnalysis,
+        #[cfg(feature = "banking")]
         TransformStep::LoanClassificationProvision { .. } => ActiveToolModal::LoanProvision,
+        #[cfg(feature = "banking")]
         TransformStep::LoanLimitUtilization { .. } => ActiveToolModal::LoanLimitUtil,
+        #[cfg(feature = "banking")]
         TransformStep::ClassifyOverdue { .. } => ActiveToolModal::ClassifyOverdue,
+        #[cfg(feature = "banking")]
         TransformStep::IfrsEcl { .. } => ActiveToolModal::IfrsEcl,
         TransformStep::GroupByPivot { .. } => ActiveToolModal::GroupByPivot,
         TransformStep::PivotTable { .. } => ActiveToolModal::PivotBuilder,
@@ -36,7 +46,8 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::SortRows { .. }
         | TransformStep::ConvertToNumber { .. }
         | TransformStep::SqlQuery { .. }
-        | TransformStep::Skipped { .. } => return None,
+        | TransformStep::Skipped { .. }
+        | TransformStep::Unavailable { .. } => return None,
     })
 }
 
@@ -89,6 +100,7 @@ impl MicroParquetApp {
     /// step, or a bucket modal without a chosen preset). The modals' buttons use this.
     pub(crate) fn tool_step(&self, tool: &ActiveToolModal) -> Option<TransformStep> {
         // the side column is kept as typed (not trimmed), as the modals always did
+        #[cfg(feature = "banking")]
         let side = || if self.shock.side_col.trim().is_empty() { None } else { Some(self.shock.side_col.clone()) };
         Some(match tool {
             ActiveToolModal::ManageColumns => TransformStep::SelectAndReorderColumns {
@@ -114,6 +126,7 @@ impl MicroParquetApp {
             },
             ActiveToolModal::CleanLineBreaks => return self.clean_breaks_step(),
             ActiveToolModal::SplitDate => self.split_date_step(),
+            #[cfg(feature = "banking")]
             ActiveToolModal::RateBand => {
                 let band_def = self.rate_band.def().ok()?;
                 if self.rate_band.new_col.trim().is_empty() {
@@ -121,6 +134,7 @@ impl MicroParquetApp {
                 }
                 TransformStep::RateBand { rate_col: self.rate_band.rate_col.clone(), band_def, new_col: self.rate_band.new_col.trim().to_string() }
             }
+            #[cfg(feature = "banking")]
             ActiveToolModal::MaturityBucket => TransformStep::MaturityBucket {
                 mat_col: self.buckets.mat_col.clone(),
                 cutoff_date: self.buckets.cutoff.clone(),
@@ -128,6 +142,7 @@ impl MicroParquetApp {
                 null_as_sight: self.buckets.null_sight,
                 new_col: self.buckets.new_col.clone(),
             },
+            #[cfg(feature = "banking")]
             ActiveToolModal::RateShockSim => TransformStep::RateShockSim {
                 bal_col: self.shock.bal_col.clone(),
                 rate_col: self.shock.rate_col.clone(),
@@ -140,6 +155,7 @@ impl MicroParquetApp {
                 product_col: self.shock.product_choice(),
                 floor_pct: self.shock.floor_choice(),
             },
+            #[cfg(feature = "banking")]
             ActiveToolModal::DurationAnalysis => TransformStep::DurationAnalysis {
                 bal_col: self.duration.bal_col.clone(),
                 rate_col: self.duration.rate_col.clone(),
@@ -150,6 +166,7 @@ impl MicroParquetApp {
                 default_sight_years: self.duration.sight_yrs,
                 side_col: side(),
             },
+            #[cfg(feature = "banking")]
             ActiveToolModal::FtpCurveMap => TransformStep::FtpCurveMap {
                 opndat_col: self.ftp.opn_col.clone(),
                 matdat_col: self.ftp.mat_col.clone(),
@@ -162,6 +179,7 @@ impl MicroParquetApp {
                 curve_mode: self.ftp.curve_mode(),
                 currency: self.ftp.currency.trim().to_string(),
             },
+            #[cfg(feature = "banking")]
             ActiveToolModal::BankingAudit => TransformStep::BankingHygieneAudit {
                 opndat_col: self.audit.opn_col.clone(),
                 matdat_col: self.audit.mat_col.clone(),
@@ -182,6 +200,7 @@ impl MicroParquetApp {
                 rate_min_pct: self.audit.rate_min,
                 rate_max_pct: self.audit.rate_max,
             },
+            #[cfg(feature = "banking")]
             ActiveToolModal::LoanProvision => TransformStep::LoanClassificationProvision {
                 bal_col: self.provision.bal_col.clone(),
                 cl_status_col: self.provision.cl_col.clone(),
@@ -191,8 +210,11 @@ impl MicroParquetApp {
                 cutoff_date: self.provision.cutoff.trim().to_string(),
                 collateral_type_col: opt(&self.provision.coll_type_col),
             },
+            #[cfg(feature = "banking")]
             ActiveToolModal::ClassifyOverdue => return self.classify_overdue_step().ok(),
+            #[cfg(feature = "banking")]
             ActiveToolModal::IfrsEcl => return self.ifrs9_step().ok(),
+            #[cfg(feature = "banking")]
             ActiveToolModal::LoanLimitUtil => TransformStep::LoanLimitUtilization {
                 limit_col: self.limits.col.clone(),
                 bal_col: self.limits.bal_col.clone(),
@@ -267,6 +289,7 @@ impl MicroParquetApp {
                 self.normaliser.source_col = source_col;
                 self.normaliser.new_col = new_col;
             }
+            #[cfg(feature = "banking")]
             TransformStep::RateBand { rate_col, band_def, new_col } => {
                 self.rate_band.load(&band_def);
                 // an edited step keeps its labels (a step saved before Phase 8 is numbered)
@@ -274,6 +297,7 @@ impl MicroParquetApp {
                 self.rate_band.rate_col = rate_col;
                 self.rate_band.new_col = new_col;
             }
+            #[cfg(feature = "banking")]
             TransformStep::MaturityBucket { mat_col, cutoff_date, bucket_def, null_as_sight, new_col } => {
                 // The step's own bucket definition; added to the list (not saved) when it is
                 // not one of the presets.
@@ -291,6 +315,7 @@ impl MicroParquetApp {
                 self.buckets.null_sight = null_as_sight;
                 self.buckets.new_col = new_col;
             }
+            #[cfg(feature = "banking")]
             TransformStep::RateShockSim { bal_col, rate_col, mat_col, cutoff_date, shock_bps, side_col, reprice_col, beta_file, product_col, floor_pct } => {
                 self.shock.reprice_col = reprice_col.unwrap_or_default();
                 self.shock.beta_file = beta_file.unwrap_or_default();
@@ -307,6 +332,7 @@ impl MicroParquetApp {
                 // the side picker keeps this choice (it defaults only when the columns change)
                 self.shock.side_cols_seen = columns.to_vec();
             }
+            #[cfg(feature = "banking")]
             TransformStep::DurationAnalysis {
                 bal_col,
                 rate_col,
@@ -327,6 +353,7 @@ impl MicroParquetApp {
                 self.shock.side_col = side_col.unwrap_or_default();
                 self.shock.side_cols_seen = columns.to_vec();
             }
+            #[cfg(feature = "banking")]
             TransformStep::FtpCurveMap { opndat_col, matdat_col, bal_col, rate_col, curve, is_liability, interpolation, curve_mode, currency } => {
                 self.ftp.currency = currency;
                 self.ftp.opn_col = opndat_col;
@@ -341,6 +368,7 @@ impl MicroParquetApp {
                 self.ftp.set_curve_mode(&curve_mode);
                 self.ftp.reload_store();
             }
+            #[cfg(feature = "banking")]
             TransformStep::BankingHygieneAudit {
                 opndat_col,
                 matdat_col,
@@ -368,6 +396,7 @@ impl MicroParquetApp {
                 self.audit.rate_min = rate_min_pct;
                 self.audit.rate_max = rate_max_pct;
             }
+            #[cfg(feature = "banking")]
             TransformStep::LoanClassificationProvision {
                 bal_col,
                 cl_status_col,
@@ -385,6 +414,7 @@ impl MicroParquetApp {
                 self.provision.cutoff = cutoff_date;
                 self.provision.coll_type_col = collateral_type_col.unwrap_or_default();
             }
+            #[cfg(feature = "banking")]
             TransformStep::IfrsEcl { segment_col, fixed_segment, drawn_col, undrawn_col, eir_col, maturity_col, dpd_col, grade_col, classified_stage3, forborne_col, sicr_unassessed_col, rating_orig_col, rating_now_col, prev_stage_col, days_performing_col, cutoff_date } => {
                 let e = &mut self.ecl;
                 e.segment_by_col = segment_col.as_deref().is_some_and(|c| !c.trim().is_empty());
@@ -408,6 +438,7 @@ impl MicroParquetApp {
                 e.cutoff = cutoff_date;
                 e.files = None;
             }
+            #[cfg(feature = "banking")]
             TransformStep::ClassifyOverdue { category_col, fixed_category, since_col, dpd_col, override_col, overdue_amount_col, cutoff_date } => {
                 let o = &mut self.overdue;
                 o.category_by_col = category_col.as_deref().is_some_and(|c| !c.trim().is_empty());
@@ -425,6 +456,7 @@ impl MicroParquetApp {
                 o.cutoff = cutoff_date;
                 o.categories = None;
             }
+            #[cfg(feature = "banking")]
             TransformStep::LoanLimitUtilization { limit_col, bal_col, ccf_pct } => {
                 self.limits.col = limit_col;
                 self.limits.bal_col = bal_col;

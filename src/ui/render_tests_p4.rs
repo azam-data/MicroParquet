@@ -6,6 +6,7 @@ use crate::ui::layout_tests::{collect_painted, Painted};
 use crate::ui::pivot_builder::Area;
 use crate::ui::prelude::*;
 use crate::ui::render_tests::{assert_dialog_fits, frames, inside, screen};
+#[cfg(feature = "banking")]
 use micro_parquet::models::BucketRuleItem;
 use crate::ui::tests::{open_tab, parquet_source, settle, test_app};
 use micro_parquet::commands::CommandId;
@@ -439,6 +440,15 @@ fn the_pivot_builder_is_in_the_transform_menu_the_search_and_the_insert_menu_and
     let _ = frames;
 }
 
+pub(crate) fn click_text(rig: &mut Rig, p: &Painted, text: &str, after: egui::Rect) -> Painted {
+    let b = p.boxes.iter().filter(|(t, bx)| t.contains(text) && bx.top() >= after.top() - 1.0).map(|(_, b)| *b).last().unwrap_or_else(|| panic!("{}: '{text}' is on screen", rig.what));
+    rig.click(b.center())
+}
+
+#[cfg(feature = "banking")]
+mod banking_p4_tests {
+use super::*;
+
 // ----------------------------------------------------------------------------- V2: CL migration
 
 fn month(keys: &[&str], bal: &[f64], cl: &[&str]) -> DataFrame {
@@ -632,11 +642,6 @@ pub(crate) fn assert_analyse_lists(rig: &mut Rig, section: &str, tool: &str) {
     let item = p.boxes.iter().rev().find(|(t, _)| t.contains(tool)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: '{tool}' under '{section}' in the Analyse menu"));
     let screen = rig.ctx.screen_rect();
     assert!(item.left() >= screen.left() && item.right() <= screen.right() && item.bottom() <= screen.bottom(), "{what}: '{tool}' {item:?} is on screen");
-}
-
-pub(crate) fn click_text(rig: &mut Rig, p: &Painted, text: &str, after: egui::Rect) -> Painted {
-    let b = p.boxes.iter().filter(|(t, bx)| t.contains(text) && bx.top() >= after.top() - 1.0).map(|(_, b)| *b).last().unwrap_or_else(|| panic!("{}: '{text}' is on screen", rig.what));
-    rig.click(b.center())
 }
 
 #[test]
@@ -1137,6 +1142,10 @@ fn the_repricing_gap_tab_shows_its_table_inside_the_window_and_the_note_counts_u
         micro_parquet::betas::set_betas_dir_override(None);
     }
 }
+} // mod banking_p4_tests
+
+#[cfg(feature = "banking")]
+pub(crate) use banking_p4_tests::{assert_analyse_lists, curves_rig, curves_title};
 
 // ----------------------------------------------------------------------------- PR #6 review
 
@@ -1183,6 +1192,7 @@ fn i1_an_old_pivot_step_converts_to_the_new_pivot_only_after_the_confirmation_li
     }
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn i5_the_ftp_dialog_opens_on_stored_curves_only_when_curve_files_exist_and_an_old_step_keeps_its_curve() {
     for (ppp, w, h) in SCREENS {
@@ -1221,6 +1231,7 @@ fn i5_the_ftp_dialog_opens_on_stored_curves_only_when_curve_files_exist_and_an_o
     }
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn i7_the_curves_manager_warns_about_a_stored_curve_and_save_as_new_date_keeps_the_old_one() {
     for (ppp, w, h) in SCREENS {
@@ -1291,6 +1302,7 @@ fn i13_show_hide_summary_row_is_a_command_that_removes_and_restores_the_summary_
     }
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn i14_the_curves_manager_lists_bad_files_in_red_with_the_file_and_the_line() {
     for (ppp, w, h) in SCREENS {

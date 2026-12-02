@@ -122,7 +122,7 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_and_every_other_command_is_as_
     for id in TOOLBAR_BUTTONS_TRANSFORM {
         assert!(greyed.contains(id), "{id:?} is a toolbar button");
     }
-    assert_eq!(greyed.len(), 17, "{greyed:?}");
+    assert_eq!(greyed.len(), if cfg!(feature = "banking") { 17 } else { 9 }, "{greyed:?}");
     // with no tab open the older reason stays
     let none = CommandState { tabs: 0, chart_tab: true, ..Default::default() };
     assert_eq!(unavailable_reason(command(CommandId::Filter).expect("filter"), none), Some("Open a file first."));

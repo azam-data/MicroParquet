@@ -1,0 +1,31 @@
+{
+  "id": "bb_econ_trends_ia",
+  "publication": "Monthly Economic Trends",
+  "table_name": "Table IA: Selected Economic Indicators",
+  "unit": "BDT crore",
+  "anchors": [
+    "Table IA",
+    "Selected Economic Indicators"
+  ],
+  "columns": [
+    { "name": "Period", "x_min": 0.0, "x_max": 190.0 },
+    { "name": "Export Receipts", "x_min": 190.0, "x_max": 340.0 },
+    { "name": "Import Payments", "x_min": 340.0, "x_max": 520.0 }
+  ],
+  "row_tolerance": 4.5,
+  "default_indicator": "",
+  "min_populated_value_cols": 2,
+  "rules": {
+    "pair_percent_line": false,
+    "carry_fiscal_year_down": true,
+    "subtotal_handling": "tag",
+    "subtotal_keywords": ["total"],
+    "stitch_next_page": false,
+    "label_map": {
+      "Sept": "September",
+      "2014-2015": "2014-15"
+    },
+    "split_status_markers": true,
+    "missing_tokens": ["---", "--", "-", "NA", "N A", "N/A", "..", ""]
+  }
+}

@@ -513,7 +513,11 @@ impl MicroParquetApp {
         }
         self.tabs.remove(idx);
         let new_len = self.tabs.len();
-        for sel in [&mut self.active_tab, &mut self.join.left_tab, &mut self.join.right_tab, &mut self.recon.prev_tab, &mut self.recon.curr_tab] {
+        for sel in [&mut self.active_tab, &mut self.join.left_tab, &mut self.join.right_tab] {
+            *sel = tab_index_after_close(*sel, idx, new_len);
+        }
+        #[cfg(feature = "banking")]
+        for sel in [&mut self.recon.prev_tab, &mut self.recon.curr_tab] {
             *sel = tab_index_after_close(*sel, idx, new_len);
         }
         if self.tab_rename.as_ref().is_some_and(|r| Some(r.tab_id) == closed_id) {
@@ -552,6 +556,7 @@ impl MicroParquetApp {
         let mut send_to_report_tab: Option<usize> = None;
         let mut tab_to_close: Option<usize> = None;
         let mut duplicate_tab: Option<usize> = None;
+        let mut explore_tab_idx: Option<usize> = None;
         let mut rerun_tab: Option<usize> = None;
         let mut save_run_tab: Option<usize> = None;
         let mut select: Option<usize> = None;
@@ -668,6 +673,10 @@ impl MicroParquetApp {
                                             ui.close_menu();
                                         }
                                     } else if !self.chart_tabs.contains_key(&tab_id) && !self.tab_is_pivot(idx) {
+                                        if ui.button("Explore this table").on_hover_text("Build a reconciled starter dashboard from this table offline").clicked() {
+                                            explore_tab_idx = Some(idx);
+                                            ui.close_menu();
+                                        }
                                         if ui.button("Send to report").on_hover_text("Show this table in the Report view too").clicked() {
                                             send_to_report_tab = Some(idx);
                                             ui.close_menu();
@@ -755,6 +764,9 @@ impl MicroParquetApp {
                 self.tabs.push(cloned);
                 self.active_tab = self.tabs.len() - 1;
             }
+        }
+        if let Some(idx) = explore_tab_idx {
+            self.explore_tab(idx);
         }
         if let Some(idx) = tab_to_close {
             self.close_tab(idx);

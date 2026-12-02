@@ -52,13 +52,15 @@ fn never(_: &Path) -> bool {
 #[test]
 fn l5_macos_data_folder_is_next_to_the_app_bundle() {
     let exe = Path::new("/Applications/MicroParquet.app/Contents/MacOS/MicroParquet");
+    let dir_name = micro_parquet::edition::PORTABLE_DIR_NAME;
+    let app_dir = micro_parquet::edition::MACOS_APP_SUPPORT_DIR;
     let home = Path::new("/Users/azam");
     let p = choose_portable_root(exe, true, Some(home), &always);
-    assert_eq!(p, PathBuf::from("/Applications/portable_data"), "beside the .app, not inside it");
+    assert_eq!(p, PathBuf::from(format!("/Applications/{dir_name}")), "beside the .app, not inside it");
     assert!(!p.to_string_lossy().contains(".app/"));
     // The folder next to the bundle is not writable (a locked /Applications): the user's Library
     let p = choose_portable_root(exe, true, Some(home), &never);
-    assert_eq!(p, PathBuf::from("/Users/azam/Library/Application Support/MicroParquet"));
+    assert_eq!(p, PathBuf::from(format!("/Users/azam/Library/Application Support/{app_dir}")));
     // writability is asked about the folder that would be used
     let asked = std::cell::RefCell::new(Vec::new());
     let rec = |d: &Path| {
@@ -66,25 +68,26 @@ fn l5_macos_data_folder_is_next_to_the_app_bundle() {
         false
     };
     let _ = choose_portable_root(exe, true, Some(home), &rec);
-    assert_eq!(asked.borrow().as_slice(), &[PathBuf::from("/Applications/portable_data")]);
+    assert_eq!(asked.borrow().as_slice(), &[PathBuf::from(format!("/Applications/{dir_name}"))]);
     // an app in a user folder
     let exe2 = Path::new("/Users/azam/Tools/MicroParquet.app/Contents/MacOS/MicroParquet");
-    assert_eq!(choose_portable_root(exe2, true, Some(home), &always), PathBuf::from("/Users/azam/Tools/portable_data"));
+    assert_eq!(choose_portable_root(exe2, true, Some(home), &always), PathBuf::from(format!("/Users/azam/Tools/{dir_name}")));
     // no home folder known and not writable: nothing better exists, keep the folder beside the app
-    assert_eq!(choose_portable_root(exe, true, None, &never), PathBuf::from("/Applications/portable_data"));
+    assert_eq!(choose_portable_root(exe, true, None, &never), PathBuf::from(format!("/Applications/{dir_name}")));
     // a bare binary on macOS (cargo run): next to the executable
     assert_eq!(
         choose_portable_root(Path::new("/Users/azam/src/target/release/MicroParquet"), true, Some(home), &never),
-        PathBuf::from("/Users/azam/src/target/release/portable_data")
+        PathBuf::from(format!("/Users/azam/src/target/release/{dir_name}"))
     );
 }
 
 #[test]
 fn l5_windows_and_linux_keep_it_next_to_the_executable() {
+    let dir_name = micro_parquet::edition::PORTABLE_DIR_NAME;
     let p = choose_portable_root(Path::new(r"D:\Tools\MicroParquet\MicroParquet.exe"), false, Some(Path::new("/home/a")), &never);
-    assert!(p.ends_with("portable_data"));
+    assert!(p.ends_with(dir_name));
     let p = choose_portable_root(Path::new("/opt/mp/MicroParquet"), false, Some(Path::new("/home/a")), &never);
-    assert_eq!(p, PathBuf::from("/opt/mp/portable_data"), "no fallback outside macOS");
+    assert_eq!(p, PathBuf::from(format!("/opt/mp/{dir_name}")), "no fallback outside macOS");
 }
 
 #[test]
@@ -134,6 +137,9 @@ fn l5_one_version_number_everywhere() {
 }
 
 // ------------------------------------------------------------------------ compatibility
+#[cfg(feature = "banking")]
+mod banking_l5_compat {
+use super::*;
 
 fn strip_keys(v: &mut serde_json::Value, keys: &[&str]) {
     match v {
@@ -284,4 +290,5 @@ fn l5_preset_and_rule_files_from_earlier_phases_still_load() {
     let again = micro_parquet::banking::ProvisionConfig::load_or_create(&d).unwrap();
     assert_eq!(cfg.cl_code_map.len(), again.cl_code_map.len());
     std::fs::remove_dir_all(&d).ok();
+}
 }

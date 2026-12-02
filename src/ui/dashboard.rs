@@ -106,6 +106,15 @@ pub struct DashboardUi {
     pub values: HashMap<String, FilterValues>,
     pub add_filter: Option<AddFilter>,
     pub confirm_delete: bool,
+    /// DS2.4: Presentation mode (full-screen canvas, chrome hidden, type scaled x1.25; Esc exits).
+    pub presentation_mode: bool,
+    /// DS3.1: Cheap zero-allocation fingerprint of the last `dashboard_tick` pass so idle frames skip cloning & signature rebuilds.
+    pub last_tick_fp: Option<u64>,
+    pub tick_skips: u64,
+    pub tick_runs: u64,
+    /// DS6.2: Starter-dashboard banner text and 1-step undo snapshot after Auto-explore.
+    pub explore_banner: Option<String>,
+    pub undo_explore: Option<Option<Dashboard>>,
     /// The layout the page was asked to switch to, waiting for the dialog's answer: `true` is Free.
     pub pending_layout: Option<bool>,
     /// The drag in progress on a Free page.
@@ -358,11 +367,65 @@ impl MicroParquetApp {
         format!("{}|{:?}", self.dash_sig(res, picks), drill)
     }
 
+    /// Cheap zero-allocation fingerprint of every input `dashboard_tick` reads so idle frames
+    /// skip cloning `Dashboard` / `DashPage` and rebuilding item/filter signatures.
+    fn dash_tick_fingerprint(&self) -> Option<u64> {
+        use std::collections::hash_map::DefaultHasher;
+        use std::fmt::Write as _;
+        use std::hash::{Hash, Hasher};
+
+        struct HashWriter<'a>(&'a mut DefaultHasher);
+        impl std::fmt::Write for HashWriter<'_> {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                self.0.write(s.as_bytes());
+                Ok(())
+            }
+        }
+
+        let dash = self.project.dashboard.as_ref()?;
+        let page_idx = self.dashboard_ui.page.min(dash.pages.len().saturating_sub(1));
+        let page = dash.pages.get(page_idx)?;
+
+        let mut h = DefaultHasher::new();
+        page_idx.hash(&mut h);
+        dash.pages.len().hash(&mut h);
+        page.id.hash(&mut h);
+        let _ = write!(HashWriter(&mut h), "{:?}", page.items);
+        let _ = write!(HashWriter(&mut h), "{:?}", page.filters);
+        let _ = write!(HashWriter(&mut h), "{:?}", page.state);
+        self.project.keys.len().hash(&mut h);
+        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.measures);
+        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.as_of);
+        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.what_if.scope());
+        self.tabs.len().hash(&mut h);
+        for t in &self.tabs {
+            t.id.hash(&mut h);
+            t.exec_steps.hash(&mut h);
+            t.steps.len().hash(&mut h);
+            t.title.hash(&mut h);
+            let _ = write!(HashWriter(&mut h), "{:?}", t.source);
+            let n = t.exec_steps.min(t.steps.len());
+            let _ = write!(HashWriter(&mut h), "{:?}", &t.steps[..n]);
+            if let Some(ct) = self.chart_tabs.get(&t.id) {
+                let _ = write!(HashWriter(&mut h), "{:?}", ct);
+            }
+        }
+        Some(h.finish())
+    }
+
     /// Called every frame: the items of the open page and the values of its filters are calculated again when what they read changed.
     pub(crate) fn dashboard_tick(&mut self) {
         if !self.dashboard_ui.open {
             return;
         }
+        let Some(fp) = self.dash_tick_fingerprint() else { return };
+        if self.dashboard_ui.last_tick_fp == Some(fp) {
+            self.dashboard_ui.tick_skips = self.dashboard_ui.tick_skips.saturating_add(1);
+            return;
+        }
+        self.dashboard_ui.last_tick_fp = Some(fp);
+        self.dashboard_ui.tick_runs = self.dashboard_ui.tick_runs.saturating_add(1);
+
         let Some(dash) = self.project.dashboard.clone() else { return };
         let Some(page) = dash.pages.get(self.dashboard_ui.page.min(dash.pages.len().saturating_sub(1))).cloned() else { return };
         for item in &page.items {
@@ -403,6 +466,45 @@ impl MicroParquetApp {
             let scope = scope_of(&f.id);
             self.dashboard_ui.scopes.insert(scope, f.id.clone());
             self.jobs.submit(JobKey::tab(JobKind::DashValues, scope), "Reading the values of the filter", false, move |ctx| dash_values_job(base, steps, filter, sig, temp, ctx));
+        }
+    }
+
+    /// DS6.2: Generates an offline, reconciled starter dashboard from tab `idx` with 1-step undo.
+    pub(crate) fn explore_tab(&mut self, idx: usize) {
+        let Some(tab) = self.tabs.get(idx) else { return };
+        if tab.cached_slice.is_empty() {
+            self.status_message = "Open or load the table before exploring it.".to_string();
+            return;
+        }
+        let df = tab.cached_slice.clone();
+        let tab_id = tab.id;
+        let title = tab.title.clone();
+        self.project.active = true;
+        self.model_ensure_key(tab_id);
+        let tab_key = self.project.keys.get(&tab_id).cloned().unwrap_or_else(|| format!("tab_{tab_id}"));
+        let plan = micro_parquet::explore::explore_table(&df, &title);
+        let page = micro_parquet::explore::explore_plan_to_dashboard_page(&plan, &tab_key);
+        self.dashboard_ui.undo_explore = Some(self.project.dashboard.clone());
+        self.dashboard_ui.explore_banner = Some(plan.banner);
+        self.project.dashboard = Some(Dashboard {
+            id: format!("explore_{tab_id}"),
+            title: format!("Explore: {title}"),
+            pages: vec![page],
+            ..Default::default()
+        });
+        self.dashboard_ui.open = true;
+        self.dashboard_ui.page = 0;
+        self.dashboard_ui.last_tick_fp = None;
+        self.ws.view = micro_parquet::workspace::View::Dashboard;
+    }
+
+    /// DS6.2: Restores the dashboard state from before Auto-explore.
+    pub(crate) fn undo_explore(&mut self) {
+        if let Some(prev) = self.dashboard_ui.undo_explore.take() {
+            self.project.dashboard = prev;
+            self.dashboard_ui.explore_banner = None;
+            self.dashboard_ui.page = 0;
+            self.dashboard_ui.last_tick_fp = None;
         }
     }
 
@@ -585,6 +687,15 @@ impl MicroParquetApp {
                     }
                 });
                 rects.push(("Export".into(), r.response.rect));
+                if self.dashboard_ui.presentation_mode && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.dashboard_ui.presentation_mode = false;
+                }
+                let present_label = if self.dashboard_ui.presentation_mode { "Exit present" } else { "Present" };
+                let pb = ui.selectable_label(self.dashboard_ui.presentation_mode, present_label).on_hover_text("Presentation mode (Esc to exit)");
+                rects.push(("Present".into(), pb.rect));
+                if pb.clicked() {
+                    self.dashboard_ui.presentation_mode = !self.dashboard_ui.presentation_mode;
+                }
                 // Phase 13: saved views of the page's filters, one click each
                 let n_views = dash.pages[pi].views.len();
                 let r = ui.menu_button(format!("{}  Views{}", theme::ph::BOOKMARK_SIMPLE, if n_views > 0 { format!(" ({})", n_views) } else { String::new() }), |ui| {
@@ -1221,7 +1332,7 @@ impl MicroParquetApp {
         let size = egui::vec2(PAGE_W as f32 * scale, page.height() as f32 * scale);
         let (area, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         let area = area.translate(egui::vec2(theme::SPACE_S, 0.0));
-        ui.painter().rect(area, theme::RADIUS_PANEL, tk.surface, theme::line(tk.border));
+        crate::ui::tile::page_canvas(ui, area, self.dark_mode);
         rects.push(("Page area".into(), area));
         // a click on the page, not on an item, closes the tile's settings (the items are added after this, so they take their own clicks)
         if ui.interact(area, ui.id().with("dash_page_bg"), egui::Sense::click()).clicked() {
@@ -1282,17 +1393,8 @@ impl MicroParquetApp {
                 }
             }
             let is_static = matches!(item.kind, DashItemKind::Text(_) | DashItemKind::Image(_));
-            // a text box or a picture has no card: it shows on the page itself, with an outline while it is selected or under the pointer
-            let (fill, stroke) = if !is_static {
-                (tk.surface, if selected { theme::line_thick(tk.accent) } else { theme::line(tk.border) })
-            } else if selected {
-                (egui::Color32::TRANSPARENT, theme::line_thick(tk.accent))
-            } else if click.hovered() {
-                (egui::Color32::TRANSPARENT, theme::line(tk.border))
-            } else {
-                (egui::Color32::TRANSPARENT, egui::Stroke::NONE)
-            };
-            ui.painter().rect(rect, theme::RADIUS_CONTROL, fill, stroke);
+            // DS2.2: every tile border, radius (10 px), hairline, elevation-1 shadow, and 2 px brand selection outline is drawn in tile::tile_frame().
+            crate::ui::tile::tile_frame(ui, rect, self.dark_mode, selected, click.hovered(), is_static);
             rects.push((format!("Item {}", item.id), rect));
             // a right click on an item (over a chart or a table too) opens its menu
             let on_mark = matches!(item.kind, DashItemKind::Chart(_)) && crate::ui::chart_render::last_shown(ui.ctx(), egui::Id::new(("dash_chart", item.id.clone()))).is_some_and(|c| c.hover.is_some());
@@ -1337,32 +1439,35 @@ impl MicroParquetApp {
                 self.draw_static_item(ui, rect, item, scale);
                 continue;
             }
-            let inner = rect.shrink(theme::SPACE_XS);
+            let pad = crate::ui::tile::tile_padding(rect);
+            let inner = rect.shrink(pad);
             let title = item.title_override.clone().or_else(|| resolved.as_ref().ok().map(|r| r.title.clone())).unwrap_or_else(|| "Item".to_string());
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
             child.set_clip_rect(inner.intersect(ui.clip_rect()));
-            // on a Free page a bar above the title moves the item (a table or a chart under the pointer would take a drag of its own)
+            // on a Free page an invisible top-edge grab moves the item (dots show on hover/selection)
             if free {
-                let (bar, resp) = child.allocate_exact_size(egui::vec2(inner.width(), theme::DASH_HANDLE), egui::Sense::drag());
-                for k in -1..=1 {
-                    child.painter().circle_filled(bar.center() + egui::vec2(k as f32 * theme::SPACE_S, 0.0), 1.0, tk.muted);
-                }
+                let (bar, resp) = crate::ui::tile::tile_move_grab(&mut child, inner.width(), self.dark_mode, selected || click.hovered());
                 rects.push((format!("Move {}", item.id), bar));
                 resp.clone().on_hover_cursor(egui::CursorIcon::Grab);
                 if let Some(a) = self.free_drag(&resp, page, ii, Handle::Move, scale) {
                     acts.push(a);
                 }
             }
-            // the title opens the source tab
+            let view = self.dashboard_ui.items.get(&item.id).cloned().unwrap_or_default();
+            // Consistent unit/provenance subtitle across all tile types.
+            let subtitle: Option<String> = view
+                .scale
+                .as_ref()
+                .map(|(_, _, u)| u.trim().to_string())
+                .filter(|u| !u.is_empty());
             let key = item.source_key().map(|k| k.to_string());
-            let t = child.add(egui::Label::new(theme::semibold(title.clone()).color(if key.is_some() { tk.accent } else { tk.ink })).truncate().sense(egui::Sense::click()));
+            let t = crate::ui::tile::tile_header(&mut child, &title, subtitle.as_deref(), key.is_some(), self.dark_mode, rect.height());
             rects.push((format!("Title {}", item.id), t.rect));
             if t.clicked() {
                 if let (Some(k), Ok(_)) = (&key, &resolved) {
                     *open_tab = Some(k.clone());
                 }
             }
-            let view = self.dashboard_ui.items.get(&item.id).cloned().unwrap_or_default();
             let (not_applied, tabs_ok) = match &resolved {
                 Ok(res) => (self.dash_picks_for(page, res.data_tab.as_deref(), &item.id).1, true),
                 Err(_) => (Vec::new(), false),
@@ -1378,14 +1483,17 @@ impl MicroParquetApp {
                     child.label(egui::RichText::new(format!("Could not be calculated: {}", e)).color(tk.danger));
                 }
                 (_, None, None) => {
-                    child.label(egui::RichText::new(if tabs_ok { "Calculating\u{2026}" } else { "" }).color(tk.muted));
+                    if tabs_ok {
+                        child.label(egui::RichText::new("Calculating\u{2026}").size(micro_parquet::design::type_scale::CAPTION).color(tk.muted));
+                        crate::ui::motion::draw_skeleton_tile(&mut child, self.settings.reduce_motion);
+                    }
                 }
                 (_, Some(ItemData::Problem(p)), _) => {
                     child.label(egui::RichText::new(p.clone()).color(tk.danger));
                 }
                 (Ok(res), Some(ItemData::Chart(data)), _) => {
                     let (divisor, decimals, unit) = view.scale.clone().unwrap_or((1.0, 2, String::new()));
-                    let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor, decimals, unit, bare: false, colours: None };
+                    let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor, decimals, unit, bare: true, colours: None };
                     let own = page.state.drill_of(&item.id).len();
                     // the item's own drill: "All › FDR › Dhaka" with Back, per item
                     if data.spec.has_drill() {
@@ -1737,62 +1845,116 @@ impl MicroParquetApp {
         }
     }
 
-    /// A KPI card: the number, the change with its arrow and words, and the sparkline. A tooltip carries the same words.
-    fn draw_kpi(ui: &mut egui::Ui, tk: &theme::Tokens, spec: &KpiSpec, v: &KpiValue, default_unit: KpiUnit, id: &str, rects: &mut Vec<(String, egui::Rect)>) {
+    /// DS2.3 KPI card v2: responsive hero number, soft-tinted delta pill (arrow + words, never colour alone),
+    /// target graphic, and full-width sparkline with soft area fill.
+    pub(crate) fn draw_kpi(ui: &mut egui::Ui, tk: &theme::Tokens, spec: &KpiSpec, v: &KpiValue, default_unit: KpiUnit, id: &str, rects: &mut Vec<(String, egui::Rect)>) {
         let kv = view(spec, v, default_unit);
-        let tone_colour = |t: Tone| match t {
-            Tone::Good => tk.success,
-            Tone::Bad => tk.danger,
-            Tone::Neutral => tk.muted,
-        };
+        let dark = ui.visuals().dark_mode;
+        let pal = micro_parquet::design::active_palette(dark);
+        let avail_h = ui.available_height();
+        let avail_w = ui.available_width();
+
         let number = match kv.threshold {
-            Some(ThresholdColour::Amber) => tk.warning,
-            Some(ThresholdColour::Red) => tk.danger,
-            Some(ThresholdColour::Green) => tk.success,
-            None => tk.ink,
+            Some(ThresholdColour::Amber) => theme::rgb(pal.status.warn.fg),
+            Some(ThresholdColour::Red) => theme::rgb(pal.status.bad.fg),
+            Some(ThresholdColour::Green) => theme::rgb(pal.status.good.fg),
+            None => theme::rgb(pal.text.primary),
         };
-        let big = ui.add(egui::Label::new(theme::semibold(kv.value_text.clone()).size(theme::TEXT_KPI).color(number)).truncate());
+        // Scale hero font smoothly with tile height & width so numbers never clip at small/medium/large sizes.
+        let base_pt = if avail_h < 95.0 || avail_w < 165.0 {
+            18.0
+        } else if avail_h < 135.0 || avail_w < 230.0 {
+            24.0
+        } else {
+            micro_parquet::design::type_scale::DISPLAY
+        };
+        let char_budget = (avail_w / (kv.value_text.chars().count().max(1) as f32 * 0.56)).clamp(14.0, base_pt);
+        let hero_pt = base_pt.min(char_budget);
+        let big = ui.add(egui::Label::new(theme::semibold(kv.value_text.clone()).size(hero_pt).color(number)).truncate());
         rects.push((format!("KPI value {}", id), big.rect));
+
         if !kv.change_text.is_empty() {
             let text = if kv.arrow.is_empty() { kv.change_text.clone() } else { format!("{} {}", kv.arrow, kv.change_text) };
-            let r = ui.add(egui::Label::new(egui::RichText::new(text).color(tone_colour(kv.tone))).truncate());
-            rects.push((format!("KPI change {}", id), r.rect));
+            let (fg, bg) = match kv.tone {
+                Tone::Good => (theme::rgb(pal.status.good.fg), theme::rgb(pal.status.good.soft)),
+                Tone::Bad => (theme::rgb(pal.status.bad.fg), theme::rgb(pal.status.bad.soft)),
+                Tone::Neutral => (theme::rgb(pal.text.secondary), theme::rgb(pal.surfaces.surface_sunken)),
+            };
+            let pill = egui::Frame::none()
+                .fill(bg)
+                .rounding(egui::Rounding::same(micro_parquet::design::radius::CHIP))
+                .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(text).size(micro_parquet::design::type_scale::CAPTION).color(fg)).truncate())
+                });
+            rects.push((format!("KPI change {}", id), pill.response.rect));
             if !kv.words.is_empty() {
-                r.on_hover_text(format!("{} against the earlier period", kv.words));
+                pill.response.on_hover_text(format!("{} against the earlier period", kv.words));
             }
         }
         if let Some(why) = &kv.reason {
-            ui.label(egui::RichText::new(why.clone()).size(theme::TEXT_LABEL).color(tk.muted));
+            ui.label(egui::RichText::new(why.clone()).size(micro_parquet::design::type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
         }
-        if !kv.target_text.is_empty() {
-            let r = ui.add(egui::Label::new(egui::RichText::new(kv.target_text.clone()).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
+        if !kv.target_text.is_empty() && avail_h >= 110.0 {
+            let r = ui.add(egui::Label::new(egui::RichText::new(kv.target_text.clone()).size(micro_parquet::design::type_scale::CAPTION).color(theme::rgb(pal.text.secondary))).wrap());
             rects.push((format!("KPI target {}", id), r.rect));
         }
         if let Some(g) = &kv.graphic {
             Self::draw_graphic(ui, tk, g, id, rects);
         }
-        for n in v.notes.iter().take(2) {
-            ui.label(egui::RichText::new(n.clone()).size(theme::TEXT_LABEL).color(tk.muted));
+        if avail_h >= 135.0 {
+            for n in v.notes.iter().take(2) {
+                ui.label(egui::RichText::new(n.clone()).size(micro_parquet::design::type_scale::CAPTION).color(theme::rgb(pal.text.tertiary)));
+            }
         }
-        ui.label(egui::RichText::new(v.period.clone()).size(theme::TEXT_LABEL).color(tk.muted));
-        if !kv.spark.is_empty() {
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(theme::KPI_SPARK_W), theme::KPI_SPARK_H), egui::Sense::hover());
+        if !v.period.is_empty() && avail_h >= 85.0 {
+            ui.label(egui::RichText::new(v.period.clone()).size(micro_parquet::design::type_scale::CAPTION).color(theme::rgb(pal.text.tertiary)));
+        }
+        if !kv.spark.is_empty() && ui.available_height() >= 18.0 {
+            let spark_h = ui.available_height().clamp(18.0, theme::KPI_SPARK_H + 6.0);
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(24.0), spark_h), egui::Sense::hover());
             rects.push((format!("KPI spark {}", id), rect));
             let vals: Vec<f64> = kv.spark.iter().flatten().copied().collect();
             let (lo, hi) = vals.iter().fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
             let span = if hi > lo { hi - lo } else { 1.0 };
             let n = kv.spark.len().max(2) - 1;
-            let pt = |i: usize, y: f64| egui::pos2(rect.left() + rect.width() * i as f32 / n as f32, rect.bottom() - rect.height() * ((y - lo) / span) as f32);
-            // a gap breaks the line: each run of numbers is its own line
+            let pad_y = 2.0_f32;
+            let pt = |i: usize, y: f64| {
+                egui::pos2(
+                    rect.left() + rect.width() * i as f32 / n as f32,
+                    rect.bottom() - pad_y - (rect.height() - 2.0 * pad_y).max(2.0) * ((y - lo) / span) as f32,
+                )
+            };
+            let brand = theme::rgb(pal.brand.brand);
+            let fill_top = egui::Color32::from_rgba_unmultiplied(pal.brand.brand.r, pal.brand.brand.g, pal.brand.brand.b, 48);
+            let fill_bot = egui::Color32::from_rgba_unmultiplied(pal.brand.brand.r, pal.brand.brand.g, pal.brand.brand.b, 4);
+            // a gap breaks the line: each run of numbers gets a soft vertical fill under the curve + 2 px stroke
             let mut run: Vec<egui::Pos2> = Vec::new();
             let flush = |run: &mut Vec<egui::Pos2>, painter: &egui::Painter| {
                 match run.len() {
                     0 => {}
                     1 => {
-                        painter.circle_filled(run[0], theme::KPI_SPARK_DOT, tk.accent);
+                        painter.circle_filled(run[0], theme::KPI_SPARK_DOT, brand);
                     }
                     _ => {
-                        painter.add(egui::Shape::line(run.clone(), theme::line_thick(tk.accent)));
+                        let mut mesh = egui::epaint::Mesh::default();
+                        for w in run.windows(2) {
+                            let (p0, p1) = (w[0], w[1]);
+                            let b0 = egui::pos2(p0.x, rect.bottom());
+                            let b1 = egui::pos2(p1.x, rect.bottom());
+                            let base = mesh.vertices.len() as u32;
+                            mesh.colored_vertex(p0, fill_top);
+                            mesh.colored_vertex(p1, fill_top);
+                            mesh.colored_vertex(b1, fill_bot);
+                            mesh.colored_vertex(b0, fill_bot);
+                            mesh.add_triangle(base, base + 1, base + 2);
+                            mesh.add_triangle(base, base + 2, base + 3);
+                        }
+                        painter.add(egui::Shape::mesh(mesh));
+                        painter.add(egui::Shape::line(run.clone(), egui::Stroke::new(micro_parquet::design::stroke::CHART_LINE, brand)));
+                        if let Some(&last) = run.last() {
+                            painter.circle_filled(last, theme::KPI_SPARK_DOT, brand);
+                        }
                     }
                 }
                 run.clear();
@@ -1903,21 +2065,37 @@ impl MicroParquetApp {
                 *clicked = Some((level, plain.to_string()));
             }
         };
+        let pal = micro_parquet::design::active_palette(ui.visuals().dark_mode);
+        let head_col = theme::rgb(pal.text.secondary);
+        let ink_col = theme::rgb(pal.text.primary);
         egui::ScrollArea::both().id_salt(("dash_table", id.to_string())).auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new(("dash_grid", id.to_string())).striped(true).spacing(egui::vec2(theme::SPACE_M, 2.0)).show(ui, |ui| {
+            // DS2.4 Table v2: no zebra stripes, clean breathing room, right-aligned tabular numbers, bold totals row.
+            egui::Grid::new(("dash_grid", id.to_string())).striped(false).spacing(egui::vec2(micro_parquet::design::spacing::LG, 4.0)).show(ui, |ui| {
                 match &t.nested {
                     Some(n) => {
-                        ui.label(theme::semibold(n.label_header.clone()));
+                        ui.label(theme::semibold(n.label_header.clone()).size(micro_parquet::design::type_scale::SMALL).color(head_col));
                         for (k, c) in n.values.get_columns().iter().enumerate() {
-                            ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(k), unit)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(k), unit)).size(micro_parquet::design::type_scale::SMALL).color(head_col));
+                            });
                         }
                         ui.end_row();
                         for (i, r) in n.rows.iter().enumerate().take(300) {
-                            let plain = if r.is_subtotal() || r.label == micro_parquet::pivot_table::GRAND_TOTAL_LABEL { "" } else { r.label.as_str() };
-                            label(ui, format!("{}{}", "\u{a0}\u{a0}".repeat(r.level), r.label), plain, r.level, &mut clicked);
+                            let is_total = r.is_subtotal() || r.label == micro_parquet::pivot_table::GRAND_TOTAL_LABEL;
+                            let plain = if is_total { "" } else { r.label.as_str() };
+                            let shown = format!("{}{}", "\u{a0}\u{a0}".repeat(r.level), r.label);
+                            if is_total {
+                                ui.label(theme::semibold(shown).color(ink_col));
+                            } else {
+                                label(ui, shown, plain, r.level, &mut clicked);
+                            }
                             let line_blank = r.is_blank();
                             for (k, c) in n.values.get_columns().iter().enumerate() {
-                                let cell = ui.add(egui::Label::new(text(c, i, Some(k))).sense(egui::Sense::click()));
+                                let val_str = text(c, i, Some(k));
+                                let rich = if is_total { theme::semibold(val_str).color(ink_col) } else { egui::RichText::new(val_str).color(ink_col) };
+                                let cell = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.add(egui::Label::new(rich).sense(egui::Sense::click()))
+                                }).inner;
                                 cell_rects.push((format!("Cell {} {} {}", id, i, c.name()), cell.rect));
                                 if cell.double_clicked() && !line_blank {
                                     cell_hit = Some((i, c.name().to_string(), Some(r.keys.clone())));
@@ -1929,20 +2107,30 @@ impl MicroParquetApp {
                     None => {
                         for (ci, c) in cols.iter().enumerate() {
                             if ci < t.label_columns {
-                                ui.label(theme::semibold(c.name().to_string()));
+                                ui.label(theme::semibold(c.name().to_string()).size(micro_parquet::design::type_scale::SMALL).color(head_col));
                             } else {
-                                ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(ci - t.label_columns), unit)));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(ci - t.label_columns), unit)).size(micro_parquet::design::type_scale::SMALL).color(head_col));
+                                });
                             }
                         }
                         ui.end_row();
                         for i in 0..t.df.height().min(300) {
+                            let row_is_total = cols.first().is_some_and(|c| text(c, i, None) == micro_parquet::pivot_table::GRAND_TOTAL_LABEL);
                             for (ci, c) in cols.iter().enumerate() {
                                 let s = text(c, i, ci.checked_sub(t.label_columns));
                                 if ci < t.label_columns {
                                     let plain = if s == micro_parquet::pivot_table::GRAND_TOTAL_LABEL { "" } else { s.as_str() };
-                                    label(ui, s.clone(), plain, ci, &mut clicked);
+                                    if row_is_total {
+                                        ui.label(theme::semibold(s).color(ink_col));
+                                    } else {
+                                        label(ui, s.clone(), plain, ci, &mut clicked);
+                                    }
                                 } else {
-                                    let cell = ui.add(egui::Label::new(s).sense(egui::Sense::click())).on_hover_text("Double-click to see the rows behind this number");
+                                    let rich = if row_is_total { theme::semibold(s).color(ink_col) } else { egui::RichText::new(s).color(ink_col) };
+                                    let cell = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        ui.add(egui::Label::new(rich).sense(egui::Sense::click())).on_hover_text("Double-click to see the rows behind this number")
+                                    }).inner;
                                     cell_rects.push((format!("Cell {} {} {}", id, i, c.name()), cell.rect));
                                     if cell.double_clicked() {
                                         cell_hit = Some((i, c.name().to_string(), None));

@@ -1,7 +1,10 @@
 use polars::prelude::DataFrame;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+#[cfg(feature = "banking")]
 use std::path::{Path, PathBuf};
+#[cfg(not(feature = "banking"))]
+use std::path::PathBuf;
 
 /// Automatically initializes the zero-registry portable directory next to the executable
 #[derive(Clone, Debug)]
@@ -944,6 +947,7 @@ fn default_true() -> bool {
 }
 
 /// The currency an FTP step reads curves in unless it says otherwise.
+#[cfg(feature = "banking")]
 pub fn default_ftp_currency() -> String {
     "BDT".to_string()
 }
@@ -1078,12 +1082,14 @@ impl MathOp {
 }
 
 /// Custom Maturity Bucket Rule & Preset Definition (v1.2 — Saved to ./portable_data/buckets.json)
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct BucketRuleItem {
     pub max_days: i64,
     pub label: String,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CustomBucketDef {
     pub name: String,
@@ -1094,6 +1100,7 @@ pub struct CustomBucketDef {
     pub null_long_label: String,
 }
 
+#[cfg(feature = "banking")]
 impl CustomBucketDef {
     pub fn default_presets() -> Vec<CustomBucketDef> {
         vec![
@@ -1158,6 +1165,7 @@ impl CustomBucketDef {
 // ---------------------------------------------------------------------------- rate profile
 
 /// How the rate bands are laid out.
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum RateBandMode {
     /// Equal bands from `start_pct` to `end_pct`, `step_pct` wide (all in percent).
@@ -1168,6 +1176,7 @@ pub enum RateBandMode {
 
 /// A rate profile: the bands of an interest-rate column (saved as a preset in
 /// `portable_data/rate_bands.json`, like the maturity bucket presets).
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RateBandDef {
     pub name: String,
@@ -1184,9 +1193,11 @@ pub struct RateBandDef {
 }
 
 /// The most bands a profile may have.
+#[cfg(feature = "banking")]
 pub const RATE_BANDS_MAX: usize = 500;
 
 /// The labels of a profile.
+#[cfg(feature = "banking")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct RateBandLabels {
     /// The band edges in percent, starting at 0.
@@ -1204,6 +1215,7 @@ pub struct RateBandLabels {
 }
 
 /// A percentage as a banker writes it: 8, 8.25, 0.5 (no trailing zeros).
+#[cfg(feature = "banking")]
 pub fn fmt_pct(x: f64) -> String {
     let t = format!("{:.4}", x);
     t.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -1211,6 +1223,7 @@ pub fn fmt_pct(x: f64) -> String {
 
 /// "0, 5, 7.5, 9" -> edges. Commas, semicolons and spaces separate; anything that is not a
 /// number is an error that names it.
+#[cfg(feature = "banking")]
 pub fn parse_rate_edges(text: &str) -> anyhow::Result<Vec<f64>> {
     let mut out = Vec::new();
     for tok in text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).map(str::trim).filter(|t| !t.is_empty()) {
@@ -1221,6 +1234,7 @@ pub fn parse_rate_edges(text: &str) -> anyhow::Result<Vec<f64>> {
     Ok(out)
 }
 
+#[cfg(feature = "banking")]
 impl RateBandDef {
     pub fn fixed(name: &str, start_pct: f64, end_pct: f64, step_pct: f64) -> Self {
         Self { name: name.to_string(), mode: RateBandMode::Fixed { start_pct, end_pct, step_pct }, lower_inclusive: false, numbered: true }
@@ -1372,6 +1386,7 @@ impl RateBandDef {
     }
 }
 
+#[cfg(feature = "banking")]
 impl PortablePaths {
     /// The folder of the gap limit files (`gap_limits/<preset>.json`).
     pub fn gap_limits_dir(&self) -> PathBuf {
@@ -1942,12 +1957,14 @@ pub struct PivotFieldOrder {
     pub order: crate::sort_lists::SortOrder,
 }
 
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FtpPoint {
     pub tenor_days: i64,
     pub ftp_rate: f64,
 }
 
+#[cfg(feature = "banking")]
 impl Default for FtpPoint {
     fn default() -> Self {
         Self {
@@ -1958,6 +1975,7 @@ impl Default for FtpPoint {
 }
 
 /// How a tenor between two curve points gets its FTP rate.
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum FtpInterpolation {
     /// Straight line on days between the two surrounding points (flat outside the curve).
@@ -1967,6 +1985,7 @@ pub enum FtpInterpolation {
     NextPointUp,
 }
 
+#[cfg(feature = "banking")]
 impl FtpInterpolation {
     pub fn label(&self) -> &'static str {
         match self {
@@ -1977,16 +1996,19 @@ impl FtpInterpolation {
 }
 
 /// Hygiene audit: status codes that mean "active" by default.
+#[cfg(feature = "banking")]
 pub fn default_active_statuses() -> Vec<String> {
     ["ACT", "ACTIVE", "A", "OPEN"].iter().map(|s| s.to_string()).collect()
 }
 
 /// Hygiene audit: rates above this (percent) are outliers by default.
+#[cfg(feature = "banking")]
 pub fn default_rate_max_pct() -> f64 {
     25.0
 }
 
 /// Which yield curve an FTP step uses (Phase 4 V4).
+#[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub enum FtpCurveMode {
     /// The points typed in the step (its `curve`): what every step saved before Phase 4 does.
@@ -2004,10 +2026,12 @@ pub enum FtpCurveMode {
 }
 
 /// Interpolation of an FTP step saved without the field (before Phase 2): the old step lookup.
+#[cfg(feature = "banking")]
 pub fn legacy_ftp_interpolation() -> FtpInterpolation {
     FtpInterpolation::NextPointUp
 }
 
+#[cfg(feature = "banking")]
 pub fn default_bd_ftp_curve() -> Vec<FtpPoint> {
     vec![
         FtpPoint { tenor_days: 1, ftp_rate: 8.00 },
@@ -2042,9 +2066,124 @@ impl SqlJoinKind {
     }
 }
 
-/// Serializable transformation step stored in a Tab's Applied Steps & .mpq.json Macros
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub enum TransformStep {
+macro_rules! define_transform_step {
+    (
+        $(
+            $(#[doc = $doc:literal])*
+            $(#[cfg($cfg_meta:meta)])?
+            $variant:ident {
+                $(
+                    $(#[doc = $fdoc:literal])*
+                    $(#[serde($($serde_arg:tt)*)])?
+                    $field:ident : $fty:ty
+                ),* $(,)?
+            }
+        ),* $(,)?
+    ) => {
+        /// Serializable transformation step stored in a Tab's Applied Steps & .mpq.json Macros
+        #[derive(Clone, Debug)]
+        pub enum TransformStep {
+            $(
+                $(#[doc = $doc])*
+                $(#[cfg($cfg_meta)])?
+                $variant {
+                    $(
+                        $(#[doc = $fdoc])*
+                        $field: $fty,
+                    )*
+                },
+            )*
+            /// A step saved by another edition (e.g. a banking step opened in Pivotry).
+            /// Preserved untouched on save so round-tripping never silently drops steps.
+            Unavailable {
+                kind: String,
+                raw: serde_json::Value,
+            },
+        }
+
+        #[derive(Deserialize)]
+        enum KnownTransformStep {
+            $(
+                $(#[cfg($cfg_meta)])?
+                $variant {
+                    $(
+                        $(#[serde($($serde_arg)*)])?
+                        $field: $fty,
+                    )*
+                },
+            )*
+        }
+
+        impl From<KnownTransformStep> for TransformStep {
+            fn from(k: KnownTransformStep) -> Self {
+                match k {
+                    $(
+                        $(#[cfg($cfg_meta)])?
+                        KnownTransformStep::$variant { $($field),* } => TransformStep::$variant { $($field),* },
+                    )*
+                }
+            }
+        }
+
+        #[derive(Serialize)]
+        enum KnownTransformStepRef<'a> {
+            $(
+                $(#[cfg($cfg_meta)])?
+                $variant {
+                    $(
+                        $(#[serde($($serde_arg)*)])?
+                        $field: &'a $fty,
+                    )*
+                },
+            )*
+        }
+
+        const KNOWN_STEP_VARIANTS: &[&str] = &[
+            $(
+                $(#[cfg($cfg_meta)])?
+                stringify!($variant),
+            )*
+        ];
+
+        impl Serialize for TransformStep {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                match self {
+                    TransformStep::Unavailable { raw, .. } => raw.serialize(serializer),
+                    $(
+                        $(#[cfg($cfg_meta)])?
+                        TransformStep::$variant { $($field),* } => {
+                            KnownTransformStepRef::$variant { $($field),* }.serialize(serializer)
+                        }
+                    )*
+                }
+            }
+        }
+
+        impl<'de> Deserialize<'de> for TransformStep {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let val = serde_json::Value::deserialize(deserializer)?;
+                let unknown_kind = match &val {
+                    serde_json::Value::Object(map) if map.len() == 1 => {
+                        let k = map.keys().next().unwrap();
+                        (!KNOWN_STEP_VARIANTS.contains(&k.as_str())).then(|| k.clone())
+                    }
+                    serde_json::Value::String(s) if !KNOWN_STEP_VARIANTS.contains(&s.as_str()) => {
+                        Some(s.clone())
+                    }
+                    _ => None,
+                };
+                if let Some(kind) = unknown_kind {
+                    return Ok(TransformStep::Unavailable { kind, raw: val });
+                }
+                KnownTransformStep::deserialize(val)
+                    .map(Into::into)
+                    .map_err(serde::de::Error::custom)
+            }
+        }
+    };
+}
+
+define_transform_step! {
     SelectAndReorderColumns {
         cols: Vec<String>,
     },
@@ -2114,6 +2253,7 @@ pub enum TransformStep {
         #[serde(default)]
         trim_all: bool,
     },
+    #[cfg(feature = "banking")]
     MaturityBucket {
         mat_col: String,
         cutoff_date: String,
@@ -2122,11 +2262,13 @@ pub enum TransformStep {
         new_col: String,
     },
     /// Puts a rate column into labelled bands ("09. 8%–9%"), like the maturity bucketer.
+    #[cfg(feature = "banking")]
     RateBand {
         rate_col: String,
         band_def: RateBandDef,
         new_col: String,
     },
+    #[cfg(feature = "banking")]
     RateShockSim {
         bal_col: String,
         rate_col: String,
@@ -2151,6 +2293,7 @@ pub enum TransformStep {
         #[serde(default)]
         floor_pct: Option<f64>,
     },
+    #[cfg(feature = "banking")]
     FtpCurveMap {
         opndat_col: String,
         matdat_col: String,
@@ -2171,6 +2314,7 @@ pub enum TransformStep {
         #[serde(default = "default_ftp_currency")]
         currency: String,
     },
+    #[cfg(feature = "banking")]
     BankingHygieneAudit {
         opndat_col: String,
         matdat_col: String,
@@ -2190,6 +2334,7 @@ pub enum TransformStep {
         #[serde(default = "default_rate_max_pct")]
         rate_max_pct: f64,
     },
+    #[cfg(feature = "banking")]
     DurationAnalysis {
         bal_col: String,
         rate_col: String,
@@ -2202,6 +2347,7 @@ pub enum TransformStep {
         #[serde(default)]
         side_col: Option<String>,
     },
+    #[cfg(feature = "banking")]
     LoanClassificationProvision {
         bal_col: String,
         cl_status_col: String,
@@ -2215,6 +2361,7 @@ pub enum TransformStep {
         #[serde(default)]
         collateral_type_col: Option<String>,
     },
+    #[cfg(feature = "banking")]
     LoanLimitUtilization {
         limit_col: String,
         bal_col: String,
@@ -2222,6 +2369,7 @@ pub enum TransformStep {
     },
     /// IFRS 9 staging and expected credit loss (Phase 5 R7, BRPD Circular 06/2026): adds `Stage`,
     /// `Stage_Reason`, `EAD`, `ECL`, `ECL_Rule_File` and `ECL_Params_File`.
+    #[cfg(feature = "banking")]
     IfrsEcl {
         #[serde(default)]
         segment_col: Option<String>,
@@ -2261,6 +2409,7 @@ pub enum TransformStep {
     },
     /// Loan classification from the overdue period (Phase 5 R4, BRPD Circular 15/2024): adds
     /// `Overdue_Months`, `CL_Objective`, `CL_Final` and `CL_Rule_File`.
+    #[cfg(feature = "banking")]
     ClassifyOverdue {
         /// The loan category column (codes go through `loan_category_map.json`); empty = `fixed_category` for every row.
         #[serde(default)]
@@ -2378,6 +2527,11 @@ impl TransformStep {
         matches!(self, TransformStep::Skipped { .. })
     }
 
+    /// True for a step saved by another edition (or a `Skipped` wrapper around one).
+    pub fn is_unavailable(&self) -> bool {
+        matches!(self.inner(), TransformStep::Unavailable { .. })
+    }
+
     /// True for a filter that is turned on (rows are removed by it, so the control total is
     /// expected to differ from the source's).
     pub fn is_active_filter(&self) -> bool {
@@ -2396,19 +2550,30 @@ impl TransformStep {
             TransformStep::MathFormula { .. } => "Calc column",
             TransformStep::NormalizeEntity { .. } => "Normalise names",
             TransformStep::CleanLineBreaks { .. } => "Clean line breaks",
+            #[cfg(feature = "banking")]
             TransformStep::MaturityBucket { .. } => "Maturity buckets",
+            #[cfg(feature = "banking")]
             TransformStep::RateBand { .. } => "Rate profile",
+            #[cfg(feature = "banking")]
             TransformStep::RateShockSim { .. } => "Rate shock",
+            #[cfg(feature = "banking")]
             TransformStep::FtpCurveMap { .. } => "FTP",
+            #[cfg(feature = "banking")]
             TransformStep::BankingHygieneAudit { .. } => "Hygiene audit",
+            #[cfg(feature = "banking")]
             TransformStep::DurationAnalysis { .. } => "Duration / \u{394}EVE",
+            #[cfg(feature = "banking")]
             TransformStep::LoanClassificationProvision { .. } => "Provision",
+            #[cfg(feature = "banking")]
             TransformStep::LoanLimitUtilization { .. } => "Limits",
+            #[cfg(feature = "banking")]
             TransformStep::ClassifyOverdue { .. } => "Classify by overdue",
+            #[cfg(feature = "banking")]
             TransformStep::IfrsEcl { .. } => "IFRS 9 ECL",
             TransformStep::GroupByPivot { .. } | TransformStep::PivotTable { .. } => "Pivot",
             TransformStep::SqlQuery { .. } => "SQL",
             TransformStep::SplitDate { .. } => "Split date",
+            TransformStep::Unavailable { .. } => "Unavailable step",
             TransformStep::Skipped { .. } => "Off",
         }
     }
@@ -2501,6 +2666,7 @@ impl TransformStep {
                     format!("Clean line breaks ({}{})", columns.join(", "), trim)
                 }
             }
+            #[cfg(feature = "banking")]
             TransformStep::MaturityBucket {
                 new_col,
                 bucket_def,
@@ -2508,13 +2674,17 @@ impl TransformStep {
             } => {
                 format!("+Bucket ({}): {}", bucket_def.name, new_col)
             }
+            #[cfg(feature = "banking")]
             TransformStep::RateBand { new_col, band_def, .. } => {
                 format!("+Rate profile ({}): {}", band_def.name, new_col)
             }
+            #[cfg(feature = "banking")]
             TransformStep::RateShockSim { shock_bps, .. } => {
                 format!("+ΔNII Shock ({:+.0} bps)", shock_bps)
             }
+            #[cfg(feature = "banking")]
             TransformStep::FtpCurveMap { .. } => "+FTP Yield Curve Spread".to_string(),
+            #[cfg(feature = "banking")]
             TransformStep::BankingHygieneAudit {
                 only_exceptions, ..
             } => {
@@ -2524,18 +2694,23 @@ impl TransformStep {
                     "+Banking Hygiene Flags".to_string()
                 }
             }
+            #[cfg(feature = "banking")]
             TransformStep::DurationAnalysis { shock_bps, .. } => {
                 format!("+Duration & ΔEVE ({:+.0} bps)", shock_bps)
             }
+            #[cfg(feature = "banking")]
             TransformStep::LoanClassificationProvision { .. } => {
                 "+BB CL Provision & BFP".to_string()
             }
+            #[cfg(feature = "banking")]
             TransformStep::LoanLimitUtilization { .. } => {
                 "+Limit Util & Undrawn CCF".to_string()
             }
+            #[cfg(feature = "banking")]
             TransformStep::IfrsEcl { cutoff_date, .. } => {
                 format!("+IFRS 9 ECL (cutoff {})", cutoff_date.trim())
             }
+            #[cfg(feature = "banking")]
             TransformStep::ClassifyOverdue { cutoff_date, .. } => {
                 format!("+Classify by overdue (cutoff {})", cutoff_date.trim())
             }
@@ -2555,6 +2730,9 @@ impl TransformStep {
             TransformStep::SqlQuery { .. } => "SQL Query Transform".to_string(),
             TransformStep::SplitDate { column, parts, .. } => {
                 format!("Split date: {} \u{2192} {} column{}", column, parts.len(), if parts.len() == 1 { "" } else { "s" })
+            }
+            TransformStep::Unavailable { kind, .. } => {
+                format!("Unavailable step (needs the Banking add-on): {}", kind)
             }
         }
     }
@@ -2681,12 +2859,14 @@ pub enum TabSource {
     },
     /// The repricing-gap summary of a rate shock (Phase 4 V5): the tab's rows (its source and
     /// steps) put into repricing buckets, with the ΔNII of the shock in `spec`.
+    #[cfg(feature = "banking")]
     RepricingGap {
         source: Box<TabSource>,
         steps: Vec<TransformStep>,
         spec: crate::banking::RateShockSpec,
     },
     /// The liquidity gap ladder (Phase 4 V3): inflows and outflows of the chosen tabs by maturity bucket.
+    #[cfg(feature = "banking")]
     GapLadder {
         inputs: Vec<GapTabInput>,
         preset: CustomBucketDef,
@@ -2699,6 +2879,7 @@ pub enum TabSource {
     },
     /// The IRRBB cash-flow ladder (Phase 5 R1): the dated cash flows of the chosen tabs in the 19
     /// buckets of the Bangladesh Bank guideline, by currency.
+    #[cfg(feature = "banking")]
     IrrbbLadder {
         inputs: Vec<CfTabInput>,
         cutoff_date: String,
@@ -2711,12 +2892,14 @@ pub enum TabSource {
     },
     /// The IFRS 9 summary (Phase 5 R7): ECL, regulatory provision, higher of and shortfall by grade
     /// group and by stage, from a tab that has the "IFRS 9 ECL" step's columns.
+    #[cfg(feature = "banking")]
     EclSummary {
         source: Box<TabSource>,
         steps: Vec<TransformStep>,
         spec: crate::ecl::EclSummarySpec,
     },
     /// The CL-1 summary (Phase 5 R5): the loans of a tab by loan category and grade group.
+    #[cfg(feature = "banking")]
     Cl1Summary {
         source: Box<TabSource>,
         steps: Vec<TransformStep>,
@@ -2725,6 +2908,7 @@ pub enum TabSource {
         template: Box<crate::cl1::Cl1Template>,
     },
     /// LCR and NSFR from the GL balances of a tab (Phase 5 R6).
+    #[cfg(feature = "banking")]
     Liquidity {
         source: Box<TabSource>,
         steps: Vec<TransformStep>,
@@ -2735,6 +2919,7 @@ pub enum TabSource {
         view: LiquidityView,
     },
     /// The six-scenario IRRBB run (Phase 5 R3): `view` says which of its two tables this tab shows.
+    #[cfg(feature = "banking")]
     Irrbb {
         inputs: Vec<CfTabInput>,
         spec: Box<crate::irrbb::IrrbbSpec>,
@@ -2742,6 +2927,7 @@ pub enum TabSource {
     },
     /// The Mudaraba profit distribution of the Islamic window (Phase 6 P5): the deposit tab's rows
     /// (its source and steps), shared by the parameters of `portable_data/islamic`.
+    #[cfg(feature = "banking")]
     MudarabaPool {
         source: Box<TabSource>,
         steps: Vec<TransformStep>,
@@ -2771,6 +2957,7 @@ pub enum TabSource {
         spec: crate::movers::MoversSpec,
     },
     /// The CL migration matrix of two months (Phase 4 V2).
+    #[cfg(feature = "banking")]
     ClMigration {
         prev_source: Box<TabSource>,
         prev_steps: Vec<TransformStep>,
@@ -2809,6 +2996,7 @@ pub enum MomView {
 }
 
 /// Which table of the LCR / NSFR run a tab shows.
+#[cfg(feature = "banking")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
 pub enum LiquidityView {
     /// "LCR/NSFR lines": the line detail (code, label, amount, factor, weighted).
@@ -2819,6 +3007,7 @@ pub enum LiquidityView {
 }
 
 /// Which table of the six-scenario run a tab shows.
+#[cfg(feature = "banking")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
 pub enum IrrbbView {
     /// "IRRBB results": the scenarios, their EVE change, loss and ΔNII.
@@ -2829,6 +3018,7 @@ pub enum IrrbbView {
 }
 
 /// A tab that feeds the IRRBB cash-flow tools: where its rows come from and what its columns mean.
+#[cfg(feature = "banking")]
 #[derive(Clone, Debug)]
 pub struct CfTabInput {
     pub source: TabSource,
@@ -2837,6 +3027,7 @@ pub struct CfTabInput {
 }
 
 /// A tab that feeds the liquidity gap ladder: where its rows come from and how they count.
+#[cfg(feature = "banking")]
 #[derive(Clone, Debug)]
 pub struct GapTabInput {
     pub source: TabSource,
@@ -3139,5 +3330,75 @@ impl SplitExportFormat {
             SplitExportFormat::Csv => "CSV Files (.csv)",
             SplitExportFormat::Xlsx => "Excel Workbooks (.xlsx)",
         }
+    }
+}
+
+/// How a cell of a result table is shaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shade {
+    None,
+    /// A limit is breached (the liquidity gap ladder).
+    Breach,
+    /// To a better grade.
+    Upgrade,
+    /// To a worse grade.
+    Downgrade,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unavailable_step_round_trips_losslessly() {
+        let json = serde_json::json!({
+            "FutureBankingStep": {
+                "balance_col": "Balance",
+                "shock_bps": 200,
+                "nested": { "flag": true, "items": [1, "a"] }
+            }
+        });
+        let step: TransformStep = serde_json::from_value(json.clone()).expect("unknown tag deserializes as Unavailable");
+        assert!(step.is_unavailable());
+        assert!(!step.is_skipped());
+        match &step {
+            TransformStep::Unavailable { kind, raw } => {
+                assert_eq!(kind, "FutureBankingStep");
+                assert_eq!(raw, &json);
+            }
+            other => panic!("expected Unavailable, got {:?}", other),
+        }
+        let reserialized = serde_json::to_value(&step).expect("Unavailable serializes");
+        assert_eq!(reserialized, json);
+    }
+
+    #[test]
+    fn skipped_unavailable_step_round_trips_losslessly() {
+        let json = serde_json::json!({
+            "Skipped": {
+                "step": {
+                    "FutureBankingStep": {
+                        "balance_col": "Balance",
+                        "shock_bps": 200
+                    }
+                }
+            }
+        });
+        let step: TransformStep = serde_json::from_value(json.clone()).expect("Skipped(Unavailable) deserializes");
+        assert!(step.is_skipped());
+        assert!(step.is_unavailable());
+        let reserialized = serde_json::to_value(&step).expect("Skipped(Unavailable) serializes");
+        assert_eq!(reserialized, json);
+    }
+
+    #[test]
+    fn malformed_known_step_still_fails_loudly() {
+        let json = serde_json::json!({
+            "RenameColumn": {
+                "old_name": 123
+            }
+        });
+        let res: Result<TransformStep, _> = serde_json::from_value(json);
+        assert!(res.is_err(), "malformed known step should fail deserialization");
     }
 }

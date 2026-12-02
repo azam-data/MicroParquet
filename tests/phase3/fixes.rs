@@ -458,6 +458,7 @@ const OLD_MACROS: [(&str, &str); 2] = [
     ("phase2_every_step.mpq.json", "phase2_every_step.expected.csv"),
 ];
 
+#[cfg(feature = "banking")]
 #[test]
 fn fix13_genuine_old_macros_load_and_replay_to_the_results_their_code_gave() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures");

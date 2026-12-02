@@ -2,9 +2,12 @@
 //! tool's dialog opens with the inputs of the run) and "Save run…" (writes
 //! `portable_data/runs/<name>.json`); File ▸ "Saved tool runs" lists the saved runs.
 
+#[cfg(feature = "banking")]
 use crate::ui::cashflow_ladder::CfLine;
+#[cfg(feature = "banking")]
 use crate::ui::gap_ladder::{GapRow, RoleChoice};
 use crate::ui::prelude::*;
+#[cfg(feature = "banking")]
 use micro_parquet::banking::GapRole;
 use micro_parquet::tool_runs::{changed_files_warning, describe, hash_used_files, list_runs, load_run, run_file_stem, run_path, runs_dir, save_run_with, FileHash, RunEnv, RunTab, SavedRun, SourceId, ToolRun};
 
@@ -139,7 +142,7 @@ impl MicroParquetApp {
                 // the rule files the run reads are those its tab reads when it is made (as the report pack's Cover lists them)
                 let files = match self.tabs.get(idx) {
                     Some(t) => {
-                        let (_, used) = micro_parquet::rules::track_used_files(|| micro_parquet::engine::compile_tab_lazy(&t.source, &tab_steps(t), &self.paths.temp_dir).map(|_| ()));
+                        let (_, used) = micro_parquet::paths::track_used_files(|| micro_parquet::engine::compile_tab_lazy(&t.source, &tab_steps(t), &self.paths.temp_dir).map(|_| ()));
                         hash_used_files(&used)
                     }
                     None => Vec::new(),
@@ -206,6 +209,7 @@ impl MicroParquetApp {
         match run {
             // the model's Calendar is made by Model > Calendar, not run again from a dialog
             ToolRun::Calendar(_) => return Err("The Calendar is made by the model. Change it in Model \u{25b8} Calendar\u{2026}".to_string()),
+            #[cfg(feature = "banking")]
             ToolRun::GapLadder(r) => {
                 self.active_tab = first.unwrap_or(self.active_tab);
                 self.open_gap_ladder();
@@ -235,6 +239,7 @@ impl MicroParquetApp {
                     })
                     .collect();
             }
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbLadder(r) => {
                 self.active_tab = first.unwrap_or(self.active_tab);
                 self.open_cf_ladder();
@@ -246,6 +251,7 @@ impl MicroParquetApp {
                 self.cf.behaviour = None;
                 self.cf.lines = r.inputs.iter().zip(&idx).map(|(i, t)| CfLine::from_spec(*t, &i.spec)).collect();
             }
+            #[cfg(feature = "banking")]
             ToolRun::IrrbbSix(r) => {
                 self.active_tab = first.unwrap_or(self.active_tab);
                 self.open_irrbb();
@@ -265,6 +271,7 @@ impl MicroParquetApp {
                 g.shocks = None;
                 g.lines = r.inputs.iter().zip(&idx).map(|(i, t)| CfLine::from_spec(*t, &i.spec)).collect();
             }
+            #[cfg(feature = "banking")]
             ToolRun::RepricingGap(r) => {
                 self.active_tab = idx[0];
                 self.init_tool_defaults_from_active_tab();
@@ -285,6 +292,7 @@ impl MicroParquetApp {
                 let tool = self.prefill_from_step(&step, &cols).ok_or_else(|| "The rate-shock dialog could not be filled.".to_string())?;
                 self.active_tool = tool;
             }
+            #[cfg(feature = "banking")]
             ToolRun::ClMigration(r) => {
                 self.active_tab = idx[1];
                 self.open_cl_migration();
@@ -315,6 +323,7 @@ impl MicroParquetApp {
                 s.amount_text = format!("{}", r.spec.material_amount);
                 s.pct_text = format!("{}", r.spec.material_pct);
             }
+            #[cfg(feature = "banking")]
             ToolRun::Mudaraba(r) => {
                 self.active_tab = idx[0];
                 self.open_mudaraba();
@@ -345,6 +354,7 @@ impl MicroParquetApp {
                 self.open_dq();
                 self.dq.set = r.rules.clone();
             }
+            #[cfg(feature = "banking")]
             ToolRun::Cl1Summary(r) => {
                 self.active_tab = idx[0];
                 self.open_cl1_summary();
@@ -361,6 +371,7 @@ impl MicroParquetApp {
                     }
                 }
             }
+            #[cfg(feature = "banking")]
             ToolRun::Liquidity(r) => {
                 self.active_tab = idx[0];
                 self.open_liquidity();
@@ -373,6 +384,7 @@ impl MicroParquetApp {
                 s.maturity_col = r.spec.maturity_col.clone().unwrap_or_default();
                 s.maturity_unit = r.spec.maturity_unit;
             }
+            #[cfg(feature = "banking")]
             ToolRun::EclSummary(r) => {
                 self.active_tab = idx[0];
                 self.open_ifrs9();
@@ -385,6 +397,7 @@ impl MicroParquetApp {
                 self.ecl.files = None;
                 self.active_tool = ActiveToolModal::IfrsEcl;
             }
+            #[cfg(feature = "banking")]
             ToolRun::PeriodReconcile(r) => {
                 self.active_tab = idx[1];
                 let s = &mut self.recon;
@@ -395,6 +408,10 @@ impl MicroParquetApp {
                 s.rate_col = r.rate_col.clone().unwrap_or_default();
                 s.cl_col = r.cl_status_col.clone().unwrap_or_default();
                 self.active_tool = ActiveToolModal::ReconcilePeriods;
+            }
+            #[cfg(not(feature = "banking"))]
+            ToolRun::PeriodReconcile(_) => {
+                return Err("Period reconcile needs the Banking add-on.".to_string());
             }
             ToolRun::Join(r) => {
                 self.active_tab = idx[0];

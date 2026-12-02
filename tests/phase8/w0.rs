@@ -3,6 +3,7 @@
 
 use crate::common::{dir, replay_to_csv, run_steps, strings};
 use crate::common8::*;
+#[cfg(feature = "banking")]
 use crate::p7_baseline;
 use micro_parquet::dates::*;
 use micro_parquet::models::*;
@@ -311,6 +312,7 @@ fn w0_the_version_is_1_8_0_and_a_tag_must_match_it() {
 
 /// Goal 3: every Phase 7 sample macro, the pack and the saved chart load with today's code and give the
 /// same rows in the same order (the hashes the Phase 7 code gave, `tests/fixtures/phase7_replay/`).
+#[cfg(feature = "banking")]
 #[test]
 fn w0_the_phase7_samples_replay_to_the_hashes_the_phase7_code_gave() {
     let fx = crate::common::fixtures_dir();

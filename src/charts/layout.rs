@@ -1512,7 +1512,16 @@ fn category_labels(b: &mut Builder, p: &Plan, plot: Rect, band: f32, horizontal:
     let Some(pl) = cat_plan else { return };
     let y = plot.bottom() + t::MIN_SPACE_PX / 2.0 + 1.0;
     let y_angled = plot.bottom() + tick_h / 2.0 + 2.0;
+    let n_lbl = pl.labels.len();
+    let step = if n_lbl > 40 && band < 24.0 {
+        ((42.0 / band.max(0.05)).ceil() as usize).max(1)
+    } else {
+        1
+    };
     for (i, label) in pl.labels.iter().enumerate() {
+        if step > 1 && i % step != 0 && i + 1 != n_lbl {
+            continue;
+        }
         let x = plot.left() + band * (i as f32 + 0.5);
         if pl.fit == super::catlabels::CatFit::Angled {
             b.put_angled(Role::Category, label, pos2(x, y_angled), t::tick_pt(), Face::Regular, ink_c);
@@ -2022,6 +2031,69 @@ fn lines(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32
             }
             b.out.prims.push(Prim::Tris { tris, fill });
         }
+        // DS3.2: when a series has far more points than plot pixels (> 2 points/px), decimate the drawn
+        // polyline with min-max bucketing (preserving every peak & trough) and skip sub-pixel join/marker circles.
+        // Full-resolution `crosshairs` below remain untouched so hover tooltips still inspect exact data.
+        let max_buckets = (g.plot.width().ceil().max(100.0) as usize).max(200);
+        let dense = n_cat > max_buckets * 2 && !spec.stepped && !stacked_area;
+        let drawn_pts: Vec<Option<Pos2>> = if dense {
+            let mut out: Vec<Option<Pos2>> = Vec::with_capacity(max_buckets * 2 + 2);
+            let mut i = 0;
+            while i < n_cat {
+                if pts[i].is_none() {
+                    out.push(None);
+                    i += 1;
+                    continue;
+                }
+                let start = i;
+                while i < n_cat && pts[i].is_some() {
+                    i += 1;
+                }
+                let run_len = i - start;
+                if run_len <= max_buckets * 2 {
+                    for p_opt in &pts[start..i] {
+                        out.push(*p_opt);
+                    }
+                } else {
+                    let buckets = max_buckets.max(1);
+                    for b_idx in 0..buckets {
+                        let lo = start + (b_idx * run_len) / buckets;
+                        let hi = (start + ((b_idx + 1) * run_len) / buckets).min(i);
+                        if lo >= hi {
+                            continue;
+                        }
+                        let mut min_i = lo;
+                        let mut max_i = lo;
+                        let mut min_y = pts[lo].unwrap().y;
+                        let mut max_y = min_y;
+                        for k in (lo + 1)..hi {
+                            let y = pts[k].unwrap().y;
+                            if y < min_y {
+                                min_y = y;
+                                min_i = k;
+                            }
+                            if y > max_y {
+                                max_y = y;
+                                max_i = k;
+                            }
+                        }
+                        if min_i <= max_i {
+                            out.push(pts[min_i]);
+                            if max_i != min_i {
+                                out.push(pts[max_i]);
+                            }
+                        } else {
+                            out.push(pts[max_i]);
+                            out.push(pts[min_i]);
+                        }
+                    }
+                }
+            }
+            out
+        } else {
+            pts.clone()
+        };
+
         // the line
         let w = t::LINE_PX;
         let path = |b: &mut Builder, a: Pos2, d: Pos2| {
@@ -2033,16 +2105,18 @@ fn lines(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32
                 b.line(a, d, w, colour);
             }
         };
-        for c in 0..n_cat.saturating_sub(1) {
-            if let (Some(a), Some(d)) = (pts[c], pts[c + 1]) {
+        for c in 0..drawn_pts.len().saturating_sub(1) {
+            if let (Some(a), Some(d)) = (drawn_pts[c], drawn_pts[c + 1]) {
                 path(b, a, d);
             }
         }
-        // round joins
-        for q in pts.iter().flatten() {
-            b.out.prims.push(Prim::Circle { c: *q, r: w / 2.0, fill: colour, ring: None });
+        // round joins (skipped on pixel-dense decimated polylines where segments are <= 1 px apart)
+        if !dense {
+            for q in drawn_pts.iter().flatten() {
+                b.out.prims.push(Prim::Circle { c: *q, r: w / 2.0, fill: colour, ring: None });
+            }
         }
-        if markers && emphasised {
+        if markers && emphasised && !dense {
             for (c, q) in pts.iter().enumerate() {
                 if let Some(q) = q {
                     // the layers of a stacked area carry no point markers: the point is there on hover only

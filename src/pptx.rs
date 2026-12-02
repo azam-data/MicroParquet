@@ -643,29 +643,34 @@ fn slides_of(s: &PptxSlide, background: bool) -> Vec<SlideOut> {
                 .collect()
         }
         Body::Kpi { value, value_colour, change, change_colour, words, period, reason, spark, target, graphic } => {
+            let pal = crate::design::active_palette(false);
+            let ink_sec = pal.text.secondary.u32_rgb();
+            let ink_ter = pal.text.tertiary.u32_rgb();
             let mut paras = para(&value, 6000, true, value_colour, "l");
             if !change.is_empty() {
                 paras.push_str(&para(&change, 2800, false, change_colour, "l"));
             }
             if !words.is_empty() {
-                paras.push_str(&para(&words, 1800, false, Some(0x52514E), "l"));
+                paras.push_str(&para(&words, 1800, false, Some(ink_sec), "l"));
             }
             if let Some(r) = &reason {
-                paras.push_str(&para(r, 1800, false, Some(0x52514E), "l"));
+                paras.push_str(&para(r, 1800, false, Some(ink_sec), "l"));
             }
             if !target.is_empty() {
-                paras.push_str(&para(&target, 2000, false, Some(0x52514E), "l"));
+                paras.push_str(&para(&target, 2000, false, Some(ink_sec), "l"));
             }
             if !period.is_empty() {
-                paras.push_str(&para(&period, 1800, false, Some(0x898781), "l"));
+                paras.push_str(&para(&period, 1800, false, Some(ink_ter), "l"));
             }
             let card = format!(
-                "<p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"KPI card\" descr=\"{}\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"FCFCFB\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"C3C2B7\"/></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap=\"square\" lIns=\"365760\" anchor=\"ctr\"><a:normAutofit/></a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>",
+                "<p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"KPI card\" descr=\"{}\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap=\"square\" lIns=\"365760\" anchor=\"ctr\"><a:normAutofit/></a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>",
                 esc(&format!("{} {} {}", value, change, words)),
                 MARGIN,
                 MARGIN + TITLE_H,
                 SLIDE_W - 2 * MARGIN,
                 SLIDE_H - 2 * MARGIN - TITLE_H - FOOT_H,
+                pal.surfaces.surface.hex_no_hash(),
+                pal.lines.border_subtle.hex_no_hash(),
                 paras
             );
             // a bullet bar or a gauge for a card with a target, drawn from native shapes (top right of the card)
@@ -700,13 +705,31 @@ fn slides_of(s: &PptxSlide, background: bool) -> Vec<SlideOut> {
             vec![SlideOut { xml: slide_xml(&s.title, &s.footnote, &pic, background), chart: None, image: Some(png) }]
         }
         Body::Note(m) => {
-            let b = text_box(4, "Message", MARGIN, MARGIN + TITLE_H, SLIDE_W - 2 * MARGIN, 1_000_000, &para(&m, 2000, false, Some(0x52514E), "l"));
+            let ink_sec = crate::design::active_palette(false).text.secondary.u32_rgb();
+            let b = text_box(4, "Message", MARGIN, MARGIN + TITLE_H, SLIDE_W - 2 * MARGIN, 1_000_000, &para(&m, 2000, false, Some(ink_sec), "l"));
             vec![SlideOut { xml: slide_xml(&s.title, &s.footnote, &b, background), chart: None, image: None }]
         }
     }
 }
 
-const THEME: &str = r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="MicroParquet"><a:themeElements><a:clrScheme name="MicroParquet"><a:dk1><a:srgbClr val="0B0B0B"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="52514E"/></a:dk2><a:lt2><a:srgbClr val="FCFCFB"/></a:lt2><a:accent1><a:srgbClr val="2A78D6"/></a:accent1><a:accent2><a:srgbClr val="E8703A"/></a:accent2><a:accent3><a:srgbClr val="0CA30C"/></a:accent3><a:accent4><a:srgbClr val="FAB219"/></a:accent4><a:accent5><a:srgbClr val="D8537F"/></a:accent5><a:accent6><a:srgbClr val="3A2196"/></a:accent6><a:hlink><a:srgbClr val="2A78D6"/></a:hlink><a:folHlink><a:srgbClr val="3A2196"/></a:folHlink></a:clrScheme><a:fontScheme name="MicroParquet"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="MicroParquet"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#;
+pub fn theme_xml() -> String {
+    let p = crate::design::active_palette(false);
+    let app = crate::edition::APP_NAME;
+    format!(
+        r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="{app}"><a:themeElements><a:clrScheme name="{app}"><a:dk1><a:srgbClr val="{dk1}"/></a:dk1><a:lt1><a:srgbClr val="{lt1}"/></a:lt1><a:dk2><a:srgbClr val="{dk2}"/></a:dk2><a:lt2><a:srgbClr val="{lt2}"/></a:lt2><a:accent1><a:srgbClr val="{a1}"/></a:accent1><a:accent2><a:srgbClr val="{a2}"/></a:accent2><a:accent3><a:srgbClr val="{a3}"/></a:accent3><a:accent4><a:srgbClr val="{a4}"/></a:accent4><a:accent5><a:srgbClr val="{a5}"/></a:accent5><a:accent6><a:srgbClr val="{a6}"/></a:accent6><a:hlink><a:srgbClr val="{hl}"/></a:hlink><a:folHlink><a:srgbClr val="{a6}"/></a:folHlink></a:clrScheme><a:fontScheme name="{app}"><a:majorFont><a:latin typeface="Segoe UI"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Segoe UI"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="{app}"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#,
+        dk1 = p.text.primary.hex_no_hash(),
+        lt1 = p.surfaces.surface.hex_no_hash(),
+        dk2 = p.text.secondary.hex_no_hash(),
+        lt2 = p.surfaces.canvas.hex_no_hash(),
+        a1 = p.brand.brand.hex_no_hash(),
+        a2 = p.data.series[1].hex_no_hash(),
+        a3 = p.data.series[2].hex_no_hash(),
+        a4 = p.data.series[3].hex_no_hash(),
+        a5 = p.data.series[4].hex_no_hash(),
+        a6 = p.data.series[5].hex_no_hash(),
+        hl = p.text.link.hex_no_hash(),
+    )
+}
 
 fn rels(items: &[(&str, &str, &str)]) -> String {
     format!("{XML}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>", items.iter().map(|(id, ty, target)| format!("<Relationship Id=\"{}\" Type=\"{}/{}\" Target=\"{}\"/>", id, REL, ty, target)).collect::<String>())
@@ -747,7 +770,7 @@ pub fn build_pptx_with(plan: &PptxPlan, stored: bool) -> Result<Vec<u8>> {
     prels.push((format!("rId{}", n + 2), "theme", "theme/theme1.xml".into()));
     let prels_ref: Vec<(&str, &str, &str)> = prels.iter().map(|(a, b, c)| (a.as_str(), *b, c.as_str())).collect();
     put("ppt/_rels/presentation.xml.rels", rels(&prels_ref).into_bytes());
-    put("ppt/theme/theme1.xml", format!("{XML}{THEME}").into_bytes());
+    put("ppt/theme/theme1.xml", format!("{XML}{}", theme_xml()).into_bytes());
     put("ppt/slideMasters/slideMaster1.xml", format!("{XML}<p:sldMaster xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\" xmlns:p=\"{NS_P}\"><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/><p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst></p:sldMaster>").into_bytes());
     put("ppt/slideMasters/_rels/slideMaster1.xml.rels", rels(&[("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"), ("rId2", "theme", "../theme/theme1.xml")]).into_bytes());
     put("ppt/slideLayouts/slideLayout1.xml", format!("{XML}<p:sldLayout xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\" xmlns:p=\"{NS_P}\" type=\"blank\" preserve=\"1\"><p:cSld name=\"Blank\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>").into_bytes());

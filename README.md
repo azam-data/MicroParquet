@@ -5,6 +5,8 @@ A small, fast, portable desktop workstation for CSV and Parquet files, built for
 MicroParquet opens core-banking extracts of millions of rows on an ordinary laptop. You clean and shape them with recorded steps, then run the calculations behind ALCO packs and Bangladesh Bank returns: liquidity gaps, IRRBB, LCR/NSFR, loan classification and provisioning, IFRS 9 ECL, FTP and month-on-month variance. It is a single executable. It needs no installation, no database and no internet connection, and nothing leaves the machine.
 
 > **Status:** v1.14.0, fourteen development phases complete (data tools, ALM and risk, charts, a linked model, dashboards and reports, planning and forecasting, and an offline assistant). Outputs feed regulatory work, so the rule is to **fail loudly**. A blank, unreadable or unmapped value stops a tool with a message. The app never quietly treats it as zero.
+>
+> **Looking for the general BI edition?** **MicroParquet** is the banking edition built on the same shared Rust core as **Pivotry** (general-purpose offline BI without the banking modules). See [`README-PIVOTRY.md`](README-PIVOTRY.md).
 
 ---
 

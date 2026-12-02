@@ -41,6 +41,7 @@ fn axis_labels(l: &ChartLayout) -> (Vec<String>, Vec<String>) {
     (cols.iter().map(|x| x.text.clone()).collect(), cats.iter().map(|x| x.text.clone()).collect())
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn d1_a_cl_migration_heatmap_follows_the_cl_order_and_draws_every_pair() {
     for dark in [false, true] {

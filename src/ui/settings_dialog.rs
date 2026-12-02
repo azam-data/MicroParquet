@@ -149,6 +149,58 @@ impl MicroParquetApp {
         ui.add_space(theme::SPACE_S);
         let r = ui.checkbox(&mut self.show_summary_row, "Summary row under the table");
         rects.push(("Summary row".to_string(), r.rect));
+        ui.add_space(theme::SPACE_XS);
+        let rm = ui
+            .checkbox(&mut self.settings.reduce_motion, "Reduce motion")
+            .on_hover_text("Disable transitions, chart draw-ins, and loading shimmers");
+        rects.push(("Reduce motion".to_string(), rm.rect));
+        if rm.changed() {
+            self.save_settings();
+        }
+        ui.add_space(theme::SPACE_S);
+        // DS8.2: Density toggle (Comfortable / Compact)
+        ui.horizontal(|ui| {
+            ui.label("Density");
+            let mut compact = self.settings.compact_density;
+            if crate::ui::kit::buttons::segmented_control(ui, &mut compact, &[(false, "Comfortable"), (true, "Compact")]) {
+                self.settings.compact_density = compact;
+                self.save_settings();
+            }
+        });
+        ui.add_space(theme::SPACE_S);
+        // DS8.1: Colour theme presets (named by colour, never by bank) + live mini preview
+        ui.label(theme::semibold("Colour theme").size(micro_parquet::design::type_scale::CAPTION));
+        ui.add_space(theme::SPACE_XS);
+        let active_name = self.settings.theme_preset.clone().unwrap_or_else(|| micro_parquet::design::default_edition_preset().label().to_string());
+        ui.horizontal_wrapped(|ui| {
+            for preset in micro_parquet::design::ThemePreset::ALL {
+                let selected = active_name == preset.label();
+                let resp = crate::ui::kit::chips::chip(ui, preset.label(), selected);
+                rects.push((format!("Preset {}", preset.label()), resp.rect));
+                if resp.clicked() {
+                    let _ = micro_parquet::design::set_active_theme(preset.to_spec());
+                    crate::ui::chart_render::clear_chart_layout_cache();
+                    theme::apply_ui_theme(ctx, self.dark_mode, self.ui_zoom);
+                    self.settings.theme_preset = Some(preset.label().to_string());
+                    self.save_settings();
+                }
+            }
+        });
+        ui.add_space(theme::SPACE_XS);
+        // Live mini-dashboard preview strip showing active canvas, surface, brand, and 4 series swatches
+        let pal = micro_parquet::design::active_palette(self.dark_mode);
+        let (prev_rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(320.0), 42.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(prev_rect, egui::Rounding::same(micro_parquet::design::radius::CONTROL), theme::rgb(pal.surfaces.canvas));
+        let card = prev_rect.shrink(5.0);
+        p.rect(card, egui::Rounding::same(micro_parquet::design::radius::CHIP), theme::rgb(pal.surfaces.surface), egui::Stroke::new(1.0, theme::rgb(pal.lines.border_subtle)));
+        let bar_w = 18.0;
+        for (i, c) in pal.data.series.iter().take(5).enumerate() {
+            let h = 8.0 + (i as f32 * 3.0).min(16.0);
+            let x = card.left() + 8.0 + i as f32 * (bar_w + 6.0);
+            let r = egui::Rect::from_min_max(egui::pos2(x, card.bottom() - 4.0 - h), egui::pos2(x + bar_w, card.bottom() - 4.0));
+            p.rect_filled(r, egui::Rounding::same(2.0), theme::rgb(*c));
+        }
     }
 
     fn settings_units(&mut self, ui: &mut egui::Ui, rects: &mut Vec<(String, egui::Rect)>) {

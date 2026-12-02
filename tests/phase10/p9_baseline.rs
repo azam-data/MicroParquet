@@ -10,6 +10,7 @@
 #![allow(dead_code)]
 
 use crate::p9_m6 as m6;
+#[cfg(feature = "banking")]
 use crate::p9_p8_baseline::{chart_data_hash, csv_of, hash};
 use micro_parquet::charts::calc::compute;
 use micro_parquet::charts::pack::PackChart;
@@ -184,6 +185,7 @@ fn save_open_save(project: &Project, pfile: &Path, relinks: BTreeMap<String, Pat
 
 /// Loads every file of the baseline from `fixture` (copied to `work` first, so nothing in it changes) with the code that is running,
 /// and gives the hashes of what comes out: key → blake3.
+#[cfg(feature = "banking")]
 pub fn replay(fixture: &Path, work: &Path) -> BTreeMap<String, String> {
     let _ = std::fs::remove_dir_all(work);
     copy_dir(fixture, work);
@@ -240,6 +242,7 @@ pub fn replay(fixture: &Path, work: &Path) -> BTreeMap<String, String> {
 }
 
 /// Makes the files of the baseline in `out` and writes `phase9_replay.hashes.json` there: run with the Phase 9 code.
+#[cfg(feature = "banking")]
 pub fn generate(out: &Path, scratch: &Path) {
     let _ = std::fs::remove_dir_all(scratch);
     std::fs::create_dir_all(out.join("data")).expect("data folder");

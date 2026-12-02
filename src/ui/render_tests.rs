@@ -174,8 +174,26 @@ fn every_tool_dialog_fits_the_area_at_every_scale() {
     use crate::ActiveToolModal as T;
     let tools = [
         T::FilterRows, T::SortRows, T::ManageColumns, T::ConditionalCol, T::MathFormula, T::NormalizeEntity,
-        T::GroupByPivot, T::StackFiles, T::JoinTabs, T::ReconcilePeriods, T::MaturityBucket, T::RateBand, T::RateShockSim,
-        T::FtpCurveMap, T::BankingAudit, T::DurationAnalysis, T::LoanProvision, T::LoanLimitUtil, T::SaveMacro,
+        T::GroupByPivot, T::StackFiles, T::JoinTabs,
+        #[cfg(feature = "banking")]
+        T::ReconcilePeriods,
+        #[cfg(feature = "banking")]
+        T::MaturityBucket,
+        #[cfg(feature = "banking")]
+        T::RateBand,
+        #[cfg(feature = "banking")]
+        T::RateShockSim,
+        #[cfg(feature = "banking")]
+        T::FtpCurveMap,
+        #[cfg(feature = "banking")]
+        T::BankingAudit,
+        #[cfg(feature = "banking")]
+        T::DurationAnalysis,
+        #[cfg(feature = "banking")]
+        T::LoanProvision,
+        #[cfg(feature = "banking")]
+        T::LoanLimitUtil,
+        T::SaveMacro,
         T::PythonCodePreview, T::MultiTabExport, T::SplitByColumn,
     ];
     let mut problems = Vec::new();
@@ -1076,6 +1094,7 @@ fn the_search_overlay_closes_on_a_click_outside_on_esc_and_when_the_window_loses
 
 // ------------------------------------------------------------ part 4, item 6: Rate profile dialog
 
+#[cfg(feature = "banking")]
 #[test]
 fn the_rate_profile_dialog_shows_its_settings_and_the_labels_and_makes_the_step() {
     use crate::ui::layout_tests::collect_painted;

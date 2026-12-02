@@ -1,0 +1,30 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "North America" },
+      "geometry": { "type": "Polygon", "coordinates": [[[-130.0, 15.0], [-55.0, 15.0], [-55.0, 65.0], [-130.0, 65.0], [-130.0, 15.0]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Europe" },
+      "geometry": { "type": "Polygon", "coordinates": [[[-10.0, 36.0], [40.0, 36.0], [40.0, 68.0], [-10.0, 68.0], [-10.0, 36.0]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "South Asia" },
+      "geometry": { "type": "Polygon", "coordinates": [[[60.0, 5.0], [98.0, 5.0], [98.0, 36.0], [60.0, 36.0], [60.0, 5.0]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "East Asia" },
+      "geometry": { "type": "Polygon", "coordinates": [[[98.0, 18.0], [146.0, 18.0], [146.0, 50.0], [98.0, 50.0], [98.0, 18.0]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Middle East" },
+      "geometry": { "type": "Polygon", "coordinates": [[[34.0, 12.0], [60.0, 12.0], [60.0, 38.0], [34.0, 38.0], [34.0, 12.0]]] }
+    }
+  ]
+}

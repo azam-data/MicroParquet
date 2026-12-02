@@ -155,6 +155,9 @@ fn p4_3_the_python_export_has_the_same_column_comparison_and_blank_result() {
 }
 
 // ------------------------------------------------------------------------ item 6: rate profile
+#[cfg(feature = "banking")]
+mod banking_p4_rate_profile {
+use super::*;
 
 const EN: &str = "\u{2013}";
 
@@ -322,4 +325,5 @@ fn p4_6_the_python_export_has_the_same_bands() {
     for want in ["pl.lit(\"No rate\")", "pl.lit(\"00. 0%\")", "pl.lit(\"Below 0%\")", "_r <= 1.0", "pl.lit(\"01. 0%\\u2013 1%\")".replace("\\u2013 ", "\\u2013").as_str(), "pl.lit(\"> 3%\")", ".alias(\"Rate_Band\")"] {
         assert!(py.contains(want), "{want} not in:\n{py}");
     }
+}
 }

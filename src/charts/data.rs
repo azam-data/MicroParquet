@@ -464,8 +464,11 @@ impl HeatMatrix {
 fn heat_order(names: &[String], spec: &ChartSpec, other: &str) -> Vec<usize> {
     use crate::sort_lists::SortOrder;
     let is_other = |s: &str| s == other || s == "Other" || s == "Other categories" || s == "Other series";
+    #[cfg(feature = "banking")]
     let cl_rank = |s: &str| crate::banking::CL_GRADES.iter().position(|g| g.eq_ignore_ascii_case(s.trim()));
+    #[cfg(feature = "banking")]
     let named: Vec<&String> = names.iter().filter(|n| !is_other(n)).collect();
+    #[cfg(feature = "banking")]
     let all_cl = !named.is_empty() && named.iter().all(|n| cl_rank(n).is_some());
     let mut idx: Vec<usize> = (0..names.len()).collect();
     idx.sort_by(|&a, &b| {
@@ -476,13 +479,13 @@ fn heat_order(names: &[String], spec: &ChartSpec, other: &str) -> Vec<usize> {
             (false, true) => return std::cmp::Ordering::Less,
             _ => {}
         }
+        #[cfg(feature = "banking")]
         if spec.order.is_natural() && all_cl {
-            cl_rank(x).cmp(&cl_rank(y))
-        } else {
-            let key = |s: &String| if s == BLANK { None } else { Some(s.clone()) };
-            let order = if spec.order.is_natural() { &SortOrder::Natural } else { &spec.order };
-            order.compare(&key(x), &key(y))
+            return cl_rank(x).cmp(&cl_rank(y));
         }
+        let key = |s: &String| if s == BLANK { None } else { Some(s.clone()) };
+        let order = if spec.order.is_natural() { &SortOrder::Natural } else { &spec.order };
+        order.compare(&key(x), &key(y))
     });
     idx
 }

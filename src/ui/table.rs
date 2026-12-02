@@ -171,7 +171,82 @@ pub(crate) fn cell_kind(c: &polars::prelude::Series) -> CellKind {
     }
 }
 
-/// The text of one cell, as the grid shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CellVisual {
+    Value,
+    Null,
+    Blank,
+}
+
+/// The text of one cell, as the grid shows it, plus its visual state (Value / Null / Blank).
+fn cell_text_and_state(
+    c: &polars::prelude::Series,
+    r_idx: usize,
+    col_formats: &HashMap<String, ColumnFormatSpec>,
+    num_format: NumberDisplayFormat,
+    global_decimals: usize,
+) -> (String, CellVisual) {
+    let cname = c.name().as_str();
+    let spec = col_formats.get(cname);
+    match c.get(r_idx) {
+        Ok(AnyValue::Null) => (theme::BLANK_CELL.to_string(), CellVisual::Null),
+        Ok(AnyValue::Float64(v)) => (format_metric_value(v, cname, spec, num_format, global_decimals), CellVisual::Value),
+        Ok(AnyValue::Float32(v)) => (format_metric_value(v as f64, cname, spec, num_format, global_decimals), CellVisual::Value),
+        Ok(AnyValue::String(s)) if s.is_empty() => ("(blank)".to_string(), CellVisual::Blank),
+        Ok(AnyValue::String(s)) => (s.to_string(), CellVisual::Value),
+        Ok(AnyValue::Int64(v)) if !TabState::is_likely_id_column(cname) => (format_with_commas(v as f64, 0), CellVisual::Value),
+        Ok(other) => (format!("{}", other), CellVisual::Value),
+        Err(_) => ("".to_string(), CellVisual::Blank),
+    }
+}
+
+/// DS3.2 / DS5.1: Visible-window cell string cache so scrolling/idle table frames avoid re-formatting every visible cell.
+fn cached_cell_text(
+    c: &polars::prelude::Series,
+    r_idx: usize,
+    col_formats: &HashMap<String, ColumnFormatSpec>,
+    num_format: NumberDisplayFormat,
+    global_decimals: usize,
+) -> (std::sync::Arc<str>, CellVisual) {
+    use std::cell::RefCell;
+    use std::collections::hash_map::DefaultHasher;
+    use std::fmt::Write as _;
+    use std::hash::{Hash, Hasher};
+
+    thread_local! {
+        static CACHE: RefCell<HashMap<(usize, usize, u64), (std::sync::Arc<str>, CellVisual)>> = RefCell::new(HashMap::new());
+    }
+
+    let series_id = c.as_ref() as *const dyn polars::series::SeriesTrait as *const () as usize;
+    let mut h = DefaultHasher::new();
+    c.len().hash(&mut h);
+    c.name().as_str().hash(&mut h);
+    global_decimals.hash(&mut h);
+    struct Hw<'a>(&'a mut DefaultHasher);
+    impl std::fmt::Write for Hw<'_> {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
+    }
+    let _ = write!(Hw(&mut h), "{:?}|{:?}", num_format, col_formats.get(c.name().as_str()));
+    let key = (series_id, r_idx, h.finish());
+
+    CACHE.with(|cache| {
+        if let Some(hit) = cache.borrow().get(&key) {
+            return hit.clone();
+        }
+        let (txt, state) = cell_text_and_state(c, r_idx, col_formats, num_format, global_decimals);
+        let entry: (std::sync::Arc<str>, CellVisual) = (std::sync::Arc::from(txt), state);
+        let mut map = cache.borrow_mut();
+        if map.len() > 4096 {
+            map.clear();
+        }
+        map.insert(key, entry.clone());
+        entry
+    })
+}
+
 fn cell_text(
     c: &polars::prelude::Series,
     r_idx: usize,
@@ -179,17 +254,7 @@ fn cell_text(
     num_format: NumberDisplayFormat,
     global_decimals: usize,
 ) -> String {
-    let cname = c.name().as_str();
-    let spec = col_formats.get(cname);
-    match c.get(r_idx) {
-        Ok(AnyValue::Null) => theme::BLANK_CELL.to_string(),
-        Ok(AnyValue::Float64(v)) => format_metric_value(v, cname, spec, num_format, global_decimals),
-        Ok(AnyValue::Float32(v)) => format_metric_value(v as f64, cname, spec, num_format, global_decimals),
-        Ok(AnyValue::String(s)) => s.to_string(),
-        Ok(AnyValue::Int64(v)) if !TabState::is_likely_id_column(cname) => format_with_commas(v as f64, 0),
-        Ok(other) => format!("{}", other),
-        Err(_) => "".to_string(),
-    }
+    cached_cell_text(c, r_idx, col_formats, num_format, global_decimals).0.to_string()
 }
 
 /// The summary choice shown for a column: the user's, else the default for its type.
@@ -303,7 +368,7 @@ impl MicroParquetApp {
         let weight_guess = micro_parquet::tab_jobs::guess_balance_column(df);
         // a pivot tab: its value cells (every column but the row fields) can show their rows, or say why they cannot (set by the caller)
         let show_rows: Option<crate::ui::drill::PivotRowsUi> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_show_rows", tab_id))));
-        let shading: Option<Vec<Vec<micro_parquet::banking::Shade>>> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_shading", tab_id))));
+        let shading: Option<Vec<Vec<micro_parquet::models::Shade>>> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_shading", tab_id))));
         // why a cell of a time aggregation is blank (Phase 9 M3), set by the caller; the cells drawn with a reason are noted for the tests
         let blank_notes: Vec<micro_parquet::pivot_table::CellNote> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_notes", tab_id)))).unwrap_or_default();
         let mut noted_cells: Vec<(String, egui::Rect)> = Vec::new();
@@ -319,7 +384,7 @@ impl MicroParquetApp {
             .map(|(c, kind)| {
                 let m = EguiMetrics { ctx: &ctx, mono_cells: *kind != CellKind::Text };
                 let samples: Vec<String> = (0..num_rows.min(SAMPLE_ROWS))
-                    .map(|r| cell_text(c, r, col_formats, num_format, global_decimals))
+                    .map(|r| cached_cell_text(c, r, col_formats, num_format, global_decimals).0.to_string())
                     .collect();
                 let (sel, sum) = match summary {
                     Some(sv) => {
@@ -370,7 +435,7 @@ impl MicroParquetApp {
                     // The id keeps each tab's dragged column widths apart.
                     let mut builder = TableBuilder::new(ui)
                         .id_salt(("data_grid", tab_id))
-                        .striped(true)
+                        .striped(false)
                         .resizable(true)
                         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
                         .column(Column::initial(row_no_min.max(theme::ROW_NO_COL_W)).at_least(row_no_min.max(theme::ROW_NO_MIN_W)));
@@ -490,15 +555,14 @@ impl MicroParquetApp {
                                             let cell = ui.max_rect().expand2(egui::vec2(ui.spacing().item_spacing.x / 2.0, ui.spacing().item_spacing.y / 2.0));
                                             ui.painter().rect_filled(cell, 0.0, fill);
                                         }
-                                        let text = cell_text(c, r_idx, col_formats, num_format, global_decimals);
-                                        // a blank cell shows a muted dash, never the word "null" (a text that
-                                        // really says "null" is data and keeps its colour)
-                                        let is_null = matches!(c.get(r_idx), Ok(AnyValue::Null));
-                                        let rich = match kind {
-                                            CellKind::Text => egui::RichText::new(text.clone()),
-                                            _ => theme::mono(text.clone()),
-                                        }
-                                        .color(if is_null { tk.muted } else { tk.ink });
+                                        let (text, state) = cached_cell_text(c, r_idx, col_formats, num_format, global_decimals);
+                                        let is_null = state == CellVisual::Null;
+                                        // a blank/null cell shows muted styling while zero stays crisp primary ink
+                                        let rich = match (kind, state) {
+                                            (_, CellVisual::Blank) => egui::RichText::new(text.as_ref()).italics().color(tk.muted),
+                                            (CellKind::Text, _) => egui::RichText::new(text.as_ref()).color(if is_null { tk.muted } else { tk.ink }),
+                                            (_, _) => theme::mono(text.as_ref()).color(if is_null { tk.muted } else { tk.ink }),
+                                        };
                                         let layout = if *kind == CellKind::Number {
                                             egui::Layout::right_to_left(egui::Align::Center)
                                         } else {
@@ -537,7 +601,7 @@ impl MicroParquetApp {
                                             let cut = text.chars().count() > 6
                                                 && r.rect.width() >= ui.max_rect().width() - 0.5;
                                             if cut {
-                                                r.on_hover_text(text.clone());
+                                                r.on_hover_text(text.as_ref());
                                             }
                                         });
                                     });
@@ -772,51 +836,58 @@ impl MicroParquetApp {
 /// downgrade amber; a cell without an amount is not shaded) and the liquidity gap ladder (the cells
 /// of a row whose limit is breached). Other tabs have none.
 pub(crate) fn migration_shading_for(ctx: &egui::Context, tab: &TabState) {
-    use micro_parquet::banking::*;
-    let id = egui::Id::new(("grid_shading", tab.id));
-    let df = &tab.cached_slice;
-    let mut shades: Vec<Vec<Shade>> = Vec::with_capacity(df.height());
-    match &tab.source {
-        TabSource::ClMigration { .. } => {
-            let Some(row_col) = df.get_columns().iter().position(|c| c.name().as_str() == MIGRATION_ROW_HEADING) else {
-                return;
-            };
-            let labels: Vec<Option<String>> = match df.get_columns()[row_col].str() {
-                Ok(s) => s.into_iter().map(|v| v.map(str::to_string)).collect(),
-                Err(_) => return,
-            };
-            for (r, label) in labels.iter().enumerate() {
-                let mut row = Vec::with_capacity(df.width());
-                for c in df.get_columns() {
-                    let has_amount = match c.get(r) {
-                        Ok(AnyValue::Float64(x)) => x.abs() > 0.0,
-                        Ok(AnyValue::Int64(x)) => x != 0,
-                        _ => false,
-                    };
-                    row.push(if has_amount { migration_shade(label.as_deref().unwrap_or(""), c.name().as_str()) } else { Shade::None });
+    #[cfg(feature = "banking")]
+    {
+        use micro_parquet::banking::*;
+        let id = egui::Id::new(("grid_shading", tab.id));
+        let df = &tab.cached_slice;
+        let mut shades: Vec<Vec<Shade>> = Vec::with_capacity(df.height());
+        match &tab.source {
+            TabSource::ClMigration { .. } => {
+                let Some(row_col) = df.get_columns().iter().position(|c| c.name().as_str() == MIGRATION_ROW_HEADING) else {
+                    return;
+                };
+                let labels: Vec<Option<String>> = match df.get_columns()[row_col].str() {
+                    Ok(s) => s.into_iter().map(|v| v.map(str::to_string)).collect(),
+                    Err(_) => return,
+                };
+                for (r, label) in labels.iter().enumerate() {
+                    let mut row = Vec::with_capacity(df.width());
+                    for c in df.get_columns() {
+                        let has_amount = match c.get(r) {
+                            Ok(AnyValue::Float64(x)) => x.abs() > 0.0,
+                            Ok(AnyValue::Int64(x)) => x != 0,
+                            _ => false,
+                        };
+                        row.push(if has_amount { migration_shade(label.as_deref().unwrap_or(""), c.name().as_str()) } else { Shade::None });
+                    }
+                    shades.push(row);
                 }
-                shades.push(row);
             }
-        }
-        TabSource::GapLadder { .. } => {
-            let Some(breach) = df.get_columns().iter().find(|c| c.name().as_str() == GAP_BREACH_COLUMN).and_then(|c| c.str().ok().map(|s| s.into_iter().map(|v| v.map(str::to_string)).collect::<Vec<_>>())) else {
+            TabSource::GapLadder { .. } => {
+                let Some(breach) = df.get_columns().iter().find(|c| c.name().as_str() == GAP_BREACH_COLUMN).and_then(|c| c.str().ok().map(|s| s.into_iter().map(|v| v.map(str::to_string)).collect::<Vec<_>>())) else {
+                    ctx.data_mut(|d| d.remove_temp::<Vec<Vec<Shade>>>(id));
+                    return;
+                };
+                for flag in breach {
+                    let on = flag.as_deref() == Some(GAP_BREACH_FLAG);
+                    shades.push(
+                        df.get_columns()
+                            .iter()
+                            .map(|c| if on && matches!(c.name().as_str(), GAP_BREACH_COLUMN | GAP_LIMIT_COLUMN) || on && c.name().as_str() == GAP_COLUMNS[6] { Shade::Breach } else { Shade::None })
+                            .collect(),
+                    );
+                }
+            }
+            _ => {
                 ctx.data_mut(|d| d.remove_temp::<Vec<Vec<Shade>>>(id));
                 return;
-            };
-            for flag in breach {
-                let on = flag.as_deref() == Some(GAP_BREACH_FLAG);
-                shades.push(
-                    df.get_columns()
-                        .iter()
-                        .map(|c| if on && matches!(c.name().as_str(), GAP_BREACH_COLUMN | GAP_LIMIT_COLUMN) || on && c.name().as_str() == GAP_COLUMNS[6] { Shade::Breach } else { Shade::None })
-                        .collect(),
-                );
             }
         }
-        _ => {
-            ctx.data_mut(|d| d.remove_temp::<Vec<Vec<Shade>>>(id));
-            return;
-        }
+        ctx.data_mut(|d| d.insert_temp(id, shades));
     }
-    ctx.data_mut(|d| d.insert_temp(id, shades));
+    #[cfg(not(feature = "banking"))]
+    {
+        let _ = (ctx, tab);
+    }
 }

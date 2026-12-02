@@ -24,7 +24,7 @@ pub const COVER_SHEET: &str = "Cover";
 pub const COVER_COLUMNS: [&str; 6] = ["Section", "Name", "Detail", "Rows", "Blake3 hash", "Sample"];
 
 pub fn packs_dir() -> PathBuf {
-    crate::rules::data_dir().join(PACKS_FOLDER)
+    crate::paths::data_dir().join(PACKS_FOLDER)
 }
 
 /// One file the pack is given: how it is read.
@@ -268,7 +268,7 @@ pub struct PackResult {
     pub cover: DataFrame,
     pub sheets: Vec<PackSheet>,
     pub inputs: Vec<SlotInfo>,
-    pub used: Vec<crate::rules::UsedFile>,
+    pub used: Vec<crate::paths::UsedFile>,
     pub output: PackOutputCopy,
 }
 
@@ -480,13 +480,13 @@ pub fn run_pack(pack: &ReportPack, spec: &PackRunSpec, paths: &PortablePaths, ru
     let mut slots: BTreeMap<String, SlotData> = BTreeMap::new();
     let mut infos: Vec<SlotInfo> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
-    let mut used: Vec<crate::rules::UsedFile> = Vec::new();
+    let mut used: Vec<crate::paths::UsedFile> = Vec::new();
     let mut unused_failures: Vec<UnusedFailure> = Vec::new();
     for (n, input) in pack.inputs.iter().enumerate() {
         ctx.check()?;
         ctx.set_progress(format!("Reading {}", input.slot), Some(n as f32 / total as f32));
         let file = spec.files.iter().find(|(k, _)| key_of(k) == key_of(&input.slot)).map(|(_, v)| v.clone()).ok_or_else(|| anyhow!("The slot '{}' has no file.", input.slot))?;
-        let (res, files) = crate::rules::track_used_files(|| load_slot(pack, input, &file, paths, ctx));
+        let (res, files) = crate::paths::track_used_files(|| load_slot(pack, input, &file, paths, ctx));
         let (data, info, n_notes, n_unused) = res?;
         unused_failures.extend(n_unused);
         for f in files {
@@ -504,7 +504,7 @@ pub fn run_pack(pack: &ReportPack, spec: &PackRunSpec, paths: &PortablePaths, ru
         ctx.check()?;
         ctx.set_progress(format!("Item {} of {}: {}", n + 1, pack.items.len(), item.title), Some((pack.inputs.len() + n) as f32 / total as f32));
         let fail = |e: anyhow::Error| anyhow!("The item '{}' (sheet '{}') failed: {:#}", item.title, item.sheet, e);
-        let (res, files) = crate::rules::track_used_files(|| -> Result<DataFrame> {
+        let (res, files) = crate::paths::track_used_files(|| -> Result<DataFrame> {
             let (source, steps) = match &item.source {
                 PackItemKind::Steps { slot } => {
                     let t = env.tab(slot)?;

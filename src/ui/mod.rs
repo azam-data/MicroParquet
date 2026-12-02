@@ -1,9 +1,11 @@
 //! One module per screen (Phase 3 R1). `theme` holds every colour and size token.
 
 pub mod assistant;
+#[cfg(feature = "banking")]
 pub mod audit;
 pub mod auto_order;
 pub mod batch;
+#[cfg(feature = "banking")]
 pub mod buckets;
 pub mod calc_column;
 pub mod calendar;
@@ -14,37 +16,51 @@ pub mod chart_render;
 pub mod chart_studio;
 pub mod chart_tab;
 pub mod drill;
+#[cfg(feature = "banking")]
 pub mod cl_migration;
 pub mod columns;
 pub mod commands;
 pub mod conditional;
+#[cfg(feature = "banking")]
 pub mod curves;
 pub mod dashboard;
 pub mod dashboard_design;
 pub mod dashboard_export;
 pub mod dq;
+#[cfg(feature = "banking")]
 pub mod duration;
 pub mod export;
 pub mod save_dialog;
 pub mod filter;
+#[cfg(feature = "banking")]
 pub mod ftp;
+#[cfg(feature = "banking")]
 pub mod behaviour_profile;
+#[cfg(feature = "banking")]
 pub mod cashflow_ladder;
+#[cfg(feature = "banking")]
 pub mod gap_ladder;
+#[cfg(feature = "banking")]
 pub mod irrbb;
 pub mod jobs;
 pub mod join;
+#[cfg(feature = "banking")]
 pub mod limits;
 pub mod model;
 pub mod model_calendar;
 pub mod model_measures;
 pub mod mom;
 pub mod movers;
+#[cfg(feature = "banking")]
 pub mod mudaraba;
 pub mod clean_breaks;
+#[cfg(feature = "banking")]
 pub mod classify_overdue;
+#[cfg(feature = "banking")]
 pub mod cl1_summary;
+#[cfg(feature = "banking")]
 pub mod ifrs9;
+#[cfg(feature = "banking")]
 pub mod liquidity;
 pub mod pick;
 pub mod normaliser;
@@ -54,11 +70,15 @@ pub mod pivot_builder;
 pub mod pivot_layout;
 pub mod prelude;
 pub mod project;
+#[cfg(feature = "banking")]
 pub mod provision;
+#[cfg(feature = "banking")]
 pub mod rate_band;
+#[cfg(feature = "banking")]
 pub mod rate_shock;
 pub mod packs;
 pub mod runs;
+#[cfg(feature = "banking")]
 pub mod reconcile;
 pub mod schema;
 pub mod shell;
@@ -76,6 +96,7 @@ pub mod step_edit;
 pub mod steps;
 pub mod table;
 pub mod tabs;
+pub mod tile;
 pub mod top_bar;
 pub mod value_picker;
 pub mod zoom;
@@ -107,6 +128,25 @@ mod render_tests_ui;
 mod render_tests_fb;
 #[cfg(test)]
 mod render_tests_p14;
+#[cfg(test)]
+mod ds0_harness;
+#[cfg(test)]
+mod ds0_bench;
+pub mod kit;
+pub mod motion;
+pub mod shell6;
+#[cfg(test)]
+mod ds2_tests;
+#[cfg(test)]
+mod ds3_tests;
+#[cfg(test)]
+mod ds4_tests;
+#[cfg(test)]
+mod ds5_tests;
+#[cfg(test)]
+mod ds8_tests;
+#[cfg(test)]
+mod ob3a_tests;
 #[cfg(test)]
 mod tests;
 pub mod theme;
@@ -145,6 +185,7 @@ impl MicroParquetApp {
 
         // Default the side picker whenever the column set changes (not every frame, so a
         // deliberate "none" choice sticks): first column named like side/direction.
+        #[cfg(feature = "banking")]
         if matches!(
             self.active_tool,
             ActiveToolModal::RateShockSim | ActiveToolModal::DurationAnalysis
@@ -178,6 +219,7 @@ impl MicroParquetApp {
             ActiveToolModal::ChartSave => self.render_chart_save_modal(ctx, cols),
             ActiveToolModal::ChartOpen => self.render_chart_open_modal(ctx, cols),
             ActiveToolModal::ChartBook => self.render_chart_book_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::Mudaraba => self.render_mudaraba_modal(ctx, cols),
             ActiveToolModal::DqScorecard => self.render_dq_modal(ctx, cols),
             ActiveToolModal::MomVariance => self.render_mom_modal(ctx, cols),
@@ -192,26 +234,45 @@ impl MicroParquetApp {
             ActiveToolModal::CleanLineBreaks => self.render_clean_breaks_modal(ctx, cols),
             ActiveToolModal::GroupByPivot => self.render_pivot_modal(ctx, cols),
             ActiveToolModal::PivotBuilder => self.render_pivot_builder(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::MaturityBucket => self.render_buckets_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::RateBand => self.render_rate_band_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::RateShockSim => self.render_rate_shock_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::DurationAnalysis => self.render_duration_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::LoanProvision => self.render_provision_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::ClassifyOverdue => self.render_classify_overdue_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::Cl1Summary => self.render_cl1_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::Liquidity => self.render_liquidity_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::IfrsEcl => self.render_ifrs9_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::LoanLimitUtil => self.render_limits_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::FtpCurveMap => self.render_ftp_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::BankingAudit => self.render_audit_modal(ctx, cols),
             ActiveToolModal::StackFiles => self.render_stack_modal(ctx, cols),
             ActiveToolModal::JoinTabs => self.render_join_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::ReconcilePeriods => self.render_reconcile_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::ClMigration => self.render_cl_migration_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::GapLadder => self.render_gap_ladder_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::IrrbbLadder => self.render_cf_ladder_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::IrrbbSix => self.render_irrbb_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::BehaviourProfile => self.render_behaviour_modal(ctx, cols),
+            #[cfg(feature = "banking")]
             ActiveToolModal::YieldCurves => self.render_curves_modal(ctx, cols),
             ActiveToolModal::SaveMacro => self.render_save_macro_modal(ctx, cols),
             ActiveToolModal::PythonCodePreview => self.render_python_preview_modal(ctx, cols),
@@ -237,6 +298,7 @@ impl MicroParquetApp {
             }
         }
         // the IFRS 9 summary opens after the step was added to the tab it reads
+        #[cfg(feature = "banking")]
         if let Some(source) = self.pending_ecl_summary.take() {
             self.create_tab_from_source_with("IFRS 9 summary".to_string(), source, Vec::new(), HashMap::new(), None);
         }

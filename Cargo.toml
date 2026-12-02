@@ -5,9 +5,18 @@ edition = "2021"
 description = "Ultra-Low-RAM Portable CSV/Parquet Workstation & Banking Analytics Engine"
 license = "MIT"
 
+[features]
+default = ["banking"]
+banking = []
+
 [[bin]]
 name = "MicroParquet"
 path = "src/main.rs"
+required-features = ["banking"]
+
+[[bin]]
+name = "pivotry"
+path = "src/bin/pivotry.rs"
 
 [dependencies]
 eframe = "0.29"
@@ -57,6 +66,17 @@ opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
+
+# DS3.3: Optimize the immediate-mode paint path at opt-level = 3 while keeping Polars
+# and other dependencies at opt-level = "z" so binary size stays compact.
+[profile.release.package.epaint]
+opt-level = 3
+
+[profile.release.package.egui]
+opt-level = 3
+
+[profile.release.package.emath]
+opt-level = 3
 
 # Embeds assets/icon/microparquet.ico into MicroParquet.exe (Explorer, pinned taskbar shortcut).
 [target.'cfg(windows)'.build-dependencies]

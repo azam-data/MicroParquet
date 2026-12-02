@@ -166,15 +166,29 @@ impl<T: Clone> StepHistory<T> {
     }
 }
 
+fn hash_step<H: Hasher>(step: &TransformStep, state: &mut H) {
+    match step {
+        TransformStep::Unavailable { kind, raw } => {
+            "Unavailable".hash(state);
+            kind.hash(state);
+            raw.to_string().hash(state);
+        }
+        TransformStep::Skipped { step } => {
+            "Skipped".hash(state);
+            hash_step(step, state);
+        }
+        other => format!("{:?}", other).hash(state),
+    }
+}
+
 /// A fingerprint of the steps up to and including each position, so row counts stay valid as long
 /// as the steps before them do not change.
 pub fn prefix_hashes(steps: &[TransformStep]) -> Vec<u64> {
-    use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     steps
         .iter()
         .map(|s| {
-            format!("{:?}", s).hash(&mut hasher);
+            hash_step(s, &mut hasher);
             hasher.finish()
         })
         .collect()
@@ -190,14 +204,24 @@ pub fn source_files(source: &TabSource) -> Vec<&Path> {
             v.extend(source_files(right_source));
             v
         }
-        TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::ClMigration { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
+        TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
             let mut v = source_files(prev_source);
             v.extend(source_files(curr_source));
             v
         }
+        #[cfg(feature = "banking")]
+        TabSource::ClMigration { prev_source, curr_source, .. } => {
+            let mut v = source_files(prev_source);
+            v.extend(source_files(curr_source));
+            v
+        }
+        #[cfg(feature = "banking")]
         TabSource::GapLadder { inputs, .. } => inputs.iter().flat_map(|i| source_files(&i.source)).collect(),
+        #[cfg(feature = "banking")]
         TabSource::IrrbbLadder { inputs, .. } | TabSource::Irrbb { inputs, .. } => inputs.iter().flat_map(|i| source_files(&i.source)).collect(),
-        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::DqScorecard { source, .. } | TabSource::MudarabaPool { source, .. } | TabSource::TopMovers { source, .. } => source_files(source),
+        TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => source_files(source),
+        #[cfg(feature = "banking")]
+        TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => source_files(source),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => Vec::new(),
     }
 }
@@ -227,13 +251,15 @@ pub fn pipeline_hash(source: &TabSource, steps: &[TransformStep]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     source_fingerprint(source).hash(&mut h);
     for s in steps {
-        format!("{:?}", s).hash(&mut h);
+        hash_step(s, &mut h);
     }
     // an FTP step that reads the curve store follows the curve files too
+    #[cfg(feature = "banking")]
     if steps.iter().any(uses_curve_store) {
         crate::curves::curves_stamp().hash(&mut h);
     }
     // so does a rate shock that reads a beta file
+    #[cfg(feature = "banking")]
     if steps.iter().any(uses_beta_file) {
         crate::betas::betas_stamp().hash(&mut h);
     }
@@ -241,11 +267,13 @@ pub fn pipeline_hash(source: &TabSource, steps: &[TransformStep]) -> u64 {
 }
 
 /// True for a rate-shock step (turned off or not) that reads a beta file.
+#[cfg(feature = "banking")]
 fn uses_beta_file(step: &TransformStep) -> bool {
     matches!(step.inner(), TransformStep::RateShockSim { beta_file: Some(b), .. } if !b.trim().is_empty())
 }
 
 /// True for an FTP step (turned off or not) that takes its curve from the store.
+#[cfg(feature = "banking")]
 fn uses_curve_store(step: &TransformStep) -> bool {
     matches!(step.inner(), TransformStep::FtpCurveMap { curve_mode, .. } if *curve_mode != crate::models::FtpCurveMode::Inline)
 }
@@ -259,7 +287,7 @@ pub fn count_keys(source: &TabSource, steps: &[TransformStep]) -> Vec<u64> {
     let mut keys = Vec::with_capacity(steps.len() + 1);
     keys.push(h.finish());
     for s in steps {
-        format!("{:?}", s).hash(&mut h);
+        hash_step(s, &mut h);
         keys.push(h.finish());
     }
     keys

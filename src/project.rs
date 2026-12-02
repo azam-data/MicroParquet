@@ -31,7 +31,7 @@ pub const RECENT_MAX: usize = 8;
 pub const PROJECTS_FOLDER: &str = "projects";
 
 pub fn projects_dir() -> PathBuf {
-    crate::rules::data_dir().join(PROJECTS_FOLDER)
+    crate::paths::data_dir().join(PROJECTS_FOLDER)
 }
 
 // -------------------------------------------------------------------------------------- the file

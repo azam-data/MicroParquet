@@ -32,7 +32,7 @@ fn sum_by(field: &str) -> TransformStep {
 /// A project with the data tab "Book", a chart tab on it, a second data tab "Other" and a pivot tab "Other by region".
 pub(crate) fn rig_ui(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let book_src = parquet_source(&root, "book", book(60, &["Dhaka", "Ctg"]));
     app.create_tab_from_source("Book".into(), book_src, vec![], HashMap::new());
@@ -133,8 +133,11 @@ fn ui2_a_banking_command_takes_the_window_to_the_data_view_and_a_command_that_ca
     let mut empty = test_app("ui2_empty");
     let (ctx, input) = screen(SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     empty.ws.view = View::Report;
+    #[cfg(feature = "banking")]
     empty.run_command(&ctx, CommandId::GapLadder);
-    assert_eq!(empty.ws.view, View::Report, "{what}: the gap ladder cannot run with nothing open, and the owner is where they were");
+    #[cfg(not(feature = "banking"))]
+    empty.run_command(&ctx, CommandId::Pivot);
+    assert_eq!(empty.ws.view, View::Report, "{what}: the command cannot run with nothing open, and the owner is where they were");
     assert!(empty.status_message.contains("Open a file first"), "{}", empty.status_message);
     let _ = input;
 }
@@ -233,30 +236,46 @@ fn ui5_every_empty_view_says_what_to_do_and_its_buttons_work() {
 fn ui6_the_empty_search_lists_what_you_used_last_and_phrases_to_try_and_a_click_on_a_phrase_types_it() {
     let mut rig = rig_ui("ui6_k", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     let what = rig.what.clone();
-    rig.app.recent_commands = vec![CommandId::GapLadder, CommandId::Pivot];
+    #[cfg(feature = "banking")]
+    { rig.app.recent_commands = vec![CommandId::GapLadder, CommandId::Pivot]; }
+    #[cfg(not(feature = "banking"))]
+    { rig.app.recent_commands = vec![CommandId::Pivot, CommandId::Sort]; }
     rig.app.open_command_palette();
     let p = rig.draw(4);
     let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
     for want in ["RECENT", "TRY TYPING", "ALL ACTIONS"] {
         assert!(texts.iter().any(|t| t == want), "{what}: '{want}' in {:?}", texts.iter().take(40).collect::<Vec<_>>());
     }
-    let first_recent = texts.iter().position(|t| t.contains("Liquidity gap ladder")).expect("the gap ladder is listed");
     let recent_head = texts.iter().position(|t| t == "RECENT").expect("heading");
     let try_head = texts.iter().position(|t| t == "TRY TYPING").expect("heading");
+    #[cfg(feature = "banking")]
+    let first_recent = texts.iter().position(|t| t.contains("Liquidity gap ladder")).expect("the gap ladder is listed");
+    #[cfg(not(feature = "banking"))]
+    let first_recent = texts.iter().enumerate().skip(recent_head + 1).find(|(_, t)| t.contains("Pivot")).map(|(i, _)| i).expect("pivot is listed");
     assert!(recent_head < first_recent && first_recent < try_head, "{what}: the recent commands come first");
     // the workflow tag at the right of a result is the new name, not the old menu
+    #[cfg(feature = "banking")]
     assert!(texts.iter().any(|t| t == "Analyse"), "{what}: the gap ladder is tagged Analyse");
     // a click on a phrase types it
-    let (_, b) = p.boxes.iter().find(|(t, _)| t.contains("nim") && t.contains("\u{2192}")).cloned().unwrap_or_else(|| panic!("{what}: the 'nim' phrase in {texts:?}"));
-    rig.click_later(b.center());
-    assert_eq!(rig.app.command_query, "nim", "{what}");
-    let p = rig.draw(3);
-    assert!(p.boxes.iter().any(|(t, _)| t.contains("Model measures")), "{what}: 'nim' finds the measures");
-    // the words a banker types find the model steps and the Settings dialog
-    for (q, want) in [("as of", "Set the as-of date"), ("crore", "Show money in Crore"), ("settings", "Settings")] {
-        rig.app.command_query = q.to_string();
+    #[cfg(feature = "banking")]
+    {
+        let (_, b) = p.boxes.iter().find(|(t, _)| t.contains("nim") && t.contains("\u{2192}")).cloned().unwrap_or_else(|| panic!("{what}: the 'nim' phrase in {texts:?}"));
+        rig.click_later(b.center());
+        assert_eq!(rig.app.command_query, "nim", "{what}");
         let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains(want)), "{what}: '{q}' finds '{want}'");
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("Model measures")), "{what}: 'nim' finds the measures");
+        // the words a banker types find the model steps and the Settings dialog
+        for (q, want) in [("as of", "Set the as-of date"), ("crore", "Show money in Crore"), ("settings", "Settings")] {
+            rig.app.command_query = q.to_string();
+            let p = rig.draw(3);
+            assert!(p.boxes.iter().any(|(t, _)| t.contains(want)), "{what}: '{q}' finds '{want}'");
+        }
+    }
+    #[cfg(not(feature = "banking"))]
+    {
+        rig.app.command_query = "settings".to_string();
+        let p = rig.draw(3);
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("Settings")), "{what}: 'settings' finds 'Settings'");
     }
     // the box in the bar is wide and says what it searches
     let bar = { rig.draw(2); rig.app.ws.bar_rects.clone() };

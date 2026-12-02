@@ -225,7 +225,7 @@ pub mod house {
 
     /// The file this thread reads (`portable_data` or the folder a test put in its place).
     pub fn path() -> PathBuf {
-        crate::rules::data_dir().join(FILE_NAME)
+        crate::paths::data_dir().join(FILE_NAME)
     }
 
     /// Names are matched trimmed and case-insensitive.

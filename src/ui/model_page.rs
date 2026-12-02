@@ -106,28 +106,56 @@ impl MicroParquetApp {
                     };
                     let node_rect = |key: &str| diagram.nodes.iter().find(|n| n.key == key).map(|n| egui::Rect::from_min_size(pos(n.column, n.row), egui::vec2(theme::DIAGRAM_NODE_W, theme::DIAGRAM_NODE_H)));
                     let painter = ui.painter();
-                    // the links first, so the boxes are on top of them
+                    let pal = micro_parquet::design::active_palette(self.dark_mode);
+                    // DS5.3: orthogonal relationship routing with cardinality markers (* -> 1)
                     let mut pills: Vec<(egui::Pos2, String, bool)> = Vec::new();
                     for e in &diagram.edges {
                         if let (Some(a), Some(b)) = (node_rect(&e.from), node_rect(&e.to)) {
                             let (p, q) = (a.right_center(), b.left_center());
-                            let colour = if e.bad { tk.warning } else { tk.border };
-                            painter.line_segment([p, q], egui::Stroke::new(theme::DIAGRAM_EDGE_W, colour));
-                            pills.push((egui::pos2((p.x + q.x) * theme::HALF, (p.y + q.y) * theme::HALF), e.status.clone(), e.bad));
+                            let mid_x = (p.x + q.x) * theme::HALF;
+                            let colour = if e.bad { theme::rgb(pal.status.warn.fg) } else { theme::rgb(pal.lines.border_strong) };
+                            let stroke = egui::Stroke::new(theme::DIAGRAM_EDGE_W, colour);
+                            painter.add(egui::Shape::line(
+                                vec![p, egui::pos2(mid_x, p.y), egui::pos2(mid_x, q.y), q],
+                                stroke,
+                            ));
+                            // Cardinality markers: "*" on source (many) side, "1" on lookup (one) side
+                            painter.text(
+                                egui::pos2(p.x + 6.0, p.y - 8.0),
+                                egui::Align2::LEFT_CENTER,
+                                "*",
+                                egui::FontId::proportional(micro_parquet::design::type_scale::CAPTION),
+                                theme::rgb(pal.text.tertiary),
+                            );
+                            painter.text(
+                                egui::pos2(q.x - 6.0, q.y - 8.0),
+                                egui::Align2::RIGHT_CENTER,
+                                "1",
+                                egui::FontId::proportional(micro_parquet::design::type_scale::CAPTION),
+                                theme::rgb(pal.text.tertiary),
+                            );
+                            pills.push((egui::pos2(mid_x, (p.y + q.y) * theme::HALF), e.status.clone(), e.bad));
                         }
                     }
                     for n in &diagram.nodes {
                         let r = egui::Rect::from_min_size(pos(n.column, n.row), egui::vec2(theme::DIAGRAM_NODE_W, theme::DIAGRAM_NODE_H));
-                        painter.rect(r, theme::RADIUS_CONTROL, tk.bg, theme::line(tk.border));
-                        let galley = painter.layout(n.title.clone(), egui::FontId::proportional(theme::TEXT_BASE), tk.ink, theme::DIAGRAM_NODE_W - 2.0 * theme::SPACE_S);
-                        painter.galley(egui::pos2(r.left() + theme::SPACE_S, r.center().y - galley.size().y * theme::HALF), galley, tk.ink);
+                        let rounding = egui::Rounding::same(micro_parquet::design::radius::TILE);
+                        painter.rect(r, rounding, theme::rgb(pal.surfaces.surface), egui::Stroke::new(micro_parquet::design::stroke::HAIRLINE, theme::rgb(pal.lines.border_subtle)));
+                        // Top header band with brand key dot
+                        let hdr_h = (r.height() * 0.42).clamp(16.0, 22.0);
+                        let hdr = egui::Rect::from_min_size(r.min, egui::vec2(r.width(), hdr_h));
+                        painter.rect_filled(hdr, egui::Rounding { nw: micro_parquet::design::radius::TILE, ne: micro_parquet::design::radius::TILE, sw: 0.0, se: 0.0 }, theme::rgb(pal.surfaces.surface_sunken));
+                        painter.line_segment([egui::pos2(r.left(), hdr.bottom()), egui::pos2(r.right(), hdr.bottom())], egui::Stroke::new(micro_parquet::design::stroke::HAIRLINE, theme::rgb(pal.lines.border_subtle)));
+                        painter.circle_filled(egui::pos2(r.left() + 10.0, hdr.center().y), 3.0, theme::rgb(pal.brand.brand));
+                        let galley = painter.layout(n.title.clone(), egui::FontId::new(theme::TEXT_BASE, theme::family_semibold()), theme::rgb(pal.text.primary), theme::DIAGRAM_NODE_W - 2.0 * theme::SPACE_S - 10.0);
+                        painter.galley(egui::pos2(r.left() + theme::SPACE_S + 8.0, hdr.bottom() + ((r.bottom() - hdr.bottom()) - galley.size().y) * theme::HALF), galley, theme::rgb(pal.text.primary));
                         rects.push((format!("Node {}", n.title), r));
                     }
                     for (c, text, bad) in pills {
-                        let galley = painter.layout_no_wrap(text.clone(), egui::FontId::proportional(theme::TEXT_LABEL), if bad { tk.warning } else { tk.muted });
+                        let galley = painter.layout_no_wrap(text.clone(), egui::FontId::proportional(theme::TEXT_LABEL), if bad { theme::rgb(pal.status.warn.fg) } else { theme::rgb(pal.text.secondary) });
                         let r = egui::Rect::from_center_size(c, galley.size() + egui::vec2(2.0 * theme::SPACE_S, theme::SPACE_XS));
-                        painter.rect(r, theme::RADIUS_PILL, tk.surface, theme::line(if bad { tk.warning } else { tk.border }));
-                        painter.galley(r.center() - galley.size() * theme::HALF, galley, tk.ink);
+                        painter.rect(r, theme::RADIUS_PILL, theme::rgb(pal.surfaces.surface), egui::Stroke::new(micro_parquet::design::stroke::HAIRLINE, if bad { theme::rgb(pal.status.warn.fg) } else { theme::rgb(pal.lines.border_subtle) }));
+                        painter.galley(r.center() - galley.size() * theme::HALF, galley, theme::rgb(pal.text.primary));
                         rects.push((format!("Link {}", text), r));
                     }
                 });
@@ -150,7 +178,7 @@ impl MicroParquetApp {
         };
         ui.horizontal_top(|ui| {
             for (title, text, step) in [("As-of date", as_of, ModelStep::AsOf), ("Calendar", cal, ModelStep::Calendar), ("Measures", measures, ModelStep::Measures)] {
-                egui::Frame::none().fill(tk.surface).stroke(theme::line(tk.border)).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::same(theme::SPACE_M)).show(ui, |ui| {
+                crate::ui::tile::card_frame(self.dark_mode).inner_margin(egui::Margin::same(theme::SPACE_M)).show(ui, |ui| {
                     ui.set_width(theme::HINT_CARD_W);
                     ui.vertical(|ui| {
                         ui.label(theme::semibold(title).color(tk.ink));

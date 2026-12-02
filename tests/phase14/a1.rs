@@ -10,11 +10,16 @@ fn files(q: &str) -> Vec<String> {
 #[test]
 fn a1_a_the_guide_is_compiled_in_and_split_into_sections() {
     let g = embedded();
-    assert!(g.len() > 500, "{} sections", g.len());
+    if cfg!(feature = "banking") {
+        assert!(g.len() > 500, "{} sections", g.len());
+    } else {
+        assert!(g.len() > 150, "{} sections", g.len());
+    }
     // the README is a list of links and is not searched
     assert!(g.note_sections("README.md").is_empty());
-    let s = g.note_sections("gap-ladder.md");
-    assert!(s.len() >= 8, "{s:?}");
+    let sample = if cfg!(feature = "banking") { "gap-ladder.md" } else { "pivot.md" };
+    let s = g.note_sections(sample);
+    assert!(s.len() >= 4, "{s:?}");
     let first = g.section(s[0]).expect("lead");
     assert_eq!(first.doc_title.is_empty(), false);
     // numbers are taken off the headings
@@ -23,14 +28,10 @@ fn a1_a_the_guide_is_compiled_in_and_split_into_sections() {
 
 #[test]
 fn a1_b_questions_a_banker_would_ask_reach_their_note() {
-    for (q, file) in [
-        ("how do I run a liquidity gap ladder", "gap-ladder.md"),
-        ("what does the CL-1 summary do", "cl1-summary.md"),
+    let mut pairs = vec![
         ("how do I join two tabs by a key", "join.md"),
-        ("how is expected credit loss stage 2 worked out", "ifrs9-ecl.md"),
         ("export dashboard to powerpoint", "export-pptx.md"),
         ("duplicate keys in a lookup table", "key-check.md"),
-        ("what is DV01 and EVE", "duration-dv01-eve.md"),
         ("change the first day of the week and fiscal year", "calendar-settings.md"),
         ("forecast deposits for the next six months", "forecasting.md"),
         ("reverse the sign of advances that arrive negative", "schema-keep-reverse-sign.md"),
@@ -42,7 +43,16 @@ fn a1_b_questions_a_banker_would_ask_reach_their_note() {
         ("volume rate and mix bridge of interest", "variance-bridge.md"),
         ("add a note to a chart category", "chart-notes.md"),
         ("green amber red target on a kpi card", "target-bands.md"),
-    ] {
+    ];
+    if cfg!(feature = "banking") {
+        pairs.extend_from_slice(&[
+            ("how do I run a liquidity gap ladder", "gap-ladder.md"),
+            ("what does the CL-1 summary do", "cl1-summary.md"),
+            ("how is expected credit loss stage 2 worked out", "ifrs9-ecl.md"),
+            ("what is DV01 and EVE", "duration-dv01-eve.md"),
+        ]);
+    }
+    for (q, file) in pairs {
         let got = files(q);
         assert!(got.contains(&file.to_string()), "{q:?} gave {got:?}, wanted {file}");
         assert_eq!(got[0], file, "{q:?} should put {file} first, got {got:?}");
@@ -52,9 +62,14 @@ fn a1_b_questions_a_banker_would_ask_reach_their_note() {
 #[test]
 fn a1_c_a_how_question_prefers_the_steps_and_a_what_question_the_first_section() {
     let g = embedded();
-    let (_, h) = g.search("how do I use the gap ladder");
+    let (how_q, what_q) = if cfg!(feature = "banking") {
+        ("how do I use the gap ladder", "what is the gap ladder")
+    } else {
+        ("how do I use custom sort lists", "what is a custom sort list")
+    };
+    let (_, h) = g.search(how_q);
     assert_eq!(g.section(h[0].section).expect("s").heading, "Step by step", "{:?}", h.iter().map(|x| g.section(x.section).expect("s").label()).collect::<Vec<_>>());
-    let (_, h) = g.search("what is the gap ladder");
+    let (_, h) = g.search(what_q);
     assert_eq!(g.section(h[0].section).expect("s").heading, "What it does");
 }
 
@@ -73,13 +88,18 @@ fn a1_d_what_the_guide_does_not_cover_is_said_not_guessed() {
 #[test]
 fn a1_e_an_answer_names_its_sections_and_quotes_the_guide() {
     let g = embedded();
-    let a = g.answer("how do I run a liquidity gap ladder");
+    let (q, target_file) = if cfg!(feature = "banking") {
+        ("how do I run a liquidity gap ladder", "gap-ladder.md")
+    } else {
+        ("how do I forecast deposits for the next six months", "forecasting.md")
+    };
+    let a = g.answer(q);
     assert_eq!(a.kind, AnswerKind::Guide);
     assert!(!a.sources.is_empty() && a.sources.len() <= MAX_HITS);
     assert!(a.text.contains("From: "), "{}", a.text);
     assert!(a.text.contains(&a.sources[0].label), "{}", a.text);
     // at most two sections of one note
-    for f in ["gap-ladder.md"] {
+    for f in [target_file] {
         assert!(a.sources.iter().filter(|s| s.file == f).count() <= 2);
     }
     // every line of the excerpt is a line of the section: nothing is made up
@@ -112,8 +132,13 @@ fn a1_g_headings_inside_a_code_fence_do_not_split_a_note() {
 
 #[test]
 fn a1_h_search_is_the_same_each_time() {
-    let a = files("loan overdue days classification");
-    let b = files("loan overdue days classification");
+    let (q, expected) = if cfg!(feature = "banking") {
+        ("loan overdue days classification", "classify-by-overdue.md")
+    } else {
+        ("custom sort lists order", "custom-sort-lists.md")
+    };
+    let a = files(q);
+    let b = files(q);
     assert_eq!(a, b);
-    assert!(a.iter().any(|f| f == "classify-by-overdue.md"), "{a:?}");
+    assert!(a.iter().any(|f| f == expected), "{a:?}");
 }

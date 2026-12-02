@@ -75,13 +75,16 @@ fn t6_the_real_list_finds_what_a_banker_would_type() {
     assert!(excel.contains(&CommandId::ExportXlsx), "the workbook of tabs is still found by 'excel'");
     assert_eq!(top("pdf"), CommandId::ExportPdf);
     assert_eq!(top("dark"), CommandId::ToggleTheme);
-    assert_eq!(top("provision"), CommandId::Provision);
-    assert_eq!(top("nii"), CommandId::RateShock);
-    assert_eq!(top("eve"), CommandId::Duration);
+    #[cfg(feature = "banking")]
+    {
+        assert_eq!(top("provision"), CommandId::Provision);
+        assert_eq!(top("nii"), CommandId::RateShock);
+        assert_eq!(top("ftp"), CommandId::Ftp);
+        assert_eq!(top("eve"), CommandId::Duration);
+    }
     assert_eq!(top("lakh"), CommandId::ScaleLakh);
     assert_eq!(top("macro"), CommandId::SaveMacro);
     assert_eq!(top("undo"), CommandId::Undo);
-    assert_eq!(top("ftp"), CommandId::Ftp);
     // a typed column name: the "Column: ..." entry is the match
     let mut labels2 = labels.clone();
     labels2.push("Column: Balance".to_string());
@@ -111,6 +114,7 @@ fn t6_every_toolbar_action_is_in_the_command_list() {
     }
     // each banking tool and each export type
     let banking: Vec<CommandId> = in_group(CommandGroup::Banking).map(|c| c.id).collect();
+    #[cfg(feature = "banking")]
     for want in [
         CommandId::Buckets, CommandId::RateShock, CommandId::Duration, CommandId::Ftp,
         CommandId::Provision, CommandId::Limits, CommandId::Reconcile,
@@ -119,9 +123,12 @@ fn t6_every_toolbar_action_is_in_the_command_list() {
     }
     // the hygiene audit and the data-quality scorecard are in Edit ▸ Data checks (F3), not in Banking
     let edit: Vec<CommandId> = in_group(CommandGroup::Edit).map(|c| c.id).collect();
+    #[cfg(feature = "banking")]
     for want in [CommandId::Audit, CommandId::DqScorecard] {
         assert!(edit.contains(&want) && !banking.contains(&want) && toolbar.contains(&want) && DATA_CHECKS.contains(&want), "{want:?}");
     }
+    #[cfg(not(feature = "banking"))]
+    assert!(edit.contains(&CommandId::DqScorecard) && !banking.contains(&CommandId::DqScorecard) && toolbar.contains(&CommandId::DqScorecard) && DATA_CHECKS.contains(&CommandId::DqScorecard));
     let export: Vec<CommandId> = in_group(CommandGroup::Export).map(|c| c.id).collect();
     for want in [CommandId::ExportParquet, CommandId::ExportCsv, CommandId::ExportXlsx, CommandId::ExportPdf, CommandId::ExportSplit] {
         assert!(export.contains(&want) && toolbar.contains(&want), "{want:?}");
@@ -153,6 +160,7 @@ fn t6_unavailable_commands_say_why() {
     assert_eq!(reason(CommandId::Filter, one), None);
     assert_eq!(reason(CommandId::ExportXlsx, none), Some("Open a file first."));
     assert_eq!(reason(CommandId::JoinTabs, one), Some("Needs two open tabs."));
+    #[cfg(feature = "banking")]
     assert_eq!(reason(CommandId::Reconcile, one), Some("Needs two open tabs."));
     assert_eq!(reason(CommandId::JoinTabs, two), None);
     assert_eq!(reason(CommandId::Undo, one), Some("Nothing to undo."));

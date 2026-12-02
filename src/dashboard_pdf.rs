@@ -22,6 +22,39 @@ const FOOTER_MM: f32 = 7.0;
 const PAD_MM: f32 = 1.5;
 const MM_PER_PT: f32 = 25.4 / 72.0;
 
+/// DS7.2: Parameterized PDF page geometry & chrome so Pivotry's OB3c Report Studio
+/// can compose A4 portrait or landscape pages on the same engine.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PdfPageConfig {
+    pub page_w_mm: f32,
+    pub page_h_mm: f32,
+    pub margin_mm: f32,
+    pub confidentiality: Option<String>,
+    pub show_page_numbers: bool,
+}
+
+impl PdfPageConfig {
+    pub fn a4_landscape() -> Self {
+        Self {
+            page_w_mm: PAGE_W_MM,
+            page_h_mm: PAGE_H_MM,
+            margin_mm: MARGIN_MM,
+            confidentiality: None,
+            show_page_numbers: true,
+        }
+    }
+
+    pub fn a4_portrait() -> Self {
+        Self {
+            page_w_mm: 210.0,
+            page_h_mm: 297.0,
+            margin_mm: 10.0,
+            confidentiality: None,
+            show_page_numbers: true,
+        }
+    }
+}
+
 pub struct PdfDashItem {
     pub id: String,
     pub title: String,
@@ -98,8 +131,9 @@ fn draw_background(layer: &PdfLayerReference, bytes: &[u8], left: f32, top: f32,
 }
 
 fn surface(layer: &PdfLayerReference, left: f32, top: f32, w: f32, h: f32) {
-    layer.set_fill_color(col(0xFCFCFB));
-    layer.set_outline_color(col(0xE1E0D9));
+    let p = crate::design::active_palette(false);
+    layer.set_fill_color(col(p.surfaces.surface.u32_rgb()));
+    layer.set_outline_color(col(p.lines.border_subtle.u32_rgb()));
     layer.set_outline_thickness(0.3);
     layer.add_rect(Rect::new(Mm(left), Mm(from_top(top + h)), Mm(left + w), Mm(from_top(top))).with_mode(printpdf::path::PaintMode::FillStroke));
 }
@@ -112,7 +146,8 @@ fn text(layer: &PdfLayerReference, font: &IndirectFontRef, s: &str, pt: f32, x: 
 
 #[allow(clippy::too_many_arguments)]
 fn draw_table(layer: &PdfLayerReference, fonts: &ChartPdfFonts, m: &PdfMeasure, title: &str, head: &[String], rows: &[Vec<String>], indent: &[usize], note: Option<&str>, left: f32, top: f32, w: f32, h: f32, report: &mut DashPdfReport) {
-    text(layer, &fonts.semibold, title, 9.0, left + PAD_MM, top + PAD_MM, 0x0B0B0B);
+    let p = crate::design::active_palette(false);
+    text(layer, &fonts.semibold, title, 9.0, left + PAD_MM, top + PAD_MM, p.text.primary.u32_rgb());
     let rows: Vec<Vec<String>> = rows.iter().enumerate().map(|(i, r)| r.iter().enumerate().map(|(j, c)| if j == 0 { format!("{}{}", "\u{a0}\u{a0}".repeat(indent.get(i).copied().unwrap_or(0)), c) } else { c.clone() }).collect()).collect();
     let t = DataTableText { caption: String::new(), header: head.to_vec(), rows: rows.clone(), total: None, no_total_note: None };
     let mut widths = table_col_widths_mm(&t, m);
@@ -138,36 +173,40 @@ fn draw_table(layer: &PdfLayerReference, fonts: &ChartPdfFonts, m: &PdfMeasure, 
         });
     }
     if let Some(f) = foot {
-        text(layer, &fonts.regular, &f, 7.0, left + PAD_MM, body_top + (1 + shown) as f32 * TABLE_ROW_MM + 0.8, 0x898781);
+        text(layer, &fonts.regular, &f, 7.0, left + PAD_MM, body_top + (1 + shown) as f32 * TABLE_ROW_MM + 0.8, p.text.tertiary.u32_rgb());
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn draw_card(layer: &PdfLayerReference, fonts: &ChartPdfFonts, title: &str, body: &Body, left: f32, top: f32, w: f32, h: f32) {
-    text(layer, &fonts.semibold, title, 9.0, left + PAD_MM, top + PAD_MM, 0x0B0B0B);
+    let p = crate::design::active_palette(false);
+    let ink_pri = p.text.primary.u32_rgb();
+    let ink_sec = p.text.secondary.u32_rgb();
+    let ink_ter = p.text.tertiary.u32_rgb();
+    text(layer, &fonts.semibold, title, 9.0, left + PAD_MM, top + PAD_MM, ink_pri);
     let Body::Kpi { value, value_colour, change, change_colour, words, period, reason, spark, target, graphic } = body else { return };
     let size = (h * 0.30 / MM_PER_PT).clamp(14.0, 34.0);
     let mut y = top + PAD_MM + 7.0;
-    text(layer, &fonts.semibold, value, size, left + PAD_MM, y, value_colour.unwrap_or(0x0B0B0B));
+    text(layer, &fonts.semibold, value, size, left + PAD_MM, y, value_colour.unwrap_or(ink_pri));
     y += size * MM_PER_PT * 1.1;
     if !change.is_empty() {
-        text(layer, &fonts.regular, change, 10.0, left + PAD_MM, y, change_colour.unwrap_or(0x52514E));
+        text(layer, &fonts.regular, change, 10.0, left + PAD_MM, y, change_colour.unwrap_or(ink_sec));
         y += 5.0;
     }
     if !words.is_empty() {
-        text(layer, &fonts.regular, words, 8.0, left + PAD_MM, y, 0x52514E);
+        text(layer, &fonts.regular, words, 8.0, left + PAD_MM, y, ink_sec);
         y += 4.0;
     }
     if let Some(r) = reason {
-        text(layer, &fonts.regular, r, 8.0, left + PAD_MM, y, 0x52514E);
+        text(layer, &fonts.regular, r, 8.0, left + PAD_MM, y, ink_sec);
         y += 4.0;
     }
     if !target.is_empty() {
-        text(layer, &fonts.regular, target, 8.0, left + PAD_MM, y, 0x52514E);
+        text(layer, &fonts.regular, target, 8.0, left + PAD_MM, y, ink_sec);
         y += 4.0;
     }
     if !period.is_empty() {
-        text(layer, &fonts.regular, period, 8.0, left + PAD_MM, y, 0x898781);
+        text(layer, &fonts.regular, period, 8.0, left + PAD_MM, y, ink_ter);
     }
     if let Some(g) = graphic {
         let gw = (w * 0.45).min(55.0);
@@ -266,23 +305,34 @@ fn draw_graphic(layer: &PdfLayerReference, g: &crate::kpi::Graphic, left: f32, t
 }
 
 fn colour_of_spark() -> u32 {
-    crate::charts::tokens::series_colour(0, false).unwrap_or(0x2a78d6)
+    crate::design::active_palette(false).brand.brand.u32_rgb()
 }
 
 pub fn export_dashboard_pdf(plan: &DashPdfPlan, out: &std::path::Path) -> Result<DashPdfReport> {
+    export_dashboard_pdf_with_config(plan, &PdfPageConfig::a4_landscape(), out)
+}
+
+pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig, out: &std::path::Path) -> Result<DashPdfReport> {
     if plan.pages.is_empty() {
         bail!("The dashboard has no pages to put in a PDF.");
     }
-    let (doc, p0, l0) = PdfDocument::new(plan.title.as_str(), Mm(PAGE_W_MM), Mm(PAGE_H_MM), "Layer 1");
+    let pal = crate::design::active_palette(false);
+    let ink_pri = pal.text.primary.u32_rgb();
+    let ink_sec = pal.text.secondary.u32_rgb();
+    let (doc, p0, l0) = PdfDocument::new(plan.title.as_str(), Mm(cfg.page_w_mm), Mm(cfg.page_h_mm), "Layer 1");
     let fonts = add_fonts(&doc)?;
     let measure = PdfMeasure::new();
     let mut report = DashPdfReport::default();
     let total = plan.pages.len();
     for (pi, page) in plan.pages.iter().enumerate() {
-        let (pg, ly) = if pi == 0 { (p0, l0) } else { doc.add_page(Mm(PAGE_W_MM), Mm(PAGE_H_MM), "Layer 1") };
+        let (pg, ly) = if pi == 0 { (p0, l0) } else { doc.add_page(Mm(cfg.page_w_mm), Mm(cfg.page_h_mm), "Layer 1") };
         let layer = doc.get_page(pg).get_layer(ly);
-        let (left0, top0, s) = page_fit(page.page_h);
-        text(&layer, &fonts.semibold, &format!("{} \u{b7} {}", plan.title, page.title), 11.0, MARGIN_MM, MARGIN_MM, 0x0B0B0B);
+        let avail_w = cfg.page_w_mm - 2.0 * cfg.margin_mm;
+        let avail_h = cfg.page_h_mm - 2.0 * cfg.margin_mm - HEADER_MM - FOOTER_MM;
+        let s = (avail_w as f64 / PAGE_W).min(avail_h as f64 / page.page_h) as f32;
+        let left0 = cfg.margin_mm + (avail_w - s * PAGE_W as f32) / 2.0;
+        let top0 = cfg.margin_mm + HEADER_MM;
+        text(&layer, &fonts.semibold, &format!("{} \u{b7} {}", plan.title, page.title), 11.0, cfg.margin_mm, cfg.margin_mm, ink_pri);
         let (pw, ph) = (s * PAGE_W as f32, s * page.page_h as f32);
         match &page.background {
             Some(b) => draw_background(&layer, b, left0, top0, pw, ph)?,
@@ -305,8 +355,8 @@ pub fn export_dashboard_pdf(plan: &DashPdfPlan, out: &std::path::Path) -> Result
                     Body::Table { head, rows, indent, note, .. } => draw_table(&layer, &fonts, &measure, &it.title, &head, &rows, &indent, note.as_deref(), l, t, w, h, &mut report),
                     b @ Body::Kpi { .. } => draw_card(&layer, &fonts, &it.title, &b, l, t, w, h),
                     Body::Note(m) => {
-                        text(&layer, &fonts.semibold, &it.title, 9.0, l + PAD_MM, t + PAD_MM, 0x0B0B0B);
-                        text(&layer, &fonts.regular, &m, 8.0, l + PAD_MM, t + PAD_MM + 7.0, 0x52514E);
+                        text(&layer, &fonts.semibold, &it.title, 9.0, l + PAD_MM, t + PAD_MM, ink_pri);
+                        text(&layer, &fonts.regular, &m, 8.0, l + PAD_MM, t + PAD_MM + 7.0, ink_sec);
                     }
                     Body::Text { text: body, size_hundredths_pt, bold, algn } => {
                         // the slide is 13.33 in wide for 1000 page units, so one slide point is this many PDF points
@@ -325,7 +375,7 @@ pub fn export_dashboard_pdf(plan: &DashPdfPlan, out: &std::path::Path) -> Result
                                 "r" => l + (w - wd - PAD_MM).max(PAD_MM),
                                 _ => l + PAD_MM,
                             };
-                            text(&layer, font, line, pt, x, y, 0x0B0B0B);
+                            text(&layer, font, line, pt, x, y, ink_pri);
                             y += line_mm;
                         }
                     }
@@ -340,8 +390,20 @@ pub fn export_dashboard_pdf(plan: &DashPdfPlan, out: &std::path::Path) -> Result
                 },
             }
         }
-        let foot = format!("{}   \u{b7}   Page {} of {}", page.footer, pi + 1, total);
-        text(&layer, &fonts.regular, &foot, 8.0, MARGIN_MM, PAGE_H_MM - MARGIN_MM - 3.0, 0x52514E);
+        let mut foot_parts: Vec<String> = Vec::new();
+        if !page.footer.is_empty() {
+            foot_parts.push(page.footer.clone());
+        }
+        if let Some(conf) = &cfg.confidentiality {
+            if !conf.is_empty() {
+                foot_parts.push(conf.clone());
+            }
+        }
+        if cfg.show_page_numbers {
+            foot_parts.push(format!("Page {} of {}", pi + 1, total));
+        }
+        let foot = foot_parts.join("   \u{b7}   ");
+        text(&layer, &fonts.regular, &foot, 8.0, cfg.margin_mm, cfg.page_h_mm - cfg.margin_mm - 3.0, ink_sec);
     }
     let tmp = out.with_extension("pdf.part");
     let file = std::fs::File::create(&tmp).with_context(|| format!("The file {} could not be written. Close it in your PDF reader and try again.", out.display()))?;

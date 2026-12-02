@@ -1,0 +1,189 @@
+//! OB2 integration tests:
+//! - Real `.xlsx` multi-sheet reading (sheet picker, header detection, merged-cell & text-number warnings)
+//! - JSON & NDJSON nested object flattening
+//! - HTML `<table>` extraction
+//! - Clipboard TSV/CSV parsing
+//! - Folder append with `_source_file` provenance
+//! - Locale-neutral date format detection (refuses ambiguous dates)
+//! - Built-in general-BI sample datasets + Auto-explore integration
+//! - Pivotry edition wording check (zero banking jargon when `--no-default-features`)
+
+use micro_parquet::connectors::{
+    append_folder_tables, detect_date_format, list_xlsx_sheets, parse_clipboard_table,
+    read_html_tables, read_json_file, read_ndjson_file, read_xlsx_sheet, DateFormatGuess,
+    ImportWarning,
+};
+use micro_parquet::explore::{explore_table, ExploreTileKind};
+use micro_parquet::samples::SampleDataset;
+use rust_xlsxwriter::Workbook;
+
+#[test]
+fn ob2_xlsx_reads_sheets_detects_header_and_flags_merged_and_text_numbers() {
+    let dir = std::env::temp_dir().join("mp_ob2_xlsx_test");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("sample.xlsx");
+
+    let mut wb = Workbook::new();
+    let ws1 = wb.add_worksheet();
+    ws1.set_name("Summary").unwrap();
+    // Banner row 1 (merged) above the actual header row 2
+    ws1.merge_range(0, 0, 0, 2, "Quarterly Sales Report", &rust_xlsxwriter::Format::new()).unwrap();
+    ws1.write_string(1, 0, "Region").unwrap();
+    ws1.write_string(1, 1, "Revenue").unwrap();
+    ws1.write_string(1, 2, "Code").unwrap();
+    ws1.write_string(2, 0, "North").unwrap();
+    ws1.write_number(2, 1, 1250.5).unwrap();
+    ws1.write_string(2, 2, "1001").unwrap(); // number stored as text!
+    ws1.write_string(3, 0, "South").unwrap();
+    ws1.write_number(3, 1, 980.0).unwrap();
+    ws1.write_string(3, 2, "1002").unwrap();
+
+    let ws2 = wb.add_worksheet();
+    ws2.set_name("Targets").unwrap();
+    ws2.write_string(0, 0, "Region").unwrap();
+    ws2.write_string(0, 1, "Target").unwrap();
+    ws2.write_string(1, 0, "North").unwrap();
+    ws2.write_number(1, 1, 1200.0).unwrap();
+    wb.save(&path).unwrap();
+
+    let sheets = list_xlsx_sheets(&path).expect("list sheets");
+    assert_eq!(sheets.len(), 2);
+    assert_eq!(sheets[0].name, "Summary");
+    assert_eq!(sheets[1].name, "Targets");
+
+    let tbl = read_xlsx_sheet(&path, Some("Summary")).expect("read Summary");
+    assert_eq!(tbl.header_row_1based, 2, "should skip merged title banner and detect row 2 as header");
+    assert_eq!(tbl.df.height(), 2);
+    assert_eq!(tbl.df.width(), 3);
+    assert!(
+        tbl.warnings.iter().any(|w| matches!(w, ImportWarning::MergedCells { count: 1, .. })),
+        "must warn about merged cells: {:?}",
+        tbl.warnings
+    );
+    assert!(
+        tbl.warnings.iter().any(|w| matches!(w, ImportWarning::NumbersStoredAsText { column, count: 2 } if column == "Code")),
+        "must warn about numbers stored as text in Code: {:?}",
+        tbl.warnings
+    );
+
+    let tbl2 = read_xlsx_sheet(&path, Some("Targets")).expect("read Targets");
+    assert_eq!(tbl2.df.height(), 1);
+}
+
+#[test]
+fn ob2_json_and_ndjson_flatten_nested_objects() {
+    let dir = std::env::temp_dir().join("mp_ob2_json_test");
+    let _ = std::fs::create_dir_all(&dir);
+
+    let jp = dir.join("orders.json");
+    std::fs::write(
+        &jp,
+        r#"[
+            {"id": 1, "customer": {"region": "North", "tier": "Gold"}, "amount": 500.0},
+            {"id": 2, "customer": {"region": "South", "tier": "Silver"}, "amount": 320.5}
+        ]"#,
+    )
+    .unwrap();
+    let jt = read_json_file(&jp).expect("read json");
+    assert_eq!(jt.df.height(), 2);
+    assert!(jt.df.column("customer_region").is_ok(), "nested key must flatten to customer_region");
+    assert!(jt.df.column("customer_tier").is_ok());
+
+    let np = dir.join("events.ndjson");
+    std::fs::write(
+        &np,
+        "{\"event\":\"signup\",\"meta\":{\"plan\":\"Pro\"}}\n{\"event\":\"upgrade\",\"meta\":{\"plan\":\"Enterprise\"}}\n",
+    )
+    .unwrap();
+    let nt = read_ndjson_file(&np).expect("read ndjson");
+    assert_eq!(nt.df.height(), 2);
+    assert!(nt.df.column("meta_plan").is_ok());
+}
+
+#[test]
+fn ob2_html_tables_and_clipboard_paste_parse_cleanly() {
+    let html = r#"
+        <html><body>
+        <table>
+            <thead><tr><th>Quarter</th><th>Sales &amp; Services</th></tr></thead>
+            <tbody>
+                <tr><td>Q1</td><td>1,200</td></tr>
+                <tr><td>Q2</td><td>1,450.5</td></tr>
+            </tbody>
+        </table>
+        </body></html>
+    "#;
+    let tables = read_html_tables(html).expect("parse html");
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].df.height(), 2);
+    assert!(tables[0].df.column("Sales & Services").is_ok());
+
+    let tsv = "Region\tUnits\tRevenue\nNorth\t10\t2500.5\nSouth\t8\t1900\n";
+    let clip = parse_clipboard_table(tsv).expect("parse tsv clipboard");
+    assert_eq!(clip.df.height(), 2);
+    assert_eq!(clip.df.width(), 3);
+}
+
+#[test]
+fn ob2_folder_append_combines_mixed_formats_with_source_provenance() {
+    let dir = std::env::temp_dir().join("mp_ob2_folder_append");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    std::fs::write(dir.join("jan.csv"), "region,amount\nNorth,100.0\nSouth,200.0\n").unwrap();
+    std::fs::write(
+        dir.join("feb.json"),
+        r#"[{"region":"East","amount":300.0},{"region":"West","amount":400.0}]"#,
+    )
+    .unwrap();
+
+    let rep = append_folder_tables(&dir).expect("append folder");
+    assert_eq!(rep.files_loaded.len(), 2);
+    assert_eq!(rep.df.height(), 4);
+    assert!(rep.df.column("_source_file").is_ok());
+}
+
+#[test]
+fn ob2_locale_neutral_date_detection_refuses_ambiguous_dates() {
+    assert_eq!(detect_date_format(&["2026-01-31", "2026-02-28"]), DateFormatGuess::IsoYmd);
+    assert_eq!(detect_date_format(&["31/01/2026", "15/02/2026"]), DateFormatGuess::DmySlash);
+    assert_eq!(detect_date_format(&["01/31/2026", "02/15/2026"]), DateFormatGuess::MdySlash);
+    assert_eq!(detect_date_format(&["31-Oct-2026", "15-Nov-2026"]), DateFormatGuess::DmyDashMonth);
+    assert_eq!(
+        detect_date_format(&["01/02/2026", "03/04/2026", "05/06/2026"]),
+        DateFormatGuess::Ambiguous,
+        "dates where both components <= 12 must be reported as Ambiguous, never guessed"
+    );
+}
+
+#[test]
+fn ob2_sample_datasets_build_and_explore_cleanly() {
+    assert_eq!(SampleDataset::ALL.len(), 3);
+    for ds in SampleDataset::ALL {
+        let df = ds.build();
+        assert!(df.height() >= 8, "{} should have >= 8 rows", ds.label());
+        let plan = explore_table(&df, ds.label());
+        assert!((6..=12).contains(&plan.tiles.len()), "{} explore tiles: {}", ds.label(), plan.tiles.len());
+        assert!(
+            plan.tiles.iter().all(|t| !matches!(t.kind, ExploreTileKind::Notice { .. })),
+            "{} should have zero Notice tiles",
+            ds.label()
+        );
+    }
+}
+
+#[cfg(not(feature = "banking"))]
+#[test]
+fn ob2_pivotry_has_no_banking_wording_in_hints_or_palette() {
+    use micro_parquet::workspace::{empty_hint, HintState, View, TRY_TYPING};
+    for (phrase, desc) in TRY_TYPING {
+        let lower = format!("{phrase} {desc}").to_ascii_lowercase();
+        for forbidden in ["nim", "crore", "liquidity", "core banking"] {
+            assert!(!lower.contains(forbidden), "Pivotry TRY_TYPING leaked '{forbidden}': {phrase} -> {desc}");
+        }
+    }
+    let hint = empty_hint(View::Data, HintState { data_tabs: 0, report_tabs: 0, project: false, dashboard: false, links: 0 }).unwrap();
+    for c in &hint.cards {
+        assert!(!c.body.to_ascii_lowercase().contains("core banking"), "Pivotry start card leaked core banking");
+    }
+}

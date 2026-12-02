@@ -55,6 +55,10 @@ fn dated(name: &str, days: &[&str]) -> Series {
     Series::new(name.into(), days.iter().map(|d| if d.is_empty() { None } else { Some(day(d)) }).collect::<Vec<Option<i32>>>()).cast(&polars::prelude::DataType::Date).expect("Date")
 }
 
+#[cfg(feature = "banking")]
+mod banking_p5_tests {
+use super::*;
+
 fn cf_title() -> String {
     format!("{}  IRRBB cash-flow ladder", theme::ph::CHART_BAR)
 }
@@ -249,10 +253,10 @@ fn bh_title() -> String {
 }
 
 /// A history tab: the acceptance series for SAV and a flat one for CD, month-ends of one year.
-fn bh_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
+pub(super) fn bh_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
     let root = app.paths.root_dir.clone();
-    micro_parquet::rules::set_data_dir_override(Some(root.join("portable_data")));
+    micro_parquet::paths::set_data_dir_override(Some(root.join("portable_data")));
     let ends = ["2025-11-30", "2025-12-31", "2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"];
     let sav = [100.0, 95.0, 110.0, 90.0, 105.0, 120.0, 98.0, 102.0, 96.0, 104.0, 108.0, 100.0];
     let mut dates_v: Vec<&str> = ends.to_vec();
@@ -355,7 +359,7 @@ fn r2_the_behaviour_dialog_reads_a_history_applies_the_caps_and_saves_the_file()
         // saved twice: the button says it replaces
         let p = rig.draw(4);
         assert!(p.boxes.iter().any(|(t, _)| t == "Replace profile"), "{what}: the second save is a replacement");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -376,7 +380,7 @@ fn r2_a_typed_core_above_the_cap_is_refused_in_the_dialog() {
     let p = rig.draw(6);
     assert!(p.boxes.iter().any(|(t, _)| t.contains("a core share of 80% is above the Bangladesh Bank cap of 70%")), "refused with the cap: {:?}", p.boxes.iter().filter(|(t, _)| t.contains("80")).collect::<Vec<_>>());
     assert!(p.boxes.iter().any(|(t, _)| t.contains("13 April 2021")), "and the source");
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -384,7 +388,7 @@ fn r2_the_gap_ladder_applies_the_profile_when_the_box_is_ticked_and_not_when_it_
     for (ppp, w, h) in SCREENS {
         let mut app = test_app("p5r2c");
         let root = app.paths.root_dir.clone();
-        micro_parquet::rules::set_data_dir_override(Some(root.join("portable_data")));
+        micro_parquet::paths::set_data_dir_override(Some(root.join("portable_data")));
         let behaviour_dir = root.join("portable_data").join("behaviour");
         std::fs::create_dir_all(&behaviour_dir).expect("folder");
         let file = micro_parquet::behaviour::BehaviourFile {
@@ -457,7 +461,7 @@ fn r2_the_gap_ladder_applies_the_profile_when_the_box_is_ticked_and_not_when_it_
         let tab = rig.app.tabs.last().expect("the ladder tab");
         let out: Vec<f64> = tab.cached_slice.column("Outflows").expect("c").f64().expect("f").into_iter().map(|v| v.unwrap_or(0.0)).collect();
         assert_eq!(out[0], 1_000_000.0, "{what}: without the profile everything is in the first bucket, as in Phase 4");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -488,7 +492,7 @@ fn r2_the_behaviour_profile_is_listed_under_treasury_and_alm_and_found_by_the_se
     for (ppp, w, h) in SCREENS {
         let mut rig = bh_rig("p5r2d", ppp, w, h);
         crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Treasury & ALM", "Behaviour profile");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -502,7 +506,7 @@ fn irrbb_title() -> String {
 fn irrbb_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
     let root = app.paths.root_dir.clone();
-    micro_parquet::rules::set_data_dir_override(Some(root.join("portable_data")));
+    micro_parquet::paths::set_data_dir_override(Some(root.join("portable_data")));
     let curves = root.join("portable_data").join("curves");
     std::fs::create_dir_all(&curves).expect("curves folder");
     micro_parquet::curves::set_curves_dir_override(Some(curves.clone()));
@@ -525,7 +529,7 @@ fn irrbb_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
 }
 
 fn irrbb_cleanup() {
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
     micro_parquet::curves::set_curves_dir_override(None);
 }
 
@@ -661,7 +665,7 @@ fn ov_title() -> String {
 fn ov_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
     let root = app.paths.root_dir.clone();
-    micro_parquet::rules::set_data_dir_override(Some(root.join("portable_data")));
+    micro_parquet::paths::set_data_dir_override(Some(root.join("portable_data")));
     let book = DataFrame::new(vec![
         Series::new("Account_No".into(), &["A1", "A2", "A3", "A4"]),
         Series::new("Loan_Category".into(), &["Continuous", "Demand", "Fixed term", "Fixed term"]),
@@ -741,7 +745,7 @@ fn r4_the_classify_dialog_fits_takes_its_choices_by_click_and_adds_the_step() {
         // the status bar says how many rows had no date
         assert!(rig.app.status_message.is_empty() || !rig.app.status_message.contains("Error"), "{what}: {}", rig.app.status_message);
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -768,7 +772,7 @@ fn r4_a_missing_choice_is_said_in_red_and_blocks_the_button_and_the_step_reopens
     let cols: Vec<String> = rig.app.tabs[0].available_columns();
     rig.app.prefill_from_step(&step, &cols);
     assert_eq!(format!("{:?}", rig.app.classify_overdue_step().expect("same step")), format!("{step:?}"));
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -784,7 +788,7 @@ fn r4_the_tool_is_listed_under_loans_and_credit_and_found_by_the_search() {
         let mut rig = ov_rig("p5r4c", ppp, w, h);
         crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Loans & credit", "Classify by overdue");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------ R5: CL-1 summary
@@ -797,7 +801,7 @@ fn cl1_title() -> String {
 fn cl1_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
     let root = app.paths.root_dir.clone();
-    micro_parquet::rules::set_data_dir_override(Some(root.join("portable_data")));
+    micro_parquet::paths::set_data_dir_override(Some(root.join("portable_data")));
     let book = DataFrame::new(vec![
         Series::new("Account_No".into(), &["A1", "A2", "A3", "A4", "A5", "A6"]),
         Series::new("Loan_Category".into(), &["Continuous", "CONTINUOUS", "Demand", "Fixed term", "Fixed term", "Short-term agri & micro"]),
@@ -863,7 +867,7 @@ fn r5_the_cl1_dialog_fits_shows_the_sample_banner_and_builds_the_summary_tab() {
         rig.app.export_cl1_excel();
         assert!(rig.app.status_message.contains("not a CL-1 summary"), "{what}: {}", rig.app.status_message);
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -887,7 +891,7 @@ fn r5_a_missing_choice_is_said_in_red_and_a_template_error_is_shown() {
     rig.app.run_command(&rig.ctx, CommandId::Cl1Summary);
     let p = rig.draw(6);
     assert!(p.boxes.iter().any(|(t, _)| t.contains("'SMA-9'")), "the template error names the grade");
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -904,7 +908,7 @@ fn r5_the_tool_is_listed_under_loans_and_credit_and_its_export_under_export() {
         let mut rig = cl1_rig("p5r5c", ppp, w, h);
         crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Loans & credit", "CL-1 summary");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------ R6: LCR / NSFR
@@ -917,7 +921,7 @@ fn liq_title() -> String {
 fn liq_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
     let root = app.paths.root_dir.clone();
-    micro_parquet::rules::set_data_dir_override(Some(root.join("portable_data")));
+    micro_parquet::paths::set_data_dir_override(Some(root.join("portable_data")));
     let gl = DataFrame::new(vec![
         Series::new("GL_Code".into(), &["101000", "103000", "104000", "201000", "202000", "203000", "115000", "300100", "999900"]),
         Series::new("Closing_Balance".into(), &[1000.0, 400.0, 100.0, -10_000.0, -10_000.0, -2_500.0, 3_600.0, -500.0, 5.0]),
@@ -996,7 +1000,7 @@ fn r6_the_dialog_fits_stops_on_an_unmapped_code_and_builds_both_tabs_with_anothe
         assert!((val("NSFR") - 20250.0 / 3060.0 * 100.0).abs() < 0.001, "{what}: {}", val("NSFR"));
         assert!(lines.cached_slice.height() >= 10, "{what}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1011,7 +1015,7 @@ fn r6_a_missing_choice_is_said_in_red_and_blocks_the_button() {
     rig.app.liq.gl_col = "GL_Code".into();
     rig.app.liq.balance_col = "Nope".into();
     assert!(rig.app.liquidity_inputs().err().unwrap_or_default().contains("Choose the balance column"));
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1027,7 +1031,7 @@ fn r6_the_tool_is_listed_under_treasury_and_alm_and_found_by_the_search() {
         let mut rig = liq_rig("p5r6c", ppp, w, h);
         crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Treasury & ALM", "LCR / NSFR from GL balances");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 
@@ -1051,7 +1055,7 @@ fn the_banking_menu_fits_the_window_with_every_entry_on_screen_at_both_scales() 
             }
         }
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 
@@ -1065,7 +1069,7 @@ fn ifrs_title() -> String {
 fn ifrs_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
     let root = app.paths.root_dir.clone();
-    micro_parquet::rules::set_data_dir_override(Some(root.join("portable_data")));
+    micro_parquet::paths::set_data_dir_override(Some(root.join("portable_data")));
     let book = DataFrame::new(vec![
         Series::new("Account_No".into(), &["A1", "A2", "A3"]),
         Series::new("Segment".into(), &["Corporate", "Corporate", "Corporate"]),
@@ -1156,7 +1160,7 @@ fn r7_the_dialog_fits_adds_the_step_and_opens_the_summary_tab() {
         assert!((f("Higher of") - 520_000.0).abs() < 0.005, "{what}: the provision is the higher of the two");
         assert!((f("Shortfall to Loan Loss Reserve") - (520_000.0 - 479_584.71)).abs() < 0.01, "{what}: {}", f("Shortfall to Loan Loss Reserve"));
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1191,7 +1195,7 @@ fn r7_a_missing_choice_is_said_in_red_and_the_step_reopens_prefilled() {
     let cols = rig.app.tabs[0].available_columns();
     rig.app.prefill_from_step(&step, &cols);
     assert_eq!(format!("{:?}", rig.app.ifrs9_step().expect("same step")), format!("{step:?}"));
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1207,8 +1211,9 @@ fn r7_the_tool_is_listed_under_loans_and_credit_and_found_by_the_search() {
         let mut rig = ifrs_rig("p5r7d", ppp, w, h);
         crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Loans & credit", "IFRS 9 ECL");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
+} // mod banking_p5_tests
 
 // ------------------------------------------------------------------------------ C1: the Steps panel buttons
 
@@ -1398,11 +1403,12 @@ fn c1_audit_the_filter_condition_buttons_work_by_a_real_click() {
     }
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn c1_audit_the_behaviour_profile_row_remove_button_and_the_curve_point_remove_button_work_by_a_real_click() {
     for (ppp, w, h) in SCREENS {
         // behaviour profile: add a product, remove it with its cross
-        let mut rig = bh_rig("p5c1b", ppp, w, h);
+        let mut rig = banking_p5_tests::bh_rig("p5c1b", ppp, w, h);
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::BehaviourProfile);
         rig.draw(4);
@@ -1417,7 +1423,7 @@ fn c1_audit_the_behaviour_profile_row_remove_button_and_the_curve_point_remove_b
         assert_eq!(x.len(), n0 + 1, "{what}: one cross per product row");
         rig.click(x[x.len() - 1].center());
         assert_eq!(rig.app.behaviour.rows.len(), n0, "{what}: remove a product");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
 
         // yield curves: a click on a list row opens the curve; a point is removed with its cross
         let mut rig = crate::ui::render_tests_p4::curves_rig("p5c1c", ppp, w, h);

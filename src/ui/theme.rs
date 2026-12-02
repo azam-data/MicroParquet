@@ -94,6 +94,51 @@ pub const DARK: Tokens = Tokens {
     danger: hex(0xF97066),
 };
 
+/// Converts a DS1 [`micro_parquet::design::Rgb`] to an egui [`Color32`].
+pub const fn rgb(c: micro_parquet::design::Rgb) -> Color32 {
+    Color32::from_rgb(c.r, c.g, c.b)
+}
+
+/// Converts a DS1 [`micro_parquet::design::Rgba`] to an egui [`Color32`].
+pub fn rgba(c: micro_parquet::design::Rgba) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+}
+
+/// Builds egui [`Tokens`] from the single-source DS1 [`micro_parquet::design::Palette`].
+pub fn from_design(p: &micro_parquet::design::Palette) -> Tokens {
+    Tokens {
+        bg: rgb(p.surfaces.canvas),
+        surface: rgb(p.surfaces.surface),
+        border: rgb(p.lines.border_subtle),
+        grid: rgb(p.surfaces.surface_sunken),
+        zebra: rgb(p.surfaces.canvas),
+        header_bg: rgb(p.surfaces.surface_sunken),
+        ink: rgb(p.text.primary),
+        ink2: rgb(p.text.secondary),
+        muted: rgb(p.text.tertiary),
+        accent: rgb(p.brand.brand),
+        accent_dark: rgb(p.brand.hover),
+        accent_soft: rgb(p.brand.soft),
+        accent_soft_border: rgb(p.brand.soft_border),
+        summary_bg: rgb(p.brand.pressed),
+        summary_fg: rgb(p.text.on_brand),
+        summary_divider: rgb(p.lines.border_strong),
+        selector_on_bg: rgb(p.surfaces.surface),
+        selector_on_border: rgb(p.lines.border_strong),
+        selector_on_fg: rgb(p.brand.brand),
+        selector_off_fg: rgb(p.text.disabled),
+        success: rgb(p.status.good.fg),
+        success_soft: rgb(p.status.good.soft),
+        warning: rgb(p.status.warn.fg),
+        danger: rgb(p.status.bad.fg),
+    }
+}
+
+/// Live DS1-derived egui tokens for the active theme.
+pub fn active_tokens(dark: bool) -> Tokens {
+    from_design(&micro_parquet::design::active_palette(dark))
+}
+
 /// The token set for the current theme.
 pub fn tokens(dark: bool) -> &'static Tokens {
     if dark {
@@ -286,23 +331,55 @@ const LOGO_PLANK_ROUND: f32 = 34.0;
 /// Side of the window icon (`assets/icon/icon_256.rgba`, RGBA, 4 bytes a pixel).
 pub const APP_ICON_SIDE: u32 = 256;
 
-/// Paints the app logo in `rect` (a square): the tile, then the three planks.
+/// Paints the app logo in `rect` (a square): three rising planks for MicroParquet,
+/// or the deep-teal 2x2 pivot grid for Pivotry.
 pub fn paint_app_logo(painter: &egui::Painter, rect: egui::Rect) {
     let s = rect.width() / LOGO_UNITS;
-    painter.rect_filled(rect, APP_MARK_RADIUS, LOGO_TILE);
-    for i in 0..3 {
-        let plank = egui::Rect::from_min_max(
-            rect.min + egui::vec2(LOGO_PLANK_X[i] * s, LOGO_PLANK_TOP[i] * s),
-            rect.min + egui::vec2((LOGO_PLANK_X[i] + LOGO_PLANK_W) * s, LOGO_PLANK_BASE * s),
+    #[cfg(feature = "banking")]
+    {
+        painter.rect_filled(rect, APP_MARK_RADIUS, LOGO_TILE);
+        for i in 0..3 {
+            let plank = egui::Rect::from_min_max(
+                rect.min + egui::vec2(LOGO_PLANK_X[i] * s, LOGO_PLANK_TOP[i] * s),
+                rect.min + egui::vec2((LOGO_PLANK_X[i] + LOGO_PLANK_W) * s, LOGO_PLANK_BASE * s),
+            );
+            painter.rect_filled(plank, LOGO_PLANK_ROUND * s, LOGO_PLANKS[i]);
+        }
+    }
+    #[cfg(not(feature = "banking"))]
+    {
+        let bg = active_tokens(false).accent;
+        painter.rect_filled(rect, APP_MARK_RADIUS, bg);
+        let r = 52.0 * s;
+        let cells: [(f32, f32, f32, f32, Color32); 4] = [
+            (196.0, 216.0, 472.0, 492.0, Color32::WHITE),
+            (196.0, 532.0, 472.0, 808.0, hex(0x99F6E4)),
+            (512.0, 532.0, 788.0, 808.0, hex(0x5EEAD4)),
+            (542.0, 198.0, 806.0, 462.0, Color32::WHITE),
+        ];
+        for (x0, y0, x1, y1, col) in cells {
+            let cell = egui::Rect::from_min_max(
+                rect.min + egui::vec2(x0 * s, y0 * s),
+                rect.min + egui::vec2(x1 * s, y1 * s),
+            );
+            painter.rect_filled(cell, r, col);
+        }
+        let inner = egui::Rect::from_min_max(
+            rect.min + egui::vec2(626.0 * s, 282.0 * s),
+            rect.min + egui::vec2(722.0 * s, 378.0 * s),
         );
-        painter.rect_filled(plank, LOGO_PLANK_ROUND * s, LOGO_PLANKS[i]);
+        painter.rect_filled(inner, 22.0 * s, bg);
     }
 }
 
 /// The window and taskbar icon (replaces eframe's default "e").
 pub fn app_icon() -> egui::IconData {
+    #[cfg(feature = "banking")]
+    let bytes: &[u8] = include_bytes!("../../assets/icon/icon_256.rgba");
+    #[cfg(not(feature = "banking"))]
+    let bytes: &[u8] = include_bytes!("../../assets/icon/pivotry_icon_256.rgba");
     egui::IconData {
-        rgba: include_bytes!("../../assets/icon/icon_256.rgba").to_vec(),
+        rgba: bytes.to_vec(),
         width: APP_ICON_SIDE,
         height: APP_ICON_SIDE,
     }
@@ -672,12 +749,12 @@ pub fn danger(ui: &egui::Ui) -> Color32 {
     t(ui).danger
 }
 /// The fill of an upgrade (green) and of a downgrade (amber) in the CL migration matrix.
-pub fn migration_fill(tk: &Tokens, shade: micro_parquet::banking::Shade) -> Option<Color32> {
+pub fn migration_fill(tk: &Tokens, shade: micro_parquet::models::Shade) -> Option<Color32> {
     match shade {
-        micro_parquet::banking::Shade::Upgrade => Some(tk.success_soft),
-        micro_parquet::banking::Shade::Downgrade => Some(tk.warning.gamma_multiply(SHADE_AMBER_STRENGTH)),
-        micro_parquet::banking::Shade::Breach => Some(tk.danger.gamma_multiply(SHADE_DANGER_STRENGTH)),
-        micro_parquet::banking::Shade::None => None,
+        micro_parquet::models::Shade::Upgrade => Some(tk.success_soft),
+        micro_parquet::models::Shade::Downgrade => Some(tk.warning.gamma_multiply(SHADE_AMBER_STRENGTH)),
+        micro_parquet::models::Shade::Breach => Some(tk.danger.gamma_multiply(SHADE_DANGER_STRENGTH)),
+        micro_parquet::models::Shade::None => None,
     }
 }
 
@@ -808,7 +885,7 @@ pub fn apply_ui_theme(ctx: &egui::Context, dark_mode: bool, zoom: f32) {
     ctx.set_zoom_factor(zoom);
     // Ctrl+= / Ctrl+- / Ctrl+0 are the app's own (View > Zoom): egui's would zoom a second time
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
-    let tk = tokens(dark_mode);
+    let tk = active_tokens(dark_mode);
 
     let mut style = (*ctx.style()).clone();
     style.text_styles.insert(egui::TextStyle::Body, FontId::new(TEXT_BASE, FontFamily::Proportional));

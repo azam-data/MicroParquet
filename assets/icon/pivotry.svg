@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#138A80"/>
+      <stop offset="1" stop-color="#0A4F4A"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="210" fill="url(#bg)"/>
+  <!-- Bottom-left & bottom-right & top-left pivot grid cells -->
+  <rect x="196" y="216" width="276" height="276" rx="52" fill="#FFFFFF"/>
+  <rect x="196" y="532" width="276" height="276" rx="52" fill="#99F6E4"/>
+  <rect x="512" y="532" width="276" height="276" rx="52" fill="#5EEAD4"/>
+  <!-- Top-right turning pivot cell -->
+  <g transform="translate(674 330) rotate(15)">
+    <rect x="-132" y="-132" width="264" height="264" rx="52" fill="#FFFFFF"/>
+    <rect x="-48" y="-48" width="96" height="96" rx="22" fill="#0F766E"/>
+  </g>
+</svg>

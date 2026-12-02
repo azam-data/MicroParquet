@@ -206,7 +206,10 @@ impl MicroParquetApp {
 
     /// Draws an empty screen: a line about what to do, and one card per likely next step, each with its button.
     pub(crate) fn render_hint(&mut self, ui: &mut egui::Ui, hint: &Hint) {
-        let tk = *theme::tokens(self.dark_mode);
+        let dark = self.dark_mode;
+        let tk = *theme::tokens(dark);
+        let avail = ui.available_rect_before_wrap();
+        crate::ui::tile::page_canvas(ui, avail, dark);
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let mut act: Option<HintAction> = None;
         let top = (ui.available_height() * theme::HINT_TOP_SHARE).max(0.0);
@@ -218,20 +221,23 @@ impl MicroParquetApp {
             ui.add(egui::Label::new(egui::RichText::new(hint.line).color(tk.muted)).wrap());
             ui.add_space(theme::SPACE_M);
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_S, theme::SPACE_S);
+                ui.spacing_mut().item_spacing = egui::vec2(micro_parquet::design::spacing::MD, micro_parquet::design::spacing::MD);
                 for (i, c) in hint.cards.iter().enumerate() {
-                    egui::Frame::none()
-                        .fill(tk.surface)
-                        .stroke(theme::line(tk.border))
-                        .rounding(egui::Rounding::same(theme::RADIUS_PANEL))
-                        .inner_margin(egui::Margin::same(theme::SPACE_M))
+                    crate::ui::tile::card_frame(dark)
+                        .inner_margin(egui::Margin::same(micro_parquet::design::spacing::LG))
                         .show(ui, |ui| {
                             ui.set_width(theme::HINT_CARD_W);
                             ui.vertical(|ui| {
-                                ui.label(theme::semibold(c.title).color(tk.ink));
-                                ui.add(egui::Label::new(egui::RichText::new(c.body).color(tk.muted)).wrap());
-                                ui.add_space(theme::SPACE_XS);
-                                let b = if i == 0 { theme::primary_button(ui, c.button) } else { ui.button(c.button) };
+                                ui.label(theme::semibold(c.title).size(micro_parquet::design::type_scale::TILE_TITLE).color(tk.ink));
+                                ui.add_space(micro_parquet::design::spacing::XS);
+                                ui.add(egui::Label::new(egui::RichText::new(c.body).size(micro_parquet::design::type_scale::CAPTION).color(tk.muted)).wrap());
+                                ui.add_space(micro_parquet::design::spacing::SM);
+                                let variant = if i == 0 {
+                                    crate::ui::kit::buttons::ButtonVariant::Primary
+                                } else {
+                                    crate::ui::kit::buttons::ButtonVariant::Secondary
+                                };
+                                let b = crate::ui::kit::buttons::button(ui, c.button, variant, crate::ui::kit::buttons::ButtonOpts::default());
                                 rects.push((c.button.to_string(), b.rect));
                                 if b.clicked() {
                                     act = Some(c.action);

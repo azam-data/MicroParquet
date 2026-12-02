@@ -7,6 +7,7 @@ use super::calc::compute;
 use super::data::ChartData;
 use super::layout::{chart_title, LayoutOpts};
 use super::library;
+#[cfg(feature = "banking")]
 use super::templates::{prepare, Ctx, Template};
 use crate::models::{resolved_scale, ColumnFormatSpec, MoneyScale, NumberDisplayFormat};
 use anyhow::{anyhow, bail, Result};
@@ -30,7 +31,10 @@ impl PackChart {
     pub fn label(&self) -> String {
         match self {
             PackChart::Saved { name } => format!("chart: {}", name),
+            #[cfg(feature = "banking")]
             PackChart::Template { template } => format!("template: {}", Template::from_id(template).map(|t| t.name()).unwrap_or("unknown")),
+            #[cfg(not(feature = "banking"))]
+            PackChart::Template { template } => format!("template: {}", template),
         }
     }
 }
@@ -93,6 +97,7 @@ pub fn build_item_charts(df: &DataFrame, chart: &PackChart, charts_dir: &Path, c
             let data = compute(df.clone().lazy(), &spec).map_err(|e| anyhow!("the saved chart '{}' could not be calculated: {:#}", name, e))?;
             Ok(vec![ItemChart { data, opts: opts_for(sc, decimals) }])
         }
+        #[cfg(feature = "banking")]
         PackChart::Template { template } => {
             let t = Template::from_id(template).ok_or_else(|| anyhow!("the template '{}' is not one of the banking templates.", template))?;
             if t == Template::YieldCurves {
@@ -112,6 +117,11 @@ pub fn build_item_charts(df: &DataFrame, chart: &PackChart, charts_dir: &Path, c
                 out.push(ItemChart { data, opts: opts_for(sc, decimals) });
             }
             Ok(out)
+        }
+        #[cfg(not(feature = "banking"))]
+        PackChart::Template { template } => {
+            let _ = dq;
+            bail!("Banking chart template '{}' requires the banking feature.", template)
         }
     }
 }

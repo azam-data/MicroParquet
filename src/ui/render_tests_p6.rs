@@ -20,7 +20,7 @@ fn overlaps(a: egui::Rect, b: egui::Rect) -> bool {
 /// `portable_data`, and a list "Tenor labels" suggested for "Term Period".
 fn term_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let df = DataFrame::new(vec![
         Series::new("Term Period".into(), &["6m", "1y", "1m", "3m", "abc", "100D"]),
@@ -135,7 +135,7 @@ fn u3_the_sort_list_manager_fits_and_every_button_works_by_a_real_click() {
         rig.click(button(&rig, "Close").center());
         assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: Close");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn u3_the_sort_dialog_offers_the_order_choice_and_a_list_or_tenor_sorts_the_tab(
         settle(&mut rig.app);
         assert!(rig.app.status_message.contains("1 value(s) are not tenors"), "{what}: {}", rig.app.status_message);
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn u3_the_pivot_field_menu_has_the_order_choice_and_a_suggested_list_is_preselec
         assert_eq!(rows[..5].to_vec(), vec!["1m", "3m", "100D", "6m", "1y"], "{what}: {rows:?}");
         assert_eq!(rows[5], "abc", "{what}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------------------ U1
@@ -511,7 +511,7 @@ fn u2_the_right_panel_is_dragged_to_a_width_clamped_saved_and_reset_by_a_double_
         assert!((rig.app.right_panel_w - theme::RIGHT_PANEL_W).abs() < 1.5, "{what}: a double click resets it: {}", rig.app.right_panel_w);
         assert_eq!(Settings::load(&rig.app.paths.root_dir).0.right_panel_width, None, "{what}: and the setting is cleared");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -589,7 +589,7 @@ fn u2_the_tabs_fit_one_row_and_a_tab_with_30_steps_scrolls_to_the_last_step_whic
             assert_eq!(rig.app.selected_step, Some(29), "{what}: the last step was clicked");
         }
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 fn open_sql_tab(rig: &mut Rig) -> Painted {
@@ -639,7 +639,7 @@ fn u2_the_sql_tab_has_the_editor_hint_buttons_history_and_error_box_and_they_fit
             assert!(rects.editor.width() > 200.0, "{what}");
         }
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -672,7 +672,7 @@ fn u2_a_12_line_query_runs_with_ctrl_enter_and_ctrl_shift_enter_opens_a_new_tab(
         assert_eq!(rig.app.tabs.len(), 2, "{what}: a new tab: {}", rig.app.status_message);
         assert_eq!(rig.app.tabs[0].steps.len(), 1, "{what}: the first tab is as it was");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -700,7 +700,7 @@ fn u2_a_bad_query_shows_its_error_under_the_editor_and_adds_no_step() {
         settle(&mut rig.app);
         assert!(rig.app.tabs[0].sql_error.is_none() && rig.app.tabs[0].steps.len() == 1, "{what}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -738,7 +738,7 @@ fn u2_the_history_keeps_ten_queries_and_a_click_on_one_puts_it_back_in_the_edito
         rig.click(oldest.center());
         assert_eq!(rig.app.tabs[0].sql_scratchpad, "SELECT Balance + 2 AS B FROM self", "{what}: the chosen query is in the editor");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -761,7 +761,7 @@ fn u2_view_sql_and_ctrl_k_sql_editor_open_the_panel_on_the_sql_tab() {
         rig.click(item.center());
         assert!(rig.app.show_steps_sidebar && rig.app.right_tab == RightTab::Sql, "{what}: Settings > SQL opened the panel on the SQL tab");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------------------ U6
@@ -838,7 +838,7 @@ fn u6_ctrl_equals_ctrl_minus_and_ctrl_0_zoom_and_ctrl_0_goes_back_to_the_default
         }
         assert!((rig.app.ui_zoom - 2.0).abs() < 1e-4, "{what}: not above 200%: {}", rig.app.ui_zoom);
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -878,7 +878,7 @@ fn u6_the_zoom_label_at_the_right_end_of_the_status_bar_opens_the_menu_and_its_i
         rig.app.run_command(&rig.ctx, CommandId::ZoomSetDefault);
         assert_eq!(micro_parquet::settings::Settings::load(&rig.app.paths.root_dir).0.default_zoom, Some(1.3), "{what}: Ctrl+K 'set the current zoom as the default'");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -907,7 +907,7 @@ fn u6_the_default_zoom_runs_from_50_to_200_percent_in_5_percent_steps() {
         rig.click(sixty.center());
         assert_eq!(micro_parquet::settings::Settings::load(&rig.app.paths.root_dir).0.default_zoom, Some(0.6), "{what}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------------------ U4
@@ -995,11 +995,12 @@ fn u4_about_has_the_version_build_date_capabilities_folder_key_and_fonts_and_fit
         let help = p.boxes.iter().find(|(t, _)| t == "Help").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the Help menu"));
         rig.click(help.center());
         let p = rig.draw(3);
-        let about = p.boxes.iter().find(|(t, _)| t.contains("About MicroParquet")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Help lists About"));
+        let about_label = format!("About {}", micro_parquet::edition::APP_NAME);
+        let about = p.boxes.iter().find(|(t, _)| t.contains(&about_label)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Help lists About"));
         rig.click(about.center());
         assert!(rig.app.show_about, "{what}");
         let p = rig.draw(6);
-        let r = assert_dialog_fits(&rig.ctx, "About MicroParquet", &what);
+        let r = assert_dialog_fits(&rig.ctx, &about_label, &what);
         let a = rig.app.about_rects;
         for (n, rc) in [("version", a.version), ("build", a.build), ("folder", a.folder), ("Open folder", a.open_folder), ("key", a.key), ("fonts", a.fonts), ("Close", a.close)] {
             assert!(rc.is_positive() && inside(rc, r.window), "{what}: '{n}' {rc:?} is inside the dialog {:?}", r.window);
@@ -1020,7 +1021,7 @@ fn u4_about_has_the_version_build_date_capabilities_folder_key_and_fonts_and_fit
         rig.click(rig.app.about_rects.close.center());
         assert!(!rig.app.show_about, "{what}: Close");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------------------ U5
@@ -1030,7 +1031,7 @@ use micro_parquet::chart::{ChartAgg, ChartKind, ChartSpec};
 /// A tab "book" of 250 rows (three pages) with Term Period in five tenors, a Risk grade, Balance and Rate.
 fn chart_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let n = 250usize;
     let tenors = ["6m", "1y", "1m", "100D", "3m"];
@@ -1105,7 +1106,7 @@ fn u5_the_chart_shows_the_whole_tab_with_category_names_on_the_x_axis_and_the_ti
             assert!(p.boxes.iter().any(|(x, _)| x.contains(t)), "{what}: '{t}' is a control");
         }
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1164,7 +1165,7 @@ fn u5_tenor_order_aggregation_series_and_top_n_work_by_real_clicks_and_are_remem
         rig2.draw(8);
         assert_eq!((rig2.app.chart.spec.top_n, rig2.app.chart.spec.kind), (3, ChartKind::Line), "{what}: the tab's choices were kept");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1193,7 +1194,7 @@ fn u5_a_text_value_column_is_refused_in_the_chart_with_its_type_and_open_as_tab_
         assert_eq!(t.cached_slice.height(), 5, "{what}");
         assert!(t.title.starts_with("Chart: Sum of Balance by Term Period"), "{what}: {}", t.title);
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1219,7 +1220,7 @@ fn u5_a_tooltip_has_the_whole_category_the_series_the_value_in_the_columns_forma
     // a long label is cut on the axis and whole in the tooltip
     assert_eq!(crate::ui::chart::short_label("Khulna Division West Zone", 14), "Khulna Divisi\u{2026}");
     assert_eq!(crate::ui::chart::short_label("DHAKA", 14), "DHAKA");
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------------------ U7
@@ -1229,7 +1230,7 @@ const ZONES: [&str; 6] = ["DHAKA NORTH", "WEST-1 ZONE", "Khulna, West", "CTG SOU
 /// A tab "book" of 250 rows (three pages): Zone cycles through four names and two blanks, plus a null; a 2,000-value Code column.
 fn pick_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let n = 250usize;
     let zones: Vec<Option<String>> = (0..n).map(|i| if i == 7 { None } else { Some(ZONES[i % 6].to_string()) }).collect();
@@ -1313,7 +1314,7 @@ fn u7_the_picker_lists_every_distinct_value_with_its_count_and_two_clicks_pick_t
         settle(&mut rig.app);
         assert_eq!(rig.app.tabs[0].total_rows, zone_rows(250, &["DHAKA NORTH", "WEST-1 ZONE"]), "{what}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 const DHAKA: &str = "DHAKA NORTH";
@@ -1367,7 +1368,7 @@ fn u7_a_value_with_a_comma_blank_not_in_list_select_all_and_clear_work_by_real_c
         settle(&mut rig.app);
         assert_eq!(rig.app.tabs[0].total_rows, 250 - zone_rows(250, &[DHAKA, CTG]), "{what}: not in list keeps every other row, the blank ones too (G6)");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1405,7 +1406,7 @@ fn u7_a_column_with_many_values_shows_the_note_and_the_search_finds_a_value_outs
         rig.click(pick_row(&rig, "k1500").center());
         assert_eq!(rig.app.filter.conditions[0].values, vec!["k1500"], "{what}");
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1443,7 +1444,7 @@ fn u7_a_conditional_column_rule_has_the_same_picker_and_an_old_typed_value_shows
             assert!(f == "Core" && core || f != "Core" && !core, "{what}: {z} -> {f}");
         }
     }
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
@@ -1455,7 +1456,7 @@ fn u7_the_picker_lists_the_values_in_the_columns_custom_list_order_when_it_has_o
     click_pick_button(&mut rig);
     let labels: Vec<String> = rig.app.picker.rects.rows.iter().map(|(l, _)| l.clone()).collect();
     assert_eq!(labels, vec!["CTG SOUTH", "Khulna, West", "DHAKA NORTH", "WEST-1 ZONE", "(blank)"], "the listed values first, the rest naturally, blank last");
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ---- U1 correction: a Parquet file that matches a saved schema behaves like a CSV
@@ -1529,6 +1530,9 @@ fn u1_a_parquet_file_with_apply_without_asking_opens_at_once_with_a_message_nami
 
 // ---- P1: saved tool runs
 
+#[cfg(feature = "banking")]
+mod banking_p6_p1p2 {
+use super::*;
 use micro_parquet::banking::{GapInputSpec, GapRole as P1GapRole, RateShockSpec};
 use micro_parquet::tool_runs::*;
 use micro_parquet::dq::{dq_dir, list_rulesets, load_ruleset};
@@ -1549,9 +1553,9 @@ fn p1_book() -> DataFrame {
 }
 
 /// A tab "Loans" and the repricing-gap result tab made from it; the data folder is the test's own.
-fn p1_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
+pub(super) fn p1_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let src = parquet_source(&root, "loans", p1_book());
     app.create_tab_from_source("Loans".into(), src.clone(), vec![], HashMap::new());
@@ -1642,7 +1646,7 @@ fn p1_a_result_tab_menu_offers_re_run_and_save_run_and_a_plain_tab_does_not() {
         rig.draw(4);
         rig.click(runs_button(&rig, "Cancel").center());
         assert_eq!(list_runs(&runs_dir()), vec!["rg".to_string()], "{what}");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -1684,7 +1688,7 @@ fn p1_re_run_with_changes_opens_the_tools_dialog_with_the_saved_inputs() {
         assert!(rig.app.status_message.contains("Re-run") && rig.app.status_message.contains("not open"), "{what}: {}", rig.app.status_message);
         rig.app.status_message.clear();
         assert!(rig.app.prefill_run(&run).is_err());
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -1758,7 +1762,7 @@ fn p1_every_tool_dialog_takes_its_inputs_from_a_saved_run() {
     rig.app.prefill_run(&ToolRun::PivotTab(PivotTabRun { source: names("Sept"), pivot: Some(TransformStep::from_pivot_spec(spec)) })).expect("pivot");
     assert_eq!(rig.app.active_tool, ActiveToolModal::PivotBuilder);
     assert_eq!((rig.app.active_tab, rig.app.pivot_builder.spec.rows.clone(), rig.app.pivot_builder.new_tab), (sept, vec!["SIDE".to_string()], true));
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ---- P2: report packs
@@ -1778,7 +1782,7 @@ fn pack_field(rig: &Rig, name: &str) -> egui::Rect {
 /// Loans and Deposits opened from CSV files, a gap ladder made from them, and a data folder of the test's own.
 fn packs_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let loans = root.join("loans_oct.csv");
     let deposits = root.join("deposits_oct.csv");
@@ -1812,11 +1816,6 @@ fn packs_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
 fn pclick_btn(rig: &mut Rig, name: &str) {
     let r = pack_btn(rig, name);
     pclick(rig, r);
-}
-
-fn pclick(rig: &mut Rig, r: egui::Rect) {
-    rig.step(vec![egui::Event::PointerMoved(r.center())]);
-    rig.click_later(r.center());
 }
 
 #[test]
@@ -1909,7 +1908,7 @@ fn p2_the_pack_builder_fits_builds_a_pack_by_clicks_saves_it_and_runs_it() {
         settle(&mut rig.app);
         assert!(!root.join("out.xlsx").exists(), "{what}: nothing written");
         assert!(rig.app.status_message.contains("failed") && rig.app.status_message.contains("'Deposits'"), "{what}: {}", rig.app.status_message);
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -2002,11 +2001,19 @@ fn c6_an_items_chart_is_chosen_from_its_drop_down_the_chart_book_is_ticked_and_t
         pclick(&mut rig, none);
         rig.draw(6);
         assert!(rig.app.packs.pack.items[0].chart.is_none(), "{what}");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
+}
+} // mod banking_p6_p1p2
+
+fn pclick(rig: &mut Rig, r: egui::Rect) {
+    rig.step(vec![egui::Event::PointerMoved(r.center())]);
+    rig.click_later(r.center());
 }
 
 // ---- P3: month-on-month variance
+use micro_parquet::dq::{dq_dir, list_rulesets, load_ruleset};
+use micro_parquet::tool_runs::*;
 
 fn mom_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
@@ -2092,7 +2099,7 @@ const DQ_BOOK: &str = "Account_No,Rate,Open_Date,Maturity,Balance\nA01,9.5,2020-
 
 fn dq_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let p = app.paths.root_dir.join("book.csv");
     std::fs::write(&p, DQ_BOOK).expect("book");
     let mut cfg = micro_parquet::engine::auto_detect_smart_schema(&p).expect("schema");
@@ -2214,15 +2221,19 @@ fn p4_the_scorecard_dialog_fits_runs_the_sample_rules_and_opens_the_tabs_by_clic
         assert!(list_rulesets(&dq_dir()).contains(&"bank".to_string()), "{what}: {:?}", rig.app.dq.message);
         let bank = load_ruleset(&dq_dir(), "bank").expect("loads");
         assert_eq!(bank.rules.len(), 6, "{what}");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
 // ---- P5: Mudaraba profit distribution
 
-fn mud_rig(name: &str, ppp: f32, w: f32, h: f32, extra: bool) -> Rig {
+#[cfg(feature = "banking")]
+mod banking_p6_p5p6 {
+use super::*;
+
+pub(super) fn mud_rig(name: &str, ppp: f32, w: f32, h: f32, extra: bool) -> Rig {
     let mut app = test_app(name);
-    micro_parquet::rules::set_data_dir_override(Some(app.paths.root_dir.clone()));
+    micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let mut products = vec!["MSND", "MSB", "MTDR-1Y"];
     let mut avg = vec![200.0, 300.0, 500.0];
@@ -2240,7 +2251,7 @@ fn mud_rig(name: &str, ppp: f32, w: f32, h: f32, extra: bool) -> Rig {
     rig
 }
 
-fn mud_btn(rig: &Rig, name: &str) -> egui::Rect {
+pub(super) fn mud_btn(rig: &Rig, name: &str) -> egui::Rect {
     rig.app.mud.rects.buttons.iter().find(|(n, _)| n == name).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: the button '{name}' was drawn", rig.what))
 }
 
@@ -2279,7 +2290,7 @@ fn p5_the_mudaraba_dialog_shows_the_sample_banner_and_parameters_and_builds_the_
         assert!(products.contains(&"Sample parameters".to_string()) && products.contains(&"Parameter file".to_string()), "{what}: {products:?}");
         let profit = df.column("Profit").expect("profit").f64().expect("f64").get(0).expect("first profit");
         assert!((profit - 0.707368).abs() < 5e-7, "{what}: MSND profit {profit}");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -2296,7 +2307,7 @@ fn p5_a_product_without_a_weightage_stops_the_build_and_is_named() {
     settle(&mut rig.app);
     assert_eq!(rig.app.tabs.len(), 1, "no tab is made");
     assert!(rig.app.status_message.contains("MFD-X") && rig.app.status_message.contains("no weightage"), "{}", rig.app.status_message);
-    micro_parquet::rules::set_data_dir_override(None);
+    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ---- P6: the gap ladder's TDRR stress option
@@ -2304,7 +2315,7 @@ fn p5_a_product_without_a_weightage_stops_the_build_and_is_named() {
 #[test]
 fn p6_the_gap_dialog_has_the_stress_option_that_needs_a_profile_and_names_the_tab_stressed() {
     for (ppp, w, h) in SCREENS {
-        let mut rig = p1_rig("p6p6a", ppp, w, h);
+        let mut rig = banking_p6_p1p2::p1_rig("p6p6a", ppp, w, h);
         let what = rig.what.clone();
         let root = rig.app.paths.root_dir.clone();
         let dir = root.join("behaviour");
@@ -2341,7 +2352,7 @@ fn p6_the_gap_dialog_has_the_stress_option_that_needs_a_profile_and_names_the_ta
         // unticked, the name is as before
         rig.app.gap.stress_tdrr = false;
         assert!(!rig.app.gap_ladder_source().expect("source").0.contains("stressed"), "{what}");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -2390,7 +2401,7 @@ fn g7_two_tabs_of_the_same_title_get_unique_titles_and_a_saved_run_finds_its_fil
 }
 
 /// Scrolls the Mudaraba dialog's body with the wheel until the control is inside the window, then clicks it.
-fn mud_scroll_click(rig: &mut Rig, name: &str) {
+pub(super) fn mud_scroll_click(rig: &mut Rig, name: &str) {
     let title = format!("{}  Mudaraba profit distribution", theme::ph::SCALES);
     for _ in 0..40 {
         let b = mud_btn(rig, name);
@@ -2460,9 +2471,10 @@ fn e1_edit_parameters_saves_a_new_file_dated_today_and_never_overwrites() {
         rig.draw(4);
         assert!(rig.app.mud.edit.as_ref().and_then(|d| d.message.clone()).is_some_and(|(bad, m)| bad && m.contains("never overwritten")), "{what}: {:?}", rig.app.mud.edit.as_ref().map(|d| d.message.clone()));
         assert_eq!(std::fs::read(&new_file).expect("read"), before, "{what}: never overwritten");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
+} // mod banking_p6_p5p6
 
 // ------------------------------------------------------------------------------------------ F2
 
@@ -2545,7 +2557,7 @@ fn f2_view_side_panel_switches_tabs_on_and_off_saves_them_and_hiding_all_hides_t
         let p = rig.draw(4);
         assert!(rig.app.side_panel_shown() && rig.app.right_tab == RightTab::Chart, "{what}");
         assert!(tab_label_boxes(&p).iter().any(|(n, _)| n == "Chart"), "{what}");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -2611,6 +2623,7 @@ fn click_menu(rig: &mut Rig, name: &str) -> Painted {
     rig.draw(3)
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn f3_the_menus_are_file_edit_view_banking_export_help_and_edit_has_undo_redo_the_transforms_and_data_checks() {
     for (ppp, w, h) in SCREENS {
@@ -2662,7 +2675,7 @@ fn f3_the_menus_are_file_edit_view_banking_export_help_and_edit_has_undo_redo_th
             let top: Vec<CommandId> = micro_parquet::commands::rank(q, &entries).iter().take(3).map(|i| micro_parquet::commands::COMMANDS[*i].id).collect();
             assert!(top.contains(&id), "{what}: Ctrl+K '{q}' finds {id:?}: {top:?}");
         }
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -2697,10 +2710,12 @@ fn f3_view_toolbar_buttons_switch_each_button_off_and_on_and_are_saved() {
         let p = rig.draw(4);
         let has_icon = |id: CommandId| p.boxes.iter().any(|(t, b)| b.top() < theme::TOP_BAR_H && (t.trim() == icon(id) || t.trim().ends_with(&format!("  {}", crate::ui::commands::toolbar_label(id))) || t.trim() == crate::ui::commands::toolbar_label(id)));
         assert!(!has_icon(CommandId::Pivot) && !has_icon(CommandId::ToggleChart), "{what}: Pivot and Chart are off the bar");
-        assert!(has_icon(CommandId::Filter) && has_icon(CommandId::ToggleSql) && has_icon(CommandId::RateProfile), "{what}: the others stay");
+        assert!(has_icon(CommandId::Filter) && has_icon(CommandId::ToggleSql), "{what}: the others stay");
+        #[cfg(feature = "banking")]
+        assert!(has_icon(CommandId::RateProfile), "{what}: RateProfile stays");
         let (again, _) = micro_parquet::settings::Settings::load(&rig.app.paths.root_dir);
         assert_eq!(again.toolbar_hidden, vec!["Pivot".to_string(), "Chart".to_string()], "{what}: saved in settings.json");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -2751,14 +2766,15 @@ fn j1_buttons_keep_their_labels_at_both_scales_and_at_1000_px_the_rightmost_fold
         if w < 1100.0 {
             assert!(!folded.is_empty(), "{what}: at 1000 px something is folded");
         }
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
+#[cfg(feature = "banking")]
 #[test]
 fn j2_the_zero_fill_box_decides_whether_a_missing_day_stops_the_run_or_is_listed_in_the_footer() {
     for (ppp, w, h) in SCREENS {
-        let mut rig = mud_rig("p6j2", ppp, w, h, false);
+        let mut rig = banking_p6_p5p6::mud_rig("p6j2", ppp, w, h, false);
         let what = rig.what.clone();
         // November: MSND has every day, MSB lacks the 30th
         let (mut p, mut b, mut d) = (Vec::new(), Vec::new(), Vec::new());
@@ -2784,10 +2800,10 @@ fn j2_the_zero_fill_box_decides_whether_a_missing_day_stops_the_run_or_is_listed
             (m.start, m.end, m.income, m.other, m.daily, m.date_col) = ("2026-11-01".into(), "2026-11-30".into(), "12".into(), "240".into(), true, "Day".into());
         }
         rig.draw(6);
-        mud_scroll_click(&mut rig, "Count missing days as zero balance");
+        banking_p6_p5p6::mud_scroll_click(&mut rig, "Count missing days as zero balance");
         assert!(rig.app.mud.zero_fill, "{what}: the click ticked the box");
         rig.draw(4);
-        { let b = mud_btn(&rig, "Build distribution"); pclick(&mut rig, b); }
+        { let b = banking_p6_p5p6::mud_btn(&rig, "Build distribution"); pclick(&mut rig, b); }
         settle(&mut rig.app);
         assert_eq!(rig.app.tabs.len(), 3, "{what}: {}", rig.app.status_message);
         let t = &rig.app.tabs[2];
@@ -2799,9 +2815,9 @@ fn j2_the_zero_fill_box_decides_whether_a_missing_day_stops_the_run_or_is_listed
         rig.app.active_tab = 1;
         rig.app.run_command(&rig.ctx, CommandId::Mudaraba);
         rig.draw(4);
-        mud_scroll_click(&mut rig, "Count missing days as zero balance");
+        banking_p6_p5p6::mud_scroll_click(&mut rig, "Count missing days as zero balance");
         assert!(!rig.app.mud.zero_fill, "{what}: unticked");
         assert!(rig.app.mudaraba_source().is_ok_and(|(_, src)| matches!(src, TabSource::MudarabaPool { spec, .. } if !spec.zero_fill_missing_days)), "{what}: the source stores the box as off");
-        micro_parquet::rules::set_data_dir_override(None);
+        micro_parquet::paths::set_data_dir_override(None);
     }
 }
