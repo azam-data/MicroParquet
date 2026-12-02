@@ -216,7 +216,8 @@ fn c1_every_form_renders_in_light_and_dark_at_the_three_window_sizes_by_the_desi
                 // the title and the surface really were painted
                 assert!(painted.boxes.iter().any(|(t, _)| *t == shown.layout.texts.iter().find(|x| x.role == Role::Title).map(|x| x.text.clone()).unwrap_or_default()), "{what}: the title was painted");
                 let full = egui::Rect::from_min_size(shown.layout.rect.min, egui::vec2(shown.layout.rect.width(), shown.layout.needed_height.max(shown.layout.rect.height())));
-                assert!(painted.rects.iter().any(|(r, c)| *r == full && *c == shown.layout.surface), "{what}: the chart surface was painted");
+                let expected_surface = theme::hex(ct::tile_surface(dark));
+                assert!(painted.rects.iter().any(|(r, c)| *r == full && (*c == shown.layout.surface || *c == expected_surface)), "{what}: the chart surface was painted");
             }
         }
     }

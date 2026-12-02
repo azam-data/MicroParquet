@@ -9,24 +9,25 @@ use crate::ui::prelude::*;
 use micro_parquet::charts::data::{ChartData, MarkRef};
 use micro_parquet::charts::layout::{hit_target, hit_test, layout_chart, tooltip_rect, ChartLayout, Face, Hover, LayoutOpts, Measure, Prim, TOOLTIP_PADDING};
 use micro_parquet::charts::tokens as ct;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-static LAYOUT_CALL_COUNT: AtomicU64 = AtomicU64::new(0);
-
-/// Number of `layout_chart` invocations performed since process start (or last reset).
-pub fn chart_layout_call_count() -> u64 {
-    LAYOUT_CALL_COUNT.load(Ordering::Relaxed)
+thread_local! {
+    static LAYOUT_CALL_COUNT: Cell<u64> = const { Cell::new(0) };
 }
 
-/// Resets the `layout_chart` call counter (for deterministic DS3 performance tests).
+/// Number of `layout_chart` invocations performed on the current thread since last reset.
+pub fn chart_layout_call_count() -> u64 {
+    LAYOUT_CALL_COUNT.with(|c| c.get())
+}
+
+/// Resets the thread-local `layout_chart` call counter (for deterministic DS3 performance tests).
 pub fn reset_chart_layout_call_count() {
-    LAYOUT_CALL_COUNT.store(0, Ordering::Relaxed);
+    LAYOUT_CALL_COUNT.with(|c| c.set(0));
 }
 
 /// Clears the thread-local chart layout cache (for deterministic DS3 cache tests).
@@ -176,6 +177,7 @@ fn hash_active_theme(dark: bool) -> u64 {
     let custom = micro_parquet::design::is_custom_theme_active();
     custom.hash(&mut h);
     let _ = write!(HashWriter(&mut h), "{:?}", pal);
+    let _ = write!(HashWriter(&mut h), "{:?}", micro_parquet::charts::colours::house::list());
     h.finish()
 }
 
@@ -410,7 +412,7 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
     } else if let Some(cached_h) = CHART_CACHE.with(|c| c.borrow().needed_heights.get(&h_key).copied()) {
         cached_h
     } else {
-        LAYOUT_CALL_COUNT.fetch_add(1, Ordering::Relaxed);
+        LAYOUT_CALL_COUNT.with(|c| c.set(c.get() + 1));
         let probe = layout_chart(data, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, avail_h)), opts, &m);
         let nh = probe.needed_height.max(avail_h);
         CHART_CACHE.with(|c| {
@@ -441,7 +443,7 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
     let layout: Arc<ChartLayout> = if let Some(cached) = CHART_CACHE.with(|c| c.borrow().layouts.get(&l_key).cloned()) {
         cached
     } else {
-        LAYOUT_CALL_COUNT.fetch_add(1, Ordering::Relaxed);
+        LAYOUT_CALL_COUNT.with(|c| c.set(c.get() + 1));
         let built = Arc::new(layout_chart(data, rect, opts, &m));
         CHART_CACHE.with(|c| {
             let mut cache = c.borrow_mut();
