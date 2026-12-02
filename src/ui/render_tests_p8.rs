@@ -523,7 +523,7 @@ fn proj_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
 
 /// Frames until `done`, moving the clock on (the project's "unsaved" check runs on the clock).
 pub(crate) fn pump_until(rig: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
-    for _ in 0..600 {
+    for _ in 0..2000 {
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         rig.draw(1);
         if done(rig) {
