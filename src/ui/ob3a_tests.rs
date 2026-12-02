@@ -68,3 +68,29 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
         }
     }
 }
+
+#[test]
+fn live_app_six_panel_shell_is_wired_into_frame_ui_for_all_panels() {
+    let mut app = crate::ui::tests::test_app("live_shell6");
+    app.use_shell6_rail = true;
+    app.shell6.rail_collapsed = false;
+    let (ctx, input) = screen(1.0, 1280.0, 720.0);
+    theme::apply_ui_theme(&ctx, false, 1.0);
+
+    for panel in Panel6::ALL {
+        app.activate_panel6(panel);
+        let out = ctx.run(input.clone(), |c| {
+            app.frame_ui(c);
+        });
+        assert!(
+            !out.shapes.is_empty(),
+            "live frame_ui produced no shapes on panel {:?}",
+            panel
+        );
+    }
+
+    // Verify loading a built-in sample dataset works end-to-end into a live tab
+    let df = micro_parquet::samples::SampleDataset::RetailSales.build();
+    app.open_in_memory_df("Retail Sales", df).expect("open sample dataset");
+    assert_eq!(app.shell6.active_panel, Panel6::Data);
+}

@@ -155,7 +155,7 @@ impl MicroParquetApp {
 
     /// Draws the bar. Returns the rectangle of every item drawn.
     pub(crate) fn render_top_bar(&mut self, ctx: &egui::Context) -> BarRects {
-        let tk = *theme::tokens(self.dark_mode);
+        let tk = theme::active_tokens(self.dark_mode);
         let mut rects: BarRects = Vec::new();
         let visible = self.visible_bar_items();
         egui::TopBottomPanel::top("top_bar")
@@ -211,7 +211,7 @@ impl MicroParquetApp {
     }
 
     fn draw_bar_left(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, plan: &BarPlan, visible: &[BarEntry], rects: &mut BarRects) {
-        let tk = *theme::tokens(self.dark_mode);
+        let tk = theme::active_tokens(self.dark_mode);
 
         // app mark
         let (rect, _) = ui.allocate_exact_size(egui::vec2(theme::APP_MARK_SIZE, theme::APP_MARK_SIZE), egui::Sense::hover());
