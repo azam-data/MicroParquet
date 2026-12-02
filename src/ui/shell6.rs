@@ -68,6 +68,7 @@ pub enum HomeAction {
     PasteClipboard,
     AppendFolder,
     LoadSample { dataset: SampleDataset, auto_explore: bool },
+    OpenPdf,
     ExploreActive,
     GoPanel(Panel6),
 }
@@ -307,6 +308,9 @@ pub fn render_home_panel(
                             }
                             if buttons::button(ui, "Open HTML Table", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
                                 action = Some(HomeAction::OpenHtml);
+                            }
+                            if buttons::button(ui, "Open PDF Publication (.pdf)", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                                action = Some(HomeAction::OpenPdf);
                             }
                             if buttons::button(ui, "Paste Clipboard", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
                                 action = Some(HomeAction::PasteClipboard);

@@ -1064,6 +1064,15 @@ impl MicroParquetApp {
         use crate::ui::shell6::HomeAction;
         match act {
             HomeAction::OpenFile => self.initiate_file_open(false),
+            HomeAction::OpenPdf => {
+                #[cfg(not(test))]
+                if let Some(p) = rfd::FileDialog::new()
+                    .add_filter("PDF Publication", &["pdf"])
+                    .pick_file()
+                {
+                    self.open_data_file(p, false);
+                }
+            }
             HomeAction::OpenExcel => {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx"]).pick_file() {
