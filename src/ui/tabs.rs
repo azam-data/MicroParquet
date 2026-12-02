@@ -54,8 +54,8 @@ impl MicroParquetApp {
         #[cfg(not(test))]
         let picked = rfd::FileDialog::new()
             .add_filter(
-                "Data Files (CSV, Parquet, Excel, JSON, HTML)",
-                &["csv", "parquet", "xlsx", "json", "ndjson", "jsonl", "html", "htm"],
+                "Data Files (CSV, Parquet, Excel, JSON, HTML, PDF)",
+                &["csv", "parquet", "xlsx", "json", "ndjson", "jsonl", "html", "htm", "pdf"],
             )
             .pick_file();
         let Some(path) = picked else {
@@ -64,13 +64,33 @@ impl MicroParquetApp {
         self.open_data_file(path, direct_convert_only);
     }
 
-    /// Opens a CSV, Parquet, Excel (.xlsx), JSON/NDJSON, or HTML table file.
+    /// Opens a CSV, Parquet, Excel (.xlsx), JSON/NDJSON, HTML table, or PDF publication file.
     pub(crate) fn open_data_file(&mut self, path: PathBuf, direct_convert_only: bool) {
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_lowercase();
+
+        if ext == "pdf" {
+            let label = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("pdf_publication")
+                .to_string();
+            let dirs = micro_parquet::pdf_publications::default_recipe_dirs(Some(&self.paths.root_dir));
+            match micro_parquet::pdf_publications::import_pdf_publication(&path, &dirs) {
+                Ok((df, summary)) => match self.open_in_memory_df(&label, df) {
+                    Ok(()) => {
+                        self.shell6.connector_status = Some(summary.clone());
+                        self.status_message = summary;
+                    }
+                    Err(e) => self.status_message = e,
+                },
+                Err(e) => self.status_message = format!("Could not import PDF {}: {e}", path.display()),
+            }
+            return;
+        }
 
         if matches!(ext.as_str(), "xlsx" | "json" | "ndjson" | "jsonl" | "html" | "htm") {
             let label = path

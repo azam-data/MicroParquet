@@ -1,0 +1,42 @@
+{
+  "id": "bb_provisional_remittances_fy",
+  "publication": "Bangladesh Bank — Provisional Workers' Remittance (BOP Division)",
+  "table_name": "Fiscal Year Monthly Workers' Remittance (Historical)",
+  "unit": "million USD",
+  "anchors": [
+    "In million USD",
+    "Jul",
+    "Total"
+  ],
+  "columns": [
+    { "name": "FY", "x_min": 0.0, "x_max": 95.0 },
+    { "name": "Jul", "x_min": 95.0, "x_max": 145.0 },
+    { "name": "Aug", "x_min": 145.0, "x_max": 195.0 },
+    { "name": "Sept", "x_min": 195.0, "x_max": 245.0 },
+    { "name": "Oct", "x_min": 245.0, "x_max": 295.0 },
+    { "name": "Nov", "x_min": 295.0, "x_max": 345.0 },
+    { "name": "Dec", "x_min": 345.0, "x_max": 395.0 },
+    { "name": "Jan", "x_min": 395.0, "x_max": 445.0 },
+    { "name": "Feb", "x_min": 445.0, "x_max": 495.0 },
+    { "name": "Mar", "x_min": 495.0, "x_max": 545.0 },
+    { "name": "Apr", "x_min": 545.0, "x_max": 595.0 },
+    { "name": "May", "x_min": 595.0, "x_max": 645.0 },
+    { "name": "Jun", "x_min": 645.0, "x_max": 695.0 },
+    { "name": "Total", "x_min": 695.0, "x_max": 800.0 }
+  ],
+  "row_tolerance": 4.5,
+  "default_indicator": "Workers' Remittance",
+  "min_populated_value_cols": 4,
+  "rules": {
+    "pair_percent_line": false,
+    "carry_fiscal_year_down": false,
+    "subtotal_handling": "tag",
+    "subtotal_keywords": ["total", "grand total"],
+    "stitch_next_page": false,
+    "label_map": {
+      "Sept": "September"
+    },
+    "split_status_markers": true,
+    "missing_tokens": ["---", "--", "-", "NA", "N A", "N/A", "..", ""]
+  }
+}

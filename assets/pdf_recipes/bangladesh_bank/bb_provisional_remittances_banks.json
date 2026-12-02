@@ -1,0 +1,36 @@
+{
+  "id": "bb_provisional_remittances_banks",
+  "publication": "Bangladesh Bank — Provisional Workers' Remittance (BOP Division)",
+  "table_name": "Bank-wise Weekly & Monthly Workers' Remittance",
+  "unit": "million USD",
+  "anchors": [
+    "BANGLADESH BANK",
+    "Statistics Department (BOP Division)",
+    "Workers' Remittance"
+  ],
+  "columns": [
+    { "name": "Bank", "x_min": 0.0, "x_max": 230.0 },
+    { "name": "Prev_Month", "x_min": 230.0, "x_max": 295.0 },
+    { "name": "Week_1", "x_min": 295.0, "x_max": 355.0 },
+    { "name": "Week_2", "x_min": 355.0, "x_max": 415.0 },
+    { "name": "Week_3", "x_min": 415.0, "x_max": 475.0 },
+    { "name": "Week_4", "x_min": 475.0, "x_max": 535.0 },
+    { "name": "Month_Total", "x_min": 535.0, "x_max": 620.0 }
+  ],
+  "row_tolerance": 4.5,
+  "default_indicator": "Workers' Remittance",
+  "min_populated_value_cols": 5,
+  "rules": {
+    "pair_percent_line": false,
+    "carry_fiscal_year_down": false,
+    "subtotal_handling": "tag",
+    "subtotal_keywords": ["sub total", "subtotal", "grand total", "total"],
+    "stitch_next_page": false,
+    "label_map": {
+      "RAKUB.": "RAKUB",
+      "Sept": "September"
+    },
+    "split_status_markers": true,
+    "missing_tokens": ["---", "--", "-", "NA", "N A", "N/A", "..", ""]
+  }
+}
