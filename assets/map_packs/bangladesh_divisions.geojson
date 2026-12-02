@@ -1,0 +1,45 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "name": "Rangpur", "ADM1_EN": "Rangpur" },
+      "geometry": { "type": "Polygon", "coordinates": [[[88.2, 25.3], [89.8, 25.3], [89.8, 26.6], [88.2, 26.6], [88.2, 25.3]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Rajshahi", "ADM1_EN": "Rajshahi" },
+      "geometry": { "type": "Polygon", "coordinates": [[[88.1, 24.0], [89.7, 24.0], [89.7, 25.2], [88.1, 25.2], [88.1, 24.0]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Mymensingh", "ADM1_EN": "Mymensingh" },
+      "geometry": { "type": "Polygon", "coordinates": [[[89.8, 24.4], [91.1, 24.4], [91.1, 25.3], [89.8, 25.3], [89.8, 24.4]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Sylhet", "ADM1_EN": "Sylhet" },
+      "geometry": { "type": "Polygon", "coordinates": [[[91.1, 24.1], [92.4, 24.1], [92.4, 25.2], [91.1, 25.2], [91.1, 24.1]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Dhaka", "ADM1_EN": "Dhaka" },
+      "geometry": { "type": "Polygon", "coordinates": [[[89.5, 23.1], [91.0, 23.1], [91.0, 24.4], [89.5, 24.4], [89.5, 23.1]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Khulna", "ADM1_EN": "Khulna" },
+      "geometry": { "type": "Polygon", "coordinates": [[[88.6, 21.7], [89.9, 21.7], [89.9, 23.9], [88.6, 23.9], [88.6, 21.7]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Barishal", "ADM1_EN": "Barishal" },
+      "geometry": { "type": "Polygon", "coordinates": [[[89.9, 21.8], [90.9, 21.8], [90.9, 23.1], [89.9, 23.1], [89.9, 21.8]]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "name": "Chattogram", "ADM1_EN": "Chattogram" },
+      "geometry": { "type": "Polygon", "coordinates": [[[90.9, 20.8], [92.6, 20.8], [92.6, 24.1], [90.9, 24.1], [90.9, 20.8]]] }
+    }
+  ]
+}

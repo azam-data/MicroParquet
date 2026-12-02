@@ -310,3 +310,4 @@ mod ob3c_report_studio;
 mod ob4_release;
 mod ob2p_pdf_publications;
 mod ob3d_formula_measures;
+mod ob_charts_bc;

@@ -154,11 +154,18 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| OB3d | Done | *(this commit)* | Added `src/formula_measures.rs` (tokenizer + recursive-descent parser `parse_formula`, memoized filter-context evaluator `FormulaEngine` with `SUM`/`AVG`/`MIN`/`MAX`/`COUNT`, `[MeasureRef]` with cycle detection, arithmetic, `CALCULATE(..., col = val, ALL(col), ALL())`, safe `DIVIDE` explaining zero denominators loudly or returning explicit fallback, `RANK`, `RUNNING_TOTAL`, and live editor tester `test_formula_live`), exported in `src/lib.rs`, and verified against hand-worked numbers in `tests/phase3/ob3d_formula_measures.rs` on MicroParquet (2/2, 0.01s) and Pivotry `--no-default-features` (2/2, 0.05s). |
+| OB3d | Done | `69561e2` | Added `src/formula_measures.rs` (tokenizer + recursive-descent parser `parse_formula`, memoized filter-context evaluator `FormulaEngine` with `SUM`/`AVG`/`MIN`/`MAX`/`COUNT`, `[MeasureRef]` with cycle detection, arithmetic, `CALCULATE(..., col = val, ALL(col), ALL())`, safe `DIVIDE` explaining zero denominators loudly or returning explicit fallback, `RANK`, `RUNNING_TOTAL`, and live editor tester `test_formula_live`), exported in `src/lib.rs`, and verified against hand-worked numbers in `tests/phase3/ob3d_formula_measures.rs` on MicroParquet (2/2, 0.01s) and Pivotry `--no-default-features` (2/2, 0.05s). |
+
+## Growth Wave — Chart Waves B & C (HTML-First Extended Charts + Offline Maps)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| Wave B / C | Done | *(this commit)* | Added `src/charts/wave_b.rs` (`Sunburst`, `CalendarHeatmap`, `Candlestick`, `SlopeChart`, `GanttTimeline` — explicitly labelled `"HTML-first (ECharts)"`, offline DS1-themed ECharts JSON + native `ChartLayout` preview) and `src/charts/maps.rs` (offline filled choropleth maps with pure-Rust RFC 7946 GeoJSON loader, external map-pack discovery via `discover_map_packs` with zero compiled-in boundary files, alias matching + loud unmatched-region reporting, ECharts map option + native polygon projection); added optional external map packs under `assets/map_packs/` (`bangladesh_divisions.geojson`, `world_regions.geojson`, `README.md`); verified `tests/phase3/ob_charts_bc.rs` on MicroParquet (2/2, 0.17s) and Pivotry `--no-default-features` (2/2, 0.02s). |
 
 ## Overall Roadmap Status
 
 - **Milestone 1 (Pivotry v0.1 Public Preview): COMPLETE** (`OB0`, `OB1`, `DS0`–`DS9`, `OB2`, `OB3a`, `OB3b`, `OB3c`, `OB4`).
 - **Milestone 2 (Pivotry v0.2: Publications & Expanded Visuals): COMPLETE** (`OB2p`, `OB3b`).
 - **Milestone 3 (Pivotry v0.3: Formula Measures & Polish): COMPLETE** (`OB3d`, `DS8`, `DS9`).
-- **Optional Future Waves:** Full build with DuckDB, Chart Waves B/C (maps), workspace crate split (`OB6`), and SQLite/ODBC/PostgreSQL/MySQL snapshot connectors.
+- **Growth Wave (Chart Waves B & C — Extended Charts & Offline Maps): COMPLETE** (DuckDB skipped by owner decision).
+- **Optional Future Waves:** Workspace crate split (`OB6`) and SQLite/ODBC/PostgreSQL/MySQL snapshot connectors.
