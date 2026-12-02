@@ -737,6 +737,19 @@ impl MicroParquetApp {
                     let val_refs: Vec<&str> = col_names.iter().skip(3).take(2).map(String::as_str).collect();
                     crate::ui::shell6::render_visuals_shelf_bar(ui, &mut self.shell6, &row_refs, &col_refs, &val_refs);
                     ui.add_space(micro_parquet::design::spacing::XS);
+                    if self.shell6.charts_abc.open {
+                        let active_df = self.tabs.get(self.active_tab).map(|t| t.cached_slice.clone());
+                        let data_dir = self.paths.root_dir.clone();
+                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            crate::ui::charts_abc::render_charts_abc_studio(
+                                ui,
+                                &mut self.shell6.charts_abc,
+                                active_df.as_ref(),
+                                &data_dir,
+                            );
+                        });
+                        return;
+                    }
                 }
                 if !self.active_tab_in_view() {
                     // a view with nothing to show says what to do next
