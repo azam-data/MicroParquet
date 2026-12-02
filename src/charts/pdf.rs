@@ -83,6 +83,13 @@ pub fn draw_chart(layer: &PdfLayerReference, fonts: &ChartPdfFonts, data: &Chart
     // a PDF is always the light chart
     let opts = LayoutOpts { dark: false, ..opts.clone() };
     let l = layout_chart(data, rect, &opts, &measure);
+    draw_layout(layer, fonts, &l, area);
+    Ok(l)
+}
+
+/// Renders any precomputed `ChartLayout` (standard, Wave A, Wave B, or Wave C Map) onto a PDF vector layer.
+pub fn draw_layout(layer: &PdfLayerReference, fonts: &ChartPdfFonts, l: &ChartLayout, area: ChartArea) {
+    let measure = PdfMeasure::new();
     let at = |p: Pos2| -> Point { Point::new(Mm(area.left_mm + p.x * MM_PER_PT), Mm(area.top_mm - p.y * MM_PER_PT)) };
     let surface = l.surface;
     layer.set_line_cap_style(LineCapStyle::Round);
@@ -178,7 +185,23 @@ pub fn draw_chart(layer: &PdfLayerReference, fonts: &ChartPdfFonts, data: &Chart
             layer.use_text(line.to_string(), t.pt, Mm::from(p.x), Mm::from(p.y), font);
         }
     }
-    Ok(l)
+}
+
+/// Exports any `ChartLayout` to a standalone A4 Landscape print-safe vector PDF file.
+pub fn export_layout_pdf(title: &str, l: &ChartLayout, dest: &std::path::Path) -> Result<()> {
+    let (doc, page1, layer1) = PdfDocument::new(title, Mm(297.0), Mm(210.0), "Chart");
+    let fonts = add_fonts(&doc)?;
+    let layer = doc.get_page(page1).get_layer(layer1);
+    let area = ChartArea {
+        left_mm: 16.0,
+        top_mm: 194.0,
+        width_mm: 265.0,
+        height_mm: 178.0,
+    };
+    draw_layout(&layer, &fonts, l, area);
+    let f = std::fs::File::create(dest)?;
+    doc.save(&mut std::io::BufWriter::new(f))?;
+    Ok(())
 }
 
 fn circle(c: Pos2, r: f32) -> Vec<Pos2> {

@@ -135,6 +135,7 @@ mod ds0_bench;
 pub mod kit;
 pub mod motion;
 pub mod shell6;
+pub mod charts_abc;
 #[cfg(test)]
 mod ds2_tests;
 #[cfg(test)]

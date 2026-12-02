@@ -1878,3 +1878,24 @@ pub fn open_in_browser(path: &Path) -> Result<()> {
         Err(e) => bail!("Could not open the browser ({}). The preview file is at {}; open it by double-clicking it.", e, path.display()),
     }
 }
+
+/// Renders any ECharts JSON option (Wave A, Wave B, or Wave C Choropleth Map) into a
+/// 100% offline, self-contained HTML file embedding bundled Apache ECharts 6.1.0.
+pub fn render_standalone_echarts_html(
+    title: &str,
+    option_json: &Value,
+    register_map: Option<(&str, &Value)>,
+) -> String {
+    let opt_str = serde_json::to_string(option_json).unwrap_or_else(|_| "{}".to_string());
+    let reg_js = if let Some((map_name, geo)) = register_map {
+        let geo_str = serde_json::to_string(geo).unwrap_or_else(|_| "{}".to_string());
+        let name_str = serde_json::to_string(map_name).unwrap_or_else(|_| "\"map\"".to_string());
+        format!("echarts.registerMap({name_str}, {geo_str});")
+    } else {
+        String::new()
+    };
+    let safe_title = title.replace('<', "&lt;").replace('>', "&gt;");
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"/>\n<title>{safe_title}</title>\n<style>html,body,#chart{{margin:0;padding:0;width:100%;height:100%;background:#F8FAFC;font-family:system-ui,sans-serif;}}</style>\n</head>\n<body>\n<div id=\"chart\"></div>\n<script>{ECHARTS_JS}</script>\n<script>{reg_js}\nvar c=echarts.init(document.getElementById('chart'));\nc.setOption({opt_str});\nwindow.addEventListener('resize',function(){{c.resize();}});\n</script>\n</body>\n</html>\n"
+    )
+}

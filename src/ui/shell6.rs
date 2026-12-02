@@ -33,6 +33,7 @@ pub struct Shell6Ui {
     pub formula_preview: Option<String>,
     pub formula_engine: FormulaEngine,
     pub connector_status: Option<String>,
+    pub charts_abc: crate::ui::charts_abc::ChartsAbcUi,
 }
 
 impl Default for Shell6Ui {
@@ -52,6 +53,7 @@ impl Default for Shell6Ui {
             formula_preview: None,
             formula_engine: FormulaEngine::new(),
             connector_status: None,
+            charts_abc: crate::ui::charts_abc::ChartsAbcUi::default(),
         }
     }
 }
@@ -591,6 +593,10 @@ pub fn render_visuals_shelf_bar(
             if chips::chip(ui, f.label(), state.visual_filter == f).clicked() {
                 state.visual_filter = f;
             }
+        }
+        ui.add_space(spacing::SM);
+        if chips::chip(ui, "Extended Charts & Maps (Wave A/B/C)", state.charts_abc.open).clicked() {
+            state.charts_abc.open = !state.charts_abc.open;
         }
     });
     ui.add_space(spacing::XS);
