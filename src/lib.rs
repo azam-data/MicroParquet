@@ -60,6 +60,7 @@ pub mod pdf_layout;
 pub mod pivot_table;
 pub mod pivot_time;
 pub mod pivot_view;
+pub mod pdf_publications;
 pub mod pptx;
 pub mod report_html;
 pub mod report_studio;

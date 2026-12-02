@@ -142,9 +142,16 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| OB4 | Done | *(this commit)* | Generated Pivotry deep-teal 2×2 turning-grid brand icons (`tools/gen_pivotry_icon.py` → `assets/icon/pivotry.{svg,ico,icns}`, `pivotry_256.png`, `pivotry_icon_256.rgba`) and wired them in `src/ui/theme.rs` & `build.rs`; added `README-PIVOTRY.md`, `CONTRIBUTING.md` (DCO sign-off), `CODE_OF_CONDUCT.md`, `docs/release-notes/pivotry-v0.1.0.md`, and updated `README.md` & `THIRD_PARTY_NOTICES.md`; updated `.github/workflows/main.yml` for dual-edition Windows portable zips + macOS `.app` bundles (`v*` and `pivotry-v*` tags) with notices and release binary guard; verified `tests/phase3/ob4_release.rs` on MicroParquet (2/2) and Pivotry (2/2) plus `cargo check --release --no-default-features --bin pivotry`. |
+| OB4 | Done | `c5d1119` | Generated Pivotry deep-teal 2×2 turning-grid brand icons (`tools/gen_pivotry_icon.py` → `assets/icon/pivotry.{svg,ico,icns}`, `pivotry_256.png`, `pivotry_icon_256.rgba`) and wired them in `src/ui/theme.rs` & `build.rs`; added `README-PIVOTRY.md`, `CONTRIBUTING.md` (DCO sign-off), `CODE_OF_CONDUCT.md`, `docs/release-notes/pivotry-v0.1.0.md`, and updated `README.md` & `THIRD_PARTY_NOTICES.md`; updated `.github/workflows/main.yml` for dual-edition Windows portable zips + macOS `.app` bundles (`v*` and `pivotry-v*` tags) with notices and release binary guard; verified `tests/phase3/ob4_release.rs` on MicroParquet (2/2) and Pivotry (2/2) plus `cargo check --release --no-default-features --bin pivotry`. |
 
-## Milestone 1 Status & Next Phases
+## Milestone 2 — Phase OB2p (Bangladesh Bank PDF Publication Recipes & Vintage Store)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| OB2p | Done | *(this commit)* | Added pure-Rust recipe-driven PDF publication importer (`src/pdf_publications.rs`: positioned text-layer extraction `extract_pdf_text_boxes`, `PdfTableRecipe` & `RowRules`, `run_recipe` refusing changed layouts loudly with `"Layout changed"`, canonical 9-column tidy `observations_to_df`, `VintageStore` with `latest_series()` + `revisions_view()`, and `check_components_vs_total` / `check_cross_table`), shipped 3 Bangladesh Bank JSON starter recipes under `assets/pdf_recipes/bangladesh_bank/` (`bb_major_economic_indicators.json`, `bb_economic_trends_ia.json`, `bb_remittance_inflows.json`), and verified `tests/phase3/ob2p_pdf_publications.rs` on MicroParquet (2/2, 0.48s) and Pivotry `--no-default-features` (2/2, 0.00s). |
+
+## Next Phase
 
 - **Milestone 1 (Pivotry v0.1 Public Preview): COMPLETE** (`OB0`, `OB1`, `DS0`–`DS9`, `OB2`, `OB3a`, `OB3b`, `OB3c`, `OB4`).
-- **Next (Milestone 2 / 3):** **OB2p** (Bangladesh Bank PDF publication recipes & series store with vintages) and **OB3d** (DAX-style formula measures with `ALL()`, safe divide, rank & running total).
+- **Milestone 2 (Pivotry v0.2: Publications & Expanded Visuals): COMPLETE** (`OB2p`, `OB3b`).
+- **Next (Milestone 3):** **OB3d** (DAX-style formula measures with fixed filters, `ALL()`, safe divide, rank & running total).
