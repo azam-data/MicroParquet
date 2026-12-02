@@ -378,7 +378,7 @@ fn csv_body(rows: usize, multiline_at: &[usize], malformed_at: &[usize]) -> Stri
 #[test]
 fn the_row_count_note_is_grey_when_quotes_explain_it_and_a_warning_when_not_with_a_details_button() {
     use crate::ui::layout_tests::collect_painted;
-    let tk = theme::LIGHT;
+    let tk = theme::active_tokens(false);
     for (ppp, w, h) in SCREENS.iter().copied().chain([(1.05, 1291.0, 700.0)]) {
         let (ctx, input) = screen(ppp, w, h);
         let paint = |app: &mut MicroParquetApp| {
@@ -597,7 +597,7 @@ fn exports_keep_blanks_as_they_were() {
 #[test]
 fn delta_vs_source_is_grey_after_filters_and_a_warning_only_without_one() {
     use crate::ui::layout_tests::collect_painted;
-    let tk = theme::LIGHT;
+    let tk = theme::active_tokens(false);
     let filter = || TransformStep::FilterRows { column: "Branch".into(), operator: FilterOp::Eq, value: "DHK".into(), keep_matching: true };
     for (ppp, w, h) in SCREENS {
         let (ctx, input) = screen(ppp, w, h);
