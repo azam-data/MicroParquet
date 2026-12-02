@@ -148,10 +148,17 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 
 | Task ID | Status | Commit | Summary |
 | --- | --- | --- | --- |
-| OB2p | Done | *(this commit)* | Added pure-Rust recipe-driven PDF publication importer (`src/pdf_publications.rs`: positioned text-layer extraction `extract_pdf_text_boxes`, `PdfTableRecipe` & `RowRules`, `run_recipe` refusing changed layouts loudly with `"Layout changed"`, canonical 9-column tidy `observations_to_df`, `VintageStore` with `latest_series()` + `revisions_view()`, and `check_components_vs_total` / `check_cross_table`), shipped 3 Bangladesh Bank JSON starter recipes under `assets/pdf_recipes/bangladesh_bank/` (`bb_major_economic_indicators.json`, `bb_economic_trends_ia.json`, `bb_remittance_inflows.json`), and verified `tests/phase3/ob2p_pdf_publications.rs` on MicroParquet (2/2, 0.48s) and Pivotry `--no-default-features` (2/2, 0.00s). |
+| OB2p | Done | `7a5b0b1` | Added pure-Rust recipe-driven PDF publication importer (`src/pdf_publications.rs`: positioned text-layer extraction `extract_pdf_text_boxes`, `PdfTableRecipe` & `RowRules`, `run_recipe` refusing changed layouts loudly with `"Layout changed"`, canonical 9-column tidy `observations_to_df`, `VintageStore` with `latest_series()` + `revisions_view()`, and `check_components_vs_total` / `check_cross_table`), shipped 3 Bangladesh Bank JSON starter recipes under `assets/pdf_recipes/bangladesh_bank/` (`bb_major_economic_indicators.json`, `bb_economic_trends_ia.json`, `bb_remittance_inflows.json`), and verified `tests/phase3/ob2p_pdf_publications.rs` on MicroParquet (2/2, 0.48s) and Pivotry `--no-default-features` (2/2, 0.00s). |
 
-## Next Phase
+## Milestone 3 — Phase OB3d (DAX-Style Formula Measures)
+
+| Task ID | Status | Commit | Summary |
+| --- | --- | --- | --- |
+| OB3d | Done | *(this commit)* | Added `src/formula_measures.rs` (tokenizer + recursive-descent parser `parse_formula`, memoized filter-context evaluator `FormulaEngine` with `SUM`/`AVG`/`MIN`/`MAX`/`COUNT`, `[MeasureRef]` with cycle detection, arithmetic, `CALCULATE(..., col = val, ALL(col), ALL())`, safe `DIVIDE` explaining zero denominators loudly or returning explicit fallback, `RANK`, `RUNNING_TOTAL`, and live editor tester `test_formula_live`), exported in `src/lib.rs`, and verified against hand-worked numbers in `tests/phase3/ob3d_formula_measures.rs` on MicroParquet (2/2, 0.01s) and Pivotry `--no-default-features` (2/2, 0.05s). |
+
+## Overall Roadmap Status
 
 - **Milestone 1 (Pivotry v0.1 Public Preview): COMPLETE** (`OB0`, `OB1`, `DS0`–`DS9`, `OB2`, `OB3a`, `OB3b`, `OB3c`, `OB4`).
 - **Milestone 2 (Pivotry v0.2: Publications & Expanded Visuals): COMPLETE** (`OB2p`, `OB3b`).
-- **Next (Milestone 3):** **OB3d** (DAX-style formula measures with fixed filters, `ALL()`, safe divide, rank & running total).
+- **Milestone 3 (Pivotry v0.3: Formula Measures & Polish): COMPLETE** (`OB3d`, `DS8`, `DS9`).
+- **Optional Future Waves:** Full build with DuckDB, Chart Waves B/C (maps), workspace crate split (`OB6`), and SQLite/ODBC/PostgreSQL/MySQL snapshot connectors.

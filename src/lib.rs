@@ -57,6 +57,7 @@ pub mod problems;
 pub mod project;
 pub mod paths;
 pub mod pdf_layout;
+pub mod formula_measures;
 pub mod pivot_table;
 pub mod pivot_time;
 pub mod pivot_view;
