@@ -995,11 +995,12 @@ fn u4_about_has_the_version_build_date_capabilities_folder_key_and_fonts_and_fit
         let help = p.boxes.iter().find(|(t, _)| t == "Help").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the Help menu"));
         rig.click(help.center());
         let p = rig.draw(3);
-        let about = p.boxes.iter().find(|(t, _)| t.contains("About MicroParquet")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Help lists About"));
+        let about_label = format!("About {}", micro_parquet::edition::APP_NAME);
+        let about = p.boxes.iter().find(|(t, _)| t.contains(&about_label)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Help lists About"));
         rig.click(about.center());
         assert!(rig.app.show_about, "{what}");
         let p = rig.draw(6);
-        let r = assert_dialog_fits(&rig.ctx, "About MicroParquet", &what);
+        let r = assert_dialog_fits(&rig.ctx, &about_label, &what);
         let a = rig.app.about_rects;
         for (n, rc) in [("version", a.version), ("build", a.build), ("folder", a.folder), ("Open folder", a.open_folder), ("key", a.key), ("fonts", a.fonts), ("Close", a.close)] {
             assert!(rc.is_positive() && inside(rc, r.window), "{what}: '{n}' {rc:?} is inside the dialog {:?}", r.window);
