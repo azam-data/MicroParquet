@@ -646,7 +646,7 @@ fn w4_the_file_menu_saves_closes_and_opens_a_project_by_real_clicks_at_three_siz
         assert!(rig.app.project.active && rig.app.project.name == "Treasury", "{what}");
         assert_eq!(rig.app.settings.recent_projects.first().map(String::as_str), Some(pfile.display().to_string().as_str()), "{what}: recent");
         tick(&mut rig);
-        assert!(rig.app.window_title.starts_with(&format!("MicroParquet v{} \u{2014} Treasury", env!("CARGO_PKG_VERSION"))) && !rig.app.window_title.contains('\u{2022}'), "{what}: {}", rig.app.window_title);
+        assert!(rig.app.window_title.starts_with(&format!("{} v{} \u{2014} Treasury", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION)) && !rig.app.window_title.contains('\u{2022}'), "{what}: {}", rig.app.window_title);
         let saved = micro_parquet::project::load_project(&pfile).expect("the project reads");
         assert_eq!(saved.tabs.iter().map(|t| t.key.clone()).collect::<Vec<_>>(), vec!["t1", "t2", "t3"], "{what}");
         assert_eq!(saved.active_tab, "t3", "{what}: the chart tab was active");
