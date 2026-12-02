@@ -294,6 +294,10 @@ pub struct MicroParquetApp {
     pub assistant: ui::assistant::AssistantUi,
     /// The shell: the view, the rail, the Settings dialog (UI revamp).
     pub ws: ui::shell::WorkspaceUi,
+    /// OB3a/OB3c/OB3d live 6-panel shell state (Home, Data, Model, Measures, Visuals, Dashboard studio, Report studio).
+    pub(crate) shell6: ui::shell6::Shell6Ui,
+    /// When true (default in the desktop app), renders the 6-panel collapsible labelled rail and full 6-panel workspace.
+    pub(crate) use_shell6_rail: bool,
     /// The row-count "Details" dialog is open.
     pub row_details_open: bool,
     /// The last 50 status messages (time, text), newest last, and the "Messages" list's state.
@@ -492,6 +496,8 @@ impl MicroParquetApp {
             kit_gallery: ui::kit::gallery::KitGalleryState::default(),
             assistant: ui::assistant::AssistantUi { open: settings.assistant_open, ..Default::default() },
             ws: ui::shell::WorkspaceUi { view: settings.last_view.as_deref().and_then(micro_parquet::workspace::View::from_name).unwrap_or_default(), ..Default::default() },
+            shell6: ui::shell6::Shell6Ui::default(),
+            use_shell6_rail: true,
             row_details_open: false,
             status_log: Vec::new(),
             status_logged: String::new(),
@@ -690,11 +696,28 @@ impl MicroParquetApp {
         self.render_right_panel(ctx);
         theme::set_central_area(ctx, ctx.available_rect());
 
-        // Central workspace: filter chips and paging, then the table.
-        let tk = *theme::tokens(self.dark_mode);
+        // Central workspace: 6-panel shell dispatch (Home, Data, Model, Measures, Visuals, Dashboard studio, Report studio).
+        let tk = theme::active_tokens(self.dark_mode);
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_CENTRAL))
             .show(ctx, |ui| {
+                if self.use_shell6_rail {
+                    match self.shell6.active_panel {
+                        micro_parquet::shell6::Panel6::Home => {
+                            self.render_home_live(ui);
+                            return;
+                        }
+                        micro_parquet::shell6::Panel6::Measures => {
+                            self.render_measures_live(ui);
+                            return;
+                        }
+                        micro_parquet::shell6::Panel6::ReportStudio => {
+                            self.render_report_studio_live(ui);
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
                 if self.ws.view == micro_parquet::workspace::View::Model {
                     self.render_model_page(ui);
                     return;
@@ -702,6 +725,18 @@ impl MicroParquetApp {
                 if self.dashboard_ui.open && self.project.dashboard.is_some() && self.ws.view == micro_parquet::workspace::View::Dashboard {
                     self.render_dashboard_main(ui);
                     return;
+                }
+                if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Visuals {
+                    let col_names: Vec<String> = self
+                        .tabs
+                        .get(self.active_tab)
+                        .map(|t| t.cached_slice.get_column_names().into_iter().map(|s| s.to_string()).collect())
+                        .unwrap_or_default();
+                    let row_refs: Vec<&str> = col_names.iter().take(2).map(String::as_str).collect();
+                    let col_refs: Vec<&str> = col_names.iter().skip(2).take(1).map(String::as_str).collect();
+                    let val_refs: Vec<&str> = col_names.iter().skip(3).take(2).map(String::as_str).collect();
+                    crate::ui::shell6::render_visuals_shelf_bar(ui, &mut self.shell6, &row_refs, &col_refs, &val_refs);
+                    ui.add_space(micro_parquet::design::spacing::XS);
                 }
                 if !self.active_tab_in_view() {
                     // a view with nothing to show says what to do next
@@ -974,6 +1009,292 @@ impl MicroParquetApp {
             };
             if let Err(e) = result {
                 self.status_message = format!("Could not open the folder {}: {}", dir.display(), e);
+            }
+        }
+    }
+
+    /// Switches the 6-panel shell to `panel` and keeps the underlying 4-view state synchronized.
+    pub(crate) fn activate_panel6(&mut self, panel: micro_parquet::shell6::Panel6) {
+        self.shell6.active_panel = panel;
+        if let Some(v) = crate::ui::shell6::view_for_panel(panel) {
+            self.switch_view(v);
+        }
+    }
+
+    /// Snapshots an in-memory Polars `DataFrame` (from a sample dataset or pure-Rust connector)
+    /// into `<temp_scratch>/<slug>.parquet` and opens it as a live tab.
+    pub(crate) fn open_in_memory_df(&mut self, name: &str, mut df: polars::prelude::DataFrame) -> Result<(), String> {
+        let _ = std::fs::create_dir_all(&self.paths.temp_dir);
+        let slug: String = name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+            .collect();
+        let path = self.paths.temp_dir.join(format!("{slug}.parquet"));
+        let mut f = std::fs::File::create(&path).map_err(|e| format!("Could not create snapshot {}: {e}", path.display()))?;
+        polars::prelude::ParquetWriter::new(&mut f)
+            .finish(&mut df)
+            .map_err(|e| format!("Could not write Parquet snapshot: {e}"))?;
+        self.open_data_file(path, false);
+        self.activate_panel6(micro_parquet::shell6::Panel6::Data);
+        Ok(())
+    }
+
+    pub(crate) fn render_home_live(&mut self, ui: &mut egui::Ui) {
+        let active_name = self.tabs.get(self.active_tab).map(|t| t.title.clone());
+        let action = crate::ui::shell6::render_home_panel(
+            ui,
+            &self.shell6,
+            !self.tabs.is_empty(),
+            active_name.as_deref(),
+        );
+        let Some(act) = action else { return };
+        use crate::ui::shell6::HomeAction;
+        match act {
+            HomeAction::OpenFile => self.initiate_file_open(false),
+            HomeAction::OpenExcel => {
+                #[cfg(not(test))]
+                if let Some(p) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx"]).pick_file() {
+                    match micro_parquet::connectors::read_xlsx_sheet(&p, None) {
+                        Ok(tbl) => {
+                            let warn_txt = if tbl.warnings.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" ({} warning(s))", tbl.warnings.len())
+                            };
+                            let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("excel_sheet").to_string();
+                            match self.open_in_memory_df(&label, tbl.df) {
+                                Ok(()) => {
+                                    let msg = format!("Loaded Excel '{label}'{warn_txt}.");
+                                    self.shell6.connector_status = Some(msg.clone());
+                                    self.status_message = msg;
+                                }
+                                Err(e) => self.status_message = e,
+                            }
+                        }
+                        Err(e) => self.status_message = format!("Excel import failed: {e}"),
+                    }
+                }
+            }
+            HomeAction::OpenJson => {
+                #[cfg(not(test))]
+                if let Some(p) = rfd::FileDialog::new().add_filter("JSON / NDJSON", &["json", "ndjson", "jsonl"]).pick_file() {
+                    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+                    let res = if ext == "ndjson" || ext == "jsonl" {
+                        micro_parquet::connectors::read_ndjson_file(&p)
+                    } else {
+                        micro_parquet::connectors::read_json_file(&p)
+                    };
+                    match res {
+                        Ok(tbl) => {
+                            let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("json_data").to_string();
+                            if let Err(e) = self.open_in_memory_df(&label, tbl.df) {
+                                self.status_message = e;
+                            } else {
+                                let msg = format!("Loaded JSON '{label}'.");
+                                self.shell6.connector_status = Some(msg.clone());
+                                self.status_message = msg;
+                            }
+                        }
+                        Err(e) => self.status_message = format!("JSON import failed: {e}"),
+                    }
+                }
+            }
+            HomeAction::OpenHtml => {
+                #[cfg(not(test))]
+                if let Some(p) = rfd::FileDialog::new().add_filter("HTML Document", &["html", "htm"]).pick_file() {
+                    match std::fs::read_to_string(&p)
+                        .map_err(|e| anyhow::anyhow!(e))
+                        .and_then(|html| micro_parquet::connectors::read_html_tables(&html))
+                    {
+                        Ok(mut tables) if !tables.is_empty() => {
+                            let tbl = tables.remove(0);
+                            let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("html_table").to_string();
+                            if let Err(e) = self.open_in_memory_df(&label, tbl.df) {
+                                self.status_message = e;
+                            } else {
+                                let msg = format!("Loaded HTML table from {}.", p.display());
+                                self.shell6.connector_status = Some(msg.clone());
+                                self.status_message = msg;
+                            }
+                        }
+                        Ok(_) => self.status_message = "No HTML <table> found in file.".to_string(),
+                        Err(e) => self.status_message = format!("HTML import failed: {e}"),
+                    }
+                }
+            }
+            HomeAction::PasteClipboard => {
+                self.status_message = "Tip: Copy a table from Excel/CSV and paste via File > Paste or Open File.".to_string();
+            }
+            HomeAction::AppendFolder => {
+                #[cfg(not(test))]
+                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                    match micro_parquet::connectors::append_folder_tables(&dir) {
+                        Ok(rep) => {
+                            let label = dir.file_name().and_then(|s| s.to_str()).unwrap_or("folder_append").to_string();
+                            if let Err(e) = self.open_in_memory_df(&label, rep.df) {
+                                self.status_message = e;
+                            } else {
+                                let msg = format!("Appended {} file(s) from {}.", rep.files_loaded.len(), dir.display());
+                                self.shell6.connector_status = Some(msg.clone());
+                                self.status_message = msg;
+                            }
+                        }
+                        Err(e) => self.status_message = format!("Folder append failed: {e}"),
+                    }
+                }
+            }
+            HomeAction::LoadSample { dataset, auto_explore } => {
+                let df = dataset.build();
+                let title = dataset.label().to_string();
+                let plan_opt = if auto_explore {
+                    Some(micro_parquet::explore::explore_table(&df, &title))
+                } else {
+                    None
+                };
+                match self.open_in_memory_df(&title, df) {
+                    Ok(()) => {
+                        let msg = format!("Loaded offline sample '{}'.", title);
+                        self.shell6.connector_status = Some(msg.clone());
+                        self.status_message = msg;
+                        if let Some(plan) = plan_opt {
+                            let tab_key = self
+                                .tabs
+                                .get(self.active_tab)
+                                .and_then(|t| self.project.keys.get(&t.id).cloned())
+                                .unwrap_or_else(|| "sample_tab".to_string());
+                            let page = micro_parquet::explore::explore_plan_to_dashboard_page(&plan, &tab_key);
+                            self.dashboard_ui.undo_explore = Some(self.project.dashboard.clone());
+                            self.dashboard_ui.explore_banner = Some(plan.banner);
+                            let dash = self
+                                .project
+                                .dashboard
+                                .get_or_insert_with(micro_parquet::dashboard::Dashboard::default);
+                            dash.pages.push(page);
+                            self.dashboard_ui.page = dash.pages.len().saturating_sub(1);
+                            self.dashboard_ui.open = true;
+                            self.activate_panel6(micro_parquet::shell6::Panel6::DashboardStudio);
+                        }
+                    }
+                    Err(e) => self.status_message = e,
+                }
+            }
+            HomeAction::ExploreActive => {
+                if !self.tabs.is_empty() {
+                    self.explore_tab(self.active_tab);
+                    self.activate_panel6(micro_parquet::shell6::Panel6::DashboardStudio);
+                }
+            }
+            HomeAction::GoPanel(p) => self.activate_panel6(p),
+        }
+    }
+
+    pub(crate) fn render_measures_live(&mut self, ui: &mut egui::Ui) {
+        let model_names: Vec<String> = self.project.model.measures.iter().map(|m| m.name().to_string()).collect();
+        let active_df = self.tabs.get(self.active_tab).map(|t| t.cached_slice.clone());
+        crate::ui::shell6::render_measures_panel_with_df(
+            ui,
+            &mut self.shell6,
+            &model_names,
+            active_df.as_ref(),
+        );
+    }
+
+    pub(crate) fn render_report_studio_live(&mut self, ui: &mut egui::Ui) {
+        let active_info = self.tabs.get(self.active_tab).map(|t| {
+            (
+                t.title.clone(),
+                t.cached_slice.height(),
+                t.cached_slice.width(),
+            )
+        });
+        let info_ref = active_info.as_ref().map(|(n, r, c)| (n.as_str(), *r, *c));
+        let fallback = format!("{} Executive Report", micro_parquet::edition::APP_NAME);
+        let action = crate::ui::shell6::render_report_studio_panel_live(
+            ui,
+            &mut self.shell6,
+            &fallback,
+            info_ref,
+        );
+        if let Some(crate::ui::shell6::ReportStudioAction::ExportPdf) = action {
+            #[cfg(not(test))]
+            if let Some(dest) = rfd::FileDialog::new()
+                .add_filter("PDF Document", &["pdf"])
+                .set_file_name("report.pdf")
+                .save_file()
+            {
+                use micro_parquet::report_studio::{
+                    export_report_pdf, Orientation, PaperSize, ReportBlock, ReportDocument,
+                };
+                let (rows_n, cols_n) = active_info.as_ref().map(|(_, r, c)| (*r, *c)).unwrap_or((0, 0));
+                let mut live = std::collections::HashMap::new();
+                live.insert("row_count".to_string(), rows_n.to_string());
+                live.insert("col_count".to_string(), cols_n.to_string());
+
+                let mut blocks = vec![
+                    ReportBlock::SectionHeading {
+                        title: "Executive Summary".to_string(),
+                        subtitle: None,
+                    },
+                    ReportBlock::Narrative {
+                        template: self.shell6.report_narrative.clone(),
+                    },
+                ];
+                if let Some(tab) = self.tabs.get(self.active_tab) {
+                    let df = &tab.cached_slice;
+                    let headers: Vec<String> = df.get_column_names().into_iter().take(6).map(|s| s.to_string()).collect();
+                    let mut rows = Vec::new();
+                    for ri in 0..df.height().min(40) {
+                        let row: Vec<String> = headers
+                            .iter()
+                            .map(|col| {
+                                df.column(col)
+                                    .ok()
+                                    .and_then(|s| s.get(ri).ok())
+                                    .map(|v| v.to_string().trim_matches('"').to_string())
+                                    .unwrap_or_default()
+                            })
+                            .collect();
+                        rows.push(row);
+                    }
+                    if !headers.is_empty() {
+                        blocks.push(ReportBlock::SectionHeading {
+                            title: format!("Data Summary: {}", tab.title),
+                            subtitle: None,
+                        });
+                        blocks.push(ReportBlock::FlowTable {
+                            title: tab.title.clone(),
+                            headers,
+                            rows,
+                        });
+                    }
+                }
+                let doc = ReportDocument {
+                    title: self.shell6.report_title.clone(),
+                    subtitle: format!("Generated by {}", micro_parquet::edition::APP_NAME),
+                    as_of: String::new(),
+                    confidentiality: None,
+                    paper: PaperSize::A4,
+                    orientation: if self.shell6.report_portrait {
+                        Orientation::Portrait
+                    } else {
+                        Orientation::Landscape
+                    },
+                    margin_mm: 16.0,
+                    include_toc: true,
+                    blocks,
+                };
+                match export_report_pdf(&doc, &live, &dest) {
+                    Ok(rep) => {
+                        let msg = format!("Exported {} page(s) to {}", rep.page_count, dest.display());
+                        self.shell6.report_status = Some(msg.clone());
+                        self.status_message = msg;
+                    }
+                    Err(e) => {
+                        let msg = format!("PDF export failed: {e}");
+                        self.shell6.report_status = Some(msg.clone());
+                        self.status_message = msg;
+                    }
+                }
             }
         }
     }

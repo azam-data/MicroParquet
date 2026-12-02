@@ -27,6 +27,8 @@ pub(crate) fn test_app(name: &str) -> MicroParquetApp {
     };
     let mut app = MicroParquetApp::new(paths, egui::Context::default());
     app.jobs = JobQueue::inline();
+    app.use_shell6_rail = false;
+    app.shell6.active_panel = crate::ui::shell6::panel_from_view(app.ws.view);
     app
 }
 

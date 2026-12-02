@@ -72,6 +72,7 @@ impl MicroParquetApp {
             self.ws.last_in_view.insert(self.ws.view, id);
         }
         self.ws.view = view;
+        self.shell6.active_panel = crate::ui::shell6::panel_from_view(view);
         self.settings.last_view = Some(view.label().to_string());
         self.dashboard_ui.open = view == View::Dashboard;
         if view != View::Model && view != View::Dashboard && !self.active_tab_in_view() {
@@ -102,8 +103,10 @@ impl MicroParquetApp {
         let has = self.project.dashboard.is_some();
         if self.dashboard_ui.open && !self.ws.last_dash_open && self.ws.view != View::Dashboard && has {
             self.ws.view = View::Dashboard;
+            self.shell6.active_panel = micro_parquet::shell6::Panel6::DashboardStudio;
         } else if !self.dashboard_ui.open && self.ws.last_dash_open && self.ws.view == View::Dashboard {
             self.ws.view = View::Report;
+            self.shell6.active_panel = micro_parquet::shell6::Panel6::Visuals;
         }
         // the Dashboard view needs the project's dashboard; a project that was closed or has none sends the window back to the Report view
         if self.ws.view == View::Dashboard && !has && !self.dashboard_command() {
@@ -155,7 +158,33 @@ impl MicroParquetApp {
     // ------------------------------------------------------------------------------------------ the rail
 
     pub(crate) fn render_rail(&mut self, ctx: &egui::Context) {
-        let tk = *theme::tokens(self.dark_mode);
+        let tk = theme::active_tokens(self.dark_mode);
+        if self.use_shell6_rail {
+            let rail_w = if self.shell6.rail_collapsed {
+                micro_parquet::shell6::RAIL_COLLAPSED_W
+            } else {
+                micro_parquet::shell6::RAIL_EXPANDED_W
+            };
+            let mut view_rects: Vec<(View, egui::Rect)> = Vec::new();
+            let mut clicked_panel: Option<micro_parquet::shell6::Panel6> = None;
+            egui::SidePanel::left("view_rail")
+                .exact_width(rail_w)
+                .resizable(false)
+                .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::same(micro_parquet::design::spacing::XS)))
+                .show(ctx, |ui| {
+                    theme::right_border(ui, tk.border);
+                    let (vr, cp) = crate::ui::shell6::render_rail6_with_views(ui, &mut self.shell6);
+                    view_rects = vr;
+                    clicked_panel = cp;
+                    self.render_rail_assistant_button(ui);
+                });
+            self.ws.rail_rects = view_rects;
+            if let Some(panel) = clicked_panel {
+                self.activate_panel6(panel);
+            }
+            return;
+        }
+
         let mut rects: Vec<(View, egui::Rect)> = Vec::new();
         let mut go: Option<View> = None;
         egui::SidePanel::left("view_rail").exact_width(theme::RAIL_W).resizable(false).frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_RAIL)).show(ctx, |ui| {

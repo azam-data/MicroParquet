@@ -77,7 +77,7 @@ impl MicroParquetApp {
     /// Status bar (32 px): rows, control total, change against the source file, parse failures,
     /// scale, and the job progress or last message.
     pub(crate) fn render_status_bar(&mut self, ctx: &egui::Context) {
-        let tk = *theme::tokens(self.dark_mode);
+        let tk = theme::active_tokens(self.dark_mode);
         let mut reset_baseline_clicked = false;
         let mut open_row_details = false;
         let mut replace_breaks = false;
@@ -428,7 +428,7 @@ impl MicroParquetApp {
         if !self.row_details_open {
             return;
         }
-        let tk = *theme::tokens(self.dark_mode);
+        let tk = theme::active_tokens(self.dark_mode);
         let Some(rc) = self.tabs.get(self.active_tab).and_then(|t| t.row_check.clone()) else {
             self.row_details_open = false;
             return;
@@ -510,7 +510,7 @@ impl MicroParquetApp {
         if !self.messages_open {
             return;
         }
-        let tk = *theme::tokens(self.dark_mode);
+        let tk = theme::active_tokens(self.dark_mode);
         let mut close = false;
         theme::modal("Messages").default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
             d.body(|ui| {

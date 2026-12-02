@@ -492,7 +492,7 @@ impl MicroParquetApp {
             ui.ctx().request_repaint();
             return;
         }
-        let tk = *theme::tokens(self.dark_mode);
+        let tk = theme::active_tokens(self.dark_mode);
     }
 
     /// Closes the tab at `idx`. Every stored tab index stays valid (see `tab_index_after_close`):
@@ -551,7 +551,7 @@ impl MicroParquetApp {
         if matches!(view, micro_parquet::workspace::View::Model | micro_parquet::workspace::View::Dashboard) || listed.is_empty() {
             return;
         }
-        let tk = *theme::tokens(self.dark_mode);
+        let tk = theme::active_tokens(self.dark_mode);
         let mut remove_from_report: Option<usize> = None;
         let mut send_to_report_tab: Option<usize> = None;
         let mut tab_to_close: Option<usize> = None;
