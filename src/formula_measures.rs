@@ -492,11 +492,25 @@ impl FormulaEngine {
             FormulaExpr::Binary { op, left, right } => {
                 let lv = self.eval_inner(df, left, ctx, visiting)?;
                 let rv = self.eval_inner(df, right, ctx, visiting)?;
-                match (lv, rv) {
-                    (EvalValue::Blank { reason }, _) | (_, EvalValue::Blank { reason }) => {
+                match (op, lv, rv) {
+                    // Power BI / DAX semantics: BLANK is treated as 0 in addition and subtraction
+                    // when the other operand is a number; BLANK + BLANK stays BLANK.
+                    (BinOp::Add, EvalValue::Blank { .. }, EvalValue::Number(b)) => {
+                        EvalValue::Number(b)
+                    }
+                    (BinOp::Add, EvalValue::Number(a), EvalValue::Blank { .. }) => {
+                        EvalValue::Number(a)
+                    }
+                    (BinOp::Sub, EvalValue::Blank { .. }, EvalValue::Number(b)) => {
+                        EvalValue::Number(-b)
+                    }
+                    (BinOp::Sub, EvalValue::Number(a), EvalValue::Blank { .. }) => {
+                        EvalValue::Number(a)
+                    }
+                    (_, EvalValue::Blank { reason }, _) | (_, _, EvalValue::Blank { reason }) => {
                         EvalValue::Blank { reason }
                     }
-                    (EvalValue::Number(a), EvalValue::Number(b)) => match op {
+                    (op, EvalValue::Number(a), EvalValue::Number(b)) => match op {
                         BinOp::Add => EvalValue::Number(a + b),
                         BinOp::Sub => EvalValue::Number(a - b),
                         BinOp::Mul => EvalValue::Number(a * b),
@@ -590,10 +604,11 @@ impl FormulaEngine {
                 };
                 let mut outer_ctx = ctx.clone();
                 outer_ctx.remove(order_column);
-                let ordered_vals = distinct_column_values(df, order_column, &outer_ctx)?;
+                let mut ordered_vals = distinct_column_values(df, order_column, &outer_ctx)?;
+                ordered_vals.sort_by(|a, b| compare_order_key(a, b));
                 let mut total = 0.0_f64;
                 for v in ordered_vals {
-                    if v <= cur_ord {
+                    if compare_order_key(&v, &cur_ord) != std::cmp::Ordering::Greater {
                         let mut step_ctx = outer_ctx.clone();
                         step_ctx.insert(order_column.clone(), v);
                         if let Some(num) =
@@ -723,4 +738,32 @@ pub fn test_formula_live(
             },
         },
     }
+}
+
+/// Compare two `RUNNING_TOTAL` order keys using numeric order when both parse as numbers,
+/// chronological order when both parse as dates (`YYYY-MM-DD`, `D/M/YYYY`, `DD-MM-YYYY`, etc.),
+/// and lexicographical order otherwise.
+fn compare_order_key(a: &str, b: &str) -> std::cmp::Ordering {
+    if let (Ok(na), Ok(nb)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
+        return na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal);
+    }
+    if let (Some(da), Some(db)) = (parse_order_date(a.trim()), parse_order_date(b.trim())) {
+        return da.cmp(&db);
+    }
+    a.cmp(b)
+}
+
+fn parse_order_date(s: &str) -> Option<chrono::NaiveDate> {
+    for fmt in ["%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d-%b-%Y", "%d %b %Y"] {
+        if let Ok(d) = chrono::NaiveDate::parse_from_str(s, fmt) {
+            return Some(d);
+        }
+    }
+    // Support YYYY-MM month strings as first day of month
+    if s.len() == 7 && s.as_bytes()[4] == b'-' {
+        if let Ok(d) = chrono::NaiveDate::parse_from_str(&format!("{s}-01"), "%Y-%m-%d") {
+            return Some(d);
+        }
+    }
+    None
 }

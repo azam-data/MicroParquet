@@ -926,6 +926,45 @@ impl MicroParquetApp {
             if Self::dash_button(ui, "Add page", &format!("{}  Add page", theme::ph::PLUS), &mut rects) {
                 new_page = true;
             }
+            ui.menu_button(format!("{}  Templates", theme::ph::SQUARES_FOUR), |ui| {
+                for tpl in micro_parquet::design::templates::builtin_templates() {
+                    if ui
+                        .button(tpl.name)
+                        .on_hover_text(tpl.description)
+                        .clicked()
+                    {
+                        if let Some(d) = self.project.dashboard.as_mut() {
+                            let items: Vec<micro_parquet::dashboard::DashItem> = tpl
+                                .slots
+                                .iter()
+                                .enumerate()
+                                .map(|(si, slot)| micro_parquet::dashboard::DashItem {
+                                    id: format!("tpl_{}_{}", tpl.id, si),
+                                    title_override: Some(slot.name.clone()),
+                                    kind: micro_parquet::dashboard::DashItemKind::Text(
+                                        micro_parquet::dashboard::TextSpec {
+                                            text: format!("{} — place visual or measure here", slot.name),
+                                            ..Default::default()
+                                        },
+                                    ),
+                                    rect: Some(slot.rect),
+                                    slot: None,
+                                    unit: None,
+                                })
+                                .collect();
+                            let pg = micro_parquet::dashboard::DashPage {
+                                title: tpl.name.to_string(),
+                                items,
+                                ..Default::default()
+                            };
+                            d.pages.push(pg);
+                            self.dashboard_ui.page = d.pages.len().saturating_sub(1);
+                            self.status_message = format!("Added dashboard template '{}'.", tpl.name);
+                        }
+                        ui.close_menu();
+                    }
+                }
+            });
             ui.separator();
             // the page's own settings stay here, so the canvas keeps the whole width
             egui::ScrollArea::vertical().id_salt("dash_page_scroll").auto_shrink([false, false]).show(ui, |ui| {

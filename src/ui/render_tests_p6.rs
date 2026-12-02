@@ -918,9 +918,11 @@ fn app_texts(p: &Painted) -> Vec<String> {
 
 #[test]
 fn u4_the_window_title_is_the_version_and_the_active_file() {
-    assert_eq!(crate::ui::tabs::window_title(None), "MicroParquet v1.14.0");
-    assert_eq!(crate::ui::tabs::window_title(Some("loans_2026-11.csv")), "MicroParquet v1.14.0 \u{2014} loans_2026-11.csv");
-    assert_eq!(crate::ui::tabs::window_title(Some("  ")), "MicroParquet v1.14.0", "a blank name adds nothing");
+    let base = format!("{} v{}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION);
+    let with_loans = format!("{base} \u{2014} loans_2026-11.csv");
+    assert_eq!(crate::ui::tabs::window_title(None), base);
+    assert_eq!(crate::ui::tabs::window_title(Some("loans_2026-11.csv")), with_loans);
+    assert_eq!(crate::ui::tabs::window_title(Some("  ")), base, "a blank name adds nothing");
     for (ppp, w, h) in SCREENS {
         let mut app = test_app("p6u4a");
         let (ctx, input) = screen(ppp, w, h);
@@ -928,7 +930,7 @@ fn u4_the_window_title_is_the_version_and_the_active_file() {
             out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.iter().filter_map(|c| if let egui::ViewportCommand::Title(t) = c { Some(t.clone()) } else { None }).collect::<Vec<_>>()).unwrap_or_default()
         };
         let out = ctx.run(input.clone(), |c| app.frame_ui(c));
-        assert_eq!(app.window_title, "MicroParquet v1.14.0", "no tab: version only");
+        assert_eq!(app.window_title, base, "no tab: version only");
         let _ = title_cmd(&out);
         // open a file: the title says which
         let p = app.paths.root_dir.join("loans_2026-11.csv");
@@ -937,15 +939,15 @@ fn u4_the_window_title_is_the_version_and_the_active_file() {
         app.create_tab_from_source("Loans".into(), src, vec![], HashMap::new());
         settle(&mut app);
         let out = ctx.run(input.clone(), |c| app.frame_ui(c));
-        assert_eq!(app.window_title, "MicroParquet v1.14.0 \u{2014} loans_2026-11.csv", "an open tab: the file name");
-        assert_eq!(title_cmd(&out), vec!["MicroParquet v1.14.0 \u{2014} loans_2026-11.csv".to_string()], "the title was sent to the window");
+        assert_eq!(app.window_title, with_loans, "an open tab: the file name");
+        assert_eq!(title_cmd(&out), vec![with_loans.clone()], "the title was sent to the window");
         // the same title is not sent again
         let out = ctx.run(input.clone(), |c| app.frame_ui(c));
         assert!(title_cmd(&out).is_empty());
         // closing the tab goes back to the version only
         app.close_tab(0);
         let out = ctx.run(input.clone(), |c| app.frame_ui(c));
-        assert_eq!(title_cmd(&out), vec!["MicroParquet v1.14.0".to_string()]);
+        assert_eq!(title_cmd(&out), vec![base.clone()]);
     }
 }
 

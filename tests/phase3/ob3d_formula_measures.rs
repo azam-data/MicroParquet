@@ -125,3 +125,53 @@ fn ob3d_rank_running_total_cycle_detection_and_live_editor_preview() {
     assert!(good.syntax_ok);
     assert!((good.value.unwrap().as_number().unwrap() - 500.0).abs() < 1e-9);
 }
+
+#[test]
+fn ob3d_dax_blank_arithmetic_and_numeric_date_running_total_order() {
+    // 1. DAX BLANK + 5 = 5, 5 - BLANK = 5, BLANK - 5 = -5
+    let df_blank = df![
+        "Region"  => ["Dhaka"],
+        "revenue" => [100.0],
+    ]
+    .unwrap();
+    let mut eng = FormulaEngine::new();
+    eng.define("Rev", "SUM(revenue)").unwrap();
+    let mut missing_ctx = FilterContext::new();
+    missing_ctx.insert("Region".into(), "NoSuchRegion".into());
+    let add_res = eng.eval_str(&df_blank, "[Rev] + 5", &missing_ctx).unwrap().as_number().unwrap();
+    assert!((add_res - 5.0).abs() < 1e-9, "BLANK + 5 must equal 5");
+    let sub_res = eng.eval_str(&df_blank, "5 - [Rev]", &missing_ctx).unwrap().as_number().unwrap();
+    assert!((sub_res - 5.0).abs() < 1e-9, "5 - BLANK must equal 5");
+
+    // 2. Numeric RUNNING_TOTAL: 9 comes BEFORE 10 (not lexicographical "10" < "9")
+    let df_num = df![
+        "Day" => ["9", "10", "2"],
+        "amt" => [30.0, 40.0, 10.0],
+    ]
+    .unwrap();
+    let mut eng_num = FormulaEngine::new();
+    eng_num.define("Amt", "SUM(amt)").unwrap();
+    eng_num.define("CumAmt", "RUNNING_TOTAL([Amt], Day)").unwrap();
+    let mut c9 = FilterContext::new();
+    c9.insert("Day".into(), "9".into());
+    assert!((eng_num.eval_str(&df_num, "[CumAmt]", &c9).unwrap().as_number().unwrap() - 40.0).abs() < 1e-9);
+    let mut c10 = FilterContext::new();
+    c10.insert("Day".into(), "10".into());
+    assert!((eng_num.eval_str(&df_num, "[CumAmt]", &c10).unwrap().as_number().unwrap() - 80.0).abs() < 1e-9);
+
+    // 3. D/M/Y date RUNNING_TOTAL: 15/01/2026 comes BEFORE 02/02/2026
+    let df_dmy = df![
+        "Date" => ["15/01/2026", "02/02/2026"],
+        "amt"  => [100.0, 250.0],
+    ]
+    .unwrap();
+    let mut eng_dmy = FormulaEngine::new();
+    eng_dmy.define("Amt", "SUM(amt)").unwrap();
+    eng_dmy.define("CumAmt", "RUNNING_TOTAL([Amt], Date)").unwrap();
+    let mut c_jan = FilterContext::new();
+    c_jan.insert("Date".into(), "15/01/2026".into());
+    assert!((eng_dmy.eval_str(&df_dmy, "[CumAmt]", &c_jan).unwrap().as_number().unwrap() - 100.0).abs() < 1e-9);
+    let mut c_feb = FilterContext::new();
+    c_feb.insert("Date".into(), "02/02/2026".into());
+    assert!((eng_dmy.eval_str(&df_dmy, "[CumAmt]", &c_feb).unwrap().as_number().unwrap() - 350.0).abs() < 1e-9);
+}

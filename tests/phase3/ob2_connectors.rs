@@ -187,3 +187,59 @@ fn ob2_pivotry_has_no_banking_wording_in_hints_or_palette() {
         assert!(!c.body.to_ascii_lowercase().contains("core banking"), "Pivotry start card leaked core banking");
     }
 }
+
+#[test]
+fn ob2_xlsx_converts_excel_date_serials_and_refuses_error_cells_loudly() {
+    use micro_parquet::connectors::{excel_serial_to_iso_date, read_xlsx_sheet};
+    use std::io::Write;
+
+    assert_eq!(excel_serial_to_iso_date(46000.0).as_deref(), Some("2025-12-09"));
+
+    let dir = std::env::temp_dir().join("ob2_excel_dates_errors");
+    let _ = std::fs::create_dir_all(&dir);
+
+    // 1. Workbook with styled date serial cell (s="1" -> numFmtId="14")
+    let date_xlsx = dir.join("dates.xlsx");
+    {
+        let f = std::fs::File::create(&date_xlsx).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        z.start_file("xl/workbook.xml", opts).unwrap();
+        z.write_all(br#"<workbook><sheets><sheet name="Dates" sheetId="1" r:id="rId1"/></sheets></workbook>"#).unwrap();
+        z.start_file("xl/_rels/workbook.xml.rels", opts).unwrap();
+        z.write_all(br#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#).unwrap();
+        z.start_file("xl/styles.xml", opts).unwrap();
+        z.write_all(br#"<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>"#).unwrap();
+        z.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+        z.write_all(br#"<worksheet><sheetData>
+            <row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c><c r="B1" t="inlineStr"><is><t>Amount</t></is></c></row>
+            <row r="2"><c r="A2" s="1"><v>46000</v></c><c r="B2"><v>125.5</v></c></row>
+        </sheetData></worksheet>"#).unwrap();
+        z.finish().unwrap();
+    }
+    let tbl = read_xlsx_sheet(&date_xlsx, Some("Dates")).expect("read date xlsx");
+    let dval = tbl.df.column("Date").unwrap().get(0).unwrap().to_string();
+    assert!(dval.contains("2025-12-09"), "expected ISO date 2025-12-09, got {dval}");
+
+    // 2. Workbook with an Excel #DIV/0! error cell must fail loudly
+    let err_xlsx = dir.join("error_cell.xlsx");
+    {
+        let f = std::fs::File::create(&err_xlsx).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        z.start_file("xl/workbook.xml", opts).unwrap();
+        z.write_all(br#"<workbook><sheets><sheet name="Bad" sheetId="1" r:id="rId1"/></sheets></workbook>"#).unwrap();
+        z.start_file("xl/_rels/workbook.xml.rels", opts).unwrap();
+        z.write_all(br#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#).unwrap();
+        z.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+        z.write_all(br#"<worksheet><sheetData>
+            <row r="1"><c r="A1" t="inlineStr"><is><t>Ratio</t></is></c></row>
+            <row r="2"><c r="A2" t="e"><v>#DIV/0!</v></c></row>
+        </sheetData></worksheet>"#).unwrap();
+        z.finish().unwrap();
+    }
+    let err = read_xlsx_sheet(&err_xlsx, Some("Bad"))
+        .expect_err("Excel error cell must be refused loudly");
+    let msg = err.to_string();
+    assert!(msg.contains("A2") && msg.contains("#DIV/0!"), "unexpected error: {msg}");
+}

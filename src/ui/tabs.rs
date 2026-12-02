@@ -19,11 +19,12 @@ pub(crate) fn tab_index_after_close(sel: usize, closed: usize, new_len: usize) -
     shifted.min(new_len.saturating_sub(1))
 }
 
-/// The window title: "MicroParquet v1.6.0", and " — <file name>" when a tab is open.
+/// The window title: "<APP_NAME> v<APP_VERSION>", and " — <file name>" when a tab is open.
 pub fn window_title(file: Option<&str>) -> String {
+    let base = format!("{} v{}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION);
     match file.map(str::trim).filter(|f| !f.is_empty()) {
-        Some(f) => format!("MicroParquet v{} \u{2014} {}", env!("CARGO_PKG_VERSION"), f),
-        None => format!("MicroParquet v{}", env!("CARGO_PKG_VERSION")),
+        Some(f) => format!("{base} \u{2014} {f}"),
+        None => base,
     }
 }
 
@@ -51,21 +52,67 @@ impl MicroParquetApp {
             self.test_pick.take()
         };
         #[cfg(not(test))]
-        let picked = rfd::FileDialog::new().add_filter("Data Files (CSV, Parquet)", &["csv", "parquet"]).pick_file();
+        let picked = rfd::FileDialog::new()
+            .add_filter(
+                "Data Files (CSV, Parquet, Excel, JSON, HTML)",
+                &["csv", "parquet", "xlsx", "json", "ndjson", "jsonl", "html", "htm"],
+            )
+            .pick_file();
         let Some(path) = picked else {
             return;
         };
         self.open_data_file(path, direct_convert_only);
     }
 
-    /// Opens a CSV or Parquet file: with the saved schema that matches its columns (Phase 6 U1),
-    /// else as before (a CSV through the Schema dialog, a Parquet file straight into a tab).
+    /// Opens a CSV, Parquet, Excel (.xlsx), JSON/NDJSON, or HTML table file.
     pub(crate) fn open_data_file(&mut self, path: PathBuf, direct_convert_only: bool) {
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_lowercase();
+
+        if matches!(ext.as_str(), "xlsx" | "json" | "ndjson" | "jsonl" | "html" | "htm") {
+            let label = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("imported_table")
+                .to_string();
+            let res = match ext.as_str() {
+                "xlsx" => micro_parquet::connectors::read_xlsx_sheet(&path, None).map(|t| (t.df, t.warnings)),
+                "json" => micro_parquet::connectors::read_json_file(&path).map(|t| (t.df, t.warnings)),
+                "ndjson" | "jsonl" => micro_parquet::connectors::read_ndjson_file(&path).map(|t| (t.df, t.warnings)),
+                _ => std::fs::read_to_string(&path)
+                    .map_err(|e| anyhow::anyhow!(e))
+                    .and_then(|html| micro_parquet::connectors::read_html_tables(&html))
+                    .and_then(|mut v| {
+                        if v.is_empty() {
+                            anyhow::bail!("No HTML <table> found in {}", path.display())
+                        }
+                        let t = v.remove(0);
+                        Ok((t.df, t.warnings))
+                    }),
+            };
+            match res {
+                Ok((df, warnings)) => {
+                    let warn_note = if warnings.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({} warning(s))", warnings.len())
+                    };
+                    match self.open_in_memory_df(&label, df) {
+                        Ok(()) => {
+                            let msg = format!("Loaded '{label}'{warn_note}.");
+                            self.shell6.connector_status = Some(msg.clone());
+                            self.status_message = msg;
+                        }
+                        Err(e) => self.status_message = e,
+                    }
+                }
+                Err(e) => self.status_message = format!("Could not import {}: {e}", path.display()),
+            }
+            return;
+        }
 
         // the saved schemas whose original column names are this file's header names
         let (templates, damaged) = micro_parquet::schema_templates::load_templates_checked(&self.paths.schemas_dir);

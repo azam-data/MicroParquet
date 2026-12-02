@@ -12,6 +12,11 @@ pub const APP_NAME: &str = "MicroParquet";
 pub const APP_NAME: &str = "Pivotry";
 
 #[cfg(feature = "banking")]
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+#[cfg(not(feature = "banking"))]
+pub const APP_VERSION: &str = "0.1.0";
+
+#[cfg(feature = "banking")]
 pub const APP_ABOUT: &str = "Portable CSV/Parquet & Banking Analytics Engine";
 #[cfg(not(feature = "banking"))]
 pub const APP_ABOUT: &str = "Offline Portable BI & CSV/Parquet Workstation";
@@ -20,6 +25,11 @@ pub const APP_ABOUT: &str = "Offline Portable BI & CSV/Parquet Workstation";
 pub const PROJECT_EXT: &str = "mpproj";
 #[cfg(not(feature = "banking"))]
 pub const PROJECT_EXT: &str = "pvproj";
+
+#[cfg(feature = "banking")]
+pub const PROJECT_FILTER_LABEL: &str = "MicroParquet project (.mpproj)";
+#[cfg(not(feature = "banking"))]
+pub const PROJECT_FILTER_LABEL: &str = "Pivotry project (.pvproj, .mpproj)";
 
 #[cfg(feature = "banking")]
 pub const ACCEPTED_PROJECT_EXTS: &[&str] = &["mpproj"];
