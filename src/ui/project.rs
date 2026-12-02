@@ -122,7 +122,7 @@ pub struct ProjectState {
 
 /// The window title: "MicroParquet v1.9.0 — Treasury Oct • — loans.csv".
 pub fn project_window_title(project: Option<(&str, bool)>, file: Option<&str>) -> String {
-    let mut t = format!("MicroParquet v{}", env!("CARGO_PKG_VERSION"));
+    let mut t = format!("{} v{}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION);
     if let Some((name, dirty)) = project {
         t.push_str(&format!(" \u{2014} {}{}", name, if dirty { " \u{2022}" } else { "" }));
     }
@@ -293,7 +293,7 @@ impl MicroParquetApp {
         #[cfg(not(test))]
         {
             let dir = projects_dir();
-            let mut d = rfd::FileDialog::new().add_filter("MicroParquet project (.mpproj)", &[PROJECT_EXT]).set_directory(if dir.is_dir() { dir } else { self.paths.root_dir.clone() });
+            let mut d = rfd::FileDialog::new().add_filter(micro_parquet::edition::PROJECT_FILTER_LABEL, micro_parquet::edition::ACCEPTED_PROJECT_EXTS).set_directory(if dir.is_dir() { dir } else { self.paths.root_dir.clone() });
             if save {
                 d = d.set_file_name(format!("{}.{}", if self.project.name.is_empty() { "Project" } else { &self.project.name }, PROJECT_EXT));
                 d.save_file()

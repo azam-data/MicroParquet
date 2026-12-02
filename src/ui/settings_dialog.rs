@@ -187,6 +187,45 @@ impl MicroParquetApp {
             }
         });
         ui.add_space(theme::SPACE_XS);
+        if crate::ui::kit::buttons::button(
+            ui,
+            "Import Power BI theme (.json)…",
+            crate::ui::kit::buttons::ButtonVariant::Secondary,
+            crate::ui::kit::buttons::ButtonOpts::default(),
+        )
+        .clicked()
+        {
+            #[cfg(not(test))]
+            if let Some(p) = rfd::FileDialog::new()
+                .add_filter("Power BI Theme JSON", &["json"])
+                .pick_file()
+            {
+                match std::fs::read_to_string(&p)
+                    .map_err(|e| anyhow::anyhow!(e))
+                    .and_then(|raw| micro_parquet::design::import_powerbi_theme(&raw))
+                {
+                    Ok(imp) => {
+                        let name = imp.spec.name.clone();
+                        let _ = micro_parquet::design::set_active_theme(imp.spec);
+                        crate::ui::chart_render::clear_chart_layout_cache();
+                        theme::apply_ui_theme(ctx, self.dark_mode, self.ui_zoom);
+                        self.settings.theme_preset = Some(name.clone());
+                        self.save_settings();
+                        self.status_message = if imp.unsupported_keys.is_empty() {
+                            format!("Imported Power BI theme '{name}'.")
+                        } else {
+                            format!(
+                                "Imported Power BI theme '{name}' (ignored {} unsupported setting(s): {}).",
+                                imp.unsupported_keys.len(),
+                                imp.unsupported_keys.iter().take(4).cloned().collect::<Vec<_>>().join(", ")
+                            )
+                        };
+                    }
+                    Err(e) => self.status_message = format!("Power BI theme import failed: {e}"),
+                }
+            }
+        }
+        ui.add_space(theme::SPACE_XS);
         // Live mini-dashboard preview strip showing active canvas, surface, brand, and 4 series swatches
         let pal = micro_parquet::design::active_palette(self.dark_mode);
         let (prev_rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(320.0), 42.0), egui::Sense::hover());

@@ -299,6 +299,9 @@ pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTa
     let shared = read_zip_text(&mut zip, "xl/sharedStrings.xml")
         .map(|x| parse_shared_strings(&x))
         .unwrap_or_default();
+    let date_styles = read_zip_text(&mut zip, "xl/styles.xml")
+        .map(|x| parse_date_style_indices(&x))
+        .unwrap_or_default();
     let sheet_xml = read_zip_text(&mut zip, &chosen.target_xml)
         .ok_or_else(|| anyhow!("Worksheet XML '{}' missing", chosen.target_xml))?;
 
@@ -352,15 +355,16 @@ pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTa
                 ""
             };
 
-            let col_idx = attr_val(open_tag, "r")
-                .and_then(col_letters_to_index)
-                .unwrap_or(cells.len());
+            let cell_ref = attr_val(open_tag, "r").unwrap_or("?");
+            let col_idx = col_letters_to_index(cell_ref).unwrap_or(cells.len());
             if col_idx >= cells.len() {
                 cells.resize(col_idx + 1, RawCell::Empty);
             }
             max_col = max_col.max(col_idx + 1);
 
             let ctype = attr_val(open_tag, "t").unwrap_or("");
+            let style_idx = attr_val(open_tag, "s").and_then(|v| v.parse::<usize>().ok());
+            let is_date_style = style_idx.is_some_and(|si| date_styles.contains(&si));
             let parsed = if ctype == "inlineStr" {
                 if let Some(ts) = cell_body.find("<t") {
                     let at = &cell_body[ts..];
@@ -384,11 +388,20 @@ pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTa
                         .unwrap_or(RawCell::Empty),
                     "str" => RawCell::Text(unescape_xml(raw_v)),
                     "b" => RawCell::Bool(raw_v == "1"),
-                    "e" => RawCell::Text(unescape_xml(raw_v)),
-                    _ => raw_v
-                        .parse::<f64>()
-                        .map(RawCell::Number)
-                        .unwrap_or_else(|_| RawCell::Text(unescape_xml(raw_v))),
+                    "e" => {
+                        let err_tok = unescape_xml(raw_v);
+                        bail!(
+                            "Excel error cell {cell_ref} in sheet '{}' contains {err_tok} — fix the workbook before importing",
+                            chosen.name
+                        );
+                    }
+                    _ => match raw_v.parse::<f64>() {
+                        Ok(num) if is_date_style => excel_serial_to_iso_date(num)
+                            .map(RawCell::Text)
+                            .unwrap_or(RawCell::Number(num)),
+                        Ok(num) => RawCell::Number(num),
+                        Err(_) => RawCell::Text(unescape_xml(raw_v)),
+                    },
                 }
             } else {
                 RawCell::Empty
@@ -860,4 +873,66 @@ pub fn detect_date_format(samples: &[&str]) -> DateFormatGuess {
     } else {
         DateFormatGuess::Ambiguous
     }
+}
+
+/// Parses `xl/styles.xml` and returns the 0-based `<cellXfs>` indices whose number format
+/// represents an Excel date (built-in IDs 14..=22, 45..=47 or custom date format codes).
+fn parse_date_style_indices(styles_xml: &str) -> std::collections::HashSet<usize> {
+    let mut custom_date_ids = std::collections::HashSet::new();
+    let mut rest = styles_xml;
+    while let Some(pos) = rest.find("<numFmt ") {
+        let after = &rest[pos..];
+        let Some(end) = after.find('>') else { break };
+        let tag = &after[..end + 1];
+        if let (Some(id_s), Some(code)) = (attr_val(tag, "numFmtId"), attr_val(tag, "formatCode")) {
+            if let Ok(id) = id_s.parse::<u32>() {
+                let lc = code.to_ascii_lowercase();
+                let has_date_tok = (lc.contains('y') || lc.contains('d'))
+                    && !lc.contains('$')
+                    && !lc.contains('%');
+                if has_date_tok {
+                    custom_date_ids.insert(id);
+                }
+            }
+        }
+        rest = &after[end + 1..];
+    }
+
+    let mut date_xfs = std::collections::HashSet::new();
+    let Some(xfs_start) = styles_xml.find("<cellXfs") else {
+        return date_xfs;
+    };
+    let Some(xfs_end) = styles_xml[xfs_start..].find("</cellXfs>") else {
+        return date_xfs;
+    };
+    let block = &styles_xml[xfs_start..xfs_start + xfs_end];
+    let mut idx = 0usize;
+    let mut cur = block;
+    while let Some(pos) = cur.find("<xf ") {
+        let after = &cur[pos..];
+        let Some(end) = after.find('>') else { break };
+        let tag = &after[..end + 1];
+        if let Some(id_s) = attr_val(tag, "numFmtId") {
+            if let Ok(id) = id_s.parse::<u32>() {
+                let is_builtin_date = matches!(id, 14..=22 | 45..=47);
+                if is_builtin_date || custom_date_ids.contains(&id) {
+                    date_xfs.insert(idx);
+                }
+            }
+        }
+        idx += 1;
+        cur = &after[end + 1..];
+    }
+    date_xfs
+}
+
+/// Converts an Excel 1900-system serial date number (e.g. `46000.0`) to ISO `YYYY-MM-DD`.
+pub fn excel_serial_to_iso_date(serial: f64) -> Option<String> {
+    if !serial.is_finite() || serial < 1.0 || serial > 2_958_465.0 {
+        return None;
+    }
+    let epoch = chrono::NaiveDate::from_ymd_opt(1899, 12, 30)?;
+    let days = serial.floor() as i64;
+    let date = epoch.checked_add_signed(chrono::Duration::days(days))?;
+    Some(date.format("%Y-%m-%d").to_string())
 }

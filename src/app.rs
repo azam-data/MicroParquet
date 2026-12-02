@@ -1229,6 +1229,18 @@ impl MicroParquetApp {
                 let mut live = std::collections::HashMap::new();
                 live.insert("row_count".to_string(), rows_n.to_string());
                 live.insert("col_count".to_string(), cols_n.to_string());
+                if let Some(tab) = self.tabs.get(self.active_tab) {
+                    let df = tab.cached_slice.clone();
+                    let names: Vec<String> = self.shell6.formula_engine.measures.keys().cloned().collect();
+                    let empty_ctx = micro_parquet::formula_measures::FilterContext::new();
+                    for name in names {
+                        if let Ok(micro_parquet::formula_measures::EvalValue::Number(v)) =
+                            self.shell6.formula_engine.eval_str(&df, &format!("[{name}]"), &empty_ctx)
+                        {
+                            live.insert(name, format!("{v:.2}"));
+                        }
+                    }
+                }
 
                 let mut blocks = vec![
                     ReportBlock::SectionHeading {
