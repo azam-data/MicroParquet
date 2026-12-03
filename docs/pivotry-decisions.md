@@ -24,3 +24,6 @@ This log records all settled decisions for the shared-core Pivotry + MicroParque
 
 
 
+
+## PR 36 follow-up: edition-aware About tests
+- The About box code was already correct (Pivotry v0.1.0, `pivotry_data`, no banking text). The two failing CI tests (`layout_tests::the_version_is_in_help_about_not_in_the_bar`, `render_tests_p6::u4_about_...`) hard-coded the MicroParquet version and texts, so they failed under `--no-default-features`. They now use `edition::APP_NAME`/`APP_VERSION` and a per-edition list of About phrases. No product code changed.
