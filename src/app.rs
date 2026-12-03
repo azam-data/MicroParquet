@@ -446,6 +446,33 @@ pub struct MicroParquetApp {
     pub macros: MacroState,
     pub export: ExportState,
     pub chart: ChartState,
+    /// Multi-sheet Excel picker modal (Group E).
+    pub pending_xlsx_sheet_pick: Option<PendingXlsxSheetPick>,
+    /// Import warnings dialog (merged cells, numbers stored as text, skipped files) (Group E).
+    pub import_warnings_modal: Option<ImportWarningsModal>,
+    /// Clipboard table paste modal (Group E).
+    pub clipboard_paste_modal: ClipboardPasteModal,
+    /// Original source path + optional Excel sheet name waiting to attach when a snapshot tab finishes loading.
+    pub pending_import_provenance: HashMap<u64, (PathBuf, Option<String>)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct PendingXlsxSheetPick {
+    pub path: PathBuf,
+    pub sheets: Vec<micro_parquet::connectors::XlsxSheetInfo>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ImportWarningsModal {
+    pub source_label: String,
+    pub warnings: Vec<micro_parquet::connectors::ImportWarning>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ClipboardPasteModal {
+    pub open: bool,
+    pub text: String,
+    pub error: Option<String>,
 }
 
 impl MicroParquetApp {
@@ -616,6 +643,10 @@ impl MicroParquetApp {
             macros: MacroState::default(),
             export: ExportState::default(),
             chart: ChartState::default(),
+            pending_xlsx_sheet_pick: None,
+            import_warnings_modal: None,
+            clipboard_paste_modal: ClipboardPasteModal::default(),
+            pending_import_provenance: HashMap::new(),
         };
         if let Some(note) = settings_note {
             app.status_message = note;
@@ -818,6 +849,9 @@ impl MicroParquetApp {
 
         // Modals
         self.render_csv_schema_modal(ctx);
+        self.render_xlsx_sheet_picker(ctx);
+        self.render_import_warnings_modal(ctx);
+        self.render_clipboard_paste_modal(ctx);
         self.render_template_picker(ctx);
         self.render_schema_confirm(ctx);
         self.render_export_guard(ctx);
@@ -1077,22 +1111,280 @@ impl MicroParquetApp {
         }
     }
 
-    /// Snapshots an in-memory Polars `DataFrame` (from a sample dataset or pure-Rust connector)
-    /// into `<temp_scratch>/<slug>.parquet` and opens it as a live tab.
-    pub(crate) fn open_in_memory_df(&mut self, name: &str, mut df: polars::prelude::DataFrame) -> Result<(), String> {
+    /// Snapshots an in-memory Polars `DataFrame` into a unique `<temp_scratch>/<slug>_<pid>_<seq>.parquet`
+    /// and opens it as a live tab, preserving the clean display `name` and optional original source path.
+    pub(crate) fn open_in_memory_df_with_source(
+        &mut self,
+        name: &str,
+        mut df: polars::prelude::DataFrame,
+        source_path: Option<PathBuf>,
+        sheet_name: Option<String>,
+    ) -> Result<u64, String> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT_SNAPSHOT_ID: AtomicU64 = AtomicU64::new(1);
+
         let _ = std::fs::create_dir_all(&self.paths.temp_dir);
         let slug: String = name
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
             .collect();
-        let path = self.paths.temp_dir.join(format!("{slug}.parquet"));
-        let mut f = std::fs::File::create(&path).map_err(|e| format!("Could not create snapshot {}: {e}", path.display()))?;
+        let slug = slug.trim_matches('_');
+        let slug = if slug.is_empty() { "table" } else { slug };
+        let seq = NEXT_SNAPSHOT_ID.fetch_add(1, Ordering::Relaxed);
+        let pid = std::process::id();
+        let path = self.paths.temp_dir.join(format!("{slug}_{pid}_{seq}.parquet"));
+        let mut f = std::fs::File::create(&path)
+            .map_err(|e| format!("Could not create snapshot {}: {e}", path.display()))?;
         polars::prelude::ParquetWriter::new(&mut f)
             .finish(&mut df)
             .map_err(|e| format!("Could not write Parquet snapshot: {e}"))?;
-        self.open_data_file(path, false);
+        let tab_id = self.create_tab_from_source_with(
+            name.to_string(),
+            TabSource::SingleFile {
+                path,
+                is_parquet: true,
+                config: IngestionConfig::default(),
+            },
+            Vec::new(),
+            HashMap::new(),
+            None,
+        );
+        if let Some(src) = source_path {
+            self.pending_import_provenance.insert(tab_id, (src, sheet_name));
+        }
         self.activate_panel6(micro_parquet::shell6::Panel6::Data);
+        Ok(tab_id)
+    }
+
+    /// Snapshots an in-memory Polars `DataFrame` (from a sample dataset or pure-Rust connector)
+    /// into a unique temporary Parquet file and opens it as a live tab.
+    pub(crate) fn open_in_memory_df(&mut self, name: &str, df: polars::prelude::DataFrame) -> Result<(), String> {
+        self.open_in_memory_df_with_source(name, df, None, None).map(|_| ())
+    }
+
+    /// Opens an `.xlsx` workbook: if it has multiple sheets, shows the worksheet picker modal;
+    /// if it has a single sheet, imports it immediately.
+    pub(crate) fn initiate_xlsx_open(&mut self, path: PathBuf) {
+        match micro_parquet::connectors::list_xlsx_sheets(&path) {
+            Ok(sheets) if sheets.len() > 1 => {
+                let n = sheets.len();
+                self.pending_xlsx_sheet_pick = Some(PendingXlsxSheetPick { path, sheets });
+                self.status_message = format!("Workbook has {n} worksheets. Choose one to import.");
+            }
+            Ok(sheets) => {
+                let first = sheets.first().map(|s| s.name.clone());
+                self.import_xlsx_sheet(path, first.as_deref());
+            }
+            Err(e) => {
+                self.status_message = format!("Excel import failed: {e}");
+            }
+        }
+    }
+
+    /// Imports a specific worksheet from an `.xlsx` workbook, recording provenance and displaying
+    /// any import warnings in a modal dialog.
+    pub(crate) fn import_xlsx_sheet(&mut self, path: PathBuf, sheet_name: Option<&str>) {
+        match micro_parquet::connectors::read_xlsx_sheet(&path, sheet_name) {
+            Ok(tbl) => {
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("excel_sheet")
+                    .to_string();
+                let label = match sheet_name {
+                    Some(sn) if !sn.is_empty() && !sn.eq_ignore_ascii_case("Sheet1") => {
+                        format!("{stem} — {sn}")
+                    }
+                    _ => stem,
+                };
+                let warnings = tbl.warnings;
+                let warn_txt = if warnings.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({} warning(s))", warnings.len())
+                };
+                match self.open_in_memory_df_with_source(
+                    &label,
+                    tbl.df,
+                    Some(path),
+                    Some(tbl.name),
+                ) {
+                    Ok(_) => {
+                        let msg = format!("Loaded Excel '{label}'{warn_txt}.");
+                        self.shell6.connector_status = Some(msg.clone());
+                        self.status_message = msg;
+                        if !warnings.is_empty() {
+                            self.import_warnings_modal = Some(ImportWarningsModal {
+                                source_label: label,
+                                warnings,
+                            });
+                        }
+                    }
+                    Err(e) => self.status_message = e,
+                }
+            }
+            Err(e) => self.status_message = format!("Excel import failed: {e}"),
+        }
+    }
+
+    /// Parses delimited text via `connectors::parse_clipboard_table` and opens it as a live tab.
+    pub(crate) fn import_clipboard_text(&mut self, text: &str) -> Result<(), String> {
+        let tbl = micro_parquet::connectors::parse_clipboard_table(text)
+            .map_err(|e| format!("Clipboard import failed: {e}"))?;
+        let warnings = tbl.warnings;
+        let warn_txt = if warnings.is_empty() {
+            String::new()
+        } else {
+            format!(" ({} warning(s))", warnings.len())
+        };
+        let rows = tbl.df.height();
+        let cols = tbl.df.width();
+        self.open_in_memory_df_with_source("Clipboard", tbl.df, None, None)?;
+        let msg = format!("Imported clipboard table ({rows} rows x {cols} cols){warn_txt}.");
+        self.shell6.connector_status = Some(msg.clone());
+        self.status_message = msg;
+        if !warnings.is_empty() {
+            self.import_warnings_modal = Some(ImportWarningsModal {
+                source_label: "Clipboard".to_string(),
+                warnings,
+            });
+        }
         Ok(())
+    }
+
+    /// Multi-sheet Excel picker modal (Group E).
+    pub(crate) fn render_xlsx_sheet_picker(&mut self, ctx: &egui::Context) {
+        let Some(pick) = self.pending_xlsx_sheet_pick.clone() else {
+            return;
+        };
+        let mut chosen: Option<String> = None;
+        let mut cancel = false;
+        let file_name = pick
+            .path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("workbook.xlsx");
+        egui::Window::new("Select Excel Worksheet")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(format!(
+                    "'{file_name}' contains {} worksheets. Choose one to open:",
+                    pick.sheets.len()
+                ));
+                ui.add_space(6.0);
+                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    for s in &pick.sheets {
+                        if ui.button(&s.name).clicked() {
+                            chosen = Some(s.name.clone());
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+            });
+        if let Some(sheet) = chosen {
+            self.pending_xlsx_sheet_pick = None;
+            self.import_xlsx_sheet(pick.path, Some(&sheet));
+        } else if cancel {
+            self.pending_xlsx_sheet_pick = None;
+            self.status_message = "Excel import cancelled.".to_string();
+        }
+    }
+
+    /// Import warnings dialog (merged cells, numbers stored as text, skipped files) (Group E).
+    pub(crate) fn render_import_warnings_modal(&mut self, ctx: &egui::Context) {
+        let Some(modal) = self.import_warnings_modal.clone() else {
+            return;
+        };
+        let mut close = false;
+        egui::Window::new("Import Warnings")
+            .collapsible(false)
+            .resizable(true)
+            .default_width(480.0)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} warning(s) while importing '{}':",
+                        modal.warnings.len(),
+                        modal.source_label
+                    ))
+                    .strong(),
+                );
+                ui.add_space(6.0);
+                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                    for w in &modal.warnings {
+                        ui.label(format!("• {w}"));
+                        ui.add_space(2.0);
+                    }
+                });
+                ui.add_space(8.0);
+                if ui.button("OK").clicked() {
+                    close = true;
+                }
+            });
+        if close {
+            self.import_warnings_modal = None;
+        }
+    }
+
+    /// Clipboard table paste modal wired to `connectors::parse_clipboard_table` (Group E).
+    pub(crate) fn render_clipboard_paste_modal(&mut self, ctx: &egui::Context) {
+        if !self.clipboard_paste_modal.open {
+            return;
+        }
+        let mut do_import = false;
+        let mut cancel = false;
+        egui::Window::new("Paste Table from Clipboard")
+            .collapsible(false)
+            .resizable(true)
+            .default_width(520.0)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label("Paste tab-, comma-, semicolon-, or pipe-separated rows below (Ctrl+V):");
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.clipboard_paste_modal.text)
+                            .desired_rows(10)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("Account\tBalance\n1001\t2500.50\n1002\t4100.00"),
+                    );
+                });
+                if let Some(err) = &self.clipboard_paste_modal.error {
+                    ui.add_space(4.0);
+                    ui.colored_label(egui::Color32::from_rgb(185, 28, 28), err);
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Import Table").clicked() {
+                        do_import = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        if do_import {
+            let txt = self.clipboard_paste_modal.text.clone();
+            match self.import_clipboard_text(&txt) {
+                Ok(()) => {
+                    self.clipboard_paste_modal.open = false;
+                    self.clipboard_paste_modal.text.clear();
+                    self.clipboard_paste_modal.error = None;
+                }
+                Err(e) => {
+                    self.clipboard_paste_modal.error = Some(e);
+                }
+            }
+        } else if cancel {
+            self.clipboard_paste_modal.open = false;
+            self.clipboard_paste_modal.error = None;
+        }
     }
 
     pub(crate) fn render_home_live(&mut self, ui: &mut egui::Ui) {
@@ -1128,8 +1420,8 @@ impl MicroParquetApp {
                                 "{}_layout",
                                 p.file_stem().and_then(|s| s.to_str()).unwrap_or("pdf")
                             );
-                            match self.open_in_memory_df(&label, df) {
-                                Ok(()) => {
+                            match self.open_in_memory_df_with_source(&label, df, Some(p), None) {
+                                Ok(_) => {
                                     self.shell6.connector_status = Some(summary.clone());
                                     self.status_message = summary;
                                 }
@@ -1143,25 +1435,7 @@ impl MicroParquetApp {
             HomeAction::OpenExcel => {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx"]).pick_file() {
-                    match micro_parquet::connectors::read_xlsx_sheet(&p, None) {
-                        Ok(tbl) => {
-                            let warn_txt = if tbl.warnings.is_empty() {
-                                String::new()
-                            } else {
-                                format!(" ({} warning(s))", tbl.warnings.len())
-                            };
-                            let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("excel_sheet").to_string();
-                            match self.open_in_memory_df(&label, tbl.df) {
-                                Ok(()) => {
-                                    let msg = format!("Loaded Excel '{label}'{warn_txt}.");
-                                    self.shell6.connector_status = Some(msg.clone());
-                                    self.status_message = msg;
-                                }
-                                Err(e) => self.status_message = e,
-                            }
-                        }
-                        Err(e) => self.status_message = format!("Excel import failed: {e}"),
-                    }
+                    self.initiate_xlsx_open(p);
                 }
             }
             HomeAction::OpenJson => {
@@ -1176,12 +1450,19 @@ impl MicroParquetApp {
                     match res {
                         Ok(tbl) => {
                             let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("json_data").to_string();
-                            if let Err(e) = self.open_in_memory_df(&label, tbl.df) {
+                            let warnings = tbl.warnings;
+                            if let Err(e) = self.open_in_memory_df_with_source(&label, tbl.df, Some(p), None) {
                                 self.status_message = e;
                             } else {
                                 let msg = format!("Loaded JSON '{label}'.");
                                 self.shell6.connector_status = Some(msg.clone());
                                 self.status_message = msg;
+                                if !warnings.is_empty() {
+                                    self.import_warnings_modal = Some(ImportWarningsModal {
+                                        source_label: label,
+                                        warnings,
+                                    });
+                                }
                             }
                         }
                         Err(e) => self.status_message = format!("JSON import failed: {e}"),
@@ -1198,12 +1479,19 @@ impl MicroParquetApp {
                         Ok(mut tables) if !tables.is_empty() => {
                             let tbl = tables.remove(0);
                             let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("html_table").to_string();
-                            if let Err(e) = self.open_in_memory_df(&label, tbl.df) {
+                            let warnings = tbl.warnings;
+                            if let Err(e) = self.open_in_memory_df_with_source(&label, tbl.df, Some(p.clone()), None) {
                                 self.status_message = e;
                             } else {
                                 let msg = format!("Loaded HTML table from {}.", p.display());
                                 self.shell6.connector_status = Some(msg.clone());
                                 self.status_message = msg;
+                                if !warnings.is_empty() {
+                                    self.import_warnings_modal = Some(ImportWarningsModal {
+                                        source_label: label,
+                                        warnings,
+                                    });
+                                }
                             }
                         }
                         Ok(_) => self.status_message = "No HTML <table> found in file.".to_string(),
@@ -1212,7 +1500,8 @@ impl MicroParquetApp {
                 }
             }
             HomeAction::PasteClipboard => {
-                self.status_message = "Tip: Copy a table from Excel/CSV and paste via File > Paste or Open File.".to_string();
+                self.clipboard_paste_modal.open = true;
+                self.clipboard_paste_modal.error = None;
             }
             HomeAction::AppendFolder => {
                 #[cfg(not(test))]

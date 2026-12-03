@@ -290,6 +290,10 @@ impl MicroParquetApp {
                 if let Some(sum) = self.pending_summary.remove(&tab.id) {
                     tab.summary = sum;
                 }
+                if let Some((src_path, sheet_name)) = self.pending_import_provenance.remove(&tab.id) {
+                    tab.import_source_path = Some(src_path);
+                    tab.import_sheet_name = sheet_name;
+                }
                 tab.title = crate::ui::tabs::unique_tab_title(&self.tabs, &tab.title);
                 self.tabs.push(tab);
                 self.active_tab = self.tabs.len() - 1;

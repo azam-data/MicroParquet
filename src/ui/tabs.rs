@@ -92,14 +92,18 @@ impl MicroParquetApp {
             return;
         }
 
-        if matches!(ext.as_str(), "xlsx" | "json" | "ndjson" | "jsonl" | "html" | "htm") {
+        if ext == "xlsx" {
+            self.initiate_xlsx_open(path);
+            return;
+        }
+
+        if matches!(ext.as_str(), "json" | "ndjson" | "jsonl" | "html" | "htm") {
             let label = path
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or("imported_table")
                 .to_string();
             let res = match ext.as_str() {
-                "xlsx" => micro_parquet::connectors::read_xlsx_sheet(&path, None).map(|t| (t.df, t.warnings)),
                 "json" => micro_parquet::connectors::read_json_file(&path).map(|t| (t.df, t.warnings)),
                 "ndjson" | "jsonl" => micro_parquet::connectors::read_ndjson_file(&path).map(|t| (t.df, t.warnings)),
                 _ => std::fs::read_to_string(&path)
@@ -120,11 +124,17 @@ impl MicroParquetApp {
                     } else {
                         format!(" ({} warning(s))", warnings.len())
                     };
-                    match self.open_in_memory_df(&label, df) {
-                        Ok(()) => {
+                    match self.open_in_memory_df_with_source(&label, df, Some(path), None) {
+                        Ok(_) => {
                             let msg = format!("Loaded '{label}'{warn_note}.");
                             self.shell6.connector_status = Some(msg.clone());
                             self.status_message = msg;
+                            if !warnings.is_empty() {
+                                self.import_warnings_modal = Some(crate::app::ImportWarningsModal {
+                                    source_label: label,
+                                    warnings,
+                                });
+                            }
                         }
                         Err(e) => self.status_message = e,
                     }

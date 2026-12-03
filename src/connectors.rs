@@ -23,6 +23,24 @@ pub enum ImportWarning {
     SkippedFile { file: String, reason: String },
 }
 
+impl std::fmt::Display for ImportWarning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ImportWarning::MergedCells { count, sample } => write!(
+                f,
+                "Found {count} merged cell range(s) (first: {sample}). Values appear only in the top-left cell of each merged range."
+            ),
+            ImportWarning::NumbersStoredAsText { column, count } => write!(
+                f,
+                "Column '{column}' has {count} number(s) stored as text. Check or convert before summing."
+            ),
+            ImportWarning::SkippedFile { file, reason } => {
+                write!(f, "Skipped '{file}': {reason}")
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ImportTable {
     pub name: String,
@@ -299,9 +317,12 @@ pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTa
     let shared = read_zip_text(&mut zip, "xl/sharedStrings.xml")
         .map(|x| parse_shared_strings(&x))
         .unwrap_or_default();
-    let date_styles = read_zip_text(&mut zip, "xl/styles.xml")
-        .map(|x| parse_date_style_indices(&x))
+    let temporal_styles = read_zip_text(&mut zip, "xl/styles.xml")
+        .map(|x| parse_temporal_style_indices(&x))
         .unwrap_or_default();
+    let use_1904 = read_zip_text(&mut zip, "xl/workbook.xml")
+        .map(|x| detect_xlsx_1904_system(&x))
+        .unwrap_or(false);
     let sheet_xml = read_zip_text(&mut zip, &chosen.target_xml)
         .ok_or_else(|| anyhow!("Worksheet XML '{}' missing", chosen.target_xml))?;
 
@@ -364,7 +385,7 @@ pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTa
 
             let ctype = attr_val(open_tag, "t").unwrap_or("");
             let style_idx = attr_val(open_tag, "s").and_then(|v| v.parse::<usize>().ok());
-            let is_date_style = style_idx.is_some_and(|si| date_styles.contains(&si));
+            let temporal_kind = style_idx.and_then(|si| temporal_styles.get(&si).copied());
             let parsed = if ctype == "inlineStr" {
                 if let Some(ts) = cell_body.find("<t") {
                     let at = &cell_body[ts..];
@@ -396,10 +417,12 @@ pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTa
                         );
                     }
                     _ => match raw_v.parse::<f64>() {
-                        Ok(num) if is_date_style => excel_serial_to_iso_date(num)
-                            .map(RawCell::Text)
-                            .unwrap_or(RawCell::Number(num)),
-                        Ok(num) => RawCell::Number(num),
+                        Ok(num) => match temporal_kind {
+                            Some(kind) => excel_serial_to_iso_temporal(num, kind, use_1904)
+                                .map(RawCell::Text)
+                                .unwrap_or(RawCell::Number(num)),
+                            None => RawCell::Number(num),
+                        },
                         Err(_) => RawCell::Text(unescape_xml(raw_v)),
                     },
                 }
@@ -875,10 +898,92 @@ pub fn detect_date_format(samples: &[&str]) -> DateFormatGuess {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExcelTemporalKind {
+    Date,
+    Time,
+    DateTime,
+}
+
+/// Detects whether `xl/workbook.xml` enables the 1904 date system (`<workbookPr date1904="1"/>` or `"true"`).
+fn detect_xlsx_1904_system(workbook_xml: &str) -> bool {
+    let mut rest = workbook_xml;
+    while let Some(pos) = rest.find("<workbookPr") {
+        let after = &rest[pos..];
+        let Some(end) = after.find('>') else { break };
+        let tag = &after[..end + 1];
+        if let Some(val) = attr_val(tag, "date1904") {
+            let v = val.trim();
+            if v == "1" || v.eq_ignore_ascii_case("true") {
+                return true;
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    false
+}
+
+/// Strips quoted literals (`"..."`), escaped chars (`\x`, `_x`, `*x`), and non-elapsed bracketed
+/// sections (`[Red]`, `[$-409]`, `[>=100]`) from an Excel custom `formatCode` before checking
+/// for temporal tokens.
+fn classify_custom_numfmt(raw_code: &str) -> Option<ExcelTemporalKind> {
+    let code = unescape_xml(raw_code);
+    let mut cleaned = String::with_capacity(code.len());
+    let mut chars = code.chars().peekable();
+    let mut in_quotes = false;
+    while let Some(ch) = chars.next() {
+        if in_quotes {
+            if ch == '"' {
+                in_quotes = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_quotes = true,
+            '\\' | '_' | '*' => {
+                // Skip escaped literal, spacing char, or fill char.
+                let _ = chars.next();
+            }
+            '[' => {
+                let mut bracket = String::new();
+                for bc in chars.by_ref() {
+                    if bc == ']' {
+                        break;
+                    }
+                    bracket.push(bc);
+                }
+                let bl = bracket.trim().to_ascii_lowercase();
+                if matches!(bl.as_str(), "h" | "hh" | "m" | "mm" | "s" | "ss") {
+                    cleaned.push_str(&bl);
+                }
+            }
+            _ => cleaned.push(ch.to_ascii_lowercase()),
+        }
+    }
+
+    // Formats with numeric/currency/percent placeholders outside quotes/brackets are numbers, not dates.
+    if cleaned.contains('#') || cleaned.contains('?') || cleaned.contains('%') || cleaned.contains('$') {
+        return None;
+    }
+
+    let has_date = cleaned.contains('y') || cleaned.contains('d');
+    let has_time = cleaned.contains('h')
+        || cleaned.contains('s')
+        || cleaned.contains("am/pm")
+        || cleaned.contains("a/p");
+
+    match (has_date, has_time) {
+        (true, true) => Some(ExcelTemporalKind::DateTime),
+        (true, false) => Some(ExcelTemporalKind::Date),
+        (false, true) => Some(ExcelTemporalKind::Time),
+        (false, false) => None,
+    }
+}
+
 /// Parses `xl/styles.xml` and returns the 0-based `<cellXfs>` indices whose number format
-/// represents an Excel date (built-in IDs 14..=22, 45..=47 or custom date format codes).
-fn parse_date_style_indices(styles_xml: &str) -> std::collections::HashSet<usize> {
-    let mut custom_date_ids = std::collections::HashSet::new();
+/// represents an Excel Date, Time, or DateTime.
+fn parse_temporal_style_indices(styles_xml: &str) -> HashMap<usize, ExcelTemporalKind> {
+    let mut custom_temporal_ids: HashMap<u32, ExcelTemporalKind> = HashMap::new();
     let mut rest = styles_xml;
     while let Some(pos) = rest.find("<numFmt ") {
         let after = &rest[pos..];
@@ -886,24 +991,20 @@ fn parse_date_style_indices(styles_xml: &str) -> std::collections::HashSet<usize
         let tag = &after[..end + 1];
         if let (Some(id_s), Some(code)) = (attr_val(tag, "numFmtId"), attr_val(tag, "formatCode")) {
             if let Ok(id) = id_s.parse::<u32>() {
-                let lc = code.to_ascii_lowercase();
-                let has_date_tok = (lc.contains('y') || lc.contains('d'))
-                    && !lc.contains('$')
-                    && !lc.contains('%');
-                if has_date_tok {
-                    custom_date_ids.insert(id);
+                if let Some(kind) = classify_custom_numfmt(code) {
+                    custom_temporal_ids.insert(id, kind);
                 }
             }
         }
         rest = &after[end + 1..];
     }
 
-    let mut date_xfs = std::collections::HashSet::new();
+    let mut temporal_xfs = HashMap::new();
     let Some(xfs_start) = styles_xml.find("<cellXfs") else {
-        return date_xfs;
+        return temporal_xfs;
     };
     let Some(xfs_end) = styles_xml[xfs_start..].find("</cellXfs>") else {
-        return date_xfs;
+        return temporal_xfs;
     };
     let block = &styles_xml[xfs_start..xfs_start + xfs_end];
     let mut idx = 0usize;
@@ -914,25 +1015,81 @@ fn parse_date_style_indices(styles_xml: &str) -> std::collections::HashSet<usize
         let tag = &after[..end + 1];
         if let Some(id_s) = attr_val(tag, "numFmtId") {
             if let Ok(id) = id_s.parse::<u32>() {
-                let is_builtin_date = matches!(id, 14..=22 | 45..=47);
-                if is_builtin_date || custom_date_ids.contains(&id) {
-                    date_xfs.insert(idx);
+                let kind = match id {
+                    14..=17 => Some(ExcelTemporalKind::Date),
+                    18..=21 | 45..=47 => Some(ExcelTemporalKind::Time),
+                    22 => Some(ExcelTemporalKind::DateTime),
+                    _ => custom_temporal_ids.get(&id).copied(),
+                };
+                if let Some(k) = kind {
+                    temporal_xfs.insert(idx, k);
                 }
             }
         }
         idx += 1;
         cur = &after[end + 1..];
     }
-    date_xfs
+    temporal_xfs
 }
 
-/// Converts an Excel 1900-system serial date number (e.g. `46000.0`) to ISO `YYYY-MM-DD`.
-pub fn excel_serial_to_iso_date(serial: f64) -> Option<String> {
-    if !serial.is_finite() || serial < 1.0 || serial > 2_958_465.0 {
+/// Converts an Excel serial value to ISO date (`YYYY-MM-DD`), time (`HH:MM:SS`), or
+/// date-time (`YYYY-MM-DD HH:MM:SS`), supporting both the 1900 and 1904 date systems.
+fn excel_serial_to_iso_temporal(serial: f64, kind: ExcelTemporalKind, use_1904: bool) -> Option<String> {
+    if !serial.is_finite() {
         return None;
     }
-    let epoch = chrono::NaiveDate::from_ymd_opt(1899, 12, 30)?;
-    let days = serial.floor() as i64;
-    let date = epoch.checked_add_signed(chrono::Duration::days(days))?;
-    Some(date.format("%Y-%m-%d").to_string())
+    match kind {
+        ExcelTemporalKind::Time => {
+            if serial < 0.0 {
+                return None;
+            }
+            let total_secs = ((serial.fract() * 86_400.0).round() as i64).rem_euclid(86_400);
+            Some(format!(
+                "{:02}:{:02}:{:02}",
+                total_secs / 3600,
+                (total_secs % 3600) / 60,
+                total_secs % 60
+            ))
+        }
+        ExcelTemporalKind::Date | ExcelTemporalKind::DateTime => {
+            let min_serial = if use_1904 { 0.0 } else { 1.0 };
+            if serial < min_serial || serial > 2_958_465.0 {
+                return None;
+            }
+            let epoch = if use_1904 {
+                chrono::NaiveDate::from_ymd_opt(1904, 1, 1)?
+            } else {
+                chrono::NaiveDate::from_ymd_opt(1899, 12, 30)?
+            };
+            let mut days = serial.floor() as i64;
+            let mut secs = ((serial - serial.floor()) * 86_400.0).round() as i64;
+            if secs >= 86_400 {
+                days += 1;
+                secs -= 86_400;
+            }
+            let date = epoch.checked_add_signed(chrono::Duration::days(days))?;
+            if kind == ExcelTemporalKind::DateTime || secs > 0 {
+                Some(format!(
+                    "{} {:02}:{:02}:{:02}",
+                    date.format("%Y-%m-%d"),
+                    secs / 3600,
+                    (secs % 3600) / 60,
+                    secs % 60
+                ))
+            } else {
+                Some(date.format("%Y-%m-%d").to_string())
+            }
+        }
+    }
+}
+
+/// Converts an Excel 1900-system serial date number (e.g. `46000.0`) to ISO `YYYY-MM-DD`
+/// (or `YYYY-MM-DD HH:MM:SS` if it includes a fractional time part).
+pub fn excel_serial_to_iso_date(serial: f64) -> Option<String> {
+    excel_serial_to_iso_temporal(serial, ExcelTemporalKind::Date, false)
+}
+
+/// Converts an Excel 1904-system serial date number to ISO `YYYY-MM-DD` (or with time).
+pub fn excel_serial_to_iso_date_1904(serial: f64) -> Option<String> {
+    excel_serial_to_iso_temporal(serial, ExcelTemporalKind::Date, true)
 }

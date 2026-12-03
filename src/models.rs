@@ -3087,6 +3087,10 @@ pub struct TabState {
     pub page_error: Option<String>,
     /// The summary row could not be computed: the reason (the band shows "—" with it on hover).
     pub summary_error: Option<String>,
+    /// Original source path for imported files (e.g. `.xlsx`, `.json`, `.html`) snapshotted to a temp Parquet.
+    pub import_source_path: Option<PathBuf>,
+    /// Worksheet name for `.xlsx` imports (so the tab can be refreshed from the same sheet).
+    pub import_sheet_name: Option<String>,
 }
 
 /// What kind of line the row-count details list.
@@ -3268,6 +3272,8 @@ impl TabState {
             column_stats: None,
             page_error: None,
             summary_error: None,
+            import_source_path: None,
+            import_sheet_name: None,
         }
     }
 
