@@ -222,7 +222,7 @@ impl MicroParquetApp {
                             let (rect, r) = ui.allocate_exact_size(egui::vec2(theme::SWATCH, theme::SWATCH), egui::Sense::click());
                             ui.painter().rect_filled(rect, egui::Rounding::same(theme::RADIUS_CONTROL), fill);
                             if on {
-                                ui.painter().rect_stroke(rect.expand(2.0), egui::Rounding::same(theme::RADIUS_CONTROL), egui::Stroke::new(2.0_f32, tk.ink));
+                                ui.painter().rect_stroke(rect.expand(theme::SWATCH_ACTIVE_STROKE), egui::Rounding::same(theme::RADIUS_CONTROL), egui::Stroke::new(theme::SWATCH_ACTIVE_STROKE, tk.ink));
                             }
                             let label = format!("{} {}", label, tok::HUE_NAMES[hue]);
                             let hexs = tok::hex_text(pick.colour().hex(dark));

@@ -732,6 +732,56 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
     assert!(!out.shapes.is_empty(), "Classic layout must render cleanly");
 }
 
+#[test]
+fn group_g_about_box_matches_edition() {
+    let mut app = crate::ui::tests::test_app("group_g_about");
+    app.show_about = true;
+    let ctx = egui::Context::default();
+    crate::ui::theme::load_fonts(&ctx);
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
+        ..Default::default()
+    };
+    let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
+    let out = ctx.run(input, |c| app.frame_ui(c));
+
+    let mut texts = Vec::new();
+    fn collect_texts(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    collect_texts(s, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    for clipped in &out.shapes {
+        collect_texts(&clipped.shape, &mut texts);
+    }
+    let all = texts.join("\n");
+
+    #[cfg(feature = "banking")]
+    {
+        assert!(all.contains("MicroParquet v1.14.0"), "MicroParquet About: {all}");
+        assert!(all.contains("portable_data"), "MicroParquet About: {all}");
+    }
+    #[cfg(not(feature = "banking"))]
+    {
+        let lower = all.to_ascii_lowercase();
+        assert!(all.contains("Pivotry v0.1.0"), "Pivotry About: {all}");
+        assert!(all.contains("pivotry_data"), "Pivotry About: {all}");
+        for forbidden in ["1.14.0", "treasury", "alm", "crore", "lakh", "bdt"] {
+            assert!(
+                !lower.contains(forbidden),
+                "Pivotry About box leaked '{forbidden}': {all}"
+            );
+        }
+    }
+}
+
+
 
 
 
