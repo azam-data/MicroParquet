@@ -138,6 +138,14 @@ pub struct PdfTableRecipe {
     /// If fewer columns are populated across the entire table, layout is considered changed.
     #[serde(default = "default_min_value_cols")]
     pub min_populated_value_cols: usize,
+    /// Case-insensitive substrings that mark the end of the table on a page (e.g. `"source:"`, `"note:"`).
+    /// Rows from this line onward are ignored so footnotes/charts below the table are never parsed.
+    #[serde(default)]
+    pub stop_keywords: Vec<String>,
+    /// Column-heading tokens that MUST appear in the table region; if any is missing or renamed,
+    /// extraction is refused loudly with `"Layout changed"`.
+    #[serde(default)]
+    pub required_header_tokens: Vec<String>,
     #[serde(default)]
     pub rules: RowRules,
 }
@@ -204,13 +212,143 @@ pub fn load_recipe_pack(dir: &Path) -> Result<Vec<PdfTableRecipe>> {
 ///   `/Encoding /Differences`, or WinAnsi/UTF-16BE fallback.
 /// - Falls back to the lightweight uncompressed stream scanner only when minimal synthetic
 ///   fixtures omit a full PDF xref table.
+/// Normalize curly quotes, typographic dashes, non-breaking spaces, and repeated whitespace.
+pub fn normalize_pdf_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_space = true;
+    for ch in s.chars() {
+        let mapped = match ch {
+            '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{2032}' => '\'',
+            '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{2033}' => '"',
+            '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => '-',
+            '\u{00A0}' | '\u{2007}' | '\u{202F}' | '\t' | '\r' | '\n' => ' ',
+            other => other,
+        };
+        if mapped == ' ' {
+            if !prev_space {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            out.push(mapped);
+            prev_space = false;
+        }
+    }
+    if out.ends_with(' ') {
+        out.pop();
+    }
+    out
+}
+
+#[derive(Debug, Clone)]
+struct RawSpan {
+    page: usize,
+    x: f64,
+    y: f64,
+    font_size: f64,
+    text: String,
+}
+
+fn estimate_text_width(s: &str, fs: f64) -> f64 {
+    s.chars()
+        .map(|c| match c {
+            'm' | 'w' | 'M' | 'W' => fs * 0.78,
+            '0'..='9' => fs * 0.55,
+            _ => fs * 0.48,
+        })
+        .sum::<f64>()
+        .max(fs * 0.3)
+}
+
+/// Merge adjacent text fragments on the same horizontal line into words and cells using
+/// x-gaps relative to font size, then normalize quotes/dashes/whitespace.
+fn merge_raw_spans(mut spans: Vec<RawSpan>) -> Vec<PdfTextBox> {
+    if spans.is_empty() {
+        return Vec::new();
+    }
+    // Group by page, then cluster by y within 2.0 pt, then sort left-to-right by x.
+    spans.sort_by(|a, b| {
+        a.page
+            .cmp(&b.page)
+            .then_with(|| b.y.partial_cmp(&a.y).unwrap_or(std::cmp::Ordering::Equal))
+            .then_with(|| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal))
+    });
+
+    let mut lines: Vec<Vec<RawSpan>> = Vec::new();
+    for sp in spans {
+        if let Some(last) = lines.last_mut() {
+            if last[0].page == sp.page && (last[0].y - sp.y).abs() <= 2.0 {
+                last.push(sp);
+                continue;
+            }
+        }
+        lines.push(vec![sp]);
+    }
+
+    let mut out = Vec::new();
+    for mut line in lines {
+        line.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+        let mut cur: Option<(usize, f64, f64, f64, f64, String)> = None; // (page, start_x, y, end_x, fs, text)
+        for sp in line {
+            let fs = sp.font_size.clamp(5.0, 36.0);
+            let est_w = estimate_text_width(&sp.text, fs);
+            if let Some((pg, sx, sy, ex, cfs, ref mut txt)) = cur {
+                let gap = sp.x - ex;
+                let ref_fs = cfs.max(fs);
+                // Join letter fragments directly when gap is tiny; join words with a space when gap is word-sized.
+                if gap <= ref_fs * 0.25 {
+                    txt.push_str(&sp.text);
+                    if let Some(c) = cur.as_mut() {
+                        c.3 = (sp.x + est_w).max(ex);
+                        c.4 = ref_fs;
+                    }
+                    continue;
+                } else if gap <= ref_fs * 0.72 {
+                    if !txt.ends_with(' ') && !sp.text.starts_with(' ') {
+                        txt.push(' ');
+                    }
+                    txt.push_str(&sp.text);
+                    if let Some(c) = cur.as_mut() {
+                        c.3 = (sp.x + est_w).max(ex);
+                        c.4 = ref_fs;
+                    }
+                    continue;
+                } else {
+                    let norm = normalize_pdf_text(txt);
+                    if !norm.is_empty() {
+                        out.push(PdfTextBox {
+                            page: pg,
+                            x: sx,
+                            y: sy,
+                            text: norm,
+                        });
+                    }
+                }
+            }
+            cur = Some((sp.page, sp.x, sp.y, sp.x + est_w, fs, sp.text));
+        }
+        if let Some((pg, sx, sy, _, _, txt)) = cur {
+            let norm = normalize_pdf_text(&txt);
+            if !norm.is_empty() {
+                out.push(PdfTextBox {
+                    page: pg,
+                    x: sx,
+                    y: sy,
+                    text: norm,
+                });
+            }
+        }
+    }
+    out
+}
+
 pub fn extract_pdf_text_boxes(pdf_bytes: &[u8]) -> Result<Vec<PdfTextBox>> {
     if !pdf_bytes.starts_with(b"%PDF-") {
         bail!("Input does not start with %PDF- header");
     }
 
     if let Ok(doc) = lopdf::Document::load_mem(pdf_bytes) {
-        let mut boxes = Vec::new();
+        let mut raw_spans = Vec::new();
         for (page_num, page_id) in doc.get_pages() {
             let fonts = collect_page_fonts(&doc, page_id);
             let xobjects = collect_page_xobjects(&doc, page_id);
@@ -223,10 +361,11 @@ pub fn extract_pdf_text_boxes(pdf_bytes: &[u8]) -> Result<Vec<PdfTextBox>> {
                     &fonts,
                     &xobjects,
                     0,
-                    &mut boxes,
+                    &mut raw_spans,
                 );
             }
         }
+        let boxes = merge_raw_spans(raw_spans);
         if !boxes.is_empty() {
             return Ok(boxes);
         }
@@ -544,7 +683,7 @@ fn extract_from_content_bytes(
     fonts: &std::collections::HashMap<String, FontDecoder>,
     xobjects: &std::collections::HashMap<String, lopdf::ObjectId>,
     depth: usize,
-    out: &mut Vec<PdfTextBox>,
+    out: &mut Vec<RawSpan>,
 ) {
     if depth > 6 {
         return;
@@ -560,6 +699,7 @@ fn extract_from_content_bytes(
     let mut tlm = ident;
     let mut leading = 12.0_f64;
     let mut cur_font: Option<String> = None;
+    let mut cur_font_size = 9.0_f64;
     let default_dec = FontDecoder::default();
 
     for op in &content.operations {
@@ -644,6 +784,11 @@ fn extract_from_content_bytes(
                 if let Ok(name_bytes) = op.operands[0].as_name() {
                     cur_font = Some(String::from_utf8_lossy(name_bytes).into_owned());
                 }
+                if let Some(sz) = op.operands.get(1).and_then(obj_as_f64) {
+                    if sz.abs() > 0.1 {
+                        cur_font_size = sz.abs();
+                    }
+                }
             }
             "TL" if !op.operands.is_empty() => {
                 if let Some(v) = obj_as_f64(&op.operands[0]) {
@@ -695,14 +840,15 @@ fn extract_from_content_bytes(
                         .and_then(|f| fonts.get(f))
                         .unwrap_or(&default_dec);
                     let decoded = dec.decode(bytes);
-                    let trimmed = decoded.trim();
-                    if !trimmed.is_empty() {
+                    if !decoded.trim().is_empty() {
                         let (x, y) = apply_mat(ctm, tm[4], tm[5]);
-                        out.push(PdfTextBox {
+                        let eff_fs = (cur_font_size * tm[0].hypot(tm[1]) * ctm[0].hypot(ctm[1])).max(5.0);
+                        out.push(RawSpan {
                             page,
                             x,
                             y,
-                            text: trimmed.to_string(),
+                            font_size: eff_fs,
+                            text: decoded,
                         });
                     }
                 }
@@ -732,14 +878,15 @@ fn extract_from_content_bytes(
                             _ => {}
                         }
                     }
-                    let trimmed = joined.trim();
-                    if !trimmed.is_empty() {
+                    if !joined.trim().is_empty() {
                         let (x, y) = apply_mat(ctm, tm[4], tm[5]);
-                        out.push(PdfTextBox {
+                        let eff_fs = (cur_font_size * tm[0].hypot(tm[1]) * ctm[0].hypot(ctm[1])).max(5.0);
+                        out.push(RawSpan {
                             page,
                             x,
                             y,
-                            text: trimmed.to_string(),
+                            font_size: eff_fs,
+                            text: joined,
                         });
                     }
                 }
@@ -924,7 +1071,7 @@ fn normalize_label(raw: &str, map: &BTreeMap<String, String>) -> String {
     }
     let mut out = trimmed.to_string();
     for (k, v) in map {
-        if out.contains(k.as_str()) && k != v {
+        if out.contains(k.as_str()) && k != v && !out.contains(v.as_str()) {
             out = out.replace(k.as_str(), v.as_str());
         }
     }
@@ -967,9 +1114,13 @@ fn is_bracketed_percent_row(cells: &[Option<String>]) -> bool {
     if non_empty.is_empty() {
         return false;
     }
-    non_empty
+    let paren_count = non_empty
         .iter()
-        .all(|s| s.starts_with('(') && s.ends_with(')') && s.contains('%'))
+        .filter(|s| s.starts_with('(') && s.ends_with(')'))
+        .count();
+    // Either every non-empty cell is parenthesized, or at least 2 cells are parenthesized YoY % values
+    // (real Bangladesh Bank MEI tables have `(+8.51) (+19.35) (+21.12) (+21.40) 32.1 -114.0`).
+    paren_count == non_empty.len() || paren_count >= 2
 }
 
 fn looks_like_fiscal_year_header(label: &str) -> bool {
@@ -982,10 +1133,70 @@ fn looks_like_fiscal_year_header(label: &str) -> bool {
         && parts[1].chars().all(|c| c.is_ascii_digit())
 }
 
+/// Returns true for column-numbering rows like `1  2  3  4  5  6=3-2  7=5-4`
+/// so they are not merged into column headings.
+fn is_column_index_row(cells: &[Option<String>]) -> bool {
+    let non_empty: Vec<&str> = cells
+        .iter()
+        .filter_map(|c| c.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if non_empty.len() < 2 {
+        return false;
+    }
+    non_empty.iter().all(|tok| {
+        tok.split_whitespace().all(|part| {
+            if let Ok(n) = part.parse::<u32>() {
+                (1..=25).contains(&n)
+            } else {
+                part.contains('=')
+                    && part
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || matches!(c, '=' | '+' | '-' | '*'))
+            }
+        })
+    })
+}
+
+/// Joins multi-line PDF column header fragments, strips decorative commas, and moves any
+/// standalone superscript status marker (`R` or `P`) to the end so `split_status_marker`
+/// extracts it cleanly (e.g. `["R", "June 2025"]` -> `"June 2025R"`).
+fn clean_pdf_header_text(parts: &[String]) -> String {
+    let joined = parts
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let norm = normalize_pdf_text(&joined);
+    let mut words: Vec<&str> = Vec::new();
+    let mut status_suffix: Option<&str> = None;
+    for tok in norm.split_whitespace() {
+        let t = tok.trim_end_matches(',');
+        if t.is_empty() {
+            continue;
+        }
+        if t == "R" || t == "P" {
+            status_suffix = Some(t);
+        } else {
+            words.push(t);
+        }
+    }
+    let mut out = words.join(" ");
+    if let Some(st) = status_suffix {
+        if !out.is_empty() {
+            out.push_str(st);
+        }
+    }
+    out
+}
+
 /// Run a `PdfTableRecipe` against positioned text boxes from a PDF issue.
 ///
 /// Fails loudly with an error mentioning `"Layout changed"` if:
 /// - No page contains all required `anchors`.
+/// - Any `required_header_tokens` entry is missing on the matched page.
 /// - Fewer than `min_populated_value_cols` value columns match the recipe's column bands.
 pub fn run_recipe(
     recipe: &PdfTableRecipe,
@@ -1002,17 +1213,18 @@ pub fn run_recipe(
         by_page.entry(b.page).or_default().push(b);
     }
 
-    // Find the first page matching ALL required anchors.
+    // Find the first page matching ALL required anchors (normalized).
     let anchor_page = by_page.iter().find_map(|(&pg, page_boxes)| {
         let joined: String = page_boxes
             .iter()
             .map(|b| b.text.as_str())
             .collect::<Vec<_>>()
             .join(" ");
+        let norm_joined = normalize_pdf_text(&joined).to_lowercase();
         let all_found = recipe
             .anchors
             .iter()
-            .all(|a| joined.to_lowercase().contains(&a.to_lowercase()));
+            .all(|a| norm_joined.contains(&normalize_pdf_text(a).to_lowercase()));
         if all_found { Some(pg) } else { None }
     });
 
@@ -1024,6 +1236,27 @@ pub fn run_recipe(
         );
     };
 
+    // Verify required column-heading tokens on the matched page (refuse loudly if renamed/missing).
+    if !recipe.required_header_tokens.is_empty() {
+        let joined: String = by_page[&start_page]
+            .iter()
+            .map(|b| b.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let norm_joined = normalize_pdf_text(&joined).to_lowercase();
+        for tok in &recipe.required_header_tokens {
+            let needle = normalize_pdf_text(tok).to_lowercase();
+            if !norm_joined.contains(&needle) {
+                bail!(
+                    "Layout changed for recipe '{}': expected column heading '{}' not found on page {}",
+                    recipe.id,
+                    tok,
+                    start_page
+                );
+            }
+        }
+    }
+
     let mut matched_pages = vec![start_page];
     if recipe.rules.stitch_next_page && by_page.contains_key(&(start_page + 1)) {
         matched_pages.push(start_page + 1);
@@ -1033,6 +1266,8 @@ pub fn run_recipe(
     let mut populated_value_cols = vec![false; recipe.columns.len()];
     let mut current_fy: Option<(String, String)> = None;
     let mut last_row_label: Option<String> = None;
+    let mut header_parts: Vec<Vec<String>> = vec![Vec::new(); recipe.columns.len()];
+    let mut resolved_headers: Option<Vec<String>> = None;
 
     for &pg in &matched_pages {
         let page_boxes = &by_page[&pg];
@@ -1068,6 +1303,23 @@ pub fn run_recipe(
         }
 
         for row in rows {
+            // Stop reading below the table footer / footnote boundary so narrative & charts are never parsed.
+            if !recipe.stop_keywords.is_empty() {
+                let row_joined = row
+                    .iter()
+                    .map(|b| b.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_lowercase();
+                if recipe
+                    .stop_keywords
+                    .iter()
+                    .any(|kw| row_joined.contains(&kw.to_lowercase()))
+                {
+                    break;
+                }
+            }
+
             let mut cells: Vec<Option<String>> = vec![None; recipe.columns.len()];
             for b in &row {
                 for (ci, col) in recipe.columns.iter().enumerate() {
@@ -1085,7 +1337,77 @@ pub fn run_recipe(
             }
 
             let raw_label = cells[0].as_deref().unwrap_or("").trim();
-            let has_values = cells.iter().skip(1).any(|c| c.is_some());
+            let populated_val_cols = cells.iter().skip(1).filter(|c| c.is_some()).count();
+            let has_values = populated_val_cols > 0;
+
+            // Before the first data row is emitted, capture multi-line column headers from the PDF
+            // itself (e.g. `October, 2027` / `01-21, November, 2027`) while skipping title/unit
+            // banner rows and column-index rows (`1  2  3  4  5  6=3-2  7=5-4`).
+            if observations.is_empty() && has_values {
+                let all_value_cells_parse = cells
+                    .iter()
+                    .skip(1)
+                    .filter_map(|c| c.as_deref())
+                    .all(|t| parse_cell_value(t, &recipe.rules.missing_tokens).is_ok());
+                if !all_value_cells_parse {
+                    if !is_column_index_row(&cells) {
+                        let header_started = header_parts.iter().any(|p| !p.is_empty());
+                        if header_started || populated_val_cols >= 2 {
+                            // Column headers in BB PDFs are centered over each column while data
+                            // numbers are right-aligned; bin header boxes by their horizontal center.
+                            let mut hdr_cells: Vec<Option<String>> = vec![None; recipe.columns.len()];
+                            for b in &row {
+                                let center_x = b.x + estimate_text_width(&b.text, 7.0) * 0.5;
+                                let mut matched_ci = recipe
+                                    .columns
+                                    .iter()
+                                    .position(|col| center_x >= col.x_min && center_x < col.x_max);
+                                if matched_ci.is_none() {
+                                    matched_ci = recipe
+                                        .columns
+                                        .iter()
+                                        .position(|col| b.x >= col.x_min && b.x < col.x_max);
+                                }
+                                if let Some(mut ci) = matched_ci {
+                                    if hdr_cells[ci].is_some()
+                                        && ci + 1 < hdr_cells.len()
+                                        && hdr_cells[ci + 1].is_none()
+                                    {
+                                        ci += 1;
+                                    }
+                                    let t = b.text.trim();
+                                    if !t.is_empty() {
+                                        let words: Vec<&str> = t.split_whitespace().collect();
+                                        if words.len() == 2
+                                            && words[0] == words[1]
+                                            && hdr_cells[ci].is_none()
+                                            && ci + 1 < hdr_cells.len()
+                                            && hdr_cells[ci + 1].is_none()
+                                        {
+                                            hdr_cells[ci] = Some(words[0].to_string());
+                                            hdr_cells[ci + 1] = Some(words[1].to_string());
+                                        } else {
+                                            match &mut hdr_cells[ci] {
+                                                Some(existing) => {
+                                                    existing.push(' ');
+                                                    existing.push_str(t);
+                                                }
+                                                None => hdr_cells[ci] = Some(t.to_string()),
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            for (ci, cell) in hdr_cells.into_iter().enumerate() {
+                                if let Some(t) = cell {
+                                    header_parts[ci].push(t);
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
 
             // Skip header / title rows that match anchors or column headers.
             if recipe.anchors.iter().any(|a| raw_label.eq_ignore_ascii_case(a))
@@ -1115,13 +1437,28 @@ pub fn run_recipe(
                 && raw_label.is_empty()
                 && is_bracketed_percent_row(&cells)
             {
+                let col_headers = resolved_headers.get_or_insert_with(|| {
+                    recipe
+                        .columns
+                        .iter()
+                        .enumerate()
+                        .map(|(ci, col)| {
+                            let joined = clean_pdf_header_text(&header_parts[ci]);
+                            if joined.is_empty() {
+                                col.name.clone()
+                            } else {
+                                joined
+                            }
+                        })
+                        .collect()
+                });
                 if let Some(prev_label) = &last_row_label {
                     for ci in 1..recipe.columns.len() {
                         if let Some(cell_txt) = &cells[ci] {
                             let (val, st_opt) =
                                 parse_cell_value(cell_txt, &recipe.rules.missing_tokens)?;
                             populated_value_cols[ci] = true;
-                            let col_name = &recipe.columns[ci].name;
+                            let col_name = &col_headers[ci];
                             let (period_clean, col_status) = if recipe.rules.split_status_markers {
                                 split_status_marker(col_name)
                             } else {
@@ -1149,6 +1486,22 @@ pub fn run_recipe(
                 continue;
             }
 
+            let col_headers = resolved_headers.get_or_insert_with(|| {
+                recipe
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .map(|(ci, col)| {
+                        let joined = clean_pdf_header_text(&header_parts[ci]);
+                        if joined.is_empty() {
+                            col.name.clone()
+                        } else {
+                            joined
+                        }
+                    })
+                    .collect()
+            });
+
             let (label_clean, label_status) = if recipe.rules.split_status_markers {
                 split_status_marker(raw_label)
             } else {
@@ -1172,14 +1525,16 @@ pub fn run_recipe(
                     continue;
                 };
                 // Skip repeated column-header rows on stitched pages.
-                if cell_txt.eq_ignore_ascii_case(&recipe.columns[ci].name) {
+                if cell_txt.eq_ignore_ascii_case(&col_headers[ci])
+                    || cell_txt.eq_ignore_ascii_case(&recipe.columns[ci].name)
+                {
                     continue;
                 }
                 let (val, cell_status) =
                     parse_cell_value(cell_txt, &recipe.rules.missing_tokens)?;
                 populated_value_cols[ci] = true;
 
-                let col_name = &recipe.columns[ci].name;
+                let col_name = &col_headers[ci];
                 let (col_clean, col_status) = if recipe.rules.split_status_markers {
                     split_status_marker(col_name)
                 } else {
@@ -1481,42 +1836,72 @@ pub fn text_boxes_to_df(boxes: &[PdfTextBox]) -> Result<DataFrame> {
     ])?)
 }
 
-/// Standard directories searched for PDF publication recipes (exe-relative, cwd-relative, data dir).
-pub fn default_recipe_dirs(data_dir: Option<&Path>) -> Vec<std::path::PathBuf> {
+/// Directories searched for PDF publication recipes given an executable path and optional data dir.
+/// Finds recipes both in an installed portable release (`pivotry_data/pdf_recipes`,
+/// `portable_data/pdf_recipes`, `assets/pdf_recipes/bangladesh_bank`) and in a dev repo checkout.
+pub fn default_recipe_dirs_from(
+    exe_path: Option<&Path>,
+    data_dir: Option<&Path>,
+) -> Vec<std::path::PathBuf> {
     let mut dirs = Vec::new();
-    if let Some(d) = data_dir {
-        let p = d.join("pdf_recipes");
-        if p.is_dir() {
+    let mut push_if_dir = |p: std::path::PathBuf| {
+        if p.is_dir() && !dirs.contains(&p) {
             dirs.push(p);
         }
+    };
+    if let Some(d) = data_dir {
+        push_if_dir(d.join("pdf_recipes").join("bangladesh_bank"));
+        push_if_dir(d.join("pdf_recipes"));
     }
-    if let Ok(exe) = std::env::current_exe() {
+    if let Some(exe) = exe_path {
         if let Some(parent) = exe.parent() {
-            for rel in ["assets/pdf_recipes/bangladesh_bank", "assets/pdf_recipes"] {
-                let p = parent.join(rel);
-                if p.is_dir() && !dirs.contains(&p) {
-                    dirs.push(p);
-                }
+            for rel in [
+                "pivotry_data/pdf_recipes/bangladesh_bank",
+                "pivotry_data/pdf_recipes",
+                "portable_data/pdf_recipes/bangladesh_bank",
+                "portable_data/pdf_recipes",
+                "assets/pdf_recipes/bangladesh_bank",
+                "assets/pdf_recipes",
+            ] {
+                push_if_dir(parent.join(rel));
             }
         }
     }
     for rel in ["assets/pdf_recipes/bangladesh_bank", "assets/pdf_recipes"] {
-        let p = std::path::PathBuf::from(rel);
-        if p.is_dir() && !dirs.contains(&p) {
-            dirs.push(p);
-        }
+        push_if_dir(std::path::PathBuf::from(rel));
     }
     dirs
+}
+
+/// Standard directories searched for PDF publication recipes (exe-relative, cwd-relative, data dir).
+pub fn default_recipe_dirs(data_dir: Option<&Path>) -> Vec<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok();
+    default_recipe_dirs_from(exe.as_deref(), data_dir)
+}
+
+/// Explicit coordinate inspection for authoring or calibrating a new PDF publication recipe.
+/// Returns a `(page, x, y, text)` DataFrame — never called silently on unmatched imports.
+pub fn inspect_pdf_layout(pdf_path: &Path) -> Result<(DataFrame, String)> {
+    let bytes = std::fs::read(pdf_path)
+        .with_context(|| format!("failed to read PDF {}", pdf_path.display()))?;
+    let boxes = extract_pdf_text_boxes(&bytes)?;
+    let max_page = boxes.iter().map(|b| b.page).max().unwrap_or(0);
+    let df = text_boxes_to_df(&boxes)?;
+    let summary = format!(
+        "PDF layout inspected ({} merged text boxes across {} page(s))",
+        boxes.len(),
+        max_page
+    );
+    Ok((df, summary))
 }
 
 /// Import a PDF publication file using matching saved recipes from `recipe_dirs`.
 ///
 /// - If a recipe's anchors match a page in the PDF, executes `run_recipe` and returns
-///   the canonical 9-column tidy `DataFrame` (or propagates a loud `LayoutChanged` error
-///   if the anchors matched but the column geometry changed).
-/// - If no saved recipe matches the PDF's anchors, returns the `(page, x, y, text)`
-///   coordinate inspection `DataFrame` so the analyst can inspect real coordinates and
-///   calibrate a recipe.
+///   the canonical 9-column tidy `DataFrame` (or propagates a loud `"Layout changed"` error
+///   if the anchors matched but the column geometry or headings changed).
+/// - If NO saved recipe matches the PDF's anchors, **refuses loudly** with an error naming
+///   every recipe that was tried (never silently guesses or opens raw coordinates).
 pub fn import_pdf_publication(
     pdf_path: &Path,
     recipe_dirs: &[std::path::PathBuf],
@@ -1531,13 +1916,18 @@ pub fn import_pdf_publication(
         .to_string();
 
     let mut recipes = Vec::new();
+    let mut seen_ids = std::collections::BTreeSet::new();
     for dir in recipe_dirs {
         if let Ok(pack) = load_recipe_pack(dir) {
-            recipes.extend(pack);
+            for r in pack {
+                if seen_ids.insert(r.id.clone()) {
+                    recipes.push(r);
+                }
+            }
         }
     }
 
-    // Group text per page for anchor matching.
+    // Group normalized text per page for anchor matching.
     let mut page_texts: BTreeMap<usize, String> = BTreeMap::new();
     for b in &boxes {
         let entry = page_texts.entry(b.page).or_default();
@@ -1545,10 +1935,15 @@ pub fn import_pdf_publication(
         entry.push(' ');
     }
 
+    let mut tried_ids = Vec::with_capacity(recipes.len());
     for recipe in &recipes {
+        tried_ids.push(recipe.id.clone());
         let anchors_match = page_texts.values().any(|pt| {
-            let low = pt.to_lowercase();
-            recipe.anchors.iter().all(|a| low.contains(&a.to_lowercase()))
+            let low = normalize_pdf_text(pt).to_lowercase();
+            recipe
+                .anchors
+                .iter()
+                .all(|a| low.contains(&normalize_pdf_text(a).to_lowercase()))
         });
         if anchors_match {
             let res = run_recipe(recipe, &boxes, &issue)?;
@@ -1563,13 +1958,15 @@ pub fn import_pdf_publication(
         }
     }
 
-    let max_page = boxes.iter().map(|b| b.page).max().unwrap_or(0);
-    let df = text_boxes_to_df(&boxes)?;
-    let summary = format!(
-        "PDF text layer extracted ({} boxes across {} page(s)) — no saved recipe matched; inspect x/y coordinates to author a recipe",
-        boxes.len(),
-        max_page
-    );
-    Ok((df, summary))
+    let tried_str = if tried_ids.is_empty() {
+        "none found in recipe directories".to_string()
+    } else {
+        tried_ids.join(", ")
+    };
+    bail!(
+        "No PDF recipe matched '{}'. Tried recipes: [{}]. Use 'Inspect PDF Layout' on Home to inspect coordinates and author a recipe.",
+        pdf_path.display(),
+        tried_str
+    )
 }
 

@@ -1116,6 +1116,30 @@ impl MicroParquetApp {
                     self.open_data_file(p, false);
                 }
             }
+            HomeAction::InspectPdfLayout => {
+                #[cfg(not(test))]
+                if let Some(p) = rfd::FileDialog::new()
+                    .add_filter("PDF Document", &["pdf"])
+                    .pick_file()
+                {
+                    match micro_parquet::pdf_publications::inspect_pdf_layout(&p) {
+                        Ok((df, summary)) => {
+                            let label = format!(
+                                "{}_layout",
+                                p.file_stem().and_then(|s| s.to_str()).unwrap_or("pdf")
+                            );
+                            match self.open_in_memory_df(&label, df) {
+                                Ok(()) => {
+                                    self.shell6.connector_status = Some(summary.clone());
+                                    self.status_message = summary;
+                                }
+                                Err(e) => self.status_message = e,
+                            }
+                        }
+                        Err(e) => self.status_message = format!("PDF layout inspect failed: {e}"),
+                    }
+                }
+            }
             HomeAction::OpenExcel => {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx"]).pick_file() {

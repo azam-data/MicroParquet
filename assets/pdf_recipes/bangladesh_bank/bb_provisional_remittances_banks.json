@@ -5,19 +5,28 @@
   "unit": "million USD",
   "anchors": [
     "BANGLADESH BANK",
-    "Statistics Department (BOP Division)",
-    "Workers' Remittance"
+    "BOP Division",
+    "Workers' Remittance",
+    "In million USD"
+  ],
+  "required_header_tokens": [
+    "01-07",
+    "08-14",
+    "15-21",
+    "01-21"
+  ],
+  "stop_keywords": [
+    "Source:"
   ],
   "columns": [
-    { "name": "Bank", "x_min": 0.0, "x_max": 230.0 },
-    { "name": "Prev_Month", "x_min": 230.0, "x_max": 295.0 },
-    { "name": "Week_1", "x_min": 295.0, "x_max": 355.0 },
-    { "name": "Week_2", "x_min": 355.0, "x_max": 415.0 },
-    { "name": "Week_3", "x_min": 415.0, "x_max": 475.0 },
-    { "name": "Week_4", "x_min": 475.0, "x_max": 535.0 },
-    { "name": "Month_Total", "x_min": 535.0, "x_max": 620.0 }
+    { "name": "Bank", "x_min": 80.0, "x_max": 210.0 },
+    { "name": "October 2026", "x_min": 210.0, "x_max": 285.0 },
+    { "name": "01-07 November 2026", "x_min": 285.0, "x_max": 360.0 },
+    { "name": "08-14 November 2026", "x_min": 360.0, "x_max": 435.0 },
+    { "name": "15-21 November 2026", "x_min": 435.0, "x_max": 505.0 },
+    { "name": "01-21 November 2026", "x_min": 505.0, "x_max": 600.0 }
   ],
-  "row_tolerance": 4.5,
+  "row_tolerance": 3.5,
   "default_indicator": "Workers' Remittance",
   "min_populated_value_cols": 5,
   "rules": {
