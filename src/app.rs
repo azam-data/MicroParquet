@@ -738,13 +738,39 @@ impl MicroParquetApp {
                     crate::ui::shell6::render_visuals_shelf_bar(ui, &mut self.shell6, &row_refs, &col_refs, &val_refs);
                     ui.add_space(micro_parquet::design::spacing::XS);
                     if self.shell6.charts_abc.open {
-                        let active_df = self.tabs.get(self.active_tab).map(|t| t.cached_slice.clone());
+                        if let Some(tab) = self.tabs.get(self.active_tab) {
+                            let sig = format!("{}:{}:{}:{}", tab.id, tab.exec_steps, tab.total_rows, tab.steps.len());
+                            if self.shell6.charts_abc.full_df_sig != sig && !self.shell6.charts_abc.full_df_loading {
+                                self.shell6.charts_abc.full_df_loading = true;
+                                let req = micro_parquet::tab_jobs::ChartsAbcRequest {
+                                    tab_id: tab.id,
+                                    sig,
+                                    source: tab.source.clone(),
+                                    steps: tab.steps[..tab.exec_steps].to_vec(),
+                                    temp_dir: self.paths.temp_dir.clone(),
+                                };
+                                self.jobs.submit(
+                                    micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::ChartsAbc, tab.id),
+                                    format!("Load full table for charts: {}", tab.title),
+                                    true,
+                                    move |ctx| {
+                                        micro_parquet::tab_jobs::compute_charts_abc_full(req, ctx)
+                                            .map(|r| micro_parquet::tab_jobs::JobOutput::ChartsAbc(Box::new(r)))
+                                    },
+                                );
+                            }
+                        } else {
+                            self.shell6.charts_abc.full_df = None;
+                            self.shell6.charts_abc.full_df_sig.clear();
+                            self.shell6.charts_abc.full_df_loading = false;
+                        }
+                        let full_df = self.shell6.charts_abc.full_df.clone();
                         let data_dir = self.paths.root_dir.clone();
                         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                             crate::ui::charts_abc::render_charts_abc_studio(
                                 ui,
                                 &mut self.shell6.charts_abc,
-                                active_df.as_ref(),
+                                full_df.as_ref(),
                                 &data_dir,
                             );
                         });
@@ -1210,25 +1236,97 @@ impl MicroParquetApp {
         }
     }
 
+    pub(crate) fn submit_formula_live_job(&mut self, formula: String) {
+        let Some(tab) = self.tabs.get(self.active_tab) else {
+            self.shell6.formula_testing = false;
+            self.shell6.formula_preview = Some(
+                "Open a table or sample dataset on Home first to test live.".to_string(),
+            );
+            return;
+        };
+        self.shell6.formula_testing = true;
+        let req = micro_parquet::tab_jobs::FormulaLiveRequest {
+            tab_id: tab.id,
+            source: tab.source.clone(),
+            steps: tab.steps[..tab.exec_steps].to_vec(),
+            temp_dir: self.paths.temp_dir.clone(),
+            engine: self.shell6.formula_engine.clone(),
+            formula,
+        };
+        self.jobs.submit(
+            micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::FormulaLive, tab.id),
+            format!("Evaluate formula on {}", tab.title),
+            true,
+            move |ctx| {
+                micro_parquet::tab_jobs::compute_formula_live_full(req, ctx)
+                    .map(|r| micro_parquet::tab_jobs::JobOutput::FormulaLive(Box::new(r)))
+            },
+        );
+    }
+
     pub(crate) fn render_measures_live(&mut self, ui: &mut egui::Ui) {
         let model_names: Vec<String> = self.project.model.measures.iter().map(|m| m.name().to_string()).collect();
-        let active_df = self.tabs.get(self.active_tab).map(|t| t.cached_slice.clone());
-        crate::ui::shell6::render_measures_panel_with_df(
+        let has_active_table = self.tabs.get(self.active_tab).is_some();
+        let action = crate::ui::shell6::render_measures_panel_with_df(
             ui,
             &mut self.shell6,
             &model_names,
-            active_df.as_ref(),
+            has_active_table,
         );
+        if let Some(crate::ui::shell6::MeasuresAction::TestLive(formula)) = action {
+            self.submit_formula_live_job(formula);
+        }
     }
 
     pub(crate) fn render_report_studio_live(&mut self, ui: &mut egui::Ui) {
         let active_info = self.tabs.get(self.active_tab).map(|t| {
             (
                 t.title.clone(),
-                t.cached_slice.height(),
+                t.total_rows,
                 t.cached_slice.width(),
             )
         });
+        // Keep full-table live measure values fresh off the UI thread whenever the active tab or measures change.
+        if let Some(tab) = self.tabs.get(self.active_tab) {
+            if !self.shell6.formula_engine.measures.is_empty() {
+                let measure_keys: String = self
+                    .shell6
+                    .formula_engine
+                    .measures
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let sig = format!(
+                    "{}:{}:{}:{}:{}",
+                    tab.id,
+                    tab.exec_steps,
+                    tab.total_rows,
+                    tab.steps.len(),
+                    measure_keys
+                );
+                if self.shell6.report_live_sig != sig && !self.shell6.report_live_loading {
+                    self.shell6.report_live_loading = true;
+                    let req = micro_parquet::tab_jobs::ReportMeasuresRequest {
+                        tab_id: tab.id,
+                        sig,
+                        source: tab.source.clone(),
+                        steps: tab.steps[..tab.exec_steps].to_vec(),
+                        temp_dir: self.paths.temp_dir.clone(),
+                        engine: self.shell6.formula_engine.clone(),
+                    };
+                    self.jobs.submit(
+                        micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::ReportMeasures, tab.id),
+                        format!("Compute report measures on {}", tab.title),
+                        true,
+                        move |ctx| {
+                            micro_parquet::tab_jobs::compute_report_measures_full(req, ctx)
+                                .map(|r| micro_parquet::tab_jobs::JobOutput::ReportMeasures(Box::new(r)))
+                        },
+                    );
+                }
+            }
+        }
         let info_ref = active_info.as_ref().map(|(n, r, c)| (n.as_str(), *r, *c));
         let fallback = format!("{} Executive Report", micro_parquet::edition::APP_NAME);
         let action = crate::ui::shell6::render_report_studio_panel_live(
@@ -1248,18 +1346,27 @@ impl MicroParquetApp {
                     export_report_pdf, Orientation, PaperSize, ReportBlock, ReportDocument,
                 };
                 let (rows_n, cols_n) = active_info.as_ref().map(|(_, r, c)| (*r, *c)).unwrap_or((0, 0));
-                let mut live = std::collections::HashMap::new();
+                let mut live = self.shell6.report_live_values.clone();
                 live.insert("row_count".to_string(), rows_n.to_string());
                 live.insert("col_count".to_string(), cols_n.to_string());
-                if let Some(tab) = self.tabs.get(self.active_tab) {
-                    let df = tab.cached_slice.clone();
-                    let names: Vec<String> = self.shell6.formula_engine.measures.keys().cloned().collect();
-                    let empty_ctx = micro_parquet::formula_measures::FilterContext::new();
-                    for name in names {
-                        if let Ok(micro_parquet::formula_measures::EvalValue::Number(v)) =
-                            self.shell6.formula_engine.eval_str(&df, &format!("[{name}]"), &empty_ctx)
-                        {
-                            live.insert(name, format!("{v:.2}"));
+                if live.len() <= 2 && !self.shell6.formula_engine.measures.is_empty() {
+                    if let Some(tab) = self.tabs.get(self.active_tab) {
+                        if let Ok(lf) = micro_parquet::engine::compile_tab_lazy(
+                            &tab.source,
+                            &tab.steps[..tab.exec_steps],
+                            &self.paths.temp_dir,
+                        ) {
+                            if let Ok(df) = lf.with_streaming(true).collect() {
+                                let names: Vec<String> = self.shell6.formula_engine.measures.keys().cloned().collect();
+                                let empty_ctx = micro_parquet::formula_measures::FilterContext::new();
+                                for name in names {
+                                    if let Ok(micro_parquet::formula_measures::EvalValue::Number(v)) =
+                                        self.shell6.formula_engine.eval_str(&df, &format!("[{name}]"), &empty_ctx)
+                                    {
+                                        live.insert(name, format!("{v:.2}"));
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -179,3 +179,10 @@ Plan: [`docs/pivotry-plan.md`](pivotry-plan.md) · Design plan: [`docs/design-sy
 - **Milestone 3 (Pivotry v0.3: Formula Measures & Polish): COMPLETE** (`OB3d`, `DS8`, `DS9`).
 - **Growth Wave (Chart Waves B & C — Extended Charts & Offline Maps): COMPLETE** (DuckDB skipped by owner decision).
 - **Optional Future Waves:** Workspace crate split (`OB6`) and SQLite/ODBC/PostgreSQL/MySQL snapshot connectors.
+
+## Post-Review Remediation (from `ee203e2`)
+
+| Group | Status | Summary |
+| --- | --- | --- |
+| **Group A** | Done | Measures panel (`JobKind::FormulaLive`), Report Studio (`JobKind::ReportMeasures`, `row_count = TabState.total_rows`), and Extended Chart Studio (`JobKind::ChartsAbc`) now evaluate on the tab's full `LazyFrame` off the UI thread (never `cached_slice` or 500-row cap) with progress indicators; `FormulaEngine` now caches single-pass streaming Polars `group_by` tables plus O(K log K) `RANK`/`RUNNING_TOTAL` maps. Verified by `group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_table` (50,000 rows) and `group_a_rank_1000_categories_on_1m_rows_under_5s` (1,000,000 rows × 1,000 categories). |
+

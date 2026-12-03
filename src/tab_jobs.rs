@@ -71,6 +71,12 @@ pub enum JobOutput {
     ModelRows(Box<ModelRowsResult>),
     /// The snapshot dates of a date-linked tab (Phase 9 M2).
     DateInfo(Box<DateInfoResult>),
+    /// Full-table formula measure live test result (Group A).
+    FormulaLive(Box<FormulaLiveJobResult>),
+    /// Full-table Report Studio measure values (Group A).
+    ReportMeasures(Box<ReportMeasuresResult>),
+    /// Full-table Extended Chart Studio aggregated DataFrame (Group A).
+    ChartsAbc(Box<ChartsAbcJobResult>),
 }
 
 /// A tab of a project, built on the worker.
@@ -1564,3 +1570,129 @@ pub fn compute_model_rows(req: ModelRowsRequest, ctx: &JobCtx) -> Result<ModelRo
     polars::prelude::ParquetWriter::new(f).finish(&mut df).context("The list could not be written")?;
     Ok(ModelRowsResult { title, source: TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() }, rows: df.height() })
 }
+
+// ================================================================================ Group A: full-table evaluation off the UI thread
+
+pub struct FormulaLiveRequest {
+    pub tab_id: u64,
+    pub source: TabSource,
+    pub steps: Vec<TransformStep>,
+    pub temp_dir: PathBuf,
+    pub engine: crate::formula_measures::FormulaEngine,
+    pub formula: String,
+}
+
+pub struct FormulaLiveJobResult {
+    pub tab_id: u64,
+    pub formula: String,
+    pub outcome: crate::formula_measures::FormulaLiveTest,
+}
+
+/// Evaluate a formula measure over the tab's full LazyFrame (after its executed steps), never `cached_slice`.
+pub fn compute_formula_live_full(
+    mut req: FormulaLiveRequest,
+    ctx: &JobCtx,
+) -> Result<FormulaLiveJobResult> {
+    ctx.check()?;
+    ctx.set_progress("Evaluating formula on full table\u{2026}", None);
+    let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
+    ctx.check()?;
+    let df = lf
+        .with_streaming(true)
+        .collect()
+        .context("Could not collect full table for formula evaluation")?;
+    ctx.check()?;
+    let outcome = crate::formula_measures::test_formula_live(
+        &mut req.engine,
+        &df,
+        &req.formula,
+        &crate::formula_measures::FilterContext::new(),
+    );
+    Ok(FormulaLiveJobResult {
+        tab_id: req.tab_id,
+        formula: req.formula,
+        outcome,
+    })
+}
+
+pub struct ReportMeasuresRequest {
+    pub tab_id: u64,
+    pub sig: String,
+    pub source: TabSource,
+    pub steps: Vec<TransformStep>,
+    pub temp_dir: PathBuf,
+    pub engine: crate::formula_measures::FormulaEngine,
+}
+
+pub struct ReportMeasuresResult {
+    pub tab_id: u64,
+    pub sig: String,
+    pub values: HashMap<String, String>,
+}
+
+/// Evaluate all registered formula measures over the tab's full LazyFrame for Report Studio.
+pub fn compute_report_measures_full(
+    mut req: ReportMeasuresRequest,
+    ctx: &JobCtx,
+) -> Result<ReportMeasuresResult> {
+    ctx.check()?;
+    ctx.set_progress("Computing report measures on full table\u{2026}", None);
+    let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
+    ctx.check()?;
+    let df = lf
+        .with_streaming(true)
+        .collect()
+        .context("Could not collect full table for report measures")?;
+    ctx.check()?;
+    let mut values = HashMap::new();
+    let names: Vec<String> = req.engine.measures.keys().cloned().collect();
+    let empty_ctx = crate::formula_measures::FilterContext::new();
+    for name in names {
+        ctx.check()?;
+        if let Ok(crate::formula_measures::EvalValue::Number(v)) =
+            req.engine.eval_str(&df, &format!("[{name}]"), &empty_ctx)
+        {
+            values.insert(name, format!("{v:.2}"));
+        }
+    }
+    Ok(ReportMeasuresResult {
+        tab_id: req.tab_id,
+        sig: req.sig,
+        values,
+    })
+}
+
+pub struct ChartsAbcRequest {
+    pub tab_id: u64,
+    pub sig: String,
+    pub source: TabSource,
+    pub steps: Vec<TransformStep>,
+    pub temp_dir: PathBuf,
+}
+
+pub struct ChartsAbcJobResult {
+    pub tab_id: u64,
+    pub sig: String,
+    pub full_df: DataFrame,
+}
+
+/// Collect the tab's full LazyFrame (after its executed steps) off the UI thread for the Extended Chart Studio.
+pub fn compute_charts_abc_full(
+    req: ChartsAbcRequest,
+    ctx: &JobCtx,
+) -> Result<ChartsAbcJobResult> {
+    ctx.check()?;
+    ctx.set_progress("Loading full table for Extended Chart Studio\u{2026}", None);
+    let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
+    ctx.check()?;
+    let full_df = lf
+        .with_streaming(true)
+        .collect()
+        .context("Could not collect full table for Extended Chart Studio")?;
+    Ok(ChartsAbcJobResult {
+        tab_id: req.tab_id,
+        sig: req.sig,
+        full_df,
+    })
+}
+

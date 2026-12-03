@@ -18,7 +18,7 @@
 //! Performance: `FormulaEvalCache` memoizes every `(canonical_expr, filter_context)` pair
 //! so `ALL(Region)` on a deep pivot is evaluated once instead of once per cell.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use anyhow::{anyhow, bail, Result};
 use polars::prelude::*;
@@ -407,10 +407,40 @@ pub struct FormulaEngine {
     pub measures: BTreeMap<String, FormulaExpr>,
     /// Cache keyed by `(canonical_json_expr, sorted_context)` -> `EvalValue`.
     cache: BTreeMap<(String, FilterContext), EvalValue>,
+    /// Single-pass Polars `group_by` cache keyed by `(agg_fn, target_col, sorted_ctx_cols)`
+    /// mapping `sorted_ctx_vals -> EvalValue`. Avoids re-filtering the whole DataFrame per cell.
+    agg_group_cache: HashMap<(AggFn, String, Vec<String>), HashMap<Vec<String>, EvalValue>>,
+    /// Cached 1-based competition ranks keyed by `(expr_key, rank_col, outer_ctx)` -> `(peer_val -> rank)`.
+    rank_cache: BTreeMap<(String, String, FilterContext), (HashMap<String, f64>, Vec<f64>)>,
+    /// Cached prefix sums keyed by `(expr_key, order_col, outer_ctx)` -> `(order_val -> running_total)`.
+    running_total_cache: BTreeMap<(String, String, FilterContext), HashMap<String, f64>>,
+    /// Signature of the DataFrame currently cached (`height`, `width`, `first_col_name`, `first_col_ptr`).
+    df_sig: Option<(usize, usize, String, usize)>,
     /// Number of cache hits (useful for performance diagnostics & tests).
     pub cache_hits: usize,
     /// Number of cache misses (actual DataFrame evaluations).
     pub cache_misses: usize,
+}
+
+impl Clone for FormulaEngine {
+    fn clone(&self) -> Self {
+        Self {
+            measures: self.measures.clone(),
+            ..Self::default()
+        }
+    }
+}
+
+fn dataframe_signature(df: &DataFrame) -> (usize, usize, String, usize) {
+    let (name, ptr) = df
+        .get_columns()
+        .first()
+        .map(|c| {
+            let p = c.chunks().first().map(|a| a.as_ref() as *const _ as *const () as usize).unwrap_or(0);
+            (c.name().to_string(), p)
+        })
+        .unwrap_or_default();
+    (df.height(), df.width(), name, ptr)
 }
 
 impl FormulaEngine {
@@ -428,8 +458,23 @@ impl FormulaEngine {
 
     pub fn clear_cache(&mut self) {
         self.cache.clear();
+        self.agg_group_cache.clear();
+        self.rank_cache.clear();
+        self.running_total_cache.clear();
+        self.df_sig = None;
         self.cache_hits = 0;
         self.cache_misses = 0;
+    }
+
+    fn ensure_df_cache(&mut self, df: &DataFrame) {
+        let sig = dataframe_signature(df);
+        if self.df_sig.as_ref() != Some(&sig) {
+            self.cache.clear();
+            self.agg_group_cache.clear();
+            self.rank_cache.clear();
+            self.running_total_cache.clear();
+            self.df_sig = Some(sig);
+        }
     }
 
     /// Evaluate a parsed `FormulaExpr` on `df` under `ctx` with memoization.
@@ -439,6 +484,7 @@ impl FormulaEngine {
         expr: &FormulaExpr,
         ctx: &FilterContext,
     ) -> Result<EvalValue> {
+        self.ensure_df_cache(df);
         let mut visiting = BTreeSet::new();
         self.eval_inner(df, expr, ctx, &mut visiting)
     }
@@ -452,6 +498,48 @@ impl FormulaEngine {
     ) -> Result<EvalValue> {
         let expr = parse_formula(formula)?;
         self.eval(df, &expr, ctx)
+    }
+
+    /// Collect a full `LazyFrame` (streaming) and evaluate `formula` under `ctx`.
+    pub fn eval_lazy_str(
+        &mut self,
+        lf: LazyFrame,
+        formula: &str,
+        ctx: &FilterContext,
+    ) -> Result<EvalValue> {
+        let expr = parse_formula(formula)?;
+        let df = lf.with_streaming(true).collect()?;
+        self.eval(&df, &expr, ctx)
+    }
+
+    fn eval_agg_cached(
+        &mut self,
+        df: &DataFrame,
+        func: AggFn,
+        column: &str,
+        ctx: &FilterContext,
+    ) -> Result<EvalValue> {
+        if ctx.is_empty() {
+            return eval_agg_unfiltered(df, func, column);
+        }
+        let ctx_cols: Vec<String> = ctx.keys().cloned().collect();
+        let group_key = (func, column.to_string(), ctx_cols.clone());
+        if !self.agg_group_cache.contains_key(&group_key) {
+            let table = compute_grouped_agg(df, func, column, &ctx_cols)?;
+            self.agg_group_cache.insert(group_key.clone(), table);
+        }
+        let ctx_vals: Vec<String> = ctx.values().cloned().collect();
+        if let Some(val) = self
+            .agg_group_cache
+            .get(&group_key)
+            .and_then(|m| m.get(&ctx_vals))
+        {
+            Ok(val.clone())
+        } else {
+            Ok(EvalValue::Blank {
+                reason: format!("No rows match filter context for '{}'", column),
+            })
+        }
     }
 
     fn eval_inner(
@@ -484,7 +572,7 @@ impl FormulaEngine {
                 visiting.remove(name);
                 res?
             }
-            FormulaExpr::Agg { func, column } => eval_agg(df, *func, column, ctx)?,
+            FormulaExpr::Agg { func, column } => self.eval_agg_cached(df, *func, column, ctx)?,
             FormulaExpr::UnaryNeg(inner) => match self.eval_inner(df, inner, ctx, visiting)? {
                 EvalValue::Number(v) => EvalValue::Number(-v),
                 blank => blank,
@@ -570,25 +658,69 @@ impl FormulaEngine {
                 self.eval_inner(df, inner, &new_ctx, visiting)?
             }
             FormulaExpr::Rank { expr: inner, column } => {
-                let Some(cur_val) = self.eval_inner(df, inner, ctx, visiting)?.as_number() else {
-                    return Ok(EvalValue::Blank {
-                        reason: format!("RANK: inner expression is blank for '{}'", column),
-                    });
-                };
                 let mut outer_ctx = ctx.clone();
                 outer_ctx.remove(column);
-                let peers = distinct_column_values(df, column, &outer_ctx)?;
-                let mut higher_count = 0usize;
-                for p in peers {
-                    let mut peer_ctx = outer_ctx.clone();
-                    peer_ctx.insert(column.clone(), p);
-                    if let Some(pv) = self.eval_inner(df, inner, &peer_ctx, visiting)?.as_number() {
-                        if pv > cur_val + 1e-12 {
-                            higher_count += 1;
+                let inner_key = serde_json::to_string(inner)?;
+                let rkey = (inner_key, column.clone(), outer_ctx.clone());
+
+                if !self.rank_cache.contains_key(&rkey) {
+                    let peers = distinct_column_values(df, column, &outer_ctx)?;
+                    let mut scored: Vec<(String, f64)> = Vec::with_capacity(peers.len());
+                    for p in peers {
+                        let mut peer_ctx = outer_ctx.clone();
+                        peer_ctx.insert(column.clone(), p.clone());
+                        if let Some(pv) =
+                            self.eval_inner(df, inner, &peer_ctx, visiting)?.as_number()
+                        {
+                            scored.push((p, pv));
                         }
                     }
+                    scored.sort_by(|a, b| {
+                        b.1.partial_cmp(&a.1)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    });
+                    let mut rank_map = HashMap::with_capacity(scored.len());
+                    let mut sorted_vals = Vec::with_capacity(scored.len());
+                    let mut i = 0usize;
+                    while i < scored.len() {
+                        let v = scored[i].1;
+                        let rank = (i + 1) as f64;
+                        let mut j = i;
+                        while j < scored.len() && (scored[j].1 - v).abs() <= 1e-12 {
+                            rank_map.insert(scored[j].0.clone(), rank);
+                            sorted_vals.push(scored[j].1);
+                            j += 1;
+                        }
+                        i = j;
+                    }
+                    self.rank_cache.insert(rkey.clone(), (rank_map, sorted_vals));
                 }
-                EvalValue::Number((higher_count + 1) as f64)
+
+                if let Some(cur_key) = ctx.get(column) {
+                    if let Some(&rank) = self
+                        .rank_cache
+                        .get(&rkey)
+                        .and_then(|(m, _)| m.get(cur_key))
+                    {
+                        EvalValue::Number(rank)
+                    } else {
+                        EvalValue::Blank {
+                            reason: format!("RANK: inner expression is blank for '{}'", column),
+                        }
+                    }
+                } else {
+                    let Some(cur_val) = self.eval_inner(df, inner, ctx, visiting)?.as_number() else {
+                        return Ok(EvalValue::Blank {
+                            reason: format!("RANK: inner expression is blank for '{}'", column),
+                        });
+                    };
+                    let higher_count = self
+                        .rank_cache
+                        .get(&rkey)
+                        .map(|(_, vals)| vals.iter().take_while(|&&pv| pv > cur_val + 1e-12).count())
+                        .unwrap_or(0);
+                    EvalValue::Number((higher_count + 1) as f64)
+                }
             }
             FormulaExpr::RunningTotal {
                 expr: inner,
@@ -604,21 +736,41 @@ impl FormulaEngine {
                 };
                 let mut outer_ctx = ctx.clone();
                 outer_ctx.remove(order_column);
-                let mut ordered_vals = distinct_column_values(df, order_column, &outer_ctx)?;
-                ordered_vals.sort_by(|a, b| compare_order_key(a, b));
-                let mut total = 0.0_f64;
-                for v in ordered_vals {
-                    if compare_order_key(&v, &cur_ord) != std::cmp::Ordering::Greater {
+                let inner_key = serde_json::to_string(inner)?;
+                let rt_key = (inner_key, order_column.clone(), outer_ctx.clone());
+
+                if !self.running_total_cache.contains_key(&rt_key) {
+                    let mut ordered_vals = distinct_column_values(df, order_column, &outer_ctx)?;
+                    ordered_vals.sort_by(|a, b| compare_order_key(a, b));
+                    let mut rt_map = HashMap::with_capacity(ordered_vals.len());
+                    let mut running = 0.0_f64;
+                    for v in ordered_vals {
                         let mut step_ctx = outer_ctx.clone();
-                        step_ctx.insert(order_column.clone(), v);
+                        step_ctx.insert(order_column.clone(), v.clone());
                         if let Some(num) =
                             self.eval_inner(df, inner, &step_ctx, visiting)?.as_number()
                         {
-                            total += num;
+                            running += num;
                         }
+                        rt_map.insert(v, running);
+                    }
+                    self.running_total_cache.insert(rt_key.clone(), rt_map);
+                }
+
+                if let Some(&tot) = self
+                    .running_total_cache
+                    .get(&rt_key)
+                    .and_then(|m| m.get(&cur_ord))
+                {
+                    EvalValue::Number(tot)
+                } else {
+                    EvalValue::Blank {
+                        reason: format!(
+                            "RUNNING_TOTAL: '{}' value '{}' not found in table",
+                            order_column, cur_ord
+                        ),
                     }
                 }
-                EvalValue::Number(total)
             }
         };
 
@@ -627,20 +779,14 @@ impl FormulaEngine {
     }
 }
 
-/// Filter `df` by `ctx` (exact string match on each column) and compute a base aggregation.
-fn eval_agg(
-    df: &DataFrame,
-    func: AggFn,
-    column: &str,
-    ctx: &FilterContext,
-) -> Result<EvalValue> {
-    let filtered = apply_context(df, ctx)?;
-    if filtered.height() == 0 {
+/// Compute a base aggregation over the full unfiltered `df`.
+fn eval_agg_unfiltered(df: &DataFrame, func: AggFn, column: &str) -> Result<EvalValue> {
+    if df.height() == 0 {
         return Ok(EvalValue::Blank {
             reason: format!("No rows match filter context for '{}'", column),
         });
     }
-    let series = filtered
+    let series = df
         .column(column)
         .map_err(|_| anyhow!("Column '{}' not found in table", column))?;
     if matches!(func, AggFn::Count) {
@@ -666,25 +812,101 @@ fn eval_agg(
     }
 }
 
-fn apply_context(df: &DataFrame, ctx: &FilterContext) -> Result<DataFrame> {
-    if ctx.is_empty() {
-        return Ok(df.clone());
+/// Compute `func(column)` grouped by `group_cols` in ONE single streaming Polars `group_by`.
+fn compute_grouped_agg(
+    df: &DataFrame,
+    func: AggFn,
+    column: &str,
+    group_cols: &[String],
+) -> Result<HashMap<Vec<String>, EvalValue>> {
+    // Validate columns exist up front with clear messages.
+    df.column(column)
+        .map_err(|_| anyhow!("Column '{}' not found in table", column))?;
+    for gc in group_cols {
+        df.column(gc)
+            .map_err(|_| anyhow!("Filter column '{}' not found in table", gc))?;
     }
-    let mut mask = vec![true; df.height()];
-    for (col_name, expected) in ctx {
-        let s = df
-            .column(col_name)
-            .map_err(|_| anyhow!("Filter column '{}' not found in table", col_name))?;
-        let str_s = s.cast(&DataType::String)?;
-        let ca = str_s.str()?;
-        for (i, opt_val) in ca.into_iter().enumerate() {
-            if mask[i] && opt_val != Some(expected.as_str()) {
-                mask[i] = false;
+
+    let val_alias = "__mp_agg_val";
+    let key_aliases: Vec<String> = (0..group_cols.len())
+        .map(|i| format!("__mp_grp_k_{i}"))
+        .collect();
+
+    let mut select_exprs: Vec<Expr> = Vec::with_capacity(group_cols.len() + 1);
+    for (gc, alias) in group_cols.iter().zip(&key_aliases) {
+        select_exprs.push(col(gc).cast(DataType::String).alias(alias));
+    }
+    let agg_src_alias = "__mp_agg_src";
+    if matches!(func, AggFn::Count) {
+        select_exprs.push(col(column).alias(agg_src_alias));
+    } else {
+        // Validate numeric castability so non-numeric columns fail loudly.
+        df.column(column)?
+            .cast(&DataType::Float64)
+            .map_err(|e| anyhow!("Column '{}' cannot be aggregated as numeric: {}", column, e))?;
+        select_exprs.push(col(column).cast(DataType::Float64).alias(agg_src_alias));
+    }
+
+    let group_exprs: Vec<Expr> = key_aliases.iter().map(|a| col(a)).collect();
+    let agg_expr = match func {
+        AggFn::Sum => col(agg_src_alias).sum().alias(val_alias),
+        AggFn::Avg => col(agg_src_alias).mean().alias(val_alias),
+        AggFn::Min => col(agg_src_alias).min().alias(val_alias),
+        AggFn::Max => col(agg_src_alias).max().alias(val_alias),
+        AggFn::Count => col(agg_src_alias).count().cast(DataType::Float64).alias(val_alias),
+    };
+    let count_non_null_alias = "__mp_agg_nn";
+    let grouped = df
+        .clone()
+        .lazy()
+        .select(select_exprs)
+        .group_by(group_exprs)
+        .agg([
+            agg_expr,
+            col(agg_src_alias).count().alias(count_non_null_alias),
+        ])
+        .with_streaming(true)
+        .collect()?;
+
+    let key_cols: Vec<&StringChunked> = key_aliases
+        .iter()
+        .map(|a| grouped.column(a)?.str())
+        .collect::<PolarsResult<Vec<_>>>()?;
+    let val_col = grouped.column(val_alias)?.cast(&DataType::Float64)?;
+    let val_ca = val_col.f64()?;
+    let nn_col = grouped.column(count_non_null_alias)?.cast(&DataType::UInt64)?;
+    let nn_ca = nn_col.u64()?;
+
+    let mut out = HashMap::with_capacity(grouped.height());
+    for row in 0..grouped.height() {
+        let mut key = Vec::with_capacity(key_cols.len());
+        let mut any_null_key = false;
+        for kc in &key_cols {
+            if let Some(s) = kc.get(row) {
+                key.push(s.to_string());
+            } else {
+                any_null_key = true;
+                break;
             }
         }
+        if any_null_key {
+            continue;
+        }
+        let nn = nn_ca.get(row).unwrap_or(0);
+        let ev = if !matches!(func, AggFn::Count) && nn == 0 {
+            EvalValue::Blank {
+                reason: format!("All values in '{}' are null in current context", column),
+            }
+        } else if let Some(v) = val_ca.get(row) {
+            EvalValue::Number(v)
+        } else {
+            EvalValue::Blank {
+                reason: format!("All values in '{}' are null in current context", column),
+            }
+        };
+        out.insert(key, ev);
     }
-    let bm = BooleanChunked::from_iter_values("ctx".into(), mask.into_iter());
-    Ok(df.filter(&bm)?)
+    Ok(out)
 }
 
 fn distinct_column_values(
@@ -692,16 +914,27 @@ fn distinct_column_values(
     column: &str,
     outer_ctx: &FilterContext,
 ) -> Result<Vec<String>> {
-    let filtered = apply_context(df, outer_ctx)?;
-    let s = filtered
-        .column(column)
+    df.column(column)
         .map_err(|_| anyhow!("Column '{}' not found in table", column))?;
-    let str_s = s.cast(&DataType::String)?;
-    let mut set = BTreeSet::new();
-    for val in str_s.str()?.into_iter().flatten() {
-        set.insert(val.to_string());
+    let mut lf = df.clone().lazy();
+    for (col_name, expected) in outer_ctx {
+        df.column(col_name)
+            .map_err(|_| anyhow!("Filter column '{}' not found in table", col_name))?;
+        lf = lf.filter(col(col_name).cast(DataType::String).eq(lit(expected.as_str())));
     }
-    Ok(set.into_iter().collect())
+    let uniq_df = lf
+        .select([col(column).cast(DataType::String).drop_nulls().unique().alias("__u")])
+        .with_streaming(true)
+        .collect()?;
+    let mut out: Vec<String> = uniq_df
+        .column("__u")?
+        .str()?
+        .into_iter()
+        .flatten()
+        .map(str::to_string)
+        .collect();
+    out.sort();
+    Ok(out)
 }
 
 /// Live preview result for the Measures formula editor.

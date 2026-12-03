@@ -101,15 +101,23 @@ pub struct ChartsAbcUi {
     pub val2_col: String,
     pub loaded_map: Option<GeoFeatureCollection>,
     pub status: Option<String>,
+    /// Full-table DataFrame collected off the UI thread from the active tab's LazyFrame (Group A).
+    pub full_df: Option<DataFrame>,
+    /// Signature of the tab/steps/rows that produced `full_df`.
+    pub full_df_sig: String,
+    /// True while a background `JobKind::ChartsAbc` job is collecting the full table.
+    pub full_df_loading: bool,
 }
 
-/// Extract `(category, val1, val2)` pairs from `df`, or return clean built-in demo series.
-fn extract_pairs(
+/// Extract `(category, val1, val2)` pairs aggregated over the **entire** `df` via Polars `group_by`
+/// (no row cap), or return built-in demo series when `df` is `None`.
+pub(crate) fn extract_pairs(
     df: Option<&DataFrame>,
     cat_col: &str,
     val_col: &str,
     val2_col: &str,
 ) -> (Vec<String>, Vec<f64>, Vec<f64>) {
+    use polars::prelude::{col, DataType, IntoLazy};
     if let Some(df) = df {
         if df.height() > 0 && df.width() >= 2 {
             let names: Vec<String> = df.get_column_names().into_iter().map(|s| s.to_string()).collect();
@@ -121,40 +129,65 @@ fn extract_pairs(
             let v1_name = if !val_col.is_empty() && names.iter().any(|n| n == val_col) {
                 val_col.to_string()
             } else {
-                names.iter().skip(1).find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric())).cloned().unwrap_or_else(|| names[1].clone())
+                names
+                    .iter()
+                    .skip(1)
+                    .find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
+                    .cloned()
+                    .unwrap_or_else(|| names[1].clone())
             };
             let v2_name = if !val2_col.is_empty() && names.iter().any(|n| n == val2_col) {
                 val2_col.to_string()
             } else {
-                names.iter().filter(|n| *n != &v1_name).find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric())).cloned().unwrap_or_else(|| v1_name.clone())
+                names
+                    .iter()
+                    .filter(|n| *n != &v1_name)
+                    .find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
+                    .cloned()
+                    .unwrap_or_else(|| v1_name.clone())
             };
 
-            let mut agg: BTreeMap<String, (f64, f64)> = BTreeMap::new();
-            if let (Ok(cs), Ok(v1s), Ok(v2s)) = (df.column(&c_name), df.column(&v1_name), df.column(&v2_name)) {
-                let v1f = v1s.cast(&polars::prelude::DataType::Float64).ok();
-                let v2f = v2s.cast(&polars::prelude::DataType::Float64).ok();
-                for i in 0..df.height().min(500) {
-                    let k = cs.get(i).ok().map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
-                    if k.is_empty() {
-                        continue;
+            let grouped = df
+                .clone()
+                .lazy()
+                .select([
+                    col(&c_name).cast(DataType::String).alias("__cat"),
+                    col(&v1_name).cast(DataType::Float64).alias("__v1"),
+                    col(&v2_name).cast(DataType::Float64).alias("__v2"),
+                ])
+                .group_by([col("__cat")])
+                .agg([col("__v1").sum().alias("__s1"), col("__v2").sum().alias("__s2")])
+                .with_streaming(true)
+                .collect();
+
+            if let Ok(gdf) = grouped {
+                let mut agg: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+                if let (Ok(cc), Ok(s1), Ok(s2)) = (
+                    gdf.column("__cat").and_then(|c| c.str()),
+                    gdf.column("__s1").and_then(|c| c.f64()),
+                    gdf.column("__s2").and_then(|c| c.f64()),
+                ) {
+                    for i in 0..gdf.height() {
+                        let k = cc.get(i).unwrap_or("").trim().to_string();
+                        if k.is_empty() {
+                            continue;
+                        }
+                        let a = s1.get(i).unwrap_or(0.0);
+                        let b = s2.get(i).unwrap_or(0.0);
+                        agg.insert(k, (a, b));
                     }
-                    let a = v1f.as_ref().and_then(|s| s.f64().ok()).and_then(|ca| ca.get(i)).unwrap_or(0.0);
-                    let b = v2f.as_ref().and_then(|s| s.f64().ok()).and_then(|ca| ca.get(i)).unwrap_or(0.0);
-                    let e = agg.entry(k).or_insert((0.0, 0.0));
-                    e.0 += a;
-                    e.1 += b;
                 }
-            }
-            if !agg.is_empty() {
-                let mut cats = Vec::new();
-                let mut v1 = Vec::new();
-                let mut v2 = Vec::new();
-                for (k, (a, b)) in agg.into_iter().take(12) {
-                    cats.push(k);
-                    v1.push(a);
-                    v2.push(b);
+                if !agg.is_empty() {
+                    let mut cats = Vec::new();
+                    let mut v1 = Vec::new();
+                    let mut v2 = Vec::new();
+                    for (k, (a, b)) in agg.into_iter().take(12) {
+                        cats.push(k);
+                        v1.push(a);
+                        v2.push(b);
+                    }
+                    return (cats, v1, v2);
                 }
-                return (cats, v1, v2);
             }
         }
     }
@@ -401,6 +434,9 @@ pub fn render_charts_abc_studio(
                 );
                 if state.selected.is_html_first() {
                     chips::status_badge(ui, "HTML-first (ECharts)", chips::BadgeTone::Info);
+                }
+                if state.full_df_loading {
+                    chips::status_badge(ui, "Loading full table\u{2026}", chips::BadgeTone::Info);
                 }
             });
             ui.add_space(spacing::XS);

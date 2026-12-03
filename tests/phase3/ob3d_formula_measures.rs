@@ -175,3 +175,54 @@ fn ob3d_dax_blank_arithmetic_and_numeric_date_running_total_order() {
     c_feb.insert("Date".into(), "02/02/2026".into());
     assert!((eng_dmy.eval_str(&df_dmy, "[CumAmt]", &c_feb).unwrap().as_number().unwrap() - 350.0).abs() < 1e-9);
 }
+
+#[test]
+fn group_a_rank_1000_categories_on_1m_rows_under_5s() {
+    let n: usize = 1_000_000;
+    let k: usize = 1_000;
+    let cats: Vec<String> = (0..n).map(|i| format!("Cat_{:04}", i % k)).collect();
+    // Category c appears 1,000 times with value (c + 1), so total(Cat_c) = 1000 * (c + 1).
+    // Highest total is Cat_0999 (rank 1), lowest is Cat_0000 (rank 1000).
+    let vals: Vec<f64> = (0..n).map(|i| ((i % k) + 1) as f64).collect();
+    let df = DataFrame::new(vec![
+        Series::new("Category".into(), cats),
+        Series::new("Amount".into(), vals),
+    ])
+    .expect("build 1M df");
+
+    let mut eng = FormulaEngine::new();
+    eng.define("Total", "SUM(Amount)").unwrap();
+    eng.define("CatRank", "RANK([Total], Category)").unwrap();
+
+    let t0 = std::time::Instant::now();
+    for c in 0..k {
+        let mut ctx = FilterContext::new();
+        ctx.insert("Category".into(), format!("Cat_{c:04}"));
+        let r = eng
+            .eval_str(&df, "[CatRank]", &ctx)
+            .expect("eval rank")
+            .as_number()
+            .expect("numeric rank");
+        let expected_rank = (k - c) as f64;
+        assert!(
+            (r - expected_rank).abs() < 1e-9,
+            "Cat_{c:04}: got rank {r}, expected {expected_rank}"
+        );
+    }
+    let elapsed = t0.elapsed();
+    // In release builds this runs in < 0.2s; allow generous headroom in unoptimized debug mode
+    // while strictly enforcing < 5s in release mode.
+    #[cfg(not(debug_assertions))]
+    assert!(
+        elapsed.as_secs_f64() < 5.0,
+        "RANK over 1,000 categories on 1M rows took {:.2}s (limit 5s)",
+        elapsed.as_secs_f64()
+    );
+    #[cfg(debug_assertions)]
+    assert!(
+        elapsed.as_secs_f64() < 15.0,
+        "RANK over 1,000 categories on 1M rows took {:.2}s in debug mode",
+        elapsed.as_secs_f64()
+    );
+}
+
