@@ -632,10 +632,11 @@ impl MicroParquetApp {
         }
     }
 
-    /// Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes a change to the steps, unless the
-    /// keyboard is busy in a text box.
+    /// Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes changes across panels (using
+    /// `GlobalUndoStack` on Measures/Visuals/Report/Model/Home panels, and tab step history on Data),
+    /// unless the keyboard is busy in a text box or the app is in read-only Viewer mode.
     pub(crate) fn handle_step_shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() || self.tabs.is_empty() {
+        if ctx.wants_keyboard_input() {
             return;
         }
         let (redo, undo) = ctx.input_mut(|i| {
@@ -644,6 +645,29 @@ impl MicroParquetApp {
             let undo = !redo && i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z);
             (redo, undo)
         });
+        if !redo && !undo {
+            return;
+        }
+        if self.shell6.mode.is_read_only() {
+            self.status_message = "Viewer mode is read-only. Switch to Author mode to edit.".to_string();
+            return;
+        }
+        let on_non_data_panel = self.use_shell6_rail
+            && self.shell6.active_panel != micro_parquet::shell6::Panel6::Data;
+        if on_non_data_panel || self.tabs.is_empty() {
+            if redo {
+                match self.shell6.redo_global() {
+                    Some(lbl) => self.status_message = format!("Redid: {lbl}."),
+                    None => self.status_message = "Nothing to redo.".to_string(),
+                }
+            } else if undo {
+                match self.shell6.undo_global() {
+                    Some(lbl) => self.status_message = format!("Undid: {lbl}."),
+                    None => self.status_message = "Nothing to undo.".to_string(),
+                }
+            }
+            return;
+        }
         if redo {
             self.redo_steps();
         } else if undo {

@@ -16,6 +16,19 @@ use micro_parquet::shell6::{
 };
 use micro_parquet::workspace::View;
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shell6UndoSnapshot {
+    pub shelf_rows: Vec<String>,
+    pub shelf_cols: Vec<String>,
+    pub shelf_vals: Vec<String>,
+    pub shelf_filters: Vec<String>,
+    pub formula_sources: std::collections::BTreeMap<String, String>,
+    pub formula_metas: std::collections::BTreeMap<String, MeasureMeta>,
+    pub report_title: String,
+    pub report_narrative: String,
+    pub report_portrait: bool,
+}
+
 #[derive(Debug)]
 pub struct Shell6Ui {
     pub active_panel: Panel6,
@@ -46,6 +59,15 @@ pub struct Shell6Ui {
     pub report_live_loading: bool,
     pub connector_status: Option<String>,
     pub charts_abc: crate::ui::charts_abc::ChartsAbcUi,
+    /// Interactive Visuals shelves (unlimited Rows fields with indented levels).
+    pub shelf_rows: Vec<String>,
+    pub shelf_cols: Vec<String>,
+    pub shelf_vals: Vec<String>,
+    pub shelf_filters: Vec<String>,
+    /// Tab ID that the current shelves were last synced against.
+    pub shelf_tab_id: Option<u64>,
+    /// Global undo/redo stack across Measures, Visuals shelves, and Report Studio.
+    pub undo_stack: micro_parquet::shell6::GlobalUndoStack<Shell6UndoSnapshot>,
 }
 
 impl Default for Shell6Ui {
@@ -77,11 +99,88 @@ impl Default for Shell6Ui {
             report_live_loading: false,
             connector_status: None,
             charts_abc: crate::ui::charts_abc::ChartsAbcUi::default(),
+            shelf_rows: Vec::new(),
+            shelf_cols: Vec::new(),
+            shelf_vals: Vec::new(),
+            shelf_filters: Vec::new(),
+            shelf_tab_id: None,
+            undo_stack: micro_parquet::shell6::GlobalUndoStack::default(),
         }
     }
 }
 
 impl Shell6Ui {
+    /// Captures a snapshot of cross-panel shell state for `GlobalUndoStack`.
+    pub fn capture_undo_snapshot(&self) -> Shell6UndoSnapshot {
+        Shell6UndoSnapshot {
+            shelf_rows: self.shelf_rows.clone(),
+            shelf_cols: self.shelf_cols.clone(),
+            shelf_vals: self.shelf_vals.clone(),
+            shelf_filters: self.shelf_filters.clone(),
+            formula_sources: self.formula_sources.clone(),
+            formula_metas: self.formula_metas.clone(),
+            report_title: self.report_title.clone(),
+            report_narrative: self.report_narrative.clone(),
+            report_portrait: self.report_portrait,
+        }
+    }
+
+    /// Restores a snapshot from `GlobalUndoStack`.
+    pub fn restore_undo_snapshot(&mut self, snap: Shell6UndoSnapshot) {
+        self.shelf_rows = snap.shelf_rows;
+        self.shelf_cols = snap.shelf_cols;
+        self.shelf_vals = snap.shelf_vals;
+        self.shelf_filters = snap.shelf_filters;
+        self.formula_engine = FormulaEngine::new();
+        self.formula_sources = snap.formula_sources;
+        self.formula_metas = snap.formula_metas;
+        for (name, expr) in &self.formula_sources {
+            let _ = self.formula_engine.define(name.clone(), expr);
+        }
+        self.report_title = snap.report_title;
+        self.report_narrative = snap.report_narrative;
+        self.report_portrait = snap.report_portrait;
+        self.report_live_sig.clear();
+        self.sync_shelves_to_chart_studio();
+    }
+
+    /// Pushes the current state onto `GlobalUndoStack` before a mutation.
+    pub fn push_undo(&mut self, label: impl Into<String>) {
+        let snap = self.capture_undo_snapshot();
+        self.undo_stack.push(label, snap);
+    }
+
+    /// Undoes the last cross-panel action, returning its label if any.
+    pub fn undo_global(&mut self) -> Option<String> {
+        let cur = self.capture_undo_snapshot();
+        let (label, prev) = self.undo_stack.undo(cur)?;
+        self.restore_undo_snapshot(prev);
+        Some(label)
+    }
+
+    /// Redoes the last undone cross-panel action, returning its label if any.
+    pub fn redo_global(&mut self) -> Option<String> {
+        let cur = self.capture_undo_snapshot();
+        let (label, next) = self.undo_stack.redo(cur)?;
+        self.restore_undo_snapshot(next);
+        Some(label)
+    }
+
+    /// Syncs interactive Rows/Values shelves to the Extended Chart Studio fields.
+    pub fn sync_shelves_to_chart_studio(&mut self) {
+        if let Some(first_row) = self.shelf_rows.first() {
+            self.charts_abc.cat_col = first_row.clone();
+        }
+        if let Some(first_val) = self.shelf_vals.first() {
+            self.charts_abc.val_col = first_val.clone();
+        }
+        if let Some(second_val) = self.shelf_vals.get(1) {
+            self.charts_abc.val2_col = second_val.clone();
+        } else {
+            self.charts_abc.val2_col.clear();
+        }
+    }
+
     /// Export all saved formula measures and their `MeasureMeta` for project serialization.
     pub fn export_formula_measures(&self) -> Vec<micro_parquet::model::SavedFormulaMeasure> {
         self.formula_sources
@@ -135,6 +234,12 @@ impl Shell6Ui {
 pub enum MeasuresAction {
     TestLive(String),
     MeasuresChanged,
+}
+
+/// Actions triggered by the interactive Visuals shelf bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VisualsShelfAction {
+    ApplyToPivot,
 }
 
 /// Actions triggered by buttons on the Home panel.
@@ -626,11 +731,19 @@ pub fn render_measures_panel_with_df(
                                     );
                                 }
                             }
-                            if buttons::button(ui, "Save measure", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
+                            let read_only = state.mode.is_read_only();
+                            let save_resp = ui
+                                .add_enabled_ui(!read_only, |ui| {
+                                    buttons::button(ui, "Save measure", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default())
+                                })
+                                .inner
+                                .on_disabled_hover_text("Viewer mode is read-only. Switch to Author mode to edit.");
+                            if !read_only && save_resp.clicked() {
                                 let name = state.formula_name.trim().to_string();
                                 if name.is_empty() {
                                     state.formula_preview = Some("Error: Measure name cannot be empty.".into());
                                 } else {
+                                    state.push_undo(format!("Save measure [{name}]"));
                                     match state.formula_engine.define(name.clone(), &state.formula_input) {
                                         Ok(()) => {
                                             let meta = state.build_draft_meta();
@@ -645,6 +758,9 @@ pub fn render_measures_panel_with_df(
                                         }
                                     }
                                 }
+                            }
+                            if read_only {
+                                chips::status_badge(ui, "Viewer mode (read-only)", chips::BadgeTone::Warn);
                             }
                             if state.formula_testing {
                                 chips::status_badge(ui, "Evaluating on full table\u{2026}", chips::BadgeTone::Info);
@@ -700,16 +816,17 @@ pub fn render_measures_panel_with_df(
     action
 }
 
-/// Renders the OB3a Visuals panel filter bar & Tableau-style shelf strip (unlimited Rows fields).
-pub fn render_visuals_shelf_bar(
+/// Interactive Visuals panel filter bar & Tableau-style shelf strip (Rows with unlimited indented
+/// levels, Columns, Values, and Filters). Drives Extended Chart Studio and Pivot Builder directly.
+pub fn render_visuals_shelf_bar_interactive(
     ui: &mut egui::Ui,
     state: &mut Shell6Ui,
-    rows: &[&str],
-    cols: &[&str],
-    values: &[&str],
-) {
+    available_cols: &[String],
+) -> Option<VisualsShelfAction> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
+    let read_only = state.mode.is_read_only();
+    let mut action: Option<VisualsShelfAction> = None;
 
     nav::toolbar_row(ui, |ui| {
         for f in VisualFilter::ALL {
@@ -721,35 +838,171 @@ pub fn render_visuals_shelf_bar(
         if chips::chip(ui, "Extended Charts & Maps (Wave A/B/C)", state.charts_abc.open).clicked() {
             state.charts_abc.open = !state.charts_abc.open;
         }
+        if !read_only {
+            ui.add_space(spacing::SM);
+            let can_build = !state.shelf_rows.is_empty() || !state.shelf_vals.is_empty();
+            if ui
+                .add_enabled(can_build, egui::Button::new("Build Pivot from Shelves"))
+                .on_hover_text("Create a nested pivot using all Rows levels, Columns, and Values on the shelves")
+                .clicked()
+            {
+                action = Some(VisualsShelfAction::ApplyToPivot);
+            }
+            if ui
+                .add_enabled(state.undo_stack.can_undo(), egui::Button::new("Undo"))
+                .clicked()
+            {
+                let _ = state.undo_global();
+            }
+            if ui
+                .add_enabled(state.undo_stack.can_redo(), egui::Button::new("Redo"))
+                .clicked()
+            {
+                let _ = state.redo_global();
+            }
+        } else {
+            ui.add_space(spacing::SM);
+            chips::status_badge(ui, "Viewer mode (read-only)", chips::BadgeTone::Warn);
+        }
     });
     ui.add_space(spacing::XS);
+
+    // Track shelf mutations so we push to GlobalUndoStack once per click.
+    enum ShelfEdit {
+        Add(&'static str, String),
+        Remove(&'static str, usize),
+        MoveLeft(&'static str, usize),
+    }
+    let mut edit: Option<ShelfEdit> = None;
+
     tile::card_frame(dark)
         .inner_margin(egui::Margin::symmetric(spacing::MD, spacing::SM))
         .show(ui, |ui| {
-            let draw_shelf = |ui: &mut egui::Ui, name: &str, items: &[&str]| {
+            let shelves: [(&'static str, &[String], bool); 4] = [
+                ("Rows", &state.shelf_rows, true),
+                ("Columns", &state.shelf_cols, false),
+                ("Values", &state.shelf_vals, false),
+                ("Filters", &state.shelf_filters, false),
+            ];
+            for (shelf_name, items, show_levels) in shelves {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        theme::semibold(name)
+                        theme::semibold(shelf_name)
                             .size(type_scale::CAPTION)
                             .color(theme::rgb(pal.text.secondary)),
                     );
                     if items.is_empty() {
                         ui.label(
-                            egui::RichText::new("Drop fields here")
+                            egui::RichText::new("No fields — click + Add")
                                 .size(type_scale::CAPTION)
                                 .color(theme::rgb(pal.text.tertiary)),
                         );
                     } else {
-                        for it in items {
-                            let _ = chips::chip(ui, it, true);
+                        for (idx, it) in items.iter().enumerate() {
+                            let label = if show_levels {
+                                format!("L{}: {it}", idx + 1)
+                            } else {
+                                it.clone()
+                            };
+                            let _ = chips::chip(ui, &label, true);
+                            if !read_only {
+                                if idx > 0 && ui.small_button("\u{25C0}").on_hover_text("Move left").clicked() {
+                                    edit = Some(ShelfEdit::MoveLeft(shelf_name, idx));
+                                }
+                                if ui.small_button("\u{00D7}").on_hover_text("Remove field").clicked() {
+                                    edit = Some(ShelfEdit::Remove(shelf_name, idx));
+                                }
+                            }
                         }
                     }
+                    if !read_only && !available_cols.is_empty() {
+                        ui.menu_button("+ Add", |ui| {
+                            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                                for col in available_cols {
+                                    let already = items.iter().any(|x| x == col);
+                                    if ui
+                                        .add_enabled(!already, egui::Button::new(col))
+                                        .clicked()
+                                    {
+                                        edit = Some(ShelfEdit::Add(shelf_name, col.clone()));
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
+                        });
+                    }
                 });
-            };
-            draw_shelf(ui, "Rows", rows);
-            draw_shelf(ui, "Columns", cols);
-            draw_shelf(ui, "Values", values);
+            }
         });
+
+    if let Some(ev) = edit {
+        match ev {
+            ShelfEdit::Add(shelf, col) => {
+                state.push_undo(format!("Add {col} to {shelf}"));
+                let target = match shelf {
+                    "Rows" => &mut state.shelf_rows,
+                    "Columns" => &mut state.shelf_cols,
+                    "Values" => &mut state.shelf_vals,
+                    _ => &mut state.shelf_filters,
+                };
+                if !target.iter().any(|x| x == &col) {
+                    target.push(col);
+                }
+            }
+            ShelfEdit::Remove(shelf, idx) => {
+                state.push_undo(format!("Remove field from {shelf}"));
+                let target = match shelf {
+                    "Rows" => &mut state.shelf_rows,
+                    "Columns" => &mut state.shelf_cols,
+                    "Values" => &mut state.shelf_vals,
+                    _ => &mut state.shelf_filters,
+                };
+                if idx < target.len() {
+                    target.remove(idx);
+                }
+            }
+            ShelfEdit::MoveLeft(shelf, idx) => {
+                state.push_undo(format!("Reorder {shelf}"));
+                let target = match shelf {
+                    "Rows" => &mut state.shelf_rows,
+                    "Columns" => &mut state.shelf_cols,
+                    "Values" => &mut state.shelf_vals,
+                    _ => &mut state.shelf_filters,
+                };
+                if idx > 0 && idx < target.len() {
+                    target.swap(idx - 1, idx);
+                }
+            }
+        }
+        state.sync_shelves_to_chart_studio();
+    }
+    action
+}
+
+/// Legacy static wrapper kept for existing render tests.
+pub fn render_visuals_shelf_bar(
+    ui: &mut egui::Ui,
+    state: &mut Shell6Ui,
+    rows: &[&str],
+    cols: &[&str],
+    values: &[&str],
+) {
+    if state.shelf_rows.is_empty() && !rows.is_empty() {
+        state.shelf_rows = rows.iter().map(|s| (*s).to_string()).collect();
+    }
+    if state.shelf_cols.is_empty() && !cols.is_empty() {
+        state.shelf_cols = cols.iter().map(|s| (*s).to_string()).collect();
+    }
+    if state.shelf_vals.is_empty() && !values.is_empty() {
+        state.shelf_vals = values.iter().map(|s| (*s).to_string()).collect();
+    }
+    let avail: Vec<String> = rows
+        .iter()
+        .chain(cols.iter())
+        .chain(values.iter())
+        .map(|s| (*s).to_string())
+        .collect();
+    let _ = render_visuals_shelf_bar_interactive(ui, state, &avail);
 }
 
 /// Renders the OB3a/OB3c Report studio paginated A4 preview shell (portrait / landscape).

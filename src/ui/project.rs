@@ -358,6 +358,10 @@ impl MicroParquetApp {
 
     /// File ▸ Save project: to its file, or, when it has none yet, as a new file.
     pub(crate) fn project_save(&mut self, after: Option<AfterPrompt>) {
+        if self.shell6.mode.is_read_only() {
+            self.status_message = "Viewer mode is read-only. Switch to Author mode to save the project.".to_string();
+            return;
+        }
         match self.project.path.clone() {
             Some(p) => self.project_write(p, after),
             None => self.project_save_as(after),
@@ -365,6 +369,10 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn project_save_as(&mut self, after: Option<AfterPrompt>) {
+        if self.shell6.mode.is_read_only() {
+            self.status_message = "Viewer mode is read-only. Switch to Author mode to save the project.".to_string();
+            return;
+        }
         let Some(mut path) = self.project_pick_file(true) else {
             return;
         };

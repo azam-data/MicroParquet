@@ -586,6 +586,153 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
     assert_eq!(app.tabs[3].total_rows, 2);
 }
 
+#[test]
+fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
+    use micro_parquet::commands::CommandId;
+    use micro_parquet::shell6::{AppMode, Panel6};
+
+    let mut app = crate::ui::tests::test_app("group_f_shell");
+    app.use_shell6_rail = true;
+    let ctx = egui::Context::default();
+    crate::ui::theme::load_fonts(&ctx);
+
+    // Load a real table via clipboard so all panels have live columns & rows
+    app.import_clipboard_text(
+        "Region\tBranch\tSegment\tProduct\tQuarter\tAmount\tProfit\n\
+         Dhaka\tMotijheel\tRetail\tDeposit\tQ1\t1000\t120\n\
+         Chattogram\tAgrabad\tCorp\tLoan\tQ2\t2500\t310",
+    )
+    .expect("import sample table");
+    for _ in 0..200 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |c| app.frame_ui(c));
+        if !app.tabs.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(app.tabs.len(), 1);
+
+    // 1. Interactive Visuals shelves: unlimited Rows levels (4 levels) + sync to chart studio + GlobalUndoStack
+    app.activate_panel6(Panel6::Visuals);
+    app.shell6.push_undo("Add Region to Rows");
+    app.shell6.shelf_rows = vec!["Region".into(), "Branch".into(), "Segment".into(), "Product".into()];
+    app.shell6.shelf_cols = vec!["Quarter".into()];
+    app.shell6.shelf_vals = vec!["Amount".into(), "Profit".into()];
+    app.shell6.shelf_filters = vec!["Region".into()];
+    app.shell6.sync_shelves_to_chart_studio();
+    assert_eq!(app.shell6.shelf_rows.len(), 4, "Rows shelf must support unlimited fields");
+    assert_eq!(app.shell6.charts_abc.cat_col, "Region");
+    assert_eq!(app.shell6.charts_abc.val_col, "Amount");
+    assert_eq!(app.shell6.charts_abc.val2_col, "Profit");
+
+    // Global Ctrl+Z across panels undoes the shelf change, Ctrl+Y redoes it
+    let undo_evt = egui::Event::Key {
+        key: egui::Key::Z,
+        physical_key: Some(egui::Key::Z),
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    };
+    let _ = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
+            modifiers: egui::Modifiers::COMMAND,
+            events: vec![undo_evt],
+            ..Default::default()
+        },
+        |c| app.frame_ui(c),
+    );
+    assert!(
+        app.shell6.shelf_rows.is_empty(),
+        "Ctrl+Z must undo Visuals shelf edit via GlobalUndoStack (status: {})",
+        app.status_message
+    );
+    assert!(app.status_message.contains("Undid:"), "status: {}", app.status_message);
+
+    let redo_evt = egui::Event::Key {
+        key: egui::Key::Y,
+        physical_key: Some(egui::Key::Y),
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    };
+    let _ = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
+            modifiers: egui::Modifiers::COMMAND,
+            events: vec![redo_evt],
+            ..Default::default()
+        },
+        |c| app.frame_ui(c),
+    );
+    assert_eq!(app.shell6.shelf_rows.len(), 4, "Ctrl+Y must redo Visuals shelf edit via GlobalUndoStack");
+    assert!(app.status_message.contains("Redid:"), "status: {}", app.status_message);
+
+    // 2. Viewer mode read-only enforcement blocks edits and saving over the project
+    app.shell6.mode = AppMode::Viewer;
+    for cmd in [CommandId::Filter, CommandId::CalcColumn, CommandId::ProjectSave, CommandId::ProjectSaveAs, CommandId::Undo] {
+        let why = app.command_unavailable(cmd).expect("Viewer mode must block mutating command");
+        assert!(why.contains("Viewer mode is read-only"), "unexpected reason for {cmd:?}: {why}");
+    }
+    app.project_save(None);
+    assert!(
+        app.status_message.contains("Viewer mode is read-only"),
+        "project_save must refuse in Viewer mode, got: {}",
+        app.status_message
+    );
+    app.shell6.mode = AppMode::Author;
+
+    // 3. Screen test: all 6 panels (+ Home) in light & dark mode at 1536x864 and 125% scaling (ppp = 1.25)
+    let all_panels = [
+        Panel6::Home,
+        Panel6::Data,
+        Panel6::Model,
+        Panel6::Measures,
+        Panel6::Visuals,
+        Panel6::DashboardStudio,
+        Panel6::ReportStudio,
+    ];
+    for &dark in &[false, true] {
+        app.dark_mode = dark;
+        crate::ui::theme::apply_ui_theme(&ctx, dark, 1.0);
+        for &ppp in &[1.0_f32, 1.25_f32] {
+            ctx.set_pixels_per_point(ppp);
+            for panel in all_panels {
+                app.activate_panel6(panel);
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1536.0 / ppp, 864.0 / ppp),
+                    )),
+                    ..Default::default()
+                };
+                let out = ctx.run(input, |c| app.frame_ui(c));
+                assert!(
+                    !out.shapes.is_empty(),
+                    "panel {panel:?} (dark={dark}, ppp={ppp}) produced empty paint output"
+                );
+            }
+        }
+    }
+
+    // 4. Classic layout switch works cleanly
+    app.use_shell6_rail = false;
+    ctx.set_pixels_per_point(1.0);
+    let out = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
+            ..Default::default()
+        },
+        |c| app.frame_ui(c),
+    );
+    assert!(!out.shapes.is_empty(), "Classic layout must render cleanly");
+}
+
+
 
 
 
