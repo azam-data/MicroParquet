@@ -758,15 +758,63 @@ impl MicroParquetApp {
                     return;
                 }
                 if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Visuals {
-                    let col_names: Vec<String> = self
+                    let (tab_id_opt, col_names): (Option<u64>, Vec<String>) = self
                         .tabs
                         .get(self.active_tab)
-                        .map(|t| t.cached_slice.get_column_names().into_iter().map(|s| s.to_string()).collect())
-                        .unwrap_or_default();
-                    let row_refs: Vec<&str> = col_names.iter().take(2).map(String::as_str).collect();
-                    let col_refs: Vec<&str> = col_names.iter().skip(2).take(1).map(String::as_str).collect();
-                    let val_refs: Vec<&str> = col_names.iter().skip(3).take(2).map(String::as_str).collect();
-                    crate::ui::shell6::render_visuals_shelf_bar(ui, &mut self.shell6, &row_refs, &col_refs, &val_refs);
+                        .map(|t| {
+                            (
+                                Some(t.id),
+                                t.cached_slice.get_column_names().into_iter().map(|s| s.to_string()).collect(),
+                            )
+                        })
+                        .unwrap_or((None, Vec::new()));
+                    if self.shell6.shelf_tab_id != tab_id_opt {
+                        self.shell6.shelf_tab_id = tab_id_opt;
+                        // Remove any stale shelf columns that don't exist in the newly active tab.
+                        self.shell6.shelf_rows.retain(|c| col_names.iter().any(|x| x == c));
+                        self.shell6.shelf_cols.retain(|c| col_names.iter().any(|x| x == c));
+                        self.shell6.shelf_vals.retain(|c| col_names.iter().any(|x| x == c));
+                        self.shell6.shelf_filters.retain(|c| col_names.iter().any(|x| x == c));
+                        self.shell6.sync_shelves_to_chart_studio();
+                    }
+                    let shelf_action = crate::ui::shell6::render_visuals_shelf_bar_interactive(
+                        ui,
+                        &mut self.shell6,
+                        &col_names,
+                    );
+                    if let Some(crate::ui::shell6::VisualsShelfAction::ApplyToPivot) = shelf_action {
+                        if self.shell6.mode.is_read_only() {
+                            self.status_message = "Viewer mode is read-only. Switch to Author mode to build a pivot.".to_string();
+                        } else if !self.tabs.is_empty() {
+                            self.init_tool_defaults_from_active_tab();
+                            self.open_pivot_builder(None, false);
+                            if !self.shell6.shelf_rows.is_empty() {
+                                self.pivot_builder.spec.rows = self.shell6.shelf_rows.clone();
+                                if self.pivot_builder.spec.rows.len() > 1 {
+                                    self.pivot_builder.spec.layout = micro_parquet::models::PivotLayout::Nested {
+                                        blank_line_after_group: false,
+                                    };
+                                }
+                            }
+                            if !self.shell6.shelf_cols.is_empty() {
+                                self.pivot_builder.spec.columns = self.shell6.shelf_cols.clone();
+                            }
+                            if !self.shell6.shelf_vals.is_empty() {
+                                self.pivot_builder.spec.values = self
+                                    .shell6
+                                    .shelf_vals
+                                    .iter()
+                                    .map(|v| micro_parquet::models::PivotValue {
+                                        field: v.clone(),
+                                        agg: micro_parquet::models::PivotAgg::Sum,
+                                        weight_col: None,
+                                        time: None,
+                                    })
+                                    .collect();
+                            }
+                            self.active_tool = ActiveToolModal::PivotBuilder;
+                        }
+                    }
                     ui.add_space(micro_parquet::design::spacing::XS);
                     if self.shell6.charts_abc.open {
                         if let Some(tab) = self.tabs.get(self.active_tab) {
@@ -809,16 +857,22 @@ impl MicroParquetApp {
                             );
                         });
                         if let Some(act) = chart_action {
-                            match act {
-                                crate::ui::charts_abc::ChartsAbcAction::SaveToProject(chart) => {
-                                    let title = chart.title.clone();
-                                    self.upsert_extended_chart(chart);
-                                    self.shell6.charts_abc.status = Some(format!("Saved chart '{title}' to project."));
-                                }
-                                crate::ui::charts_abc::ChartsAbcAction::AddToDashboard(chart) => {
-                                    let title = chart.title.clone();
-                                    self.add_extended_chart_to_dashboard(chart);
-                                    self.shell6.charts_abc.status = Some(format!("Added '{title}' to Dashboard Studio."));
+                            if self.shell6.mode.is_read_only() {
+                                let msg = "Viewer mode is read-only. Switch to Author mode to save charts.".to_string();
+                                self.shell6.charts_abc.status = Some(msg.clone());
+                                self.status_message = msg;
+                            } else {
+                                match act {
+                                    crate::ui::charts_abc::ChartsAbcAction::SaveToProject(chart) => {
+                                        let title = chart.title.clone();
+                                        self.upsert_extended_chart(chart);
+                                        self.shell6.charts_abc.status = Some(format!("Saved chart '{title}' to project."));
+                                    }
+                                    crate::ui::charts_abc::ChartsAbcAction::AddToDashboard(chart) => {
+                                        let title = chart.title.clone();
+                                        self.add_extended_chart_to_dashboard(chart);
+                                        self.shell6.charts_abc.status = Some(format!("Added '{title}' to Dashboard Studio."));
+                                    }
                                 }
                             }
                         }
@@ -913,6 +967,24 @@ impl MicroParquetApp {
             }
             let zoom_title = format!("Zoom  {}", ui::zoom::percent_text(self.ui_zoom));
             ui.menu_button(zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
+            #[cfg(feature = "banking")]
+            {
+                ui.separator();
+                let layout_label = if self.use_shell6_rail {
+                    "Switch to Classic layout"
+                } else {
+                    "Switch to 6-panel layout"
+                };
+                if ui.button(layout_label).clicked() {
+                    self.use_shell6_rail = !self.use_shell6_rail;
+                    self.status_message = if self.use_shell6_rail {
+                        "Switched to 6-panel layout.".to_string()
+                    } else {
+                        "Switched to Classic layout.".to_string()
+                    };
+                    ui.close_menu();
+                }
+            }
         })
         .response
     }

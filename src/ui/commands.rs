@@ -191,6 +191,37 @@ impl MicroParquetApp {
 
     /// Why a command cannot run now (shown greyed in the search and the menus).
     pub(crate) fn command_unavailable(&self, id: CommandId) -> Option<String> {
+        if self.shell6.mode.is_read_only() {
+            let is_mutating = matches!(
+                id,
+                CommandId::ProjectSave
+                    | CommandId::ProjectSaveAs
+                    | CommandId::Undo
+                    | CommandId::Redo
+                    | CommandId::Filter
+                    | CommandId::Sort
+                    | CommandId::Columns
+                    | CommandId::CalcColumn
+                    | CommandId::Pivot
+                    | CommandId::Conditional
+                    | CommandId::Normaliser
+                    | CommandId::SplitDate
+                    | CommandId::CleanBreaks
+                    | CommandId::JoinTabs
+                    | CommandId::LoadMacro
+                    | CommandId::LoadMacroNewTab
+                    | CommandId::Stack
+                    | CommandId::ModelSetup
+                    | CommandId::ModelLinks
+                    | CommandId::ModelCalendar
+                    | CommandId::ModelAsOf
+                    | CommandId::ModelMeasures
+                    | CommandId::SaveMacro
+            );
+            if is_mutating {
+                return Some("Viewer mode is read-only. Switch to Author mode to edit or save.".to_string());
+            }
+        }
         // a tab of a project that did not open has no rows: nothing to export, copy or script
         #[cfg(feature = "banking")]
         let is_export_or_macro = matches!(
