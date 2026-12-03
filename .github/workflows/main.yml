@@ -142,11 +142,15 @@ jobs:
             New-Item -ItemType Directory -Force -Path "dist/portable_data/schemas"
             New-Item -ItemType Directory -Force -Path "dist/portable_data/curves"
             New-Item -ItemType Directory -Force -Path "dist/portable_data/temp_scratch"
+            Copy-Item -Recurse -Force "assets/pdf_recipes" -Destination "dist/portable_data/pdf_recipes"
+            Copy-Item -Recurse -Force "assets/map_packs" -Destination "dist/portable_data/map_packs"
           } else {
             New-Item -ItemType Directory -Force -Path "dist/pivotry_data/macros"
             New-Item -ItemType Directory -Force -Path "dist/pivotry_data/schemas"
             New-Item -ItemType Directory -Force -Path "dist/pivotry_data/themes"
             New-Item -ItemType Directory -Force -Path "dist/pivotry_data/temp_scratch"
+            Copy-Item -Recurse -Force "assets/pdf_recipes" -Destination "dist/pivotry_data/pdf_recipes"
+            Copy-Item -Recurse -Force "assets/map_packs" -Destination "dist/pivotry_data/map_packs"
           }
           Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin_name }}" -Destination "dist/"
           Copy-Item "LICENSE" -Destination "dist/"
@@ -169,6 +173,14 @@ jobs:
           cp LICENSE "${APP_DIR}/Contents/Resources/LICENSE"
           cp THIRD_PARTY_NOTICES.md "${APP_DIR}/Contents/Resources/THIRD_PARTY_NOTICES.md"
           cp "${{ matrix.readme }}" "${APP_DIR}/Contents/Resources/README.md"
+          if [ "${{ matrix.edition }}" = "microparquet" ]; then
+            DATA_SUB="portable_data"
+          else
+            DATA_SUB="pivotry_data"
+          fi
+          mkdir -p "${APP_DIR}/Contents/MacOS/${DATA_SUB}"
+          cp -R assets/pdf_recipes "${APP_DIR}/Contents/MacOS/${DATA_SUB}/pdf_recipes"
+          cp -R assets/map_packs "${APP_DIR}/Contents/MacOS/${DATA_SUB}/map_packs"
 
           cat > "${APP_DIR}/Contents/Info.plist" << EOF
           <?xml version="1.0" encoding="UTF-8"?>
