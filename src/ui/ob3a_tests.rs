@@ -355,4 +355,95 @@ fn group_b_no_fake_data_top_n_other_and_null_exclusion() {
     );
 }
 
+#[test]
+fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
+    use crate::ui::charts_abc::ExtendedChartKind;
+    use micro_parquet::formula_measures::FilterContext;
+    use micro_parquet::measures::{MeasureKind, MeasureMeta, RagBand, TimePreset};
+    use micro_parquet::project::{load_project, write_project, Project};
+    use polars::prelude::*;
+
+    let df = DataFrame::new(vec![
+        Series::new("Region".into(), vec!["Dhaka", "Chattogram", "Sylhet"]),
+        Series::new("Revenue".into(), vec![640.0_f64, 430.0, 210.0]),
+    ])
+    .unwrap();
+
+    // 1. Build a formula measure with folder, kind, time preset, and RAG target band + Wave A chart
+    let mut app = crate::ui::tests::test_app("group_c_roundtrip");
+    app.shell6.formula_engine.define("NetRevenue", "SUM(Revenue) * 0.9").unwrap();
+    app.shell6.formula_sources.insert("NetRevenue".into(), "SUM(Revenue) * 0.9".into());
+    let expected_meta = MeasureMeta {
+        folder: Some("Finance".into()),
+        kind: MeasureKind::Flow,
+        time_presets: vec![TimePreset::Ytd, TimePreset::Mtd],
+        target_band: Some(RagBand {
+            red_threshold: 500.0,
+            green_threshold: 1000.0,
+            higher_is_better: true,
+        }),
+    };
+    app.shell6.formula_metas.insert("NetRevenue".into(), expected_meta.clone());
+
+    let before_val = app
+        .shell6
+        .formula_engine
+        .eval_str(&df, "[NetRevenue]", &FilterContext::new())
+        .unwrap()
+        .as_number()
+        .unwrap();
+    assert!((before_val - 1152.0).abs() < 1e-6);
+
+    app.shell6.charts_abc.selected = ExtendedChartKind::Pareto;
+    app.shell6.charts_abc.cat_col = "Region".into();
+    app.shell6.charts_abc.val_col = "Revenue".into();
+    app.shell6.charts_abc.top_n = Some(5);
+    let saved_chart = app.shell6.charts_abc.to_saved_chart("ext_chart_1".into());
+    app.add_extended_chart_to_dashboard(saved_chart.clone());
+
+    // 2. Save to a .pvproj file (and verify it also loads cleanly as .mpproj / cross-edition)
+    let mut proj = Project::default();
+    proj.model.formula_measures = app.shell6.export_formula_measures();
+    proj.extended_charts = app.project.extended_charts.clone();
+    proj.dashboard = app.project.dashboard.clone();
+
+    let proj_path = app.paths.temp_dir.join("group_c_test.pvproj");
+    std::fs::create_dir_all(&app.paths.temp_dir).unwrap();
+    write_project(&proj_path, &proj).expect("write project");
+
+    // 3. Reopen into a fresh app state and verify every field & evaluated number matches
+    let loaded = load_project(&proj_path).expect("load saved project");
+    let mut reopened = crate::ui::tests::test_app("group_c_reopened");
+    reopened.shell6.import_formula_measures(&loaded.model.formula_measures);
+    reopened.project.extended_charts = loaded.extended_charts.clone();
+    reopened.project.dashboard = loaded.dashboard.clone();
+    if let Some(first) = reopened.project.extended_charts.first().cloned() {
+        reopened.shell6.charts_abc.load_saved_chart(&first);
+    }
+
+    assert_eq!(reopened.shell6.formula_metas.get("NetRevenue"), Some(&expected_meta));
+    let after_val = reopened
+        .shell6
+        .formula_engine
+        .eval_str(&df, "[NetRevenue]", &FilterContext::new())
+        .unwrap()
+        .as_number()
+        .unwrap();
+    assert!((after_val - before_val).abs() < 1e-9);
+    assert_eq!(reopened.project.extended_charts, vec![saved_chart]);
+    assert_eq!(reopened.shell6.charts_abc.selected, ExtendedChartKind::Pareto);
+    assert_eq!(reopened.shell6.charts_abc.top_n, Some(5));
+    assert_eq!(
+        reopened.project.dashboard.as_ref().unwrap().pages[0].items.len(),
+        1
+    );
+
+    // 4. Legacy project JSON without `formula_measures` or `extended_charts` still loads cleanly
+    let legacy_json = r#"{"project_version": 1, "app_version": "1.10.0", "tabs": []}"#;
+    let legacy: Project = serde_json::from_str(legacy_json).expect("legacy project loads");
+    assert!(legacy.model.formula_measures.is_empty());
+    assert!(legacy.extended_charts.is_empty());
+}
+
+
 

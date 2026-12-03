@@ -109,6 +109,8 @@ pub struct ProjectState {
     /// The tabs sent to the Report view with "Send to report" (by tab id), and the keys the project file listed for them while it opens.
     pub report_ids: std::collections::HashSet<u64>,
     pub report_pending: Vec<String>,
+    /// Saved Extended Chart Studio charts (Group C), persisted in `.pvproj`/`.mpproj`.
+    pub extended_charts: Vec<micro_parquet::project::SavedExtendedChart>,
     /// What the app knows of the links: the key checks, the open Links dialog.
     pub model_ui: crate::ui::model::ModelState,
     /// Tests: the file or folder the dialog would give, and how often a dialog was asked for.
@@ -181,6 +183,9 @@ impl MicroParquetApp {
         // the model's links are part of the project (nothing is hashed with no links: a project without a model hashes as before)
         if !self.project.model.is_empty() {
             format!("{:?}", self.project.model).hash(&mut h);
+        }
+        if !self.project.extended_charts.is_empty() {
+            format!("{:?}", self.project.extended_charts).hash(&mut h);
         }
         // the dashboard is part of the project (nothing is hashed without one: a project without a dashboard hashes as before)
         if let Some(d) = &self.project.dashboard {
@@ -406,8 +411,10 @@ impl MicroParquetApp {
         self.project.saving = false;
         self.project.hash_cache.extend(b.cache);
         let mut project = b.saved.project;
+        self.project.model.formula_measures = self.shell6.export_formula_measures();
         project.model = self.project.model.clone();
         project.dashboard = self.project.dashboard.clone();
+        project.extended_charts = self.project.extended_charts.clone();
         let mut sent: Vec<String> = b.saved.keys.iter().filter(|(id, _)| self.project.report_ids.contains(id)).map(|(_, k)| k.clone()).collect();
         sent.sort();
         project.report_tabs = sent;
@@ -478,7 +485,12 @@ impl MicroParquetApp {
     fn project_start_opening(&mut self, draft: SourcesDraft) {
         self.close_all_tabs();
         self.project.model = draft.project.model.clone();
+        self.shell6.import_formula_measures(&draft.project.model.formula_measures);
         self.project.dashboard = draft.project.dashboard.clone();
+        self.project.extended_charts = draft.project.extended_charts.clone();
+        if let Some(first) = self.project.extended_charts.first().cloned() {
+            self.shell6.charts_abc.load_saved_chart(&first);
+        }
         self.project.report_ids.clear();
         self.project.report_pending = draft.project.report_tabs.clone();
         self.project.active = true;

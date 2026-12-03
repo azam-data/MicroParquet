@@ -114,6 +114,20 @@ pub struct ProjectTab {
     pub chart: Option<serde_json::Value>,
 }
 
+/// A chart saved from the Extended Chart Studio (Waves A/B/C) inside a project file (Group C).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct SavedExtendedChart {
+    pub id: String,
+    pub title: String,
+    /// Chart form label (e.g. `"Combo"`, `"Funnel"`, `"Pareto"`, `"Choropleth Map"`).
+    pub kind: String,
+    pub cat_col: String,
+    pub val_col: String,
+    pub val2_col: String,
+    pub top_n: Option<usize>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct Project {
@@ -133,11 +147,14 @@ pub struct Project {
     /// without any is written exactly as before; an older app ignores the list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub report_tabs: Vec<String>,
+    /// Saved Extended Chart Studio charts (Group C). Omitted when empty for byte-identical compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extended_charts: Vec<SavedExtendedChart>,
 }
 
 impl Default for Project {
     fn default() -> Self {
-        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new() }
+        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new() }
     }
 }
 

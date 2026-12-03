@@ -90,6 +90,21 @@ impl ExtendedChartKind {
     pub fn is_html_first(self) -> bool {
         Self::WAVE_B.contains(&self)
     }
+
+    pub fn from_label(label: &str) -> Option<Self> {
+        Self::WAVE_A
+            .into_iter()
+            .chain(Self::WAVE_B)
+            .chain(Self::WAVE_C)
+            .find(|k| k.label().eq_ignore_ascii_case(label))
+    }
+}
+
+/// Actions triggered by buttons in the Extended Chart Studio (Group C).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChartsAbcAction {
+    SaveToProject(micro_parquet::project::SavedExtendedChart),
+    AddToDashboard(micro_parquet::project::SavedExtendedChart),
 }
 
 #[derive(Debug, Default)]
@@ -109,6 +124,38 @@ pub struct ChartsAbcUi {
     pub full_df_sig: String,
     /// True while a background `JobKind::ChartsAbc` job is collecting the full table.
     pub full_df_loading: bool,
+}
+
+impl ChartsAbcUi {
+    pub fn to_saved_chart(&self, id: String) -> micro_parquet::project::SavedExtendedChart {
+        micro_parquet::project::SavedExtendedChart {
+            id,
+            title: format!(
+                "{}{}",
+                self.selected.label(),
+                if self.val_col.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", self.val_col)
+                }
+            ),
+            kind: self.selected.label().to_string(),
+            cat_col: self.cat_col.clone(),
+            val_col: self.val_col.clone(),
+            val2_col: self.val2_col.clone(),
+            top_n: self.top_n,
+        }
+    }
+
+    pub fn load_saved_chart(&mut self, c: &micro_parquet::project::SavedExtendedChart) {
+        if let Some(k) = ExtendedChartKind::from_label(&c.kind) {
+            self.selected = k;
+        }
+        self.cat_col = c.cat_col.clone();
+        self.val_col = c.val_col.clone();
+        self.val2_col = c.val2_col.clone();
+        self.top_n = c.top_n;
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -513,9 +560,11 @@ pub fn render_charts_abc_studio(
     state: &mut ChartsAbcUi,
     df: Option<&DataFrame>,
     data_dir: &Path,
-) {
+    saved_charts: &[micro_parquet::project::SavedExtendedChart],
+) -> Option<ChartsAbcAction> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
+    let mut action: Option<ChartsAbcAction> = None;
 
     // Auto-discover external .geojson map packs (never compiled into binary)
     let mut packs = discover_map_packs(&data_dir.join("map_packs"));
@@ -547,6 +596,22 @@ pub fn render_charts_abc_studio(
                 }
             });
             ui.add_space(spacing::XS);
+
+            if !saved_charts.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(theme::semibold("Saved charts:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+                    for sc in saved_charts {
+                        let active = state.selected.label().eq_ignore_ascii_case(&sc.kind)
+                            && state.cat_col == sc.cat_col
+                            && state.val_col == sc.val_col
+                            && state.top_n == sc.top_n;
+                        if chips::chip(ui, &sc.title, active).clicked() {
+                            state.load_saved_chart(sc);
+                        }
+                    }
+                });
+                ui.add_space(spacing::XS);
+            }
 
             // Wave A row
             ui.horizontal_wrapped(|ui| {
@@ -697,6 +762,14 @@ pub fn render_charts_abc_studio(
 
                     ui.add_space(spacing::SM);
                     ui.horizontal_wrapped(|ui| {
+                        if buttons::button(ui, "Save chart to project", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                            let id = format!("ext_chart_{}", saved_charts.len() + 1);
+                            action = Some(ChartsAbcAction::SaveToProject(state.to_saved_chart(id)));
+                        }
+                        if buttons::button(ui, "Add to Dashboard", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                            let id = format!("ext_chart_{}", saved_charts.len() + 1);
+                            action = Some(ChartsAbcAction::AddToDashboard(state.to_saved_chart(id)));
+                        }
                         if buttons::button(ui, "Export Interactive HTML (ECharts)", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
                             #[cfg(not(test))]
                             if let Some(dest) = rfd::FileDialog::new()
@@ -739,5 +812,6 @@ pub fn render_charts_abc_studio(
                 }
             }
         });
+    action
 }
 
