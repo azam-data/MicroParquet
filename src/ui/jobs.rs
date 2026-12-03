@@ -185,6 +185,27 @@ impl MicroParquetApp {
                             self.status_message = l;
                         }
                     }
+                    JobKind::FormulaLive => {
+                        self.shell6.formula_testing = false;
+                        self.shell6.formula_preview = Some(format!("Error: {msg}"));
+                        if let Some(l) = line {
+                            self.status_message = l;
+                        }
+                    }
+                    JobKind::ReportMeasures => {
+                        self.shell6.report_live_loading = false;
+                        self.shell6.report_status = Some(format!("Report measures failed: {msg}"));
+                        if let Some(l) = line {
+                            self.status_message = l;
+                        }
+                    }
+                    JobKind::ChartsAbc => {
+                        self.shell6.charts_abc.full_df_loading = false;
+                        self.shell6.charts_abc.status = Some(format!("Full-table load failed: {msg}"));
+                        if let Some(l) = line {
+                            self.status_message = l;
+                        }
+                    }
                     _ => {
                         if let Some(l) = line {
                             self.status_message = l;
@@ -194,6 +215,15 @@ impl MicroParquetApp {
                 Outcome::Cancelled => {
                     if kind == JobKind::TextCheck {
                         self.drop_pending_export();
+                    }
+                    if kind == JobKind::FormulaLive {
+                        self.shell6.formula_testing = false;
+                    }
+                    if kind == JobKind::ReportMeasures {
+                        self.shell6.report_live_loading = false;
+                    }
+                    if kind == JobKind::ChartsAbc {
+                        self.shell6.charts_abc.full_df_loading = false;
                     }
                     if let Some(l) = line {
                         self.status_message = l;
@@ -224,6 +254,32 @@ impl MicroParquetApp {
             JobOutput::ModelCheck(r) => self.apply_model_check(*r),
             JobOutput::DateInfo(r) => self.apply_date_info(*r),
             JobOutput::ModelRows(r) => self.apply_model_rows(*r),
+            JobOutput::FormulaLive(r) => {
+                self.shell6.formula_testing = false;
+                let res = r.outcome;
+                self.shell6.formula_preview = Some(match (res.value, res.error) {
+                    (Some(v), _) => match v {
+                        micro_parquet::formula_measures::EvalValue::Number(n) => {
+                            format!("Live value = {n:.4}")
+                        }
+                        micro_parquet::formula_measures::EvalValue::Blank { reason } => {
+                            format!("Blank: {reason}")
+                        }
+                    },
+                    (None, Some(err)) => format!("Error: {err}"),
+                    _ => "No result".to_string(),
+                });
+            }
+            JobOutput::ReportMeasures(r) => {
+                self.shell6.report_live_loading = false;
+                self.shell6.report_live_sig = r.sig;
+                self.shell6.report_live_values = r.values;
+            }
+            JobOutput::ChartsAbc(r) => {
+                self.shell6.charts_abc.full_df_loading = false;
+                self.shell6.charts_abc.full_df_sig = r.sig;
+                self.shell6.charts_abc.full_df = Some(r.full_df);
+            }
             JobOutput::Loaded(l) => {
                 let LoadedTab { mut tab, status } = *l;
                 let status = match self.open_notes.remove(&tab.id) {

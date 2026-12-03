@@ -82,6 +82,12 @@ pub enum JobKind {
     DashValues,
     /// The HTML report calculated, so its size is known before it is written (Phase 10 R2).
     DashPrepare,
+    /// Formula measure live test evaluated on the tab's full LazyFrame (Group A).
+    FormulaLive,
+    /// Report Studio live measure values evaluated on the tab's full LazyFrame (Group A).
+    ReportMeasures,
+    /// Extended Chart Studio (Waves A/B/C) full-table aggregation (Group A).
+    ChartsAbc,
 }
 
 /// Identifies "the same job again". `scope` is usually a tab id; `None` means the job is never

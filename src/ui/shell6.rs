@@ -8,14 +8,13 @@ use crate::ui::theme;
 use crate::ui::tile;
 use eframe::egui;
 use micro_parquet::design::{active_palette, radius, spacing, stroke, type_scale};
-use micro_parquet::formula_measures::{test_formula_live, FilterContext, FormulaEngine};
+use micro_parquet::formula_measures::FormulaEngine;
 use micro_parquet::measures::{MeasureKind, MeasureMeta, TimePreset};
 use micro_parquet::samples::SampleDataset;
 use micro_parquet::shell6::{
     AppMode, Panel6, RailGroup, VisualFilter, RAIL_COLLAPSED_W, RAIL_EXPANDED_W,
 };
 use micro_parquet::workspace::View;
-use polars::prelude::DataFrame;
 
 #[derive(Debug)]
 pub struct Shell6Ui {
@@ -31,7 +30,11 @@ pub struct Shell6Ui {
     pub formula_name: String,
     pub formula_input: String,
     pub formula_preview: Option<String>,
+    pub formula_testing: bool,
     pub formula_engine: FormulaEngine,
+    pub report_live_values: std::collections::HashMap<String, String>,
+    pub report_live_sig: String,
+    pub report_live_loading: bool,
     pub connector_status: Option<String>,
     pub charts_abc: crate::ui::charts_abc::ChartsAbcUi,
 }
@@ -51,11 +54,22 @@ impl Default for Shell6Ui {
             formula_name: "TotalValue".to_string(),
             formula_input: "SUM(revenue)".to_string(),
             formula_preview: None,
+            formula_testing: false,
             formula_engine: FormulaEngine::new(),
+            report_live_values: std::collections::HashMap::new(),
+            report_live_sig: String::new(),
+            report_live_loading: false,
             connector_status: None,
             charts_abc: crate::ui::charts_abc::ChartsAbcUi::default(),
         }
     }
+}
+
+/// Actions triggered on the Measures panel (evaluated off the UI thread on the full table).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MeasuresAction {
+    TestLive(String),
+    MeasuresChanged,
 }
 
 /// Actions triggered by buttons on the Home panel.
@@ -411,19 +425,20 @@ pub fn render_home_panel(
 /// Renders the OB3a Measures panel (folders, Stock/Flow/Ratio kind, time-intelligence presets,
 /// plus OB3d live DAX-style formula editor against `active_df`).
 pub fn render_measures_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, measure_names: &[String]) {
-    render_measures_panel_with_df(ui, state, measure_names, None);
+    let _ = render_measures_panel_with_df(ui, state, measure_names, false);
 }
 
 pub fn render_measures_panel_with_df(
     ui: &mut egui::Ui,
     state: &mut Shell6Ui,
     measure_names: &[String],
-    active_df: Option<&DataFrame>,
-) {
+    has_active_table: bool,
+) -> Option<MeasuresAction> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
     let avail = ui.available_rect_before_wrap();
     tile::page_canvas(ui, avail, dark);
+    let mut action: Option<MeasuresAction> = None;
 
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::none()
@@ -517,25 +532,9 @@ pub fn render_measures_panel_with_df(
                         ui.add_space(spacing::SM);
                         ui.horizontal(|ui| {
                             if buttons::button(ui, "Test live", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                if let Some(df) = active_df {
-                                    let res = test_formula_live(
-                                        &mut state.formula_engine,
-                                        df,
-                                        &state.formula_input,
-                                        &FilterContext::new(),
-                                    );
-                                    state.formula_preview = Some(match (res.value, res.error) {
-                                        (Some(v), _) => match v {
-                                            micro_parquet::formula_measures::EvalValue::Number(n) => {
-                                                format!("Live value = {n:.4}")
-                                            }
-                                            micro_parquet::formula_measures::EvalValue::Blank { reason } => {
-                                                format!("Blank: {reason}")
-                                            }
-                                        },
-                                        (None, Some(err)) => format!("Error: {err}"),
-                                        _ => "No result".to_string(),
-                                    });
+                                if has_active_table {
+                                    state.formula_testing = true;
+                                    action = Some(MeasuresAction::TestLive(state.formula_input.clone()));
                                 } else {
                                     state.formula_preview = Some(
                                         "Open a table or sample dataset on Home first to test live.".to_string(),
@@ -550,12 +549,17 @@ pub fn render_measures_panel_with_df(
                                     match state.formula_engine.define(name.clone(), &state.formula_input) {
                                         Ok(()) => {
                                             state.formula_preview = Some(format!("Saved measure [{name}]."));
+                                            state.report_live_sig.clear();
+                                            action = Some(MeasuresAction::MeasuresChanged);
                                         }
                                         Err(e) => {
                                             state.formula_preview = Some(format!("Syntax error: {e}"));
                                         }
                                     }
                                 }
+                            }
+                            if state.formula_testing {
+                                chips::status_badge(ui, "Evaluating on full table\u{2026}", chips::BadgeTone::Info);
                             }
                         });
                         if let Some(prev) = &state.formula_preview {
@@ -579,6 +583,7 @@ pub fn render_measures_panel_with_df(
                     });
             });
     });
+    action
 }
 
 /// Renders the OB3a Visuals panel filter bar & Tableau-style shelf strip (unlimited Rows fields).
@@ -671,6 +676,9 @@ pub fn render_report_studio_panel_live(
                     if buttons::button(ui, "Export Vector PDF", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
                         action = Some(ReportStudioAction::ExportPdf);
                     }
+                    if state.report_live_loading {
+                        chips::status_badge(ui, "Computing live measures on full table\u{2026}", chips::BadgeTone::Info);
+                    }
                 });
                 if let Some(status) = &state.report_status {
                     ui.add_space(spacing::XS);
@@ -686,7 +694,7 @@ pub fn render_report_studio_panel_live(
                             ui.add(egui::TextEdit::singleline(&mut state.report_title).desired_width(340.0));
                         });
                         ui.add_space(spacing::XS);
-                        ui.label(theme::semibold("Executive narrative (supports {{row_count}}, {{col_count}} live placeholders):").size(type_scale::CAPTION));
+                        ui.label(theme::semibold("Executive narrative (supports {{row_count}}, {{col_count}}, and {{MeasureName}} live placeholders):").size(type_scale::CAPTION));
                         ui.add(egui::TextEdit::multiline(&mut state.report_narrative).desired_rows(2).desired_width(520.0));
                     });
 
@@ -697,7 +705,7 @@ pub fn render_report_studio_panel_live(
                     state.report_title.trim()
                 };
                 let (rows_n, cols_n) = active_info.map(|(_, r, c)| (r, c)).unwrap_or((0, 0));
-                let mut live_vals = std::collections::HashMap::new();
+                let mut live_vals = state.report_live_values.clone();
                 live_vals.insert("row_count".to_string(), rows_n.to_string());
                 live_vals.insert("col_count".to_string(), cols_n.to_string());
                 let (resolved_text, _) =
