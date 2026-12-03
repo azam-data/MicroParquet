@@ -285,7 +285,7 @@ impl MicroParquetApp {
             ui.label(egui::RichText::new("I do not calculate numbers: the app's own functions do that, from your data.").color(tk.muted).size(theme::TEXT_SMALL));
             ui.add_space(theme::SPACE_M);
             for (i, ex) in EXAMPLES.iter().enumerate() {
-                let r = ui.add(egui::Button::new(egui::RichText::new(*ex).color(tk.accent)).fill(tk.accent_soft).stroke(egui::Stroke::new(1.0, tk.accent_soft_border)).wrap());
+                let r = ui.add(egui::Button::new(egui::RichText::new(*ex).color(tk.accent)).fill(tk.accent_soft).stroke(egui::Stroke::new(1.0_f32, tk.accent_soft_border)).wrap());
                 rects.push((format!("Example {}", i + 1), r.rect));
                 if r.clicked() {
                     *ask = Some((*ex).to_string());

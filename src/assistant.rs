@@ -218,7 +218,7 @@ pub fn split_note(file: &str, text: &str) -> Vec<Section> {
     let mut heading = String::new();
     let mut body = String::new();
     let mut fenced = false;
-    let mut flush = |heading: &mut String, body: &mut String, title: &str, sections: &mut Vec<Section>| {
+    let flush = |heading: &mut String, body: &mut String, title: &str, sections: &mut Vec<Section>| {
         if !body.trim().is_empty() {
             sections.push(Section { file: file.to_string(), doc_title: title.to_string(), heading: heading.clone(), body: body.trim().to_string() });
         }

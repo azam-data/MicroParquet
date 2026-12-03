@@ -612,6 +612,7 @@ pub const CHART_BAR_W: f64 = 0.65;
 pub const CHART_COMBO_W: f32 = 130.0;
 /// A colour swatch of the picker, and the hex box beside it (Phase 8 W7).
 pub const SWATCH: f32 = 24.0;
+pub const SWATCH_ACTIVE_STROKE: f32 = 2.0;
 pub const SWATCH_HEX_W: f32 = 100.0;
 /// The swatch in the studio's Colours list (a little lower than wide), and the name box of House colours.
 pub const SWATCH_LIST_H: f32 = 17.0;

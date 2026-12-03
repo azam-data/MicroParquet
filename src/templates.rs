@@ -5,7 +5,6 @@
 
 use crate::dashboard::*;
 use anyhow::{bail, Context, Result};
-use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// The long side of a stored design, in pixels.

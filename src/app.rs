@@ -77,7 +77,7 @@ pub fn run() -> eframe::Result<()> {
 
     if args.headless {
         if let Err(e) = headless::run_headless_cli(&args, &paths) {
-            eprintln!("[MicroParquet Headless Error]: {}", e);
+            eprintln!("[{} Headless Error]: {}", micro_parquet::edition::APP_NAME, e);
             std::process::exit(1);
         }
         return Ok(());
@@ -1103,22 +1103,35 @@ impl MicroParquetApp {
                 let wrap = |ui: &mut egui::Ui, text: String| {
                     ui.add(egui::Label::new(text).wrap());
                 };
-                rects.version = ui.label(theme::semibold(format!("MicroParquet v{}", env!("CARGO_PKG_VERSION"))).size(theme::TEXT_HEADING)).rect;
+                rects.version = ui.label(theme::semibold(format!("{} v{}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION)).size(theme::TEXT_HEADING)).rect;
                 rects.build = ui.label(egui::RichText::new(format!("Built {}", env!("MP_BUILD_DATE"))).color(tk.muted)).rect;
                 ui.add_space(theme::SPACE_S);
-                wrap(ui, "Portable CSV/Parquet viewer, converter and editor for treasury, ALM and loans analytics.".to_string());
+                #[cfg(feature = "banking")]
+                let about_desc = "Portable CSV/Parquet viewer, converter and editor for treasury, ALM and loans analytics.";
+                #[cfg(not(feature = "banking"))]
+                let about_desc = micro_parquet::edition::APP_ABOUT;
+                wrap(ui, about_desc.to_string());
                 ui.add_space(theme::SPACE_S);
                 ui.label(theme::semibold("What it does"));
-                for line in [
+                #[cfg(feature = "banking")]
+                let bullets = [
                     "Out-of-core Polars engine: big files stay on disk",
                     "Multi-tab views, each with its own steps",
                     "Custom maturity buckets and rate bands",
                     "Per-metric number formats (Crore, Lakh, Million, Thousand)",
-                ] {
+                ];
+                #[cfg(not(feature = "banking"))]
+                let bullets = [
+                    "Out-of-core Polars engine: big files stay on disk",
+                    "Multi-tab views, each with its own steps",
+                    "Formula measures, nested pivots, charts and paginated reports",
+                    "Per-metric number formats (Million, Thousand, Percent)",
+                ];
+                for line in bullets {
                     wrap(ui, format!("\u{2022}  {}", line));
                 }
                 ui.add_space(theme::SPACE_S);
-                ui.label(theme::semibold("Data folder (portable_data)"));
+                ui.label(theme::semibold(format!("Data folder ({})", micro_parquet::edition::PORTABLE_DIR_NAME)));
                 ui.horizontal(|ui| {
                     rects.folder = ui.add(egui::Label::new(theme::mono(folder.clone())).truncate()).on_hover_text(folder.clone()).rect;
                 });

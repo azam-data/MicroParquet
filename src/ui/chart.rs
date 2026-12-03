@@ -435,7 +435,6 @@ impl MicroParquetApp {
         let closed = self.chart_tabs.get(&id).and_then(|i| i.closed.clone());
         let can_reopen = closed.as_ref().is_some_and(|c| self.chart_tab_can_reopen(c));
         let drill_ctx = self.chart_tab_drill_ctx(id);
-        let mut crumb: Option<usize> = None;
         let mut chart_action: Option<crate::ui::chart_render::ChartAction> = None;
         self.drill_rects.clear();
         let Some(info) = self.chart_tabs.get_mut(&id) else { return };
@@ -466,7 +465,7 @@ impl MicroParquetApp {
         }
         let dimmed = info.closed.is_some();
         // W6: where the chart is in its drill, and the way back
-        crumb = crate::ui::drill::drill_breadcrumb(ui, dark, &info.data.spec, &mut self.drill_rects);
+        let crumb = crate::ui::drill::drill_breadcrumb(ui, dark, &info.data.spec, &mut self.drill_rects);
         ui.add_space(theme::SPACE_S);
         let opts = micro_parquet::charts::layout::LayoutOpts { dark, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: false, colours: None };
         if dimmed {
@@ -538,7 +537,7 @@ impl MicroParquetApp {
             return;
         }
         let builder = egui::ViewportBuilder::default()
-            .with_title("MicroParquet \u{2014} Chart")
+            .with_title(format!("{} \u{2014} Chart", micro_parquet::edition::APP_NAME))
             .with_inner_size(theme::CHART_POPOUT_SIZE)
             .with_min_inner_size(theme::CHART_POPOUT_MIN_SIZE)
             .with_resizable(true)
@@ -617,7 +616,7 @@ impl MicroParquetApp {
             return;
         };
         let avail = tab.available_columns();
-        let numeric: Vec<String> = tab.cached_slice.get_columns().iter().filter(|c| is_number_type(c.dtype())).map(|c| c.name().to_string()).collect();
+        let _numeric: Vec<String> = tab.cached_slice.get_columns().iter().filter(|c| is_number_type(c.dtype())).map(|c| c.name().to_string()).collect();
         let order_lists = self.sort_lists.lists.clone();
         let builtin = self.builtin_orders();
         let mut show_table = self.chart.show_table;
@@ -635,7 +634,7 @@ impl MicroParquetApp {
             Vec::new()
         };
         let controls = egui::Grid::new("chart_controls").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-            let mut add = |_ui: &mut egui::Ui, name: &str, rects: &mut ChartRects, r: egui::Rect| rects.fields.push((name.to_string(), r));
+            let add = |_ui: &mut egui::Ui, name: &str, rects: &mut ChartRects, r: egui::Rect| rects.fields.push((name.to_string(), r));
             let combo_w = theme::CHART_COMBO_W;
             ui.label("Category (X)");
             let r = egui::ComboBox::from_id_salt("chart_category").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(&spec.category).show_ui(ui, |ui| {

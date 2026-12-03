@@ -219,7 +219,7 @@ fn the_version_is_in_help_about_not_in_the_bar() {
         }
     }
     let all = texts.join(" | ");
-    assert!(!all.contains(env!("CARGO_PKG_VERSION")), "the bar shows no version: {all}");
+    assert!(!all.contains(micro_parquet::edition::APP_VERSION), "the bar shows no version: {all}");
     assert!(all.contains("Help") && all.contains("Ctrl K"), "{all}");
     // About still says it
     app.show_about = true;
@@ -232,7 +232,7 @@ fn the_version_is_in_help_about_not_in_the_bar() {
             collect(&c.shape, &mut about);
         }
     }
-    assert!(about.join(" ").contains(env!("CARGO_PKG_VERSION")), "{about:?}");
+    assert!(about.join(" ").contains(micro_parquet::edition::APP_VERSION), "{about:?}");
 }
 
 // ------------------------------------------------------------------------------- dialogs

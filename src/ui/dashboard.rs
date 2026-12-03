@@ -1570,7 +1570,6 @@ impl MicroParquetApp {
                         _ => {}
                     }
                 }
-                (Err(_), Some(ItemData::Chart(_)), _) => {}
                 (_, Some(ItemData::Text(_) | ItemData::Image(_)), _) => {}
                 (_, Some(ItemData::Kpi(k)), _) => {
                     let DashItemKind::Kpi(spec) = &item.kind else { continue };
@@ -2050,7 +2049,7 @@ impl MicroParquetApp {
                     egui::pos2((cx + r * a.cos()) as f32, (cy - r * a.sin()) as f32)
                 };
                 let t = g.frac(g.target);
-                ui.painter().line_segment([at(t, ri * theme::KPI_GAUGE_TICK_IN), at(t, ro * theme::KPI_GAUGE_TICK_OUT)], egui::Stroke::new(2.0, tk.ink));
+                ui.painter().line_segment([at(t, ri * theme::KPI_GAUGE_TICK_IN), at(t, ro * theme::KPI_GAUGE_TICK_OUT)], egui::Stroke::new(2.0_f32, tk.ink));
                 let v = g.frac(g.value);
                 ui.painter().line_segment([egui::pos2(cx as f32, cy as f32), at(v, ro * theme::KPI_GAUGE_NEEDLE_LEN)], egui::Stroke::new(theme::KPI_GAUGE_NEEDLE_W, tk.ink));
                 ui.painter().circle_filled(egui::pos2(cx as f32, cy as f32), theme::KPI_GAUGE_HUB_R, tk.ink);
@@ -2066,7 +2065,7 @@ impl MicroParquetApp {
                 }
                 let bar = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.center().y - rect.height() * theme::KPI_BULLET_BAR), egui::pos2(x(g.frac(g.value)), rect.center().y + rect.height() * theme::KPI_BULLET_BAR));
                 ui.painter().rect_filled(bar, 0.0, tk.ink);
-                ui.painter().line_segment([egui::pos2(x(g.frac(g.target)), rect.top() + 1.0), egui::pos2(x(g.frac(g.target)), rect.bottom() - 1.0)], egui::Stroke::new(2.0, tk.ink));
+                ui.painter().line_segment([egui::pos2(x(g.frac(g.target)), rect.top() + 1.0), egui::pos2(x(g.frac(g.target)), rect.bottom() - 1.0)], egui::Stroke::new(2.0_f32, tk.ink));
                 resp.on_hover_text(format!("{}: target {} (scale {} to {})", g.value_text, g.target_text, g.lo_text, g.hi_text));
             }
         }

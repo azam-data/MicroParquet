@@ -264,7 +264,7 @@ pub fn draw_table_part(layer: &PdfLayerReference, fonts: &ChartPdfFonts, m: &Pdf
         layer.use_text(c.to_string(), TABLE_PT, Mm(left_mm), Mm(y - TABLE_ROW_MM * 0.5 - pt_mm * 0.34), &fonts.semibold);
         y -= TABLE_ROW_MM;
     }
-    let mut line = |y_top: f32, cells: &[String], bold: bool| {
+    let line = |y_top: f32, cells: &[String], bold: bool| {
         layer.set_fill_color(col(ink.ink));
         let font = if bold { &fonts.semibold } else { &fonts.regular };
         let base = y_top - TABLE_ROW_MM * 0.5 - pt_mm * 0.34;

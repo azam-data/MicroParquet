@@ -76,7 +76,7 @@ impl Default for ShockState {
 pub(crate) fn default_side_column(cols: &[String]) -> String {
     cols.iter()
         .find(|c| {
-            column_name_tokens(c)
+            micro_parquet::models::column_name_tokens(c)
                 .iter()
                 .any(|t| t == "side" || t == "direction")
         })

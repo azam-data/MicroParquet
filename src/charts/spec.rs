@@ -1082,7 +1082,7 @@ impl ChartSpec {
     /// when it has them. "Show rows" opens a tab with exactly these conditions, "Keep only" and "Exclude" take the category's.
     /// A mark called "Other" is the values Top N put together, so it is not one value and is refused.
     pub fn mark_conditions(&self, category: &str, series: Option<&str>, facet: Option<&str>) -> anyhow::Result<Vec<FilterCondition>> {
-        let other = crate::chart::OTHER_LABEL;
+        let _other = crate::chart::OTHER_LABEL;
         let mut out = self.row_conditions();
         Self::refuse_other(category)?;
         let level = self.current_level().cloned().unwrap_or_else(|| DrillLevel { name: self.category.clone(), part: self.category_part.clone(), model: self.category_model.clone() });

@@ -232,7 +232,7 @@ impl MicroParquetApp {
         let p = ui.painter();
         p.rect_filled(prev_rect, egui::Rounding::same(micro_parquet::design::radius::CONTROL), theme::rgb(pal.surfaces.canvas));
         let card = prev_rect.shrink(5.0);
-        p.rect(card, egui::Rounding::same(micro_parquet::design::radius::CHIP), theme::rgb(pal.surfaces.surface), egui::Stroke::new(1.0, theme::rgb(pal.lines.border_subtle)));
+        p.rect(card, egui::Rounding::same(micro_parquet::design::radius::CHIP), theme::rgb(pal.surfaces.surface), egui::Stroke::new(1.0_f32, theme::rgb(pal.lines.border_subtle)));
         let bar_w = 18.0;
         for (i, c) in pal.data.series.iter().take(5).enumerate() {
             let h = 8.0 + (i as f32 * 3.0).min(16.0);

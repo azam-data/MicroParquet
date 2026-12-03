@@ -569,7 +569,7 @@ impl MicroParquetApp {
             ui.ctx().request_repaint();
             return;
         }
-        let tk = theme::active_tokens(self.dark_mode);
+        let _tk = theme::active_tokens(self.dark_mode);
     }
 
     /// Closes the tab at `idx`. Every stored tab index stays valid (see `tab_index_after_close`):

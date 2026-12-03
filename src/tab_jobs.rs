@@ -12,7 +12,7 @@ use crate::engine::{
     weighted_mixed_sign_notes, write_parse_failures_csv, NumericLookingColumn,
 };
 use crate::exporters::{
-    export_pdf_tabs, export_selected_tabs_to_xlsx_scaled, PdfOptions, split_and_export_by_column_ctx, PdfTab,
+    export_selected_tabs_to_xlsx_scaled, PdfOptions, split_and_export_by_column_ctx, PdfTab,
     ScaledTabToExport, XlsxScale, PDF_MAX_ROWS_PER_TAB,
 };
 use crate::jobs::{write_atomic, JobCtx};

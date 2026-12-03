@@ -62,7 +62,7 @@ impl MicroParquetApp {
                 Some(e) => msg.push_str(&format!(" They could not be listed for the next start ({}); delete them by hand.", e)),
             }
         }
-        eprintln!("[MicroParquet] {}", msg);
+        eprintln!("[{}] {}", micro_parquet::edition::APP_NAME, msg);
         self.status_message = msg.clone();
         msg
     }

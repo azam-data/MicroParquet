@@ -1008,10 +1008,14 @@ fn u4_about_has_the_version_build_date_capabilities_folder_key_and_fonts_and_fit
             assert!(rc.is_positive() && inside(rc, r.window), "{what}: '{n}' {rc:?} is inside the dialog {:?}", r.window);
         }
         let all = app_texts(&p).join(" | ");
-        assert!(all.contains("MicroParquet v1.14.0"), "{what}: {all}");
+        assert!(all.contains(&format!("{} v{}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION)), "{what}: {all}");
         let built = all.split("Built ").nth(1).map(|s| s.chars().take(10).collect::<String>()).unwrap_or_default();
         assert!(built.len() == 10 && built.as_bytes()[4] == b'-' && built.as_bytes()[7] == b'-' && built[..4].parse::<u32>().is_ok_and(|y| y >= 2026), "{what}: a build date YYYY-MM-DD: '{built}'");
-        for t in ["Portable CSV/Parquet viewer", "Out-of-core Polars engine", "Multi-tab views", "Custom maturity buckets", "Per-metric number formats", "SIL Open Font License 1.1 (OFL)", "Masking key", "Data folder (portable_data)"] {
+        #[cfg(feature = "banking")]
+        let about_texts = ["Portable CSV/Parquet viewer", "Out-of-core Polars engine", "Multi-tab views", "Custom maturity buckets", "Per-metric number formats", "SIL Open Font License 1.1 (OFL)", "Masking key", "Data folder (portable_data)"];
+        #[cfg(not(feature = "banking"))]
+        let about_texts = ["Offline Portable BI", "Out-of-core Polars engine", "Multi-tab views", "Formula measures", "Per-metric number formats", "SIL Open Font License 1.1 (OFL)", "Masking key", "Data folder (pivotry_data)"];
+        for t in about_texts {
             assert!(all.contains(t), "{what}: About says '{t}'");
         }
         // the folder path is the real one, whole or cut with its full text on hover

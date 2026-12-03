@@ -226,3 +226,58 @@ fn group_a_rank_1000_categories_on_1m_rows_under_5s() {
     );
 }
 
+#[test]
+fn group_g_running_total_month_names_and_mixed_keys_error() {
+    // 1. Short month names Jan..Dec sort in calendar order, NOT alphabetically (Apr, Dec, Feb, Jan, Mar)
+    let df_short = df![
+        "Month" => ["Apr", "Jan", "Dec", "Mar", "Feb"],
+        "amt"   => [40.0, 10.0, 120.0, 30.0, 20.0],
+    ]
+    .unwrap();
+    let mut eng = FormulaEngine::new();
+    eng.define("Amt", "SUM(amt)").unwrap();
+    eng.define("Cum", "RUNNING_TOTAL([Amt], Month)").unwrap();
+    for (m, expected) in [("Jan", 10.0), ("Feb", 30.0), ("Mar", 60.0), ("Apr", 100.0), ("Dec", 220.0)] {
+        let mut ctx = FilterContext::new();
+        ctx.insert("Month".into(), m.into());
+        let got = eng.eval_str(&df_short, "[Cum]", &ctx).unwrap().as_number().unwrap();
+        assert!((got - expected).abs() < 1e-9, "short month {m}: expected {expected}, got {got}");
+    }
+
+    // 2. Full month names January..December sort in calendar order
+    let df_full = df![
+        "Month" => ["October", "January", "September", "February"],
+        "amt"   => [100.0, 10.0, 90.0, 20.0],
+    ]
+    .unwrap();
+    let mut eng_full = FormulaEngine::new();
+    eng_full.define("Amt", "SUM(amt)").unwrap();
+    eng_full.define("Cum", "RUNNING_TOTAL([Amt], Month)").unwrap();
+    for (m, expected) in [("January", 10.0), ("February", 30.0), ("September", 120.0), ("October", 220.0)] {
+        let mut ctx = FilterContext::new();
+        ctx.insert("Month".into(), m.into());
+        let got = eng_full.eval_str(&df_full, "[Cum]", &ctx).unwrap().as_number().unwrap();
+        assert!((got - expected).abs() < 1e-9, "full month {m}: expected {expected}, got {got}");
+    }
+
+    // 3. Mixing dates and non-date text returns an explicit error instead of inconsistent sorting
+    let df_mixed = df![
+        "Period" => ["2026-01-31", "Total", "2026-02-28"],
+        "amt"    => [100.0, 300.0, 200.0],
+    ]
+    .unwrap();
+    let mut eng_mixed = FormulaEngine::new();
+    eng_mixed.define("Amt", "SUM(amt)").unwrap();
+    eng_mixed.define("Cum", "RUNNING_TOTAL([Amt], Period)").unwrap();
+    let mut ctx = FilterContext::new();
+    ctx.insert("Period".into(), "2026-01-31".into());
+    let err = eng_mixed
+        .eval_str(&df_mixed, "[Cum]", &ctx)
+        .expect_err("mixed date and non-date text must return an explicit error");
+    assert!(
+        err.to_string().contains("mix dates/months"),
+        "expected mixed-key error message, got: {err}"
+    );
+}
+
+

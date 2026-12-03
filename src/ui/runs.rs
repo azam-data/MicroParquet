@@ -205,6 +205,7 @@ impl MicroParquetApp {
     pub(crate) fn prefill_run(&mut self, run: &ToolRun) -> Result<(), String> {
         let names = run.source_names();
         let idx = self.tab_indices(&names)?;
+        #[cfg(feature = "banking")]
         let first = idx.first().copied();
         match run {
             // the model's Calendar is made by Model > Calendar, not run again from a dialog

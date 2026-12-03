@@ -5,9 +5,9 @@
 //! (docs/phase7-spec.md) is applied here: bars at most 24 px, 4 px rounded data-ends, 2 px gaps,
 //! one zero baseline, horizontal-only grids, selective labels with collision checks, the legend rules.
 
-use super::axis::{padded_floor, diverging_text, fit_text, nice_ticks, tick_text, value_text, wrap_text, ValueKind, MINUS};
+use super::axis::{padded_floor, fit_text, nice_ticks, tick_text, value_text, wrap_text, ValueKind, MINUS};
 use super::colours::{single_colour, Colour, ColourMap};
-use super::data::{collapse_series, heatmap, sequential_step, waterfall_from_data, ChartData, HeatFill, StepKind, WaterfallStep};
+use super::data::{collapse_series, heatmap, waterfall_from_data, ChartData, HeatFill, StepKind, WaterfallStep};
 use super::spec::{ChartAgg, ChartKind, ChartSpec, LabelMode, Stack, Status, Transform};
 use super::tokens as t;
 use egui::{pos2, vec2, Color32, Pos2, Rect, Vec2};
@@ -1576,7 +1576,7 @@ fn rounded(positive: bool, horizontal: bool, r: f32, h: f32) -> [f32; 4] {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn bars(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32, centre: &dyn Fn(usize) -> f32, opts: &LayoutOpts, fmt: &dyn Fn(f64, bool) -> String, touching: bool, pidx: usize) {
+fn bars(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32, centre: &dyn Fn(usize) -> f32, opts: &LayoutOpts, _fmt: &dyn Fn(f64, bool) -> String, touching: bool, pidx: usize) {
     let spec = &data.spec;
     let horizontal = g.horizontal;
     let ink = b.ink;
