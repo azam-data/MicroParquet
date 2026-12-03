@@ -164,7 +164,7 @@ impl MicroParquetApp {
             });
             d.body_scroll(|ui| {
                 egui::Grid::new("mud_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    let mut pick = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut String, rects: &mut MudRects| {
+                    let pick = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut String, rects: &mut MudRects| {
                         ui.label(label);
                         let shown = if cur.is_empty() { "Choose\u{2026}".to_string() } else { cur.clone() };
                         let r = egui::ComboBox::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
@@ -190,7 +190,7 @@ impl MicroParquetApp {
                         rects.buttons.push(("Count missing days as zero balance".to_string(), z.rect));
                         ui.end_row();
                     }
-                    let mut field = |ui: &mut egui::Ui, label: &str, text: &mut String, rects: &mut MudRects| {
+                    let field = |ui: &mut egui::Ui, label: &str, text: &mut String, rects: &mut MudRects| {
                         ui.label(label);
                         let r = ui.add(egui::TextEdit::singleline(text).desired_width(theme::MIGRATION_COMBO_W));
                         rects.fields.push((label.trim_end_matches(':').to_string(), r.rect));

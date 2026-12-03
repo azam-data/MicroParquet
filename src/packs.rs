@@ -7,7 +7,7 @@
 //! the run with its name and the reason, and nothing is written.
 
 use crate::engine::*;
-use crate::exporters::{write_xlsx_tabs_noted, PdfTab, XlsxScale, XlsxTab, EXCEL_MAX_DATA_ROWS};
+use crate::exporters::{PdfTab, XlsxScale, XlsxTab, EXCEL_MAX_DATA_ROWS};
 use crate::jobs::JobCtx;
 use crate::models::*;
 use crate::tool_runs::{RunEnv, RunTab, ToolRun};

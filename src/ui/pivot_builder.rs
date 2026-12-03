@@ -1395,7 +1395,7 @@ impl MicroParquetApp {
             let box_w = if time.is_some() { theme::PIVOT_COMBO_TIME_W } else { theme::PIVOT_COMBO_AGG_W };
             let is_measure = time.is_some_and(|t| t.agg == TimeAgg::Measure);
             let shown = match time {
-                Some(t) if is_measure => "Measure",
+                Some(_t) if is_measure => "Measure",
                 Some(t) => t.agg.label(),
                 None => agg.label(),
             };
@@ -1436,7 +1436,7 @@ impl MicroParquetApp {
                 egui::popup::popup_below_widget(ui, pid, &btn, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                     use micro_parquet::models::{Smooth, TimePartial, TimeShift, TimeShow, TimeWindow};
                     ui.set_min_width(theme::PIVOT_TIME_POPUP_W);
-                    let mut pick = |ui: &mut egui::Ui, group: &str, label: &str, on: bool, enabled: bool, choices: &mut Vec<(String, egui::Rect)>| -> bool {
+                    let pick = |ui: &mut egui::Ui, group: &str, label: &str, on: bool, enabled: bool, choices: &mut Vec<(String, egui::Rect)>| -> bool {
                         let r = ui.add_enabled(enabled, egui::SelectableLabel::new(on, label));
                         choices.push((format!("{group}:{label}"), r.rect));
                         r.clicked()

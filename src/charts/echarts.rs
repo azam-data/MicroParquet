@@ -78,15 +78,6 @@ fn lit(s: &str) -> String {
     t::tidy(s).replace('{', "(").replace('}', ")")
 }
 
-fn fmt_tok(vk: ValueKind, opts: &LayoutOpts) -> String {
-    match vk {
-        ValueKind::Amount => format!("@fmt:amount:{}", opts.decimals),
-        ValueKind::Percent => "@fmt:percent:1".to_string(),
-        ValueKind::Count => "@fmt:count".to_string(),
-        ValueKind::Plain => format!("@fmt:plain:{}", opts.decimals),
-    }
-}
-
 // ----------------------------------------------------------------------------------------- the plan
 
 struct Env<'a> {
@@ -253,9 +244,8 @@ fn subtitle_of(data: &ChartData, opts: &LayoutOpts) -> String {
     super::layout::subtitle_text(data, opts)
 }
 
-/// The width and height the labels' collisions are worked out at (a page chart is about this big).
+/// The width the labels' collisions are worked out at (a page chart is about this big).
 const PAGE_CHART_W: f32 = 1060.0;
-const PAGE_CHART_H: f32 = 480.0;
 
 fn foot_lines(data: &ChartData, notes: &[String]) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
@@ -1125,7 +1115,7 @@ fn heat_parts(env: &Env) -> Result<(Vec<Value>, Vec<Value>, Vec<Value>)> {
     let h = heatmap(data, Transform::None);
     let vk = value_kind(&data.spec, 0);
     let transform = data.spec.measure_list().first().map(|m| m.transform).unwrap_or(Transform::None);
-    let (lo, hi) = (h.min.unwrap_or(0.0), h.max.unwrap_or(1.0));
+    let (_lo, _hi) = (h.min.unwrap_or(0.0), h.max.unwrap_or(1.0));
     let ink = env.ink;
     let mut items: Vec<Value> = Vec::new();
     for (ri, r) in h.rows.iter().enumerate() {

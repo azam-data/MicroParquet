@@ -234,7 +234,7 @@ impl MicroParquetApp {
                 rects.controls.push(("Classified are Stage 3".to_string(), c.rect));
                 ui.add_space(theme::SPACE_S);
                 egui::Grid::new("ecl_roles").num_columns(4).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-                    let mut row = |ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, optional: bool, rects: &mut DialogRects| {
+                    let row = |ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, optional: bool, rects: &mut DialogRects| {
                         ui.label(label);
                         let r = col_combo(ui, id, value, &cols, optional);
                         rects.controls.push((label.to_string(), r));

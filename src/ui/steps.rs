@@ -213,8 +213,9 @@ impl MicroParquetApp {
                                     steps: tab.steps.clone(),
                                     summary: tab.summary.clone(),
                                 };
+                                let macro_filter = format!("{} Macro (*.mpq.json)", micro_parquet::edition::APP_NAME);
                                 if let Some(save_path) = crate::ui::save_dialog::choose_save_path(
-                                    &crate::ui::save_dialog::SaveSpec::new("MicroParquet Macro (*.mpq.json)", "mpq.json", micro_parquet::paths::default_export_file_name(&self.macros.name, "mpq.json")).in_dir(&self.paths.macros_dir),
+                                    &crate::ui::save_dialog::SaveSpec::new(&macro_filter, "mpq.json", micro_parquet::paths::default_export_file_name(&self.macros.name, "mpq.json")).in_dir(&self.paths.macros_dir),
                                 ) {
                                     match save_macro_to_file(&recipe, &save_path) {
                                         Ok(_) => {
@@ -293,9 +294,10 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn load_and_apply_macro_interactive(&mut self, into_new_tab: bool) {
+        let macro_filter = format!("{} Macro (.mpq.json)", micro_parquet::edition::APP_NAME);
         let Some(path) = rfd::FileDialog::new()
             .set_directory(&self.paths.macros_dir)
-            .add_filter("MicroParquet Macro (.mpq.json)", &["json"])
+            .add_filter(&macro_filter, &["json"])
             .pick_file()
         else {
             return;
@@ -525,7 +527,7 @@ impl MicroParquetApp {
         let mut rect = None;
         egui::Area::new(egui::Id::new("panel_show_arrow")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
             let b = ui
-                .add_sized(size, egui::Button::new(egui::RichText::new(theme::ph::CARET_DOUBLE_LEFT).color(tk.ink2)).fill(tk.surface).stroke(egui::Stroke::new(1.0, tk.border)).rounding(egui::Rounding { nw: theme::RADIUS_CONTROL, sw: theme::RADIUS_CONTROL, ne: 0.0, se: 0.0 }))
+                .add_sized(size, egui::Button::new(egui::RichText::new(theme::ph::CARET_DOUBLE_LEFT).color(tk.ink2)).fill(tk.surface).stroke(egui::Stroke::new(1.0_f32, tk.border)).rounding(egui::Rounding { nw: theme::RADIUS_CONTROL, sw: theme::RADIUS_CONTROL, ne: 0.0, se: 0.0 }))
                 .on_hover_text("Show the side panel");
             rect = Some(b.rect);
             show = b.clicked();

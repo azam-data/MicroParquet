@@ -173,7 +173,7 @@ impl MicroParquetApp {
         let hosts_by_field = |k: &FieldKey| fields.iter().any(|(_, f)| f == k);
 
         // draws the tick list of `key` where it is open, and applies a change of ticks to the spec
-        let mut tick_list = |ui: &mut egui::Ui, spec: &mut ChartSpec, panel: &mut PickerPanel, key: &FieldKey, ask: &mut Option<(FieldKey, Option<String>)>| {
+        let tick_list = |ui: &mut egui::Ui, spec: &mut ChartSpec, panel: &mut PickerPanel, key: &FieldKey, ask: &mut Option<(FieldKey, Option<String>)>| {
             let existing = spec.filters.iter().position(|c| c.op == CondOp::InList && FieldKey::of_condition(c) == *key);
             let full = panel.full.clone();
             let complete = full.as_ref().is_some_and(|f| !f.more);

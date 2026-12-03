@@ -463,7 +463,7 @@ fn chart_to_python_scaled(data: &ChartData, opts: &LayoutOpts) -> Result<String>
     let dropped = super::labels::dropped_labels(data, opts, 1000.0, 520.0);
     let label_code = label_helpers(&plan, opts, &dropped, data);
     preamble(&mut w, opts.dark, plotly, opts.decimals, &label_code);
-    let unit = if opts.unit.is_empty() { String::new() } else { opts.unit.clone() };
+    let _unit = if opts.unit.is_empty() { String::new() } else { opts.unit.clone() };
     let subtitle = super::layout::subtitle_text(data, opts);
     let mut foot_parts: Vec<String> = Vec::new();
     if !spec.footnote.trim().is_empty() {

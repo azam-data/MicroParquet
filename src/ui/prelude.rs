@@ -2,7 +2,6 @@
 
 pub use eframe::egui;
 pub use egui_extras::{Column, TableBuilder};
-pub use egui_plot::{Bar, BarChart, Plot};
 pub use micro_parquet::batch::BatchReport;
 pub use micro_parquet::engine::{
     adapt_schema_to_parquet, auto_detect_parquet_schema, auto_detect_smart_schema,
@@ -14,15 +13,14 @@ pub use micro_parquet::engine::{
     weighted_mixed_sign_notes,
 };
 pub use micro_parquet::exporters::{
-    copy_table_text, PdfOptions, export_tabs_to_pdf, export_tabs_to_xlsx, format_df_for_clipboard, CopyKind,
+    copy_table_text, PdfOptions, export_tabs_to_pdf, export_tabs_to_xlsx, CopyKind,
 };
 pub use micro_parquet::macros::{
     generate_python_polars_code, load_macro_from_file, python_pii_refusal,
     python_untranslated_steps, save_macro_to_file,
 };
 pub use micro_parquet::models::{
-    PivotAgg, PivotFilter, PivotLayout, PivotScale, PivotShowAs, PivotSortByValue, PivotSpec, PivotValue,
-    column_name_tokens, format_metric_value, format_with_commas, resolved_scale, sort_marks, parquet_native_type,
+    PivotAgg, PivotFilter, PivotLayout, PivotScale, PivotShowAs, PivotSortByValue, PivotSpec, PivotValue, format_metric_value, format_with_commas, resolved_scale, sort_marks, parquet_native_type,
     AggFunc, AggSpec, BatchDirection, BlankRule, BatchSchemaStrategy, ColDataType, ColumnFormatSpec, CondRule,
     CsvTextEncoding, CondOp, FilterCondition, FilterOp, GroupJoin, PivotFieldOrder, SortLevel, SummaryAgg,
     SummarySpec, IngestionConfig, MacroRecipe, MathOp, MetricFormatType, NumberDisplayFormat, ParquetDialect,
@@ -39,8 +37,7 @@ pub use micro_parquet::sort_lists::SortOrder;
 pub use micro_parquet::jobs::{JobKey, JobKind, JobQueue, Outcome};
 pub use micro_parquet::tab_jobs::{
     check_schema_for_tab, check_text_columns, compute_step_counts, compute_tab_column_stats,
-    compute_tab_summary, export_tabs_pdf_with, ColumnStatsRequest, stats_key, convert_csv_to_parquet, export_split, export_tab_csv, export_tab_parquet,
-    export_tabs_pdf, export_tabs_xlsx, load_tab, refresh_tab, ExportTab, JobOutput, LoadRequest,
+    compute_tab_summary, export_tabs_pdf_with, ColumnStatsRequest, stats_key, convert_csv_to_parquet, export_split, export_tab_csv, export_tab_parquet, export_tabs_xlsx, load_tab, refresh_tab, ExportTab, JobOutput, LoadRequest,
     LoadedTab, RefreshRequest, SchemaApplied, SchemaRequest, TabTextFindings, TextCheckRequest,
     TextCheckResult, StepCountsRequest, SummaryRequest, compute_pivot_preview, compute_pivot_values, FieldKind,
     PivotPreviewRequest, PivotValuesRequest, SqlCheckRequest, ChartRequest, PickerRequest,

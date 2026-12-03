@@ -77,7 +77,7 @@ pub fn run() -> eframe::Result<()> {
 
     if args.headless {
         if let Err(e) = headless::run_headless_cli(&args, &paths) {
-            eprintln!("[MicroParquet Headless Error]: {}", e);
+            eprintln!("[{} Headless Error]: {}", micro_parquet::edition::APP_NAME, e);
             std::process::exit(1);
         }
         return Ok(());
@@ -1103,7 +1103,7 @@ impl MicroParquetApp {
                 let wrap = |ui: &mut egui::Ui, text: String| {
                     ui.add(egui::Label::new(text).wrap());
                 };
-                rects.version = ui.label(theme::semibold(format!("MicroParquet v{}", env!("CARGO_PKG_VERSION"))).size(theme::TEXT_HEADING)).rect;
+                rects.version = ui.label(theme::semibold(format!("{} v{}", micro_parquet::edition::APP_NAME, env!("CARGO_PKG_VERSION"))).size(theme::TEXT_HEADING)).rect;
                 rects.build = ui.label(egui::RichText::new(format!("Built {}", env!("MP_BUILD_DATE"))).color(tk.muted)).rect;
                 ui.add_space(theme::SPACE_S);
                 wrap(ui, "Portable CSV/Parquet viewer, converter and editor for treasury, ALM and loans analytics.".to_string());

@@ -899,7 +899,7 @@ fn headless_scope(project: &Project, opener: &mut Opener, paths: &PortablePaths)
     if links.is_empty() && project.model.plans.is_empty() {
         return Ok(None);
     }
-    let mut tab_of = |opener: &mut Opener, key: &str| -> Result<ModelTab> {
+    let tab_of = |opener: &mut Opener, key: &str| -> Result<ModelTab> {
         let Some(i) = project.tabs.iter().position(|t| t.key == key) else {
             bail!("The model uses the tab '{}', which is not in the project.", key);
         };

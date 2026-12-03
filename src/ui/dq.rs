@@ -287,7 +287,7 @@ impl MicroParquetApp {
                         });
                         rects.fields.push(("Kind".to_string(), r.response.rect));
                         let kind = self.dq.draft.kind;
-                        let mut col_combo = |ui: &mut egui::Ui, id: &str, label: &str, cur: &mut String, optional: bool, rects: &mut DqRects| {
+                        let col_combo = |ui: &mut egui::Ui, id: &str, label: &str, cur: &mut String, optional: bool, rects: &mut DqRects| {
                             ui.label(label);
                             let shown = if cur.is_empty() { if optional { "(none)".to_string() } else { "Choose\u{2026}".to_string() } } else { cur.clone() };
                             let r = egui::ComboBox::from_id_salt(id).selected_text(shown).show_ui(ui, |ui| {

@@ -5,7 +5,7 @@
 //! spec, so a dashboard follows its tabs. A tab that was deleted shows "Source tab removed" on its item and in every export.
 //! Links use ids, never names, so renaming a page, an item or a filter breaks nothing.
 
-use crate::kpi::{KpiSpec, KpiUnit};
+use crate::kpi::KpiSpec;
 use crate::project::Project;
 use crate::chart::{ChartData, ChartSpec};
 use crate::models::*;

@@ -741,7 +741,7 @@ impl FormulaEngine {
 
                 if !self.running_total_cache.contains_key(&rt_key) {
                     let mut ordered_vals = distinct_column_values(df, order_column, &outer_ctx)?;
-                    ordered_vals.sort_by(|a, b| compare_order_key(a, b));
+                    sort_order_keys(order_column, &mut ordered_vals)?;
                     let mut rt_map = HashMap::with_capacity(ordered_vals.len());
                     let mut running = 0.0_f64;
                     for v in ordered_vals {
@@ -841,7 +841,8 @@ fn compute_grouped_agg(
         select_exprs.push(col(column).alias(agg_src_alias));
     } else {
         // Validate numeric castability so non-numeric columns fail loudly.
-        df.column(column)?
+        let _ = df
+            .column(column)?
             .cast(&DataType::Float64)
             .map_err(|e| anyhow!("Column '{}' cannot be aggregated as numeric: {}", column, e))?;
         select_exprs.push(col(column).cast(DataType::Float64).alias(agg_src_alias));
@@ -973,17 +974,107 @@ pub fn test_formula_live(
     }
 }
 
-/// Compare two `RUNNING_TOTAL` order keys using numeric order when both parse as numbers,
-/// chronological order when both parse as dates (`YYYY-MM-DD`, `D/M/YYYY`, `DD-MM-YYYY`, etc.),
-/// and lexicographical order otherwise.
-fn compare_order_key(a: &str, b: &str) -> std::cmp::Ordering {
-    if let (Ok(na), Ok(nb)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
-        return na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal);
+#[derive(Clone, Debug)]
+enum OrderKey {
+    Number(f64),
+    Date(chrono::NaiveDate),
+    Month(u8),
+    Text,
+}
+
+fn classify_order_key(s: &str) -> OrderKey {
+    let t = s.trim();
+    if let Ok(n) = t.parse::<f64>() {
+        if n.is_finite() {
+            return OrderKey::Number(n);
+        }
     }
-    if let (Some(da), Some(db)) = (parse_order_date(a.trim()), parse_order_date(b.trim())) {
-        return da.cmp(&db);
+    if let Some(d) = parse_order_date(t) {
+        return OrderKey::Date(d);
     }
-    a.cmp(b)
+    if let Some(m) = parse_month_name(t) {
+        return OrderKey::Month(m);
+    }
+    OrderKey::Text
+}
+
+/// Sorts `RUNNING_TOTAL` order keys numerically, chronologically, by calendar month
+/// (`Jan`..`Dec` / `January`..`December`), or lexicographically for pure text.
+/// Returns an explicit error when order keys mix dates/months with non-date text (or numbers).
+fn sort_order_keys(order_column: &str, vals: &mut Vec<String>) -> Result<()> {
+    let mut keyed: Vec<(String, OrderKey)> = vals
+        .drain(..)
+        .map(|s| {
+            let k = classify_order_key(&s);
+            (s, k)
+        })
+        .collect();
+
+    let mut first_date_or_month: Option<&str> = None;
+    let mut first_other: Option<&str> = None;
+    let mut has_date = false;
+    let mut has_month = false;
+    let mut has_num = false;
+    let mut has_text = false;
+
+    for (raw, k) in &keyed {
+        match k {
+            OrderKey::Date(_) => {
+                has_date = true;
+                first_date_or_month.get_or_insert(raw.as_str());
+            }
+            OrderKey::Month(_) => {
+                has_month = true;
+                first_date_or_month.get_or_insert(raw.as_str());
+            }
+            OrderKey::Number(_) => {
+                has_num = true;
+                first_other.get_or_insert(raw.as_str());
+            }
+            OrderKey::Text => {
+                has_text = true;
+                first_other.get_or_insert(raw.as_str());
+            }
+        }
+    }
+
+    if (has_date || has_month) && (has_text || has_num || (has_date && has_month)) {
+        let a = first_date_or_month.unwrap_or("?");
+        let b = first_other.unwrap_or("?");
+        bail!(
+            "RUNNING_TOTAL on '{order_column}': order keys mix dates/months with non-date values ('{a}' vs '{b}') — standardize the column before computing a running total"
+        );
+    }
+
+    keyed.sort_by(|(sa, ka), (sb, kb)| match (ka, kb) {
+        (OrderKey::Number(a), OrderKey::Number(b)) => {
+            a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+        }
+        (OrderKey::Date(a), OrderKey::Date(b)) => a.cmp(b),
+        (OrderKey::Month(a), OrderKey::Month(b)) => a.cmp(b),
+        _ => sa.cmp(sb),
+    });
+
+    vals.extend(keyed.into_iter().map(|(s, _)| s));
+    Ok(())
+}
+
+fn parse_month_name(s: &str) -> Option<u8> {
+    match s.to_ascii_lowercase().as_str() {
+        "jan" | "january" => Some(1),
+        "feb" | "february" => Some(2),
+        "mar" | "march" => Some(3),
+        "apr" | "april" => Some(4),
+        "may" => Some(5),
+        "jun" | "june" => Some(6),
+        "jul" | "july" => Some(7),
+        "aug" | "august" => Some(8),
+        "sep" | "sept" | "september" => Some(9),
+        "oct" | "october" => Some(10),
+        "nov" | "november" => Some(11),
+        "dec" | "december" => Some(12),
+        _ => None,
+    }
 }
 
 fn parse_order_date(s: &str) -> Option<chrono::NaiveDate> {

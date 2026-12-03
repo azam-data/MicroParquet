@@ -115,7 +115,7 @@ impl MicroParquetApp {
     pub(crate) fn colour_apply(&mut self, target: PickTarget, name: &str, pick: Option<ColourPick>) {
         match target {
             PickTarget::Studio => {
-                let mut apply = |m: &mut ColourMap| match pick {
+                let apply = |m: &mut ColourMap| match pick {
                     Some(p) => m.set_pick(name, p),
                     None => m.clear_pick(name),
                 };
@@ -128,7 +128,7 @@ impl MicroParquetApp {
             PickTarget::ChartTab(id) => {
                 let title = self.tabs.iter().find(|t| t.id == id).map(|t| t.title.clone()).unwrap_or_default();
                 let Some(info) = self.chart_tabs.get_mut(&id) else { return };
-                let mut apply = |m: &mut ColourMap| match pick {
+                let apply = |m: &mut ColourMap| match pick {
                     Some(p) => m.set_pick(name, p),
                     None => m.clear_pick(name),
                 };
@@ -222,7 +222,7 @@ impl MicroParquetApp {
                             let (rect, r) = ui.allocate_exact_size(egui::vec2(theme::SWATCH, theme::SWATCH), egui::Sense::click());
                             ui.painter().rect_filled(rect, egui::Rounding::same(theme::RADIUS_CONTROL), fill);
                             if on {
-                                ui.painter().rect_stroke(rect.expand(2.0), egui::Rounding::same(theme::RADIUS_CONTROL), egui::Stroke::new(2.0, tk.ink));
+                                ui.painter().rect_stroke(rect.expand(2.0), egui::Rounding::same(theme::RADIUS_CONTROL), egui::Stroke::new(2.0_f32, tk.ink));
                             }
                             let label = format!("{} {}", label, tok::HUE_NAMES[hue]);
                             let hexs = tok::hex_text(pick.colour().hex(dark));
