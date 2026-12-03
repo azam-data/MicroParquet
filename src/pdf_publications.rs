@@ -1133,6 +1133,65 @@ fn looks_like_fiscal_year_header(label: &str) -> bool {
         && parts[1].chars().all(|c| c.is_ascii_digit())
 }
 
+/// Returns true for column-numbering rows like `1  2  3  4  5  6=3-2  7=5-4`
+/// so they are not merged into column headings.
+fn is_column_index_row(cells: &[Option<String>]) -> bool {
+    let non_empty: Vec<&str> = cells
+        .iter()
+        .filter_map(|c| c.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if non_empty.len() < 2 {
+        return false;
+    }
+    non_empty.iter().all(|tok| {
+        tok.split_whitespace().all(|part| {
+            if let Ok(n) = part.parse::<u32>() {
+                (1..=25).contains(&n)
+            } else {
+                part.contains('=')
+                    && part
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || matches!(c, '=' | '+' | '-' | '*'))
+            }
+        })
+    })
+}
+
+/// Joins multi-line PDF column header fragments, strips decorative commas, and moves any
+/// standalone superscript status marker (`R` or `P`) to the end so `split_status_marker`
+/// extracts it cleanly (e.g. `["R", "June 2025"]` -> `"June 2025R"`).
+fn clean_pdf_header_text(parts: &[String]) -> String {
+    let joined = parts
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let norm = normalize_pdf_text(&joined);
+    let mut words: Vec<&str> = Vec::new();
+    let mut status_suffix: Option<&str> = None;
+    for tok in norm.split_whitespace() {
+        let t = tok.trim_end_matches(',');
+        if t.is_empty() {
+            continue;
+        }
+        if t == "R" || t == "P" {
+            status_suffix = Some(t);
+        } else {
+            words.push(t);
+        }
+    }
+    let mut out = words.join(" ");
+    if let Some(st) = status_suffix {
+        if !out.is_empty() {
+            out.push_str(st);
+        }
+    }
+    out
+}
+
 /// Run a `PdfTableRecipe` against positioned text boxes from a PDF issue.
 ///
 /// Fails loudly with an error mentioning `"Layout changed"` if:
@@ -1207,6 +1266,8 @@ pub fn run_recipe(
     let mut populated_value_cols = vec![false; recipe.columns.len()];
     let mut current_fy: Option<(String, String)> = None;
     let mut last_row_label: Option<String> = None;
+    let mut header_parts: Vec<Vec<String>> = vec![Vec::new(); recipe.columns.len()];
+    let mut resolved_headers: Option<Vec<String>> = None;
 
     for &pg in &matched_pages {
         let page_boxes = &by_page[&pg];
@@ -1276,18 +1337,12 @@ pub fn run_recipe(
             }
 
             let raw_label = cells[0].as_deref().unwrap_or("").trim();
-            let has_values = cells.iter().skip(1).any(|c| c.is_some());
+            let populated_val_cols = cells.iter().skip(1).filter(|c| c.is_some()).count();
+            let has_values = populated_val_cols > 0;
 
-            // Skip header / title rows that match anchors or column headers.
-            if recipe.anchors.iter().any(|a| raw_label.eq_ignore_ascii_case(a))
-                || recipe.columns[0].name.eq_ignore_ascii_case(raw_label)
-            {
-                continue;
-            }
-
-            // Before the first data row is emitted, skip multi-line column headers and column-index rows
-            // (e.g. `October, 01-07, 08-14` or `1  2  3  4  5  6=3-2  7=5-4`) whose value cells are not
-            // valid numeric/missing data cells.
+            // Before the first data row is emitted, capture multi-line column headers from the PDF
+            // itself (e.g. `October, 2027` / `01-21, November, 2027`) while skipping title/unit
+            // banner rows and column-index rows (`1  2  3  4  5  6=3-2  7=5-4`).
             if observations.is_empty() && has_values {
                 let all_value_cells_parse = cells
                     .iter()
@@ -1295,8 +1350,70 @@ pub fn run_recipe(
                     .filter_map(|c| c.as_deref())
                     .all(|t| parse_cell_value(t, &recipe.rules.missing_tokens).is_ok());
                 if !all_value_cells_parse {
+                    if !is_column_index_row(&cells) {
+                        let header_started = header_parts.iter().any(|p| !p.is_empty());
+                        if header_started || populated_val_cols >= 2 {
+                            // Column headers in BB PDFs are centered over each column while data
+                            // numbers are right-aligned; bin header boxes by their horizontal center.
+                            let mut hdr_cells: Vec<Option<String>> = vec![None; recipe.columns.len()];
+                            for b in &row {
+                                let center_x = b.x + estimate_text_width(&b.text, 7.0) * 0.5;
+                                let mut matched_ci = recipe
+                                    .columns
+                                    .iter()
+                                    .position(|col| center_x >= col.x_min && center_x < col.x_max);
+                                if matched_ci.is_none() {
+                                    matched_ci = recipe
+                                        .columns
+                                        .iter()
+                                        .position(|col| b.x >= col.x_min && b.x < col.x_max);
+                                }
+                                if let Some(mut ci) = matched_ci {
+                                    if hdr_cells[ci].is_some()
+                                        && ci + 1 < hdr_cells.len()
+                                        && hdr_cells[ci + 1].is_none()
+                                    {
+                                        ci += 1;
+                                    }
+                                    let t = b.text.trim();
+                                    if !t.is_empty() {
+                                        let words: Vec<&str> = t.split_whitespace().collect();
+                                        if words.len() == 2
+                                            && words[0] == words[1]
+                                            && hdr_cells[ci].is_none()
+                                            && ci + 1 < hdr_cells.len()
+                                            && hdr_cells[ci + 1].is_none()
+                                        {
+                                            hdr_cells[ci] = Some(words[0].to_string());
+                                            hdr_cells[ci + 1] = Some(words[1].to_string());
+                                        } else {
+                                            match &mut hdr_cells[ci] {
+                                                Some(existing) => {
+                                                    existing.push(' ');
+                                                    existing.push_str(t);
+                                                }
+                                                None => hdr_cells[ci] = Some(t.to_string()),
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            for (ci, cell) in hdr_cells.into_iter().enumerate() {
+                                if let Some(t) = cell {
+                                    header_parts[ci].push(t);
+                                }
+                            }
+                        }
+                    }
                     continue;
                 }
+            }
+
+            // Skip header / title rows that match anchors or column headers.
+            if recipe.anchors.iter().any(|a| raw_label.eq_ignore_ascii_case(a))
+                || recipe.columns[0].name.eq_ignore_ascii_case(raw_label)
+            {
+                continue;
             }
 
             // Fiscal-year carry-down header line (e.g. "2024-25P" with no values).
@@ -1320,13 +1437,28 @@ pub fn run_recipe(
                 && raw_label.is_empty()
                 && is_bracketed_percent_row(&cells)
             {
+                let col_headers = resolved_headers.get_or_insert_with(|| {
+                    recipe
+                        .columns
+                        .iter()
+                        .enumerate()
+                        .map(|(ci, col)| {
+                            let joined = clean_pdf_header_text(&header_parts[ci]);
+                            if joined.is_empty() {
+                                col.name.clone()
+                            } else {
+                                joined
+                            }
+                        })
+                        .collect()
+                });
                 if let Some(prev_label) = &last_row_label {
                     for ci in 1..recipe.columns.len() {
                         if let Some(cell_txt) = &cells[ci] {
                             let (val, st_opt) =
                                 parse_cell_value(cell_txt, &recipe.rules.missing_tokens)?;
                             populated_value_cols[ci] = true;
-                            let col_name = &recipe.columns[ci].name;
+                            let col_name = &col_headers[ci];
                             let (period_clean, col_status) = if recipe.rules.split_status_markers {
                                 split_status_marker(col_name)
                             } else {
@@ -1354,6 +1486,22 @@ pub fn run_recipe(
                 continue;
             }
 
+            let col_headers = resolved_headers.get_or_insert_with(|| {
+                recipe
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .map(|(ci, col)| {
+                        let joined = clean_pdf_header_text(&header_parts[ci]);
+                        if joined.is_empty() {
+                            col.name.clone()
+                        } else {
+                            joined
+                        }
+                    })
+                    .collect()
+            });
+
             let (label_clean, label_status) = if recipe.rules.split_status_markers {
                 split_status_marker(raw_label)
             } else {
@@ -1377,14 +1525,16 @@ pub fn run_recipe(
                     continue;
                 };
                 // Skip repeated column-header rows on stitched pages.
-                if cell_txt.eq_ignore_ascii_case(&recipe.columns[ci].name) {
+                if cell_txt.eq_ignore_ascii_case(&col_headers[ci])
+                    || cell_txt.eq_ignore_ascii_case(&recipe.columns[ci].name)
+                {
                     continue;
                 }
                 let (val, cell_status) =
                     parse_cell_value(cell_txt, &recipe.rules.missing_tokens)?;
                 populated_value_cols[ci] = true;
 
-                let col_name = &recipe.columns[ci].name;
+                let col_name = &col_headers[ci];
                 let (col_clean, col_status) = if recipe.rules.split_status_markers {
                     split_status_marker(col_name)
                 } else {

@@ -39,11 +39,17 @@ fn group_d_real_bb_remittance_pdf_21nov2026_imports_and_reconciles() {
     let res = run_recipe(&recipe, &boxes, "2026-11-21").expect("run remittance recipe");
     assert_eq!(res.matched_pages, vec![1]);
 
+    let got_p: Vec<&str> = res
+        .observations
+        .iter()
+        .filter(|o| o.breakdown == "Agrani Bank PLC")
+        .map(|o| o.period.as_str())
+        .collect();
     let agrani_oct = res
         .observations
         .iter()
         .find(|o| o.breakdown == "Agrani Bank PLC" && o.period == "October 2026")
-        .expect("Agrani Bank PLC / October 2026");
+        .unwrap_or_else(|| panic!("Agrani Bank PLC / October 2026, got periods: {got_p:?}"));
     assert_eq!(agrani_oct.unit, "million USD");
     assert!(
         (agrani_oct.value.unwrap() - 209.27).abs() < 1e-6,
@@ -80,7 +86,41 @@ fn group_d_real_bb_remittance_pdf_21nov2026_imports_and_reconciles() {
         "01-21 Nov bank sum ({bank_sum:.2}) vs PDF Grand Total ({grand_total:.2})"
     );
 
-    // 3. A copy with one column heading changed is refused with "Layout changed", not imported
+    // 3. Changing the year in the PDF headings (2026 -> 2027) must label periods from the PDF's
+    // own headings ("October 2027", "01-21 November 2027"), never hardcoded "October 2026".
+    let mut boxes_2027 = boxes.clone();
+    for b in &mut boxes_2027 {
+        if b.text.contains("2026") {
+            b.text = b.text.replace("2026", "2027");
+        }
+    }
+    let res_2027 = run_recipe(&recipe, &boxes_2027, "2027-11-21").expect("run remittance recipe on 2027");
+    let got_periods: Vec<&str> = res_2027
+        .observations
+        .iter()
+        .filter(|o| o.breakdown == "Agrani Bank PLC")
+        .map(|o| o.period.as_str())
+        .collect();
+    assert!(
+        res_2027
+            .observations
+            .iter()
+            .any(|o| o.breakdown == "Agrani Bank PLC" && o.period == "October 2027" && (o.value.unwrap() - 209.27).abs() < 1e-6),
+        "expected Agrani Bank PLC / October 2027 from PDF heading, got periods: {got_periods:?}"
+    );
+    assert!(
+        res_2027
+            .observations
+            .iter()
+            .any(|o| o.breakdown == "Agrani Bank PLC" && o.period == "01-21 November 2027" && (o.value.unwrap() - 185.81).abs() < 1e-6),
+        "expected Agrani Bank PLC / 01-21 November 2027 from PDF heading"
+    );
+    assert!(
+        !res_2027.observations.iter().any(|o| o.period.contains("2026")),
+        "must not leak hardcoded 2026 period when PDF headings say 2027"
+    );
+
+    // 4. A copy with one column heading changed is refused with "Layout changed", not imported
     let mut mutated = boxes.clone();
     let mut changed_any = false;
     for b in &mut mutated {
@@ -117,10 +157,16 @@ fn group_d_real_bb_mei_oct2026_broad_money_matches_pdftotext_exactly() {
 
     // Exact figures verified by hand against `pdftotext -layout -f 5 -l 5 tests/fixtures/pdf/10.Oct2026.pdf -`
     let lookup = |label: &str, period: &str| -> f64 {
+        let got: Vec<&str> = res
+            .observations
+            .iter()
+            .filter(|o| o.breakdown.contains(label) && o.unit == "Crore Taka")
+            .map(|o| o.period.as_str())
+            .collect();
         res.observations
             .iter()
             .find(|o| o.breakdown.contains(label) && o.period == period && o.unit == "Crore Taka")
-            .unwrap_or_else(|| panic!("missing ({label:?}, {period:?})"))
+            .unwrap_or_else(|| panic!("missing ({label:?}, {period:?}), got periods: {got:?}"))
             .value
             .unwrap()
     };
