@@ -27,11 +27,20 @@ pub struct Shell6Ui {
     pub report_narrative: String,
     pub report_status: Option<String>,
     pub draft_measure: MeasureMeta,
+    pub draft_folder: String,
+    pub draft_rag_enabled: bool,
+    pub draft_rag_red: String,
+    pub draft_rag_green: String,
+    pub draft_rag_higher_better: bool,
     pub formula_name: String,
     pub formula_input: String,
     pub formula_preview: Option<String>,
     pub formula_testing: bool,
     pub formula_engine: FormulaEngine,
+    /// Raw formula text per saved measure name (persisted to `Model.formula_measures`).
+    pub formula_sources: std::collections::BTreeMap<String, String>,
+    /// `MeasureMeta` (folder, kind, time presets, RAG target band) per saved measure name.
+    pub formula_metas: std::collections::BTreeMap<String, MeasureMeta>,
     pub report_live_values: std::collections::HashMap<String, String>,
     pub report_live_sig: String,
     pub report_live_loading: bool,
@@ -51,17 +60,73 @@ impl Default for Shell6Ui {
             report_narrative: "This report summarises {{row_count}} rows across {{col_count}} columns from the active dataset.".to_string(),
             report_status: None,
             draft_measure: MeasureMeta::default(),
+            draft_folder: String::new(),
+            draft_rag_enabled: false,
+            draft_rag_red: "50".to_string(),
+            draft_rag_green: "80".to_string(),
+            draft_rag_higher_better: true,
             formula_name: "TotalValue".to_string(),
             formula_input: "SUM(revenue)".to_string(),
             formula_preview: None,
             formula_testing: false,
             formula_engine: FormulaEngine::new(),
+            formula_sources: std::collections::BTreeMap::new(),
+            formula_metas: std::collections::BTreeMap::new(),
             report_live_values: std::collections::HashMap::new(),
             report_live_sig: String::new(),
             report_live_loading: false,
             connector_status: None,
             charts_abc: crate::ui::charts_abc::ChartsAbcUi::default(),
         }
+    }
+}
+
+impl Shell6Ui {
+    /// Export all saved formula measures and their `MeasureMeta` for project serialization.
+    pub fn export_formula_measures(&self) -> Vec<micro_parquet::model::SavedFormulaMeasure> {
+        self.formula_sources
+            .iter()
+            .map(|(name, formula)| micro_parquet::model::SavedFormulaMeasure {
+                name: name.clone(),
+                formula: formula.clone(),
+                meta: self.formula_metas.get(name).cloned().unwrap_or_default(),
+            })
+            .collect()
+    }
+
+    /// Restore saved formula measures and their `MeasureMeta` when opening a project.
+    pub fn import_formula_measures(&mut self, saved: &[micro_parquet::model::SavedFormulaMeasure]) {
+        self.formula_engine = FormulaEngine::new();
+        self.formula_sources.clear();
+        self.formula_metas.clear();
+        self.report_live_values.clear();
+        self.report_live_sig.clear();
+        for m in saved {
+            if self.formula_engine.define(m.name.clone(), &m.formula).is_ok() {
+                self.formula_sources.insert(m.name.clone(), m.formula.clone());
+                self.formula_metas.insert(m.name.clone(), m.meta.clone());
+            }
+        }
+    }
+
+    /// Build a `MeasureMeta` from the current draft controls (folder, kind, time presets, RAG target band).
+    pub fn build_draft_meta(&self) -> MeasureMeta {
+        let mut meta = self.draft_measure.clone();
+        let f = self.draft_folder.trim();
+        meta.folder = if f.is_empty() { None } else { Some(f.to_string()) };
+        meta.target_band = if self.draft_rag_enabled {
+            match (self.draft_rag_red.trim().parse::<f64>(), self.draft_rag_green.trim().parse::<f64>()) {
+                (Ok(red), Ok(green)) => Some(micro_parquet::measures::RagBand {
+                    red_threshold: red,
+                    green_threshold: green,
+                    higher_is_better: self.draft_rag_higher_better,
+                }),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        meta
     }
 }
 
@@ -531,6 +596,22 @@ pub fn render_measures_panel_with_df(
                         });
                         ui.add_space(spacing::SM);
                         ui.horizontal(|ui| {
+                            ui.label(theme::semibold("Folder:").size(type_scale::CAPTION));
+                            ui.add(egui::TextEdit::singleline(&mut state.draft_folder).hint_text("e.g. Revenue / KPIs").desired_width(180.0));
+                        });
+                        ui.add_space(spacing::XS);
+                        ui.horizontal_wrapped(|ui| {
+                            buttons::checkbox(ui, &mut state.draft_rag_enabled, "RAG target band", None);
+                            if state.draft_rag_enabled {
+                                ui.label(theme::semibold("Red:").size(type_scale::CAPTION));
+                                ui.add(egui::TextEdit::singleline(&mut state.draft_rag_red).desired_width(64.0));
+                                ui.label(theme::semibold("Green:").size(type_scale::CAPTION));
+                                ui.add(egui::TextEdit::singleline(&mut state.draft_rag_green).desired_width(64.0));
+                                buttons::checkbox(ui, &mut state.draft_rag_higher_better, "Higher is better", None);
+                            }
+                        });
+                        ui.add_space(spacing::SM);
+                        ui.horizontal(|ui| {
                             if buttons::button(ui, "Test live", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
                                 if has_active_table {
                                     state.formula_testing = true;
@@ -548,7 +629,10 @@ pub fn render_measures_panel_with_df(
                                 } else {
                                     match state.formula_engine.define(name.clone(), &state.formula_input) {
                                         Ok(()) => {
-                                            state.formula_preview = Some(format!("Saved measure [{name}]."));
+                                            let meta = state.build_draft_meta();
+                                            state.formula_sources.insert(name.clone(), state.formula_input.clone());
+                                            state.formula_metas.insert(name.clone(), meta);
+                                            state.formula_preview = Some(format!("Saved measure [{name}] (persisted with project)."));
                                             state.report_live_sig.clear();
                                             action = Some(MeasuresAction::MeasuresChanged);
                                         }
@@ -573,12 +657,38 @@ pub fn render_measures_panel_with_df(
                         }
                         if !state.formula_engine.measures.is_empty() {
                             ui.add_space(spacing::SM);
-                            ui.label(theme::semibold("Defined formula measures:").size(type_scale::CAPTION));
+                            ui.label(theme::semibold("Defined formula measures (click to edit):").size(type_scale::CAPTION));
+                            let names: Vec<String> = state.formula_engine.measures.keys().cloned().collect();
+                            let mut clicked_name: Option<String> = None;
                             ui.horizontal_wrapped(|ui| {
-                                for m in state.formula_engine.measures.keys() {
-                                    let _ = chips::chip(ui, &format!("[{m}]"), true);
+                                for m in &names {
+                                    let lbl = match state.formula_metas.get(m).and_then(|mm| mm.folder.as_deref()) {
+                                        Some(f) => format!("{f} / [{m}]"),
+                                        None => format!("[{m}]"),
+                                    };
+                                    if chips::chip(ui, &lbl, state.formula_name == *m).clicked() {
+                                        clicked_name = Some(m.clone());
+                                    }
                                 }
                             });
+                            if let Some(m) = clicked_name {
+                                state.formula_name = m.clone();
+                                if let Some(src) = state.formula_sources.get(&m) {
+                                    state.formula_input = src.clone();
+                                }
+                                if let Some(meta) = state.formula_metas.get(&m).cloned() {
+                                    state.draft_folder = meta.folder.clone().unwrap_or_default();
+                                    if let Some(rag) = meta.target_band {
+                                        state.draft_rag_enabled = true;
+                                        state.draft_rag_red = rag.red_threshold.to_string();
+                                        state.draft_rag_green = rag.green_threshold.to_string();
+                                        state.draft_rag_higher_better = rag.higher_is_better;
+                                    } else {
+                                        state.draft_rag_enabled = false;
+                                    }
+                                    state.draft_measure = meta;
+                                }
+                            }
                         }
                     });
             });

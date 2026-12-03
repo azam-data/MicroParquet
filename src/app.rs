@@ -766,14 +766,31 @@ impl MicroParquetApp {
                         }
                         let full_df = self.shell6.charts_abc.full_df.clone();
                         let data_dir = self.paths.root_dir.clone();
+                        let saved_charts = self.project.extended_charts.clone();
+                        let mut chart_action = None;
                         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            crate::ui::charts_abc::render_charts_abc_studio(
+                            chart_action = crate::ui::charts_abc::render_charts_abc_studio(
                                 ui,
                                 &mut self.shell6.charts_abc,
                                 full_df.as_ref(),
                                 &data_dir,
+                                &saved_charts,
                             );
                         });
+                        if let Some(act) = chart_action {
+                            match act {
+                                crate::ui::charts_abc::ChartsAbcAction::SaveToProject(chart) => {
+                                    let title = chart.title.clone();
+                                    self.upsert_extended_chart(chart);
+                                    self.shell6.charts_abc.status = Some(format!("Saved chart '{title}' to project."));
+                                }
+                                crate::ui::charts_abc::ChartsAbcAction::AddToDashboard(chart) => {
+                                    let title = chart.title.clone();
+                                    self.add_extended_chart_to_dashboard(chart);
+                                    self.shell6.charts_abc.status = Some(format!("Added '{title}' to Dashboard Studio."));
+                                }
+                            }
+                        }
                         return;
                     }
                 }
@@ -1273,9 +1290,62 @@ impl MicroParquetApp {
             &model_names,
             has_active_table,
         );
-        if let Some(crate::ui::shell6::MeasuresAction::TestLive(formula)) = action {
-            self.submit_formula_live_job(formula);
+        match action {
+            Some(crate::ui::shell6::MeasuresAction::TestLive(formula)) => {
+                self.submit_formula_live_job(formula);
+            }
+            Some(crate::ui::shell6::MeasuresAction::MeasuresChanged) => {
+                self.project.model.formula_measures = self.shell6.export_formula_measures();
+                self.project.dirty = true;
+            }
+            None => {}
         }
+    }
+
+    pub(crate) fn upsert_extended_chart(&mut self, chart: micro_parquet::project::SavedExtendedChart) {
+        if let Some(existing) = self.project.extended_charts.iter_mut().find(|c| c.id == chart.id || c.title == chart.title) {
+            *existing = chart;
+        } else {
+            self.project.extended_charts.push(chart);
+        }
+        self.project.dirty = true;
+    }
+
+    pub(crate) fn add_extended_chart_to_dashboard(&mut self, chart: micro_parquet::project::SavedExtendedChart) {
+        let title = chart.title.clone();
+        let summary = format!(
+            "Extended Chart: {} ({})\nCategory: {} | Value: {}{}",
+            chart.title,
+            chart.kind,
+            if chart.cat_col.is_empty() { "auto" } else { &chart.cat_col },
+            if chart.val_col.is_empty() { "auto" } else { &chart.val_col },
+            chart.top_n.map(|n| format!(" | Top {n} + Other")).unwrap_or_default(),
+        );
+        self.upsert_extended_chart(chart);
+        let dash = self
+            .project
+            .dashboard
+            .get_or_insert_with(micro_parquet::dashboard::Dashboard::default);
+        if dash.pages.is_empty() {
+            dash.pages.push(micro_parquet::dashboard::DashPage {
+                id: "page_1".into(),
+                title: "Overview".into(),
+                ..Default::default()
+            });
+        }
+        let page = &mut dash.pages[0];
+        let next_idx = page.items.len() + 1;
+        page.items.push(micro_parquet::dashboard::DashItem {
+            id: format!("ext_dash_{next_idx}"),
+            title_override: Some(title),
+            rect: Some(micro_parquet::dashboard::DashRect { x: 20.0, y: 20.0, w: 460.0, h: 280.0 }),
+            kind: micro_parquet::dashboard::DashItemKind::Text(micro_parquet::dashboard::TextSpec {
+                text: summary,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        self.project.dirty = true;
     }
 
     pub(crate) fn render_report_studio_live(&mut self, ui: &mut egui::Ui) {

@@ -89,8 +89,18 @@ pub enum AsOf {
     Date(String),
 }
 
+/// A DAX-style formula measure saved with the project model, together with its OB3a.2 metadata
+/// (folder, Stock/Flow/Ratio kind, time-intelligence presets, and RAG target band).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct SavedFormulaMeasure {
+    pub name: String,
+    pub formula: String,
+    pub meta: crate::measures::MeasureMeta,
+}
+
 /// The model of a project. Every field is optional in the file, so a project without a model has no `model` section at all.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Model {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
@@ -103,6 +113,9 @@ pub struct Model {
     pub column_kinds: Vec<ColumnKind>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub measures: Vec<NamedMeasure>,
+    /// Formula measures (OB3d) with their folder, kind, time presets, and RAG target bands (Group C).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formula_measures: Vec<SavedFormulaMeasure>,
     #[serde(default, skip_serializing_if = "is_latest")]
     pub as_of: AsOf,
     /// What-if scenarios (Phase 12): rate and growth assumptions that change the measures marked for them.

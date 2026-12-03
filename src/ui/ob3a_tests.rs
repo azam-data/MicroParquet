@@ -126,14 +126,22 @@ fn live_charts_abc_studio_renders_all_13_forms_and_exports_html_and_pdf() {
         );
     }
 
-    // Verify standalone offline HTML (with ECharts + registerMap) and vector PDF export
+    // Verify standalone offline HTML (with ECharts + registerMap) and vector PDF export using real data
+    use polars::prelude::NamedFrom;
+    let sample_df = polars::prelude::DataFrame::new(vec![
+        polars::prelude::Series::new("Region".into(), vec!["Dhaka", "Chattogram", "Sylhet"]),
+        polars::prelude::Series::new("Revenue".into(), vec![640.0_f64, 430.0, 210.0]),
+        polars::prelude::Series::new("Margin".into(), vec![14.2_f64, 11.8, 9.5]),
+    ])
+    .expect("sample df");
     app.shell6.charts_abc.selected = ExtendedChartKind::ChoroplethMap;
     let (layout, opt, map_reg, _) = build_extended_chart(
         &app.shell6.charts_abc,
-        None,
+        Some(&sample_df),
         egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(720.0, 480.0)),
         false,
-    );
+    )
+    .expect("build choropleth on real data");
     let reg_ref = map_reg.as_ref().map(|(n, v)| (n.as_str(), v));
     let html = micro_parquet::charts::echarts::render_standalone_echarts_html("Map", &opt, reg_ref);
     assert!(html.contains("echarts.init") && !html.contains("https://cdn"));
@@ -240,10 +248,11 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
     pump(&mut app, &ctx, &|a| a.shell6.charts_abc.full_df.is_some() && !a.shell6.charts_abc.full_df_loading);
     let chart_df = app.shell6.charts_abc.full_df.as_ref().unwrap();
     assert_eq!(chart_df.height(), n);
-    let (chart_cats, chart_v1, _) =
-        crate::ui::charts_abc::extract_pairs(Some(chart_df), "Category", "Amount", "Rate");
-    assert_eq!(chart_cats.len(), expected_by_cat.len());
-    for (c, v) in chart_cats.iter().zip(&chart_v1) {
+    let pairs =
+        crate::ui::charts_abc::extract_pairs(Some(chart_df), "Category", "Amount", "Rate", None)
+            .expect("extract pairs");
+    assert_eq!(pairs.cats.len(), expected_by_cat.len());
+    for (c, v) in pairs.cats.iter().zip(&pairs.v1) {
         let exp = expected_by_cat[c];
         assert!((v - exp).abs() < 1e-6, "chart category {c}: got {v}, expected {exp}");
     }
@@ -264,4 +273,177 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
         micro_parquet::report_studio::resolve_live_text(&app.shell6.report_narrative, &live_vals);
     assert_eq!(resolved, format!("Rows=50000, Total={expected_sum:.2}"));
 }
+
+#[test]
+fn group_b_no_fake_data_top_n_other_and_null_exclusion() {
+    use crate::ui::charts_abc::{build_extended_chart, extract_pairs, ChartsAbcUi, ExtendedChartKind};
+    use polars::prelude::*;
+
+    // 1. Table with NO numeric column returns explicit empty-state error, never fake demo numbers
+    let text_only = DataFrame::new(vec![
+        Series::new("Branch".into(), vec!["Dhaka", "Sylhet"]),
+        Series::new("Manager".into(), vec!["Amina", "Karim"]),
+    ])
+    .unwrap();
+    let state = ChartsAbcUi {
+        selected: ExtendedChartKind::Combo,
+        ..Default::default()
+    };
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 320.0));
+    let err = build_extended_chart(&state, Some(&text_only), rect, false)
+        .expect_err("text-only table must not substitute demo data");
+    assert_eq!(err, "Pick a numeric column for Value");
+    assert!(
+        build_extended_chart(&state, None, rect, false).is_err(),
+        "None table must show empty state, not fake numbers"
+    );
+
+    // 2. Table with 30 categories shows all 30 by default, or Top N + Other when N is set
+    let cats30: Vec<String> = (1..=30).map(|i| format!("Cat_{i:02}")).collect();
+    let vals30: Vec<f64> = (1..=30).map(|i| (i * 10) as f64).collect();
+    let df30 = DataFrame::new(vec![
+        Series::new("Category".into(), cats30),
+        Series::new("Amount".into(), vals30),
+    ])
+    .unwrap();
+
+    let all = extract_pairs(Some(&df30), "Category", "Amount", "", None).unwrap();
+    assert_eq!(all.cats.len(), 30, "default top_n=None must keep all 30 categories");
+    assert_eq!(all.other_count, 0);
+
+    let top10 = extract_pairs(Some(&df30), "Category", "Amount", "", Some(10)).unwrap();
+    assert_eq!(top10.cats.len(), 11, "Top 10 + Other = 11 buckets");
+    assert_eq!(top10.other_count, 20);
+    assert_eq!(top10.cats.last().map(String::as_str), Some("Other"));
+    // Bottom 20 categories are 10 + 20 + ... + 200 = 2100
+    assert!((top10.v1[10] - 2100.0).abs() < 1e-9, "Other bucket sum = {}", top10.v1[10]);
+
+    let state_top10 = ChartsAbcUi {
+        selected: ExtendedChartKind::Pareto,
+        cat_col: "Category".into(),
+        val_col: "Amount".into(),
+        top_n: Some(10),
+        ..Default::default()
+    };
+    let (_, _, _, notes) = build_extended_chart(&state_top10, Some(&df30), rect, false).unwrap();
+    assert!(
+        notes.iter().any(|n| n.contains("Top 10 + Other")),
+        "expected Top 10 + Other note, got {notes:?}"
+    );
+
+    // 3. Null values are excluded (never treated as 0) and counted in the note
+    let df_nulls = DataFrame::new(vec![
+        Series::new("Category".into(), vec![Some("A"), Some("A"), Some("B"), Some("C"), None, Some("")]),
+        Series::new("Amount".into(), vec![Some(100.0_f64), None, Some(50.0), None, Some(999.0), Some(888.0)]),
+    ])
+    .unwrap();
+    let state_nulls = ChartsAbcUi {
+        selected: ExtendedChartKind::Combo,
+        cat_col: "Category".into(),
+        val_col: "Amount".into(),
+        ..Default::default()
+    };
+    let p_nulls = extract_pairs(Some(&df_nulls), "Category", "Amount", "", None).unwrap();
+    // 4 blank rows: (A, None), (C, None), (None, 999), ("", 888). Only (A, 100) and (B, 50) remain!
+    assert_eq!(p_nulls.blank_count, 4);
+    assert_eq!(p_nulls.cats, vec!["A", "B"]);
+    assert_eq!(p_nulls.v1, vec![100.0, 50.0]);
+    let (_, _, _, null_notes) = build_extended_chart(&state_nulls, Some(&df_nulls), rect, false).unwrap();
+    assert!(
+        null_notes.iter().any(|n| n == "4 blank values left out"),
+        "expected '4 blank values left out', got {null_notes:?}"
+    );
+}
+
+#[test]
+fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
+    use crate::ui::charts_abc::ExtendedChartKind;
+    use micro_parquet::formula_measures::FilterContext;
+    use micro_parquet::measures::{MeasureKind, MeasureMeta, RagBand, TimePreset};
+    use micro_parquet::project::{load_project, write_project, Project};
+    use polars::prelude::*;
+
+    let df = DataFrame::new(vec![
+        Series::new("Region".into(), vec!["Dhaka", "Chattogram", "Sylhet"]),
+        Series::new("Revenue".into(), vec![640.0_f64, 430.0, 210.0]),
+    ])
+    .unwrap();
+
+    // 1. Build a formula measure with folder, kind, time preset, and RAG target band + Wave A chart
+    let mut app = crate::ui::tests::test_app("group_c_roundtrip");
+    app.shell6.formula_engine.define("NetRevenue", "SUM(Revenue) * 0.9").unwrap();
+    app.shell6.formula_sources.insert("NetRevenue".into(), "SUM(Revenue) * 0.9".into());
+    let expected_meta = MeasureMeta {
+        folder: Some("Finance".into()),
+        kind: MeasureKind::Flow,
+        time_presets: vec![TimePreset::Ytd, TimePreset::Mtd],
+        target_band: Some(RagBand {
+            red_threshold: 500.0,
+            green_threshold: 1000.0,
+            higher_is_better: true,
+        }),
+    };
+    app.shell6.formula_metas.insert("NetRevenue".into(), expected_meta.clone());
+
+    let before_val = app
+        .shell6
+        .formula_engine
+        .eval_str(&df, "[NetRevenue]", &FilterContext::new())
+        .unwrap()
+        .as_number()
+        .unwrap();
+    assert!((before_val - 1152.0).abs() < 1e-6);
+
+    app.shell6.charts_abc.selected = ExtendedChartKind::Pareto;
+    app.shell6.charts_abc.cat_col = "Region".into();
+    app.shell6.charts_abc.val_col = "Revenue".into();
+    app.shell6.charts_abc.top_n = Some(5);
+    let saved_chart = app.shell6.charts_abc.to_saved_chart("ext_chart_1".into());
+    app.add_extended_chart_to_dashboard(saved_chart.clone());
+
+    // 2. Save to a .pvproj file (and verify it also loads cleanly as .mpproj / cross-edition)
+    let mut proj = Project::default();
+    proj.model.formula_measures = app.shell6.export_formula_measures();
+    proj.extended_charts = app.project.extended_charts.clone();
+    proj.dashboard = app.project.dashboard.clone();
+
+    let proj_path = app.paths.temp_dir.join("group_c_test.pvproj");
+    std::fs::create_dir_all(&app.paths.temp_dir).unwrap();
+    write_project(&proj_path, &proj).expect("write project");
+
+    // 3. Reopen into a fresh app state and verify every field & evaluated number matches
+    let loaded = load_project(&proj_path).expect("load saved project");
+    let mut reopened = crate::ui::tests::test_app("group_c_reopened");
+    reopened.shell6.import_formula_measures(&loaded.model.formula_measures);
+    reopened.project.extended_charts = loaded.extended_charts.clone();
+    reopened.project.dashboard = loaded.dashboard.clone();
+    if let Some(first) = reopened.project.extended_charts.first().cloned() {
+        reopened.shell6.charts_abc.load_saved_chart(&first);
+    }
+
+    assert_eq!(reopened.shell6.formula_metas.get("NetRevenue"), Some(&expected_meta));
+    let after_val = reopened
+        .shell6
+        .formula_engine
+        .eval_str(&df, "[NetRevenue]", &FilterContext::new())
+        .unwrap()
+        .as_number()
+        .unwrap();
+    assert!((after_val - before_val).abs() < 1e-9);
+    assert_eq!(reopened.project.extended_charts, vec![saved_chart]);
+    assert_eq!(reopened.shell6.charts_abc.selected, ExtendedChartKind::Pareto);
+    assert_eq!(reopened.shell6.charts_abc.top_n, Some(5));
+    assert_eq!(
+        reopened.project.dashboard.as_ref().unwrap().pages[0].items.len(),
+        1
+    );
+
+    // 4. Legacy project JSON without `formula_measures` or `extended_charts` still loads cleanly
+    let legacy_json = r#"{"project_version": 1, "app_version": "1.10.0", "tabs": []}"#;
+    let legacy: Project = serde_json::from_str(legacy_json).expect("legacy project loads");
+    assert!(legacy.model.formula_measures.is_empty());
+    assert!(legacy.extended_charts.is_empty());
+}
+
+
 

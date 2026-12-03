@@ -90,6 +90,21 @@ impl ExtendedChartKind {
     pub fn is_html_first(self) -> bool {
         Self::WAVE_B.contains(&self)
     }
+
+    pub fn from_label(label: &str) -> Option<Self> {
+        Self::WAVE_A
+            .into_iter()
+            .chain(Self::WAVE_B)
+            .chain(Self::WAVE_C)
+            .find(|k| k.label().eq_ignore_ascii_case(label))
+    }
+}
+
+/// Actions triggered by buttons in the Extended Chart Studio (Group C).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChartsAbcAction {
+    SaveToProject(micro_parquet::project::SavedExtendedChart),
+    AddToDashboard(micro_parquet::project::SavedExtendedChart),
 }
 
 #[derive(Debug, Default)]
@@ -99,6 +114,8 @@ pub struct ChartsAbcUi {
     pub cat_col: String,
     pub val_col: String,
     pub val2_col: String,
+    /// Optional Top N cut-off (`None` = show all categories; `Some(n)` = keep Top N and roll tail into `"Other"`).
+    pub top_n: Option<usize>,
     pub loaded_map: Option<GeoFeatureCollection>,
     pub status: Option<String>,
     /// Full-table DataFrame collected off the UI thread from the active tab's LazyFrame (Group A).
@@ -109,106 +126,239 @@ pub struct ChartsAbcUi {
     pub full_df_loading: bool,
 }
 
-/// Extract `(category, val1, val2)` pairs aggregated over the **entire** `df` via Polars `group_by`
-/// (no row cap), or return built-in demo series when `df` is `None`.
+impl ChartsAbcUi {
+    pub fn to_saved_chart(&self, id: String) -> micro_parquet::project::SavedExtendedChart {
+        micro_parquet::project::SavedExtendedChart {
+            id,
+            title: format!(
+                "{}{}",
+                self.selected.label(),
+                if self.val_col.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", self.val_col)
+                }
+            ),
+            kind: self.selected.label().to_string(),
+            cat_col: self.cat_col.clone(),
+            val_col: self.val_col.clone(),
+            val2_col: self.val2_col.clone(),
+            top_n: self.top_n,
+        }
+    }
+
+    pub fn load_saved_chart(&mut self, c: &micro_parquet::project::SavedExtendedChart) {
+        if let Some(k) = ExtendedChartKind::from_label(&c.kind) {
+            self.selected = k;
+        }
+        self.cat_col = c.cat_col.clone();
+        self.val_col = c.val_col.clone();
+        self.val2_col = c.val2_col.clone();
+        self.top_n = c.top_n;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ExtractedPairs {
+    pub cats: Vec<String>,
+    pub v1: Vec<f64>,
+    pub v2: Vec<f64>,
+    /// Rows skipped because category or primary numeric value was blank/null (never treated as 0).
+    pub blank_count: usize,
+    /// Number of tail categories rolled into `"Other"` when `top_n` is set.
+    pub other_count: usize,
+}
+
+/// Extract `(category, val1, val2)` pairs aggregated over the **entire** `df` via Polars `group_by`.
+///
+/// Never substitutes fake demo data: returns `Err(message)` when there is no table or no usable
+/// numeric column. Null values are skipped (never coerced to 0) and counted in `blank_count`.
+/// When `top_n` is `Some(n)` and categories exceed `n`, keeps the top `n` by primary value and
+/// folds the rest into `"Other"`.
 pub(crate) fn extract_pairs(
     df: Option<&DataFrame>,
     cat_col: &str,
     val_col: &str,
     val2_col: &str,
-) -> (Vec<String>, Vec<f64>, Vec<f64>) {
+    top_n: Option<usize>,
+) -> Result<ExtractedPairs, String> {
     use polars::prelude::{col, DataType, IntoLazy};
-    if let Some(df) = df {
-        if df.height() > 0 && df.width() >= 2 {
-            let names: Vec<String> = df.get_column_names().into_iter().map(|s| s.to_string()).collect();
-            let c_name = if !cat_col.is_empty() && names.iter().any(|n| n == cat_col) {
-                cat_col.to_string()
-            } else {
-                names[0].clone()
-            };
-            let v1_name = if !val_col.is_empty() && names.iter().any(|n| n == val_col) {
-                val_col.to_string()
-            } else {
-                names
-                    .iter()
-                    .skip(1)
-                    .find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
-                    .cloned()
-                    .unwrap_or_else(|| names[1].clone())
-            };
-            let v2_name = if !val2_col.is_empty() && names.iter().any(|n| n == val2_col) {
-                val2_col.to_string()
-            } else {
-                names
-                    .iter()
-                    .filter(|n| *n != &v1_name)
-                    .find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
-                    .cloned()
-                    .unwrap_or_else(|| v1_name.clone())
-            };
+    let Some(df) = df else {
+        return Err("Open a table on Home to build extended charts.".to_string());
+    };
+    if df.height() == 0 {
+        return Err("Active table has 0 rows.".to_string());
+    }
+    let names: Vec<String> = df.get_column_names().into_iter().map(|s| s.to_string()).collect();
+    if names.is_empty() {
+        return Err("Active table has no columns.".to_string());
+    }
 
-            let grouped = df
-                .clone()
-                .lazy()
-                .select([
-                    col(&c_name).cast(DataType::String).alias("__cat"),
-                    col(&v1_name).cast(DataType::Float64).alias("__v1"),
-                    col(&v2_name).cast(DataType::Float64).alias("__v2"),
-                ])
-                .group_by([col("__cat")])
-                .agg([col("__v1").sum().alias("__s1"), col("__v2").sum().alias("__s2")])
-                .with_streaming(true)
-                .collect();
+    let c_name = if !cat_col.is_empty() && names.iter().any(|n| n == cat_col) {
+        cat_col.to_string()
+    } else {
+        names
+            .iter()
+            .find(|n| df.column(n).ok().is_some_and(|s| !s.dtype().is_numeric()))
+            .cloned()
+            .unwrap_or_else(|| names[0].clone())
+    };
 
-            if let Ok(gdf) = grouped {
-                let mut agg: BTreeMap<String, (f64, f64)> = BTreeMap::new();
-                if let (Ok(cc), Ok(s1), Ok(s2)) = (
-                    gdf.column("__cat").and_then(|c| c.str()),
-                    gdf.column("__s1").and_then(|c| c.f64()),
-                    gdf.column("__s2").and_then(|c| c.f64()),
-                ) {
-                    for i in 0..gdf.height() {
-                        let k = cc.get(i).unwrap_or("").trim().to_string();
-                        if k.is_empty() {
-                            continue;
-                        }
-                        let a = s1.get(i).unwrap_or(0.0);
-                        let b = s2.get(i).unwrap_or(0.0);
-                        agg.insert(k, (a, b));
-                    }
-                }
-                if !agg.is_empty() {
-                    let mut cats = Vec::new();
-                    let mut v1 = Vec::new();
-                    let mut v2 = Vec::new();
-                    for (k, (a, b)) in agg.into_iter().take(12) {
-                        cats.push(k);
-                        v1.push(a);
-                        v2.push(b);
-                    }
-                    return (cats, v1, v2);
-                }
+    // Primary numeric value column is mandatory — never substitute fake numbers.
+    let v1_name = if !val_col.is_empty() && names.iter().any(|n| n == val_col) {
+        let is_num = df.column(val_col).ok().is_some_and(|s| s.dtype().is_numeric());
+        if !is_num {
+            return Err("Pick a numeric column for Value".to_string());
+        }
+        val_col.to_string()
+    } else if let Some(n) = names
+        .iter()
+        .find(|n| *n != &c_name && df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
+        .or_else(|| names.iter().find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric())))
+    {
+        n.clone()
+    } else {
+        return Err("Pick a numeric column for Value".to_string());
+    };
+
+    let v2_name = if !val2_col.is_empty()
+        && names.iter().any(|n| n == val2_col)
+        && df.column(val2_col).ok().is_some_and(|s| s.dtype().is_numeric())
+    {
+        val2_col.to_string()
+    } else {
+        names
+            .iter()
+            .find(|n| *n != &v1_name && *n != &c_name && df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
+            .cloned()
+            .unwrap_or_else(|| v1_name.clone())
+    };
+
+    // Filter out rows where category is null/empty or primary value is null/NaN (never treat null as 0).
+    let filtered = df
+        .clone()
+        .lazy()
+        .select([
+            col(&c_name).cast(DataType::String).alias("__cat"),
+            col(&v1_name).cast(DataType::Float64).alias("__v1"),
+            col(&v2_name).cast(DataType::Float64).alias("__v2"),
+        ])
+        .filter(
+            col("__cat")
+                .is_not_null()
+                .and(col("__cat").str().strip_chars(polars::prelude::lit(" \t\r\n")).neq(polars::prelude::lit("")))
+                .and(col("__v1").is_not_null())
+                .and(col("__v1").is_finite()),
+        )
+        .with_streaming(true)
+        .collect()
+        .map_err(|e| format!("Could not read chart columns: {e}"))?;
+
+    let blank_count = df.height().saturating_sub(filtered.height());
+    if filtered.height() == 0 {
+        return Err(if blank_count > 0 {
+            format!("All {blank_count} values are blank. Pick a numeric column for Value")
+        } else {
+            "Pick a numeric column for Value".to_string()
+        });
+    }
+
+    let grouped = filtered
+        .lazy()
+        .group_by([col("__cat")])
+        .agg([
+            col("__v1").sum().alias("__s1"),
+            col("__v2").sum().alias("__s2"),
+        ])
+        .with_streaming(true)
+        .collect()
+        .map_err(|e| format!("Could not aggregate chart data: {e}"))?;
+
+    let mut entries: Vec<(String, f64, f64)> = Vec::with_capacity(grouped.height());
+    if let (Ok(cc), Ok(s1), Ok(s2)) = (
+        grouped.column("__cat").and_then(|c| c.str()),
+        grouped.column("__s1").and_then(|c| c.f64()),
+        grouped.column("__s2").and_then(|c| c.f64()),
+    ) {
+        for i in 0..grouped.height() {
+            let k = cc.get(i).unwrap_or("").trim().to_string();
+            if k.is_empty() {
+                continue;
+            }
+            if let Some(a) = s1.get(i) {
+                let b = s2.get(i).unwrap_or(0.0);
+                entries.push((k, a, b));
             }
         }
     }
-    (
-        vec!["Dhaka".into(), "Chattogram".into(), "Sylhet".into(), "Khulna".into(), "Rajshahi".into(), "Barishal".into()],
-        vec![640.0, 430.0, 210.0, 185.0, 160.0, 130.0],
-        vec![14.2, 11.8, 9.5, 8.1, 7.4, 6.9],
-    )
+
+    if entries.is_empty() {
+        return Err("Pick a numeric column for Value".to_string());
+    }
+
+    let mut other_count = 0usize;
+    if let Some(n) = top_n.filter(|&n| n > 0 && entries.len() > n) {
+        entries.sort_by(|a, b| {
+            b.1.partial_cmp(&a.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        let tail = entries.split_off(n);
+        other_count = tail.len();
+        let sum1: f64 = tail.iter().map(|x| x.1).sum();
+        let sum2: f64 = tail.iter().map(|x| x.2).sum();
+        entries.push(("Other".to_string(), sum1, sum2));
+    } else {
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+
+    let mut cats = Vec::with_capacity(entries.len());
+    let mut v1 = Vec::with_capacity(entries.len());
+    let mut v2 = Vec::with_capacity(entries.len());
+    for (k, a, b) in entries {
+        cats.push(k);
+        v1.push(a);
+        v2.push(b);
+    }
+
+    Ok(ExtractedPairs {
+        cats,
+        v1,
+        v2,
+        blank_count,
+        other_count,
+    })
 }
 
-/// Build the live `(ChartLayout, EChartsOption, optional_map_registration, optional_warning)` for `state.selected`.
+/// Build the live `(ChartLayout, EChartsOption, optional_map_registration, notes)` for `state.selected`,
+/// or `Err(empty_state_message)` when no valid data is available (never fake demo numbers).
+#[allow(clippy::type_complexity)]
 pub fn build_extended_chart(
     state: &ChartsAbcUi,
     df: Option<&DataFrame>,
     rect: egui::Rect,
     dark: bool,
-) -> (ChartLayout, JsonValue, Option<(String, JsonValue)>, Option<String>) {
-    let (cats, v1, v2) = extract_pairs(df, &state.cat_col, &state.val_col, &state.val2_col);
-    let title = format!("{} — {}", state.selected.label(), if df.is_some() { "Active Table" } else { "Sample Preview" });
+) -> Result<(ChartLayout, JsonValue, Option<(String, JsonValue)>, Vec<String>), String> {
+    let pairs = extract_pairs(df, &state.cat_col, &state.val_col, &state.val2_col, state.top_n)?;
+    let cats = pairs.cats;
+    let v1 = pairs.v1;
+    let v2 = pairs.v2;
+    let mut notes: Vec<String> = Vec::new();
+    let title = if pairs.other_count > 0 {
+        let top_n = state.top_n.unwrap_or(0);
+        notes.push(format!(
+            "Showing Top {top_n} + Other ({} categories combined)",
+            pairs.other_count
+        ));
+        format!("{} — Top {top_n} + Other", state.selected.label())
+    } else {
+        format!("{} — Active Table", state.selected.label())
+    };
+    if pairs.blank_count > 0 {
+        notes.push(format!("{} blank values left out", pairs.blank_count));
+    }
 
-    match state.selected {
+    let (layout, opt, map_reg, extra_note) = match state.selected {
         ExtendedChartKind::Combo => {
             let c = WaveAChart::Combo {
                 title,
@@ -397,7 +547,11 @@ pub fn build_extended_chart(
                 )
             }
         }
+    };
+    if let Some(extra) = extra_note {
+        notes.push(extra);
     }
+    Ok((layout, opt, map_reg, notes))
 }
 
 /// Renders the interactive Wave A / B / C Extended Charts & Offline Maps studio panel.
@@ -406,9 +560,11 @@ pub fn render_charts_abc_studio(
     state: &mut ChartsAbcUi,
     df: Option<&DataFrame>,
     data_dir: &Path,
-) {
+    saved_charts: &[micro_parquet::project::SavedExtendedChart],
+) -> Option<ChartsAbcAction> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
+    let mut action: Option<ChartsAbcAction> = None;
 
     // Auto-discover external .geojson map packs (never compiled into binary)
     let mut packs = discover_map_packs(&data_dir.join("map_packs"));
@@ -441,6 +597,22 @@ pub fn render_charts_abc_studio(
             });
             ui.add_space(spacing::XS);
 
+            if !saved_charts.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(theme::semibold("Saved charts:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+                    for sc in saved_charts {
+                        let active = state.selected.label().eq_ignore_ascii_case(&sc.kind)
+                            && state.cat_col == sc.cat_col
+                            && state.val_col == sc.val_col
+                            && state.top_n == sc.top_n;
+                        if chips::chip(ui, &sc.title, active).clicked() {
+                            state.load_saved_chart(sc);
+                        }
+                    }
+                });
+                ui.add_space(spacing::XS);
+            }
+
             // Wave A row
             ui.horizontal_wrapped(|ui| {
                 ui.label(theme::semibold("Wave A:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
@@ -463,6 +635,21 @@ pub fn render_charts_abc_studio(
                 for k in ExtendedChartKind::WAVE_C {
                     if chips::chip(ui, k.label(), state.selected == k).clicked() {
                         state.selected = k;
+                    }
+                }
+            });
+            // Top N cut-off row (default: All categories; when set, tail is folded into "Other")
+            ui.horizontal_wrapped(|ui| {
+                ui.label(theme::semibold("Categories:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+                for (opt, lbl) in [
+                    (None, "All"),
+                    (Some(5), "Top 5 + Other"),
+                    (Some(10), "Top 10 + Other"),
+                    (Some(15), "Top 15 + Other"),
+                    (Some(20), "Top 20 + Other"),
+                ] {
+                    if chips::chip(ui, lbl, state.top_n == opt).clicked() {
+                        state.top_n = opt;
                     }
                 }
             });
@@ -501,90 +688,130 @@ pub fn render_charts_abc_studio(
 
             ui.add_space(spacing::SM);
 
-            // Live native chart canvas
+            // Live native chart canvas or honest empty state (never fake demo numbers)
             let preview_w = (ui.available_width() - 8.0).clamp(320.0, 860.0);
             let preview_h = 300.0_f32;
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(preview_w, preview_h), egui::Sense::hover());
-            let local_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size());
-            let (layout, echarts_opt, map_reg, join_warn) = build_extended_chart(state, df, local_rect, dark);
-            let painter = ui.painter_at(rect).with_clip_rect(rect);
-            // Translate layout into screen rect
-            let mut screen_layout = layout.clone();
-            screen_layout.rect = rect;
-            let delta = rect.min.to_vec2();
-            for p in &mut screen_layout.prims {
-                match p {
-                    micro_parquet::charts::layout::Prim::Rect { rect: r, .. } => *r = r.translate(delta),
-                    micro_parquet::charts::layout::Prim::Line { a, b, .. } => {
-                        *a += delta;
-                        *b += delta;
+            let local_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(preview_w, preview_h));
+            match build_extended_chart(state, df, local_rect, dark) {
+                Err(empty_msg) => {
+                    tile::card_frame(dark)
+                        .inner_margin(egui::Margin::same(spacing::LG))
+                        .show(ui, |ui| {
+                            ui.set_min_width(preview_w - 32.0);
+                            ui.label(
+                                theme::semibold("Cannot render chart yet")
+                                    .size(type_scale::TILE_TITLE)
+                                    .color(theme::rgb(pal.text.primary)),
+                            );
+                            ui.add_space(spacing::XS);
+                            ui.label(
+                                egui::RichText::new(empty_msg)
+                                    .size(type_scale::BODY)
+                                    .color(theme::rgb(pal.text.secondary)),
+                            );
+                        });
+                }
+                Ok((layout, echarts_opt, map_reg, notes)) => {
+                    let _ = (&echarts_opt, &map_reg);
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(preview_w, preview_h), egui::Sense::hover());
+                    let painter = ui.painter_at(rect).with_clip_rect(rect);
+                    let mut screen_layout = layout.clone();
+                    screen_layout.rect = rect;
+                    let delta = rect.min.to_vec2();
+                    for p in &mut screen_layout.prims {
+                        match p {
+                            micro_parquet::charts::layout::Prim::Rect { rect: r, .. } => *r = r.translate(delta),
+                            micro_parquet::charts::layout::Prim::Line { a, b, .. } => {
+                                *a += delta;
+                                *b += delta;
+                            }
+                            micro_parquet::charts::layout::Prim::Tris { tris, .. } => {
+                                for t in tris {
+                                    for v in t {
+                                        *v += delta;
+                                    }
+                                }
+                            }
+                            micro_parquet::charts::layout::Prim::Circle { c, .. }
+                            | micro_parquet::charts::layout::Prim::Outline { c, .. } => *c += delta,
+                        }
                     }
-                    micro_parquet::charts::layout::Prim::Tris { tris, .. } => {
-                        for t in tris {
-                            for v in t {
-                                *v += delta;
+                    for t in &mut screen_layout.texts {
+                        t.rect = t.rect.translate(delta);
+                    }
+                    crate::ui::chart_render::paint_layout(&painter, &screen_layout);
+
+                    if !notes.is_empty() {
+                        ui.add_space(spacing::XS);
+                        ui.horizontal_wrapped(|ui| {
+                            for note in &notes {
+                                let tone = if note.contains("unmatched")
+                                    || note.contains("No map")
+                                    || note.contains("blank values")
+                                {
+                                    chips::BadgeTone::Warn
+                                } else if note.contains("Matched") {
+                                    chips::BadgeTone::Good
+                                } else {
+                                    chips::BadgeTone::Info
+                                };
+                                chips::status_badge(ui, note, tone);
+                            }
+                        });
+                    }
+
+                    ui.add_space(spacing::SM);
+                    ui.horizontal_wrapped(|ui| {
+                        if buttons::button(ui, "Save chart to project", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                            let id = format!("ext_chart_{}", saved_charts.len() + 1);
+                            action = Some(ChartsAbcAction::SaveToProject(state.to_saved_chart(id)));
+                        }
+                        if buttons::button(ui, "Add to Dashboard", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                            let id = format!("ext_chart_{}", saved_charts.len() + 1);
+                            action = Some(ChartsAbcAction::AddToDashboard(state.to_saved_chart(id)));
+                        }
+                        if buttons::button(ui, "Export Interactive HTML (ECharts)", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
+                            #[cfg(not(test))]
+                            if let Some(dest) = rfd::FileDialog::new()
+                                .add_filter("HTML Report", &["html"])
+                                .set_file_name(format!("{}.html", state.selected.label().to_lowercase().replace(' ', "_")))
+                                .save_file()
+                            {
+                                let reg_ref = map_reg.as_ref().map(|(n, v)| (n.as_str(), v));
+                                let html = render_standalone_echarts_html(state.selected.label(), &echarts_opt, reg_ref);
+                                match std::fs::write(&dest, html) {
+                                    Ok(()) => state.status = Some(format!("Exported offline HTML to {}", dest.display())),
+                                    Err(e) => state.status = Some(format!("HTML export failed: {e}")),
+                                }
                             }
                         }
-                    }
-                    micro_parquet::charts::layout::Prim::Circle { c, .. }
-                    | micro_parquet::charts::layout::Prim::Outline { c, .. } => *c += delta,
-                }
-            }
-            for t in &mut screen_layout.texts {
-                t.rect = t.rect.translate(delta);
-            }
-            crate::ui::chart_render::paint_layout(&painter, &screen_layout);
-
-            if let Some(w) = join_warn {
-                ui.add_space(spacing::XS);
-                let tone = if w.contains("unmatched") || w.contains("No map") {
-                    chips::BadgeTone::Warn
-                } else {
-                    chips::BadgeTone::Good
-                };
-                chips::status_badge(ui, &w, tone);
-            }
-
-            ui.add_space(spacing::SM);
-            ui.horizontal_wrapped(|ui| {
-                if buttons::button(ui, "Export Interactive HTML (ECharts)", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
-                    #[cfg(not(test))]
-                    if let Some(dest) = rfd::FileDialog::new()
-                        .add_filter("HTML Report", &["html"])
-                        .set_file_name(format!("{}.html", state.selected.label().to_lowercase().replace(' ', "_")))
-                        .save_file()
-                    {
-                        let reg_ref = map_reg.as_ref().map(|(n, v)| (n.as_str(), v));
-                        let html = render_standalone_echarts_html(state.selected.label(), &echarts_opt, reg_ref);
-                        match std::fs::write(&dest, html) {
-                            Ok(()) => state.status = Some(format!("Exported offline HTML to {}", dest.display())),
-                            Err(e) => state.status = Some(format!("HTML export failed: {e}")),
+                        if buttons::button(ui, "Export Vector PDF", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                            #[cfg(not(test))]
+                            if let Some(dest) = rfd::FileDialog::new()
+                                .add_filter("PDF Document", &["pdf"])
+                                .set_file_name(format!("{}.pdf", state.selected.label().to_lowercase().replace(' ', "_")))
+                                .save_file()
+                            {
+                                if let Ok((pdf_layout, _, _, _)) = build_extended_chart(
+                                    state,
+                                    df,
+                                    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(750.0, 500.0)),
+                                    false,
+                                ) {
+                                    match export_layout_pdf(state.selected.label(), &pdf_layout, &dest) {
+                                        Ok(()) => state.status = Some(format!("Exported vector PDF to {}", dest.display())),
+                                        Err(e) => state.status = Some(format!("PDF export failed: {e}")),
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                if buttons::button(ui, "Export Vector PDF", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                    #[cfg(not(test))]
-                    if let Some(dest) = rfd::FileDialog::new()
-                        .add_filter("PDF Document", &["pdf"])
-                        .set_file_name(format!("{}.pdf", state.selected.label().to_lowercase().replace(' ', "_")))
-                        .save_file()
-                    {
-                        // Render light print-safe layout for PDF
-                        let (pdf_layout, _, _, _) = build_extended_chart(
-                            state,
-                            df,
-                            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(750.0, 500.0)),
-                            false,
-                        );
-                        match export_layout_pdf(state.selected.label(), &pdf_layout, &dest) {
-                            Ok(()) => state.status = Some(format!("Exported vector PDF to {}", dest.display())),
-                            Err(e) => state.status = Some(format!("PDF export failed: {e}")),
+                        if let Some(st) = &state.status {
+                            chips::status_badge(ui, st, chips::BadgeTone::Info);
                         }
-                    }
+                    });
                 }
-                if let Some(st) = &state.status {
-                    chips::status_badge(ui, st, chips::BadgeTone::Info);
-                }
-            });
+            }
         });
+    action
 }
+
