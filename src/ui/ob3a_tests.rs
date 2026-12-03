@@ -445,5 +445,147 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
     assert!(legacy.extended_charts.is_empty());
 }
 
+#[test]
+fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
+    use micro_parquet::models::TabSource;
+    use std::io::Write;
+
+    let mut app = crate::ui::tests::test_app("group_e_ui");
+    let ctx = egui::Context::default();
+    crate::ui::theme::load_fonts(&ctx);
+    let base = app.paths.temp_dir.join("group_e_workbooks");
+    let dir_a = base.join("folder_a");
+    let dir_b = base.join("folder_b");
+    std::fs::create_dir_all(&dir_a).unwrap();
+    std::fs::create_dir_all(&dir_b).unwrap();
+
+    // Helper to build a minimal .xlsx workbook with 1 or 2 sheets + optional merged cell warning.
+    let write_xlsx = |path: &std::path::Path, sheets: &[(&str, &str)], merged: bool| {
+        let f = std::fs::File::create(path).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+
+        let mut sheet_tags = String::new();
+        let mut rel_tags = String::new();
+        for (i, (name, _)) in sheets.iter().enumerate() {
+            let idx = i + 1;
+            sheet_tags.push_str(&format!(r#"<sheet name="{name}" sheetId="{idx}" r:id="rId{idx}"/>"#));
+            rel_tags.push_str(&format!(r#"<Relationship Id="rId{idx}" Target="worksheets/sheet{idx}.xml"/>"#));
+        }
+        z.start_file("xl/workbook.xml", opts).unwrap();
+        z.write_all(format!("<workbook><sheets>{sheet_tags}</sheets></workbook>").as_bytes()).unwrap();
+        z.start_file("xl/_rels/workbook.xml.rels", opts).unwrap();
+        z.write_all(format!("<Relationships>{rel_tags}</Relationships>").as_bytes()).unwrap();
+        for (i, (_, val)) in sheets.iter().enumerate() {
+            let idx = i + 1;
+            z.start_file(format!("xl/worksheets/sheet{idx}.xml"), opts).unwrap();
+            let mc = if merged {
+                r#"<mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>"#
+            } else {
+                ""
+            };
+            z.write_all(
+                format!(
+                    r#"<worksheet><sheetData>
+                        <row r="1"><c r="A1" t="inlineStr"><is><t>Branch</t></is></c><c r="B1" t="inlineStr"><is><t>Sales</t></is></c></row>
+                        <row r="2"><c r="A2" t="inlineStr"><is><t>{val}</t></is></c><c r="B2"><v>{}</v></c></row>
+                    </sheetData>{mc}</worksheet>"#,
+                    (idx * 100)
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+        }
+        z.finish().unwrap();
+    };
+
+    let pump = |app: &mut crate::app::MicroParquetApp, ctx: &egui::Context, done: &dyn Fn(&crate::app::MicroParquetApp) -> bool| {
+        for _ in 0..400 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |c| app.frame_ui(c));
+            if done(app) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("timed out waiting for background job (status: {})", app.status_message);
+    };
+
+    // 1. Two-sheet workbook must open the sheet picker modal (NOT auto-open Sheet1)
+    let multi = base.join("multi_sheet.xlsx");
+    write_xlsx(&multi, &[("Summary", "Dhaka"), ("Detail", "Chattogram")], true);
+    app.open_data_file(multi.clone(), false);
+    // Render one frame with the sheet picker modal open to verify zero UI panics
+    let _ = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
+            ..Default::default()
+        },
+        |c| app.frame_ui(c),
+    );
+    let pick = app
+        .pending_xlsx_sheet_pick
+        .as_ref()
+        .expect("two-sheet workbook must open worksheet picker");
+    assert_eq!(pick.sheets.len(), 2);
+    assert_eq!(pick.sheets[0].name, "Summary");
+    assert_eq!(pick.sheets[1].name, "Detail");
+    assert!(app.tabs.is_empty(), "must wait for user to pick sheet");
+
+    // Pick second sheet ("Detail") — also triggers merged-cell warning modal
+    app.pending_xlsx_sheet_pick = None;
+    app.import_xlsx_sheet(multi.clone(), Some("Detail"));
+    pump(&mut app, &ctx, &|a| a.tabs.len() == 1);
+    assert_eq!(app.tabs.len(), 1);
+    assert_eq!(app.tabs[0].import_source_path.as_deref(), Some(multi.as_path()));
+    assert_eq!(app.tabs[0].import_sheet_name.as_deref(), Some("Detail"));
+    let warn_modal = app
+        .import_warnings_modal
+        .as_ref()
+        .expect("merged cells must open import warnings modal");
+    assert_eq!(warn_modal.warnings.len(), 1);
+    app.import_warnings_modal = None;
+
+    // 2. Two Sales.xlsx files from different folders open as two distinct tabs & temp files
+    let sales_a = dir_a.join("Sales.xlsx");
+    let sales_b = dir_b.join("Sales.xlsx");
+    write_xlsx(&sales_a, &[("Sheet1", "North")], false);
+    write_xlsx(&sales_b, &[("Sheet1", "South")], false);
+    app.open_data_file(sales_a.clone(), false);
+    pump(&mut app, &ctx, &|a| a.tabs.len() == 2);
+    app.open_data_file(sales_b.clone(), false);
+    pump(&mut app, &ctx, &|a| a.tabs.len() == 3);
+
+    assert_eq!(app.tabs.len(), 3, "two Sales.xlsx files must open as two separate tabs");
+    let tab_a = &app.tabs[1];
+    let tab_b = &app.tabs[2];
+    assert_ne!(tab_a.title, tab_b.title, "tabs must have distinct titles");
+    let path_a = match &tab_a.source {
+        TabSource::SingleFile { path, .. } => path.clone(),
+        _ => panic!("expected SingleFile"),
+    };
+    let path_b = match &tab_b.source {
+        TabSource::SingleFile { path, .. } => path.clone(),
+        _ => panic!("expected SingleFile"),
+    };
+    assert_ne!(path_a, path_b, "two Sales.xlsx imports must not overwrite the same temp Parquet");
+    assert_eq!(tab_a.import_source_path.as_deref(), Some(sales_a.as_path()));
+    assert_eq!(tab_b.import_source_path.as_deref(), Some(sales_b.as_path()));
+    // Verify the two temp Parquet files hold their own distinct data
+    assert_eq!(tab_a.cached_slice.column("Branch").unwrap().str().unwrap().get(0), Some("North"));
+    assert_eq!(tab_b.cached_slice.column("Branch").unwrap().str().unwrap().get(0), Some("South"));
+
+    // 3. Clipboard paste imports tabular text via connectors::parse_clipboard_table
+    app.import_clipboard_text("City\tDeposit\nDhaka\t500\nSylhet\t300")
+        .expect("clipboard import succeeds");
+    pump(&mut app, &ctx, &|a| a.tabs.len() == 4);
+    assert_eq!(app.tabs.len(), 4);
+    assert_eq!(app.tabs[3].total_rows, 2);
+}
+
+
 
 

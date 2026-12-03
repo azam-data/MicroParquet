@@ -243,3 +243,109 @@ fn ob2_xlsx_converts_excel_date_serials_and_refuses_error_cells_loudly() {
     let msg = err.to_string();
     assert!(msg.contains("A2") && msg.contains("#DIV/0!"), "unexpected error: {msg}");
 }
+
+#[test]
+fn group_e_excel_red_currency_datetime_time_and_1904_system() {
+    use micro_parquet::connectors::{excel_serial_to_iso_date_1904, read_xlsx_sheet};
+    use std::io::Write;
+
+    let dir = std::env::temp_dir().join("group_e_excel_styles_test");
+    let _ = std::fs::create_dir_all(&dir);
+
+    // 1. Workbook with:
+    //    - s="1": custom currency `#,##0.00;[Red]-#,##0.00` (contains 'd' in [Red]!) -> MUST stay numeric
+    //    - s="2": custom accounting `#,##0_);[Red](#,##0)` (contains 'd' in [Red]!) -> MUST stay numeric
+    //    - s="3": built-in date (numFmtId="14") -> YYYY-MM-DD
+    //    - s="4": built-in datetime (numFmtId="22") -> YYYY-MM-DD HH:MM:SS
+    //    - s="5": built-in time (numFmtId="19") -> HH:MM:SS
+    //    - s="6": custom datetime `yyyy-mm-dd hh:mm:ss` -> YYYY-MM-DD HH:MM:SS
+    let wb1 = dir.join("red_currency_and_temporal.xlsx");
+    {
+        let f = std::fs::File::create(&wb1).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        z.start_file("xl/workbook.xml", opts).unwrap();
+        z.write_all(br#"<workbook><sheets><sheet name="Ledger" sheetId="1" r:id="rId1"/></sheets></workbook>"#).unwrap();
+        z.start_file("xl/_rels/workbook.xml.rels", opts).unwrap();
+        z.write_all(br#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#).unwrap();
+        z.start_file("xl/styles.xml", opts).unwrap();
+        z.write_all(br##"<styleSheet>
+            <numFmts count="3">
+                <numFmt numFmtId="164" formatCode="#,##0.00;[Red]-#,##0.00"/>
+                <numFmt numFmtId="165" formatCode="#,##0_);[Red](#,##0)"/>
+                <numFmt numFmtId="166" formatCode="yyyy-mm-dd hh:mm:ss"/>
+            </numFmts>
+            <cellXfs count="7">
+                <xf numFmtId="0"/>
+                <xf numFmtId="164"/>
+                <xf numFmtId="165"/>
+                <xf numFmtId="14"/>
+                <xf numFmtId="22"/>
+                <xf numFmtId="19"/>
+                <xf numFmtId="166"/>
+            </cellXfs>
+        </styleSheet>"##).unwrap();
+        z.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+        z.write_all(br#"<worksheet><sheetData>
+            <row r="1">
+                <c r="A1" t="inlineStr"><is><t>Amount</t></is></c>
+                <c r="B1" t="inlineStr"><is><t>AcctAmt</t></is></c>
+                <c r="C1" t="inlineStr"><is><t>DateOnly</t></is></c>
+                <c r="D1" t="inlineStr"><is><t>DateTimeBuiltin</t></is></c>
+                <c r="E1" t="inlineStr"><is><t>TimeOnly</t></is></c>
+                <c r="F1" t="inlineStr"><is><t>DateTimeCustom</t></is></c>
+            </row>
+            <row r="2">
+                <c r="A2" s="1"><v>45123.75</v></c>
+                <c r="B2" s="2"><v>-42000</v></c>
+                <c r="C2" s="3"><v>46000</v></c>
+                <c r="D2" s="4"><v>46000.625</v></c>
+                <c r="E2" s="5"><v>0.375</v></c>
+                <c r="F2" s="6"><v>46000.5</v></c>
+            </row>
+        </sheetData></worksheet>"#).unwrap();
+        z.finish().unwrap();
+    }
+
+    let tbl = read_xlsx_sheet(&wb1, Some("Ledger")).expect("read wb1");
+    let amt_col = tbl.df.column("Amount").unwrap();
+    assert!(amt_col.dtype().is_numeric(), "[Red] currency column must be numeric, got {:?}", amt_col.dtype());
+    assert!((amt_col.f64().unwrap().get(0).unwrap() - 45123.75).abs() < 1e-6);
+
+    let acct_col = tbl.df.column("AcctAmt").unwrap();
+    assert!(acct_col.dtype().is_numeric(), "[Red] accounting column must be numeric, got {:?}", acct_col.dtype());
+    assert!((acct_col.f64().unwrap().get(0).unwrap() + 42000.0).abs() < 1e-6);
+
+    assert_eq!(tbl.df.column("DateOnly").unwrap().str().unwrap().get(0), Some("2025-12-09"));
+    assert_eq!(tbl.df.column("DateTimeBuiltin").unwrap().str().unwrap().get(0), Some("2025-12-09 15:00:00"));
+    assert_eq!(tbl.df.column("TimeOnly").unwrap().str().unwrap().get(0), Some("09:00:00"));
+    assert_eq!(tbl.df.column("DateTimeCustom").unwrap().str().unwrap().get(0), Some("2025-12-09 12:00:00"));
+
+    // 2. 1904 date system workbook (<workbookPr date1904="1"/>): serial 0 = 1904-01-01, serial 44538 = 2025-12-09
+    assert_eq!(excel_serial_to_iso_date_1904(0.0).as_deref(), Some("1904-01-01"));
+    let wb_1904 = dir.join("mac_1904.xlsx");
+    {
+        let f = std::fs::File::create(&wb_1904).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        z.start_file("xl/workbook.xml", opts).unwrap();
+        z.write_all(br#"<workbook><workbookPr date1904="1"/><sheets><sheet name="MacDates" sheetId="1" r:id="rId1"/></sheets></workbook>"#).unwrap();
+        z.start_file("xl/_rels/workbook.xml.rels", opts).unwrap();
+        z.write_all(br#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#).unwrap();
+        z.start_file("xl/styles.xml", opts).unwrap();
+        z.write_all(br#"<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>"#).unwrap();
+        z.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+        z.write_all(br#"<worksheet><sheetData>
+            <row r="1"><c r="A1" t="inlineStr"><is><t>Dt</t></is></c></row>
+            <row r="2"><c r="A2" s="1"><v>44538</v></c></row>
+        </sheetData></worksheet>"#).unwrap();
+        z.finish().unwrap();
+    }
+    let tbl1904 = read_xlsx_sheet(&wb_1904, Some("MacDates")).expect("read 1904 workbook");
+    assert_eq!(
+        tbl1904.df.column("Dt").unwrap().str().unwrap().get(0),
+        Some("2025-12-09"),
+        "1904 date system serial 44538 must resolve to 2025-12-09"
+    );
+}
+

@@ -340,6 +340,8 @@ fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
         column_stats: None,
         page_error,
         summary_error: None,
+        import_source_path: None,
+        import_sheet_name: None,
     };
     Ok(LoadedTab { tab, status })
 }
