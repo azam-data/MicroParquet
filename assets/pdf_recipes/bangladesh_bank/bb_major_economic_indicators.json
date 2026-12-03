@@ -24,8 +24,8 @@
     { "name": "September 2025R", "x_min": 225.0, "x_max": 285.0 },
     { "name": "June 2026P", "x_min": 285.0, "x_max": 350.0 },
     { "name": "September 2026P", "x_min": 350.0, "x_max": 415.0 },
-    { "name": "July-September FY26R", "x_min": 415.0, "x_max": 485.0 },
-    { "name": "July-September FY27P", "x_min": 485.0, "x_max": 580.0 }
+    { "name": "July-September FY26R", "x_min": 415.0, "x_max": 478.0 },
+    { "name": "July-September FY27P", "x_min": 478.0, "x_max": 580.0 }
   ],
   "row_tolerance": 3.5,
   "default_indicator": "",
