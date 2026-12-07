@@ -29,7 +29,7 @@ The owner's check passed except the zoom: at 100% (and in the PDF) every Explore
 - A trend by month was in A-to-Z order ("Apr, Aug, Dec…"). Explore now sets the date part's calendar order. The test caught it.
 
 ## Open questions for the owner
-1. The 8 forms with made-up numbers: (a) take them out of the studio until they have real inputs, or (b) give each its real columns (target, dates, OHLC, second level) in a later session. The studio still shows them as before.
+1. ~~The 8 forms with made-up numbers~~ **Decided by the owner (7 Dec 2026):** give each its real inputs (target, dates, open/high/low/close, second level, map pack) in a later session. Until then they stay refused on dashboards, and the studio shows them as before.
 2. The studio's labels ("Primary/Secondary", "Series A/B", "Prior/Current") differ from the tile, which names the columns. R8 (wording) could make the studio use the tile's layout.
 
 ## Tests
