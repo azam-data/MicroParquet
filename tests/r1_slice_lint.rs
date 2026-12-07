@@ -13,7 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Known computations from the on-screen rows. Lower this when one is fixed; never raise it.
-const MAX_DEBT: usize = 2;
+const MAX_DEBT: usize = 1;
 
 fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in fs::read_dir(dir).expect("read src dir") {

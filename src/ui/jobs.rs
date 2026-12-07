@@ -247,6 +247,7 @@ impl MicroParquetApp {
             JobOutput::DashItem(r) => self.apply_dash_item(*r),
             JobOutput::DashHtml(p) => self.apply_dash_prepared(*p),
             JobOutput::DashValues(r) => self.apply_dash_values(*r),
+            JobOutput::Explore(r) => self.apply_explore(*r),
             JobOutput::ShowRows(r) => self.apply_show_rows(*r),
             JobOutput::ChartPicker(r) => self.apply_chart_picker_result(*r),
             JobOutput::NestedView(r) => self.apply_nested_view(*r),
@@ -295,8 +296,12 @@ impl MicroParquetApp {
                     tab.import_sheet_name = sheet_name;
                 }
                 tab.title = crate::ui::tabs::unique_tab_title(&self.tabs, &tab.title);
+                let explore_now = self.pending_explore.remove(&tab.id);
                 self.tabs.push(tab);
                 self.active_tab = self.tabs.len() - 1;
+                if explore_now {
+                    self.explore_tab(self.active_tab);
+                }
                 self.init_tool_defaults_from_active_tab();
                 self.status_message = status;
                 if let Some(msg) = self.tabs.get(self.active_tab).and_then(broken_step_message) {

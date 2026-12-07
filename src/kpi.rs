@@ -140,6 +140,24 @@ pub struct KpiSpec {
     pub target: Option<KpiTarget>,
     /// Phase 12: how the card draws the number: as text, as a bullet bar or as a gauge.
     pub visual: KpiVisual,
+    /// R2: set for a card over the whole table (Auto-Explore's cards): it needs no project model or calendar, so it works on a
+    /// plain opened file. `None` is a Phase 10 card: the measure at the model's as-of period.
+    #[serde(default)]
+    pub table_stat: Option<TableStat>,
+}
+
+/// What a whole-table card counts (R2). Every one is over all rows of the tab after its steps (total rows left out) and the
+/// page's filters, worked out by Polars on the worker.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub enum TableStat {
+    /// The card's value (its column and Sum, Average, Count, Distinct count, Min or Max) over all the rows.
+    Value,
+    /// How many rows.
+    Rows,
+    /// The share, in percent, of the card's column held by the top `k` values of `dim` (absolute sums).
+    TopShare { dim: String, k: usize },
+    /// Blank cells across every column; the notes name the columns with blanks.
+    BlankCells,
 }
 
 impl Default for KpiSpec {
@@ -157,6 +175,7 @@ impl Default for KpiSpec {
             smooth: Smooth::None,
             target: None,
             visual: KpiVisual::Number,
+            table_stat: None,
         }
     }
 }
@@ -276,6 +295,9 @@ fn value_of(spec: &KpiSpec, source: &KpiSource, shift: TimeShift) -> PivotValue 
 
 /// The number of a card, by the pivot's own code. Runs on the worker, inside the model scope.
 pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
+    if let Some(stat) = &req.spec.table_stat {
+        return compute_table_kpi(req, stat);
+    }
     let Some(ctx) = crate::model::scope() else {
         bail!("{}", crate::model::outside_project_message("a KPI card"));
     };
@@ -376,9 +398,124 @@ pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
     Ok(KpiValue { current, earlier, reason, spark, spark_labels: if req.spec.sparkline { labels } else { Vec::new() }, period: format!("{}{}", period, scenario), notes: build.warnings, is_ratio, target, target_reason })
 }
 
+/// The pivot spec of a whole-table card: no Rows, the page's picks as its filters.
+fn table_spec(req: &KpiRequest, values: Vec<PivotValue>) -> PivotSpec {
+    pivot_spec_with(&PivotSpec { values, data_tab: req.tab_key.clone(), ..Default::default() }, &req.picks)
+}
+
+/// The table a whole-table card reads: the tab after its steps, total rows left out, the page's filters applied.
+fn table_frame(req: &KpiRequest) -> Result<polars::prelude::LazyFrame> {
+    let lf = crate::engine::compile_tab_lazy(&req.base, &req.steps, &req.temp_dir)?;
+    let lf = crate::pivot_table::without_total_rows(lf, &req.steps);
+    let spec = table_spec(req, Vec::new());
+    let mut lf = crate::pivot_table::pivot_input(lf, &spec)?;
+    let schema = lf.collect_schema().context("Could not read the column types of the card's table")?;
+    Ok(match crate::pivot_table::filter_predicate(&spec, &schema) {
+        Some(p) => lf.filter(p),
+        None => lf,
+    })
+}
+
+fn first_u64(df: &polars::prelude::DataFrame, name: &str) -> Result<u64> {
+    let c = df.column(name)?.cast(&polars::prelude::DataType::UInt64)?;
+    Ok(c.u64()?.get(0).unwrap_or(0))
+}
+
+/// The number of a whole-table card (R2): no model, no calendar, no period.
+fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
+    use polars::prelude::*;
+    let KpiSource::Value { value, .. } = &req.spec.source else {
+        bail!("A whole-table card reads a column of its tab, not a measure. Open the card's settings and pick a column.");
+    };
+    let lf = table_frame(req)?;
+    let rows = first_u64(&lf.clone().select([len().alias("__n")]).collect().context("Could not count the rows of the card's table")?, "__n")?;
+    let rows_text = format!("All {} rows", format_with_commas(rows as f64, 0));
+    let mut out = KpiValue { period: rows_text, ..Default::default() };
+    match stat {
+        TableStat::Rows => out.current = Some(rows as f64),
+        TableStat::Value => {
+            if value.field.is_empty() {
+                bail!("Pick a column in the card's settings.");
+            }
+            if value.time.is_some() {
+                bail!("A whole-table card has no period, so it can't use a time value. Take the time setting off the card's value.");
+            }
+            let mut lf2 = lf.clone();
+            let schema = lf2.collect_schema().context("Could not read the column types of the card's table")?;
+            let Some(dt) = schema.get(value.field.as_str()) else {
+                bail!("The column '{}' is not in the table any more. Explore the table again, or pick another column in the card's settings.", value.field);
+            };
+            let numeric = dt.is_numeric();
+            let c = || col(value.field.as_str());
+            let x = || c().cast(DataType::Float64);
+            let agg = match value.agg {
+                PivotAgg::Count => c().count().cast(DataType::Float64),
+                PivotAgg::CountDistinct => c().drop_nulls().n_unique().cast(DataType::Float64),
+                _ if !numeric => bail!("'{}' is not a number column, so its {} can't be worked out. Change its type to a number first.", value.field, value.agg.label()),
+                PivotAgg::Sum => x().sum(),
+                PivotAgg::Average => x().mean(),
+                PivotAgg::Min => x().min(),
+                PivotAgg::Max => x().max(),
+                PivotAgg::WeightedAvg => bail!("A whole-table card can't show a weighted average yet. Use a pivot or a period card for it."),
+            };
+            let df = lf.select([agg.alias("__v"), c().count().alias("__n")]).collect().with_context(|| format!("Could not work out the {} of '{}'", value.agg.label(), value.field))?;
+            let filled = first_u64(&df, "__n")?;
+            out.current = if filled == 0 && !matches!(value.agg, PivotAgg::Count | PivotAgg::CountDistinct) { None } else { df.column("__v")?.cast(&DataType::Float64)?.f64()?.get(0) };
+            if out.current.is_none() {
+                out.reason = Some(format!("No value of '{}' in these rows", value.field));
+            }
+        }
+        TableStat::TopShare { dim, k } => {
+            let mut lf2 = lf.clone();
+            let schema = lf2.collect_schema().context("Could not read the column types of the card's table")?;
+            match schema.get(value.field.as_str()) {
+                None => bail!("The column '{}' is not in the table any more. Explore the table again, or pick another column in the card's settings.", value.field),
+                Some(dt) if !dt.is_numeric() => bail!("'{}' is not a number column, so its share can't be worked out. Change its type to a number first.", value.field),
+                _ => {}
+            }
+            if schema.get(dim.as_str()).is_none() {
+                bail!("The column '{}' is not in the table any more. Explore the table again.", dim);
+            }
+            let grouped = crate::explore::group_sums(lf, dim, &value.field).map_err(anyhow::Error::msg)?;
+            out.current = crate::explore::top_share_pct(&grouped, *k);
+            if out.current.is_none() {
+                out.reason = Some(format!("'{}' adds up to zero in these rows, so there is no share", value.field));
+            }
+            out.is_ratio = true;
+            out.notes.push(format!("Top {} of {} values of '{}'", k, format_with_commas(grouped.len() as f64, 0), dim));
+        }
+        TableStat::BlankCells => {
+            let df = lf.select([all().null_count()]).collect().context("Could not count the blank cells of the card's table")?;
+            let mut total = 0u64;
+            let mut cols: Vec<(String, u64)> = Vec::new();
+            for c in df.get_columns() {
+                let n = c.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
+                total += n;
+                if n > 0 {
+                    cols.push((c.name().to_string(), n));
+                }
+            }
+            cols.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            out.current = Some(total as f64);
+            out.notes = if cols.is_empty() {
+                vec!["No blank cells".to_string()]
+            } else {
+                cols.iter().map(|(c, n)| format!("{}: {} of {} blank", c, format_with_commas(*n as f64, 0), format_with_commas(rows as f64, 0))).collect()
+            };
+        }
+    }
+    Ok(out)
+}
+
 /// The rows behind a card's number (Phase 13): the card is a one-cell pivot, so its rows are the pivot cell's rows. A measure card
 /// has rows when the measure is a base measure; a ratio or plan measure says why not.
 pub fn kpi_rows(req: &KpiRequest) -> Result<crate::pivot_table::CellRows> {
+    if req.spec.table_stat.is_some() {
+        // a whole-table card stands for every row the page's filters keep
+        let spec = table_spec(req, Vec::new());
+        let what = if req.spec.title.is_empty() { "KPI".to_string() } else { req.spec.title.clone() };
+        return Ok(crate::pivot_table::CellRows { conditions: crate::pivot_table::filter_conditions(&spec), title: format!("Rows behind {}", what), extra_steps: Vec::new(), note: None });
+    }
     let Some(ctx) = crate::model::scope() else {
         bail!("{}", crate::model::outside_project_message("a KPI card"));
     };

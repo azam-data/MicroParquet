@@ -88,6 +88,8 @@ pub enum JobKind {
     ReportMeasures,
     /// Extended Chart Studio (Waves A/B/C) full-table aggregation (Group A).
     ChartsAbc,
+    /// Auto-Explore's profile of the whole table, after its steps (R2).
+    Explore,
 }
 
 /// Identifies "the same job again". `scope` is usually a tab id; `None` means the job is never

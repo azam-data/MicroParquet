@@ -77,6 +77,26 @@ pub enum JobOutput {
     ReportMeasures(Box<ReportMeasuresResult>),
     /// Full-table Extended Chart Studio aggregated DataFrame (Group A).
     ChartsAbc(Box<ChartsAbcJobResult>),
+    /// Auto-Explore's plan, from the whole table (R2).
+    Explore(Box<ExploreDone>),
+}
+
+/// Auto-Explore's plan for a tab, worked out on the whole table (R2).
+pub struct ExploreDone {
+    pub tab_id: u64,
+    pub plan: crate::explore::ExplorePlan,
+}
+
+/// Auto-Explore (R2): profiles the whole table, the tab's source after its steps with total rows left out, never the rows
+/// on screen.
+pub fn explore_job(tab_id: u64, title: String, base: TabSource, steps: Vec<TransformStep>, temp_dir: PathBuf, ctx: &JobCtx) -> Result<JobOutput> {
+    ctx.set_progress("Exploring the whole table\u{2026}", None);
+    ctx.check()?;
+    let lf = crate::engine::compile_tab_lazy(&base, &steps, &temp_dir)?;
+    let lf = crate::pivot_table::without_total_rows(lf, &steps);
+    let plan = crate::explore::explore_lazy(lf, &title)?;
+    ctx.check()?;
+    Ok(JobOutput::Explore(Box::new(ExploreDone { tab_id, plan })))
 }
 
 /// A tab of a project, built on the worker.

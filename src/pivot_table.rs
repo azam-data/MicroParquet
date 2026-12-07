@@ -832,6 +832,22 @@ pub fn cell_rows(spec: &PivotSpec, build: &PivotBuild, row: usize, col_name: &st
 /// `cell_rows` for the Rows values a line stands for instead of a row of the table: a line of the Nested layout (Phase 9 P2). A
 /// parent line has the first few Rows fields' values and gives every source row of that group, the Grand total none and gives all
 /// of them; either way the pivot's own filters apply.
+/// The pivot's own filters as filter conditions (a tab of the rows they keep).
+pub fn filter_conditions(spec: &PivotSpec) -> Vec<crate::models::FilterCondition> {
+    let mut conditions = Vec::new();
+    for f in &spec.filters {
+        if f.values.is_empty() {
+            continue;
+        }
+        let level = level_of(spec, &f.field);
+        let mut c = level.condition("", true);
+        c.set_picked(f.values.iter().flatten().cloned().collect());
+        c.or_blank = f.values.iter().any(|v| v.is_none());
+        conditions.push(c);
+    }
+    conditions
+}
+
 pub fn cell_rows_at(spec: &PivotSpec, build: &PivotBuild, row_key: &[Option<String>], col_name: &str) -> Result<CellRows> {
     let names: Vec<String> = build.df.get_column_names().iter().map(|n| n.to_string()).collect();
     let Some(at) = names.iter().position(|n| n == col_name) else {
@@ -851,17 +867,7 @@ pub fn cell_rows_at(spec: &PivotSpec, build: &PivotBuild, row_key: &[Option<Stri
     if time_cell {
         return time_cell_rows(spec, build, row_key, col_key, value_at);
     }
-    let mut conditions: Vec<crate::models::FilterCondition> = Vec::new();
-    for f in &spec.filters {
-        if f.values.is_empty() {
-            continue;
-        }
-        let level = level_of(spec, &f.field);
-        let mut c = level.condition("", true);
-        c.set_picked(f.values.iter().flatten().cloned().collect());
-        c.or_blank = f.values.iter().any(|v| v.is_none());
-        conditions.push(c);
-    }
+    let mut conditions = filter_conditions(spec);
     let mut parts: Vec<String> = Vec::new();
     for (i, v) in row_key.iter().enumerate() {
         if let Some(field) = spec.rows.get(i) {
