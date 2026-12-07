@@ -125,9 +125,11 @@ fn r2_explore_cards_work_on_a_plain_file_and_equal_polars() {
     assert!(close(v.current.unwrap(), sum_of(&df, "Balance")), "{:?}", v);
     assert_eq!(v.period, "All 2,500 rows");
 
-    let rate = find(&cards, |k| k.title == "Average Interest Rate", "Average Interest Rate");
-    let mean = df.column("Interest Rate").unwrap().f64().unwrap().mean().unwrap();
-    assert!(close(card(rate, &src, &[], Vec::new(), &d).current.unwrap(), mean));
+    // R4 (owner, 7 Dec 2026): a rate is weighted by the balance, as in MicroParquet
+    let rate = find(&cards, |k| k.title == "Interest Rate (weighted by Balance)", "Interest Rate (weighted by Balance)");
+    let w = df.clone().lazy().select([((col("Interest Rate") * col("Balance")).sum() / col("Balance").sum()).alias("w")]).collect().unwrap();
+    let want = w.column("w").unwrap().f64().unwrap().get(0).unwrap();
+    assert!(close(card(rate, &src, &[], Vec::new(), &d).current.unwrap(), want));
     assert_eq!(rate.unit, micro_parquet::kpi::KpiUnit::AsIs, "a rate is shown as stored, never in Crore");
 
     let rows = find(&cards, |k| k.table_stat == Some(TableStat::Rows), "row count");

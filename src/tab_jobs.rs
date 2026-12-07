@@ -77,6 +77,7 @@ pub enum JobOutput {
     ReportMeasures(Box<ReportMeasuresResult>),
     /// Full-table Extended Chart Studio aggregated DataFrame (Group A).
     ChartsAbc(Box<ChartsAbcJobResult>),
+    ShelfChart(Box<ShelfChartResult>),
     /// Auto-Explore's plan, from the whole table (R2).
     Explore(Box<ExploreDone>),
 }
@@ -1718,3 +1719,31 @@ pub fn compute_charts_abc_full(
     })
 }
 
+
+/// R4: the chart of the Visuals shelves.
+pub struct ShelfChartRequest {
+    pub tab_id: u64,
+    pub sig: String,
+    pub source: TabSource,
+    pub steps: Vec<TransformStep>,
+    pub spec: crate::models::PivotSpec,
+    pub temp_dir: PathBuf,
+}
+
+pub struct ShelfChartResult {
+    pub tab_id: u64,
+    pub sig: String,
+    pub data: std::result::Result<crate::charts::data::ChartData, String>,
+}
+
+/// The shelves' chart from every row of the tab after its steps (total rows left out, as charts do), through the pivot the
+/// shelves make, so the chart shows the pivot's numbers.
+pub fn compute_shelf_chart(req: ShelfChartRequest, ctx: &JobCtx) -> Result<ShelfChartResult> {
+    ctx.check()?;
+    ctx.set_progress("Drawing the chart from the shelves\u{2026}", None);
+    let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
+    let lf = crate::pivot_table::without_total_rows(lf, &req.steps);
+    ctx.check()?;
+    let data = crate::charts::calc::chart_from_pivot(lf, &req.spec).map_err(|e| format!("{:#}", e));
+    Ok(ShelfChartResult { tab_id: req.tab_id, sig: req.sig, data })
+}

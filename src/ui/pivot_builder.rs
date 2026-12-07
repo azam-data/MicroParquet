@@ -399,6 +399,10 @@ impl MicroParquetApp {
     /// The project key of the tab the builder is for when it is a date-linked data tab (what its time aggregations and the stock
     /// warning read); empty otherwise (Phase 9 M3).
     pub(crate) fn pivot_data_tab(&self, tab_id: u64) -> String {
+        // R4: a plain table (no project) whose snapshot dates have been read
+        if let Some(key) = self.plain_data_tab(tab_id) {
+            return key;
+        }
         let Some(key) = self.project.keys.get(&tab_id) else {
             return String::new();
         };

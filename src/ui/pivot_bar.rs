@@ -255,9 +255,15 @@ impl MicroParquetApp {
                         let is_all = !more && popup.checked == all;
                         ui.horizontal(|ui| {
                             let mut on = is_all;
-                            if ui.checkbox(&mut on, "All").changed() && on && !more {
-                                popup.checked = all.clone();
-                                apply = Some(Vec::new());
+                            if ui.checkbox(&mut on, "All").changed() {
+                                if on && !more {
+                                    popup.checked = all.clone();
+                                    apply = Some(Vec::new());
+                                } else if !on {
+                                    // unticking All clears the list, so one value can be ticked on its own; the filter
+                                    // changes only once a value is ticked
+                                    popup.checked.clear();
+                                }
                             }
                             ui.label(egui::RichText::new(format!("{} of {}{}", popup.checked.len(), values.len(), if more { "+" } else { "" })).size(theme::TEXT_LABEL).color(tk.muted));
                         });

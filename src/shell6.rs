@@ -262,3 +262,116 @@ impl<T: Clone> GlobalUndoStack<T> {
         self.redo.last().map(|(l, _)| l.as_str())
     }
 }
+
+// ------------------------------------------------------------------------------------------------ R4: the Visuals shelves
+
+use crate::measures::ColumnTag;
+use crate::models::{PivotAgg, PivotFilter, PivotLayout, PivotSpec, PivotValue, TimeAgg, TimeValue};
+
+/// What the Visuals shelves know about a field of the active tab: its type, and on a date-linked data tab of a project its tag.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct ShelfField {
+    pub name: String,
+    /// A number column (Sum, Average, Min and Max need one).
+    pub number: bool,
+    /// The tab is a date-linked data tab of the open project, so the time aggregations (Closing balance ...) can be used.
+    pub time_ok: bool,
+    /// The column's tag on that tab (Model ▸ Measures ▸ Columns), if any.
+    pub tag: Option<ColumnTag>,
+    /// The column a rate of this field is weighted by (`measures::rate_weight_column`), if the table has one.
+    pub weight: Option<String>,
+}
+
+impl ShelfField {
+    /// The field's name suggests a balance ("Outstanding", "Balance") but the tab has no date link: Closing balance can't be
+    /// worked out yet, and the shelf says why.
+    pub fn looks_like_balance(&self) -> bool {
+        self.number && !self.time_ok && crate::measures::suggest(&self.name) == Some(ColumnTag::Balance)
+    }
+}
+
+/// The value a field gets when it is put on the Values shelf: a column tagged as a balance (a stock) gets Closing balance, a flow
+/// its total, a YTD balance its period amount (Phase 9); a rate is averaged (a sum of rates means nothing); another number is
+/// summed; text and dates are counted.
+pub fn shelf_default_value(f: &ShelfField) -> PivotValue {
+    let plain = |agg: PivotAgg| PivotValue { field: f.name.clone(), agg, weight_col: None, time: None };
+    if !f.number {
+        return plain(PivotAgg::Count);
+    }
+    if f.time_ok {
+        if let Some(tag) = f.tag {
+            return PivotValue { field: f.name.clone(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(tag.default_agg())) };
+        }
+    }
+    // a rate is weighted by the balance, as in MicroParquet (at the closing date on a date-linked tab); a plain average only when
+    // the table has no balance column
+    if crate::summary::is_rate_like_name(&f.name) {
+        return match (&f.weight, f.time_ok) {
+            (Some(w), true) => PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: Some(TimeValue::of(TimeAgg::WAvgAtClosing)) },
+            (Some(w), false) => PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: None },
+            (None, _) => plain(PivotAgg::Average),
+        };
+    }
+    plain(PivotAgg::Sum)
+}
+
+/// The aggregations a Values field can pick on the shelf. A number: Sum, Average, Count, Distinct count, Min, Max, and on a
+/// date-linked data tab Closing balance and Average balance (the average of the month-ends on a month-end table). Text or a date:
+/// Count and Distinct count.
+pub fn shelf_value_choices(f: &ShelfField) -> Vec<PivotValue> {
+    let plain = |agg: PivotAgg| PivotValue { field: f.name.clone(), agg, weight_col: None, time: None };
+    if !f.number {
+        return vec![plain(PivotAgg::Count), plain(PivotAgg::CountDistinct)];
+    }
+    let mut out: Vec<PivotValue> = [PivotAgg::Sum, PivotAgg::Average, PivotAgg::Count, PivotAgg::CountDistinct, PivotAgg::Min, PivotAgg::Max].into_iter().map(plain).collect();
+    if let Some(w) = &f.weight {
+        out.insert(2, PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: None });
+    }
+    if f.time_ok {
+        let mut times = vec![TimeAgg::ClosingBalance, TimeAgg::AverageBalance];
+        if let Some(t) = f.tag.map(|t| t.default_agg()).filter(|t| !times.contains(t)) {
+            times.push(t);
+        }
+        out.extend(times.into_iter().map(|t| PivotValue { field: f.name.clone(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(t)) }));
+        if let Some(w) = &f.weight {
+            out.push(PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: Some(TimeValue::of(TimeAgg::WAvgAtClosing)) });
+        }
+    }
+    out
+}
+
+/// The short name of a shelf aggregation, for the chip: "Sum", "Closing balance", "W.Avg by Balance".
+pub fn shelf_agg_label(v: &PivotValue) -> String {
+    let base = match v.time {
+        Some(t) => t.agg.label(),
+        None => v.agg.label(),
+    };
+    match v.weight_col.as_deref().filter(|w| !w.is_empty()) {
+        Some(w) if v.agg == PivotAgg::WeightedAvg || v.time.is_some_and(|t| t.agg == TimeAgg::WAvgAtClosing) => format!("{base} by {w}"),
+        _ => base.to_string(),
+    }
+}
+
+/// The one-click fix of the stock warning: a plain Sum or Count of a column tagged as a balance on a date-linked tab becomes
+/// Closing balance. `None` when the value needs no fix.
+pub fn shelf_stock_fix(v: &PivotValue, f: &ShelfField) -> Option<PivotValue> {
+    let plain_sum = v.time.is_none() && matches!(v.agg, PivotAgg::Sum | PivotAgg::Count);
+    (plain_sum && f.time_ok && f.number && f.tag == Some(ColumnTag::Balance)).then(|| PivotValue { field: v.field.clone(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::ClosingBalance)) })
+}
+
+/// The pivot the shelves make: every Rows field (nested when there are two or more), every Columns field, each Values field with
+/// its aggregation, and each Filters field with its picked values (none picked = all rows). `data_tab` is the tab's project key
+/// when it is a date-linked data tab (the time aggregations and the stock warning read it), else empty.
+pub fn shelf_pivot_spec(rows: &[String], columns: &[String], values: Vec<PivotValue>, filters: Vec<PivotFilter>, data_tab: &str) -> PivotSpec {
+    PivotSpec {
+        rows: rows.to_vec(),
+        columns: columns.to_vec(),
+        values,
+        filters,
+        row_totals: true,
+        column_totals: true,
+        layout: if rows.len() > 1 { PivotLayout::Nested { blank_line_after_group: false } } else { PivotLayout::default() },
+        data_tab: data_tab.to_string(),
+        ..Default::default()
+    }
+}

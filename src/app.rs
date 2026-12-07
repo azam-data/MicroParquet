@@ -300,6 +300,9 @@ pub struct MicroParquetApp {
     pub(crate) shell6: ui::shell6::Shell6Ui,
     /// When true (default in the desktop app), renders the 6-panel collapsible labelled rail and full 6-panel workspace.
     pub(crate) use_shell6_rail: bool,
+    /// R4: outside a project, a table with a snapshot date column gets Closing balance and Average balance without Model ▸ Calendar
+    /// (`ui::visuals_shelf`). On in Pivotry; MicroParquet keeps the Phase 9 rule (a project with a date link).
+    pub(crate) plain_time_scope: bool,
     /// The row-count "Details" dialog is open.
     pub row_details_open: bool,
     /// The last 50 status messages (time, text), newest last, and the "Messages" list's state.
@@ -528,6 +531,7 @@ impl MicroParquetApp {
             ws: ui::shell::WorkspaceUi { view: settings.last_view.as_deref().and_then(micro_parquet::workspace::View::from_name).unwrap_or_default(), ..Default::default() },
             shell6: ui::shell6::Shell6Ui::default(),
             use_shell6_rail: true,
+            plain_time_scope: !cfg!(feature = "banking"),
             row_details_open: false,
             status_log: Vec::new(),
             status_logged: String::new(),
@@ -761,63 +765,63 @@ impl MicroParquetApp {
                     return;
                 }
                 if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Visuals {
-                    let (tab_id_opt, col_names): (Option<u64>, Vec<String>) = self
-                        .tabs
-                        .get(self.active_tab)
-                        .map(|t| {
-                            (
-                                Some(t.id),
-                                t.cached_slice.get_column_names().into_iter().map(|s| s.to_string()).collect(),
-                            )
-                        })
-                        .unwrap_or((None, Vec::new()));
+                    let tab_id_opt: Option<u64> = self.tabs.get(self.active_tab).map(|t| t.id);
+                    let fields = self.shelf_fields();
                     if self.shell6.shelf_tab_id != tab_id_opt {
+                        // keep the shelves of the tab left, and bring back those of the tab shown (R4)
+                        let s6 = &mut self.shell6;
+                        if let Some(old) = s6.shelf_tab_id {
+                            let set = crate::ui::shell6::ShelfSet {
+                                rows: std::mem::take(&mut s6.shelf_rows),
+                                cols: std::mem::take(&mut s6.shelf_cols),
+                                vals: std::mem::take(&mut s6.shelf_vals),
+                                filters: std::mem::take(&mut s6.shelf_filters),
+                                val_aggs: std::mem::take(&mut s6.shelf_val_aggs),
+                                filter_values: std::mem::take(&mut s6.shelf_filter_values),
+                            };
+                            s6.shelves_by_tab.insert(old, set.clone());
+                            // a tab never seen yet starts from the same shelves (the fields it lacks are dropped below)
+                            s6.shelf_rows = set.rows;
+                            s6.shelf_cols = set.cols;
+                            s6.shelf_vals = set.vals;
+                            s6.shelf_filters = set.filters;
+                            s6.shelf_val_aggs = set.val_aggs;
+                            s6.shelf_filter_values = set.filter_values;
+                        }
+                        if let Some(set) = tab_id_opt.and_then(|id| s6.shelves_by_tab.get(&id)).cloned() {
+                            s6.shelf_rows = set.rows;
+                            s6.shelf_cols = set.cols;
+                            s6.shelf_vals = set.vals;
+                            s6.shelf_filters = set.filters;
+                            s6.shelf_val_aggs = set.val_aggs;
+                            s6.shelf_filter_values = set.filter_values;
+                        }
+                        s6.shelves_by_tab.retain(|id, _| self.tabs.iter().any(|t| t.id == *id));
                         self.shell6.shelf_tab_id = tab_id_opt;
                         // Remove any stale shelf columns that don't exist in the newly active tab.
-                        self.shell6.shelf_rows.retain(|c| col_names.iter().any(|x| x == c));
-                        self.shell6.shelf_cols.retain(|c| col_names.iter().any(|x| x == c));
-                        self.shell6.shelf_vals.retain(|c| col_names.iter().any(|x| x == c));
-                        self.shell6.shelf_filters.retain(|c| col_names.iter().any(|x| x == c));
+                        let has = |c: &String| fields.iter().any(|f| &f.name == c);
+                        self.shell6.shelf_rows.retain(has);
+                        self.shell6.shelf_cols.retain(has);
+                        self.shell6.shelf_vals.retain(has);
+                        self.shell6.shelf_filters.retain(has);
+                        self.shell6.shelf_val_aggs.retain(|c, _| has(c));
+                        self.shell6.shelf_filter_values.retain(|c, _| has(c));
+                        self.shell6.shelf_filter_popup = None;
                         self.shell6.sync_shelves_to_chart_studio();
                     }
                     let shelf_action = crate::ui::shell6::render_visuals_shelf_bar_interactive(
                         ui,
                         &mut self.shell6,
-                        &col_names,
+                        &fields,
                     );
-                    if let Some(crate::ui::shell6::VisualsShelfAction::ApplyToPivot) = shelf_action {
-                        if self.shell6.mode.is_read_only() {
-                            self.status_message = "Viewer mode is read-only. Switch to Author mode to build a pivot.".to_string();
-                        } else if !self.tabs.is_empty() {
-                            self.init_tool_defaults_from_active_tab();
-                            self.open_pivot_builder(None, false);
-                            if !self.shell6.shelf_rows.is_empty() {
-                                self.pivot_builder.spec.rows = self.shell6.shelf_rows.clone();
-                                if self.pivot_builder.spec.rows.len() > 1 {
-                                    self.pivot_builder.spec.layout = micro_parquet::models::PivotLayout::Nested {
-                                        blank_line_after_group: false,
-                                    };
-                                }
-                            }
-                            if !self.shell6.shelf_cols.is_empty() {
-                                self.pivot_builder.spec.columns = self.shell6.shelf_cols.clone();
-                            }
-                            if !self.shell6.shelf_vals.is_empty() {
-                                self.pivot_builder.spec.values = self
-                                    .shell6
-                                    .shelf_vals
-                                    .iter()
-                                    .map(|v| micro_parquet::models::PivotValue {
-                                        field: v.clone(),
-                                        agg: micro_parquet::models::PivotAgg::Sum,
-                                        weight_col: None,
-                                        time: None,
-                                    })
-                                    .collect();
-                            }
-                            self.active_tool = ActiveToolModal::PivotBuilder;
-                        }
+                    match shelf_action {
+                        Some(crate::ui::shell6::VisualsShelfAction::ApplyToPivot) => self.shelf_apply_to_pivot(),
+                        Some(crate::ui::shell6::VisualsShelfAction::OpenFilter(f)) => self.shelf_open_filter(&f),
+                        None => {}
                     }
+                    self.shelf_filter_popup_ui(&ui.ctx().clone());
+                    ui.add_space(micro_parquet::design::spacing::XS);
+                    self.render_shelf_chart(ui);
                     ui.add_space(micro_parquet::design::spacing::XS);
                     if self.shell6.charts_abc.open {
                         if let Some(tab) = self.tabs.get(self.active_tab) {

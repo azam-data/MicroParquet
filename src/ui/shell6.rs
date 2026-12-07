@@ -15,6 +15,31 @@ use micro_parquet::shell6::{
     AppMode, Panel6, RailGroup, VisualFilter, RAIL_COLLAPSED_W, RAIL_EXPANDED_W,
 };
 use micro_parquet::workspace::View;
+use micro_parquet::models::{PivotFilter, PivotValue};
+use micro_parquet::shell6::{shelf_agg_label, shelf_default_value, shelf_pivot_spec, shelf_value_choices, ShelfField};
+
+/// R4: the open value checklist of a Filters field on the Visuals shelf.
+#[derive(Clone, Debug, Default)]
+pub struct ShelfFilterPopup {
+    pub tab_id: u64,
+    pub field: String,
+    pub search: String,
+    /// `None` while the values are being read (over the whole table, on the worker).
+    pub values: Option<Result<(Vec<Option<String>>, bool), String>>,
+    pub checked: std::collections::HashSet<Option<String>>,
+}
+
+/// The shelves of one tab, kept while another tab is shown (R4): "Build Pivot from Shelves" opens the pivot in a new tab, and
+/// coming back to the data tab shows its shelves and chart as they were.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShelfSet {
+    pub rows: Vec<String>,
+    pub cols: Vec<String>,
+    pub vals: Vec<String>,
+    pub filters: Vec<String>,
+    pub val_aggs: std::collections::BTreeMap<String, PivotValue>,
+    pub filter_values: std::collections::BTreeMap<String, Vec<Option<String>>>,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shell6UndoSnapshot {
@@ -22,6 +47,8 @@ pub struct Shell6UndoSnapshot {
     pub shelf_cols: Vec<String>,
     pub shelf_vals: Vec<String>,
     pub shelf_filters: Vec<String>,
+    pub shelf_val_aggs: std::collections::BTreeMap<String, PivotValue>,
+    pub shelf_filter_values: std::collections::BTreeMap<String, Vec<Option<String>>>,
     pub formula_sources: std::collections::BTreeMap<String, String>,
     pub formula_metas: std::collections::BTreeMap<String, MeasureMeta>,
     pub report_title: String,
@@ -64,8 +91,24 @@ pub struct Shell6Ui {
     pub shelf_cols: Vec<String>,
     pub shelf_vals: Vec<String>,
     pub shelf_filters: Vec<String>,
+    /// R4: the aggregation each Values field picked (a field with none uses `shelf_default_value`).
+    pub shelf_val_aggs: std::collections::BTreeMap<String, PivotValue>,
+    /// R4: the values picked for each Filters field (none picked, or no entry = all rows).
+    pub shelf_filter_values: std::collections::BTreeMap<String, Vec<Option<String>>>,
+    /// R4: the open value checklist of a Filters field.
+    pub shelf_filter_popup: Option<ShelfFilterPopup>,
+    /// R4: where each Filters chip was drawn, for the checklist.
+    pub shelf_filter_rects: Vec<(String, egui::Rect)>,
+    /// R4: the chart of the shelves (from the pivot they make), its signature and whether it is being worked out.
+    pub shelf_chart: Option<Result<micro_parquet::charts::data::ChartData, String>>,
+    pub shelf_chart_sig: String,
+    pub shelf_chart_loading: bool,
+    /// R4: the date column a plain table's balances close on, picked by the user (by tab id); none = chosen from the column names.
+    pub shelf_date_cols: std::collections::BTreeMap<u64, String>,
     /// Tab ID that the current shelves were last synced against.
     pub shelf_tab_id: Option<u64>,
+    /// The shelves of the other tabs (by tab id).
+    pub shelves_by_tab: std::collections::BTreeMap<u64, ShelfSet>,
     /// Global undo/redo stack across Measures, Visuals shelves, and Report Studio.
     pub undo_stack: micro_parquet::shell6::GlobalUndoStack<Shell6UndoSnapshot>,
 }
@@ -103,7 +146,16 @@ impl Default for Shell6Ui {
             shelf_cols: Vec::new(),
             shelf_vals: Vec::new(),
             shelf_filters: Vec::new(),
+            shelf_val_aggs: std::collections::BTreeMap::new(),
+            shelf_filter_values: std::collections::BTreeMap::new(),
+            shelf_filter_popup: None,
+            shelf_filter_rects: Vec::new(),
+            shelf_chart: None,
+            shelf_chart_sig: String::new(),
+            shelf_chart_loading: false,
+            shelf_date_cols: std::collections::BTreeMap::new(),
             shelf_tab_id: None,
+            shelves_by_tab: Default::default(),
             undo_stack: micro_parquet::shell6::GlobalUndoStack::default(),
         }
     }
@@ -117,6 +169,8 @@ impl Shell6Ui {
             shelf_cols: self.shelf_cols.clone(),
             shelf_vals: self.shelf_vals.clone(),
             shelf_filters: self.shelf_filters.clone(),
+            shelf_val_aggs: self.shelf_val_aggs.clone(),
+            shelf_filter_values: self.shelf_filter_values.clone(),
             formula_sources: self.formula_sources.clone(),
             formula_metas: self.formula_metas.clone(),
             report_title: self.report_title.clone(),
@@ -131,6 +185,8 @@ impl Shell6Ui {
         self.shelf_cols = snap.shelf_cols;
         self.shelf_vals = snap.shelf_vals;
         self.shelf_filters = snap.shelf_filters;
+        self.shelf_val_aggs = snap.shelf_val_aggs;
+        self.shelf_filter_values = snap.shelf_filter_values;
         self.formula_engine = FormulaEngine::new();
         self.formula_sources = snap.formula_sources;
         self.formula_metas = snap.formula_metas;
@@ -179,6 +235,29 @@ impl Shell6Ui {
         } else {
             self.charts_abc.val2_col.clear();
         }
+    }
+
+    /// R4: the aggregation of a Values field: the one picked, else the field's default.
+    pub fn shelf_value(&self, f: &ShelfField) -> PivotValue {
+        self.shelf_val_aggs.get(&f.name).filter(|v| v.field == f.name).cloned().unwrap_or_else(|| shelf_default_value(f))
+    }
+
+    /// R4: the pivot the shelves make, on the fields of the active tab. A shelf field the tab no longer has stops with a message.
+    pub fn shelf_spec(&self, fields: &[ShelfField], data_tab: &str) -> Result<micro_parquet::models::PivotSpec, String> {
+        let find = |name: &str| fields.iter().find(|f| f.name == name).ok_or_else(|| format!("The field '{name}' is not in this table any more. Remove it from the shelf."));
+        for name in self.shelf_rows.iter().chain(&self.shelf_cols).chain(&self.shelf_filters) {
+            find(name)?;
+        }
+        let mut values = Vec::new();
+        for name in &self.shelf_vals {
+            values.push(self.shelf_value(find(name)?));
+        }
+        let filters = self
+            .shelf_filters
+            .iter()
+            .map(|f| PivotFilter { field: f.clone(), values: self.shelf_filter_values.get(f).cloned().unwrap_or_default() })
+            .collect();
+        Ok(shelf_pivot_spec(&self.shelf_rows, &self.shelf_cols, values, filters, data_tab))
     }
 
     /// Export all saved formula measures and their `MeasureMeta` for project serialization.
@@ -240,6 +319,8 @@ pub enum MeasuresAction {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VisualsShelfAction {
     ApplyToPivot,
+    /// Open the value checklist of this Filters field (its values are read on the worker).
+    OpenFilter(String),
 }
 
 /// Actions triggered by buttons on the Home panel.
@@ -817,11 +898,12 @@ pub fn render_measures_panel_with_df(
 }
 
 /// Interactive Visuals panel filter bar & Tableau-style shelf strip (Rows with unlimited indented
-/// levels, Columns, Values, and Filters). Drives Extended Chart Studio and Pivot Builder directly.
+/// levels, Columns, Values, and Filters). Drives the shelf chart and Pivot Builder directly.
+/// R4: each Values chip picks its aggregation; each Filters chip opens its value checklist.
 pub fn render_visuals_shelf_bar_interactive(
     ui: &mut egui::Ui,
     state: &mut Shell6Ui,
-    available_cols: &[String],
+    fields: &[ShelfField],
 ) -> Option<VisualsShelfAction> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
@@ -843,7 +925,7 @@ pub fn render_visuals_shelf_bar_interactive(
             let can_build = !state.shelf_rows.is_empty() || !state.shelf_vals.is_empty();
             if ui
                 .add_enabled(can_build, egui::Button::new("Build Pivot from Shelves"))
-                .on_hover_text("Create a nested pivot using all Rows levels, Columns, and Values on the shelves")
+                .on_hover_text("Create a pivot using all Rows levels, Columns, Values (with their aggregations) and Filters on the shelves")
                 .clicked()
             {
                 action = Some(VisualsShelfAction::ApplyToPivot);
@@ -872,19 +954,23 @@ pub fn render_visuals_shelf_bar_interactive(
         Add(&'static str, String),
         Remove(&'static str, usize),
         MoveLeft(&'static str, usize),
+        SetAgg(PivotValue),
     }
     let mut edit: Option<ShelfEdit> = None;
+    let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
+    let field_of = |name: &str| fields.iter().find(|f| f.name == name).cloned().unwrap_or_else(|| ShelfField { name: name.to_string(), ..Default::default() });
+    let mut filter_rects: Vec<(String, egui::Rect)> = Vec::new();
 
     tile::card_frame(dark)
         .inner_margin(egui::Margin::symmetric(spacing::MD, spacing::SM))
         .show(ui, |ui| {
-            let shelves: [(&'static str, &[String], bool); 4] = [
-                ("Rows", &state.shelf_rows, true),
-                ("Columns", &state.shelf_cols, false),
-                ("Values", &state.shelf_vals, false),
-                ("Filters", &state.shelf_filters, false),
+            let shelves: [(&'static str, &[String]); 4] = [
+                ("Rows", &state.shelf_rows),
+                ("Columns", &state.shelf_cols),
+                ("Values", &state.shelf_vals),
+                ("Filters", &state.shelf_filters),
             ];
-            for (shelf_name, items, show_levels) in shelves {
+            for (shelf_name, items) in shelves {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         theme::semibold(shelf_name)
@@ -899,12 +985,48 @@ pub fn render_visuals_shelf_bar_interactive(
                         );
                     } else {
                         for (idx, it) in items.iter().enumerate() {
-                            let label = if show_levels {
-                                format!("L{}: {it}", idx + 1)
-                            } else {
-                                it.clone()
-                            };
-                            let _ = chips::chip(ui, &label, true);
+                            match shelf_name {
+                                "Values" => {
+                                    // the aggregation of the field, picked from a menu
+                                    let f = field_of(it);
+                                    let current = state.shelf_value(&f);
+                                    let label = format!("{} \u{25BE}", current.label());
+                                    if read_only {
+                                        let _ = chips::chip(ui, &label, true);
+                                    } else {
+                                        ui.menu_button(label, |ui| {
+                                            for choice in shelf_value_choices(&f) {
+                                                if ui.selectable_label(choice == current, shelf_agg_label(&choice)).clicked() {
+                                                    edit = Some(ShelfEdit::SetAgg(choice));
+                                                    ui.close_menu();
+                                                }
+                                            }
+                                            if f.looks_like_balance() {
+                                                ui.separator();
+                                                let _ = ui
+                                                    .add_enabled(false, egui::Button::new("Closing balance"))
+                                                    .on_disabled_hover_text("Closing balance needs the date the balances are on: a column of type Date (set it in the schema screen), picked under the shelves when the table has several. In a project, link it in Model \u{25b8} Calendar\u{2026}.");
+                                            }
+                                        })
+                                        .response
+                                        .on_hover_text("Pick how this field is added up");
+                                    }
+                                }
+                                "Filters" => {
+                                    let pf = PivotFilter { field: it.clone(), values: state.shelf_filter_values.get(it).cloned().unwrap_or_default() };
+                                    let r = chips::chip(ui, &crate::ui::pivot_bar::filter_label(&pf), true).on_hover_text("Pick the values the pivot and the chart keep");
+                                    filter_rects.push((it.clone(), r.rect));
+                                    if r.clicked() {
+                                        action = Some(VisualsShelfAction::OpenFilter(it.clone()));
+                                    }
+                                }
+                                "Rows" => {
+                                    let _ = chips::chip(ui, &format!("L{}: {it}", idx + 1), true);
+                                }
+                                _ => {
+                                    let _ = chips::chip(ui, it, true);
+                                }
+                            }
                             if !read_only {
                                 if idx > 0 && ui.small_button("\u{25C0}").on_hover_text("Move left").clicked() {
                                     edit = Some(ShelfEdit::MoveLeft(shelf_name, idx));
@@ -915,10 +1037,10 @@ pub fn render_visuals_shelf_bar_interactive(
                             }
                         }
                     }
-                    if !read_only && !available_cols.is_empty() {
+                    if !read_only && !names.is_empty() {
                         ui.menu_button("+ Add", |ui| {
                             egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                                for col in available_cols {
+                                for col in &names {
                                     let already = items.iter().any(|x| x == col);
                                     if ui
                                         .add_enabled(!already, egui::Button::new(col))
@@ -934,6 +1056,7 @@ pub fn render_visuals_shelf_bar_interactive(
                 });
             }
         });
+    state.shelf_filter_rects = filter_rects;
 
     if let Some(ev) = edit {
         match ev {
@@ -946,7 +1069,12 @@ pub fn render_visuals_shelf_bar_interactive(
                     _ => &mut state.shelf_filters,
                 };
                 if !target.iter().any(|x| x == &col) {
-                    target.push(col);
+                    target.push(col.clone());
+                }
+                // a new Values field starts with its default (Closing balance for a balance, Count for text)
+                if shelf == "Values" {
+                    let v = shelf_default_value(&field_of(&col));
+                    state.shelf_val_aggs.insert(col, v);
                 }
             }
             ShelfEdit::Remove(shelf, idx) => {
@@ -958,7 +1086,19 @@ pub fn render_visuals_shelf_bar_interactive(
                     _ => &mut state.shelf_filters,
                 };
                 if idx < target.len() {
-                    target.remove(idx);
+                    let gone = target.remove(idx);
+                    match shelf {
+                        "Values" => {
+                            state.shelf_val_aggs.remove(&gone);
+                        }
+                        "Filters" => {
+                            state.shelf_filter_values.remove(&gone);
+                            if state.shelf_filter_popup.as_ref().is_some_and(|p| p.field == gone) {
+                                state.shelf_filter_popup = None;
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             }
             ShelfEdit::MoveLeft(shelf, idx) => {
@@ -972,6 +1112,10 @@ pub fn render_visuals_shelf_bar_interactive(
                 if idx > 0 && idx < target.len() {
                     target.swap(idx - 1, idx);
                 }
+            }
+            ShelfEdit::SetAgg(v) => {
+                state.push_undo(format!("{} of {}", shelf_agg_label(&v), v.field));
+                state.shelf_val_aggs.insert(v.field.clone(), v);
             }
         }
         state.sync_shelves_to_chart_studio();
@@ -996,11 +1140,11 @@ pub fn render_visuals_shelf_bar(
     if state.shelf_vals.is_empty() && !values.is_empty() {
         state.shelf_vals = values.iter().map(|s| (*s).to_string()).collect();
     }
-    let avail: Vec<String> = rows
+    let avail: Vec<ShelfField> = rows
         .iter()
         .chain(cols.iter())
-        .chain(values.iter())
-        .map(|s| (*s).to_string())
+        .map(|s| ShelfField { name: (*s).to_string(), ..Default::default() })
+        .chain(values.iter().map(|s| ShelfField { name: (*s).to_string(), number: true, ..Default::default() }))
         .collect();
     let _ = render_visuals_shelf_bar_interactive(ui, state, &avail);
 }
