@@ -6,9 +6,16 @@
 //! - Converts cleanly into an editable `DashPage`
 
 use micro_parquet::explore::{
-    explore_plan_to_dashboard_page, explore_table, ExploreTileKind, TableShape, MAX_EXPLORE_TILES,
+    explore_table, ExploreTileKind, TableShape, MAX_EXPLORE_TILES,
 };
 use polars::prelude::*;
+
+
+/// The Explore pages' items as one list (R3 splits them into a summary page and a charts page).
+fn one_page(plan: &micro_parquet::explore::ExplorePlan, key: &str) -> micro_parquet::dashboard::DashPage {
+    let pages = micro_parquet::explore::explore_plan_to_dashboard_pages(plan, key);
+    micro_parquet::dashboard::DashPage { items: pages.into_iter().flat_map(|p| p.items).collect(), ..Default::default() }
+}
 
 fn deposit_fixture() -> DataFrame {
     df!(
@@ -141,8 +148,9 @@ fn ds6_five_fixtures_produce_reconciled_deterministic_plans() {
         }
 
         // Converts cleanly into a DashPage
-        let page = explore_plan_to_dashboard_page(&plan1, "tab_1");
+        let page = one_page(&plan1, "tab_1");
         assert_eq!(page.items.len(), plan1.tiles.len());
-        assert!(!page.title.is_empty());
+        let pages = micro_parquet::explore::explore_plan_to_dashboard_pages(&plan1, "tab_1");
+        assert!(pages.iter().all(|p| !p.title.is_empty()));
     }
 }

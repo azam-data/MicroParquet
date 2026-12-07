@@ -6,7 +6,7 @@
 //! all-null or mixed-type.
 
 use crate::charts::spec::{ChartAgg, ChartKind, ChartSpec};
-use crate::dashboard::{DashItem, DashItemKind, DashPage, PageFilter, PageLayout, TableChartSpec, TextSpec};
+use crate::dashboard::{DashItem, DashItemKind, DashPage, DashRect, PageFilter, PageLayout, TableChartSpec, TextSize, TextSpec, GRID_GAP, PAGE_W};
 use crate::dates::{CalendarSettings, DateFieldRef, DatePart};
 use crate::kpi::{KpiSource, KpiSpec, KpiUnit, TableStat};
 use crate::models::{PivotAgg, PivotValue};
@@ -727,9 +727,12 @@ fn table_card(tile: &ExploreTile, tab_key: &str, field: &str, agg: PivotAgg, sta
     })
 }
 
-/// Converts an `ExplorePlan` into a real, editable `DashPage` ready for the Dashboard view and exports.
-pub fn explore_plan_to_dashboard_page(plan: &ExplorePlan, tab_key: &str) -> DashPage {
-    let mut items: Vec<DashItem> = Vec::with_capacity(plan.tiles.len());
+/// Converts an `ExplorePlan` into real, editable dashboard pages (R3): a summary page of cards (4 a row, each a card's height, on a
+/// free page) and a charts page (3 a
+/// row, 2 rows, so each chart has room for its labels and two more charts can be added before the cells get smaller). A plan with
+/// no charts gives the summary page alone.
+pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec<DashPage> {
+    let (mut cards, mut charts): (Vec<DashItem>, Vec<DashItem>) = (Vec::new(), Vec::new());
     for tile in &plan.tiles {
         let kind = match &tile.kind {
             // R2: the numbers are live cards over the whole table (after its steps and the page's filters), worked out by the
@@ -741,47 +744,62 @@ pub fn explore_plan_to_dashboard_page(plan: &ExplorePlan, tab_key: &str) -> Dash
                 table_card(tile, tab_key, measure, PivotAgg::Sum, TableStat::TopShare { dim: dim.clone(), k: *top_k }, KpiUnit::Percent, 1)
             }
             ExploreTileKind::DataQuality { .. } => table_card(tile, tab_key, "", PivotAgg::Count, TableStat::BlankCells, KpiUnit::AsIs, 0),
-            ExploreTileKind::Notice { message } => DashItemKind::Text(TextSpec {
-                text: format!("Warning: {message}\n{}", tile.why),
-                ..Default::default()
-            }),
+            // small words, so the warning fits a card's cell
+            ExploreTileKind::Notice { message } => DashItemKind::Text(TextSpec { text: format!("Warning: {message}\n{}", tile.why), size: TextSize::Small, ..Default::default() }),
             // R3: trend, top-N, mix and distribution are charts over the whole table of the tab, worked out by the engine
             _ => match tile_chart(tile) {
                 Some(chart) => DashItemKind::TableChart(Box::new(TableChartSpec { tab: tab_key.to_string(), chart })),
-                None => DashItemKind::Text(TextSpec { text: format!("{}\n{}", tile.title, tile.why), ..Default::default() }),
+                None => DashItemKind::Text(TextSpec { text: format!("{}\n{}", tile.title, tile.why), size: TextSize::Small, ..Default::default() }),
             },
         };
-        items.push(DashItem {
-            id: tile.id.clone(),
-            title_override: Some(tile.title.clone()),
-            kind,
-            rect: None,
-            slot: None,
-            unit: None,
-        });
+        let item = DashItem { id: tile.id.clone(), title_override: Some(tile.title.clone()), kind, rect: None, slot: None, unit: None };
+        if matches!(item.kind, DashItemKind::TableChart(_)) {
+            charts.push(item);
+        } else {
+            cards.push(item);
+        }
     }
 
-    let filters: Vec<PageFilter> = plan
-        .page_filters
-        .iter()
-        .enumerate()
-        .map(|(i, field)| PageFilter {
-            id: format!("ex_f{}", i + 1),
-            tab: tab_key.to_string(),
-            field: field.clone(),
-            label: field.clone(),
-            multi: true,
-            model: None,
-        })
-        .collect();
-
-    DashPage {
+    let filters = |page: &str| -> Vec<PageFilter> {
+        plan.page_filters
+            .iter()
+            .enumerate()
+            .map(|(i, field)| PageFilter { id: format!("{page}_f{}", i + 1), tab: tab_key.to_string(), field: field.clone(), label: field.clone(), multi: true, model: None })
+            .collect()
+    };
+    // the cards are a card's height, not a share of the page (a grid made each card half the page tall, mostly empty)
+    let w = (PAGE_W - GRID_GAP * (EXPLORE_CARDS_PER_ROW - 1) as f64) / EXPLORE_CARDS_PER_ROW as f64;
+    for (i, c) in cards.iter_mut().enumerate() {
+        let (col, row) = ((i % EXPLORE_CARDS_PER_ROW) as f64, (i / EXPLORE_CARDS_PER_ROW) as f64);
+        c.rect = Some(DashRect { x: col * (w + GRID_GAP), y: row * (EXPLORE_CARD_H + GRID_GAP), w, h: EXPLORE_CARD_H });
+    }
+    let mut pages = vec![DashPage {
         id: "explore_p1".into(),
         title: format!("Explore: {}", plan.table_name),
-        layout: PageLayout::Grid { per_row: 4 },
-        grid_rows: Some(3),
-        items,
-        filters,
+        layout: PageLayout::Free,
+        grid_per_row: Some(EXPLORE_CARDS_PER_ROW),
+        items: cards,
+        filters: filters("explore_p1"),
         ..Default::default()
+    }];
+    if !charts.is_empty() {
+        pages.push(DashPage {
+            id: "explore_p2".into(),
+            title: format!("Charts: {}", plan.table_name),
+            layout: PageLayout::Grid { per_row: EXPLORE_CHARTS_PER_ROW },
+            grid_rows: Some(EXPLORE_CHART_ROWS),
+            items: charts,
+            filters: filters("explore_p2"),
+            ..Default::default()
+        });
     }
+    pages
 }
+
+/// The summary page's cards a row, and the charts page's charts a row and rows (R3: at 125% display scaling and 100% zoom, a chart
+/// of a 2 × 3 grid has room for its title, labels and notes; a 3 × 4 grid of mixed cards and charts did not).
+pub const EXPLORE_CARDS_PER_ROW: usize = 4;
+/// A summary card's height, in page units (a page is 1000 × 625).
+pub const EXPLORE_CARD_H: f64 = 130.0;
+pub const EXPLORE_CHARTS_PER_ROW: usize = 3;
+pub const EXPLORE_CHART_ROWS: usize = 2;

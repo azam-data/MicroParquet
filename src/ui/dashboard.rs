@@ -515,14 +515,14 @@ impl MicroParquetApp {
         self.model_ensure_key(tab_id);
         let tab_key = self.project.keys.get(&tab_id).cloned().unwrap_or_else(|| format!("tab_{tab_id}"));
         let plan = done.plan;
-        let page = micro_parquet::explore::explore_plan_to_dashboard_page(&plan, &tab_key);
+        let pages = micro_parquet::explore::explore_plan_to_dashboard_pages(&plan, &tab_key);
         self.status_message = format!("Explored all {} rows of '{}'.", micro_parquet::models::format_with_commas(plan.total_rows as f64, 0), title);
         self.dashboard_ui.undo_explore = Some(self.project.dashboard.clone());
         self.dashboard_ui.explore_banner = Some(plan.banner);
         self.project.dashboard = Some(Dashboard {
             id: format!("explore_{tab_id}"),
             title: format!("Explore: {title}"),
-            pages: vec![page],
+            pages,
             ..Default::default()
         });
         self.dashboard_ui.open = true;
@@ -1612,7 +1612,7 @@ impl MicroParquetApp {
                 (_, Some(ItemData::Extended(e)), _) => {
                     let h = (child.available_height() - theme::SPACE_XS).max(theme::SPACE_L);
                     let rect = child.allocate_exact_size(egui::vec2(child.available_width(), h), egui::Sense::hover()).0;
-                    match micro_parquet::charts::extended::extended_layout(e, egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), self.dark_mode) {
+                    match micro_parquet::charts::extended::extended_layout(e, "", egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), self.dark_mode) {
                         Ok(layout) => crate::ui::chart_render::paint_layout(&child.painter_at(rect), &crate::ui::chart_render::layout_moved(layout, rect.min.to_vec2())),
                         Err(m) => {
                             child.label(egui::RichText::new(m).color(tk.danger));

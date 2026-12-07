@@ -227,11 +227,12 @@ pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Re
     Ok(ExtendedData { chart: chart.clone(), pairs, rows, notes })
 }
 
-/// The tile's drawing, in `rect`: the same Wave A/B layout the studio draws. Series are named after their columns.
-pub fn extended_layout(data: &ExtendedData, rect: Rect, dark: bool) -> Result<ChartLayout, String> {
+/// The tile's drawing, in `rect`: the same Wave A/B layout the studio draws. Series are named after their columns. `title` is
+/// drawn at the top (the PDF's tile has no header of its own; the app's tile passes "").
+pub fn extended_layout(data: &ExtendedData, title: &str, rect: Rect, dark: bool) -> Result<ChartLayout, String> {
     dashboard_form_check(&data.chart.kind)?;
     let p = &data.pairs;
-    let title = String::new();
+    let title = title.to_string();
     let k = data.chart.kind.trim().to_ascii_lowercase();
     let layout = match k.as_str() {
         "combo" => layout_wave_a(

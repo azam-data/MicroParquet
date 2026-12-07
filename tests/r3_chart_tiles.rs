@@ -9,12 +9,19 @@ use micro_parquet::charts::spec::ChartKind;
 use micro_parquet::dashboard::{compute_item, DashItemKind, DashRect, ItemData, ItemRequest, ItemSource, PageFilter, TableChartSpec};
 use micro_parquet::dashboard_pdf::{export_dashboard_pdf, DashPdfPlan, PdfDashItem, PdfDashPage};
 use micro_parquet::engine::compile_tab_lazy;
-use micro_parquet::explore::{explore_lazy, explore_plan_to_dashboard_page, ExploreTileKind, TrendGrain};
+use micro_parquet::explore::{explore_lazy, ExploreTileKind, TrendGrain};
 use micro_parquet::models::*;
 use micro_parquet::project::SavedExtendedChart;
 use polars::prelude::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+
+/// The Explore pages' items as one list (R3 splits them into a summary page and a charts page).
+fn one_page(plan: &micro_parquet::explore::ExplorePlan, key: &str) -> micro_parquet::dashboard::DashPage {
+    let pages = micro_parquet::explore::explore_plan_to_dashboard_pages(plan, key);
+    micro_parquet::dashboard::DashPage { items: pages.into_iter().flat_map(|p| p.items).collect(), ..Default::default() }
+}
 
 const ROWS: usize = 2_500;
 const BRANCHES: [&str; 12] = ["Dhaka", "Chattogram", "Sylhet", "Khulna", "Rajshahi", "Barishal", "Rangpur", "Mymensingh", "Cumilla", "Bogura", "Gazipur", "Narayanganj"];
@@ -84,7 +91,7 @@ fn r3_explore_gives_chart_tiles_not_text_boxes() {
     let d = dir("tiles");
     let src = write_csv(&d, false);
     let plan = explore_lazy(compile_tab_lazy(&src, &[], &d).unwrap(), "deposits").unwrap();
-    let page = explore_plan_to_dashboard_page(&plan, "deposits");
+    let page = one_page(&plan, "deposits");
     assert!((6..=12).contains(&page.items.len()), "{} tiles", page.items.len());
     // no text box except a notice
     for (item, tile) in page.items.iter().zip(&plan.tiles) {
@@ -112,7 +119,7 @@ fn r3_explore_charts_equal_polars_over_every_row() {
     let df = table(&src, &d);
     let total: f64 = df.column("Balance").unwrap().f64().unwrap().sum().unwrap();
     let plan = explore_lazy(compile_tab_lazy(&src, &[], &d).unwrap(), "deposits").unwrap();
-    let page = explore_plan_to_dashboard_page(&plan, "deposits");
+    let page = one_page(&plan, "deposits");
     let chart = |k: ChartKind| -> TableChartSpec {
         page.items.iter().find_map(|i| match &i.kind {
             DashItemKind::TableChart(t) if t.chart.kind == k => Some((**t).clone()),
@@ -169,7 +176,7 @@ fn r3_a_page_filter_changes_a_chart_tile() {
     let src = write_csv(&d, false);
     let df = table(&src, &d);
     let plan = explore_lazy(compile_tab_lazy(&src, &[], &d).unwrap(), "deposits").unwrap();
-    let page = explore_plan_to_dashboard_page(&plan, "deposits");
+    let page = one_page(&plan, "deposits");
     let line = page.items.iter().find_map(|i| match &i.kind {
         DashItemKind::TableChart(t) if t.chart.kind == ChartKind::Line => Some((**t).clone()),
         _ => None,
@@ -215,7 +222,7 @@ fn r3_an_extended_chart_on_the_dashboard_is_the_chart_from_every_row() {
         }
     }
     assert!(close(e.pairs.v1.iter().sum(), total));
-    let layout = extended_layout(&e, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(480.0, 300.0)), false).unwrap();
+    let layout = extended_layout(&e, "", egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(480.0, 300.0)), false).unwrap();
     assert!(!layout.prims.is_empty(), "the chart is drawn");
 
     // a page filter on the tab reaches it
@@ -266,20 +273,46 @@ fn r3_the_dashboard_pdf_draws_the_charts() {
     let d = dir("pdf");
     let src = write_csv(&d, false);
     let plan = explore_lazy(compile_tab_lazy(&src, &[], &d).unwrap(), "deposits").unwrap();
-    let page = explore_plan_to_dashboard_page(&plan, "deposits");
-    let mut items = Vec::new();
-    for (k, item) in page.items.iter().enumerate() {
-        let DashItemKind::TableChart(t) = &item.kind else { continue };
-        let data = run(ItemSource::Chart { base: src.clone(), steps: Vec::new(), spec: t.chart.clone() }, Vec::new(), &d);
-        items.push(PdfDashItem { id: item.id.clone(), title: t.chart.title.clone(), rect: DashRect { x: 10.0 + (k % 2) as f64 * 495.0, y: 10.0 + (k / 2 % 3) as f64 * 200.0, w: 480.0, h: 190.0 }, data, scale: (1.0, 2, String::new()), kpi: None });
+    let mut pages = micro_parquet::explore::explore_plan_to_dashboard_pages(&plan, "deposits");
+    assert_eq!(pages.len(), 2, "a summary page and a charts page");
+    // the charts page with two extended charts added, as "Add to dashboard" puts them: the two free cells of the 3 × 2 grid
+    let mut page = pages.remove(1);
+    assert_eq!(page.items.len(), 4);
+    for (n, kind) in ["Pareto", "Funnel"].into_iter().enumerate() {
+        let mut c = pareto("deposits");
+        c.kind = kind.into();
+        page.items.push(micro_parquet::dashboard::DashItem { id: format!("x{n}"), kind: DashItemKind::Extended(c), ..Default::default() });
     }
-    let ItemData::Extended(e) = run(ItemSource::Extended { base: src.clone(), steps: Vec::new(), chart: pareto("deposits") }, Vec::new(), &d) else { panic!() };
-    items.push(PdfDashItem { id: "x".into(), title: "Pareto".into(), rect: DashRect { x: 10.0, y: 410.0, w: 480.0, h: 200.0 }, data: ItemData::Extended(e), scale: (1.0, 2, String::new()), kpi: None });
+    let rects = micro_parquet::dashboard::item_rects(&page).unwrap();
+    let mut items = Vec::new();
+    for (item, rect) in page.items.iter().zip(rects) {
+        let source = match &item.kind {
+            DashItemKind::TableChart(t) => ItemSource::Chart { base: src.clone(), steps: Vec::new(), spec: t.chart.clone() },
+            DashItemKind::Extended(c) => ItemSource::Extended { base: src.clone(), steps: Vec::new(), chart: c.clone() },
+            other => panic!("not a chart: {other:?}"),
+        };
+        items.push(PdfDashItem { id: item.id.clone(), title: item.id.clone(), rect, data: run(source, Vec::new(), &d), scale: (1.0, 2, String::new()), kpi: None });
+    }
     let n = items.len();
-    assert_eq!(n, 5, "four explore charts and the Pareto");
-    let plan = DashPdfPlan { title: "R3".into(), pages: vec![PdfDashPage { title: "Explore".into(), page_h: 625.0, items, background: None, footer: String::new() }] };
+    let plan = DashPdfPlan { title: "R3".into(), pages: vec![PdfDashPage { title: "Charts".into(), page_h: page.height(), items, background: None, footer: String::new() }] };
     let out = d.join("r3.pdf");
     let rep = export_dashboard_pdf(&plan, &out).unwrap();
     assert_eq!(rep.placed.len(), n);
+    // a chart too small for its cell would print its message instead, and the report would name it
+    assert!(rep.cut.is_empty(), "{:?}", rep.cut);
     assert!(std::fs::read(&out).unwrap().starts_with(b"%PDF-"));
+}
+
+#[test]
+fn r3_a_chart_too_small_for_its_cell_is_named_in_the_pdf_report() {
+    let d = dir("pdfsmall");
+    let src = write_csv(&d, false);
+    let plan = explore_lazy(compile_tab_lazy(&src, &[], &d).unwrap(), "deposits").unwrap();
+    let page = micro_parquet::explore::explore_plan_to_dashboard_pages(&plan, "deposits").remove(1);
+    let DashItemKind::TableChart(t) = &page.items[0].kind else { panic!() };
+    let data = run(ItemSource::Chart { base: src.clone(), steps: Vec::new(), spec: t.chart.clone() }, Vec::new(), &d);
+    let item = PdfDashItem { id: "c".into(), title: "Tiny".into(), rect: DashRect { x: 0.0, y: 0.0, w: 120.0, h: 60.0 }, data, scale: (1.0, 2, String::new()), kpi: None };
+    let plan = DashPdfPlan { title: "R3".into(), pages: vec![PdfDashPage { title: "P".into(), page_h: 625.0, items: vec![item], background: None, footer: String::new() }] };
+    let rep = export_dashboard_pdf(&plan, &d.join("small.pdf")).unwrap();
+    assert!(rep.cut.iter().any(|c| c.starts_with("The chart 'Tiny' is not drawn on page 1")), "{:?}", rep.cut);
 }

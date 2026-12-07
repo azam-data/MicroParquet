@@ -17,6 +17,14 @@
 - **Exports.** PDF: the chart. PowerPoint: the numbers as a table, with a note (no native PPTX chart for these forms). HTML: a note that the chart is in the app, the PDF and the PowerPoint file. A click on another item does not cross-filter an extended chart in the HTML file.
 - **Old dashboards.** Text boxes that an earlier "Add to dashboard" made stay text boxes. An extended chart item without a table says "Add it again from the Visuals panel".
 
+## After the owner's check (7 Dec): charts too small at 100% zoom
+The owner's check passed except the zoom: at 100% (and in the PDF) every Explore chart said "too small", and at 75% the labels ran into each other. The cause was the layout, not the numbers: 14 items on one 3 × 4 grid gave each chart about 150 of the page's 625 units, too short once the title, the unit line and the labels are drawn.
+- **Two Explore pages.** "Explore: <table>" holds the cards at a card's height (130 units, 4 a row, a free page), so they no longer stretch to half the page. "Charts: <table>" holds the charts on a 3 × 2 grid (about 327 × 307 units each), with two cells left for charts added from the Visuals panel. Both pages have the same filters.
+- **Labels that never overlap.** Combo and Pareto labels are centred under their bars and shortened in the middle ("De…01") to the bar's room; when even that doesn't fit, every k-th label is shown. Funnel labels are centred on their stage and left out when the stages are thinner than a line of text. This changes the studio's preview too (same layout).
+- **The warning card** uses small type; the PDF wraps a text box's lines to its frame (a long warning ran off the page).
+- **PDF.** An extended chart prints its title. A chart too small for its cell is named in the export message ("The chart '…' is not drawn on page 2: …") instead of printing its message silently; the message now says "item(s) don't fit their place on the page" (it said "table(s) were cut", also for text boxes).
+- **Sizes checked by a screen test** (`r3_explore_charts_draw_at_125_percent_scaling_and_100_percent_zoom`): 1920 × 1080 at 125% scaling with 100% and 105% zoom, and 1600 × 900 at 80%: every chart is drawn. On a 1366 × 768 screen at 125% the distribution's range labels don't fit a cell and the tile says so (fewer bins did not help); that screen is below the plan's target. Stub proof: 4 chart rows instead of 2 failed the test.
+
 ## Found on the way
 - A trend by month was in A-to-Z order ("Apr, Aug, Dec…"). Explore now sets the date part's calendar order. The test caught it.
 

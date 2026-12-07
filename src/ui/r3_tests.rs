@@ -61,3 +61,95 @@ fn r3_a_form_that_needs_made_up_numbers_is_refused_and_nothing_is_added() {
     assert!(app.project.dashboard.as_ref().map_or(true, |d| d.pages.iter().all(|p| p.items.is_empty())));
     assert!(app.project.extended_charts.is_empty());
 }
+
+// ------------------------------------------------------------------------------------------- the tiles at the owner's sizes
+
+use crate::ui::render_tests::screen;
+use crate::ui::render_tests_p4::Rig;
+use polars::prelude::{DataFrame, DataType, IntoSeries, NamedFrom, Series};
+
+const BRANCHES: [&str; 12] = ["Dhaka", "Chattogram", "Sylhet", "Khulna", "Rajshahi", "Barishal", "Rangpur", "Mymensingh", "Cumilla", "Bogura", "Gazipur", "Narayanganj"];
+
+/// 2,000 deposits: Branch (12), Deposit Type (6), Report Date (12 month-ends), Balance, Rate.
+fn deposits() -> DataFrame {
+    let n = 2_000usize;
+    let days: Vec<i32> = (0..n).map(|i| 20_454 + 30 * (i % 12) as i32).collect();
+    DataFrame::new(vec![
+        Series::new("Branch".into(), (0..n).map(|i| BRANCHES[(i / 3 + i / 50) % 12]).collect::<Vec<_>>()).into(),
+        Series::new("Deposit Type".into(), (0..n).map(|i| format!("Deposit Type 0{}", 1 + i % 6)).collect::<Vec<_>>()).into(),
+        Series::new("Report Date".into(), days).cast(&DataType::Date).expect("dates").into_series().into(),
+        Series::new("Balance".into(), (0..n).map(|i| ((i * 7_919) % 100_000) as f64 * 1_000.0).collect::<Vec<f64>>()).into(),
+        Series::new("Rate".into(), (0..n).map(|i| 4.0 + ((i * 37) % 900) as f64 / 100.0).collect::<Vec<f64>>()).into(),
+    ])
+    .expect("frame")
+}
+
+/// Explores the table at `ppp` and a window of `w` × `h` points, at app zoom `zoom`, and waits until every item of `page` has its numbers.
+fn explored(name: &str, ppp: f32, w: f32, h: f32, zoom: f32) -> Rig {
+    let mut app = crate::ui::tests::test_app(name);
+    let src = crate::ui::tests::parquet_source(&app.paths.root_dir.clone(), "deposits", deposits());
+    crate::ui::tests::open_tab(&mut app, src, vec![]);
+    let (ctx, input) = screen(ppp, w, h);
+    app.set_zoom(&ctx, zoom);
+    let mut rig = Rig { app, ctx, input, what: format!("ppp {ppp} {w}x{h} zoom {zoom}") };
+    rig.draw(3);
+    rig.app.explore_tab(0);
+    wait(&mut rig, |r| r.app.project.dashboard.is_some());
+    rig
+}
+
+fn wait(rig: &mut Rig, done: impl Fn(&Rig) -> bool) {
+    let start = std::time::Instant::now();
+    while !done(rig) {
+        assert!(start.elapsed() < std::time::Duration::from_secs(60), "{}: timed out", rig.what);
+        rig.draw(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+fn page_done(rig: &Rig) -> bool {
+    let d = rig.app.project.dashboard.as_ref().expect("dashboard");
+    d.pages[rig.app.dashboard_ui.page].items.iter().all(|i| matches!(i.kind, DashItemKind::Text(_)) || rig.app.dashboard_ui.items.get(&i.id).is_some_and(|v| v.data.is_some() || v.error.is_some()))
+}
+
+#[test]
+fn r3_explore_charts_draw_at_125_percent_scaling_and_100_percent_zoom() {
+    // the office laptop (1920 × 1080 at 125%) at 100% zoom and at the app's default zoom, and a 1600 × 900 window at 80%.
+    // (On a 1366 × 768 screen at 125% the distribution's range labels don't fit a cell, and the tile says so.)
+    for (ppp, w, h, zoom) in [(1.25, 1536.0 / 1.25, 864.0 / 1.25, 1.0), (1.25, 1536.0 / 1.25, 864.0 / 1.25, theme::UI_ZOOM_DEFAULT), (0.8, 1600.0, 900.0, 1.0)] {
+        let mut rig = explored("r3_explore_sizes", ppp, w, h, zoom);
+        let what = rig.what.clone();
+        let d = rig.app.project.dashboard.clone().expect("dashboard");
+        assert_eq!(d.pages.len(), 2, "{what}: a summary page and a charts page");
+        rig.app.dashboard_ui.page = 1;
+        rig.app.dashboard_ui.last_tick_fp = None;
+        wait(&mut rig, page_done);
+        let p = rig.draw(3);
+        for item in &d.pages[1].items {
+            let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", item.id.clone()))).unwrap_or_else(|| panic!("{what}: '{}' is drawn", item.id));
+            assert_eq!(shown.layout.message, None, "{what}: '{:?}' at {:?}", item.title_override, shown.rect);
+        }
+        assert!(!p.boxes.iter().any(|(t, _)| t.contains("too small")), "{what}: a tile says it is too small");
+    }
+}
+
+#[test]
+fn r3_extended_tiles_draw_without_labels_running_into_each_other() {
+    let mut rig = explored("r3_explore_ext", 1.25, 1536.0 / 1.25, 864.0 / 1.25, 1.0);
+    let what = rig.what.clone();
+    rig.app.dashboard_ui.page = 1;
+    for (n, kind) in ["Pareto", "Funnel"].into_iter().enumerate() {
+        let c = SavedExtendedChart { id: format!("ext_chart_{n}"), title: format!("{kind} (Balance)"), kind: kind.into(), cat_col: "Deposit Type".into(), val_col: "Balance".into(), val2_col: String::new(), top_n: None, tab: rig.app.project.keys.values().next().cloned().expect("a key") };
+        rig.app.add_extended_chart_to_dashboard(c).expect("added");
+    }
+    rig.app.dashboard_ui.last_tick_fp = None;
+    wait(&mut rig, page_done);
+    let p = rig.draw(3);
+    let labels: Vec<&(String, egui::Rect)> = p.boxes.iter().filter(|(t, _)| t.starts_with("Deposit Type") || t.starts_with("Depos")).collect();
+    assert!(labels.len() >= 10, "{what}: the Pareto's and the Funnel's labels are drawn: {labels:?}");
+    for (i, (ta, a)) in labels.iter().enumerate() {
+        for (tb, b) in &labels[i + 1..] {
+            assert!(!a.shrink(0.5).intersects(b.shrink(0.5)), "{what}: '{ta}' {a:?} runs into '{tb}' {b:?}");
+        }
+    }
+}

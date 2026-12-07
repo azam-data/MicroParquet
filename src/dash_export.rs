@@ -184,7 +184,8 @@ pub fn export_pdf(src: &ExportSrc, path: &Path) -> Result<(String, DashPdfReport
     let report = export_dashboard_pdf(&DashPdfPlan { title: src.title.clone(), pages }, path)?;
     let mut msg = format!("PDF with {} page(s) written to {}.", src.pages.len(), path.display());
     if !report.cut.is_empty() {
-        msg.push_str(&format!(" {} table(s) were cut to fit the page: {}", report.cut.len(), report.cut.join(" ")));
+        // R3: a table cut to fit, a text box longer than its frame, or a chart too small for its cell
+        msg.push_str(&format!(" {} item(s) don't fit their place on the page: {}", report.cut.len(), report.cut.join(" ")));
     }
     Ok((msg, report))
 }

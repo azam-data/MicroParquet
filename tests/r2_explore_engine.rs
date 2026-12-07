@@ -5,11 +5,18 @@
 
 use micro_parquet::dashboard::{compute_item, DashItemKind, ItemData, ItemRequest, ItemSource, PageFilter};
 use micro_parquet::engine::compile_tab_lazy;
-use micro_parquet::explore::{explore_lazy, explore_plan_to_dashboard_page, ExploreTileKind};
+use micro_parquet::explore::{explore_lazy, ExploreTileKind};
 use micro_parquet::kpi::{KpiSpec, TableStat};
 use micro_parquet::models::*;
 use polars::prelude::*;
 use std::path::{Path, PathBuf};
+
+
+/// The Explore pages' items as one list (R3 splits them into a summary page and a charts page).
+fn one_page(plan: &micro_parquet::explore::ExplorePlan, key: &str) -> micro_parquet::dashboard::DashPage {
+    let pages = micro_parquet::explore::explore_plan_to_dashboard_pages(plan, key);
+    micro_parquet::dashboard::DashPage { items: pages.into_iter().flat_map(|p| p.items).collect(), ..Default::default() }
+}
 
 const ROWS: usize = 2_500;
 const BRANCHES: [&str; 7] = ["Dhaka", "Chattogram", "Sylhet", "Khulna", "Rajshahi", "Barishal", "Rangpur"];
@@ -63,7 +70,7 @@ fn card(spec: &KpiSpec, src: &TabSource, steps: &[TransformStep], picks: Vec<(Pa
 
 fn cards(src: &TabSource, d: &Path) -> Vec<KpiSpec> {
     let plan = explore_lazy(compile_tab_lazy(src, &[], d).unwrap(), "deposits").unwrap();
-    let page = explore_plan_to_dashboard_page(&plan, "deposits");
+    let page = one_page(&plan, "deposits");
     page.items
         .iter()
         .filter_map(|i| match &i.kind {
