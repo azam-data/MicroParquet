@@ -95,7 +95,7 @@ fn kpi_rows(rows: &[(&str, KpiSpec, KpiValue)]) -> String {
     let body: Vec<Vec<String>> = rows
         .iter()
         .map(|(name, s, v)| {
-            let w = view(s, v, KpiUnit::Auto);
+            let w = view(s, v, KpiUnit::Crore);
             vec![name.to_string(), w.value_text, w.change_text, format!("{} {}", w.arrow, w.words), tone(w.tone).to_string()]
         })
         .collect();

@@ -536,7 +536,7 @@ fn chart_look(source: &ItemSource, ia: &ItemAnswers) -> String {
 
 /// The whole table of answers as one JSON text.
 pub fn answers_json(plan: &ReportPlan, answers: &[PageAnswers]) -> String {
-    answers_json_with(plan, answers, crate::kpi::KpiUnit::Crore)
+    answers_json_with(plan, answers, if crate::edition::HAS_BANKING { crate::kpi::KpiUnit::Crore } else { crate::kpi::KpiUnit::Absolute })
 }
 
 /// The same, with the dashboard's own unit for money on the KPI cards (`Dashboard.default_kpi_unit`).

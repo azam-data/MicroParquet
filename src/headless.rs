@@ -186,7 +186,7 @@ pub(crate) fn run_headless_cli(args: &crate::CliArgs, paths: &PortablePaths) -> 
                 export_tabs_to_pdf(
                     vec![("Headless_Report".to_string(), df, HashMap::new())],
                     tmp,
-                    NumberDisplayFormat::BdtCrore,
+                    micro_parquet::edition::default_number_format(),
                     2,
                 )
             })

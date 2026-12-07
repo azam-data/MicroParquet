@@ -268,7 +268,7 @@ impl MicroParquetApp {
             ui.label("Percent (9.5 means 9.5%); shocks are in basis points");
         });
         ui.add_space(theme::SPACE_S);
-        ui.add(egui::Label::new(egui::RichText::new("Tables and exports use these units. A dashboard item has its own unit (Crore unless you change it), so a chart and a table side by side agree.").color(tk.muted)).wrap());
+        ui.add(egui::Label::new(egui::RichText::new("Tables and exports use these units. A dashboard item has its own unit (plain or Crore, as set), so a chart and a table side by side agree.").color(tk.muted)).wrap());
     }
 
     fn settings_calendar(&mut self, ui: &mut egui::Ui, rects: &mut Vec<(String, egui::Rect)>) {

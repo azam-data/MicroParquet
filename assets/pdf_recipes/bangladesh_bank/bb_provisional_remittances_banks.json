@@ -20,11 +20,11 @@
   ],
   "columns": [
     { "name": "Bank", "x_min": 80.0, "x_max": 210.0 },
-    { "name": "October 2026", "x_min": 210.0, "x_max": 285.0 },
-    { "name": "01-07 November 2026", "x_min": 285.0, "x_max": 360.0 },
-    { "name": "08-14 November 2026", "x_min": 360.0, "x_max": 435.0 },
-    { "name": "15-21 November 2026", "x_min": 435.0, "x_max": 505.0 },
-    { "name": "01-21 November 2026", "x_min": 505.0, "x_max": 600.0 }
+    { "name": "Column 2", "x_min": 210.0, "x_max": 285.0 },
+    { "name": "Column 3", "x_min": 285.0, "x_max": 360.0 },
+    { "name": "Column 4", "x_min": 360.0, "x_max": 435.0 },
+    { "name": "Column 5", "x_min": 435.0, "x_max": 505.0 },
+    { "name": "Column 6", "x_min": 505.0, "x_max": 600.0 }
   ],
   "row_tolerance": 3.5,
   "default_indicator": "Workers' Remittance",

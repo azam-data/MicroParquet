@@ -317,14 +317,20 @@ pub struct DashItem {
 
 /// The unit a pivot item's money columns are shown in (Phase 10): Crore unless the item says otherwise. Counts and shares are not money
 /// and follow the app's unit rule: counts whole, shares and rates as they are.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemUnit {
-    #[default]
     Crore,
     Lakh,
     Million,
     Thousand,
     Absolute,
+}
+
+/// The edition's own unit: Crore in MicroParquet, whole amounts in Pivotry.
+impl Default for ItemUnit {
+    fn default() -> Self {
+        crate::edition::default_item_unit()
+    }
 }
 
 impl ItemUnit {
@@ -335,7 +341,7 @@ impl ItemUnit {
             ItemUnit::Lakh => "Lakh",
             ItemUnit::Million => "Million",
             ItemUnit::Thousand => "Thousand",
-            ItemUnit::Absolute => "Absolute (BDT)",
+            ItemUnit::Absolute => if crate::edition::HAS_BANKING { "Absolute (BDT)" } else { "Plain numbers" },
         }
     }
     pub fn divisor(self) -> f64 {
@@ -354,7 +360,7 @@ impl ItemUnit {
             ItemUnit::Lakh => "Lakh",
             ItemUnit::Million => "M",
             ItemUnit::Thousand => "K",
-            ItemUnit::Absolute => "BDT",
+            ItemUnit::Absolute => if crate::edition::HAS_BANKING { "BDT" } else { "" },
         }
     }
 }
@@ -403,6 +409,7 @@ pub fn cell_scale(kind: CellKind, unit: ItemUnit) -> (f64, usize) {
 /// A heading with its unit: "Sum of Balance (Cr)", "Average of Rate", "Share (%)".
 pub fn heading_with_unit(name: &str, kind: CellKind, unit: ItemUnit) -> String {
     match kind {
+        CellKind::Money if unit.short().is_empty() => name.to_string(),
         CellKind::Money => format!("{} ({})", name, unit.short()),
         CellKind::Share => format!("{} (%)", name),
         CellKind::Count | CellKind::Plain => name.to_string(),

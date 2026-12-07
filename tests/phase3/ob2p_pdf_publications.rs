@@ -370,3 +370,28 @@ fn ob2p_flatedecode_and_tounicode_cmap_real_lopdf_extraction() {
     assert!(boxes.iter().any(|b| b.text == "2025-26" && (b.x - 40.0).abs() < 0.1));
     assert!(boxes.iter().any(|b| b.text == "2,477.87"));
 }
+
+#[test]
+fn r5_unreadable_period_heading_is_refused_naming_the_column() {
+    let bytes = std::fs::read("tests/fixtures/pdf/21Nov2026.pdf").expect("read fixture");
+    let boxes = extract_pdf_text_boxes(&bytes).expect("extract boxes");
+    let recipes = load_recipe_pack(Path::new("assets/pdf_recipes/bangladesh_bank"))
+        .expect("load recipes");
+    let recipe = recipes
+        .iter()
+        .find(|r| r.id == "bb_provisional_remittances_banks")
+        .expect("remittance recipe");
+    // Remove every heading box that sits over the first value column (October).
+    let col = &recipe.columns[1];
+    let mut mutated = boxes.clone();
+    let before = mutated.len();
+    mutated.retain(|b| {
+        !(b.x + 15.0 >= col.x_min && b.x + 15.0 < col.x_max
+            && (b.text.contains("October") || b.text.trim() == "2026"))
+    });
+    assert!(mutated.len() < before, "must remove at least one heading box");
+    let err = run_recipe(recipe, &mutated, "2026-11-21").expect_err("must refuse");
+    let msg = err.to_string();
+    assert!(msg.contains("Layout changed"), "got: {msg}");
+    assert!(msg.contains("column 2"), "must name the column, got: {msg}");
+}
