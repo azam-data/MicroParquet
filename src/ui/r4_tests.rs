@@ -148,6 +148,8 @@ fn r4_real_file_end_to_end() {
     app.set_zoom(&ctx, 1.0);
     let mut rig = Rig { app, ctx, input, what: "real file 1920x1080 at 125%".into() };
     rig.app.plain_time_scope = true;
+    // R4_AFTER_EXPLORE: as after Auto-Explore, which turns an unsaved project on
+    rig.app.project.active = std::env::var("R4_AFTER_EXPLORE").is_ok();
     rig.draw(3);
     let dtypes: Vec<String> = rig.app.tabs[0].cached_slice.get_columns().iter().filter(|c| c.name().contains("dat") || c.name().contains("Date")).map(|c| format!("{}: {:?}", c.name(), c.dtype())).collect();
     eprintln!("date-like columns {dtypes:?}");
@@ -251,6 +253,12 @@ fn r4_a_plain_file_gives_the_closing_balance_without_a_project() {
         other => panic!("{other:?}"),
     };
     assert!(notes.iter().any(|n| n.contains("Sum of Balance adds 3 dates of balances")), "{notes:?}");
+    // Auto-Explore turns the project on (unsaved, no calendar): the table still links itself to its snapshot date
+    rig.app.project.active = true;
+    rig.app.model_scope_refresh();
+    assert!(rig.app.plain_data_tab(tab_id).is_some(), "an active project with no calendar keeps the plain-file rule");
+    let bal = rig.app.shelf_fields().into_iter().find(|f| f.name == "Balance").expect("Balance");
+    assert!(bal.time_ok, "Balance can still be a Closing balance after Auto-Explore");
     // Build Pivot from Shelves: the pivot on the plain file works out Closing balance too
     rig.app.shell6.shelf_val_aggs.insert("Balance".into(), def);
     rig.app.shelf_apply_to_pivot();

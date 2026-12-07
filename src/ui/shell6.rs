@@ -29,6 +29,18 @@ pub struct ShelfFilterPopup {
     pub checked: std::collections::HashSet<Option<String>>,
 }
 
+/// The shelves of one tab, kept while another tab is shown (R4): "Build Pivot from Shelves" opens the pivot in a new tab, and
+/// coming back to the data tab shows its shelves and chart as they were.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShelfSet {
+    pub rows: Vec<String>,
+    pub cols: Vec<String>,
+    pub vals: Vec<String>,
+    pub filters: Vec<String>,
+    pub val_aggs: std::collections::BTreeMap<String, PivotValue>,
+    pub filter_values: std::collections::BTreeMap<String, Vec<Option<String>>>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shell6UndoSnapshot {
     pub shelf_rows: Vec<String>,
@@ -95,6 +107,8 @@ pub struct Shell6Ui {
     pub shelf_date_cols: std::collections::BTreeMap<u64, String>,
     /// Tab ID that the current shelves were last synced against.
     pub shelf_tab_id: Option<u64>,
+    /// The shelves of the other tabs (by tab id).
+    pub shelves_by_tab: std::collections::BTreeMap<u64, ShelfSet>,
     /// Global undo/redo stack across Measures, Visuals shelves, and Report Studio.
     pub undo_stack: micro_parquet::shell6::GlobalUndoStack<Shell6UndoSnapshot>,
 }
@@ -141,6 +155,7 @@ impl Default for Shell6Ui {
             shelf_chart_loading: false,
             shelf_date_cols: std::collections::BTreeMap::new(),
             shelf_tab_id: None,
+            shelves_by_tab: Default::default(),
             undo_stack: micro_parquet::shell6::GlobalUndoStack::default(),
         }
     }

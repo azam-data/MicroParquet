@@ -221,17 +221,17 @@ impl MicroParquetApp {
     /// Makes the model of the open project the one this thread's jobs read: the links, the lookups read after their own steps, and
     /// the reason a link can't be used. Called every frame; it rebuilds only when something it is made from changed.
     pub(crate) fn model_scope_refresh(&mut self) {
-        if !self.project.active && self.plain_time_scope {
-            self.plain_scope_refresh();
-            return;
-        }
-        if !self.project.active || (self.project.model.all_links().is_empty() && self.project.model.plans.is_empty()) {
+        // Pivotry: a table with no model calendar links itself to its snapshot date column, also inside the unsaved project
+        // Auto-Explore makes (R4); a project calendar, when there is one, wins
+        let plain = if self.plain_time_scope && self.project.model.calendar.is_none() { self.plain_scope_parts() } else { None };
+        let in_project = self.project.active && !(self.project.model.all_links().is_empty() && self.project.model.plans.is_empty());
+        if !in_project && plain.is_none() {
             self.project.model_ui.scope = None;
             self.project.model_ui.scope_fp = 0;
             model::set_scope(None);
             return;
         }
-        let links = self.project.model.all_links();
+        let links = if in_project { self.project.model.all_links() } else { Vec::new() };
         let mut parts: Vec<(Link, Option<ModelTab>, Option<String>)> = Vec::new();
         for l in &links {
             let lookup = self.model_worker_tab(&l.lookup_tab);
@@ -247,11 +247,21 @@ impl MicroParquetApp {
             as_of: self.model_as_of().map(|(d, _)| d),
             titles: c.date_links.iter().map(|l| (l.data_tab.clone(), self.model_tab_title(&l.data_tab).trim_end_matches(" (not open)").to_string())).collect(),
         });
-        let kinds = self.project.model.column_kinds.clone();
-        let measures = self.project.model.measures.clone();
-        let what_if = self.project.model.what_if.scope();
+        let mut kinds = if self.project.active { self.project.model.column_kinds.clone() } else { Vec::new() };
+        let (calendar, plain_kinds) = match plain {
+            Some((c, k)) if calendar.is_none() => (Some(c), k),
+            _ => (calendar, Vec::new()),
+        };
+        for k in plain_kinds {
+            // a tag set by hand on the same column wins over the name's suggestion
+            if !kinds.iter().any(|x| x.tab == k.tab && x.column == k.column) {
+                kinds.push(k);
+            }
+        }
+        let measures = if self.project.active { self.project.model.measures.clone() } else { Default::default() };
+        let what_if = if self.project.active { self.project.model.what_if.scope() } else { Default::default() };
         // the budget and target tables (Phase 11): each with the plan table as the worker reads it
-        let plan_parts: Vec<(model::PlanLink, Option<ModelTab>)> = self.project.model.plans.iter().map(|p| (p.clone(), self.model_worker_tab(&p.plan_tab))).collect();
+        let plan_parts: Vec<(model::PlanLink, Option<ModelTab>)> = if in_project { self.project.model.plans.iter().map(|p| (p.clone(), self.model_worker_tab(&p.plan_tab))).collect() } else { Vec::new() };
         let fp = fingerprint(&(
             plan_parts.iter().map(|(l, k)| (format!("{:?}", l), k.as_ref().map(|k| micro_parquet::steps_edit::pipeline_hash(&k.source, &k.steps)))).collect::<Vec<_>>(),
             parts.iter().map(|(l, k, r)| (format!("{:?}", l), k.as_ref().map(|k| micro_parquet::steps_edit::pipeline_hash(&k.source, &k.steps)), r.clone())).collect::<Vec<_>>(),

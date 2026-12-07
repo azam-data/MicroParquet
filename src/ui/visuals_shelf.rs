@@ -221,9 +221,15 @@ impl MicroParquetApp {
                         let is_all = !more && popup.checked == all;
                         ui.horizontal(|ui| {
                             let mut on = is_all;
-                            if ui.checkbox(&mut on, "All").changed() && on && !more {
-                                popup.checked = all.clone();
-                                apply = Some(Vec::new());
+                            if ui.checkbox(&mut on, "All").changed() {
+                                if on && !more {
+                                    popup.checked = all.clone();
+                                    apply = Some(Vec::new());
+                                } else if !on {
+                                    // unticking All clears the list, so one value can be ticked on its own; the filter
+                                    // changes only once a value is ticked
+                                    popup.checked.clear();
+                                }
                             }
                             ui.label(egui::RichText::new(format!("{} of {}{}", popup.checked.len(), values.len(), if more { "+" } else { "" })).size(theme::TEXT_LABEL).color(tk.muted));
                         });
@@ -309,7 +315,9 @@ pub(crate) fn snapshot_column(dates: &[String], picked: Option<&String>) -> Opti
 impl MicroParquetApp {
     /// The plain table's snapshot date column, when the app is outside a project and Pivotry's plain balances are on.
     pub(crate) fn plain_date_column(&self, tab_id: u64) -> Option<String> {
-        if self.project.active || !self.plain_time_scope {
+        // a project with a model calendar keeps the Phase 9 rule (its own date links); without one (a plain file, or the unsaved
+        // project Auto-Explore makes) the table links itself to its snapshot date column
+        if self.project.model.calendar.is_some() || !self.plain_time_scope {
             return None;
         }
         let tab = self.tabs.iter().find(|t| t.id == tab_id)?;
@@ -322,7 +330,7 @@ impl MicroParquetApp {
     /// Outside a project: the date the balances close on ("Balances close on Process Date, last date 31 Oct 2026"), with a list
     /// to pick another date column; a table with several date columns and none named like a snapshot asks for one.
     pub(crate) fn render_plain_date_picker(&mut self, ui: &mut egui::Ui) {
-        if self.project.active || !self.plain_time_scope {
+        if self.project.model.calendar.is_some() || !self.plain_time_scope {
             return;
         }
         let Some(tab) = self.tabs.get(self.active_tab) else { return };
@@ -373,8 +381,8 @@ impl MicroParquetApp {
     /// Outside a project: reads the snapshot dates of each plain table that has a snapshot date column, and makes the model the
     /// workers read from them: each table linked to its date column, the as-of date its last date, and the tags the column names
     /// suggest (Balance, Outstanding: a balance). Called every frame; it rebuilds only when something changed.
-    pub(crate) fn plain_scope_refresh(&mut self) {
-        use micro_parquet::model::{CalendarScope, DateLink, ModelContext};
+    pub(crate) fn plain_scope_parts(&mut self) -> Option<(micro_parquet::model::CalendarScope, Vec<micro_parquet::measures::ColumnKind>)> {
+        use micro_parquet::model::{CalendarScope, DateLink};
         let mut links: Vec<(String, String, String)> = Vec::new();
         for i in 0..self.tabs.len() {
             let id = self.tabs[i].id;
@@ -398,10 +406,7 @@ impl MicroParquetApp {
             }
         }
         if links.is_empty() {
-            self.project.model_ui.scope = None;
-            self.project.model_ui.scope_fp = 0;
-            micro_parquet::model::set_scope(None);
-            return;
+            return None;
         }
         // one as-of date for the model: the latest snapshot date of the plain tables
         let as_of = links.iter().filter_map(|(k, _, _)| self.project.model_ui.date_info.get(k).and_then(|r| r.info.as_ref()).and_then(|i| i.as_ref().ok()).and_then(|i| i.last)).max();
@@ -424,21 +429,6 @@ impl MicroParquetApp {
             as_of,
             titles: links.iter().map(|(k, _, t)| (k.clone(), t.clone())).collect(),
         };
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        format!("{:?}|{:?}|{:?}", calendar, kinds, self.paths.temp_dir).hash(&mut h);
-        let fp = h.finish();
-        if self.project.model_ui.scope.is_none() || self.project.model_ui.scope_fp != fp {
-            let ctx = ModelContext { temp_dir: self.paths.temp_dir.clone(), calendar: Some(calendar), kinds, ..Default::default() };
-            self.project.model_ui.scope = Some(std::sync::Arc::new(ctx));
-            self.project.model_ui.scope_fp = fp;
-            let stale: Vec<usize> = (0..self.tabs.len()).filter(|i| self.tabs[*i].steps.iter().any(|s| s.as_pivot_spec().is_some_and(|p| p.has_time_values()))).collect();
-            if !stale.is_empty() {
-                micro_parquet::model::set_scope(self.project.model_ui.scope.clone());
-                for i in stale {
-                    self.refresh_tab_at(i, false, None);
-                }
-            }
-        }
-        micro_parquet::model::set_scope(self.project.model_ui.scope.clone());
+        Some((calendar, kinds))
     }
 }

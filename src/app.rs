@@ -768,6 +768,35 @@ impl MicroParquetApp {
                     let tab_id_opt: Option<u64> = self.tabs.get(self.active_tab).map(|t| t.id);
                     let fields = self.shelf_fields();
                     if self.shell6.shelf_tab_id != tab_id_opt {
+                        // keep the shelves of the tab left, and bring back those of the tab shown (R4)
+                        let s6 = &mut self.shell6;
+                        if let Some(old) = s6.shelf_tab_id {
+                            let set = crate::ui::shell6::ShelfSet {
+                                rows: std::mem::take(&mut s6.shelf_rows),
+                                cols: std::mem::take(&mut s6.shelf_cols),
+                                vals: std::mem::take(&mut s6.shelf_vals),
+                                filters: std::mem::take(&mut s6.shelf_filters),
+                                val_aggs: std::mem::take(&mut s6.shelf_val_aggs),
+                                filter_values: std::mem::take(&mut s6.shelf_filter_values),
+                            };
+                            s6.shelves_by_tab.insert(old, set.clone());
+                            // a tab never seen yet starts from the same shelves (the fields it lacks are dropped below)
+                            s6.shelf_rows = set.rows;
+                            s6.shelf_cols = set.cols;
+                            s6.shelf_vals = set.vals;
+                            s6.shelf_filters = set.filters;
+                            s6.shelf_val_aggs = set.val_aggs;
+                            s6.shelf_filter_values = set.filter_values;
+                        }
+                        if let Some(set) = tab_id_opt.and_then(|id| s6.shelves_by_tab.get(&id)).cloned() {
+                            s6.shelf_rows = set.rows;
+                            s6.shelf_cols = set.cols;
+                            s6.shelf_vals = set.vals;
+                            s6.shelf_filters = set.filters;
+                            s6.shelf_val_aggs = set.val_aggs;
+                            s6.shelf_filter_values = set.filter_values;
+                        }
+                        s6.shelves_by_tab.retain(|id, _| self.tabs.iter().any(|t| t.id == *id));
                         self.shell6.shelf_tab_id = tab_id_opt;
                         // Remove any stale shelf columns that don't exist in the newly active tab.
                         let has = |c: &String| fields.iter().any(|f| &f.name == c);

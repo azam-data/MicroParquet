@@ -241,16 +241,41 @@ fn r4_a_balance_gives_the_closing_balance_not_a_sum_and_a_sum_of_it_shows_the_wa
 }
 
 #[test]
-fn r4_too_many_categories_or_series_stop_with_a_message_never_a_cut() {
+fn r4_too_many_categories_stop_and_too_many_series_keep_the_largest_and_an_exact_other() {
     let d = dir("limits");
     let mut df = frame(600);
     let lf = tab(&d, &mut df);
     let spec = shelf_pivot_spec(&["Region".into(), "Branch".into(), "Segment".into()], &[], vec![shelf_default_value(&number("Interest"))], vec![], "");
     let e = chart_from_pivot(lf.clone(), &spec).unwrap_err().to_string();
     assert!(e.contains("cannot be read side by side") && e.contains("Filters shelf"), "{e}");
-    let spec = shelf_pivot_spec(&["Region".into()], &["Branch".into()], vec![shelf_default_value(&number("Interest"))], vec![], "");
-    let e = chart_from_pivot(lf, &spec).unwrap_err().to_string();
-    assert!(e.contains("12 series"), "{e}");
+    // Branch has 12 values: 7 stay and 5 are one series "Other (5)", named in a note. The second measure is an Average, so
+    // "Other" can only be right if it is worked out on the folded rows (a sum of averages would be wrong).
+    let avg = PivotValue { field: "Interest".into(), agg: PivotAgg::Average, weight_col: None, time: None };
+    let spec = shelf_pivot_spec(&["Product".into()], &["Branch".into()], vec![shelf_default_value(&number("Interest")), avg], vec![], "");
+    let chart = chart_from_pivot(lf, &spec).expect("a chart, not an error");
+    assert_eq!(chart.series.len(), 8, "{:?}", chart.series);
+    assert_eq!(chart.series.last().map(String::as_str), Some("Other (5)"));
+    let note = chart.notes.iter().find(|n| n.contains("Other (5)")).unwrap_or_else(|| panic!("no note: {:?}", chart.notes));
+    assert!(note.contains("12 values") && note.contains("7 largest"), "{note}");
+    let kept: Vec<String> = chart.series[..7].to_vec();
+    // the 7 kept are the largest by Sum of Interest
+    let sums = df.clone().lazy().group_by([col("Branch")]).agg([col("Interest").sum()]).sort(["Interest"], SortMultipleOptions::default().with_order_descending(true)).collect().unwrap();
+    let mut top: Vec<String> = (0..7).map(|i| sums.column("Branch").unwrap().str().unwrap().get(i).unwrap().to_string()).collect();
+    let mut k = kept.clone();
+    top.sort();
+    k.sort();
+    assert_eq!(k, top);
+    let rest = df.clone().lazy().filter(col("Branch").is_in(lit(Series::new("k".into(), kept.clone()))).not()).group_by([col("Product")]).agg([col("Interest").sum().alias("s"), col("Interest").mean().alias("m")]).collect().unwrap();
+    for i in 0..rest.height() {
+        let p = rest.column("Product").unwrap().str().unwrap().get(i).unwrap();
+        let s = rest.column("s").unwrap().f64().unwrap().get(i).unwrap();
+        let m = rest.column("m").unwrap().f64().unwrap().get(i).unwrap();
+        assert!(close(mark(&chart, 0, p, "Other (5)").unwrap(), s), "{p}: Other sum");
+        assert!(close(mark(&chart, 1, p, "Other (5)").unwrap(), m), "{p}: Other average");
+    }
+    // a kept series is the pivot's own cell
+    let one = df.clone().lazy().filter(col("Branch").eq(lit(kept[0].clone())).and(col("Product").eq(lit("Loan")))).select([col("Interest").sum()]).collect().unwrap();
+    assert!(close(mark(&chart, 0, "Loan", &kept[0]).unwrap(), one.column("Interest").unwrap().f64().unwrap().get(0).unwrap()));
 }
 
 /// The pass check of the plan: the shelves' totals equal Polars `group_by` on a 1,000,000-row table. Slow in a debug build:
