@@ -503,7 +503,7 @@ impl MicroParquetApp {
             paths,
             tabs: Vec::new(),
             active_tab: 0,
-            num_format: NumberDisplayFormat::BdtCrore,
+            num_format: micro_parquet::edition::default_number_format(),
             global_decimals: 2,
             parquet_dialect: ParquetDialect::ArchiveZstd,
             export_csv_mdy: false,

@@ -350,13 +350,19 @@ fn d2_a_kpi_card_is_made_by_clicks_shows_number_arrow_and_words_and_its_settings
         inject_kpi(&mut rig, &id, KpiValue { current: Some(48_250_000_000.0), earlier: Some(47_000_000_000.0), period: "Oct 2026".into(), ..Default::default() }); // money in BDT, not a size
         let p = rig.draw(4);
         let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
-        assert!(texts.iter().any(|t| t == "4,825.00 Cr"), "{what}: the number: {texts:?}");
-        assert!(texts.iter().any(|t| t == "\u{25b2} +125.00 Cr \u{b7} +2.66%"), "{what}: the arrow and the change: {texts:?}");
+        // the edition's unit: Crore in MicroParquet, whole amounts in Pivotry
+        let (number, change) = if micro_parquet::edition::HAS_BANKING {
+            ("4,825.00 Cr", "\u{25b2} +125.00 Cr \u{b7} +2.66%")
+        } else {
+            ("48,250,000,000.00", "\u{25b2} +1,250,000,000.00 \u{b7} +2.66%")
+        };
+        assert!(texts.iter().any(|t| t == number), "{what}: the number: {texts:?}");
+        assert!(texts.iter().any(|t| t == change), "{what}: the arrow and the change: {texts:?}");
         assert_eq!(rig.app.dashboard_ui.rects.iter().filter(|(n, _)| n.starts_with("KPI value")).count(), 1, "{what}");
         // the direction: Down is good turns the same change bad, and the arrow is the same
         pick_in(&mut rig, "KPI direction", "Down is good");
         assert_eq!(spec_of(&rig, &id).good_direction, GoodDirection::Down, "{what}");
-        assert!(rig.draw(3).boxes.iter().any(|(t, _)| t == "\u{25b2} +125.00 Cr \u{b7} +2.66%"), "{what}: the arrow does not depend on the colour");
+        assert!(rig.draw(3).boxes.iter().any(|(t, _)| t == change), "{what}: the arrow does not depend on the colour");
         // the unit switch changes what is shown and not what is stored
         pick_in(&mut rig, "KPI unit", "Absolute");
         let p = rig.draw(3);

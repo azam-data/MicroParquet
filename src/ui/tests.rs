@@ -27,6 +27,8 @@ pub(crate) fn test_app(name: &str) -> MicroParquetApp {
     };
     let mut app = MicroParquetApp::new(paths, egui::Context::default());
     app.jobs = JobQueue::inline();
+    // These screen tests were written for Crore figures; the edition default is tested in tests/r5_units.rs.
+    app.num_format = NumberDisplayFormat::BdtCrore;
     app.use_shell6_rail = false;
     app.shell6.active_panel = crate::ui::shell6::panel_from_view(app.ws.view);
     app

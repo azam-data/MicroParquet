@@ -90,12 +90,12 @@ impl MicroParquetApp {
                 let res = self.dash_resolve(item).map_err(|e| format!("The item '{}' on the page '{}' can't be exported: {}", item.title_override.clone().unwrap_or_else(|| "Item".into()), page.title, e))?;
                 let (picks, _) = self.dash_picks_for(page, res.data_tab.as_deref(), &item.id);
                 let (scale, kpi) = match &item.kind {
-                    DashItemKind::Chart(_) | DashItemKind::TableChart(_) => (res.scale.clone().unwrap_or_else(|| unit_scale(ItemUnit::Crore)), None),
+                    DashItemKind::Chart(_) | DashItemKind::TableChart(_) => (res.scale.clone().unwrap_or_else(|| unit_scale(ItemUnit::default())), None),
                     // an extended form shows its numbers as they are
                     DashItemKind::Extended(_) => ((1.0, 2, String::new()), None),
                     DashItemKind::Pivot(_) => (unit_scale(item.unit.unwrap_or_default()), None),
-                    DashItemKind::Kpi(spec) => (unit_scale(ItemUnit::Crore), Some((spec.clone(), dash.default_kpi_unit))),
-                    DashItemKind::Text(_) | DashItemKind::Image(_) => (unit_scale(ItemUnit::Crore), None),
+                    DashItemKind::Kpi(spec) => (unit_scale(ItemUnit::default()), Some((spec.clone(), dash.default_kpi_unit))),
+                    DashItemKind::Text(_) | DashItemKind::Image(_) => (unit_scale(ItemUnit::default()), None),
                 };
                 items.push(ExportItemSrc {
                     id: item.id.clone(),

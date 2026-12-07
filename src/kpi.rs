@@ -651,7 +651,9 @@ pub fn resolved_unit(spec: &KpiSpec, is_ratio: bool, money_default: KpiUnit) -> 
     match spec.unit {
         KpiUnit::Auto if is_ratio => KpiUnit::Percent,
         KpiUnit::Auto => match money_default {
-            KpiUnit::Auto | KpiUnit::Percent | KpiUnit::Pp => KpiUnit::Crore,
+            KpiUnit::Auto | KpiUnit::Percent | KpiUnit::Pp => {
+                if crate::edition::HAS_BANKING { KpiUnit::Crore } else { KpiUnit::Absolute }
+            }
             u => u,
         },
         u => u,
