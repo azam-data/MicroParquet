@@ -146,7 +146,17 @@ fn r4_real_file_end_to_end() {
     let (ctx, input) = screen(1.25, 1536.0, 864.0);
     app.set_zoom(&ctx, 1.0);
     let mut rig = Rig { app, ctx, input, what: "real file 1920x1080 at 125%".into() };
+    rig.app.plain_time_scope = true;
     rig.draw(3);
+    let dtypes: Vec<String> = rig.app.tabs[0].cached_slice.get_columns().iter().filter(|c| c.name().contains("dat") || c.name().contains("Date")).map(|c| format!("{}: {:?}", c.name(), c.dtype())).collect();
+    eprintln!("date-like columns {dtypes:?}");
+    let tab_id = rig.app.tabs[0].id;
+    let start = std::time::Instant::now();
+    while rig.app.plain_data_tab(tab_id).is_none() && start.elapsed() < std::time::Duration::from_secs(20) {
+        rig.draw(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    eprintln!("snapshot column {:?}, plain key {:?}", rig.app.plain_date_column(tab_id), rig.app.plain_data_tab(tab_id));
     rig.app.activate_panel6(Panel6::Visuals);
     let s = &mut rig.app.shell6;
     s.shelf_rows = rows;
@@ -176,4 +186,69 @@ fn r4_real_file_end_to_end() {
     assert_eq!(shown.layout.message, None);
     rig.app.shelf_apply_to_pivot();
     eprintln!("pivot values {:?}\npivot filters {:?}", rig.app.pivot_builder.spec.values.iter().map(|v| v.label()).collect::<Vec<_>>(), rig.app.pivot_builder.spec.filters);
+}
+
+#[test]
+fn r4_the_snapshot_date_column_is_the_one_picked_named_or_only() {
+    use crate::ui::visuals_shelf::snapshot_column;
+    let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(snapshot_column(&v(&["Opndat", "Process Date", "Matdat"]), None).as_deref(), Some("Process Date"));
+    assert_eq!(snapshot_column(&v(&["Report Date"]), None).as_deref(), Some("Report Date"));
+    assert_eq!(snapshot_column(&v(&["Open Date"]), None).as_deref(), Some("Open Date"), "the only date column");
+    assert_eq!(snapshot_column(&v(&["As of", "Maturity"]), None).as_deref(), Some("As of"));
+    assert_eq!(snapshot_column(&v(&["Opndat", "Matdat"]), None), None, "two dates, neither named: the user picks");
+    assert_eq!(snapshot_column(&v(&["Opndat", "Matdat"]), Some(&"Matdat".to_string())).as_deref(), Some("Matdat"));
+    assert_eq!(snapshot_column(&v(&[]), None), None);
+}
+
+#[test]
+fn r4_a_plain_file_gives_the_closing_balance_without_a_project() {
+    let mut rig = rig("r4_plain_closing", 1.25, 1536.0, 864.0, 1.0);
+    rig.app.plain_time_scope = true;
+    assert!(!rig.app.project.active);
+    let tab_id = rig.app.tabs[0].id;
+    wait(&mut rig, |r| r.app.plain_data_tab(tab_id).is_some());
+    let bal = rig.app.shelf_fields().into_iter().find(|f| f.name == "Balance").expect("Balance");
+    assert!(bal.time_ok, "the plain table's Report Date is its snapshot date");
+    let def = rig.app.shell6.shelf_value(&bal);
+    assert_eq!(def.time.map(|t| t.agg), Some(micro_parquet::models::TimeAgg::ClosingBalance), "Balance starts as Closing balance on a plain file");
+    rig.app.shell6.shelf_rows = vec!["Branch".into()];
+    rig.app.shell6.shelf_vals = vec!["Balance".into()];
+    rig.draw(1);
+    wait(&mut rig, chart_ready);
+    let data = match rig.app.shell6.shelf_chart.clone() {
+        Some(Ok(d)) => d,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(data.measure_names, vec!["Closing balance of Balance".to_string()]);
+    // Polars: the balances of the last Report Date, by branch
+    use polars::prelude::{col, lit};
+    let df = accounts();
+    let last = df.column("Report Date").unwrap().cast(&DataType::Int32).unwrap().i32().unwrap().into_iter().flatten().max().unwrap();
+    let want = df.lazy().filter(col("Report Date").cast(DataType::Int32).eq(lit(last))).group_by([col("Branch")]).agg([col("Balance").sum()]).collect().unwrap();
+    for i in 0..want.height() {
+        let b = want.column("Branch").unwrap().str().unwrap().get(i).unwrap();
+        let w = want.column("Balance").unwrap().f64().unwrap().get(i).unwrap();
+        let ci = data.categories.iter().position(|c| c == b).expect("branch");
+        let got = data.values[0][ci].expect("a value");
+        assert!((got - w).abs() < 1e-6 * w.max(1.0), "{b}: closing {got} vs Polars {w}");
+    }
+    // a Sum of it warns and offers the fix; the fix gives Closing balance again
+    rig.app.shell6.shelf_val_aggs.insert("Balance".into(), PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None });
+    rig.draw(1);
+    wait(&mut rig, chart_ready);
+    let notes = match rig.app.shell6.shelf_chart.clone() {
+        Some(Ok(d)) => d.notes,
+        other => panic!("{other:?}"),
+    };
+    assert!(notes.iter().any(|n| n.contains("Sum of Balance adds 3 dates of balances")), "{notes:?}");
+    // Build Pivot from Shelves: the pivot on the plain file works out Closing balance too
+    rig.app.shell6.shelf_val_aggs.insert("Balance".into(), def);
+    rig.app.shelf_apply_to_pivot();
+    assert!(rig.app.pivot_builder.spec.values[0].time.is_some());
+    wait(&mut rig, |r| r.app.pivot_builder.preview.is_some());
+    match &rig.app.pivot_builder.preview {
+        Some(Ok(df)) => assert!(df.height() >= 6, "{df:?}"),
+        other => panic!("the pivot preview: {other:?}"),
+    }
 }

@@ -91,6 +91,8 @@ pub struct Shell6Ui {
     pub shelf_chart: Option<Result<micro_parquet::charts::data::ChartData, String>>,
     pub shelf_chart_sig: String,
     pub shelf_chart_loading: bool,
+    /// R4: the date column a plain table's balances close on, picked by the user (by tab id); none = chosen from the column names.
+    pub shelf_date_cols: std::collections::BTreeMap<u64, String>,
     /// Tab ID that the current shelves were last synced against.
     pub shelf_tab_id: Option<u64>,
     /// Global undo/redo stack across Measures, Visuals shelves, and Report Studio.
@@ -137,6 +139,7 @@ impl Default for Shell6Ui {
             shelf_chart: None,
             shelf_chart_sig: String::new(),
             shelf_chart_loading: false,
+            shelf_date_cols: std::collections::BTreeMap::new(),
             shelf_tab_id: None,
             undo_stack: micro_parquet::shell6::GlobalUndoStack::default(),
         }
@@ -987,7 +990,7 @@ pub fn render_visuals_shelf_bar_interactive(
                                                 ui.separator();
                                                 let _ = ui
                                                     .add_enabled(false, egui::Button::new("Closing balance"))
-                                                    .on_disabled_hover_text("Closing balance needs the table's date column. Save the tabs as a project, then link the date column in Model \u{25b8} Calendar\u{2026} and tag this column as a Balance.");
+                                                    .on_disabled_hover_text("Closing balance needs the date the balances are on: a column of type Date (set it in the schema screen), picked under the shelves when the table has several. In a project, link it in Model \u{25b8} Calendar\u{2026}.");
                                             }
                                         })
                                         .response

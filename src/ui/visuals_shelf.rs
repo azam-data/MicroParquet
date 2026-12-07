@@ -106,6 +106,7 @@ impl MicroParquetApp {
     pub(crate) fn render_shelf_chart(&mut self, ui: &mut egui::Ui) {
         self.shelf_chart_tick();
         let tk = *theme::tokens(self.dark_mode);
+        self.render_plain_date_picker(ui);
         let Some(result) = self.shell6.shelf_chart.clone() else {
             ui.label(egui::RichText::new("Add a field to Rows or Columns and one to Values to see the chart.").color(tk.muted));
             return;
@@ -125,7 +126,9 @@ impl MicroParquetApp {
         let mut fix: Option<PivotValue> = None;
         for w in &data.notes {
             ui.horizontal_wrapped(|ui| {
-                ui.add(egui::Label::new(egui::RichText::new(w).color(tk.warning)).wrap());
+                // the stock warning in the warning colour; a note (what a time value covers) in the muted one
+                let colour = if w.contains(" adds ") { tk.warning } else { tk.muted };
+                ui.add(egui::Label::new(egui::RichText::new(w).color(colour)).wrap());
             });
         }
         if !self.shell6.mode.is_read_only() {
@@ -269,5 +272,173 @@ impl MicroParquetApp {
                 self.shell6.shelf_filter_values.insert(field, values);
             }
         }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ closing balance on a plain table
+
+/// The start of the key of a plain table (outside a project) in the model the workers read: "plain:<tab id>".
+pub(crate) const PLAIN_KEY: &str = "plain:";
+
+/// The words of a column name that say it is the date the balances are on (a snapshot date), not an opening or maturity date.
+const SNAPSHOT_WORDS: [&str; 8] = ["process", "report", "reporting", "snapshot", "position", "asof", "eod", "statement"];
+
+/// The date columns of a table, in its order.
+fn date_columns(tab: &TabState) -> Vec<String> {
+    tab.cached_slice.get_columns().iter().filter(|c| matches!(c.dtype(), polars::prelude::DataType::Date | polars::prelude::DataType::Datetime(_, _))).map(|c| c.name().to_string()).collect()
+}
+
+/// The snapshot date column among `dates`: the one picked, else the one whose name says snapshot ("Process Date", "Report Date",
+/// "As of"), else the only one. `None` when there is none, or several and none says so (the user picks it).
+pub(crate) fn snapshot_column(dates: &[String], picked: Option<&String>) -> Option<String> {
+    if let Some(p) = picked.filter(|p| dates.contains(p)) {
+        return Some(p.clone());
+    }
+    let says = |name: &str| {
+        let words: Vec<String> = micro_parquet::models::column_name_tokens(name).iter().map(|t| t.to_lowercase()).collect();
+        words.iter().any(|w| SNAPSHOT_WORDS.contains(&w.as_str())) || (words.iter().any(|w| w == "as") && words.iter().any(|w| w == "of"))
+    };
+    let named: Vec<&String> = dates.iter().filter(|d| says(d)).collect();
+    match (named.as_slice(), dates) {
+        ([one], _) => Some((*one).clone()),
+        (_, [only]) => Some(only.clone()),
+        _ => None,
+    }
+}
+
+impl MicroParquetApp {
+    /// The plain table's snapshot date column, when the app is outside a project and Pivotry's plain balances are on.
+    pub(crate) fn plain_date_column(&self, tab_id: u64) -> Option<String> {
+        if self.project.active || !self.plain_time_scope {
+            return None;
+        }
+        let tab = self.tabs.iter().find(|t| t.id == tab_id)?;
+        if self.chart_tabs.contains_key(&tab_id) || matches!(tab.source, TabSource::Unavailable { .. } | TabSource::Calendar { .. }) {
+            return None;
+        }
+        snapshot_column(&date_columns(tab), self.shell6.shelf_date_cols.get(&tab_id))
+    }
+
+    /// Outside a project: the date the balances close on ("Balances close on Process Date, last date 31 Oct 2026"), with a list
+    /// to pick another date column; a table with several date columns and none named like a snapshot asks for one.
+    pub(crate) fn render_plain_date_picker(&mut self, ui: &mut egui::Ui) {
+        if self.project.active || !self.plain_time_scope {
+            return;
+        }
+        let Some(tab) = self.tabs.get(self.active_tab) else { return };
+        let id = tab.id;
+        let dates = date_columns(tab);
+        if dates.is_empty() {
+            return;
+        }
+        let tk = *theme::tokens(self.dark_mode);
+        let current = self.plain_date_column(id);
+        let last = self.plain_data_tab(id).and_then(|k| self.project.model_ui.date_info.get(&k).and_then(|r| r.info.clone())).and_then(|i| i.ok()).and_then(|i| i.last);
+        let mut pick: Option<String> = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("Balances close on").color(tk.muted));
+            let shown = current.clone().unwrap_or_else(|| "Pick the date the balances are on".to_string());
+            egui::ComboBox::from_id_salt(("plain_date_col", id)).selected_text(shown).show_ui(ui, |ui| {
+                for d in &dates {
+                    if ui.selectable_label(current.as_ref() == Some(d), d).clicked() {
+                        pick = Some(d.clone());
+                    }
+                }
+            });
+            match (&current, last) {
+                (Some(_), Some(d)) => {
+                    ui.label(egui::RichText::new(format!("last date {}", micro_parquet::model_calendar::long_date(d))).color(tk.muted));
+                }
+                (Some(_), None) => {
+                    ui.label(egui::RichText::new("reading the dates\u{2026}").color(tk.muted));
+                }
+                (None, _) => {
+                    ui.label(egui::RichText::new("Closing balance and Average balance need it.").color(tk.warning));
+                }
+            }
+        });
+        if let Some(p) = pick {
+            self.shell6.shelf_date_cols.insert(id, p);
+        }
+    }
+
+    /// The key of a plain table in the workers' model once its snapshot dates have been read; `None` otherwise.
+    pub(crate) fn plain_data_tab(&self, tab_id: u64) -> Option<String> {
+        let column = self.plain_date_column(tab_id)?;
+        let key = format!("{PLAIN_KEY}{tab_id}");
+        let rt = self.project.model_ui.date_info.get(&key)?;
+        (rt.column == column && matches!(rt.info, Some(Ok(_)))).then_some(key)
+    }
+
+    /// Outside a project: reads the snapshot dates of each plain table that has a snapshot date column, and makes the model the
+    /// workers read from them: each table linked to its date column, the as-of date its last date, and the tags the column names
+    /// suggest (Balance, Outstanding: a balance). Called every frame; it rebuilds only when something changed.
+    pub(crate) fn plain_scope_refresh(&mut self) {
+        use micro_parquet::model::{CalendarScope, DateLink, ModelContext};
+        let mut links: Vec<(String, String, String)> = Vec::new();
+        for i in 0..self.tabs.len() {
+            let id = self.tabs[i].id;
+            let Some(column) = self.plain_date_column(id) else { continue };
+            let tab = &self.tabs[i];
+            let key = format!("{PLAIN_KEY}{id}");
+            let exec = tab.exec_steps.min(tab.steps.len());
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            (micro_parquet::steps_edit::pipeline_hash(&tab.source, &tab.steps[..exec]), column.clone()).hash(&mut h);
+            let fp = h.finish();
+            let rt = self.project.model_ui.date_info.entry(key.clone()).or_insert(crate::ui::model_calendar::DateInfoRuntime { column: column.clone(), fingerprint: None, in_flight: false, info: None });
+            if rt.fingerprint != Some(fp) && !rt.in_flight {
+                rt.in_flight = true;
+                rt.column = column.clone();
+                rt.info = None;
+                let req = micro_parquet::tab_jobs::DateInfoRequest { tab_key: key.clone(), column: column.clone(), source: tab.source.clone(), steps: tab.steps[..exec].to_vec(), fingerprint: fp, temp_dir: self.paths.temp_dir.clone() };
+                self.jobs.submit(JobKey::unique(JobKind::DateInfo), "Reading the snapshot dates", false, move |ctx| micro_parquet::tab_jobs::compute_date_info(req, ctx).map(|r| JobOutput::DateInfo(Box::new(r))));
+            }
+            if self.plain_data_tab(id).is_some() {
+                links.push((key, column, tab.title.clone()));
+            }
+        }
+        if links.is_empty() {
+            self.project.model_ui.scope = None;
+            self.project.model_ui.scope_fp = 0;
+            micro_parquet::model::set_scope(None);
+            return;
+        }
+        // one as-of date for the model: the latest snapshot date of the plain tables
+        let as_of = links.iter().filter_map(|(k, _, _)| self.project.model_ui.date_info.get(k).and_then(|r| r.info.as_ref()).and_then(|i| i.as_ref().ok()).and_then(|i| i.last)).max();
+        let kinds: Vec<micro_parquet::measures::ColumnKind> = links
+            .iter()
+            .filter_map(|(k, _, _)| self.tabs.iter().find(|t| format!("{PLAIN_KEY}{}", t.id) == *k).map(|t| (k, t)))
+            .flat_map(|(k, t)| {
+                t.cached_slice
+                    .get_columns()
+                    .iter()
+                    .filter(|c| c.dtype().is_numeric())
+                    .filter_map(|c| micro_parquet::measures::suggest(c.name()).map(|kind| micro_parquet::measures::ColumnKind { tab: k.clone(), column: c.name().to_string(), kind }))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let calendar = CalendarScope {
+            settings: self.settings.calendar,
+            tab: String::new(),
+            date_links: links.iter().map(|(k, c, _)| DateLink { data_tab: k.clone(), column: c.clone() }).collect(),
+            as_of,
+            titles: links.iter().map(|(k, _, t)| (k.clone(), t.clone())).collect(),
+        };
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        format!("{:?}|{:?}|{:?}", calendar, kinds, self.paths.temp_dir).hash(&mut h);
+        let fp = h.finish();
+        if self.project.model_ui.scope.is_none() || self.project.model_ui.scope_fp != fp {
+            let ctx = ModelContext { temp_dir: self.paths.temp_dir.clone(), calendar: Some(calendar), kinds, ..Default::default() };
+            self.project.model_ui.scope = Some(std::sync::Arc::new(ctx));
+            self.project.model_ui.scope_fp = fp;
+            let stale: Vec<usize> = (0..self.tabs.len()).filter(|i| self.tabs[*i].steps.iter().any(|s| s.as_pivot_spec().is_some_and(|p| p.has_time_values()))).collect();
+            if !stale.is_empty() {
+                micro_parquet::model::set_scope(self.project.model_ui.scope.clone());
+                for i in stale {
+                    self.refresh_tab_at(i, false, None);
+                }
+            }
+        }
+        micro_parquet::model::set_scope(self.project.model_ui.scope.clone());
     }
 }

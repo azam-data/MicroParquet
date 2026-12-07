@@ -300,6 +300,9 @@ pub struct MicroParquetApp {
     pub(crate) shell6: ui::shell6::Shell6Ui,
     /// When true (default in the desktop app), renders the 6-panel collapsible labelled rail and full 6-panel workspace.
     pub(crate) use_shell6_rail: bool,
+    /// R4: outside a project, a table with a snapshot date column gets Closing balance and Average balance without Model ▸ Calendar
+    /// (`ui::visuals_shelf`). On in Pivotry; MicroParquet keeps the Phase 9 rule (a project with a date link).
+    pub(crate) plain_time_scope: bool,
     /// The row-count "Details" dialog is open.
     pub row_details_open: bool,
     /// The last 50 status messages (time, text), newest last, and the "Messages" list's state.
@@ -528,6 +531,7 @@ impl MicroParquetApp {
             ws: ui::shell::WorkspaceUi { view: settings.last_view.as_deref().and_then(micro_parquet::workspace::View::from_name).unwrap_or_default(), ..Default::default() },
             shell6: ui::shell6::Shell6Ui::default(),
             use_shell6_rail: true,
+            plain_time_scope: !cfg!(feature = "banking"),
             row_details_open: false,
             status_log: Vec::new(),
             status_logged: String::new(),

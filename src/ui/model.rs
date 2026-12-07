@@ -221,6 +221,10 @@ impl MicroParquetApp {
     /// Makes the model of the open project the one this thread's jobs read: the links, the lookups read after their own steps, and
     /// the reason a link can't be used. Called every frame; it rebuilds only when something it is made from changed.
     pub(crate) fn model_scope_refresh(&mut self) {
+        if !self.project.active && self.plain_time_scope {
+            self.plain_scope_refresh();
+            return;
+        }
         if !self.project.active || (self.project.model.all_links().is_empty() && self.project.model.plans.is_empty()) {
             self.project.model_ui.scope = None;
             self.project.model_ui.scope_fp = 0;
