@@ -8,8 +8,6 @@ use micro_parquet::shell6::{shelf_stock_fix, ShelfField};
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 
-/// The height of the shelf chart (logical points): room for the axes and labels at 125% scaling on a 1920 × 1080 screen.
-pub(crate) const SHELF_CHART_H: f32 = 320.0;
 
 impl MicroParquetApp {
     /// The fields of the active tab as the shelves see them: from its column types (the schema, not its rows), and on a date-linked
@@ -158,7 +156,7 @@ impl MicroParquetApp {
             colours: None,
         };
         crate::ui::tile::card_frame(self.dark_mode).inner_margin(egui::Margin::same(micro_parquet::design::spacing::XS)).show(ui, |ui| {
-            let _ = crate::ui::chart_render::show_chart(ui, egui::Id::new("visuals_shelf_chart"), &data, &opts, Some(SHELF_CHART_H));
+            let _ = crate::ui::chart_render::show_chart(ui, egui::Id::new("visuals_shelf_chart"), &data, &opts, Some(theme::SHELF_CHART_H));
         });
     }
 

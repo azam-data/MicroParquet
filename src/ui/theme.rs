@@ -606,6 +606,8 @@ pub const CHART_TAB_LINK_CHECK_S: f64 = 0.4;
 /// How faint a chart tab is drawn while its source tab is closed (Phase 8 W5).
 pub const CHART_TAB_DIMMED_OPACITY: f32 = 0.45;
 pub const CHART_MIN_H: f32 = 175.0;
+/// R4: the height of the chart under the Visuals shelves: room for its axes and labels at 125% scaling on a 1920 × 1080 screen.
+pub const SHELF_CHART_H: f32 = 320.0;
 pub const CHART_MAX_H: f32 = 520.0;
 pub const CHART_BAR_W: f64 = 0.65;
 /// The chart's controls and marks.
