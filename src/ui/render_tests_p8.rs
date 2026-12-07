@@ -2327,12 +2327,13 @@ fn w7_the_studio_lists_the_names_with_their_swatch_and_the_picker_works_by_real_
     }
 }
 
+// (R8: what the app draws for a slot; Pivotry's slots follow its theme, MicroParquet's are the fixed palette)
 fn tok_light(slot: usize) -> u32 {
-    micro_parquet::charts::tokens::SERIES_LIGHT[slot]
+    micro_parquet::charts::tokens::series_colour(slot, false).unwrap_or(0)
 }
 
 fn tok_dark(slot: usize) -> u32 {
-    micro_parquet::charts::tokens::SERIES_DARK[slot]
+    micro_parquet::charts::tokens::series_colour(slot, true).unwrap_or(0)
 }
 
 #[test]

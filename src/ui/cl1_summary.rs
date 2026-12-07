@@ -164,7 +164,7 @@ impl MicroParquetApp {
                     if !template_line.is_empty() {
                         ui.add(muted(&template_line));
                     }
-                    ui.add(muted("Rows are the loan categories of the template, in its order; columns are its grade groups (STD is STD-0, STD-1 and STD-2) with the measures under each, then the total across grades; the last row is the column total. The grade column must hold CL_Final from Classify by overdue (a Phase 1 grade such as STD counts as its first sub-grade). The measures come from the columns you choose: the balance, and Base_For_Provision_BDT and Required_Provision_BDT from the Provision step. Then use Export \u{25b8} Export the CL-1 summary to Excel\u{2026}."));
+                    ui.add(muted("Rows are the loan categories of the template, in its order; columns are its grade groups (STD is STD-0, STD-1 and STD-2) with the measures under each, then the total across grades; the last row is the column total. The grade column must hold CL_Final from Classify by overdue (a grade without a sub-grade, such as STD, counts as its first sub-grade). The measures come from the columns you choose: the balance, and Base_For_Provision_BDT and Required_Provision_BDT from the Provision step. Then use Export \u{25b8} Export the CL-1 summary to Excel\u{2026}."));
                 });
                 rects.notes = notes.response.rect;
             });

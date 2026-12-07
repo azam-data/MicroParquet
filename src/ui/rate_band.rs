@@ -188,7 +188,7 @@ impl MicroParquetApp {
                     ui.add_space(theme::SPACE_S);
                     let r = ui
                         .checkbox(&mut self.rate_band.numbered, "Number the bands (09. 8%\u{2013}9%)")
-                        .on_hover_text("Off: the labels read 8%\u{2013}9% and pivots, charts and sorts put them in band order. On: the labels start with a number, as before Phase 8, so they also sort in band order as plain text.");
+                        .on_hover_text("Off: the labels read 8%\u{2013}9% and pivots, charts and sorts put them in band order. On: the labels start with a number, as in earlier versions, so they also sort in band order as plain text.");
                     self.rate_band.numbered_rect = Some(r.rect);
                     ui.separator();
 

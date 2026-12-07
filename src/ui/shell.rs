@@ -185,7 +185,8 @@ impl MicroParquetApp {
                 .resizable(false)
                 .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::same(rail_margin)))
                 .show(ctx, |ui| {
-                    theme::right_border(ui, tk.border);
+                    // R8: a strong line between the rail and what is beside it (the subtle border vanished in the dark theme)
+                    theme::right_border(ui, theme::panel_divider(self.dark_mode));
                     let (vr, cp) = crate::ui::shell6::render_rail6_with_views(ui, &mut self.shell6);
                     view_rects = vr;
                     clicked_panel = cp;

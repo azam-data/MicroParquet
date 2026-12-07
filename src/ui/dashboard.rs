@@ -955,7 +955,11 @@ impl MicroParquetApp {
         let mut new_page = false;
         let mut page_op: Option<(&'static str, usize)> = None;
         let mut item_op: Option<(&'static str, usize)> = None;
-        egui::SidePanel::left("dash_pages").exact_width(theme::DASH_LEFT_W).resizable(false).frame(egui::Frame::none()).show_inside(ui, |ui| {
+        // R8: the pages column is a panel of its own: the surface colour, a strong line on its right and a gap before the canvas
+        let pages_frame = egui::Frame::none()
+            .fill(theme::active_tokens(self.dark_mode).surface)
+            .inner_margin(egui::Margin { left: theme::SPACE_XS, right: theme::SPACE_XS, top: theme::SPACE_XS, bottom: theme::SPACE_XS });
+        let pages_panel = egui::SidePanel::left("dash_pages").exact_width(theme::DASH_LEFT_W).resizable(false).show_separator_line(false).frame(pages_frame).show_inside(ui, |ui| {
             // (R7: the column is 120 px wide: labels and buttons wrap instead of being cut off)
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             ui.label(theme::semibold("Pages"));
@@ -1122,7 +1126,9 @@ impl MicroParquetApp {
             }
             });
         });
-        egui::CentralPanel::default().frame(egui::Frame::none()).show_inside(ui, |ui| {
+        let pages_rect = pages_panel.response.rect;
+        ui.painter().vline(pages_rect.right() - 0.5, pages_rect.y_range(), egui::Stroke::new(1.0, theme::panel_divider(self.dark_mode)));
+        egui::CentralPanel::default().frame(egui::Frame::none().inner_margin(egui::Margin { left: theme::SPACE_S, ..Default::default() })).show_inside(ui, |ui| {
             self.render_dash_page(ui, &dash.pages[pi], dash.default_kpi_unit, &mut rects, &mut open_tab, &mut acts);
         });
         // the selected tile's settings float beside it and go when you click somewhere else

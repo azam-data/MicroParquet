@@ -999,6 +999,12 @@ pub fn right_border(ui: &egui::Ui, color: Color32) {
     ui.painter().vline(r.right() - 0.5, r.y_range(), Stroke::new(1.0_f32, color));
 }
 
+/// R8: the line between the shell's columns (rail, Dashboard pages column, canvas). It uses the theme's strong line colour, so it
+/// stays visible in the dark theme, where the subtle border almost matches the panels.
+pub fn panel_divider(dark: bool) -> Color32 {
+    rgb(micro_parquet::design::active_palette(dark).lines.border_strong)
+}
+
 /// A 1 px line along the left edge of the panel being drawn.
 pub fn left_border(ui: &egui::Ui, color: Color32) {
     let r = ui.max_rect();
