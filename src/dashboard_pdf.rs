@@ -351,6 +351,13 @@ pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig,
                     draw_chart(&layer, &fonts, c, &opts, ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM })
                         .with_context(|| format!("The chart '{}' could not be drawn on the PDF page", it.title))?;
                 }
+                ItemData::Extended(e) => {
+                    // the same Wave A/B layout as the tile in the app, laid out in points and always light
+                    let area = ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM };
+                    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(area.width_mm / MM_PER_PT, area.height_mm / MM_PER_PT));
+                    let layout = crate::charts::extended::extended_layout(e, rect, false).map_err(anyhow::Error::msg).with_context(|| format!("The chart '{}' could not be drawn on the PDF page", it.title))?;
+                    crate::charts::pdf::draw_layout(&layer, &fonts, &layout, area);
+                }
                 other => match body_for(other, &it.scale, &it.kpi) {
                     Body::Table { head, rows, indent, note, .. } => draw_table(&layer, &fonts, &measure, &it.title, &head, &rows, &indent, note.as_deref(), l, t, w, h, &mut report),
                     b @ Body::Kpi { .. } => draw_card(&layer, &fonts, &it.title, &b, l, t, w, h),

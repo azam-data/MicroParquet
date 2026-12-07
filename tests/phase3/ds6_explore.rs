@@ -71,6 +71,12 @@ fn bad_column_fixture() -> DataFrame {
     .expect("bad df")
 }
 
+/// The dates as the app loads them (R3: a trend is drawn over a Date column, never over text).
+fn as_loaded(df: DataFrame) -> DataFrame {
+    let dates: Vec<String> = df.get_column_names().iter().filter(|n| n.contains("date")).map(|n| n.to_string()).collect();
+    df.lazy().with_columns(dates.iter().map(|c| col(c.as_str()).cast(DataType::Date)).collect::<Vec<_>>()).collect().expect("dates")
+}
+
 #[test]
 fn ds6_five_fixtures_produce_reconciled_deterministic_plans() {
     let fixtures = [
@@ -82,6 +88,7 @@ fn ds6_five_fixtures_produce_reconciled_deterministic_plans() {
     ];
 
     for (name, df, expected_shape, expect_notice) in fixtures {
+        let df = as_loaded(df);
         let plan1 = explore_table(&df, name);
         let plan2 = explore_table(&df, name);
 
@@ -98,8 +105,9 @@ fn ds6_five_fixtures_produce_reconciled_deterministic_plans() {
             "{name}: expected 6..=12 tiles, got {}",
             plan1.tiles.len()
         );
+        // R3: a trend needs two dates; the trial balance has one, and the banner says so
         assert!(
-            plan1.dropped_tiles.is_empty(),
+            plan1.dropped_tiles.iter().all(|d| name == "trial_balance" && d == "Trend dropped: 'as_of_date' has 1 date, so there is no trend to draw."),
             "{name}: unexpected dropped tiles: {:?}",
             plan1.dropped_tiles
         );

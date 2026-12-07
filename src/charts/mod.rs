@@ -9,6 +9,7 @@ pub mod colours;
 pub mod data;
 pub mod data_table;
 pub mod echarts;
+pub mod extended;
 pub mod gallery;
 pub mod labels;
 pub mod layout;

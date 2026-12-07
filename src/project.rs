@@ -126,6 +126,8 @@ pub struct SavedExtendedChart {
     pub val_col: String,
     pub val2_col: String,
     pub top_n: Option<usize>,
+    /// The data tab the chart reads, by project key (R3); empty in projects saved before R3.
+    pub tab: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -149,6 +149,8 @@ mod ds8_tests;
 #[cfg(test)]
 mod ob3a_tests;
 #[cfg(test)]
+mod r3_tests;
+#[cfg(test)]
 mod tests;
 pub mod theme;
 
