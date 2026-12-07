@@ -65,6 +65,20 @@ fn click_named(rig: &mut Rig, name: &str) -> Painted {
         rig.app.dashboard_ui.selected = None;
         return rig.draw(2);
     }
+    // (R7: the page column is 120 px wide and can be taller than the window: scroll it until the control is in view)
+    for _ in 0..30 {
+        let r = rect_of(rig, name);
+        let bottom = rig.ctx.screen_rect().bottom() - crate::ui::theme::STATUS_BAR_H;
+        if r.bottom() <= bottom {
+            break;
+        }
+        rig.step(vec![egui::Event::PointerMoved(egui::pos2(r.center().x, bottom * 0.5)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), modifiers: egui::Modifiers::NONE }]);
+        // (the smooth scroll moves with the clock)
+        for _ in 0..12 {
+            rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
+            rig.draw(1);
+        }
+    }
     let r = rect_of(rig, name);
     rig.click_later(r.center())
 }

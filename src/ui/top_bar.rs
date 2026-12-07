@@ -337,7 +337,12 @@ impl MicroParquetApp {
         if !matches!(self.shell6.active_panel, Panel6::Data | Panel6::Visuals | Panel6::Model) {
             return None;
         }
-        let mut v = self.visible_bar_items();
+        // the toolbar items switched on in Settings, behind the Project menu (the old File menu)
+        let mut v: Vec<BarEntry> = ws::shell_panel_bar(self.shell6.active_panel)?;
+        v.retain(|(item, _)| match item {
+            BarItem::Cmd(id) => !self.settings.toolbar_hidden.iter().any(|n| n == crate::ui::commands::toolbar_label(*id)),
+            BarItem::Menu(_) => true,
+        });
         match self.ws.view {
             // the side panel (Chart, Analytics) is in Data only: its buttons are there
             View::Report => v.retain(|(item, _)| !matches!(item, BarItem::Cmd(I::ToggleChart | I::ToggleAnalytics))),

@@ -72,6 +72,11 @@ pub fn tab_item(ui: &mut egui::Ui, title: &str, selected: bool, closable: bool) 
 
 /// Vertical rail navigation item with icon glyph and accessible label/tooltip.
 pub fn rail_item(ui: &mut egui::Ui, glyph: &str, label: &str, selected: bool) -> egui::Response {
+    rail_item_sized(ui, glyph, label, selected, 36.0)
+}
+
+/// `rail_item` with a square side of `side` px (R7: the folded rail is narrower).
+pub fn rail_item_sized(ui: &mut egui::Ui, glyph: &str, label: &str, selected: bool, side: f32) -> egui::Response {
     let pal = active_palette(ui.visuals().dark_mode);
     let fill = if selected {
         theme::rgb(pal.brand.soft)
@@ -83,15 +88,18 @@ pub fn rail_item(ui: &mut egui::Ui, glyph: &str, label: &str, selected: bool) ->
     } else {
         theme::rgb(pal.text.secondary)
     };
+    // (no side padding: the icon is centred in the square, so the folded rail can be narrow)
+    let old_padding = std::mem::replace(&mut ui.spacing_mut().button_padding, egui::vec2(0.0, 0.0));
     let resp = ui
         .add(
             egui::Button::new(egui::RichText::new(glyph).size(18.0).color(fg))
                 .fill(fill)
                 .stroke(egui::Stroke::NONE)
                 .rounding(egui::Rounding::same(radius::CONTROL))
-                .min_size(egui::vec2(36.0, 36.0)),
+                .min_size(egui::vec2(side, side)),
         )
         .on_hover_text(label);
+    ui.spacing_mut().button_padding = old_padding;
     if selected {
         ui.painter().line_segment(
             [

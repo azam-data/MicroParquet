@@ -175,17 +175,15 @@ impl MicroParquetApp {
         let tk = theme::active_tokens(self.dark_mode);
         if self.use_shell6_rail {
             self.shell6.rail_narrow = ctx.screen_rect().width() < crate::ui::shell6::RAIL_AUTO_FOLD_W;
-            let rail_w = if self.shell6.rail_collapsed || self.shell6.rail_narrow {
-                micro_parquet::shell6::RAIL_COLLAPSED_W
-            } else {
-                micro_parquet::shell6::RAIL_EXPANDED_W
-            };
+            let folded = self.shell6.rail_collapsed || self.shell6.rail_narrow;
+            let rail_w = if folded { micro_parquet::shell6::RAIL_COLLAPSED_W } else { micro_parquet::shell6::RAIL_EXPANDED_W };
+            let rail_margin = if folded { micro_parquet::shell6::RAIL_FOLDED_MARGIN } else { micro_parquet::design::spacing::XS };
             let mut view_rects: Vec<(View, egui::Rect)> = Vec::new();
             let mut clicked_panel: Option<micro_parquet::shell6::Panel6> = None;
             egui::SidePanel::left("view_rail")
                 .exact_width(rail_w)
                 .resizable(false)
-                .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::same(micro_parquet::design::spacing::XS)))
+                .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::same(rail_margin)))
                 .show(ctx, |ui| {
                     theme::right_border(ui, tk.border);
                     let (vr, cp) = crate::ui::shell6::render_rail6_with_views(ui, &mut self.shell6);

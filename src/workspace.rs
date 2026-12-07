@@ -143,6 +143,8 @@ pub enum MenuKind {
     Visualise,
     /// Report view: write the charts, pivots and pages out.
     ShareReport,
+    /// R7: the new shell's first toolbar menu (the old File menu): projects, direct convert, quit.
+    Project,
 }
 
 impl MenuKind {
@@ -152,6 +154,7 @@ impl MenuKind {
             MenuKind::Analyse => "Analyse",
             MenuKind::ShareData | MenuKind::ShareReport => "Share",
             MenuKind::Visualise => "Visualise",
+            MenuKind::Project => "Projects",
         }
     }
 }
@@ -227,6 +230,18 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuEntry> {
             Cmd(I::ParquetArchive),
             Cmd(I::ParquetSnappy),
         ],
+        MenuKind::Project => vec![
+            Cmd(I::ProjectNew),
+            Cmd(I::ProjectOpen),
+            Cmd(I::ProjectRecent),
+            Cmd(I::ProjectSave),
+            Cmd(I::ProjectSaveAs),
+            Cmd(I::ProjectClose),
+            Separator,
+            Cmd(I::DirectConvert),
+            Separator,
+            Cmd(I::Quit),
+        ],
         MenuKind::Visualise => vec![Cmd(I::ChartNew), Cmd(I::ChartThis), Cmd(I::ChartOpenSaved), Cmd(I::ChartBook)],
         MenuKind::ShareReport => vec![Cmd(I::ExportChartHtml), Cmd(I::ExportChartXlsx), Cmd(I::ExportXlsx), Cmd(I::ExportPdf), Separator, Cmd(I::ExportTabPptx), Cmd(I::Dashboard)],
     }
@@ -269,6 +284,48 @@ pub fn view_bar(view: View) -> Vec<BarEntry> {
         View::Dashboard => vec![],
         View::Model => vec![(Cmd(I::ModelSetup), 0), (Cmd(I::ModelLinks), 1), (Cmd(I::ModelKeyCheck), 1), (Cmd(I::ModelCalendar), 1), (Cmd(I::ModelAsOf), 1), (Cmd(I::ModelMeasures), 1)],
     }
+}
+
+/// R7: the toolbar of a panel in the new shell: the Project menu (the old File menu) first, then the view's own bar.
+/// `None` for the panels that have no toolbar row (Home, Measures, Dashboard, Report studio).
+pub fn shell_panel_bar(panel: crate::shell6::Panel6) -> Option<Vec<BarEntry>> {
+    use crate::shell6::Panel6;
+    let view = match panel {
+        Panel6::Data => View::Data,
+        Panel6::Visuals => View::Report,
+        Panel6::Model => View::Model,
+        _ => return None,
+    };
+    let mut v: Vec<BarEntry> = vec![(BarItem::Menu(MenuKind::Project), 0)];
+    v.extend(view_bar(view).into_iter().map(|(i, g)| (i, g + 1)));
+    Some(v)
+}
+
+/// R7: every command a person reaches in the new shell without Ctrl+K: the panel toolbars and their menus, the top bar and
+/// settings menu, the rail, and the Settings dialog (the units, zoom and display commands that never had a button).
+pub fn shell_reachable_commands() -> Vec<CommandId> {
+    use crate::shell6::Panel6;
+    let mut v: Vec<CommandId> = vec![CommandId::Settings, CommandId::ToggleTheme, CommandId::About, CommandId::GoReport, CommandId::GoDashboard, CommandId::GoData, CommandId::GoModel];
+    v.extend_from_slice(SETTINGS_ONLY);
+    for panel in [Panel6::Data, Panel6::Visuals, Panel6::Model] {
+        for (item, _) in shell_panel_bar(panel).unwrap_or_default() {
+            match item {
+                BarItem::Cmd(id) => v.push(id),
+                BarItem::Menu(m) => {
+                    for e in menu_entries(m) {
+                        match e {
+                            MenuEntry::Cmd(id) => v.push(id),
+                            MenuEntry::Sub(_, ids) => v.extend(ids),
+                            MenuEntry::Separator => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // the Data panel's own side-panel buttons
+    v.push(CommandId::ToggleAnalytics);
+    v
 }
 
 /// The items of the Settings menu (the menu also holds the zoom, toolbar and side-panel choices, which are not commands).

@@ -11,9 +11,11 @@ use crate::dashboard::DashItemKind;
 use crate::workspace::View;
 use serde::{Deserialize, Serialize};
 
-/// R6: the rail is 212 px with labels and folds to 56 px icons (as the prototype).
-pub const RAIL_EXPANDED_W: f32 = 212.0;
-pub const RAIL_COLLAPSED_W: f32 = 56.0;
+/// R7: the rail is 148 px with labels (70% of R6's 212) and folds to 39 px icons (70% of 56); it starts folded.
+pub const RAIL_EXPANDED_W: f32 = 148.0;
+pub const RAIL_COLLAPSED_W: f32 = 39.0;
+/// R7: the rail's inner margin when it is folded (the icons are `RAIL_COLLAPSED_W` less twice this wide).
+pub const RAIL_FOLDED_MARGIN: f32 = 2.0;
 pub const MAX_GLOBAL_UNDO: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
