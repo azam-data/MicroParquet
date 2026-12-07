@@ -120,7 +120,7 @@ impl Default for Shell6Ui {
         Self {
             active_panel: Panel6::Home,
             mode: AppMode::Author,
-            rail_collapsed: false,
+            rail_collapsed: true,
             rail_narrow: false,
             visual_filter: VisualFilter::All,
             report_portrait: true,
@@ -455,7 +455,8 @@ pub fn render_rail6_with_views(
 
             let selected = state.active_panel == panel;
             let resp = if folded {
-                nav::rail_item(ui, panel_glyph(panel), panel.label(), selected)
+                let side = RAIL_COLLAPSED_W - 2.0 * micro_parquet::shell6::RAIL_FOLDED_MARGIN;
+                nav::rail_item_sized(ui, panel_glyph(panel), panel.label(), selected, side)
             } else {
                 let fill = if selected {
                     theme::rgb(pal.brand.soft)

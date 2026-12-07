@@ -124,7 +124,7 @@ impl MicroParquetApp {
         }
         let current = dash.pages[pi].background.as_ref().map(|b| b.name.clone());
         let mut pick: Option<Option<String>> = None;
-        let r = egui::ComboBox::from_id_salt("dash_design").selected_text(current.clone().unwrap_or_else(|| "None".to_string())).width(theme::DASH_RIGHT_W - theme::DASH_PROPS_PAD).show_ui(ui, |ui| {
+        let r = egui::ComboBox::from_id_salt("dash_design").selected_text(current.clone().unwrap_or_else(|| "None".to_string())).width((ui.available_width() - 2.0 * theme::DASH_PROPS_PAD).max(theme::DASH_PER_ROW_W)).show_ui(ui, |ui| {
             if ui.selectable_label(current.is_none(), "None").clicked() {
                 pick = Some(None);
             }

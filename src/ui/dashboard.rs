@@ -956,6 +956,8 @@ impl MicroParquetApp {
         let mut page_op: Option<(&'static str, usize)> = None;
         let mut item_op: Option<(&'static str, usize)> = None;
         egui::SidePanel::left("dash_pages").exact_width(theme::DASH_LEFT_W).resizable(false).frame(egui::Frame::none()).show_inside(ui, |ui| {
+            // (R7: the column is 120 px wide: labels and buttons wrap instead of being cut off)
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             ui.label(theme::semibold("Pages"));
             for (i, p) in dash.pages.iter().enumerate() {
                 let r = ui.selectable_label(i == pi, if p.title.is_empty() { "(untitled)" } else { &p.title });
@@ -1017,7 +1019,7 @@ impl MicroParquetApp {
                 dash.pages[pi].title = title;
             }
             if let PageLayout::Grid { per_row } = dash.pages[pi].layout {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Per row");
                     let mut n = per_row;
                     let r = egui::ComboBox::from_id_salt("dash_per_row").selected_text(n.to_string()).width(theme::DASH_PER_ROW_W).show_ui(ui, |ui| {
@@ -1059,7 +1061,7 @@ impl MicroParquetApp {
                 });
             }
             // the layout: Grid or Free, with a dialog that says what changes before it does
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Layout");
                 let free = dash.pages[pi].layout == PageLayout::Free;
                 for (name, is_free) in [("Grid", false), ("Free", true)] {
@@ -1075,7 +1077,7 @@ impl MicroParquetApp {
                     self.dashboard_ui.pending_layout = None;
                 } else {
                     ui.label(egui::RichText::new(format!("Switch to {}? {}", if to_free { "Free" } else { "Grid" }, dash.pages[pi].switch_message())).color(tk.warning));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if Self::dash_button(ui, "Confirm layout", "Switch layout", &mut rects) {
                             if to_free {
                                 if let Err(e) = dash.pages[pi].to_free() {
@@ -1107,7 +1109,7 @@ impl MicroParquetApp {
             });
             if self.dashboard_ui.confirm_delete {
                 ui.colored_label(tk.danger, format!("Delete the page '{}' and its {} items?", dash.pages[pi].title, dash.pages[pi].items.len()));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if Self::dash_button(ui, "Confirm delete page", "Delete", &mut rects) {
                         page_op = Some(("delete", pi));
                     }

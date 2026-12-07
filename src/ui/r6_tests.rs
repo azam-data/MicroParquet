@@ -189,3 +189,53 @@ fn r6_every_command_is_reachable_without_the_old_menus() {
     assert_eq!(s.app.shell6.active_panel, Panel6::DashboardStudio);
     assert!(s.app.ws.hint_rects.iter().any(|(n, _)| n.starts_with("Save project")), "the hint offers to save a project: {:?}", s.app.ws.hint_rects);
 }
+
+// ------------------------------------------------------------------------------------------------- R7
+
+#[test]
+fn r7_every_command_is_in_the_search_and_in_a_place_of_the_new_shell() {
+    let mut s = shot(Panel6::Data, SIZES[0], false);
+    s.draw(2);
+    s.app.open_command_palette();
+    let listed = s.app.palette_command_ids();
+    let places = micro_parquet::workspace::shell_reachable_commands();
+    for c in micro_parquet::commands::COMMANDS {
+        assert!(listed.contains(&c.id), "{:?} is in the search", c.id);
+        assert!(places.contains(&c.id), "{:?} ({}) is in no toolbar, menu or the Settings dialog of the new shell", c.id, c.title);
+    }
+}
+
+#[test]
+fn r7_the_project_menu_is_the_first_item_of_every_panel_toolbar() {
+    for panel in [Panel6::Data, Panel6::Visuals, Panel6::Model] {
+        for size in SIZES {
+            let mut s = shot(panel, size, false);
+            s.draw(4);
+            let items = s.app.panel_toolbar_items().expect("the panel has a toolbar");
+            assert!(matches!(items[0].0, micro_parquet::workspace::BarItem::Menu(micro_parquet::workspace::MenuKind::Project)), "{}: Project comes first", s.what);
+            let bar = s.app.ws.bar_rects.clone();
+            assert!(bar.iter().any(|(n, _)| n == "Projects"), "{}: the Projects menu is drawn: {:?}", s.what, bar.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>());
+        }
+    }
+}
+
+#[test]
+fn r7_the_rail_is_70_percent_of_r6_and_starts_folded_and_the_dashboard_sidebar_is_60_percent() {
+    assert!((RAIL_EXPANDED_W - 212.0 * 0.7).abs() < 0.5, "expanded rail {RAIL_EXPANDED_W}");
+    assert!((RAIL_COLLAPSED_W - 56.0 * 0.7).abs() < 0.5, "folded rail {RAIL_COLLAPSED_W}");
+    assert!((theme::DASH_LEFT_W - 200.0 * 0.6).abs() < 0.5, "dashboard sidebar {}", theme::DASH_LEFT_W);
+    let s = shot(Panel6::Data, SIZES[0], false);
+    assert!(s.app.shell6.rail_collapsed, "a new session starts with the rail folded");
+    // folded: the icons are inside the 39 px rail; unfolded: the labels are inside the 148 px rail
+    for fold in [true, false] {
+        let mut s = shot(Panel6::Data, SIZES[0], false);
+        s.app.shell6.rail_collapsed = fold;
+        s.draw(4);
+        let w = if fold { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
+        assert!(!s.app.ws.rail_rects.is_empty());
+        for (v, r) in &s.app.ws.rail_rects {
+            assert!(r.left() >= -0.5 && r.right() <= w + 0.5, "folded={fold}: {v:?} {r:?} is inside the {w} px rail");
+            assert!(r.width() >= 30.0 && r.height() >= 30.0, "folded={fold}: {v:?} stays a usable target: {r:?}");
+        }
+    }
+}

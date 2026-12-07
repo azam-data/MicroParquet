@@ -1668,8 +1668,8 @@ mod tests {
 }
 
 // ---- the dashboard view (Phase 10 D1)
-/// The width of the pages list.
-pub const DASH_LEFT_W: f32 = 200.0;
+/// The width of the pages list (R7: 60% of the former 200 px).
+pub const DASH_LEFT_W: f32 = 120.0;
 /// The width of the page and item properties.
 pub const DASH_RIGHT_W: f32 = 216.0;
 /// What a text box in the properties keeps clear of the panel's edge.

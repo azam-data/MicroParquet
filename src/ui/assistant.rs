@@ -434,7 +434,7 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
             let on = self.assistant.open;
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::RAIL_BTN_W, theme::RAIL_BTN_H), egui::Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::RAIL_BTN_W.min(ui.available_width()), theme::RAIL_BTN_H), egui::Sense::click());
             let fill = if on { tk.accent_soft } else if resp.hovered() { tk.zebra } else { egui::Color32::TRANSPARENT };
             ui.painter().rect_filled(rect, theme::RADIUS_PANEL, fill);
             let ink = if on { tk.accent } else { tk.muted };
