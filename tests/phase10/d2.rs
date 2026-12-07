@@ -19,7 +19,7 @@ fn value(current: f64, earlier: Option<f64>, ratio: bool) -> KpiValue {
 #[test]
 fn d2_closing_deposits_4825_cr_against_4700_cr_is_plus_125_cr_and_plus_2_66_percent_up_and_good() {
     // 48,250,000,000 BDT = 4,825.00 Cr; 47,000,000,000 = 4,700.00 Cr; 125 / 4,700 = 0.026596
-    let v = view(&card(KpiCompare::PriorPeriod, GoodDirection::Up), &value(48_250_000_000.0, Some(47_000_000_000.0), false), KpiUnit::Auto);
+    let v = view(&card(KpiCompare::PriorPeriod, GoodDirection::Up), &value(48_250_000_000.0, Some(47_000_000_000.0), false), KpiUnit::Crore);
     assert_eq!(v.value_text, "4,825.00 Cr");
     assert_eq!(v.change_text, "+125.00 Cr \u{b7} +2.66%");
     assert_eq!((v.arrow, v.words, v.tone), ("\u{25b2}", "up", Tone::Good));
@@ -27,48 +27,48 @@ fn d2_closing_deposits_4825_cr_against_4700_cr_is_plus_125_cr_and_plus_2_66_perc
 
 #[test]
 fn d2_a_yield_of_11_against_10_50_is_plus_0_50_pp_and_a_cost_of_funds_down_0_40_is_green_when_down_is_good() {
-    let y = view(&card(KpiCompare::Sply, GoodDirection::Up), &value(11.0, Some(10.5), true), KpiUnit::Auto);
+    let y = view(&card(KpiCompare::Sply, GoodDirection::Up), &value(11.0, Some(10.5), true), KpiUnit::Crore);
     assert_eq!((y.value_text.as_str(), y.change_text.as_str(), y.arrow, y.words), ("11.00%", "+0.50 pp", "\u{25b2}", "up"));
     assert_eq!(y.tone, Tone::Good);
-    let c = view(&card(KpiCompare::PriorPeriod, GoodDirection::Down), &value(6.0, Some(6.4), true), KpiUnit::Auto);
+    let c = view(&card(KpiCompare::PriorPeriod, GoodDirection::Down), &value(6.0, Some(6.4), true), KpiUnit::Crore);
     assert_eq!((c.change_text.as_str(), c.arrow, c.words), ("\u{2212}0.40 pp", "\u{25bc}", "down"));
     assert_eq!(c.tone, Tone::Good, "down is good for a cost");
     // the same move with Up good is bad, and with no judgement it is neutral
-    assert_eq!(view(&card(KpiCompare::PriorPeriod, GoodDirection::Up), &value(6.0, Some(6.4), true), KpiUnit::Auto).tone, Tone::Bad);
-    assert_eq!(view(&card(KpiCompare::PriorPeriod, GoodDirection::Neutral), &value(6.0, Some(6.4), true), KpiUnit::Auto).tone, Tone::Neutral);
+    assert_eq!(view(&card(KpiCompare::PriorPeriod, GoodDirection::Up), &value(6.0, Some(6.4), true), KpiUnit::Crore).tone, Tone::Bad);
+    assert_eq!(view(&card(KpiCompare::PriorPeriod, GoodDirection::Neutral), &value(6.0, Some(6.4), true), KpiUnit::Crore).tone, Tone::Neutral);
 }
 
 #[test]
 fn d2_an_earlier_value_of_zero_has_no_percent_and_a_blank_one_has_no_change_and_never_a_zero() {
     let s = card(KpiCompare::PriorPeriod, GoodDirection::Up);
-    let v = view(&s, &value(10_000_000.0, Some(0.0), false), KpiUnit::Auto);
+    let v = view(&s, &value(10_000_000.0, Some(0.0), false), KpiUnit::Crore);
     assert_eq!(v.change_text, "+1.00 Cr \u{b7} \u{2014}", "the amount stays, the percent is a dash");
-    let v = view(&s, &value(10_000_000.0, None, false), KpiUnit::Auto);
+    let v = view(&s, &value(10_000_000.0, None, false), KpiUnit::Crore);
     assert_eq!((v.change_text.as_str(), v.arrow), ("\u{2014}", ""), "no earlier value: no arrow, no invented change");
     // a change that rounds to nothing at the card's decimals is a level arrow
-    let v = view(&s, &value(10_000_000.0, Some(10_000_001.0), false), KpiUnit::Auto);
+    let v = view(&s, &value(10_000_000.0, Some(10_000_001.0), false), KpiUnit::Crore);
     assert_eq!((v.arrow, v.words, v.tone), ("\u{25ba}", "unchanged", Tone::Neutral));
 }
 
 #[test]
 fn d2_below_80_is_amber_on_79_50_and_no_colour_on_80_00_and_the_first_matching_limit_wins() {
     let mut s = KpiSpec { thresholds: vec![Threshold { op: ThresholdOp::Below, limit: 80.0, colour: ThresholdColour::Amber }, Threshold { op: ThresholdOp::Below, limit: 70.0, colour: ThresholdColour::Red }], ..Default::default() };
-    assert_eq!(view(&s, &value(79.5, None, true), KpiUnit::Auto).threshold, Some(ThresholdColour::Amber));
-    assert_eq!(view(&s, &value(80.0, None, true), KpiUnit::Auto).threshold, None);
+    assert_eq!(view(&s, &value(79.5, None, true), KpiUnit::Crore).threshold, Some(ThresholdColour::Amber));
+    assert_eq!(view(&s, &value(80.0, None, true), KpiUnit::Crore).threshold, None);
     // the first rule that matches colours the number: 65 is below both, and the first rule says amber
-    assert_eq!(view(&s, &value(65.0, None, true), KpiUnit::Auto).threshold, Some(ThresholdColour::Amber));
+    assert_eq!(view(&s, &value(65.0, None, true), KpiUnit::Crore).threshold, Some(ThresholdColour::Amber));
     s.thresholds.reverse();
-    assert_eq!(view(&s, &value(65.0, None, true), KpiUnit::Auto).threshold, Some(ThresholdColour::Red));
+    assert_eq!(view(&s, &value(65.0, None, true), KpiUnit::Crore).threshold, Some(ThresholdColour::Red));
     // a limit is in the card's unit: 4,825 Cr is not below 80
     let m = KpiSpec { thresholds: vec![Threshold { op: ThresholdOp::Below, limit: 5_000.0, colour: ThresholdColour::Red }], ..Default::default() };
-    assert_eq!(view(&m, &value(48_250_000_000.0, None, false), KpiUnit::Auto).threshold, Some(ThresholdColour::Red));
-    assert_eq!(view(&KpiSpec { unit: KpiUnit::Absolute, ..m }, &value(48_250_000_000.0, None, false), KpiUnit::Auto).threshold, None, "in Absolute the same number is above 5,000");
+    assert_eq!(view(&m, &value(48_250_000_000.0, None, false), KpiUnit::Crore).threshold, Some(ThresholdColour::Red));
+    assert_eq!(view(&KpiSpec { unit: KpiUnit::Absolute, ..m }, &value(48_250_000_000.0, None, false), KpiUnit::Crore).threshold, None, "in Absolute the same number is above 5,000");
 }
 
 #[test]
 fn d2_a_blank_measure_shows_a_dash_and_its_reason_never_a_zero() {
     let v = KpiValue { current: None, reason: Some("No balance in Nov 2026 for 'Accounts' (last date 31 Oct 2026)".into()), period: "Nov 2026".into(), ..Default::default() };
-    let k = view(&card(KpiCompare::PriorPeriod, GoodDirection::Up), &v, KpiUnit::Auto);
+    let k = view(&card(KpiCompare::PriorPeriod, GoodDirection::Up), &v, KpiUnit::Crore);
     assert_eq!(k.value_text, "\u{2014}");
     assert_eq!(k.reason.as_deref(), Some("No balance in Nov 2026 for 'Accounts' (last date 31 Oct 2026)"));
     assert!(!k.value_text.contains('0') && k.threshold.is_none() && k.arrow.is_empty());
@@ -78,12 +78,12 @@ fn d2_a_blank_measure_shows_a_dash_and_its_reason_never_a_zero() {
 fn d2_the_unit_switch_changes_the_display_and_not_the_stored_number() {
     let v = value(48_250_000_000.0, None, false);
     let mut s = KpiSpec { unit: KpiUnit::Crore, ..Default::default() };
-    assert_eq!(view(&s, &v, KpiUnit::Auto).value_text, "4,825.00 Cr");
+    assert_eq!(view(&s, &v, KpiUnit::Crore).value_text, "4,825.00 Cr");
     s.unit = KpiUnit::Absolute;
     s.decimals = 0;
-    assert_eq!(view(&s, &v, KpiUnit::Auto).value_text, "48,250,000,000");
+    assert_eq!(view(&s, &v, KpiUnit::Crore).value_text, "48,250,000,000");
     s.unit = KpiUnit::Lakh;
-    assert_eq!(view(&s, &v, KpiUnit::Auto).value_text, "482,500 Lakh");
+    assert_eq!(view(&s, &v, KpiUnit::Crore).value_text, "482,500 Lakh");
     // the stored number is the same in every unit, and the dashboard's default is used by an Automatic card
     assert_eq!(v.current, Some(48_250_000_000.0));
     assert_eq!(view(&KpiSpec { decimals: 0, ..Default::default() }, &v, KpiUnit::Million).value_text, "48,250 M");
@@ -93,7 +93,7 @@ fn d2_the_unit_switch_changes_the_display_and_not_the_stored_number() {
 fn d2_the_arrow_and_the_words_carry_the_change_when_the_colours_are_taken_away() {
     for (cur, earlier, arrow, words) in [(2.0, 1.0, "\u{25b2}", "up"), (1.0, 2.0, "\u{25bc}", "down"), (1.0, 1.0, "\u{25ba}", "unchanged")] {
         for good in [GoodDirection::Up, GoodDirection::Down, GoodDirection::Neutral] {
-            let v = view(&card(KpiCompare::PriorPeriod, good), &value(cur, Some(earlier), true), KpiUnit::Auto);
+            let v = view(&card(KpiCompare::PriorPeriod, good), &value(cur, Some(earlier), true), KpiUnit::Crore);
             assert_eq!((v.arrow, v.words), (arrow, words), "{good:?}: whatever the tone");
             assert!(v.alt.contains(words) && v.alt.contains("Deposits"), "the alt text says it in words: {}", v.alt);
         }
@@ -131,7 +131,7 @@ fn d2_the_card_works_out_the_closing_balance_the_prior_period_and_a_sparkline_wi
     assert_eq!(v.spark[gap], None);
     assert_eq!(v.spark[11], v.current);
     // and what the card says
-    let k = view(&spec, &v, KpiUnit::Auto);
+    let k = view(&spec, &v, KpiUnit::Crore);
     assert_eq!((k.value_text.as_str(), k.change_text.as_str()), ("4,825.00 Cr", "+125.00 Cr \u{b7} +2.66%"));
     assert_eq!(k.spark.iter().filter(|x| x.is_none()).count(), 1);
 }
@@ -142,7 +142,7 @@ fn d2_a_month_with_no_balance_gives_no_number_and_the_pivots_reason() {
     assert_eq!(v.current, None);
     let why = v.reason.expect("a reason");
     assert!(why.contains("Nov 2026") && why.contains("31 Oct 2026"), "{why}");
-    assert_eq!(view(&KpiSpec::default(), &KpiValue { current: None, reason: Some(why), ..Default::default() }, KpiUnit::Auto).value_text, "\u{2014}");
+    assert_eq!(view(&KpiSpec::default(), &KpiValue { current: None, reason: Some(why), ..Default::default() }, KpiUnit::Crore).value_text, "\u{2014}");
 }
 
 #[test]

@@ -32,6 +32,8 @@ fn sum_by(field: &str) -> TransformStep {
 /// A project with the data tab "Book", a chart tab on it, a second data tab "Other" and a pivot tab "Other by region".
 pub(crate) fn rig_ui(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut app = test_app(name);
+    // this rig runs the dashboard as the edition ships it (units included)
+    app.num_format = micro_parquet::edition::default_number_format();
     micro_parquet::paths::set_data_dir_override(Some(app.paths.root_dir.clone()));
     let root = app.paths.root_dir.clone();
     let book_src = parquet_source(&root, "book", book(60, &["Dhaka", "Ctg"]));
@@ -554,5 +556,6 @@ fn ui14_a_chart_item_and_a_pivot_item_side_by_side_show_money_in_the_same_unit()
     let chart = &rig.app.dashboard_ui.items[&d.pages[0].items[0].id];
     let (divisor, _, unit) = chart.scale.clone().expect("the chart item has its scale");
     let pivot_unit = d.pages[0].items[1].unit.unwrap_or_default();
-    assert_eq!((divisor, unit.as_str()), (pivot_unit.divisor(), "Crore"), "{what}: both are in Crore");
+    let expected = if micro_parquet::edition::HAS_BANKING { "Crore" } else { "" };
+    assert_eq!((divisor, unit.as_str()), (pivot_unit.divisor(), expected), "{what}: both are in the edition's unit");
 }

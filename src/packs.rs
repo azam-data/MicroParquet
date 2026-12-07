@@ -92,7 +92,7 @@ pub struct PackOutput {
 
 impl Default for PackOutput {
     fn default() -> Self {
-        Self { pdf: false, scale: NumberDisplayFormat::BdtCrore, decimals: 2, html_charts: false }
+        Self { pdf: false, scale: crate::edition::default_number_format(), decimals: 2, html_charts: false }
     }
 }
 

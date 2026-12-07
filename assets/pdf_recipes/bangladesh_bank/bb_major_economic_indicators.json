@@ -10,22 +10,19 @@
     "Net Foreign Assets"
   ],
   "required_header_tokens": [
-    "Particulars",
-    "June",
-    "September",
-    "July-September"
+    "Particulars"
   ],
   "stop_keywords": [
     "Source:"
   ],
   "columns": [
     { "name": "Particulars", "x_min": 30.0, "x_max": 165.0 },
-    { "name": "June 2025R", "x_min": 165.0, "x_max": 225.0 },
-    { "name": "September 2025R", "x_min": 225.0, "x_max": 285.0 },
-    { "name": "June 2026P", "x_min": 285.0, "x_max": 350.0 },
-    { "name": "September 2026P", "x_min": 350.0, "x_max": 415.0 },
-    { "name": "July-September FY26R", "x_min": 415.0, "x_max": 478.0 },
-    { "name": "July-September FY27P", "x_min": 478.0, "x_max": 580.0 }
+    { "name": "Column 2", "x_min": 165.0, "x_max": 225.0 },
+    { "name": "Column 3", "x_min": 225.0, "x_max": 285.0 },
+    { "name": "Column 4", "x_min": 285.0, "x_max": 350.0 },
+    { "name": "Column 5", "x_min": 350.0, "x_max": 415.0 },
+    { "name": "Column 6", "x_min": 415.0, "x_max": 478.0 },
+    { "name": "Column 7", "x_min": 478.0, "x_max": 580.0 }
   ],
   "row_tolerance": 3.5,
   "default_indicator": "",

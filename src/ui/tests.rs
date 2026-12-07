@@ -27,6 +27,8 @@ pub(crate) fn test_app(name: &str) -> MicroParquetApp {
     };
     let mut app = MicroParquetApp::new(paths, egui::Context::default());
     app.jobs = JobQueue::inline();
+    // These screen tests were written for Crore figures; the edition default is tested in tests/r5_units.rs.
+    app.num_format = NumberDisplayFormat::BdtCrore;
     app.use_shell6_rail = false;
     // R4: the plain-file balances are opted into by the tests that check them
     app.plain_time_scope = false;

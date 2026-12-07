@@ -58,7 +58,7 @@ impl MicroParquetApp {
                 });
 
                 ui.separator();
-                ui.strong("2. Configure Value Metric & Display Format (Crore vs % vs Decimals):");
+                ui.strong(if micro_parquet::edition::HAS_BANKING { "2. Configure Value Metric & Display Format (Crore vs % vs Decimals):" } else { "2. Configure Value Metric & Display Format (plain numbers, % or decimals):" });
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("piv_func")
                         .selected_text(self.pivot.new_func.label())

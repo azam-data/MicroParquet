@@ -1192,6 +1192,30 @@ fn clean_pdf_header_text(parts: &[String]) -> String {
     out
 }
 
+/// Reads each value column's heading (period) from the PDF text. A heading that cannot be read
+/// is never replaced by a name stored in the recipe: the import is refused instead.
+fn read_column_headers(recipe: &PdfTableRecipe, header_parts: &[Vec<String>]) -> Result<Vec<String>> {
+    let mut out = Vec::with_capacity(recipe.columns.len());
+    for (ci, col) in recipe.columns.iter().enumerate() {
+        let joined = clean_pdf_header_text(&header_parts[ci]);
+        if joined.is_empty() {
+            if ci == 0 {
+                out.push(col.name.clone());
+                continue;
+            }
+            bail!(
+                "Layout changed for recipe '{}': could not read the heading of column {} ({}) from the PDF. \
+                 Nothing was imported; check that the report layout has not changed.",
+                recipe.id,
+                ci + 1,
+                col.name
+            );
+        }
+        out.push(joined);
+    }
+    Ok(out)
+}
+
 /// Run a `PdfTableRecipe` against positioned text boxes from a PDF issue.
 ///
 /// Fails loudly with an error mentioning `"Layout changed"` if:
@@ -1437,21 +1461,10 @@ pub fn run_recipe(
                 && raw_label.is_empty()
                 && is_bracketed_percent_row(&cells)
             {
-                let col_headers = resolved_headers.get_or_insert_with(|| {
-                    recipe
-                        .columns
-                        .iter()
-                        .enumerate()
-                        .map(|(ci, col)| {
-                            let joined = clean_pdf_header_text(&header_parts[ci]);
-                            if joined.is_empty() {
-                                col.name.clone()
-                            } else {
-                                joined
-                            }
-                        })
-                        .collect()
-                });
+                if resolved_headers.is_none() {
+                    resolved_headers = Some(read_column_headers(recipe, &header_parts)?);
+                }
+                let col_headers: Vec<String> = resolved_headers.clone().unwrap_or_default();
                 if let Some(prev_label) = &last_row_label {
                     for ci in 1..recipe.columns.len() {
                         if let Some(cell_txt) = &cells[ci] {
@@ -1486,21 +1499,10 @@ pub fn run_recipe(
                 continue;
             }
 
-            let col_headers = resolved_headers.get_or_insert_with(|| {
-                recipe
-                    .columns
-                    .iter()
-                    .enumerate()
-                    .map(|(ci, col)| {
-                        let joined = clean_pdf_header_text(&header_parts[ci]);
-                        if joined.is_empty() {
-                            col.name.clone()
-                        } else {
-                            joined
-                        }
-                    })
-                    .collect()
-            });
+            if resolved_headers.is_none() {
+                    resolved_headers = Some(read_column_headers(recipe, &header_parts)?);
+                }
+                let col_headers: Vec<String> = resolved_headers.clone().unwrap_or_default();
 
             let (label_clean, label_status) = if recipe.rules.split_status_markers {
                 split_status_marker(raw_label)

@@ -424,8 +424,8 @@ fn r2_a_pivot_item_shows_money_in_its_unit_counts_whole_and_old_projects_load_un
     // s1: 100 + 200 million = 300 million = 3,000 Lakh; two rows counted whole
     assert_eq!(a["h"], serde_json::json!(["Sum of Balance (Lakh)", "Count of Wing"]), "{a}");
     assert_eq!(grid(&a["v"]), vec![vec![3000.0, 7000.0, 11000.0], vec![2.0, 2.0, 2.0]], "{a}");
-    // the default unit is Crore: 300 million = 30 Cr
-    it.scale = unit_scale(ItemUnit::default());
+    // Crore (MicroParquet's default; Pivotry's is plain, tested in tests/r5_units.rs): 300 million = 30 Cr
+    it.scale = unit_scale(ItemUnit::Crore);
     let b = answer_of(&one_page(vec![it], &dd), 0);
     assert_eq!(grid(&b["v"])[0], vec![30.0, 70.0, 110.0]);
     assert_eq!(b["h"][0], "Sum of Balance (Cr)");

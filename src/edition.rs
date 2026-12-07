@@ -49,7 +49,27 @@ pub const MACOS_APP_SUPPORT_DIR: &str = "Pivotry";
 #[cfg(feature = "banking")]
 pub const DEFAULT_MONEY_UNIT: &str = "Crore";
 #[cfg(not(feature = "banking"))]
-pub const DEFAULT_MONEY_UNIT: &str = "Million";
+pub const DEFAULT_MONEY_UNIT: &str = "Plain";
+
+/// The money scale a new session, pack or headless export starts with: Crore in MicroParquet,
+/// plain numbers (full amounts with commas) in Pivotry.
+pub fn default_number_format() -> crate::models::NumberDisplayFormat {
+    if HAS_BANKING {
+        crate::models::NumberDisplayFormat::BdtCrore
+    } else {
+        crate::models::NumberDisplayFormat::StandardCommas
+    }
+}
+
+/// The unit a dashboard item or KPI card shows money in when it does not say: Crore in
+/// MicroParquet, whole amounts in Pivotry.
+pub fn default_item_unit() -> crate::dashboard::ItemUnit {
+    if HAS_BANKING {
+        crate::dashboard::ItemUnit::Crore
+    } else {
+        crate::dashboard::ItemUnit::Absolute
+    }
+}
 
 #[cfg(feature = "banking")]
 pub const EDITION_ID: &str = "microparquet";
@@ -81,6 +101,8 @@ mod tests {
             assert_eq!(PORTABLE_DIR_NAME, "portable_data");
             assert_eq!(MACOS_APP_SUPPORT_DIR, "MicroParquet");
             assert_eq!(DEFAULT_MONEY_UNIT, "Crore");
+            assert_eq!(default_number_format(), crate::models::NumberDisplayFormat::BdtCrore);
+            assert_eq!(default_item_unit(), crate::dashboard::ItemUnit::Crore);
             assert_eq!(EDITION_ID, "microparquet");
         }
         #[cfg(not(feature = "banking"))]
@@ -92,7 +114,9 @@ mod tests {
             assert_eq!(ACCEPTED_PROJECT_EXTS, &["pvproj", "mpproj"]);
             assert_eq!(PORTABLE_DIR_NAME, "pivotry_data");
             assert_eq!(MACOS_APP_SUPPORT_DIR, "Pivotry");
-            assert_eq!(DEFAULT_MONEY_UNIT, "Million");
+            assert_eq!(DEFAULT_MONEY_UNIT, "Plain");
+            assert_eq!(default_number_format(), crate::models::NumberDisplayFormat::StandardCommas);
+            assert_eq!(default_item_unit(), crate::dashboard::ItemUnit::Absolute);
             assert_eq!(EDITION_ID, "pivotry");
         }
     }
