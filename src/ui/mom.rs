@@ -250,6 +250,7 @@ impl MicroParquetApp {
         if !matches!(&tab.source, TabSource::MomVariance { view: MomView::Commentary, .. }) {
             return None;
         }
+        // slice-ok: shows the commentary lines of the page; the tab is a small generated table
         let col = tab.cached_slice.column(COMMENTARY_COLUMN).ok()?.str().ok()?;
         let lines: Vec<String> = col.into_iter().flatten().map(str::to_string).collect();
         Some((lines.join("\n"), lines.len(), tab.total_rows))

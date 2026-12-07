@@ -806,6 +806,7 @@ impl MicroParquetApp {
                     Some((nv, _)) => nested_grid::render_nested_grid(ui, nv, &tab.col_formats, self.num_format, self.global_decimals, tab.id, rows_ui.as_ref()),
                     None => Self::render_data_grid(
                         ui,
+                        // slice-ok: the grid draws the page on screen
                         &tab.cached_slice,
                         &tab.col_formats,
                         tab.slice_offset,
@@ -840,6 +841,7 @@ pub(crate) fn migration_shading_for(ctx: &egui::Context, tab: &TabState) {
     {
         use micro_parquet::banking::*;
         let id = egui::Id::new(("grid_shading", tab.id));
+        // slice-ok: the grid draws the page on screen
         let df = &tab.cached_slice;
         let mut shades: Vec<Vec<Shade>> = Vec::with_capacity(df.height());
         match &tab.source {

@@ -49,6 +49,7 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         // the text columns: by the type of the columns the tab shows (a column that is not shown is listed too)
         let text_cols: Vec<String> = {
+            // slice-ok: column types only
             let slice = self.tabs.get(self.active_tab).map(|t| &t.cached_slice);
             avail_cols
                 .iter()
