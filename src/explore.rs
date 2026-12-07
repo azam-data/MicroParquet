@@ -6,11 +6,10 @@
 //! all-null or mixed-type.
 
 use crate::dashboard::{DashItem, DashItemKind, DashPage, PageFilter, PageLayout, TextSpec};
-use crate::kpi::{KpiSource, KpiSpec};
+use crate::kpi::{KpiSource, KpiSpec, KpiUnit, TableStat};
 use crate::models::{PivotAgg, PivotValue};
 use polars::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 pub const MAX_EXPLORE_TILES: usize = 12;
 
@@ -191,7 +190,7 @@ pub fn profile_columns(df: &DataFrame) -> Vec<ColumnProfile> {
                 mean: None,
                 top3_share: None,
                 interestingness: 0.0,
-                bad_reason: Some(format!("Column '{}' is 100% null ({} rows)", s.name(), n_rows)),
+                bad_reason: Some(format!("Column '{}' is 100% null ({} rows)", s.name(), crate::models::format_with_commas(n_rows as f64, 0))),
             });
             continue;
         }
@@ -302,54 +301,63 @@ pub fn detect_shape(profiles: &[ColumnProfile]) -> TableShape {
     TableShape::Generic
 }
 
-fn group_sum(df: &DataFrame, dim_col: &str, measure_col: &str) -> Vec<(String, f64)> {
-    let Ok(d_ser) = df.column(dim_col) else { return Vec::new() };
-    let Ok(m_ser) = df.column(measure_col).and_then(|s| s.cast(&DataType::Float64)) else { return Vec::new() };
-    let Ok(m_ca) = m_ser.f64() else { return Vec::new() };
-
-    let mut totals: HashMap<String, f64> = HashMap::new();
-    for i in 0..df.height() {
-        let Some(v) = m_ca.get(i) else { continue };
-        if !v.is_finite() {
-            continue;
-        }
-        let k = match d_ser.get(i) {
-            Ok(AnyValue::Null) => "(blank)".to_string(),
-            Ok(AnyValue::String(s)) => {
-                if s.is_empty() { "(blank)".to_string() } else { s.to_string() }
-            }
-            Ok(other) => format!("{other}"),
-            Err(_) => "(blank)".to_string(),
-        };
-        *totals.entry(k).or_insert(0.0) += v;
-    }
-    let mut rows: Vec<(String, f64)> = totals.into_iter().collect();
+/// The sum of `measure` for each value of `dim` over the whole table, largest absolute sum first. A blank or empty
+/// `dim` is one group, "(blank)"; a measure cell that is blank, NaN or infinite is left out. One Polars group-by, so it is
+/// the same number on a 1,000-row and a 1,000,000-row table.
+pub fn group_sums(lf: LazyFrame, dim: &str, measure: &str) -> Result<Vec<(String, f64)>, String> {
+    let k = col(dim).cast(DataType::String);
+    let df = lf
+        .select([
+            when(k.clone().is_null().or(k.clone().eq(lit(""))))
+                .then(lit("(blank)"))
+                .otherwise(k)
+                .alias("__k"),
+            col(measure).cast(DataType::Float64).alias("__v"),
+        ])
+        .filter(col("__v").is_not_null().and(col("__v").is_finite()))
+        .group_by([col("__k")])
+        .agg([col("__v").sum()])
+        .collect()
+        .map_err(|e| format!("Could not add up '{measure}' by '{dim}': {e}"))?;
+    let keys = df.column("__k").and_then(|c| c.str().cloned()).map_err(|e| format!("Could not read the groups of '{dim}': {e}"))?;
+    let vals = df.column("__v").and_then(|c| c.f64().cloned()).map_err(|e| format!("Could not read the sums of '{measure}': {e}"))?;
+    let mut rows: Vec<(String, f64)> = keys
+        .into_iter()
+        .zip(&vals)
+        .map(|(k, v)| (k.unwrap_or("(blank)").to_string(), v.unwrap_or(0.0)))
+        .collect();
     rows.sort_by(|a, b| {
         b.1.abs()
             .partial_cmp(&a.1.abs())
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.0.cmp(&b.0))
     });
-    rows
+    Ok(rows)
 }
 
-fn latest_date_label(df: &DataFrame, col: &str) -> Option<String> {
-    let s = df.column(col).ok()?;
-    let mut best: Option<String> = None;
-    for i in 0..df.height() {
-        let Ok(v) = s.get(i) else { continue };
-        if matches!(v, AnyValue::Null) {
-            continue;
-        }
-        let txt = match v {
-            AnyValue::String(st) => st.to_string(),
-            other => format!("{other}"),
-        };
-        if best.as_ref().is_none_or(|b| txt > *b) {
-            best = Some(txt);
-        }
-    }
-    best
+/// The share, in percent, of the absolute sums of the top `k` groups (from `group_sums`) in the absolute sum of all
+/// groups. `None` when every group sums to zero.
+pub fn top_share_pct(grouped: &[(String, f64)], k: usize) -> Option<f64> {
+    let top: f64 = grouped.iter().take(k).map(|(_, v)| v.abs()).sum();
+    let all: f64 = grouped.iter().map(|(_, v)| v.abs()).sum();
+    (all > 0.0).then(|| top / all * 100.0)
+}
+
+fn group_sum(df: &DataFrame, dim_col: &str, measure_col: &str) -> Vec<(String, f64)> {
+    group_sums(df.clone().lazy(), dim_col, measure_col).unwrap_or_default()
+}
+
+/// The largest value of `col` read as text (ISO dates sort in date order).
+fn latest_date_label(df: &DataFrame, c: &str) -> Option<String> {
+    let out = df.clone().lazy().select([col(c).cast(DataType::String).max().alias("__m")]).collect().ok()?;
+    out.column("__m").ok()?.str().ok()?.get(0).map(|s| s.to_string())
+}
+
+/// R2: Auto-Explore over the whole table, the tab's LazyFrame after its steps (run it on the worker), never the rows on
+/// screen. The table is read once; every count, sum and share below is over all of its rows.
+pub fn explore_lazy(lf: LazyFrame, table_name: &str) -> anyhow::Result<ExplorePlan> {
+    let df = lf.collect().map_err(|e| anyhow::anyhow!("Could not read the whole of '{table_name}' to explore it: {e}"))?;
+    Ok(explore_table(&df, table_name))
 }
 
 /// Composes a deterministic, reconciled starter dashboard plan (at most 12 tiles) for `df`.
@@ -430,9 +438,7 @@ pub fn explore_table(df: &DataFrame, table_name: &str) -> ExplorePlan {
             let grouped = group_sum(df, &d0.name, m);
             let grouped_sum: f64 = grouped.iter().map(|(_, v)| *v).sum();
             if (grouped_sum - tot).abs() <= 1e-3 * tot.abs().max(1.0) {
-                let top3: f64 = grouped.iter().take(3).map(|(_, v)| v.abs()).sum();
-                let abs_all: f64 = grouped.iter().map(|(_, v)| v.abs()).sum();
-                let share = if abs_all > 0.0 { (top3 / abs_all) * 100.0 } else { 0.0 };
+                let share = top_share_pct(&grouped, 3).unwrap_or(0.0);
                 tiles.push(ExploreTile {
                     id: next_id("kpi"),
                     title: format!("Top-3 {} share", d0.name),
@@ -605,48 +611,39 @@ pub fn explore_table(df: &DataFrame, table_name: &str) -> ExplorePlan {
     }
 }
 
+/// A KPI card over the whole table of `tab_key` (R2): no calendar, no period, so it works on a plain opened file.
+fn table_card(tile: &ExploreTile, tab_key: &str, field: &str, agg: PivotAgg, stat: TableStat, unit: KpiUnit, decimals: usize) -> DashItemKind {
+    DashItemKind::Kpi(KpiSpec {
+        title: tile.title.clone(),
+        source: KpiSource::Value {
+            tab: tab_key.to_string(),
+            value: PivotValue { field: field.to_string(), agg, weight_col: None, time: None },
+        },
+        unit,
+        decimals,
+        table_stat: Some(stat),
+        ..Default::default()
+    })
+}
+
 /// Converts an `ExplorePlan` into a real, editable `DashPage` ready for the Dashboard view and exports.
 pub fn explore_plan_to_dashboard_page(plan: &ExplorePlan, tab_key: &str) -> DashPage {
     let mut items: Vec<DashItem> = Vec::with_capacity(plan.tiles.len());
     for tile in &plan.tiles {
         let kind = match &tile.kind {
-            ExploreTileKind::KpiSum { field, .. } => DashItemKind::Kpi(KpiSpec {
-                title: tile.title.clone(),
-                source: KpiSource::Value {
-                    tab: tab_key.to_string(),
-                    value: PivotValue { field: field.clone(), agg: PivotAgg::Sum, weight_col: None, time: None },
-                },
-                ..Default::default()
-            }),
-            ExploreTileKind::KpiMean { field, .. } => DashItemKind::Kpi(KpiSpec {
-                title: tile.title.clone(),
-                source: KpiSource::Value {
-                    tab: tab_key.to_string(),
-                    value: PivotValue { field: field.clone(), agg: PivotAgg::Average, weight_col: None, time: None },
-                },
-                ..Default::default()
-            }),
-            ExploreTileKind::KpiCount { total_rows } => DashItemKind::Text(TextSpec {
-                text: format!("{} rows\n{}", crate::models::format_with_commas(*total_rows as f64, 0), tile.why),
-                ..Default::default()
-            }),
-            ExploreTileKind::KpiTopShare { dim, share_pct, .. } => DashItemKind::Text(TextSpec {
-                text: format!("{:.1}% in top 3 {}\n{}", share_pct, dim, tile.why),
-                ..Default::default()
-            }),
+            // R2: the numbers are live cards over the whole table (after its steps and the page's filters), worked out by the
+            // engine each time the table changes; nothing here is a number fixed at explore time.
+            ExploreTileKind::KpiSum { field, .. } => table_card(tile, tab_key, field, PivotAgg::Sum, TableStat::Value, KpiUnit::Auto, 2),
+            ExploreTileKind::KpiMean { field, .. } => table_card(tile, tab_key, field, PivotAgg::Average, TableStat::Value, KpiUnit::AsIs, 2),
+            ExploreTileKind::KpiCount { .. } => table_card(tile, tab_key, "", PivotAgg::Count, TableStat::Rows, KpiUnit::AsIs, 0),
+            ExploreTileKind::KpiTopShare { dim, measure, top_k, .. } => {
+                table_card(tile, tab_key, measure, PivotAgg::Sum, TableStat::TopShare { dim: dim.clone(), k: *top_k }, KpiUnit::Percent, 1)
+            }
+            ExploreTileKind::DataQuality { .. } => table_card(tile, tab_key, "", PivotAgg::Count, TableStat::BlankCells, KpiUnit::AsIs, 0),
             ExploreTileKind::Notice { message } => DashItemKind::Text(TextSpec {
                 text: format!("Warning: {message}\n{}", tile.why),
                 ..Default::default()
             }),
-            ExploreTileKind::DataQuality { flagged_cols, total_rows } => {
-                let summary = if flagged_cols.is_empty() {
-                    format!("No nulls across {} rows.", crate::models::format_with_commas(*total_rows as f64, 0))
-                } else {
-                    let list: Vec<String> = flagged_cols.iter().take(4).map(|(c, n)| format!("{c}: {n} nulls")).collect();
-                    list.join(" · ")
-                };
-                DashItemKind::Text(TextSpec { text: format!("{summary}\n{}", tile.why), ..Default::default() })
-            }
             _ => DashItemKind::Text(TextSpec {
                 text: format!("{}\n{}", tile.title, tile.why),
                 ..Default::default()

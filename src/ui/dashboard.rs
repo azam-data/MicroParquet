@@ -358,7 +358,7 @@ impl MicroParquetApp {
             ItemSource::Text(t) => format!("{:?}", t),
             ItemSource::Image(i) => format!("{:?}", i),
             // a card also depends on the as-of date and the measures (the model)
-            ItemSource::Kpi { spec, base, steps, .. } => format!("{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", source_signature(base, steps), spec.source, spec.compare, spec.sparkline, picks, self.project.model.measures, self.project.model.as_of, (&spec.window, &spec.smooth, &spec.target), self.project.model.what_if.scope(), ()),
+            ItemSource::Kpi { spec, base, steps, .. } => format!("{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", source_signature(base, steps), spec.source, spec.compare, spec.sparkline, picks, self.project.model.measures, self.project.model.as_of, (&spec.window, &spec.smooth, &spec.target), self.project.model.what_if.scope(), spec.table_stat),
         }
     }
 
@@ -469,22 +469,30 @@ impl MicroParquetApp {
         }
     }
 
-    /// DS6.2: Generates an offline, reconciled starter dashboard from tab `idx` with 1-step undo.
+    /// DS6.2: Generates an offline, reconciled starter dashboard from tab `idx` with 1-step undo. R2: the profile is worked out
+    /// on the worker over the whole table (the tab's source after its steps), never the rows on screen; `apply_explore` shows it.
     pub(crate) fn explore_tab(&mut self, idx: usize) {
         let Some(tab) = self.tabs.get(idx) else { return };
-        if tab.cached_slice.is_empty() {
-            self.status_message = "Open or load the table before exploring it.".to_string();
+        let n = tab.exec_steps.min(tab.steps.len());
+        let (tab_id, title, base, steps, temp) = (tab.id, tab.title.clone(), tab.source.clone(), tab.steps[..n].to_vec(), self.paths.temp_dir.clone());
+        self.status_message = format!("Exploring all rows of '{}'\u{2026}", title);
+        self.jobs.submit(JobKey::tab(JobKind::Explore, tab_id), "Exploring the whole table", false, move |ctx| micro_parquet::tab_jobs::explore_job(tab_id, title, base, steps, temp, ctx));
+    }
+
+    /// R2: shows Auto-Explore's plan as the dashboard. Its numbers are live cards on the tab, so a filter step added later
+    /// changes them.
+    pub(crate) fn apply_explore(&mut self, done: micro_parquet::tab_jobs::ExploreDone) {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == done.tab_id) else {
+            self.status_message = "The table was closed before it was explored.".to_string();
             return;
-        }
-        // slice-debt: Auto-Explore profiles the ~100 on-screen rows, not the full table
-        let df = tab.cached_slice.clone();
-        let tab_id = tab.id;
-        let title = tab.title.clone();
+        };
+        let (tab_id, title) = (tab.id, tab.title.clone());
         self.project.active = true;
         self.model_ensure_key(tab_id);
         let tab_key = self.project.keys.get(&tab_id).cloned().unwrap_or_else(|| format!("tab_{tab_id}"));
-        let plan = micro_parquet::explore::explore_table(&df, &title);
+        let plan = done.plan;
         let page = micro_parquet::explore::explore_plan_to_dashboard_page(&plan, &tab_key);
+        self.status_message = format!("Explored all {} rows of '{}'.", micro_parquet::models::format_with_commas(plan.total_rows as f64, 0), title);
         self.dashboard_ui.undo_explore = Some(self.project.dashboard.clone());
         self.dashboard_ui.explore_banner = Some(plan.banner);
         self.project.dashboard = Some(Dashboard {

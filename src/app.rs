@@ -253,6 +253,8 @@ pub struct MicroParquetApp {
     pub(crate) pending_refresh: HashMap<u64, PendingRefresh>,
     /// Summary choices of a macro replayed into a tab that is still loading (by tab id).
     pub(crate) pending_summary: HashMap<u64, HashMap<String, SummarySpec>>,
+    /// R2: tabs being opened that Auto-Explore runs on as soon as they are open (a Home sample with Auto-Explore on).
+    pub(crate) pending_explore: std::collections::HashSet<u64>,
     pub(crate) paths: PortablePaths,
     pub(crate) tabs: Vec<TabState>,
     pub(crate) active_tab: usize,
@@ -497,6 +499,7 @@ impl MicroParquetApp {
             tab_id_counter: 0,
             pending_refresh: HashMap::new(),
             pending_summary: HashMap::new(),
+            pending_explore: Default::default(),
             paths,
             tabs: Vec::new(),
             active_tab: 0,
@@ -1610,32 +1613,14 @@ impl MicroParquetApp {
             HomeAction::LoadSample { dataset, auto_explore } => {
                 let df = dataset.build();
                 let title = dataset.label().to_string();
-                let plan_opt = if auto_explore {
-                    Some(micro_parquet::explore::explore_table(&df, &title))
-                } else {
-                    None
-                };
-                match self.open_in_memory_df(&title, df) {
-                    Ok(()) => {
+                match self.open_in_memory_df_with_source(&title, df, None, None) {
+                    Ok(tab_id) => {
                         let msg = format!("Loaded offline sample '{}'.", title);
                         self.shell6.connector_status = Some(msg.clone());
                         self.status_message = msg;
-                        if let Some(plan) = plan_opt {
-                            let tab_key = self
-                                .tabs
-                                .get(self.active_tab)
-                                .and_then(|t| self.project.keys.get(&t.id).cloned())
-                                .unwrap_or_else(|| "sample_tab".to_string());
-                            let page = micro_parquet::explore::explore_plan_to_dashboard_page(&plan, &tab_key);
-                            self.dashboard_ui.undo_explore = Some(self.project.dashboard.clone());
-                            self.dashboard_ui.explore_banner = Some(plan.banner);
-                            let dash = self
-                                .project
-                                .dashboard
-                                .get_or_insert_with(micro_parquet::dashboard::Dashboard::default);
-                            dash.pages.push(page);
-                            self.dashboard_ui.page = dash.pages.len().saturating_sub(1);
-                            self.dashboard_ui.open = true;
+                        if auto_explore {
+                            // R2: explored from the tab's own table on the worker, like any opened file, once the tab is open
+                            self.pending_explore.insert(tab_id);
                             self.activate_panel6(micro_parquet::shell6::Panel6::DashboardStudio);
                         }
                     }
