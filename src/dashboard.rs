@@ -62,7 +62,7 @@ impl SlotKind {
 
     /// True when an item of this kind may fill a slot of this kind.
     pub fn accepts(self, k: &DashItemKind) -> bool {
-        matches!((self, k), (SlotKind::Any, _) | (SlotKind::Chart, DashItemKind::Chart(_)) | (SlotKind::Pivot, DashItemKind::Pivot(_)) | (SlotKind::Kpi, DashItemKind::Kpi(_)))
+        matches!((self, k), (SlotKind::Any, _) | (SlotKind::Chart, DashItemKind::Chart(_) | DashItemKind::TableChart(_) | DashItemKind::Extended(_)) | (SlotKind::Pivot, DashItemKind::Pivot(_)) | (SlotKind::Kpi, DashItemKind::Kpi(_)))
     }
 }
 
@@ -158,6 +158,20 @@ pub enum DashItemKind {
     Text(TextSpec),
     /// A picture (a logo, a floor plan): kept inside the project, so it shows on another computer. It reads no data.
     Image(ImageSpec),
+    /// A chart drawn straight from a data tab (R3: Auto-Explore's trend, top-N, mix and distribution tiles). It needs no chart tab:
+    /// the item holds the chart's settings and the tab's project key, and the chart is worked out from the whole table.
+    TableChart(Box<TableChartSpec>),
+    /// An extended chart form (Combo, Funnel, Pareto, …) from the Visuals panel, over the data tab it names (R3).
+    Extended(crate::project::SavedExtendedChart),
+}
+
+/// A chart bound to a data tab (R3).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct TableChartSpec {
+    /// The data tab, by project key.
+    pub tab: String,
+    pub chart: ChartSpec,
 }
 
 /// How big the words of a text box are, in page units (a page is 1000 wide).
@@ -407,6 +421,8 @@ impl DashItem {
     pub fn source_key(&self) -> Option<&str> {
         match &self.kind {
             DashItemKind::Chart(k) | DashItemKind::Pivot(k) => Some(k),
+            DashItemKind::TableChart(t) => Some(&t.tab),
+            DashItemKind::Extended(c) => Some(&c.tab),
             DashItemKind::Kpi(_) | DashItemKind::Text(_) | DashItemKind::Image(_) => None,
         }
     }
@@ -957,6 +973,8 @@ pub enum ItemSource {
     Text(TextSpec),
     /// A picture: nothing to calculate.
     Image(ImageSpec),
+    /// An extended chart form over a data tab (R3).
+    Extended { base: TabSource, steps: Vec<TransformStep>, chart: crate::project::SavedExtendedChart },
 }
 
 #[derive(Clone, Debug)]
@@ -990,6 +1008,8 @@ pub enum ItemData {
     Kpi(Box<crate::kpi::KpiValue>),
     Text(Box<TextSpec>),
     Image(Box<ImageSpec>),
+    /// An extended chart form's numbers (R3).
+    Extended(Box<crate::charts::extended::ExtendedData>),
     /// The item can't be drawn, and why (a plain message, never an empty chart).
     Problem(String),
 }
@@ -1001,6 +1021,7 @@ impl ItemData {
             ItemData::Chart(c) => &c.notes,
             ItemData::Table(t) => &t.notes,
             ItemData::Kpi(k) => &k.notes,
+            ItemData::Extended(e) => &e.notes,
             ItemData::Text(_) | ItemData::Image(_) | ItemData::Problem(_) => &[],
         }
     }
@@ -1078,6 +1099,12 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
         }
         ItemSource::Text(t) => Ok(ItemData::Text(Box::new(t.clone()))),
         ItemSource::Image(i) => Ok(ItemData::Image(Box::new(i.clone()))),
+        ItemSource::Extended { base, steps, chart } => {
+            let lf = crate::pivot_table::without_total_rows(crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?, steps);
+            let conditions: Vec<FilterCondition> = req.picks.iter().map(|(f, v)| pick_condition(f, v)).collect();
+            let lf = if conditions.is_empty() { lf } else { crate::engine::filter_by_conditions(lf, &conditions).context("The page's filters could not be applied to the chart")? };
+            Ok(ItemData::Extended(Box::new(crate::charts::extended::compute_extended(lf, chart)?)))
+        }
         ItemSource::Pivot { base, steps, spec } => {
             let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;
             let spec = pivot_spec_with(spec, &req.picks);

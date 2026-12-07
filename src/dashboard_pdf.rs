@@ -348,8 +348,19 @@ pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig,
                 ItemData::Chart(c) => {
                     let unit = if it.scale.2.is_empty() { String::new() } else { format!("BDT {}", it.scale.2) };
                     let opts = LayoutOpts { dark: false, divisor: it.scale.0, decimals: it.scale.1, unit, bare: false, colours: None };
-                    draw_chart(&layer, &fonts, c, &opts, ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM })
+                    let drawn = draw_chart(&layer, &fonts, c, &opts, ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM })
                         .with_context(|| format!("The chart '{}' could not be drawn on the PDF page", it.title))?;
+                    // R3: a chart whose cell is too small prints its message instead of the chart: the report says which
+                    if let Some(m) = drawn.message {
+                        report.cut.push(format!("The chart '{}' is not drawn on page {}: {}", it.title, pi + 1, m));
+                    }
+                }
+                ItemData::Extended(e) => {
+                    // the same Wave A/B layout as the tile in the app, laid out in points and always light
+                    let area = ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM };
+                    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(area.width_mm / MM_PER_PT, area.height_mm / MM_PER_PT));
+                    let layout = crate::charts::extended::extended_layout(e, &it.title, rect, false).map_err(anyhow::Error::msg).with_context(|| format!("The chart '{}' could not be drawn on the PDF page", it.title))?;
+                    crate::charts::pdf::draw_layout(&layer, &fonts, &layout, area);
                 }
                 other => match body_for(other, &it.scale, &it.kpi) {
                     Body::Table { head, rows, indent, note, .. } => draw_table(&layer, &fonts, &measure, &it.title, &head, &rows, &indent, note.as_deref(), l, t, w, h, &mut report),
@@ -364,7 +375,22 @@ pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig,
                         let line_mm = pt * MM_PER_PT * 1.25;
                         let font = if bold { &fonts.semibold } else { &fonts.regular };
                         let mut y = t + PAD_MM;
-                        for line in body.lines() {
+                        // R3: each line is wrapped at word breaks to the frame's width (a long warning ran past its frame)
+                        let room = w - 2.0 * PAD_MM;
+                        let mut wrapped: Vec<String> = Vec::new();
+                        for para in body.lines() {
+                            let mut cur = String::new();
+                            for word in para.split(' ') {
+                                let next = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+                                if !cur.is_empty() && measure.size(&next, pt, bold).x * MM_PER_PT > room {
+                                    wrapped.push(std::mem::replace(&mut cur, word.to_string()));
+                                } else {
+                                    cur = next;
+                                }
+                            }
+                            wrapped.push(cur);
+                        }
+                        for line in wrapped.iter().map(String::as_str) {
                             if y + line_mm > t + h {
                                 report.cut.push("A text box is longer than its frame; the rest is in the HTML and PowerPoint files.".to_string());
                                 break;

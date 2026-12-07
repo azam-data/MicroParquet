@@ -144,6 +144,8 @@ impl ChartsAbcUi {
             val_col: self.val_col.clone(),
             val2_col: self.val2_col.clone(),
             top_n: self.top_n,
+            // the app fills in the tab the chart reads when it adds it to a dashboard
+            tab: String::new(),
         }
     }
 
@@ -158,177 +160,7 @@ impl ChartsAbcUi {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ExtractedPairs {
-    pub cats: Vec<String>,
-    pub v1: Vec<f64>,
-    pub v2: Vec<f64>,
-    /// Rows skipped because category or primary numeric value was blank/null (never treated as 0).
-    pub blank_count: usize,
-    /// Number of tail categories rolled into `"Other"` when `top_n` is set.
-    pub other_count: usize,
-}
-
-/// Extract `(category, val1, val2)` pairs aggregated over the **entire** `df` via Polars `group_by`.
-///
-/// Never substitutes fake demo data: returns `Err(message)` when there is no table or no usable
-/// numeric column. Null values are skipped (never coerced to 0) and counted in `blank_count`.
-/// When `top_n` is `Some(n)` and categories exceed `n`, keeps the top `n` by primary value and
-/// folds the rest into `"Other"`.
-pub(crate) fn extract_pairs(
-    df: Option<&DataFrame>,
-    cat_col: &str,
-    val_col: &str,
-    val2_col: &str,
-    top_n: Option<usize>,
-) -> Result<ExtractedPairs, String> {
-    use polars::prelude::{col, DataType, IntoLazy};
-    let Some(df) = df else {
-        return Err("Open a table on Home to build extended charts.".to_string());
-    };
-    if df.height() == 0 {
-        return Err("Active table has 0 rows.".to_string());
-    }
-    let names: Vec<String> = df.get_column_names().into_iter().map(|s| s.to_string()).collect();
-    if names.is_empty() {
-        return Err("Active table has no columns.".to_string());
-    }
-
-    let c_name = if !cat_col.is_empty() && names.iter().any(|n| n == cat_col) {
-        cat_col.to_string()
-    } else {
-        names
-            .iter()
-            .find(|n| df.column(n).ok().is_some_and(|s| !s.dtype().is_numeric()))
-            .cloned()
-            .unwrap_or_else(|| names[0].clone())
-    };
-
-    // Primary numeric value column is mandatory — never substitute fake numbers.
-    let v1_name = if !val_col.is_empty() && names.iter().any(|n| n == val_col) {
-        let is_num = df.column(val_col).ok().is_some_and(|s| s.dtype().is_numeric());
-        if !is_num {
-            return Err("Pick a numeric column for Value".to_string());
-        }
-        val_col.to_string()
-    } else if let Some(n) = names
-        .iter()
-        .find(|n| *n != &c_name && df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
-        .or_else(|| names.iter().find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric())))
-    {
-        n.clone()
-    } else {
-        return Err("Pick a numeric column for Value".to_string());
-    };
-
-    let v2_name = if !val2_col.is_empty()
-        && names.iter().any(|n| n == val2_col)
-        && df.column(val2_col).ok().is_some_and(|s| s.dtype().is_numeric())
-    {
-        val2_col.to_string()
-    } else {
-        names
-            .iter()
-            .find(|n| *n != &v1_name && *n != &c_name && df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
-            .cloned()
-            .unwrap_or_else(|| v1_name.clone())
-    };
-
-    // Filter out rows where category is null/empty or primary value is null/NaN (never treat null as 0).
-    let filtered = df
-        .clone()
-        .lazy()
-        .select([
-            col(&c_name).cast(DataType::String).alias("__cat"),
-            col(&v1_name).cast(DataType::Float64).alias("__v1"),
-            col(&v2_name).cast(DataType::Float64).alias("__v2"),
-        ])
-        .filter(
-            col("__cat")
-                .is_not_null()
-                .and(col("__cat").str().strip_chars(polars::prelude::lit(" \t\r\n")).neq(polars::prelude::lit("")))
-                .and(col("__v1").is_not_null())
-                .and(col("__v1").is_finite()),
-        )
-        .with_streaming(true)
-        .collect()
-        .map_err(|e| format!("Could not read chart columns: {e}"))?;
-
-    let blank_count = df.height().saturating_sub(filtered.height());
-    if filtered.height() == 0 {
-        return Err(if blank_count > 0 {
-            format!("All {blank_count} values are blank. Pick a numeric column for Value")
-        } else {
-            "Pick a numeric column for Value".to_string()
-        });
-    }
-
-    let grouped = filtered
-        .lazy()
-        .group_by([col("__cat")])
-        .agg([
-            col("__v1").sum().alias("__s1"),
-            col("__v2").sum().alias("__s2"),
-        ])
-        .with_streaming(true)
-        .collect()
-        .map_err(|e| format!("Could not aggregate chart data: {e}"))?;
-
-    let mut entries: Vec<(String, f64, f64)> = Vec::with_capacity(grouped.height());
-    if let (Ok(cc), Ok(s1), Ok(s2)) = (
-        grouped.column("__cat").and_then(|c| c.str()),
-        grouped.column("__s1").and_then(|c| c.f64()),
-        grouped.column("__s2").and_then(|c| c.f64()),
-    ) {
-        for i in 0..grouped.height() {
-            let k = cc.get(i).unwrap_or("").trim().to_string();
-            if k.is_empty() {
-                continue;
-            }
-            if let Some(a) = s1.get(i) {
-                let b = s2.get(i).unwrap_or(0.0);
-                entries.push((k, a, b));
-            }
-        }
-    }
-
-    if entries.is_empty() {
-        return Err("Pick a numeric column for Value".to_string());
-    }
-
-    let mut other_count = 0usize;
-    if let Some(n) = top_n.filter(|&n| n > 0 && entries.len() > n) {
-        entries.sort_by(|a, b| {
-            b.1.partial_cmp(&a.1)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| a.0.cmp(&b.0))
-        });
-        let tail = entries.split_off(n);
-        other_count = tail.len();
-        let sum1: f64 = tail.iter().map(|x| x.1).sum();
-        let sum2: f64 = tail.iter().map(|x| x.2).sum();
-        entries.push(("Other".to_string(), sum1, sum2));
-    } else {
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
-    }
-
-    let mut cats = Vec::with_capacity(entries.len());
-    let mut v1 = Vec::with_capacity(entries.len());
-    let mut v2 = Vec::with_capacity(entries.len());
-    for (k, a, b) in entries {
-        cats.push(k);
-        v1.push(a);
-        v2.push(b);
-    }
-
-    Ok(ExtractedPairs {
-        cats,
-        v1,
-        v2,
-        blank_count,
-        other_count,
-    })
-}
+pub(crate) use micro_parquet::charts::extended::extract_pairs;
 
 /// Build the live `(ChartLayout, EChartsOption, optional_map_registration, notes)` for `state.selected`,
 /// or `Err(empty_state_message)` when no valid data is available (never fake demo numbers).
@@ -715,30 +547,7 @@ pub fn render_charts_abc_studio(
                     let _ = (&echarts_opt, &map_reg);
                     let (rect, _) = ui.allocate_exact_size(egui::vec2(preview_w, preview_h), egui::Sense::hover());
                     let painter = ui.painter_at(rect).with_clip_rect(rect);
-                    let mut screen_layout = layout.clone();
-                    screen_layout.rect = rect;
-                    let delta = rect.min.to_vec2();
-                    for p in &mut screen_layout.prims {
-                        match p {
-                            micro_parquet::charts::layout::Prim::Rect { rect: r, .. } => *r = r.translate(delta),
-                            micro_parquet::charts::layout::Prim::Line { a, b, .. } => {
-                                *a += delta;
-                                *b += delta;
-                            }
-                            micro_parquet::charts::layout::Prim::Tris { tris, .. } => {
-                                for t in tris {
-                                    for v in t {
-                                        *v += delta;
-                                    }
-                                }
-                            }
-                            micro_parquet::charts::layout::Prim::Circle { c, .. }
-                            | micro_parquet::charts::layout::Prim::Outline { c, .. } => *c += delta,
-                        }
-                    }
-                    for t in &mut screen_layout.texts {
-                        t.rect = t.rect.translate(delta);
-                    }
+                    let screen_layout = crate::ui::chart_render::layout_moved(layout.clone(), rect.min.to_vec2());
                     crate::ui::chart_render::paint_layout(&painter, &screen_layout);
 
                     if !notes.is_empty() {

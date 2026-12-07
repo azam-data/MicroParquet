@@ -117,6 +117,7 @@ pub fn numbers_of(d: &ItemData) -> usize {
             None => t.df.width().saturating_sub(t.label_columns) * t.df.height(),
         },
         ItemData::Kpi(k) => 1 + k.spark.len(),
+        ItemData::Extended(e) => e.pairs.v1.len() * if crate::charts::extended::uses_second_value(&e.chart.kind) { 2 } else { 1 },
         ItemData::Text(_) | ItemData::Image(_) | ItemData::Problem(_) => 0,
     }
 }
@@ -158,6 +159,7 @@ pub fn additive(source: &ItemSource) -> std::result::Result<(), String> {
             Ok(())
         }
         ItemSource::Kpi { .. } => Err("a card is one number".to_string()),
+        ItemSource::Extended { .. } => Err("an extended chart form is not rebuilt in the file".to_string()),
         ItemSource::Text(_) | ItemSource::Image(_) => Err("a text box or a picture shows no data".to_string()),
     }
 }
@@ -361,7 +363,7 @@ pub fn values_json(a: &Answer, scale: &(f64, usize, String)) -> String {
             format!("[{}]", rows.join(","))
         }
         ItemData::Kpi(k) => format!("[[{}]]", std::iter::once(k.current).chain(k.spark.iter().copied()).map(|v| number_json(v, 1.0, 4)).collect::<Vec<_>>().join(",")),
-        ItemData::Text(_) | ItemData::Image(_) | ItemData::Problem(_) => "[]".to_string(),
+        ItemData::Text(_) | ItemData::Image(_) | ItemData::Problem(_) | ItemData::Extended(_) => "[]".to_string(),
     }
 }
 
@@ -500,6 +502,10 @@ fn answer_core(a: &Answer, scale: &(f64, usize, String), source: &ItemSource, kp
         }
         ItemData::Image(i) => format!("{{\"p\":[{}],\"d\":[],\"im\":{{\"src\":\"data:image/png;base64,{}\",\"alt\":{}}}}}", picks.join(","), i.png_b64, serde_json::to_string(&i.name).unwrap_or_default()),
         ItemData::Problem(m) => format!("{{\"p\":[{}],\"d\":[],\"x\":{}}}", picks.join(","), serde_json::to_string(m).unwrap_or_default()),
+        ItemData::Extended(e) => {
+            let m = format!("The {} chart '{}' is drawn in the app and in the PDF and PowerPoint files, not in this file yet.", e.chart.kind, e.chart.title);
+            format!("{{\"p\":[{}],\"d\":[],\"x\":{}}}", picks.join(","), serde_json::to_string(&m).unwrap_or_default())
+        }
     }
 }
 
@@ -545,6 +551,7 @@ pub fn answers_json_with(plan: &ReportPlan, answers: &[PageAnswers], kpi_unit: c
                 ItemSource::Kpi { .. } => "kpi",
                 ItemSource::Text(_) => "text",
                 ItemSource::Image(_) => "image",
+                ItemSource::Extended { .. } => "chart",
             };
             let list: Vec<String> = ia.answers.iter().map(|a| answer_json(a, item, kpi_unit)).collect();
             let cross: Vec<String> = ia.cross.iter().map(|x| format!("{{\"k\":[{},{}],\"a\":{}}}", serde_json::to_string(&x.src).unwrap_or_default(), serde_json::to_string(&x.value).unwrap_or_default(), answer_json(&x.answer, item, kpi_unit))).collect();

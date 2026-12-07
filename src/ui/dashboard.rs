@@ -315,6 +315,29 @@ impl MicroParquetApp {
                     title: tab.title.clone(),
                 })
             }
+            DashItemKind::TableChart(t) => {
+                // R3: a chart straight from a data tab, worked out by the engine from every row the tab keeps after its steps
+                if t.tab.is_empty() {
+                    return Err("This chart has no data tab. Explore the table again or add the chart from the Visuals panel.".to_string());
+                }
+                let idx = self.dash_index_of_key(&t.tab).ok_or_else(|| SOURCE_REMOVED.to_string())?;
+                let tab = &self.tabs[idx];
+                let n = tab.exec_steps.min(tab.steps.len());
+                let money = self.chart_scale_of(&t.chart, Some(tab));
+                let scale = (money.as_ref().map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, money.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string());
+                let title = if t.chart.title.is_empty() { tab.title.clone() } else { t.chart.title.clone() };
+                Ok(Resolved { source: ItemSource::Chart { base: tab.source.clone(), steps: tab.steps[..n].to_vec(), spec: t.chart.clone() }, data_tab: Some(t.tab.clone()), scale: Some(scale), title })
+            }
+            DashItemKind::Extended(c) => {
+                if c.tab.is_empty() {
+                    return Err("This chart was added before charts kept their table. Add it again from the Visuals panel.".to_string());
+                }
+                micro_parquet::charts::extended::dashboard_form_check(&c.kind)?;
+                let idx = self.dash_index_of_key(&c.tab).ok_or_else(|| SOURCE_REMOVED.to_string())?;
+                let tab = &self.tabs[idx];
+                let n = tab.exec_steps.min(tab.steps.len());
+                Ok(Resolved { source: ItemSource::Extended { base: tab.source.clone(), steps: tab.steps[..n].to_vec(), chart: c.clone() }, data_tab: Some(c.tab.clone()), scale: None, title: c.title.clone() })
+            }
             DashItemKind::Pivot(key) => {
                 let idx = self.dash_index_of_key(key).ok_or_else(|| SOURCE_REMOVED.to_string())?;
                 let tab = &self.tabs[idx];
@@ -357,6 +380,7 @@ impl MicroParquetApp {
             ItemSource::Pivot { base, steps, spec } => format!("{}|{:?}|{:?}", source_signature(base, steps), spec, picks),
             ItemSource::Text(t) => format!("{:?}", t),
             ItemSource::Image(i) => format!("{:?}", i),
+            ItemSource::Extended { base, steps, chart } => format!("{}|{:?}|{:?}", source_signature(base, steps), chart, picks),
             // a card also depends on the as-of date and the measures (the model)
             ItemSource::Kpi { spec, base, steps, .. } => format!("{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", source_signature(base, steps), spec.source, spec.compare, spec.sparkline, picks, self.project.model.measures, self.project.model.as_of, (&spec.window, &spec.smooth, &spec.target), self.project.model.what_if.scope(), spec.table_stat),
         }
@@ -491,14 +515,14 @@ impl MicroParquetApp {
         self.model_ensure_key(tab_id);
         let tab_key = self.project.keys.get(&tab_id).cloned().unwrap_or_else(|| format!("tab_{tab_id}"));
         let plan = done.plan;
-        let page = micro_parquet::explore::explore_plan_to_dashboard_page(&plan, &tab_key);
+        let pages = micro_parquet::explore::explore_plan_to_dashboard_pages(&plan, &tab_key);
         self.status_message = format!("Explored all {} rows of '{}'.", micro_parquet::models::format_with_commas(plan.total_rows as f64, 0), title);
         self.dashboard_ui.undo_explore = Some(self.project.dashboard.clone());
         self.dashboard_ui.explore_banner = Some(plan.banner);
         self.project.dashboard = Some(Dashboard {
             id: format!("explore_{tab_id}"),
             title: format!("Explore: {title}"),
-            pages: vec![page],
+            pages,
             ..Default::default()
         });
         self.dashboard_ui.open = true;
@@ -1108,6 +1132,10 @@ impl MicroParquetApp {
                     ui.label(theme::semibold("Item"));
                     let source = match &dash.pages[pi].items[ii].kind {
                         DashItemKind::Chart(k) | DashItemKind::Pivot(k) => self.dash_index_of_key(k).map(|i| self.tabs[i].title.clone()).unwrap_or_else(|| SOURCE_REMOVED.to_string()),
+                        DashItemKind::TableChart(_) | DashItemKind::Extended(_) => {
+                            let k = dash.pages[pi].items[ii].source_key().unwrap_or_default();
+                            self.dash_index_of_key(k).map(|i| format!("Chart of {}", self.tabs[i].title)).unwrap_or_else(|| SOURCE_REMOVED.to_string())
+                        }
                         DashItemKind::Kpi(k) => k.title.clone(),
                         DashItemKind::Text(_) => "Text box".to_string(),
                         DashItemKind::Image(i) => i.name.clone(),
@@ -1285,8 +1313,9 @@ impl MicroParquetApp {
     }
 
     /// Puts a new item on page `pi` and selects it (on a Free page, in the first free spot; a full page says so).
-    fn dash_add_item(&mut self, dash: &mut Dashboard, pi: usize, kind: DashItemKind) {
-            let taken: Vec<String> = dash.pages[pi].items.iter().map(|i| i.id.clone()).collect();
+    pub(crate) fn dash_add_item(&mut self, dash: &mut Dashboard, pi: usize, kind: DashItemKind) {
+        // ids are unique over the whole dashboard (an item's numbers are kept by its id)
+        let taken: Vec<String> = dash.pages.iter().flat_map(|p| p.items.iter().map(|i| i.id.clone())).collect();
         let id = self.dashboard_ui.fresh_id("i", &taken);
         self.dashboard_ui.selected = Some(id.clone());
         let mut rect = None;
@@ -1580,6 +1609,16 @@ impl MicroParquetApp {
                     }
                 }
                 (_, Some(ItemData::Text(_) | ItemData::Image(_)), _) => {}
+                (_, Some(ItemData::Extended(e)), _) => {
+                    let h = (child.available_height() - theme::SPACE_XS).max(theme::SPACE_L);
+                    let rect = child.allocate_exact_size(egui::vec2(child.available_width(), h), egui::Sense::hover()).0;
+                    match micro_parquet::charts::extended::extended_layout(e, "", egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), self.dark_mode) {
+                        Ok(layout) => crate::ui::chart_render::paint_layout(&child.painter_at(rect), &crate::ui::chart_render::layout_moved(layout, rect.min.to_vec2())),
+                        Err(m) => {
+                            child.label(egui::RichText::new(m).color(tk.danger));
+                        }
+                    }
+                }
                 (_, Some(ItemData::Kpi(k)), _) => {
                     let DashItemKind::Kpi(spec) = &item.kind else { continue };
                     Self::draw_kpi(&mut child, &tk, spec, k, default_unit, &item.id, rects);

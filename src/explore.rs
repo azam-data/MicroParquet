@@ -5,7 +5,9 @@
 //! reconciled tiles on a 3×4 grid, and fails loudly with a notice tile when a column is
 //! all-null or mixed-type.
 
-use crate::dashboard::{DashItem, DashItemKind, DashPage, PageFilter, PageLayout, TextSpec};
+use crate::charts::spec::{ChartAgg, ChartKind, ChartSpec};
+use crate::dashboard::{DashItem, DashItemKind, DashPage, DashRect, PageFilter, PageLayout, TableChartSpec, TextSize, TextSpec, GRID_GAP, PAGE_W};
+use crate::dates::{CalendarSettings, DateFieldRef, DatePart};
 use crate::kpi::{KpiSource, KpiSpec, KpiUnit, TableStat};
 use crate::models::{PivotAgg, PivotValue};
 use polars::prelude::*;
@@ -67,13 +69,35 @@ pub enum ExploreTileKind {
     KpiCount { total_rows: usize },
     KpiMean { field: String, mean: f64 },
     KpiTopShare { dim: String, measure: String, top_k: usize, share_pct: f64 },
-    Trend { date_col: String, measure: String, series: Option<String> },
+    Trend {
+        date_col: String,
+        measure: String,
+        series: Option<String>,
+        /// R3: the points of the line: each date, each month or each year (whichever keeps the line readable).
+        #[serde(default)]
+        grain: TrendGrain,
+    },
     TopBar { dim: String, measure: String, top_n: usize, reconciled_sum: f64 },
     Donut { dim: String, measure: String, reconciled_sum: f64 },
     Histogram { measure: String },
     DataQuality { flagged_cols: Vec<(String, usize)>, total_rows: usize },
     Notice { message: String },
 }
+
+/// The points of a trend line (R3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TrendGrain {
+    #[default]
+    Day,
+    Month,
+    Year,
+}
+
+/// A trend shows each date when there are at most this many, else each month when there are at most `TREND_MAX_MONTHS`, else each year.
+pub const TREND_MAX_DATES: usize = 36;
+pub const TREND_MAX_MONTHS: usize = 120;
+/// A trend's Top N: more than any trend has points, so none of them folds into "Other".
+const TREND_ALL_POINTS: usize = 100_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ExploreTile {
@@ -347,6 +371,78 @@ fn group_sum(df: &DataFrame, dim_col: &str, measure_col: &str) -> Vec<(String, f
     group_sums(df.clone().lazy(), dim_col, measure_col).unwrap_or_default()
 }
 
+/// How a trend over `c` is drawn, and how many points it has: refused when `c` is not a date column or has fewer than two dates.
+fn trend_grain(df: &DataFrame, c: &str) -> Result<(TrendGrain, usize), String> {
+    let s = df.column(c).map_err(|e| format!("Trend dropped: '{c}' could not be read ({e})"))?;
+    if !matches!(s.dtype(), DataType::Date | DataType::Datetime(_, _)) {
+        return Err(format!("Trend dropped: '{c}' is text, not a date. Set its type to Date when the file is loaded."));
+    }
+    let count = |e: Expr| -> Result<usize, String> {
+        let out = df.clone().lazy().select([e.drop_nulls().n_unique().cast(DataType::UInt64).alias("__n")]).collect().map_err(|e| format!("Trend dropped: the dates of '{c}' could not be counted ({e})"))?;
+        Ok(out.column("__n").ok().and_then(|x| x.u64().ok()).and_then(|x| x.get(0)).unwrap_or(0) as usize)
+    };
+    let days = count(col(c).cast(DataType::Date))?;
+    if days < 2 {
+        return Err(format!("Trend dropped: '{c}' has {} date{}, so there is no trend to draw.", days, if days == 1 { "" } else { "s" }));
+    }
+    if days <= TREND_MAX_DATES {
+        return Ok((TrendGrain::Day, days));
+    }
+    let d = col(c).cast(DataType::Date);
+    let months = count(d.clone().dt().year().cast(DataType::Int64) * lit(12i64) + d.dt().month().cast(DataType::Int64))?;
+    if months <= TREND_MAX_MONTHS {
+        return Ok((TrendGrain::Month, months));
+    }
+    Ok((TrendGrain::Year, count(col(c).cast(DataType::Date).dt().year())?))
+}
+
+/// The chart of a trend, top-N, mix or distribution tile, read from the whole table of the tab (R3).
+fn tile_chart(tile: &ExploreTile) -> Option<ChartSpec> {
+    let base = |kind: ChartKind, category: &str, measure: &str| ChartSpec { kind, category: category.to_string(), value: Some(measure.to_string()), agg: ChartAgg::Sum, title: tile.title.clone(), ..Default::default() };
+    Some(match &tile.kind {
+        ExploreTileKind::Trend { date_col, measure, grain, .. } => {
+            let part = match grain {
+                TrendGrain::Day => None,
+                TrendGrain::Month => Some(DatePart::MonthYear),
+                TrendGrain::Year => Some(DatePart::Year),
+            };
+            let mut s = base(ChartKind::Line, date_col, measure);
+            if let Some(p) = part {
+                let f = DateFieldRef::new(date_col, p, CalendarSettings::default());
+                s.category = f.name.clone();
+                // months and years in calendar order, never by their names
+                if let Some(o) = f.sort_order() {
+                    s.order = o;
+                }
+                s.category_part = Some(f);
+            }
+            // every point is drawn: none of them folds into "Other"
+            s.top_n = TREND_ALL_POINTS;
+            s
+        }
+        ExploreTileKind::TopBar { dim, measure, top_n, .. } => {
+            // the largest first; the rest fold into "Other", so the bars still add up to the table's total
+            let mut s = base(ChartKind::Bar, dim, measure);
+            s.by_value = true;
+            s.top_n = *top_n;
+            s.horizontal = true;
+            s
+        }
+        ExploreTileKind::Donut { dim, measure, .. } => {
+            let mut s = base(ChartKind::Donut, dim, measure);
+            s.donut_top = Some(DONUT_PARTS);
+            s
+        }
+        ExploreTileKind::Histogram { measure } => {
+            base(ChartKind::Histogram, "", measure)
+        }
+        _ => return None,
+    })
+}
+
+/// A mix (donut) tile draws this many parts at most; the rest are one part, "Other".
+pub const DONUT_PARTS: usize = 8;
+
 /// The largest value of `col` read as text (ISO dates sort in date order).
 fn latest_date_label(df: &DataFrame, c: &str) -> Option<String> {
     let out = df.clone().lazy().select([col(c).cast(DataType::String).max().alias("__m")]).collect().ok()?;
@@ -458,16 +554,16 @@ pub fn explore_table(df: &DataFrame, table_name: &str) -> ExplorePlan {
 
     // Row 2: Trend + Top-10 Bar + Donut
     if let (Some(dt), Some(m)) = (&as_of_col, &main_measure) {
-        tiles.push(ExploreTile {
-            id: next_id("trend"),
-            title: format!("{m} over {dt}"),
-            why: format!("Time trend of '{m}' by '{dt}'"),
-            kind: ExploreTileKind::Trend {
-                date_col: dt.clone(),
-                measure: m.clone(),
-                series: dims.first().map(|d| d.name.clone()),
-            },
-        });
+        // R3: one line of the total (no series, so no line folds into "Other"), over a real date column with at least two dates
+        match trend_grain(df, dt) {
+            Ok((grain, points)) => tiles.push(ExploreTile {
+                id: next_id("trend"),
+                title: format!("{m} over {dt}"),
+                why: format!("Time trend of '{m}' by '{dt}' ({points} points)"),
+                kind: ExploreTileKind::Trend { date_col: dt.clone(), measure: m.clone(), series: None, grain },
+            }),
+            Err(why) => dropped_tiles.push(why),
+        }
     }
     if let (Some(m), Some(tot), Some(d0)) = (&main_measure, table_total, dims.first()) {
         let grouped = group_sum(df, &d0.name, m);
@@ -589,11 +685,16 @@ pub fn explore_table(df: &DataFrame, table_name: &str) -> ExplorePlan {
         page_filters.push(d.name.clone());
     }
 
-    let banner = format!(
+    let mut banner = format!(
         "Starter dashboard generated offline from '{}' ({}) — fully editable.",
         table_name,
         shape.label()
     );
+    // R3: a tile left out says why on the banner (a trend over a text date column, a bar whose groups don't add up)
+    if !dropped_tiles.is_empty() {
+        let notes: Vec<String> = dropped_tiles.iter().map(|d| if d.ends_with('.') { d.clone() } else { format!("{d}.") }).collect();
+        banner.push_str(&format!(" {}", notes.join(" ")));
+    }
 
     ExplorePlan {
         table_name: table_name.to_string(),
@@ -626,9 +727,12 @@ fn table_card(tile: &ExploreTile, tab_key: &str, field: &str, agg: PivotAgg, sta
     })
 }
 
-/// Converts an `ExplorePlan` into a real, editable `DashPage` ready for the Dashboard view and exports.
-pub fn explore_plan_to_dashboard_page(plan: &ExplorePlan, tab_key: &str) -> DashPage {
-    let mut items: Vec<DashItem> = Vec::with_capacity(plan.tiles.len());
+/// Converts an `ExplorePlan` into real, editable dashboard pages (R3): a summary page of cards (4 a row, each a card's height, on a
+/// free page) and a charts page (3 a
+/// row, 2 rows, so each chart has room for its labels and two more charts can be added before the cells get smaller). A plan with
+/// no charts gives the summary page alone.
+pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec<DashPage> {
+    let (mut cards, mut charts): (Vec<DashItem>, Vec<DashItem>) = (Vec::new(), Vec::new());
     for tile in &plan.tiles {
         let kind = match &tile.kind {
             // R2: the numbers are live cards over the whole table (after its steps and the page's filters), worked out by the
@@ -640,46 +744,62 @@ pub fn explore_plan_to_dashboard_page(plan: &ExplorePlan, tab_key: &str) -> Dash
                 table_card(tile, tab_key, measure, PivotAgg::Sum, TableStat::TopShare { dim: dim.clone(), k: *top_k }, KpiUnit::Percent, 1)
             }
             ExploreTileKind::DataQuality { .. } => table_card(tile, tab_key, "", PivotAgg::Count, TableStat::BlankCells, KpiUnit::AsIs, 0),
-            ExploreTileKind::Notice { message } => DashItemKind::Text(TextSpec {
-                text: format!("Warning: {message}\n{}", tile.why),
-                ..Default::default()
-            }),
-            _ => DashItemKind::Text(TextSpec {
-                text: format!("{}\n{}", tile.title, tile.why),
-                ..Default::default()
-            }),
+            // small words, so the warning fits a card's cell
+            ExploreTileKind::Notice { message } => DashItemKind::Text(TextSpec { text: format!("Warning: {message}\n{}", tile.why), size: TextSize::Small, ..Default::default() }),
+            // R3: trend, top-N, mix and distribution are charts over the whole table of the tab, worked out by the engine
+            _ => match tile_chart(tile) {
+                Some(chart) => DashItemKind::TableChart(Box::new(TableChartSpec { tab: tab_key.to_string(), chart })),
+                None => DashItemKind::Text(TextSpec { text: format!("{}\n{}", tile.title, tile.why), size: TextSize::Small, ..Default::default() }),
+            },
         };
-        items.push(DashItem {
-            id: tile.id.clone(),
-            title_override: Some(tile.title.clone()),
-            kind,
-            rect: None,
-            slot: None,
-            unit: None,
-        });
+        let item = DashItem { id: tile.id.clone(), title_override: Some(tile.title.clone()), kind, rect: None, slot: None, unit: None };
+        if matches!(item.kind, DashItemKind::TableChart(_)) {
+            charts.push(item);
+        } else {
+            cards.push(item);
+        }
     }
 
-    let filters: Vec<PageFilter> = plan
-        .page_filters
-        .iter()
-        .enumerate()
-        .map(|(i, field)| PageFilter {
-            id: format!("ex_f{}", i + 1),
-            tab: tab_key.to_string(),
-            field: field.clone(),
-            label: field.clone(),
-            multi: true,
-            model: None,
-        })
-        .collect();
-
-    DashPage {
+    let filters = |page: &str| -> Vec<PageFilter> {
+        plan.page_filters
+            .iter()
+            .enumerate()
+            .map(|(i, field)| PageFilter { id: format!("{page}_f{}", i + 1), tab: tab_key.to_string(), field: field.clone(), label: field.clone(), multi: true, model: None })
+            .collect()
+    };
+    // the cards are a card's height, not a share of the page (a grid made each card half the page tall, mostly empty)
+    let w = (PAGE_W - GRID_GAP * (EXPLORE_CARDS_PER_ROW - 1) as f64) / EXPLORE_CARDS_PER_ROW as f64;
+    for (i, c) in cards.iter_mut().enumerate() {
+        let (col, row) = ((i % EXPLORE_CARDS_PER_ROW) as f64, (i / EXPLORE_CARDS_PER_ROW) as f64);
+        c.rect = Some(DashRect { x: col * (w + GRID_GAP), y: row * (EXPLORE_CARD_H + GRID_GAP), w, h: EXPLORE_CARD_H });
+    }
+    let mut pages = vec![DashPage {
         id: "explore_p1".into(),
         title: format!("Explore: {}", plan.table_name),
-        layout: PageLayout::Grid { per_row: 4 },
-        grid_rows: Some(3),
-        items,
-        filters,
+        layout: PageLayout::Free,
+        grid_per_row: Some(EXPLORE_CARDS_PER_ROW),
+        items: cards,
+        filters: filters("explore_p1"),
         ..Default::default()
+    }];
+    if !charts.is_empty() {
+        pages.push(DashPage {
+            id: "explore_p2".into(),
+            title: format!("Charts: {}", plan.table_name),
+            layout: PageLayout::Grid { per_row: EXPLORE_CHARTS_PER_ROW },
+            grid_rows: Some(EXPLORE_CHART_ROWS),
+            items: charts,
+            filters: filters("explore_p2"),
+            ..Default::default()
+        });
     }
+    pages
 }
+
+/// The summary page's cards a row, and the charts page's charts a row and rows (R3: at 125% display scaling and 100% zoom, a chart
+/// of a 2 × 3 grid has room for its title, labels and notes; a 3 × 4 grid of mixed cards and charts did not).
+pub const EXPLORE_CARDS_PER_ROW: usize = 4;
+/// A summary card's height, in page units (a page is 1000 × 625).
+pub const EXPLORE_CARD_H: f64 = 130.0;
+pub const EXPLORE_CHARTS_PER_ROW: usize = 3;
+pub const EXPLORE_CHART_ROWS: usize = 2;

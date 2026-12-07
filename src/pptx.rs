@@ -334,6 +334,11 @@ pub(crate) fn body_for(data: &ItemData, scale: &(f64, usize, String), kpi: &Opti
             Ok(png) => Body::Image { png, w: i.w, h: i.h, alt: i.name.clone() },
             Err(e) => Body::Note(format!("{:#}", e)),
         },
+        ItemData::Extended(e) => {
+            let (head, rows) = crate::charts::extended::number_table(e);
+            let n = rows.len();
+            Body::Table { head, rows, indent: vec![0; n], bold: vec![false; n], note: Some(format!("{} chart: its numbers (the chart is drawn in the app and the PDF).", e.chart.kind)) }
+        }
         ItemData::Problem(m) => Body::Note(m.clone()),
     }
 }

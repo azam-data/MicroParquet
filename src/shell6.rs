@@ -200,6 +200,8 @@ pub fn dash_item_allowed_in_studio(kind: &DashItemKind) -> bool {
     matches!(
         kind,
         DashItemKind::Chart(_)
+            | DashItemKind::TableChart(_)
+            | DashItemKind::Extended(_)
             | DashItemKind::Pivot(_)
             | DashItemKind::Kpi(_)
             | DashItemKind::Text(_)

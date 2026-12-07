@@ -256,6 +256,33 @@ fn round(r: [f32; 4]) -> egui::Rounding {
     egui::Rounding { nw: r[0], ne: r[1], sw: r[2], se: r[3] }
 }
 
+/// A layout laid out at the origin, moved by `delta` onto the screen (the extended chart forms are laid out from (0, 0)).
+pub fn layout_moved(mut l: ChartLayout, delta: egui::Vec2) -> ChartLayout {
+    use micro_parquet::charts::layout::Prim;
+    l.rect = l.rect.translate(delta);
+    for p in &mut l.prims {
+        match p {
+            Prim::Rect { rect: r, .. } => *r = r.translate(delta),
+            Prim::Line { a, b, .. } => {
+                *a += delta;
+                *b += delta;
+            }
+            Prim::Tris { tris, .. } => {
+                for t in tris {
+                    for v in t {
+                        *v += delta;
+                    }
+                }
+            }
+            Prim::Circle { c, .. } | Prim::Outline { c, .. } => *c += delta,
+        }
+    }
+    for t in &mut l.texts {
+        t.rect = t.rect.translate(delta);
+    }
+    l
+}
+
 /// Paints a finished layout.
 pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
     let full = egui::Rect::from_min_size(l.rect.min, egui::vec2(l.rect.width(), l.needed_height.max(l.rect.height())));

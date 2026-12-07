@@ -109,6 +109,33 @@ fn push_text(out: &mut ChartLayout, role: Role, text: impl Into<String>, pos: Po
     out.texts.push(LText { rect: r, text: s, pt, face, colour, angle: 0.0, role });
 }
 
+/// The size of a category label under a bar, and of a funnel stage's label.
+const CAT_PT: f32 = 11.0;
+const FUNNEL_PT: f32 = 11.5;
+
+/// The width `push_text` gives a text (its estimate of the face's average character).
+fn text_w(s: &str, pt: f32) -> f32 {
+    (s.chars().count() as f32 * pt * LABEL_CHAR_EM).max(8.0)
+}
+
+/// A label's average character, in ems: a little wider than `push_text`'s estimate, so a shortened label clears its neighbour.
+const LABEL_CHAR_EM: f32 = 0.6;
+
+/// `s`, shortened with an ellipsis in the middle so that it is at most `room` wide: the start and the end stay, so labels that
+/// share a beginning ("Deposit Type 01", "Deposit Type 02") still differ ("De…01", "De…02").
+fn fit_label(s: &str, room: f32, pt: f32) -> String {
+    if text_w(s, pt) <= room {
+        return s.to_string();
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let keep = ((room / (pt * LABEL_CHAR_EM)).floor() as usize).saturating_sub(1).max(2);
+    let tail = keep / 2;
+    let head = keep - tail;
+    let start: String = chars.iter().take(head).collect();
+    let end: String = chars[chars.len().saturating_sub(tail)..].iter().collect();
+    format!("{start}\u{2026}{end}")
+}
+
 /// Lays out any OB3b Wave A chart into a native `ChartLayout` using DS1 palette tokens.
 pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout {
     let mut out = blank_layout(rect, dark);
@@ -141,6 +168,7 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
 
             let step = plot.width() / n as f32;
             let bar_w = (step * 0.56).clamp(4.0, 44.0);
+            let label_every = ((text_w("Abc\u{2026}", CAT_PT) + 4.0) / step).ceil().max(1.0) as usize;
             let mut line_pts = Vec::new();
             for i in 0..n {
                 let cx = plot.left() + step * (i as f32 + 0.5);
@@ -158,7 +186,13 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
                     tip: format!("{}: {bar_label} = {bv:.1}", categories[i]),
                     slice: None,
                 });
-                push_text(&mut out, Role::Category, &categories[i], pos2(cx - 12.0, plot.bottom() + 4.0), 11.0, Face::Regular, ink2);
+                // R3: the label is centred under its bar and shortened to the bar's room; when even a short label doesn't fit,
+                // every k-th one is shown, so labels never run into each other
+                if i % label_every == 0 {
+                    let shown = fit_label(&categories[i], step * label_every as f32 - 4.0, CAT_PT);
+                    let w = text_w(&shown, CAT_PT);
+                    push_text(&mut out, Role::Category, shown, pos2(cx - w / 2.0, plot.bottom() + 4.0), CAT_PT, Face::Regular, ink2);
+                }
 
                 if let Some(&lv) = line_values.get(i) {
                     let ly = plot.bottom() - (((lv - line_min) / line_span) as f32) * plot.height();
@@ -205,7 +239,12 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
                 let col = series_cols[i % series_cols.len()];
                 out.prims.push(Prim::Tris { tris: vec![[tl, tr, br], [tl, br, bl]], fill: col });
                 let pct = (*val / top_val) * 100.0;
-                push_text(&mut out, Role::Label, format!("{label} ({pct:.0}%)"), pos2(cx - 40.0, (y0 + y1) * 0.5 - 6.0), 11.5, Face::Semibold, ink);
+                // R3: centred on the stage and shortened to the plot's width; left out when the stages are thinner than a line
+                if row_h >= FUNNEL_PT * 1.25 {
+                    let shown = fit_label(&format!("{label} ({pct:.0}%)"), plot.width(), FUNNEL_PT);
+                    let w = text_w(&shown, FUNNEL_PT);
+                    push_text(&mut out, Role::Label, shown, pos2(cx - w / 2.0, (y0 + y1) * 0.5 - FUNNEL_PT * 0.625), FUNNEL_PT, Face::Semibold, ink);
+                }
                 out.marks.push(Mark {
                     rect: Rect::from_min_max(pos2(tl.x.min(bl.x), y0), pos2(tr.x.max(br.x), y1)),
                     kind: MarkKind::Segment,

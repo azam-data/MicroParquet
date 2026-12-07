@@ -398,8 +398,10 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
     app.shell6.charts_abc.cat_col = "Region".into();
     app.shell6.charts_abc.val_col = "Revenue".into();
     app.shell6.charts_abc.top_n = Some(5);
-    let saved_chart = app.shell6.charts_abc.to_saved_chart("ext_chart_1".into());
-    app.add_extended_chart_to_dashboard(saved_chart.clone());
+    let mut saved_chart = app.shell6.charts_abc.to_saved_chart("ext_chart_1".into());
+    // R3: the chart keeps the tab it reads
+    saved_chart.tab = "t1".into();
+    app.add_extended_chart_to_dashboard(saved_chart.clone()).expect("a Pareto goes on the dashboard");
 
     // 2. Save to a .pvproj file (and verify it also loads cleanly as .mpproj / cross-edition)
     let mut proj = Project::default();
