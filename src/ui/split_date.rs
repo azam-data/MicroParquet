@@ -38,6 +38,7 @@ impl MicroParquetApp {
         let Some(tab) = self.tabs.get(self.active_tab) else {
             return;
         };
+        // slice-ok: column types only
         let df = &tab.cached_slice;
         let first_date = df.get_columns().iter().find(|c| is_date_type(c.dtype())).map(|c| c.name().to_string());
         let column = column.or(first_date).unwrap_or_default();
@@ -76,6 +77,7 @@ impl MicroParquetApp {
         let mut step: Option<(TransformStep, bool)> = None;
         let tk = *theme::tokens(self.dark_mode);
         let mut rects = SplitDateRects::default();
+        // slice-ok: column types only
         let slice = self.tabs.get(self.active_tab).map(|t| t.cached_slice.clone()).unwrap_or_default();
         let dtypes: HashMap<String, DataType> = slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().clone())).collect();
         let (date_cols, other_cols): (Vec<String>, Vec<String>) = avail_cols.iter().cloned().partition(|c| dtypes.get(c).is_some_and(is_date_type));

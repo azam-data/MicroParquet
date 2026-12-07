@@ -181,6 +181,7 @@ impl MicroParquetApp {
         #[cfg(feature = "banking")]
         let mut take_template: Option<Template> = None;
         #[cfg(feature = "banking")]
+        // slice-ok: template match is by column names
         let template_fits: Vec<Template> = self.tabs.get(self.active_tab).map(|t| micro_parquet::charts::templates::detect(&t.cached_slice)).unwrap_or_default();
         #[cfg(feature = "banking")]
         let template_message = self.chart_gallery.template_message.clone();

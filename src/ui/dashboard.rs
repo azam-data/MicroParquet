@@ -476,6 +476,7 @@ impl MicroParquetApp {
             self.status_message = "Open or load the table before exploring it.".to_string();
             return;
         }
+        // slice-debt: Auto-Explore profiles the ~100 on-screen rows, not the full table
         let df = tab.cached_slice.clone();
         let tab_id = tab.id;
         let title = tab.title.clone();

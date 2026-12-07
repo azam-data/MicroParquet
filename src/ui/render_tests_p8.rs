@@ -523,7 +523,10 @@ fn proj_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
 
 /// Frames until `done`, moving the clock on (the project's "unsaved" check runs on the clock).
 pub(crate) fn pump_until(rig: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
-    for _ in 0..2000 {
+    // A wall-clock limit, not a frame count: a slow CI runner draws fewer frames per second, and a frame
+    // count then ran out while the worker was still busy (R1).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while std::time::Instant::now() < deadline {
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         rig.draw(1);
         if done(rig) {

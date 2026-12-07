@@ -204,6 +204,7 @@ impl MicroParquetApp {
             _ => {
                 let numeric: Vec<String> = tab.cached_slice.get_columns().iter().filter(|c| is_number_type(c.dtype())).map(|c| c.name().to_string()).collect();
                 let category = tab.cached_slice.get_columns().iter().find(|c| !is_number_type(c.dtype())).map(|c| c.name().to_string()).or_else(|| cols.first().cloned()).unwrap_or_default();
+                // slice-ok: picks columns by name and type only
                 let value = micro_parquet::tab_jobs::guess_balance_column(&tab.cached_slice).filter(|b| numeric.contains(b)).or_else(|| numeric.first().cloned());
                 ChartSpec { category, agg: if value.is_some() { ChartAgg::Sum } else { ChartAgg::Count }, value, top_n: DEFAULT_TOP_N, ..Default::default() }
             }
@@ -1230,6 +1231,7 @@ impl MicroParquetApp {
         #[cfg(feature = "banking")]
         {
             use micro_parquet::charts::templates::detect;
+            // slice-ok: picks columns by name and type only
             let found = self.tabs.get(self.active_tab).map(|t| detect(&t.cached_slice)).unwrap_or_default();
             match found.as_slice() {
                 [one] => match self.chart_apply_template(*one) {
@@ -1294,6 +1296,7 @@ impl MicroParquetApp {
                     format_with_commas(tab.total_rows as f64, 0)
                 ));
             }
+            // slice-ok: only reached when the slice holds every row (total_rows > height is refused above)
             prepare(t, &tab.cached_slice, &ctx)
         }
         .map_err(|e| format!("{:#}", e))?;
@@ -1437,6 +1440,7 @@ impl MicroParquetApp {
 
     /// The date parts the chart pickers offer for the active tab.
     pub(crate) fn chart_date_parts(&self) -> Vec<micro_parquet::dates::DateFieldRef> {
+        // slice-ok: picks columns by name and type only
         self.tabs.get(self.active_tab).map(|t| date_parts_of(&t.cached_slice, self.calendar())).unwrap_or_default()
     }
 }

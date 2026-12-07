@@ -992,6 +992,7 @@ impl MicroParquetApp {
     /// Copies the rows on the page to the clipboard, tab-separated (K4).
     pub(crate) fn copy_table_as(&mut self, ctx: &egui::Context, kind: CopyKind) {
         if let Some(tab) = self.tabs.get(self.active_tab) {
+            // slice-ok: Copy copies the rows on the page by design
             let txt = copy_table_text(&tab.cached_slice, &tab.col_formats, self.num_format, self.global_decimals, kind);
             ctx.copy_text(txt);
             let n = tab.cached_slice.height().min(2000);
@@ -1849,6 +1850,7 @@ impl MicroParquetApp {
                     },
                 ];
                 if let Some(tab) = self.tabs.get(self.active_tab) {
+                    // slice-debt: the report's Data Summary table is the on-screen rows (first 40), not the full data
                     let df = &tab.cached_slice;
                     let headers: Vec<String> = df.get_column_names().into_iter().take(6).map(|s| s.to_string()).collect();
                     let mut rows = Vec::new();
