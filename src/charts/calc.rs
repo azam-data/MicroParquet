@@ -333,6 +333,113 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     Ok(data)
 }
 
+/// R4: the chart of the Visuals shelves. It is drawn from the pivot the shelves make (`build_pivot`, every row of the tab after its
+/// steps and the shelf filters), so a mark is exactly the pivot's cell, whatever the aggregation (Sum, Average, Count, Distinct count,
+/// Min, Max, Closing balance ...). Every Rows field reaches the chart: a category is one detail row of the pivot, its labels joined
+/// with " \u{203a} ". Every Columns field reaches it too: a series is one column key, its labels joined with " \u{b7} ". Each Values
+/// field is a measure. No totals or subtotals are drawn. Too many categories or series stop with a message (never cut silently).
+pub fn chart_from_pivot(lf: LazyFrame, pivot: &crate::models::PivotSpec) -> Result<ChartData> {
+    use crate::chart::MAX_SERIES;
+    use crate::models::{PivotAgg, PivotLayout, PivotSpec};
+    use super::spec::ChartAgg;
+    if pivot.values.is_empty() {
+        bail!("Chart: add a field to Values to draw the chart.");
+    }
+    if pivot.rows.is_empty() && pivot.columns.is_empty() {
+        bail!("Chart: add a field to Rows (the categories) or Columns (the series) to draw the chart.");
+    }
+    let p = PivotSpec { row_totals: false, column_totals: false, subtotals: false, layout: PivotLayout::default(), ..pivot.clone() };
+    let total_rows = lf.clone().select([len().alias("__n")]).collect().context("Chart: the rows could not be counted")?.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
+    let build = crate::pivot_table::build_pivot(lf, &p).context("Chart")?;
+    let df = &build.df;
+    let nr = pivot.rows.len();
+    let label = |k: &[Option<String>], sep: &str| -> String { k.iter().map(|v| v.clone().unwrap_or_else(|| BLANK_LABEL.to_string())).collect::<Vec<_>>().join(sep) };
+    // the categories: the pivot's detail rows, in its order
+    let detail: Vec<usize> = build.row_keys.iter().enumerate().filter(|(_, k)| k.len() == nr).map(|(i, _)| i).collect();
+    let categories: Vec<String> = detail.iter().map(|&i| if nr == 0 { "All rows".to_string() } else { label(&build.row_keys[i], " \u{203a} ") }).collect();
+    let n = categories.len();
+    if n == 0 {
+        bail!("Chart: no rows are left after the filters.");
+    }
+    let category_name = if nr == 0 { "All rows".to_string() } else { pivot.rows.join(" \u{203a} ") };
+    if n > MAX_BARS {
+        bail!("Chart: '{}' gives {} categories, and more than {} cannot be read side by side. Add a filter on the Filters shelf, or use fewer Rows fields.", category_name, n, MAX_BARS);
+    }
+    // the series: the Columns keys in the pivot's order (one unnamed series with no Columns field)
+    let mut keys: Vec<Vec<Option<String>>> = Vec::new();
+    for k in &build.col_keys {
+        if !keys.contains(k) {
+            keys.push(k.clone());
+        }
+    }
+    let series: Vec<String> = keys.iter().map(|k| label(k, " \u{b7} ")).collect();
+    if series.len() > MAX_SERIES {
+        bail!("Chart: '{}' gives {} series, and more than {} cannot be told apart. Add a filter on the Filters shelf, or move a field from Columns to Rows.", pivot.columns.join(" \u{b7} "), series.len(), MAX_SERIES);
+    }
+    let mut grids: Vec<Vec<Vec<Option<f64>>>> = vec![vec![vec![None; n]; series.len()]; pivot.values.len()];
+    for (c, name) in df.get_column_names().iter().enumerate().skip(build.label_columns) {
+        let (Some(&j), Some(key)) = (build.col_values.get(c - build.label_columns), build.col_keys.get(c - build.label_columns)) else { continue };
+        let Some(si) = keys.iter().position(|k| k == key) else { continue };
+        let vals: Vec<Option<f64>> = df.column(name.as_str())?.cast(&DataType::Float64)?.f64()?.into_iter().collect();
+        if let Some(grid) = grids.get_mut(j) {
+            for (ci, &ri) in detail.iter().enumerate() {
+                grid[si][ci] = vals.get(ri).copied().flatten();
+            }
+        }
+    }
+    let heads: Vec<String> = pivot.values.iter().map(|v| v.label()).collect();
+    let measures: Vec<MeasureSpec> = pivot
+        .values
+        .iter()
+        .zip(heads.iter())
+        .map(|(v, h)| {
+            let counts = v.time.map(|t| t.agg.is_count()).unwrap_or(matches!(v.agg, PivotAgg::Count | PivotAgg::CountDistinct));
+            let agg = if counts {
+                ChartAgg::Count
+            } else {
+                match v.agg {
+                    PivotAgg::Average => ChartAgg::Average,
+                    PivotAgg::Min => ChartAgg::Min,
+                    PivotAgg::Max => ChartAgg::Max,
+                    PivotAgg::WeightedAvg => ChartAgg::WeightedAvg,
+                    _ => ChartAgg::Sum,
+                }
+            };
+            MeasureSpec { column: Some(v.field.clone()), agg, weight: v.weight_col.clone(), label: h.clone(), time: v.time, ..Default::default() }
+        })
+        .collect();
+    let spec = ChartSpec {
+        category: category_name,
+        series: (!pivot.columns.is_empty()).then(|| pivot.columns.join(" \u{b7} ")),
+        value: measures.first().and_then(|m| m.column.clone()),
+        agg: measures.first().map(|m| m.agg).unwrap_or_default(),
+        measures: measures.clone(),
+        data_tab: pivot.data_tab.clone(),
+        ..Default::default()
+    };
+    let rows_of = |g: &Vec<Vec<Option<f64>>>| -> Vec<Vec<u64>> { g.iter().map(|r| r.iter().map(|v| v.is_some() as u64).collect()).collect() };
+    let mut data = ChartData {
+        spec,
+        categories: categories.clone(),
+        series: series.clone(),
+        values: grids[0].clone(),
+        rows: rows_of(&grids[0]),
+        total_rows,
+        distinct_categories: n,
+        folded_categories: 0,
+        notes: build.warnings.clone(),
+        kept_categories: categories.clone(),
+        kept_series: series.clone(),
+        measure_names: heads.clone(),
+        ..Default::default()
+    };
+    for (k, g) in grids.iter().enumerate().skip(1) {
+        data.extra.push(MeasureData { name: heads[k].clone(), values: g.clone(), rows: rows_of(g) });
+    }
+    finite_or_stop(&data.values, &data.categories, &data.series, &heads[0])?;
+    Ok(data)
+}
+
 /// The lookup fields of a chart as columns to add.
 pub fn chart_lookup_wants(spec: &ChartSpec) -> Vec<crate::model::LookupWant> {
     spec.model_fields().into_iter().map(|f| crate::model::LookupWant { out: f.name.clone(), field: f, as_: crate::model::LookupAs::Text, unmatched_out: None, blank_key_out: None }).collect()

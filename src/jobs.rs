@@ -90,6 +90,8 @@ pub enum JobKind {
     ChartsAbc,
     /// Auto-Explore's profile of the whole table, after its steps (R2).
     Explore,
+    /// The chart of the Visuals shelves, from the pivot they make over the whole table (R4).
+    ShelfChart,
 }
 
 /// Identifies "the same job again". `scope` is usually a tab id; `None` means the job is never

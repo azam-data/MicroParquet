@@ -199,6 +199,13 @@ impl MicroParquetApp {
                             self.status_message = l;
                         }
                     }
+                    JobKind::ShelfChart => {
+                        self.shell6.shelf_chart_loading = false;
+                        self.shell6.shelf_chart = Some(Err(msg.clone()));
+                        if let Some(l) = line {
+                            self.status_message = l;
+                        }
+                    }
                     JobKind::ChartsAbc => {
                         self.shell6.charts_abc.full_df_loading = false;
                         self.shell6.charts_abc.status = Some(format!("Full-table load failed: {msg}"));
@@ -224,6 +231,9 @@ impl MicroParquetApp {
                     }
                     if kind == JobKind::ChartsAbc {
                         self.shell6.charts_abc.full_df_loading = false;
+                    }
+                    if kind == JobKind::ShelfChart {
+                        self.shell6.shelf_chart_loading = false;
                     }
                     if let Some(l) = line {
                         self.status_message = l;
@@ -276,6 +286,7 @@ impl MicroParquetApp {
                 self.shell6.report_live_sig = r.sig;
                 self.shell6.report_live_values = r.values;
             }
+            JobOutput::ShelfChart(r) => self.apply_shelf_chart(*r),
             JobOutput::ChartsAbc(r) => {
                 self.shell6.charts_abc.full_df_loading = false;
                 self.shell6.charts_abc.full_df_sig = r.sig;
@@ -366,7 +377,7 @@ impl MicroParquetApp {
             JobOutput::PivotPreview(r) => self.apply_pivot_preview(*r),
             JobOutput::AutoOrder(r) => self.apply_auto_order(&r),
             JobOutput::PivotValues(r) => {
-                if !self.apply_sort_list_fill(&r) && !self.apply_pivot_bar_values(&r) {
+                if !self.apply_sort_list_fill(&r) && !self.apply_pivot_bar_values(&r) && !self.apply_shelf_filter_values(&r) {
                     self.apply_pivot_values(*r)
                 }
             }

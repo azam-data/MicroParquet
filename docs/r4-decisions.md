@@ -1,0 +1,30 @@
+# R4 decisions: the Visuals shelves give the right numbers
+
+## What changed
+- **One pivot from the shelves.** `Shell6Ui::shelf_spec` turns the shelves into one `PivotSpec` (`shell6::shelf_pivot_spec`): every Rows field (nested when there are two or more), every Columns field, each Values field with its own aggregation, and each Filters field with the values it keeps. "Build Pivot from Shelves" opens the Pivot Builder on exactly that spec (it used to send every value as Sum and leave Filters out).
+- **Each Values field picks its aggregation.** The Values chip is a menu: Sum, Average, Count, Distinct count, Min, Max for a number; Count and Distinct count for text or a date. On a date-linked data tab of a project it adds Closing balance and Average balance (the pivot calls it "Average of month-ends" on a month-end table). The pick is kept per field (`shelf_val_aggs`) and is part of the global undo.
+- **Defaults.** A column tagged as a balance on a date-linked tab starts as Closing balance (a flow as its total, a YTD balance as its period amount, as Phase 9 set); a rate-like name starts as Average (a sum of rates means nothing); another number as Sum; text and dates as Count.
+- **The stock warning and its fix.** A Sum or Count of a column tagged Balance over more than one date gives the existing Phase 9 warning ("Sum of Balance adds 3 dates of balances. Use Closing balance or Average balance."), shown above the chart and in the Pivot Builder. Under it, "Use Closing balance of Balance" changes the pick in one click (undoable).
+- **The Filters shelf filters.** Each Filters chip reads "Branch: All" / "Branch: Dhaka (+1)". A click opens the value checklist (values read over the whole tab on the worker, like the pivot bar's), and the picks become the pivot's `filters`. The chart follows them.
+- **A chart of every Rows and Columns field.** Under the shelves the Visuals panel draws a chart from the same pivot (`charts::calc::chart_from_pivot`, worked out on the worker by `tab_jobs::compute_shelf_chart` over every row of the tab after its steps, total rows left out). A category is one detail row of the pivot, its Rows labels joined with " › " ("Dhaka › Retail"); a series is one Columns key, its labels joined with " · "; each Values field is a measure. A mark is therefore exactly the pivot's cell, whatever the aggregation. Nothing reads `cached_slice` except the column types.
+
+## Choices
+- **Too many to draw stops with a message.** More than 60 categories, or more than 8 series, and the chart says so and asks for a filter on the Filters shelf or fewer Rows fields. It never keeps the first N silently. The pivot has no such limit.
+- **No totals on the chart.** The grand total and subtotals stay in the pivot.
+- **Closing balance needs the project's date link.** Closing balance and Average balance reuse the Phase 9 engine, which needs the table to be a data tab of a project with its date column linked (Model ▸ Calendar…) and the column tagged as a Balance. On a plain file the menu shows "Closing balance" greyed out on a column whose name says balance ("Outstanding", "Balance"), with the reason in its tooltip. **Deviation from a literal reading of the plan** (it does not say "plain file"); the plan says R4 "reuses the Phase 9 engine". Open question 1.
+- **The Extended Charts studio is unchanged.** It still takes the first Rows field as its category and the first two Values fields as its values (its forms have one category). The shelf chart is the one that carries every field.
+- **Distinct count on the chart** is drawn as a count (no money unit).
+- **The shelves are not saved in the project yet** (as before R4). They reset when the app restarts.
+
+## Open questions for the owner
+1. On a plain CSV with no project, should Closing balance work without Model ▸ Calendar? It would need the app to guess the date column and which columns are balances. Today the user saves a project, links the date column and tags the balance column once.
+
+## Tests
+- `tests/r4_shelves.rs` (a table written by the test, three month-ends): defaults and choices; Sum, Average, Count (blanks not counted), Distinct count, Min and Max at every Region › Branch × Product cell equal Polars `group_by`, and the grand total equals the table total; a shelf filter limits the chart and the pivot's total; a balance gives the closing balance (not the sum of the three month-ends) and Average balance the mean of the month-end totals; a Sum of the balance gives the warning; too many categories or series stop with a message. The 1,000,002-row check (`--ignored`) equals Polars `group_by` at every cell.
+- `src/ui/r4_tests.rs`: the shelf chart with two Rows fields, a Columns field and a filter draws at 1920 × 1080 at 125% (100% zoom) and at 1600 × 900 at 80%, with no "too small" message, and its marks add up to Polars' total of the filtered rows; "Build Pivot from Shelves" carries each aggregation and the filter's values; a new text field starts as Count and undo takes a pick back.
+- Stub proof: making `chart_from_pivot` drop the shelf filters failed `r4_a_filter_on_the_shelf_limits_the_pivot_and_the_chart`; restored.
+
+## End-to-end check on the owner's CSV (2,000 rows, not committed)
+Opened as the app opens a CSV (detected schema), Rows = Deposit Type › Gender, Filters = Zone: Zone 02, Values = Balance, Crirte, Acttit. Every cell of Sum of Balance and Count of Acttit matched a separate Python count of the file, the chart total was 109,041,502.2089 (the filtered rows' total), and the chart drew at 1920 × 1080 at 125% with no message. Crirte starts as Sum because its name does not say rate; once renamed to "interest rate" it starts as Average. The file has one Process Date, so Closing balance was checked on the generated three-month table. To repeat: `R4_REAL_CSV=<path> R4_ROWS="Deposit Type|Gender" R4_FILTER="Zone=Zone 02" cargo test --bin MicroParquet r4_real -- --nocapture`.
+
+The owner's test files are never committed; the end-to-end check on them is manual (see the PR).

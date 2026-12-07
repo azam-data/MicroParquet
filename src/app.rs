@@ -761,63 +761,34 @@ impl MicroParquetApp {
                     return;
                 }
                 if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Visuals {
-                    let (tab_id_opt, col_names): (Option<u64>, Vec<String>) = self
-                        .tabs
-                        .get(self.active_tab)
-                        .map(|t| {
-                            (
-                                Some(t.id),
-                                t.cached_slice.get_column_names().into_iter().map(|s| s.to_string()).collect(),
-                            )
-                        })
-                        .unwrap_or((None, Vec::new()));
+                    let tab_id_opt: Option<u64> = self.tabs.get(self.active_tab).map(|t| t.id);
+                    let fields = self.shelf_fields();
                     if self.shell6.shelf_tab_id != tab_id_opt {
                         self.shell6.shelf_tab_id = tab_id_opt;
                         // Remove any stale shelf columns that don't exist in the newly active tab.
-                        self.shell6.shelf_rows.retain(|c| col_names.iter().any(|x| x == c));
-                        self.shell6.shelf_cols.retain(|c| col_names.iter().any(|x| x == c));
-                        self.shell6.shelf_vals.retain(|c| col_names.iter().any(|x| x == c));
-                        self.shell6.shelf_filters.retain(|c| col_names.iter().any(|x| x == c));
+                        let has = |c: &String| fields.iter().any(|f| &f.name == c);
+                        self.shell6.shelf_rows.retain(has);
+                        self.shell6.shelf_cols.retain(has);
+                        self.shell6.shelf_vals.retain(has);
+                        self.shell6.shelf_filters.retain(has);
+                        self.shell6.shelf_val_aggs.retain(|c, _| has(c));
+                        self.shell6.shelf_filter_values.retain(|c, _| has(c));
+                        self.shell6.shelf_filter_popup = None;
                         self.shell6.sync_shelves_to_chart_studio();
                     }
                     let shelf_action = crate::ui::shell6::render_visuals_shelf_bar_interactive(
                         ui,
                         &mut self.shell6,
-                        &col_names,
+                        &fields,
                     );
-                    if let Some(crate::ui::shell6::VisualsShelfAction::ApplyToPivot) = shelf_action {
-                        if self.shell6.mode.is_read_only() {
-                            self.status_message = "Viewer mode is read-only. Switch to Author mode to build a pivot.".to_string();
-                        } else if !self.tabs.is_empty() {
-                            self.init_tool_defaults_from_active_tab();
-                            self.open_pivot_builder(None, false);
-                            if !self.shell6.shelf_rows.is_empty() {
-                                self.pivot_builder.spec.rows = self.shell6.shelf_rows.clone();
-                                if self.pivot_builder.spec.rows.len() > 1 {
-                                    self.pivot_builder.spec.layout = micro_parquet::models::PivotLayout::Nested {
-                                        blank_line_after_group: false,
-                                    };
-                                }
-                            }
-                            if !self.shell6.shelf_cols.is_empty() {
-                                self.pivot_builder.spec.columns = self.shell6.shelf_cols.clone();
-                            }
-                            if !self.shell6.shelf_vals.is_empty() {
-                                self.pivot_builder.spec.values = self
-                                    .shell6
-                                    .shelf_vals
-                                    .iter()
-                                    .map(|v| micro_parquet::models::PivotValue {
-                                        field: v.clone(),
-                                        agg: micro_parquet::models::PivotAgg::Sum,
-                                        weight_col: None,
-                                        time: None,
-                                    })
-                                    .collect();
-                            }
-                            self.active_tool = ActiveToolModal::PivotBuilder;
-                        }
+                    match shelf_action {
+                        Some(crate::ui::shell6::VisualsShelfAction::ApplyToPivot) => self.shelf_apply_to_pivot(),
+                        Some(crate::ui::shell6::VisualsShelfAction::OpenFilter(f)) => self.shelf_open_filter(&f),
+                        None => {}
                     }
+                    self.shelf_filter_popup_ui(&ui.ctx().clone());
+                    ui.add_space(micro_parquet::design::spacing::XS);
+                    self.render_shelf_chart(ui);
                     ui.add_space(micro_parquet::design::spacing::XS);
                     if self.shell6.charts_abc.open {
                         if let Some(tab) = self.tabs.get(self.active_tab) {
