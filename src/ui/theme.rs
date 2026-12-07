@@ -237,6 +237,22 @@ pub const TEXT_INSPECTOR_TITLE: f32 = 20.0;
 /// The single top bar (app mark, menus, toolbar groups, search); replaces the 36 px title strip
 /// and the 52 px toolbar.
 pub const TOP_BAR_H: f32 = 44.0;
+/// R6: the top bar of the new shell (logo, project, Author/Viewer, theme, settings, search), as the prototype.
+pub const SHELL_TOP_BAR_H: f32 = 48.0;
+/// R6: the logo tile in the new top bar.
+pub const SHELL_LOGO: f32 = 24.0;
+/// R6: an icon button of the new top bar (theme, settings).
+pub const SHELL_ICON_BTN: f32 = 32.0;
+/// R6: the gap between the items of the new top bar.
+pub const SHELL_BAR_GAP: f32 = 12.0;
+/// R6: the share of the bar the search box may take (between `SEARCH_ICON_W` and `SEARCH_MAX_W`).
+pub const SHELL_SEARCH_SHARE: f32 = 0.26;
+/// R6: the height of a panel's toolbar row (the commands the old menu bar held for that panel).
+pub const PANEL_TOOLBAR_H: f32 = 40.0;
+/// R6: the least room the project name keeps in the top bar before the search box gets narrower.
+pub const SHELL_PROJECT_MIN_W: f32 = 120.0;
+/// R6: the padding at each side of a side-panel tab's name in the new shell (five tabs share the panel).
+pub const SIDE_TAB_PAD_X: f32 = 4.0;
 pub const TAB_STRIP_H: f32 = 40.0;
 /// The cross of a tab: its square hit area, and the width of the rename box.
 pub const TAB_CLOSE_SIZE: f32 = 22.0;

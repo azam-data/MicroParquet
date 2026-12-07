@@ -11,8 +11,9 @@ use crate::dashboard::DashItemKind;
 use crate::workspace::View;
 use serde::{Deserialize, Serialize};
 
-pub const RAIL_EXPANDED_W: f32 = 168.0;
-pub const RAIL_COLLAPSED_W: f32 = 48.0;
+/// R6: the rail is 212 px with labels and folds to 56 px icons (as the prototype).
+pub const RAIL_EXPANDED_W: f32 = 212.0;
+pub const RAIL_COLLAPSED_W: f32 = 56.0;
 pub const MAX_GLOBAL_UNDO: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

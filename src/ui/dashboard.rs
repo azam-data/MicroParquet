@@ -666,7 +666,8 @@ impl MicroParquetApp {
         }
 
         // the toolbar: add a chart, a table, a KPI card or a filter on the left; layout, export and close on the right
-        ui.horizontal(|ui| {
+        // (R6: it wraps in a narrow window, and the right-hand buttons take a row of their own when they do not fit)
+        ui.horizontal_wrapped(|ui| {
             ui.label(theme::semibold(format!("{}  {}", theme::ph::CHART_BAR, dash.title)).size(theme::TEXT_HEADING));
             ui.add_space(theme::SPACE_M);
             for (name, text, charts) in [("Add chart", format!("{}  Chart", theme::ph::PLUS), true), ("Add table", format!("{}  Table", theme::ph::PLUS), false)] {
@@ -702,7 +703,12 @@ impl MicroParquetApp {
                     self.dashboard_ui.add_filter = Some(AddFilter::default());
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let right_id = egui::Id::new("dash_toolbar_right_w");
+            let right_w: f32 = ui.ctx().data(|d| d.get_temp(right_id)).unwrap_or(0.0);
+            if right_w > 0.0 && ui.available_size_before_wrap().x < right_w {
+                ui.end_row();
+            }
+            let right = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // one Export button: the three files are inside
                 let r = ui.menu_button(format!("{}  Export", theme::ph::EXPORT), |ui| {
                     for (name, f) in [("Export HTML", crate::ui::dashboard_export::ExportFormat::Html), ("Export PowerPoint", crate::ui::dashboard_export::ExportFormat::Pptx), ("Export PDF", crate::ui::dashboard_export::ExportFormat::Pdf)] {
@@ -799,7 +805,9 @@ impl MicroParquetApp {
                     }
                 });
                 rects.push(("More".into(), r.response.rect));
+                ui.min_rect().width()
             });
+            ui.ctx().data_mut(|d| d.insert_temp(right_id, right.inner + theme::SPACE_S));
         });
         if !self.dashboard_ui.notice.is_empty() {
             ui.colored_label(tk.danger, self.dashboard_ui.notice.clone());

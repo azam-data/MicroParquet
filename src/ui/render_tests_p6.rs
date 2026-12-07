@@ -527,6 +527,8 @@ fn u2_a_new_app_state_built_from_the_settings_file_starts_at_the_saved_width() {
         let src = parquet_source(&root, "book2", DataFrame::new(vec![Series::new("A".into(), &[1i64, 2])]).expect("frame"));
         again.create_tab_from_source("T".into(), src, vec![], HashMap::new());
         settle(&mut again);
+        // (R6: a new app opens on Home; the side panel is part of the Data panel)
+        again.activate_panel6(micro_parquet::shell6::Panel6::Data);
         let (ctx, input) = screen(ppp, w, h);
         let mut rig2 = Rig { app: again, ctx, input, what: what.clone() };
         rig2.draw(6);

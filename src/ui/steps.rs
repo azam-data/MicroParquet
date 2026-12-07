@@ -397,7 +397,7 @@ impl MicroParquetApp {
     /// taller than the panel (Phase 6 U2).
     pub(crate) fn render_right_panel(&mut self, ctx: &egui::Context) {
         self.ws.panel_toggle_rect = None;
-        let view_has_panel = !self.tabs.is_empty() && !matches!(self.ws.view, micro_parquet::workspace::View::Model | micro_parquet::workspace::View::Dashboard) && self.active_tab_in_view();
+        let view_has_panel = !self.tabs.is_empty() && !matches!(self.ws.view, micro_parquet::workspace::View::Model | micro_parquet::workspace::View::Dashboard) && self.active_tab_in_view() && self.side_panel_panel();
         if view_has_panel && !self.show_steps_sidebar && !self.visible_side_tabs().is_empty() {
             self.render_panel_show_arrow(ctx);
         }
@@ -443,8 +443,22 @@ impl MicroParquetApp {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-                            let w = (ui.available_width() - (visible.len() as f32 - 1.0) * theme::SPACE_XS) / visible.len() as f32;
-                            for (tab, label) in visible.iter().map(|t| (*t, if *t == RightTab::Steps { format!("Steps \u{b7} {}", n_steps) } else { t.name().to_string() })) {
+                            let labels: Vec<(RightTab, String)> = visible.iter().map(|t| (*t, if *t == RightTab::Steps { format!("Steps \u{b7} {}", n_steps) } else { t.name().to_string() })).collect();
+                            let room = ui.available_width() - (visible.len() as f32 - 1.0) * theme::SPACE_XS;
+                            let even = room / visible.len() as f32;
+                            // R6: the new shell's panel has five tabs (Analytics too): each is as wide as its name, and the room
+                            // left is shared; the Classic layout keeps equal tabs
+                            let text_w: Vec<f32> = labels
+                                .iter()
+                                .map(|(_, l)| egui::WidgetText::from(theme::semibold(l.clone())).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x + 2.0 * theme::SIDE_TAB_PAD_X)
+                                .collect();
+                            let spare = (room - text_w.iter().sum::<f32>()).max(0.0) / visible.len() as f32;
+                            let widths: Vec<f32> = if self.use_shell6_rail { text_w.iter().map(|w| w + spare).collect() } else { vec![even; visible.len()] };
+                            if self.use_shell6_rail {
+                                ui.spacing_mut().button_padding.x = theme::SIDE_TAB_PAD_X;
+                            }
+                            for (i, (tab, label)) in labels.into_iter().enumerate() {
+                                let w = widths.get(i).copied().unwrap_or(even);
                                 let on = self.right_tab == tab;
                                 let text = theme::semibold(label).color(if on { tk.ink } else { tk.muted });
                                 let btn = egui::Button::new(text)
@@ -539,9 +553,19 @@ impl MicroParquetApp {
         }
     }
 
-    /// The side-panel tabs that are switched on, in order.
+    /// R6: the side panel is part of the Data panel and is shown nowhere else (the Classic layout keeps it in Data and Report).
+    pub(crate) fn side_panel_panel(&self) -> bool {
+        !self.use_shell6_rail || (self.shell6.active_panel == micro_parquet::shell6::Panel6::Data && self.ws.view == micro_parquet::workspace::View::Data)
+    }
+
+    /// The side-panel tabs that are switched on, in order. In the new shell the panel is in Data only, so it has all of
+    /// its tabs there (Analytics too).
     pub(crate) fn visible_side_tabs(&self) -> Vec<RightTab> {
-        RightTab::ALL.iter().copied().filter(|t| t.in_view(self.ws.view) && !self.settings.side_panel_hidden.iter().any(|n| n == t.name())).collect()
+        RightTab::ALL
+            .iter()
+            .copied()
+            .filter(|t| (self.use_shell6_rail || t.in_view(self.ws.view)) && !self.settings.side_panel_hidden.iter().any(|n| n == t.name()))
+            .collect()
     }
 
     /// The panel is drawn when it is on and at least one of its tabs is switched on.
@@ -560,6 +584,10 @@ impl MicroParquetApp {
         } else {
             self.show_steps_sidebar = true;
             self.right_tab = tab;
+            // R6: the side panel lives in the Data panel: showing one of its tabs goes there
+            if !self.side_panel_panel() {
+                self.activate_panel6(micro_parquet::shell6::Panel6::Data);
+            }
         }
         self.save_settings();
     }

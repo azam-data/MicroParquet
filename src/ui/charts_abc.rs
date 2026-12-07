@@ -416,12 +416,12 @@ pub fn render_charts_abc_studio(
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    theme::semibold("Extended Charts & Offline Maps (Waves A · B · C)")
+                    theme::semibold("More charts and maps")
                         .size(type_scale::TILE_TITLE)
                         .color(theme::rgb(pal.text.primary)),
                 );
                 if state.selected.is_html_first() {
-                    chips::status_badge(ui, "HTML-first (ECharts)", chips::BadgeTone::Info);
+                    chips::status_badge(ui, "Interactive in HTML export", chips::BadgeTone::Info);
                 }
                 if state.full_df_loading {
                     chips::status_badge(ui, "Loading full table\u{2026}", chips::BadgeTone::Info);
@@ -447,7 +447,7 @@ pub fn render_charts_abc_studio(
 
             // Wave A row
             ui.horizontal_wrapped(|ui| {
-                ui.label(theme::semibold("Wave A:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+                ui.label(theme::semibold("Charts:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
                 for k in ExtendedChartKind::WAVE_A {
                     if chips::chip(ui, k.label(), state.selected == k).clicked() {
                         state.selected = k;
@@ -456,14 +456,14 @@ pub fn render_charts_abc_studio(
             });
             // Wave B + Wave C row
             ui.horizontal_wrapped(|ui| {
-                ui.label(theme::semibold("Wave B (HTML-first):").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+                ui.label(theme::semibold("Interactive (HTML):").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
                 for k in ExtendedChartKind::WAVE_B {
                     if chips::chip(ui, k.label(), state.selected == k).clicked() {
                         state.selected = k;
                     }
                 }
                 ui.add_space(spacing::SM);
-                ui.label(theme::semibold("Wave C (Maps):").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+                ui.label(theme::semibold("Maps:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
                 for k in ExtendedChartKind::WAVE_C {
                     if chips::chip(ui, k.label(), state.selected == k).clicked() {
                         state.selected = k;

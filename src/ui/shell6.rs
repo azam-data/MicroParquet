@@ -61,6 +61,8 @@ pub struct Shell6Ui {
     pub active_panel: Panel6,
     pub mode: AppMode,
     pub rail_collapsed: bool,
+    /// R6: the window is narrower than `RAIL_AUTO_FOLD_W`: the rail shows icons whatever `rail_collapsed` says.
+    pub rail_narrow: bool,
     pub visual_filter: VisualFilter,
     pub report_portrait: bool,
     pub report_title: String,
@@ -119,6 +121,7 @@ impl Default for Shell6Ui {
             active_panel: Panel6::Home,
             mode: AppMode::Author,
             rail_collapsed: false,
+            rail_narrow: false,
             visual_filter: VisualFilter::All,
             report_portrait: true,
             report_title: format!("{} Executive Report", micro_parquet::edition::APP_NAME),
@@ -376,7 +379,16 @@ fn panel_glyph(p: Panel6) -> &'static str {
     }
 }
 
-/// Renders the shared 6-panel left rail (labelled 168 px by default; collapses to 48 px icons).
+/// R6: the width of a sample card on Home.
+const SAMPLE_CARD_W: f32 = 240.0;
+
+/// R6: below this window width the rail folds to icons by itself, so the panel keeps its room.
+pub const RAIL_AUTO_FOLD_W: f32 = 1000.0;
+
+/// R6: the height of a rail item with its label.
+const RAIL_ITEM_H: f32 = 34.0;
+
+/// Renders the shared 6-panel left rail (labelled 212 px by default; collapses to 56 px icons).
 pub fn render_rail6(ui: &mut egui::Ui, state: &mut Shell6Ui) {
     let _ = render_rail6_with_views(ui, state);
 }
@@ -389,7 +401,9 @@ pub fn render_rail6_with_views(
 ) -> (Vec<(View, egui::Rect)>, Option<Panel6>) {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
-    let target_w = if state.rail_collapsed { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
+    // (a narrow window folds the rail by itself; the person's own choice comes back when the window is wide again)
+    let folded = state.rail_collapsed || state.rail_narrow;
+    let target_w = if folded { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
     ui.set_min_width(target_w);
     ui.set_max_width(target_w);
 
@@ -398,6 +412,7 @@ pub fn render_rail6_with_views(
 
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = spacing::XS;
+        if !state.rail_narrow {
         ui.horizontal(|ui| {
             let toggle_glyph = if state.rail_collapsed {
                 theme::ph::CARET_RIGHT
@@ -407,7 +422,7 @@ pub fn render_rail6_with_views(
             if buttons::icon_button(
                 ui,
                 toggle_glyph,
-                if state.rail_collapsed { "Expand rail" } else { "Collapse rail to 48 px" },
+                if state.rail_collapsed { "Show the panel names" } else { "Fold the rail to icons" },
                 false,
                 None,
             )
@@ -415,15 +430,10 @@ pub fn render_rail6_with_views(
             {
                 state.rail_collapsed = !state.rail_collapsed;
             }
-            if !state.rail_collapsed {
-                ui.label(
-                    theme::semibold(micro_parquet::edition::APP_NAME)
-                        .size(type_scale::TILE_TITLE)
-                        .color(theme::rgb(pal.text.primary)),
-                );
-            }
+            // (R6: the app's name, the project and the Author/Viewer switch are in the top bar)
         });
         ui.separator();
+        }
 
         let mut last_group = RailGroup::Top;
         for panel in Panel6::ALL {
@@ -433,7 +443,7 @@ pub fn render_rail6_with_views(
             let grp = panel.group();
             if grp != last_group && grp != RailGroup::Top {
                 ui.add_space(spacing::XS);
-                if !state.rail_collapsed {
+                if !folded {
                     ui.label(
                         egui::RichText::new(grp.label())
                             .size(10.5)
@@ -444,7 +454,7 @@ pub fn render_rail6_with_views(
             }
 
             let selected = state.active_panel == panel;
-            let resp = if state.rail_collapsed {
+            let resp = if folded {
                 nav::rail_item(ui, panel_glyph(panel), panel.label(), selected)
             } else {
                 let fill = if selected {
@@ -457,16 +467,17 @@ pub fn render_rail6_with_views(
                 } else {
                     theme::rgb(pal.text.primary)
                 };
-                ui.add_sized(
-                    egui::vec2(target_w - 8.0, 30.0),
+                // (R6: left-aligned, as the prototype's rail)
+                ui.add(
                     egui::Button::new(
-                        egui::RichText::new(format!("{}  {}", panel_glyph(panel), panel.label()))
-                            .size(type_scale::SMALL)
+                        egui::RichText::new(format!("{}   {}", panel_glyph(panel), panel.label()))
+                            .size(type_scale::BODY)
                             .color(fg),
                     )
                     .fill(fill)
                     .stroke(egui::Stroke::NONE)
-                    .rounding(egui::Rounding::same(radius::CONTROL)),
+                    .rounding(egui::Rounding::same(radius::CONTROL))
+                    .min_size(egui::vec2(target_w - 2.0 * spacing::XS, RAIL_ITEM_H)),
                 )
                 .on_hover_text(panel.purpose())
             };
@@ -479,19 +490,6 @@ pub fn render_rail6_with_views(
             }
         }
 
-        ui.add_space(spacing::MD);
-        ui.separator();
-        if !state.rail_collapsed {
-            buttons::segmented_control(
-                ui,
-                &mut state.mode,
-                &[(AppMode::Author, "Author"), (AppMode::Viewer, "Viewer")],
-            );
-            if state.mode == AppMode::Viewer && !state.active_panel.visible_in(AppMode::Viewer) {
-                state.active_panel = Panel6::DashboardStudio;
-                clicked_panel = Some(Panel6::DashboardStudio);
-            }
-        }
     });
 
     (view_rects, clicked_panel)
@@ -599,23 +597,30 @@ pub fn render_home_panel(
                         .color(theme::rgb(pal.text.primary)),
                 );
                 ui.add_space(spacing::XS);
-                ui.horizontal_wrapped(|ui| {
-                    for ds in SampleDataset::ALL {
+                // R6: as many cards in a row as fit (a frame does not wrap in `horizontal_wrapped`, so the rows are counted)
+                let card_w = SAMPLE_CARD_W + 2.0 * spacing::MD + 2.0;
+                let per_row = (((ui.available_width() + spacing::SM) / (card_w + spacing::SM)).floor() as usize).max(1);
+                for row in SampleDataset::ALL.chunks(per_row) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = spacing::SM;
+                    for ds in row.iter().copied() {
                         tile::card_frame(dark)
                             .inner_margin(egui::Margin::same(spacing::MD))
-                            .show(ui, |ui| {
-                                ui.set_min_width(220.0);
-                                ui.set_max_width(260.0);
+                            .show(ui, |ui| ui.vertical(|ui| {
+                                ui.set_width(SAMPLE_CARD_W);
                                 ui.label(
                                     theme::semibold(ds.label())
                                         .size(type_scale::TILE_TITLE)
                                         .color(theme::rgb(pal.text.primary)),
                                 );
                                 ui.add_space(spacing::XS);
-                                ui.label(
-                                    egui::RichText::new(ds.description())
-                                        .size(type_scale::CAPTION)
-                                        .color(theme::rgb(pal.text.secondary)),
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(ds.description())
+                                            .size(type_scale::CAPTION)
+                                            .color(theme::rgb(pal.text.secondary)),
+                                    )
+                                    .wrap(),
                                 );
                                 ui.add_space(spacing::SM);
                                 ui.horizontal(|ui| {
@@ -632,9 +637,11 @@ pub fn render_home_panel(
                                         });
                                     }
                                 });
-                            });
+                            }));
                     }
                 });
+                ui.add_space(spacing::SM);
+                }
 
                 ui.add_space(spacing::MD);
 
@@ -917,7 +924,7 @@ pub fn render_visuals_shelf_bar_interactive(
             }
         }
         ui.add_space(spacing::SM);
-        if chips::chip(ui, "Extended Charts & Maps (Wave A/B/C)", state.charts_abc.open).clicked() {
+        if chips::chip(ui, "More charts and maps", state.charts_abc.open).clicked() {
             state.charts_abc.open = !state.charts_abc.open;
         }
         if !read_only {

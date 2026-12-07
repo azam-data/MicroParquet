@@ -469,6 +469,12 @@ impl MicroParquetApp {
         }
     }
 
+    /// The commands the search lists (tests: R6 checks none is lost with the old menus).
+    #[cfg(test)]
+    pub(crate) fn palette_command_ids(&self) -> Vec<micro_parquet::commands::CommandId> {
+        self.palette_items().iter().filter_map(|i| i.id).collect()
+    }
+
     fn palette_items(&self) -> Vec<Item> {
         let state = self.command_state();
         let mut items: Vec<Item> = cmds::COMMANDS

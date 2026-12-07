@@ -96,6 +96,11 @@ impl MicroParquetApp {
                 if let Some(v) = home {
                     self.ws.view = v;
                     self.settings.last_view = Some(v.label().to_string());
+                    // R6: the rail follows (a pivot opened from Data shows in Visuals, with Visuals lit)
+                    use micro_parquet::shell6::Panel6;
+                    if matches!(self.shell6.active_panel, Panel6::Data | Panel6::Visuals) {
+                        self.shell6.active_panel = crate::ui::shell6::panel_from_view(v);
+                    }
                 }
             }
         }
@@ -147,6 +152,15 @@ impl MicroParquetApp {
     /// Shows the Analytics tab of the right panel, or hides it when it is the one in view.
     pub(crate) fn toggle_analytics(&mut self) {
         use crate::ui::steps::RightTab;
+        if self.use_shell6_rail {
+            // R6: Analytics is a tab of the Data panel's side panel
+            if self.side_panel_panel() && self.side_panel_shown() && self.right_tab == RightTab::Analytics {
+                self.set_side_tab_visible(RightTab::Analytics, false);
+            } else {
+                self.set_side_tab_visible(RightTab::Analytics, true);
+            }
+            return;
+        }
         if self.ws.view == View::Report && self.side_panel_shown() && self.right_tab == RightTab::Analytics {
             self.set_side_tab_visible(RightTab::Analytics, false);
         } else {
@@ -160,7 +174,8 @@ impl MicroParquetApp {
     pub(crate) fn render_rail(&mut self, ctx: &egui::Context) {
         let tk = theme::active_tokens(self.dark_mode);
         if self.use_shell6_rail {
-            let rail_w = if self.shell6.rail_collapsed {
+            self.shell6.rail_narrow = ctx.screen_rect().width() < crate::ui::shell6::RAIL_AUTO_FOLD_W;
+            let rail_w = if self.shell6.rail_collapsed || self.shell6.rail_narrow {
                 micro_parquet::shell6::RAIL_COLLAPSED_W
             } else {
                 micro_parquet::shell6::RAIL_EXPANDED_W
@@ -242,6 +257,7 @@ impl MicroParquetApp {
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let mut act: Option<HintAction> = None;
         let top = (ui.available_height() * theme::HINT_TOP_SHARE).max(0.0);
+        let full_w = ui.available_width();
         ui.vertical_centered(|ui| {
             ui.add_space(top);
             ui.set_max_width(theme::HINT_MAX_W.min(ui.available_width()));
@@ -249,9 +265,15 @@ impl MicroParquetApp {
             ui.add_space(theme::SPACE_XS);
             ui.add(egui::Label::new(egui::RichText::new(hint.line).color(tk.muted)).wrap());
             ui.add_space(theme::SPACE_M);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(micro_parquet::design::spacing::MD, micro_parquet::design::spacing::MD);
-                for (i, c) in hint.cards.iter().enumerate() {
+            // R6: as many cards in a row as fit (a frame does not wrap in `horizontal_wrapped`, so the rows are counted)
+            let gap = micro_parquet::design::spacing::MD;
+            let card_w = theme::HINT_CARD_W + 2.0 * micro_parquet::design::spacing::LG + 2.0;
+            let per_row = (((full_w + gap) / (card_w + gap)).floor() as usize).max(1);
+            let indexed: Vec<(usize, &micro_parquet::workspace::HintCard)> = hint.cards.iter().enumerate().collect();
+            for row in indexed.chunks(per_row) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+                for (i, c) in row.iter().copied() {
                     crate::ui::tile::card_frame(dark)
                         .inner_margin(egui::Margin::same(micro_parquet::design::spacing::LG))
                         .show(ui, |ui| {
@@ -275,6 +297,8 @@ impl MicroParquetApp {
                         });
                 }
             });
+            ui.add_space(gap);
+            }
         });
         // (the Data view's start screen keeps the names the first screen has always had)
         if self.ws.view == View::Data && self.tabs.is_empty() {

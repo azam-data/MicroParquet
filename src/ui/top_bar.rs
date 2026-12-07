@@ -211,8 +211,6 @@ impl MicroParquetApp {
     }
 
     fn draw_bar_left(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, plan: &BarPlan, visible: &[BarEntry], rects: &mut BarRects) {
-        let tk = theme::active_tokens(self.dark_mode);
-
         // app mark
         let (rect, _) = ui.allocate_exact_size(egui::vec2(theme::APP_MARK_SIZE, theme::APP_MARK_SIZE), egui::Sense::hover());
         theme::paint_app_logo(ui.painter(), rect);
@@ -240,18 +238,29 @@ impl MicroParquetApp {
             })
             .response;
         rects.push(("Help".to_string(), r.rect));
+        self.draw_bar_items(ui, ctx, plan, visible, rects, true);
+    }
 
+    /// The view's toolbar items (those that are not folded, then "»" with the folded ones): in the Classic bar after the
+    /// menus, and in the new shell as the panel's own toolbar row (R6).
+    fn draw_bar_items(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, plan: &BarPlan, visible: &[BarEntry], rects: &mut BarRects, lead_line: bool) {
+        let tk = theme::active_tokens(self.dark_mode);
         // the view's items that are not folded, group by group, each group after a thin line
         let n = visible.len();
+        let mut first = true;
         let mut last_group = usize::MAX;
         for (i, (item, group)) in visible.iter().enumerate() {
             if plan.is_folded(i, n) {
                 continue;
             }
             if *group != last_group {
-                bar_separator(ui, tk.border);
+                // (the panel toolbar starts with its first button, not with a line)
+                if lead_line || !first {
+                    bar_separator(ui, tk.border);
+                }
                 last_group = *group;
             }
+            first = false;
             match item {
                 BarItem::Cmd(id) => {
                     let r = self.toolbar_button(ui, ctx, *id);
@@ -296,4 +305,242 @@ fn bar_separator(ui: &mut egui::Ui, color: egui::Color32) {
 /// The view the bar belongs to (tests).
 pub fn bar_view(app: &MicroParquetApp) -> View {
     app.ws.view
+}
+
+// ------------------------------------------------------------------------------------------------- R6: the new shell
+
+/// R6: the width of the search box in the new top bar `bar_w` wide.
+pub fn shell_search_w(bar_w: f32) -> f32 {
+    (bar_w * theme::SHELL_SEARCH_SHARE).clamp(theme::SEARCH_ICON_W, theme::SEARCH_MAX_W)
+}
+
+/// R6: the fewest toolbar items folded into "»" so that a panel toolbar `avail` wide holds the rest.
+pub fn plan_panel_toolbar(avail: f32, w: &BarWidths) -> BarPlan {
+    let states = ladder(w.label.len());
+    let mut chosen = states[states.len() - 1];
+    for folded in &states {
+        // (the first group has no line before it in the panel toolbar)
+        if left_width(0.0, &w.label, &w.groups, w.overflow, w.gap, w.item_gap, *folded) - w.gap <= avail {
+            chosen = *folded;
+            break;
+        }
+    }
+    BarPlan { folded: chosen, search_w: 0.0 }
+}
+
+impl MicroParquetApp {
+    /// R6: the panel the new shell shows a toolbar row for (Data, Visuals and Model: the commands the old menu bar held
+    /// for them); `None` for the others.
+    pub(crate) fn panel_toolbar_items(&self) -> Option<Vec<BarEntry>> {
+        use micro_parquet::commands::CommandId as I;
+        use micro_parquet::shell6::Panel6;
+        if !matches!(self.shell6.active_panel, Panel6::Data | Panel6::Visuals | Panel6::Model) {
+            return None;
+        }
+        let mut v = self.visible_bar_items();
+        match self.ws.view {
+            // the side panel (Chart, Analytics) is in Data only: its buttons are there
+            View::Report => v.retain(|(item, _)| !matches!(item, BarItem::Cmd(I::ToggleChart | I::ToggleAnalytics))),
+            View::Data => {
+                let g = v.iter().map(|(_, g)| *g).max().unwrap_or(0);
+                v.push((BarItem::Cmd(I::ToggleAnalytics), g));
+            }
+            _ => {}
+        }
+        if v.is_empty() {
+            None
+        } else {
+            Some(v)
+        }
+    }
+
+    /// R6: the toolbar row of the Data, Visuals or Model panel, under the tab strip. Buttons that do not fit fold into "»".
+    pub(crate) fn render_panel_toolbar(&mut self, ctx: &egui::Context) -> BarRects {
+        let mut rects: BarRects = Vec::new();
+        let Some(visible) = self.panel_toolbar_items() else {
+            return rects;
+        };
+        let tk = theme::active_tokens(self.dark_mode);
+        egui::TopBottomPanel::top("panel_toolbar")
+            .exact_height(theme::PANEL_TOOLBAR_H)
+            .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::symmetric(theme::SPACE_M, 0.0)))
+            .show(ctx, |ui| {
+                theme::bottom_border(ui, tk.border);
+                ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
+                ui.spacing_mut().item_spacing.x = theme::BAR_ITEM_GAP;
+                ui.spacing_mut().button_padding.x = theme::BAR_BUTTON_PAD_X;
+                let full = ui.max_rect();
+                let w = measure(ui, &visible);
+                let plan = plan_panel_toolbar(full.width(), &w);
+                ui.allocate_new_ui(
+                    egui::UiBuilder::new().max_rect(full).layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    |ui| self.draw_bar_items(ui, ctx, &plan, &visible, &mut rects, false),
+                );
+            });
+        rects
+    }
+
+    /// R6: the name the top bar shows next to the app's: the project (with a dot while it has unsaved changes), else the
+    /// open file, else a plain line.
+    pub(crate) fn shell_project_label(&self) -> String {
+        if self.project.active {
+            if self.project.dirty {
+                format!("{} \u{2022}", self.project.name)
+            } else {
+                self.project.name.clone()
+            }
+        } else if let Some(f) = self.active_file_name() {
+            f
+        } else {
+            "No project open".to_string()
+        }
+    }
+
+    /// R6: the top bar of the new shell (48 px), as the prototype: logo and app name, the project, then at the right the
+    /// search, the Author / Viewer switch, the theme and the settings. The old menus are gone: every command is in the
+    /// search (Ctrl+K), the panels' toolbars and the settings menu.
+    pub(crate) fn render_shell_top_bar(&mut self, ctx: &egui::Context) -> BarRects {
+        let tk = theme::active_tokens(self.dark_mode);
+        let mut rects: BarRects = Vec::new();
+        egui::TopBottomPanel::top("top_bar")
+            .exact_height(theme::SHELL_TOP_BAR_H)
+            .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::symmetric(theme::SPACE_M, 0.0)))
+            .show(ctx, |ui| {
+                theme::bottom_border(ui, tk.border);
+                let full = ui.max_rect();
+                let gap = theme::SHELL_BAR_GAP;
+                let cy = full.center().y;
+                let icon = egui::Vec2::splat(theme::SHELL_ICON_BTN);
+
+                // right to left: settings, theme, mode, search (each placed at a measured spot, so nothing overlaps)
+                let gear_rect = egui::Rect::from_center_size(egui::pos2(full.right() - icon.x * theme::HALF, cy), icon);
+                let theme_rect = gear_rect.translate(egui::vec2(-(icon.x + theme::SPACE_XS), 0.0));
+                let seg_labels = [(micro_parquet::shell6::AppMode::Author, "Author", "Build and edit"), (micro_parquet::shell6::AppMode::Viewer, "Viewer", "What a manager sees: dashboards and reports, read-only")];
+                let seg_pad = theme::SPACE_M;
+                let seg_w: Vec<f32> = seg_labels.iter().map(|(_, t, _)| text_w(ui, t) + 2.0 * seg_pad).collect();
+                let seg_total: f32 = seg_w.iter().sum();
+                let seg_rect = egui::Rect::from_min_max(
+                    egui::pos2(theme_rect.left() - gap - seg_total, cy - theme::SEGMENT_BTN_H * theme::HALF),
+                    egui::pos2(theme_rect.left() - gap, cy + theme::SEGMENT_BTN_H * theme::HALF),
+                );
+                let search_w = shell_search_w(full.width());
+
+                // left: logo, name, project
+                let logo = egui::Rect::from_min_size(egui::pos2(full.left(), cy - theme::SHELL_LOGO * theme::HALF), egui::Vec2::splat(theme::SHELL_LOGO));
+                theme::paint_app_logo(ui.painter(), logo);
+                rects.push(("Mark".to_string(), logo));
+                let name_font = egui::FontId::new(theme::TEXT_HEADING, egui::FontFamily::Proportional);
+                let name_g = ui.painter().layout_no_wrap(micro_parquet::edition::APP_NAME.to_string(), name_font, tk.ink);
+                let name_rect = egui::Rect::from_min_size(egui::pos2(logo.right() + theme::SPACE_S, cy - name_g.size().y * theme::HALF), name_g.size());
+                ui.painter().galley(name_rect.min, name_g, tk.ink);
+                rects.push(("Name".to_string(), name_rect));
+
+                // the search takes what is left after the name and a short project label, up to its share of the bar
+                let left_end = name_rect.right() + gap;
+                let room = seg_rect.left() - gap - left_end;
+                let search_w = search_w.min((room - theme::SHELL_PROJECT_MIN_W - gap).max(theme::SEARCH_ICON_W));
+                let search_rect = egui::Rect::from_min_max(egui::pos2(seg_rect.left() - gap - search_w, full.top()), egui::pos2(seg_rect.left() - gap, full.bottom()));
+                let proj_rect = egui::Rect::from_min_max(egui::pos2(left_end, full.top()), egui::pos2((search_rect.left() - gap).max(left_end), full.bottom()));
+                if proj_rect.width() > theme::SPACE_M {
+                    let label = self.shell_project_label();
+                    let r = ui
+                        .allocate_new_ui(egui::UiBuilder::new().max_rect(proj_rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(&label).color(tk.muted)).truncate()).on_hover_text(&label)
+                        })
+                        .inner;
+                    rects.push(("Project".to_string(), r.rect));
+                }
+
+                let r = ui
+                    .allocate_new_ui(egui::UiBuilder::new().max_rect(search_rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| self.command_box(ui, search_w))
+                    .inner;
+                rects.push(("Search".to_string(), r.rect));
+
+                // Author / Viewer
+                ui.painter().rect(seg_rect, theme::RADIUS_CONTROL, tk.surface, theme::line(tk.border));
+                let mut x = seg_rect.left();
+                let mut picked: Option<micro_parquet::shell6::AppMode> = None;
+                for ((mode, label, tip), w) in seg_labels.iter().zip(&seg_w) {
+                    let r = egui::Rect::from_min_size(egui::pos2(x, seg_rect.top()), egui::vec2(*w, seg_rect.height()));
+                    x += w;
+                    let on = self.shell6.mode == *mode;
+                    let resp = ui.interact(r, egui::Id::new(("shell_mode", *label)), egui::Sense::click()).on_hover_text(*tip);
+                    if on {
+                        ui.painter().rect_filled(r.shrink(1.0), theme::RADIUS_CONTROL, tk.accent_soft);
+                    } else if resp.hovered() {
+                        ui.painter().rect_filled(r.shrink(1.0), theme::RADIUS_CONTROL, tk.zebra);
+                    }
+                    let text = if on { theme::semibold(*label).color(tk.ink) } else { egui::RichText::new(*label).color(tk.muted) };
+                    let g = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
+                    ui.painter().galley(r.center() - g.size() * theme::HALF, g, tk.ink);
+                    if resp.clicked() {
+                        picked = Some(*mode);
+                    }
+                }
+                rects.push(("Mode".to_string(), seg_rect));
+                if let Some(m) = picked {
+                    self.set_shell_mode(m);
+                }
+
+                // theme
+                let resp = ui.interact(theme_rect, egui::Id::new("shell_theme"), egui::Sense::click()).on_hover_text("Switch light or dark");
+                if resp.hovered() {
+                    ui.painter().rect_filled(theme_rect, theme::RADIUS_CONTROL, tk.zebra);
+                }
+                let glyph = if self.dark_mode { theme::ph::SUN } else { theme::ph::MOON };
+                ui.painter().text(theme_rect.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(theme::TEXT_HEADING), if resp.hovered() { tk.ink } else { tk.muted });
+                rects.push(("Theme".to_string(), theme_rect));
+                if resp.clicked() {
+                    self.run_command(ctx, micro_parquet::commands::CommandId::ToggleTheme);
+                }
+
+                // settings: a menu with the dialog, the zoom, help and about (what the Settings and Help menus held)
+                let r = ui
+                    .allocate_new_ui(egui::UiBuilder::new().max_rect(gear_rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                        ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
+                        let btn = egui::Button::new(egui::RichText::new(theme::ph::GEAR_SIX).size(theme::TEXT_HEADING).color(tk.muted)).min_size(icon);
+                        egui::menu::menu_custom_button(ui, btn, |ui| self.shell_settings_menu(ui, ctx)).response.on_hover_text("Settings")
+                    })
+                    .inner;
+                rects.push(("Settings".to_string(), r.rect));
+            });
+        rects
+    }
+
+    /// R6: switches Author / Viewer. A panel Viewer mode does not show is left for the dashboard.
+    pub(crate) fn set_shell_mode(&mut self, mode: micro_parquet::shell6::AppMode) {
+        self.shell6.mode = mode;
+        if !self.shell6.active_panel.visible_in(mode) {
+            self.activate_panel6(micro_parquet::shell6::Panel6::DashboardStudio);
+        }
+    }
+
+    /// R6: the settings menu of the new top bar.
+    fn shell_settings_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.spacing_mut().interact_size.y = theme::MENU_ROW_H;
+        self.command_menu_item(ui, ctx, micro_parquet::commands::CommandId::Settings);
+        let zoom_title = format!("Zoom  {}", crate::ui::zoom::percent_text(self.ui_zoom));
+        ui.menu_button(zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
+        #[cfg(feature = "banking")]
+        {
+            ui.separator();
+            if ui.button("Switch to Classic layout").on_hover_text("The menu bar and side panel of earlier versions").clicked() {
+                ui.close_menu();
+                self.use_shell6_rail = false;
+                self.status_message = "Switched to Classic layout. Settings \u{25b8} Switch to 6-panel layout brings this one back.".to_string();
+            }
+        }
+        ui.separator();
+        if ui.button(format!("{}  Assistant (F1)", theme::ph::CHAT_CIRCLE_TEXT)).clicked() {
+            ui.close_menu();
+            self.toggle_assistant();
+        }
+        if ui.button(format!("{}  Design kit", theme::ph::PALETTE)).clicked() {
+            ui.close_menu();
+            self.kit_gallery.open = true;
+        }
+        self.command_menu_item(ui, ctx, micro_parquet::commands::CommandId::About);
+    }
 }
