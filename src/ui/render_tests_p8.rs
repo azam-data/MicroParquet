@@ -2256,12 +2256,18 @@ fn w7_the_studio_lists_the_names_with_their_swatch_and_the_picker_works_by_real_
             let others = (studio_bar_fill(&rig, "Ctg"), studio_bar_fill(&rig, "Sylhet"));
             let r = picker_field(&rig, "Deep Green");
             click_rect(&mut rig, r);
-            rig.draw(3);
+            let p = rig.draw(3);
             assert_eq!(rig.app.chart.spec.colour_map.pick_of("Dhaka"), Some(&ColourPick::swatch(2, 2)), "{what}");
             assert_eq!(rig.app.chart.data.as_ref().expect("d").spec.colour_map.pick_of("Dhaka"), Some(&ColourPick::swatch(2, 2)), "{what}");
             assert_eq!(studio_bar_fill(&rig, "Dhaka"), 0x037952, "{what}: Dhaka is Deep green");
             assert_eq!((studio_bar_fill(&rig, "Ctg"), studio_bar_fill(&rig, "Sylhet")), others, "{what}: the others keep their colours");
-            assert!(rig.app.colour_picker.rects.warnings.is_empty(), "{what}: Deep green has no warning in either theme");
+            if micro_parquet::edition::HAS_BANKING {
+                assert!(rig.app.colour_picker.rects.warnings.is_empty(), "{what}: Deep green has no warning in either theme");
+            } else {
+                // (R8: Pivotry's other bars are its teal brand colour, which Deep green is close to, so the picker rightly says so)
+                assert_eq!(rig.app.colour_picker.rects.warnings.len(), 1, "{what}: one warning");
+                assert!(has_text(&p, "Hard to tell from"), "{what}: Deep green is hard to tell from the teal bars");
+            }
 
             // Base Blue follows the theme; Deep Blue says it is hard to see on the dark background, and the line fits
             let r = picker_field(&rig, "Base Orange");
