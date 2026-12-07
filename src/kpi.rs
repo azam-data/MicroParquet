@@ -456,13 +456,28 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
                 PivotAgg::Average => x().mean(),
                 PivotAgg::Min => x().min(),
                 PivotAgg::Max => x().max(),
-                PivotAgg::WeightedAvg => bail!("A whole-table card can't show a weighted average yet. Use a pivot or a period card for it."),
+                PivotAgg::WeightedAvg => {
+                    // R4: a rate weighted by its balance column, as MicroParquet does (weights of both signs give no rate)
+                    let Some(w) = value.weight_col.as_deref().filter(|w| !w.trim().is_empty()) else {
+                        bail!("The weighted average of '{}' needs a weight column (usually Balance). Pick one in the card's settings.", value.field);
+                    };
+                    match schema.get(w) {
+                        None => bail!("The weight column '{}' is not in the table any more. Pick another in the card's settings.", w),
+                        Some(wt) if !wt.is_numeric() => bail!("The weight column '{}' is not a number column.", w),
+                        _ => {}
+                    }
+                    crate::summary::weighted_rate_exprs(x(), col(w).cast(DataType::Float64)).0
+                }
             };
             let df = lf.select([agg.alias("__v"), c().count().alias("__n")]).collect().with_context(|| format!("Could not work out the {} of '{}'", value.agg.label(), value.field))?;
             let filled = first_u64(&df, "__n")?;
             out.current = if filled == 0 && !matches!(value.agg, PivotAgg::Count | PivotAgg::CountDistinct) { None } else { df.column("__v")?.cast(&DataType::Float64)?.f64()?.get(0) };
             if out.current.is_none() {
-                out.reason = Some(format!("No value of '{}' in these rows", value.field));
+                out.reason = Some(if value.agg == PivotAgg::WeightedAvg && filled > 0 {
+                    format!("The weights of '{}' add up to zero or have both signs in these rows, so there is no weighted rate", value.field)
+                } else {
+                    format!("No value of '{}' in these rows", value.field)
+                });
             }
         }
         TableStat::TopShare { dim, k } => {

@@ -102,13 +102,14 @@ fn r4_build_pivot_from_shelves_carries_each_aggregation_and_the_filter_values() 
     s.shelf_vals = vec!["Balance".into(), "Rate".into(), "Segment".into()];
     s.shelf_filters = vec!["Deposit Type".into()];
     s.shelf_filter_values.insert("Deposit Type".into(), vec![Some("Type 2".into())]);
-    // Balance picks Max; Rate (a rate) starts as Average; Segment (text) starts as Count
+    // Balance picks Max; Rate (a rate) starts as its average weighted by Balance, as in MicroParquet; Segment (text) starts as Count
     s.shelf_val_aggs.insert("Balance".into(), PivotValue { field: "Balance".into(), agg: PivotAgg::Max, weight_col: None, time: None });
     rig.app.shelf_apply_to_pivot();
     let spec = rig.app.pivot_builder.spec.clone();
     assert_eq!(spec.rows, vec!["Branch".to_string()]);
     let aggs: Vec<(String, PivotAgg)> = spec.values.iter().map(|v| (v.field.clone(), v.agg)).collect();
-    assert_eq!(aggs, vec![("Balance".into(), PivotAgg::Max), ("Rate".into(), PivotAgg::Average), ("Segment".into(), PivotAgg::Count)]);
+    assert_eq!(aggs, vec![("Balance".into(), PivotAgg::Max), ("Rate".into(), PivotAgg::WeightedAvg), ("Segment".into(), PivotAgg::Count)]);
+    assert_eq!(spec.values[1].weight_col.as_deref(), Some("Balance"));
     assert_eq!(spec.filters, vec![PivotFilter { field: "Deposit Type".into(), values: vec![Some("Type 2".into())] }], "the Filters shelf is a pivot filter");
     assert!(rig.app.pivot_builder.open);
 }
@@ -162,6 +163,14 @@ fn r4_real_file_end_to_end() {
     s.shelf_rows = rows;
     s.shelf_cols = cols;
     s.shelf_vals = vec!["Balance".into(), "Crirte".into(), "Acttit".into()];
+    // as after renaming Crirte to "interest rate": the rate weighted by the balance column the shelf picks
+    if std::env::var("R4_WAVG").is_ok() {
+        let fields = rig.app.shelf_fields();
+        let w = fields.iter().find(|f| f.name == "Crirte").and_then(|f| f.weight.clone());
+        eprintln!("weight column for Crirte: {w:?}");
+        rig.app.shell6.shelf_val_aggs.insert("Crirte".into(), PivotValue { field: "Crirte".into(), agg: PivotAgg::WeightedAvg, weight_col: w, time: None });
+    }
+    let s = &mut rig.app.shell6;
     if let Ok(f) = std::env::var("R4_FILTER") {
         let (field, value) = f.split_once('=').expect("field=value");
         s.shelf_filters = vec![field.into()];

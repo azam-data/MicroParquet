@@ -396,6 +396,9 @@ pub fn chart_from_pivot(lf: LazyFrame, pivot: &crate::models::PivotSpec) -> Resu
             let counts = v.time.map(|t| t.agg.is_count()).unwrap_or(matches!(v.agg, PivotAgg::Count | PivotAgg::CountDistinct));
             let agg = if counts {
                 ChartAgg::Count
+            } else if v.time.is_some_and(|t| t.agg == crate::models::TimeAgg::WAvgAtClosing) {
+                // a rate: never scaled to Crore like an amount
+                ChartAgg::WeightedAvg
             } else {
                 match v.agg {
                     PivotAgg::Average => ChartAgg::Average,

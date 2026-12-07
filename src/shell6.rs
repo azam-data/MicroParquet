@@ -278,6 +278,8 @@ pub struct ShelfField {
     pub time_ok: bool,
     /// The column's tag on that tab (Model ▸ Measures ▸ Columns), if any.
     pub tag: Option<ColumnTag>,
+    /// The column a rate of this field is weighted by (`measures::rate_weight_column`), if the table has one.
+    pub weight: Option<String>,
 }
 
 impl ShelfField {
@@ -301,8 +303,14 @@ pub fn shelf_default_value(f: &ShelfField) -> PivotValue {
             return PivotValue { field: f.name.clone(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(tag.default_agg())) };
         }
     }
+    // a rate is weighted by the balance, as in MicroParquet (at the closing date on a date-linked tab); a plain average only when
+    // the table has no balance column
     if crate::summary::is_rate_like_name(&f.name) {
-        return plain(PivotAgg::Average);
+        return match (&f.weight, f.time_ok) {
+            (Some(w), true) => PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: Some(TimeValue::of(TimeAgg::WAvgAtClosing)) },
+            (Some(w), false) => PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: None },
+            (None, _) => plain(PivotAgg::Average),
+        };
     }
     plain(PivotAgg::Sum)
 }
@@ -316,21 +324,31 @@ pub fn shelf_value_choices(f: &ShelfField) -> Vec<PivotValue> {
         return vec![plain(PivotAgg::Count), plain(PivotAgg::CountDistinct)];
     }
     let mut out: Vec<PivotValue> = [PivotAgg::Sum, PivotAgg::Average, PivotAgg::Count, PivotAgg::CountDistinct, PivotAgg::Min, PivotAgg::Max].into_iter().map(plain).collect();
+    if let Some(w) = &f.weight {
+        out.insert(2, PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: None });
+    }
     if f.time_ok {
         let mut times = vec![TimeAgg::ClosingBalance, TimeAgg::AverageBalance];
         if let Some(t) = f.tag.map(|t| t.default_agg()).filter(|t| !times.contains(t)) {
             times.push(t);
         }
         out.extend(times.into_iter().map(|t| PivotValue { field: f.name.clone(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(t)) }));
+        if let Some(w) = &f.weight {
+            out.push(PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: Some(TimeValue::of(TimeAgg::WAvgAtClosing)) });
+        }
     }
     out
 }
 
-/// The short name of a shelf aggregation, for the chip: "Sum", "Closing balance".
-pub fn shelf_agg_label(v: &PivotValue) -> &'static str {
-    match v.time {
+/// The short name of a shelf aggregation, for the chip: "Sum", "Closing balance", "W.Avg by Balance".
+pub fn shelf_agg_label(v: &PivotValue) -> String {
+    let base = match v.time {
         Some(t) => t.agg.label(),
         None => v.agg.label(),
+    };
+    match v.weight_col.as_deref().filter(|w| !w.is_empty()) {
+        Some(w) if v.agg == PivotAgg::WeightedAvg || v.time.is_some_and(|t| t.agg == TimeAgg::WAvgAtClosing) => format!("{base} by {w}"),
+        _ => base.to_string(),
     }
 }
 

@@ -18,13 +18,15 @@ impl MicroParquetApp {
         };
         let key = self.pivot_data_tab(tab.id);
         let time_ok = !key.is_empty();
+        let numeric: Vec<String> = tab.cached_slice.get_columns().iter().filter(|c| c.dtype().is_numeric()).map(|c| c.name().to_string()).collect();
         tab.cached_slice
             .get_columns()
             .iter()
             .map(|c| {
                 let name = c.name().to_string();
                 let tag = if time_ok { self.column_tag(&key, &name) } else { None };
-                ShelfField { number: c.dtype().is_numeric(), time_ok, tag, name }
+                let weight = micro_parquet::measures::rate_weight_column(&numeric, tab.control_col.as_deref(), &name);
+                ShelfField { number: c.dtype().is_numeric(), time_ok, tag, weight, name }
             })
             .collect()
     }

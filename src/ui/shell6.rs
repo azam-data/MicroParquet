@@ -975,7 +975,7 @@ pub fn render_visuals_shelf_bar_interactive(
                                     // the aggregation of the field, picked from a menu
                                     let f = field_of(it);
                                     let current = state.shelf_value(&f);
-                                    let label = format!("{} of {it} \u{25BE}", shelf_agg_label(&current));
+                                    let label = format!("{} \u{25BE}", current.label());
                                     if read_only {
                                         let _ = chips::chip(ui, &label, true);
                                     } else {

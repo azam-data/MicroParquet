@@ -97,6 +97,17 @@ pub fn suggest(column: &str) -> Option<ColumnTag> {
     }
 }
 
+/// R4: the column a rate is weighted by, as MicroParquet weights it: the pinned control column when it is one of the number
+/// columns, else the balance column (a column named exactly "Balance" or "Outstanding" first, then the first whose name says
+/// balance, such as "Outstanding Balance"). `None` when there is none: the rate is then a plain average, and says so.
+pub fn rate_weight_column(numeric: &[String], control: Option<&str>, rate: &str) -> Option<String> {
+    if let Some(c) = control.filter(|c| *c != rate && numeric.iter().any(|n| n == c)) {
+        return Some(c.to_string());
+    }
+    let exact = numeric.iter().find(|n| n.as_str() != rate && matches!(n.trim().to_lowercase().as_str(), "balance" | "outstanding" | "os balance" | "outstanding balance"));
+    exact.or_else(|| numeric.iter().find(|n| n.as_str() != rate && suggest(n) == Some(ColumnTag::Balance))).cloned()
+}
+
 // ------------------------------------------------------------------------------------------------ the aggregations
 
 pub use crate::models::{TimeAgg, TimeValue};

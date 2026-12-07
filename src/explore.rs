@@ -67,7 +67,13 @@ pub struct ColumnProfile {
 pub enum ExploreTileKind {
     KpiSum { field: String, total: f64 },
     KpiCount { total_rows: usize },
-    KpiMean { field: String, mean: f64 },
+    KpiMean {
+        field: String,
+        mean: f64,
+        /// R4: the balance column the rate is weighted by, as MicroParquet weights rates; `None` = a plain average.
+        #[serde(default)]
+        weight: Option<String>,
+    },
     KpiTopShare { dim: String, measure: String, top_k: usize, share_pct: f64 },
     Trend {
         date_col: String,
@@ -521,12 +527,14 @@ pub fn explore_table(df: &DataFrame, table_name: &str) -> ExplorePlan {
     });
     if let Some(rc) = rate_col {
         if let Some(mean) = rc.mean {
-            tiles.push(ExploreTile {
-                id: next_id("kpi"),
-                title: format!("Average {}", rc.name),
-                why: format!("Mean of rate column '{}'", rc.name),
-                kind: ExploreTileKind::KpiMean { field: rc.name.clone(), mean },
-            });
+            // a rate is weighted by the balance, as in MicroParquet; a plain average only when the table has no balance column
+            let numeric: Vec<String> = profiles.iter().filter(|p| p.sum.is_some()).map(|p| p.name.clone()).collect();
+            let weight = crate::measures::rate_weight_column(&numeric, None, &rc.name);
+            let (title, why) = match &weight {
+                Some(w) => (format!("{} (weighted by {})", rc.name, w), format!("Rate column '{}' weighted by '{}'", rc.name, w)),
+                None => (format!("Average {}", rc.name), format!("Mean of rate column '{}' (no balance column to weight it by)", rc.name)),
+            };
+            tiles.push(ExploreTile { id: next_id("kpi"), title, why, kind: ExploreTileKind::KpiMean { field: rc.name.clone(), mean, weight } });
         }
     }
     if let (Some(m), Some(tot), Some(d0)) = (&main_measure, table_total, dims.first()) {
@@ -738,6 +746,15 @@ pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec
             // R2: the numbers are live cards over the whole table (after its steps and the page's filters), worked out by the
             // engine each time the table changes; nothing here is a number fixed at explore time.
             ExploreTileKind::KpiSum { field, .. } => table_card(tile, tab_key, field, PivotAgg::Sum, TableStat::Value, KpiUnit::Auto, 2),
+            ExploreTileKind::KpiMean { field, weight: Some(w), .. } => {
+                let mut k = table_card(tile, tab_key, field, PivotAgg::WeightedAvg, TableStat::Value, KpiUnit::AsIs, 2);
+                if let DashItemKind::Kpi(spec) = &mut k {
+                    if let KpiSource::Value { value, .. } = &mut spec.source {
+                        value.weight_col = Some(w.clone());
+                    }
+                }
+                k
+            }
             ExploreTileKind::KpiMean { field, .. } => table_card(tile, tab_key, field, PivotAgg::Average, TableStat::Value, KpiUnit::AsIs, 2),
             ExploreTileKind::KpiCount { .. } => table_card(tile, tab_key, "", PivotAgg::Count, TableStat::Rows, KpiUnit::AsIs, 0),
             ExploreTileKind::KpiTopShare { dim, measure, top_k, .. } => {
