@@ -323,7 +323,7 @@ pub fn group_sums(lf: LazyFrame, dim: &str, measure: &str) -> Result<Vec<(String
     let vals = df.column("__v").and_then(|c| c.f64().cloned()).map_err(|e| format!("Could not read the sums of '{measure}': {e}"))?;
     let mut rows: Vec<(String, f64)> = keys
         .into_iter()
-        .zip(vals)
+        .zip(&vals)
         .map(|(k, v)| (k.unwrap_or("(blank)").to_string(), v.unwrap_or(0.0)))
         .collect();
     rows.sort_by(|a, b| {
