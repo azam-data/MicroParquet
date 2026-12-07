@@ -154,6 +154,8 @@ mod r3_tests;
 #[cfg(test)]
 mod r4_tests;
 #[cfg(test)]
+mod r6_tests;
+#[cfg(test)]
 mod tests;
 pub mod theme;
 

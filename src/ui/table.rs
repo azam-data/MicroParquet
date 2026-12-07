@@ -662,7 +662,16 @@ impl MicroParquetApp {
                     add_condition = true;
                 }
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // R6: the paging and the control column go to a row of their own when they do not fit beside the filters
+                // (their width is the one the last frame drew), so nothing is drawn over "Filters" in a narrow panel
+                let right_id = egui::Id::new("filter_bar_right_w");
+                let right_w: f32 = ui.ctx().data(|d| d.get_temp(right_id)).unwrap_or(0.0);
+                if right_w > 0.0 && ui.available_size_before_wrap().x < right_w {
+                    ui.end_row();
+                }
+                // still too narrow on a row of its own: the two labels go (the boxes keep them as hover text)
+                let compact = right_w > 0.0 && ui.available_width() < right_w;
+                let used = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let can_next = tab.viewport_offset + tab.viewport_limit < tab.total_rows;
                     if ui.add_enabled(can_next, egui::Button::new(theme::ph::CARET_RIGHT)).on_hover_text("Next page").clicked() {
                         page_next = true;
@@ -683,10 +692,12 @@ impl MicroParquetApp {
                         .size(theme::TEXT_MONO)
                         .color(tk.ink),
                     );
-                    ui.label(egui::RichText::new("Rows").color(tk.muted));
+                    if !compact {
+                        ui.label(egui::RichText::new("Rows").color(tk.muted));
+                    }
                     ui.separator();
                     let current_ctrl = tab.control_col.clone().unwrap_or_else(|| "None".to_string());
-                    egui::ComboBox::from_id_salt("ctrl_col_selector")
+                    let combo = egui::ComboBox::from_id_salt("ctrl_col_selector")
                         .selected_text(current_ctrl)
                         .show_ui(ui, |ui| {
                             for col_series in tab.cached_slice.get_columns() {
@@ -697,8 +708,16 @@ impl MicroParquetApp {
                                 }
                             }
                         });
-                    ui.label(egui::RichText::new("Control column").color(tk.muted));
+                    if compact {
+                        combo.response.on_hover_text("Control column");
+                    } else {
+                        ui.label(egui::RichText::new("Control column").color(tk.muted));
+                    }
+                    ui.min_rect().width()
                 });
+                if !compact {
+                    ui.ctx().data_mut(|d| d.insert_temp(right_id, used.inner + theme::SPACE_S));
+                }
             });
         }
         if let Some(c) = picked_ctrl {

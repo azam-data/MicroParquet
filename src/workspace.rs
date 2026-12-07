@@ -679,6 +679,18 @@ pub fn empty_hint(view: View, s: HintState) -> Option<Hint> {
     }
 }
 
+/// R6: the Dashboard panel while no project is open (a dashboard is saved in a project).
+pub fn dashboard_needs_project_hint() -> Hint {
+    Hint {
+        title: "Dashboards belong to a project",
+        line: "Save the tables you have open as a project, or open one, and the dashboard is kept with it.",
+        cards: vec![
+            card("Save as a project", "Keeps the open tables, their steps and the dashboard in one file", "Save project\u{2026}", HintAction::Run(CommandId::ProjectSave)),
+            card("Open a project", "A project saved earlier", "Open project\u{2026}", HintAction::Run(CommandId::ProjectOpen)),
+        ],
+    }
+}
+
 /// The empty dashboard: what to add first.
 pub fn empty_dashboard_hint(chart_tabs: usize, pivot_tabs: usize) -> Hint {
     Hint {

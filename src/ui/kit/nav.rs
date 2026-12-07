@@ -150,7 +150,8 @@ pub fn toolbar_row(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) 
         .fill(theme::rgb(pal.surfaces.surface))
         .inner_margin(egui::Margin::symmetric(spacing::MD, spacing::XS))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            // R6: a toolbar wraps in a narrow panel instead of running past its edge
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = spacing::SM;
                 add_contents(ui);
             });

@@ -718,17 +718,32 @@ impl MicroParquetApp {
         self.handle_drill_back_key(ctx);
         self.handle_tab_shortcuts(ctx);
         self.sync_view();
-        self.ws.bar_rects = self.render_top_bar(ctx);
+        // R6: the new shell has the prototype's top bar and a toolbar row in the Data, Visuals and Model panels; the
+        // Classic layout (MicroParquet only, for one release) keeps the menu bar.
+        let bar_h = if self.use_shell6_rail {
+            self.ws.bar_rects = self.render_shell_top_bar(ctx);
+            theme::SHELL_TOP_BAR_H
+        } else {
+            self.ws.bar_rects = self.render_top_bar(ctx);
+            theme::TOP_BAR_H
+        };
         self.render_status_bar(ctx);
         self.render_rail(ctx);
-        self.render_tab_strip_panel(ctx);
+        // the tabs belong to the Data and Visuals panels: Home, Measures and the studios do not show them
+        if !self.use_shell6_rail || matches!(self.shell6.active_panel, micro_parquet::shell6::Panel6::Data | micro_parquet::shell6::Panel6::Visuals) {
+            self.render_tab_strip_panel(ctx);
+        }
+        if self.use_shell6_rail {
+            let tool_rects = self.render_panel_toolbar(ctx);
+            self.ws.bar_rects.extend(tool_rects);
+        }
         // Modal dialogs may cover the right panel: their area is the window less the top bar, the
         // tab strip and the status bar. (The central panel takes the rest, so egui cannot be
         // asked for it later.) Only the non-modal panels keep clear of the right panel.
         // (a dialog may cover the rail, and in the Model view, which has no tab strip, it still stays clear of that strip's place)
         let mut area = ctx.available_rect();
         area.set_left(ctx.screen_rect().left());
-        area.set_top(area.top().max(theme::TOP_BAR_H + theme::TAB_STRIP_H));
+        area.set_top(area.top().max(bar_h + theme::TAB_STRIP_H));
         theme::set_dialog_area(ctx, area);
         self.render_assistant_panel(ctx);
         self.render_right_panel(ctx);
@@ -751,6 +766,12 @@ impl MicroParquetApp {
                         }
                         micro_parquet::shell6::Panel6::ReportStudio => {
                             self.render_report_studio_live(ui);
+                            return;
+                        }
+                        // R6: the Dashboard panel before a project is open says so, instead of showing the data tab
+                        micro_parquet::shell6::Panel6::DashboardStudio if self.ws.view != micro_parquet::workspace::View::Dashboard => {
+                            let hint = micro_parquet::workspace::dashboard_needs_project_hint();
+                            self.render_hint(ui, &hint);
                             return;
                         }
                         _ => {}
