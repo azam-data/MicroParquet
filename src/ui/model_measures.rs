@@ -673,6 +673,19 @@ impl MicroParquetApp {
     fn rename_measure_everywhere(&mut self, old: &str, new: &str) {
         micro_parquet::measures::rename_in_ratios(&mut self.project.model.measures, old, new);
         self.project.model.what_if.rename_measure(old, new);
+        // R10: its folder and target go with it, and so do the KPI cards that show it
+        if let Some(meta) = self.project.model.measure_meta.remove(old) {
+            self.project.model.measure_meta.insert(new.to_string(), meta);
+        }
+        if let Some(d) = self.project.dashboard.as_mut() {
+            for item in d.pages.iter_mut().flat_map(|p| p.items.iter_mut()) {
+                if let micro_parquet::dashboard::DashItemKind::Kpi(k) = &mut item.kind {
+                    if k.source == micro_parquet::kpi::KpiSource::Measure(old.to_string()) {
+                        k.source = micro_parquet::kpi::KpiSource::Measure(new.to_string());
+                    }
+                }
+            }
+        }
         // (the pivots are worked out again by `model_scope_refresh`, once the model the workers read has the new name)
         for t in self.tabs.iter_mut() {
             for s in t.steps.iter_mut() {
@@ -720,6 +733,7 @@ impl MicroParquetApp {
                     None => {
                         self.project.model.measures.remove(i);
                         self.project.model.what_if.forget_measure(&name);
+                        self.project.model.measure_meta.remove(&name);
                         self.project.model_ui.measures.edit = None;
                     }
                 }
@@ -730,7 +744,9 @@ impl MicroParquetApp {
                 let others: Vec<NamedMeasure> = self.project.model.measures.iter().enumerate().filter(|(i, _)| Some(*i) != e.index).map(|(_, m)| m.clone()).collect();
                 // a name is not a column of the tab either: a pivot would not know which one is meant
                 let clash = infos.iter().find(|t| t.key == e.tab_key).filter(|t| t.columns.iter().any(|c| c.eq_ignore_ascii_case(m.name()))).map(|t| format!("'{}' is already a column of '{}'. Choose another name.", m.name(), t.title));
-                let why = clash.or_else(|| check_measure(&others, &m)).or_else(|| {
+                // R10: one list of measures: a formula measure's name is taken too
+                let formula_clash = self.project.model.formula_measures.iter().find(|f| f.name.trim().eq_ignore_ascii_case(m.name().trim())).map(|f| format!("There is already a formula measure called '{}'. Choose another name.", f.name));
+                let why = clash.or(formula_clash).or_else(|| check_measure(&others, &m)).or_else(|| {
                     if let NamedMeasure::Base { filters, .. } = &m {
                         filters.iter().position(|f| f.column.trim().is_empty()).map(|i| format!("Filter {}: pick the field it tests.", i + 1))
                     } else {

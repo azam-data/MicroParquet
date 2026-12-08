@@ -49,6 +49,11 @@ fn write_csv(d: &Path) -> TabSource {
     TabSource::SingleFile { path: p, is_parquet: false, config }
 }
 
+/// R10: the rows of the last Report Date (a balance card reads these only).
+fn last_date(df: &DataFrame) -> DataFrame {
+    df.clone().lazy().filter(col("Report Date").eq(col("Report Date").max())).collect().unwrap()
+}
+
 fn polars_df(src: &TabSource, steps: &[TransformStep], d: &Path) -> DataFrame {
     compile_tab_lazy(src, steps, d).unwrap().collect().unwrap()
 }
@@ -121,13 +126,18 @@ fn r2_explore_cards_work_on_a_plain_file_and_equal_polars() {
 
     // Total Balance: no project, no model, no calendar, and still a number (the bug was "uses the model of a project")
     let total = find(&cards, |k| k.title == "Total Balance", "Total Balance");
+    // R10: a balance is never added across dates: the card reads the last Report Date only
+    assert_eq!(total.closing_on.as_deref(), Some("Report Date"));
+    let last = last_date(&df);
+    assert!(last.height() > 0 && last.height() < ROWS);
     let v = card(total, &src, &[], Vec::new(), &d);
-    assert!(close(v.current.unwrap(), sum_of(&df, "Balance")), "{:?}", v);
-    assert_eq!(v.period, "All 2,500 rows");
+    assert!(close(v.current.unwrap(), sum_of(&last, "Balance")), "{:?}", v);
+    assert_eq!(v.period, format!("Balances on 28 Dec 2026 (last date in Report Date) \u{b7} {} rows", last.height()));
 
-    // R4 (owner, 7 Dec 2026): a rate is weighted by the balance, as in MicroParquet
+    // R4 (owner, 7 Dec 2026): a rate is weighted by the balance, as in MicroParquet (R10: of the last date)
     let rate = find(&cards, |k| k.title == "Interest Rate (weighted by Balance)", "Interest Rate (weighted by Balance)");
-    let w = df.clone().lazy().select([((col("Interest Rate") * col("Balance")).sum() / col("Balance").sum()).alias("w")]).collect().unwrap();
+    assert_eq!(rate.closing_on.as_deref(), Some("Report Date"));
+    let w = last.clone().lazy().select([((col("Interest Rate") * col("Balance")).sum() / col("Balance").sum()).alias("w")]).collect().unwrap();
     let want = w.column("w").unwrap().f64().unwrap().get(0).unwrap();
     assert!(close(card(rate, &src, &[], Vec::new(), &d).current.unwrap(), want));
     assert_eq!(rate.unit, micro_parquet::kpi::KpiUnit::AsIs, "a rate is shown as stored, never in Crore");
@@ -144,7 +154,7 @@ fn r2_explore_cards_work_on_a_plain_file_and_equal_polars() {
     // top-3 share, worked out again by a plain Polars group-by
     let share = find(&cards, |k| matches!(k.table_stat, Some(TableStat::TopShare { .. })), "top-3 share");
     let Some(TableStat::TopShare { dim, k }) = &share.table_stat else { unreachable!() };
-    let g = df
+    let g = last
         .clone()
         .lazy()
         .group_by([col(dim.as_str())])
@@ -172,7 +182,7 @@ fn r2_a_filter_step_and_a_page_filter_change_the_cards() {
     let dhaka = polars_df(&src, std::slice::from_ref(&step), &d);
     assert!(dhaka.height() > 0 && dhaka.height() < ROWS);
     assert_eq!(card(rows, &src, std::slice::from_ref(&step), Vec::new(), &d).current, Some(dhaka.height() as f64));
-    assert!(close(card(total, &src, std::slice::from_ref(&step), Vec::new(), &d).current.unwrap(), sum_of(&dhaka, "Balance")));
+    assert!(close(card(total, &src, std::slice::from_ref(&step), Vec::new(), &d).current.unwrap(), sum_of(&last_date(&dhaka), "Balance")));
 
     // a page filter (what the Explore page's Branch and Product filters send)
     let f = PageFilter { id: "f".into(), tab: "deposits".into(), field: "Product".into(), label: "Product".into(), multi: true, model: None };
@@ -180,7 +190,7 @@ fn r2_a_filter_step_and_a_page_filter_change_the_cards() {
     let fdr = all.clone().lazy().filter(col("Product").eq(lit("FDR"))).collect().unwrap();
     let picks = vec![(f, vec!["FDR".to_string()])];
     assert_eq!(card(rows, &src, &[], picks.clone(), &d).current, Some(fdr.height() as f64));
-    assert!(close(card(total, &src, &[], picks, &d).current.unwrap(), sum_of(&fdr, "Balance")));
+    assert!(close(card(total, &src, &[], picks, &d).current.unwrap(), sum_of(&last_date(&fdr), "Balance")));
 }
 
 #[test]

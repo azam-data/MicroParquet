@@ -116,6 +116,10 @@ pub struct Model {
     /// Formula measures (OB3d) with their folder, kind, time presets, and RAG target bands (Group C).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formula_measures: Vec<SavedFormulaMeasure>,
+    /// R10: the folder and red/amber/green target of each model measure (`measures`), by name. Its kind follows the calculation
+    /// (`measures::kind_of`). A formula measure keeps these in its own record.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub measure_meta: std::collections::BTreeMap<String, crate::measures::MeasureMeta>,
     #[serde(default, skip_serializing_if = "is_latest")]
     pub as_of: AsOf,
     /// What-if scenarios (Phase 12): rate and growth assumptions that change the measures marked for them.
@@ -141,6 +145,34 @@ impl Model {
     }
 
     /// Nothing in it: the project is written as version 1, byte for byte as Phase 8 wrote it.
+    /// R10: every measure of the model in one list (model measures and formula measures).
+    pub fn measure_list(&self) -> Vec<crate::measures::MeasureEntry> {
+        let formulas: Vec<(String, String, crate::measures::MeasureMeta)> = self.formula_measures.iter().map(|f| (f.name.clone(), f.formula.clone(), f.meta.clone())).collect();
+        crate::measures::measure_list(&self.measures, &self.measure_meta, &formulas)
+    }
+
+    /// R10: the names of every measure, model and formula.
+    pub fn all_measure_names(&self) -> Vec<String> {
+        self.measures.iter().map(|m| m.name().to_string()).chain(self.formula_measures.iter().map(|f| f.name.clone())).collect()
+    }
+
+    /// R10: the formula engine of the formula measures (a formula that no longer parses is left out, and named in the result).
+    pub fn formula_engine(&self) -> (crate::formula_measures::FormulaEngine, Vec<String>) {
+        let mut e = crate::formula_measures::FormulaEngine::new();
+        let mut bad = Vec::new();
+        for f in &self.formula_measures {
+            if e.define(f.name.clone(), &f.formula).is_err() {
+                bad.push(f.name.clone());
+            }
+        }
+        (e, bad)
+    }
+
+    /// R10: the folder, kind and target of each formula measure, by name.
+    pub fn formula_metas(&self) -> std::collections::BTreeMap<String, crate::measures::MeasureMeta> {
+        self.formula_measures.iter().map(|f| (f.name.clone(), f.meta.clone())).collect()
+    }
+
     pub fn is_empty(&self) -> bool {
         *self == Model::default()
     }

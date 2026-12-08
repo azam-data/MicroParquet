@@ -144,6 +144,10 @@ pub struct KpiSpec {
     /// plain opened file. `None` is a Phase 10 card: the measure at the model's as-of period.
     #[serde(default)]
     pub table_stat: Option<TableStat>,
+    /// R10: a whole-table card on a balance column reads the rows of the last date of this date column only (a balance is never
+    /// added across dates). `None`: every row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closing_on: Option<String>,
 }
 
 /// What a whole-table card counts (R2). Every one is over all rows of the tab after its steps (total rows left out) and the
@@ -176,6 +180,7 @@ impl Default for KpiSpec {
             target: None,
             visual: KpiVisual::Number,
             table_stat: None,
+            closing_on: None,
         }
     }
 }
@@ -427,9 +432,29 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
     let KpiSource::Value { value, .. } = &req.spec.source else {
         bail!("A whole-table card reads a column of its tab, not a measure. Open the card's settings and pick a column.");
     };
-    let lf = table_frame(req)?;
+    let mut lf = table_frame(req)?;
+    let mut closing_text: Option<String> = None;
+    if let Some(d) = req.spec.closing_on.as_deref().filter(|d| !d.trim().is_empty()) {
+        let schema = lf.collect_schema().context("Could not read the column types of the card's table")?;
+        match schema.get(d) {
+            None => bail!("The date column '{}' the card's balances close on is not in the table any more. Pick the column again in the card's settings.", d),
+            Some(dt) if !matches!(dt, DataType::Date | DataType::Datetime(_, _)) => bail!("'{}' is not a date column, so the card's balances can't close on it. Set its type to a date first.", d),
+            _ => {}
+        }
+        let day = || col(d).cast(DataType::Date);
+        lf = lf.filter(day().eq(day().max()));
+        let last = lf.clone().select([day().cast(DataType::Int32).max().alias("__d")]).collect().context("Could not read the last date of the card's table")?;
+        let date = last.column("__d")?.i32()?.get(0).and_then(crate::dates::date_from_days);
+        closing_text = Some(match date {
+            Some(x) => format!("Balances on {} (last date in {})", crate::model_calendar::long_date(x), d),
+            None => format!("No dates in {}", d),
+        });
+    }
     let rows = first_u64(&lf.clone().select([len().alias("__n")]).collect().context("Could not count the rows of the card's table")?, "__n")?;
-    let rows_text = format!("All {} rows", format_with_commas(rows as f64, 0));
+    let rows_text = match closing_text {
+        Some(t) => format!("{} \u{b7} {} rows", t, format_with_commas(rows as f64, 0)),
+        None => format!("All {} rows", format_with_commas(rows as f64, 0)),
+    };
     let mut out = KpiValue { period: rows_text, ..Default::default() };
     match stat {
         TableStat::Rows => out.current = Some(rows as f64),
@@ -784,4 +809,87 @@ fn graphic_of(kind: KpiVisual, cur: f64, tg: f64, dir: Direction, b: &Bands, div
     let bands = target::bands_over(lo, hi, target, dir, b);
     let text = |x: f64| format!("{}{}", format_with_commas(x, dec), unit.suffix());
     Graphic { kind, lo, hi, value, target, bands, lo_text: text(lo), hi_text: text(hi), value_text: text(value), target_text: text(target) }
+}
+
+// -------------------------------------------------------------------------------------- R10: a quick measure from a column
+
+/// What a quick measure of a column is worked out as, and its card's title.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuickMeasure {
+    pub value: PivotValue,
+    /// The date column a balance closes on (the card reads its last date only).
+    pub closing_on: Option<String>,
+    pub title: String,
+}
+
+/// The aggregations a quick measure of a column can pick: a number column's Sum, Average, weighted average (when the table has a
+/// balance to weigh by), Min, Max, Count and Distinct count; a text or date column's Count and Distinct count.
+pub fn quick_choices(column: &str, is_number: bool, numeric: &[String]) -> Vec<PivotValue> {
+    let plain = |agg: PivotAgg| PivotValue { field: column.to_string(), agg, weight_col: None, time: None };
+    if !is_number {
+        return vec![plain(PivotAgg::Count), plain(PivotAgg::CountDistinct)];
+    }
+    let mut out = vec![plain(PivotAgg::Sum), plain(PivotAgg::Average)];
+    if let Some(w) = crate::measures::rate_weight_column(numeric, None, column) {
+        out.push(PivotValue { field: column.to_string(), agg: PivotAgg::WeightedAvg, weight_col: Some(w), time: None });
+    }
+    out.extend([PivotAgg::Min, PivotAgg::Max, PivotAgg::Count, PivotAgg::CountDistinct].into_iter().map(plain));
+    out
+}
+
+/// The quick measure's default for a column: a rate is weighted by its balance (as MicroParquet does), a balance is a Sum read on
+/// the last date of the snapshot date column, any other number a Sum, a text or date column a Count.
+pub fn quick_default(column: &str, is_number: bool, numeric: &[String]) -> PivotValue {
+    let choices = quick_choices(column, is_number, numeric);
+    let want = if !is_number {
+        PivotAgg::Count
+    } else if crate::summary::is_rate_like_name(column) {
+        if choices.iter().any(|c| c.agg == PivotAgg::WeightedAvg) {
+            PivotAgg::WeightedAvg
+        } else {
+            PivotAgg::Average
+        }
+    } else {
+        PivotAgg::Sum
+    };
+    choices.into_iter().find(|c| c.agg == want).unwrap_or(PivotValue { field: column.to_string(), agg: want, weight_col: None, time: None })
+}
+
+/// A quick measure of `value` on a table with the date columns `dates`. A balance (a sum of a balance column, or a rate weighted by
+/// one) is never added across dates: it closes on the snapshot date column, and a table with several date columns, none named as
+/// the snapshot, is refused with what to do (a silently added-up balance would be a wrong number).
+pub fn quick_measure(value: PivotValue, dates: &[String]) -> std::result::Result<QuickMeasure, String> {
+    let balance = match value.agg {
+        PivotAgg::Sum | PivotAgg::Average | PivotAgg::Min | PivotAgg::Max => crate::measures::suggest(&value.field) == Some(crate::measures::ColumnTag::Balance),
+        PivotAgg::WeightedAvg => value.weight_col.as_deref().is_some_and(|w| crate::measures::suggest(w) == Some(crate::measures::ColumnTag::Balance)),
+        PivotAgg::Count | PivotAgg::CountDistinct => false,
+    };
+    let closing_on = if balance && !dates.is_empty() {
+        match crate::measures::snapshot_column(dates, None) {
+            Some(d) => Some(d),
+            None => {
+                return Err(format!(
+                    "'{}' is a balance, which is read on one date only, and the table has several date columns ({}) with none named as the balance date. Rename that column (for example to \"Report Date\") or build the card from a pivot.",
+                    value.field,
+                    dates.join(", ")
+                ))
+            }
+        }
+    } else {
+        None
+    };
+    let title = match value.agg {
+        PivotAgg::Sum => format!("Total {}", value.field),
+        PivotAgg::WeightedAvg => format!("{} (weighted by {})", value.field, value.weight_col.clone().unwrap_or_default()),
+        other => format!("{} of {}", other.label(), value.field),
+    };
+    Ok(QuickMeasure { value, closing_on, title })
+}
+
+/// The label of a quick measure's aggregation in the picker ("Weighted average by Balance").
+pub fn quick_label(v: &PivotValue) -> String {
+    match (&v.agg, &v.weight_col) {
+        (PivotAgg::WeightedAvg, Some(w)) => format!("Weighted average by {}", w),
+        (a, _) => a.label().to_string(),
+    }
 }

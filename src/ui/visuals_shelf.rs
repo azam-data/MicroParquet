@@ -286,31 +286,12 @@ impl MicroParquetApp {
 /// The start of the key of a plain table (outside a project) in the model the workers read: "plain:<tab id>".
 pub(crate) const PLAIN_KEY: &str = "plain:";
 
-/// The words of a column name that say it is the date the balances are on (a snapshot date), not an opening or maturity date.
-const SNAPSHOT_WORDS: [&str; 8] = ["process", "report", "reporting", "snapshot", "position", "asof", "eod", "statement"];
-
 /// The date columns of a table, in its order.
-fn date_columns(tab: &TabState) -> Vec<String> {
+pub(crate) fn date_columns(tab: &TabState) -> Vec<String> {
     tab.cached_slice.get_columns().iter().filter(|c| matches!(c.dtype(), polars::prelude::DataType::Date | polars::prelude::DataType::Datetime(_, _))).map(|c| c.name().to_string()).collect()
 }
 
-/// The snapshot date column among `dates`: the one picked, else the one whose name says snapshot ("Process Date", "Report Date",
-/// "As of"), else the only one. `None` when there is none, or several and none says so (the user picks it).
-pub(crate) fn snapshot_column(dates: &[String], picked: Option<&String>) -> Option<String> {
-    if let Some(p) = picked.filter(|p| dates.contains(p)) {
-        return Some(p.clone());
-    }
-    let says = |name: &str| {
-        let words: Vec<String> = micro_parquet::models::column_name_tokens(name).iter().map(|t| t.to_lowercase()).collect();
-        words.iter().any(|w| SNAPSHOT_WORDS.contains(&w.as_str())) || (words.iter().any(|w| w == "as") && words.iter().any(|w| w == "of"))
-    };
-    let named: Vec<&String> = dates.iter().filter(|d| says(d)).collect();
-    match (named.as_slice(), dates) {
-        ([one], _) => Some((*one).clone()),
-        (_, [only]) => Some(only.clone()),
-        _ => None,
-    }
-}
+pub(crate) use micro_parquet::measures::snapshot_column;
 
 impl MicroParquetApp {
     /// The plain table's snapshot date column, when the app is outside a project and Pivotry's plain balances are on.

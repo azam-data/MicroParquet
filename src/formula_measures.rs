@@ -20,7 +20,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use polars::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -1090,4 +1090,458 @@ fn parse_order_date(s: &str) -> Option<chrono::NaiveDate> {
         }
     }
     None
+}
+
+// ---------------------------------------------------------------------------
+// R10: a measure's own rows (Stock = the last date only) and "How is this worked out?"
+// ---------------------------------------------------------------------------
+
+use crate::measures::{MeasureKind, MeasureMeta};
+
+/// The rows a Stock measure reads: the balances of the last date of its snapshot column. `column` is empty when the table has no
+/// date column (every row is then taken as one day).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StockCut {
+    pub column: String,
+    pub date: Option<chrono::NaiveDate>,
+    pub rows: usize,
+    pub of_rows: usize,
+}
+
+impl StockCut {
+    /// "Balances on 31 Oct 2026, the last date in Process Date (1,204 of 14,400 rows)".
+    pub fn words(&self) -> String {
+        if self.column.is_empty() {
+            return format!(
+                "A balance (Stock): the table has no date column, so all {} rows are taken as one day",
+                crate::models::format_with_commas(self.of_rows as f64, 0)
+            );
+        }
+        let day = self.date.map(crate::model_calendar::long_date).unwrap_or_else(|| "the last date".to_string());
+        format!(
+            "A balance (Stock) is never added across dates: read on {}, the last date in {} ({} of {} rows)",
+            day,
+            self.column,
+            crate::models::format_with_commas(self.rows as f64, 0),
+            crate::models::format_with_commas(self.of_rows as f64, 0)
+        )
+    }
+}
+
+/// The date and date-time columns of `df`, in its order.
+pub fn date_columns_of(df: &DataFrame) -> Vec<String> {
+    df.get_columns()
+        .iter()
+        .filter(|c| matches!(c.dtype(), DataType::Date | DataType::Datetime(_, _)))
+        .map(|c| c.name().to_string())
+        .collect()
+}
+
+/// The snapshot column of a Stock measure `who` in `df`, or `None` when the table has no date column.
+fn stock_column(df: &DataFrame, who: &str, meta: &MeasureMeta) -> Result<Option<String>> {
+    let dates = date_columns_of(df);
+    if let Some(p) = meta.date_column.as_ref().filter(|p| !p.trim().is_empty()) {
+        if !dates.contains(p) {
+            bail!("The balance measure [{}] closes on the date column '{}', which is not a date column of this table. Pick another in the measure's settings.", who, p);
+        }
+        return Ok(Some(p.clone()));
+    }
+    if dates.is_empty() {
+        return Ok(None);
+    }
+    match crate::measures::snapshot_column(&dates, None) {
+        Some(c) => Ok(Some(c)),
+        None => bail!(
+            "[{}] is a balance (Stock), so it is read on the last date only, and the table has several date columns ({}). Pick the date the balances are on in the measure's settings.",
+            who,
+            dates.join(", ")
+        ),
+    }
+}
+
+/// How many distinct dates `column` holds.
+fn distinct_dates(df: &DataFrame, column: &str) -> Result<usize> {
+    let out = df.clone().lazy().select([col(column).drop_nulls().n_unique().alias("__n")]).collect()?;
+    Ok(out.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0) as usize)
+}
+
+/// The rows a measure reads: all of `df`, or for a Stock measure the rows of the last date of its snapshot column.
+pub fn measure_rows(df: &DataFrame, who: &str, meta: &MeasureMeta) -> Result<(DataFrame, Option<StockCut>)> {
+    if meta.kind != MeasureKind::Stock {
+        return Ok((df.clone(), None));
+    }
+    let Some(c) = stock_column(df, who, meta)? else {
+        return Ok((df.clone(), Some(StockCut { column: String::new(), date: None, rows: df.height(), of_rows: df.height() })));
+    };
+    let day = col(c.as_str()).cast(DataType::Date);
+    let cut = df.clone().lazy().filter(day.clone().eq(day.clone().max())).collect().with_context(|| format!("Could not read the last date of '{}'", c))?;
+    let date = cut
+        .clone()
+        .lazy()
+        .select([col(c.as_str()).cast(DataType::Date).cast(DataType::Int32).max().alias("__d")])
+        .collect()
+        .ok()
+        .and_then(|d| d.column("__d").ok().and_then(|x| x.i32().ok().and_then(|v| v.get(0))))
+        .and_then(crate::dates::date_from_days);
+    let rows = cut.height();
+    Ok((cut, Some(StockCut { column: c, date, rows, of_rows: df.height() })))
+}
+
+/// The measures `expr` uses, directly or through other measures (each once).
+pub fn referenced_measures(engine: &FormulaEngine, expr: &FormulaExpr) -> Vec<String> {
+    fn walk(engine: &FormulaEngine, e: &FormulaExpr, out: &mut Vec<String>) {
+        match e {
+            FormulaExpr::MeasureRef(n) => {
+                if !out.contains(n) {
+                    out.push(n.clone());
+                    if let Some(inner) = engine.measures.get(n) {
+                        walk(engine, inner, out);
+                    }
+                }
+            }
+            FormulaExpr::UnaryNeg(a) => walk(engine, a, out),
+            FormulaExpr::Binary { left, right, .. } => {
+                walk(engine, left, out);
+                walk(engine, right, out);
+            }
+            FormulaExpr::Divide { num, den, alt } => {
+                walk(engine, num, out);
+                walk(engine, den, out);
+                if let Some(a) = alt {
+                    walk(engine, a, out);
+                }
+            }
+            FormulaExpr::Calculate { expr, .. } | FormulaExpr::Rank { expr, .. } | FormulaExpr::RunningTotal { expr, .. } => walk(engine, expr, out),
+            FormulaExpr::Number(_) | FormulaExpr::Agg { .. } => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(engine, expr, &mut out);
+    out
+}
+
+/// A measure that is not a Stock and uses a Stock measure would add balances across dates: refused when the table holds more than
+/// one date (a one-date table has nothing to add up).
+fn stock_use_refusal(engine: &FormulaEngine, df: &DataFrame, who: &str, expr: &FormulaExpr, own: &MeasureMeta, metas: &BTreeMap<String, MeasureMeta>) -> Result<()> {
+    if own.kind == MeasureKind::Stock {
+        return Ok(());
+    }
+    for r in referenced_measures(engine, expr) {
+        let Some(m) = metas.get(&r).filter(|m| m.kind == MeasureKind::Stock) else { continue };
+        if let Some(c) = stock_column(df, &r, m)? {
+            if distinct_dates(df, &c)? > 1 {
+                bail!(
+                    "[{}] uses [{}], a balance (Stock), over every date of '{}', which would add balances across dates. Mark [{}] as Stock too, so it is read on the last date only.",
+                    who, r, c, who
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The value of `expr` as the measure `who` of kind `own.kind`: on its own rows (`measure_rows`), with the Stock rule checked.
+/// Returns the value, the cut and the rows it read. Every path that shows a formula measure's number goes through here, so the
+/// list, the report and "How is this worked out?" agree.
+pub fn eval_measure_expr(engine: &mut FormulaEngine, df: &DataFrame, who: &str, expr: &FormulaExpr, own: &MeasureMeta, metas: &BTreeMap<String, MeasureMeta>) -> Result<(EvalValue, Option<StockCut>, DataFrame)> {
+    stock_use_refusal(engine, df, who, expr, own, metas)?;
+    let (rows, cut) = measure_rows(df, who, own)?;
+    let v = engine.eval(&rows, expr, &FilterContext::new())?;
+    Ok((v, cut, rows))
+}
+
+/// The value of the saved measure `name` (see `eval_measure_expr`).
+pub fn eval_measure(engine: &mut FormulaEngine, df: &DataFrame, name: &str, metas: &BTreeMap<String, MeasureMeta>) -> Result<(EvalValue, Option<StockCut>)> {
+    let expr = engine.measures.get(name).cloned().ok_or_else(|| anyhow!("Unknown measure [{}]", name))?;
+    let own = metas.get(name).cloned().unwrap_or_default();
+    let (v, cut, _) = eval_measure_expr(engine, df, name, &expr, &own, metas)?;
+    Ok((v, cut))
+}
+
+/// A number as the Measures panel shows it (2 decimals, commas), or why it is blank.
+pub fn value_text(v: &EvalValue) -> String {
+    match v {
+        EvalValue::Number(n) => crate::models::format_with_commas(*n, 2),
+        EvalValue::Blank { reason } => format!("(blank: {})", reason),
+    }
+}
+
+/// A formula written back from its parts.
+pub fn expr_text(e: &FormulaExpr) -> String {
+    let agg = |f: AggFn| match f {
+        AggFn::Sum => "SUM",
+        AggFn::Avg => "AVG",
+        AggFn::Min => "MIN",
+        AggFn::Max => "MAX",
+        AggFn::Count => "COUNT",
+    };
+    match e {
+        FormulaExpr::Number(n) => {
+            if n.fract() == 0.0 && n.abs() < 1e15 {
+                format!("{}", *n as i64)
+            } else {
+                format!("{}", n)
+            }
+        }
+        FormulaExpr::MeasureRef(n) => format!("[{}]", n),
+        FormulaExpr::Agg { func, column } => format!("{}({})", agg(*func), column),
+        FormulaExpr::UnaryNeg(a) => format!("-{}", expr_text(a)),
+        FormulaExpr::Binary { op, left, right } => {
+            let o = match op {
+                BinOp::Add => "+",
+                BinOp::Sub => "-",
+                BinOp::Mul => "*",
+                BinOp::Div => "/",
+            };
+            format!("({} {} {})", expr_text(left), o, expr_text(right))
+        }
+        FormulaExpr::Divide { num, den, alt } => match alt {
+            Some(a) => format!("DIVIDE({}, {}, {})", expr_text(num), expr_text(den), expr_text(a)),
+            None => format!("DIVIDE({}, {})", expr_text(num), expr_text(den)),
+        },
+        FormulaExpr::Calculate { expr, mods } => {
+            let mut parts = vec![expr_text(expr)];
+            parts.extend(mods.iter().map(filter_text));
+            format!("CALCULATE({})", parts.join(", "))
+        }
+        FormulaExpr::Rank { expr, column } => format!("RANK({}, {})", expr_text(expr), column),
+        FormulaExpr::RunningTotal { expr, order_column } => format!("RUNNING_TOTAL({}, {})", expr_text(expr), order_column),
+    }
+}
+
+fn filter_text(m: &FilterMod) -> String {
+    match m {
+        FilterMod::Equals { column, value } => format!("{} = \"{}\"", column, value),
+        FilterMod::AllColumn(c) => format!("ALL({})", c),
+        FilterMod::AllTable => "ALL()".to_string(),
+    }
+}
+
+fn filter_words(m: &FilterMod) -> String {
+    match m {
+        FilterMod::Equals { column, value } => format!("only rows where {} is {}", column, value),
+        FilterMod::AllColumn(c) => format!("any filter on {} is taken off (share of total)", c),
+        FilterMod::AllTable => "every filter is taken off".to_string(),
+    }
+}
+
+/// One line of "How is this worked out?": a part of the formula, how deep it sits, and its value in the same rows and filters.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExplainLine {
+    pub depth: usize,
+    pub text: String,
+    pub value: String,
+}
+
+/// "How is this worked out?" for a formula measure: the formula, its filters, the rows it reads and each part's value. Every value
+/// is worked out by the same engine on the same rows as the measure itself, so the parts add up to the number shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Explanation {
+    pub name: String,
+    pub formula: String,
+    pub kind: MeasureKind,
+    pub value: EvalValue,
+    pub value_text: String,
+    pub rows_read: usize,
+    pub table_rows: usize,
+    pub stock_note: Option<String>,
+    pub filters: Vec<String>,
+    pub lines: Vec<ExplainLine>,
+    pub notes: Vec<String>,
+    /// The columns the formula reads, and the first rows of them (as text).
+    pub sample_columns: Vec<String>,
+    pub sample: Vec<Vec<String>>,
+}
+
+/// The rows of the sample in "How is this worked out?".
+pub const EXPLAIN_SAMPLE_ROWS: usize = 20;
+
+fn rows_in_context(df: &DataFrame, ctx: &FilterContext) -> Result<usize> {
+    if ctx.is_empty() {
+        return Ok(df.height());
+    }
+    let mut lf = df.clone().lazy();
+    for (c, v) in ctx {
+        lf = lf.filter(col(c.as_str()).cast(DataType::String).eq(lit(v.as_str())));
+    }
+    let out = lf.select([len().alias("__n")]).collect()?;
+    Ok(out.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0) as usize)
+}
+
+struct Walk<'a> {
+    df: &'a DataFrame,
+    lines: Vec<ExplainLine>,
+    filters: Vec<String>,
+    notes: Vec<String>,
+    columns: Vec<String>,
+    visiting: BTreeSet<String>,
+}
+
+impl Walk<'_> {
+    fn add_col(&mut self, c: &str) {
+        if !self.columns.iter().any(|x| x == c) {
+            self.columns.push(c.to_string());
+        }
+    }
+
+    fn go(&mut self, engine: &mut FormulaEngine, e: &FormulaExpr, ctx: &FilterContext, depth: usize) -> Result<()> {
+        let value = value_text(&engine.eval(self.df, e, ctx)?);
+        let within = if ctx.is_empty() { String::new() } else { format!(" where {}", ctx.iter().map(|(c, v)| format!("{} is {}", c, v)).collect::<Vec<_>>().join(" and ")) };
+        match e {
+            FormulaExpr::Number(_) => {}
+            FormulaExpr::MeasureRef(n) => {
+                self.lines.push(ExplainLine { depth, text: format!("[{}]{}", n, within), value });
+                if self.visiting.insert(n.clone()) {
+                    if let Some(inner) = engine.measures.get(n).cloned() {
+                        self.go(engine, &inner, ctx, depth + 1)?;
+                    }
+                    self.visiting.remove(n);
+                }
+            }
+            FormulaExpr::Agg { func, column } => {
+                self.add_col(column);
+                let n = rows_in_context(self.df, ctx)?;
+                let what = match func {
+                    AggFn::Sum => "Sum",
+                    AggFn::Avg => "Average",
+                    AggFn::Min => "Smallest",
+                    AggFn::Max => "Largest",
+                    AggFn::Count => "Count of filled cells",
+                };
+                self.lines.push(ExplainLine { depth, text: format!("{} of {} over {} rows{}", what, column, crate::models::format_with_commas(n as f64, 0), within), value });
+                if *func == AggFn::Avg && crate::summary::is_rate_like_name(column) {
+                    let note = format!("AVG({}) is a plain average of a rate. A rate is usually weighted by its balance; for that, use a KPI card's weighted average.", column);
+                    if !self.notes.contains(&note) {
+                        self.notes.push(note);
+                    }
+                }
+                if *func == AggFn::Sum && crate::measures::suggest(column) == Some(crate::measures::ColumnTag::Balance) && self.df.height() > 0 {
+                    let dates = date_columns_of(self.df);
+                    if let Some(c) = crate::measures::snapshot_column(&dates, None) {
+                        if distinct_dates(self.df, &c)? > 1 {
+                            let note = format!("SUM({}) adds a balance over {} dates of {}. Mark the measure as Stock to read it on the last date only.", column, distinct_dates(self.df, &c)?, c);
+                            if !self.notes.contains(&note) {
+                                self.notes.push(note);
+                            }
+                        }
+                    }
+                }
+            }
+            FormulaExpr::UnaryNeg(a) => {
+                self.lines.push(ExplainLine { depth, text: "Minus".to_string(), value });
+                self.go(engine, a, ctx, depth + 1)?;
+            }
+            FormulaExpr::Binary { op, left, right } => {
+                let w = match op {
+                    BinOp::Add => "Added",
+                    BinOp::Sub => "First less second",
+                    BinOp::Mul => "Multiplied",
+                    BinOp::Div => "First divided by second",
+                };
+                self.lines.push(ExplainLine { depth, text: format!("{}: {}", w, expr_text(e)), value });
+                self.go(engine, left, ctx, depth + 1)?;
+                self.go(engine, right, ctx, depth + 1)?;
+            }
+            FormulaExpr::Divide { num, den, alt } => {
+                self.lines.push(ExplainLine { depth, text: "Safe divide: the first over the second (blank, with the reason, when the second is 0)".to_string(), value });
+                self.go(engine, num, ctx, depth + 1)?;
+                self.go(engine, den, ctx, depth + 1)?;
+                if let Some(a) = alt {
+                    self.go(engine, a, ctx, depth + 1)?;
+                }
+            }
+            FormulaExpr::Calculate { expr, mods } => {
+                let mut new_ctx = ctx.clone();
+                for m in mods {
+                    let w = filter_words(m);
+                    if !self.filters.contains(&w) {
+                        self.filters.push(w);
+                    }
+                    match m {
+                        FilterMod::Equals { column, value } => {
+                            self.add_col(column);
+                            new_ctx.insert(column.clone(), value.clone());
+                        }
+                        FilterMod::AllColumn(c) => {
+                            new_ctx.remove(c);
+                        }
+                        FilterMod::AllTable => new_ctx.clear(),
+                    }
+                }
+                self.lines.push(ExplainLine { depth, text: format!("With filters: {}", mods.iter().map(filter_text).collect::<Vec<_>>().join(", ")), value });
+                self.go(engine, expr, &new_ctx, depth + 1)?;
+            }
+            FormulaExpr::Rank { expr, column } => {
+                self.add_col(column);
+                self.lines.push(ExplainLine { depth, text: format!("Rank of {} among the values of {} (1 = largest)", expr_text(expr), column), value });
+            }
+            FormulaExpr::RunningTotal { expr, order_column } => {
+                self.add_col(order_column);
+                self.lines.push(ExplainLine { depth, text: format!("Running total of {} in the order of {}", expr_text(expr), order_column), value });
+            }
+        }
+        Ok(())
+    }
+}
+
+fn cell_text(c: &Series, row: usize) -> String {
+    match c.cast(&DataType::String) {
+        Ok(s) => s.str().ok().and_then(|x| x.get(row).map(str::to_string)).unwrap_or_default(),
+        Err(_) => String::new(),
+    }
+}
+
+/// "How is this worked out?" for the saved formula measure `name` (or a draft: `draft` = its formula and settings).
+pub fn explain_measure(engine: &mut FormulaEngine, df: &DataFrame, name: &str, draft: Option<(&str, &MeasureMeta)>, metas: &BTreeMap<String, MeasureMeta>) -> Result<Explanation> {
+    let (formula, expr, own) = match draft {
+        Some((f, m)) => (f.to_string(), parse_formula(f)?, m.clone()),
+        None => {
+            let expr = engine.measures.get(name).cloned().ok_or_else(|| anyhow!("Unknown measure [{}]", name))?;
+            (expr_text(&expr), expr, metas.get(name).cloned().unwrap_or_default())
+        }
+    };
+    let (value, cut, rows) = eval_measure_expr(engine, df, name, &expr, &own, metas)?;
+    let mut w = Walk { df: &rows, lines: Vec::new(), filters: Vec::new(), notes: Vec::new(), columns: Vec::new(), visiting: BTreeSet::new() };
+    w.visiting.insert(name.to_string());
+    w.go(engine, &expr, &FilterContext::new(), 0)?;
+    if let Some(c) = cut.as_ref().filter(|c| !c.column.is_empty()) {
+        if !w.columns.contains(&c.column) {
+            w.columns.insert(0, c.column.clone());
+        }
+    }
+    let present: Vec<String> = w.columns.iter().filter(|c| rows.column(c).is_ok()).cloned().collect();
+    let take = rows.height().min(EXPLAIN_SAMPLE_ROWS);
+    let mut sample = Vec::with_capacity(take);
+    if !present.is_empty() {
+        let head = rows.select(present.iter().map(|s| s.as_str()))?.head(Some(take));
+        for r in 0..head.height() {
+            sample.push(head.get_columns().iter().map(|c| cell_text(c, r)).collect());
+        }
+    }
+    Ok(Explanation {
+        name: name.to_string(),
+        formula,
+        kind: own.kind,
+        value_text: value_text(&value),
+        value,
+        rows_read: rows.height(),
+        table_rows: df.height(),
+        stock_note: cut.as_ref().map(StockCut::words),
+        filters: w.filters,
+        lines: w.lines,
+        notes: w.notes,
+        sample_columns: present,
+        sample,
+    })
+}
+
+/// R10: a formula measure renamed from `old` to `new`: the formulas that use `[old]` now use `[new]`.
+pub fn rename_in_formulas(list: &mut [crate::model::SavedFormulaMeasure], old: &str, new: &str) {
+    let from = format!("[{}]", old);
+    let to = format!("[{}]", new);
+    for f in list.iter_mut() {
+        if f.formula.contains(&from) {
+            f.formula = f.formula.replace(&from, &to);
+        }
+    }
 }

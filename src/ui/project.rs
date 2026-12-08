@@ -329,6 +329,7 @@ impl MicroParquetApp {
         self.project.kept.clear();
         self.project.opening = None;
         self.project.model = micro_parquet::model::Model::default();
+        self.shell6.reset_measures_ui();
         self.project.dashboard = None;
         self.project.report_ids.clear();
         self.project.report_pending.clear();
@@ -419,7 +420,6 @@ impl MicroParquetApp {
         self.project.saving = false;
         self.project.hash_cache.extend(b.cache);
         let mut project = b.saved.project;
-        self.project.model.formula_measures = self.shell6.export_formula_measures();
         project.model = self.project.model.clone();
         project.dashboard = self.project.dashboard.clone();
         project.extended_charts = self.project.extended_charts.clone();
@@ -493,7 +493,7 @@ impl MicroParquetApp {
     fn project_start_opening(&mut self, draft: SourcesDraft) {
         self.close_all_tabs();
         self.project.model = draft.project.model.clone();
-        self.shell6.import_formula_measures(&draft.project.model.formula_measures);
+        self.shell6.reset_measures_ui();
         self.project.dashboard = draft.project.dashboard.clone();
         self.project.extended_charts = draft.project.extended_charts.clone();
         if let Some(first) = self.project.extended_charts.first().cloned() {

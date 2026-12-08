@@ -1702,26 +1702,29 @@ impl MicroParquetApp {
         }
     }
 
-    pub(crate) fn submit_formula_live_job(&mut self, formula: String) {
+    /// R10: works out a formula measure on the open table's whole data, with each part ("How is this worked out?"). `draft`: the
+    /// editor's formula and settings (Test live); `None`: the saved measure `name`.
+    pub(crate) fn submit_formula_live_job(&mut self, name: String, draft: Option<(String, micro_parquet::measures::MeasureMeta)>) {
         let Some(tab) = self.tabs.get(self.active_tab) else {
             self.shell6.formula_testing = false;
-            self.shell6.formula_preview = Some(
-                "Open a table or sample dataset on Home first to test live.".to_string(),
-            );
+            self.shell6.measure_explain = Some(Err("Open a table first: a formula measure is worked out on the open table.".to_string()));
             return;
         };
         self.shell6.formula_testing = true;
+        let (engine, _) = self.project.model.formula_engine();
         let req = micro_parquet::tab_jobs::FormulaLiveRequest {
             tab_id: tab.id,
             source: tab.source.clone(),
-            steps: tab.steps[..tab.exec_steps].to_vec(),
+            steps: tab.steps[..tab.exec_steps.min(tab.steps.len())].to_vec(),
             temp_dir: self.paths.temp_dir.clone(),
-            engine: self.shell6.formula_engine.clone(),
-            formula,
+            engine,
+            name,
+            draft,
+            metas: self.project.model.formula_metas(),
         };
         self.jobs.submit(
             micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::FormulaLive, tab.id),
-            format!("Evaluate formula on {}", tab.title),
+            format!("Work out the measure on {}", tab.title),
             true,
             move |ctx| {
                 micro_parquet::tab_jobs::compute_formula_live_full(req, ctx)
@@ -1730,24 +1733,132 @@ impl MicroParquetApp {
         );
     }
 
-    pub(crate) fn render_measures_live(&mut self, ui: &mut egui::Ui) {
-        let model_names: Vec<String> = self.project.model.measures.iter().map(|m| m.name().to_string()).collect();
-        let has_active_table = self.tabs.get(self.active_tab).is_some();
-        let action = crate::ui::shell6::render_measures_panel_with_df(
-            ui,
-            &mut self.shell6,
-            &model_names,
-            has_active_table,
-        );
+    /// R10: the measures as they are, for an undo step.
+    fn measures_snapshot(&self) -> (Vec<micro_parquet::model::SavedFormulaMeasure>, std::collections::BTreeMap<String, micro_parquet::measures::MeasureMeta>) {
+        (self.project.model.formula_measures.clone(), self.project.model.measure_meta.clone())
+    }
+
+    /// R10: one undo step for a change to the measures (`before`: as they were).
+    fn push_measures_undo(&mut self, label: String, before: (Vec<micro_parquet::model::SavedFormulaMeasure>, std::collections::BTreeMap<String, micro_parquet::measures::MeasureMeta>)) {
+        let mut snap = self.shell6.capture_undo_snapshot();
+        snap.measures = Some(before);
+        self.shell6.undo_stack.push(label, snap);
+    }
+
+    /// R10: applies an edit of the Measures panel to the project's model. Returns the message for the editor, or the refusal.
+    pub(crate) fn apply_measures_action(&mut self, action: crate::ui::shell6::MeasuresAction) -> Result<String, String> {
+        use crate::ui::shell6::MeasuresAction;
+        let mutating = !matches!(action, MeasuresAction::TestLive { .. } | MeasuresAction::Explain(_));
+        if mutating && self.shell6.mode.is_read_only() {
+            return Err("Viewer mode is read-only. Switch to Author mode to edit.".to_string());
+        }
         match action {
-            Some(crate::ui::shell6::MeasuresAction::TestLive(formula)) => {
-                self.submit_formula_live_job(formula);
+            MeasuresAction::TestLive { name, formula, meta } => {
+                micro_parquet::formula_measures::parse_formula(&formula).map_err(|e| format!("Syntax error: {e}"))?;
+                self.submit_formula_live_job(name, Some((formula, meta)));
+                Ok(String::new())
             }
-            Some(crate::ui::shell6::MeasuresAction::MeasuresChanged) => {
-                self.project.model.formula_measures = self.shell6.export_formula_measures();
+            MeasuresAction::Explain(name) => {
+                self.submit_formula_live_job(name, None);
+                Ok(String::new())
+            }
+            MeasuresAction::SaveFormula { original, name, formula, meta } => {
+                let name = name.trim().to_string();
+                let others: Vec<String> = self.project.model.all_measure_names().into_iter().filter(|n| Some(n) != original.as_ref()).collect();
+                if let Some(why) = micro_parquet::measures::formula_name_refusal(&name, &others) {
+                    return Err(why);
+                }
+                let ast = micro_parquet::formula_measures::parse_formula(&formula).map_err(|e| format!("Syntax error: {e}"))?;
+                // a formula may use other formula measures, never itself (directly or through them)
+                let (mut engine, _) = self.project.model.formula_engine();
+                if let Some(o) = &original {
+                    engine.measures.remove(o);
+                }
+                engine.measures.insert(name.clone(), ast.clone());
+                let uses = micro_parquet::formula_measures::referenced_measures(&engine, &ast);
+                if uses.contains(&name) {
+                    return Err(format!("[{}] uses itself (through {}). A measure can't be worked out from itself.", name, uses.iter().filter(|u| **u != name).map(|u| format!("[{u}]")).collect::<Vec<_>>().join(", ")));
+                }
+                if let Some(missing) = uses.iter().find(|u| !engine.measures.contains_key(*u)) {
+                    let model = self.project.model.measures.iter().any(|m| m.name() == missing);
+                    return Err(if model {
+                        format!("[{}] is a column, ratio or plan measure, which a formula can't use yet. Use the columns it reads instead.", missing)
+                    } else {
+                        format!("There is no measure called [{}].", missing)
+                    });
+                }
+                let before = self.measures_snapshot();
+                let rec = micro_parquet::model::SavedFormulaMeasure { name: name.clone(), formula: formula.trim().to_string(), meta };
+                let model = &mut self.project.model;
+                match original.as_ref().and_then(|o| model.formula_measures.iter().position(|f| f.name == *o)) {
+                    Some(i) => {
+                        let old = model.formula_measures[i].name.clone();
+                        model.formula_measures[i] = rec;
+                        if old != name {
+                            micro_parquet::formula_measures::rename_in_formulas(&mut model.formula_measures, &old, &name);
+                        }
+                    }
+                    None => model.formula_measures.push(rec),
+                }
+                self.push_measures_undo(format!("Save measure [{name}]"), before);
+                self.shell6.measure_selected = Some(name.clone());
+                self.shell6.report_live_sig.clear();
                 self.project.dirty = true;
+                Ok(format!("Saved [{name}] with the project."))
             }
-            None => {}
+            MeasuresAction::SaveMeta { name, meta } => {
+                if !self.project.model.measures.iter().any(|m| m.name() == name) {
+                    return Err(format!("The measure '{}' is not in the model any more.", name));
+                }
+                let before = self.measures_snapshot();
+                let keep = micro_parquet::measures::MeasureMeta { kind: Default::default(), date_column: None, ..meta };
+                if keep == micro_parquet::measures::MeasureMeta::default() {
+                    self.project.model.measure_meta.remove(&name);
+                } else {
+                    self.project.model.measure_meta.insert(name.clone(), keep);
+                }
+                self.push_measures_undo(format!("Folder and target of [{name}]"), before);
+                self.project.dirty = true;
+                Ok(format!("Saved the folder and target of [{name}]."))
+            }
+            MeasuresAction::DeleteFormula(name) => {
+                let users: Vec<String> = {
+                    let (engine, _) = self.project.model.formula_engine();
+                    engine.measures.iter().filter(|(n, e)| **n != name && micro_parquet::formula_measures::referenced_measures(&engine, e).contains(&name)).map(|(n, _)| format!("[{n}]")).collect()
+                };
+                if !users.is_empty() {
+                    return Err(format!("[{}] is used by {}. Change those first.", name, users.join(", ")));
+                }
+                let before = self.measures_snapshot();
+                self.project.model.formula_measures.retain(|f| f.name != name);
+                self.push_measures_undo(format!("Delete measure [{name}]"), before);
+                self.shell6.load_measure_draft(None);
+                self.shell6.report_live_sig.clear();
+                self.project.dirty = true;
+                Ok(format!("Deleted [{name}]."))
+            }
+            MeasuresAction::EditModelMeasure => {
+                self.open_model_flow(Some(micro_parquet::workspace::ModelStep::Measures));
+                Ok(String::new())
+            }
+        }
+    }
+
+    pub(crate) fn render_measures_live(&mut self, ui: &mut egui::Ui) {
+        let list = self.project.model.measure_list();
+        let has_active_table = self.tabs.get(self.active_tab).is_some();
+        let date_columns: Vec<String> = self.tabs.get(self.active_tab).map(crate::ui::visuals_shelf::date_columns).unwrap_or_default();
+        let view = crate::ui::shell6::MeasuresView { list: &list, has_active_table, date_columns: &date_columns, can_make_model_measures: self.project.active };
+        let action = crate::ui::shell6::render_measures_panel_with_df(ui, &mut self.shell6, &view);
+        if let Some(a) = action {
+            match self.apply_measures_action(a) {
+                Ok(msg) if msg.is_empty() => {}
+                Ok(msg) => self.shell6.formula_preview = Some(msg),
+                Err(why) => {
+                    self.shell6.formula_testing = false;
+                    self.shell6.formula_preview = Some(format!("Error: {why}"));
+                }
+            }
         }
     }
 
@@ -1814,15 +1925,8 @@ impl MicroParquetApp {
         });
         // Keep full-table live measure values fresh off the UI thread whenever the active tab or measures change.
         if let Some(tab) = self.tabs.get(self.active_tab) {
-            if !self.shell6.formula_engine.measures.is_empty() {
-                let measure_keys: String = self
-                    .shell6
-                    .formula_engine
-                    .measures
-                    .keys()
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(",");
+            if !self.project.model.formula_measures.is_empty() {
+                let measure_keys: String = format!("{:?}", self.project.model.formula_measures);
                 let sig = format!(
                     "{}:{}:{}:{}:{}",
                     tab.id,
@@ -1839,7 +1943,8 @@ impl MicroParquetApp {
                         source: tab.source.clone(),
                         steps: tab.steps[..tab.exec_steps].to_vec(),
                         temp_dir: self.paths.temp_dir.clone(),
-                        engine: self.shell6.formula_engine.clone(),
+                        engine: self.project.model.formula_engine().0,
+                        metas: self.project.model.formula_metas(),
                     };
                     self.jobs.submit(
                         micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::ReportMeasures, tab.id),
@@ -1875,22 +1980,16 @@ impl MicroParquetApp {
                 let mut live = self.shell6.report_live_values.clone();
                 live.insert("row_count".to_string(), rows_n.to_string());
                 live.insert("col_count".to_string(), cols_n.to_string());
-                if live.len() <= 2 && !self.shell6.formula_engine.measures.is_empty() {
+                if live.len() <= 2 && !self.project.model.formula_measures.is_empty() {
+                    // the worker has not finished: work the measures out here, by the same code and on the same rows
                     if let Some(tab) = self.tabs.get(self.active_tab) {
-                        if let Ok(lf) = micro_parquet::engine::compile_tab_lazy(
-                            &tab.source,
-                            &tab.steps[..tab.exec_steps],
-                            &self.paths.temp_dir,
-                        ) {
-                            if let Ok(df) = lf.with_streaming(true).collect() {
-                                let names: Vec<String> = self.shell6.formula_engine.measures.keys().cloned().collect();
-                                let empty_ctx = micro_parquet::formula_measures::FilterContext::new();
-                                for name in names {
-                                    if let Ok(micro_parquet::formula_measures::EvalValue::Number(v)) =
-                                        self.shell6.formula_engine.eval_str(&df, &format!("[{name}]"), &empty_ctx)
-                                    {
-                                        live.insert(name, format!("{v:.2}"));
-                                    }
+                        if let Ok(df) = micro_parquet::tab_jobs::formula_frame(&tab.source, &tab.steps[..tab.exec_steps.min(tab.steps.len())], &self.paths.temp_dir, "the report measures") {
+                            let (mut engine, _) = self.project.model.formula_engine();
+                            let metas = self.project.model.formula_metas();
+                            let names: Vec<String> = engine.measures.keys().cloned().collect();
+                            for name in names {
+                                if let Ok((micro_parquet::formula_measures::EvalValue::Number(v), _)) = micro_parquet::formula_measures::eval_measure(&mut engine, &df, &name, &metas) {
+                                    live.insert(name, format!("{v:.2}"));
                                 }
                             }
                         }

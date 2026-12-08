@@ -159,6 +159,7 @@ fn ob3a_measures_metadata_stock_guard_and_rag_band() {
         kind: MeasureKind::Ratio,
         time_presets: vec![TimePreset::Ytd, TimePreset::Sply],
         target_band: Some(growth_band),
+        date_column: None,
     };
     let json = serde_json::to_string(&meta).unwrap();
     let back: MeasureMeta = serde_json::from_str(&json).unwrap();
