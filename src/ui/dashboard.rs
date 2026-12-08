@@ -168,7 +168,7 @@ pub struct DashboardUi {
     pub export: Option<crate::ui::dashboard_export::ExportDlg>,
 }
 
-fn scope_of(id: &str) -> u64 {
+pub(crate) fn scope_of(id: &str) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     id.hash(&mut h);
@@ -2310,20 +2310,31 @@ impl MicroParquetApp {
 
     /// A pivot as a table (Nested, with its indents, when the pivot is Nested). A click on a row label comes back as
     /// (the Rows field it belongs to, its text); the labels are buttons without a frame, named "Row <item> <text>".
-    fn draw_dash_table(ui: &mut egui::Ui, id: &str, t: &TableData, unit: ItemUnit, rects: &mut Vec<(String, egui::Rect)>) -> (Option<(usize, String)>, Option<(usize, String, Option<Vec<Option<String>>>)>) {
+    /// A pivot item's cell as the screen shows it. `k` is the value column (None for a label column): money is shown in the
+    /// item's unit, counts whole, the rest as they are. R12: the report's PDF writes the same words.
+    pub(crate) fn dash_cell_text(t: &TableData, s: &polars::prelude::Series, i: usize, k: Option<usize>, unit: ItemUnit) -> String {
         use polars::prelude::AnyValue;
-        // `k` is the value column (None for a label column): money is shown in the item's unit, counts whole, the rest as they are
-        let text = |s: &polars::prelude::Series, i: usize, k: Option<usize>| -> String {
-            let (div, dec) = k.map(|k| cell_scale(t.kind_of(k), unit)).unwrap_or((1.0, 2));
-            match s.get(i) {
-                Ok(AnyValue::Null) | Err(_) => String::new(),
-                Ok(AnyValue::Float64(v)) => format_with_commas(v / div, dec),
-                Ok(AnyValue::Float32(v)) => format_with_commas(v as f64 / div, dec),
-                Ok(AnyValue::String(v)) => v.to_string(),
-                Ok(AnyValue::StringOwned(v)) => v.to_string(),
-                Ok(v) => format!("{}", v),
-            }
-        };
+        let (div, dec) = k.map(|k| cell_scale(t.kind_of(k), unit)).unwrap_or((1.0, 2));
+        match s.get(i) {
+            Ok(AnyValue::Null) | Err(_) => String::new(),
+            Ok(AnyValue::Float64(v)) => format_with_commas(v / div, dec),
+            Ok(AnyValue::Float32(v)) => format_with_commas(v as f64 / div, dec),
+            Ok(AnyValue::String(v)) => v.to_string(),
+            Ok(AnyValue::StringOwned(v)) => v.to_string(),
+            Ok(v) => format!("{}", v),
+        }
+    }
+
+    /// R12: a pivot item's headers and rows as the screen shows them (for the report's PDF).
+    pub(crate) fn dash_table_rows(t: &TableData, unit: ItemUnit) -> (Vec<String>, Vec<Vec<String>>) {
+        let cols = t.df.get_columns();
+        let headers = cols.iter().map(|c| c.name().to_string()).collect();
+        let rows = (0..t.df.height()).map(|i| cols.iter().enumerate().map(|(ci, c)| Self::dash_cell_text(t, c, i, ci.checked_sub(t.label_columns), unit)).collect()).collect();
+        (headers, rows)
+    }
+
+    pub(crate) fn draw_dash_table(ui: &mut egui::Ui, id: &str, t: &TableData, unit: ItemUnit, rects: &mut Vec<(String, egui::Rect)>) -> (Option<(usize, String)>, Option<(usize, String, Option<Vec<Option<String>>>)>) {
+        let text = |s: &polars::prelude::Series, i: usize, k: Option<usize>| -> String { Self::dash_cell_text(t, s, i, k, unit) };
         let mut clicked: Option<(usize, String)> = None;
         // Phase 13: a double-click on a value cell asks for the rows behind it
         let mut cell_hit: Option<(usize, String, Option<Vec<Option<String>>>)> = None;

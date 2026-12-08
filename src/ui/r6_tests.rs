@@ -286,7 +286,7 @@ fn r8_home_lists_the_dashboard_pages_the_report_the_visuals_and_the_recent_proje
     assert!(pages >= 1, "the dashboard has a page");
     assert_eq!(home.dashboard_pages.len(), pages, "every dashboard page is in the Open list");
     assert_eq!(home.tables.len(), s.app.tabs.len());
-    assert_eq!(home.report_title, s.app.shell6.report_title);
+    assert_eq!(home.report_title, format!("{} Executive Report", micro_parquet::edition::APP_NAME), "a report with no title shows the app's report name");
     assert_eq!(home.recent, vec![("Deposit review".to_string(), recent)], "recent projects, by name");
     // and Home draws them in its Open card
     s.app.activate_panel6(Panel6::Home);
@@ -442,15 +442,15 @@ fn r9_viewer_mode_refuses_every_dashboard_report_measure_and_command_edit() {
     assert_eq!(dash_of(&s), picked);
     // the report's title, narrative and page shape
     let pre = s.app.shell6.capture_undo_snapshot();
-    let (t, n, p) = (s.app.shell6.report_title.clone(), s.app.shell6.report_narrative.clone(), s.app.shell6.report_portrait);
-    s.app.shell6.report_title = "Changed".into();
+    let r0 = s.app.shell6.report.clone();
+    s.app.shell6.report.title = "Changed".into();
     assert!(!s.app.shell6.settle_report_edit(pre, false));
-    assert_eq!((s.app.shell6.report_title.clone(), s.app.shell6.report_narrative.clone(), s.app.shell6.report_portrait), (t.clone(), n.clone(), p));
+    assert_eq!(s.app.shell6.report, r0);
     for field in 0..2 {
         let pre = s.app.shell6.capture_undo_snapshot();
-        if field == 0 { s.app.shell6.report_narrative.push_str(" more"); } else { s.app.shell6.report_portrait = !p; }
+        if field == 0 { s.app.shell6.report.add(micro_parquet::report_studio::DesignBlockKind::Text { template: "more".into() }, None); } else { s.app.shell6.report.orientation = micro_parquet::report_studio::Orientation::Landscape; }
         assert!(!s.app.shell6.settle_report_edit(pre, false));
-        assert_eq!((s.app.shell6.report_narrative.clone(), s.app.shell6.report_portrait), (n.clone(), p));
+        assert_eq!(s.app.shell6.report, r0);
     }
     // a chart studio chart onto the dashboard, a pivot from the shelves, Ctrl+Z / Ctrl+Y, and every command that changes something
     assert!(s.app.add_extended_chart_to_dashboard(Default::default()).unwrap_err().contains("Viewer mode"));
@@ -511,17 +511,17 @@ fn r9_moving_adding_and_removing_a_tile_and_editing_the_report_can_each_be_undon
     assert_eq!(dash_of(&s), base, "a whole drag is undone in one step");
     assert!(!s.app.shell6.undo_stack.can_undo() || s.app.shell6.undo_stack.next_undo_label() != Some("Move tile"));
     // the report: the title, typed over several frames, is one step
-    let (t0, n0) = (s.app.shell6.report_title.clone(), s.app.shell6.report_narrative.clone());
+    let r0 = s.app.shell6.report.clone();
     for word in ["Q", "Q3", "Q3 pack"] {
         let pre = s.app.shell6.capture_undo_snapshot();
-        s.app.shell6.report_title = word.into();
+        s.app.shell6.report.title = word.into();
         assert!(s.app.shell6.settle_report_edit(pre, true));
     }
-    assert_eq!(s.app.shell6.report_title, "Q3 pack");
+    assert_eq!(s.app.shell6.report.title, "Q3 pack");
     s.app.undo_across_panels();
-    assert_eq!((s.app.shell6.report_title.clone(), s.app.shell6.report_narrative.clone()), (t0, n0), "the typed title is undone in one step");
+    assert_eq!(s.app.shell6.report, r0, "the typed title is undone in one step");
     s.app.redo_across_panels();
-    assert_eq!(s.app.shell6.report_title, "Q3 pack");
+    assert_eq!(s.app.shell6.report.title, "Q3 pack");
 }
 
 fn text_centres(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {

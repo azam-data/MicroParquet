@@ -191,6 +191,10 @@ impl MicroParquetApp {
         if let Some(d) = &self.project.dashboard {
             format!("{:?}", d).hash(&mut h);
         }
+        // R12: the report design (nothing is hashed while it is blank: a project without one hashes as before)
+        if !self.shell6.report.is_blank() {
+            format!("{:?}", self.shell6.report).hash(&mut h);
+        }
         // the tabs sent to the report (nothing is hashed when there are none)
         if !self.project.report_ids.is_empty() {
             let mut ids: Vec<u64> = self.project.report_ids.iter().copied().collect();
@@ -331,6 +335,11 @@ impl MicroParquetApp {
         self.project.model = micro_parquet::model::Model::default();
         self.shell6.reset_measures_ui();
         self.project.dashboard = None;
+        self.shell6.report = Default::default();
+        self.shell6.report_selected = None;
+        self.shell6.report_errors.clear();
+        // the undo steps belong to the project that closed (they would put its report or dashboard back into the next one)
+        self.shell6.undo_stack = Default::default();
         self.project.report_ids.clear();
         self.project.report_pending.clear();
         self.project.model_ui = crate::ui::model::ModelState::default();
@@ -423,6 +432,7 @@ impl MicroParquetApp {
         project.model = self.project.model.clone();
         project.dashboard = self.project.dashboard.clone();
         project.extended_charts = self.project.extended_charts.clone();
+        project.report_design = (!self.shell6.report.is_blank()).then(|| self.shell6.report.clone());
         let mut sent: Vec<String> = b.saved.keys.iter().filter(|(id, _)| self.project.report_ids.contains(id)).map(|(_, k)| k.clone()).collect();
         sent.sort();
         project.report_tabs = sent;
@@ -490,12 +500,14 @@ impl MicroParquetApp {
     }
 
     /// "Open" of the Sources dialog: the current tabs close and the project's tabs are built one by one.
-    fn project_start_opening(&mut self, draft: SourcesDraft) {
+    pub(crate) fn project_start_opening(&mut self, draft: SourcesDraft) {
         self.close_all_tabs();
         self.project.model = draft.project.model.clone();
         self.shell6.reset_measures_ui();
         self.project.dashboard = draft.project.dashboard.clone();
         self.project.extended_charts = draft.project.extended_charts.clone();
+        self.shell6.report = draft.project.report_design.clone().unwrap_or_default();
+        self.shell6.report_selected = None;
         if let Some(first) = self.project.extended_charts.first().cloned() {
             self.shell6.charts_abc.load_saved_chart(&first);
         }

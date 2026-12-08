@@ -281,6 +281,7 @@ impl MicroParquetApp {
                 self.shell6.report_live_loading = false;
                 self.shell6.report_live_sig = r.sig;
                 self.shell6.report_live_values = r.values;
+                self.shell6.report_errors = r.errors;
             }
             JobOutput::ShelfChart(r) => self.apply_shelf_chart(*r),
             JobOutput::ChartsAbc(r) => {
