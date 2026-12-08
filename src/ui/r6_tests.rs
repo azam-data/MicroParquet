@@ -523,3 +523,32 @@ fn r9_moving_adding_and_removing_a_tile_and_editing_the_report_can_each_be_undon
     s.app.redo_across_panels();
     assert_eq!(s.app.shell6.report_title, "Q3 pack");
 }
+
+fn text_centres(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
+    match shape {
+        egui::Shape::Text(t) => out.push(t.galley.rect.translate(t.pos.to_vec2())),
+        egui::Shape::Vec(v) => v.iter().for_each(|s| text_centres(s, out)),
+        _ => {}
+    }
+}
+
+#[test]
+fn r9_each_folded_rail_icon_is_drawn_at_the_centre_of_its_square() {
+    for size in SIZES {
+        let mut s = shot(Panel6::Data, size, false);
+        s.app.shell6.rail_collapsed = true;
+        let out = s.draw(4);
+        let mut texts = Vec::new();
+        for cs in &out.shapes {
+            text_centres(&cs.shape, &mut texts);
+        }
+        assert!(!s.app.ws.rail_rects.is_empty());
+        for (v, r) in &s.app.ws.rail_rects {
+            let inside: Vec<&egui::Rect> = texts.iter().filter(|t| r.contains(t.center())).collect();
+            assert_eq!(inside.len(), 1, "{}: {v:?} has one icon in its square: {r:?}", size.3);
+            let (dx, dy) = (inside[0].center().x - r.center().x, inside[0].center().y - r.center().y);
+            assert!(dx.abs() <= 1.0, "{}: the {v:?} icon is centred sideways in its square (off by {dx})", size.3);
+            assert!(dy.abs() <= 3.0, "{}: the {v:?} icon is centred up and down (off by {dy})", size.3);
+        }
+    }
+}

@@ -88,18 +88,19 @@ pub fn rail_item_sized(ui: &mut egui::Ui, glyph: &str, label: &str, selected: bo
     } else {
         theme::rgb(pal.text.secondary)
     };
-    // (no side padding: the icon is centred in the square, so the folded rail can be narrow)
-    let old_padding = std::mem::replace(&mut ui.spacing_mut().button_padding, egui::vec2(0.0, 0.0));
-    let resp = ui
-        .add(
-            egui::Button::new(egui::RichText::new(glyph).size(18.0).color(fg))
-                .fill(fill)
-                .stroke(egui::Stroke::NONE)
-                .rounding(egui::Rounding::same(radius::CONTROL))
-                .min_size(egui::vec2(side, side)),
-        )
-        .on_hover_text(label);
-    ui.spacing_mut().button_padding = old_padding;
+    // R9: the square is allocated and the icon is painted at its centre. (A Button in a left-aligned column put the icon at the
+    // left of its square, so on the folded rail the icons sat against the margin.)
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
+    let resp = resp.on_hover_text(label);
+    let fill = if selected {
+        fill
+    } else if resp.hovered() {
+        ui.style().interact(&resp).weak_bg_fill
+    } else {
+        fill
+    };
+    ui.painter().rect_filled(rect, egui::Rounding::same(radius::CONTROL), fill);
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(18.0), fg);
     if selected {
         ui.painter().line_segment(
             [
