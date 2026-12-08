@@ -289,29 +289,6 @@ impl MicroParquetApp {
                         }
                     });
                 }
-                // R14: the extended forms sit in the same gallery; a click opens that form in the Visuals panel
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(theme::semibold("More chart forms"));
-                    ui.label(egui::RichText::new("Combo, Funnel, Pareto and more. Click one to build it in Visuals, then send it to a dashboard or the report.").color(tk.muted));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_M, theme::SPACE_M);
-                    for kind in crate::ui::charts_abc::ExtendedChartKind::all() {
-                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_FORM_CARD_H), egui::Sense::click());
-                        ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if resp.hovered() { tk.accent } else { tk.border }));
-                        let text_w = rect.width() - 2.0 * theme::SPACE_S;
-                        let name = ui.painter().layout(kind.label().to_string(), egui::FontId::new(theme::TEXT_BASE, theme::family_semibold()), tk.ink, text_w);
-                        let nh = name.size().y;
-                        ui.painter().galley(rect.min + egui::vec2(theme::SPACE_S, theme::SPACE_S), name, tk.ink);
-                        let g = ui.painter().layout(kind.blurb().to_string(), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2, text_w);
-                        ui.painter().galley(rect.min + egui::vec2(theme::SPACE_S, theme::SPACE_S + nh + theme::SPACE_XS), g, tk.ink2);
-                        rects.forms.push((kind.label().to_string(), rect));
-                        if resp.clicked() {
-                            take_extended = Some(kind);
-                        }
-                    }
-                });
                 #[cfg(feature = "banking")]
                 {
                     ui.separator();
@@ -351,6 +328,29 @@ impl MicroParquetApp {
                         ui.add(egui::Label::new(egui::RichText::new(m).color(tk.danger)).wrap());
                     }
                 }
+                // R14: the extended forms sit in the same gallery; a click opens that form in the Visuals panel
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(theme::semibold("More chart forms"));
+                    ui.label(egui::RichText::new("Combo, Funnel, Pareto and more. Click one to build it in Visuals, then send it to a dashboard or the report.").color(tk.muted));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_M, theme::SPACE_M);
+                    for kind in crate::ui::charts_abc::ExtendedChartKind::all() {
+                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_FORM_CARD_H), egui::Sense::click());
+                        ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if resp.hovered() { tk.accent } else { tk.border }));
+                        let text_w = rect.width() - 2.0 * theme::SPACE_S;
+                        let name = ui.painter().layout(kind.label().to_string(), egui::FontId::new(theme::TEXT_BASE, theme::family_semibold()), tk.ink, text_w);
+                        let nh = name.size().y;
+                        ui.painter().galley(rect.min + egui::vec2(theme::SPACE_S, theme::SPACE_S), name, tk.ink);
+                        let g = ui.painter().layout(kind.blurb().to_string(), egui::FontId::new(theme::TEXT_LABEL, egui::FontFamily::Proportional), tk.ink2, text_w);
+                        ui.painter().galley(rect.min + egui::vec2(theme::SPACE_S, theme::SPACE_S + nh + theme::SPACE_XS), g, tk.ink2);
+                        rects.forms.push((kind.label().to_string(), rect));
+                        if resp.clicked() {
+                            take_extended = Some(kind);
+                        }
+                    }
+                });
             });
             d.footer(|ui| {
                 let b = ui.button("Close");
