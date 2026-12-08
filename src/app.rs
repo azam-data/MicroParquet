@@ -1705,7 +1705,8 @@ impl MicroParquetApp {
     /// R10: works out a formula measure on the open table's whole data, with each part ("How is this worked out?"). `draft`: the
     /// editor's formula and settings (Test live); `None`: the saved measure `name`.
     pub(crate) fn submit_formula_live_job(&mut self, name: String, draft: Option<(String, micro_parquet::measures::MeasureMeta)>) {
-        let Some(tab) = self.tabs.get(self.active_tab) else {
+        let (at, note) = self.measure_tab_for(&name, draft.as_ref().map(|d| d.0.as_str()));
+        let Some(tab) = self.tabs.get(at) else {
             self.shell6.formula_testing = false;
             self.shell6.measure_explain = Some(Err("Open a table first: a formula measure is worked out on the open table.".to_string()));
             return;
@@ -1714,12 +1715,14 @@ impl MicroParquetApp {
         let (engine, _) = self.project.model.formula_engine();
         let req = micro_parquet::tab_jobs::FormulaLiveRequest {
             tab_id: tab.id,
+            tab_key: self.project.keys.get(&tab.id).cloned().unwrap_or_default(),
             source: tab.source.clone(),
             steps: tab.steps[..tab.exec_steps.min(tab.steps.len())].to_vec(),
             temp_dir: self.paths.temp_dir.clone(),
             engine,
             name,
             draft,
+            note,
             metas: self.project.model.formula_metas(),
         };
         self.jobs.submit(
@@ -1731,6 +1734,49 @@ impl MicroParquetApp {
                     .map(|r| micro_parquet::tab_jobs::JobOutput::FormulaLive(Box::new(r)))
             },
         );
+    }
+
+    /// R11: the tab a formula measure is worked out on: the open tab, unless the formula reads a linked table the open tab is not
+    /// linked to (the lookup tab itself is open, for example) and exactly one open tab is: then that tab, with a note saying so.
+    pub(crate) fn measure_tab_for(&self, name: &str, draft: Option<&str>) -> (usize, Option<String>) {
+        let active = self.active_tab;
+        let (engine, _) = self.project.model.formula_engine();
+        let expr = match draft {
+            Some(f) => micro_parquet::formula_measures::parse_formula(f).ok(),
+            None => engine.measures.get(name).cloned(),
+        };
+        let Some(expr) = expr else { return (active, None) };
+        let titles: Vec<String> = micro_parquet::formula_measures::referenced_columns(&engine, &expr)
+            .iter()
+            .filter_map(|c| c.split_once(" \u{b7} ").map(|(t, _)| t.trim().to_string()))
+            .fold(Vec::new(), |mut v, t| {
+                if !v.iter().any(|x: &String| x.eq_ignore_ascii_case(&t)) {
+                    v.push(t);
+                }
+                v
+            });
+        if titles.is_empty() || !self.project.active {
+            return (active, None);
+        }
+        let links = self.project.model.all_links();
+        let covers = |key: &str| titles.iter().all(|t| links.iter().any(|l| l.data_tab == key && self.model_tab_title(&l.lookup_tab).trim_end_matches(" (not open)").trim().eq_ignore_ascii_case(t)));
+        let open_key = self.tabs.get(active).and_then(|t| self.project.keys.get(&t.id)).cloned().unwrap_or_default();
+        if covers(&open_key) {
+            return (active, None);
+        }
+        let mut keys: Vec<String> = links.iter().map(|l| l.data_tab.clone()).filter(|k| covers(k)).collect();
+        keys.dedup();
+        keys.sort();
+        keys.dedup();
+        let found: Vec<usize> = keys.iter().filter_map(|k| self.model_tab_id(k)).filter_map(|id| self.tabs.iter().position(|t| t.id == id)).collect();
+        match found.as_slice() {
+            [i] => {
+                let open = self.tabs.get(active).map(|t| t.title.clone()).unwrap_or_default();
+                let used = self.tabs[*i].title.clone();
+                (*i, Some(format!("Worked out on '{}', the table linked to {}; the open table '{}' is not linked to it.", used, titles.iter().map(|t| format!("'{t}'")).collect::<Vec<_>>().join(" and "), open)))
+            }
+            _ => (active, None),
+        }
     }
 
     /// R10: the measures as they are, for an undo step.
@@ -1796,6 +1842,38 @@ impl MicroParquetApp {
                         model.formula_measures[i] = rec;
                         if old != name {
                             micro_parquet::formula_measures::rename_in_formulas(&mut model.formula_measures, &old, &name);
+                            // R11: the KPI cards and pivots that show it follow the new name
+                            let follow = |v: &mut micro_parquet::models::PivotValue| {
+                                if v.agg == micro_parquet::models::PivotAgg::Formula && v.field == old {
+                                    v.field = name.clone();
+                                }
+                            };
+                            if let Some(d) = self.project.dashboard.as_mut() {
+                                for it in d.pages.iter_mut().flat_map(|p| p.items.iter_mut()) {
+                                    if let micro_parquet::dashboard::DashItemKind::Kpi(k) = &mut it.kind {
+                                        if let micro_parquet::kpi::KpiSource::Value { value, .. } = &mut k.source {
+                                            follow(value);
+                                        }
+                                    }
+                                }
+                            }
+                            let mut changed_tabs = Vec::new();
+                            for (ti, t) in self.tabs.iter_mut().enumerate() {
+                                for st in t.steps.iter_mut() {
+                                    if !matches!(st, micro_parquet::models::TransformStep::PivotTable { .. }) {
+                                        continue;
+                                    }
+                                    let Some(mut p) = st.as_pivot_spec() else { continue };
+                                    if p.values.iter().any(|v| v.agg == micro_parquet::models::PivotAgg::Formula && v.field == old) {
+                                        p.values.iter_mut().for_each(follow);
+                                        *st = micro_parquet::models::TransformStep::from_pivot_spec(p);
+                                        changed_tabs.push(ti);
+                                    }
+                                }
+                            }
+                            for ti in changed_tabs {
+                                self.refresh_tab_at(ti, false, None);
+                            }
                         }
                     }
                     None => model.formula_measures.push(rec),
@@ -1826,6 +1904,25 @@ impl MicroParquetApp {
                     let (engine, _) = self.project.model.formula_engine();
                     engine.measures.iter().filter(|(n, e)| **n != name && micro_parquet::formula_measures::referenced_measures(&engine, e).contains(&name)).map(|(n, _)| format!("[{n}]")).collect()
                 };
+                // R11: and the pivots and KPI cards that show it
+                let mut users = users;
+                let shows = |v: &micro_parquet::models::PivotValue| v.agg == micro_parquet::models::PivotAgg::Formula && v.field == name;
+                for t in &self.tabs {
+                    if t.steps.iter().any(|st| st.as_pivot_spec().is_some_and(|p| p.values.iter().any(shows))) {
+                        users.push(format!("the pivot in '{}'", t.title));
+                    }
+                }
+                if let Some(d) = &self.project.dashboard {
+                    for p in &d.pages {
+                        for it in &p.items {
+                            if let micro_parquet::dashboard::DashItemKind::Kpi(k) = &it.kind {
+                                if matches!(&k.source, micro_parquet::kpi::KpiSource::Value { value, .. } if shows(value)) {
+                                    users.push(format!("the KPI card '{}' on '{}'", k.title, p.title));
+                                }
+                            }
+                        }
+                    }
+                }
                 if !users.is_empty() {
                     return Err(format!("[{}] is used by {}. Change those first.", name, users.join(", ")));
                 }
@@ -1841,7 +1938,53 @@ impl MicroParquetApp {
                 self.open_model_flow(Some(micro_parquet::workspace::ModelStep::Measures));
                 Ok(String::new())
             }
+            MeasuresAction::SendToKpi(name) => self.send_measure_to_kpi(&name),
+            MeasuresAction::SendToReport(name) => {
+                let Some(rec) = self.project.model.formula_measures.iter().find(|f| f.name == name).cloned() else {
+                    return Err(format!("[{}] is not a formula measure of this project.", name));
+                };
+                let pre = self.shell6.capture_undo_snapshot();
+                let snippet = micro_parquet::formula_measures::report_snippet(&name, &rec.meta);
+                let text = self.shell6.report_narrative.trim_end().to_string();
+                self.shell6.report_narrative = if text.is_empty() { snippet } else { format!("{} {}", text, snippet) };
+                self.shell6.settle_report_edit(pre, false);
+                self.shell6.report_live_sig.clear();
+                Ok(format!("Added [{name}] to the report's text. Report studio shows its value{}.", if rec.meta.target_band.is_some() { " and its target band" } else { "" }))
+            }
         }
+    }
+
+    /// R11: "Send to ▸ Dashboard KPI card": a new whole-table card of the formula measure `name` over the open table, with the
+    /// measure's target band as the card's target, on the dashboard's open page (one undo step).
+    pub(crate) fn send_measure_to_kpi(&mut self, name: &str) -> Result<String, String> {
+        use micro_parquet::dashboard::{DashItemKind, DashPage};
+        let Some(rec) = self.project.model.formula_measures.iter().find(|f| f.name == name).cloned() else {
+            return Err(format!("[{}] is not a formula measure of this project.", name));
+        };
+        // R11: the open table, or the one table linked to the lookups the formula reads
+        let Some(tab_id) = self.tabs.get(self.measure_tab_for(name, None).0).map(|t| t.id) else {
+            return Err("Open a table first: the card works the measure out on it.".to_string());
+        };
+        let key = self.model_ensure_key(tab_id);
+        let spec = micro_parquet::formula_measures::kpi_card_for(name, &key, &rec.meta).map_err(|e| format!("{e:#}"))?;
+        self.project.active = true;
+        let before = self.project.dashboard.clone().unwrap_or_default();
+        let mut dash = before.clone();
+        if dash.pages.is_empty() {
+            dash.pages.push(DashPage { id: "p1".into(), title: "Page 1".into(), ..Default::default() });
+        }
+        let pi = self.dashboard_ui.page.min(dash.pages.len() - 1);
+        self.dashboard_ui.notice.clear();
+        self.dash_add_item(&mut dash, pi, DashItemKind::Kpi(spec));
+        if self.dashboard_ui.selected.is_none() {
+            return Err(self.dashboard_ui.notice.clone());
+        }
+        let page = dash.pages[pi].title.clone();
+        if !self.settle_dashboard_edit(before, dash, false) {
+            return Err(self.dashboard_ui.notice.clone());
+        }
+        self.project.dirty = true;
+        Ok(format!("Put [{name}] on a KPI card on the dashboard page '{page}'{}.", if rec.meta.target_band.is_some() { ", with its target band" } else { "" }))
     }
 
     pub(crate) fn render_measures_live(&mut self, ui: &mut egui::Ui) {
@@ -1939,6 +2082,7 @@ impl MicroParquetApp {
                     self.shell6.report_live_loading = true;
                     let req = micro_parquet::tab_jobs::ReportMeasuresRequest {
                         tab_id: tab.id,
+                        tab_key: self.project.keys.get(&tab.id).cloned().unwrap_or_default(),
                         sig,
                         source: tab.source.clone(),
                         steps: tab.steps[..tab.exec_steps].to_vec(),

@@ -1598,6 +1598,8 @@ pub fn compute_model_rows(req: ModelRowsRequest, ctx: &JobCtx) -> Result<ModelRo
 
 pub struct FormulaLiveRequest {
     pub tab_id: u64,
+    /// R11: the tab's project key (empty outside a project): a formula follows the model's links from it.
+    pub tab_key: String,
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
     pub temp_dir: PathBuf,
@@ -1606,6 +1608,8 @@ pub struct FormulaLiveRequest {
     pub name: String,
     /// `Some`: a draft (Test live) with its formula and settings; `None`: the saved measure `name` ("How is this worked out?").
     pub draft: Option<(String, crate::measures::MeasureMeta)>,
+    /// R11: said first in the explanation (the table the measure was worked out on, when it is not the open one).
+    pub note: Option<String>,
     /// The saved formula measures' settings (their kinds decide the rows each reads).
     pub metas: std::collections::BTreeMap<String, crate::measures::MeasureMeta>,
 }
@@ -1635,12 +1639,28 @@ pub fn compute_formula_live_full(
     let df = formula_frame(&req.source, &req.steps, &req.temp_dir, "the measure")?;
     ctx.check()?;
     let draft = req.draft.as_ref().map(|(f, m)| (f.as_str(), m));
-    let explained = crate::formula_measures::explain_measure(&mut req.engine, &df, &req.name, draft, &req.metas).map_err(|e| format!("{e:#}"));
+    // R11: the columns of linked tables the formula reads are joined by the model's links
+    let linked = match &draft {
+        Some((f, _)) => crate::formula_measures::parse_formula(f).and_then(|e| crate::formula_measures::frame_for_measure(df, &req.tab_key, &req.engine, &[&e])),
+        None => match req.engine.measures.get(&req.name).cloned() {
+            Some(e) => crate::formula_measures::frame_for_measure(df, &req.tab_key, &req.engine, &[&e]),
+            None => Ok(df),
+        },
+    };
+    let explained = linked.and_then(|df| crate::formula_measures::explain_measure(&mut req.engine, &df, &req.name, draft, &req.metas)).map(|mut x| {
+        if let Some(n) = &req.note {
+            x.notes.insert(0, n.clone());
+        }
+        x
+    });
+    let explained = explained.map_err(|e| format!("{e:#}"));
     Ok(FormulaLiveJobResult { tab_id: req.tab_id, name: req.name, explained })
 }
 
 pub struct ReportMeasuresRequest {
     pub tab_id: u64,
+    /// R11: the tab's project key (empty outside a project): a formula follows the model's links from it.
+    pub tab_key: String,
     pub sig: String,
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
@@ -1669,8 +1689,17 @@ pub fn compute_report_measures_full(
     let names: Vec<String> = req.engine.measures.keys().cloned().collect();
     for name in names {
         ctx.check()?;
-        if let Ok((crate::formula_measures::EvalValue::Number(v), _)) = crate::formula_measures::eval_measure(&mut req.engine, &df, &name, &req.metas) {
-            values.insert(name, format!("{v:.2}"));
+        let Some(expr) = req.engine.measures.get(&name).cloned() else { continue };
+        // R11: a measure over a linked table reads its columns through the model's links
+        let Ok(mdf) = crate::formula_measures::frame_for_measure(df.clone(), &req.tab_key, &req.engine, &[&expr]) else { continue };
+        if let Ok((v, _)) = crate::formula_measures::eval_measure(&mut req.engine, &mdf, &name, &req.metas) {
+            if let crate::formula_measures::EvalValue::Number(n) = v {
+                values.insert(name.clone(), format!("{n:.2}"));
+            }
+            // R11: "{{Name band}}": where the number sits in the measure's target band (Send to report text)
+            if let Some(b) = req.metas.get(&name).and_then(|m| m.target_band) {
+                values.insert(crate::formula_measures::band_token(&name), crate::formula_measures::band_text(&v, b));
+            }
         }
     }
     Ok(ReportMeasuresResult {

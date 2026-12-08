@@ -466,7 +466,9 @@ impl<T: Send + 'static> JobQueue<T> {
         let ctx = JobCtx { id, cancel: cancel.clone(), progress: Arc::new(Mutex::new(Progress::default())) };
         // the job builds its tables with the model the project has now (Phase 9 M1), whichever thread it runs on
         let model = crate::model::scope();
-        let work = move |c: &JobCtx| crate::model::with_scope(model, || work(c));
+        // R11: and the formula measures it has now (a pivot or a KPI card can show one)
+        let measures = crate::formula_measures::measures_scope();
+        let work = move |c: &JobCtx| crate::model::with_scope(model, || crate::formula_measures::with_measures_scope(measures, || work(c)));
         let job = Queued { id, key, label: label.into(), long, ctx, work: Box::new(work) };
         {
             let mut st = lock(&self.shared.state);

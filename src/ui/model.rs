@@ -218,9 +218,26 @@ impl MicroParquetApp {
         }
     }
 
+    /// R11: makes the project's formula measures the ones this thread's jobs read (a pivot or a KPI card can show one). When they
+    /// change, a pivot that shows one is worked out again.
+    pub(crate) fn formula_scope_refresh(&mut self) {
+        let now = micro_parquet::formula_measures::measures_scope();
+        if now.as_deref().map(|l| l.as_slice()) == Some(self.project.model.formula_measures.as_slice()) {
+            return;
+        }
+        micro_parquet::formula_measures::set_measures_scope(Some(std::sync::Arc::new(self.project.model.formula_measures.clone())));
+        let stale: Vec<usize> = (0..self.tabs.len())
+            .filter(|i| self.tabs[*i].steps.iter().any(|s| s.as_pivot_spec().is_some_and(|p| p.values.iter().any(|v| v.agg == micro_parquet::models::PivotAgg::Formula))))
+            .collect();
+        for i in stale {
+            self.refresh_tab_at(i, false, None);
+        }
+    }
+
     /// Makes the model of the open project the one this thread's jobs read: the links, the lookups read after their own steps, and
     /// the reason a link can't be used. Called every frame; it rebuilds only when something it is made from changed.
     pub(crate) fn model_scope_refresh(&mut self) {
+        self.formula_scope_refresh();
         // Pivotry: a table with no model calendar links itself to its snapshot date column, also inside the unsaved project
         // Auto-Explore makes (R4); a project calendar, when there is one, wins
         let plain = if self.plain_time_scope && self.project.model.calendar.is_none() { self.plain_scope_parts() } else { None };

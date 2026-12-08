@@ -138,6 +138,16 @@ pub fn validate_pivot(schema: &Schema, spec: &PivotSpec) -> Result<()> {
     }
     let mut labels: HashSet<String> = HashSet::new();
     for v in &spec.values {
+        if v.agg == PivotAgg::Formula && v.time.is_none() {
+            // R11: a formula measure: its columns are checked when it is worked out
+            if crate::formula_measures::find_formula_measure(&v.field).is_none() {
+                bail!("Pivot: the measure [{}] is not in the project any more. Remove it from Values, or make it again in Measures.", v.field);
+            }
+            if !labels.insert(v.label()) {
+                bail!("Pivot: '{}' is in Values twice. Remove one.", v.label());
+            }
+            continue;
+        }
         if v.time.is_some_and(|t| t.agg == TimeAgg::Measure) {
             // a named measure (Phase 9 M5): its columns are checked when it is worked out
             if !labels.insert(v.label()) {
@@ -223,6 +233,8 @@ fn value_exprs(j: usize, v: &PivotValue) -> Vec<Expr> {
         PivotAgg::Max => vec![col(format!("__v{j}")).max().cast(DataType::Float64).alias(&a)],
         PivotAgg::Count => vec![col(format!("__s{j}")).is_not_null().cast(DataType::Int64).sum().cast(DataType::Float64).alias(&a)],
         PivotAgg::CountDistinct => vec![col(format!("__s{j}")).drop_nulls().n_unique().cast(DataType::Float64).alias(&a)],
+        // R11: a formula measure is worked out cell by cell after the pivot (`fill_formula_cells`); this only keeps the cell alive
+        PivotAgg::Formula => vec![len().cast(DataType::Float64).alias(&a)],
         PivotAgg::WeightedAvg => {
             let (rate, mixed) = weighted_rate_exprs(col(format!("__v{j}")), col(format!("__w{j}")));
             vec![rate.cast(DataType::Float64).alias(&a), mixed.cast(DataType::Int64).alias(format!("__m{j}"))]
@@ -276,7 +288,7 @@ fn working_frame(lf: LazyFrame, spec: &PivotSpec, schema: &Schema) -> LazyFrame 
         }
     }
     for (j, v) in spec.values.iter().enumerate() {
-        if v.time.is_some() {
+        if v.time.is_some() || v.agg == PivotAgg::Formula {
             continue;
         }
         let dt = schema.get(v.field.as_str()).cloned().unwrap_or(DataType::String);
@@ -424,6 +436,7 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
         .collect();
 
     let lf_time = if spec.has_time_values() { Some(lf.clone()) } else { None };
+    let lf_formula = if spec.values.iter().any(|v| v.agg == PivotAgg::Formula && v.time.is_none()) { Some(lf.clone()) } else { None };
     let mut warnings = crate::pivot_time::stock_warnings(&lf, spec, &schema)?;
     let work = working_frame(lf, spec, &schema);
     let rows_idx: Vec<usize> = (0..nr).collect();
@@ -491,6 +504,10 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
         Some(lf_time) => Some(crate::pivot_time::fill_time_cells(lf_time, spec, &schema, &levels, nr, &row_keys, &col_keys, &mut cells)?),
         None => None,
     };
+    // R11: the formula measures, cell by cell, with the cell's labels as their filters
+    if let Some(lf_formula) = lf_formula {
+        fill_formula_cells(lf_formula, spec, &schema, &mut cells)?;
+    }
     let month_end = time_result.as_ref().is_some_and(|t| t.month_end);
     let heading = |v: &PivotValue| -> String {
         match &v.time {
@@ -1273,6 +1290,42 @@ pub fn pivot_input(lf: LazyFrame, spec: &PivotSpec) -> Result<LazyFrame> {
     crate::model::with_lookup_columns(lf, &wants.collect::<Vec<_>>(), "Pivot")
 }
 
+/// R11: the cells of the formula measures in Values. The measure reads the pivot's rows (its filters applied, its lookup and date
+/// fields added) with each Rows and Columns field as the text the pivot shows (a blank as "(blank)"), so a cell's labels are its
+/// filter context: the cell of Dhaka is the measure with Region = Dhaka, a subtotal or total has fewer labels. The formula engine
+/// groups the table once per aggregation and reads each cell from that.
+fn fill_formula_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, cells: &mut Cells) -> Result<()> {
+    let lf = match filter_predicate(spec, schema) {
+        Some(p) => lf.filter(p),
+        None => lf,
+    };
+    let fields: Vec<&String> = spec.rows.iter().chain(spec.columns.iter()).collect();
+    let as_text: Vec<Expr> = fields.iter().map(|f| key_text_expr(f, schema.get(f.as_str()).unwrap_or(&DataType::String)).fill_null(lit(BLANK_LABEL)).alias(f.as_str())).collect();
+    let df = lf.with_columns(as_text).collect().context("Pivot: could not read the rows for the measures")?;
+    for (j, v) in spec.values.iter().enumerate() {
+        if v.agg != PivotAgg::Formula || v.time.is_some() {
+            continue;
+        }
+        let mut run = crate::formula_measures::MeasureRun::new(&v.field, df.clone(), &spec.data_tab).map_err(|e| anyhow::anyhow!("Pivot: {:#}", e))?;
+        for ((rk, ck), vals) in cells.iter_mut() {
+            let mut ctx = crate::formula_measures::FilterContext::new();
+            for (i, k) in rk.iter().enumerate() {
+                ctx.insert(spec.rows[i].clone(), k.clone().unwrap_or_else(|| BLANK_LABEL.to_string()));
+            }
+            for (i, k) in ck.iter().enumerate() {
+                if let Some(f) = spec.columns.get(i) {
+                    ctx.insert(f.clone(), k.clone().unwrap_or_else(|| BLANK_LABEL.to_string()));
+                }
+            }
+            let x = run.at(&ctx).map_err(|e| anyhow::anyhow!("Pivot: [{}]: {:#}", v.field, e))?;
+            if let Some(slot) = vals.get_mut(j) {
+                *slot = x.as_number().filter(|n| n.is_finite());
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn apply_pivot_table(lf: LazyFrame, spec: &PivotSpec) -> Result<LazyFrame> {
     Ok(build_pivot(lf, spec)?.df.lazy())
 }
@@ -1357,6 +1410,10 @@ pub fn pivot_value_format(v: &PivotValue, spec: &PivotSpec, decimals: usize) -> 
     }
     if v.time.is_some_and(|t| t.show == TimeShow::PercentChange) {
         return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 2 };
+    }
+    if v.agg == PivotAgg::Formula && v.time.is_none() {
+        // R11: a formula measure as a number with commas (its own kind says nothing about the unit)
+        return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 2 };
     }
     if v.time.is_some_and(|t| t.agg == TimeAgg::Measure) {
         // a named measure (M5): a percent ratio in percent (a difference of two is in percentage points), a plain ratio as a number,

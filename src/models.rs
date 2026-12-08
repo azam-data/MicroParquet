@@ -1459,6 +1459,9 @@ pub enum PivotAgg {
     Min,
     Max,
     WeightedAvg,
+    /// R11: a formula measure of the project (its name is the value's field), worked out by the formula engine for each cell, with
+    /// the cell's labels as its filters. Not in `all()`: the pickers list the measures by name.
+    Formula,
 }
 
 impl PivotAgg {
@@ -1483,6 +1486,7 @@ impl PivotAgg {
             PivotAgg::Min => "Min",
             PivotAgg::Max => "Max",
             PivotAgg::WeightedAvg => "W.Avg",
+            PivotAgg::Formula => "Measure",
         }
     }
 
@@ -1762,6 +1766,8 @@ impl PivotValue {
         }
         match (&self.agg, self.weight_col.as_deref().map(str::trim).filter(|w| !w.is_empty())) {
             (PivotAgg::WeightedAvg, Some(w)) => format!("W.Avg of {} by {}", self.field, w),
+            // R11: a formula measure is headed by its name
+            (PivotAgg::Formula, _) => self.field.clone(),
             (a, _) => format!("{} of {}", a.label(), self.field),
         }
     }

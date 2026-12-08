@@ -215,6 +215,9 @@ pub enum TargetSource {
     Fixed(f64),
     /// A measure of the same tab (a Phase 11 plan measure such as the budget), worked out for the card's period and window.
     Measure(String),
+    /// R11: a number as it is stored (not in the card's unit): the green limit of a measure's target band, put on the card by
+    /// "Send to".
+    Stored(f64),
 }
 
 impl Default for TargetSource {
@@ -458,6 +461,20 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
     let mut out = KpiValue { period: rows_text, ..Default::default() };
     match stat {
         TableStat::Rows => out.current = Some(rows as f64),
+        // R11: a formula measure: worked out by the formula engine on these rows (its links followed, a Stock measure on its last
+        // date), the same path as the Measures panel, so the card and "How is this worked out?" agree
+        TableStat::Value if value.agg == PivotAgg::Formula => {
+            let df = lf.collect().with_context(|| format!("Could not read the rows of the card's measure [{}]", value.field))?;
+            let mut run = crate::formula_measures::MeasureRun::new(&value.field, df, &req.tab_key)?;
+            match run.at(&crate::formula_measures::FilterContext::new())? {
+                crate::formula_measures::EvalValue::Number(x) => out.current = Some(x),
+                crate::formula_measures::EvalValue::Blank { reason } => out.reason = Some(reason),
+            }
+            out.is_ratio = run.meta.kind == crate::measures::MeasureKind::Ratio;
+            if let Some(c) = &run.cut {
+                out.period = c.words();
+            }
+        }
         TableStat::Value => {
             if value.field.is_empty() {
                 bail!("Pick a column in the card's settings.");
@@ -493,6 +510,7 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
                     }
                     crate::summary::weighted_rate_exprs(x(), col(w).cast(DataType::Float64)).0
                 }
+                PivotAgg::Formula => bail!("The card's measure [{}] could not be worked out here. Open the card's settings and pick it again.", value.field),
             };
             let df = lf.select([agg.alias("__v"), c().count().alias("__n")]).collect().with_context(|| format!("Could not work out the {} of '{}'", value.agg.label(), value.field))?;
             let filled = first_u64(&df, "__n")?;
@@ -754,6 +772,7 @@ pub fn view(spec: &KpiSpec, v: &KpiValue, money_default: KpiUnit) -> KpiView {
         Some(t) => {
             let stored = match &t.source {
                 TargetSource::Fixed(x) => Some(*x * div),
+                TargetSource::Stored(x) => Some(*x),
                 TargetSource::Measure(_) => v.target,
             };
             let dir = match spec.good_direction {
@@ -862,7 +881,7 @@ pub fn quick_measure(value: PivotValue, dates: &[String]) -> std::result::Result
     let balance = match value.agg {
         PivotAgg::Sum | PivotAgg::Average | PivotAgg::Min | PivotAgg::Max => crate::measures::suggest(&value.field) == Some(crate::measures::ColumnTag::Balance),
         PivotAgg::WeightedAvg => value.weight_col.as_deref().is_some_and(|w| crate::measures::suggest(w) == Some(crate::measures::ColumnTag::Balance)),
-        PivotAgg::Count | PivotAgg::CountDistinct => false,
+        PivotAgg::Count | PivotAgg::CountDistinct | PivotAgg::Formula => false,
     };
     let closing_on = if balance && !dates.is_empty() {
         match crate::measures::snapshot_column(dates, None) {
