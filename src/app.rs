@@ -1705,7 +1705,8 @@ impl MicroParquetApp {
     /// R10: works out a formula measure on the open table's whole data, with each part ("How is this worked out?"). `draft`: the
     /// editor's formula and settings (Test live); `None`: the saved measure `name`.
     pub(crate) fn submit_formula_live_job(&mut self, name: String, draft: Option<(String, micro_parquet::measures::MeasureMeta)>) {
-        let Some(tab) = self.tabs.get(self.active_tab) else {
+        let (at, note) = self.measure_tab_for(&name, draft.as_ref().map(|d| d.0.as_str()));
+        let Some(tab) = self.tabs.get(at) else {
             self.shell6.formula_testing = false;
             self.shell6.measure_explain = Some(Err("Open a table first: a formula measure is worked out on the open table.".to_string()));
             return;
@@ -1721,6 +1722,7 @@ impl MicroParquetApp {
             engine,
             name,
             draft,
+            note,
             metas: self.project.model.formula_metas(),
         };
         self.jobs.submit(
@@ -1732,6 +1734,49 @@ impl MicroParquetApp {
                     .map(|r| micro_parquet::tab_jobs::JobOutput::FormulaLive(Box::new(r)))
             },
         );
+    }
+
+    /// R11: the tab a formula measure is worked out on: the open tab, unless the formula reads a linked table the open tab is not
+    /// linked to (the lookup tab itself is open, for example) and exactly one open tab is: then that tab, with a note saying so.
+    pub(crate) fn measure_tab_for(&self, name: &str, draft: Option<&str>) -> (usize, Option<String>) {
+        let active = self.active_tab;
+        let (engine, _) = self.project.model.formula_engine();
+        let expr = match draft {
+            Some(f) => micro_parquet::formula_measures::parse_formula(f).ok(),
+            None => engine.measures.get(name).cloned(),
+        };
+        let Some(expr) = expr else { return (active, None) };
+        let titles: Vec<String> = micro_parquet::formula_measures::referenced_columns(&engine, &expr)
+            .iter()
+            .filter_map(|c| c.split_once(" \u{b7} ").map(|(t, _)| t.trim().to_string()))
+            .fold(Vec::new(), |mut v, t| {
+                if !v.iter().any(|x: &String| x.eq_ignore_ascii_case(&t)) {
+                    v.push(t);
+                }
+                v
+            });
+        if titles.is_empty() || !self.project.active {
+            return (active, None);
+        }
+        let links = self.project.model.all_links();
+        let covers = |key: &str| titles.iter().all(|t| links.iter().any(|l| l.data_tab == key && self.model_tab_title(&l.lookup_tab).trim_end_matches(" (not open)").trim().eq_ignore_ascii_case(t)));
+        let open_key = self.tabs.get(active).and_then(|t| self.project.keys.get(&t.id)).cloned().unwrap_or_default();
+        if covers(&open_key) {
+            return (active, None);
+        }
+        let mut keys: Vec<String> = links.iter().map(|l| l.data_tab.clone()).filter(|k| covers(k)).collect();
+        keys.dedup();
+        keys.sort();
+        keys.dedup();
+        let found: Vec<usize> = keys.iter().filter_map(|k| self.model_tab_id(k)).filter_map(|id| self.tabs.iter().position(|t| t.id == id)).collect();
+        match found.as_slice() {
+            [i] => {
+                let open = self.tabs.get(active).map(|t| t.title.clone()).unwrap_or_default();
+                let used = self.tabs[*i].title.clone();
+                (*i, Some(format!("Worked out on '{}', the table linked to {}; the open table '{}' is not linked to it.", used, titles.iter().map(|t| format!("'{t}'")).collect::<Vec<_>>().join(" and "), open)))
+            }
+            _ => (active, None),
+        }
     }
 
     /// R10: the measures as they are, for an undo step.
@@ -1916,7 +1961,8 @@ impl MicroParquetApp {
         let Some(rec) = self.project.model.formula_measures.iter().find(|f| f.name == name).cloned() else {
             return Err(format!("[{}] is not a formula measure of this project.", name));
         };
-        let Some(tab_id) = self.tabs.get(self.active_tab).map(|t| t.id) else {
+        // R11: the open table, or the one table linked to the lookups the formula reads
+        let Some(tab_id) = self.tabs.get(self.measure_tab_for(name, None).0).map(|t| t.id) else {
             return Err("Open a table first: the card works the measure out on it.".to_string());
         };
         let key = self.model_ensure_key(tab_id);

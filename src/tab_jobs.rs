@@ -1608,6 +1608,8 @@ pub struct FormulaLiveRequest {
     pub name: String,
     /// `Some`: a draft (Test live) with its formula and settings; `None`: the saved measure `name` ("How is this worked out?").
     pub draft: Option<(String, crate::measures::MeasureMeta)>,
+    /// R11: said first in the explanation (the table the measure was worked out on, when it is not the open one).
+    pub note: Option<String>,
     /// The saved formula measures' settings (their kinds decide the rows each reads).
     pub metas: std::collections::BTreeMap<String, crate::measures::MeasureMeta>,
 }
@@ -1645,7 +1647,13 @@ pub fn compute_formula_live_full(
             None => Ok(df),
         },
     };
-    let explained = linked.and_then(|df| crate::formula_measures::explain_measure(&mut req.engine, &df, &req.name, draft, &req.metas)).map_err(|e| format!("{e:#}"));
+    let explained = linked.and_then(|df| crate::formula_measures::explain_measure(&mut req.engine, &df, &req.name, draft, &req.metas)).map(|mut x| {
+        if let Some(n) = &req.note {
+            x.notes.insert(0, n.clone());
+        }
+        x
+    });
+    let explained = explained.map_err(|e| format!("{e:#}"));
     Ok(FormulaLiveJobResult { tab_id: req.tab_id, name: req.name, explained })
 }
 

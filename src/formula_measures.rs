@@ -1592,7 +1592,28 @@ pub fn frame_for_measure(df: DataFrame, data_tab: &str, engine: &FormulaEngine, 
             }
         }
     }
+    let df = with_any_case(df, &cols)?;
     with_linked_columns(df, data_tab, &cols)
+}
+
+/// R11: a column typed in another case (`BALANCE` for Balance) is read as the table's column when only one column matches; two that
+/// differ only in case are refused with both names (never a guess).
+pub fn with_any_case(mut df: DataFrame, columns: &[String]) -> Result<DataFrame> {
+    for c in columns {
+        if df.column(c.as_str()).is_ok() || c.contains(" \u{b7} ") {
+            continue;
+        }
+        let hits: Vec<String> = df.get_column_names().iter().filter(|n| n.as_str().eq_ignore_ascii_case(c.trim())).map(|n| n.to_string()).collect();
+        match hits.len() {
+            0 => {}
+            1 => {
+                let s = df.column(hits[0].as_str())?.clone().with_name(c.as_str().into());
+                df.with_column(s)?;
+            }
+            _ => bail!("The formula reads '{}', and the table has {} that differ only in capitals. Write the name exactly as one of them.", c, hits.iter().map(|h| format!("'{}'", h)).collect::<Vec<_>>().join(" and ")),
+        }
+    }
+    Ok(df)
 }
 
 /// R11: `df` with the linked columns that any measure of `engine` reads.
