@@ -29,6 +29,9 @@ pub struct PdfTextBox {
     pub y: f64,
     /// Text content of the box.
     pub text: String,
+    /// Estimated width in points (from the font size; 0 when unknown). Used to find the gaps between columns.
+    #[serde(default)]
+    pub w: f64,
 }
 
 /// Column boundary in points (PDF x-coordinate range `[x_min, x_max)`).
@@ -184,6 +187,10 @@ pub struct PdfTableRecipe {
     pub auto_columns: Option<AutoColumns>,
     #[serde(default)]
     pub rules: RowRules,
+    /// R16b: a table marked by hand in the app (a box on the page, its heading lines and column
+    /// dividers). When set, `columns` and `auto_columns` are not used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub box_table: Option<crate::pdf_table_maker::BoxTable>,
 }
 
 fn default_row_tolerance() -> f64 {
@@ -208,7 +215,7 @@ const MONTHS: [&str; 12] =
     ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
 /// "June", "Sept", "Nov." : a month name or its usual short form.
-fn is_month_word(w: &str) -> bool {
+pub(crate) fn is_month_word(w: &str) -> bool {
     let w = w.trim_end_matches(['.', ',']).to_lowercase();
     w.len() >= 3 && MONTHS.iter().any(|m| *m == w || (w.len() <= 4 && m.starts_with(&w)))
 }
@@ -288,7 +295,7 @@ fn columns_from_headings(recipe: &PdfTableRecipe, auto: &AutoColumns, page: usiz
 }
 
 /// Joins the label lines above and below a row of numbers that has no label (see `join_wrapped_labels`).
-fn join_wrapped_label_rows<'a>(rows: Vec<Vec<&'a PdfTextBox>>, cols: &[ColumnBand], gap: f64, headings: &[String]) -> Vec<Vec<&'a PdfTextBox>> {
+pub(crate) fn join_wrapped_label_rows<'a>(rows: Vec<Vec<&'a PdfTextBox>>, cols: &[ColumnBand], gap: f64, headings: &[String]) -> Vec<Vec<&'a PdfTextBox>> {
     let in_label = |b: &PdfTextBox| b.x >= cols[0].x_min && b.x < cols[0].x_max;
     let in_value = |b: &PdfTextBox| cols[1..].iter().any(|c| b.x >= c.x_min && b.x < c.x_max);
     let label_only = |r: &[&PdfTextBox]| r.iter().any(|b| in_label(b)) && !r.iter().any(|b| in_value(b));
@@ -340,7 +347,7 @@ fn join_wrapped_label_rows<'a>(rows: Vec<Vec<&'a PdfTextBox>>, cols: &[ColumnBan
 }
 
 /// The last year (19xx or 20xx) in a piece of text.
-fn last_year_in(text: &str) -> Option<String> {
+pub(crate) fn last_year_in(text: &str) -> Option<String> {
     text.split(|c: char| !c.is_ascii_digit())
         .filter(|w| w.len() == 4 && (w.starts_with("19") || w.starts_with("20")))
         .last()
@@ -374,6 +381,9 @@ pub struct RecipeRunResult {
     /// Where the rows that gave numbers sit, per page (for the import wizard's page preview).
     #[serde(default)]
     pub regions: Vec<TableRegion>,
+    /// R16b: the table as the PDF prints it (rows and columns), for a hand-marked table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<crate::pdf_table_maker::TableGrid>,
 }
 
 /// The band of a page that held a table's data rows: from the top row's baseline to the bottom
@@ -460,7 +470,7 @@ struct RawSpan {
     text: String,
 }
 
-fn estimate_text_width(s: &str, fs: f64) -> f64 {
+pub(crate) fn estimate_text_width(s: &str, fs: f64) -> f64 {
     s.chars()
         .map(|c| match c {
             'm' | 'w' | 'M' | 'W' => fs * 0.78,
@@ -532,13 +542,14 @@ fn merge_raw_spans(mut spans: Vec<RawSpan>) -> Vec<PdfTextBox> {
                             x: sx,
                             y: sy,
                             text: norm,
+                            w: (ex - sx).max(0.0),
                         });
                     }
                 }
             }
             cur = Some((sp.page, sp.x, sp.y, sp.x + est_w, fs, sp.text));
         }
-        if let Some((pg, sx, sy, _, _, txt)) = cur {
+        if let Some((pg, sx, sy, ex, _, txt)) = cur {
             let norm = normalize_pdf_text(&txt);
             if !norm.is_empty() {
                 out.push(PdfTextBox {
@@ -546,6 +557,7 @@ fn merge_raw_spans(mut spans: Vec<RawSpan>) -> Vec<PdfTextBox> {
                     x: sx,
                     y: sy,
                     text: norm,
+                    w: (ex - sx).max(0.0),
                 });
             }
         }
@@ -1283,6 +1295,7 @@ fn parse_content_stream_text(stream: &str, page: usize, out: &mut Vec<PdfTextBox
                     page,
                     x: cur_x,
                     y: cur_y,
+                    w: estimate_text_width(trimmed, 7.0),
                     text: trimmed.to_string(),
                 });
             }
@@ -1358,7 +1371,7 @@ fn normalize_label(raw: &str, map: &BTreeMap<String, String>) -> String {
 
 /// Parse a numeric cell value, returning `Ok(None)` for explicit missing tokens
 /// (`---`, `NA`, `N A`, etc.) and `Err` on unreadable garbage (fail loudly!).
-fn parse_cell_value(raw: &str, missing_tokens: &[String]) -> Result<(Option<f64>, Option<String>)> {
+pub(crate) fn parse_cell_value(raw: &str, missing_tokens: &[String]) -> Result<(Option<f64>, Option<String>)> {
     let trimmed = raw.trim();
     if missing_tokens.iter().any(|m| m.eq_ignore_ascii_case(trimmed)) {
         return Ok((None, None));
@@ -1548,7 +1561,7 @@ fn read_column_headers(recipe: &PdfTableRecipe, header_parts: &[Vec<String>], ti
 }
 
 /// "6", "6 Bank PLC" -> "", "Bank PLC": a leading serial number taken off a label.
-fn strip_serial(text: &str) -> &str {
+pub(crate) fn strip_serial(text: &str) -> &str {
     let t = text.trim();
     let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
     if digits == 0 || digits > 3 {
@@ -1565,7 +1578,7 @@ fn strip_serial(text: &str) -> &str {
 }
 
 /// The first page that holds all of a recipe's anchors.
-fn first_anchor_page(recipe: &PdfTableRecipe, boxes: &[PdfTextBox]) -> Option<usize> {
+pub(crate) fn first_anchor_page(recipe: &PdfTableRecipe, boxes: &[PdfTextBox]) -> Option<usize> {
     let mut by_page: BTreeMap<usize, String> = BTreeMap::new();
     for b in boxes {
         let e = by_page.entry(b.page).or_default();
@@ -1589,6 +1602,9 @@ pub fn run_recipe(
     boxes: &[PdfTextBox],
     issue: &str,
 ) -> Result<RecipeRunResult> {
+    if recipe.box_table.is_some() {
+        return crate::pdf_table_maker::run_box_recipe(recipe, boxes, issue);
+    }
     if let Some(auto) = &recipe.auto_columns {
         let page = first_anchor_page(recipe, boxes).ok_or_else(|| {
             anyhow::anyhow!("Layout changed for recipe '{}': required anchors {:?} were not found on any page", recipe.id, recipe.anchors)
@@ -2067,6 +2083,7 @@ pub fn run_recipe(
         matched_pages,
         observations,
         regions,
+        grid: None,
     })
 }
 
@@ -2495,12 +2512,26 @@ impl PdfScan {
         (w + 36.0, h + 36.0)
     }
 
-    /// The tidy table of the chosen recipes (by id), in the canonical 9 columns.
+    /// The chosen tables (by id) that import as they are printed (R16b), each as its own table
+    /// named after the recipe's table.
+    pub fn as_is_tables(&self, recipe_ids: &[String]) -> Result<Vec<(String, DataFrame)>> {
+        self.matched()
+            .into_iter()
+            .filter(|(r, _)| recipe_ids.iter().any(|id| id == &r.id) && is_as_is(r))
+            .map(|(r, res)| {
+                let grid = res.grid.as_ref().ok_or_else(|| anyhow::anyhow!("The table \"{}\" was not read as a table.", r.table_name))?;
+                Ok((r.table_name.clone(), crate::pdf_table_maker::grid_to_df(grid, &r.rules.missing_tokens)?))
+            })
+            .collect()
+    }
+
+    /// The tidy table of the chosen recipes (by id), in the canonical 9 columns. Tables that
+    /// import as they are printed are not in it (see `as_is_tables`).
     pub fn tidy_df(&self, recipe_ids: &[String]) -> Result<DataFrame> {
         let obs: Vec<TidyObservation> = self
             .matched()
             .into_iter()
-            .filter(|(r, _)| recipe_ids.iter().any(|id| id == &r.id))
+            .filter(|(r, _)| recipe_ids.iter().any(|id| id == &r.id) && !is_as_is(r))
             .flat_map(|(_, res)| res.observations.iter().cloned())
             .collect();
         if obs.is_empty() {
@@ -2529,6 +2560,11 @@ impl PdfScan {
             })
             .collect()
     }
+}
+
+/// Does this recipe import its table as it is printed (a hand-marked table, R16b)?
+pub fn is_as_is(r: &PdfTableRecipe) -> bool {
+    r.box_table.as_ref().is_some_and(|b| b.shape == crate::pdf_table_maker::TableShape::AsIs)
 }
 
 /// Page sizes (width, height in points) from each page's MediaBox, following inherited boxes.
