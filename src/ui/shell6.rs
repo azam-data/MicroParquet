@@ -54,6 +54,8 @@ pub struct Shell6UndoSnapshot {
     pub report_title: String,
     pub report_narrative: String,
     pub report_portrait: bool,
+    /// R9: the dashboard as it was (`None`: this step did not touch the dashboard).
+    pub dashboard: Option<Option<micro_parquet::dashboard::Dashboard>>,
 }
 
 #[derive(Debug)]
@@ -70,6 +72,8 @@ pub struct Shell6Ui {
     pub report_title: String,
     pub report_narrative: String,
     pub report_status: Option<String>,
+    /// R9: a report text box has the keyboard, so typing in it is one undo step.
+    pub report_edit_open: bool,
     pub draft_measure: MeasureMeta,
     pub draft_folder: String,
     pub draft_rag_enabled: bool,
@@ -130,6 +134,7 @@ impl Default for Shell6Ui {
             report_title: format!("{} Executive Report", micro_parquet::edition::APP_NAME),
             report_narrative: "This report summarises {{row_count}} rows across {{col_count}} columns from the active dataset.".to_string(),
             report_status: None,
+            report_edit_open: false,
             draft_measure: MeasureMeta::default(),
             draft_folder: String::new(),
             draft_rag_enabled: false,
@@ -182,7 +187,40 @@ impl Shell6Ui {
             report_title: self.report_title.clone(),
             report_narrative: self.report_narrative.clone(),
             report_portrait: self.report_portrait,
+            dashboard: None,
         }
+    }
+
+    /// R9: pushes the dashboard as it was before an edit (with the shelves and report as they are now) as one undo step.
+    pub fn push_dashboard_undo(&mut self, label: impl Into<String>, before: &micro_parquet::dashboard::Dashboard) {
+        let mut snap = self.capture_undo_snapshot();
+        snap.dashboard = Some(Some(before.clone()));
+        self.undo_stack.push(label, snap);
+    }
+
+    /// R9: the report's title, narrative and page shape settle after the panel drew them. `pre` is the state before the widgets ran.
+    /// In Viewer mode a change is refused and put back; in Author mode it is one undo step (`busy`: a text box still has the keyboard,
+    /// so typing a title is one step). Returns whether the change was kept.
+    pub fn settle_report_edit(&mut self, pre: Shell6UndoSnapshot, busy: bool) -> bool {
+        let changed = pre.report_title != self.report_title || pre.report_narrative != self.report_narrative || pre.report_portrait != self.report_portrait;
+        if !busy {
+            self.report_edit_open = false;
+        }
+        if !changed {
+            return true;
+        }
+        if self.mode.is_read_only() {
+            self.report_title = pre.report_title;
+            self.report_narrative = pre.report_narrative;
+            self.report_portrait = pre.report_portrait;
+            self.report_status = Some("Viewer mode is read-only. Switch to Author mode to edit the report.".to_string());
+            return false;
+        }
+        if !(busy && self.report_edit_open) {
+            self.undo_stack.push("Edit report", pre);
+        }
+        self.report_edit_open = busy;
+        true
     }
 
     /// Restores a snapshot from `GlobalUndoStack`.
@@ -327,6 +365,9 @@ pub enum VisualsShelfAction {
     ApplyToPivot,
     /// Open the value checklist of this Filters field (its values are read on the worker).
     OpenFilter(String),
+    /// R9: the Undo and Redo buttons (they also cover the dashboard, which the app holds).
+    Undo,
+    Redo,
 }
 
 /// Actions triggered by buttons on the Home panel.
@@ -411,8 +452,10 @@ pub fn render_rail6_with_views(
     // (a narrow window folds the rail by itself; the person's own choice comes back when the window is wide again)
     let folded = state.rail_collapsed || state.rail_narrow;
     let target_w = if folded { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
-    ui.set_min_width(target_w);
-    ui.set_max_width(target_w);
+    // R9: the items are as wide as the room inside the panel's margins (less the 1 px divider on its right edge). Before, the
+    // panel was asked for its full width on top of its margins, so the icons sat against the right line and looked cut off.
+    let inner_w = (ui.available_width().min(target_w) - 1.0).max(1.0);
+    ui.set_max_width(inner_w);
 
     let mut view_rects: Vec<(View, egui::Rect)> = Vec::new();
     let mut clicked_panel: Option<Panel6> = None;
@@ -462,7 +505,7 @@ pub fn render_rail6_with_views(
 
             let selected = state.active_panel == panel;
             let resp = if folded {
-                let side = RAIL_COLLAPSED_W - 2.0 * micro_parquet::shell6::RAIL_FOLDED_MARGIN;
+                let side = inner_w;
                 nav::rail_item_sized(ui, panel_glyph(panel), panel.label(), selected, side)
             } else {
                 let fill = if selected {
@@ -485,7 +528,7 @@ pub fn render_rail6_with_views(
                     .fill(fill)
                     .stroke(egui::Stroke::NONE)
                     .rounding(egui::Rounding::same(radius::CONTROL))
-                    .min_size(egui::vec2(target_w - 2.0 * spacing::XS, RAIL_ITEM_H)),
+                    .min_size(egui::vec2(inner_w, RAIL_ITEM_H)),
                 )
                 .on_hover_text(panel.purpose())
             };
@@ -1014,13 +1057,13 @@ pub fn render_visuals_shelf_bar_interactive(
                 .add_enabled(state.undo_stack.can_undo(), egui::Button::new("Undo"))
                 .clicked()
             {
-                let _ = state.undo_global();
+                action = Some(VisualsShelfAction::Undo);
             }
             if ui
                 .add_enabled(state.undo_stack.can_redo(), egui::Button::new("Redo"))
                 .clicked()
             {
-                let _ = state.redo_global();
+                action = Some(VisualsShelfAction::Redo);
             }
         } else {
             ui.add_space(spacing::SM);
@@ -1251,6 +1294,7 @@ pub fn render_report_studio_panel_live(
         egui::Frame::none()
             .inner_margin(egui::Margin::same(spacing::MD))
             .show(ui, |ui| {
+                let pre_report_edit = state.capture_undo_snapshot();
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         theme::semibold("Report studio")
@@ -1258,11 +1302,13 @@ pub fn render_report_studio_panel_live(
                             .color(theme::rgb(pal.text.primary)),
                     );
                     ui.add_space(spacing::MD);
-                    buttons::segmented_control(
-                        ui,
-                        &mut state.report_portrait,
-                        &[(true, "A4 Portrait"), (false, "A4 Landscape")],
-                    );
+                    ui.add_enabled_ui(!state.mode.is_read_only(), |ui| {
+                        buttons::segmented_control(
+                            ui,
+                            &mut state.report_portrait,
+                            &[(true, "A4 Portrait"), (false, "A4 Landscape")],
+                        );
+                    });
                     ui.add_space(spacing::MD);
                     if buttons::button(ui, "Export Vector PDF", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
                         action = Some(ReportStudioAction::ExportPdf);
@@ -1280,6 +1326,7 @@ pub fn render_report_studio_panel_live(
                 tile::card_frame(dark)
                     .inner_margin(egui::Margin::same(spacing::MD))
                     .show(ui, |ui| {
+                        ui.add_enabled_ui(!state.mode.is_read_only(), |ui| {
                         ui.horizontal(|ui| {
                             ui.label(theme::semibold("Title:").size(type_scale::CAPTION));
                             ui.add(egui::TextEdit::singleline(&mut state.report_title).desired_width(340.0));
@@ -1287,7 +1334,10 @@ pub fn render_report_studio_panel_live(
                         ui.add_space(spacing::XS);
                         ui.label(theme::semibold("Executive narrative (supports {{row_count}}, {{col_count}}, and {{MeasureName}} live placeholders):").size(type_scale::CAPTION));
                         ui.add(egui::TextEdit::multiline(&mut state.report_narrative).desired_rows(2).desired_width(520.0));
+                        });
                     });
+                let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().wants_keyboard_input();
+                state.settle_report_edit(pre_report_edit, busy);
 
                 ui.add_space(spacing::SM);
                 let display_title = if state.report_title.trim().is_empty() {
