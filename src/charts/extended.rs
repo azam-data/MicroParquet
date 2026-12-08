@@ -48,6 +48,8 @@ pub struct ExtractedPairs {
     pub blank_count: usize,
     /// Number of tail categories rolled into `"Other"` when `top_n` is set.
     pub other_count: usize,
+    /// Rows read (after the tab's steps and the page's filters), blank ones included.
+    pub rows: usize,
     /// The columns the numbers were read from (the ones asked for, or the ones picked when none was).
     pub cat_col: String,
     pub val_col: String,
@@ -64,79 +66,69 @@ pub fn extract_pairs(df: Option<&DataFrame>, cat_col: &str, val_col: &str, val2_
     let Some(df) = df else {
         return Err("Open a table on Home to build extended charts.".to_string());
     };
-    if df.height() == 0 {
-        return Err("Active table has 0 rows.".to_string());
-    }
-    let names: Vec<String> = df.get_column_names().into_iter().map(|s| s.to_string()).collect();
-    let Some(first) = names.first() else {
+    pairs_of_lazy(df.clone().lazy(), cat_col, val_col, val2_col, top_n)
+}
+
+/// The message when the table has no rows (a dashboard tile words it for the page's filters).
+pub const NO_ROWS: &str = "Active table has 0 rows.";
+
+/// R15: the same numbers as `extract_pairs`, worked out from the table's plan: Polars streams the rows through the group-by and
+/// only the groups come back, so no copy of the table (or of its columns) is held. Columns are looked up in the plan's schema.
+pub fn pairs_of_lazy(lf: LazyFrame, cat_col: &str, val_col: &str, val2_col: &str, top_n: Option<usize>) -> Result<ExtractedPairs, String> {
+    let schema = lf.clone().collect_schema().map_err(|e| format!("The columns of the table could not be read: {e}"))?;
+    let cols: Vec<(String, bool)> = schema.iter().map(|(n, t)| (n.to_string(), t.is_numeric())).collect();
+    let Some((first, _)) = cols.first() else {
         return Err("Active table has no columns.".to_string());
     };
+    let has = |c: &str| cols.iter().any(|(n, _)| n == c);
+    let numeric = |c: &str| cols.iter().any(|(n, num)| n == c && *num);
 
-    let c_name = if !cat_col.is_empty() && names.iter().any(|n| n == cat_col) {
-        cat_col.to_string()
-    } else {
-        names.iter().find(|n| df.column(n).ok().is_some_and(|s| !s.dtype().is_numeric())).cloned().unwrap_or_else(|| first.clone())
-    };
+    let c_name = if !cat_col.is_empty() && has(cat_col) { cat_col.to_string() } else { cols.iter().find(|(_, num)| !*num).map(|(n, _)| n.clone()).unwrap_or_else(|| first.clone()) };
 
-    // Primary numeric value column is mandatory — never substitute fake numbers.
-    let v1_name = if !val_col.is_empty() && names.iter().any(|n| n == val_col) {
-        let is_num = df.column(val_col).ok().is_some_and(|s| s.dtype().is_numeric());
-        if !is_num {
+    // Primary numeric value column is mandatory: never substitute fake numbers.
+    let v1_name = if !val_col.is_empty() && has(val_col) {
+        if !numeric(val_col) {
             return Err("Pick a numeric column for Value".to_string());
         }
         val_col.to_string()
-    } else if let Some(n) = names
-        .iter()
-        .find(|n| *n != &c_name && df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
-        .or_else(|| names.iter().find(|n| df.column(n).ok().is_some_and(|s| s.dtype().is_numeric())))
-    {
+    } else if let Some((n, _)) = cols.iter().find(|(n, num)| *num && *n != c_name).or_else(|| cols.iter().find(|(_, num)| *num)) {
         n.clone()
     } else {
         return Err("Pick a numeric column for Value".to_string());
     };
 
-    let v2_name = if !val2_col.is_empty() && names.iter().any(|n| n == val2_col) && df.column(val2_col).ok().is_some_and(|s| s.dtype().is_numeric()) {
-        val2_col.to_string()
-    } else {
-        names
-            .iter()
-            .find(|n| *n != &v1_name && *n != &c_name && df.column(n).ok().is_some_and(|s| s.dtype().is_numeric()))
-            .cloned()
-            .unwrap_or_else(|| v1_name.clone())
-    };
+    let v2_name = if !val2_col.is_empty() && numeric(val2_col) { val2_col.to_string() } else { cols.iter().find(|(n, num)| *num && *n != v1_name && *n != c_name).map(|(n, _)| n.clone()).unwrap_or_else(|| v1_name.clone()) };
 
-    // Filter out rows where category is null/empty or primary value is null/NaN (never treat null as 0).
-    let filtered = df
+    let total = lf
         .clone()
-        .lazy()
-        .select([
-            col(&c_name).cast(DataType::String).alias("__cat"),
-            col(&v1_name).cast(DataType::Float64).alias("__v1"),
-            col(&v2_name).cast(DataType::Float64).alias("__v2"),
-        ])
-        .filter(
-            col("__cat")
-                .is_not_null()
-                .and(col("__cat").str().strip_chars(lit(" \t\r\n")).neq(lit("")))
-                .and(col("__v1").is_not_null())
-                .and(col("__v1").is_finite()),
-        )
+        .select([len().alias("__n")])
         .with_streaming(true)
         .collect()
-        .map_err(|e| format!("Could not read chart columns: {e}"))?;
-
-    let blank_count = df.height().saturating_sub(filtered.height());
-    if filtered.height() == 0 {
-        return Err(if blank_count > 0 { format!("All {blank_count} values are blank. Pick a numeric column for Value") } else { "Pick a numeric column for Value".to_string() });
+        .map_err(|e| format!("Could not read chart columns: {e}"))?
+        .column("__n")
+        .ok()
+        .and_then(|c| c.cast(&DataType::UInt64).ok())
+        .and_then(|c| c.u64().ok().and_then(|u| u.get(0)))
+        .unwrap_or(0) as usize;
+    if total == 0 {
+        return Err(NO_ROWS.to_string());
     }
 
-    let grouped = filtered
-        .lazy()
+    // Rows with a blank category or a null/NaN primary value are left out (never treated as 0); the others are added up per category.
+    let grouped = lf
+        .select([col(&c_name).cast(DataType::String).alias("__cat"), col(&v1_name).cast(DataType::Float64).alias("__v1"), col(&v2_name).cast(DataType::Float64).alias("__v2")])
+        .filter(col("__cat").is_not_null().and(col("__cat").str().strip_chars(lit(" \t\r\n")).neq(lit(""))).and(col("__v1").is_not_null()).and(col("__v1").is_finite()))
         .group_by([col("__cat")])
-        .agg([col("__v1").sum().alias("__s1"), col("__v2").sum().alias("__s2")])
+        .agg([col("__v1").sum().alias("__s1"), col("__v2").sum().alias("__s2"), len().alias("__rows")])
         .with_streaming(true)
         .collect()
         .map_err(|e| format!("Could not aggregate chart data: {e}"))?;
+
+    let kept: usize = grouped.column("__rows").ok().and_then(|c| c.cast(&DataType::UInt64).ok()).and_then(|c| c.u64().ok().map(|u| u.into_iter().flatten().sum::<u64>() as usize)).unwrap_or(0);
+    let blank_count = total.saturating_sub(kept);
+    if grouped.height() == 0 {
+        return Err(if blank_count > 0 { format!("All {blank_count} values are blank. Pick a numeric column for Value") } else { "Pick a numeric column for Value".to_string() });
+    }
 
     let mut entries: Vec<(String, f64, f64)> = Vec::with_capacity(grouped.height());
     if let (Ok(cc), Ok(s1), Ok(s2)) = (grouped.column("__cat").and_then(|c| c.str()), grouped.column("__s1").and_then(|c| c.f64()), grouped.column("__s2").and_then(|c| c.f64())) {
@@ -177,7 +169,7 @@ pub fn extract_pairs(df: Option<&DataFrame>, cat_col: &str, val_col: &str, val2_
         v2.push(b);
     }
 
-    Ok(ExtractedPairs { cats, v1, v2, blank_count, other_count, cat_col: c_name, val_col: v1_name, val2_col: v2_name })
+    Ok(ExtractedPairs { cats, v1, v2, blank_count, other_count, rows: total, cat_col: c_name, val_col: v1_name, val2_col: v2_name })
 }
 
 /// A dashboard tile's numbers for an extended chart: what the screen and the PDF draw.
@@ -210,13 +202,15 @@ pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Re
             anyhow::bail!("The column '{}' of the chart '{}' is not in the table any more. Pick another in the Visuals panel.", c, chart.title);
         }
     }
-    let df = lf.select(wanted.iter().map(|c| col(c.as_str())).collect::<Vec<_>>()).collect().map_err(|e| anyhow::anyhow!("The rows of the chart '{}' could not be read: {e}", chart.title))?;
-    let rows = df.height();
-    if rows == 0 {
-        anyhow::bail!("No rows are left for the chart '{}' (check the page's filters).", chart.title);
-    }
     let val2 = if uses_second_value(&chart.kind) { chart.val2_col.as_str() } else { chart.val_col.as_str() };
-    let pairs = extract_pairs(Some(&df), &chart.cat_col, &chart.val_col, val2, chart.top_n).map_err(anyhow::Error::msg)?;
+    let pairs = pairs_of_lazy(lf, &chart.cat_col, &chart.val_col, val2, chart.top_n).map_err(|e| {
+        if e == NO_ROWS {
+            anyhow::anyhow!("No rows are left for the chart '{}' (check the page's filters).", chart.title)
+        } else {
+            anyhow::anyhow!(e)
+        }
+    })?;
+    let rows = pairs.rows;
     let mut notes = Vec::new();
     if pairs.other_count > 0 {
         notes.push(format!("Top {} + Other ({} categories combined)", chart.top_n.unwrap_or(0), pairs.other_count));

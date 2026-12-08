@@ -854,19 +854,25 @@ impl MicroParquetApp {
                     ui.add_space(micro_parquet::design::spacing::XS);
                     if self.shell6.charts_abc.open {
                         if let Some(tab) = self.tabs.get(self.active_tab) {
-                            let sig = format!("{}:{}:{}:{}", tab.id, tab.exec_steps, tab.total_rows, tab.steps.len());
-                            if self.shell6.charts_abc.full_df_sig != sig && !self.shell6.charts_abc.full_df_loading {
-                                self.shell6.charts_abc.full_df_loading = true;
+                            let c = &self.shell6.charts_abc;
+                            let sig = format!("{}:{}:{}:{}|{}|{}|{}|{:?}", tab.id, tab.exec_steps, tab.total_rows, tab.steps.len(), c.cat_col, c.val_col, c.val2_col, c.top_n);
+                            if c.pairs_sig != sig && !c.pairs_loading {
+                                let (cat_col, val_col, val2_col, top_n) = (c.cat_col.clone(), c.val_col.clone(), c.val2_col.clone(), c.top_n);
+                                self.shell6.charts_abc.pairs_loading = true;
                                 let req = micro_parquet::tab_jobs::ChartsAbcRequest {
                                     tab_id: tab.id,
                                     sig,
                                     source: tab.source.clone(),
                                     steps: tab.steps[..tab.exec_steps].to_vec(),
                                     temp_dir: self.paths.temp_dir.clone(),
+                                    cat_col,
+                                    val_col,
+                                    val2_col,
+                                    top_n,
                                 };
                                 self.jobs.submit(
                                     micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::ChartsAbc, tab.id),
-                                    format!("Load full table for charts: {}", tab.title),
+                                    format!("Work out the chart: {}", tab.title),
                                     true,
                                     move |ctx| {
                                         micro_parquet::tab_jobs::compute_charts_abc_full(req, ctx)
@@ -875,11 +881,16 @@ impl MicroParquetApp {
                                 );
                             }
                         } else {
-                            self.shell6.charts_abc.full_df = None;
-                            self.shell6.charts_abc.full_df_sig.clear();
-                            self.shell6.charts_abc.full_df_loading = false;
+                            self.shell6.charts_abc.pairs = None;
+                            self.shell6.charts_abc.pairs_sig.clear();
+                            self.shell6.charts_abc.pairs_loading = false;
                         }
-                        let full_df = self.shell6.charts_abc.full_df.clone();
+                        // only numbers worked out for the columns asked for now are drawn; after a change they are worked out again
+                        let current = match (self.tabs.get(self.active_tab), &self.shell6.charts_abc) {
+                            (Some(tab), c) => format!("{}:{}:{}:{}|{}|{}|{}|{:?}", tab.id, tab.exec_steps, tab.total_rows, tab.steps.len(), c.cat_col, c.val_col, c.val2_col, c.top_n) == c.pairs_sig,
+                            _ => false,
+                        };
+                        let pairs = if current { self.shell6.charts_abc.pairs.clone() } else { None };
                         let data_dir = self.paths.root_dir.clone();
                         let saved_charts = self.project.extended_charts.clone();
                         let mut chart_action = None;
@@ -887,7 +898,7 @@ impl MicroParquetApp {
                             chart_action = crate::ui::charts_abc::render_charts_abc_studio(
                                 ui,
                                 &mut self.shell6.charts_abc,
-                                full_df.as_ref(),
+                                pairs.as_ref(),
                                 &data_dir,
                                 &saved_charts,
                             );
@@ -902,7 +913,7 @@ impl MicroParquetApp {
                                     crate::ui::charts_abc::ChartsAbcAction::SaveToProject(chart) => {
                                         // R14: a saved chart keeps the table and the columns the preview drew, so "Send to" works from the library
                                         let title = chart.title.clone();
-                                        let (chart, note) = match self.pin_extended_chart(chart.clone(), full_df.as_ref()) {
+                                        let (chart, note) = match self.pin_extended_chart(chart.clone(), pairs.as_ref()) {
                                             Ok(p) => (p, ""),
                                             Err(_) => (chart, " Open its table and save it again before sending it to a dashboard or report."),
                                         };
@@ -911,7 +922,7 @@ impl MicroParquetApp {
                                     }
                                     crate::ui::charts_abc::ChartsAbcAction::AddToDashboard(chart) => {
                                         // the chart keeps the tab it reads and the columns the preview drew, so the tile shows the same chart
-                                        let msg = match self.pin_extended_chart(chart, full_df.as_ref()) {
+                                        let msg = match self.pin_extended_chart(chart, pairs.as_ref()) {
                                             Ok(chart) => {
                                                 let title = chart.title.clone();
                                                 match self.add_extended_chart_to_dashboard(chart) {
@@ -2012,17 +2023,17 @@ impl MicroParquetApp {
 
     /// R14: the chart with the project key of the open table and the columns the preview drew (read from the full table), so the
     /// chart reads the same numbers wherever it goes (dashboard, report). Fails with the reason when the table is not ready.
-    pub(crate) fn pin_extended_chart(&mut self, mut chart: micro_parquet::project::SavedExtendedChart, full_df: Option<&polars::prelude::DataFrame>) -> Result<micro_parquet::project::SavedExtendedChart, String> {
+    pub(crate) fn pin_extended_chart(&mut self, mut chart: micro_parquet::project::SavedExtendedChart, pairs: Option<&Result<micro_parquet::charts::extended::ExtractedPairs, String>>) -> Result<micro_parquet::project::SavedExtendedChart, String> {
         let tab_id = self.tabs.get(self.active_tab).map(|t| t.id);
-        match (tab_id, full_df) {
-            (Some(id), Some(df)) => {
-                let p = crate::ui::charts_abc::extract_pairs(Some(df), &chart.cat_col, &chart.val_col, &chart.val2_col, chart.top_n)?;
+        match (tab_id, pairs) {
+            (Some(id), Some(Ok(p))) => {
                 chart.tab = self.model_ensure_key(id);
-                chart.cat_col = p.cat_col;
-                chart.val_col = p.val_col;
-                chart.val2_col = p.val2_col;
+                chart.cat_col = p.cat_col.clone();
+                chart.val_col = p.val_col.clone();
+                chart.val2_col = p.val2_col.clone();
                 Ok(chart)
             }
+            (_, Some(Err(e))) => Err(e.clone()),
             _ => Err("The table is still loading. Try again in a moment.".to_string()),
         }
     }

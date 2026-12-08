@@ -216,7 +216,7 @@ function drawItem(pi,it,k,wrap){
   else if(ps.cross&&ps.cross.src===it.id)sub.textContent='● Selected: '+ps.cross.value;
   else if(ps.cross&&!it.linked)sub.textContent='Not linked to clicks';
   if(it.kind==='text'||it.kind==='image'){drawStatic(it,f,body);return}
-  if(it.kind==='chart'){if(f.a.x){body.appendChild(el('div','mp-err',f.a.x))}else drawChart(pi,it,f,body)}
+  if(it.kind==='chart'){if(f.a.x){body.appendChild(el('div','mp-err',f.a.x))}else if(f.a.sv){var sv=el('div','mp-svg');sv.innerHTML=dark&&f.a.svd?f.a.svd:f.a.sv;body.appendChild(sv)}else drawChart(pi,it,f,body)}
   else if(it.kind==='pivot')drawPivot(pi,it,f,body);
   else drawKpi(pi,it,f,body);
   if(f.a.x&&it.kind!=='chart')body.appendChild(el('div','mp-err',f.a.x));

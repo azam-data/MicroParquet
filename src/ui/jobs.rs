@@ -217,8 +217,8 @@ impl MicroParquetApp {
                         }
                     }
                     JobKind::ChartsAbc => {
-                        self.shell6.charts_abc.full_df_loading = false;
-                        self.shell6.charts_abc.status = Some(format!("Full-table load failed: {msg}"));
+                        self.shell6.charts_abc.pairs_loading = false;
+                        self.shell6.charts_abc.status = Some(format!("The chart could not be worked out: {msg}"));
                         if let Some(l) = line {
                             self.status_message = l;
                         }
@@ -247,7 +247,7 @@ impl MicroParquetApp {
                         });
                     }
                     if kind == JobKind::ChartsAbc {
-                        self.shell6.charts_abc.full_df_loading = false;
+                        self.shell6.charts_abc.pairs_loading = false;
                     }
                     if kind == JobKind::ShelfChart {
                         self.shell6.shelf_chart_loading = false;
@@ -311,9 +311,9 @@ impl MicroParquetApp {
             }
             JobOutput::ShelfChart(r) => self.apply_shelf_chart(*r),
             JobOutput::ChartsAbc(r) => {
-                self.shell6.charts_abc.full_df_loading = false;
-                self.shell6.charts_abc.full_df_sig = r.sig;
-                self.shell6.charts_abc.full_df = Some(r.full_df);
+                self.shell6.charts_abc.pairs_loading = false;
+                self.shell6.charts_abc.pairs_sig = r.sig;
+                self.shell6.charts_abc.pairs = Some(r.pairs);
             }
             JobOutput::Loaded(l) => {
                 let LoadedTab { mut tab, status } = *l;

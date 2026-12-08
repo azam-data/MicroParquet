@@ -503,8 +503,14 @@ fn answer_core(a: &Answer, scale: &(f64, usize, String), source: &ItemSource, kp
         ItemData::Image(i) => format!("{{\"p\":[{}],\"d\":[],\"im\":{{\"src\":\"data:image/png;base64,{}\",\"alt\":{}}}}}", picks.join(","), i.png_b64, serde_json::to_string(&i.name).unwrap_or_default()),
         ItemData::Problem(m) => format!("{{\"p\":[{}],\"d\":[],\"x\":{}}}", picks.join(","), serde_json::to_string(m).unwrap_or_default()),
         ItemData::Extended(e) => {
-            let m = format!("The {} chart '{}' is drawn in the app and in the PDF and PowerPoint files, not in this file yet.", e.chart.kind, e.chart.title);
-            format!("{{\"p\":[{}],\"d\":[],\"x\":{}}}", picks.join(","), serde_json::to_string(&m).unwrap_or_default())
+            // R15: the picture the app and the PDF draw, in the light and the dark look (the page picks one)
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(720.0, 432.0));
+            let alt = format!("{} chart: {}", e.chart.kind, e.chart.title);
+            let drawn = |dark: bool| crate::charts::extended::extended_layout(e, "", rect, dark).map(|l| crate::charts::svg::layout_svg(&l, &alt));
+            match (drawn(false), drawn(true)) {
+                (Ok(light), Ok(dark)) => format!("{{\"p\":[{}],\"d\":[],\"sv\":{},\"svd\":{}}}", picks.join(","), serde_json::to_string(&light).unwrap_or_default(), serde_json::to_string(&dark).unwrap_or_default()),
+                (Err(m), _) | (_, Err(m)) => format!("{{\"p\":[{}],\"d\":[],\"x\":{}}}", picks.join(","), serde_json::to_string(&m).unwrap_or_default()),
+            }
         }
     }
 }

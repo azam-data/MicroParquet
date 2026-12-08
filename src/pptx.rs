@@ -90,6 +90,8 @@ pub(crate) struct ChartPart {
     pub(crate) unit2: String,
     /// A card's sparkline: no axes, gridlines or legend.
     pub(crate) mini: bool,
+    /// The kind the series on the second axis are drawn as ("line" over bars: a combo or Pareto chart); empty = the same as `kind`.
+    pub(crate) second_kind: &'static str,
 }
 
 fn plain(s: &str) -> String {
@@ -158,7 +160,7 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                 (_, Stack::Percent) => "percentStacked",
             };
             let grouping = if kind == "area" && grouping == "clustered" { "standard" } else { grouping };
-            Body::Chart(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false })
+            Body::Chart(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: "" })
         }
         ChartKind::Donut => {
             let (div, _) = measure_scale(spec, 0, scale);
@@ -173,13 +175,13 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                 numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                 secondary: Vec::new(),
                 unit2: String::new(),
-                mini: false,
+                mini: false, second_kind: "",
             })
         }
         ChartKind::Histogram => match &c.hist {
             Some(h) => {
                 let cats: Vec<String> = h.counts.iter().enumerate().map(|(i, _)| format!("{} \u{2013} {}", format_with_commas(h.edges[i], 2), format_with_commas(h.edges.get(i + 1).copied().unwrap_or(h.edges[i]), 2))).collect();
-                Body::Chart(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false })
+                Body::Chart(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "" })
             }
             None => Body::Note("The histogram has no bins.".into()),
         },
@@ -212,7 +214,7 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                     numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                     secondary: Vec::new(),
                     unit2: String::new(),
-                    mini: false,
+                    mini: false, second_kind: "",
                 })
             }
         },
@@ -300,7 +302,7 @@ fn kpi_body(k: &crate::kpi::KpiValue, spec: &KpiSpec, default_unit: KpiUnit) -> 
         graphic: v.graphic.clone(),
         spark: if v.spark.iter().flatten().count() > 1 {
             let labels: Vec<String> = if k.spark_labels.len() == v.spark.len() { k.spark_labels.clone() } else { (1..=v.spark.len()).map(|i| i.to_string()).collect() };
-            Some(ChartPart { kind: "line", grouping: "standard", horizontal: false, categories: labels, series: vec![Series { name: spec.title.clone(), values: v.spark.clone(), colour: colour_of(0), hidden: false }], unit: String::new(), numfmt: "#,##0.00", secondary: Vec::new(), unit2: String::new(), mini: true })
+            Some(ChartPart { kind: "line", grouping: "standard", horizontal: false, categories: labels, series: vec![Series { name: spec.title.clone(), values: v.spark.clone(), colour: colour_of(0), hidden: false }], unit: String::new(), numfmt: "#,##0.00", secondary: Vec::new(), unit2: String::new(), mini: true, second_kind: "" })
         } else {
             None
         },
@@ -334,12 +336,80 @@ pub(crate) fn body_for(data: &ItemData, scale: &(f64, usize, String), kpi: &Opti
             Ok(png) => Body::Image { png, w: i.w, h: i.h, alt: i.name.clone() },
             Err(e) => Body::Note(format!("{:#}", e)),
         },
-        ItemData::Extended(e) => {
-            let (head, rows) = crate::charts::extended::number_table(e);
-            let n = rows.len();
-            Body::Table { head, rows, indent: vec![0; n], bold: vec![false; n], note: Some(format!("{} chart: its numbers (the chart is drawn in the app and the PDF).", e.chart.kind)) }
-        }
+        ItemData::Extended(e) => extended_body(e),
         ItemData::Problem(m) => Body::Note(m.clone()),
+    }
+}
+
+/// R15: an extended chart as a native, editable PowerPoint chart (its numbers sit in the chart's own sheet): Combo = columns with a
+/// line on the right axis, Funnel = ranked bars lying down (largest on top), Radar = a radar chart, Pareto = ranked columns with the
+/// running share in % on the right axis, Slope = one line per category from the first value to the second. Numbers are the ones the
+/// app and the PDF draw, as they are (no scaling), so the slide agrees with the dashboard.
+fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
+    let p = &e.pairs;
+    let fallback = |why: &str| {
+        let (head, rows) = crate::charts::extended::number_table(e);
+        let n = rows.len();
+        Body::Table { head, rows, indent: vec![0; n], bold: vec![false; n], note: Some(format!("{} chart shown as its numbers: {}", e.chart.kind, why)) }
+    };
+    let series = |name: &str, values: Vec<f64>, i: usize| Series { name: name.to_string(), values: values.into_iter().map(Some).collect(), colour: colour_of(i), hidden: false };
+    let part = |kind: &'static str, grouping: &'static str, horizontal: bool, categories: Vec<String>, series: Vec<Series>| ChartPart {
+        kind,
+        grouping,
+        horizontal,
+        categories,
+        series,
+        unit: p.val_col.clone(),
+        numfmt: "#,##0.00",
+        secondary: Vec::new(),
+        unit2: String::new(),
+        mini: false,
+        second_kind: "",
+    };
+    match e.chart.kind.trim().to_ascii_lowercase().as_str() {
+        "combo" => {
+            let mut c = part("bar", "clustered", false, p.cats.clone(), vec![series(&p.val_col, p.v1.clone(), 0), series(&p.val2_col, p.v2.clone(), 1)]);
+            c.secondary = vec![1];
+            c.unit2 = p.val2_col.clone();
+            c.second_kind = "line";
+            Body::Chart(c)
+        }
+        "funnel" => {
+            let mut stages: Vec<(String, f64)> = p.cats.iter().cloned().zip(p.v1.iter().copied()).collect();
+            stages.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            // a lying bar chart starts at the bottom, so the largest stage goes last to sit on top
+            stages.reverse();
+            let (cats, vals): (Vec<String>, Vec<f64>) = stages.into_iter().unzip();
+            Body::Chart(part("bar", "clustered", true, cats, vec![series(&p.val_col, vals, 0)]))
+        }
+        "radar" => {
+            let mut list = vec![series(&p.val_col, p.v1.clone(), 0)];
+            if p.val2_col != p.val_col {
+                list.push(series(&p.val2_col, p.v2.clone(), 1));
+            }
+            Body::Chart(part("radar", "standard", false, p.cats.clone(), list))
+        }
+        "pareto" => {
+            let mut pairs: Vec<(String, f64)> = p.cats.iter().cloned().zip(p.v1.iter().copied()).collect();
+            pairs.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            let total: f64 = pairs.iter().map(|x| x.1).sum();
+            if pairs.iter().any(|x| x.1 < 0.0) || total <= 0.0 {
+                return fallback("a running share needs values that are not negative");
+            }
+            let mut run = 0.0;
+            let share: Vec<f64> = pairs.iter().map(|x| { run += x.1; run / total * 100.0 }).collect();
+            let (cats, vals): (Vec<String>, Vec<f64>) = pairs.into_iter().unzip();
+            let mut c = part("bar", "clustered", false, cats, vec![series(&p.val_col, vals, 0), series("Running share %", share, 1)]);
+            c.secondary = vec![1];
+            c.unit2 = "%".to_string();
+            c.second_kind = "line";
+            Body::Chart(c)
+        }
+        "slope" => {
+            let list: Vec<Series> = p.cats.iter().enumerate().map(|(i, name)| series(name, vec![p.v1[i], p.v2[i]], i)).collect();
+            Body::Chart(part("line", "standard", false, vec![p.val_col.clone(), p.val2_col.clone()], list))
+        }
+        _ => fallback("this form is not drawn as a PowerPoint chart"),
     }
 }
 
@@ -371,15 +441,15 @@ fn str_cache(vals: &[String]) -> String {
 fn chart_xml(c: &ChartPart) -> String {
     let n = c.categories.len();
     let cat_ref = format!("Sheet1!$A$2:$A${}", n + 1);
-    let ser_xml = |i: usize, s: &Series| -> String {
+    let ser_xml = |i: usize, s: &Series, kind: &str| -> String {
         let col = col_letter(i + 1);
         let fill = if s.hidden { "<a:noFill/>".to_string() } else { format!("<a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill>", hex6(s.colour)) };
-        let sp = match c.kind {
-            "line" => format!("<c:spPr><a:ln w=\"28575\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val=\"none\"/></c:marker>", hex6(s.colour)),
+        let sp = match kind {
+            "line" | "radar" => format!("<c:spPr><a:ln w=\"28575\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val=\"none\"/></c:marker>", hex6(s.colour)),
             "donut" => String::new(),
-            _ => format!("<c:spPr>{}</c:spPr>{}", fill, if c.kind == "bar" { "<c:invertIfNegative val=\"0\"/>" } else { "" }),
+            _ => format!("<c:spPr>{}</c:spPr>{}", fill, if kind == "bar" { "<c:invertIfNegative val=\"0\"/>" } else { "" }),
         };
-        let dpts = if c.kind == "donut" { (0..n).map(|k| format!("<c:dPt><c:idx val=\"{}\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill></c:spPr></c:dPt>", k, hex6(colour_of(k)))).collect::<String>() } else { String::new() };
+        let dpts = if kind == "donut" { (0..n).map(|k| format!("<c:dPt><c:idx val=\"{}\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill></c:spPr></c:dPt>", k, hex6(colour_of(k)))).collect::<String>() } else { String::new() };
         let pts: String = s.values.iter().enumerate().filter_map(|(k, v)| v.map(|x| format!("<c:pt idx=\"{}\"><c:v>{}</c:v></c:pt>", k, x))).collect();
         format!(
             "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:strRef><c:f>Sheet1!${col}$1</c:f><c:strCache>{name}</c:strCache></c:strRef></c:tx>{sp}{dpts}<c:cat><c:strRef><c:f>{cat_ref}</c:f><c:strCache>{cats}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!${col}$2:${col}${last}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"{n}\"/>{pts}</c:numCache></c:numRef></c:val>{smooth}</c:ser>",
@@ -393,22 +463,24 @@ fn chart_xml(c: &ChartPart) -> String {
             last = n + 1,
             n = n,
             pts = pts,
-            smooth = if c.kind == "line" { "<c:smooth val=\"0\"/>" } else { "" }
+            smooth = if kind == "line" { "<c:smooth val=\"0\"/>" } else { "" }
         )
     };
     let overlap = if c.grouping == "stacked" || c.grouping == "percentStacked" { "<c:overlap val=\"100\"/>" } else { "" };
     // one chart group per value axis: the first measure's unit on the left, any other unit on the right
-    let group = |sers: &str, ax: (u32, u32)| match c.kind {
+    let group = |kind: &str, sers: &str, ax: (u32, u32)| match kind {
         "bar" => format!("<c:barChart><c:barDir val=\"{}\"/><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{}<c:gapWidth val=\"80\"/>{}<c:axId val=\"{}\"/><c:axId val=\"{}\"/></c:barChart>", if c.horizontal { "bar" } else { "col" }, c.grouping, sers, overlap, ax.0, ax.1),
         "line" => format!("<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{}<c:marker val=\"1\"/><c:axId val=\"{}\"/><c:axId val=\"{}\"/></c:lineChart>", sers, ax.0, ax.1),
+        "radar" => format!("<c:radarChart><c:radarStyle val=\"marker\"/><c:varyColors val=\"0\"/>{}<c:axId val=\"{}\"/><c:axId val=\"{}\"/></c:radarChart>", sers, ax.0, ax.1),
         "area" => format!("<c:areaChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{}<c:axId val=\"{}\"/><c:axId val=\"{}\"/></c:areaChart>", c.grouping, sers, ax.0, ax.1),
         _ => format!("<c:doughnutChart><c:varyColors val=\"1\"/>{}<c:firstSliceAng val=\"0\"/><c:holeSize val=\"55\"/></c:doughnutChart>", sers),
     };
-    let first: String = c.series.iter().enumerate().filter(|(i, _)| !c.secondary.contains(i)).map(|(i, s)| ser_xml(i, s)).collect();
-    let second: String = c.series.iter().enumerate().filter(|(i, _)| c.secondary.contains(i)).map(|(i, s)| ser_xml(i, s)).collect();
-    let mut groups = group(&first, (111, 112));
+    let first: String = c.series.iter().enumerate().filter(|(i, _)| !c.secondary.contains(i)).map(|(i, s)| ser_xml(i, s, c.kind)).collect();
+    let second_kind = if c.second_kind.is_empty() { c.kind } else { c.second_kind };
+    let second: String = c.series.iter().enumerate().filter(|(i, _)| c.secondary.contains(i)).map(|(i, s)| ser_xml(i, s, second_kind)).collect();
+    let mut groups = group(c.kind, &first, (111, 112));
     if !second.is_empty() {
-        groups.push_str(&group(&second, (113, 114)));
+        groups.push_str(&group(second_kind, &second, (113, 114)));
     }
     let axes = if c.kind == "donut" {
         String::new()
