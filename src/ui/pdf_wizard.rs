@@ -7,8 +7,10 @@ use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
 
 use micro_parquet::pdf_publications::{
-    default_recipe_dirs, scan_pdf_publication, text_boxes_to_df, PdfScan, PdfTableRecipe, RecipeOutcome, RecipeRunResult,
+    default_recipe_dirs, is_as_is, scan_pdf_publication, text_boxes_to_df, PdfScan, PdfTableRecipe, RecipeOutcome, RecipeRunResult,
 };
+
+use crate::ui::pdf_maker::{grid_preview, TableMaker};
 
 use crate::app::MicroParquetApp;
 use crate::ui::theme;
@@ -21,6 +23,8 @@ pub enum WizardStep {
     Recipe,
     Preview,
     Import,
+    /// R16b: the user marks a table on a page (beside the four steps).
+    Mark,
 }
 
 impl WizardStep {
@@ -31,6 +35,7 @@ impl WizardStep {
             WizardStep::Recipe => "Matched recipe",
             WizardStep::Preview => "Preview",
             WizardStep::Import => "Import",
+            WizardStep::Mark => "Mark a table",
         }
     }
 }
@@ -51,6 +56,8 @@ pub struct PdfWizard {
     /// The page shown (one of the focused table's pages).
     pub page: usize,
     pub error: Option<String>,
+    /// R16b: "Mark a table" (a table marked by hand on a page).
+    pub maker: Option<TableMaker>,
 }
 
 /// What the wizard asks the app to do once the dialog is drawn.
@@ -59,6 +66,9 @@ enum WizardAction {
     Close,
     Inspect,
     Import,
+    Mark,
+    ImportMarked,
+    SaveMarked,
 }
 
 impl PdfWizard {
@@ -133,6 +143,34 @@ impl PdfWizard {
         scan.tidy_df(&self.ticked).map_err(|e| format!("{e:#}"))
     }
 
+    /// Ticked tables that import in long format (they share one tab).
+    fn ticks_long(&self) -> bool {
+        self.scan.as_ref().is_some_and(|s| s.matched().iter().any(|(r, _)| self.ticked.contains(&r.id) && !is_as_is(r)))
+    }
+
+    /// Every tab the import opens: the long-format tables together, then each table kept as it is printed.
+    pub fn outputs(&self) -> Result<Vec<(String, polars::prelude::DataFrame)>, String> {
+        let scan = self.scan.as_ref().ok_or("No PDF has been read yet.")?;
+        if self.ticked.is_empty() {
+            return Err("Tick at least one table to import.".into());
+        }
+        let mut out = Vec::new();
+        if self.ticks_long() {
+            out.push((self.tab_label(), self.tidy()?));
+        }
+        out.extend(scan.as_is_tables(&self.ticked).map_err(|e| format!("{e:#}"))?);
+        Ok(out)
+    }
+
+    /// "Mark a table": opens the editor on the page shown.
+    pub fn start_marking(&mut self) {
+        if let Some(scan) = &self.scan {
+            self.maker = Some(TableMaker::new(scan, self.page));
+            self.step = WizardStep::Mark;
+            self.error = None;
+        }
+    }
+
     /// The name the imported tab gets: the file's name.
     pub fn tab_label(&self) -> String {
         self.scan.as_ref().map_or_else(|| "pdf_publication".to_string(), |s| s.issue.clone())
@@ -143,7 +181,7 @@ impl PdfWizard {
         match self.step {
             WizardStep::Pick => false,
             WizardStep::Recipe | WizardStep::Preview => self.scan.as_ref().is_some_and(|s| !s.matched().is_empty()) && !self.ticked.is_empty(),
-            WizardStep::Import => false,
+            WizardStep::Import | WizardStep::Mark => false,
         }
     }
 
@@ -161,7 +199,7 @@ impl PdfWizard {
     pub fn back(&mut self) {
         self.step = match self.step {
             WizardStep::Import => WizardStep::Preview,
-            WizardStep::Preview => WizardStep::Recipe,
+            WizardStep::Preview | WizardStep::Mark => WizardStep::Recipe,
             _ => WizardStep::Pick,
         };
     }
@@ -245,12 +283,33 @@ impl MicroParquetApp {
 
     /// The import: the ticked tables' tidy rows open as a new tab named after the file.
     pub(crate) fn pdf_wizard_import(&mut self) -> Result<(), String> {
-        let df = self.pdf_wizard.tidy()?;
-        let label = self.pdf_wizard.tab_label();
-        let rows = df.height();
+        let outputs = self.pdf_wizard.outputs()?;
+        let file = self.pdf_wizard.tab_label();
+        let rows: usize = outputs.iter().map(|(_, df)| df.height()).sum();
         let n_tables = self.pdf_wizard.ticked.len();
+        for (label, df) in outputs {
+            self.open_in_memory_df(&label, df)?;
+        }
+        let msg = format!("Imported {rows} rows from {n_tables} table(s) of {file}.pdf.");
+        self.shell6.connector_status = Some(msg.clone());
+        self.status_message = msg;
+        self.pdf_wizard = PdfWizard::default();
+        Ok(())
+    }
+
+    /// R16b: the marked table opens as a tab; with `save`, its recipe is saved first (in the
+    /// pdf_recipes folder of the program's data folder), so later issues are read by it.
+    pub(crate) fn pdf_wizard_import_marked(&mut self, save: bool) -> Result<(), String> {
+        let scan = self.pdf_wizard.scan.clone().ok_or("Read a PDF first.")?;
+        let maker = self.pdf_wizard.maker.as_mut().ok_or("Mark a table first.")?;
+        let (label, df) = maker.output(&scan)?;
+        let saved = if save { Some(maker.save(&scan, &self.paths.root_dir.join("pdf_recipes"))?) } else { None };
+        let rows = df.height();
         self.open_in_memory_df(&label, df)?;
-        let msg = format!("Imported {rows} rows from {n_tables} table(s) of {label}.pdf.");
+        let msg = match saved {
+            Some(p) => format!("Imported {rows} rows of \"{label}\" and saved its recipe as {}. Later issues of this publication are read by it.", p.display()),
+            None => format!("Imported {rows} rows of \"{label}\" from {}.pdf (no recipe saved).", scan.issue),
+        };
         self.shell6.connector_status = Some(msg.clone());
         self.status_message = msg;
         self.pdf_wizard = PdfWizard::default();
@@ -282,12 +341,17 @@ impl MicroParquetApp {
         }
         let tk = *theme::tokens(self.dark_mode);
         let recipe_dirs = default_recipe_dirs(Some(&self.paths.root_dir));
-        let preview_rows = if matches!(self.pdf_wizard.step, WizardStep::Preview | WizardStep::Import) { self.pdf_wizard.tidy() } else { Err(String::new()) };
+        let preview_rows = if matches!(self.pdf_wizard.step, WizardStep::Preview | WizardStep::Import) && self.pdf_wizard.ticks_long() { self.pdf_wizard.tidy() } else { Err(String::new()) };
+        let outputs_ok = !matches!(self.pdf_wizard.step, WizardStep::Import) || self.pdf_wizard.outputs().is_ok();
         let mut action: Option<WizardAction> = None;
         let w = &mut self.pdf_wizard;
         theme::modal("Import a PDF publication").default_width(theme::DIALOG_W_PDF_WIZARD).fill_height().show(ctx, |d| {
             d.header(|ui| {
                 ui.horizontal_wrapped(|ui| {
+                    if w.step == WizardStep::Mark {
+                        ui.label(egui::RichText::new(WizardStep::Mark.title()).strong().color(tk.accent));
+                        return;
+                    }
                     for (i, s) in WizardStep::ALL.iter().enumerate() {
                         let text = format!("{}  {}", i + 1, s.title());
                         let rich = if *s == w.step {
@@ -339,7 +403,7 @@ impl MicroParquetApp {
                             theme::warning_label(ui, "No recipe was found in the recipe folders.");
                         }
                         ui.add_space(theme::SPACE_S);
-                        ui.add(egui::Label::new(egui::RichText::new("To read this publication, a recipe has to be written for it. Inspect layout (below) lists every piece of text with its page and position, which is what a recipe is made from.").color(tk.muted)).wrap());
+                        ui.add(egui::Label::new(egui::RichText::new("To read it, mark the table yourself: \"Mark a table\" lets you pick the page, draw a box round the table and import it as it is, once or with a recipe saved for later issues.").color(tk.muted)).wrap());
                         return;
                     }
                     ui.label(format!("{file}: {} page(s). {} table(s) matched a recipe.", scan.pages, matched.len()));
@@ -398,6 +462,17 @@ impl MicroParquetApp {
                         });
                     });
                 }
+                WizardStep::Preview if !w.ticks_long() => {
+                    if let Some(scan) = w.scan.clone() {
+                        for (r, res) in scan.matched().into_iter().filter(|(r, _)| w.ticked.contains(&r.id)) {
+                            ui.label(egui::RichText::new(r.table_name.as_str()).strong());
+                            if let Some(g) = &res.grid {
+                                grid_preview(ui, g, &tk);
+                            }
+                            ui.add_space(theme::SPACE_S);
+                        }
+                    }
+                }
                 WizardStep::Preview => match &preview_rows {
                     Ok(df) => {
                         ui.label(format!("{} rows in long format: one row per number, with its indicator, breakdown, period, unit and status. Blank values were printed as \"---\" or \"NA\" in the PDF; they stay blank, never 0.", df.height()));
@@ -431,14 +506,24 @@ impl MicroParquetApp {
                     }
                     Err(e) => theme::error_label(ui, e),
                 },
+                WizardStep::Mark => {
+                    if let (Some(scan), Some(m)) = (w.scan.clone(), w.maker.as_mut()) {
+                        m.ui(ui, &scan, &tk);
+                    }
+                    if let Some(e) = &w.error {
+                        theme::error_label(ui, e);
+                    }
+                }
                 WizardStep::Import => {
                     let scan = w.scan.clone();
-                    let n = preview_rows.as_ref().map_or(0, |df| df.height());
-                    let label = w.tab_label();
-                    ui.label(format!("{n} rows from {} table(s) open as a new tab named \"{label}\".", w.ticked.len()));
+                    let outs = w.outputs();
+                    let n: usize = outs.as_ref().map_or(0, |o| o.iter().map(|(_, df)| df.height()).sum());
+                    let names = outs.as_ref().map_or(String::new(), |o| o.iter().map(|(l, _)| format!("\"{l}\"")).collect::<Vec<_>>().join(", "));
+                    ui.label(format!("{n} rows from {} table(s) open as new tab(s): {names}.", w.ticked.len()));
                     if let Some(scan) = scan {
                         for (r, res) in scan.matched().into_iter().filter(|(r, _)| w.ticked.contains(&r.id)) {
-                            ui.label(egui::RichText::new(format!("\u{2022} {} ({}): {} rows, {}", r.table_name, r.publication, res.observations.len(), r.unit)).color(tk.muted));
+                            let rows = res.grid.as_ref().filter(|_| is_as_is(r)).map_or(res.observations.len(), |g| g.rows.len());
+                            ui.label(egui::RichText::new(format!("\u{2022} {} ({}): {rows} rows, {}", r.table_name, r.publication, r.unit)).color(tk.muted));
                         }
                     }
                     ui.add_space(theme::SPACE_S);
@@ -463,7 +548,10 @@ impl MicroParquetApp {
                             }
                             let none = w.scan.as_ref().is_some_and(|s| s.matched().is_empty());
                             if none {
-                                if theme::primary_button(ui, "Choose another PDF\u{2026}").clicked() {
+                                if w.step == WizardStep::Recipe && theme::primary_button(ui, "Mark a table\u{2026}").clicked() {
+                                    action = Some(WizardAction::Mark);
+                                }
+                                if ui.button("Choose another PDF\u{2026}").clicked() {
                                     action = Some(WizardAction::ChooseFile);
                                 }
                             } else {
@@ -472,17 +560,34 @@ impl MicroParquetApp {
                                     w.next();
                                 }
                             }
+                            if w.step == WizardStep::Recipe && !none && ui.button("Mark a table\u{2026}").on_hover_text("Pick a page and draw a box round a table to import it as it is, once or with a recipe saved for later issues").clicked() {
+                                action = Some(WizardAction::Mark);
+                            }
                             if w.step == WizardStep::Recipe
                                 && ui.button("Inspect layout (advanced)").on_hover_text("Opens every piece of text in the file with its page and position, as a table: what a new recipe is written from. Nothing is imported.").clicked()
                             {
                                 action = Some(WizardAction::Inspect);
                             }
                         }
+                        WizardStep::Mark => {
+                            if ui.button("Back").clicked() {
+                                w.back();
+                            }
+                            let ready = w.maker.as_ref().is_some_and(|m| matches!(m.preview, Some(Ok(_))));
+                            let once = ui.add_enabled_ui(ready, |ui| theme::primary_button(ui, "Import this table once")).inner;
+                            if once.on_hover_text("Opens the table as a tab; no recipe is saved").clicked() {
+                                action = Some(WizardAction::ImportMarked);
+                            }
+                            let save = ui.add_enabled(ready, egui::Button::new("Save recipe and import"));
+                            if save.on_hover_text("Saves a recipe so later issues of this publication are read by themselves, then opens the table as a tab").clicked() {
+                                action = Some(WizardAction::SaveMarked);
+                            }
+                        }
                         WizardStep::Import => {
                             if ui.button("Back").clicked() {
                                 w.back();
                             }
-                            let ok = preview_rows.is_ok();
+                            let ok = outputs_ok;
                             let go = ui.add_enabled_ui(ok, |ui| theme::primary_button(ui, "Import")).inner;
                             if go.clicked() {
                                 action = Some(WizardAction::Import);
@@ -501,6 +606,14 @@ impl MicroParquetApp {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("PDF publication", &["pdf"]).pick_file() {
                     self.open_pdf_wizard_on(p);
+                }
+            }
+            Some(WizardAction::Mark) => self.pdf_wizard.start_marking(),
+            Some(WizardAction::ImportMarked) | Some(WizardAction::SaveMarked) => {
+                let save = matches!(action, Some(WizardAction::SaveMarked));
+                if let Err(e) = self.pdf_wizard_import_marked(save) {
+                    self.pdf_wizard.error = Some(e.clone());
+                    self.status_message = format!("Could not import the table: {e}");
                 }
             }
             Some(WizardAction::Inspect) => {

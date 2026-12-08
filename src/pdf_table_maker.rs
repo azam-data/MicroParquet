@@ -1,0 +1,744 @@
+//! R16b: making a PDF recipe in the app. The user marks a table on a page (a box round it), the app
+//! suggests its heading lines and column dividers, the user corrects them, and the table is read
+//! "as it is" (the PDF's own rows and columns) or in long format (one row per number). Saved as a
+//! recipe (`PdfTableRecipe::box_table`), the same marking reads later issues: the page is found by
+//! anchor words picked from the page, the box moves up or down with its first heading line, and
+//! anything that does not read the way it did when the recipe was made refuses the table.
+
+use std::collections::BTreeMap;
+
+use anyhow::{bail, Result};
+use polars::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::pdf_publications::{
+    estimate_text_width, first_anchor_page, is_month_word, join_wrapped_label_rows, last_year_in, normalize_pdf_text,
+    parse_cell_value, strip_serial, ColumnBand, PdfTableRecipe, PdfTextBox, RecipeRunResult, SubtotalHandling, TableRegion,
+    TidyObservation,
+};
+
+/// A box on a page, in PDF points (bottom-up y).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MarkedArea {
+    pub page: usize,
+    pub x_min: f64,
+    pub x_max: f64,
+    pub y_bottom: f64,
+    pub y_top: f64,
+}
+
+/// Height above the baseline taken as the middle of a line of text (points).
+const MID_LINE_PT: f64 = 3.0;
+/// The smallest gap between columns that the suggestion turns into a divider (points).
+const MIN_GAP_PT: f64 = 2.0;
+/// How far a number may run over a divider before the table is refused (points; widths are estimates).
+const STRADDLE_SLACK_PT: f64 = 2.5;
+
+impl MarkedArea {
+    /// A box from two corners in any order.
+    pub fn from_corners(page: usize, a: (f64, f64), b: (f64, f64)) -> Self {
+        MarkedArea { page, x_min: a.0.min(b.0), x_max: a.0.max(b.0), y_bottom: a.1.min(b.1), y_top: a.1.max(b.1) }
+    }
+
+    /// Does the box hold this text (its middle)?
+    pub fn holds(&self, b: &PdfTextBox) -> bool {
+        let cx = b.x + b.w * 0.5;
+        let cy = b.y + MID_LINE_PT;
+        b.page == self.page && cx >= self.x_min && cx <= self.x_max && cy >= self.y_bottom && cy <= self.y_top
+    }
+
+    fn shifted(&self, page: usize, dy: f64) -> Self {
+        MarkedArea { page, y_bottom: self.y_bottom + dy, y_top: self.y_top + dy, ..*self }
+    }
+}
+
+/// How the table lands in the data tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TableShape {
+    /// The PDF's rows and columns, its headings as column names.
+    #[default]
+    AsIs,
+    /// One row per number: indicator, breakdown, period, value, unit, status, publication, issue, page.
+    Long,
+}
+
+/// What a column holds (found when the recipe is made; a later issue must read the same way).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColumnKind {
+    Text,
+    Number,
+}
+
+/// A table marked by hand (saved in the recipe).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BoxTable {
+    /// The box as marked on the page the recipe was made from.
+    pub area: MarkedArea,
+    /// How many lines at the top of the box are headings.
+    pub header_lines: usize,
+    /// Column dividers, left to right (x in points, inside the box).
+    pub dividers: Vec<f64>,
+    #[serde(default)]
+    pub shape: TableShape,
+    /// The words of the top heading line that do not change from issue to issue (no numbers or
+    /// months). A later issue finds the table by this line: the box moves up or down with it.
+    #[serde(default)]
+    pub start_text: String,
+    /// The distance from the box's top down to its start line, when the recipe was made (points).
+    #[serde(default)]
+    pub start_gap: f64,
+    /// The same for the first line below the box ("Source: ..."): a later issue's table ends there.
+    /// Empty: the box keeps its height, and a row of numbers right below it refuses the table.
+    #[serde(default)]
+    pub stop_text: String,
+    /// What each column held when the recipe was made.
+    #[serde(default)]
+    pub kinds: Vec<ColumnKind>,
+    /// The headings when the recipe was made (shown in the editor; each issue reads its own).
+    #[serde(default)]
+    pub headings: Vec<String>,
+}
+
+/// A table read from the page: its headings and rows of text, as printed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TableGrid {
+    pub page: usize,
+    /// The box the table was read from on this issue.
+    pub area: MarkedArea,
+    /// The y of each heading line (for the page picture).
+    pub heading_y: Vec<f64>,
+    pub headings: Vec<String>,
+    pub kinds: Vec<ColumnKind>,
+    pub rows: Vec<Vec<String>>,
+    pub row_y: Vec<f64>,
+}
+
+fn sort_rows(mut v: Vec<&PdfTextBox>, tol: f64) -> Vec<Vec<&PdfTextBox>> {
+    v.sort_by(|a, b| b.y.partial_cmp(&a.y).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal)));
+    let mut rows: Vec<Vec<&PdfTextBox>> = Vec::new();
+    for b in v {
+        if let Some(last) = rows.last_mut() {
+            if (last[0].y - b.y).abs() <= tol {
+                last.push(b);
+                continue;
+            }
+        }
+        rows.push(vec![b]);
+    }
+    for r in rows.iter_mut() {
+        r.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+    }
+    rows
+}
+
+/// The lines of text inside a box, top to bottom.
+pub fn lines_in<'a>(boxes: &'a [PdfTextBox], area: &MarkedArea, tol: f64) -> Vec<Vec<&'a PdfTextBox>> {
+    sort_rows(boxes.iter().filter(|b| area.holds(b) && !b.text.trim().is_empty()).collect(), tol)
+}
+
+/// A number as a table prints one ("1,234.5", "-0.25", "(3.1)"); not a bare small integer or a year.
+fn is_data_number(text: &str) -> bool {
+    let t = text.trim();
+    let digits = t.chars().filter(|c| c.is_ascii_digit()).count();
+    if digits == 0 || parse_cell_value(t, &[]).is_err() {
+        return false;
+    }
+    let is_year = digits == 4 && t.len() == 4 && (t.starts_with("19") || t.starts_with("20"));
+    (t.contains('.') || t.contains(',') || digits >= 3) && !is_year
+}
+
+fn is_missing(text: &str, missing: &[String]) -> bool {
+    let t = text.trim();
+    !t.is_empty() && missing.iter().any(|m| !m.is_empty() && m.eq_ignore_ascii_case(t))
+}
+
+/// The app's first guess for a box: how many heading lines it starts with, and where the columns
+/// are split (the middle of each vertical gap that no line of the table's body crosses).
+pub fn suggest(boxes: &[PdfTextBox], area: &MarkedArea, tol: f64, missing: &[String]) -> (usize, Vec<f64>) {
+    let lines = lines_in(boxes, area, tol);
+    let header = lines
+        .iter()
+        .position(|l| {
+            let data = l.iter().filter(|b| is_data_number(&b.text) || is_missing(&b.text, missing)).count();
+            data >= 1 && data * 2 >= l.len().saturating_sub(1).max(1)
+        })
+        .unwrap_or(lines.len().min(1));
+    let body = &lines[header.min(lines.len())..];
+    if body.is_empty() || area.x_max - area.x_min < 2.0 {
+        return (header, Vec::new());
+    }
+    let x0 = area.x_min.floor();
+    let bins = ((area.x_max - x0).ceil() as usize).max(1);
+    let mut cover = vec![0usize; bins];
+    for l in body {
+        let mut seen = vec![false; bins];
+        for b in l {
+            let w = if b.w > 0.0 { b.w } else { estimate_text_width(&b.text, 7.0) };
+            let a = ((b.x - 0.5 - x0).max(0.0)) as usize;
+            let z = (((b.x + w + 0.5) - x0).max(0.0).ceil() as usize).min(bins);
+            for s in seen.iter_mut().take(z).skip(a) {
+                *s = true;
+            }
+        }
+        for (c, s) in cover.iter_mut().zip(seen) {
+            *c += usize::from(s);
+        }
+    }
+    let allowed = body.len() / 20;
+    let free: Vec<bool> = cover.iter().map(|&c| c <= allowed).collect();
+    let mut dividers = Vec::new();
+    let mut i = 0;
+    let first_covered = free.iter().position(|f| !f).unwrap_or(bins);
+    let last_covered = free.iter().rposition(|f| !f).unwrap_or(0);
+    i = i.max(first_covered);
+    while i < last_covered {
+        if free[i] {
+            let start = i;
+            while i < last_covered && free[i] {
+                i += 1;
+            }
+            if (i - start) as f64 >= MIN_GAP_PT {
+                dividers.push(x0 + (start + i) as f64 / 2.0);
+            }
+        } else {
+            i += 1;
+        }
+    }
+    (header, dividers)
+}
+
+/// The column bands of a box split by its dividers.
+pub fn bands(area: &MarkedArea, dividers: &[f64]) -> Vec<(f64, f64)> {
+    let mut edges = vec![area.x_min];
+    let mut d: Vec<f64> = dividers.iter().copied().filter(|x| *x > area.x_min && *x < area.x_max).collect();
+    d.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    edges.extend(d);
+    edges.push(area.x_max);
+    edges.windows(2).map(|w| (w[0], w[1])).collect()
+}
+
+fn column_of(b: &PdfTextBox, bands: &[(f64, f64)]) -> usize {
+    let cx = b.x + b.w * 0.5;
+    bands.iter().position(|(a, z)| cx < *z || (cx - *a).abs() < f64::EPSILON).unwrap_or(bands.len().saturating_sub(1))
+}
+
+/// The words of a line that stay the same from issue to issue: the longest run with no digits and
+/// no month names.
+pub fn stable_words(text: &str) -> String {
+    let norm = normalize_pdf_text(text);
+    let mut best: Vec<&str> = Vec::new();
+    let mut cur: Vec<&str> = Vec::new();
+    for w in norm.split_whitespace() {
+        if w.chars().any(|c| c.is_ascii_digit()) || is_month_word(w) {
+            if cur.len() > best.len() {
+                best = std::mem::take(&mut cur);
+            }
+            cur.clear();
+        } else {
+            cur.push(w);
+        }
+    }
+    if cur.len() > best.len() {
+        best = cur;
+    }
+    best.join(" ")
+}
+
+fn line_text(l: &[&PdfTextBox]) -> String {
+    l.iter().map(|b| b.text.trim()).collect::<Vec<_>>().join(" ")
+}
+
+/// The text of the line on `page` that holds `needle` (case and spacing ignored), nearest `near_y`.
+fn find_line_y(page_lines: &[Vec<&PdfTextBox>], needle: &str, near_y: f64, below: Option<f64>) -> Option<f64> {
+    let needle = normalize_pdf_text(needle).to_lowercase();
+    page_lines
+        .iter()
+        .filter(|l| below.map_or(true, |y| l[0].y < y))
+        .filter(|l| normalize_pdf_text(&line_text(l)).to_lowercase().contains(&needle))
+        .map(|l| l[0].y)
+        .min_by(|a, b| (a - near_y).abs().partial_cmp(&(b - near_y).abs()).unwrap_or(std::cmp::Ordering::Equal))
+}
+
+/// Anchor words that pick out `page`: stable words from the lines above the box (titles first),
+/// then from its headings, added until the first page holding all of them is this page.
+pub fn pick_anchors(boxes: &[PdfTextBox], area: &MarkedArea, tol: f64) -> Result<Vec<String>> {
+    let page_lines = sort_rows(boxes.iter().filter(|b| b.page == area.page).collect(), tol);
+    let mut cands: Vec<String> = Vec::new();
+    // Nearest the table first: its own title before the page's letterhead.
+    let above = page_lines.iter().rev().filter(|l| l[0].y + MID_LINE_PT > area.y_top);
+    let inside = page_lines.iter().filter(|l| l[0].y + MID_LINE_PT <= area.y_top && l[0].y + MID_LINE_PT >= area.y_bottom).take(4);
+    for l in above.chain(inside) {
+        for b in l.iter() {
+            let s = stable_words(&b.text);
+            if s.split_whitespace().count() >= 2 && s.len() >= 8 && !cands.iter().any(|c| c.eq_ignore_ascii_case(&s)) {
+                cands.push(s);
+            }
+        }
+    }
+    if cands.is_empty() {
+        bail!("No title or heading words were found on page {} to recognise it by. Type anchor words that appear on this page in every issue.", area.page);
+    }
+    let mut chosen: Vec<String> = Vec::new();
+    for c in cands {
+        chosen.push(c);
+        let probe = PdfTableRecipe { anchors: chosen.clone(), ..blank_recipe() };
+        if chosen.len() >= 2 && first_anchor_page(&probe, boxes) == Some(area.page) {
+            return Ok(chosen);
+        }
+        if chosen.len() == 1 && first_anchor_page(&probe, boxes) == Some(area.page) && chosen[0].split_whitespace().count() >= 4 {
+            return Ok(chosen);
+        }
+    }
+    let probe = PdfTableRecipe { anchors: chosen.clone(), ..blank_recipe() };
+    if first_anchor_page(&probe, boxes) == Some(area.page) {
+        return Ok(chosen);
+    }
+    bail!(
+        "The title and heading words of page {} also appear on an earlier page, so a recipe could not tell them apart. Type anchor words that only this page has.",
+        area.page
+    )
+}
+
+/// The title words that hold the issue's year: the nearest line above the box with a year in it.
+pub fn title_year_needle(boxes: &[PdfTextBox], area: &MarkedArea, tol: f64) -> Option<String> {
+    let page_lines = sort_rows(boxes.iter().filter(|b| b.page == area.page).collect(), tol);
+    page_lines
+        .iter()
+        .rev()
+        .filter(|l| l[0].y + MID_LINE_PT > area.y_top)
+        .flat_map(|l| l.iter())
+        .filter(|b| last_year_in(&b.text).is_some())
+        .map(|b| stable_words(&b.text))
+        .find(|s| s.split_whitespace().count() >= 2)
+}
+
+/// A recipe with nothing in it (for building one in the editor).
+pub fn blank_recipe() -> PdfTableRecipe {
+    PdfTableRecipe {
+        id: String::new(),
+        publication: String::new(),
+        table_name: String::new(),
+        unit: String::new(),
+        anchors: Vec::new(),
+        columns: Vec::new(),
+        row_tolerance: 4.5,
+        y_bounds: None,
+        default_indicator: String::new(),
+        min_populated_value_cols: 1,
+        stop_keywords: Vec::new(),
+        required_header_tokens: Vec::new(),
+        start_keywords: Vec::new(),
+        auto_columns: None,
+        rules: serde_json::from_str("{}").unwrap_or_default(),
+        box_table: None,
+    }
+}
+
+/// Is this a recipe being made (the box is read where it was drawn) or one tried on an issue?
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Make,
+    Match,
+}
+
+fn dedupe(mut names: Vec<String>) -> Vec<String> {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    for n in names.iter_mut() {
+        let k = n.to_lowercase();
+        let c = seen.entry(k).or_insert(0);
+        *c += 1;
+        if *c > 1 {
+            *n = format!("{n} ({c})");
+        }
+    }
+    names
+}
+
+fn is_plain_number(raw: &str, missing: &[String]) -> bool {
+    matches!(parse_cell_value(raw, missing), Ok((_, None)))
+}
+
+/// Reads a marked table. In `Make` the box is read where it was drawn and the column kinds, start
+/// and stop lines are found; in `Match` the page is found by the anchors, the box follows its start
+/// line, and every difference from the recipe refuses the table.
+pub fn read_table(recipe: &PdfTableRecipe, boxes: &[PdfTextBox], mode: Mode) -> Result<(TableGrid, BoxTable)> {
+    let Some(bt) = &recipe.box_table else { bail!("Recipe '{}' has no marked table.", recipe.id) };
+    let tol = recipe.row_tolerance;
+    let rules = &recipe.rules;
+    let name = if recipe.table_name.is_empty() { recipe.id.clone() } else { recipe.table_name.clone() };
+    let mut out_bt = bt.clone();
+
+    let page = match mode {
+        Mode::Make => bt.area.page,
+        Mode::Match => first_anchor_page(recipe, boxes).ok_or_else(|| {
+            anyhow::anyhow!("Layout changed for \"{name}\": no page has all of its anchor words {:?}", recipe.anchors)
+        })?,
+    };
+    let page_lines = sort_rows(boxes.iter().filter(|b| b.page == page).collect(), tol);
+    if page_lines.is_empty() {
+        bail!("Page {page} has no text to read.");
+    }
+
+    // Where the box sits on this issue.
+    let mut area = bt.area.shifted(page, 0.0);
+    let lines0 = lines_in(boxes, &area, tol);
+    if mode == Mode::Make {
+        if bt.area.x_max - bt.area.x_min < 4.0 || bt.area.y_top - bt.area.y_bottom < 4.0 {
+            bail!("Draw a box round the table on the page.");
+        }
+        out_bt.start_text = lines0.first().map(|l| stable_words(&line_text(l))).unwrap_or_default();
+        out_bt.start_gap = lines0.first().map_or(0.0, |l| bt.area.y_top - l[0].y);
+        out_bt.stop_text = page_lines
+            .iter()
+            .find(|l| l[0].y + MID_LINE_PT < area.y_bottom)
+            .map(|l| stable_words(&line_text(l)))
+            .unwrap_or_default();
+    } else {
+        if !bt.start_text.is_empty() {
+            let made_y = bt.area.y_top - bt.start_gap;
+            let y = find_line_y(&page_lines, &bt.start_text, made_y, None).ok_or_else(|| {
+                anyhow::anyhow!("Layout changed for \"{name}\": its first heading line (\"{}\") was not found on page {page}", bt.start_text)
+            })?;
+            area = bt.area.shifted(page, y - made_y);
+        }
+        if !bt.stop_text.is_empty() {
+            let stop_y = find_line_y(&page_lines, &bt.stop_text, area.y_bottom, Some(area.y_top)).ok_or_else(|| {
+                anyhow::anyhow!("Layout changed for \"{name}\": the line that ends the table (\"{}\") was not found below it on page {page}", bt.stop_text)
+            })?;
+            area.y_bottom = stop_y + MID_LINE_PT + tol.min(MID_LINE_PT);
+        } else if let Some(next) = page_lines.iter().find(|l| l[0].y + MID_LINE_PT < area.y_bottom) {
+            let inside_x = |b: &&&PdfTextBox| {
+                let cx = b.x + b.w * 0.5;
+                cx >= area.x_min && cx <= area.x_max
+            };
+            if next.iter().filter(inside_x).any(|b| is_data_number(&b.text)) && area.y_bottom - (next[0].y + MID_LINE_PT) < tol * 4.0 {
+                bail!("Layout changed for \"{name}\": a row of numbers (\"{}\") sits right below the table on page {page}, so the table is longer than when the recipe was made", line_text(next));
+            }
+        }
+    }
+
+    let lines = lines_in(boxes, &area, tol);
+    if lines.is_empty() {
+        bail!("The box on page {page} holds no text.");
+    }
+    let bands = bands(&area, &bt.dividers);
+    let ncol = bands.len();
+    let header_n = bt.header_lines.min(lines.len());
+
+    // Headings: each line's text into its column; a box spanning several columns heads each of them.
+    let mut head_parts: Vec<Vec<String>> = vec![Vec::new(); ncol];
+    for l in &lines[..header_n] {
+        for b in l.iter() {
+            let (bx0, bx1) = (b.x, b.x + b.w);
+            let spans: Vec<usize> = bands
+                .iter()
+                .enumerate()
+                .filter(|(_, (a, z))| {
+                    let ov = bx1.min(*z) - bx0.max(*a);
+                    ov > 0.0 && ov >= 0.5 * (z - a).min(b.w.max(1.0))
+                })
+                .map(|(i, _)| i)
+                .collect();
+            let targets = if spans.len() >= 2 { spans } else { vec![column_of(b, &bands)] };
+            for t in targets {
+                head_parts[t].push(b.text.trim().to_string());
+            }
+        }
+    }
+    let title_year = match &rules.year_from_title {
+        Some(needle) => {
+            let needle_l = normalize_pdf_text(needle).to_lowercase();
+            let y = page_lines
+                .iter()
+                .flat_map(|l| l.iter())
+                .map(|b| normalize_pdf_text(&b.text))
+                .filter(|t| t.to_lowercase().contains(&needle_l))
+                .find_map(|t| last_year_in(&t));
+            match y {
+                Some(y) => Some(y),
+                None => bail!("Layout changed for \"{name}\": the title with the issue's year (\"{needle}\") was not found on page {page}"),
+            }
+        }
+        None => None,
+    };
+    let headings: Vec<String> = head_parts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let mut h = normalize_pdf_text(&p.join(" "));
+            if let Some(y) = &title_year {
+                if h.split_whitespace().any(is_month_word) && last_year_in(&h).is_none() {
+                    h = format!("{h} {y}");
+                }
+            }
+            if h.is_empty() {
+                format!("Column {}", i + 1)
+            } else {
+                h
+            }
+        })
+        .collect();
+    let headings = dedupe(headings);
+    if mode == Mode::Match {
+        for (i, (h, made)) in head_parts.iter().zip(&bt.headings).enumerate() {
+            let was_named = !made.starts_with("Column ");
+            if was_named && h.is_empty() {
+                bail!("Layout changed for \"{name}\": column {} (\"{made}\") has no heading on page {page}", i + 1);
+            }
+        }
+    }
+
+    // Body rows.
+    let mut body: Vec<Vec<&PdfTextBox>> = lines[header_n..].to_vec();
+    if rules.join_wrapped_labels && ncol >= 2 {
+        // The name is everything left of the first column that holds numbers (a serial number
+        // column goes with it).
+        let first_value = (1..ncol)
+            .find(|&c| body.iter().flatten().any(|b| column_of(b, &bands) == c && is_data_number(&b.text)))
+            .unwrap_or(1);
+        let mut cols = vec![ColumnBand { name: String::new(), x_min: f64::MIN, x_max: bands[first_value].0, unit: None }];
+        cols.extend(bands[first_value..].iter().map(|(a, z)| ColumnBand { name: String::new(), x_min: *a, x_max: *z, unit: None }));
+        body = join_wrapped_label_rows(body, &cols, tol * 2.5, &rules.heading_keywords);
+    }
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut row_y: Vec<f64> = Vec::new();
+    for l in &body {
+        let mut cells: Vec<Vec<&str>> = vec![Vec::new(); ncol];
+        // A row joined from wrapped lines: each line left to right, top line first.
+        let ordered: Vec<&PdfTextBox> = sort_rows(l.clone(), tol).into_iter().flatten().collect();
+        for b in ordered {
+            let c = column_of(b, &bands);
+            if is_data_number(&b.text) {
+                if let Some(d) = bands.iter().skip(1).map(|(a, _)| *a).find(|d| b.x < d - STRADDLE_SLACK_PT && b.x + b.w > d + STRADDLE_SLACK_PT) {
+                    bail!(
+                        "Layout changed for \"{name}\": the number {} on page {page} crosses the column divider at {:.0} pt, so the columns have moved",
+                        b.text.trim(),
+                        d
+                    );
+                }
+            }
+            let mut t = b.text.trim();
+            if c == 0 && rules.strip_serial_numbers {
+                t = strip_serial(t);
+            }
+            if !t.is_empty() {
+                cells[c].push(t);
+            }
+        }
+        let cells: Vec<String> = cells.into_iter().map(|v| v.join(" ")).collect();
+        if cells.iter().all(|c| c.is_empty()) {
+            continue;
+        }
+        row_y.push(l[0].y);
+        rows.push(cells);
+    }
+    if rows.is_empty() {
+        bail!("The box on page {page} has headings but no rows under them. Make the box taller or use fewer heading lines.");
+    }
+
+    // Column kinds. A column of whole numbers left of the names is a serial number (text).
+    let numeric: Vec<bool> = (0..ncol)
+        .map(|c| {
+            let vals: Vec<&str> = rows.iter().map(|r| r[c].as_str()).filter(|s| !s.is_empty()).collect();
+            let any_num = vals.iter().any(|v| !is_missing(v, &rules.missing_tokens) && is_plain_number(v, &rules.missing_tokens));
+            any_num && vals.iter().all(|v| is_plain_number(v, &rules.missing_tokens))
+        })
+        .collect();
+    let first_text = numeric.iter().position(|n| !n).unwrap_or(ncol);
+    let kinds: Vec<ColumnKind> = (0..ncol)
+        .map(|c| {
+            let serial = c < first_text && rows.iter().all(|r| r[c].chars().all(|ch| ch.is_ascii_digit()));
+            if numeric[c] && !serial {
+                ColumnKind::Number
+            } else {
+                ColumnKind::Text
+            }
+        })
+        .collect();
+    match mode {
+        Mode::Make => {
+            out_bt.kinds = kinds.clone();
+            out_bt.headings = headings.clone();
+        }
+        Mode::Match => {
+            if bt.kinds.len() != ncol {
+                bail!("Recipe \"{name}\" is damaged: it lists {} column kinds for {ncol} columns. Make it again.", bt.kinds.len());
+            }
+            for (r, row) in rows.iter().enumerate() {
+                for (c, cell) in row.iter().enumerate() {
+                    if cell.is_empty() {
+                        continue;
+                    }
+                    match bt.kinds[c] {
+                        ColumnKind::Number if !is_plain_number(cell, &rules.missing_tokens) => bail!(
+                            "Layout changed for \"{name}\": \"{cell}\" in column \"{}\" (row {}) on page {page} is not a number",
+                            headings[c],
+                            r + 1
+                        ),
+                        ColumnKind::Text if is_data_number(cell) && c > 0 && rows.len() > 1 && is_plain_number(cell, &rules.missing_tokens) && bt.kinds.iter().filter(|k| **k == ColumnKind::Number).count() > 0 && cell.contains('.') => bail!(
+                            "Layout changed for \"{name}\": the number {cell} on page {page} is in the text column \"{}\", so the columns have moved",
+                            headings[c]
+                        ),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    let heading_y = lines[..header_n].iter().map(|l| l[0].y).collect();
+    Ok((TableGrid { page, area, heading_y, headings, kinds, rows, row_y }, out_bt))
+}
+
+/// Makes the recipe ready to save: column kinds, start and stop lines and headings filled in from
+/// the page, the box's top set a fixed distance above its first line, and a check that the
+/// finished recipe reads the same table back from the same file.
+pub fn finalize(recipe: &PdfTableRecipe, boxes: &[PdfTextBox]) -> Result<PdfTableRecipe> {
+    let (grid, bt) = read_table(recipe, boxes, Mode::Make)?;
+    let mut out = recipe.clone();
+    out.box_table = Some(bt);
+    if out.anchors.is_empty() {
+        bail!("The recipe has no anchor words, so it could not find its page in a later issue.");
+    }
+    let (back, _) = read_table(&out, boxes, Mode::Match)?;
+    if back.rows != grid.rows || back.headings != grid.headings {
+        bail!(
+            "The recipe does not read the same table back from this file (it finds page {} with {} rows; the box has {}). Check the anchor words.",
+            back.page,
+            back.rows.len(),
+            grid.rows.len()
+        );
+    }
+    Ok(out)
+}
+
+fn is_subtotal(label: &str, rules: &crate::pdf_publications::RowRules) -> bool {
+    let l = label.trim().to_lowercase();
+    rules.subtotal_keywords.iter().any(|k| {
+        let k = k.to_lowercase();
+        l == k || l.starts_with(&format!("{k} ")) || l.ends_with(&format!(" {k}"))
+    })
+}
+
+/// The long rows of a grid: one per number.
+pub fn grid_observations(recipe: &PdfTableRecipe, grid: &TableGrid, issue: &str) -> Result<Vec<TidyObservation>> {
+    let indicator = if !recipe.default_indicator.is_empty() {
+        recipe.default_indicator.clone()
+    } else if !recipe.table_name.is_empty() {
+        recipe.table_name.clone()
+    } else {
+        recipe.id.clone()
+    };
+    let text_cols: Vec<usize> = grid.kinds.iter().enumerate().filter(|(_, k)| **k == ColumnKind::Text).map(|(i, _)| i).collect();
+    let mut obs = Vec::new();
+    for row in &grid.rows {
+        let breakdown = text_cols.iter().map(|&c| row[c].as_str()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" \u{00B7} ");
+        let sub = is_subtotal(&breakdown, &recipe.rules);
+        if sub && recipe.rules.subtotal_handling == SubtotalHandling::Drop {
+            continue;
+        }
+        for (c, k) in grid.kinds.iter().enumerate() {
+            // Nothing printed: no row (a section heading, a gap). A blank printed as "---" or "NA" is a row with no value.
+            if *k != ColumnKind::Number || row[c].trim().is_empty() {
+                continue;
+            }
+            let (value, status) = parse_cell_value(&row[c], &recipe.rules.missing_tokens)
+                .map_err(|e| anyhow::anyhow!("\"{}\" in column \"{}\": {e}", row[c], grid.headings[c]))?;
+            obs.push(TidyObservation {
+                indicator: indicator.clone(),
+                breakdown: breakdown.clone(),
+                period: grid.headings[c].clone(),
+                value,
+                unit: recipe.unit.clone(),
+                status: status.unwrap_or_else(|| "final".into()),
+                publication: recipe.publication.clone(),
+                issue: issue.to_string(),
+                page: grid.page,
+                is_subtotal: sub,
+            });
+        }
+    }
+    Ok(obs)
+}
+
+/// The table as the PDF prints it: its headings as column names; a number column as numbers (a
+/// blank printed as "---" or "NA" stays blank, never 0), any other column as text.
+pub fn grid_to_df(grid: &TableGrid, missing: &[String]) -> Result<DataFrame> {
+    let mut cols: Vec<Series> = Vec::with_capacity(grid.headings.len());
+    for (c, h) in grid.headings.iter().enumerate() {
+        match grid.kinds.get(c).copied().unwrap_or(ColumnKind::Text) {
+            ColumnKind::Number => {
+                let mut v: Vec<Option<f64>> = Vec::with_capacity(grid.rows.len());
+                for (r, row) in grid.rows.iter().enumerate() {
+                    let (x, _) = parse_cell_value(&row[c], missing)
+                        .map_err(|_| anyhow::anyhow!("\"{}\" in column \"{h}\" (row {}) is not a number", row[c], r + 1))?;
+                    v.push(x);
+                }
+                cols.push(Series::new(h.as_str().into(), v));
+            }
+            ColumnKind::Text => {
+                let v: Vec<Option<&str>> = grid.rows.iter().map(|row| Some(row[c].as_str()).filter(|s| !s.is_empty())).collect();
+                cols.push(Series::new(h.as_str().into(), v));
+            }
+        }
+    }
+    Ok(DataFrame::new(cols)?)
+}
+
+/// `run_recipe` for a hand-marked table.
+pub fn run_box_recipe(recipe: &PdfTableRecipe, boxes: &[PdfTextBox], issue: &str) -> Result<RecipeRunResult> {
+    let (grid, _) = read_table(recipe, boxes, Mode::Match)?;
+    Ok(result_of(recipe, grid, issue)?)
+}
+
+/// The run result of a grid (the editor's preview uses it too).
+pub fn result_of(recipe: &PdfTableRecipe, grid: TableGrid, issue: &str) -> Result<RecipeRunResult> {
+    let observations = grid_observations(recipe, &grid, issue)?;
+    let region = TableRegion {
+        page: grid.page,
+        y_top: grid.row_y.first().copied().unwrap_or(grid.area.y_top),
+        y_bottom: grid.row_y.last().copied().unwrap_or(grid.area.y_bottom),
+    };
+    Ok(RecipeRunResult {
+        recipe_id: recipe.id.clone(),
+        publication: recipe.publication.clone(),
+        issue: issue.to_string(),
+        matched_pages: vec![grid.page],
+        observations,
+        regions: vec![region],
+        grid: Some(grid),
+    })
+}
+
+/// A recipe id from its names: lower case letters and digits joined by "_", starting "user_".
+pub fn recipe_id(publication: &str, table: &str) -> String {
+    let raw = format!("{publication} {table}");
+    let mut id = String::from("user");
+    let mut gap = true;
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            if gap {
+                id.push('_');
+            }
+            id.push(ch.to_ascii_lowercase());
+            gap = false;
+        } else {
+            gap = true;
+        }
+    }
+    id
+}
+
+/// Writes a finished recipe as `<id>.json` in `dir`. An existing recipe of that name is not
+/// overwritten: the user is asked for another name.
+pub fn save_recipe(dir: &std::path::Path, recipe: &PdfTableRecipe) -> Result<std::path::PathBuf> {
+    std::fs::create_dir_all(dir).map_err(|e| anyhow::anyhow!("Could not create the recipe folder {}: {e}", dir.display()))?;
+    let path = dir.join(format!("{}.json", recipe.id));
+    if path.exists() {
+        bail!("A recipe called \"{}\" already exists in {}. Give the table another name.", recipe.id, dir.display());
+    }
+    let json = serde_json::to_string_pretty(recipe)?;
+    std::fs::write(&path, json).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", path.display()))?;
+    Ok(path)
+}

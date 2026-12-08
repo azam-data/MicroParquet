@@ -513,6 +513,18 @@ pub const PDF_PREVIEW_STROKE: f32 = 1.5;
 pub const PDF_PREVIEW_LINE: f32 = 1.0;
 /// The rows the preview step lists (all are imported).
 pub const PDF_PREVIEW_ROWS: usize = 200;
+/// R16b "Mark a table": the tallest the page is drawn (the whole page fits the dialog at 1536 × 864, 125 %).
+pub const PDF_MARK_PAGE_H: f32 = 540.0;
+/// R16b "Mark a table": the most heading lines a box may have.
+pub const PDF_MAX_HEADING_LINES: usize = 12;
+/// How close (pixels) the pointer must be to a column line to drag it.
+pub const PDF_DIVIDER_GRAB_PX: f32 = 6.0;
+/// The smallest box that counts as drawn (PDF points); a click is not a box.
+pub const PDF_MIN_BOX_PT: f64 = 6.0;
+/// The width of the section-heading words box.
+pub const PDF_MAKER_FIELD_W: f32 = 120.0;
+/// The tallest the marked table's preview is drawn.
+pub const PDF_MAKER_GRID_H: f32 = 320.0;
 /// How often the wizard looks for the finished read of a file, in milliseconds.
 pub const PDF_WIZARD_POLL_MS: u64 = 100;
 pub const DIALOG_W_PIVOT: f32 = 720.0;
