@@ -15,7 +15,7 @@ use polars::prelude::{DataFrame, DataType, NamedFrom, Series};
 const ROWS: usize = 10_000;
 const BRANCHES: [&str; 4] = ["Dhaka", "Chattogram", "Sylhet", "Khulna"];
 
-/// 10,000 loans: Account, Branch, Balance, Rate, Process Date. The first half is on 30 Sep 2026 and the second half on
+/// 10,000 loans: Account, Branch, Balance, Rate, Process Date, Region, Revenue (both editions' chart columns are there). The first half is on 30 Sep 2026 and the second half on
 /// 31 Oct 2026, so the last date is only in rows the grid's first page never holds.
 fn loans() -> DataFrame {
     let sep = chrono::NaiveDate::from_ymd_opt(2026, 9, 30).expect("date");
@@ -29,6 +29,8 @@ fn loans() -> DataFrame {
         Series::new("Balance".into(), (0..ROWS).map(|i| ((i * 7_919) % 100_000) as f64 * 1_000.0 + 0.5).collect::<Vec<f64>>()).into(),
         Series::new("Rate".into(), (0..ROWS).map(|i| 4.0 + ((i * 37) % 900) as f64 / 100.0).collect::<Vec<f64>>()).into(),
         date,
+        Series::new("Region".into(), (0..ROWS).map(|i| if i % 4 < 2 { "North" } else { "South" }).collect::<Vec<_>>()).into(),
+        Series::new("Revenue".into(), (0..ROWS).map(|i| ((i * 31) % 1_000) as f64).collect::<Vec<f64>>()).into(),
     ])
     .expect("frame")
 }
@@ -88,8 +90,8 @@ fn r13_a_10000_row_data_table_prints_every_row_with_the_header_on_each_page_in_t
     assert!(doc.page_numbers);
     let Some(ReportBlock::FlowTable { headers, rows, right, .. }) = doc.blocks.iter().find(|b| matches!(b, ReportBlock::FlowTable { .. })) else { panic!("a table") };
     assert_eq!(rows.len(), ROWS, "every row, not the grid's first page");
-    assert_eq!(headers, &vec!["Account", "Branch", "Balance", "Rate", "Process Date"]);
-    assert_eq!(right, &vec![false, false, true, true, false], "numbers on the right");
+    assert_eq!(headers, &vec!["Account", "Branch", "Balance", "Rate", "Process Date", "Region", "Revenue"]);
+    assert_eq!(right, &vec![false, false, true, true, false, false, true], "numbers on the right");
 
     // each value reads as the grid shows it: the grid's own cell function, on the whole table
     let tab = &rig.app.tabs[0];
