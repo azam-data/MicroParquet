@@ -66,6 +66,7 @@ pub mod pick;
 pub mod normaliser;
 pub mod pivot;
 pub mod pivot_bar;
+pub mod library;
 pub mod visuals_shelf;
 pub mod pivot_builder;
 pub mod pivot_layout;
@@ -163,6 +164,8 @@ mod r11_tests;
 mod r12_tests;
 #[cfg(test)]
 mod r13_tests;
+#[cfg(test)]
+mod r14_tests;
 #[cfg(test)]
 mod tests;
 pub mod theme;

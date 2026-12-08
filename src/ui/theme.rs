@@ -611,6 +611,8 @@ pub const CHART_CARD_W: f32 = 232.0;
 pub const CHART_CARD_H: f32 = 196.0;
 /// A banking template card: name, tool, form and the use / avoid lines (no thumbnail).
 pub const CHART_TEMPLATE_CARD_H: f32 = 268.0;
+/// R14: a card of an extended chart form in the main chart gallery (name and one line).
+pub const CHART_FORM_CARD_H: f32 = 120.0;
 pub const CHART_THUMB_H: f32 = 70.0;
 pub const CHART_TEXT_FIELD_W: f32 = 150.0;
 pub const CHART_REF_LABEL_W: f32 = 90.0;

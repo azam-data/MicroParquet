@@ -849,6 +849,9 @@ impl MicroParquetApp {
                     ui.add_space(micro_parquet::design::spacing::XS);
                     self.render_shelf_chart(ui);
                     ui.add_space(micro_parquet::design::spacing::XS);
+                    let library_h = if self.shell6.charts_abc.open { 120.0 } else { 220.0 };
+                    self.render_visuals_library(ui, library_h);
+                    ui.add_space(micro_parquet::design::spacing::XS);
                     if self.shell6.charts_abc.open {
                         if let Some(tab) = self.tabs.get(self.active_tab) {
                             let sig = format!("{}:{}:{}:{}", tab.id, tab.exec_steps, tab.total_rows, tab.steps.len());
@@ -897,23 +900,19 @@ impl MicroParquetApp {
                             } else {
                                 match act {
                                     crate::ui::charts_abc::ChartsAbcAction::SaveToProject(chart) => {
+                                        // R14: a saved chart keeps the table and the columns the preview drew, so "Send to" works from the library
                                         let title = chart.title.clone();
-                                        self.upsert_extended_chart(chart);
-                                        self.shell6.charts_abc.status = Some(format!("Saved chart '{title}' to project."));
-                                    }
-                                    crate::ui::charts_abc::ChartsAbcAction::AddToDashboard(mut chart) => {
-                                        // the chart keeps the tab it reads and the columns the preview drew, so the tile shows the same chart
-                                        let tab_id = self.tabs.get(self.active_tab).map(|t| t.id);
-                                        let pinned = match (tab_id, full_df.as_ref()) {
-                                            (Some(id), Some(df)) => crate::ui::charts_abc::extract_pairs(Some(df), &chart.cat_col, &chart.val_col, &chart.val2_col, chart.top_n).map(|p| (id, p)),
-                                            _ => Err("The table is still loading. Try again in a moment.".to_string()),
+                                        let (chart, note) = match self.pin_extended_chart(chart.clone(), full_df.as_ref()) {
+                                            Ok(p) => (p, ""),
+                                            Err(_) => (chart, " Open its table and save it again before sending it to a dashboard or report."),
                                         };
-                                        let msg = match pinned {
-                                            Ok((id, p)) => {
-                                                chart.tab = self.model_ensure_key(id);
-                                                chart.cat_col = p.cat_col;
-                                                chart.val_col = p.val_col;
-                                                chart.val2_col = p.val2_col;
+                                        self.upsert_extended_chart(chart);
+                                        self.shell6.charts_abc.status = Some(format!("Saved chart '{title}' to project.{note}"));
+                                    }
+                                    crate::ui::charts_abc::ChartsAbcAction::AddToDashboard(chart) => {
+                                        // the chart keeps the tab it reads and the columns the preview drew, so the tile shows the same chart
+                                        let msg = match self.pin_extended_chart(chart, full_df.as_ref()) {
+                                            Ok(chart) => {
                                                 let title = chart.title.clone();
                                                 match self.add_extended_chart_to_dashboard(chart) {
                                                     Ok(_) => format!("Added '{title}' to the dashboard."),
@@ -2011,6 +2010,23 @@ impl MicroParquetApp {
         }
     }
 
+    /// R14: the chart with the project key of the open table and the columns the preview drew (read from the full table), so the
+    /// chart reads the same numbers wherever it goes (dashboard, report). Fails with the reason when the table is not ready.
+    pub(crate) fn pin_extended_chart(&mut self, mut chart: micro_parquet::project::SavedExtendedChart, full_df: Option<&polars::prelude::DataFrame>) -> Result<micro_parquet::project::SavedExtendedChart, String> {
+        let tab_id = self.tabs.get(self.active_tab).map(|t| t.id);
+        match (tab_id, full_df) {
+            (Some(id), Some(df)) => {
+                let p = crate::ui::charts_abc::extract_pairs(Some(df), &chart.cat_col, &chart.val_col, &chart.val2_col, chart.top_n)?;
+                chart.tab = self.model_ensure_key(id);
+                chart.cat_col = p.cat_col;
+                chart.val_col = p.val_col;
+                chart.val2_col = p.val2_col;
+                Ok(chart)
+            }
+            _ => Err("The table is still loading. Try again in a moment.".to_string()),
+        }
+    }
+
     pub(crate) fn upsert_extended_chart(&mut self, chart: micro_parquet::project::SavedExtendedChart) {
         if let Some(existing) = self.project.extended_charts.iter_mut().find(|c| c.id == chart.id || c.title == chart.title) {
             *existing = chart;
@@ -2114,6 +2130,7 @@ impl MicroParquetApp {
             .filter_map(|b| match &b.kind {
                 micro_parquet::report_studio::DesignBlockKind::Table { tab } if !tab.is_empty() && self.report_data_table_index(tab).is_none() => Some((report_item_id(&b.id), micro_parquet::dashboard::DashItemKind::Pivot(tab.clone()))),
                 micro_parquet::report_studio::DesignBlockKind::Chart { tab } if !tab.is_empty() => Some((report_item_id(&b.id), micro_parquet::dashboard::DashItemKind::Chart(tab.clone()))),
+                micro_parquet::report_studio::DesignBlockKind::Extended { chart } => Some((report_item_id(&b.id), micro_parquet::dashboard::DashItemKind::Extended(chart.clone()))),
                 _ => None,
             })
             .collect();
@@ -2337,6 +2354,15 @@ impl MicroParquetApp {
         }).collect();
         let as_of = rc.as_of.clone();
         let doc = self.shell6.report.to_document(&fallback, as_of.as_ref().ok().map(String::as_str), |b| {
+            if let DesignBlockKind::Extended { chart } = &b.kind {
+                return match items.get(&report_item_id(&b.id)) {
+                    Some(v) if v.error.is_some() => anyhow::bail!("'{}' could not be worked out: {}", chart.title, v.error.clone().unwrap_or_default()),
+                    Some(v) if v.pending.is_some() => anyhow::bail!("'{}' is still being worked out. Export again in a moment.", chart.title),
+                    Some(crate::ui::dashboard::ItemView { data: Some(ItemData::Extended(e)), .. }) => Ok(ReportBlock::Extended { data: e.clone(), title: chart.title.clone() }),
+                    Some(crate::ui::dashboard::ItemView { data: Some(ItemData::Problem(p)), .. }) => anyhow::bail!("'{}' can't be shown: {}", chart.title, p),
+                    _ => anyhow::bail!("'{}' is still being worked out. Export again in a moment.", chart.title),
+                };
+            }
             let (tab, chart) = match &b.kind {
                 DesignBlockKind::Table { tab } => (tab, false),
                 DesignBlockKind::Chart { tab } => (tab, true),
@@ -2466,6 +2492,17 @@ fn draw_report_data(ui: &mut egui::Ui, items: &std::collections::HashMap<String,
             ui.allocate_ui(egui::vec2(w, h), |ui| {
                 let _ = crate::ui::chart_render::show_chart_with(ui, egui::Id::new(("report_chart", block.id.clone())), data, &opts, Some(h), None);
             });
+        }
+        (Some(ItemData::Extended(e)), _) => {
+            // R14: the layout of the dashboard tile, at the PDF's shape
+            let h = (w * 0.55).clamp(180.0, 420.0);
+            let rect = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover()).0;
+            match micro_parquet::charts::extended::extended_layout(e, &e.chart.title, egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), false) {
+                Ok(layout) => crate::ui::chart_render::paint_layout(&ui.painter_at(rect), &crate::ui::chart_render::layout_moved(layout, rect.min.to_vec2())),
+                Err(m) => {
+                    ui.label(egui::RichText::new(m).color(bad));
+                }
+            }
         }
         (Some(_), _) => {
             ui.label(egui::RichText::new("This block shows pivot tabs and chart tabs only.").color(bad));

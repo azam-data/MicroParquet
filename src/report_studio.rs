@@ -82,6 +82,13 @@ pub enum ReportBlock {
         decimals: usize,
         unit: String,
     },
+    /// R14: an extended chart form (Combo, Funnel, Radar, Pareto, Slope), drawn with the same layout as its dashboard tile.
+    /// Never saved: its numbers come from the engine.
+    #[serde(skip)]
+    Extended {
+        data: Box<crate::charts::extended::ExtendedData>,
+        title: String,
+    },
     PageBreak,
 }
 
@@ -169,6 +176,8 @@ pub enum PlacedElement {
     /// A small line under a table.
     Note { text: String },
     Chart { chart: Box<ChartData>, divisor: f64, decimals: usize, unit: String, height_mm: f32 },
+    /// R14: an extended chart form, drawn with the layout of its dashboard tile.
+    Extended { data: Box<crate::charts::extended::ExtendedData>, title: String, height_mm: f32 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -463,6 +472,15 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
                 cur_elems.push(PlacedElement::Chart { chart: chart.clone(), divisor: *divisor, decimals: *decimals, unit: unit.clone(), height_mm: h });
                 used_h += need;
             }
+            ReportBlock::Extended { data, title } => {
+                let h = chart_height_mm(content_w, body_h_mm);
+                let need = h + 4.0;
+                if used_h + need > body_h_mm {
+                    flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                }
+                cur_elems.push(PlacedElement::Extended { data: data.clone(), title: title.clone(), height_mm: h });
+                used_h += need;
+            }
         }
     }
     flush_page(&mut pages, &mut cur_elems, &mut used_h);
@@ -690,6 +708,15 @@ pub fn export_report_pdf(
                     }
                     y += height_mm + 4.0;
                 }
+                PlacedElement::Extended { data, title, height_mm } => {
+                    // the tile's layout, in points and always light, drawn over the same area a chart block takes
+                    let area = ChartArea { left_mm: m, top_mm: h_mm - y, width_mm: content_w, height_mm: *height_mm };
+                    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(area.width_mm / (25.4 / 72.0), area.height_mm / (25.4 / 72.0)));
+                    let layout = crate::charts::extended::extended_layout(data, title, rect, false).map_err(anyhow::Error::msg).with_context(|| format!("The chart '{title}' could not be drawn on the PDF page"))?;
+                    crate::charts::pdf::draw_layout(&layer, &fonts, &layout, area);
+                    charts += 1;
+                    y += height_mm + 4.0;
+                }
             }
         }
 
@@ -737,6 +764,8 @@ pub enum DesignBlockKind {
     Table { tab: String },
     /// A chart tab of the project, by project key.
     Chart { tab: String },
+    /// R14: an extended chart form sent from the Visuals library (it names its own table and columns).
+    Extended { chart: crate::project::SavedExtendedChart },
     PageBreak,
 }
 
@@ -755,6 +784,7 @@ impl DesignBlockKind {
             DesignBlockKind::KpiStrip { .. } => "KPI strip",
             DesignBlockKind::Table { .. } => "Table",
             DesignBlockKind::Chart { .. } => "Chart",
+            DesignBlockKind::Extended { .. } => "Chart",
             DesignBlockKind::PageBreak => "Page break",
         }
     }
@@ -929,6 +959,12 @@ impl ReportDesign {
                 DesignBlockKind::Chart { tab } => {
                     if tab.is_empty() {
                         bail!("A chart block has no chart. Pick a chart tab for it, or delete the block.");
+                    }
+                    blocks.push(data(b)?);
+                }
+                DesignBlockKind::Extended { chart } => {
+                    if chart.tab.is_empty() || chart.cat_col.is_empty() || chart.val_col.is_empty() {
+                        bail!("The chart '{}' has no table or columns. Send it to the report again from the Visuals library, or delete the block.", chart.title);
                     }
                     blocks.push(data(b)?);
                 }
