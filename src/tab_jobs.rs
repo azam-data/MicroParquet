@@ -1674,6 +1674,8 @@ pub struct ReportMeasuresResult {
     pub tab_id: u64,
     pub sig: String,
     pub values: HashMap<String, String>,
+    /// R12: why a measure could not be worked out on this table, by name (the report says so instead of leaving a gap).
+    pub errors: std::collections::BTreeMap<String, String>,
 }
 
 /// Evaluate all registered formula measures over the tab's full LazyFrame for Report Studio.
@@ -1686,13 +1688,24 @@ pub fn compute_report_measures_full(
     let df = formula_frame(&req.source, &req.steps, &req.temp_dir, "the report measures")?;
     ctx.check()?;
     let mut values = HashMap::new();
+    let mut errors = std::collections::BTreeMap::new();
     let names: Vec<String> = req.engine.measures.keys().cloned().collect();
     for name in names {
         ctx.check()?;
         let Some(expr) = req.engine.measures.get(&name).cloned() else { continue };
         // R11: a measure over a linked table reads its columns through the model's links
-        let Ok(mdf) = crate::formula_measures::frame_for_measure(df.clone(), &req.tab_key, &req.engine, &[&expr]) else { continue };
-        if let Ok((v, _)) = crate::formula_measures::eval_measure(&mut req.engine, &mdf, &name, &req.metas) {
+        let mdf = match crate::formula_measures::frame_for_measure(df.clone(), &req.tab_key, &req.engine, &[&expr]) {
+            Ok(m) => m,
+            Err(e) => {
+                errors.insert(name.clone(), format!("{e:#}"));
+                continue;
+            }
+        };
+        match crate::formula_measures::eval_measure(&mut req.engine, &mdf, &name, &req.metas) {
+            Err(e) => {
+                errors.insert(name.clone(), format!("{e:#}"));
+            }
+            Ok((v, _)) => {
             if let crate::formula_measures::EvalValue::Number(n) = v {
                 values.insert(name.clone(), format!("{n:.2}"));
             }
@@ -1700,12 +1713,14 @@ pub fn compute_report_measures_full(
             if let Some(b) = req.metas.get(&name).and_then(|m| m.target_band) {
                 values.insert(crate::formula_measures::band_token(&name), crate::formula_measures::band_text(&v, b));
             }
+            }
         }
     }
     Ok(ReportMeasuresResult {
         tab_id: req.tab_id,
         sig: req.sig,
         values,
+        errors,
     })
 }
 

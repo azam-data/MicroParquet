@@ -269,7 +269,7 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
     // 3. Report Studio: row_count == 50000 and live measure matches full 50,000-row sum
     app.project.model.formula_measures.push(micro_parquet::model::SavedFormulaMeasure { name: "TotalAmt".into(), formula: "SUM(Amount)".into(), meta: Default::default() });
     app.shell6.report_live_sig.clear();
-    app.shell6.report_narrative = "Rows={{row_count}}, Total={{TotalAmt}}".into();
+    app.shell6.report.add(micro_parquet::report_studio::DesignBlockKind::Text { template: "Rows={{row_count}}, Total={{TotalAmt}}".into() }, None);
     app.shell6.active_panel = micro_parquet::shell6::Panel6::ReportStudio;
     pump(&mut app, &ctx, &|a| !a.shell6.report_live_loading && a.shell6.report_live_values.contains_key("TotalAmt"));
     assert_eq!(
@@ -279,7 +279,7 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
     let mut live_vals = app.shell6.report_live_values.clone();
     live_vals.insert("row_count".into(), app.tabs[0].total_rows.to_string());
     let (resolved, _) =
-        micro_parquet::report_studio::resolve_live_text(&app.shell6.report_narrative, &live_vals);
+        micro_parquet::report_studio::resolve_live_text("Rows={{row_count}}, Total={{TotalAmt}}", &live_vals);
     assert_eq!(resolved, format!("Rows=50000, Total={expected_sum:.2}"));
 }
 

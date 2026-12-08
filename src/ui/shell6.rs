@@ -53,9 +53,8 @@ pub struct Shell6UndoSnapshot {
     /// R10: the measures as they were (formula measures, and the model measures' folders and targets); `None`: this step did not
     /// touch them. The app holds the measures, so it fills this in.
     pub measures: Option<(Vec<SavedFormulaMeasure>, std::collections::BTreeMap<String, MeasureMeta>)>,
-    pub report_title: String,
-    pub report_narrative: String,
-    pub report_portrait: bool,
+    /// R12: the report (title, page shape, blocks).
+    pub report: micro_parquet::report_studio::ReportDesign,
     /// R9: the dashboard as it was (`None`: this step did not touch the dashboard).
     pub dashboard: Option<Option<micro_parquet::dashboard::Dashboard>>,
 }
@@ -70,9 +69,12 @@ pub struct Shell6Ui {
     /// R8: the cards Home drew last frame, by name (for the layout tests).
     pub home_rects: Vec<(String, egui::Rect)>,
     pub visual_filter: VisualFilter,
-    pub report_portrait: bool,
-    pub report_title: String,
-    pub report_narrative: String,
+    /// R12: the report the Report studio designs; saved in the project.
+    pub report: micro_parquet::report_studio::ReportDesign,
+    /// R12: the block open for editing, by id.
+    pub report_selected: Option<String>,
+    /// R12: why a measure of the report could not be worked out, by name.
+    pub report_errors: std::collections::BTreeMap<String, String>,
     pub report_status: Option<String>,
     /// R9: a report text box has the keyboard, so typing in it is one undo step.
     pub report_edit_open: bool,
@@ -134,9 +136,9 @@ impl Default for Shell6Ui {
             rail_narrow: false,
             home_rects: Vec::new(),
             visual_filter: VisualFilter::All,
-            report_portrait: true,
-            report_title: format!("{} Executive Report", micro_parquet::edition::APP_NAME),
-            report_narrative: "This report summarises {{row_count}} rows across {{col_count}} columns from the active dataset.".to_string(),
+            report: Default::default(),
+            report_selected: None,
+            report_errors: Default::default(),
             report_status: None,
             report_edit_open: false,
             draft_measure: MeasureMeta::default(),
@@ -188,9 +190,7 @@ impl Shell6Ui {
             shelf_val_aggs: self.shelf_val_aggs.clone(),
             shelf_filter_values: self.shelf_filter_values.clone(),
             measures: None,
-            report_title: self.report_title.clone(),
-            report_narrative: self.report_narrative.clone(),
-            report_portrait: self.report_portrait,
+            report: self.report.clone(),
             dashboard: None,
         }
     }
@@ -202,11 +202,11 @@ impl Shell6Ui {
         self.undo_stack.push(label, snap);
     }
 
-    /// R9: the report's title, narrative and page shape settle after the panel drew them. `pre` is the state before the widgets ran.
+    /// R9/R12: the report's title, page shape and blocks settle after the panel drew them. `pre` is the state before the widgets ran.
     /// In Viewer mode a change is refused and put back; in Author mode it is one undo step (`busy`: a text box still has the keyboard,
     /// so typing a title is one step). Returns whether the change was kept.
     pub fn settle_report_edit(&mut self, pre: Shell6UndoSnapshot, busy: bool) -> bool {
-        let changed = pre.report_title != self.report_title || pre.report_narrative != self.report_narrative || pre.report_portrait != self.report_portrait;
+        let changed = pre.report != self.report;
         if !busy {
             self.report_edit_open = false;
         }
@@ -214,9 +214,7 @@ impl Shell6Ui {
             return true;
         }
         if self.mode.is_read_only() {
-            self.report_title = pre.report_title;
-            self.report_narrative = pre.report_narrative;
-            self.report_portrait = pre.report_portrait;
+            self.report = pre.report;
             self.report_status = Some("Viewer mode is read-only. Switch to Author mode to edit the report.".to_string());
             return false;
         }
@@ -239,9 +237,10 @@ impl Shell6Ui {
             self.measure_explain = None;
             self.explain_for.clear();
         }
-        self.report_title = snap.report_title;
-        self.report_narrative = snap.report_narrative;
-        self.report_portrait = snap.report_portrait;
+        self.report = snap.report;
+        if self.report_selected.as_deref().is_some_and(|id| self.report.index_of(id).is_none()) {
+            self.report_selected = None;
+        }
         self.report_live_sig.clear();
         self.sync_shelves_to_chart_studio();
     }
@@ -1458,125 +1457,381 @@ pub fn render_visuals_shelf_bar(
     let _ = render_visuals_shelf_bar_interactive(ui, state, &avail);
 }
 
-/// Renders the OB3a/OB3c Report studio paginated A4 preview shell (portrait / landscape).
-pub fn render_report_studio_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, title: &str) {
-    let _ = render_report_studio_panel_live(ui, state, title, None);
+/// R12: what the Report studio shows that the app holds.
+#[derive(Clone, Debug, Default)]
+pub struct ReportCtx {
+    /// The open table: (title, rows, columns).
+    pub active_info: Option<(String, usize, usize)>,
+    /// The measures a token or KPI strip can name.
+    pub measures: Vec<String>,
+    /// (project key, title) of the pivot tabs, the chart tabs and the data tabs.
+    pub pivot_tabs: Vec<(String, String)>,
+    pub chart_tabs: Vec<(String, String)>,
+    pub data_tabs: Vec<(String, String)>,
 }
 
+/// R12: the widest an A4 page is drawn, portrait and landscape (points).
+pub const REPORT_PAGE_W_PORTRAIT: f32 = 560.0;
+pub const REPORT_PAGE_W_LANDSCAPE: f32 = 800.0;
+
+/// Renders the Report studio with no data blocks drawn (the tests of the shell).
+pub fn render_report_studio_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, title: &str) {
+    let _ = render_report_studio_panel_live(ui, state, title, &ReportCtx::default(), &mut |_, _, _| {});
+}
+
+enum BlockOp {
+    Select(String),
+    Shift(String, bool),
+    Remove(String),
+}
+
+impl Shell6Ui {
+    /// R12: the report's title as shown, or `fallback` while it has none.
+    pub fn report_title_or<'a>(&'a self, fallback: &'a str) -> &'a str {
+        let t = self.report.title.trim();
+        if t.is_empty() { fallback } else { t }
+    }
+
+    /// R12: the live values a report's tokens read: the measures worked out by the engine, and the open table's size.
+    pub fn report_live_with(&self, active_info: Option<(usize, usize)>) -> std::collections::HashMap<String, String> {
+        // a number reads with thousands separators, at the two decimals the engine gave it (the PDF uses these same words)
+        let mut live: std::collections::HashMap<String, String> = self
+            .report_live_values
+            .iter()
+            .map(|(k, v)| (k.clone(), v.parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| micro_parquet::models::format_with_commas(x, 2)).unwrap_or_else(|| v.clone())))
+            .collect();
+        let (r, c) = active_info.unwrap_or((0, 0));
+        live.insert("row_count".to_string(), micro_parquet::models::format_with_commas(r as f64, 0));
+        live.insert("col_count".to_string(), c.to_string());
+        live
+    }
+}
+
+/// R12: the Report studio designer: A4 pages of blocks (heading, text with live tokens, KPI strip, table, chart, page break)
+/// that are added, moved and deleted, one undo step each. Tables and charts are drawn by `draw_data` (the app has their numbers).
 pub fn render_report_studio_panel_live(
     ui: &mut egui::Ui,
     state: &mut Shell6Ui,
     fallback_title: &str,
-    active_info: Option<(&str, usize, usize)>,
+    rc: &ReportCtx,
+    draw_data: &mut dyn FnMut(&mut egui::Ui, &micro_parquet::report_studio::DesignBlock, f32),
 ) -> Option<ReportStudioAction> {
+    use micro_parquet::report_studio::{DesignBlockKind, Orientation};
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
+    let light = active_palette(false);
     let avail = ui.available_rect_before_wrap();
     tile::page_canvas(ui, avail, dark);
-
+    let read_only = state.mode.is_read_only();
     let mut action: Option<ReportStudioAction> = None;
+    let pre_report_edit = state.capture_undo_snapshot();
+    let live = state.report_live_with(rc.active_info.as_ref().map(|(_, r, c)| (*r, *c)));
+    let mut ops: Vec<BlockOp> = Vec::new();
 
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        egui::Frame::none()
-            .inner_margin(egui::Margin::same(spacing::MD))
-            .show(ui, |ui| {
-                let pre_report_edit = state.capture_undo_snapshot();
+    egui::ScrollArea::vertical().id_salt("report_studio_scroll").auto_shrink([false, false]).show(ui, |ui| {
+        egui::Frame::none().inner_margin(egui::Margin::same(spacing::MD)).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(theme::semibold("Report studio").size(type_scale::TITLE).color(theme::rgb(pal.text.primary)));
+                ui.add_space(spacing::MD);
+                ui.add_enabled_ui(!read_only, |ui| {
+                    buttons::segmented_control(ui, &mut state.report.orientation, &[(Orientation::Portrait, "A4 Portrait"), (Orientation::Landscape, "A4 Landscape")]);
+                });
+                ui.add_space(spacing::MD);
+                if buttons::button(ui, "Export Vector PDF", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
+                    action = Some(ReportStudioAction::ExportPdf);
+                }
+                if state.report_live_loading {
+                    chips::status_badge(ui, "Working out the measures on the whole table\u{2026}", chips::BadgeTone::Info);
+                }
+            });
+            if let Some(status) = &state.report_status {
+                ui.add_space(spacing::XS);
+                chips::status_badge(ui, status, chips::BadgeTone::Info);
+            }
+            ui.add_space(spacing::SM);
+            ui.add_enabled_ui(!read_only, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        theme::semibold("Report studio")
-                            .size(type_scale::TITLE)
-                            .color(theme::rgb(pal.text.primary)),
-                    );
+                    ui.label(theme::semibold("Title:").size(type_scale::CAPTION));
+                    ui.add(egui::TextEdit::singleline(&mut state.report.title).hint_text(fallback_title).desired_width(320.0));
                     ui.add_space(spacing::MD);
-                    ui.add_enabled_ui(!state.mode.is_read_only(), |ui| {
-                        buttons::segmented_control(
-                            ui,
-                            &mut state.report_portrait,
-                            &[(true, "A4 Portrait"), (false, "A4 Landscape")],
-                        );
+                    ui.label(theme::semibold("Measures worked out on:").size(type_scale::CAPTION));
+                    let open = rc.active_info.as_ref().map(|(t, _, _)| format!("The open table ({t})")).unwrap_or_else(|| "The open table".to_string());
+                    let shown = if state.report.data_tab.is_empty() {
+                        open.clone()
+                    } else {
+                        rc.data_tabs.iter().find(|(k, _)| *k == state.report.data_tab).map(|(_, t)| t.clone()).unwrap_or_else(|| format!("{} (not open)", state.report.data_tab))
+                    };
+                    egui::ComboBox::from_id_salt("report_data_tab").selected_text(shown).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut state.report.data_tab, String::new(), open);
+                        for (k, t) in &rc.data_tabs {
+                            ui.selectable_value(&mut state.report.data_tab, k.clone(), t);
+                        }
                     });
-                    ui.add_space(spacing::MD);
-                    if buttons::button(ui, "Export Vector PDF", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
-                        action = Some(ReportStudioAction::ExportPdf);
-                    }
-                    if state.report_live_loading {
-                        chips::status_badge(ui, "Computing live measures on full table\u{2026}", chips::BadgeTone::Info);
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(theme::semibold("Add:").size(type_scale::CAPTION));
+                    for kind in DesignBlockKind::starters() {
+                        let label = format!("{} {}", theme::ph::PLUS, kind.label());
+                        if buttons::button(ui, &label, buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                            let after = state.report_selected.clone();
+                            let id = state.report.add(kind, after.as_deref());
+                            state.report_selected = Some(id);
+                        }
                     }
                 });
-                if let Some(status) = &state.report_status {
-                    ui.add_space(spacing::XS);
-                    chips::status_badge(ui, status, chips::BadgeTone::Info);
-                }
-
-                ui.add_space(spacing::SM);
-                tile::card_frame(dark)
-                    .inner_margin(egui::Margin::same(spacing::MD))
-                    .show(ui, |ui| {
-                        ui.add_enabled_ui(!state.mode.is_read_only(), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(theme::semibold("Title:").size(type_scale::CAPTION));
-                            ui.add(egui::TextEdit::singleline(&mut state.report_title).desired_width(340.0));
-                        });
-                        ui.add_space(spacing::XS);
-                        ui.label(theme::semibold("Executive narrative (supports {{row_count}}, {{col_count}}, and {{MeasureName}} live placeholders):").size(type_scale::CAPTION));
-                        ui.add(egui::TextEdit::multiline(&mut state.report_narrative).desired_rows(2).desired_width(520.0));
-                        });
-                    });
-                let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().wants_keyboard_input();
-                state.settle_report_edit(pre_report_edit, busy);
-
-                ui.add_space(spacing::SM);
-                let display_title = if state.report_title.trim().is_empty() {
-                    fallback_title
-                } else {
-                    state.report_title.trim()
-                };
-                let (rows_n, cols_n) = active_info.map(|(_, r, c)| (r, c)).unwrap_or((0, 0));
-                let mut live_vals = state.report_live_values.clone();
-                live_vals.insert("row_count".to_string(), rows_n.to_string());
-                live_vals.insert("col_count".to_string(), cols_n.to_string());
-                let (resolved_text, _) =
-                    micro_parquet::report_studio::resolve_live_text(&state.report_narrative, &live_vals);
-
-                let page_w = if state.report_portrait { 380.0_f32 } else { 520.0_f32 }
-                    .min((ui.available_width() - 24.0).max(200.0));
-                let page_h = if state.report_portrait {
-                    (page_w * 1.414).min(420.0)
-                } else {
-                    (page_w / 1.414).min(360.0)
-                };
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(page_w, page_h), egui::Sense::hover());
-                let p = ui.painter();
-                // Paper report preview is always print-safe white
-                let light = active_palette(false);
-                p.rect(
-                    rect,
-                    egui::Rounding::same(radius::CHIP),
-                    theme::rgb(light.surfaces.surface),
-                    egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.lines.border_strong)),
-                );
-                // Brand header stripe on paper page
-                let header_bar = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), 6.0));
-                p.rect_filled(header_bar, egui::Rounding::ZERO, theme::rgb(light.brand.brand));
-                // R10: every line wraps inside the page (a long narrative ran past the right edge of the portrait page)
-                let pad = 18.0_f32;
-                let wrap_w = (rect.width() - 2.0 * pad).max(40.0);
-                let wrapped = |text: String, size: f32, colour: egui::Color32| ui.fonts(|f| f.layout(text, egui::FontId::proportional(size), colour, wrap_w));
-                let title_g = wrapped(display_title.to_string(), type_scale::TITLE, theme::rgb(light.text.primary));
-                let title_h = title_g.size().y;
-                p.galley(rect.min + egui::vec2(pad, 20.0), title_g, theme::rgb(light.text.primary));
-                let body_g = wrapped(resolved_text, type_scale::SMALL, theme::rgb(light.text.secondary));
-                p.galley(rect.min + egui::vec2(pad, 20.0 + title_h + 6.0), body_g, theme::rgb(light.text.secondary));
-                let footer_lbl = if let Some((name, r, c)) = active_info {
-                    format!("Active source: {name} ({r} rows \u{d7} {c} cols) \u{b7} Page 1 of 1")
-                } else {
-                    "Paginated A4 report \u{b7} Flowing tables repeat headers \u{b7} Page 1 of 1".to_string()
-                };
-                let foot_g = wrapped(footer_lbl, type_scale::CAPTION, theme::rgb(light.text.tertiary));
-                let foot_h = foot_g.size().y;
-                p.galley(egui::pos2(rect.left() + pad, rect.bottom() - 16.0 - foot_h), foot_g, theme::rgb(light.text.tertiary));
             });
+            if !state.report_errors.is_empty() {
+                for (m, e) in &state.report_errors {
+                    chips::status_badge(ui, &format!("[{m}] could not be worked out: {e}"), chips::BadgeTone::Bad);
+                }
+            }
+            ui.add_space(spacing::SM);
+
+            let portrait = state.report.orientation == Orientation::Portrait;
+            let (wmm, hmm) = state.report.paper.dims_mm(state.report.orientation);
+            let max_w = if portrait { REPORT_PAGE_W_PORTRAIT } else { REPORT_PAGE_W_LANDSCAPE };
+            let page_w = max_w.min(ui.available_width() - spacing::MD).max(240.0);
+            let page_h = page_w * hmm / wmm;
+            let pad = spacing::LG;
+            let pages = state.report.pages();
+            let n_pages = pages.len();
+            let title = state.report_title_or(fallback_title).to_string();
+            let n_blocks = state.report.blocks.len();
+            for (pi, idxs) in pages.iter().enumerate() {
+                ui.label(egui::RichText::new(format!("Page {} of {}", pi + 1, n_pages)).size(type_scale::CAPTION).color(theme::rgb(pal.text.tertiary)));
+                let resp = egui::Frame::none()
+                    .fill(theme::rgb(light.surfaces.surface))
+                    .stroke(egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.lines.border_strong)))
+                    .rounding(egui::Rounding::same(radius::CHIP))
+                    .inner_margin(egui::Margin::same(pad))
+                    .show(ui, |ui| {
+                        // the paper is always print-white: its words and controls are drawn light
+                        *ui.visuals_mut() = egui::Visuals::light();
+                        ui.set_width(page_w - 2.0 * pad);
+                        ui.set_min_height(page_h - 2.0 * pad);
+                        let inner_w = page_w - 2.0 * pad;
+                        let brand = theme::rgb(light.brand.brand);
+                        let (bar, _) = ui.allocate_exact_size(egui::vec2(inner_w, 4.0), egui::Sense::hover());
+                        ui.painter().rect_filled(bar, egui::Rounding::ZERO, brand);
+                        if pi == 0 {
+                            ui.add(egui::Label::new(theme::semibold(&title).size(type_scale::TITLE).color(theme::rgb(light.text.primary))).wrap());
+                            ui.add_space(spacing::SM);
+                        }
+                        if idxs.is_empty() || (idxs.len() == 1 && state.report.blocks.get(idxs[0]).is_some_and(|b| b.kind == DesignBlockKind::PageBreak)) && pi == 0 && n_pages == 1 {
+                            ui.label(egui::RichText::new(if read_only { "This report has no blocks." } else { "Add a heading, text, KPI strip, table, chart or page break with the Add buttons above." }).color(theme::rgb(light.text.tertiary)));
+                        }
+                        for &bi in idxs {
+                            let Some(block) = state.report.blocks.get_mut(bi) else { continue };
+                            let selected = !read_only && state.report_selected.as_deref() == Some(block.id.as_str());
+                            if read_only && block.kind == DesignBlockKind::PageBreak {
+                                continue;
+                            }
+                            let border = if selected { theme::rgb(light.brand.brand) } else { theme::rgb(light.lines.border_subtle) };
+                            egui::Frame::none()
+                                .stroke(egui::Stroke::new(if selected { 1.5 } else if read_only { 0.0 } else { stroke::HAIRLINE }, border))
+                                .rounding(egui::Rounding::same(radius::CHIP))
+                                .inner_margin(egui::Margin::same(if read_only { 0.0 } else { spacing::SM }))
+                                .show(ui, |ui| {
+                                    ui.set_width(inner_w - if read_only { 0.0 } else { 2.0 * spacing::SM });
+                                    let w = ui.available_width();
+                                    if !read_only {
+                                        ui.horizontal(|ui| {
+                                            let tag = ui.selectable_label(selected, egui::RichText::new(block.kind.label()).size(type_scale::CAPTION)).on_hover_text("Click to edit this block");
+                                            if tag.clicked() {
+                                                ops.push(BlockOp::Select(block.id.clone()));
+                                            }
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if ui.small_button(theme::ph::TRASH).on_hover_text("Delete this block").clicked() {
+                                                    ops.push(BlockOp::Remove(block.id.clone()));
+                                                }
+                                                if ui.add_enabled(bi + 1 < n_blocks, egui::Button::new(theme::ph::ARROW_DOWN).small()).on_hover_text("Move down").clicked() {
+                                                    ops.push(BlockOp::Shift(block.id.clone(), false));
+                                                }
+                                                if ui.add_enabled(bi > 0, egui::Button::new(theme::ph::ARROW_UP).small()).on_hover_text("Move up").clicked() {
+                                                    ops.push(BlockOp::Shift(block.id.clone(), true));
+                                                }
+                                            });
+                                        });
+                                    }
+                                    draw_block(ui, block, selected, w, &live, rc, state.report_live_loading, &state.report_errors, draw_data);
+                                });
+                            ui.add_space(spacing::XS);
+                        }
+                    });
+                if resp.response.rect.height() > page_h + 1.0 {
+                    chips::status_badge(ui, &format!("Page {} is longer than A4: the PDF carries the rest onto the next page.", pi + 1), chips::BadgeTone::Warn);
+                }
+                ui.add_space(spacing::MD);
+            }
+        });
     });
 
+    for op in ops {
+        match op {
+            BlockOp::Select(id) => state.report_selected = if state.report_selected.as_deref() == Some(id.as_str()) { None } else { Some(id) },
+            BlockOp::Shift(id, up) => {
+                state.report.shift(&id, up);
+            }
+            BlockOp::Remove(id) => {
+                state.report.remove(&id);
+                if state.report_selected.as_deref() == Some(id.as_str()) {
+                    state.report_selected = None;
+                }
+            }
+        }
+    }
+    let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().wants_keyboard_input();
+    state.settle_report_edit(pre_report_edit, busy);
     action
+}
+
+/// R12: one block of the report: its editor when it is selected, else as it prints.
+#[allow(clippy::too_many_arguments)]
+fn draw_block(
+    ui: &mut egui::Ui,
+    block: &mut micro_parquet::report_studio::DesignBlock,
+    selected: bool,
+    w: f32,
+    live: &std::collections::HashMap<String, String>,
+    rc: &ReportCtx,
+    loading: bool,
+    errors: &std::collections::BTreeMap<String, String>,
+    draw_data: &mut dyn FnMut(&mut egui::Ui, &micro_parquet::report_studio::DesignBlock, f32),
+) {
+    use micro_parquet::report_studio::{resolve_live_text, DesignBlockKind};
+    let light = active_palette(false);
+    let ink = theme::rgb(light.text.primary);
+    let muted = theme::rgb(light.text.tertiary);
+    let id = block.id.clone();
+    let measure_picker = |ui: &mut egui::Ui, salt: &str, label: &str| -> Option<String> {
+        let mut pick = None;
+        egui::ComboBox::from_id_salt((salt, id.as_str())).selected_text(label).show_ui(ui, |ui| {
+            if rc.measures.is_empty() {
+                ui.label("No measures yet: make one in the Measures panel.");
+            }
+            for m in &rc.measures {
+                if ui.selectable_label(false, m).clicked() {
+                    pick = Some(m.clone());
+                }
+            }
+        });
+        pick
+    };
+    let tab_picker = |ui: &mut egui::Ui, tab: &mut String, choices: &[(String, String)], none: &str| {
+        let shown = choices.iter().find(|(k, _)| k == tab).map(|(_, t)| t.clone()).unwrap_or_else(|| if tab.is_empty() { "Pick\u{2026}".to_string() } else { format!("{tab} (not open)") });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("Shows:").size(type_scale::CAPTION));
+            egui::ComboBox::from_id_salt(("report_tab", id.as_str())).selected_text(shown).show_ui(ui, |ui| {
+                for (k, t) in choices {
+                    ui.selectable_value(tab, k.clone(), t);
+                }
+            });
+            if choices.is_empty() {
+                ui.label(egui::RichText::new(none).size(type_scale::CAPTION).color(muted));
+            }
+        });
+    };
+    let block_view = block.clone();
+    match &mut block.kind {
+        DesignBlockKind::Heading { text } => {
+            if selected {
+                ui.add(egui::TextEdit::singleline(text).hint_text("Heading").font(egui::FontId::proportional(type_scale::HEADING)).desired_width(w));
+            } else if text.trim().is_empty() {
+                ui.label(egui::RichText::new("Empty heading: click Heading to type it.").color(muted));
+            } else {
+                ui.add(egui::Label::new(theme::semibold(text.as_str()).size(type_scale::HEADING).color(ink)).wrap());
+            }
+        }
+        DesignBlockKind::Text { template } => {
+            if selected {
+                ui.add(egui::TextEdit::multiline(template).hint_text("Type the text. {{Measure name}} puts in the measure's value.").desired_rows(3).desired_width(w));
+                if let Some(m) = measure_picker(ui, "report_token", "Insert a measure\u{2026}") {
+                    let t = template.trim_end().to_string();
+                    *template = if t.is_empty() { format!("{{{{{m}}}}}") } else { format!("{t} {{{{{m}}}}}") };
+                }
+            }
+            let (text, missing) = resolve_live_text(template, live);
+            if template.trim().is_empty() && !selected {
+                ui.label(egui::RichText::new("Empty text: click Text to type it.").color(muted));
+            } else {
+                ui.add(egui::Label::new(egui::RichText::new(text).size(type_scale::BODY).color(ink)).wrap());
+            }
+            if !missing.is_empty() {
+                let why = if loading { "being worked out" } else { "not a measure of this project, or could not be worked out" };
+                ui.label(egui::RichText::new(format!("{}: {}", missing.join(", "), why)).size(type_scale::CAPTION).color(if loading { muted } else { theme::rgb(light.status.bad.fg) }));
+            }
+        }
+        DesignBlockKind::KpiStrip { measures } => {
+            let mut drop = None;
+            ui.horizontal_wrapped(|ui| {
+                for (i, m) in measures.iter().enumerate() {
+                    egui::Frame::none()
+                        .fill(theme::rgb(light.surfaces.surface_sunken))
+                        .rounding(egui::Rounding::same(radius::CHIP))
+                        .inner_margin(egui::Margin::same(spacing::SM))
+                        .show(ui, |ui| {
+                            ui.set_min_width(120.0);
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new(m).size(type_scale::CAPTION).color(muted));
+                                    if selected && ui.small_button(theme::ph::X).on_hover_text("Take this measure off the strip").clicked() {
+                                        drop = Some(i);
+                                    }
+                                });
+                                let (v, colour) = match (live.get(m), errors.get(m)) {
+                                    (Some(v), _) => (v.clone(), ink),
+                                    (None, Some(_)) => ("Could not be worked out".to_string(), theme::rgb(light.status.bad.fg)),
+                                    (None, None) if loading => ("\u{2026}".to_string(), muted),
+                                    (None, None) => (format!("[missing:{m}]"), theme::rgb(light.status.bad.fg)),
+                                };
+                                ui.label(theme::semibold(&v).size(type_scale::HEADING).color(colour));
+                            });
+                        });
+                }
+            });
+            if let Some(i) = drop {
+                measures.remove(i);
+            }
+            if measures.is_empty() && !selected {
+                ui.label(egui::RichText::new("Empty KPI strip: click KPI strip to add measures.").color(muted));
+            }
+            if selected {
+                if let Some(m) = measure_picker(ui, "report_kpi", "Add a measure\u{2026}") {
+                    if !measures.contains(&m) {
+                        measures.push(m);
+                    }
+                }
+            }
+        }
+        DesignBlockKind::Table { tab } => {
+            if selected {
+                tab_picker(ui, tab, &rc.pivot_tabs, "No pivot tabs yet: build one in Visuals (Build Pivot), then pick it here.");
+            }
+            if tab.is_empty() {
+                ui.label(egui::RichText::new("Pick the pivot tab this table shows.").color(muted));
+            } else {
+                draw_data(ui, &block_view, w);
+            }
+        }
+        DesignBlockKind::Chart { tab } => {
+            if selected {
+                tab_picker(ui, tab, &rc.chart_tabs, "No chart tabs yet: make one with New chart, then pick it here.");
+            }
+            if tab.is_empty() {
+                ui.label(egui::RichText::new("Pick the chart tab this chart shows.").color(muted));
+            } else {
+                draw_data(ui, &block_view, w);
+            }
+        }
+        DesignBlockKind::PageBreak => {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(w, 12.0), egui::Sense::hover());
+            let y = r.center().y;
+            let mut x = r.left();
+            while x < r.right() {
+                ui.painter().line_segment([egui::pos2(x, y), egui::pos2((x + 6.0).min(r.right()), y)], egui::Stroke::new(1.0_f32, muted));
+                x += 10.0;
+            }
+            ui.label(egui::RichText::new("The next block starts a new page.").size(type_scale::CAPTION).color(muted));
+        }
+    }
 }

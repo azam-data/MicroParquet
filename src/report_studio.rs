@@ -450,3 +450,271 @@ pub fn export_report_pdf(
         missing_live_keys: paginated.missing_live_keys,
     })
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// R12: the Report studio designer. A report is a list of blocks on A4 pages; a page break block ends a page. The design is
+// saved in the project (`Project::report_design`). Text and KPI strips read live tokens (`{{Measure}}`), worked out by the
+// data engine; tables and charts name a pivot tab or a chart tab of the project, whose numbers the engine works out.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// What a block of the report holds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DesignBlockKind {
+    Heading { text: String },
+    /// Text with live tokens: `{{Measure}}`, `{{Measure band}}`, `{{row_count}}`, `{{col_count}}`.
+    Text { template: String },
+    /// One callout per measure, by name.
+    KpiStrip { measures: Vec<String> },
+    /// A pivot tab of the project, by project key.
+    Table { tab: String },
+    /// A chart tab of the project, by project key.
+    Chart { tab: String },
+    PageBreak,
+}
+
+impl Default for DesignBlockKind {
+    fn default() -> Self {
+        DesignBlockKind::Text { template: String::new() }
+    }
+}
+
+impl DesignBlockKind {
+    /// The block's name in the designer ("Heading", "KPI strip", …).
+    pub fn label(&self) -> &'static str {
+        match self {
+            DesignBlockKind::Heading { .. } => "Heading",
+            DesignBlockKind::Text { .. } => "Text",
+            DesignBlockKind::KpiStrip { .. } => "KPI strip",
+            DesignBlockKind::Table { .. } => "Table",
+            DesignBlockKind::Chart { .. } => "Chart",
+            DesignBlockKind::PageBreak => "Page break",
+        }
+    }
+
+    /// A new, empty block of each kind, in the order the designer offers them.
+    pub fn starters() -> [DesignBlockKind; 6] {
+        [
+            DesignBlockKind::Heading { text: String::new() },
+            DesignBlockKind::Text { template: String::new() },
+            DesignBlockKind::KpiStrip { measures: Vec::new() },
+            DesignBlockKind::Table { tab: String::new() },
+            DesignBlockKind::Chart { tab: String::new() },
+            DesignBlockKind::PageBreak,
+        ]
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DesignBlock {
+    /// Stable within the report ("b1", "b2", …): the designer selects and the engine caches a block by it.
+    pub id: String,
+    pub kind: DesignBlockKind,
+}
+
+/// A report as the designer builds it and the project saves it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReportDesign {
+    /// Empty: the designer shows "<App> report".
+    pub title: String,
+    pub paper: PaperSize,
+    pub orientation: Orientation,
+    /// The table the report's measures are worked out on, by project key. Empty: the table that is open.
+    pub data_tab: String,
+    pub blocks: Vec<DesignBlock>,
+    /// The number of the next block id.
+    pub next_id: u64,
+}
+
+impl ReportDesign {
+    /// Whether the report is still as a new project has it (then the project saves nothing for it).
+    pub fn is_blank(&self) -> bool {
+        *self == ReportDesign::default()
+    }
+
+    pub fn index_of(&self, id: &str) -> Option<usize> {
+        self.blocks.iter().position(|b| b.id == id)
+    }
+
+    /// Adds a block after the block `after` (by id; `None` or an id that is gone: at the end). Returns the new block's id.
+    pub fn add(&mut self, kind: DesignBlockKind, after: Option<&str>) -> String {
+        let mut n = self.next_id.max(1);
+        while self.blocks.iter().any(|b| b.id == format!("b{n}")) {
+            n += 1;
+        }
+        let id = format!("b{n}");
+        self.next_id = n + 1;
+        let at = after.and_then(|a| self.index_of(a)).map(|i| i + 1).unwrap_or(self.blocks.len());
+        self.blocks.insert(at, DesignBlock { id: id.clone(), kind });
+        id
+    }
+
+    /// Moves a block one place up (`up`) or down. Returns whether it moved.
+    pub fn shift(&mut self, id: &str, up: bool) -> bool {
+        let Some(i) = self.index_of(id) else { return false };
+        let j = if up { i.checked_sub(1) } else { Some(i + 1).filter(|j| *j < self.blocks.len()) };
+        match j {
+            Some(j) => {
+                self.blocks.swap(i, j);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn remove(&mut self, id: &str) -> bool {
+        match self.index_of(id) {
+            Some(i) => {
+                self.blocks.remove(i);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The blocks of each page, by index. A page break ends its page; a report always has at least one (maybe empty) page,
+    /// and a page break at the end opens an empty last page, as it prints.
+    pub fn pages(&self) -> Vec<Vec<usize>> {
+        let mut pages = vec![Vec::new()];
+        for (i, b) in self.blocks.iter().enumerate() {
+            if let Some(last) = pages.last_mut() {
+                last.push(i);
+            }
+            if b.kind == DesignBlockKind::PageBreak {
+                pages.push(Vec::new());
+            }
+        }
+        pages
+    }
+
+    /// "Send to ▸ Report text": the words go at the end of the selected text block, else the last text block, else a new text
+    /// block at the end. Returns the id of the block that took them.
+    pub fn append_text(&mut self, words: &str, selected: Option<&str>) -> String {
+        let pick = selected
+            .and_then(|s| self.index_of(s))
+            .filter(|&i| matches!(self.blocks[i].kind, DesignBlockKind::Text { .. }))
+            .or_else(|| self.blocks.iter().rposition(|b| matches!(b.kind, DesignBlockKind::Text { .. })));
+        match pick {
+            Some(i) => {
+                if let DesignBlockKind::Text { template } = &mut self.blocks[i].kind {
+                    let t = template.trim_end().to_string();
+                    *template = if t.is_empty() { words.to_string() } else { format!("{t} {words}") };
+                }
+                self.blocks[i].id.clone()
+            }
+            None => self.add(DesignBlockKind::Text { template: words.to_string() }, None),
+        }
+    }
+
+    /// The live tokens the report reads (text tokens and KPI strip measures), each once, in order.
+    pub fn tokens(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut push = |k: &str| {
+            if !k.is_empty() && !out.iter().any(|x| x == k) {
+                out.push(k.to_string());
+            }
+        };
+        for b in &self.blocks {
+            match &b.kind {
+                DesignBlockKind::Text { template } => {
+                    let mut rest = template.as_str();
+                    while let Some(s) = rest.find("{{") {
+                        let after = &rest[s + 2..];
+                        let Some(e) = after.find("}}") else { break };
+                        push(after[..e].trim());
+                        rest = &after[e + 2..];
+                    }
+                }
+                DesignBlockKind::KpiStrip { measures } => measures.iter().for_each(|m| push(m)),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// The paper document for the PDF. `table` gives a table block's headers and rows from the engine (or why it can't);
+    /// chart blocks are listed in the second value: the PDF does not draw charts yet (R13).
+    pub fn to_document(
+        &self,
+        fallback_title: &str,
+        margin_mm: f32,
+        mut table: impl FnMut(&str) -> Result<(String, Vec<String>, Vec<Vec<String>>)>,
+    ) -> Result<(ReportDocument, Vec<String>)> {
+        let mut blocks = Vec::new();
+        let mut charts = Vec::new();
+        for b in &self.blocks {
+            match &b.kind {
+                DesignBlockKind::Heading { text } => blocks.push(ReportBlock::SectionHeading { title: text.clone(), subtitle: None }),
+                DesignBlockKind::Text { template } => blocks.push(ReportBlock::Narrative { template: template.clone() }),
+                DesignBlockKind::KpiStrip { measures } => blocks.push(ReportBlock::KpiStrip {
+                    items: measures.iter().map(|m| (m.clone(), format!("{{{{{m}}}}}"), None)).collect(),
+                }),
+                DesignBlockKind::Table { tab } => {
+                    if tab.is_empty() {
+                        bail!("A table block has no table. Pick a pivot tab for it, or delete the block.");
+                    }
+                    let (title, headers, rows) = table(tab)?;
+                    blocks.push(ReportBlock::FlowTable { title, headers, rows });
+                }
+                DesignBlockKind::Chart { tab } => charts.push(tab.clone()),
+                DesignBlockKind::PageBreak => blocks.push(ReportBlock::PageBreak),
+            }
+        }
+        let title = if self.title.trim().is_empty() { fallback_title.to_string() } else { self.title.trim().to_string() };
+        let doc = ReportDocument {
+            title,
+            subtitle: String::new(),
+            as_of: String::new(),
+            confidentiality: None,
+            paper: self.paper,
+            orientation: self.orientation,
+            margin_mm,
+            include_toc: false,
+            blocks,
+        };
+        Ok((doc, charts))
+    }
+}
+
+#[cfg(test)]
+mod design_tests {
+    use super::*;
+
+    #[test]
+    fn add_move_delete_and_pages() {
+        let mut d = ReportDesign::default();
+        let h = d.add(DesignBlockKind::Heading { text: "One".into() }, None);
+        let br = d.add(DesignBlockKind::PageBreak, None);
+        let t = d.add(DesignBlockKind::Text { template: "x".into() }, Some(&h));
+        assert_eq!(d.blocks.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), vec![h.as_str(), t.as_str(), br.as_str()]);
+        assert_eq!(d.pages(), vec![vec![0, 1, 2], vec![]]);
+        assert!(d.shift(&br, true));
+        assert_eq!(d.pages(), vec![vec![0, 1], vec![2]]);
+        assert!(!d.shift(&h, true));
+        assert!(d.remove(&br));
+        assert_eq!(d.pages(), vec![vec![0, 1]]);
+        // ids are never reused after a delete
+        let n = d.add(DesignBlockKind::PageBreak, None);
+        assert_ne!(n, br);
+    }
+
+    #[test]
+    fn send_to_text_and_tokens() {
+        let mut d = ReportDesign::default();
+        let id = d.append_text("[A]: {{A}}.", None);
+        assert_eq!(d.blocks.len(), 1);
+        let h = d.add(DesignBlockKind::Heading { text: "H".into() }, None);
+        assert_eq!(d.append_text("[B]: {{B}}, {{B band}}.", Some(&h)), id, "a heading takes no text: the last text block does");
+        d.add(DesignBlockKind::KpiStrip { measures: vec!["C".into(), "A".into()] }, None);
+        assert_eq!(d.tokens(), vec!["A", "B", "B band", "C"]);
+    }
+
+    #[test]
+    fn old_project_without_report_loads_and_blank_is_blank() {
+        let d: ReportDesign = serde_json::from_str("{}").unwrap();
+        assert!(d.is_blank());
+        let b: DesignBlock = serde_json::from_str(r#"{"id":"b1"}"#).unwrap();
+        assert_eq!(b.kind, DesignBlockKind::Text { template: String::new() });
+    }
+}

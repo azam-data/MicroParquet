@@ -160,6 +160,8 @@ mod r10_tests;
 #[cfg(test)]
 mod r11_tests;
 #[cfg(test)]
+mod r12_tests;
+#[cfg(test)]
 mod tests;
 pub mod theme;
 

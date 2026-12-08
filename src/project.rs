@@ -152,11 +152,15 @@ pub struct Project {
     /// Saved Extended Chart Studio charts (Group C). Omitted when empty for byte-identical compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extended_charts: Vec<SavedExtendedChart>,
+    /// R12: the report the Report studio designs (blocks on A4 pages). Not in the file when there is none, so older projects
+    /// are written exactly as before and open with an empty report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_design: Option<crate::report_studio::ReportDesign>,
 }
 
 impl Default for Project {
     fn default() -> Self {
-        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new() }
+        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None }
     }
 }
 
