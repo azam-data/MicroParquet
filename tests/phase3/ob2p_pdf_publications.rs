@@ -382,17 +382,14 @@ fn r5_unreadable_period_heading_is_refused_naming_the_column() {
         .iter()
         .find(|r| r.id == "bb_provisional_remittances_banks")
         .expect("remittance recipe");
-    // Remove every heading box that sits over the first value column (October).
-    let col = &recipe.columns[1];
+    // Remove every heading box that sits over the first value column (October). R16: the recipe
+    // finds its columns from the headings, so the October numbers are left with no column: refused.
     let mut mutated = boxes.clone();
     let before = mutated.len();
-    mutated.retain(|b| {
-        !(b.x + 15.0 >= col.x_min && b.x + 15.0 < col.x_max
-            && (b.text.contains("October") || b.text.trim() == "2026"))
-    });
+    mutated.retain(|b| !(b.x < 260.0 && b.y > 890.0 && (b.text.contains("October") || b.text.trim() == "2026")));
     assert!(mutated.len() < before, "must remove at least one heading box");
     let err = run_recipe(recipe, &mutated, "2026-11-21").expect_err("must refuse");
     let msg = err.to_string();
     assert!(msg.contains("Layout changed"), "got: {msg}");
-    assert!(msg.contains("column 2"), "must name the column, got: {msg}");
+    assert!(msg.contains("209.27") && msg.contains("left of the first dated column"), "must name the stray number, got: {msg}");
 }

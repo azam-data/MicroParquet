@@ -181,3 +181,65 @@ fn r16_the_page_preview_knows_the_page_size_and_where_the_table_sits() {
     let (w, h) = weekly.page_size(2);
     assert!(w > h, "the weekly indicators are landscape: {w} x {h}");
 }
+
+/// Every bank row of a remittance issue: components add up to each Sub Total (to rounding), the
+/// Sub Totals to the Grand Total, and no bank is lost (60 banks, the wrapped names joined).
+fn check_remittance_issue(f: &str, periods: &[&str]) {
+    let m = matched(f);
+    assert_eq!(m.iter().map(|(id, _, _)| id.as_str()).collect::<Vec<_>>(), ["bb_provisional_remittances_banks"], "{f}");
+    let obs = &m[0].1;
+    let got: Vec<&str> = obs.iter().map(|o| o.period.as_str()).fold(Vec::new(), |mut v, p| {
+        if !v.contains(&p) {
+            v.push(p);
+        }
+        v
+    });
+    assert_eq!(got, periods, "{f}: the periods are the PDF's own headings");
+    let banks: std::collections::BTreeSet<&str> = obs.iter().filter(|o| !o.is_subtotal).map(|o| o.breakdown.as_str()).collect();
+    assert_eq!(banks.len(), 60, "{f}: {banks:?}");
+    for name in ["Bangladesh Development Bank PLC", "Bangladesh Commerce Bank Ltd.", "Community Bank Bangladesh PLC", "First Security Islami Bank PLC", "Commercial Bank of Ceylon"] {
+        assert!(banks.contains(name), "{f}: {name} (a name on two lines) is read whole");
+    }
+    for p in periods {
+        let (mut acc, mut n, mut subs) = (0.0_f64, 0usize, Vec::new());
+        let mut grand = None;
+        for o in obs.iter().filter(|o| o.period == *p) {
+            let v = o.value.expect("a number");
+            if !o.is_subtotal {
+                acc += v;
+                n += 1;
+            } else if o.breakdown == "Sub Total" {
+                assert!((acc - v).abs() <= 0.005 * n as f64 + 1e-9, "{f} {p}: banks {acc:.2} vs Sub Total {v}");
+                subs.push(v);
+                acc = 0.0;
+                n = 0;
+            } else if o.breakdown == "Grand Total" {
+                grand = Some(v);
+            }
+        }
+        assert_eq!(subs.len(), 4, "{f} {p}");
+        let g = grand.expect("Grand Total");
+        assert!((subs.iter().sum::<f64>() - g).abs() <= 0.02, "{f} {p}: Sub Totals vs Grand Total {g}");
+    }
+}
+
+#[test]
+fn r16_the_remittance_report_reads_its_columns_from_the_headings_and_keeps_every_bank() {
+    // 21st-of-the-month issue: 5 columns. Before R16's fix, Bangladesh Development Bank PLC (its name on two lines
+    // around its numbers) was dropped without a word.
+    check_remittance_issue(
+        "tests/fixtures/pdf/21Nov2026.pdf",
+        &["October 2026", "01-07 November 2026", "08-14 November 2026", "15-21 November 2026", "01-21 November 2026"],
+    );
+    // A month-end issue has 7 columns with other day ranges. The owner's file is not in the repository:
+    // `R16_JUL_PDF=<path to 31Jul2026.pdf> cargo test --test r16_pdf_wizard remittance`.
+    if let Ok(jul) = std::env::var("R16_JUL_PDF") {
+        check_remittance_issue(
+            &jul,
+            &["June 2026", "01-04 July 2026", "05-11 July 2026", "12-18 July 2026", "19-25 July 2026", "26-31 July 2026", "01-31 July 2026"],
+        );
+        let m = matched(&jul);
+        assert_eq!(value(&m[0].1, "Agrani Bank PLC", "01-04 July 2026"), 25.63);
+        assert_eq!(value(&m[0].1, "Grand Total", "01-31 July 2026"), 2_858.68);
+    }
+}

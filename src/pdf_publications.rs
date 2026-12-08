@@ -85,6 +85,28 @@ pub struct RowRules {
     /// Strings treated explicitly as missing (`None`), never `0.0`.
     #[serde(default = "default_missing_tokens")]
     pub missing_tokens: Vec<String>,
+    /// A name printed over two lines ("Bangladesh Development" / "Bank PLC") with its numbers on a
+    /// line between them is one row: the label lines just above and below a row of numbers that
+    /// has no label of its own are joined to it.
+    #[serde(default)]
+    pub join_wrapped_labels: bool,
+    /// Drop the serial number in front of a label ("6 Bank PLC" -> "Bank PLC").
+    #[serde(default)]
+    pub strip_serial_numbers: bool,
+    /// Whole words that mark a line with a name and no numbers as a section heading ("Private
+    /// Commercial Banks"), which is never joined to the row below it. Any other such line is the
+    /// first line of a wrapped name and is joined to the row of numbers right below it.
+    #[serde(default)]
+    pub heading_keywords: Vec<String>,
+    /// Set for columns found from the headings: a number in the label column means a column's
+    /// heading was not found (its numbers would be read as part of the name), so the table is refused.
+    #[serde(skip)]
+    pub numbers_not_in_labels: bool,
+    /// Text of the title line that holds the issue's year ("during the month of"). A heading that
+    /// names a month but no year ("01-04 July") gets that year. The title not being found refuses
+    /// the table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year_from_title: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -155,6 +177,11 @@ pub struct PdfTableRecipe {
     /// `stop_keywords`. Empty: from the top of the page. A start that is never found refuses the table.
     #[serde(default)]
     pub start_keywords: Vec<String>,
+    /// Find the value columns from the headings printed on the page instead of fixed positions:
+    /// for a publication whose number of columns changes from issue to issue (the remittance
+    /// report has 5 columns on the 21st and 7 at the month end). `columns` is then left empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_columns: Option<AutoColumns>,
     #[serde(default)]
     pub rules: RowRules,
 }
@@ -165,6 +192,159 @@ fn default_row_tolerance() -> f64 {
 
 fn default_min_value_cols() -> usize {
     1
+}
+
+/// How a recipe finds its columns from the page's headings (see `PdfTableRecipe::auto_columns`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutoColumns {
+    /// The name of the label column (the breakdown).
+    pub label_name: String,
+    /// The fewest and the most period headings the heading row may have.
+    pub min_value_cols: usize,
+    pub max_value_cols: usize,
+}
+
+const MONTHS: [&str; 12] =
+    ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/// "June", "Sept", "Nov." : a month name or its usual short form.
+fn is_month_word(w: &str) -> bool {
+    let w = w.trim_end_matches(['.', ',']).to_lowercase();
+    w.len() >= 3 && MONTHS.iter().any(|m| *m == w || (w.len() <= 4 && m.starts_with(&w)))
+}
+
+/// "01-04", "26-31": a range of days in a month.
+fn is_day_range(w: &str) -> bool {
+    let w = w.trim_end_matches(',');
+    let Some((a, b)) = w.split_once('-') else { return false };
+    match (a.parse::<u32>(), b.parse::<u32>()) {
+        (Ok(a), Ok(b)) => (1..=31).contains(&a) && (1..=31).contains(&b) && a <= b,
+        _ => false,
+    }
+}
+
+/// A box of a heading row that names a period: a month, or a range of days.
+fn is_period_heading(text: &str) -> bool {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    !words.is_empty() && words.iter().any(|w| is_month_word(w) || is_day_range(w))
+}
+
+/// The columns of a recipe with `auto_columns`, read from the heading row of `page_boxes`: the
+/// first row with at least `min_value_cols` period headings. Every box of that row right of the
+/// first heading must be a heading too; their centres set the value columns, the label column
+/// takes everything to their left.
+fn columns_from_headings(recipe: &PdfTableRecipe, auto: &AutoColumns, page: usize, page_boxes: &[&PdfTextBox]) -> Result<Vec<ColumnBand>> {
+    let mut sorted: Vec<&PdfTextBox> = page_boxes.to_vec();
+    sorted.sort_by(|a, b| b.y.partial_cmp(&a.y).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal)));
+    let mut rows: Vec<Vec<&PdfTextBox>> = Vec::new();
+    for b in sorted {
+        if let Some(last) = rows.last_mut() {
+            if (last[0].y - b.y).abs() <= recipe.row_tolerance {
+                last.push(b);
+                continue;
+            }
+        }
+        rows.push(vec![b]);
+    }
+    let centre = |b: &PdfTextBox| b.x + estimate_text_width(&b.text, 7.0) * 0.5;
+    for row in rows {
+        let mut row = row;
+        row.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+        let n_head = row.iter().filter(|b| is_period_heading(&b.text)).count();
+        if n_head < auto.min_value_cols {
+            continue;
+        }
+        let first = row.iter().position(|b| is_period_heading(&b.text)).unwrap_or(0);
+        if let Some(odd) = row[first..].iter().find(|b| !is_period_heading(&b.text)) {
+            bail!(
+                "Layout changed for recipe '{}': the column heading \"{}\" on page {page} is not a month or a range of days",
+                recipe.id,
+                odd.text.trim()
+            );
+        }
+        if n_head > auto.max_value_cols {
+            bail!(
+                "Layout changed for recipe '{}': page {page} has {n_head} dated columns, more than the {} it reads",
+                recipe.id,
+                auto.max_value_cols
+            );
+        }
+        let centres: Vec<f64> = row[first..].iter().map(|b| centre(b)).collect();
+        let spacing = centres.windows(2).map(|w| w[1] - w[0]).fold(f64::INFINITY, f64::min);
+        let half = if spacing.is_finite() { spacing / 2.0 } else { 30.0 };
+        let mut cols = vec![ColumnBand { name: auto.label_name.clone(), x_min: 0.0, x_max: centres[0] - half, unit: None }];
+        for (i, c) in centres.iter().enumerate() {
+            let x_min = if i == 0 { c - half } else { (centres[i - 1] + c) / 2.0 };
+            let x_max = centres.get(i + 1).map_or(c + half * 4.0, |n| (c + n) / 2.0);
+            cols.push(ColumnBand { name: format!("Column {}", i + 2), x_min, x_max, unit: None });
+        }
+        return Ok(cols);
+    }
+    bail!(
+        "Layout changed for recipe '{}': no row of at least {} dated column headings was found on page {page}",
+        recipe.id,
+        auto.min_value_cols
+    )
+}
+
+/// Joins the label lines above and below a row of numbers that has no label (see `join_wrapped_labels`).
+fn join_wrapped_label_rows<'a>(rows: Vec<Vec<&'a PdfTextBox>>, cols: &[ColumnBand], gap: f64, headings: &[String]) -> Vec<Vec<&'a PdfTextBox>> {
+    let in_label = |b: &PdfTextBox| b.x >= cols[0].x_min && b.x < cols[0].x_max;
+    let in_value = |b: &PdfTextBox| cols[1..].iter().any(|c| b.x >= c.x_min && b.x < c.x_max);
+    let label_only = |r: &[&PdfTextBox]| r.iter().any(|b| in_label(b)) && !r.iter().any(|b| in_value(b));
+    let unlabelled = |r: &[&PdfTextBox]| r.iter().any(|b| in_value(b)) && !r.iter().any(|b| in_label(b));
+    let mut slots: Vec<Option<Vec<&'a PdfTextBox>>> = rows.into_iter().map(Some).collect();
+    for i in 0..slots.len() {
+        let Some(row) = slots[i].clone() else { continue };
+        if !unlabelled(&row) {
+            continue;
+        }
+        let y = row[0].y;
+        let mut merged: Vec<&'a PdfTextBox> = Vec::new();
+        if i > 0 {
+            if let Some(above) = &slots[i - 1] {
+                if label_only(above) && above[0].y - y <= gap {
+                    merged.extend(above.iter().copied());
+                    slots[i - 1] = None;
+                }
+            }
+        }
+        merged.extend(row.iter().copied());
+        if let Some(Some(below)) = slots.get(i + 1) {
+            if label_only(below) && y - below[0].y <= gap {
+                merged.extend(below.iter().copied());
+                slots[i + 1] = None;
+            }
+        }
+        slots[i] = Some(merged);
+    }
+    // A name line on its own right above a named row of numbers: the first line of a wrapped name
+    // ("First Security Islami Bank" / "22 PLC 0.17 ..."), unless it is a section heading.
+    let is_heading = |r: &[&PdfTextBox]| {
+        let text: String = r.iter().map(|b| b.text.to_lowercase()).collect::<Vec<_>>().join(" ");
+        headings.iter().any(|h| text.split(|c: char| !c.is_alphanumeric()).any(|w| w == h.to_lowercase()))
+    };
+    let mut rows: Vec<Vec<&'a PdfTextBox>> = slots.into_iter().flatten().collect();
+    let mut i = 0;
+    while i + 1 < rows.len() {
+        let (top, next) = (&rows[i], &rows[i + 1]);
+        if label_only(top) && !is_heading(top) && next.iter().any(|b| in_value(b)) && next.iter().any(|b| in_label(b)) && top[0].y - next[0].y <= gap * 1.6 {
+            let mut merged = rows[i].clone();
+            merged.extend(rows[i + 1].iter().copied());
+            rows[i] = merged;
+            rows.remove(i + 1);
+        }
+        i += 1;
+    }
+    rows
+}
+
+/// The last year (19xx or 20xx) in a piece of text.
+fn last_year_in(text: &str) -> Option<String> {
+    text.split(|c: char| !c.is_ascii_digit())
+        .filter(|w| w.len() == 4 && (w.starts_with("19") || w.starts_with("20")))
+        .last()
+        .map(str::to_string)
 }
 
 /// One tidy long-format observation extracted from a PDF publication.
@@ -1341,7 +1521,7 @@ fn clean_pdf_header_text(parts: &[String]) -> String {
 
 /// Reads each value column's heading (period) from the PDF text. A heading that cannot be read
 /// is never replaced by a name stored in the recipe: the import is refused instead.
-fn read_column_headers(recipe: &PdfTableRecipe, header_parts: &[Vec<String>]) -> Result<Vec<String>> {
+fn read_column_headers(recipe: &PdfTableRecipe, header_parts: &[Vec<String>], title_year: Option<&str>) -> Result<Vec<String>> {
     let mut out = Vec::with_capacity(recipe.columns.len());
     for (ci, col) in recipe.columns.iter().enumerate() {
         let joined = clean_pdf_header_text(&header_parts[ci]);
@@ -1358,9 +1538,44 @@ fn read_column_headers(recipe: &PdfTableRecipe, header_parts: &[Vec<String>]) ->
                 col.name
             );
         }
+        let joined = match title_year {
+            Some(y) if ci > 0 && last_year_in(&joined).is_none() && joined.split_whitespace().any(is_month_word) => format!("{joined} {y}"),
+            _ => joined,
+        };
         out.push(joined);
     }
     Ok(out)
+}
+
+/// "6", "6 Bank PLC" -> "", "Bank PLC": a leading serial number taken off a label.
+fn strip_serial(text: &str) -> &str {
+    let t = text.trim();
+    let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
+    if digits == 0 || digits > 3 {
+        return t;
+    }
+    let rest = &t[digits..];
+    if rest.is_empty() {
+        ""
+    } else if rest.starts_with(' ') {
+        rest.trim_start()
+    } else {
+        t
+    }
+}
+
+/// The first page that holds all of a recipe's anchors.
+fn first_anchor_page(recipe: &PdfTableRecipe, boxes: &[PdfTextBox]) -> Option<usize> {
+    let mut by_page: BTreeMap<usize, String> = BTreeMap::new();
+    for b in boxes {
+        let e = by_page.entry(b.page).or_default();
+        e.push_str(&b.text);
+        e.push(' ');
+    }
+    by_page.into_iter().find_map(|(p, t)| {
+        let t = normalize_pdf_text(&t).to_lowercase();
+        recipe.anchors.iter().all(|a| t.contains(&normalize_pdf_text(a).to_lowercase())).then_some(p)
+    })
 }
 
 /// Run a `PdfTableRecipe` against positioned text boxes from a PDF issue.
@@ -1374,6 +1589,17 @@ pub fn run_recipe(
     boxes: &[PdfTextBox],
     issue: &str,
 ) -> Result<RecipeRunResult> {
+    if let Some(auto) = &recipe.auto_columns {
+        let page = first_anchor_page(recipe, boxes).ok_or_else(|| {
+            anyhow::anyhow!("Layout changed for recipe '{}': required anchors {:?} were not found on any page", recipe.id, recipe.anchors)
+        })?;
+        let page_boxes: Vec<&PdfTextBox> = boxes.iter().filter(|b| b.page == page).collect();
+        let mut fixed = recipe.clone();
+        fixed.columns = columns_from_headings(recipe, auto, page, &page_boxes)?;
+        fixed.auto_columns = None;
+        fixed.rules.numbers_not_in_labels = true;
+        return run_recipe(&fixed, boxes, issue);
+    }
     if recipe.columns.len() < 2 {
         bail!("Recipe '{}' must define at least 2 columns (label + >=1 value column)", recipe.id);
     }
@@ -1428,6 +1654,27 @@ pub fn run_recipe(
         }
     }
 
+    let title_year: Option<String> = match &recipe.rules.year_from_title {
+        Some(needle) => {
+            let needle = normalize_pdf_text(needle).to_lowercase();
+            let year = by_page[&start_page]
+                .iter()
+                .map(|b| normalize_pdf_text(&b.text))
+                .filter(|t| t.to_lowercase().contains(&needle))
+                .find_map(|t| last_year_in(&t));
+            match year {
+                Some(y) => Some(y),
+                None => bail!(
+                    "Layout changed for recipe '{}': the title with the issue's year (\"{}\") was not found on page {}",
+                    recipe.id,
+                    needle,
+                    start_page
+                ),
+            }
+        }
+        None => None,
+    };
+
     let mut matched_pages = vec![start_page];
     if recipe.rules.stitch_next_page && by_page.contains_key(&(start_page + 1)) {
         matched_pages.push(start_page + 1);
@@ -1474,6 +1721,9 @@ pub fn run_recipe(
             }
             rows.push(vec![b]);
         }
+        if recipe.rules.join_wrapped_labels {
+            rows = join_wrapped_label_rows(rows, &recipe.columns, recipe.row_tolerance * 2.5, &recipe.rules.heading_keywords);
+        }
 
         for row in rows {
             let row_y = row.first().map_or(0.0, |b| b.y);
@@ -1506,12 +1756,19 @@ pub fn run_recipe(
             for b in &row {
                 for (ci, col) in recipe.columns.iter().enumerate() {
                     if b.x >= col.x_min && b.x < col.x_max {
+                        let mut text = b.text.trim();
+                        if ci == 0 && recipe.rules.strip_serial_numbers {
+                            text = strip_serial(text);
+                            if text.is_empty() {
+                                break;
+                            }
+                        }
                         match &mut cells[ci] {
                             Some(existing) => {
                                 existing.push(' ');
-                                existing.push_str(b.text.trim());
+                                existing.push_str(text);
                             }
-                            None => cells[ci] = Some(b.text.trim().to_string()),
+                            None => cells[ci] = Some(text.to_string()),
                         }
                         break;
                     }
@@ -1519,6 +1776,17 @@ pub fn run_recipe(
             }
 
             let raw_label = cells[0].as_deref().unwrap_or("").trim();
+            if recipe.rules.numbers_not_in_labels {
+                if let Some(num) = raw_label.split_whitespace().find(|w| {
+                    let t = w.replace(',', "");
+                    t.contains('.') && t.trim_start_matches('-').split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+                }) {
+                    bail!(
+                        "Layout changed for recipe '{}': the number {num} on page {pg} sits left of the first dated column, so a column heading is missing",
+                        recipe.id
+                    );
+                }
+            }
             let populated_val_cols = cells.iter().skip(1).filter(|c| c.is_some()).count();
             let has_values = populated_val_cols > 0;
 
@@ -1621,7 +1889,7 @@ pub fn run_recipe(
                 && is_bracketed_percent_row(&cells)
             {
                 if resolved_headers.is_none() {
-                    resolved_headers = Some(read_column_headers(recipe, &header_parts)?);
+                    resolved_headers = Some(read_column_headers(recipe, &header_parts, title_year.as_deref())?);
                 }
                 let col_headers: Vec<String> = resolved_headers.clone().unwrap_or_default();
                 if let Some(prev_label) = &last_row_label {
@@ -1655,12 +1923,19 @@ pub fn run_recipe(
                 continue;
             }
 
+            if raw_label.is_empty() && has_values && recipe.rules.join_wrapped_labels {
+                bail!(
+                    "Layout changed for recipe '{}': a row of numbers on page {pg} ({}) has no name beside it",
+                    recipe.id,
+                    cells.iter().skip(1).flatten().cloned().collect::<Vec<_>>().join(" ")
+                );
+            }
             if raw_label.is_empty() || !has_values {
                 continue;
             }
 
             if resolved_headers.is_none() {
-                    resolved_headers = Some(read_column_headers(recipe, &header_parts)?);
+                    resolved_headers = Some(read_column_headers(recipe, &header_parts, title_year.as_deref())?);
                 }
                 let col_headers: Vec<String> = resolved_headers.clone().unwrap_or_default();
 
@@ -1671,11 +1946,18 @@ pub fn run_recipe(
             };
             let norm_label = normalize_label(&label_clean, &recipe.rules.label_map);
 
-            let is_subtotal = recipe
-                .rules
-                .subtotal_keywords
-                .iter()
-                .any(|kw| norm_label.to_lowercase().contains(&kw.to_lowercase()));
+            // a section heading that carries a number ("Specialized Banks 0.00") is tagged like a
+            // subtotal, so it is never counted as one of the components
+            let is_heading_row = norm_label
+                .to_lowercase()
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|w| recipe.rules.heading_keywords.iter().any(|h| h.to_lowercase() == w));
+            let is_subtotal = is_heading_row
+                || recipe
+                    .rules
+                    .subtotal_keywords
+                    .iter()
+                    .any(|kw| norm_label.to_lowercase().contains(&kw.to_lowercase()));
             if is_subtotal && recipe.rules.subtotal_handling == SubtotalHandling::Drop {
                 continue;
             }

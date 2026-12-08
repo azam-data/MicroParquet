@@ -9,37 +9,52 @@
     "Workers' Remittance",
     "In million USD"
   ],
-  "required_header_tokens": [
-    "01-07",
-    "08-14",
-    "15-21",
-    "01-21"
-  ],
+  "required_header_tokens": [],
   "stop_keywords": [
     "Source:"
   ],
-  "columns": [
-    { "name": "Bank", "x_min": 80.0, "x_max": 210.0 },
-    { "name": "Column 2", "x_min": 210.0, "x_max": 285.0 },
-    { "name": "Column 3", "x_min": 285.0, "x_max": 360.0 },
-    { "name": "Column 4", "x_min": 360.0, "x_max": 435.0 },
-    { "name": "Column 5", "x_min": 435.0, "x_max": 505.0 },
-    { "name": "Column 6", "x_min": 505.0, "x_max": 600.0 }
-  ],
+  "columns": [],
+  "auto_columns": {
+    "label_name": "Bank",
+    "min_value_cols": 3,
+    "max_value_cols": 9
+  },
   "row_tolerance": 3.5,
   "default_indicator": "Workers' Remittance",
-  "min_populated_value_cols": 5,
+  "min_populated_value_cols": 3,
   "rules": {
     "pair_percent_line": false,
     "carry_fiscal_year_down": false,
     "subtotal_handling": "tag",
-    "subtotal_keywords": ["sub total", "subtotal", "grand total", "total"],
+    "subtotal_keywords": [
+      "sub total",
+      "subtotal",
+      "grand total",
+      "total"
+    ],
     "stitch_next_page": false,
     "label_map": {
       "RAKUB.": "RAKUB",
-      "Sept": "September"
+      "Sept": "September",
+      "SonaliBank PLC": "Sonali Bank PLC",
+      "Commercial Bankof Ceylon": "Commercial Bank of Ceylon"
     },
     "split_status_markers": true,
-    "missing_tokens": ["---", "--", "-", "NA", "N A", "N/A", "..", ""]
+    "missing_tokens": [
+      "---",
+      "--",
+      "-",
+      "NA",
+      "N A",
+      "N/A",
+      "..",
+      ""
+    ],
+    "join_wrapped_labels": true,
+    "strip_serial_numbers": true,
+    "year_from_title": "during the month of",
+    "heading_keywords": [
+      "Banks"
+    ]
   }
 }
