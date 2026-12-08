@@ -21,6 +21,7 @@ pub mod python;
 pub mod samples;
 pub mod spec;
 pub mod suggest;
+pub mod svg;
 #[cfg(feature = "banking")]
 pub mod templates;
 pub mod thumbnail;

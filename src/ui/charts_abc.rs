@@ -142,12 +142,13 @@ pub struct ChartsAbcUi {
     pub top_n: Option<usize>,
     pub loaded_map: Option<GeoFeatureCollection>,
     pub status: Option<String>,
-    /// Full-table DataFrame collected off the UI thread from the active tab's LazyFrame (Group A).
-    pub full_df: Option<DataFrame>,
-    /// Signature of the tab/steps/rows that produced `full_df`.
-    pub full_df_sig: String,
-    /// True while a background `JobKind::ChartsAbc` job is collecting the full table.
-    pub full_df_loading: bool,
+    /// R15: the numbers of the chart (one group-by over every row, worked out by Polars off the UI thread). Only the groups are
+    /// kept, never a copy of the table.
+    pub pairs: Option<Result<ExtractedPairs, String>>,
+    /// Signature of the table and the columns that produced `pairs`.
+    pub pairs_sig: String,
+    /// True while a background `JobKind::ChartsAbc` job is working the numbers out.
+    pub pairs_loading: bool,
 }
 
 impl ChartsAbcUi {
@@ -173,6 +174,29 @@ impl ChartsAbcUi {
         }
     }
 
+    /// R15: the numbers on screen as an exportable chart (Excel): the columns the numbers were read from, every row of the table.
+    /// A form the dashboard and the exports cannot draw is refused with the reason.
+    pub fn exportable(&self, pairs: Option<&Result<ExtractedPairs, String>>) -> Result<micro_parquet::charts::extended::ExtendedData, String> {
+        let mut chart = self.to_saved_chart("export".to_string());
+        micro_parquet::charts::extended::dashboard_form_check(&chart.kind)?;
+        let p = match pairs {
+            Some(Ok(p)) => p.clone(),
+            Some(Err(e)) => return Err(e.clone()),
+            None => return Err("The table is still loading. Try again in a moment.".to_string()),
+        };
+        chart.cat_col = p.cat_col.clone();
+        chart.val_col = p.val_col.clone();
+        chart.val2_col = p.val2_col.clone();
+        let mut notes = Vec::new();
+        if p.other_count > 0 {
+            notes.push(format!("Top {} + Other ({} categories combined)", self.top_n.unwrap_or(0), p.other_count));
+        }
+        if p.blank_count > 0 {
+            notes.push(format!("{} rows with a blank category or value left out", p.blank_count));
+        }
+        Ok(micro_parquet::charts::extended::ExtendedData { rows: p.rows, chart, pairs: p, notes })
+    }
+
     pub fn load_saved_chart(&mut self, c: &micro_parquet::project::SavedExtendedChart) {
         if let Some(k) = ExtendedChartKind::from_label(&c.kind) {
             self.selected = k;
@@ -184,18 +208,22 @@ impl ChartsAbcUi {
     }
 }
 
-pub(crate) use micro_parquet::charts::extended::extract_pairs;
+pub(crate) use micro_parquet::charts::extended::{extract_pairs, ExtractedPairs};
 
 /// Build the live `(ChartLayout, EChartsOption, optional_map_registration, notes)` for `state.selected`,
 /// or `Err(empty_state_message)` when no valid data is available (never fake demo numbers).
 #[allow(clippy::type_complexity)]
 pub fn build_extended_chart(
     state: &ChartsAbcUi,
-    df: Option<&DataFrame>,
+    pairs: Option<&Result<ExtractedPairs, String>>,
     rect: egui::Rect,
     dark: bool,
 ) -> Result<(ChartLayout, JsonValue, Option<(String, JsonValue)>, Vec<String>), String> {
-    let pairs = extract_pairs(df, &state.cat_col, &state.val_col, &state.val2_col, state.top_n)?;
+    let pairs = match pairs {
+        Some(Ok(p)) => p.clone(),
+        Some(Err(e)) => return Err(e.clone()),
+        None => return Err("Open a table on Home to build extended charts.".to_string()),
+    };
     let cats = pairs.cats;
     let v1 = pairs.v1;
     let v2 = pairs.v2;
@@ -414,7 +442,7 @@ pub fn build_extended_chart(
 pub fn render_charts_abc_studio(
     ui: &mut egui::Ui,
     state: &mut ChartsAbcUi,
-    df: Option<&DataFrame>,
+    pairs: Option<&Result<ExtractedPairs, String>>,
     data_dir: &Path,
     saved_charts: &[micro_parquet::project::SavedExtendedChart],
 ) -> Option<ChartsAbcAction> {
@@ -447,8 +475,8 @@ pub fn render_charts_abc_studio(
                 if state.selected.is_html_first() {
                     chips::status_badge(ui, "Interactive in HTML export", chips::BadgeTone::Info);
                 }
-                if state.full_df_loading {
-                    chips::status_badge(ui, "Loading full table\u{2026}", chips::BadgeTone::Info);
+                if state.pairs_loading {
+                    chips::status_badge(ui, "Working out the chart\u{2026}", chips::BadgeTone::Info);
                 }
             });
             ui.add_space(spacing::XS);
@@ -548,7 +576,7 @@ pub fn render_charts_abc_studio(
             let preview_w = (ui.available_width() - 8.0).clamp(320.0, 860.0);
             let preview_h = 300.0_f32;
             let local_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(preview_w, preview_h));
-            match build_extended_chart(state, df, local_rect, dark) {
+            match build_extended_chart(state, pairs, local_rect, dark) {
                 Err(empty_msg) => {
                     tile::card_frame(dark)
                         .inner_margin(egui::Margin::same(spacing::LG))
@@ -627,7 +655,7 @@ pub fn render_charts_abc_studio(
                             {
                                 if let Ok((pdf_layout, _, _, _)) = build_extended_chart(
                                     state,
-                                    df,
+                                    pairs,
                                     egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(750.0, 500.0)),
                                     false,
                                 ) {
@@ -635,6 +663,26 @@ pub fn render_charts_abc_studio(
                                         Ok(()) => state.status = Some(format!("Exported vector PDF to {}", dest.display())),
                                         Err(e) => state.status = Some(format!("PDF export failed: {e}")),
                                     }
+                                }
+                            }
+                        }
+                        if buttons::button(ui, "Export Excel", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                            match state.exportable(pairs) {
+                                Err(why) => state.status = Some(why),
+                                Ok(data) => {
+                                    #[cfg(not(test))]
+                                    if let Some(dest) = rfd::FileDialog::new()
+                                        .add_filter("Excel workbook", &["xlsx"])
+                                        .set_file_name(format!("{}.xlsx", state.selected.label().to_lowercase().replace(' ', "_")))
+                                        .save_file()
+                                    {
+                                        state.status = Some(match micro_parquet::charts::xlsx::write_extended_xlsx(&dest, &data) {
+                                            Ok(_) => format!("Exported Excel workbook to {}", dest.display()),
+                                            Err(e) => format!("Excel export failed: {e:#}"),
+                                        });
+                                    }
+                                    #[cfg(test)]
+                                    let _ = data;
                                 }
                             }
                         }

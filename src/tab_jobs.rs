@@ -1813,32 +1813,27 @@ pub struct ChartsAbcRequest {
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
     pub temp_dir: PathBuf,
+    pub cat_col: String,
+    pub val_col: String,
+    pub val2_col: String,
+    pub top_n: Option<usize>,
 }
 
 pub struct ChartsAbcJobResult {
     pub tab_id: u64,
     pub sig: String,
-    pub full_df: DataFrame,
+    pub pairs: std::result::Result<crate::charts::extended::ExtractedPairs, String>,
 }
 
-/// Collect the tab's full LazyFrame (after its executed steps) off the UI thread for the Extended Chart Studio.
-pub fn compute_charts_abc_full(
-    req: ChartsAbcRequest,
-    ctx: &JobCtx,
-) -> Result<ChartsAbcJobResult> {
+/// R15: the Extended Chart Studio's numbers for the tab (after its executed steps): Polars streams every row through one group-by
+/// and only the groups come back, so no copy of the table is kept.
+pub fn compute_charts_abc_full(req: ChartsAbcRequest, ctx: &JobCtx) -> Result<ChartsAbcJobResult> {
     ctx.check()?;
-    ctx.set_progress("Loading full table for Extended Chart Studio\u{2026}", None);
+    ctx.set_progress("Working out the chart from every row\u{2026}", None);
     let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
     ctx.check()?;
-    let full_df = lf
-        .with_streaming(true)
-        .collect()
-        .context("Could not collect full table for Extended Chart Studio")?;
-    Ok(ChartsAbcJobResult {
-        tab_id: req.tab_id,
-        sig: req.sig,
-        full_df,
-    })
+    let pairs = crate::charts::extended::pairs_of_lazy(lf, &req.cat_col, &req.val_col, &req.val2_col, req.top_n);
+    Ok(ChartsAbcJobResult { tab_id: req.tab_id, sig: req.sig, pairs })
 }
 
 

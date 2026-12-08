@@ -1108,3 +1108,150 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
 pub fn is_native(spec: &ChartSpec) -> bool {
     !matches!(spec.kind, ChartKind::Sankey | ChartKind::Treemap | ChartKind::Heatmap)
 }
+
+// ------------------------------------------------------------------------------- extended chart forms (R15)
+
+/// An extended chart form (Combo, Funnel, Radar, Pareto, Slope) on its own sheet: the numbers the app and the PDF draw in a table,
+/// and a native, editable Excel chart that reads them. Funnel is ranked bars lying down (largest on top), Pareto is ranked columns
+/// with the running share in % on the right axis, Slope is one line per category from the first value to the second.
+pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::ExtendedData) -> Result<SheetInfo> {
+    let p = &e.pairs;
+    let kind = e.chart.kind.trim().to_ascii_lowercase();
+    let name = safe_sheet_name(sheet_name);
+    let ink = t::ink(false);
+    let mut cats = p.cats.clone();
+    let mut cols: Vec<(String, Vec<f64>, bool)> = Vec::new(); // header, values, is a percent
+    let mut note: Option<String> = None;
+    match kind.as_str() {
+        "combo" => {
+            cols.push((p.val_col.clone(), p.v1.clone(), false));
+            cols.push((p.val2_col.clone(), p.v2.clone(), false));
+        }
+        "funnel" | "pareto" => {
+            let mut pairs: Vec<(String, f64)> = p.cats.iter().cloned().zip(p.v1.iter().copied()).collect();
+            pairs.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            let total: f64 = pairs.iter().map(|q| q.1).sum();
+            let share = kind == "pareto";
+            if share && (pairs.iter().any(|q| q.1 < 0.0) || total <= 0.0) {
+                bail!("The Pareto chart '{}' needs values that are not negative to work out a running share.", e.chart.title);
+            }
+            let running: Vec<f64> = pairs.iter().scan(0.0, |run, q| { *run += q.1; Some(*run / total * 100.0) }).collect();
+            cats = pairs.iter().map(|q| q.0.clone()).collect();
+            cols.push((p.val_col.clone(), pairs.iter().map(|q| q.1).collect(), false));
+            if share {
+                cols.push(("Running share %".to_string(), running, true));
+            }
+        }
+        "radar" => {
+            cols.push((p.val_col.clone(), p.v1.clone(), false));
+            if p.val2_col != p.val_col {
+                cols.push((p.val2_col.clone(), p.v2.clone(), false));
+            }
+        }
+        "slope" => {
+            cols.push((p.val_col.clone(), p.v1.clone(), false));
+            cols.push((p.val2_col.clone(), p.v2.clone(), false));
+        }
+        _ => bail!("A {} chart is not written to Excel: {}", e.chart.kind, super::extended::dashboard_form_check(&e.chart.kind).err().unwrap_or_default()),
+    }
+    let font_name = t::FONT_EXCEL;
+    let head = Format::new().set_bold().set_font_name(font_name).set_border_bottom(rust_xlsxwriter::FormatBorder::Thin);
+    let text = Format::new().set_font_name(font_name);
+    let num = Format::new().set_num_format("#,##0.00").set_font_name(font_name);
+    let pct = Format::new().set_num_format("0.0").set_font_name(font_name);
+    let mut ws = Worksheet::new();
+    ws.set_name(&name).map_err(x)?;
+    ws.set_landscape().set_print_fit_to_pages(1, 1);
+    ws.write_string_with_format(0, 0, t::tidy(&e.chart.title), &Format::new().set_bold().set_font_name(font_name).set_font_size(t::TITLE_PT as f64)).map_err(x)?;
+    if !e.notes.is_empty() {
+        ws.write_string_with_format(1, 0, t::tidy(&e.notes.join(" \u{b7} ")), &Format::new().set_font_name(font_name).set_font_size(t::FOOTNOTE_PT as f64).set_font_color(rgb(ink.muted))).map_err(x)?;
+    }
+    let header_row = 3u32;
+    let (first, last) = (header_row + 1, header_row + cats.len() as u32);
+    ws.write_string_with_format(header_row, 0, &p.cat_col, &head).map_err(x)?;
+    for (j, (h, vals, is_pct)) in cols.iter().enumerate() {
+        let c = j as u16 + 1;
+        ws.write_string_with_format(header_row, c, h, &head).map_err(x)?;
+        for (i, v) in vals.iter().enumerate() {
+            ws.write_number_with_format(first + i as u32, c, *v, if *is_pct { &pct } else { &num }).map_err(x)?;
+        }
+        ws.set_column_width(c, 16).map_err(x)?;
+    }
+    for (i, c) in cats.iter().enumerate() {
+        ws.write_string_with_format(first + i as u32, 0, c, &text).map_err(x)?;
+    }
+    ws.set_column_width(0, 24).map_err(x)?;
+
+    let fill = |i: usize| ChartFormat::new().set_solid_fill(&ChartSolidFill::new().set_color(rgb(t::series_colour(i.min(t::SLOTS - 1), false).unwrap_or(0x2a78d6)))).set_no_border().clone();
+    let colour = |i: usize| t::series_colour(i.min(t::SLOTS - 1), false).unwrap_or(0x2a78d6);
+    let r_cat = range(&name, first, 0, last, 0);
+    let col_range = |j: usize| range(&name, first, j as u16 + 1, last, j as u16 + 1);
+    let mut chart = match kind.as_str() {
+        "funnel" => Chart::new(ChartType::Bar),
+        "radar" => Chart::new(ChartType::RadarWithMarkers),
+        "slope" => Chart::new(ChartType::Line),
+        _ => Chart::new(ChartType::Column),
+    };
+    match kind.as_str() {
+        "slope" => {
+            // one line per category, across the two value columns
+            let r_head = range(&name, header_row, 1, header_row, 2);
+            for (i, c) in cats.iter().enumerate() {
+                let r = first + i as u32;
+                let s = chart.add_series();
+                s.set_categories(&r_head).set_values(&range(&name, r, 1, r, 2)).set_name(&t::tidy(c));
+                s.set_format(&mut line_fmt(colour(i), 2.25));
+                let mut mk = ChartMarker::new();
+                mk.set_type(ChartMarkerType::Circle).set_size(7);
+                s.set_marker(&mk);
+            }
+        }
+        "combo" | "pareto" => {
+            let s = chart.add_series();
+            s.set_categories(&r_cat).set_values(&col_range(0)).set_name(&t::tidy(&cols[0].0));
+            s.set_format(&mut fill(0));
+            let mut line = Chart::new(ChartType::Line);
+            let l = line.add_series();
+            l.set_categories(&r_cat).set_values(&col_range(1)).set_name(&t::tidy(&cols[1].0)).set_secondary_axis(true);
+            l.set_format(&mut line_fmt(colour(1), 2.25));
+            chart.combine(&line);
+        }
+        _ => {
+            for (j, (h, _, _)) in cols.iter().enumerate() {
+                let s = chart.add_series();
+                s.set_categories(&r_cat).set_values(&col_range(j)).set_name(&t::tidy(h));
+                if kind == "radar" {
+                    s.set_format(&mut line_fmt(colour(j), 2.25));
+                } else {
+                    s.set_format(&mut fill(j));
+                }
+            }
+        }
+    }
+    chart.title().set_name(&t::tidy(&e.chart.title)).set_font(&font(t::TITLE_PT as f64 - 1.0, true, ink.ink));
+    chart.chart_area().set_format(ChartFormat::new().set_no_border().set_solid_fill(&ChartSolidFill::new().set_color(rgb(ink.surface))));
+    if kind == "funnel" {
+        // lying bars start at the bottom: reverse the categories so the largest stage is on top
+        chart.y_axis().set_reverse();
+    }
+    if cols.len() > 1 || kind == "slope" {
+        chart.legend().set_position(ChartLegendPosition::Bottom).set_font(&font(t::label_pt() as f64, false, ink.ink2));
+    } else {
+        chart.legend().set_hidden();
+    }
+    chart.set_width(720).set_height(432);
+    ws.insert_chart(header_row, cols.len() as u16 + 2, &chart).map_err(x)?;
+    wb.push_worksheet(ws);
+    if kind == "funnel" {
+        note = Some("Funnel is drawn as ranked bars in Excel.".to_string());
+    }
+    Ok(SheetInfo { sheet: name, charts: 1, note })
+}
+
+/// A workbook with the one extended chart sheet.
+pub fn write_extended_xlsx(path: &Path, e: &super::extended::ExtendedData) -> Result<SheetInfo> {
+    let mut wb = Workbook::new();
+    let info = add_extended_sheet(&mut wb, "Chart", e)?;
+    wb.save(path).map_err(|err| anyhow::anyhow!("Could not write {}: {}. Choose another folder, or close the file if it is open in Excel.", path.display(), err))?;
+    Ok(info)
+}
