@@ -298,7 +298,7 @@ impl MicroParquetApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_M, theme::SPACE_M);
                     for kind in crate::ui::charts_abc::ExtendedChartKind::all() {
-                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_TEMPLATE_CARD_H * 0.6), egui::Sense::click());
+                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_FORM_CARD_H), egui::Sense::click());
                         ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if resp.hovered() { tk.accent } else { tk.border }));
                         let text_w = rect.width() - 2.0 * theme::SPACE_S;
                         let name = ui.painter().layout(kind.label().to_string(), egui::FontId::new(theme::TEXT_BASE, theme::family_semibold()), tk.ink, text_w);
