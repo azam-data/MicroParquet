@@ -96,6 +96,7 @@ fn d1_a_custom_order_list_orders_rows_and_columns_and_other_text_sorts_naturally
 
 #[test]
 fn d2_a_stacked_area_layer_is_filled_at_35_percent_with_a_two_pixel_line_on_top() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let df = DataFrame::new(vec![
         Series::new("Month".into(), ["May", "May", "Jun", "Jun", "Jul", "Jul"]).into(),
         Series::new("Product".into(), ["A", "B", "A", "B", "A", "B"]).into(),

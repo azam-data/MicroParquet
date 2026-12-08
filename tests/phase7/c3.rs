@@ -174,6 +174,7 @@ fn golden_path(name: &str) -> PathBuf {
 
 #[test]
 fn c3_the_generated_option_of_every_form_equals_its_golden_file() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let update = std::env::var("UPDATE_GOLDEN").is_ok();
     let forms = forms();
     assert_eq!(forms.len(), 20, "every form has a golden file");
@@ -359,6 +360,7 @@ fn c3_a_donut_of_six_parts_is_drawn_and_one_part_is_refused() {
 
 #[test]
 fn c3_marks_follow_the_design_system() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let forms = forms();
     let get = |n: &str| forms.iter().find(|(k, _)| *k == n).unwrap().1.clone();
     // bars: at most 24 px, a 4 px rounded data-end, the series colours in slot order
@@ -407,6 +409,7 @@ fn c3_marks_follow_the_design_system() {
 
 #[test]
 fn c3_the_theme_is_built_from_the_tokens() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let th = micro_parquet::charts::echarts::theme_json(false);
     let colors: Vec<&str> = th["color"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
     assert_eq!(colors, t::SERIES_LIGHT.iter().map(|c| t::hex_text(*c)).collect::<Vec<_>>());

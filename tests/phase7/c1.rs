@@ -266,6 +266,7 @@ fn c1_a_single_line_has_no_legend_and_one_end_label() {
 
 #[test]
 fn c1_a_highlighted_series_keeps_its_colour_and_the_rest_are_de_emphasised() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let mut s = spec(ChartKind::Line);
     s.highlight = Some("Savings".into());
     let d = data(&s);

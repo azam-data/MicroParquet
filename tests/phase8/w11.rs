@@ -411,6 +411,7 @@ fn w11_the_html_page_shows_the_table_open_under_the_chart_and_a_pack_pdf_prints_
 
 #[test]
 fn w11_with_both_options_off_the_output_equals_phase_7s() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let want: std::collections::BTreeMap<String, String> = serde_json::from_str(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/phase8_w11_off.hashes.json")).expect("the fixture")).expect("its json");
     let got = crate::p8_w11_baseline::outputs();
     // (without pdftotext the PDF pages are not read, here and in the baseline)

@@ -10,3 +10,5 @@ R8 of the release plan (section 8a): Home becomes the prototype's project overvi
 6. **No change to saved files.** Nothing new is written to projects or settings; old .mpproj projects open as before.
 
 Pictures: `R8_WRITE_SHOTS=1 cargo test --bin MicroParquet r8_write_shots` (and `--no-default-features --bin pivotry`) writes Home and the Dashboard, light and dark, to `target/r8-shots/<edition>/`.
+
+7. **The Phase 7/8 chart tests pin the validated palette.** Fifteen Pivotry tests compare exact colours and golden chart files made with the validated palette. They now call `charts::tokens::pin_validated_palette_for_tests()` first, so they check the renderers the same way in both editions; the app never calls it. Pivotry's theme colours are checked by the R8 tests instead.
