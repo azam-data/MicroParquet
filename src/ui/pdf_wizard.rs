@@ -1,0 +1,520 @@
+//! R16: the PDF import wizard. Four steps: pick the file, the recipe that matched it (with a picture of the page and the
+//! table it read marked on it), a preview of the tidy rows, and the import. A file no recipe reads is refused on a screen
+//! that names every recipe tried and why; "Inspect layout" (the raw positioned text, for writing a recipe) is an
+//! advanced option of that screen and of the recipe step, not a way in of its own.
+
+use std::path::PathBuf;
+use std::sync::{mpsc, Arc};
+
+use micro_parquet::pdf_publications::{
+    default_recipe_dirs, scan_pdf_publication, text_boxes_to_df, PdfScan, PdfTableRecipe, RecipeOutcome, RecipeRunResult,
+};
+
+use crate::app::MicroParquetApp;
+use crate::ui::theme;
+
+/// Where the wizard is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WizardStep {
+    #[default]
+    Pick,
+    Recipe,
+    Preview,
+    Import,
+}
+
+impl WizardStep {
+    const ALL: [WizardStep; 4] = [WizardStep::Pick, WizardStep::Recipe, WizardStep::Preview, WizardStep::Import];
+    fn title(self) -> &'static str {
+        match self {
+            WizardStep::Pick => "Pick the file",
+            WizardStep::Recipe => "Matched recipe",
+            WizardStep::Preview => "Preview",
+            WizardStep::Import => "Import",
+        }
+    }
+}
+
+/// The wizard's state, kept on the app.
+#[derive(Default)]
+pub struct PdfWizard {
+    pub open: bool,
+    pub step: WizardStep,
+    /// The file being read (while the scan runs in the background).
+    pub reading: Option<PathBuf>,
+    job: Option<mpsc::Receiver<Result<PdfScan, String>>>,
+    pub scan: Option<Arc<PdfScan>>,
+    /// The recipe ids ticked for import.
+    pub ticked: Vec<String>,
+    /// The matched table shown on the page preview (index into `scan.matched()`).
+    pub focus: usize,
+    /// The page shown (one of the focused table's pages).
+    pub page: usize,
+    pub error: Option<String>,
+}
+
+/// What the wizard asks the app to do once the dialog is drawn.
+enum WizardAction {
+    ChooseFile,
+    Close,
+    Inspect,
+    Import,
+}
+
+impl PdfWizard {
+    /// Opens the wizard at step 1.
+    pub fn open_fresh(&mut self) {
+        *self = PdfWizard { open: true, ..Default::default() };
+    }
+
+    /// Opens the wizard on a file: it is read in the background and the wizard moves to step 2 when it is.
+    pub fn start(&mut self, path: PathBuf, recipe_dirs: Vec<PathBuf>) {
+        *self = PdfWizard { open: true, reading: Some(path.clone()), ..Default::default() };
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(scan_pdf_publication(&path, &recipe_dirs).map_err(|e| format!("{e:#}")));
+        });
+        self.job = Some(rx);
+    }
+
+    /// Reads a file now (tests, and the same path the background job takes).
+    pub fn load_now(&mut self, path: PathBuf, recipe_dirs: Vec<PathBuf>) {
+        *self = PdfWizard { open: true, ..Default::default() };
+        let res = scan_pdf_publication(&path, &recipe_dirs).map_err(|e| format!("{e:#}"));
+        self.take(res);
+    }
+
+    /// Picks up a finished background read. True when it changed the wizard.
+    pub fn poll(&mut self) -> bool {
+        let Some(rx) = &self.job else { return false };
+        match rx.try_recv() {
+            Ok(res) => {
+                self.job = None;
+                self.reading = None;
+                self.take(res);
+                true
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.job = None;
+                self.reading = None;
+                self.error = Some("Reading the PDF stopped unexpectedly. Nothing was imported; try the file again.".into());
+                true
+            }
+        }
+    }
+
+    fn take(&mut self, res: Result<PdfScan, String>) {
+        match res {
+            Ok(scan) => {
+                let matched = scan.matched();
+                self.ticked = matched.iter().map(|(r, _)| r.id.clone()).collect();
+                self.focus = 0;
+                self.page = matched.first().and_then(|(_, res)| res.matched_pages.first().copied()).unwrap_or(1);
+                self.scan = Some(Arc::new(scan));
+                self.error = None;
+                self.step = WizardStep::Recipe;
+            }
+            Err(e) => {
+                self.scan = None;
+                self.error = Some(e);
+                self.step = WizardStep::Pick;
+            }
+        }
+    }
+
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+
+    /// The tidy rows of the ticked tables.
+    pub fn tidy(&self) -> Result<polars::prelude::DataFrame, String> {
+        let scan = self.scan.as_ref().ok_or("No PDF has been read yet.")?;
+        scan.tidy_df(&self.ticked).map_err(|e| format!("{e:#}"))
+    }
+
+    /// The name the imported tab gets: the file's name.
+    pub fn tab_label(&self) -> String {
+        self.scan.as_ref().map_or_else(|| "pdf_publication".to_string(), |s| s.issue.clone())
+    }
+
+    /// Can the wizard go on from its step?
+    pub fn can_next(&self) -> bool {
+        match self.step {
+            WizardStep::Pick => false,
+            WizardStep::Recipe | WizardStep::Preview => self.scan.as_ref().is_some_and(|s| !s.matched().is_empty()) && !self.ticked.is_empty(),
+            WizardStep::Import => false,
+        }
+    }
+
+    pub fn next(&mut self) {
+        if !self.can_next() {
+            return;
+        }
+        self.step = match self.step {
+            WizardStep::Recipe => WizardStep::Preview,
+            WizardStep::Preview => WizardStep::Import,
+            s => s,
+        };
+    }
+
+    pub fn back(&mut self) {
+        self.step = match self.step {
+            WizardStep::Import => WizardStep::Preview,
+            WizardStep::Preview => WizardStep::Recipe,
+            _ => WizardStep::Pick,
+        };
+    }
+
+    /// Shows one matched table on the preview (its first page).
+    pub fn focus_on(&mut self, i: usize) {
+        if let Some(scan) = &self.scan {
+            if let Some((_, res)) = scan.matched().get(i) {
+                self.focus = i;
+                self.page = res.matched_pages.first().copied().unwrap_or(1);
+            }
+        }
+    }
+}
+
+/// A number as the PDF printed it: thousands separators, the decimals it had. Display only.
+fn value_text(v: Option<f64>) -> String {
+    let Some(v) = v else { return String::new() };
+    let raw = format!("{v}");
+    let (sign, body) = raw.strip_prefix('-').map_or(("", raw.as_str()), |b| ("-", b));
+    let (int, frac) = body.split_once('.').map_or((body, None), |(i, f)| (i, Some(f)));
+    let mut grouped = String::new();
+    for (i, c) in int.chars().enumerate() {
+        if i > 0 && (int.len() - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    match frac {
+        Some(f) => format!("{sign}{grouped}.{f}"),
+        None => format!("{sign}{grouped}"),
+    }
+}
+
+/// The page with every text box where the PDF puts it, the table's rows marked and its column dividers drawn.
+fn page_preview(ui: &mut egui::Ui, scan: &PdfScan, page: usize, table: Option<(&PdfTableRecipe, &RecipeRunResult)>, tk: &theme::Tokens) -> egui::Response {
+    let (pw, ph) = scan.page_size(page);
+    let (pw, ph) = (pw.max(1.0) as f32, ph.max(1.0) as f32);
+    let avail = ui.available_width();
+    let scale = (avail / pw).min(theme::PDF_PREVIEW_MAX_H / ph);
+    let size = egui::vec2(pw * scale, ph * scale);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    painter.rect_filled(rect, 0.0, tk.surface);
+    painter.rect_stroke(rect, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.border));
+    let to_screen = |x: f64, y: f64| egui::pos2(rect.left() + x as f32 * scale, rect.top() + (ph - y as f32) * scale);
+
+    if let Some((recipe, res)) = table {
+        for region in res.regions.iter().filter(|r| r.page == page) {
+            let left = recipe.columns.first().map_or(0.0, |c| c.x_min);
+            let right = recipe.columns.last().map_or(0.0, |c| c.x_max);
+            let top = to_screen(left, region.y_top + theme::PDF_ROW_ABOVE_PT);
+            let bottom = to_screen(right, region.y_bottom - theme::PDF_ROW_BELOW_PT);
+            let band = egui::Rect::from_two_pos(top, bottom);
+            painter.rect_filled(band, 0.0, tk.accent_soft);
+            painter.rect_stroke(band, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
+            for col in recipe.columns.iter().skip(1) {
+                let x = to_screen(col.x_min, 0.0).x;
+                painter.line_segment([egui::pos2(x, band.top()), egui::pos2(x, band.bottom())], egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.accent));
+            }
+        }
+    }
+    let size_px = (theme::PDF_PREVIEW_TEXT_PT * scale).max(theme::PDF_PREVIEW_TEXT_MIN);
+    for b in scan.page_boxes(page) {
+        painter.text(to_screen(b.x, b.y), egui::Align2::LEFT_BOTTOM, b.text.as_str(), egui::FontId::proportional(size_px), tk.ink2);
+    }
+    resp
+}
+
+impl MicroParquetApp {
+    /// Home's "Open PDF publication": the wizard at step 1.
+    pub(crate) fn open_pdf_wizard(&mut self) {
+        self.pdf_wizard.open_fresh();
+    }
+
+    /// A PDF opened or dropped: the wizard reads it.
+    pub(crate) fn open_pdf_wizard_on(&mut self, path: PathBuf) {
+        let dirs = default_recipe_dirs(Some(&self.paths.root_dir));
+        self.pdf_wizard.start(path, dirs);
+    }
+
+    /// The import: the ticked tables' tidy rows open as a new tab named after the file.
+    pub(crate) fn pdf_wizard_import(&mut self) -> Result<(), String> {
+        let df = self.pdf_wizard.tidy()?;
+        let label = self.pdf_wizard.tab_label();
+        let rows = df.height();
+        let n_tables = self.pdf_wizard.ticked.len();
+        self.open_in_memory_df(&label, df)?;
+        let msg = format!("Imported {rows} rows from {n_tables} table(s) of {label}.pdf.");
+        self.shell6.connector_status = Some(msg.clone());
+        self.status_message = msg;
+        self.pdf_wizard = PdfWizard::default();
+        Ok(())
+    }
+
+    /// "Inspect layout" (advanced): every text box of the file with its page and position, as a table.
+    pub(crate) fn pdf_wizard_inspect(&mut self) -> Result<(), String> {
+        let scan = self.pdf_wizard.scan.clone().ok_or("Read a PDF first.")?;
+        let df = text_boxes_to_df(&scan.boxes).map_err(|e| format!("{e:#}"))?;
+        let label = format!("{}_layout", scan.issue);
+        self.open_in_memory_df(&label, df)?;
+        let msg = format!("Opened the layout of {}.pdf: {} text boxes on {} page(s).", scan.issue, scan.boxes.len(), scan.pages);
+        self.shell6.connector_status = Some(msg.clone());
+        self.status_message = msg;
+        self.pdf_wizard = PdfWizard::default();
+        Ok(())
+    }
+
+    pub(crate) fn render_pdf_wizard(&mut self, ctx: &egui::Context) {
+        if self.pdf_wizard.poll() {
+            ctx.request_repaint();
+        }
+        if !self.pdf_wizard.open {
+            return;
+        }
+        if self.pdf_wizard.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(theme::PDF_WIZARD_POLL_MS));
+        }
+        let tk = *theme::tokens(self.dark_mode);
+        let recipe_dirs = default_recipe_dirs(Some(&self.paths.root_dir));
+        let preview_rows = if matches!(self.pdf_wizard.step, WizardStep::Preview | WizardStep::Import) { self.pdf_wizard.tidy() } else { Err(String::new()) };
+        let mut action: Option<WizardAction> = None;
+        let w = &mut self.pdf_wizard;
+        theme::modal("Import a PDF publication").default_width(theme::DIALOG_W_PDF_WIZARD).fill_height().show(ctx, |d| {
+            d.header(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (i, s) in WizardStep::ALL.iter().enumerate() {
+                        let text = format!("{}  {}", i + 1, s.title());
+                        let rich = if *s == w.step {
+                            egui::RichText::new(text).strong().color(tk.accent)
+                        } else {
+                            egui::RichText::new(text).color(tk.muted)
+                        };
+                        ui.label(rich);
+                        if i + 1 < WizardStep::ALL.len() {
+                            ui.label(egui::RichText::new("\u{203A}").color(tk.muted));
+                        }
+                    }
+                });
+            });
+            d.body_scroll(|ui| match w.step {
+                WizardStep::Pick => {
+                    ui.add(egui::Label::new("Choose a Bangladesh Bank publication saved as PDF. Every saved recipe is tried on it; a table is imported only when its recipe reads it exactly, so a changed layout is refused, never guessed.").wrap());
+                    ui.add_space(theme::SPACE_S);
+                    if let Some(p) = &w.reading {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(format!("Reading {}\u{2026}", p.display()));
+                        });
+                    }
+                    if let Some(e) = &w.error {
+                        theme::error_label(ui, e);
+                    }
+                    ui.add_space(theme::SPACE_S);
+                    ui.label(egui::RichText::new("Recipes are read from:").color(tk.muted));
+                    if recipe_dirs.is_empty() {
+                        theme::warning_label(ui, "No recipe folder was found next to the program. Add the pdf_recipes folder from the release zip.");
+                    }
+                    for dir in &recipe_dirs {
+                        ui.label(egui::RichText::new(dir.display().to_string()).color(tk.muted));
+                    }
+                }
+                WizardStep::Recipe => {
+                    let Some(scan) = w.scan.clone() else { return };
+                    let matched = scan.matched();
+                    let file = scan.path.file_name().and_then(|n| n.to_str()).unwrap_or("the file").to_string();
+                    if matched.is_empty() {
+                        theme::error_label(ui, &format!("No recipe matched {file}. Nothing was imported."));
+                        ui.add_space(theme::SPACE_S);
+                        ui.label(format!("{} recipe(s) were tried:", scan.trials.len()));
+                        for line in scan.refusal_lines() {
+                            ui.add(egui::Label::new(format!("\u{2022} {line}")).wrap());
+                        }
+                        if scan.trials.is_empty() {
+                            theme::warning_label(ui, "No recipe was found in the recipe folders.");
+                        }
+                        ui.add_space(theme::SPACE_S);
+                        ui.add(egui::Label::new(egui::RichText::new("To read this publication, a recipe has to be written for it. Inspect layout (below) lists every piece of text with its page and position, which is what a recipe is made from.").color(tk.muted)).wrap());
+                        return;
+                    }
+                    ui.label(format!("{file}: {} page(s). {} table(s) matched a recipe.", scan.pages, matched.len()));
+                    ui.add_space(theme::SPACE_S);
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(theme::PDF_TABLE_LIST_W);
+                            let mut focus_to = None;
+                            for (i, (recipe, res)) in matched.iter().enumerate() {
+                                let mut on = w.ticked.contains(&recipe.id);
+                                if ui.checkbox(&mut on, recipe.table_name.as_str()).changed() {
+                                    if on {
+                                        w.ticked.push(recipe.id.clone());
+                                    } else {
+                                        w.ticked.retain(|x| x != &recipe.id);
+                                    }
+                                }
+                                let pages = res.matched_pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
+                                let line = format!("{} rows \u{00B7} page {pages} \u{00B7} {}", res.observations.len(), recipe.unit);
+                                if ui.selectable_label(w.focus == i, egui::RichText::new(line).color(tk.muted)).on_hover_text("Show this table on the page").clicked() {
+                                    focus_to = Some(i);
+                                }
+                                ui.add_space(theme::SPACE_XS);
+                            }
+                            if let Some(i) = focus_to {
+                                w.focus_on(i);
+                            }
+                            let changed: Vec<String> = scan
+                                .trials
+                                .iter()
+                                .filter_map(|t| match &t.outcome {
+                                    RecipeOutcome::LayoutChanged(m) => Some(format!("{}: {m}", t.recipe.table_name)),
+                                    _ => None,
+                                })
+                                .collect();
+                            for m in changed {
+                                theme::warning_label(ui, &format!("Not imported. {m}"));
+                            }
+                            if w.ticked.is_empty() {
+                                theme::error_label(ui, "Tick at least one table to import.");
+                            }
+                        });
+                        ui.vertical(|ui| {
+                            let table = matched.get(w.focus).copied();
+                            if let Some((_, res)) = table {
+                                if res.matched_pages.len() > 1 {
+                                    ui.horizontal(|ui| {
+                                        for p in &res.matched_pages {
+                                            ui.selectable_value(&mut w.page, *p, format!("Page {p}"));
+                                        }
+                                    });
+                                }
+                            }
+                            let page = w.page;
+                            page_preview(ui, &scan, page, table, &tk).on_hover_text(format!("Page {page}. The marked band is the rows the recipe read; the lines are its column dividers."));
+                        });
+                    });
+                }
+                WizardStep::Preview => match &preview_rows {
+                    Ok(df) => {
+                        ui.label(format!("{} rows in long format: one row per number, with its indicator, breakdown, period, unit and status. Blank values were printed as \"---\" or \"NA\" in the PDF; they stay blank, never 0.", df.height()));
+                        ui.add_space(theme::SPACE_S);
+                        let col = |name: &str| df.column(name).ok().and_then(|c| c.str().ok().cloned());
+                        let (ind, brk, per, unit, st) = (col("indicator"), col("breakdown"), col("period"), col("unit"), col("status"));
+                        let vals = df.column("value").ok().and_then(|c| c.f64().ok().cloned());
+                        let pages = df.column("page").ok().and_then(|c| c.cast(&polars::prelude::DataType::UInt64).ok()).and_then(|c| c.u64().ok().cloned());
+                        egui::Grid::new("pdf_wizard_preview").striped(true).show(ui, |ui| {
+                            for h in ["Indicator", "Breakdown", "Period", "Value", "Unit", "Status", "Page"] {
+                                ui.label(egui::RichText::new(h).strong());
+                            }
+                            ui.end_row();
+                            let s = |c: &Option<polars::prelude::StringChunked>, i: usize| c.as_ref().and_then(|c| c.get(i)).unwrap_or("").to_string();
+                            for i in 0..df.height().min(theme::PDF_PREVIEW_ROWS) {
+                                ui.label(s(&ind, i));
+                                ui.label(s(&brk, i));
+                                ui.label(s(&per, i));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(value_text(vals.as_ref().and_then(|v| v.get(i))));
+                                });
+                                ui.label(s(&unit, i));
+                                ui.label(s(&st, i));
+                                ui.label(pages.as_ref().and_then(|p| p.get(i)).map(|p| p.to_string()).unwrap_or_default());
+                                ui.end_row();
+                            }
+                        });
+                        if df.height() > theme::PDF_PREVIEW_ROWS {
+                            ui.label(egui::RichText::new(format!("The first {} of {} rows are shown; all of them are imported.", theme::PDF_PREVIEW_ROWS, df.height())).color(tk.muted));
+                        }
+                    }
+                    Err(e) => theme::error_label(ui, e),
+                },
+                WizardStep::Import => {
+                    let scan = w.scan.clone();
+                    let n = preview_rows.as_ref().map_or(0, |df| df.height());
+                    let label = w.tab_label();
+                    ui.label(format!("{n} rows from {} table(s) open as a new tab named \"{label}\".", w.ticked.len()));
+                    if let Some(scan) = scan {
+                        for (r, res) in scan.matched().into_iter().filter(|(r, _)| w.ticked.contains(&r.id)) {
+                            ui.label(egui::RichText::new(format!("\u{2022} {} ({}): {} rows, {}", r.table_name, r.publication, res.observations.len(), r.unit)).color(tk.muted));
+                        }
+                    }
+                    ui.add_space(theme::SPACE_S);
+                    if let Some(e) = &w.error {
+                        theme::error_label(ui, e);
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new("The issue column holds the file's name, so issues imported later can be told apart.").color(tk.muted)).wrap());
+                }
+            });
+            d.footer(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    match w.step {
+                        WizardStep::Pick => {
+                            let pick = ui.add_enabled_ui(!w.busy(), |ui| theme::primary_button(ui, "Choose a PDF\u{2026}")).inner;
+                            if pick.clicked() {
+                                action = Some(WizardAction::ChooseFile);
+                            }
+                        }
+                        WizardStep::Recipe | WizardStep::Preview => {
+                            if ui.button("Back").clicked() {
+                                w.back();
+                            }
+                            let none = w.scan.as_ref().is_some_and(|s| s.matched().is_empty());
+                            if none {
+                                if theme::primary_button(ui, "Choose another PDF\u{2026}").clicked() {
+                                    action = Some(WizardAction::ChooseFile);
+                                }
+                            } else {
+                                let next = ui.add_enabled_ui(w.can_next(), |ui| theme::primary_button(ui, "Next")).inner;
+                                if next.clicked() {
+                                    w.next();
+                                }
+                            }
+                            if w.step == WizardStep::Recipe
+                                && ui.button("Inspect layout (advanced)").on_hover_text("Opens every piece of text in the file with its page and position, as a table: what a new recipe is written from. Nothing is imported.").clicked()
+                            {
+                                action = Some(WizardAction::Inspect);
+                            }
+                        }
+                        WizardStep::Import => {
+                            if ui.button("Back").clicked() {
+                                w.back();
+                            }
+                            let ok = preview_rows.is_ok();
+                            let go = ui.add_enabled_ui(ok, |ui| theme::primary_button(ui, "Import")).inner;
+                            if go.clicked() {
+                                action = Some(WizardAction::Import);
+                            }
+                        }
+                    }
+                    if ui.button("Cancel").clicked() {
+                        action = Some(WizardAction::Close);
+                    }
+                });
+            });
+        });
+        match action {
+            Some(WizardAction::Close) => self.pdf_wizard = PdfWizard::default(),
+            Some(WizardAction::ChooseFile) => {
+                #[cfg(not(test))]
+                if let Some(p) = rfd::FileDialog::new().add_filter("PDF publication", &["pdf"]).pick_file() {
+                    self.open_pdf_wizard_on(p);
+                }
+            }
+            Some(WizardAction::Inspect) => {
+                if let Err(e) = self.pdf_wizard_inspect() {
+                    self.pdf_wizard.error = Some(e);
+                }
+            }
+            Some(WizardAction::Import) => {
+                if let Err(e) = self.pdf_wizard_import() {
+                    self.pdf_wizard.error = Some(e.clone());
+                    self.status_message = format!("Could not import the PDF: {e}");
+                }
+            }
+            None => {}
+        }
+    }
+}

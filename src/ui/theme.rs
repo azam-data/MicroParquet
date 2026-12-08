@@ -493,6 +493,28 @@ pub const PDF_TITLE_FIELD_W: f32 = 320.0;
 pub const DIALOG_W_ABOUT: f32 = 560.0;
 pub const DIALOG_W_FILTER: f32 = 640.0;
 pub const DIALOG_W_TOOL: f32 = 680.0;
+/// R16: the PDF import wizard (wide enough for the table list beside a page picture).
+pub const DIALOG_W_PDF_WIZARD: f32 = 1040.0;
+/// The tallest the wizard's page picture is drawn.
+pub const PDF_PREVIEW_MAX_H: f32 = 560.0;
+/// The width of the wizard's list of matched tables, left of the page picture.
+pub const PDF_TABLE_LIST_W: f32 = 300.0;
+/// The nominal size of a text box on the page picture, in PDF points (scaled with the page).
+pub const PDF_PREVIEW_TEXT_PT: f32 = 7.0;
+/// The smallest a text box's text is drawn on the page picture, in pixels.
+pub const PDF_PREVIEW_TEXT_MIN: f32 = 3.0;
+/// The marked band reaches this far above the top row's baseline, in PDF points (a line of text).
+pub const PDF_ROW_ABOVE_PT: f64 = 9.0;
+/// ... and this far below the bottom row's baseline.
+pub const PDF_ROW_BELOW_PT: f64 = 3.0;
+/// The outline of the marked band.
+pub const PDF_PREVIEW_STROKE: f32 = 1.5;
+/// The page's outline and the column dividers on the page picture.
+pub const PDF_PREVIEW_LINE: f32 = 1.0;
+/// The rows the preview step lists (all are imported).
+pub const PDF_PREVIEW_ROWS: usize = 200;
+/// How often the wizard looks for the finished read of a file, in milliseconds.
+pub const PDF_WIZARD_POLL_MS: u64 = 100;
 pub const DIALOG_W_PIVOT: f32 = 720.0;
 pub const DIALOG_W_PIVOT_CONVERT: f32 = 520.0;
 pub const DIALOG_W_PYTHON: f32 = 760.0;

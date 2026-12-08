@@ -459,6 +459,8 @@ pub struct MicroParquetApp {
     pub import_warnings_modal: Option<ImportWarningsModal>,
     /// Clipboard table paste modal (Group E).
     pub clipboard_paste_modal: ClipboardPasteModal,
+    /// R16: the PDF import wizard.
+    pub pdf_wizard: crate::ui::pdf_wizard::PdfWizard,
     /// Original source path + optional Excel sheet name waiting to attach when a snapshot tab finishes loading.
     pub pending_import_provenance: HashMap<u64, (PathBuf, Option<String>)>,
 }
@@ -656,6 +658,7 @@ impl MicroParquetApp {
             pending_xlsx_sheet_pick: None,
             import_warnings_modal: None,
             clipboard_paste_modal: ClipboardPasteModal::default(),
+            pdf_wizard: Default::default(),
             pending_import_provenance: HashMap::new(),
         };
         if let Some(note) = settings_note {
@@ -968,6 +971,7 @@ impl MicroParquetApp {
         self.render_xlsx_sheet_picker(ctx);
         self.render_import_warnings_modal(ctx);
         self.render_clipboard_paste_modal(ctx);
+        self.render_pdf_wizard(ctx);
         self.render_template_picker(ctx);
         self.render_schema_confirm(ctx);
         self.render_export_guard(ctx);
@@ -1561,39 +1565,7 @@ impl MicroParquetApp {
         use crate::ui::shell6::HomeAction;
         match act {
             HomeAction::OpenFile => self.initiate_file_open(false),
-            HomeAction::OpenPdf => {
-                #[cfg(not(test))]
-                if let Some(p) = rfd::FileDialog::new()
-                    .add_filter("PDF Publication", &["pdf"])
-                    .pick_file()
-                {
-                    self.open_data_file(p, false);
-                }
-            }
-            HomeAction::InspectPdfLayout => {
-                #[cfg(not(test))]
-                if let Some(p) = rfd::FileDialog::new()
-                    .add_filter("PDF Document", &["pdf"])
-                    .pick_file()
-                {
-                    match micro_parquet::pdf_publications::inspect_pdf_layout(&p) {
-                        Ok((df, summary)) => {
-                            let label = format!(
-                                "{}_layout",
-                                p.file_stem().and_then(|s| s.to_str()).unwrap_or("pdf")
-                            );
-                            match self.open_in_memory_df_with_source(&label, df, Some(p), None) {
-                                Ok(_) => {
-                                    self.shell6.connector_status = Some(summary.clone());
-                                    self.status_message = summary;
-                                }
-                                Err(e) => self.status_message = e,
-                            }
-                        }
-                        Err(e) => self.status_message = format!("PDF layout inspect failed: {e}"),
-                    }
-                }
-            }
+            HomeAction::OpenPdf => self.open_pdf_wizard(),
             HomeAction::OpenExcel => {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx"]).pick_file() {

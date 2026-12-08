@@ -186,8 +186,9 @@ fn group_d_real_bb_mei_oct2026_broad_money_matches_pdftotext_exactly() {
 fn group_d_unmatched_pdf_is_refused_loudly_and_exe_folder_finds_recipes() {
     let recipe_dir = Path::new("assets/pdf_recipes/bangladesh_bank");
 
-    // 1. Out-of-scope / unmatched real PDF is refused loudly naming tried recipes
-    let weekly_pdf = Path::new("tests/fixtures/pdf/22 november 2026.pdf");
+    // 1. Out-of-scope / unmatched real PDF is refused loudly naming tried recipes (R16: the weekly
+    // indicators now have a recipe, so the interest-rate report is the file no recipe reads)
+    let weekly_pdf = Path::new("tests/fixtures/pdf/08.wair_Aug2026.pdf");
     let err = import_pdf_publication(weekly_pdf, &[recipe_dir.to_path_buf()])
         .expect_err("unmatched PDF must be refused loudly, not silently opened as raw coords");
     let msg = err.to_string();
@@ -381,17 +382,14 @@ fn r5_unreadable_period_heading_is_refused_naming_the_column() {
         .iter()
         .find(|r| r.id == "bb_provisional_remittances_banks")
         .expect("remittance recipe");
-    // Remove every heading box that sits over the first value column (October).
-    let col = &recipe.columns[1];
+    // Remove every heading box that sits over the first value column (October). R16: the recipe
+    // finds its columns from the headings, so the October numbers are left with no column: refused.
     let mut mutated = boxes.clone();
     let before = mutated.len();
-    mutated.retain(|b| {
-        !(b.x + 15.0 >= col.x_min && b.x + 15.0 < col.x_max
-            && (b.text.contains("October") || b.text.trim() == "2026"))
-    });
+    mutated.retain(|b| !(b.x < 260.0 && b.y > 890.0 && (b.text.contains("October") || b.text.trim() == "2026")));
     assert!(mutated.len() < before, "must remove at least one heading box");
     let err = run_recipe(recipe, &mutated, "2026-11-21").expect_err("must refuse");
     let msg = err.to_string();
     assert!(msg.contains("Layout changed"), "got: {msg}");
-    assert!(msg.contains("column 2"), "must name the column, got: {msg}");
+    assert!(msg.contains("209.27") && msg.contains("left of the first dated column"), "must name the stray number, got: {msg}");
 }

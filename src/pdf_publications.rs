@@ -37,6 +37,10 @@ pub struct ColumnBand {
     pub name: String,
     pub x_min: f64,
     pub x_max: f64,
+    /// The unit of this column when it differs from the table's (a "% change" column beside
+    /// amounts in crore). Empty: the recipe's unit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
 }
 
 /// How subtotal / total rows should be handled during extraction.
@@ -81,6 +85,28 @@ pub struct RowRules {
     /// Strings treated explicitly as missing (`None`), never `0.0`.
     #[serde(default = "default_missing_tokens")]
     pub missing_tokens: Vec<String>,
+    /// A name printed over two lines ("Bangladesh Development" / "Bank PLC") with its numbers on a
+    /// line between them is one row: the label lines just above and below a row of numbers that
+    /// has no label of its own are joined to it.
+    #[serde(default)]
+    pub join_wrapped_labels: bool,
+    /// Drop the serial number in front of a label ("6 Bank PLC" -> "Bank PLC").
+    #[serde(default)]
+    pub strip_serial_numbers: bool,
+    /// Whole words that mark a line with a name and no numbers as a section heading ("Private
+    /// Commercial Banks"), which is never joined to the row below it. Any other such line is the
+    /// first line of a wrapped name and is joined to the row of numbers right below it.
+    #[serde(default)]
+    pub heading_keywords: Vec<String>,
+    /// Set for columns found from the headings: a number in the label column means a column's
+    /// heading was not found (its numbers would be read as part of the name), so the table is refused.
+    #[serde(skip)]
+    pub numbers_not_in_labels: bool,
+    /// Text of the title line that holds the issue's year ("during the month of"). A heading that
+    /// names a month but no year ("01-04 July") gets that year. The title not being found refuses
+    /// the table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year_from_title: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -146,6 +172,16 @@ pub struct PdfTableRecipe {
     /// extraction is refused loudly with `"Layout changed"`.
     #[serde(default)]
     pub required_header_tokens: Vec<String>,
+    /// Case-insensitive substrings that mark where the table starts on its page (that row and the
+    /// rows below it are read): for a page that holds several tables, the counterpart of
+    /// `stop_keywords`. Empty: from the top of the page. A start that is never found refuses the table.
+    #[serde(default)]
+    pub start_keywords: Vec<String>,
+    /// Find the value columns from the headings printed on the page instead of fixed positions:
+    /// for a publication whose number of columns changes from issue to issue (the remittance
+    /// report has 5 columns on the 21st and 7 at the month end). `columns` is then left empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_columns: Option<AutoColumns>,
     #[serde(default)]
     pub rules: RowRules,
 }
@@ -156,6 +192,159 @@ fn default_row_tolerance() -> f64 {
 
 fn default_min_value_cols() -> usize {
     1
+}
+
+/// How a recipe finds its columns from the page's headings (see `PdfTableRecipe::auto_columns`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutoColumns {
+    /// The name of the label column (the breakdown).
+    pub label_name: String,
+    /// The fewest and the most period headings the heading row may have.
+    pub min_value_cols: usize,
+    pub max_value_cols: usize,
+}
+
+const MONTHS: [&str; 12] =
+    ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/// "June", "Sept", "Nov." : a month name or its usual short form.
+fn is_month_word(w: &str) -> bool {
+    let w = w.trim_end_matches(['.', ',']).to_lowercase();
+    w.len() >= 3 && MONTHS.iter().any(|m| *m == w || (w.len() <= 4 && m.starts_with(&w)))
+}
+
+/// "01-04", "26-31": a range of days in a month.
+fn is_day_range(w: &str) -> bool {
+    let w = w.trim_end_matches(',');
+    let Some((a, b)) = w.split_once('-') else { return false };
+    match (a.parse::<u32>(), b.parse::<u32>()) {
+        (Ok(a), Ok(b)) => (1..=31).contains(&a) && (1..=31).contains(&b) && a <= b,
+        _ => false,
+    }
+}
+
+/// A box of a heading row that names a period: a month, or a range of days.
+fn is_period_heading(text: &str) -> bool {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    !words.is_empty() && words.iter().any(|w| is_month_word(w) || is_day_range(w))
+}
+
+/// The columns of a recipe with `auto_columns`, read from the heading row of `page_boxes`: the
+/// first row with at least `min_value_cols` period headings. Every box of that row right of the
+/// first heading must be a heading too; their centres set the value columns, the label column
+/// takes everything to their left.
+fn columns_from_headings(recipe: &PdfTableRecipe, auto: &AutoColumns, page: usize, page_boxes: &[&PdfTextBox]) -> Result<Vec<ColumnBand>> {
+    let mut sorted: Vec<&PdfTextBox> = page_boxes.to_vec();
+    sorted.sort_by(|a, b| b.y.partial_cmp(&a.y).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal)));
+    let mut rows: Vec<Vec<&PdfTextBox>> = Vec::new();
+    for b in sorted {
+        if let Some(last) = rows.last_mut() {
+            if (last[0].y - b.y).abs() <= recipe.row_tolerance {
+                last.push(b);
+                continue;
+            }
+        }
+        rows.push(vec![b]);
+    }
+    let centre = |b: &PdfTextBox| b.x + estimate_text_width(&b.text, 7.0) * 0.5;
+    for row in rows {
+        let mut row = row;
+        row.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+        let n_head = row.iter().filter(|b| is_period_heading(&b.text)).count();
+        if n_head < auto.min_value_cols {
+            continue;
+        }
+        let first = row.iter().position(|b| is_period_heading(&b.text)).unwrap_or(0);
+        if let Some(odd) = row[first..].iter().find(|b| !is_period_heading(&b.text)) {
+            bail!(
+                "Layout changed for recipe '{}': the column heading \"{}\" on page {page} is not a month or a range of days",
+                recipe.id,
+                odd.text.trim()
+            );
+        }
+        if n_head > auto.max_value_cols {
+            bail!(
+                "Layout changed for recipe '{}': page {page} has {n_head} dated columns, more than the {} it reads",
+                recipe.id,
+                auto.max_value_cols
+            );
+        }
+        let centres: Vec<f64> = row[first..].iter().map(|b| centre(b)).collect();
+        let spacing = centres.windows(2).map(|w| w[1] - w[0]).fold(f64::INFINITY, f64::min);
+        let half = if spacing.is_finite() { spacing / 2.0 } else { 30.0 };
+        let mut cols = vec![ColumnBand { name: auto.label_name.clone(), x_min: 0.0, x_max: centres[0] - half, unit: None }];
+        for (i, c) in centres.iter().enumerate() {
+            let x_min = if i == 0 { c - half } else { (centres[i - 1] + c) / 2.0 };
+            let x_max = centres.get(i + 1).map_or(c + half * 4.0, |n| (c + n) / 2.0);
+            cols.push(ColumnBand { name: format!("Column {}", i + 2), x_min, x_max, unit: None });
+        }
+        return Ok(cols);
+    }
+    bail!(
+        "Layout changed for recipe '{}': no row of at least {} dated column headings was found on page {page}",
+        recipe.id,
+        auto.min_value_cols
+    )
+}
+
+/// Joins the label lines above and below a row of numbers that has no label (see `join_wrapped_labels`).
+fn join_wrapped_label_rows<'a>(rows: Vec<Vec<&'a PdfTextBox>>, cols: &[ColumnBand], gap: f64, headings: &[String]) -> Vec<Vec<&'a PdfTextBox>> {
+    let in_label = |b: &PdfTextBox| b.x >= cols[0].x_min && b.x < cols[0].x_max;
+    let in_value = |b: &PdfTextBox| cols[1..].iter().any(|c| b.x >= c.x_min && b.x < c.x_max);
+    let label_only = |r: &[&PdfTextBox]| r.iter().any(|b| in_label(b)) && !r.iter().any(|b| in_value(b));
+    let unlabelled = |r: &[&PdfTextBox]| r.iter().any(|b| in_value(b)) && !r.iter().any(|b| in_label(b));
+    let mut slots: Vec<Option<Vec<&'a PdfTextBox>>> = rows.into_iter().map(Some).collect();
+    for i in 0..slots.len() {
+        let Some(row) = slots[i].clone() else { continue };
+        if !unlabelled(&row) {
+            continue;
+        }
+        let y = row[0].y;
+        let mut merged: Vec<&'a PdfTextBox> = Vec::new();
+        if i > 0 {
+            if let Some(above) = &slots[i - 1] {
+                if label_only(above) && above[0].y - y <= gap {
+                    merged.extend(above.iter().copied());
+                    slots[i - 1] = None;
+                }
+            }
+        }
+        merged.extend(row.iter().copied());
+        if let Some(Some(below)) = slots.get(i + 1) {
+            if label_only(below) && y - below[0].y <= gap {
+                merged.extend(below.iter().copied());
+                slots[i + 1] = None;
+            }
+        }
+        slots[i] = Some(merged);
+    }
+    // A name line on its own right above a named row of numbers: the first line of a wrapped name
+    // ("First Security Islami Bank" / "22 PLC 0.17 ..."), unless it is a section heading.
+    let is_heading = |r: &[&PdfTextBox]| {
+        let text: String = r.iter().map(|b| b.text.to_lowercase()).collect::<Vec<_>>().join(" ");
+        headings.iter().any(|h| text.split(|c: char| !c.is_alphanumeric()).any(|w| w == h.to_lowercase()))
+    };
+    let mut rows: Vec<Vec<&'a PdfTextBox>> = slots.into_iter().flatten().collect();
+    let mut i = 0;
+    while i + 1 < rows.len() {
+        let (top, next) = (&rows[i], &rows[i + 1]);
+        if label_only(top) && !is_heading(top) && next.iter().any(|b| in_value(b)) && next.iter().any(|b| in_label(b)) && top[0].y - next[0].y <= gap * 1.6 {
+            let mut merged = rows[i].clone();
+            merged.extend(rows[i + 1].iter().copied());
+            rows[i] = merged;
+            rows.remove(i + 1);
+        }
+        i += 1;
+    }
+    rows
+}
+
+/// The last year (19xx or 20xx) in a piece of text.
+fn last_year_in(text: &str) -> Option<String> {
+    text.split(|c: char| !c.is_ascii_digit())
+        .filter(|w| w.len() == 4 && (w.starts_with("19") || w.starts_with("20")))
+        .last()
+        .map(str::to_string)
 }
 
 /// One tidy long-format observation extracted from a PDF publication.
@@ -182,6 +371,28 @@ pub struct RecipeRunResult {
     pub issue: String,
     pub matched_pages: Vec<usize>,
     pub observations: Vec<TidyObservation>,
+    /// Where the rows that gave numbers sit, per page (for the import wizard's page preview).
+    #[serde(default)]
+    pub regions: Vec<TableRegion>,
+}
+
+/// The band of a page that held a table's data rows: from the top row's baseline to the bottom
+/// row's (PDF points, bottom-up).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TableRegion {
+    pub page: usize,
+    pub y_top: f64,
+    pub y_bottom: f64,
+}
+
+fn note_region(regions: &mut Vec<TableRegion>, page: usize, y: f64) {
+    match regions.iter_mut().find(|r| r.page == page) {
+        Some(r) => {
+            r.y_top = r.y_top.max(y);
+            r.y_bottom = r.y_bottom.min(y);
+        }
+        None => regions.push(TableRegion { page, y_top: y, y_bottom: y }),
+    }
 }
 
 /// Load a `PdfTableRecipe` from a JSON file on disk.
@@ -593,6 +804,36 @@ fn parse_tounicode_cmap(cmap_bytes: &[u8]) -> FontDecoder {
     dec
 }
 
+/// The decoder for one font dictionary (its ToUnicode map; two-byte codes only for a Type0 font).
+fn font_decoder(doc: &lopdf::Document, font_dict: &lopdf::Dictionary) -> FontDecoder {
+    let mut dec = FontDecoder::default();
+    if let Ok(to_uni_obj) = font_dict.get(b"ToUnicode") {
+        let stream_opt = match to_uni_obj {
+            lopdf::Object::Reference(id) => doc.get_object(*id).ok().and_then(|o| o.as_stream().ok()),
+            lopdf::Object::Stream(s) => Some(s),
+            _ => None,
+        };
+        if let Some(stream) = stream_opt {
+            let bytes = stream
+                .decompressed_content()
+                .unwrap_or_else(|_| stream.content.clone());
+            dec = parse_tounicode_cmap(&bytes);
+        }
+    }
+    // Only a composite (Type0) font has two-byte codes. A simple font whose ToUnicode map writes
+    // its one-byte codes with four hex digits (<004A>) must still be read a byte at a time.
+    let composite = font_dict.get(b"Subtype").ok().and_then(|o| o.as_name().ok()) == Some(&b"Type0"[..]);
+    if !composite && dec.is_two_byte {
+        for (code, dst) in std::mem::take(&mut dec.cmap_2) {
+            if let Ok(c) = u8::try_from(code) {
+                dec.cmap_1.entry(c).or_insert(dst);
+            }
+        }
+        dec.is_two_byte = false;
+    }
+    dec
+}
+
 fn collect_page_fonts(
     doc: &lopdf::Document,
     page_id: lopdf::ObjectId,
@@ -600,23 +841,53 @@ fn collect_page_fonts(
     let mut map = std::collections::HashMap::new();
     for (font_name_bytes, font_dict) in doc.get_page_fonts(page_id) {
         let name = String::from_utf8_lossy(&font_name_bytes).into_owned();
-        let mut dec = FontDecoder::default();
-        if let Ok(to_uni_obj) = font_dict.get(b"ToUnicode") {
-            let stream_opt = match to_uni_obj {
-                lopdf::Object::Reference(id) => doc.get_object(*id).ok().and_then(|o| o.as_stream().ok()),
-                lopdf::Object::Stream(s) => Some(s),
-                _ => None,
-            };
-            if let Some(stream) = stream_opt {
-                let bytes = stream
-                    .decompressed_content()
-                    .unwrap_or_else(|_| stream.content.clone());
-                dec = parse_tounicode_cmap(&bytes);
-            }
-        }
-        map.insert(name, dec);
+        map.insert(name, font_decoder(doc, font_dict));
     }
     map
+}
+
+/// A dictionary entry that may be given directly or by reference.
+fn dict_entry<'a>(doc: &'a lopdf::Document, d: &'a lopdf::Dictionary, key: &[u8]) -> Option<&'a lopdf::Dictionary> {
+    match d.get(key).ok()? {
+        lopdf::Object::Dictionary(d) => Some(d),
+        lopdf::Object::Reference(id) => doc.get_dictionary(*id).ok(),
+        _ => None,
+    }
+}
+
+/// A form XObject's own fonts and XObjects laid over the ones it was drawn with. A form names its
+/// fonts in its own /Resources: the page's /F1 can be another font than the form's /F1 (in the
+/// Government Domestic Borrowing report, the table headings are a form whose fonts differ).
+fn form_resources(
+    doc: &lopdf::Document,
+    form: &lopdf::Dictionary,
+    fonts: &std::collections::HashMap<String, FontDecoder>,
+    xobjects: &std::collections::HashMap<String, lopdf::ObjectId>,
+) -> (std::collections::HashMap<String, FontDecoder>, std::collections::HashMap<String, lopdf::ObjectId>) {
+    let mut f = fonts.clone();
+    let mut x = xobjects.clone();
+    if let Some(res) = dict_entry(doc, form, b"Resources") {
+        if let Some(fd) = dict_entry(doc, res, b"Font") {
+            for (k, v) in fd.iter() {
+                let font = match v {
+                    lopdf::Object::Dictionary(d) => Some(d),
+                    lopdf::Object::Reference(id) => doc.get_dictionary(*id).ok(),
+                    _ => None,
+                };
+                if let Some(font) = font {
+                    f.insert(String::from_utf8_lossy(k).into_owned(), font_decoder(doc, font));
+                }
+            }
+        }
+        if let Some(xd) = dict_entry(doc, res, b"XObject") {
+            for (k, v) in xd.iter() {
+                if let Ok(id) = v.as_reference() {
+                    x.insert(String::from_utf8_lossy(k).into_owned(), id);
+                }
+            }
+        }
+    }
+    (f, x)
 }
 
 fn collect_page_xobjects(
@@ -693,7 +964,10 @@ fn extract_from_content_bytes(
     };
     let ident = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     let mut ctm = initial_ctm;
-    let mut ctm_stack: Vec<[f64; 6]> = Vec::new();
+    // q/Q save and restore the whole graphics state, the text font and leading included: a font set
+    // between q and Q must not carry on past the Q (Word-made PDFs set a Type0 font inside q..Q and
+    // then draw one-byte text after it with the font the Q restored).
+    let mut ctm_stack: Vec<([f64; 6], Option<String>, f64, f64)> = Vec::new();
     let mut in_bt = false;
     let mut tm = ident;
     let mut tlm = ident;
@@ -704,10 +978,13 @@ fn extract_from_content_bytes(
 
     for op in &content.operations {
         match op.operator.as_str() {
-            "q" => ctm_stack.push(ctm),
+            "q" => ctm_stack.push((ctm, cur_font.clone(), cur_font_size, leading)),
             "Q" => {
-                if let Some(prev) = ctm_stack.pop() {
+                if let Some((prev, font, size, lead)) = ctm_stack.pop() {
                     ctm = prev;
+                    cur_font = font;
+                    cur_font_size = size;
+                    leading = lead;
                 }
             }
             "cm" if op.operands.len() >= 6 => {
@@ -757,13 +1034,14 @@ fn extract_from_content_bytes(
                                 let bytes = stream
                                     .decompressed_content()
                                     .unwrap_or_else(|_| stream.content.clone());
+                                let (form_fonts, form_xobjects) = form_resources(doc, &stream.dict, fonts, xobjects);
                                 extract_from_content_bytes(
                                     doc,
                                     &bytes,
                                     page,
                                     mul_mat(form_mat, ctm),
-                                    fonts,
-                                    xobjects,
+                                    &form_fonts,
+                                    &form_xobjects,
                                     depth + 1,
                                     out,
                                 );
@@ -1162,6 +1440,35 @@ fn is_column_index_row(cells: &[Option<String>]) -> bool {
 /// Joins multi-line PDF column header fragments, strips decorative commas, and moves any
 /// standalone superscript status marker (`R` or `P`) to the end so `split_status_marker`
 /// extracts it cleanly (e.g. `["R", "June 2025"]` -> `"June 2025R"`).
+/// "FY2", "July'FY2": a word ending in FY and one digit (a fiscal year cut after its first digit).
+fn ends_with_fy_digit(w: &str) -> bool {
+    let b = w.as_bytes();
+    let n = b.len();
+    n >= 3
+        && b[n - 1].is_ascii_digit()
+        && b[n - 2] == b'Y'
+        && b[n - 3] == b'F'
+        && (n == 3 || !b[n - 4].is_ascii_alphanumeric())
+}
+
+/// "July2025" -> ("July", "2025"): letters followed straight by a four-digit year.
+fn split_glued_year(t: &str) -> Option<(&str, &str)> {
+    let split = t.len().checked_sub(4)?;
+    let (word, year) = (t.get(..split)?, t.get(split..)?);
+    let is_year = year.chars().all(|c| c.is_ascii_digit()) && (year.starts_with("19") || year.starts_with("20"));
+    (is_year && word.len() >= 3 && word.chars().all(|c| c.is_ascii_alphabetic())).then_some((word, year))
+}
+
+/// A row that holds nothing but a year ("2026" printed on a line of its own under a heading).
+fn is_lone_year(cells: &[Option<String>]) -> bool {
+    let vals: Vec<&str> = cells.iter().skip(1).filter_map(|c| c.as_deref()).map(str::trim).collect();
+    cells.first().is_some_and(|c| c.as_deref().map_or(true, |t| t.trim().is_empty()))
+        && vals.len() == 1
+        && vals[0].len() == 4
+        && vals[0].chars().all(|c| c.is_ascii_digit())
+        && (vals[0].starts_with("19") || vals[0].starts_with("20"))
+}
+
 fn clean_pdf_header_text(parts: &[String]) -> String {
     let joined = parts
         .iter()
@@ -1170,7 +1477,7 @@ fn clean_pdf_header_text(parts: &[String]) -> String {
         .collect::<Vec<_>>()
         .join(" ");
     let norm = normalize_pdf_text(&joined);
-    let mut words: Vec<&str> = Vec::new();
+    let mut words: Vec<String> = Vec::new();
     let mut status_suffix: Option<&str> = None;
     for tok in norm.split_whitespace() {
         let t = tok.trim_end_matches(',');
@@ -1179,8 +1486,28 @@ fn clean_pdf_header_text(parts: &[String]) -> String {
         }
         if t == "R" || t == "P" {
             status_suffix = Some(t);
+        } else if t.chars().all(|c| matches!(c, '@' | '#' | '*')) {
+            // a footnote marker over the heading ("@", "#", "##"), not part of it
+            continue;
+        } else if t.len() == 1
+            && t.chars().all(|c| c.is_ascii_digit())
+            && words.last().is_some_and(|w| ends_with_fy_digit(w))
+        {
+            // "FY2 7": a fiscal year whose last digit the PDF's letter spacing set apart
+            if let Some(last) = words.last_mut() {
+                last.push_str(t);
+            }
+        } else if t == ")" && !words.is_empty() {
+            // "June'26 )": a closing bracket set apart from its word
+            if let Some(last) = words.last_mut() {
+                last.push(')');
+            }
+        } else if let Some((word, year)) = split_glued_year(t) {
+            // "July2025": the space before the year lost in the PDF
+            words.push(word.to_string());
+            words.push(year.to_string());
         } else {
-            words.push(t);
+            words.push(t.to_string());
         }
     }
     let mut out = words.join(" ");
@@ -1194,7 +1521,7 @@ fn clean_pdf_header_text(parts: &[String]) -> String {
 
 /// Reads each value column's heading (period) from the PDF text. A heading that cannot be read
 /// is never replaced by a name stored in the recipe: the import is refused instead.
-fn read_column_headers(recipe: &PdfTableRecipe, header_parts: &[Vec<String>]) -> Result<Vec<String>> {
+fn read_column_headers(recipe: &PdfTableRecipe, header_parts: &[Vec<String>], title_year: Option<&str>) -> Result<Vec<String>> {
     let mut out = Vec::with_capacity(recipe.columns.len());
     for (ci, col) in recipe.columns.iter().enumerate() {
         let joined = clean_pdf_header_text(&header_parts[ci]);
@@ -1211,9 +1538,44 @@ fn read_column_headers(recipe: &PdfTableRecipe, header_parts: &[Vec<String>]) ->
                 col.name
             );
         }
+        let joined = match title_year {
+            Some(y) if ci > 0 && last_year_in(&joined).is_none() && joined.split_whitespace().any(is_month_word) => format!("{joined} {y}"),
+            _ => joined,
+        };
         out.push(joined);
     }
     Ok(out)
+}
+
+/// "6", "6 Bank PLC" -> "", "Bank PLC": a leading serial number taken off a label.
+fn strip_serial(text: &str) -> &str {
+    let t = text.trim();
+    let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
+    if digits == 0 || digits > 3 {
+        return t;
+    }
+    let rest = &t[digits..];
+    if rest.is_empty() {
+        ""
+    } else if rest.starts_with(' ') {
+        rest.trim_start()
+    } else {
+        t
+    }
+}
+
+/// The first page that holds all of a recipe's anchors.
+fn first_anchor_page(recipe: &PdfTableRecipe, boxes: &[PdfTextBox]) -> Option<usize> {
+    let mut by_page: BTreeMap<usize, String> = BTreeMap::new();
+    for b in boxes {
+        let e = by_page.entry(b.page).or_default();
+        e.push_str(&b.text);
+        e.push(' ');
+    }
+    by_page.into_iter().find_map(|(p, t)| {
+        let t = normalize_pdf_text(&t).to_lowercase();
+        recipe.anchors.iter().all(|a| t.contains(&normalize_pdf_text(a).to_lowercase())).then_some(p)
+    })
 }
 
 /// Run a `PdfTableRecipe` against positioned text boxes from a PDF issue.
@@ -1227,6 +1589,17 @@ pub fn run_recipe(
     boxes: &[PdfTextBox],
     issue: &str,
 ) -> Result<RecipeRunResult> {
+    if let Some(auto) = &recipe.auto_columns {
+        let page = first_anchor_page(recipe, boxes).ok_or_else(|| {
+            anyhow::anyhow!("Layout changed for recipe '{}': required anchors {:?} were not found on any page", recipe.id, recipe.anchors)
+        })?;
+        let page_boxes: Vec<&PdfTextBox> = boxes.iter().filter(|b| b.page == page).collect();
+        let mut fixed = recipe.clone();
+        fixed.columns = columns_from_headings(recipe, auto, page, &page_boxes)?;
+        fixed.auto_columns = None;
+        fixed.rules.numbers_not_in_labels = true;
+        return run_recipe(&fixed, boxes, issue);
+    }
     if recipe.columns.len() < 2 {
         bail!("Recipe '{}' must define at least 2 columns (label + >=1 value column)", recipe.id);
     }
@@ -1281,6 +1654,27 @@ pub fn run_recipe(
         }
     }
 
+    let title_year: Option<String> = match &recipe.rules.year_from_title {
+        Some(needle) => {
+            let needle = normalize_pdf_text(needle).to_lowercase();
+            let year = by_page[&start_page]
+                .iter()
+                .map(|b| normalize_pdf_text(&b.text))
+                .filter(|t| t.to_lowercase().contains(&needle))
+                .find_map(|t| last_year_in(&t));
+            match year {
+                Some(y) => Some(y),
+                None => bail!(
+                    "Layout changed for recipe '{}': the title with the issue's year (\"{}\") was not found on page {}",
+                    recipe.id,
+                    needle,
+                    start_page
+                ),
+            }
+        }
+        None => None,
+    };
+
     let mut matched_pages = vec![start_page];
     if recipe.rules.stitch_next_page && by_page.contains_key(&(start_page + 1)) {
         matched_pages.push(start_page + 1);
@@ -1292,6 +1686,8 @@ pub fn run_recipe(
     let mut last_row_label: Option<String> = None;
     let mut header_parts: Vec<Vec<String>> = vec![Vec::new(); recipe.columns.len()];
     let mut resolved_headers: Option<Vec<String>> = None;
+    let mut regions: Vec<TableRegion> = Vec::new();
+    let mut started = recipe.start_keywords.is_empty();
 
     for &pg in &matched_pages {
         let page_boxes = &by_page[&pg];
@@ -1325,8 +1721,20 @@ pub fn run_recipe(
             }
             rows.push(vec![b]);
         }
+        if recipe.rules.join_wrapped_labels {
+            rows = join_wrapped_label_rows(rows, &recipe.columns, recipe.row_tolerance * 2.5, &recipe.rules.heading_keywords);
+        }
 
         for row in rows {
+            let row_y = row.first().map_or(0.0, |b| b.y);
+            if !started {
+                let row_joined = row.iter().map(|b| b.text.as_str()).collect::<Vec<_>>().join(" ").to_lowercase();
+                if recipe.start_keywords.iter().any(|kw| row_joined.contains(&kw.to_lowercase())) {
+                    started = true;
+                } else {
+                    continue;
+                }
+            }
             // Stop reading below the table footer / footnote boundary so narrative & charts are never parsed.
             if !recipe.stop_keywords.is_empty() {
                 let row_joined = row
@@ -1348,12 +1756,19 @@ pub fn run_recipe(
             for b in &row {
                 for (ci, col) in recipe.columns.iter().enumerate() {
                     if b.x >= col.x_min && b.x < col.x_max {
+                        let mut text = b.text.trim();
+                        if ci == 0 && recipe.rules.strip_serial_numbers {
+                            text = strip_serial(text);
+                            if text.is_empty() {
+                                break;
+                            }
+                        }
                         match &mut cells[ci] {
                             Some(existing) => {
                                 existing.push(' ');
-                                existing.push_str(b.text.trim());
+                                existing.push_str(text);
                             }
-                            None => cells[ci] = Some(b.text.trim().to_string()),
+                            None => cells[ci] = Some(text.to_string()),
                         }
                         break;
                     }
@@ -1361,6 +1776,17 @@ pub fn run_recipe(
             }
 
             let raw_label = cells[0].as_deref().unwrap_or("").trim();
+            if recipe.rules.numbers_not_in_labels {
+                if let Some(num) = raw_label.split_whitespace().find(|w| {
+                    let t = w.replace(',', "");
+                    t.contains('.') && t.trim_start_matches('-').split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+                }) {
+                    bail!(
+                        "Layout changed for recipe '{}': the number {num} on page {pg} sits left of the first dated column, so a column heading is missing",
+                        recipe.id
+                    );
+                }
+            }
             let populated_val_cols = cells.iter().skip(1).filter(|c| c.is_some()).count();
             let has_values = populated_val_cols > 0;
 
@@ -1373,7 +1799,8 @@ pub fn run_recipe(
                     .skip(1)
                     .filter_map(|c| c.as_deref())
                     .all(|t| parse_cell_value(t, &recipe.rules.missing_tokens).is_ok());
-                if !all_value_cells_parse {
+                let header_started = header_parts.iter().any(|p| !p.is_empty());
+                if !all_value_cells_parse || (header_started && is_lone_year(&cells)) {
                     if !is_column_index_row(&cells) {
                         let header_started = header_parts.iter().any(|p| !p.is_empty());
                         if header_started || populated_val_cols >= 2 {
@@ -1462,7 +1889,7 @@ pub fn run_recipe(
                 && is_bracketed_percent_row(&cells)
             {
                 if resolved_headers.is_none() {
-                    resolved_headers = Some(read_column_headers(recipe, &header_parts)?);
+                    resolved_headers = Some(read_column_headers(recipe, &header_parts, title_year.as_deref())?);
                 }
                 let col_headers: Vec<String> = resolved_headers.clone().unwrap_or_default();
                 if let Some(prev_label) = &last_row_label {
@@ -1489,18 +1916,26 @@ pub fn run_recipe(
                                 page: pg,
                                 is_subtotal: false,
                             });
+                            note_region(&mut regions, pg, row_y);
                         }
                     }
                 }
                 continue;
             }
 
+            if raw_label.is_empty() && has_values && recipe.rules.join_wrapped_labels {
+                bail!(
+                    "Layout changed for recipe '{}': a row of numbers on page {pg} ({}) has no name beside it",
+                    recipe.id,
+                    cells.iter().skip(1).flatten().cloned().collect::<Vec<_>>().join(" ")
+                );
+            }
             if raw_label.is_empty() || !has_values {
                 continue;
             }
 
             if resolved_headers.is_none() {
-                    resolved_headers = Some(read_column_headers(recipe, &header_parts)?);
+                    resolved_headers = Some(read_column_headers(recipe, &header_parts, title_year.as_deref())?);
                 }
                 let col_headers: Vec<String> = resolved_headers.clone().unwrap_or_default();
 
@@ -1511,11 +1946,18 @@ pub fn run_recipe(
             };
             let norm_label = normalize_label(&label_clean, &recipe.rules.label_map);
 
-            let is_subtotal = recipe
-                .rules
-                .subtotal_keywords
-                .iter()
-                .any(|kw| norm_label.to_lowercase().contains(&kw.to_lowercase()));
+            // a section heading that carries a number ("Specialized Banks 0.00") is tagged like a
+            // subtotal, so it is never counted as one of the components
+            let is_heading_row = norm_label
+                .to_lowercase()
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|w| recipe.rules.heading_keywords.iter().any(|h| h.to_lowercase() == w));
+            let is_subtotal = is_heading_row
+                || recipe
+                    .rules
+                    .subtotal_keywords
+                    .iter()
+                    .any(|kw| norm_label.to_lowercase().contains(&kw.to_lowercase()));
             if is_subtotal && recipe.rules.subtotal_handling == SubtotalHandling::Drop {
                 continue;
             }
@@ -1587,17 +2029,26 @@ pub fn run_recipe(
                     breakdown,
                     period,
                     value: val,
-                    unit: recipe.unit.clone(),
+                    unit: recipe.columns[ci].unit.clone().unwrap_or_else(|| recipe.unit.clone()),
                     status: cell_status.unwrap_or(base_status),
                     publication: recipe.publication.clone(),
                     issue: issue.to_string(),
                     page: pg,
                     is_subtotal,
                 });
+                note_region(&mut regions, pg, row_y);
             }
         }
     }
 
+    if !started {
+        bail!(
+            "Layout changed for recipe '{}': the table's first line ({}) was not found on page {}",
+            recipe.id,
+            recipe.start_keywords.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(" or "),
+            start_page
+        );
+    }
     let n_populated = populated_value_cols.iter().skip(1).filter(|&&v| v).count();
     if n_populated < recipe.min_populated_value_cols || observations.is_empty() {
         bail!(
@@ -1615,6 +2066,7 @@ pub fn run_recipe(
         issue: issue.to_string(),
         matched_pages,
         observations,
+        regions,
     })
 }
 
@@ -1966,9 +2418,231 @@ pub fn import_pdf_publication(
         tried_ids.join(", ")
     };
     bail!(
-        "No PDF recipe matched '{}'. Tried recipes: [{}]. Use 'Inspect PDF Layout' on Home to inspect coordinates and author a recipe.",
+        "No PDF recipe matched '{}'. Tried recipes: [{}]. Open it with Home > Open PDF publication and use 'Inspect layout (advanced)' to see its text positions for a new recipe.",
         pdf_path.display(),
         tried_str
     )
 }
 
+
+// ------------------------------------------------------------------------------------------------
+// R16: the PDF import wizard's scan. Every saved recipe is tried on the file and each one reports
+// what happened, so the wizard can show the tables that matched (with where they sit on the page)
+// and, when none did, a refusal that names every recipe and why it did not match.
+
+/// What one recipe made of a PDF.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RecipeOutcome {
+    /// The anchors were found and the table was read.
+    Matched(RecipeRunResult),
+    /// Not this recipe's publication: no page holds all of its anchors. `best_page` is the page
+    /// with the most of them (if any), and `missing` the anchors that page lacks.
+    NotFound { best_page: Option<usize>, missing: Vec<String> },
+    /// The anchors were found but the table did not read as the recipe expects (headings renamed,
+    /// columns moved, a value that is not a number): nothing from it is imported.
+    LayoutChanged(String),
+}
+
+/// One recipe tried on the file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecipeTrial {
+    pub recipe: PdfTableRecipe,
+    pub outcome: RecipeOutcome,
+}
+
+/// A PDF read once, with every recipe tried on it.
+#[derive(Debug, Clone)]
+pub struct PdfScan {
+    pub path: std::path::PathBuf,
+    /// The issue label written on every row: the file's name without its extension.
+    pub issue: String,
+    pub pages: usize,
+    /// Page width and height in points (from the page's MediaBox), for the preview.
+    pub page_sizes: BTreeMap<usize, (f64, f64)>,
+    pub boxes: Vec<PdfTextBox>,
+    pub trials: Vec<RecipeTrial>,
+    /// The folders the recipes were read from (named on the refusal screen).
+    pub recipe_dirs: Vec<std::path::PathBuf>,
+}
+
+impl PdfScan {
+    /// The recipes that read a table, in the order they were tried.
+    pub fn matched(&self) -> Vec<(&PdfTableRecipe, &RecipeRunResult)> {
+        self.trials
+            .iter()
+            .filter_map(|t| match &t.outcome {
+                RecipeOutcome::Matched(r) => Some((&t.recipe, r)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The text boxes of one page.
+    pub fn page_boxes(&self, page: usize) -> impl Iterator<Item = &PdfTextBox> {
+        self.boxes.iter().filter(move |b| b.page == page)
+    }
+
+    /// The page size in points: the MediaBox, or (when the file has none) the extent of the text.
+    pub fn page_size(&self, page: usize) -> (f64, f64) {
+        if let Some(sz) = self.page_sizes.get(&page) {
+            return *sz;
+        }
+        let (mut w, mut h) = (0.0_f64, 0.0_f64);
+        for b in self.page_boxes(page) {
+            w = w.max(b.x + estimate_text_width(&b.text, 7.0));
+            h = h.max(b.y);
+        }
+        (w + 36.0, h + 36.0)
+    }
+
+    /// The tidy table of the chosen recipes (by id), in the canonical 9 columns.
+    pub fn tidy_df(&self, recipe_ids: &[String]) -> Result<DataFrame> {
+        let obs: Vec<TidyObservation> = self
+            .matched()
+            .into_iter()
+            .filter(|(r, _)| recipe_ids.iter().any(|id| id == &r.id))
+            .flat_map(|(_, res)| res.observations.iter().cloned())
+            .collect();
+        if obs.is_empty() {
+            bail!("Tick at least one table to import.");
+        }
+        observations_to_df(&obs)
+    }
+
+    /// The refusal, in words: every recipe tried and why it did not read this file.
+    pub fn refusal_lines(&self) -> Vec<String> {
+        self.trials
+            .iter()
+            .filter_map(|t| {
+                let name = format!("{} ({})", t.recipe.table_name, t.recipe.id);
+                match &t.outcome {
+                    RecipeOutcome::Matched(_) => None,
+                    RecipeOutcome::NotFound { best_page: Some(p), missing } => Some(format!(
+                        "{name}: not this publication. Page {p} comes closest but lacks {}.",
+                        missing.iter().map(|m| format!("\"{m}\"")).collect::<Vec<_>>().join(", ")
+                    )),
+                    RecipeOutcome::NotFound { best_page: None, .. } => {
+                        Some(format!("{name}: not this publication. No page has any of its anchor words."))
+                    }
+                    RecipeOutcome::LayoutChanged(msg) => Some(format!("{name}: {msg}")),
+                }
+            })
+            .collect()
+    }
+}
+
+/// Page sizes (width, height in points) from each page's MediaBox, following inherited boxes.
+pub fn pdf_page_sizes(pdf_bytes: &[u8]) -> BTreeMap<usize, (f64, f64)> {
+    let mut out = BTreeMap::new();
+    let Ok(doc) = lopdf::Document::load_mem(pdf_bytes) else {
+        return out;
+    };
+    let num = |o: &lopdf::Object| -> Option<f64> {
+        match o {
+            lopdf::Object::Integer(i) => Some(*i as f64),
+            lopdf::Object::Real(r) => Some(*r as f64),
+            _ => None,
+        }
+    };
+    for (page_num, page_id) in doc.get_pages() {
+        let mut id = page_id;
+        for _ in 0..16 {
+            let Ok(dict) = doc.get_dictionary(id) else { break };
+            if let Ok(mb) = dict.get(b"MediaBox") {
+                let mb = match mb {
+                    lopdf::Object::Reference(r) => doc.get_object(*r).ok(),
+                    o => Some(o),
+                };
+                if let Some(lopdf::Object::Array(a)) = mb {
+                    let v: Vec<f64> = a.iter().filter_map(num).collect();
+                    if v.len() == 4 {
+                        out.insert(page_num as usize, ((v[2] - v[0]).abs(), (v[3] - v[1]).abs()));
+                    }
+                }
+                break;
+            }
+            match dict.get(b"Parent").and_then(|p| p.as_reference()) {
+                Ok(parent) => id = parent,
+                Err(_) => break,
+            }
+        }
+    }
+    out
+}
+
+/// Every recipe in `recipe_dirs` (first copy of an id wins), read from their JSON files.
+/// A recipe file that does not load is an error that names it: a broken recipe is never skipped
+/// quietly, as its table would then go missing without a word.
+pub fn load_recipes_from(recipe_dirs: &[std::path::PathBuf]) -> Result<Vec<PdfTableRecipe>> {
+    let mut recipes = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for dir in recipe_dirs {
+        for r in load_recipe_pack(dir)? {
+            if seen.insert(r.id.clone()) {
+                recipes.push(r);
+            }
+        }
+    }
+    Ok(recipes)
+}
+
+/// Reads a PDF once and tries every recipe on it (the wizard's step 1 to 2).
+pub fn scan_pdf_publication(pdf_path: &Path, recipe_dirs: &[std::path::PathBuf]) -> Result<PdfScan> {
+    let bytes = std::fs::read(pdf_path).with_context(|| format!("Could not read {}", pdf_path.display()))?;
+    if !bytes.starts_with(b"%PDF-") {
+        bail!("{} is not a PDF file.", pdf_path.display());
+    }
+    let boxes = extract_pdf_text_boxes(&bytes)
+        .with_context(|| format!("Could not read the text of {}", pdf_path.display()))?;
+    if boxes.iter().all(|b| b.text.trim().is_empty()) {
+        bail!(
+            "{} has no text to read: it may be a scanned picture. Only PDFs with a text layer can be imported.",
+            pdf_path.display()
+        );
+    }
+    let page_sizes = pdf_page_sizes(&bytes);
+    let pages = page_sizes.keys().copied().max().unwrap_or(0).max(boxes.iter().map(|b| b.page).max().unwrap_or(0));
+    let issue = pdf_path.file_stem().and_then(|s| s.to_str()).unwrap_or("issue").to_string();
+    let recipes = load_recipes_from(recipe_dirs)?;
+
+    let mut page_texts: BTreeMap<usize, String> = BTreeMap::new();
+    for b in &boxes {
+        let e = page_texts.entry(b.page).or_default();
+        e.push_str(&b.text);
+        e.push(' ');
+    }
+    let page_texts: BTreeMap<usize, String> =
+        page_texts.into_iter().map(|(p, t)| (p, normalize_pdf_text(&t).to_lowercase())).collect();
+
+    let mut trials = Vec::with_capacity(recipes.len());
+    for recipe in recipes {
+        let needles: Vec<String> = recipe.anchors.iter().map(|a| normalize_pdf_text(a).to_lowercase()).collect();
+        let mut best: Option<(usize, usize)> = None; // (page, anchors found)
+        for (&p, text) in &page_texts {
+            let found = needles.iter().filter(|n| text.contains(n.as_str())).count();
+            if found > 0 && best.map_or(true, |(_, f)| found > f) {
+                best = Some((p, found));
+            }
+        }
+        let outcome = match best {
+            Some((_, found)) if found == needles.len() => match run_recipe(&recipe, &boxes, &issue) {
+                Ok(res) => RecipeOutcome::Matched(res),
+                Err(e) => RecipeOutcome::LayoutChanged(e.to_string()),
+            },
+            Some((p, _)) => {
+                let text = &page_texts[&p];
+                let missing = recipe
+                    .anchors
+                    .iter()
+                    .zip(&needles)
+                    .filter(|(_, n)| !text.contains(n.as_str()))
+                    .map(|(a, _)| a.clone())
+                    .collect();
+                RecipeOutcome::NotFound { best_page: Some(p), missing }
+            }
+            None => RecipeOutcome::NotFound { best_page: None, missing: recipe.anchors.clone() },
+        };
+        trials.push(RecipeTrial { recipe, outcome });
+    }
+    Ok(PdfScan { path: pdf_path.to_path_buf(), issue, pages, page_sizes, boxes, trials, recipe_dirs: recipe_dirs.to_vec() })
+}

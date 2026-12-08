@@ -1,0 +1,104 @@
+{
+  "id": "bb_weekly_inflation_year_ago",
+  "publication": "Bangladesh Bank — Weekly Selected Economic Indicators",
+  "table_name": "14. Inflation Rate for National (corresponding period a year earlier)",
+  "unit": "%",
+  "anchors": [
+    "WEEKLY SELECTED ECONOMIC INDICATORS",
+    "Inflation Rate for National",
+    "Twelve Month Average Basis",
+    "Point to Point Basis"
+  ],
+  "required_header_tokens": [
+    "Corresponding Period",
+    "Classified Loan"
+  ],
+  "start_keywords": [
+    "Corresponding Period"
+  ],
+  "stop_keywords": [
+    "Classified Loan"
+  ],
+  "columns": [
+    {
+      "name": "Inflation basis",
+      "x_min": 40.0,
+      "x_max": 180.0
+    },
+    {
+      "name": "Month 1",
+      "x_min": 180.0,
+      "x_max": 225.0
+    },
+    {
+      "name": "Month 2",
+      "x_min": 225.0,
+      "x_max": 278.0
+    },
+    {
+      "name": "Month 3",
+      "x_min": 278.0,
+      "x_max": 332.0
+    },
+    {
+      "name": "Month 4",
+      "x_min": 332.0,
+      "x_max": 385.0
+    },
+    {
+      "name": "Month 5",
+      "x_min": 385.0,
+      "x_max": 435.0
+    },
+    {
+      "name": "Month 6",
+      "x_min": 435.0,
+      "x_max": 480.0
+    },
+    {
+      "name": "Month 7",
+      "x_min": 480.0,
+      "x_max": 527.0
+    },
+    {
+      "name": "Month 8",
+      "x_min": 527.0,
+      "x_max": 575.0
+    },
+    {
+      "name": "Month 9",
+      "x_min": 575.0,
+      "x_max": 622.0
+    },
+    {
+      "name": "Month 10",
+      "x_min": 622.0,
+      "x_max": 700.0
+    }
+  ],
+  "row_tolerance": 3.5,
+  "default_indicator": "Inflation rate, national",
+  "min_populated_value_cols": 10,
+  "rules": {
+    "pair_percent_line": false,
+    "carry_fiscal_year_down": false,
+    "subtotal_handling": "tag",
+    "subtotal_keywords": [],
+    "stitch_next_page": false,
+    "label_map": {
+      "a) Twelve Month Average Basis": "Twelve month average basis",
+      "b) Point to Point Basis": "Point to point basis"
+    },
+    "split_status_markers": true,
+    "missing_tokens": [
+      "---",
+      "--",
+      "-",
+      "NA",
+      "N A",
+      "N/A",
+      "..",
+      ""
+    ]
+  }
+}

@@ -425,7 +425,6 @@ pub enum HomeAction {
     AppendFolder,
     LoadSample { dataset: SampleDataset, auto_explore: bool },
     OpenPdf,
-    InspectPdfLayout,
     ExploreActive,
     GoPanel(Panel6),
     /// R8: the Open list on Home: show this dashboard page.
@@ -795,13 +794,12 @@ pub fn render_home_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, home: &HomeOve
                 card_rows(ui, page_w, 1, 0.0, |ui, _, w| {
                     let r = home_card(ui, w, dark, |ui, _inner_w| {
                             ui.horizontal_wrapped(|ui| {
-                                let more: [(&str, HomeAction); 8] = [
+                                let more: [(&str, HomeAction); 7] = [
                                     ("Open CSV / Parquet", HomeAction::OpenFile),
                                     ("Open Excel (.xlsx)", HomeAction::OpenExcel),
                                     ("Open JSON / NDJSON", HomeAction::OpenJson),
                                     ("Open HTML table", HomeAction::OpenHtml),
                                     ("Open PDF publication", HomeAction::OpenPdf),
-                                    ("Inspect PDF layout", HomeAction::InspectPdfLayout),
                                     ("Paste from clipboard", HomeAction::PasteClipboard),
                                     ("Append a folder", HomeAction::AppendFolder),
                                 ];
