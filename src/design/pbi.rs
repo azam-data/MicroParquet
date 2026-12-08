@@ -93,7 +93,7 @@ pub fn import_powerbi_theme(json_str: &str) -> Result<PbiImportReport> {
     // Note background/foreground if present: DS1 derives cool-slate surfaces automatically so we note them.
     for extra in ["background", "foreground", "maximum", "center", "minimum"] {
         if obj.contains_key(extra) {
-            unsupported_keys.push(format!("{extra} (DS1 derives neutral surfaces/ramps automatically)"));
+            unsupported_keys.push(format!("{extra} (the app works out the neutral backgrounds and ramps by itself)"));
         }
     }
 

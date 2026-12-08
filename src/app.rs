@@ -1520,14 +1520,28 @@ impl MicroParquetApp {
         }
     }
 
+    /// R8: what Home lists: the project, the open tables, the dashboard pages, the report, the Visuals count and the recent projects.
+    pub(crate) fn home_overview(&self) -> crate::ui::shell6::HomeOverview {
+        crate::ui::shell6::HomeOverview {
+            project_name: self.project.active.then(|| self.project.name.clone()).filter(|n| !n.trim().is_empty()),
+            tables: self.tabs.iter().map(|t| t.title.clone()).collect(),
+            active_table: self.tabs.get(self.active_tab).map(|t| t.title.clone()),
+            dashboard_pages: self.project.dashboard.as_ref().map(|d| d.pages.iter().map(|p| p.title.clone()).collect()).unwrap_or_default(),
+            report_title: self.shell6.report_title.clone(),
+            charts: self.project.extended_charts.len() + self.chart_tabs.len(),
+            pivots: (0..self.tabs.len()).filter(|&i| self.tab_is_pivot(i)).count(),
+            recent: self
+                .settings
+                .recent_projects
+                .iter()
+                .map(|p| (micro_parquet::project::project_name(std::path::Path::new(p)), p.clone()))
+                .collect(),
+        }
+    }
+
     pub(crate) fn render_home_live(&mut self, ui: &mut egui::Ui) {
-        let active_name = self.tabs.get(self.active_tab).map(|t| t.title.clone());
-        let action = crate::ui::shell6::render_home_panel(
-            ui,
-            &self.shell6,
-            !self.tabs.is_empty(),
-            active_name.as_deref(),
-        );
+        let home = self.home_overview();
+        let action = crate::ui::shell6::render_home_panel(ui, &mut self.shell6, &home);
         let Some(act) = action else { return };
         use crate::ui::shell6::HomeAction;
         match act {
@@ -1678,6 +1692,11 @@ impl MicroParquetApp {
                 }
             }
             HomeAction::GoPanel(p) => self.activate_panel6(p),
+            HomeAction::OpenDashboardPage(i) => {
+                self.dashboard_ui.page = i;
+                self.activate_panel6(micro_parquet::shell6::Panel6::DashboardStudio);
+            }
+            HomeAction::OpenRecent(path) => self.project_request(crate::ui::project::AfterPrompt::OpenPath(PathBuf::from(path))),
         }
     }
 

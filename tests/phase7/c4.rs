@@ -150,6 +150,7 @@ macro_rules! need_python {
 
 #[test]
 fn c4_columns_and_bars_are_native_charts_over_the_data_range_in_the_palette() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     need_python!();
     // the table: title, subtitle, a blank row, then the header at row 4 (index 3) and the data below it
     let (header, first) = (3usize, 4usize);
@@ -193,6 +194,7 @@ fn c4_columns_and_bars_are_native_charts_over_the_data_range_in_the_palette() {
 
 #[test]
 fn c4_lines_areas_and_the_reference_line() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     need_python!();
     // a stepped line is an ordinary line in Excel, and the sheet says so
     let (j, _) = write(&pick("stepped"), "stepped-note.xlsx");
@@ -291,6 +293,7 @@ fn c4_a_heatmap_is_the_data_range_under_a_three_colour_scale_with_every_pair() {
 
 #[test]
 fn c4_scatter_bubble_histogram_box_and_donut() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     need_python!();
     let (j, _) = write(&pick("scatter"), "scatter.xlsx");
     let ps = plots(&j);

@@ -65,13 +65,23 @@ pub const HUE_DEEP: [u32; SLOTS] = [0x014a94, 0xac3c01, 0x037952, 0xad7502, 0xac
 /// The four status colours with their names (good, warning, serious, critical).
 pub const STATUS_COLOURS: [(&str, u32); 4] = [("good", STATUS_GOOD), ("warning", STATUS_WARNING), ("serious", STATUS_SERIOUS), ("critical", STATUS_CRITICAL)];
 
-/// Returns the series colour for `slot`. Keeps the validated 8-colour palette by default, and
-/// follows the active DS1 theme brand/series whenever a custom theme is active.
+/// R8: set by the Phase 7/8 chart tests, which pin the renderers' output to the validated palette in both editions. Never set by
+/// the app.
+static VALIDATED_PALETTE_PINNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// R8: makes Pivotry draw with the validated palette (as MicroParquet does) until the process ends, so the chart tests that pin
+/// exact colours and golden files check the renderers the same way in both editions. For tests only.
+pub fn pin_validated_palette_for_tests() {
+    VALIDATED_PALETTE_PINNED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Returns the series colour for `slot`. MicroParquet keeps the validated 8-colour palette until a custom theme is picked; Pivotry
+/// always follows its theme (R8), so its first series is the brand colour (teal by default) like the rest of the app.
 pub fn series_colour(slot: usize, dark: bool) -> Option<u32> {
     if slot >= SLOTS {
         return None;
     }
-    if crate::design::is_custom_theme_active() {
+    if crate::design::is_custom_theme_active() || (!crate::edition::HAS_BANKING && !VALIDATED_PALETTE_PINNED.load(std::sync::atomic::Ordering::Relaxed)) {
         let pal = crate::design::active_palette(dark);
         if slot == 0 {
             return Some(pal.brand.brand.u32_rgb());

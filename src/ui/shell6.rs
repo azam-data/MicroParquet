@@ -63,6 +63,8 @@ pub struct Shell6Ui {
     pub rail_collapsed: bool,
     /// R6: the window is narrower than `RAIL_AUTO_FOLD_W`: the rail shows icons whatever `rail_collapsed` says.
     pub rail_narrow: bool,
+    /// R8: the cards Home drew last frame, by name (for the layout tests).
+    pub home_rects: Vec<(String, egui::Rect)>,
     pub visual_filter: VisualFilter,
     pub report_portrait: bool,
     pub report_title: String,
@@ -122,6 +124,7 @@ impl Default for Shell6Ui {
             mode: AppMode::Author,
             rail_collapsed: true,
             rail_narrow: false,
+            home_rects: Vec::new(),
             visual_filter: VisualFilter::All,
             report_portrait: true,
             report_title: format!("{} Executive Report", micro_parquet::edition::APP_NAME),
@@ -340,6 +343,10 @@ pub enum HomeAction {
     InspectPdfLayout,
     ExploreActive,
     GoPanel(Panel6),
+    /// R8: the Open list on Home: show this dashboard page.
+    OpenDashboardPage(usize),
+    /// R8: Recent projects on Home: open the project at this path.
+    OpenRecent(String),
 }
 
 /// Actions triggered on the Report Studio panel.
@@ -496,192 +503,257 @@ pub fn render_rail6_with_views(
     (view_rects, clicked_panel)
 }
 
-/// Renders the calm DS1 Home hub: Connect data sources, try built-in offline samples, or jump to studios.
-pub fn render_home_panel(
-    ui: &mut egui::Ui,
-    state: &Shell6Ui,
-    has_tabs: bool,
-    active_tab_name: Option<&str>,
-) -> Option<HomeAction> {
+/// R8: what Home lists about the open work (the prototype's project overview). Built by the app each frame from what is open.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HomeOverview {
+    /// The open project's name; `None` outside a project.
+    pub project_name: Option<String>,
+    /// The names of the open tables (tabs).
+    pub tables: Vec<String>,
+    /// The active tab's name.
+    pub active_table: Option<String>,
+    /// The dashboard's pages, by title, in order.
+    pub dashboard_pages: Vec<String>,
+    /// The A4 report's title.
+    pub report_title: String,
+    /// What Visuals holds: saved charts and pivot tabs.
+    pub charts: usize,
+    pub pivots: usize,
+    /// The recent projects, newest first: (name, path).
+    pub recent: Vec<(String, String)>,
+}
+
+/// R8: lays `n` cards out in rows, as many to a row as fit at `min_w` (the prototype's `auto-fit, minmax(min_w, 1fr)`), each card
+/// filling its share of the row. `f` draws card `i` given its outer width. `avail` is the page's width, measured once.
+fn card_rows(ui: &mut egui::Ui, avail: f32, n: usize, min_w: f32, mut f: impl FnMut(&mut egui::Ui, usize, f32)) {
+    if n == 0 {
+        return;
+    }
+    let gap = spacing::SM;
+    let per_row = (((avail + gap) / (min_w + gap)).floor() as usize).clamp(1, n);
+    let card_w = ((avail - gap * (per_row as f32 - 1.0)) / per_row as f32).max(1.0).floor();
+    let ids: Vec<usize> = (0..n).collect();
+    for row in ids.chunks(per_row) {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for &i in row {
+                f(ui, i, card_w);
+            }
+        });
+        ui.add_space(gap);
+    }
+}
+
+/// R8: one Home card exactly `outer_w` wide: the content is laid out in a column of the inner width (and clipped to it), then the
+/// card is painted behind it. Returns the card's rect.
+fn home_card(ui: &mut egui::Ui, outer_w: f32, dark: bool, add: impl FnOnce(&mut egui::Ui, f32)) -> egui::Rect {
+    let m = spacing::MD;
+    let behind = ui.painter().add(egui::Shape::Noop);
+    let top_left = ui.cursor().min;
+    let inner_w = (outer_w - 2.0 * m).max(1.0);
+    let inner = egui::Rect::from_min_size(top_left + egui::vec2(m, m), egui::vec2(inner_w, f32::INFINITY));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
+    child.set_clip_rect(ui.clip_rect().intersect(egui::Rect::from_x_y_ranges(inner.x_range(), ui.clip_rect().y_range())));
+    add(&mut child, inner_w);
+    let h = child.min_rect().height();
+    let outer = egui::Rect::from_min_size(top_left, egui::vec2(outer_w, h + 2.0 * m));
+    ui.painter().set(behind, tile::card_frame(dark).paint(outer));
+    ui.allocate_rect(outer, egui::Sense::hover());
+    outer
+}
+
+fn home_heading(ui: &mut egui::Ui, text: &str, size: f32, dark: bool) {
+    let pal = active_palette(dark);
+    ui.label(theme::semibold(text).size(size).color(theme::rgb(pal.text.primary)));
+    ui.add_space(spacing::XS);
+}
+
+/// One line of the Open or Recent list: a glyph, the name and a muted kind, left-aligned on the card's full width, cut short with
+/// "…" when too long. Returns the click.
+fn home_list_row(ui: &mut egui::Ui, glyph: &str, name: &str, kind: &str, dark: bool) -> egui::Response {
+    let pal = active_palette(dark);
+    let width = ui.available_width();
+    let pad = spacing::SM;
+    let mut job = egui::text::LayoutJob::default();
+    let body = egui::FontId::proportional(type_scale::BODY);
+    job.append(&format!("{glyph}  "), 0.0, egui::TextFormat { font_id: body.clone(), color: theme::rgb(pal.brand.brand), ..Default::default() });
+    job.append(name, 0.0, egui::TextFormat { font_id: body.clone(), color: theme::rgb(pal.text.primary), ..Default::default() });
+    if !kind.is_empty() {
+        job.append(&format!("  \u{b7} {kind}"), 0.0, egui::TextFormat { font_id: body, color: theme::rgb(pal.text.secondary), ..Default::default() });
+    }
+    job.wrap.max_width = (width - 2.0 * pad).max(1.0);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = ui.fonts(|f| f.layout_job(job));
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, galley.size().y + 2.0 * spacing::XS + 2.0), egui::Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, egui::Rounding::same(radius::CONTROL), theme::rgb(pal.surfaces.surface_raised));
+    }
+    ui.painter().galley(egui::pos2(rect.left() + pad, rect.center().y - galley.size().y / 2.0), galley, theme::rgb(pal.text.primary));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Renders Home as the project overview (R8, after the prototype): what is open, quick starts, recent projects, the other ways to
+/// bring data in, and the offline samples. Every card wraps to the window, so none is cut off. `state.home_rects` gets each card.
+pub fn render_home_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, home: &HomeOverview) -> Option<HomeAction> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
     let avail = ui.available_rect_before_wrap();
     tile::page_canvas(ui, avail, dark);
 
     let mut action: Option<HomeAction> = None;
+    let mut rects: Vec<(String, egui::Rect)> = Vec::new();
+    let has_tabs = !home.tables.is_empty();
 
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::none()
             .inner_margin(egui::Margin::same(spacing::LG))
             .show(ui, |ui| {
-                // Hero header card
-                tile::card_frame(dark)
-                    .inner_margin(egui::Margin::same(spacing::LG))
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                theme::semibold(micro_parquet::edition::APP_NAME)
-                                    .size(22.0)
-                                    .color(theme::rgb(pal.brand.brand)),
-                            );
-                            ui.add_space(spacing::SM);
-                            chips::status_badge(
-                                ui,
-                                "100% Offline · Fail Loudly",
-                                chips::BadgeTone::Info,
-                            );
-                        });
-                        ui.add_space(spacing::XS);
-                        ui.label(
-                            egui::RichText::new(micro_parquet::edition::APP_ABOUT)
-                                .size(type_scale::BODY)
-                                .color(theme::rgb(pal.text.secondary)),
-                        );
-                        ui.add_space(spacing::SM);
-                        ui.horizontal_wrapped(|ui| {
-                            for step in ["1. Connect", "2. Explore", "3. Prepare", "4. Model", "5. Build", "6. Share"] {
-                                let _ = chips::chip(ui, step, false);
-                            }
-                        });
-                        if let Some(status) = &state.connector_status {
-                            ui.add_space(spacing::SM);
-                            chips::status_badge(ui, status, chips::BadgeTone::Good);
-                        }
-                    });
-
-                ui.add_space(spacing::MD);
-
-                // Section 1: Connect Data
-                ui.label(
-                    theme::semibold("Connect data")
-                        .size(type_scale::TITLE)
-                        .color(theme::rgb(pal.text.primary)),
-                );
-                ui.add_space(spacing::XS);
-                tile::card_frame(dark)
-                    .inner_margin(egui::Margin::same(spacing::MD))
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            if buttons::button(ui, "Open CSV / Parquet", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::OpenFile);
-                            }
-                            if buttons::button(ui, "Open Excel (.xlsx)", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::OpenExcel);
-                            }
-                            if buttons::button(ui, "Open JSON / NDJSON", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::OpenJson);
-                            }
-                            if buttons::button(ui, "Open HTML Table", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::OpenHtml);
-                            }
-                            if buttons::button(ui, "Open PDF Publication (.pdf)", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::OpenPdf);
-                            }
-                            if buttons::button(ui, "Inspect PDF Layout", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::InspectPdfLayout);
-                            }
-                            if buttons::button(ui, "Paste Clipboard", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::PasteClipboard);
-                            }
-                            if buttons::button(ui, "Append Folder", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::AppendFolder);
-                            }
-                        });
-                    });
-
-                ui.add_space(spacing::MD);
-
-                // Section 2: Built-in Offline Sample Datasets
-                ui.label(
-                    theme::semibold("Try a built-in offline sample dataset")
-                        .size(type_scale::TITLE)
-                        .color(theme::rgb(pal.text.primary)),
-                );
-                ui.add_space(spacing::XS);
-                // R6: as many cards in a row as fit (a frame does not wrap in `horizontal_wrapped`, so the rows are counted)
-                let card_w = SAMPLE_CARD_W + 2.0 * spacing::MD + 2.0;
-                let per_row = (((ui.available_width() + spacing::SM) / (card_w + spacing::SM)).floor() as usize).max(1);
-                for row in SampleDataset::ALL.chunks(per_row) {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = spacing::SM;
-                    for ds in row.iter().copied() {
-                        tile::card_frame(dark)
-                            .inner_margin(egui::Margin::same(spacing::MD))
-                            .show(ui, |ui| ui.vertical(|ui| {
-                                ui.set_width(SAMPLE_CARD_W);
-                                ui.label(
-                                    theme::semibold(ds.label())
-                                        .size(type_scale::TILE_TITLE)
-                                        .color(theme::rgb(pal.text.primary)),
-                                );
-                                ui.add_space(spacing::XS);
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(ds.description())
-                                            .size(type_scale::CAPTION)
-                                            .color(theme::rgb(pal.text.secondary)),
-                                    )
-                                    .wrap(),
-                                );
-                                ui.add_space(spacing::SM);
-                                ui.horizontal(|ui| {
-                                    if buttons::button(ui, "Load table", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                        action = Some(HomeAction::LoadSample {
-                                            dataset: ds,
-                                            auto_explore: false,
-                                        });
-                                    }
-                                    if buttons::button(ui, "Auto-Explore", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
-                                        action = Some(HomeAction::LoadSample {
-                                            dataset: ds,
-                                            auto_explore: true,
-                                        });
-                                    }
-                                });
-                            }));
-                    }
-                });
-                ui.add_space(spacing::SM);
+                let page_w = ui.available_width();
+                // the heading: the project, or a welcome outside one
+                let title = home.project_name.clone().unwrap_or_else(|| format!("Welcome to {}", micro_parquet::edition::APP_NAME));
+                ui.label(theme::semibold(&title).size(22.0).color(theme::rgb(pal.text.primary)));
+                let sub = match (home.project_name.is_some(), home.tables.len()) {
+                    (_, 0) => "Open a file or a sample to start. Everything stays on this computer.".to_string(),
+                    (true, n) => format!("Project with {n} table{} open. Everything stays on this computer.", if n == 1 { "" } else { "s" }),
+                    (false, n) => format!("{n} table{} open, not yet saved as a project. Everything stays on this computer.", if n == 1 { "" } else { "s" }),
+                };
+                ui.add(egui::Label::new(egui::RichText::new(sub).size(type_scale::BODY).color(theme::rgb(pal.text.secondary))).wrap());
+                if let Some(status) = &state.connector_status {
+                    ui.add_space(spacing::XS);
+                    chips::status_badge(ui, status, chips::BadgeTone::Good);
                 }
-
                 ui.add_space(spacing::MD);
 
-                // Section 3: Jump to Workspace
-                ui.label(
-                    theme::semibold("Jump to studio")
-                        .size(type_scale::TITLE)
-                        .color(theme::rgb(pal.text.primary)),
-                );
+                // quick starts
+                let explore_label = home.active_table.as_ref().map(|n| format!("Explore \u{201c}{n}\u{201d}")).unwrap_or_else(|| "Auto-Explore".into());
+                let starts: [(&str, String, &str, Option<HomeAction>); 4] = [
+                    (theme::ph::UPLOAD_SIMPLE, "Open data".into(), "CSV, Parquet, Excel and more", Some(HomeAction::OpenFile)),
+                    (theme::ph::SPARKLE, explore_label, if has_tabs { "A starter dashboard from the table" } else { "Open a table first" }, has_tabs.then_some(HomeAction::ExploreActive)),
+                    (theme::ph::CHART_BAR, "Build a visual".into(), "Pivots, charts and KPI cards", Some(HomeAction::GoPanel(Panel6::Visuals))),
+                    (theme::ph::CALCULATOR, "New measure".into(), "Balance, flow or ratio, with a target", Some(HomeAction::GoPanel(Panel6::Measures))),
+                ];
+                card_rows(ui, page_w, starts.len(), 200.0, |ui, i, w| {
+                    let (glyph, label, hint, act) = &starts[i];
+                    let enabled = act.is_some();
+                    let r = home_card(ui, w, dark, |ui, _inner_w| {
+                            ui.add_enabled_ui(enabled, |ui| {
+                                ui.label(egui::RichText::new(*glyph).size(22.0).color(theme::rgb(pal.brand.brand)));
+                                ui.add(egui::Label::new(theme::semibold(label).size(type_scale::TILE_TITLE).color(theme::rgb(pal.text.primary))).truncate());
+                                ui.add(egui::Label::new(egui::RichText::new(*hint).size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary))).truncate());
+                            });
+                        });
+                    let click = ui.interact(r, ui.id().with(("home_start", i)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+                    let click = if enabled { click.on_hover_cursor(egui::CursorIcon::PointingHand) } else { click.on_hover_text("Open a table or a sample first") };
+                    if click.clicked() {
+                        action = act.clone();
+                    }
+                    rects.push((format!("Start {label}"), r));
+                });
                 ui.add_space(spacing::XS);
-                tile::card_frame(dark)
-                    .inner_margin(egui::Margin::same(spacing::MD))
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            if has_tabs {
-                                let lbl = active_tab_name
-                                    .map(|n| format!("Explore '{n}'"))
-                                    .unwrap_or_else(|| "Explore active table".into());
-                                if buttons::button(ui, &lbl, buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
-                                    action = Some(HomeAction::ExploreActive);
+
+                // what is open, and the recent projects, side by side when there is room
+                card_rows(ui, page_w, 2, 320.0, |ui, i, w| {
+                    let r = home_card(ui, w, dark, |ui, _inner_w| {
+                            if i == 0 {
+                                home_heading(ui, "Open", type_scale::TILE_TITLE, dark);
+                                let mut any = false;
+                                for (pi, page) in home.dashboard_pages.iter().enumerate() {
+                                    any = true;
+                                    let name = if page.is_empty() { "(untitled page)" } else { page.as_str() };
+                                    if home_list_row(ui, theme::ph::SQUARES_FOUR, name, "dashboard", dark).clicked() {
+                                        action = Some(HomeAction::OpenDashboardPage(pi));
+                                    }
+                                }
+                                if has_tabs || any {
+                                    any = true;
+                                    if home_list_row(ui, theme::ph::FILE_TEXT, &home.report_title, "A4 report", dark).clicked() {
+                                        action = Some(HomeAction::GoPanel(Panel6::ReportStudio));
+                                    }
+                                }
+                                if home.charts + home.pivots > 0 {
+                                    any = true;
+                                    let what = format!(
+                                        "{} chart{}, {} pivot{}",
+                                        home.charts,
+                                        if home.charts == 1 { "" } else { "s" },
+                                        home.pivots,
+                                        if home.pivots == 1 { "" } else { "s" }
+                                    );
+                                    if home_list_row(ui, theme::ph::CHART_BAR, &what, "Visuals", dark).clicked() {
+                                        action = Some(HomeAction::GoPanel(Panel6::Visuals));
+                                    }
+                                }
+                                if !any {
+                                    ui.add(egui::Label::new(egui::RichText::new("Nothing open yet. Open data or try a sample below.").color(theme::rgb(pal.text.secondary))).wrap());
+                                }
+                            } else {
+                                home_heading(ui, "Recent projects", type_scale::TILE_TITLE, dark);
+                                if home.recent.is_empty() {
+                                    ui.add(egui::Label::new(egui::RichText::new("No recent projects yet. Save a project and it is listed here.").color(theme::rgb(pal.text.secondary))).wrap());
+                                }
+                                for (name, path) in home.recent.iter().take(6) {
+                                    if home_list_row(ui, theme::ph::FOLDER_OPEN, name, "", dark).on_hover_text(path).clicked() {
+                                        action = Some(HomeAction::OpenRecent(path.clone()));
+                                    }
                                 }
                             }
-                            if buttons::button(ui, "Measures & Formulas", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::GoPanel(Panel6::Measures));
-                            }
-                            if buttons::button(ui, "Visuals Studio", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::GoPanel(Panel6::Visuals));
-                            }
-                            if buttons::button(ui, "Dashboard Studio", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::GoPanel(Panel6::DashboardStudio));
-                            }
-                            if buttons::button(ui, "Report Studio (A4 PDF)", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                action = Some(HomeAction::GoPanel(Panel6::ReportStudio));
-                            }
                         });
-                    });
+                    rects.push((if i == 0 { "Open".to_string() } else { "Recent projects".to_string() }, r));
+                });
+                ui.add_space(spacing::XS);
+
+                // the other ways to bring data in
+                home_heading(ui, "More ways to bring data in", type_scale::TITLE, dark);
+                card_rows(ui, page_w, 1, 0.0, |ui, _, w| {
+                    let r = home_card(ui, w, dark, |ui, _inner_w| {
+                            ui.horizontal_wrapped(|ui| {
+                                let more: [(&str, HomeAction); 8] = [
+                                    ("Open CSV / Parquet", HomeAction::OpenFile),
+                                    ("Open Excel (.xlsx)", HomeAction::OpenExcel),
+                                    ("Open JSON / NDJSON", HomeAction::OpenJson),
+                                    ("Open HTML table", HomeAction::OpenHtml),
+                                    ("Open PDF publication", HomeAction::OpenPdf),
+                                    ("Inspect PDF layout", HomeAction::InspectPdfLayout),
+                                    ("Paste from clipboard", HomeAction::PasteClipboard),
+                                    ("Append a folder", HomeAction::AppendFolder),
+                                ];
+                                for (label, act) in more {
+                                    if buttons::button(ui, label, buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                                        action = Some(act);
+                                    }
+                                }
+                            });
+                        });
+                    rects.push(("More ways".to_string(), r));
+                });
+                ui.add_space(spacing::XS);
+
+                // the offline samples
+                home_heading(ui, "Try a sample (offline)", type_scale::TITLE, dark);
+                let samples = SampleDataset::ALL;
+                card_rows(ui, page_w, samples.len(), SAMPLE_CARD_W, |ui, i, w| {
+                    let ds = samples[i];
+                    let r = home_card(ui, w, dark, |ui, _inner_w| {
+                            ui.label(theme::semibold(ds.label()).size(type_scale::TILE_TITLE).color(theme::rgb(pal.text.primary)));
+                            ui.add_space(spacing::XS);
+                            ui.add(egui::Label::new(egui::RichText::new(ds.description()).size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary))).wrap());
+                            ui.add_space(spacing::SM);
+                            ui.horizontal_wrapped(|ui| {
+                                if buttons::button(ui, "Load table", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                                    action = Some(HomeAction::LoadSample { dataset: ds, auto_explore: false });
+                                }
+                                if buttons::button(ui, "Auto-Explore", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
+                                    action = Some(HomeAction::LoadSample { dataset: ds, auto_explore: true });
+                                }
+                            });
+                        });
+                    rects.push((format!("Sample {}", ds.label()), r));
+                });
             });
     });
 
+    state.home_rects = rects;
     action
 }
 
@@ -767,7 +839,7 @@ pub fn render_measures_panel_with_df(
                     .inner_margin(egui::Margin::same(spacing::LG))
                     .show(ui, |ui| {
                         ui.label(
-                            theme::semibold("Formula Measure Editor (OB3d)")
+                            theme::semibold("Formula measures")
                                 .size(type_scale::TILE_TITLE)
                                 .color(theme::rgb(pal.text.primary)),
                         );

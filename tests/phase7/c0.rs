@@ -56,6 +56,7 @@ fn c0_the_sizes_of_the_design_system_are_pinned() {
 
 #[test]
 fn c0_filtering_out_b_keeps_a_and_c_on_their_colours() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let mut m = ColourMap::default();
     m.assign_all(&["A", "B", "C"]);
     assert_eq!((m.get("A"), m.get("B"), m.get("C")), (Some(Colour::Slot(0)), Some(Colour::Slot(1)), Some(Colour::Slot(2))));

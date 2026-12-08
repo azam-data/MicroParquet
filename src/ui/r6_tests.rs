@@ -239,3 +239,136 @@ fn r7_the_rail_is_70_percent_of_r6_and_starts_folded_and_the_dashboard_sidebar_i
         }
     }
 }
+
+// ---- R8: Home as the project overview, the column separators, Pivotry's chart colour
+
+/// The width the plan names for Home (no card may be cut off there).
+const SIZE_1291: (f32, f32, f32, &str) = (1.0, 1291.0, 800.0, "1291x800");
+
+#[test]
+fn r8_home_cards_wrap_and_none_is_cut_off_at_1291_px_or_in_a_small_window() {
+    for size in [SIZE_1291, SIZES[0], SIZES[1]] {
+        for fold in [true, false] {
+            let mut s = shot(Panel6::Home, size, false);
+            s.app.shell6.rail_collapsed = fold;
+            s.draw(4);
+            let what = format!("{} folded={fold}", s.what);
+            let screen = s.ctx.screen_rect();
+            let rail_w = if s.app.shell6.rail_collapsed || s.app.shell6.rail_narrow { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
+            let rects = s.app.shell6.home_rects.clone();
+            let names: Vec<&str> = rects.iter().map(|(n, _)| n.as_str()).collect();
+            for need in ["Open", "Recent projects", "More ways"] {
+                assert!(names.contains(&need), "{what}: Home has the {need} card: {names:?}");
+            }
+            assert_eq!(names.iter().filter(|n| n.starts_with("Start ")).count(), 4, "{what}: four quick starts: {names:?}");
+            assert_eq!(names.iter().filter(|n| n.starts_with("Sample ")).count(), micro_parquet::samples::SampleDataset::ALL.len(), "{what}: every sample: {names:?}");
+            for (n, r) in &rects {
+                assert!(r.left() >= rail_w - 0.5, "{what}: {n} starts right of the rail: {r:?}");
+                assert!(r.right() <= screen.right() + 0.5, "{what}: {n} is not cut off at the right: {r:?} in {screen:?}");
+                assert!(r.width() >= 150.0, "{what}: {n} keeps a readable width: {r:?}");
+            }
+            for (i, (na, ra)) in rects.iter().enumerate() {
+                for (nb, rb) in rects.iter().skip(i + 1) {
+                    assert!(!overlap(*ra, *rb), "{what}: {na} {ra:?} and {nb} {rb:?} overlap");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn r8_home_lists_the_dashboard_pages_the_report_the_visuals_and_the_recent_projects() {
+    let mut s = shot(Panel6::DashboardStudio, SIZES[0], false);
+    let recent = s.app.paths.root_dir.join("Deposit review.mpproj").display().to_string();
+    s.app.settings.recent_projects = vec![recent.clone()];
+    let home = s.app.home_overview();
+    let pages = s.app.project.dashboard.as_ref().map(|d| d.pages.len()).unwrap_or(0);
+    assert!(pages >= 1, "the dashboard has a page");
+    assert_eq!(home.dashboard_pages.len(), pages, "every dashboard page is in the Open list");
+    assert_eq!(home.tables.len(), s.app.tabs.len());
+    assert_eq!(home.report_title, s.app.shell6.report_title);
+    assert_eq!(home.recent, vec![("Deposit review".to_string(), recent)], "recent projects, by name");
+    // and Home draws them in its Open card
+    s.app.activate_panel6(Panel6::Home);
+    s.draw(3);
+    assert!(s.app.shell6.home_rects.iter().any(|(n, _)| n == "Open"));
+}
+
+#[test]
+fn r8_the_rail_and_dashboard_column_have_a_divider_that_stands_out_in_both_themes() {
+    fn lum(c: egui::Color32) -> f32 {
+        let f = |v: u8| {
+            let v = v as f32 / 255.0;
+            if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+    }
+    fn contrast(a: egui::Color32, b: egui::Color32) -> f32 {
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+    for dark in [false, true] {
+        let tk = theme::active_tokens(dark);
+        let div = theme::panel_divider(dark);
+        assert!(contrast(div, tk.surface) > contrast(tk.border, tk.surface), "dark={dark}: the divider is stronger than the subtle border");
+        assert!(contrast(div, tk.bg) >= 1.6, "dark={dark}: the divider shows against the canvas: {}", contrast(div, tk.bg));
+    }
+    // and it is drawn: the rail and the dashboard pages column each end in a divider-coloured line
+    for dark in [false, true] {
+        let mut s = shot(Panel6::DashboardStudio, SIZES[0], dark);
+        let out = s.draw(1);
+        let div = theme::panel_divider(dark);
+        let lines = out
+            .shapes
+            .iter()
+            .filter(|c| matches!(&c.shape, egui::Shape::LineSegment { points, stroke } if stroke.color == egui::epaint::ColorMode::Solid(div) && (points[0].x - points[1].x).abs() < 0.1))
+            .count();
+        assert!(lines >= 2, "dark={dark}: the rail and the pages column each have a divider line ({lines} found)");
+    }
+}
+
+#[test]
+fn r8_pivotry_charts_start_in_the_brand_colour_and_microparquet_keeps_its_palette() {
+    let spec = micro_parquet::design::ThemeSpec::default();
+    let (light, _) = micro_parquet::design::derive_palette(&spec, false);
+    let slot0 = micro_parquet::charts::tokens::series_colour(0, false).expect("slot 0");
+    if micro_parquet::edition::HAS_BANKING {
+        if !micro_parquet::design::is_custom_theme_active() {
+            assert_eq!(slot0, micro_parquet::charts::tokens::SERIES_LIGHT[0], "MicroParquet keeps the validated palette");
+        }
+    } else {
+        // (another test may have picked a theme; the first series is that theme's brand colour either way)
+        assert_eq!(slot0, micro_parquet::design::active_palette(false).brand.brand.u32_rgb(), "Pivotry's first series is its brand colour");
+        if !micro_parquet::design::is_custom_theme_active() {
+            assert_eq!(slot0, light.brand.brand.u32_rgb(), "teal by default");
+            assert_eq!(micro_parquet::design::default_edition_preset(), micro_parquet::design::ThemePreset::Teal);
+        }
+    }
+}
+
+/// `R8_WRITE_SHOTS=1`: Home and the Dashboard, light and dark, at the owner's laptop size and at 1291 px, to `target/r8-shots/<edition>/`.
+#[test]
+fn r8_write_shots() {
+    if std::env::var("R8_WRITE_SHOTS").is_err() {
+        return;
+    }
+    let py = python_bin().expect("R8_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
+    let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/r8-shots").join(micro_parquet::edition::EDITION_ID);
+    std::fs::create_dir_all(&out_dir).expect("shots dir");
+    for size in [SIZES[0], SIZE_1291] {
+        for panel in [Panel6::Home, Panel6::DashboardStudio] {
+            for dark in [false, true] {
+                let mut s = shot(panel, size, dark);
+                s.app.shell6.rail_collapsed = false;
+                s.draw(3);
+                let out = s.draw(1);
+                let json = std::env::temp_dir().join(format!("r8_{}_{panel:?}_{dark}.json", std::process::id()));
+                dump_output(&s.ctx, out, &json, dark);
+                let png = out_dir.join(format!("{}_{:?}{}.png", size.3, panel, if dark { "-dark" } else { "" }));
+                let r = std::process::Command::new(&py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
+                let _ = std::fs::remove_file(&json);
+                assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+            }
+        }
+    }
+}

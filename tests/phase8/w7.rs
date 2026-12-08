@@ -59,6 +59,7 @@ const DEEP_GREEN: u32 = 0x037952;
 
 #[test]
 fn w7_the_swatches_are_the_24_of_the_spec_and_a_base_pick_is_the_palette_slot() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     assert_eq!(t::HUE_NAMES, ["Blue", "Orange", "Green", "Amber", "Pink", "Dark green", "Violet", "Red"]);
     assert_eq!(t::HUE_LIGHT, [0x6ea5ee, 0xffa889, 0x7dd6ac, 0xffd7a0, 0xffb9d0, 0x60a95a, 0x8a86eb, 0xfe8c85]);
     assert_eq!(t::HUE_DEEP, [0x014a94, 0xac3c01, 0x037952, 0xad7502, 0xac5074, 0x024e02, 0x3a2196, 0xa31921]);
@@ -81,6 +82,7 @@ fn w7_the_swatches_are_the_24_of_the_spec_and_a_base_pick_is_the_palette_slot() 
 
 #[test]
 fn w7_a_pick_of_deep_green_draws_the_item_in_037952_in_all_five_renderers_and_a_base_pick_follows_the_theme() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let mut s = spec();
     s.colour_map.assign_all(&["TD", "Savings", "Current"]);
     let plain = chart(&s);
@@ -141,6 +143,7 @@ fn w7_a_pick_of_deep_green_draws_the_item_in_037952_in_all_five_renderers_and_a_
 
 #[test]
 fn w7_a_house_colour_colours_a_new_chart_and_a_template_and_the_charts_own_pick_overrides_it() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let root = crate::common::dir("w7_house");
     micro_parquet::paths::set_data_dir_override(Some(root.clone()));
     // no file: the palette
@@ -209,6 +212,7 @@ fn w7_a_house_colour_colours_a_new_chart_and_a_template_and_the_charts_own_pick_
 
 #[test]
 fn w7_the_three_warnings_fire_on_known_pairs_and_not_on_the_default_palette() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let names: Vec<String> = ["TD", "Savings", "Current", "DPS", "FDR", "Call", "FCY", "Sundry"].iter().map(|s| s.to_string()).collect();
     // the default palette: automatic items have no pick, so a chart of eight has no colour note
     // a donut colours each of its parts, so its names are the categories
@@ -329,6 +333,7 @@ fn drawn(d: &ChartData, dark: bool) -> Vec<u32> {
 
 #[test]
 fn w7_a_chart_of_one_series_lists_it_by_its_measure_and_a_pick_there_colours_it_in_all_five_renderers() {
+    micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     use micro_parquet::charts::colours::{colour_names_of, colour_notes, single_series_name};
     let frame = || numbers().lazy();
     let mut s = one_series(ChartKind::Bar);
