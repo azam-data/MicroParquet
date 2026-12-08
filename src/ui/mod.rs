@@ -62,6 +62,7 @@ pub mod cl1_summary;
 pub mod ifrs9;
 #[cfg(feature = "banking")]
 pub mod liquidity;
+pub mod pdf_wizard;
 pub mod pick;
 pub mod normaliser;
 pub mod pivot;
@@ -168,6 +169,8 @@ mod r13_tests;
 mod r14_tests;
 #[cfg(test)]
 mod r15_tests;
+#[cfg(test)]
+mod r16_tests;
 #[cfg(test)]
 mod tests;
 pub mod theme;

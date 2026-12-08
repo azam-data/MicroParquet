@@ -1,0 +1,46 @@
+{
+  "id": "bb_govt_domestic_borrowing_sources",
+  "publication": "Bangladesh Bank — Monthly Report on Government Domestic Borrowing",
+  "table_name": "Table 1: Source-wise Outstanding and Flow of Net Government Domestic Borrowing",
+  "unit": "Crore Taka",
+  "anchors": [
+    "Table 1:",
+    "Source-wise",
+    "Domestic Borrowing",
+    "BDT in Crore"
+  ],
+  "required_header_tokens": [
+    "Sources",
+    "Outstanding",
+    "% Changes"
+  ],
+  "stop_keywords": [
+    "Notes:"
+  ],
+  "columns": [
+    { "name": "Sources", "x_min": 80.0, "x_max": 170.0 },
+    { "name": "Column 2", "x_min": 170.0, "x_max": 232.0 },
+    { "name": "Column 3", "x_min": 232.0, "x_max": 288.0 },
+    { "name": "Column 4", "x_min": 288.0, "x_max": 345.0 },
+    { "name": "Column 5", "x_min": 345.0, "x_max": 405.0 },
+    { "name": "Column 6", "x_min": 405.0, "x_max": 462.0, "unit": "%" },
+    { "name": "Column 7", "x_min": 462.0, "x_max": 530.0, "unit": "%" }
+  ],
+  "row_tolerance": 3.0,
+  "default_indicator": "Net government domestic borrowing",
+  "min_populated_value_cols": 6,
+  "rules": {
+    "pair_percent_line": false,
+    "carry_fiscal_year_down": false,
+    "subtotal_handling": "tag",
+    "subtotal_keywords": ["total"],
+    "stitch_next_page": false,
+    "label_map": {
+      "Non -banking sources": "Non-banking sources",
+      "Non-banking sources **": "Non-banking sources",
+      "Banks *": "Banks"
+    },
+    "split_status_markers": true,
+    "missing_tokens": ["---", "--", "-", "NA", "N A", "N/A", "..", ""]
+  }
+}

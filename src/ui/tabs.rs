@@ -73,22 +73,8 @@ impl MicroParquetApp {
             .to_lowercase();
 
         if ext == "pdf" {
-            let label = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("pdf_publication")
-                .to_string();
-            let dirs = micro_parquet::pdf_publications::default_recipe_dirs(Some(&self.paths.root_dir));
-            match micro_parquet::pdf_publications::import_pdf_publication(&path, &dirs) {
-                Ok((df, summary)) => match self.open_in_memory_df(&label, df) {
-                    Ok(()) => {
-                        self.shell6.connector_status = Some(summary.clone());
-                        self.status_message = summary;
-                    }
-                    Err(e) => self.status_message = e,
-                },
-                Err(e) => self.status_message = format!("Could not import PDF {}: {e}", path.display()),
-            }
+            // R16: a PDF goes through the import wizard (matched recipe, page preview, preview rows, import)
+            self.open_pdf_wizard_on(path);
             return;
         }
 
