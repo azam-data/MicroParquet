@@ -115,6 +115,8 @@ pub struct DashboardUi {
     /// DS6.2: Starter-dashboard banner text and 1-step undo snapshot after Auto-explore.
     pub explore_banner: Option<String>,
     pub undo_explore: Option<Option<Dashboard>>,
+    /// R9: the label of the edit gesture in progress (a drag, a typed title), so one gesture is one undo step.
+    pub undo_open: Option<String>,
     /// The layout the page was asked to switch to, waiting for the dialog's answer: `true` is Free.
     pub pending_layout: Option<bool>,
     /// The drag in progress on a Free page.
@@ -1317,15 +1319,76 @@ impl MicroParquetApp {
                 self.dashboard_ui.selected = None;
             }
         }
-        if dash != before {
-            self.project.dashboard = Some(dash);
-        }
+        let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().wants_keyboard_input();
+        self.settle_dashboard_edit(before, dash, busy);
         if let Some(key) = open_tab.or_else(|| self.dashboard_ui.open_source.take()) {
             self.dash_open_source(&key);
         }
         let ctx = ui.ctx().clone();
         self.render_export_dialog(&ctx, &mut rects);
         self.dashboard_ui.rects = rects;
+    }
+
+    /// R9: the one place every dashboard edit passes. `before` is the dashboard as the frame began, `after` what the frame made of it
+    /// (an edit made straight on `project.dashboard`, such as a template, counts too). In Viewer mode a change to the dashboard's
+    /// layout, tiles, pages or filters is refused: the dashboard stays as it was (what the viewer picks on a chart, the cross-filter
+    /// and the drill-down, is not an edit and stays). In Author mode a change is one undo step; `busy` (the pointer is down, or a
+    /// text box has the keyboard) keeps a drag or a typed title one step. Returns whether the change was kept.
+    pub(crate) fn settle_dashboard_edit(&mut self, before: Dashboard, after: Dashboard, busy: bool) -> bool {
+        fn without_view_state(d: &Dashboard) -> Dashboard {
+            let mut d = d.clone();
+            for p in &mut d.pages {
+                p.state = Default::default();
+            }
+            d
+        }
+        let direct = self.project.dashboard.clone();
+        let edited_directly = direct.as_ref().is_some_and(|d| *d != before);
+        let edited = edited_directly || without_view_state(&after) != without_view_state(&before);
+        if !busy {
+            self.dashboard_ui.undo_open = None;
+        }
+        if !edited {
+            if after != before {
+                self.project.dashboard = Some(after);
+            }
+            return true;
+        }
+        if self.shell6.mode.is_read_only() {
+            // keep the viewer's own picks, drop the edit
+            let mut kept = before;
+            for (k, a) in kept.pages.iter_mut().zip(&after.pages) {
+                if k.id == a.id {
+                    k.state = a.state.clone();
+                }
+            }
+            self.project.dashboard = Some(kept);
+            self.dashboard_ui.notice = "Viewer mode is read-only. Switch to Author mode to change the dashboard.".to_string();
+            return false;
+        }
+        let label = if after.pages.len() > before.pages.len() {
+            "Add page"
+        } else if after.pages.len() < before.pages.len() {
+            "Delete page"
+        } else {
+            let (a, b): (usize, usize) = (after.pages.iter().map(|p| p.items.len()).sum(), before.pages.iter().map(|p| p.items.len()).sum());
+            if a > b {
+                "Add tile"
+            } else if a < b {
+                "Remove tile"
+            } else if after.pages.iter().zip(&before.pages).any(|(x, y)| x.items.iter().zip(&y.items).any(|(i, j)| i.rect != j.rect)) {
+                "Move tile"
+            } else {
+                "Edit dashboard"
+            }
+        };
+        let same_gesture = busy && self.dashboard_ui.undo_open.as_deref() == Some(label);
+        if !same_gesture {
+            self.shell6.push_dashboard_undo(label, &before);
+        }
+        self.dashboard_ui.undo_open = if busy { Some(label.to_string()) } else { None };
+        self.project.dashboard = Some(after);
+        true
     }
 
     /// Puts a new item on page `pi` and selects it (on a Free page, in the first free spot; a full page says so).

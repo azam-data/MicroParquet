@@ -838,6 +838,8 @@ impl MicroParquetApp {
                     match shelf_action {
                         Some(crate::ui::shell6::VisualsShelfAction::ApplyToPivot) => self.shelf_apply_to_pivot(),
                         Some(crate::ui::shell6::VisualsShelfAction::OpenFilter(f)) => self.shelf_open_filter(&f),
+                        Some(crate::ui::shell6::VisualsShelfAction::Undo) => self.undo_across_panels(),
+                        Some(crate::ui::shell6::VisualsShelfAction::Redo) => self.redo_across_panels(),
                         None => {}
                     }
                     self.shelf_filter_popup_ui(&ui.ctx().clone());
@@ -1763,6 +1765,9 @@ impl MicroParquetApp {
     /// the tab's steps and the page's filters. A form that would need numbers the table does not hold is refused, with the reason.
     pub(crate) fn add_extended_chart_to_dashboard(&mut self, chart: micro_parquet::project::SavedExtendedChart) -> Result<String, String> {
         use micro_parquet::charts::extended::{dashboard_form_check, uses_second_value};
+        if self.shell6.mode.is_read_only() {
+            return Err("Viewer mode is read-only. Switch to Author mode to change the dashboard.".to_string());
+        }
         dashboard_form_check(&chart.kind)?;
         if chart.tab.is_empty() {
             return Err("Open the table the chart reads first.".to_string());
@@ -1771,6 +1776,9 @@ impl MicroParquetApp {
             return Err(format!("Pick the columns of the {} chart first.", chart.kind));
         }
         self.project.active = true;
+        if let Some(prev) = self.project.dashboard.clone() {
+            self.shell6.push_dashboard_undo("Add tile", &prev);
+        }
         let mut dash = self.project.dashboard.take().unwrap_or_default();
         if dash.pages.is_empty() {
             dash.pages.push(micro_parquet::dashboard::DashPage { id: "page_1".into(), title: "Overview".into(), ..Default::default() });

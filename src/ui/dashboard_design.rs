@@ -35,6 +35,10 @@ impl MicroParquetApp {
     /// Reads the picture the Import button picked and opens the design editor on it.
     pub(crate) fn dash_load_import(&mut self, ctx: &egui::Context) {
         let Some(path) = self.dashboard_ui.import_path.take() else { return };
+        if self.shell6.mode.is_read_only() {
+            self.dashboard_ui.notice = "Viewer mode is read-only. Switch to Author mode to import a design.".to_string();
+            return;
+        }
         let made = templates::design_from_file(&path).and_then(|d| texture_of(ctx, &format!("design-{}", d.blake3), &d.png).map(|t| (d, t)));
         match made {
             Ok((design, texture)) => {

@@ -372,3 +372,154 @@ fn r8_write_shots() {
         }
     }
 }
+
+// ---- R9: the rail icons are centred; Viewer mode refuses every edit; dashboard and report edits can be undone
+
+#[test]
+fn r9_rail_icons_have_the_same_room_on_the_left_and_the_right() {
+    for fold in [true, false] {
+        for size in SIZES {
+            let mut s = shot(Panel6::Data, size, false);
+            s.app.shell6.rail_collapsed = fold;
+            s.draw(4);
+            let w = if fold || s.app.shell6.rail_narrow { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
+            assert!(!s.app.ws.rail_rects.is_empty());
+            for (v, r) in &s.app.ws.rail_rects {
+                // the 1 px divider is drawn on the rail's right edge
+                let (left, right) = (r.left(), w - 1.0 - r.right());
+                assert!(left >= 1.0 && right >= 1.0, "{} folded={fold}: {v:?} keeps room on both sides ({left} / {right}): {r:?}", size.3);
+                assert!((left - right).abs() <= 1.5, "{} folded={fold}: {v:?} is centred in the {w} px rail ({left} left, {right} right)", size.3);
+            }
+        }
+    }
+}
+
+fn dash_of(s: &Shot) -> micro_parquet::dashboard::Dashboard {
+    s.app.project.dashboard.clone().expect("the dashboard")
+}
+
+#[test]
+fn r9_viewer_mode_refuses_every_dashboard_report_measure_and_command_edit() {
+    use micro_parquet::dashboard::*;
+    let mut s = shot(Panel6::DashboardStudio, SIZES[1], false);
+    let base = dash_of(&s);
+    assert!(!base.pages[0].items.is_empty());
+    s.app.set_shell_mode(AppMode::Viewer);
+    // the dashboard: each edit the toolbar, the tile menu, the page list and the drag handles can make
+    let edits: Vec<(&str, Box<dyn Fn(&mut Dashboard)>)> = vec![
+        ("add a tile", Box::new(|d| d.pages[0].items.push(DashItem { id: "zz".into(), kind: DashItemKind::Text(TextSpec { text: "x".into(), ..Default::default() }), ..Default::default() }))),
+        ("move a tile", Box::new(|d| d.pages[0].items[0].rect = Some(DashRect { x: 7.0, y: 9.0, w: 100.0, h: 60.0 }))),
+        ("remove a tile", Box::new(|d| { d.pages[0].items.remove(0); })),
+        ("reorder tiles", Box::new(|d| d.pages[0].items.swap(0, 1))),
+        ("rename a page", Box::new(|d| d.pages[0].title = "Renamed".into())),
+        ("add a page", Box::new(|d| d.pages.push(DashPage { id: "px".into(), title: "New".into(), ..Default::default() }))),
+        ("delete a page", Box::new(|d| { d.pages.remove(0); })),
+        ("add a filter", Box::new(|d| d.pages[0].filters.push(PageFilter { id: "f1".into(), field: "Branch".into(), ..Default::default() }))),
+        ("rename the dashboard", Box::new(|d| d.title = "Other".into())),
+    ];
+    for (what, edit) in &edits {
+        let mut after = base.clone();
+        edit(&mut after);
+        assert_ne!(after, base, "{what}: the test really changes something");
+        s.app.project.dashboard = Some(base.clone());
+        let kept = s.app.settle_dashboard_edit(base.clone(), after, false);
+        assert!(!kept, "{what} is refused in Viewer mode");
+        assert_eq!(dash_of(&s), base, "{what}: the dashboard is as it was");
+        assert!(s.app.dashboard_ui.notice.contains("Viewer mode is read-only"), "{what}: the refusal says why: {}", s.app.dashboard_ui.notice);
+        assert!(!s.app.shell6.undo_stack.can_undo(), "{what}: a refused edit leaves nothing to undo");
+    }
+    // a template put straight on the project's dashboard counts as an edit too
+    let mut direct = base.clone();
+    direct.pages.push(DashPage { id: "tpl".into(), title: "Template".into(), ..Default::default() });
+    s.app.project.dashboard = Some(direct);
+    assert!(!s.app.settle_dashboard_edit(base.clone(), base.clone(), false));
+    assert_eq!(dash_of(&s), base, "a template page is taken off again");
+    // a viewer's own pick on a chart is not an edit and stays
+    let mut picked = base.clone();
+    picked.pages[0].state.drill.insert(base.pages[0].items[0].id.clone(), vec!["East".into()]);
+    s.app.project.dashboard = Some(base.clone());
+    assert!(s.app.settle_dashboard_edit(base.clone(), picked.clone(), false), "a drill-down is allowed");
+    assert_eq!(dash_of(&s), picked);
+    // the report's title, narrative and page shape
+    let pre = s.app.shell6.capture_undo_snapshot();
+    let (t, n, p) = (s.app.shell6.report_title.clone(), s.app.shell6.report_narrative.clone(), s.app.shell6.report_portrait);
+    s.app.shell6.report_title = "Changed".into();
+    assert!(!s.app.shell6.settle_report_edit(pre, false));
+    assert_eq!((s.app.shell6.report_title.clone(), s.app.shell6.report_narrative.clone(), s.app.shell6.report_portrait), (t.clone(), n.clone(), p));
+    for field in 0..2 {
+        let pre = s.app.shell6.capture_undo_snapshot();
+        if field == 0 { s.app.shell6.report_narrative.push_str(" more"); } else { s.app.shell6.report_portrait = !p; }
+        assert!(!s.app.shell6.settle_report_edit(pre, false));
+        assert_eq!((s.app.shell6.report_narrative.clone(), s.app.shell6.report_portrait), (n.clone(), p));
+    }
+    // a chart studio chart onto the dashboard, a pivot from the shelves, Ctrl+Z / Ctrl+Y, and every command that changes something
+    assert!(s.app.add_extended_chart_to_dashboard(Default::default()).unwrap_err().contains("Viewer mode"));
+    s.app.shell6.shelf_rows = vec!["a".into()];
+    s.app.shelf_apply_to_pivot();
+    assert!(s.app.status_message.contains("Viewer mode"), "{}", s.app.status_message);
+    s.app.undo_across_panels();
+    assert!(s.app.status_message.contains("Viewer mode"));
+    s.app.redo_across_panels();
+    assert!(s.app.status_message.contains("Viewer mode"));
+    use micro_parquet::commands::CommandId as C;
+    for id in [C::ProjectSave, C::ProjectSaveAs, C::Undo, C::Redo, C::Filter, C::Sort, C::Columns, C::CalcColumn, C::Pivot, C::Conditional, C::Normaliser, C::SplitDate, C::CleanBreaks, C::JoinTabs, C::LoadMacro, C::Stack, C::ModelSetup, C::ModelLinks, C::ModelCalendar, C::ModelAsOf, C::ModelMeasures, C::SaveMacro] {
+        let why = s.app.command_unavailable(id);
+        assert!(why.is_some_and(|w| w.contains("Viewer mode")), "{id:?} is refused in Viewer mode");
+    }
+    // and back in Author mode the same edit is kept
+    s.app.set_shell_mode(AppMode::Author);
+    let mut after = base.clone();
+    after.pages[0].title = "Renamed".into();
+    s.app.project.dashboard = Some(base.clone());
+    assert!(s.app.settle_dashboard_edit(base.clone(), after, false));
+}
+
+#[test]
+fn r9_moving_adding_and_removing_a_tile_and_editing_the_report_can_each_be_undone() {
+    use micro_parquet::dashboard::*;
+    let mut s = shot(Panel6::DashboardStudio, SIZES[1], false);
+    let base = dash_of(&s);
+    let steps: Vec<(&str, Box<dyn Fn(&mut Dashboard)>)> = vec![
+        ("Add tile", Box::new(|d| d.pages[0].items.push(DashItem { id: "zz".into(), kind: DashItemKind::Text(TextSpec { text: "x".into(), ..Default::default() }), ..Default::default() }))),
+        ("Move tile", Box::new(|d| d.pages[0].items[0].rect = Some(DashRect { x: 7.0, y: 9.0, w: 100.0, h: 60.0 }))),
+        ("Remove tile", Box::new(|d| { d.pages[0].items.remove(0); })),
+    ];
+    for (label, edit) in &steps {
+        s.app.project.dashboard = Some(base.clone());
+        let mut after = base.clone();
+        edit(&mut after);
+        assert!(s.app.settle_dashboard_edit(base.clone(), after.clone(), false));
+        assert_eq!(dash_of(&s), after);
+        assert_eq!(s.app.shell6.undo_stack.next_undo_label(), Some(*label));
+        s.app.undo_across_panels();
+        assert_eq!(dash_of(&s), base, "{label}: undone");
+        s.app.redo_across_panels();
+        assert_eq!(dash_of(&s), after, "{label}: redone");
+        s.app.undo_across_panels();
+        assert_eq!(dash_of(&s), base);
+    }
+    // one drag is one step: the pointer stays down while the tile is dragged over many frames
+    s.app.project.dashboard = Some(base.clone());
+    let mut cur = base.clone();
+    for k in 1..=5 {
+        let mut next = cur.clone();
+        next.pages[0].items[0].rect = Some(DashRect { x: 10.0 * k as f64, y: 5.0, w: 100.0, h: 60.0 });
+        assert!(s.app.settle_dashboard_edit(cur.clone(), next.clone(), true));
+        cur = next;
+    }
+    s.app.undo_across_panels();
+    assert_eq!(dash_of(&s), base, "a whole drag is undone in one step");
+    assert!(!s.app.shell6.undo_stack.can_undo() || s.app.shell6.undo_stack.next_undo_label() != Some("Move tile"));
+    // the report: the title, typed over several frames, is one step
+    let (t0, n0) = (s.app.shell6.report_title.clone(), s.app.shell6.report_narrative.clone());
+    for word in ["Q", "Q3", "Q3 pack"] {
+        let pre = s.app.shell6.capture_undo_snapshot();
+        s.app.shell6.report_title = word.into();
+        assert!(s.app.shell6.settle_report_edit(pre, true));
+    }
+    assert_eq!(s.app.shell6.report_title, "Q3 pack");
+    s.app.undo_across_panels();
+    assert_eq!((s.app.shell6.report_title.clone(), s.app.shell6.report_narrative.clone()), (t0, n0), "the typed title is undone in one step");
+    s.app.redo_across_panels();
+    assert_eq!(s.app.shell6.report_title, "Q3 pack");
+}

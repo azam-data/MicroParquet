@@ -662,6 +662,56 @@ impl MicroParquetApp {
         }
     }
 
+    /// R9: Ctrl+Z outside Data: the last change to the shelves, the measures, the report or the dashboard (a tile moved, added or
+    /// removed, a page, a filter). The dashboard is held by the app, so its state goes in and out of the undo step here.
+    pub(crate) fn undo_across_panels(&mut self) {
+        if self.shell6.mode.is_read_only() {
+            self.status_message = "Viewer mode is read-only. Switch to Author mode to edit.".to_string();
+            return;
+        }
+        let mut cur = self.shell6.capture_undo_snapshot();
+        cur.dashboard = Some(self.project.dashboard.clone());
+        match self.shell6.undo_stack.undo(cur) {
+            Some((lbl, prev)) => {
+                self.apply_cross_panel_snapshot(prev);
+                self.status_message = format!("Undid: {lbl}.");
+            }
+            None => self.status_message = "Nothing to undo.".to_string(),
+        }
+    }
+
+    /// R9: Ctrl+Y outside Data (see `undo_across_panels`).
+    pub(crate) fn redo_across_panels(&mut self) {
+        if self.shell6.mode.is_read_only() {
+            self.status_message = "Viewer mode is read-only. Switch to Author mode to edit.".to_string();
+            return;
+        }
+        let mut cur = self.shell6.capture_undo_snapshot();
+        cur.dashboard = Some(self.project.dashboard.clone());
+        match self.shell6.undo_stack.redo(cur) {
+            Some((lbl, next)) => {
+                self.apply_cross_panel_snapshot(next);
+                self.status_message = format!("Redid: {lbl}.");
+            }
+            None => self.status_message = "Nothing to redo.".to_string(),
+        }
+    }
+
+    fn apply_cross_panel_snapshot(&mut self, snap: crate::ui::shell6::Shell6UndoSnapshot) {
+        if let Some(dash) = snap.dashboard.clone() {
+            if dash != self.project.dashboard {
+                self.project.dashboard = dash;
+                self.project.dirty = true;
+                self.dashboard_ui.selected = None;
+                self.dashboard_ui.drag = None;
+                self.dashboard_ui.undo_open = None;
+                let pages = self.project.dashboard.as_ref().map_or(0, |d| d.pages.len());
+                self.dashboard_ui.page = self.dashboard_ui.page.min(pages.saturating_sub(1));
+            }
+        }
+        self.shell6.restore_undo_snapshot(snap);
+    }
+
     /// Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes changes across panels (using
     /// `GlobalUndoStack` on Measures/Visuals/Report/Model/Home panels, and tab step history on Data),
     /// unless the keyboard is busy in a text box or the app is in read-only Viewer mode.
@@ -686,15 +736,9 @@ impl MicroParquetApp {
             && self.shell6.active_panel != micro_parquet::shell6::Panel6::Data;
         if on_non_data_panel || self.tabs.is_empty() {
             if redo {
-                match self.shell6.redo_global() {
-                    Some(lbl) => self.status_message = format!("Redid: {lbl}."),
-                    None => self.status_message = "Nothing to redo.".to_string(),
-                }
+                self.redo_across_panels();
             } else if undo {
-                match self.shell6.undo_global() {
-                    Some(lbl) => self.status_message = format!("Undid: {lbl}."),
-                    None => self.status_message = "Nothing to undo.".to_string(),
-                }
+                self.undo_across_panels();
             }
             return;
         }
