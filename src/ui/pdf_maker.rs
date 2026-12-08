@@ -4,13 +4,17 @@
 //! are ticked; the table underneath updates as things change. The table is imported once, or saved
 //! as a recipe so the next issue of the publication is read by itself (or refused if its layout
 //! changed). The reading itself is `micro_parquet::pdf_table_maker`.
+//!
+//! R16c: the page zooms, the box's edges have handles, columns can be renamed, the columns of
+//! numbers can follow the headings, a table can go on to the next page or be read on every page
+//! that has the anchor words, and a saved recipe can be opened here again.
 
 use std::path::PathBuf;
 
 use micro_parquet::pdf_publications::{PdfScan, PdfTableRecipe};
 use micro_parquet::pdf_table_maker::{
-    bands, blank_recipe, finalize, grid_observations, grid_to_df, pick_anchors, read_table, recipe_id, save_recipe, suggest, title_year_needle,
-    BoxTable, ColumnKind, MarkedArea, Mode, TableGrid, TableShape,
+    bands, blank_recipe, finalize, grid_observations, grid_to_df, pick_anchors_for, preview, read_recipe, recipe_id, save_recipe_over, suggest,
+    title_year_needle, BoxTable, ColumnKind, MarkedArea, TableGrid, TableShape,
 };
 
 use crate::ui::theme;
@@ -21,6 +25,15 @@ pub enum MakerTool {
     #[default]
     DrawBox,
     Dividers,
+}
+
+/// An edge of the box, dragged by its handle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Edge {
+    Left,
+    Right,
+    Top,
+    Bottom,
 }
 
 /// The "Mark a table" state.
@@ -44,6 +57,14 @@ pub struct TableMaker {
     pub preview: Option<Result<TableGrid, String>>,
     preview_key: String,
     pub message: Option<String>,
+    /// R16c: how far the page is zoomed (1 = the whole page fits).
+    pub zoom: f32,
+    /// R16c: 0 while marking the box on the page the table starts on, 1 for its rest on the next page.
+    pub part: usize,
+    /// R16c: the edge being dragged.
+    drag_edge: Option<Edge>,
+    /// R16c: the saved recipe being edited (its file); saving writes it again.
+    pub editing: Option<PathBuf>,
 }
 
 impl TableMaker {
@@ -63,26 +84,119 @@ impl TableMaker {
             preview: None,
             preview_key: String::new(),
             message: None,
+            zoom: 1.0,
+            part: 0,
+            drag_edge: None,
+            editing: None,
+        }
+    }
+
+    /// R16c: a saved recipe opened in the editor on this file. The box is put where the recipe
+    /// finds the table; when it does not read this file, where it was made, with the reason shown.
+    pub fn from_saved(scan: &PdfScan, recipe: PdfTableRecipe, path: PathBuf) -> Self {
+        let mut m = TableMaker::new(scan, 1);
+        m.anchors_text = recipe.anchors.join("; ");
+        m.headings_text = recipe.rules.heading_keywords.join(", ");
+        m.year_from_title = recipe.rules.year_from_title.is_some();
+        m.editing = Some(path);
+        m.tool = MakerTool::Dividers;
+        let mut recipe = recipe;
+        match read_recipe(&recipe, &scan.boxes) {
+            Ok(g) => {
+                let area = MarkedArea { page: g.page, ..g.area };
+                let (h, d) = suggest(&scan.boxes, &area, recipe.row_tolerance, &recipe.rules.missing_tokens);
+                if let Some(bt) = recipe.box_table.as_mut() {
+                    bt.area = area;
+                    if bt.follow_headings {
+                        bt.header_lines = h;
+                        bt.dividers = d;
+                    }
+                }
+                m.page = g.page;
+            }
+            Err(e) => {
+                m.page = recipe.box_table.as_ref().map_or(1, |b| b.area.page).clamp(1, scan.pages.max(1));
+                m.message = Some(format!("This file does not read with the recipe as saved: {e:#}. The box is shown where it was made."));
+            }
+        }
+        if let Some(bt) = recipe.box_table.as_mut() {
+            bt.area.page = m.page;
+        }
+        m.recipe = recipe;
+        m
+    }
+
+    /// The page drawn: the one the table starts on, or the next one while marking its rest.
+    pub fn shown_page(&self) -> usize {
+        match (&self.recipe.box_table, self.part) {
+            (Some(bt), 1) => bt.area.page + 1,
+            _ => self.page,
+        }
+    }
+
+    /// The box being adjusted: the table's, or its rest on the next page.
+    fn active_area(&self) -> Option<MarkedArea> {
+        let bt = self.recipe.box_table.as_ref()?;
+        if self.part == 1 {
+            bt.next_area
+        } else {
+            Some(bt.area)
+        }
+    }
+
+    fn set_active_area(&mut self, a: MarkedArea) {
+        let part = self.part;
+        if let Some(bt) = self.recipe.box_table.as_mut() {
+            if part == 1 {
+                bt.next_area = Some(a);
+            } else {
+                bt.area = a;
+            }
+        }
+    }
+
+    /// R16c: reads every page with the anchor words, or only the page marked.
+    pub fn set_every_page(&mut self, scan: &PdfScan, on: bool) {
+        let tol = self.recipe.row_tolerance;
+        let Some(bt) = self.recipe.box_table.as_mut() else { return };
+        bt.every_page = on;
+        if on {
+            bt.next_area = None;
+            self.part = 0;
+        }
+        let area = bt.area;
+        match pick_anchors_for(&scan.boxes, &area, tol, on) {
+            Ok(a) => {
+                self.anchors_text = a.join("; ");
+                self.message = None;
+            }
+            Err(e) => self.message = Some(format!("{e:#}")),
         }
     }
 
     /// A box drawn (PDF points): the app's suggestion for its headings and dividers, and the anchor
     /// words for its page.
     pub fn set_area(&mut self, scan: &PdfScan, area: MarkedArea) {
+        if self.part == 1 {
+            // The rest of the table on the next page: the column lines stay as they are.
+            if let Some(bt) = self.recipe.box_table.as_mut() {
+                bt.next_area = Some(area);
+            }
+            self.tool = MakerTool::Dividers;
+            return;
+        }
         let tol = self.recipe.row_tolerance;
         let (header_lines, dividers) = suggest(&scan.boxes, &area, tol, &self.recipe.rules.missing_tokens);
-        self.recipe.box_table = Some(BoxTable {
-            area,
-            header_lines,
-            dividers,
-            shape: self.recipe.box_table.as_ref().map(|b| b.shape).unwrap_or_default(),
-            start_text: String::new(),
-            start_gap: 0.0,
-            stop_text: String::new(),
-            kinds: Vec::new(),
-            headings: Vec::new(),
-        });
-        match pick_anchors(&scan.boxes, &area, tol) {
+        let old = self.recipe.box_table.take();
+        let mut bt = BoxTable::new(area, header_lines, dividers, old.as_ref().map(|b| b.shape).unwrap_or_default());
+        if let Some(o) = &old {
+            bt.follow_headings = o.follow_headings;
+            bt.every_page = o.every_page;
+            bt.next_area = o.next_area.filter(|n| n.page == area.page + 1);
+        }
+        let every = bt.every_page;
+        self.recipe.box_table = Some(bt);
+        match pick_anchors_for(&scan.boxes, &area, tol, every) {
             Ok(a) => {
                 self.anchors_text = a.join("; ");
                 self.message = None;
@@ -120,7 +234,7 @@ impl TableMaker {
             return;
         }
         self.preview_key = key;
-        self.preview = r.box_table.as_ref().map(|_| read_table(&r, &scan.boxes, Mode::Make).map(|(g, _)| g).map_err(|e| format!("{e:#}")));
+        self.preview = r.box_table.as_ref().map(|_| preview(&r, &scan.boxes).map_err(|e| format!("{e:#}")));
     }
 
     /// The data tab of the marked table (as it is, or in long format) and its name.
@@ -152,19 +266,23 @@ impl TableMaker {
             return Err("Give the publication a name before saving the recipe.".into());
         }
         let done = finalize(&r, &scan.boxes).map_err(|e| format!("{e:#}"))?;
-        save_recipe(dir, &done).map_err(|e| format!("{e:#}"))
+        let replaces = self.editing.as_deref().filter(|p| p.parent() == Some(dir));
+        save_recipe_over(dir, &done, replaces).map_err(|e| format!("{e:#}"))
     }
 
     /// The editor: controls on the left, the page on the right, the table underneath.
     pub fn ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
         self.refresh(scan);
-        ui.add(egui::Label::new("Draw a box round the table. Then drag a column line to move it, click inside the box to add one, or drag it off the box to take it out.").wrap());
+        ui.add(egui::Label::new("Draw a box round the table. Then drag a column line to move it, click inside the box to add one, or drag it off the box to take it out. Drag the handles on the box's edges to move them.").wrap());
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(theme::PDF_TABLE_LIST_W);
-                self.controls(ui, scan, tk);
+                egui::ScrollArea::vertical().id_salt("pdf_maker_controls").max_height(theme::PDF_MARK_VIEW_H + theme::SPACE_L * 2.0).auto_shrink([false, true]).show(ui, |ui| {
+                    self.controls(ui, scan, tk);
+                });
             });
             ui.vertical(|ui| {
+                self.zoom_row(ui);
                 self.page_ui(ui, scan, tk);
             });
         });
@@ -177,41 +295,71 @@ impl TableMaker {
         }
     }
 
-    fn controls(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
+    fn zoom_row(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let mut page = self.page;
-            if ui.add_enabled(page > 1, egui::Button::new("\u{2039}")).on_hover_text("Previous page").clicked() {
-                page -= 1;
+            if ui.add_enabled(self.zoom > 1.0, egui::Button::new("\u{2212}")).on_hover_text("Zoom out").clicked() {
+                self.zoom = (self.zoom / theme::PDF_ZOOM_STEP).max(1.0);
             }
-            ui.label(format!("Page {page} of {}", scan.pages));
-            if ui.add_enabled(page < scan.pages, egui::Button::new("\u{203A}")).on_hover_text("Next page").clicked() {
-                page += 1;
+            ui.label(format!("{} %", (f64::from(self.zoom) * theme::PDF_ZOOM_PERCENT).round() as i64)).on_hover_text("100 % fits the whole page");
+            if ui.add_enabled(self.zoom < theme::PDF_ZOOM_MAX, egui::Button::new("+")).on_hover_text("Zoom in").clicked() {
+                self.zoom = (self.zoom * theme::PDF_ZOOM_STEP).min(theme::PDF_ZOOM_MAX);
             }
-            if page != self.page {
-                self.page = page;
-                self.recipe.box_table = None;
-                self.tool = MakerTool::DrawBox;
-                self.preview = None;
+            if ui.add_enabled(self.zoom > 1.0, egui::Button::new("Fit page")).clicked() {
+                self.zoom = 1.0;
             }
+            if self.part == 1 {
+                ui.label(egui::RichText::new(format!("Page {}: the rest of the table", self.shown_page())).strong());
+            }
+        });
+    }
+
+    fn controls(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
+        ui.add_enabled_ui(self.part == 0, |ui| {
+            ui.horizontal(|ui| {
+                let mut page = self.page;
+                if ui.add_enabled(page > 1, egui::Button::new("\u{2039}")).on_hover_text("Previous page").clicked() {
+                    page -= 1;
+                }
+                ui.label(format!("Page {page} of {}", scan.pages));
+                if ui.add_enabled(page < scan.pages, egui::Button::new("\u{203A}")).on_hover_text("Next page").clicked() {
+                    page += 1;
+                }
+                if page != self.page {
+                    self.page = page;
+                    self.recipe.box_table = None;
+                    self.tool = MakerTool::DrawBox;
+                    self.preview = None;
+                }
+            });
         });
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.tool, MakerTool::DrawBox, "Draw the box");
-            ui.add_enabled_ui(self.recipe.box_table.is_some(), |ui| ui.selectable_value(&mut self.tool, MakerTool::Dividers, "Column lines"));
+            ui.add_enabled_ui(self.active_area().is_some(), |ui| ui.selectable_value(&mut self.tool, MakerTool::Dividers, "Lines and edges"));
         });
-        let Some(bt) = self.recipe.box_table.as_mut() else {
+        if self.recipe.box_table.is_none() {
             ui.label(egui::RichText::new("Drag on the page to draw a box round the table, headings included.").color(tk.muted));
             return;
-        };
+        }
         match &self.preview {
             Some(Ok(g)) => {
                 let n_num = g.kinds.iter().filter(|k| **k == ColumnKind::Number).count();
-                ui.label(egui::RichText::new(format!("{} rows \u{00D7} {} columns ({n_num} of numbers)", g.rows.len(), g.headings.len())).color(tk.success));
+                let pages = if g.row_page.iter().any(|p| *p != g.page) {
+                    let mut ps = g.row_page.clone();
+                    ps.dedup();
+                    ps.sort_unstable();
+                    ps.dedup();
+                    format!(" from {} pages", ps.len())
+                } else {
+                    String::new()
+                };
+                ui.label(egui::RichText::new(format!("{} rows \u{00D7} {} columns ({n_num} of numbers){pages}", g.rows.len(), g.headings.len())).color(tk.success));
             }
             Some(Err(_)) => {
                 ui.label(egui::RichText::new("The box does not read as a table (see below).").color(tk.danger));
             }
             None => {}
         }
+        let Some(bt) = self.recipe.box_table.as_mut() else { return };
         ui.add_space(theme::SPACE_XS);
         ui.horizontal(|ui| {
             ui.label("Heading lines");
@@ -222,11 +370,38 @@ impl TableMaker {
         if ui.button("Suggest again").on_hover_text("Put back the app's own heading lines and column lines for this box").clicked() {
             again = true;
         }
+        ui.checkbox(&mut bt.follow_headings, "Columns follow the headings").on_hover_text(
+            "For a report whose columns of numbers change from issue to issue (5 weeks on the 21st, 7 at the month end): each issue's headings and column lines are found afresh. The text columns on the left must stay as they are, or the table is refused.",
+        );
+
+        ui.add_space(theme::SPACE_S);
+        ui.label(egui::RichText::new("Pages").strong());
+        let area = bt.area;
+        let last_page = area.page >= scan.pages;
+        let mut goes_on = bt.next_area.is_some() || self.part == 1;
+        let every_before = bt.every_page;
+        let goes_on_before = goes_on;
+        ui.add_enabled_ui(!bt.every_page && !last_page, |ui| {
+            ui.checkbox(&mut goes_on, "The table goes on to the next page").on_hover_text("Draw the rest of the table on the next page too; the column lines are the same on both pages");
+        });
+        let mut every = bt.every_page;
+        ui.add_enabled_ui(!goes_on, |ui| {
+            ui.checkbox(&mut every, "Read every page like this one").on_hover_text("For a file with one table per page (one month per page): every page with the anchor words is read the same way, as one table with a Page column");
+        });
+        if goes_on && self.part == 0 && bt.next_area.is_some() || goes_on && self.part == 1 {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.part, 0, format!("Page {}", area.page));
+                ui.selectable_value(&mut self.part, 1, format!("Rest on page {}", area.page + 1));
+            });
+        }
+        if goes_on && self.part == 1 && bt.next_area.is_none() {
+            ui.label(egui::RichText::new(format!("Draw a box round the rest of the table on page {}.", area.page + 1)).color(tk.muted));
+        }
+
         ui.add_space(theme::SPACE_S);
         ui.label(egui::RichText::new("Output").strong());
         ui.radio_value(&mut bt.shape, TableShape::AsIs, "As it is (rows and columns like the PDF)");
         ui.radio_value(&mut bt.shape, TableShape::Long, "Long format (one row per number)");
-        let area = bt.area;
         ui.add_space(theme::SPACE_S);
         ui.label(egui::RichText::new("Rules").strong());
         ui.checkbox(&mut self.recipe.rules.join_wrapped_labels, "Names run onto two lines").on_hover_text("A name printed over two lines with its numbers beside one of them is read as one row");
@@ -253,6 +428,7 @@ impl TableMaker {
                 self.recipe.rules.subtotal_handling = if drop { SubtotalHandling::Drop } else { SubtotalHandling::Tag };
             }
         }
+        self.rename_ui(ui, tk);
         ui.add_space(theme::SPACE_S);
         ui.label(egui::RichText::new("Recipe").strong());
         let field = |ui: &mut egui::Ui, label: &str, v: &mut String, hint: &str| {
@@ -264,28 +440,102 @@ impl TableMaker {
         field(ui, "Unit", &mut self.recipe.unit, "Million USD");
         ui.label("Finds its page by these words (\";\" between them)");
         ui.add(egui::TextEdit::multiline(&mut self.anchors_text).desired_rows(2).desired_width(theme::PDF_TABLE_LIST_W));
+        if let Some(path) = &self.editing {
+            ui.label(egui::RichText::new(format!("Editing the saved recipe {}", path.file_name().and_then(|n| n.to_str()).unwrap_or(""))).color(tk.muted));
+        }
         if let Some(m) = &self.message {
             theme::warning_label(ui, m);
         }
+        if goes_on != goes_on_before {
+            self.part = usize::from(goes_on);
+            self.tool = MakerTool::DrawBox;
+            if !goes_on {
+                if let Some(bt) = self.recipe.box_table.as_mut() {
+                    bt.next_area = None;
+                }
+            }
+        }
+        if every != every_before {
+            self.set_every_page(scan, every);
+        }
         if again {
+            self.part = 0;
             self.set_area(scan, area);
         }
     }
 
+    /// Column names: each column's printed heading, and a box to give it a name of its own.
+    fn rename_ui(&mut self, ui: &mut egui::Ui, tk: &theme::Tokens) {
+        let Some(Ok(grid)) = &self.preview else { return };
+        let printed: Vec<String> = grid.printed.iter().skip(grid.extra).cloned().collect();
+        let kinds: Vec<ColumnKind> = grid.kinds.iter().skip(grid.extra).copied().collect();
+        let Some(bt) = self.recipe.box_table.as_mut() else { return };
+        let k_text = kinds.iter().position(|k| *k == ColumnKind::Number).unwrap_or(kinds.len());
+        ui.add_space(theme::SPACE_S);
+        egui::CollapsingHeader::new(egui::RichText::new("Column names").strong()).id_salt("pdf_maker_names").show(ui, |ui| {
+            ui.label(egui::RichText::new("Type a name to use instead of the printed heading.").color(tk.muted));
+            if bt.names.len() < printed.len() {
+                bt.names.resize(printed.len(), String::new());
+            }
+            for (i, h) in printed.iter().enumerate() {
+                if bt.follow_headings && i >= k_text {
+                    if i == k_text {
+                        ui.label(egui::RichText::new("The columns of numbers take each issue's own headings.").color(tk.muted));
+                    }
+                    continue;
+                }
+                ui.add(egui::TextEdit::singleline(&mut bt.names[i]).hint_text(h.as_str()).desired_width(theme::PDF_RENAME_W)).on_hover_text(format!("Column {}: printed \"{h}\"", i + 1));
+            }
+        });
+    }
+
     fn page_ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
-        let page = self.page;
+        let page = self.shown_page();
         let (pw, ph) = scan.page_size(page);
         let (pw, ph) = (pw.max(1.0) as f32, ph.max(1.0) as f32);
-        let scale = (ui.available_width() / pw).min(theme::PDF_MARK_PAGE_H / ph);
+        let avail = ui.available_width();
+        let fit = (avail / pw).min(theme::PDF_MARK_VIEW_H / ph);
+        let scale = fit * self.zoom;
+        // The window keeps its size: the whole page at 100 %; zoomed in, the page scrolls inside it.
+        egui::ScrollArea::both()
+            .id_salt("pdf_maker_page")
+            .max_height(ph * fit)
+            .max_width(avail)
+            .drag_to_scroll(false)
+            .auto_shrink([false, false])
+            .show(ui, |ui| self.page_canvas(ui, scan, page, scale, ph, tk));
+    }
+
+    fn page_canvas(&mut self, ui: &mut egui::Ui, scan: &PdfScan, page: usize, scale: f32, ph: f32, tk: &theme::Tokens) {
+        let (pw, _) = scan.page_size(page);
+        let pw = pw.max(1.0) as f32;
         let (rect, resp) = ui.allocate_exact_size(egui::vec2(pw * scale, ph * scale), egui::Sense::click_and_drag());
         let to_screen = |x: f64, y: f64| egui::pos2(rect.left() + x as f32 * scale, rect.top() + (ph - y as f32) * scale);
         let to_pdf = |p: egui::Pos2| (((p.x - rect.left()) / scale) as f64, (ph - (p.y - rect.top()) / scale) as f64);
+        let area_rect = |a: &MarkedArea| egui::Rect::from_two_pos(to_screen(a.x_min, a.y_top), to_screen(a.x_max, a.y_bottom));
 
         // Input.
         let pointer = resp.interact_pointer_pos().or(resp.hover_pos());
         // A drag is noticed once the pointer has moved a little: it starts where the button went down.
         let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
         let grab = theme::PDF_DIVIDER_GRAB_PX;
+        let active = self.active_area();
+        let near_edge = |p: egui::Pos2| -> Option<Edge> {
+            let r = area_rect(&active?);
+            let in_y = p.y >= r.top() - grab && p.y <= r.bottom() + grab;
+            let in_x = p.x >= r.left() - grab && p.x <= r.right() + grab;
+            if in_y && (p.x - r.left()).abs() <= grab {
+                Some(Edge::Left)
+            } else if in_y && (p.x - r.right()).abs() <= grab {
+                Some(Edge::Right)
+            } else if in_x && (p.y - r.top()).abs() <= grab {
+                Some(Edge::Top)
+            } else if in_x && (p.y - r.bottom()).abs() <= grab {
+                Some(Edge::Bottom)
+            } else {
+                None
+            }
+        };
         match self.tool {
             MakerTool::DrawBox => {
                 if resp.drag_started() {
@@ -304,39 +554,62 @@ impl TableMaker {
                 }
             }
             MakerTool::Dividers => {
-                if let Some(bt) = self.recipe.box_table.as_mut() {
-                    let near = |p: egui::Pos2, dividers: &[f64]| dividers.iter().position(|d| (to_screen(*d, 0.0).x - p.x).abs() <= grab);
-                    if resp.drag_started() {
-                        self.drag_divider = origin.and_then(|p| near(p, &bt.dividers));
+                let near = |p: egui::Pos2, dividers: &[f64]| {
+                    let inside = active.is_some_and(|a| {
+                        let r = area_rect(&a);
+                        // The top and bottom edges' handles win over a column line.
+                        p.y > r.top() + grab && p.y < r.bottom() - grab
+                    });
+                    dividers.iter().position(|d| inside && (to_screen(*d, 0.0).x - p.x).abs() <= grab)
+                };
+                let dividers = self.recipe.box_table.as_ref().map(|b| b.dividers.clone()).unwrap_or_default();
+                if resp.drag_started() {
+                    self.drag_divider = origin.and_then(|p| near(p, &dividers));
+                    self.drag_edge = if self.drag_divider.is_none() { origin.and_then(near_edge) } else { None };
+                }
+                if resp.dragged() {
+                    if let (Some(e), Some(p), Some(mut a)) = (self.drag_edge, pointer, active) {
+                        let (x, y) = to_pdf(p);
+                        let min = theme::PDF_MIN_BOX_PT;
+                        match e {
+                            Edge::Left => a.x_min = x.min(a.x_max - min),
+                            Edge::Right => a.x_max = x.max(a.x_min + min),
+                            Edge::Top => a.y_top = y.max(a.y_bottom + min),
+                            Edge::Bottom => a.y_bottom = y.min(a.y_top - min),
+                        }
+                        self.set_active_area(a);
                     }
-                    if resp.dragged() {
-                        if let (Some(i), Some(p)) = (self.drag_divider, pointer) {
-                            if let Some(d) = bt.dividers.get_mut(i) {
-                                *d = to_pdf(p).0;
-                            }
+                    if let (Some(i), Some(p)) = (self.drag_divider, pointer) {
+                        if let Some(d) = self.recipe.box_table.as_mut().and_then(|bt| bt.dividers.get_mut(i)) {
+                            *d = to_pdf(p).0;
                         }
                     }
-                    if resp.drag_stopped() {
-                        if let Some(i) = self.drag_divider.take() {
-                            if bt.dividers.get(i).is_some_and(|d| *d <= bt.area.x_min || *d >= bt.area.x_max) {
-                                bt.dividers.remove(i);
-                            }
-                            bt.dividers.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                }
+                if resp.drag_stopped() {
+                    self.drag_edge = None;
+                    if let (Some(i), Some(bt)) = (self.drag_divider.take(), self.recipe.box_table.as_mut()) {
+                        if bt.dividers.get(i).is_some_and(|d| *d <= bt.area.x_min || *d >= bt.area.x_max) {
+                            bt.dividers.remove(i);
                         }
+                        bt.dividers.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                     }
-                    if resp.clicked() {
-                        if let Some(p) = pointer {
-                            let (x, y) = to_pdf(p);
-                            let a = bt.area;
-                            if near(p, &bt.dividers).is_none() && x > a.x_min && x < a.x_max && y > a.y_bottom && y < a.y_top {
+                }
+                if resp.clicked() {
+                    if let (Some(p), Some(a)) = (pointer, active) {
+                        let (x, y) = to_pdf(p);
+                        if near(p, &dividers).is_none() && near_edge(p).is_none() && x > a.x_min && x < a.x_max && y > a.y_bottom && y < a.y_top {
+                            if let Some(bt) = self.recipe.box_table.as_mut() {
                                 bt.dividers.push(x);
                                 bt.dividers.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                             }
                         }
                     }
-                    if pointer.is_some_and(|p| near(p, &bt.dividers).is_some()) || self.drag_divider.is_some() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-                    }
+                }
+                let hover_edge = self.drag_edge.or_else(|| pointer.and_then(near_edge));
+                if pointer.is_some_and(|p| near(p, &dividers).is_some()) || self.drag_divider.is_some() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                } else if let Some(e) = hover_edge {
+                    ui.ctx().set_cursor_icon(if matches!(e, Edge::Left | Edge::Right) { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
                 }
             }
         }
@@ -346,19 +619,31 @@ impl TableMaker {
         painter.rect_filled(rect, 0.0, tk.surface);
         painter.rect_stroke(rect, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.border));
         if let Some(bt) = &self.recipe.box_table {
-            let a = bt.area;
-            let r = egui::Rect::from_two_pos(to_screen(a.x_min, a.y_top), to_screen(a.x_max, a.y_bottom));
-            painter.rect_filled(r, 0.0, tk.accent_soft);
-            if let Some(Ok(grid)) = &self.preview {
-                if let (Some(top), Some(last)) = (grid.heading_y.first(), grid.heading_y.last()) {
-                    let hb = egui::Rect::from_two_pos(to_screen(a.x_min, *top + theme::PDF_ROW_ABOVE_PT), to_screen(a.x_max, *last - theme::PDF_ROW_BELOW_PT));
-                    painter.rect_filled(hb.intersect(r), 0.0, tk.selector_on_bg);
+            let shown = if self.part == 1 { bt.next_area } else { Some(bt.area) };
+            if let Some(a) = shown.filter(|a| a.page == page) {
+                let r = area_rect(&a);
+                painter.rect_filled(r, 0.0, tk.accent_soft);
+                if self.part == 0 {
+                    if let Some(Ok(grid)) = &self.preview {
+                        if let (Some(top), Some(last)) = (grid.heading_y.first(), grid.heading_y.last()) {
+                            let hb = egui::Rect::from_two_pos(to_screen(a.x_min, *top + theme::PDF_ROW_ABOVE_PT), to_screen(a.x_max, *last - theme::PDF_ROW_BELOW_PT));
+                            painter.rect_filled(hb.intersect(r), 0.0, tk.selector_on_bg);
+                        }
+                    }
                 }
-            }
-            painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
-            for (x0, _) in bands(&a, &bt.dividers).iter().skip(1) {
-                let x = to_screen(*x0, 0.0).x;
-                painter.line_segment([egui::pos2(x, r.top()), egui::pos2(x, r.bottom())], egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
+                painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
+                for (x0, _) in bands(&MarkedArea { x_min: a.x_min, x_max: a.x_max, ..bt.area }, &bt.dividers).iter().skip(1) {
+                    let x = to_screen(*x0, 0.0).x;
+                    painter.line_segment([egui::pos2(x, r.top()), egui::pos2(x, r.bottom())], egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
+                }
+                if self.tool == MakerTool::Dividers {
+                    let h = theme::PDF_EDGE_HANDLE_PX;
+                    for c in [r.left_center(), r.right_center(), r.center_top(), r.center_bottom()] {
+                        let hr = egui::Rect::from_center_size(c, egui::vec2(h, h));
+                        painter.rect_filled(hr, 0.0, tk.accent);
+                        painter.rect_stroke(hr, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.surface));
+                    }
+                }
             }
         }
         if let (Some(a), Some(b)) = (self.drag_from, self.drag_to) {
