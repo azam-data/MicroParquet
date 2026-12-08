@@ -965,5 +965,242 @@ pub struct MeasureMeta {
     pub kind: MeasureKind,
     pub time_presets: Vec<TimePreset>,
     pub target_band: Option<RagBand>,
+    /// R10: the date column a Stock formula measure closes on (its balances are read on the last date of this column only).
+    /// `None`: the column whose name says snapshot ("Process Date", "Report Date", "As of"), else the table's only date column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date_column: Option<String>,
 }
 
+
+impl RagBand {
+    /// "Green at 12 or more, red below 8" (higher is better) or "Green at 5 or less, red above 8".
+    pub fn words(self) -> String {
+        let n = |x: f64| crate::models::format_with_commas(x, if x.fract() == 0.0 { 0 } else { 2 });
+        if self.higher_is_better {
+            format!("Green at {} or more, red below {}", n(self.green_threshold), n(self.red_threshold))
+        } else {
+            format!("Green at {} or less, red above {}", n(self.green_threshold), n(self.red_threshold))
+        }
+    }
+
+    /// Why the band can't be saved: red and green the wrong way round for the direction.
+    pub fn refusal(self) -> Option<String> {
+        if !self.red_threshold.is_finite() || !self.green_threshold.is_finite() {
+            return Some("Type a number for red and for green.".to_string());
+        }
+        if self.higher_is_better && self.red_threshold > self.green_threshold {
+            return Some("Higher is better, so the red limit must be at or below the green limit.".to_string());
+        }
+        if !self.higher_is_better && self.red_threshold < self.green_threshold {
+            return Some("Lower is better, so the red limit must be at or above the green limit.".to_string());
+        }
+        None
+    }
+}
+
+impl RagStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            RagStatus::Green => "Green",
+            RagStatus::Amber => "Amber",
+            RagStatus::Red => "Red",
+        }
+    }
+}
+
+impl MeasureKind {
+    /// The short word of the list ("Stock").
+    pub fn word(self) -> &'static str {
+        match self {
+            MeasureKind::Stock => "Stock",
+            MeasureKind::Flow => "Flow",
+            MeasureKind::Ratio => "Ratio",
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ R10: one list of measures
+
+/// The words of a column name that say it is the date the balances are on (a snapshot date), not an opening or maturity date.
+const SNAPSHOT_WORDS: [&str; 8] = ["process", "report", "reporting", "snapshot", "position", "asof", "eod", "statement"];
+
+/// The snapshot date column among `dates`: the one picked, else the one whose name says snapshot ("Process Date", "Report Date",
+/// "As of"), else the only one. `None` when there is none, or several and none says so (the user picks it).
+pub fn snapshot_column(dates: &[String], picked: Option<&String>) -> Option<String> {
+    if let Some(p) = picked.filter(|p| dates.contains(p)) {
+        return Some(p.clone());
+    }
+    let says = |name: &str| {
+        let words: Vec<String> = crate::models::column_name_tokens(name).iter().map(|t| t.to_lowercase()).collect();
+        words.iter().any(|w| SNAPSHOT_WORDS.contains(&w.as_str())) || (words.iter().any(|w| w == "as") && words.iter().any(|w| w == "of"))
+    };
+    let named: Vec<&String> = dates.iter().filter(|d| says(d)).collect();
+    match (named.as_slice(), dates) {
+        ([one], _) => Some((*one).clone()),
+        (_, [only]) => Some(only.clone()),
+        _ => None,
+    }
+}
+
+/// How a measure is worked out, in the list's words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeasureSource {
+    /// A column of a data tab over time (Model \u{25b8} Measures).
+    Column,
+    Ratio,
+    Plan,
+    /// A formula (SUM, DIVIDE, CALCULATE ...) over the open table.
+    Formula,
+}
+
+impl MeasureSource {
+    pub fn label(self) -> &'static str {
+        match self {
+            MeasureSource::Column => "Column",
+            MeasureSource::Ratio => "Ratio",
+            MeasureSource::Plan => "Plan",
+            MeasureSource::Formula => "Formula",
+        }
+    }
+}
+
+/// One row of the Measures list (R10): every measure of the project, whatever made it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeasureEntry {
+    pub name: String,
+    pub source: MeasureSource,
+    /// The data tab's key (empty for a formula measure: it reads the open table).
+    pub tab: String,
+    pub kind: MeasureKind,
+    pub meta: MeasureMeta,
+    /// What it is, in one line: the formula, or "Closing balance of Balance where Branch equals DHK".
+    pub summary: String,
+    /// Another measure has the same name (an old project can hold a formula and a model measure of one name).
+    pub clash: bool,
+}
+
+impl MeasureEntry {
+    /// The folder the list puts it in ("" = no folder).
+    pub fn folder(&self) -> &str {
+        self.meta.folder.as_deref().map(str::trim).unwrap_or("")
+    }
+}
+
+/// The kind a model measure has by how it is worked out: a balance or a count at a date is a Stock, a sum over the period a Flow,
+/// a ratio (or % achieved) a Ratio. It follows the calculation, so it is not picked by hand.
+pub fn kind_of(m: &NamedMeasure) -> MeasureKind {
+    match m {
+        NamedMeasure::Base { aggregation, .. } => {
+            if is_flow(*aggregation) {
+                MeasureKind::Flow
+            } else {
+                MeasureKind::Stock
+            }
+        }
+        NamedMeasure::Ratio { .. } => MeasureKind::Ratio,
+        NamedMeasure::Plan { show: PlanShow::PercentAchieved, .. } => MeasureKind::Ratio,
+        NamedMeasure::Plan { agg: PlanAgg::Closing, .. } => MeasureKind::Stock,
+        NamedMeasure::Plan { .. } => MeasureKind::Flow,
+    }
+}
+
+fn terms_text(terms: &[Term]) -> String {
+    if terms.is_empty() {
+        return "(nothing)".to_string();
+    }
+    let mut out = String::new();
+    for (i, t) in terms.iter().enumerate() {
+        match (i, t.sign) {
+            (0, Sign::Plus) => {}
+            (0, Sign::Minus) => out.push_str("\u{2212}"),
+            (_, Sign::Plus) => out.push_str(" + "),
+            (_, Sign::Minus) => out.push_str(" \u{2212} "),
+        }
+        out.push_str(&format!("[{}]", t.measure));
+    }
+    out
+}
+
+/// What a model measure is, in plain words: one line for the list, more lines for "How is this worked out?".
+pub fn describe(m: &NamedMeasure) -> Vec<String> {
+    match m {
+        NamedMeasure::Base { column, aggregation, filters, sign, weight, .. } => {
+            let mut out = vec![if column.is_empty() { aggregation.label().to_string() } else { format!("{} of {}", aggregation.label(), column) }];
+            if let Some(w) = weight.as_deref().filter(|w| !w.is_empty()) {
+                out.push(format!("Weighted by {}", w));
+            }
+            if filters.is_empty() {
+                out.push("All rows of the table".to_string());
+            } else {
+                out.extend(filters.iter().map(|f| format!("Only rows where {}", f.describe())));
+            }
+            if *sign == Sign::Minus {
+                out.push("Shown with its sign turned (minus)".to_string());
+            }
+            out
+        }
+        NamedMeasure::Ratio { numerator, denominator, annualise, format, .. } => {
+            let mut out = vec![format!("{} \u{f7} {}", terms_text(numerator), terms_text(denominator))];
+            if let Some(d) = annualise {
+                out.push(format!("Annualised ({})", d.label()));
+            }
+            out.push(format!("Shown as {}", format.label().to_lowercase()));
+            out
+        }
+        NamedMeasure::Plan { column, plan_tab, agg, show, actual, .. } => {
+            let how = match agg {
+                PlanAgg::Sum => "the months of the period added up",
+                PlanAgg::Closing => "the last month of the period",
+            };
+            let mut out = vec![format!("{} of the plan table {} ({})", column, plan_tab, how)];
+            if *show != PlanShow::Plan {
+                out.push(format!("{} against [{}]", show.label(), actual));
+            }
+            out
+        }
+    }
+}
+
+/// Every measure of the model in one list (R10): the model's measures (column, ratio, plan) and the formula measures, sorted by
+/// folder (no folder last) and then by name. A model measure's folder and target are in `meta`; a formula measure's in its own record.
+pub fn measure_list(model_measures: &[NamedMeasure], meta: &BTreeMap<String, MeasureMeta>, formulas: &[(String, String, MeasureMeta)]) -> Vec<MeasureEntry> {
+    let mut out: Vec<MeasureEntry> = Vec::new();
+    for m in model_measures {
+        let mut mm = meta.get(m.name()).cloned().unwrap_or_default();
+        let kind = kind_of(m);
+        mm.kind = kind;
+        let source = match m {
+            NamedMeasure::Base { .. } => MeasureSource::Column,
+            NamedMeasure::Ratio { .. } => MeasureSource::Ratio,
+            NamedMeasure::Plan { .. } => MeasureSource::Plan,
+        };
+        out.push(MeasureEntry { name: m.name().to_string(), source, tab: m.tab().to_string(), kind, meta: mm, summary: describe(m).join("; "), clash: false });
+    }
+    for (name, formula, mm) in formulas {
+        out.push(MeasureEntry { name: name.clone(), source: MeasureSource::Formula, tab: String::new(), kind: mm.kind, meta: mm.clone(), summary: formula.clone(), clash: false });
+    }
+    let names: Vec<String> = out.iter().map(|e| e.name.to_lowercase()).collect();
+    for e in out.iter_mut() {
+        e.clash = names.iter().filter(|n| **n == e.name.to_lowercase()).count() > 1;
+    }
+    out.sort_by(|a, b| {
+        let (fa, fb) = (a.folder().to_lowercase(), b.folder().to_lowercase());
+        (fa.is_empty(), fa, a.name.to_lowercase()).cmp(&(fb.is_empty(), fb, b.name.to_lowercase()))
+    });
+    out
+}
+
+/// Why a formula measure can't be saved under `name`: empty, or the name of another measure (`others`: every other measure's name).
+pub fn formula_name_refusal(name: &str, others: &[String]) -> Option<String> {
+    let n = name.trim();
+    if n.is_empty() {
+        return Some("Give the measure a name.".to_string());
+    }
+    if n.contains('[') || n.contains(']') {
+        return Some("A measure name can't hold [ or ], because formulas use them around names.".to_string());
+    }
+    if others.iter().any(|o| o.trim().eq_ignore_ascii_case(n)) {
+        return Some(format!("There is already a measure called '{}'. Pick another name.", n));
+    }
+    None
+}

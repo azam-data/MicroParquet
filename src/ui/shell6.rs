@@ -8,8 +8,9 @@ use crate::ui::theme;
 use crate::ui::tile;
 use eframe::egui;
 use micro_parquet::design::{active_palette, radius, spacing, stroke, type_scale};
-use micro_parquet::formula_measures::FormulaEngine;
-use micro_parquet::measures::{MeasureKind, MeasureMeta, TimePreset};
+use micro_parquet::formula_measures::Explanation;
+use micro_parquet::measures::{MeasureEntry, MeasureKind, MeasureMeta, MeasureSource, TimePreset};
+use micro_parquet::model::SavedFormulaMeasure;
 use micro_parquet::samples::SampleDataset;
 use micro_parquet::shell6::{
     AppMode, Panel6, RailGroup, VisualFilter, RAIL_COLLAPSED_W, RAIL_EXPANDED_W,
@@ -49,8 +50,9 @@ pub struct Shell6UndoSnapshot {
     pub shelf_filters: Vec<String>,
     pub shelf_val_aggs: std::collections::BTreeMap<String, PivotValue>,
     pub shelf_filter_values: std::collections::BTreeMap<String, Vec<Option<String>>>,
-    pub formula_sources: std::collections::BTreeMap<String, String>,
-    pub formula_metas: std::collections::BTreeMap<String, MeasureMeta>,
+    /// R10: the measures as they were (formula measures, and the model measures' folders and targets); `None`: this step did not
+    /// touch them. The app holds the measures, so it fills this in.
+    pub measures: Option<(Vec<SavedFormulaMeasure>, std::collections::BTreeMap<String, MeasureMeta>)>,
     pub report_title: String,
     pub report_narrative: String,
     pub report_portrait: bool,
@@ -84,11 +86,13 @@ pub struct Shell6Ui {
     pub formula_input: String,
     pub formula_preview: Option<String>,
     pub formula_testing: bool,
-    pub formula_engine: FormulaEngine,
-    /// Raw formula text per saved measure name (persisted to `Model.formula_measures`).
-    pub formula_sources: std::collections::BTreeMap<String, String>,
-    /// `MeasureMeta` (folder, kind, time presets, RAG target band) per saved measure name.
-    pub formula_metas: std::collections::BTreeMap<String, MeasureMeta>,
+    /// R10: the measure open in the editor (`None`: a new formula measure).
+    pub measure_selected: Option<String>,
+    /// R10: the date column a Stock formula measure closes on ("" = chosen from the column names).
+    pub draft_date_column: String,
+    /// R10: "How is this worked out?" of the measure named in `explain_for` (`None` while it is worked out).
+    pub measure_explain: Option<Result<Explanation, String>>,
+    pub explain_for: String,
     pub report_live_values: std::collections::HashMap<String, String>,
     pub report_live_sig: String,
     pub report_live_loading: bool,
@@ -141,13 +145,14 @@ impl Default for Shell6Ui {
             draft_rag_red: "50".to_string(),
             draft_rag_green: "80".to_string(),
             draft_rag_higher_better: true,
-            formula_name: "TotalValue".to_string(),
-            formula_input: "SUM(revenue)".to_string(),
+            formula_name: String::new(),
+            formula_input: String::new(),
             formula_preview: None,
             formula_testing: false,
-            formula_engine: FormulaEngine::new(),
-            formula_sources: std::collections::BTreeMap::new(),
-            formula_metas: std::collections::BTreeMap::new(),
+            measure_selected: None,
+            draft_date_column: String::new(),
+            measure_explain: None,
+            explain_for: String::new(),
             report_live_values: std::collections::HashMap::new(),
             report_live_sig: String::new(),
             report_live_loading: false,
@@ -182,8 +187,7 @@ impl Shell6Ui {
             shelf_filters: self.shelf_filters.clone(),
             shelf_val_aggs: self.shelf_val_aggs.clone(),
             shelf_filter_values: self.shelf_filter_values.clone(),
-            formula_sources: self.formula_sources.clone(),
-            formula_metas: self.formula_metas.clone(),
+            measures: None,
             report_title: self.report_title.clone(),
             report_narrative: self.report_narrative.clone(),
             report_portrait: self.report_portrait,
@@ -231,11 +235,9 @@ impl Shell6Ui {
         self.shelf_filters = snap.shelf_filters;
         self.shelf_val_aggs = snap.shelf_val_aggs;
         self.shelf_filter_values = snap.shelf_filter_values;
-        self.formula_engine = FormulaEngine::new();
-        self.formula_sources = snap.formula_sources;
-        self.formula_metas = snap.formula_metas;
-        for (name, expr) in &self.formula_sources {
-            let _ = self.formula_engine.define(name.clone(), expr);
+        if snap.measures.is_some() {
+            self.measure_explain = None;
+            self.explain_for.clear();
         }
         self.report_title = snap.report_title;
         self.report_narrative = snap.report_narrative;
@@ -304,59 +306,89 @@ impl Shell6Ui {
         Ok(shelf_pivot_spec(&self.shelf_rows, &self.shelf_cols, values, filters, data_tab))
     }
 
-    /// Export all saved formula measures and their `MeasureMeta` for project serialization.
-    pub fn export_formula_measures(&self) -> Vec<micro_parquet::model::SavedFormulaMeasure> {
-        self.formula_sources
-            .iter()
-            .map(|(name, formula)| micro_parquet::model::SavedFormulaMeasure {
-                name: name.clone(),
-                formula: formula.clone(),
-                meta: self.formula_metas.get(name).cloned().unwrap_or_default(),
-            })
-            .collect()
+    /// R10: opens a measure of the list in the editor (its formula, folder, kind and target), or a new formula measure (`None`).
+    pub fn load_measure_draft(&mut self, entry: Option<&MeasureEntry>) {
+        self.formula_preview = None;
+        self.measure_explain = None;
+        self.explain_for.clear();
+        let Some(e) = entry else {
+            self.measure_selected = None;
+            self.formula_name.clear();
+            self.formula_input.clear();
+            self.draft_measure = MeasureMeta::default();
+            self.draft_folder.clear();
+            self.draft_rag_enabled = false;
+            self.draft_date_column.clear();
+            return;
+        };
+        self.measure_selected = Some(e.name.clone());
+        self.formula_name = e.name.clone();
+        self.formula_input = if e.source == MeasureSource::Formula { e.summary.clone() } else { String::new() };
+        self.draft_folder = e.meta.folder.clone().unwrap_or_default();
+        self.draft_date_column = e.meta.date_column.clone().unwrap_or_default();
+        match e.meta.target_band {
+            Some(rag) => {
+                self.draft_rag_enabled = true;
+                self.draft_rag_red = rag.red_threshold.to_string();
+                self.draft_rag_green = rag.green_threshold.to_string();
+                self.draft_rag_higher_better = rag.higher_is_better;
+            }
+            None => self.draft_rag_enabled = false,
+        }
+        self.draft_measure = e.meta.clone();
+        self.draft_measure.kind = e.kind;
     }
 
-    /// Restore saved formula measures and their `MeasureMeta` when opening a project.
-    pub fn import_formula_measures(&mut self, saved: &[micro_parquet::model::SavedFormulaMeasure]) {
-        self.formula_engine = FormulaEngine::new();
-        self.formula_sources.clear();
-        self.formula_metas.clear();
+    /// R10: the project's measures were replaced (a project opened, or a new one): the editor starts empty.
+    pub fn reset_measures_ui(&mut self) {
+        self.load_measure_draft(None);
         self.report_live_values.clear();
         self.report_live_sig.clear();
-        for m in saved {
-            if self.formula_engine.define(m.name.clone(), &m.formula).is_ok() {
-                self.formula_sources.insert(m.name.clone(), m.formula.clone());
-                self.formula_metas.insert(m.name.clone(), m.meta.clone());
-            }
-        }
     }
 
     /// Build a `MeasureMeta` from the current draft controls (folder, kind, time presets, RAG target band).
-    pub fn build_draft_meta(&self) -> MeasureMeta {
+    /// R10: a target band that can't be read (a limit that is not a number, red and green the wrong way round) is refused with
+    /// the reason, never dropped.
+    pub fn build_draft_meta(&self) -> Result<MeasureMeta, String> {
         let mut meta = self.draft_measure.clone();
         let f = self.draft_folder.trim();
         meta.folder = if f.is_empty() { None } else { Some(f.to_string()) };
+        let d = self.draft_date_column.trim();
+        meta.date_column = if d.is_empty() || meta.kind != MeasureKind::Stock { None } else { Some(d.to_string()) };
         meta.target_band = if self.draft_rag_enabled {
-            match (self.draft_rag_red.trim().parse::<f64>(), self.draft_rag_green.trim().parse::<f64>()) {
-                (Ok(red), Ok(green)) => Some(micro_parquet::measures::RagBand {
-                    red_threshold: red,
-                    green_threshold: green,
-                    higher_is_better: self.draft_rag_higher_better,
-                }),
-                _ => None,
+            let num = |t: &str, which: &str| -> Result<f64, String> {
+                t.trim().replace(',', "").parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| format!("The {which} limit '{}' is not a number.", t.trim()))
+            };
+            let band = micro_parquet::measures::RagBand {
+                red_threshold: num(&self.draft_rag_red, "red")?,
+                green_threshold: num(&self.draft_rag_green, "green")?,
+                higher_is_better: self.draft_rag_higher_better,
+            };
+            if let Some(why) = band.refusal() {
+                return Err(why);
             }
+            Some(band)
         } else {
             None
         };
-        meta
+        Ok(meta)
     }
 }
 
 /// Actions triggered on the Measures panel (evaluated off the UI thread on the full table).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MeasuresAction {
-    TestLive(String),
-    MeasuresChanged,
+    /// Work out the formula in the editor on the open table, with each part (it is not saved).
+    TestLive { name: String, formula: String, meta: MeasureMeta },
+    /// "How is this worked out?" of a saved measure.
+    Explain(String),
+    /// Save the formula measure in the editor (`original`: the name it had, when it is being edited).
+    SaveFormula { original: Option<String>, name: String, formula: String, meta: MeasureMeta },
+    /// Save the folder and target of a model measure (its calculation is edited in Model \u{25b8} Measures).
+    SaveMeta { name: String, meta: MeasureMeta },
+    DeleteFormula(String),
+    /// Open Model \u{25b8} Measures to change how a model measure is worked out.
+    EditModelMeasure,
 }
 
 /// Actions triggered by the interactive Visuals shelf bar.
@@ -800,224 +832,360 @@ pub fn render_home_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, home: &HomeOve
     action
 }
 
-/// Renders the OB3a Measures panel (folders, Stock/Flow/Ratio kind, time-intelligence presets,
-/// plus OB3d live DAX-style formula editor against `active_df`).
-pub fn render_measures_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, measure_names: &[String]) {
-    let _ = render_measures_panel_with_df(ui, state, measure_names, false);
+/// R10: what the Measures panel needs from the app: every measure in one list, whether a table is open, and its date columns.
+pub struct MeasuresView<'a> {
+    pub list: &'a [MeasureEntry],
+    pub has_active_table: bool,
+    /// The open table's date columns (for the date a Stock formula measure closes on).
+    pub date_columns: &'a [String],
+    /// Model measures (column, ratio, plan) can be made here: a project is open.
+    pub can_make_model_measures: bool,
 }
 
-pub fn render_measures_panel_with_df(
-    ui: &mut egui::Ui,
-    state: &mut Shell6Ui,
-    measure_names: &[String],
-    has_active_table: bool,
-) -> Option<MeasuresAction> {
+/// The OB3a Measures panel with no app behind it (the layout tests).
+pub fn render_measures_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, list: &[MeasureEntry]) {
+    let view = MeasuresView { list, has_active_table: false, date_columns: &[], can_make_model_measures: false };
+    let _ = render_measures_panel_with_df(ui, state, &view);
+}
+
+fn caption(ui: &mut egui::Ui, text: &str, colour: egui::Color32) {
+    ui.label(egui::RichText::new(text).size(type_scale::CAPTION).color(colour));
+}
+
+/// R10: the Measures panel. One list of every measure (formula measures and the model's column, ratio and plan measures), by folder,
+/// each with its kind (Stock, Flow, Ratio) and its red/amber/green target; the editor of the one picked; and "How is this worked
+/// out?", which shows the formula, its filters, the rows it reads and the value of each part.
+pub fn render_measures_panel_with_df(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView) -> Option<MeasuresAction> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
+    let primary = theme::rgb(pal.text.primary);
+    let secondary = theme::rgb(pal.text.secondary);
     let avail = ui.available_rect_before_wrap();
     tile::page_canvas(ui, avail, dark);
     let mut action: Option<MeasuresAction> = None;
+    let selected_entry: Option<MeasureEntry> = state.measure_selected.as_ref().and_then(|n| view.list.iter().find(|e| e.name == *n)).cloned();
+    if state.measure_selected.is_some() && selected_entry.is_none() {
+        // the measure was deleted or renamed elsewhere (undo, Model > Measures): the editor starts a new one
+        state.load_measure_draft(None);
+    }
 
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        egui::Frame::none()
-            .inner_margin(egui::Margin::same(spacing::MD))
-            .show(ui, |ui| {
-                ui.label(
-                    theme::semibold("Measures & Formulas")
-                        .size(type_scale::TITLE)
-                        .color(theme::rgb(pal.text.primary)),
-                );
-                ui.add_space(spacing::SM);
+        egui::Frame::none().inner_margin(egui::Margin::same(spacing::MD)).show(ui, |ui| {
+            ui.label(theme::semibold("Measures").size(type_scale::TITLE).color(primary));
+            caption(ui, "Every measure of the project in one list: formula measures and the column, ratio and plan measures of the model.", secondary);
+            ui.add_space(spacing::SM);
 
-                // Card 1: Measure metadata (Kind, Time Presets)
-                tile::card_frame(dark)
-                    .inner_margin(egui::Margin::same(spacing::LG))
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(theme::semibold("Kind:").size(type_scale::CAPTION));
-                            for k in MeasureKind::ALL {
-                                if chips::chip(ui, k.label(), state.draft_measure.kind == k).clicked() {
-                                    state.draft_measure.kind = k;
-                                }
-                            }
-                        });
-                        if !state.draft_measure.kind.allows_date_sum() {
-                            ui.add_space(spacing::XS);
-                            chips::status_badge(
-                                ui,
-                                "Never summed across dates (uses closing/average or recomputes)",
-                                chips::BadgeTone::Info,
-                            );
-                        }
-                        ui.add_space(spacing::SM);
-                        ui.label(theme::semibold("Time intelligence presets").size(type_scale::CAPTION));
-                        ui.horizontal_wrapped(|ui| {
-                            for preset in TimePreset::ALL {
-                                let mut on = state.draft_measure.time_presets.contains(&preset);
-                                if buttons::checkbox(ui, &mut on, preset.label(), None).changed() {
-                                    if on {
-                                        state.draft_measure.time_presets.push(preset);
-                                    } else {
-                                        state.draft_measure.time_presets.retain(|p| *p != preset);
-                                    }
-                                }
-                            }
-                        });
-                        ui.add_space(spacing::SM);
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{} model measure(s) + {} formula measure(s) available across Pivots, Charts, and Studios.",
-                                measure_names.len(),
-                                state.formula_engine.measures.len()
-                            ))
-                            .size(type_scale::CAPTION)
-                            .color(theme::rgb(pal.text.secondary)),
-                        );
-                    });
-
+            // R10: on a wide window the explanation sits beside the list and the editor
+            if ui.available_width() >= MEASURES_TWO_COLUMNS_W {
+                ui.columns(2, |cols| {
+                    let (l, r) = cols.split_at_mut(1);
+                    measures_list_and_editor(&mut l[0], state, view, selected_entry.as_ref(), &mut action);
+                    measures_explain(&mut r[0], state, view);
+                });
+            } else {
+                measures_list_and_editor(ui, state, view, selected_entry.as_ref(), &mut action);
                 ui.add_space(spacing::MD);
-
-                // Card 2: OB3d Live DAX-Style Formula Editor
-                tile::card_frame(dark)
-                    .inner_margin(egui::Margin::same(spacing::LG))
-                    .show(ui, |ui| {
-                        ui.label(
-                            theme::semibold("Formula measures")
-                                .size(type_scale::TILE_TITLE)
-                                .color(theme::rgb(pal.text.primary)),
-                        );
-                        ui.label(
-                            egui::RichText::new(
-                                "Supports SUM/AVG/MIN/MAX/COUNT, [MeasureRef], CALCULATE(expr, Col = \"Val\", ALL(Col)), DIVIDE(a, b), RANK(expr, Col), RUNNING_TOTAL(expr, Col).",
-                            )
-                            .size(type_scale::CAPTION)
-                            .color(theme::rgb(pal.text.secondary)),
-                        );
-                        ui.add_space(spacing::SM);
-                        ui.horizontal(|ui| {
-                            ui.label(theme::semibold("Name:").size(type_scale::CAPTION));
-                            ui.add(egui::TextEdit::singleline(&mut state.formula_name).desired_width(180.0));
-                        });
-                        ui.add_space(spacing::XS);
-                        ui.horizontal(|ui| {
-                            ui.label(theme::semibold("Formula:").size(type_scale::CAPTION));
-                            ui.add(
-                                egui::TextEdit::singleline(&mut state.formula_input)
-                                    .font(egui::TextStyle::Monospace)
-                                    .desired_width(420.0),
-                            );
-                        });
-                        ui.add_space(spacing::SM);
-                        ui.horizontal(|ui| {
-                            ui.label(theme::semibold("Folder:").size(type_scale::CAPTION));
-                            ui.add(egui::TextEdit::singleline(&mut state.draft_folder).hint_text("e.g. Revenue / KPIs").desired_width(180.0));
-                        });
-                        ui.add_space(spacing::XS);
-                        ui.horizontal_wrapped(|ui| {
-                            buttons::checkbox(ui, &mut state.draft_rag_enabled, "RAG target band", None);
-                            if state.draft_rag_enabled {
-                                ui.label(theme::semibold("Red:").size(type_scale::CAPTION));
-                                ui.add(egui::TextEdit::singleline(&mut state.draft_rag_red).desired_width(64.0));
-                                ui.label(theme::semibold("Green:").size(type_scale::CAPTION));
-                                ui.add(egui::TextEdit::singleline(&mut state.draft_rag_green).desired_width(64.0));
-                                buttons::checkbox(ui, &mut state.draft_rag_higher_better, "Higher is better", None);
-                            }
-                        });
-                        ui.add_space(spacing::SM);
-                        ui.horizontal(|ui| {
-                            if buttons::button(ui, "Test live", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                                if has_active_table {
-                                    state.formula_testing = true;
-                                    action = Some(MeasuresAction::TestLive(state.formula_input.clone()));
-                                } else {
-                                    state.formula_preview = Some(
-                                        "Open a table or sample dataset on Home first to test live.".to_string(),
-                                    );
-                                }
-                            }
-                            let read_only = state.mode.is_read_only();
-                            let save_resp = ui
-                                .add_enabled_ui(!read_only, |ui| {
-                                    buttons::button(ui, "Save measure", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default())
-                                })
-                                .inner
-                                .on_disabled_hover_text("Viewer mode is read-only. Switch to Author mode to edit.");
-                            if !read_only && save_resp.clicked() {
-                                let name = state.formula_name.trim().to_string();
-                                if name.is_empty() {
-                                    state.formula_preview = Some("Error: Measure name cannot be empty.".into());
-                                } else {
-                                    state.push_undo(format!("Save measure [{name}]"));
-                                    match state.formula_engine.define(name.clone(), &state.formula_input) {
-                                        Ok(()) => {
-                                            let meta = state.build_draft_meta();
-                                            state.formula_sources.insert(name.clone(), state.formula_input.clone());
-                                            state.formula_metas.insert(name.clone(), meta);
-                                            state.formula_preview = Some(format!("Saved measure [{name}] (persisted with project)."));
-                                            state.report_live_sig.clear();
-                                            action = Some(MeasuresAction::MeasuresChanged);
-                                        }
-                                        Err(e) => {
-                                            state.formula_preview = Some(format!("Syntax error: {e}"));
-                                        }
-                                    }
-                                }
-                            }
-                            if read_only {
-                                chips::status_badge(ui, "Viewer mode (read-only)", chips::BadgeTone::Warn);
-                            }
-                            if state.formula_testing {
-                                chips::status_badge(ui, "Evaluating on full table\u{2026}", chips::BadgeTone::Info);
-                            }
-                        });
-                        if let Some(prev) = &state.formula_preview {
-                            ui.add_space(spacing::XS);
-                            let tone = if prev.starts_with("Error") || prev.starts_with("Syntax") {
-                                chips::BadgeTone::Bad
-                            } else {
-                                chips::BadgeTone::Good
-                            };
-                            chips::status_badge(ui, prev, tone);
-                        }
-                        if !state.formula_engine.measures.is_empty() {
-                            ui.add_space(spacing::SM);
-                            ui.label(theme::semibold("Defined formula measures (click to edit):").size(type_scale::CAPTION));
-                            let names: Vec<String> = state.formula_engine.measures.keys().cloned().collect();
-                            let mut clicked_name: Option<String> = None;
-                            ui.horizontal_wrapped(|ui| {
-                                for m in &names {
-                                    let lbl = match state.formula_metas.get(m).and_then(|mm| mm.folder.as_deref()) {
-                                        Some(f) => format!("{f} / [{m}]"),
-                                        None => format!("[{m}]"),
-                                    };
-                                    if chips::chip(ui, &lbl, state.formula_name == *m).clicked() {
-                                        clicked_name = Some(m.clone());
-                                    }
-                                }
-                            });
-                            if let Some(m) = clicked_name {
-                                state.formula_name = m.clone();
-                                if let Some(src) = state.formula_sources.get(&m) {
-                                    state.formula_input = src.clone();
-                                }
-                                if let Some(meta) = state.formula_metas.get(&m).cloned() {
-                                    state.draft_folder = meta.folder.clone().unwrap_or_default();
-                                    if let Some(rag) = meta.target_band {
-                                        state.draft_rag_enabled = true;
-                                        state.draft_rag_red = rag.red_threshold.to_string();
-                                        state.draft_rag_green = rag.green_threshold.to_string();
-                                        state.draft_rag_higher_better = rag.higher_is_better;
-                                    } else {
-                                        state.draft_rag_enabled = false;
-                                    }
-                                    state.draft_measure = meta;
-                                }
-                            }
-                        }
-                    });
-            });
+                measures_explain(ui, state, view);
+            }
+        });
     });
     action
+}
+
+/// The Measures panel shows the explanation beside the list from this width (points).
+const MEASURES_TWO_COLUMNS_W: f32 = 1100.0;
+
+/// The list of every measure and the editor of the one picked.
+fn measures_list_and_editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected_entry: Option<&MeasureEntry>, action: &mut Option<MeasuresAction>) {
+    let dark = ui.visuals().dark_mode;
+    let pal = active_palette(dark);
+    let primary = theme::rgb(pal.text.primary);
+    let secondary = theme::rgb(pal.text.secondary);
+    let read_only = state.mode.is_read_only();
+    // ------------------------------------------------------------------ the list
+    tile::card_frame(dark).inner_margin(egui::Margin::same(spacing::LG)).show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(theme::semibold(&format!("All measures ({})", view.list.len())).size(type_scale::TILE_TITLE).color(primary));
+            let new_resp = ui.add_enabled_ui(!read_only, |ui| buttons::button(ui, "New formula measure", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default())).inner;
+            if !read_only && new_resp.clicked() {
+                state.load_measure_draft(None);
+            }
+            if view.can_make_model_measures {
+                let r = ui.add_enabled_ui(!read_only, |ui| buttons::button(ui, "Column, ratio or plan measure\u{2026}", buttons::ButtonVariant::Ghost, buttons::ButtonOpts::default())).inner;
+                if !read_only && r.on_hover_text("Model \u{25b8} Measures: a column over time, a ratio of measures, or a budget").clicked() {
+                    *action = Some(MeasuresAction::EditModelMeasure);
+                }
+            }
+        });
+        ui.add_space(spacing::XS);
+        if view.list.is_empty() {
+            caption(ui, "No measures yet. Write a formula below, such as SUM(Balance) or DIVIDE(SUM(Interest), SUM(Balance)).", secondary);
+        }
+        let mut folder: Option<String> = None;
+        for e in view.list {
+            let f = if e.folder().is_empty() { "No folder".to_string() } else { e.folder().to_string() };
+            if folder.as_deref() != Some(f.as_str()) {
+                ui.add_space(spacing::XS);
+                ui.label(theme::semibold(&format!("{} {}", theme::ph::FOLDER, f)).size(type_scale::CAPTION).color(secondary));
+                folder = Some(f);
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(spacing::MD);
+                let picked = state.measure_selected.as_deref() == Some(e.name.as_str());
+                if chips::chip(ui, &e.name, picked).clicked() {
+                    state.load_measure_draft(Some(e));
+                }
+                chips::status_badge(ui, e.kind.word(), chips::BadgeTone::Brand);
+                chips::status_badge(ui, e.source.label(), chips::BadgeTone::Neutral);
+                if let Some(b) = e.meta.target_band {
+                    chips::status_badge(ui, &format!("Target: {}", b.words()), chips::BadgeTone::Neutral);
+                }
+                if e.clash {
+                    chips::status_badge(ui, "Two measures have this name: rename one", chips::BadgeTone::Warn);
+                }
+                if buttons::button(ui, "How is this worked out?", buttons::ButtonVariant::Ghost, buttons::ButtonOpts::default()).clicked() {
+                    state.load_measure_draft(Some(e));
+                    state.explain_for = e.name.clone();
+                    if e.source == MeasureSource::Formula {
+                        if view.has_active_table {
+                            state.measure_explain = None;
+                            state.formula_testing = true;
+                            *action = Some(MeasuresAction::Explain(e.name.clone()));
+                        } else {
+                            state.measure_explain = Some(Err("Open a table first: a formula measure is worked out on the open table.".to_string()));
+                        }
+                    }
+                }
+            });
+            let short: String = e.summary.chars().take(140).collect();
+            ui.horizontal(|ui| {
+                ui.add_space(spacing::MD * 2.0);
+                caption(ui, &short, secondary);
+            });
+        }
+    });
+
+    ui.add_space(spacing::MD);
+
+    // ------------------------------------------------------------------ the editor
+    tile::card_frame(dark).inner_margin(egui::Margin::same(spacing::LG)).show(ui, |ui| {
+        let model_measure = selected_entry.filter(|e| e.source != MeasureSource::Formula);
+        let heading = match (selected_entry, model_measure) {
+            (None, _) => "New formula measure".to_string(),
+            (Some(e), Some(_)) => format!("{} ({} measure)", e.name, e.source.label().to_lowercase()),
+            (Some(e), None) => format!("Edit {}", e.name),
+        };
+        ui.label(theme::semibold(&heading).size(type_scale::TILE_TITLE).color(primary));
+        if let Some(e) = model_measure {
+            for line in e.summary.split("; ") {
+                caption(ui, line, secondary);
+            }
+            ui.horizontal_wrapped(|ui| {
+                chips::status_badge(ui, e.kind.label(), chips::BadgeTone::Brand);
+                caption(ui, "The kind follows the calculation.", secondary);
+                if view.can_make_model_measures && !read_only && buttons::button(ui, "Change the calculation\u{2026}", buttons::ButtonVariant::Ghost, buttons::ButtonOpts::default()).clicked() {
+                    *action = Some(MeasuresAction::EditModelMeasure);
+                }
+            });
+        } else {
+            caption(ui, "SUM, AVG, MIN, MAX, COUNT of a column; [Another measure]; + - * /; DIVIDE(a, b); CALCULATE(expr, Column = \"Value\", ALL(Column)); RANK(expr, Column); RUNNING_TOTAL(expr, Column).", secondary);
+            ui.add_space(spacing::XS);
+            ui.horizontal(|ui| {
+                ui.label(theme::semibold("Name").size(type_scale::CAPTION));
+                ui.add(egui::TextEdit::singleline(&mut state.formula_name).hint_text("Net interest").desired_width(220.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label(theme::semibold("Formula").size(type_scale::CAPTION));
+                ui.add(egui::TextEdit::singleline(&mut state.formula_input).hint_text("SUM(Interest) - SUM(Expense)").font(egui::TextStyle::Monospace).desired_width(420.0));
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(theme::semibold("Kind").size(type_scale::CAPTION));
+                for k in MeasureKind::ALL {
+                    if chips::chip(ui, k.label(), state.draft_measure.kind == k).clicked() {
+                        state.draft_measure.kind = k;
+                    }
+                }
+            });
+            if state.draft_measure.kind == MeasureKind::Stock {
+                ui.horizontal_wrapped(|ui| {
+                    caption(ui, "A balance is read on the last date only. Date of the balances:", secondary);
+                    let shown = if state.draft_date_column.is_empty() { "Chosen from the column names".to_string() } else { state.draft_date_column.clone() };
+                    egui::ComboBox::from_id_salt("measure_stock_date").selected_text(shown).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut state.draft_date_column, String::new(), "Chosen from the column names");
+                        for d in view.date_columns {
+                            ui.selectable_value(&mut state.draft_date_column, d.clone(), d);
+                        }
+                    });
+                });
+            }
+        }
+        ui.add_space(spacing::XS);
+        ui.horizontal(|ui| {
+            ui.label(theme::semibold("Folder").size(type_scale::CAPTION));
+            ui.add(egui::TextEdit::singleline(&mut state.draft_folder).hint_text("Income").desired_width(180.0));
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(theme::semibold("Time presets").size(type_scale::CAPTION));
+            for preset in TimePreset::ALL {
+                let mut on = state.draft_measure.time_presets.contains(&preset);
+                if buttons::checkbox(ui, &mut on, preset.label(), None).changed() {
+                    if on {
+                        state.draft_measure.time_presets.push(preset);
+                    } else {
+                        state.draft_measure.time_presets.retain(|p| *p != preset);
+                    }
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            buttons::checkbox(ui, &mut state.draft_rag_enabled, "Target (red, amber, green)", None);
+            if state.draft_rag_enabled {
+                ui.label(theme::semibold("Red").size(type_scale::CAPTION));
+                ui.add(egui::TextEdit::singleline(&mut state.draft_rag_red).desired_width(64.0));
+                ui.label(theme::semibold("Green").size(type_scale::CAPTION));
+                ui.add(egui::TextEdit::singleline(&mut state.draft_rag_green).desired_width(64.0));
+                buttons::checkbox(ui, &mut state.draft_rag_higher_better, "Higher is better", None);
+            }
+        });
+        ui.add_space(spacing::SM);
+        ui.horizontal_wrapped(|ui| {
+            if model_measure.is_none() && buttons::button(ui, "Test live", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                match state.build_draft_meta() {
+                    Err(why) => state.formula_preview = Some(format!("Error: {why}")),
+                    Ok(_) if !view.has_active_table => state.formula_preview = Some("Error: Open a table first: a formula measure is worked out on the open table.".to_string()),
+                    Ok(meta) => {
+                        state.formula_testing = true;
+                        state.formula_preview = None;
+                        state.measure_explain = None;
+                        let name = if state.formula_name.trim().is_empty() { "New measure".to_string() } else { state.formula_name.trim().to_string() };
+                        state.explain_for = name.clone();
+                        *action = Some(MeasuresAction::TestLive { name, formula: state.formula_input.clone(), meta });
+                    }
+                }
+            }
+            let save_label = if model_measure.is_some() { "Save folder and target" } else { "Save measure" };
+            let save_resp = ui
+                .add_enabled_ui(!read_only, |ui| buttons::button(ui, save_label, buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()))
+                .inner
+                .on_disabled_hover_text("Viewer mode is read-only. Switch to Author mode to edit.");
+            if !read_only && save_resp.clicked() {
+                match state.build_draft_meta() {
+                    Err(why) => state.formula_preview = Some(format!("Error: {why}")),
+                    Ok(meta) => {
+                        *action = Some(match model_measure {
+                            Some(e) => MeasuresAction::SaveMeta { name: e.name.clone(), meta },
+                            None => MeasuresAction::SaveFormula { original: state.measure_selected.clone(), name: state.formula_name.trim().to_string(), formula: state.formula_input.clone(), meta },
+                        });
+                    }
+                }
+            }
+            if let (Some(e), None) = (selected_entry, model_measure) {
+                let del = ui.add_enabled_ui(!read_only, |ui| buttons::button(ui, "Delete", buttons::ButtonVariant::Ghost, buttons::ButtonOpts::default())).inner;
+                if !read_only && del.clicked() {
+                    *action = Some(MeasuresAction::DeleteFormula(e.name.clone()));
+                }
+            }
+            if read_only {
+                chips::status_badge(ui, "Viewer mode (read-only)", chips::BadgeTone::Warn);
+            }
+            if state.formula_testing {
+                chips::status_badge(ui, "Working out on the whole table\u{2026}", chips::BadgeTone::Info);
+            }
+        });
+        if let Some(prev) = &state.formula_preview {
+            ui.add_space(spacing::XS);
+            let tone = if prev.starts_with("Error") { chips::BadgeTone::Bad } else { chips::BadgeTone::Good };
+            chips::status_badge(ui, prev, tone);
+        }
+    });
+
+}
+
+/// "How is this worked out?" of the measure asked about.
+fn measures_explain(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView) {
+    let dark = ui.visuals().dark_mode;
+    let pal = active_palette(dark);
+    let primary = theme::rgb(pal.text.primary);
+    let secondary = theme::rgb(pal.text.secondary);
+    // ------------------------------------------------------------------ How is this worked out?
+    if !state.explain_for.is_empty() {
+        ui.add_space(spacing::MD);
+        tile::card_frame(dark).inner_margin(egui::Margin::same(spacing::LG)).show(ui, |ui| {
+            ui.label(theme::semibold(&format!("How is [{}] worked out?", state.explain_for)).size(type_scale::TILE_TITLE).color(primary));
+            let model_entry = view.list.iter().find(|e| e.name == state.explain_for && e.source != MeasureSource::Formula);
+            if let Some(e) = model_entry {
+                for line in e.summary.split("; ") {
+                    caption(ui, line, primary);
+                }
+                caption(ui, &format!("{}. Its number depends on the period of the pivot or KPI card it is in; on a pivot cell, Show rows lists the rows behind it.", e.kind.label()), secondary);
+                return;
+            }
+            match &state.measure_explain {
+                None => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        caption(ui, "Working out on the whole table\u{2026}", secondary);
+                    });
+                }
+                Some(Err(why)) => {
+                    chips::status_badge(ui, why, chips::BadgeTone::Bad);
+                }
+                Some(Ok(x)) => explanation_body(ui, x, primary, secondary),
+            }
+        });
+    }
+}
+
+/// The body of "How is this worked out?": the value, the formula, the rows read, the filters, each part and the first rows.
+fn explanation_body(ui: &mut egui::Ui, x: &Explanation, primary: egui::Color32, secondary: egui::Color32) {
+    ui.label(egui::RichText::new(&x.value_text).size(type_scale::TITLE).color(primary));
+    ui.label(egui::RichText::new(&x.formula).monospace().color(primary));
+    caption(ui, &format!("{} \u{b7} reads {} of {} rows of the open table (the whole table after its steps, total rows left out)", x.kind.label(), micro_parquet::models::format_with_commas(x.rows_read as f64, 0), micro_parquet::models::format_with_commas(x.table_rows as f64, 0)), secondary);
+    if let Some(n) = &x.stock_note {
+        caption(ui, n, secondary);
+    }
+    ui.add_space(spacing::XS);
+    ui.label(theme::semibold("Filters").size(type_scale::CAPTION));
+    if x.filters.is_empty() {
+        caption(ui, "None: every row it reads counts.", secondary);
+    }
+    for f in &x.filters {
+        caption(ui, &format!("\u{2022} {}", f), secondary);
+    }
+    ui.add_space(spacing::XS);
+    ui.label(theme::semibold("Step by step").size(type_scale::CAPTION));
+    egui::Grid::new("measure_explain_parts").num_columns(2).spacing([spacing::LG, 2.0]).show(ui, |ui| {
+        for l in &x.lines {
+            ui.horizontal(|ui| {
+                ui.add_space(l.depth as f32 * spacing::MD);
+                caption(ui, &l.text, primary);
+            });
+            ui.label(egui::RichText::new(&l.value).size(type_scale::CAPTION).monospace().color(primary));
+            ui.end_row();
+        }
+    });
+    for n in &x.notes {
+        ui.add_space(spacing::XS);
+        chips::status_badge(ui, n, chips::BadgeTone::Warn);
+    }
+    if !x.sample_columns.is_empty() {
+        ui.add_space(spacing::XS);
+        ui.label(theme::semibold(&format!("Its rows (first {} of {})", x.sample.len(), micro_parquet::models::format_with_commas(x.rows_read as f64, 0))).size(type_scale::CAPTION));
+        egui::ScrollArea::horizontal().id_salt("measure_explain_rows").show(ui, |ui| {
+            egui::Grid::new("measure_explain_rows_grid").striped(true).spacing([spacing::LG, 2.0]).show(ui, |ui| {
+                for c in &x.sample_columns {
+                    ui.label(theme::semibold(c).size(type_scale::CAPTION));
+                }
+                ui.end_row();
+                for r in &x.sample {
+                    for v in r {
+                        caption(ui, v, primary);
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+    }
 }
 
 /// Interactive Visuals panel filter bar & Tableau-style shelf strip (Rows with unlimited indented

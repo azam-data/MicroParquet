@@ -1602,40 +1602,41 @@ pub struct FormulaLiveRequest {
     pub steps: Vec<TransformStep>,
     pub temp_dir: PathBuf,
     pub engine: crate::formula_measures::FormulaEngine,
-    pub formula: String,
+    /// R10: the measure's name (a draft's typed name, or a saved measure's).
+    pub name: String,
+    /// `Some`: a draft (Test live) with its formula and settings; `None`: the saved measure `name` ("How is this worked out?").
+    pub draft: Option<(String, crate::measures::MeasureMeta)>,
+    /// The saved formula measures' settings (their kinds decide the rows each reads).
+    pub metas: std::collections::BTreeMap<String, crate::measures::MeasureMeta>,
 }
 
 pub struct FormulaLiveJobResult {
     pub tab_id: u64,
-    pub formula: String,
-    pub outcome: crate::formula_measures::FormulaLiveTest,
+    pub name: String,
+    /// The measure's value and how it is worked out, or why it can't be.
+    pub explained: std::result::Result<crate::formula_measures::Explanation, String>,
 }
 
-/// Evaluate a formula measure over the tab's full LazyFrame (after its executed steps), never `cached_slice`.
+/// The table a formula measure reads: the tab after its steps, total rows left out (as a KPI card reads it), the whole table.
+pub fn formula_frame(source: &TabSource, steps: &[TransformStep], temp_dir: &std::path::Path, what: &str) -> Result<polars::prelude::DataFrame> {
+    let lf = compile_tab_lazy(source, steps, temp_dir)?;
+    let lf = crate::pivot_table::without_total_rows(lf, steps);
+    lf.with_streaming(true).collect().with_context(|| format!("Could not read the whole table for {}", what))
+}
+
+/// Works out a formula measure over the tab's whole table (after its executed steps), never `cached_slice`, with each part of it
+/// ("How is this worked out?"). Test live and Explain share this, so they show the same number.
 pub fn compute_formula_live_full(
     mut req: FormulaLiveRequest,
     ctx: &JobCtx,
 ) -> Result<FormulaLiveJobResult> {
     ctx.check()?;
-    ctx.set_progress("Evaluating formula on full table\u{2026}", None);
-    let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
+    ctx.set_progress("Working out the measure on the whole table\u{2026}", None);
+    let df = formula_frame(&req.source, &req.steps, &req.temp_dir, "the measure")?;
     ctx.check()?;
-    let df = lf
-        .with_streaming(true)
-        .collect()
-        .context("Could not collect full table for formula evaluation")?;
-    ctx.check()?;
-    let outcome = crate::formula_measures::test_formula_live(
-        &mut req.engine,
-        &df,
-        &req.formula,
-        &crate::formula_measures::FilterContext::new(),
-    );
-    Ok(FormulaLiveJobResult {
-        tab_id: req.tab_id,
-        formula: req.formula,
-        outcome,
-    })
+    let draft = req.draft.as_ref().map(|(f, m)| (f.as_str(), m));
+    let explained = crate::formula_measures::explain_measure(&mut req.engine, &df, &req.name, draft, &req.metas).map_err(|e| format!("{e:#}"));
+    Ok(FormulaLiveJobResult { tab_id: req.tab_id, name: req.name, explained })
 }
 
 pub struct ReportMeasuresRequest {
@@ -1645,6 +1646,8 @@ pub struct ReportMeasuresRequest {
     pub steps: Vec<TransformStep>,
     pub temp_dir: PathBuf,
     pub engine: crate::formula_measures::FormulaEngine,
+    /// R10: the formula measures' settings (a Stock measure reads the last date only).
+    pub metas: std::collections::BTreeMap<String, crate::measures::MeasureMeta>,
 }
 
 pub struct ReportMeasuresResult {
@@ -1660,21 +1663,13 @@ pub fn compute_report_measures_full(
 ) -> Result<ReportMeasuresResult> {
     ctx.check()?;
     ctx.set_progress("Computing report measures on full table\u{2026}", None);
-    let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
-    ctx.check()?;
-    let df = lf
-        .with_streaming(true)
-        .collect()
-        .context("Could not collect full table for report measures")?;
+    let df = formula_frame(&req.source, &req.steps, &req.temp_dir, "the report measures")?;
     ctx.check()?;
     let mut values = HashMap::new();
     let names: Vec<String> = req.engine.measures.keys().cloned().collect();
-    let empty_ctx = crate::formula_measures::FilterContext::new();
     for name in names {
         ctx.check()?;
-        if let Ok(crate::formula_measures::EvalValue::Number(v)) =
-            req.engine.eval_str(&df, &format!("[{name}]"), &empty_ctx)
-        {
+        if let Ok((crate::formula_measures::EvalValue::Number(v), _)) = crate::formula_measures::eval_measure(&mut req.engine, &df, &name, &req.metas) {
             values.insert(name, format!("{v:.2}"));
         }
     }

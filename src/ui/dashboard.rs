@@ -97,8 +97,20 @@ pub struct AddFilter {
     pub multi: bool,
 }
 
+/// R10: the quick measure being picked in a KPI card's settings (a column of an open table, and how it adds up).
+#[derive(Default, Clone, Debug)]
+pub struct QuickPick {
+    pub tab: Option<u64>,
+    pub column: String,
+    pub how: Option<PivotValue>,
+    /// Why the last pick could not be used.
+    pub note: String,
+}
+
 #[derive(Default)]
 pub struct DashboardUi {
+    /// R10: the quick measure of the KPI card being edited.
+    pub quick: QuickPick,
     pub open: bool,
     pub page: usize,
     pub selected: Option<String>,
@@ -384,7 +396,7 @@ impl MicroParquetApp {
             ItemSource::Image(i) => format!("{:?}", i),
             ItemSource::Extended { base, steps, chart } => format!("{}|{:?}|{:?}", source_signature(base, steps), chart, picks),
             // a card also depends on the as-of date and the measures (the model)
-            ItemSource::Kpi { spec, base, steps, .. } => format!("{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", source_signature(base, steps), spec.source, spec.compare, spec.sparkline, picks, self.project.model.measures, self.project.model.as_of, (&spec.window, &spec.smooth, &spec.target), self.project.model.what_if.scope(), spec.table_stat),
+            ItemSource::Kpi { spec, base, steps, .. } => format!("{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", source_signature(base, steps), spec.source, spec.compare, spec.sparkline, picks, self.project.model.measures, self.project.model.as_of, (&spec.window, &spec.smooth, &spec.target), self.project.model.what_if.scope(), (&spec.table_stat, &spec.closing_on)),
         }
     }
 
@@ -1836,7 +1848,100 @@ impl MicroParquetApp {
     }
 
     /// The card's settings: what it shows, its unit, the comparison, which direction is good, up to two limits and the sparkline.
-    fn kpi_editor(&self, ui: &mut egui::Ui, k: &mut KpiSpec, rects: &mut Vec<(String, egui::Rect)>) {
+    /// R10: "Quick measure from a column": a card over the whole of an open table (no model, no calendar needed), worked out by the
+    /// engine. A rate is weighted by its balance and a balance closes on the table's snapshot date, as everywhere else.
+    fn kpi_quick_measure(&mut self, ui: &mut egui::Ui, k: &mut KpiSpec, rects: &mut Vec<(String, egui::Rect)>) {
+        ui.label(egui::RichText::new("Works on any open table, no model needed: the number is worked out on the whole table.").small());
+        let tables: Vec<(u64, String)> = self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id) && !matches!(t.source, TabSource::Unavailable { .. } | TabSource::Calendar { .. })).map(|t| (t.id, t.title.clone())).collect();
+        if tables.is_empty() {
+            ui.label("Open a table first.");
+            return;
+        }
+        let q = &mut self.dashboard_ui.quick;
+        if q.tab.is_none_or(|id| !tables.iter().any(|(t, _)| *t == id)) {
+            let active = self.tabs.get(self.active_tab).map(|t| t.id).filter(|id| tables.iter().any(|(t, _)| t == id));
+            q.tab = active.or_else(|| tables.first().map(|(id, _)| *id));
+            q.column.clear();
+            q.how = None;
+        }
+        let Some(tab) = q.tab.and_then(|id| self.tabs.iter().find(|t| t.id == id)) else { return };
+        let cols: Vec<(String, bool)> = tab.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().is_numeric())).collect();
+        let numeric: Vec<String> = cols.iter().filter(|(_, n)| *n).map(|(c, _)| c.clone()).collect();
+        let dates = crate::ui::visuals_shelf::date_columns(tab);
+        let w = theme::DASH_RIGHT_W - theme::DASH_PROPS_PAD - theme::KPI_LABEL_W;
+        let tab_title = tables.iter().find(|(id, _)| Some(*id) == q.tab).map(|(_, t)| t.clone()).unwrap_or_default();
+        ui.horizontal(|ui| {
+            ui.label("Table");
+            let r = egui::ComboBox::from_id_salt("kpi_quick_tab").selected_text(tab_title).width(w).show_ui(ui, |ui| {
+                for (id, title) in &tables {
+                    if ui.selectable_label(q.tab == Some(*id), title).clicked() {
+                        q.tab = Some(*id);
+                        q.column.clear();
+                        q.how = None;
+                    }
+                }
+            });
+            rects.push(("KPI quick table".into(), r.response.rect));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Column");
+            let shown = if q.column.is_empty() { "Pick a column".to_string() } else { q.column.clone() };
+            let r = egui::ComboBox::from_id_salt("kpi_quick_col").selected_text(shown).width(w).show_ui(ui, |ui| {
+                for (c, num) in &cols {
+                    if ui.selectable_label(q.column == *c, c).clicked() {
+                        q.column = c.clone();
+                        q.how = Some(quick_default(c, *num, &numeric));
+                        q.note.clear();
+                    }
+                }
+            });
+            rects.push(("KPI quick column".into(), r.response.rect));
+        });
+        let Some(is_number) = cols.iter().find(|(c, _)| *c == q.column).map(|(_, n)| *n) else { return };
+        let choices = quick_choices(&q.column, is_number, &numeric);
+        ui.horizontal(|ui| {
+            ui.label("How");
+            let shown = q.how.as_ref().map(quick_label).unwrap_or_default();
+            let r = egui::ComboBox::from_id_salt("kpi_quick_how").selected_text(shown).width(w).show_ui(ui, |ui| {
+                for c in &choices {
+                    if ui.selectable_label(q.how.as_ref() == Some(c), quick_label(c)).clicked() {
+                        q.how = Some(c.clone());
+                        q.note.clear();
+                    }
+                }
+            });
+            rects.push(("KPI quick how".into(), r.response.rect));
+        });
+        let tab_id = tab.id;
+        let b = ui.button("Use this measure");
+        rects.push(("KPI quick use".into(), b.rect));
+        if b.clicked() {
+            if let Some(how) = q.how.clone() {
+                match quick_measure(how, &dates) {
+                    Err(why) => q.note = why,
+                    Ok(m) => {
+                        q.note.clear();
+                        let key = self.model_ensure_key(tab_id);
+                        self.project.active = true;
+                        let unit = if matches!(m.value.agg, PivotAgg::Count | PivotAgg::CountDistinct | PivotAgg::WeightedAvg) || micro_parquet::summary::is_rate_like_name(&m.value.field) { KpiUnit::AsIs } else { KpiUnit::Auto };
+                        k.title = m.title;
+                        k.source = KpiSource::Value { tab: key, value: m.value };
+                        k.table_stat = Some(TableStat::Value);
+                        k.closing_on = m.closing_on;
+                        k.unit = unit;
+                        k.compare = KpiCompare::None;
+                        k.sparkline = false;
+                    }
+                }
+            }
+        }
+        let note = self.dashboard_ui.quick.note.clone();
+        if !note.is_empty() {
+            ui.colored_label(theme::tokens(self.dark_mode).danger, note);
+        }
+    }
+
+    fn kpi_editor(&mut self, ui: &mut egui::Ui, k: &mut KpiSpec, rects: &mut Vec<(String, egui::Rect)>) {
         let w = theme::DASH_RIGHT_W - theme::DASH_PROPS_PAD;
         let combo = |ui: &mut egui::Ui, label: &str, name: &str, shown: String, rects: &mut Vec<(String, egui::Rect)>, body: &mut dyn FnMut(&mut egui::Ui)| {
             ui.horizontal(|ui| {
@@ -1853,7 +1958,7 @@ impl MicroParquetApp {
         };
         combo(ui, "Shows", "KPI measure", shown, rects, &mut |ui| {
             if measures.is_empty() {
-                ui.label("The model has no measures. Add one in Model \u{25b8} Measures\u{2026}.");
+                ui.label("No measures yet. Make a quick one from a column (Quick measure from a column, at the end of these settings).");
             }
             for m in &measures {
                 if ui.selectable_label(k.source == KpiSource::Measure(m.clone()), m).clicked() {
@@ -2008,6 +2113,10 @@ impl MicroParquetApp {
             }
         }
         }
+        // R10: a card from a column of any open table, with no model (open at first when the model has no measures)
+        let open = measures.is_empty() && matches!(&k.source, KpiSource::Measure(n) if n.is_empty());
+        let head = egui::CollapsingHeader::new("Quick measure from a column").id_salt("kpi_quick").default_open(open).show(ui, |ui| self.kpi_quick_measure(ui, k, rects));
+        rects.push(("KPI quick measure".into(), head.header_response.rect));
     }
 
     /// DS2.3 KPI card v2: responsive hero number, soft-tinted delta pill (arrow + words, never colour alone),

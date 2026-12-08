@@ -27,7 +27,11 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
                     });
                     egui::CentralPanel::default().show(c, |ui| match state.active_panel {
                         Panel6::Measures => {
-                            render_measures_panel(ui, &mut state, &["Total Revenue".into(), "Net Margin %".into()]);
+                            let mut model = micro_parquet::model::Model::default();
+                            for (n, f) in [("Total Revenue", "SUM(Revenue)"), ("Net Margin %", "DIVIDE(SUM(Margin), SUM(Revenue))")] {
+                                model.formula_measures.push(micro_parquet::model::SavedFormulaMeasure { name: n.into(), formula: f.into(), meta: Default::default() });
+                            }
+                            render_measures_panel(ui, &mut state, &model.measure_list());
                         }
                         Panel6::Visuals => {
                             render_visuals_shelf_bar(
@@ -233,11 +237,16 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
         ("AVG(Amount)", expected_avg),
     ] {
         app.shell6.formula_preview = None;
-        app.submit_formula_live_job(formula.to_string());
+        app.shell6.explain_for = "Test".into();
+        app.submit_formula_live_job("Test".into(), Some((formula.to_string(), Default::default())));
         pump(&mut app, &ctx, &|a| !a.shell6.formula_testing && a.shell6.formula_preview.is_some());
-        let preview = app.shell6.formula_preview.as_deref().unwrap();
-        let expected_str = format!("Live value = {expected:.4}");
-        assert_eq!(preview, expected_str, "formula {formula} mismatch");
+        let x = match app.shell6.measure_explain.clone() {
+            Some(Ok(x)) => x,
+            other => panic!("formula {formula}: {other:?}"),
+        };
+        let got = x.value.as_number().expect("a number");
+        assert!((got - expected).abs() < 1e-6 * expected.abs().max(1.0), "formula {formula}: got {got}, expected {expected}");
+        assert_eq!(x.rows_read, n, "the whole table, not the on-screen rows");
     }
 
     // 2. Extended Chart Studio: full-table load off the UI thread matches Polars group_by
@@ -258,7 +267,7 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
     }
 
     // 3. Report Studio: row_count == 50000 and live measure matches full 50,000-row sum
-    app.shell6.formula_engine.define("TotalAmt", "SUM(Amount)").unwrap();
+    app.project.model.formula_measures.push(micro_parquet::model::SavedFormulaMeasure { name: "TotalAmt".into(), formula: "SUM(Amount)".into(), meta: Default::default() });
     app.shell6.report_live_sig.clear();
     app.shell6.report_narrative = "Rows={{row_count}}, Total={{TotalAmt}}".into();
     app.shell6.active_panel = micro_parquet::shell6::Panel6::ReportStudio;
@@ -371,8 +380,6 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
 
     // 1. Build a formula measure with folder, kind, time preset, and RAG target band + Wave A chart
     let mut app = crate::ui::tests::test_app("group_c_roundtrip");
-    app.shell6.formula_engine.define("NetRevenue", "SUM(Revenue) * 0.9").unwrap();
-    app.shell6.formula_sources.insert("NetRevenue".into(), "SUM(Revenue) * 0.9".into());
     let expected_meta = MeasureMeta {
         folder: Some("Finance".into()),
         kind: MeasureKind::Flow,
@@ -382,12 +389,15 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
             green_threshold: 1000.0,
             higher_is_better: true,
         }),
+        date_column: None,
     };
-    app.shell6.formula_metas.insert("NetRevenue".into(), expected_meta.clone());
+    app.project.model.formula_measures.push(micro_parquet::model::SavedFormulaMeasure { name: "NetRevenue".into(), formula: "SUM(Revenue) * 0.9".into(), meta: expected_meta.clone() });
 
     let before_val = app
-        .shell6
-        .formula_engine
+        .project
+        .model
+        .formula_engine()
+        .0
         .eval_str(&df, "[NetRevenue]", &FilterContext::new())
         .unwrap()
         .as_number()
@@ -405,7 +415,7 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
 
     // 2. Save to a .pvproj file (and verify it also loads cleanly as .mpproj / cross-edition)
     let mut proj = Project::default();
-    proj.model.formula_measures = app.shell6.export_formula_measures();
+    proj.model.formula_measures = app.project.model.formula_measures.clone();
     proj.extended_charts = app.project.extended_charts.clone();
     proj.dashboard = app.project.dashboard.clone();
 
@@ -416,17 +426,19 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
     // 3. Reopen into a fresh app state and verify every field & evaluated number matches
     let loaded = load_project(&proj_path).expect("load saved project");
     let mut reopened = crate::ui::tests::test_app("group_c_reopened");
-    reopened.shell6.import_formula_measures(&loaded.model.formula_measures);
+    reopened.project.model = loaded.model.clone();
     reopened.project.extended_charts = loaded.extended_charts.clone();
     reopened.project.dashboard = loaded.dashboard.clone();
     if let Some(first) = reopened.project.extended_charts.first().cloned() {
         reopened.shell6.charts_abc.load_saved_chart(&first);
     }
 
-    assert_eq!(reopened.shell6.formula_metas.get("NetRevenue"), Some(&expected_meta));
+    assert_eq!(reopened.project.model.formula_metas().get("NetRevenue"), Some(&expected_meta));
     let after_val = reopened
-        .shell6
-        .formula_engine
+        .project
+        .model
+        .formula_engine()
+        .0
         .eval_str(&df, "[NetRevenue]", &FilterContext::new())
         .unwrap()
         .as_number()

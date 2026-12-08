@@ -188,6 +188,7 @@ impl MicroParquetApp {
                     JobKind::FormulaLive => {
                         self.shell6.formula_testing = false;
                         self.shell6.formula_preview = Some(format!("Error: {msg}"));
+                        self.shell6.measure_explain = Some(Err(msg.clone()));
                         if let Some(l) = line {
                             self.status_message = l;
                         }
@@ -267,19 +268,14 @@ impl MicroParquetApp {
             JobOutput::ModelRows(r) => self.apply_model_rows(*r),
             JobOutput::FormulaLive(r) => {
                 self.shell6.formula_testing = false;
-                let res = r.outcome;
-                self.shell6.formula_preview = Some(match (res.value, res.error) {
-                    (Some(v), _) => match v {
-                        micro_parquet::formula_measures::EvalValue::Number(n) => {
-                            format!("Live value = {n:.4}")
-                        }
-                        micro_parquet::formula_measures::EvalValue::Blank { reason } => {
-                            format!("Blank: {reason}")
-                        }
-                    },
-                    (None, Some(err)) => format!("Error: {err}"),
-                    _ => "No result".to_string(),
-                });
+                // a result for a measure the panel has moved on from is dropped
+                if r.name == self.shell6.explain_for {
+                    self.shell6.formula_preview = match &r.explained {
+                        Ok(x) => Some(format!("{} = {}", r.name, x.value_text)),
+                        Err(e) => Some(format!("Error: {e}")),
+                    };
+                    self.shell6.measure_explain = Some(r.explained);
+                }
             }
             JobOutput::ReportMeasures(r) => {
                 self.shell6.report_live_loading = false;

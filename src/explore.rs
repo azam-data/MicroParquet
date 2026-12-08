@@ -741,11 +741,23 @@ fn table_card(tile: &ExploreTile, tab_key: &str, field: &str, agg: PivotAgg, sta
 /// no charts gives the summary page alone.
 pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec<DashPage> {
     let (mut cards, mut charts): (Vec<DashItem>, Vec<DashItem>) = (Vec::new(), Vec::new());
+    // R10: a balance is never added across dates: a card on a balance column (and a rate weighted by it) reads the last date of
+    // the table's snapshot date column only
+    let dates: Vec<String> = plan.profiles.iter().filter(|p| p.role == ColumnRole::Date).map(|p| p.name.clone()).collect();
+    let snapshot = crate::measures::snapshot_column(&dates, None);
+    let close = |mut k: DashItemKind, balance: &str| -> DashItemKind {
+        if let (DashItemKind::Kpi(spec), Some(d)) = (&mut k, snapshot.as_ref()) {
+            if crate::measures::suggest(balance) == Some(crate::measures::ColumnTag::Balance) {
+                spec.closing_on = Some(d.clone());
+            }
+        }
+        k
+    };
     for tile in &plan.tiles {
         let kind = match &tile.kind {
             // R2: the numbers are live cards over the whole table (after its steps and the page's filters), worked out by the
             // engine each time the table changes; nothing here is a number fixed at explore time.
-            ExploreTileKind::KpiSum { field, .. } => table_card(tile, tab_key, field, PivotAgg::Sum, TableStat::Value, KpiUnit::Auto, 2),
+            ExploreTileKind::KpiSum { field, .. } => close(table_card(tile, tab_key, field, PivotAgg::Sum, TableStat::Value, KpiUnit::Auto, 2), field),
             ExploreTileKind::KpiMean { field, weight: Some(w), .. } => {
                 let mut k = table_card(tile, tab_key, field, PivotAgg::WeightedAvg, TableStat::Value, KpiUnit::AsIs, 2);
                 if let DashItemKind::Kpi(spec) = &mut k {
@@ -753,12 +765,12 @@ pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec
                         value.weight_col = Some(w.clone());
                     }
                 }
-                k
+                close(k, w)
             }
             ExploreTileKind::KpiMean { field, .. } => table_card(tile, tab_key, field, PivotAgg::Average, TableStat::Value, KpiUnit::AsIs, 2),
             ExploreTileKind::KpiCount { .. } => table_card(tile, tab_key, "", PivotAgg::Count, TableStat::Rows, KpiUnit::AsIs, 0),
             ExploreTileKind::KpiTopShare { dim, measure, top_k, .. } => {
-                table_card(tile, tab_key, measure, PivotAgg::Sum, TableStat::TopShare { dim: dim.clone(), k: *top_k }, KpiUnit::Percent, 1)
+                close(table_card(tile, tab_key, measure, PivotAgg::Sum, TableStat::TopShare { dim: dim.clone(), k: *top_k }, KpiUnit::Percent, 1), measure)
             }
             ExploreTileKind::DataQuality { .. } => table_card(tile, tab_key, "", PivotAgg::Count, TableStat::BlankCells, KpiUnit::AsIs, 0),
             // small words, so the warning fits a card's cell
