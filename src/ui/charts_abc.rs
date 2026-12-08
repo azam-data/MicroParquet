@@ -87,6 +87,30 @@ impl ExtendedChartKind {
         }
     }
 
+    /// Every form, in the order the studio lists them.
+    pub fn all() -> impl Iterator<Item = ExtendedChartKind> {
+        Self::WAVE_A.into_iter().chain(Self::WAVE_B).chain(Self::WAVE_C)
+    }
+
+    /// One line on what the form is for, as the main chart gallery shows it.
+    pub fn blurb(self) -> &'static str {
+        match self {
+            Self::Combo => "Bars for one measure and a line for another over the same categories.",
+            Self::Funnel => "Stages from the widest to the narrowest, to see where volume drops.",
+            Self::Gauge => "One number against its scale.",
+            Self::Bullet => "One number against a target and its bands.",
+            Self::Radar => "Two measures across several categories on spokes.",
+            Self::Pareto => "Bars largest first with the running share, to find the few that make most of the total.",
+            Self::SmallMultiples => "The same small chart repeated for each category.",
+            Self::Sunburst => "A hierarchy as rings (HTML export).",
+            Self::CalendarHeatmap => "Values by day of the year (HTML export).",
+            Self::Candlestick => "Open, high, low and close per period (HTML export).",
+            Self::SlopeChart => "Each category's start and end values joined by a line.",
+            Self::GanttTimeline => "Tasks as bars along a timeline (HTML export).",
+            Self::ChoroplethMap => "Values shaded on an offline map.",
+        }
+    }
+
     pub fn is_html_first(self) -> bool {
         Self::WAVE_B.contains(&self)
     }

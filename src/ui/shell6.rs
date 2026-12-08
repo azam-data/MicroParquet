@@ -1907,6 +1907,11 @@ fn draw_block(
                 draw_data(ui, &block_view, w);
             }
         }
+        DesignBlockKind::Extended { chart } => {
+            // R14: sent from the Visuals library: it names its own table and columns, so there is nothing to pick here
+            ui.label(egui::RichText::new(format!("{} chart \u{b7} {}: {} by {}", chart.kind, chart.title, chart.val_col, chart.cat_col)).size(type_scale::CAPTION).color(muted));
+            draw_data(ui, &block_view, w);
+        }
         DesignBlockKind::PageBreak => {
             let (r, _) = ui.allocate_exact_size(egui::vec2(w, 12.0), egui::Sense::hover());
             let y = r.center().y;
