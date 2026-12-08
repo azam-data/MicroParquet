@@ -271,6 +271,8 @@ pub struct MicroParquetApp {
     pub(crate) chart_tabs: HashMap<u64, crate::ui::chart::ChartTabInfo>,
     /// The dashboard view of the open project (Phase 10 D1).
     pub(crate) dashboard_ui: crate::ui::dashboard::DashboardUi,
+    /// R13: the Report studio's data tables (every row of a data tab), by block id.
+    pub(crate) report_tables: std::collections::HashMap<String, ReportTableView>,
     /// When the linked chart tabs last looked at their source tabs (seconds on the egui clock).
     pub(crate) chart_tab_checked_at: f64,
     /// The breadcrumb entries of the chart last drawn (name, rectangle), for the render tests (Phase 8 W6).
@@ -515,6 +517,7 @@ impl MicroParquetApp {
             chart_pop_requests: 0,
             chart_tabs: HashMap::new(),
             dashboard_ui: Default::default(),
+            report_tables: Default::default(),
             chart_tab_checked_at: 0.0,
             drill_rects: Vec::new(),
             show_summary_row: true,
@@ -2073,10 +2076,12 @@ impl MicroParquetApp {
     /// R12: the report's measures (whole table, on the worker) and its tables and charts (by the dashboard's engine path) are
     /// worked out again when what they read changed.
     pub(crate) fn report_tick(&mut self) {
+        let as_of_col = self.report_as_of_column().ok();
         if let Some(tab) = self.report_data_tab_index().and_then(|i| self.tabs.get(i)) {
-            if !self.project.model.formula_measures.is_empty() {
+            // R13: also with no measures, for the as-of date the report's header reads from the data
+            if !self.project.model.formula_measures.is_empty() || !self.shell6.report.blocks.is_empty() {
                 let n = tab.exec_steps.min(tab.steps.len());
-                let sig = format!("{}:{}:{}:{:?}:{:?}", tab.id, n, tab.total_rows, &tab.steps[..n], self.project.model.formula_measures);
+                let sig = format!("{}:{}:{}:{:?}:{:?}:{:?}", tab.id, n, tab.total_rows, &tab.steps[..n], self.project.model.formula_measures, as_of_col);
                 if self.shell6.report_live_sig != sig && !self.shell6.report_live_loading {
                     self.shell6.report_live_loading = true;
                     self.shell6.report_live_sig = sig.clone();
@@ -2089,6 +2094,7 @@ impl MicroParquetApp {
                         temp_dir: self.paths.temp_dir.clone(),
                         engine: self.project.model.formula_engine().0,
                         metas: self.project.model.formula_metas(),
+                        as_of_col: as_of_col.clone(),
                     };
                     self.jobs.submit(
                         micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::ReportMeasures, tab.id),
@@ -2106,11 +2112,49 @@ impl MicroParquetApp {
             .blocks
             .iter()
             .filter_map(|b| match &b.kind {
-                micro_parquet::report_studio::DesignBlockKind::Table { tab } if !tab.is_empty() => Some((report_item_id(&b.id), micro_parquet::dashboard::DashItemKind::Pivot(tab.clone()))),
+                micro_parquet::report_studio::DesignBlockKind::Table { tab } if !tab.is_empty() && self.report_data_table_index(tab).is_none() => Some((report_item_id(&b.id), micro_parquet::dashboard::DashItemKind::Pivot(tab.clone()))),
                 micro_parquet::report_studio::DesignBlockKind::Chart { tab } if !tab.is_empty() => Some((report_item_id(&b.id), micro_parquet::dashboard::DashItemKind::Chart(tab.clone()))),
                 _ => None,
             })
             .collect();
+        // R13: a table block on a data tab prints every row of it, in the column number format
+        let data_blocks: Vec<(String, usize)> = self
+            .shell6
+            .report
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                micro_parquet::report_studio::DesignBlockKind::Table { tab } => self.report_data_table_index(tab).map(|i| (b.id.clone(), i)),
+                _ => None,
+            })
+            .collect();
+        for (block_id, i) in data_blocks {
+            let Some(tab) = self.tabs.get(i) else { continue };
+            let n = tab.exec_steps.min(tab.steps.len());
+            let sig = format!("{}:{}:{}:{:?}:{:?}:{:?}:{}", tab.id, n, tab.total_rows, &tab.steps[..n], tab.col_formats, self.num_format, self.global_decimals);
+            let view = self.report_tables.entry(block_id.clone()).or_default();
+            if view.sig == sig {
+                continue;
+            }
+            view.sig = sig.clone();
+            view.pending = true;
+            view.table = None;
+            let req = micro_parquet::tab_jobs::ReportTableRequest {
+                block_id: block_id.clone(),
+                sig,
+                title: tab.title.clone(),
+                source: tab.source.clone(),
+                steps: tab.steps[..n].to_vec(),
+                temp_dir: self.paths.temp_dir.clone(),
+                col_formats: tab.col_formats.clone(),
+                num_format: self.num_format,
+                decimals: self.global_decimals,
+            };
+            let scope = crate::ui::dashboard::scope_of(&format!("report_table_{block_id}"));
+            self.jobs.submit(micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::ReportTable, scope), format!("Reading every row of {} for the report", tab.title), false, move |ctx| {
+                micro_parquet::tab_jobs::report_table_job(req, ctx).map(|r| micro_parquet::tab_jobs::JobOutput::ReportTable(Box::new(r)))
+            });
+        }
         for (id, kind) in blocks {
             let item = micro_parquet::dashboard::DashItem { id: id.clone(), kind, ..Default::default() };
             let res = match self.dash_resolve(&item) {
@@ -2156,15 +2200,91 @@ impl MicroParquetApp {
         for (id, title) in ids {
             data_tabs.push((self.model_ensure_key(id), title));
         }
-        crate::ui::shell6::ReportCtx { active_info, measures, pivot_tabs, chart_tabs, data_tabs }
+        let as_of = self.report_as_of_text();
+        crate::ui::shell6::ReportCtx { active_info, measures, pivot_tabs, chart_tabs, data_tabs, as_of }
+    }
+
+    /// R13: "Pick logo…" in the report's header settings: the picture goes in the project (made small, as a dashboard picture).
+    fn report_pick_logo(&mut self) {
+        if !std::mem::take(&mut self.shell6.report_pick_logo) || self.shell6.mode.is_read_only() {
+            return;
+        }
+        #[cfg(not(test))]
+        if let Some(path) = rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() {
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Logo".into());
+            match std::fs::read(&path).map_err(|e| anyhow::anyhow!("The logo {} could not be read: {}. Check the file and try again.", path.display(), e)).and_then(|b| micro_parquet::dashboard::ImageSpec::from_bytes(&name, &b)) {
+                Ok(spec) => self.set_report_logo(Some(spec)),
+                Err(e) => self.shell6.report_status = Some(format!("{e:#}")),
+            }
+        }
+    }
+
+    /// R13: puts a logo in the report's header (or takes it out): one undo step.
+    pub(crate) fn set_report_logo(&mut self, logo: Option<micro_parquet::dashboard::ImageSpec>) {
+        if self.shell6.mode.is_read_only() || self.shell6.report.logo == logo {
+            return;
+        }
+        self.shell6.push_undo("Report logo");
+        self.shell6.report.logo = logo;
+    }
+
+    /// R13: the tab a table block shows when it names a data tab (not a pivot, not a chart): it prints every row.
+    pub(crate) fn report_data_table_index(&self, key: &str) -> Option<usize> {
+        let i = self.tabs.iter().position(|t| self.project.keys.get(&t.id).map(String::as_str) == Some(key))?;
+        let t = &self.tabs[i];
+        (!self.chart_tabs.contains_key(&t.id) && !self.tab_is_pivot(i) && !matches!(t.source, micro_parquet::models::TabSource::Unavailable { .. })).then_some(i)
+    }
+
+    /// R13: the snapshot date column of the report's table (picked on the Visuals shelves, else named "Process Date",
+    /// "As of"…, else the only date column), or why there is none.
+    pub(crate) fn report_as_of_column(&self) -> Result<String, String> {
+        let Some(tab) = self.report_data_tab_index().and_then(|i| self.tabs.get(i)) else {
+            return Err("no table is open".to_string());
+        };
+        let dates = crate::ui::visuals_shelf::date_columns(tab);
+        if dates.is_empty() {
+            return Err(format!("'{}' has no date column", tab.title));
+        }
+        crate::ui::visuals_shelf::snapshot_column(&dates, self.shell6.shelf_date_cols.get(&tab.id))
+            .ok_or_else(|| format!("'{}' has several date columns ({}) and none is named as the date the balances are on (such as Process Date); pick it on the Visuals shelves", tab.title, dates.join(", ")))
+    }
+
+    /// R13: the report's as-of date ("31 Oct 2026"): the model's as-of date in a project with a calendar, else the last date of
+    /// the report table's snapshot column, worked out over every row. Else why there is none.
+    pub(crate) fn report_as_of_text(&self) -> Result<String, String> {
+        if let Some((d, _)) = self.model_as_of() {
+            return Ok(micro_parquet::model_calendar::long_date(d));
+        }
+        self.report_as_of_column()?;
+        match &self.shell6.report_as_of {
+            Some(Ok(d)) => Ok(micro_parquet::model_calendar::long_date(*d)),
+            Some(Err(e)) => Err(e.clone()),
+            None => Err("being worked out".to_string()),
+        }
     }
 
     pub(crate) fn render_report_studio_live(&mut self, ui: &mut egui::Ui) {
         self.report_tick();
         let rc = self.report_ctx();
         let fallback = format!("{} Executive Report", micro_parquet::edition::APP_NAME);
+        let data_ids: std::collections::HashSet<String> = self
+            .shell6
+            .report
+            .blocks
+            .iter()
+            .filter(|b| matches!(&b.kind, micro_parquet::report_studio::DesignBlockKind::Table { tab } if self.report_data_table_index(tab).is_some()))
+            .map(|b| b.id.clone())
+            .collect();
+        self.report_pick_logo();
         let items = &self.dashboard_ui.items;
-        let action = crate::ui::shell6::render_report_studio_panel_live(ui, &mut self.shell6, &fallback, &rc, &mut |ui, block, w| draw_report_data(ui, items, block, w));
+        let tables = &self.report_tables;
+        let action = crate::ui::shell6::render_report_studio_panel_live(ui, &mut self.shell6, &fallback, &rc, &mut |ui, block, w| {
+            if data_ids.contains(&block.id) {
+                draw_report_data_table(ui, tables.get(&block.id), block, w)
+            } else {
+                draw_report_data(ui, items, block, w)
+            }
+        });
         if action == Some(crate::ui::shell6::ReportStudioAction::ExportPdf) {
             #[cfg(not(test))]
             if let Some(dest) = rfd::FileDialog::new().add_filter("PDF Document", &["pdf"]).set_file_name("report.pdf").save_file() {
@@ -2178,9 +2298,30 @@ impl MicroParquetApp {
         }
     }
 
-    /// R12: the report as a PDF. Every number comes from the engine: tokens from the measures worked out on the whole table,
-    /// tables from the pivot tabs' results (as the screen shows them). A table still being worked out stops the export.
+    /// R12/R13: the report as a PDF. Every number comes from the engine: tokens from the measures worked out on the whole table,
+    /// pivot tables and charts from the dashboard's engine path (as the screen shows them), data tables from every row of the
+    /// data tab in the column number format. Anything still being worked out stops the export.
     pub(crate) fn export_report_design(&mut self, dest: &std::path::Path) -> anyhow::Result<String> {
+        let (doc, live, as_of) = self.report_document()?;
+        let rep = micro_parquet::report_studio::export_report_pdf(&doc, &live, dest)?;
+        let mut msg = format!("Exported {} page(s) to {}", rep.page_count, dest.display());
+        if !rep.chart_problems.is_empty() {
+            msg.push_str(&format!(". Charts not drawn: {}", rep.chart_problems.join("; ")));
+        }
+        if !rep.missing_live_keys.is_empty() {
+            msg.push_str(&format!(". Not worked out: {}", rep.missing_live_keys.join(", ")));
+        }
+        if let (Err(why), false) = (&as_of, self.shell6.report.hide_as_of) {
+            msg.push_str(&format!(". No as-of date in the header: {why}"));
+        }
+        Ok(msg)
+    }
+
+    /// R13: the report's paper document (every number from the engine), the token values, and the as-of date (or why none).
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn report_document(&mut self) -> anyhow::Result<(micro_parquet::report_studio::ReportDocument, std::collections::HashMap<String, String>, Result<String, String>)> {
+        use micro_parquet::dashboard::ItemData;
+        use micro_parquet::report_studio::{DesignBlockKind, ReportBlock};
         let rc = self.report_ctx();
         if self.shell6.report_live_loading {
             anyhow::bail!("The report's measures are still being worked out. Export again in a moment.");
@@ -2188,40 +2329,107 @@ impl MicroParquetApp {
         let live = self.shell6.report_live_with(rc.active_info.as_ref().map(|(_, r, c)| (*r, *c)));
         let fallback = format!("{} Executive Report", micro_parquet::edition::APP_NAME);
         let items = &self.dashboard_ui.items;
-        let titles: std::collections::HashMap<String, String> = rc.pivot_tabs.iter().cloned().collect();
-        let blocks = self.shell6.report.blocks.clone();
-        let (doc, charts) = self.shell6.report.to_document(&fallback, 16.0, |tab| {
-            let b = blocks.iter().find(|b| matches!(&b.kind, micro_parquet::report_studio::DesignBlockKind::Table { tab: t } if t == tab));
-            let view = b.and_then(|b| items.get(&report_item_id(&b.id)));
+        let tables = &self.report_tables;
+        let titles: std::collections::HashMap<String, String> = rc.pivot_tabs.iter().chain(rc.chart_tabs.iter()).chain(rc.data_tabs.iter()).cloned().collect();
+        let data_keys: Vec<String> = self.shell6.report.blocks.iter().filter_map(|b| match &b.kind {
+            DesignBlockKind::Table { tab } if self.report_data_table_index(tab).is_some() => Some(tab.clone()),
+            _ => None,
+        }).collect();
+        let as_of = rc.as_of.clone();
+        let doc = self.shell6.report.to_document(&fallback, as_of.as_ref().ok().map(String::as_str), |b| {
+            let (tab, chart) = match &b.kind {
+                DesignBlockKind::Table { tab } => (tab, false),
+                DesignBlockKind::Chart { tab } => (tab, true),
+                _ => anyhow::bail!("This block has no table or chart."),
+            };
             let title = titles.get(tab).cloned().unwrap_or_else(|| tab.to_string());
+            if !chart && data_keys.contains(tab) {
+                return match tables.get(&b.id).and_then(|v| v.table.as_ref()) {
+                    Some(Ok(t)) => Ok(ReportBlock::FlowTable { title, headers: t.headers.clone(), rows: t.rows.clone(), right: t.right.clone(), label_cols: 1, note: None }),
+                    Some(Err(e)) => anyhow::bail!("The table '{}' can't be printed: {}", title, e),
+                    None => anyhow::bail!("The table '{}' is still being read. Export again in a moment.", title),
+                };
+            }
+            let view = items.get(&report_item_id(&b.id));
             match view {
-                Some(v) if v.error.is_some() => anyhow::bail!("The table '{}' could not be worked out: {}", title, v.error.clone().unwrap_or_default()),
-                Some(crate::ui::dashboard::ItemView { data: Some(micro_parquet::dashboard::ItemData::Table(t)), pending: None, .. }) => {
+                Some(v) if v.error.is_some() => anyhow::bail!("'{}' could not be worked out: {}", title, v.error.clone().unwrap_or_default()),
+                Some(v) if v.pending.is_some() => anyhow::bail!("'{}' is still being worked out. Export again in a moment.", title),
+                Some(crate::ui::dashboard::ItemView { data: Some(ItemData::Table(t)), .. }) if !chart => {
                     let (h, r) = crate::app::MicroParquetApp::dash_table_rows(t, Default::default());
-                    Ok((title, h, r))
+                    let right = (0..h.len()).map(|c| c >= t.label_columns).collect();
+                    let note = Some(t.notes.join(" ")).filter(|n| !n.trim().is_empty());
+                    Ok(ReportBlock::FlowTable { title, headers: h, rows: r, right, label_cols: t.label_columns, note })
                 }
-                Some(crate::ui::dashboard::ItemView { data: Some(micro_parquet::dashboard::ItemData::Problem(p)), .. }) => anyhow::bail!("The table '{}' can't be shown: {}", title, p),
-                _ => anyhow::bail!("The table '{}' is still being worked out. Export again in a moment.", title),
+                Some(v @ crate::ui::dashboard::ItemView { data: Some(ItemData::Chart(c)), .. }) if chart => {
+                    let (divisor, decimals, unit) = v.scale.clone().unwrap_or((1.0, 2, String::new()));
+                    Ok(ReportBlock::Chart { chart: c.clone(), divisor, decimals, unit })
+                }
+                Some(crate::ui::dashboard::ItemView { data: Some(ItemData::Problem(p)), .. }) => anyhow::bail!("'{}' can't be shown: {}", title, p),
+                Some(crate::ui::dashboard::ItemView { data: Some(_), .. }) => anyhow::bail!("'{}' is not a pivot table or a chart the report can print.", title),
+                _ => anyhow::bail!("'{}' is still being worked out. Export again in a moment.", title),
             }
         })?;
         if doc.blocks.is_empty() {
-            anyhow::bail!("The report has nothing to print yet. Add a heading, text, KPI strip or table.");
+            anyhow::bail!("The report has nothing to print yet. Add a heading, text, KPI strip, table or chart.");
         }
-        let rep = micro_parquet::report_studio::export_report_pdf(&doc, &live, dest)?;
-        let mut msg = format!("Exported {} page(s) to {}", rep.page_count, dest.display());
-        if !charts.is_empty() {
-            msg.push_str(&format!(". {} chart block(s) are not in this PDF yet: charts print from the next release.", charts.len()));
-        }
-        if !rep.missing_live_keys.is_empty() {
-            msg.push_str(&format!(". Not worked out: {}", rep.missing_live_keys.join(", ")));
-        }
-        Ok(msg)
+        Ok((doc, live, as_of))
     }
+}
+
+/// R13: a Report studio data table: every row of a data tab, worked out on the worker.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ReportTableView {
+    pub sig: String,
+    pub pending: bool,
+    pub table: Option<Result<std::sync::Arc<micro_parquet::tab_jobs::ReportTableText>, String>>,
 }
 
 /// R12: a report block's id in the dashboard's item cache.
 pub(crate) fn report_item_id(block: &str) -> String {
     format!("report_{block}")
+}
+
+/// The rows of a data table the designer shows; the PDF prints them all.
+const REPORT_PREVIEW_ROWS: usize = 12;
+
+/// R13: a table block on a data tab: its first rows as the PDF prints them (same words, numbers on the right), and how many
+/// rows the PDF prints.
+fn draw_report_data_table(ui: &mut egui::Ui, view: Option<&ReportTableView>, block: &micro_parquet::report_studio::DesignBlock, w: f32) {
+    let light = micro_parquet::design::active_palette(false);
+    let muted = crate::ui::theme::rgb(light.text.tertiary);
+    let ink = crate::ui::theme::rgb(light.text.primary);
+    let bad = crate::ui::theme::rgb(light.status.bad.fg);
+    match view.and_then(|v| v.table.as_ref()) {
+        None => {
+            ui.label(egui::RichText::new("Reading every row\u{2026}").color(muted));
+        }
+        Some(Err(e)) => {
+            ui.add(egui::Label::new(egui::RichText::new(format!("Can't be printed: {e}")).color(bad)).wrap());
+        }
+        Some(Ok(t)) => {
+            egui::ScrollArea::horizontal().id_salt(("report_data_table", block.id.as_str())).max_width(w).show(ui, |ui| {
+                egui::Grid::new(("report_data_grid", block.id.as_str())).striped(true).spacing(egui::vec2(12.0, 2.0)).show(ui, |ui| {
+                    let cell = |ui: &mut egui::Ui, text: egui::RichText, right: bool| {
+                        let layout = if right { egui::Layout::right_to_left(egui::Align::Center) } else { egui::Layout::left_to_right(egui::Align::Center) };
+                        ui.with_layout(layout, |ui| ui.label(text));
+                    };
+                    for (c, h) in t.headers.iter().enumerate() {
+                        cell(ui, crate::ui::theme::semibold(h).color(ink), t.right.get(c).copied().unwrap_or(false));
+                    }
+                    ui.end_row();
+                    for r in t.rows.iter().take(REPORT_PREVIEW_ROWS) {
+                        for (c, v) in r.iter().enumerate() {
+                            cell(ui, egui::RichText::new(v).color(ink), t.right.get(c).copied().unwrap_or(false));
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+            let n = t.rows.len();
+            let more = if n > REPORT_PREVIEW_ROWS { format!("The first {} of {} rows. The PDF prints all of them, with the header on every page.", REPORT_PREVIEW_ROWS, micro_parquet::models::format_with_commas(n as f64, 0)) } else { format!("{n} rows.") };
+            ui.label(egui::RichText::new(more).size(crate::ui::theme::TEXT_LABEL).color(muted));
+        }
+    }
 }
 
 /// R12: a table or chart block of the report, from the numbers the engine worked out (drawn on white paper).
@@ -2252,8 +2460,9 @@ fn draw_report_data(ui: &mut egui::Ui, items: &std::collections::HashMap<String,
         }
         (Some(ItemData::Chart(data)), _) => {
             let (divisor, decimals, unit) = view.scale.clone().unwrap_or((1.0, 2, String::new()));
-            let opts = micro_parquet::charts::layout::LayoutOpts { dark: false, divisor, decimals, unit, bare: true, colours: None };
-            let h = (w * 0.5).clamp(160.0, 320.0);
+            // R13: the whole chart (title, unit, legend, footnote), as the PDF prints it, at the PDF's shape
+            let opts = micro_parquet::charts::layout::LayoutOpts { dark: false, divisor, decimals, unit, bare: false, colours: None };
+            let h = (w * 0.55).clamp(180.0, 420.0);
             ui.allocate_ui(egui::vec2(w, h), |ui| {
                 let _ = crate::ui::chart_render::show_chart_with(ui, egui::Id::new(("report_chart", block.id.clone())), data, &opts, Some(h), None);
             });

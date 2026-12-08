@@ -1,9 +1,16 @@
 //! OB3c: Paginated Report Studio — A4/Letter portrait & landscape paper reports,
 //! flowing tables with repeated headers, live measure numbers in narrative text,
 //! sections, auto-generated Table of Contents, and print-safe vector PDF export.
+//!
+//! R13: the running header (logo, title, as-of date) and footer (footer text, "Page n of N"), tables whose columns are
+//! measured and split into parts when wider than the page, text that wraps to the page and runs onto the next one, and
+//! charts drawn with the app's chart layout.
 
-use crate::charts::pdf::add_fonts;
+use crate::charts::data::ChartData;
+use crate::charts::layout::{LayoutOpts, Measure};
+use crate::charts::pdf::{add_fonts, draw_chart, ChartArea, PdfMeasure};
 use crate::design::active_palette;
+use crate::pdf_layout::{text_width_mm, wrap_text_mm, FontKind, PAD_MM};
 use anyhow::{bail, Context, Result};
 use printpdf::*;
 use serde::{Deserialize, Serialize};
@@ -57,21 +64,50 @@ pub enum ReportBlock {
         title: String,
         headers: Vec<String>,
         rows: Vec<Vec<String>>,
+        /// R13: per column, whether its values are right-aligned (numbers). A column past the end is left-aligned.
+        #[serde(default)]
+        right: Vec<bool>,
+        /// R13: the leading label columns, repeated in every part when the table is wider than the page.
+        #[serde(default)]
+        label_cols: usize,
+        /// R13: a line under the table (the pivot's notes).
+        #[serde(default)]
+        note: Option<String>,
+    },
+    /// R13: a chart, drawn with the app's chart layout (the screen's). Never saved: its numbers come from the engine.
+    #[serde(skip)]
+    Chart {
+        chart: Box<ChartData>,
+        divisor: f64,
+        decimals: usize,
+        unit: String,
     },
     PageBreak,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReportDocument {
     pub title: String,
     pub subtitle: String,
+    /// The words at the right of the running header ("As of 31 Oct 2026"); empty: none.
     pub as_of: String,
+    /// The words at the left of the footer; `None` or empty: none.
     pub confidentiality: Option<String>,
     pub paper: PaperSize,
     pub orientation: Orientation,
     pub margin_mm: f32,
     pub include_toc: bool,
     pub blocks: Vec<ReportBlock>,
+    /// R13: the logo at the left of the running header (PNG or JPEG bytes).
+    #[serde(skip)]
+    pub logo: Option<Vec<u8>>,
+    /// R13: "Page n of N" at the right of the footer.
+    #[serde(default = "yes")]
+    pub page_numbers: bool,
 }
 
 impl Default for ReportDocument {
@@ -86,6 +122,8 @@ impl Default for ReportDocument {
             margin_mm: 14.0,
             include_toc: true,
             blocks: Vec::new(),
+            logo: None,
+            page_numbers: true,
         }
     }
 }
@@ -123,9 +161,14 @@ pub fn resolve_live_text(template: &str, live_values: &HashMap<String, String>) 
 pub enum PlacedElement {
     Toc { entries: Vec<(String, usize)> },
     Heading { title: String, subtitle: Option<String> },
+    /// Text wrapped to the page's width (a long text is cut at a line and goes on in the next page's paragraph).
     Paragraph { text: String },
     KpiRow { items: Vec<(String, String, Option<String>)> },
-    TableSlice { title: String, headers: Vec<String>, rows: Vec<Vec<String>>, is_continuation: bool },
+    /// A part of a table on one page: its columns' widths (mm) and alignment, the header and the rows that fit.
+    TableSlice { title: String, headers: Vec<String>, rows: Vec<Vec<String>>, is_continuation: bool, widths: Vec<f32>, right: Vec<bool> },
+    /// A small line under a table.
+    Note { text: String },
+    Chart { chart: Box<ChartData>, divisor: f64, decimals: usize, unit: String, height_mm: f32 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -148,6 +191,112 @@ pub struct ReportPdfStats {
     pub repeated_table_headers: usize,
     pub toc_sections: usize,
     pub missing_live_keys: Vec<String>,
+    /// R13: charts drawn in the PDF.
+    pub charts: usize,
+    /// R13: charts that printed their message instead of the plot (too small, no data), with why.
+    pub chart_problems: Vec<String>,
+}
+
+/// The running header's height: logo, title and as-of date, and the rule under them.
+pub const REPORT_HEADER_MM: f32 = 14.0;
+/// Room kept above the footer line.
+const FOOTER_GAP_MM: f32 = 4.0;
+const BODY_PT: f32 = 9.5;
+const BODY_LINE_MM: f32 = 4.6;
+const PARA_GAP_MM: f32 = 2.5;
+const TABLE_PT: f32 = 8.0;
+const TABLE_TITLE_MM: f32 = 6.5;
+const TABLE_HEAD_MM: f32 = 6.0;
+/// One table row.
+pub const REPORT_ROW_MM: f32 = 5.0;
+const TABLE_GAP_MM: f32 = 3.0;
+const NOTE_PT: f32 = 7.5;
+const NOTE_LINE_MM: f32 = 3.8;
+/// A text column (a label) is at most this wide; a longer label is cut with "...". Numbers are never cut.
+const TEXT_COL_MAX_MM: f32 = 70.0;
+const MIN_COL_MM: f32 = 10.0;
+const ELLIPSIS: &str = "...";
+
+/// `text` cut with "..." so it is at most `max_mm` wide.
+fn cut_to(text: &str, max_mm: f32, pt: f32, font: FontKind) -> String {
+    if text_width_mm(text, pt, font) <= max_mm {
+        return text.to_string();
+    }
+    let room = max_mm - text_width_mm(ELLIPSIS, pt, font);
+    let mut out = String::new();
+    for c in text.chars() {
+        out.push(c);
+        if text_width_mm(&out, pt, font) > room {
+            out.pop();
+            break;
+        }
+    }
+    format!("{}{}", out.trim_end(), ELLIPSIS)
+}
+
+/// The width of each column of a table (mm, padding included) and its cells, with labels longer than
+/// `TEXT_COL_MAX_MM` cut. Numbers (right-aligned columns) are never cut.
+pub fn measure_table(headers: &[String], rows: &[Vec<String>], right: &[bool]) -> (Vec<f32>, Vec<String>, Vec<Vec<String>>) {
+    let n = headers.len();
+    let is_right = |c: usize| right.get(c).copied().unwrap_or(false);
+    let cap = TEXT_COL_MAX_MM - 2.0 * PAD_MM;
+    let heads: Vec<String> = headers.iter().map(|h| cut_to(h, cap, TABLE_PT, FontKind::Bold)).collect();
+    let mut widths: Vec<f32> = heads.iter().map(|h| text_width_mm(h, TABLE_PT, FontKind::Bold)).collect();
+    let mut cells = Vec::with_capacity(rows.len());
+    for r in rows {
+        let mut line = Vec::with_capacity(n);
+        for (c, w) in widths.iter_mut().enumerate() {
+            let s = r.get(c).cloned().unwrap_or_default();
+            let s = if is_right(c) { s } else { cut_to(&s, cap, TABLE_PT, FontKind::Regular) };
+            *w = w.max(text_width_mm(&s, TABLE_PT, FontKind::Regular));
+            line.push(s);
+        }
+        cells.push(line);
+    }
+    let widths = widths.into_iter().map(|w| (w + 2.0 * PAD_MM).max(MIN_COL_MM)).collect();
+    (widths, heads, cells)
+}
+
+/// The columns of each part of a table no wider than `room_mm`: the label columns, then as many other columns as fit.
+/// A table that fits is one part.
+pub fn column_parts(title: &str, widths: &[f32], label_cols: usize, room_mm: f32) -> Result<Vec<Vec<usize>>> {
+    let n = widths.len();
+    if widths.iter().sum::<f32>() <= room_mm || n == 0 {
+        return Ok(vec![(0..n).collect()]);
+    }
+    let labels: Vec<usize> = (0..label_cols.min(n)).collect();
+    let label_w: f32 = labels.iter().map(|&c| widths[c]).sum();
+    let mut parts = Vec::new();
+    let mut cur = labels.clone();
+    let mut cur_w = label_w;
+    for (c, &w) in widths.iter().enumerate().skip(labels.len()) {
+        if cur_w + w > room_mm && cur.len() > labels.len() {
+            parts.push(std::mem::replace(&mut cur, labels.clone()));
+            cur_w = label_w;
+        }
+        if cur_w + w > room_mm {
+            bail!(
+                "The table '{}' is too wide for the page even one column at a time ({:.0} mm with its row labels; the page has {:.0} mm). Pick A4 Landscape, or fewer row fields.",
+                title,
+                cur_w + w,
+                room_mm
+            );
+        }
+        cur.push(c);
+        cur_w += w;
+    }
+    if cur.len() > labels.len() || parts.is_empty() {
+        if cur_w > room_mm {
+            bail!("The table '{}' has row labels wider than the page ({:.0} mm; the page has {:.0} mm). Pick A4 Landscape, or fewer row fields.", title, cur_w, room_mm);
+        }
+        parts.push(cur);
+    }
+    Ok(parts)
+}
+
+/// The height a chart takes on a page `content_w` wide with `body_h` of room.
+pub fn chart_height_mm(content_w: f32, body_h: f32) -> f32 {
+    (content_w * 0.55).min(body_h - 4.0).max(40.0)
 }
 
 /// Lays out `doc` into concrete paginated pages with flowing tables (repeating headers on
@@ -156,10 +305,9 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
     if doc.blocks.is_empty() {
         bail!("Report document has no content blocks.");
     }
-    let (_w_mm, h_mm) = doc.paper.dims_mm(doc.orientation);
-    let header_mm = 12.0_f32;
-    let footer_mm = 10.0_f32;
-    let body_h_mm = (h_mm - 2.0 * doc.margin_mm - header_mm - footer_mm).max(60.0);
+    let (w_mm, h_mm) = doc.paper.dims_mm(doc.orientation);
+    let content_w = w_mm - 2.0 * doc.margin_mm;
+    let body_h_mm = (h_mm - 2.0 * doc.margin_mm - REPORT_HEADER_MM - FOOTER_GAP_MM).max(60.0);
 
     let mut pages: Vec<PaginatedPage> = Vec::new();
     let mut toc_entries: Vec<(String, usize)> = Vec::new();
@@ -178,8 +326,8 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
                 page_number: pno,
                 elements: std::mem::take(cur),
             });
-            *used = 0.0;
         }
+        *used = 0.0;
     };
 
     for block in &doc.blocks {
@@ -203,13 +351,27 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
             ReportBlock::Narrative { template } => {
                 let (resolved, mut miss) = resolve_live_text(template, live_values);
                 missing_live_keys.append(&mut miss);
-                let est_lines = ((resolved.chars().count() as f32 / 90.0).ceil().max(1.0)) as usize;
-                let need = est_lines as f32 * 4.8 + 4.0;
-                if used_h + need > body_h_mm {
-                    flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                // R13: wrapped to the page's width; what does not fit goes on at the top of the next page
+                let lines = wrap_text_mm(&resolved, content_w, BODY_PT, FontKind::Regular);
+                let mut i = 0usize;
+                while i < lines.len() {
+                    let mut fit = ((body_h_mm - used_h - PARA_GAP_MM) / BODY_LINE_MM).floor().max(0.0) as usize;
+                    if fit == 0 {
+                        if !cur_elems.is_empty() {
+                            flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                            continue;
+                        }
+                        fit = 1;
+                    }
+                    let end = (i + fit).min(lines.len());
+                    let text = if i == 0 && end == lines.len() { resolved.clone() } else { lines[i..end].join("\n") };
+                    cur_elems.push(PlacedElement::Paragraph { text });
+                    used_h += (end - i) as f32 * BODY_LINE_MM + PARA_GAP_MM;
+                    i = end;
+                    if i < lines.len() {
+                        flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                    }
                 }
-                cur_elems.push(PlacedElement::Paragraph { text: resolved });
-                used_h += need;
             }
             ReportBlock::KpiStrip { items } => {
                 let need = 22.0_f32;
@@ -230,43 +392,76 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
                 cur_elems.push(PlacedElement::KpiRow { items: resolved_items });
                 used_h += need;
             }
-            ReportBlock::FlowTable { title, headers, rows } => {
-                let title_h = 7.0_f32;
-                let hdr_h = 6.5_f32;
-                let row_h = 5.5_f32;
-
-                let mut row_idx = 0usize;
-                let mut is_cont = false;
-                while row_idx < rows.len() || (rows.is_empty() && !is_cont) {
-                    let overhead = title_h + hdr_h + 4.0;
-                    if used_h + overhead + row_h > body_h_mm {
+            ReportBlock::FlowTable { title, headers, rows, right, label_cols, note } => {
+                // R13: columns measured; a table wider than the page goes in parts, each with the row labels again
+                let (widths, heads, cells) = measure_table(headers, rows, right);
+                let parts = column_parts(title, &widths, *label_cols, content_w)?;
+                let n_parts = parts.len();
+                for (pi, cols) in parts.iter().enumerate() {
+                    let ptitle = if n_parts > 1 {
+                        let first = cols.get((*label_cols).min(cols.len().saturating_sub(1))).copied().unwrap_or(0);
+                        let last = cols.last().copied().unwrap_or(0);
+                        format!(
+                            "{} (part {} of {}: columns {} to {})",
+                            title,
+                            pi + 1,
+                            n_parts,
+                            heads.get(first).map(String::as_str).unwrap_or(""),
+                            heads.get(last).map(String::as_str).unwrap_or("")
+                        )
+                    } else {
+                        title.clone()
+                    };
+                    let p_widths: Vec<f32> = cols.iter().map(|&c| widths[c]).collect();
+                    let p_right: Vec<bool> = cols.iter().map(|&c| right.get(c).copied().unwrap_or(false)).collect();
+                    let p_heads: Vec<String> = cols.iter().map(|&c| heads[c].clone()).collect();
+                    let overhead = TABLE_TITLE_MM + TABLE_HEAD_MM + TABLE_GAP_MM;
+                    let mut start = 0usize;
+                    let mut cont = false;
+                    loop {
+                        if used_h + overhead + REPORT_ROW_MM > body_h_mm {
+                            flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                        }
+                        let fit = (((body_h_mm - used_h - overhead) / REPORT_ROW_MM).floor().max(0.0) as usize).max(1);
+                        let end = (start + fit).min(cells.len());
+                        if cont {
+                            repeated_table_headers += 1;
+                        }
+                        cur_elems.push(PlacedElement::TableSlice {
+                            title: if cont { format!("{ptitle} (continued)") } else { ptitle.clone() },
+                            headers: p_heads.clone(),
+                            rows: cells[start..end].iter().map(|r| cols.iter().map(|&c| r[c].clone()).collect()).collect(),
+                            is_continuation: cont,
+                            widths: p_widths.clone(),
+                            right: p_right.clone(),
+                        });
+                        used_h += overhead + (end - start) as f32 * REPORT_ROW_MM;
+                        start = end;
+                        if start >= cells.len() {
+                            break;
+                        }
                         flush_page(&mut pages, &mut cur_elems, &mut used_h);
-                    }
-                    let avail = (body_h_mm - used_h - overhead).max(row_h);
-                    let fit = ((avail / row_h).floor() as usize).max(1);
-                    let end = (row_idx + fit).min(rows.len());
-                    if is_cont {
-                        repeated_table_headers += 1;
-                    }
-                    cur_elems.push(PlacedElement::TableSlice {
-                        title: if is_cont {
-                            format!("{title} (continued)")
-                        } else {
-                            title.clone()
-                        },
-                        headers: headers.clone(),
-                        rows: rows[row_idx..end].to_vec(),
-                        is_continuation: is_cont,
-                    });
-                    used_h += overhead + (end - row_idx) as f32 * row_h;
-                    row_idx = end;
-                    is_cont = true;
-                    if row_idx < rows.len() {
-                        flush_page(&mut pages, &mut cur_elems, &mut used_h);
-                    } else if rows.is_empty() {
-                        break;
+                        cont = true;
                     }
                 }
+                if let Some(note) = note.as_ref().filter(|n| !n.trim().is_empty()) {
+                    let lines = wrap_text_mm(note, content_w, NOTE_PT, FontKind::Regular).len().max(1);
+                    let need = lines as f32 * NOTE_LINE_MM + 2.0;
+                    if used_h + need > body_h_mm {
+                        flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                    }
+                    cur_elems.push(PlacedElement::Note { text: note.clone() });
+                    used_h += need;
+                }
+            }
+            ReportBlock::Chart { chart, divisor, decimals, unit } => {
+                let h = chart_height_mm(content_w, body_h_mm);
+                let need = h + 4.0;
+                if used_h + need > body_h_mm {
+                    flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                }
+                cur_elems.push(PlacedElement::Chart { chart: chart.clone(), divisor: *divisor, decimals: *decimals, unit: unit.clone(), height_mm: h });
+                used_h += need;
             }
         }
     }
@@ -299,6 +494,32 @@ fn pdf_rgb(c: crate::design::Rgb) -> Color {
     ))
 }
 
+/// The logo as a JPEG for the PDF (a see-through PNG is laid on white paper), and its size in pixels.
+fn logo_jpeg(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
+    let img = ::image::load_from_memory(bytes).context("The report's logo could not be read. Pick the logo again in the report's header settings.")?.to_rgba8();
+    let (w, h) = (img.width(), img.height());
+    if w == 0 || h == 0 {
+        bail!("The report's logo is an empty picture. Pick another logo.");
+    }
+    let mut rgb = ::image::RgbImage::new(w, h);
+    for (x, y, p) in img.enumerate_pixels() {
+        let a = p[3] as f32 / 255.0;
+        let on_white = |v: u8| (v as f32 * a + 255.0 * (1.0 - a)).round().clamp(0.0, 255.0) as u8;
+        rgb.put_pixel(x, y, ::image::Rgb([on_white(p[0]), on_white(p[1]), on_white(p[2])]));
+    }
+    let mut jpg = Vec::new();
+    ::image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 92).encode_image(&rgb).context("The report's logo could not be prepared for the PDF.")?;
+    Ok((jpg, w, h))
+}
+
+/// The logo's size on the page (mm): 9 mm high, at most 40 mm wide.
+pub fn logo_size_mm(w_px: u32, h_px: u32) -> (f32, f32) {
+    let ratio = w_px as f32 / h_px.max(1) as f32;
+    let h = 9.0_f32;
+    let w = (h * ratio).min(40.0);
+    (w, w / ratio.max(f32::EPSILON))
+}
+
 /// Exports `doc` to a print-safe vector PDF with embedded Source Sans 3 fonts, DS1 brand tokens,
 /// running headers/footers (`Page n of N` + confidentiality), repeated table headers, and TOC.
 pub fn export_report_pdf(
@@ -313,10 +534,21 @@ pub fn export_report_pdf(
 
     let (pdf, p0, l0) = PdfDocument::new(doc.title.as_str(), Mm(w_mm), Mm(h_mm), "Layer 1");
     let fonts = add_fonts(&pdf)?;
+    let measure = PdfMeasure::new();
+    // the width of words in the embedded font, in mm (right-aligned numbers end on the column's edge)
+    let text_w = |s: &str, pt: f32, bold: bool| -> f32 { measure.size(s, pt, bold).x * 25.4 / 72.0 };
+    let logo = doc.logo.as_deref().map(logo_jpeg).transpose()?;
     let total_pages = paginated.pages.len();
     let content_w = w_mm - 2.0 * m;
+    let mut charts = 0usize;
+    let mut chart_problems = Vec::new();
 
     let from_top = |top_mm: f32| -> Mm { Mm(h_mm - top_mm) };
+    let hline = |layer: &PdfLayerReference, x1: f32, x2: f32, top: f32, colour: crate::design::Rgb, pt: f32| {
+        layer.set_outline_color(pdf_rgb(colour));
+        layer.set_outline_thickness(pt);
+        layer.add_line(Line { points: vec![(Point::new(Mm(x1), from_top(top)), false), (Point::new(Mm(x2), from_top(top)), false)], is_closed: false });
+    };
 
     for (pi, page) in paginated.pages.iter().enumerate() {
         let (pg, ly) = if pi == 0 {
@@ -326,15 +558,27 @@ pub fn export_report_pdf(
         };
         let layer = pdf.get_page(pg).get_layer(ly);
 
-        // Running header
+        // Running header: logo, title, as-of date at the right, a brand rule under them
+        let mut title_x = m;
+        if let Some((jpg, pw, ph)) = &logo {
+            let (lw, lh) = logo_size_mm(*pw, *ph);
+            let x = ImageXObject { width: Px(*pw as usize), height: Px(*ph as usize), color_space: ColorSpace::Rgb, bits_per_component: ColorBits::Bit8, interpolate: true, image_data: jpg.clone(), image_filter: Some(ImageFilter::DCT), clipping_bbox: None, smask: None };
+            let dpi = 300.0f32;
+            let natural_w = *pw as f32 / dpi * 25.4;
+            let natural_h = *ph as f32 / dpi * 25.4;
+            let top = m + (9.0 - lh) / 2.0;
+            Image::from(x).add_to_layer(layer.clone(), ImageTransform { translate_x: Some(Mm(m)), translate_y: Some(from_top(top + lh)), scale_x: Some(lw / natural_w), scale_y: Some(lh / natural_h), dpi: Some(dpi), ..Default::default() });
+            title_x = m + lw + 3.0;
+        }
         layer.set_fill_color(pdf_rgb(pal.text.primary));
-        layer.use_text(&doc.title, 10.0, Mm(m), from_top(m + 3.0), &fonts.semibold);
+        layer.use_text(&doc.title, 10.5, Mm(title_x), from_top(m + 6.0), &fonts.semibold);
         if !doc.as_of.is_empty() {
             layer.set_fill_color(pdf_rgb(pal.text.secondary));
-            layer.use_text(&doc.as_of, 8.5, Mm(w_mm - m - 36.0), from_top(m + 3.0), &fonts.regular);
+            layer.use_text(&doc.as_of, 8.5, Mm(w_mm - m - text_w(&doc.as_of, 8.5, false)), from_top(m + 6.0), &fonts.regular);
         }
+        hline(&layer, m, w_mm - m, m + REPORT_HEADER_MM - 3.5, pal.brand.brand, 0.8);
 
-        let mut y = m + 12.0;
+        let mut y = m + REPORT_HEADER_MM;
         for elem in &page.elements {
             match elem {
                 PlacedElement::Toc { entries } => {
@@ -368,24 +612,11 @@ pub fn export_report_pdf(
                 }
                 PlacedElement::Paragraph { text } => {
                     layer.set_fill_color(pdf_rgb(pal.text.primary));
-                    // Simple word-wrap at ~90 chars per line
-                    let mut line = String::new();
-                    for word in text.split_whitespace() {
-                        if !line.is_empty() && line.len() + 1 + word.len() > 92 {
-                            layer.use_text(&line, 9.5, Mm(m), from_top(y + 3.2), &fonts.regular);
-                            y += 4.6;
-                            line.clear();
-                        }
-                        if !line.is_empty() {
-                            line.push(' ');
-                        }
-                        line.push_str(word);
+                    for line in wrap_text_mm(text, content_w, BODY_PT, FontKind::Regular) {
+                        layer.use_text(line, BODY_PT, Mm(m), from_top(y + 3.4), &fonts.regular);
+                        y += BODY_LINE_MM;
                     }
-                    if !line.is_empty() {
-                        layer.use_text(&line, 9.5, Mm(m), from_top(y + 3.2), &fonts.regular);
-                        y += 5.5;
-                    }
-                    y += 2.0;
+                    y += PARA_GAP_MM;
                 }
                 PlacedElement::KpiRow { items } => {
                     let n = items.len().max(1);
@@ -401,41 +632,76 @@ pub fn export_report_pdf(
                             layer.use_text(d, 8.0, Mm(x), from_top(y + 15.0), &fonts.regular);
                         }
                     }
-                    y += 20.0;
+                    y += 22.0;
                 }
-                PlacedElement::TableSlice { title, headers, rows, .. } => {
+                PlacedElement::TableSlice { title, headers, rows, widths, right, .. } => {
                     layer.set_fill_color(pdf_rgb(pal.text.primary));
-                    layer.use_text(title, 10.0, Mm(m), from_top(y + 3.5), &fonts.semibold);
-                    y += 6.5;
-                    let ncols = headers.len().max(1);
-                    let col_w = content_w / ncols as f32;
+                    layer.use_text(title, 9.5, Mm(m), from_top(y + 4.0), &fonts.semibold);
+                    y += TABLE_TITLE_MM;
+                    let table_w: f32 = widths.iter().sum();
+                    // where each column starts, and where a cell's text goes in it
+                    let lefts: Vec<f32> = widths.iter().scan(m, |x, w| {
+                        let l = *x;
+                        *x += w;
+                        Some(l)
+                    }).collect();
+                    let at = |c: usize, s: &str, bold: bool| -> f32 {
+                        if right.get(c).copied().unwrap_or(false) {
+                            lefts[c] + widths[c] - PAD_MM - text_w(s, TABLE_PT, bold)
+                        } else {
+                            lefts[c] + PAD_MM
+                        }
+                    };
+                    layer.set_fill_color(pdf_rgb(pal.surfaces.surface_sunken));
+                    layer.add_rect(printpdf::Rect::new(Mm(m), from_top(y + TABLE_HEAD_MM), Mm(m + table_w), from_top(y)).with_mode(printpdf::path::PaintMode::Fill));
                     layer.set_fill_color(pdf_rgb(pal.text.primary));
                     for (ci, h) in headers.iter().enumerate() {
-                        layer.use_text(h, 8.5, Mm(m + ci as f32 * col_w), from_top(y + 3.0), &fonts.semibold);
+                        layer.use_text(h, TABLE_PT, Mm(at(ci, h, true)), from_top(y + 4.1), &fonts.semibold);
                     }
-                    y += 6.0;
+                    y += TABLE_HEAD_MM;
+                    hline(&layer, m, m + table_w, y, pal.lines.border_strong, 0.5);
                     layer.set_fill_color(pdf_rgb(pal.text.primary));
                     for row in rows {
-                        for (ci, cell) in row.iter().take(ncols).enumerate() {
-                            layer.use_text(cell, 8.5, Mm(m + ci as f32 * col_w), from_top(y + 3.0), &fonts.regular);
+                        for (ci, cell) in row.iter().enumerate().take(widths.len()) {
+                            if !cell.is_empty() {
+                                layer.use_text(cell, TABLE_PT, Mm(at(ci, cell, false)), from_top(y + 3.6), &fonts.regular);
+                            }
                         }
-                        y += 5.2;
+                        y += REPORT_ROW_MM;
                     }
-                    y += 3.0;
+                    hline(&layer, m, m + table_w, y + 0.6, pal.lines.border_subtle, 0.3);
+                    y += TABLE_GAP_MM;
+                }
+                PlacedElement::Note { text } => {
+                    layer.set_fill_color(pdf_rgb(pal.text.secondary));
+                    for line in wrap_text_mm(text, content_w, NOTE_PT, FontKind::Regular) {
+                        layer.use_text(line, NOTE_PT, Mm(m), from_top(y + 2.8), &fonts.regular);
+                        y += NOTE_LINE_MM;
+                    }
+                    y += 2.0;
+                }
+                PlacedElement::Chart { chart, divisor, decimals, unit, height_mm } => {
+                    let opts = LayoutOpts { dark: false, divisor: *divisor, decimals: *decimals, unit: unit.clone(), bare: false, colours: None };
+                    let area = ChartArea { left_mm: m, top_mm: h_mm - y, width_mm: content_w, height_mm: *height_mm };
+                    let drawn = draw_chart(&layer, &fonts, chart, &opts, area).context("A chart of the report could not be drawn on the PDF page")?;
+                    charts += 1;
+                    if let Some(msg) = drawn.message {
+                        chart_problems.push(format!("page {}: {}", page.page_number, msg));
+                    }
+                    y += height_mm + 4.0;
                 }
             }
         }
 
-        // Running footer: confidentiality + Page n of N
-        let mut foot = Vec::new();
-        if let Some(conf) = &doc.confidentiality {
-            if !conf.is_empty() {
-                foot.push(conf.clone());
-            }
-        }
-        foot.push(format!("Page {} of {}", page.page_number, total_pages));
+        // Running footer: footer text at the left, Page n of N at the right
         layer.set_fill_color(pdf_rgb(pal.text.secondary));
-        layer.use_text(foot.join("   \u{b7}   "), 8.0, Mm(m), Mm(m - 3.0), &fonts.regular);
+        if let Some(conf) = doc.confidentiality.as_ref().filter(|c| !c.trim().is_empty()) {
+            layer.use_text(conf.trim(), 8.0, Mm(m), Mm(m - 4.0), &fonts.regular);
+        }
+        if doc.page_numbers {
+            let pn = format!("Page {} of {}", page.page_number, total_pages);
+            layer.use_text(&pn, 8.0, Mm(w_mm - m - text_w(&pn, 8.0, false)), Mm(m - 4.0), &fonts.regular);
+        }
     }
 
     let tmp = out.with_extension("pdf.part");
@@ -448,6 +714,8 @@ pub fn export_report_pdf(
         repeated_table_headers: paginated.repeated_table_headers,
         toc_sections: paginated.toc_entries.len(),
         missing_live_keys: paginated.missing_live_keys,
+        charts,
+        chart_problems,
     })
 }
 
@@ -525,6 +793,14 @@ pub struct ReportDesign {
     pub blocks: Vec<DesignBlock>,
     /// The number of the next block id.
     pub next_id: u64,
+    /// R13: the logo at the left of the running header (kept inside the project, as a dashboard picture is).
+    pub logo: Option<crate::dashboard::ImageSpec>,
+    /// R13: the words at the left of the footer ("Confidential: management only"). Empty: none.
+    pub footer: String,
+    /// R13: leave the as-of date out of the running header.
+    pub hide_as_of: bool,
+    /// R13: leave "Page n of N" out of the footer.
+    pub hide_page_numbers: bool,
 }
 
 impl ReportDesign {
@@ -633,16 +909,10 @@ impl ReportDesign {
         out
     }
 
-    /// The paper document for the PDF. `table` gives a table block's headers and rows from the engine (or why it can't);
-    /// chart blocks are listed in the second value: the PDF does not draw charts yet (R13).
-    pub fn to_document(
-        &self,
-        fallback_title: &str,
-        margin_mm: f32,
-        mut table: impl FnMut(&str) -> Result<(String, Vec<String>, Vec<Vec<String>>)>,
-    ) -> Result<(ReportDocument, Vec<String>)> {
+    /// The paper document for the PDF. `data` gives a table or chart block's numbers from the engine (or why it can't);
+    /// `as_of` is the as-of date read from the data ("31 Oct 2026"), when there is one.
+    pub fn to_document(&self, fallback_title: &str, as_of: Option<&str>, mut data: impl FnMut(&DesignBlock) -> Result<ReportBlock>) -> Result<ReportDocument> {
         let mut blocks = Vec::new();
-        let mut charts = Vec::new();
         for b in &self.blocks {
             match &b.kind {
                 DesignBlockKind::Heading { text } => blocks.push(ReportBlock::SectionHeading { title: text.clone(), subtitle: None }),
@@ -652,28 +922,37 @@ impl ReportDesign {
                 }),
                 DesignBlockKind::Table { tab } => {
                     if tab.is_empty() {
-                        bail!("A table block has no table. Pick a pivot tab for it, or delete the block.");
+                        bail!("A table block has no table. Pick a pivot tab or a data tab for it, or delete the block.");
                     }
-                    let (title, headers, rows) = table(tab)?;
-                    blocks.push(ReportBlock::FlowTable { title, headers, rows });
+                    blocks.push(data(b)?);
                 }
-                DesignBlockKind::Chart { tab } => charts.push(tab.clone()),
+                DesignBlockKind::Chart { tab } => {
+                    if tab.is_empty() {
+                        bail!("A chart block has no chart. Pick a chart tab for it, or delete the block.");
+                    }
+                    blocks.push(data(b)?);
+                }
                 DesignBlockKind::PageBreak => blocks.push(ReportBlock::PageBreak),
             }
         }
         let title = if self.title.trim().is_empty() { fallback_title.to_string() } else { self.title.trim().to_string() };
-        let doc = ReportDocument {
+        let logo = self.logo.as_ref().map(|l| l.png()).transpose().context("The report's logo could not be read. Pick it again in the header settings.")?;
+        Ok(ReportDocument {
             title,
             subtitle: String::new(),
-            as_of: String::new(),
-            confidentiality: None,
+            as_of: match as_of {
+                Some(d) if !self.hide_as_of && !d.trim().is_empty() => format!("As of {}", d.trim()),
+                _ => String::new(),
+            },
+            confidentiality: Some(self.footer.trim().to_string()).filter(|f| !f.is_empty()),
             paper: self.paper,
             orientation: self.orientation,
-            margin_mm,
+            margin_mm: crate::pdf_layout::LEFT_MM,
             include_toc: false,
             blocks,
-        };
-        Ok((doc, charts))
+            logo,
+            page_numbers: !self.hide_page_numbers,
+        })
     }
 }
 
@@ -708,6 +987,84 @@ mod design_tests {
         assert_eq!(d.append_text("[B]: {{B}}, {{B band}}.", Some(&h)), id, "a heading takes no text: the last text block does");
         d.add(DesignBlockKind::KpiStrip { measures: vec!["C".into(), "A".into()] }, None);
         assert_eq!(d.tokens(), vec!["A", "B", "B band", "C"]);
+    }
+
+    fn doc(orientation: Orientation, blocks: Vec<ReportBlock>) -> ReportDocument {
+        ReportDocument { title: "T".into(), orientation, margin_mm: crate::pdf_layout::LEFT_MM, include_toc: false, blocks, ..Default::default() }
+    }
+
+    #[test]
+    fn r13_a_table_wider_than_the_page_goes_in_parts_with_the_row_labels_again() {
+        let headers: Vec<String> = std::iter::once("Branch".to_string()).chain((1..=14).map(|m| format!("Month {m:02} balance"))).collect();
+        let rows: Vec<Vec<String>> = (0..30).map(|r| std::iter::once(format!("Branch {r}")).chain((1..=14).map(|m| format!("{:.2}", (r * 1_000 + m) as f64 * 12_345.678))).collect()).collect();
+        let right: Vec<bool> = (0..15).map(|c| c > 0).collect();
+        let table = ReportBlock::FlowTable { title: "Balances".into(), headers: headers.clone(), rows: rows.clone(), right, label_cols: 1, note: Some("Closing balances.".into()) };
+        let p = paginate_report(&doc(Orientation::Portrait, vec![table.clone()]), &HashMap::new()).expect("paginated");
+        let slices: Vec<(&String, &Vec<String>, &Vec<Vec<String>>, &Vec<f32>)> = p.pages.iter().flat_map(|pg| &pg.elements).filter_map(|e| match e {
+            PlacedElement::TableSlice { title, headers, rows, widths, .. } => Some((title, headers, rows, widths)),
+            _ => None,
+        }).collect();
+        assert!(slices.len() >= 2, "portrait splits 15 columns");
+        let content = 210.0 - 2.0 * crate::pdf_layout::LEFT_MM;
+        let mut seen: Vec<String> = Vec::new();
+        let mut parts = 0usize;
+        for (title, h, _, w) in &slices {
+            assert_eq!(h[0], "Branch", "the row labels again in {title}");
+            assert!(w.iter().sum::<f32>() <= content + 0.01, "{title} fits the page");
+            assert!(title.contains("part"), "{title}");
+            if !title.ends_with("(continued)") {
+                parts += 1;
+                seen.extend(h.iter().skip(1).cloned());
+            }
+        }
+        assert!(parts >= 2, "portrait splits 15 columns");
+        assert_eq!(seen, headers[1..].to_vec(), "every column once, in order");
+        // each part prints every row once, in order, every number whole (never cut)
+        let mut at = 0usize;
+        let mut part_rows: Vec<Vec<String>> = Vec::new();
+        for (k, (title, h, r, _)) in slices.iter().enumerate() {
+            if !title.ends_with("(continued)") {
+                at = 0;
+            }
+            for line in r.iter() {
+                for (ci, name) in h.iter().enumerate() {
+                    let src = headers.iter().position(|x| x == name).expect("a column");
+                    assert_eq!(line[ci], rows[at][src], "slice {k}");
+                }
+                part_rows.push(line.clone());
+                at += 1;
+            }
+        }
+        assert_eq!(part_rows.len(), 30 * parts);
+        assert!(p.pages.iter().flat_map(|pg| &pg.elements).any(|e| matches!(e, PlacedElement::Note { text } if text == "Closing balances.")));
+        // landscape: one part
+        let l = paginate_report(&doc(Orientation::Landscape, vec![table]), &HashMap::new()).expect("paginated");
+        let parts = l.pages.iter().flat_map(|pg| &pg.elements).filter(|e| matches!(e, PlacedElement::TableSlice { .. })).count();
+        assert!(parts < slices.len());
+    }
+
+    #[test]
+    fn r13_a_long_text_wraps_to_the_page_and_runs_onto_the_next_page() {
+        let long = (0..900).map(|i| format!("word{i}")).collect::<Vec<_>>().join(" ");
+        let p = paginate_report(&doc(Orientation::Portrait, vec![ReportBlock::Narrative { template: long.clone() }]), &HashMap::new()).expect("paginated");
+        assert!(p.pages.len() >= 2, "900 words run past one page");
+        let content = 210.0 - 2.0 * crate::pdf_layout::LEFT_MM;
+        let mut words = Vec::new();
+        for e in p.pages.iter().flat_map(|pg| &pg.elements) {
+            let PlacedElement::Paragraph { text } = e else { continue };
+            for line in crate::pdf_layout::wrap_text_mm(text, content, BODY_PT, FontKind::Regular) {
+                assert!(text_width_mm(&line, BODY_PT, FontKind::Regular) <= content + 0.01);
+                words.extend(line.split_whitespace().map(str::to_string));
+            }
+        }
+        assert_eq!(words.join(" "), long, "every word once, in order");
+    }
+
+    #[test]
+    fn r13_a_table_too_wide_even_one_column_at_a_time_is_refused_with_what_to_do() {
+        let e = column_parts("Wide", &[150.0, 60.0], 1, 186.0).expect_err("refused");
+        assert!(format!("{e}").contains("A4 Landscape"), "{e}");
+        assert_eq!(column_parts("Fits", &[50.0, 60.0], 1, 186.0).expect("fits"), vec![vec![0, 1]]);
     }
 
     #[test]
