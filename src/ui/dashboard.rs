@@ -2073,6 +2073,7 @@ impl MicroParquetApp {
                 let shown = match &t.source {
                     micro_parquet::kpi::TargetSource::Fixed(_) => "A number".to_string(),
                     micro_parquet::kpi::TargetSource::Measure(n) => n.clone(),
+                    micro_parquet::kpi::TargetSource::Stored(x) => format!("The measure's green limit ({})", micro_parquet::models::format_with_commas(*x, 2)),
                 };
                 combo(ui, "Target from", "KPI target source", shown, rects, &mut |ui| {
                     if ui.selectable_label(matches!(t.source, micro_parquet::kpi::TargetSource::Fixed(_)), "A number").clicked() {

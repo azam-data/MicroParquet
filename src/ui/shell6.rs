@@ -389,6 +389,10 @@ pub enum MeasuresAction {
     DeleteFormula(String),
     /// Open Model \u{25b8} Measures to change how a model measure is worked out.
     EditModelMeasure,
+    /// R11: put the formula measure on a new KPI card of the dashboard's open page (with its target band), over the open table.
+    SendToKpi(String),
+    /// R11: add the formula measure's value (and its target band) to the report's narrative as live placeholders.
+    SendToReport(String),
 }
 
 /// Actions triggered by the interactive Visuals shelf bar.
@@ -943,6 +947,20 @@ fn measures_list_and_editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &Meas
                 if e.clash {
                     chips::status_badge(ui, "Two measures have this name: rename one", chips::BadgeTone::Warn);
                 }
+                if e.source == MeasureSource::Formula && !read_only {
+                    // R11: Send to a dashboard KPI card or into the report's text
+                    ui.menu_button(format!("Send to {}", theme::ph::CARET_DOWN), |ui| {
+                        let card = ui.add_enabled(view.has_active_table, egui::Button::new("Dashboard KPI card")).on_disabled_hover_text("Open a table first: the card works the measure out on it.");
+                        if card.clicked() {
+                            *action = Some(MeasuresAction::SendToKpi(e.name.clone()));
+                            ui.close_menu();
+                        }
+                        if ui.button("Report text").clicked() {
+                            *action = Some(MeasuresAction::SendToReport(e.name.clone()));
+                            ui.close_menu();
+                        }
+                    });
+                }
                 if buttons::button(ui, "How is this worked out?", buttons::ButtonVariant::Ghost, buttons::ButtonOpts::default()).clicked() {
                     state.load_measure_draft(Some(e));
                     state.explain_for = e.name.clone();
@@ -988,7 +1006,7 @@ fn measures_list_and_editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &Meas
                 }
             });
         } else {
-            caption(ui, "SUM, AVG, MIN, MAX, COUNT of a column; [Another measure]; + - * /; DIVIDE(a, b); CALCULATE(expr, Column = \"Value\", ALL(Column)); RANK(expr, Column); RUNNING_TOTAL(expr, Column).", secondary);
+            caption(ui, "SUM, AVG, MIN, MAX, COUNT of a column; WAVG(Rate, Balance); [Another measure]; + - * /; DIVIDE(a, b); CALCULATE(expr, Column = \"Value\", ALL(Column)); RANK(expr, Column); RUNNING_TOTAL(expr, Column). A linked table's column: 'Branch master'[Region].", secondary);
             ui.add_space(spacing::XS);
             ui.horizontal(|ui| {
                 ui.label(theme::semibold("Name").size(type_scale::CAPTION));
@@ -1540,32 +1558,23 @@ pub fn render_report_studio_panel_live(
                 // Brand header stripe on paper page
                 let header_bar = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), 6.0));
                 p.rect_filled(header_bar, egui::Rounding::ZERO, theme::rgb(light.brand.brand));
-                p.text(
-                    rect.min + egui::vec2(18.0, 20.0),
-                    egui::Align2::LEFT_TOP,
-                    display_title,
-                    egui::FontId::proportional(type_scale::TITLE),
-                    theme::rgb(light.text.primary),
-                );
-                p.text(
-                    rect.min + egui::vec2(18.0, 44.0),
-                    egui::Align2::LEFT_TOP,
-                    resolved_text,
-                    egui::FontId::proportional(type_scale::SMALL),
-                    theme::rgb(light.text.secondary),
-                );
+                // R10: every line wraps inside the page (a long narrative ran past the right edge of the portrait page)
+                let pad = 18.0_f32;
+                let wrap_w = (rect.width() - 2.0 * pad).max(40.0);
+                let wrapped = |text: String, size: f32, colour: egui::Color32| ui.fonts(|f| f.layout(text, egui::FontId::proportional(size), colour, wrap_w));
+                let title_g = wrapped(display_title.to_string(), type_scale::TITLE, theme::rgb(light.text.primary));
+                let title_h = title_g.size().y;
+                p.galley(rect.min + egui::vec2(pad, 20.0), title_g, theme::rgb(light.text.primary));
+                let body_g = wrapped(resolved_text, type_scale::SMALL, theme::rgb(light.text.secondary));
+                p.galley(rect.min + egui::vec2(pad, 20.0 + title_h + 6.0), body_g, theme::rgb(light.text.secondary));
                 let footer_lbl = if let Some((name, r, c)) = active_info {
-                    format!("Active source: {name} ({r} rows × {c} cols) · Page 1 of 1")
+                    format!("Active source: {name} ({r} rows \u{d7} {c} cols) \u{b7} Page 1 of 1")
                 } else {
-                    "Paginated A4 report · Flowing tables repeat headers · Page 1 of 1".to_string()
+                    "Paginated A4 report \u{b7} Flowing tables repeat headers \u{b7} Page 1 of 1".to_string()
                 };
-                p.text(
-                    egui::pos2(rect.left() + 18.0, rect.bottom() - 16.0),
-                    egui::Align2::LEFT_BOTTOM,
-                    footer_lbl,
-                    egui::FontId::proportional(type_scale::CAPTION),
-                    theme::rgb(light.text.tertiary),
-                );
+                let foot_g = wrapped(footer_lbl, type_scale::CAPTION, theme::rgb(light.text.tertiary));
+                let foot_h = foot_g.size().y;
+                p.galley(egui::pos2(rect.left() + pad, rect.bottom() - 16.0 - foot_h), foot_g, theme::rgb(light.text.tertiary));
             });
     });
 

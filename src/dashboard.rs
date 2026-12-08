@@ -392,7 +392,7 @@ pub fn cell_kind(v: &PivotValue) -> CellKind {
     }
     match v.agg {
         PivotAgg::Count | PivotAgg::CountDistinct => CellKind::Count,
-        PivotAgg::Average | PivotAgg::WeightedAvg => CellKind::Plain,
+        PivotAgg::Average | PivotAgg::WeightedAvg | PivotAgg::Formula => CellKind::Plain,
         PivotAgg::Sum | PivotAgg::Min | PivotAgg::Max => CellKind::Money,
     }
 }

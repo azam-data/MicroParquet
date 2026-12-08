@@ -419,16 +419,29 @@ impl MicroParquetApp {
     }
 
     /// The named measures of the builder's tab (Phase 9 M5), in the order the model has them.
+    /// R11: then the formula measures of the project (they read any table, so they are listed for every tab).
     pub(crate) fn pivot_measures(&self) -> Vec<String> {
         let Some(input) = self.pivot_input() else { return Vec::new() };
         let key = self.pivot_data_tab(input.tab_id);
-        if key.is_empty() {
-            return Vec::new();
+        let column = |n: &str| self.pivot_builder.fields.iter().any(|(c, _)| c == n);
+        let mut out: Vec<String> = if key.is_empty() { Vec::new() } else { self.project.model.measures.iter().filter(|m| m.tab() == key && !column(m.name())).map(|m| m.name().to_string()).collect() };
+        for f in &self.project.model.formula_measures {
+            if !column(&f.name) && !out.contains(&f.name) {
+                out.push(f.name.clone());
+            }
         }
-        self.project.model.measures.iter().filter(|m| m.tab() == key && !self.pivot_builder.fields.iter().any(|(n, _)| n == m.name())).map(|m| m.name().to_string()).collect()
+        out
+    }
+
+    /// R11: the name is a formula measure of the project (not a model measure, which has the same picker).
+    pub(crate) fn is_formula_measure(&self, name: &str) -> bool {
+        self.project.model.formula_measures.iter().any(|f| f.name == name) && !self.project.model.measures.iter().any(|m| m.name() == name)
     }
 
     fn default_value_for(&self, field: &str) -> PivotValue {
+        if self.is_formula_measure(field) && self.pivot_measures().iter().any(|m| m == field) {
+            return PivotValue { field: field.to_string(), agg: PivotAgg::Formula, weight_col: None, time: None };
+        }
         if self.pivot_measures().iter().any(|m| m == field) {
             return PivotValue { field: field.to_string(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::Measure)) };
         }
@@ -1031,7 +1044,7 @@ impl MicroParquetApp {
                 let key = "Measures \u{203a}".to_string();
                 let open = !q.is_empty() || self.pivot_builder.expanded.contains(&key);
                 let text = format!("{}  {}", if open { theme::ph::CARET_DOWN } else { theme::ph::CARET_RIGHT }, key);
-                let r = ui.add(egui::Button::new(egui::RichText::new(text).size(theme::TEXT_LABEL).color(tk.muted)).frame(false)).on_hover_text("The named measures of this tab (Model \u{25b8} Measures\u{2026}). They go to Values.");
+                let r = ui.add(egui::Button::new(egui::RichText::new(text).size(theme::TEXT_LABEL).color(tk.muted)).frame(false)).on_hover_text("The measures of this tab (Model \u{25b8} Measures\u{2026}) and the formula measures of the project. They go to Values.");
                 rects.expanders.push((key.clone(), r.rect));
                 if r.clicked() {
                     if self.pivot_builder.expanded.contains(&key) {
@@ -1397,13 +1410,18 @@ impl MicroParquetApp {
             // the list opens under the box and must end inside the window: it scrolls when the room is short
             let list_h = (ui.ctx().screen_rect().bottom() - ui.cursor().top() - theme::PIVOT_AGG_LIST_MARGIN).clamp(theme::PIVOT_AGG_LIST_MIN_H, theme::PIVOT_AGG_LIST_H);
             let box_w = if time.is_some() { theme::PIVOT_COMBO_TIME_W } else { theme::PIVOT_COMBO_AGG_W };
-            let is_measure = time.is_some_and(|t| t.agg == TimeAgg::Measure);
+            let is_formula = time.is_none() && agg == PivotAgg::Formula;
+            let is_measure = is_formula || time.is_some_and(|t| t.agg == TimeAgg::Measure);
             let shown = match time {
                 Some(_t) if is_measure => "Measure",
                 Some(t) => t.agg.label(),
                 None => agg.label(),
             };
             let combo = egui::ComboBox::from_id_salt(("pivot_agg", i)).width(box_w - ui.spacing().interact_size.y).height(list_h).selected_text(shown).show_ui(ui, |ui| {
+                if is_formula {
+                    ui.label(egui::RichText::new("A formula measure: edit it in Measures").color(tk.muted));
+                    return;
+                }
                 if is_measure {
                     ui.label(egui::RichText::new("A named measure: edit it in Model \u{25b8} Measures\u{2026}").color(tk.muted));
                     return;

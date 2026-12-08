@@ -3,6 +3,10 @@
 //! Supports:
 //! - Base aggregations: `SUM(col)`, `AVG(col)`, `MIN(col)`, `MAX(col)`, `COUNT(col)`
 //! - Measure references: `[MeasureName]` (resolved recursively with cycle detection)
+//! - R11: weighted average `WAVG(rate, weight)` (sum of rate × weight over the sum of the weights; no rate when the weights have
+//!   both signs or add up to 0), as MicroParquet weights a rate by its balance
+//! - R11: columns of a linked lookup table, `'Branch master'[Region]` or `Branches[Region]`: the formula follows the model's link
+//!   from the measure's table, "(no match)" for a key with no lookup row; a lookup whose key repeats is refused
 //! - Arithmetic: `+`, `-`, `*`, `/`, unary `-`, parentheses, numeric literals
 //! - Safe divide: `DIVIDE(num, den)` (returns explicit `DivideByZero` reason) or
 //!   `DIVIDE(num, den, fallback)`
@@ -87,6 +91,8 @@ pub enum FormulaExpr {
     Number(f64),
     MeasureRef(String),
     Agg { func: AggFn, column: String },
+    /// R11: the weighted average of `column` by `weight`.
+    WAvg { column: String, weight: String },
     UnaryNeg(Box<FormulaExpr>),
     Binary { op: BinOp, left: Box<FormulaExpr>, right: Box<FormulaExpr> },
     Divide { num: Box<FormulaExpr>, den: Box<FormulaExpr>, alt: Option<Box<FormulaExpr>> },
@@ -268,9 +274,20 @@ impl Parser {
 
     fn parse_col_ident(&mut self) -> Result<String> {
         match self.next() {
-            Some(Token::Ident(s)) | Some(Token::Str(s)) | Some(Token::BracketIdent(s)) => Ok(s),
+            Some(Token::Ident(s)) | Some(Token::Str(s)) => Ok(self.linked_column(s)),
+            Some(Token::BracketIdent(s)) => Ok(s),
             other => bail!("Expected column name, found {:?}", other),
         }
+    }
+
+    /// R11: `Table[Column]` or `'Table'[Column]` is the column of a linked lookup table, held as "Table · Column" (the name a
+    /// lookup field has everywhere else); a name with no `[...]` after it is a column of the measure's own table.
+    fn linked_column(&mut self, table: String) -> String {
+        if let Some(Token::BracketIdent(c)) = self.peek().cloned() {
+            self.next();
+            return crate::model::field_name(table.trim(), &c);
+        }
+        table
     }
 
     fn parse_primary(&mut self) -> Result<FormulaExpr> {
@@ -297,6 +314,16 @@ impl Parser {
                             _ => AggFn::Count,
                         };
                         Ok(FormulaExpr::Agg { func, column: col })
+                    }
+                    "WAVG" | "WEIGHTED_AVG" => {
+                        let column = self.parse_col_ident()?;
+                        if !matches!(self.peek(), Some(Token::Comma)) {
+                            bail!("WAVG needs a rate and its weight: WAVG(Rate, Balance)");
+                        }
+                        self.next();
+                        let weight = self.parse_col_ident()?;
+                        self.expect(Token::RParen)?;
+                        Ok(FormulaExpr::WAvg { column, weight })
                     }
                     "DIVIDE" => {
                         let num = self.parse_expr()?;
@@ -356,9 +383,13 @@ impl Parser {
     }
 
     fn parse_filter_mod(&mut self) -> Result<FilterMod> {
-        let Some(Token::Ident(first)) = self.next() else {
-            bail!("Expected filter expression (e.g. Region = \"Dhaka\" or ALL(Region))");
+        let first = match self.next() {
+            Some(Token::Ident(s)) => s,
+            // R11: 'Branch master'[Region] = "Dhaka"
+            Some(Token::Str(s)) if matches!(self.peek(), Some(Token::BracketIdent(_))) => s,
+            _ => bail!("Expected filter expression (e.g. Region = \"Dhaka\" or ALL(Region))"),
         };
+        let first = if first.eq_ignore_ascii_case("ALL") { first } else { self.linked_column(first) };
         if first.eq_ignore_ascii_case("ALL") && matches!(self.peek(), Some(Token::LParen)) {
             self.next();
             if matches!(self.peek(), Some(Token::RParen)) {
@@ -410,6 +441,8 @@ pub struct FormulaEngine {
     /// Single-pass Polars `group_by` cache keyed by `(agg_fn, target_col, sorted_ctx_cols)`
     /// mapping `sorted_ctx_vals -> EvalValue`. Avoids re-filtering the whole DataFrame per cell.
     agg_group_cache: HashMap<(AggFn, String, Vec<String>), HashMap<Vec<String>, EvalValue>>,
+    /// R11: the same for `WAVG`, keyed by `(rate_col, weight_col, sorted_ctx_cols)`.
+    wavg_group_cache: HashMap<(String, String, Vec<String>), HashMap<Vec<String>, EvalValue>>,
     /// Cached 1-based competition ranks keyed by `(expr_key, rank_col, outer_ctx)` -> `(peer_val -> rank)`.
     rank_cache: BTreeMap<(String, String, FilterContext), (HashMap<String, f64>, Vec<f64>)>,
     /// Cached prefix sums keyed by `(expr_key, order_col, outer_ctx)` -> `(order_val -> running_total)`.
@@ -459,6 +492,7 @@ impl FormulaEngine {
     pub fn clear_cache(&mut self) {
         self.cache.clear();
         self.agg_group_cache.clear();
+        self.wavg_group_cache.clear();
         self.rank_cache.clear();
         self.running_total_cache.clear();
         self.df_sig = None;
@@ -471,6 +505,7 @@ impl FormulaEngine {
         if self.df_sig.as_ref() != Some(&sig) {
             self.cache.clear();
             self.agg_group_cache.clear();
+            self.wavg_group_cache.clear();
             self.rank_cache.clear();
             self.running_total_cache.clear();
             self.df_sig = Some(sig);
@@ -542,6 +577,17 @@ impl FormulaEngine {
         }
     }
 
+    fn eval_wavg_cached(&mut self, df: &DataFrame, column: &str, weight: &str, ctx: &FilterContext) -> Result<EvalValue> {
+        let ctx_cols: Vec<String> = ctx.keys().cloned().collect();
+        let key = (column.to_string(), weight.to_string(), ctx_cols.clone());
+        if !self.wavg_group_cache.contains_key(&key) {
+            let table = compute_grouped_wavg(df, column, weight, &ctx_cols)?;
+            self.wavg_group_cache.insert(key.clone(), table);
+        }
+        let ctx_vals: Vec<String> = ctx.values().cloned().collect();
+        Ok(self.wavg_group_cache.get(&key).and_then(|m| m.get(&ctx_vals)).cloned().unwrap_or_else(|| EvalValue::Blank { reason: format!("No rows match filter context for '{}'", column) }))
+    }
+
     fn eval_inner(
         &mut self,
         df: &DataFrame,
@@ -573,6 +619,7 @@ impl FormulaEngine {
                 res?
             }
             FormulaExpr::Agg { func, column } => self.eval_agg_cached(df, *func, column, ctx)?,
+            FormulaExpr::WAvg { column, weight } => self.eval_wavg_cached(df, column, weight, ctx)?,
             FormulaExpr::UnaryNeg(inner) => match self.eval_inner(df, inner, ctx, visiting)? {
                 EvalValue::Number(v) => EvalValue::Number(-v),
                 blank => blank,
@@ -910,6 +957,56 @@ fn compute_grouped_agg(
     Ok(out)
 }
 
+/// R11: `WAVG(column, weight)` by `group_cols` (no groups: one value for the whole table, under the empty key), in one group-by.
+/// The rate is MicroParquet's (`summary::weighted_rate_exprs`): only rows with both numbers count; weights of both signs or adding
+/// up to 0 give no rate, with the reason.
+fn compute_grouped_wavg(df: &DataFrame, column: &str, weight: &str, group_cols: &[String]) -> Result<HashMap<Vec<String>, EvalValue>> {
+    for (c, what) in [(column, "rate"), (weight, "weight")] {
+        let s = df.column(c).map_err(|_| anyhow!("Column '{}' not found in table", c))?;
+        let _ = s.cast(&DataType::Float64).map_err(|e| anyhow!("WAVG: the {} column '{}' is not a number column: {}", what, c, e))?;
+        if s.dtype().is_string() {
+            bail!("WAVG: the {} column '{}' is text. Set it to a number in the schema first.", what, c);
+        }
+    }
+    for gc in group_cols {
+        df.column(gc).map_err(|_| anyhow!("Filter column '{}' not found in table", gc))?;
+    }
+    let key_aliases: Vec<String> = (0..group_cols.len()).map(|i| format!("__mp_grp_k_{i}")).collect();
+    let mut select: Vec<Expr> = group_cols.iter().zip(&key_aliases).map(|(g, a)| col(g.as_str()).cast(DataType::String).alias(a)).collect();
+    select.push(col(column).cast(DataType::Float64).alias("__mp_r"));
+    select.push(col(weight).cast(DataType::Float64).alias("__mp_w"));
+    let (rate, mixed) = crate::summary::weighted_rate_exprs(col("__mp_r"), col("__mp_w"));
+    let aggs = [rate.alias("__mp_rate"), mixed.alias("__mp_mixed"), col("__mp_r").is_not_null().and(col("__mp_w").is_not_null()).cast(DataType::UInt32).sum().alias("__mp_n")];
+    let lf = df.clone().lazy().select(select);
+    let grouped = if key_aliases.is_empty() { lf.select(aggs) } else { lf.group_by(key_aliases.iter().map(|a| col(a.as_str())).collect::<Vec<_>>()).agg(aggs) };
+    let grouped = grouped.collect().with_context(|| format!("Could not work out WAVG({}, {})", column, weight))?;
+    let keys: Vec<&StringChunked> = key_aliases.iter().map(|a| grouped.column(a)?.str()).collect::<PolarsResult<Vec<_>>>()?;
+    let rate = grouped.column("__mp_rate")?.cast(&DataType::Float64)?;
+    let rate = rate.f64()?;
+    let mixed = grouped.column("__mp_mixed")?.cast(&DataType::Boolean)?;
+    let mixed = mixed.bool()?;
+    let n = grouped.column("__mp_n")?.cast(&DataType::UInt64)?;
+    let n = n.u64()?;
+    let mut out = HashMap::with_capacity(grouped.height());
+    'rows: for r in 0..grouped.height() {
+        let mut key = Vec::with_capacity(keys.len());
+        for k in &keys {
+            match k.get(r) {
+                Some(v) => key.push(v.to_string()),
+                None => continue 'rows,
+            }
+        }
+        let v = match rate.get(r) {
+            Some(x) if x.is_finite() => EvalValue::Number(x),
+            _ if n.get(r).unwrap_or(0) == 0 => EvalValue::Blank { reason: format!("No rows with both '{}' and '{}' in current context", column, weight) },
+            _ if mixed.get(r).unwrap_or(false) => EvalValue::Blank { reason: format!("The weights in '{}' have both signs here, so there is no weighted rate", weight) },
+            _ => EvalValue::Blank { reason: format!("The weights in '{}' add up to 0 here, so there is no weighted rate", weight) },
+        };
+        out.insert(key, v);
+    }
+    Ok(out)
+}
+
 fn distinct_column_values(
     df: &DataFrame,
     column: &str,
@@ -1096,7 +1193,7 @@ fn parse_order_date(s: &str) -> Option<chrono::NaiveDate> {
 // R10: a measure's own rows (Stock = the last date only) and "How is this worked out?"
 // ---------------------------------------------------------------------------
 
-use crate::measures::{MeasureKind, MeasureMeta};
+use crate::measures::{MeasureKind, MeasureMeta, RagBand};
 
 /// The rows a Stock measure reads: the balances of the last date of its snapshot column. `column` is empty when the table has no
 /// date column (every row is then taken as one day).
@@ -1212,12 +1309,296 @@ pub fn referenced_measures(engine: &FormulaEngine, expr: &FormulaExpr) -> Vec<St
                 }
             }
             FormulaExpr::Calculate { expr, .. } | FormulaExpr::Rank { expr, .. } | FormulaExpr::RunningTotal { expr, .. } => walk(engine, expr, out),
-            FormulaExpr::Number(_) | FormulaExpr::Agg { .. } => {}
+            FormulaExpr::Number(_) | FormulaExpr::Agg { .. } | FormulaExpr::WAvg { .. } => {}
         }
     }
     let mut out = Vec::new();
     walk(engine, expr, &mut out);
     out
+}
+
+/// R11: every column `expr` reads, directly or through the measures it uses (aggregated columns, filter columns, rank and running
+/// total columns), each once, in the order met.
+pub fn referenced_columns(engine: &FormulaEngine, expr: &FormulaExpr) -> Vec<String> {
+    fn add(out: &mut Vec<String>, c: &str) {
+        if !out.iter().any(|x| x == c) {
+            out.push(c.to_string());
+        }
+    }
+    fn walk(engine: &FormulaEngine, e: &FormulaExpr, out: &mut Vec<String>, seen: &mut BTreeSet<String>) {
+        match e {
+            FormulaExpr::MeasureRef(n) => {
+                if seen.insert(n.clone()) {
+                    if let Some(inner) = engine.measures.get(n) {
+                        walk(engine, inner, out, seen);
+                    }
+                }
+            }
+            FormulaExpr::Agg { column, .. } => add(out, column),
+            FormulaExpr::WAvg { column, weight } => {
+                add(out, column);
+                add(out, weight);
+            }
+            FormulaExpr::UnaryNeg(a) => walk(engine, a, out, seen),
+            FormulaExpr::Binary { left, right, .. } => {
+                walk(engine, left, out, seen);
+                walk(engine, right, out, seen);
+            }
+            FormulaExpr::Divide { num, den, alt } => {
+                walk(engine, num, out, seen);
+                walk(engine, den, out, seen);
+                if let Some(a) = alt {
+                    walk(engine, a, out, seen);
+                }
+            }
+            FormulaExpr::Calculate { expr, mods } => {
+                for m in mods {
+                    match m {
+                        FilterMod::Equals { column, .. } | FilterMod::AllColumn(column) => add(out, column),
+                        FilterMod::AllTable => {}
+                    }
+                }
+                walk(engine, expr, out, seen);
+            }
+            FormulaExpr::Rank { expr, column } => {
+                add(out, column);
+                walk(engine, expr, out, seen);
+            }
+            FormulaExpr::RunningTotal { expr, order_column } => {
+                add(out, order_column);
+                walk(engine, expr, out, seen);
+            }
+            FormulaExpr::Number(_) => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(engine, expr, &mut out, &mut BTreeSet::new());
+    out
+}
+
+/// R11: `df` with the columns of linked lookup tables that `columns` name ("Branch master · Region") and `df` does not have, joined
+/// by the model's link from the data tab `data_tab` (its project key). A text column says "(no match)" for a key with no lookup row
+/// and "(blank key)" for a blank key; a number column is blank there. A lookup whose key repeats is refused with the Key check's
+/// words (the join never multiplies rows). A name that is not a lookup field is left alone (the engine then says the column is
+/// not in the table).
+pub fn with_linked_columns(df: DataFrame, data_tab: &str, columns: &[String]) -> Result<DataFrame> {
+    let wanted: Vec<&String> = columns.iter().filter(|c| df.column(c.as_str()).is_err() && c.contains(" \u{b7} ")).collect();
+    if wanted.is_empty() {
+        return Ok(df);
+    }
+    let Some(ctx) = crate::model::scope() else {
+        let c = wanted[0];
+        bail!("The formula reads '{}', a column of a linked table. Links between tables are part of a project's model: save the tabs as a project and link them in Model \u{25b8} Links first.", linked_text(c));
+    };
+    let mut wants: Vec<crate::model::LookupWant> = Vec::new();
+    for c in wanted {
+        let (table, column) = c.split_once(" \u{b7} ").unwrap_or((c.as_str(), ""));
+        let to_table = |l: &&crate::model::ScopeLink| l.lookup.as_ref().is_some_and(|t| t.title.trim().eq_ignore_ascii_case(table.trim()));
+        // the table's own link; a table whose project key is not known (a pivot on a tab with no calendar link) takes the one link
+        // to that lookup whose key columns it has
+        let found: Vec<&crate::model::ScopeLink> = if data_tab.is_empty() {
+            ctx.links.iter().filter(to_table).filter(|l| l.link.keys.iter().all(|k| df.column(k.data.as_str()).is_ok())).collect()
+        } else {
+            ctx.links.iter().filter(to_table).filter(|l| l.link.data_tab == data_tab).collect()
+        };
+        if found.len() > 1 {
+            bail!("The formula reads {}, and several tables are linked to '{}' by the same key columns. Work the measure out from a tab of the project, so its own link is used.", linked_text(c), table);
+        }
+        let Some(sl) = found.first().copied() else {
+            let linked: Vec<String> = ctx.links.iter().filter(|l| data_tab.is_empty() || l.link.data_tab == data_tab).filter_map(|l| l.lookup.as_ref().map(|t| format!("'{}'", t.title))).collect();
+            if linked.is_empty() {
+                bail!("The formula reads {}, but this table has no links. Link it to '{}' in Model \u{25b8} Links first.", linked_text(c), table);
+            }
+            bail!("The formula reads {}, but this table is not linked to '{}' (it is linked to {}). Add the link in Model \u{25b8} Links, or check the table's name.", linked_text(c), table, linked.join(", "));
+        };
+        let link_name = crate::model::link_name("this table", table);
+        wants.push(crate::model::LookupWant {
+            field: crate::model::ModelFieldRef::new(&sl.link, &link_name, table, column),
+            out: c.clone(),
+            as_: crate::model::LookupAs::TextIfText,
+            unmatched_out: None,
+            blank_key_out: None,
+        });
+    }
+    let lf = crate::model::with_lookup_columns(df.lazy(), &wants, "Measure")?;
+    lf.collect().context("Measure: the linked table could not be joined")
+}
+
+// ---------------------------------------------------------------------------
+// R11: the formula measures as a worker sees them (pivots and KPI cards)
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    static MEASURES: std::cell::RefCell<Option<std::sync::Arc<Vec<crate::model::SavedFormulaMeasure>>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The formula measures of the open project as this thread sees them (the app sets them each frame; a job takes the ones current
+/// when it is submitted, as it does the model).
+pub fn measures_scope() -> Option<std::sync::Arc<Vec<crate::model::SavedFormulaMeasure>>> {
+    MEASURES.with(|m| m.borrow().clone())
+}
+
+pub fn set_measures_scope(list: Option<std::sync::Arc<Vec<crate::model::SavedFormulaMeasure>>>) {
+    MEASURES.with(|m| *m.borrow_mut() = list);
+}
+
+/// Runs `f` with `list` as this thread's formula measures, and puts the old ones back.
+pub fn with_measures_scope<R>(list: Option<std::sync::Arc<Vec<crate::model::SavedFormulaMeasure>>>, f: impl FnOnce() -> R) -> R {
+    let old = measures_scope();
+    set_measures_scope(list);
+    let r = f();
+    set_measures_scope(old);
+    r
+}
+
+/// The saved formula measure `name` of this thread's measures, if there is one.
+pub fn find_formula_measure(name: &str) -> Option<crate::model::SavedFormulaMeasure> {
+    measures_scope().and_then(|l| l.iter().find(|f| f.name == name).cloned())
+}
+
+/// R11: one formula measure ready to be worked out cell by cell (a pivot's cells, a KPI card): the engine of every saved measure,
+/// and the rows the measure reads (its linked columns joined, a Stock measure cut to its last date). Every cell goes through the
+/// same engine and its caches, so a pivot of many cells groups the table once per aggregation.
+pub struct MeasureRun {
+    pub name: String,
+    pub engine: FormulaEngine,
+    pub expr: FormulaExpr,
+    pub rows: DataFrame,
+    pub cut: Option<StockCut>,
+    pub meta: MeasureMeta,
+}
+
+impl MeasureRun {
+    /// The measure `name` of this thread's measures over `df`, a table of the data tab `data_tab` (its project key; empty for a
+    /// table outside a project).
+    pub fn new(name: &str, df: DataFrame, data_tab: &str) -> Result<MeasureRun> {
+        Self::new_for(name, df, data_tab, &[])
+    }
+
+    /// As `new`, with the linked columns the cells will filter on (`context_columns`, "Branch master · Region") joined too.
+    pub fn new_for(name: &str, df: DataFrame, data_tab: &str, context_columns: &[String]) -> Result<MeasureRun> {
+        let list = measures_scope().unwrap_or_default();
+        let Some(own) = list.iter().find(|f| f.name == name) else {
+            bail!("The measure [{}] is not in the project any more. Pick another in Values, or make it again in Measures.", name);
+        };
+        let mut engine = FormulaEngine::new();
+        for f in list.iter() {
+            if let Err(e) = engine.define(f.name.clone(), &f.formula) {
+                if f.name == name {
+                    bail!("The formula of [{}] can't be read: {}", name, e);
+                }
+            }
+        }
+        let expr = engine.measures.get(name).cloned().ok_or_else(|| anyhow!("Unknown measure [{}]", name))?;
+        let metas: BTreeMap<String, MeasureMeta> = list.iter().map(|f| (f.name.clone(), f.meta.clone())).collect();
+        let df = frame_for_measure(df, data_tab, &engine, &[&expr])?;
+        let df = with_linked_columns(df, data_tab, context_columns)?;
+        stock_use_refusal(&engine, &df, name, &expr, &own.meta, &metas)?;
+        let (rows, cut) = measure_rows(&df, name, &own.meta)?;
+        Ok(MeasureRun { name: name.to_string(), engine, expr, rows, cut, meta: own.meta.clone() })
+    }
+
+    /// The measure in the filter context `ctx` (column → value as text).
+    pub fn at(&mut self, ctx: &FilterContext) -> Result<EvalValue> {
+        let expr = self.expr.clone();
+        self.engine.eval(&self.rows, &expr, ctx)
+    }
+}
+
+/// R11: the report token of a measure's place in its target band: `{{Net interest band}}`.
+pub fn band_token(name: &str) -> String {
+    format!("{} band", name)
+}
+
+/// R11: "Green (green at 12 or more, red below 8)", or why there is no colour.
+pub fn band_text(v: &EvalValue, b: RagBand) -> String {
+    let rule = {
+        let w = b.words();
+        let mut c = w.chars();
+        match c.next() {
+            Some(f) => f.to_lowercase().collect::<String>() + c.as_str(),
+            None => w,
+        }
+    };
+    match v.as_number() {
+        Some(x) => {
+            let status = match b.evaluate(x) {
+                crate::measures::RagStatus::Green => "Green",
+                crate::measures::RagStatus::Amber => "Amber",
+                crate::measures::RagStatus::Red => "Red",
+            };
+            format!("{} ({})", status, rule)
+        }
+        None => format!("no colour: the measure is blank ({})", rule),
+    }
+}
+
+/// R11: the narrative text "Send to report text" adds for a measure: its value, and its band when it has one.
+pub fn report_snippet(name: &str, meta: &MeasureMeta) -> String {
+    match meta.target_band {
+        Some(_) => format!("[{}]: {{{{{}}}}}, {{{{{}}}}}.", name, name, band_token(name)),
+        None => format!("[{}]: {{{{{}}}}}.", name, name),
+    }
+}
+
+/// R11: a measure's red/amber/green band as a KPI card's target: the target is the green limit, nothing more is green, and amber
+/// runs to the red limit (as a percent of the target). The card then colours the number as the band does. A green limit of 0 has
+/// no percent, so it is refused with what to do.
+pub fn band_as_kpi_target(b: RagBand) -> Result<(crate::kpi::KpiTarget, crate::kpi::GoodDirection)> {
+    if let Some(why) = b.refusal() {
+        bail!("{}", why);
+    }
+    if b.green_threshold == 0.0 {
+        bail!("The green limit is 0, and a card's bands are a percent of its target. Set the card's limits by hand in its settings instead.");
+    }
+    let amber = ((b.green_threshold - b.red_threshold).abs() / b.green_threshold.abs()) * 100.0;
+    let target = crate::kpi::KpiTarget { source: crate::kpi::TargetSource::Stored(b.green_threshold), bands: crate::target::Bands { green_within_pct: 0.0, amber_within_pct: amber } };
+    let dir = if b.higher_is_better { crate::kpi::GoodDirection::Up } else { crate::kpi::GoodDirection::Down };
+    Ok((target, dir))
+}
+
+/// R11: a whole-table KPI card of the formula measure `name` on the data tab `tab` (its project key), with the measure's target
+/// band when it has one. The card is worked out by the formula engine on every row of the tab after its steps and the page's
+/// filters (`kpi::compute_kpi`).
+pub fn kpi_card_for(name: &str, tab: &str, meta: &MeasureMeta) -> Result<crate::kpi::KpiSpec> {
+    let value = crate::models::PivotValue { field: name.to_string(), agg: crate::models::PivotAgg::Formula, ..Default::default() };
+    let mut spec = crate::kpi::KpiSpec { title: name.to_string(), source: crate::kpi::KpiSource::Value { tab: tab.to_string(), value }, table_stat: Some(crate::kpi::TableStat::Value), ..Default::default() };
+    if meta.kind == MeasureKind::Ratio {
+        spec.unit = crate::kpi::KpiUnit::AsIs;
+    }
+    if let Some(b) = meta.target_band {
+        let (t, dir) = band_as_kpi_target(b)?;
+        spec.target = Some(t);
+        spec.good_direction = dir;
+    }
+    Ok(spec)
+}
+
+/// `'Branch master'[Region]` for the stored name "Branch master · Region"; any other column as it is.
+pub fn linked_text(c: &str) -> String {
+    match c.split_once(" \u{b7} ") {
+        Some((t, col)) => format!("'{}'[{}]", t, col),
+        None => c.to_string(),
+    }
+}
+
+/// R11: `df` with every linked column the measure `name` (or the draft `expr`) reads, for the data tab `data_tab`.
+pub fn frame_for_measure(df: DataFrame, data_tab: &str, engine: &FormulaEngine, exprs: &[&FormulaExpr]) -> Result<DataFrame> {
+    let mut cols: Vec<String> = Vec::new();
+    for e in exprs {
+        for c in referenced_columns(engine, e) {
+            if !cols.contains(&c) {
+                cols.push(c);
+            }
+        }
+    }
+    with_linked_columns(df, data_tab, &cols)
+}
+
+/// R11: `df` with the linked columns that any measure of `engine` reads.
+pub fn frame_for_all(df: DataFrame, data_tab: &str, engine: &FormulaEngine) -> Result<DataFrame> {
+    let exprs: Vec<FormulaExpr> = engine.measures.values().cloned().collect();
+    frame_for_measure(df, data_tab, engine, &exprs.iter().collect::<Vec<_>>())
 }
 
 /// A measure that is not a Stock and uses a Stock measure would add balances across dates: refused when the table holds more than
@@ -1284,7 +1665,8 @@ pub fn expr_text(e: &FormulaExpr) -> String {
             }
         }
         FormulaExpr::MeasureRef(n) => format!("[{}]", n),
-        FormulaExpr::Agg { func, column } => format!("{}({})", agg(*func), column),
+        FormulaExpr::Agg { func, column } => format!("{}({})", agg(*func), linked_text(column)),
+        FormulaExpr::WAvg { column, weight } => format!("WAVG({}, {})", linked_text(column), linked_text(weight)),
         FormulaExpr::UnaryNeg(a) => format!("-{}", expr_text(a)),
         FormulaExpr::Binary { op, left, right } => {
             let o = match op {
@@ -1304,15 +1686,15 @@ pub fn expr_text(e: &FormulaExpr) -> String {
             parts.extend(mods.iter().map(filter_text));
             format!("CALCULATE({})", parts.join(", "))
         }
-        FormulaExpr::Rank { expr, column } => format!("RANK({}, {})", expr_text(expr), column),
-        FormulaExpr::RunningTotal { expr, order_column } => format!("RUNNING_TOTAL({}, {})", expr_text(expr), order_column),
+        FormulaExpr::Rank { expr, column } => format!("RANK({}, {})", expr_text(expr), linked_text(column)),
+        FormulaExpr::RunningTotal { expr, order_column } => format!("RUNNING_TOTAL({}, {})", expr_text(expr), linked_text(order_column)),
     }
 }
 
 fn filter_text(m: &FilterMod) -> String {
     match m {
-        FilterMod::Equals { column, value } => format!("{} = \"{}\"", column, value),
-        FilterMod::AllColumn(c) => format!("ALL({})", c),
+        FilterMod::Equals { column, value } => format!("{} = \"{}\"", linked_text(column), value),
+        FilterMod::AllColumn(c) => format!("ALL({})", linked_text(c)),
         FilterMod::AllTable => "ALL()".to_string(),
     }
 }
@@ -1408,9 +1790,9 @@ impl Walk<'_> {
                     AggFn::Max => "Largest",
                     AggFn::Count => "Count of filled cells",
                 };
-                self.lines.push(ExplainLine { depth, text: format!("{} of {} over {} rows{}", what, column, crate::models::format_with_commas(n as f64, 0), within), value });
+                self.lines.push(ExplainLine { depth, text: format!("{} of {} over {} rows{}", what, linked_text(column), crate::models::format_with_commas(n as f64, 0), within), value });
                 if *func == AggFn::Avg && crate::summary::is_rate_like_name(column) {
-                    let note = format!("AVG({}) is a plain average of a rate. A rate is usually weighted by its balance; for that, use a KPI card's weighted average.", column);
+                    let note = format!("AVG({}) is a plain average of a rate. A rate is usually weighted by its balance: WAVG({}, Balance).", column, column);
                     if !self.notes.contains(&note) {
                         self.notes.push(note);
                     }
@@ -1426,6 +1808,12 @@ impl Walk<'_> {
                         }
                     }
                 }
+            }
+            FormulaExpr::WAvg { column, weight } => {
+                self.add_col(column);
+                self.add_col(weight);
+                let n = rows_in_context(self.df, ctx)?;
+                self.lines.push(ExplainLine { depth, text: format!("Weighted average of {} by {} over {} rows (sum of {} \u{d7} {}, over the sum of {}){}", linked_text(column), linked_text(weight), crate::models::format_with_commas(n as f64, 0), linked_text(column), linked_text(weight), linked_text(weight), within), value });
             }
             FormulaExpr::UnaryNeg(a) => {
                 self.lines.push(ExplainLine { depth, text: "Minus".to_string(), value });
