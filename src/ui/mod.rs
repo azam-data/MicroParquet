@@ -175,6 +175,8 @@ mod r16_tests;
 #[cfg(test)]
 mod r16b_tests;
 #[cfg(test)]
+mod r16c_tests;
+#[cfg(test)]
 mod tests;
 pub mod theme;
 

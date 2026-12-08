@@ -527,6 +527,21 @@ pub const PDF_MAKER_FIELD_W: f32 = 120.0;
 pub const PDF_MAKER_GRID_H: f32 = 320.0;
 /// How often the wizard looks for the finished read of a file, in milliseconds.
 pub const PDF_WIZARD_POLL_MS: u64 = 100;
+/// R16c: the height of the page window and of the controls beside it in "Mark a table" (each scrolls
+/// on its own, so the dialog fits 1536 × 864 at 125 % without scrolling to reach the page).
+pub const PDF_MARK_VIEW_H: f32 = 440.0;
+/// R16c: the page in "Mark a table" can be zoomed from fit-to-panel up to this many times.
+pub const PDF_ZOOM_MAX: f32 = 6.0;
+/// R16c: the zoom shown as a percentage (1.0 = 100 %).
+pub const PDF_ZOOM_PERCENT: f64 = 100.0;
+/// R16c: each press of + or - multiplies or divides the zoom by this.
+pub const PDF_ZOOM_STEP: f32 = 1.5;
+/// R16c: the square handles on the middle of the box's edges (px).
+pub const PDF_EDGE_HANDLE_PX: f32 = 7.0;
+/// R16c: the width of a column-name box in the editor.
+pub const PDF_RENAME_W: f32 = 170.0;
+/// R16c: the saved-recipe list's row label width.
+pub const PDF_RECIPE_LIST_W: f32 = 420.0;
 pub const DIALOG_W_PIVOT: f32 = 720.0;
 pub const DIALOG_W_PIVOT_CONVERT: f32 = 520.0;
 pub const DIALOG_W_PYTHON: f32 = 760.0;

@@ -1577,6 +1577,23 @@ pub(crate) fn strip_serial(text: &str) -> &str {
     }
 }
 
+/// R16c: every page that holds all of a recipe's anchors, in page order.
+pub fn anchor_pages(recipe: &PdfTableRecipe, boxes: &[PdfTextBox]) -> Vec<usize> {
+    let mut by_page: BTreeMap<usize, String> = BTreeMap::new();
+    for b in boxes {
+        let e = by_page.entry(b.page).or_default();
+        e.push_str(&b.text);
+        e.push(' ');
+    }
+    by_page
+        .into_iter()
+        .filter_map(|(p, t)| {
+            let t = normalize_pdf_text(&t).to_lowercase();
+            (!recipe.anchors.is_empty() && recipe.anchors.iter().all(|a| t.contains(&normalize_pdf_text(a).to_lowercase()))).then_some(p)
+        })
+        .collect()
+}
+
 /// The first page that holds all of a recipe's anchors.
 pub(crate) fn first_anchor_page(recipe: &PdfTableRecipe, boxes: &[PdfTextBox]) -> Option<usize> {
     let mut by_page: BTreeMap<usize, String> = BTreeMap::new();

@@ -10,6 +10,8 @@ use micro_parquet::pdf_publications::{
     default_recipe_dirs, is_as_is, scan_pdf_publication, text_boxes_to_df, PdfScan, PdfTableRecipe, RecipeOutcome, RecipeRunResult,
 };
 
+use micro_parquet::pdf_table_maker::{delete_saved_recipe, list_saved_recipes, rename_saved_recipe, SavedRecipe, TableShape};
+
 use crate::ui::pdf_maker::{grid_preview, TableMaker};
 
 use crate::app::MicroParquetApp;
@@ -25,6 +27,8 @@ pub enum WizardStep {
     Import,
     /// R16b: the user marks a table on a page (beside the four steps).
     Mark,
+    /// R16c: the user's saved recipes: open in the editor, rename, delete.
+    Recipes,
 }
 
 impl WizardStep {
@@ -36,6 +40,7 @@ impl WizardStep {
             WizardStep::Preview => "Preview",
             WizardStep::Import => "Import",
             WizardStep::Mark => "Mark a table",
+            WizardStep::Recipes => "Saved recipes",
         }
     }
 }
@@ -58,6 +63,16 @@ pub struct PdfWizard {
     pub error: Option<String>,
     /// R16b: "Mark a table" (a table marked by hand on a page).
     pub maker: Option<TableMaker>,
+    /// R16c: the saved recipes listed (read when the list is opened).
+    pub saved: Vec<SavedRecipe>,
+    /// R16c: the recipe being renamed: its file, publication and table name as typed.
+    pub renaming: Option<(PathBuf, String, String)>,
+    /// R16c: the recipe whose deletion waits for a yes.
+    pub deleting: Option<PathBuf>,
+    /// R16c: what the last rename or delete did.
+    pub notice: Option<String>,
+    /// R16c: the step the saved-recipe list goes back to.
+    pub list_from: WizardStep,
 }
 
 /// What the wizard asks the app to do once the dialog is drawn.
@@ -69,6 +84,7 @@ enum WizardAction {
     Mark,
     ImportMarked,
     SaveMarked,
+    Recipes,
 }
 
 impl PdfWizard {
@@ -181,7 +197,7 @@ impl PdfWizard {
         match self.step {
             WizardStep::Pick => false,
             WizardStep::Recipe | WizardStep::Preview => self.scan.as_ref().is_some_and(|s| !s.matched().is_empty()) && !self.ticked.is_empty(),
-            WizardStep::Import | WizardStep::Mark => false,
+            WizardStep::Import | WizardStep::Mark | WizardStep::Recipes => false,
         }
     }
 
@@ -199,9 +215,163 @@ impl PdfWizard {
     pub fn back(&mut self) {
         self.step = match self.step {
             WizardStep::Import => WizardStep::Preview,
+            WizardStep::Mark if self.maker.as_ref().is_some_and(|m| m.editing.is_some()) => WizardStep::Recipes,
             WizardStep::Preview | WizardStep::Mark => WizardStep::Recipe,
+            WizardStep::Recipes => self.list_from,
             _ => WizardStep::Pick,
         };
+    }
+
+    /// R16c: the saved-recipe list, read from `dir`.
+    pub fn open_recipes(&mut self, dir: &std::path::Path) {
+        if self.step != WizardStep::Recipes {
+            self.list_from = if self.step == WizardStep::Mark { WizardStep::Recipe } else { self.step };
+        }
+        self.saved = list_saved_recipes(dir);
+        self.renaming = None;
+        self.deleting = None;
+        self.step = WizardStep::Recipes;
+    }
+
+    /// R16c: a saved recipe opened in "Mark a table" on the file read.
+    pub fn edit_recipe(&mut self, i: usize) -> Result<(), String> {
+        let scan = self.scan.clone().ok_or("Read a PDF of this publication first: the recipe is opened on its page.")?;
+        let item = self.saved.get(i).ok_or("That recipe is no longer listed.")?;
+        let recipe = item.recipe.clone()?;
+        if recipe.box_table.is_none() {
+            return Err("This recipe was not made by marking a table, so it cannot be opened in the editor.".into());
+        }
+        self.maker = Some(TableMaker::from_saved(&scan, recipe, item.path.clone()));
+        self.step = WizardStep::Mark;
+        self.error = None;
+        Ok(())
+    }
+
+    /// The saved-recipe list.
+    fn recipes_ui(&mut self, ui: &mut egui::Ui, dir: &std::path::Path, tk: &theme::Tokens) {
+        ui.add(egui::Label::new(format!("Recipes you saved from \"Mark a table\" are kept in {}. Built-in recipes are not listed and cannot be changed here.", dir.display())).wrap());
+        ui.add_space(theme::SPACE_S);
+        if let Some(n) = &self.notice {
+            ui.label(egui::RichText::new(n.as_str()).color(tk.success));
+        }
+        if self.saved.is_empty() {
+            ui.label(egui::RichText::new("No saved recipes yet.").color(tk.muted));
+            return;
+        }
+        let mut edit = None;
+        let mut refresh = false;
+        let mut start_rename: Option<(PathBuf, String, String)> = None;
+        let mut start_delete: Option<PathBuf> = None;
+        let has_scan = self.scan.is_some();
+        for (i, item) in self.saved.iter().enumerate() {
+            let file = item.path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            ui.group(|ui| {
+                ui.set_width(theme::PDF_RECIPE_LIST_W);
+                match &item.recipe {
+                    Ok(r) => {
+                        ui.label(egui::RichText::new(r.table_name.as_str()).strong());
+                        let mut how: Vec<&str> = Vec::new();
+                        if let Some(bt) = &r.box_table {
+                            how.push(if bt.shape == TableShape::AsIs { "as it is" } else { "long format" });
+                            if bt.follow_headings {
+                                how.push("columns follow the headings");
+                            }
+                            if bt.every_page {
+                                how.push("every page");
+                            }
+                            if bt.next_area.is_some() {
+                                how.push("goes on to the next page");
+                            }
+                        }
+                        let unit = if r.unit.is_empty() { "no unit" } else { r.unit.as_str() };
+                        ui.label(egui::RichText::new(format!("{} \u{00B7} {unit} \u{00B7} {}", r.publication, how.join(", "))).color(tk.muted));
+                    }
+                    Err(e) => {
+                        ui.label(egui::RichText::new(file.as_str()).strong());
+                        theme::error_label(ui, &format!("This recipe does not load: {e}"));
+                    }
+                }
+                ui.label(egui::RichText::new(file.as_str()).color(tk.muted));
+                if self.renaming.as_ref().is_some_and(|(p, _, _)| p == &item.path) {
+                    if let Some((p, publication, table)) = self.renaming.as_mut() {
+                        ui.horizontal(|ui| {
+                            ui.label("Table name");
+                            ui.add(egui::TextEdit::singleline(table).desired_width(theme::PDF_RENAME_W));
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Publication");
+                            ui.add(egui::TextEdit::singleline(publication).desired_width(theme::PDF_RENAME_W));
+                        });
+                        let path = p.clone();
+                        let (pb, tb) = (publication.clone(), table.clone());
+                        ui.horizontal(|ui| {
+                            if theme::primary_button(ui, "Save the name").clicked() {
+                                match rename_saved_recipe(&path, &pb, &tb) {
+                                    Ok(new) => {
+                                        self.notice = Some(format!("Renamed to \"{tb}\" ({}).", new.file_name().and_then(|n| n.to_str()).unwrap_or("")));
+                                        refresh = true;
+                                    }
+                                    Err(e) => self.notice = Some(format!("Not renamed: {e:#}")),
+                                }
+                            }
+                            if ui.button("Cancel").clicked() {
+                                refresh = true;
+                            }
+                        });
+                    }
+                } else if self.deleting.as_ref() == Some(&item.path) {
+                    theme::warning_label(ui, "Delete this recipe? Its file is removed and later issues are no longer read by it. This cannot be undone.");
+                    ui.horizontal(|ui| {
+                        if ui.button(egui::RichText::new("Delete").color(tk.danger)).clicked() {
+                            match delete_saved_recipe(&item.path) {
+                                Ok(()) => self.notice = Some(format!("Deleted {file}.")),
+                                Err(e) => self.notice = Some(format!("Not deleted: {e:#}")),
+                            }
+                            refresh = true;
+                        }
+                        if ui.button("Keep it").clicked() {
+                            refresh = true;
+                        }
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        let can_open = has_scan && item.recipe.as_ref().is_ok_and(|r| r.box_table.is_some());
+                        let open = ui.add_enabled(can_open, egui::Button::new("Open in the editor"));
+                        let open = if has_scan { open } else { open.on_disabled_hover_text("Read a PDF of this publication first: the recipe is opened on its page") };
+                        if open.clicked() {
+                            edit = Some(i);
+                        }
+                        if ui.add_enabled(item.recipe.is_ok(), egui::Button::new("Rename\u{2026}")).clicked() {
+                            if let Ok(r) = &item.recipe {
+                                start_rename = Some((item.path.clone(), r.publication.clone(), r.table_name.clone()));
+                            }
+                        }
+                        if ui.button("Delete\u{2026}").clicked() {
+                            start_delete = Some(item.path.clone());
+                        }
+                    });
+                }
+            });
+            ui.add_space(theme::SPACE_XS);
+        }
+        if start_rename.is_some() {
+            self.renaming = start_rename;
+            self.deleting = None;
+        }
+        if start_delete.is_some() {
+            self.deleting = start_delete;
+            self.renaming = None;
+        }
+        if refresh {
+            self.saved = list_saved_recipes(dir);
+            self.renaming = None;
+            self.deleting = None;
+        }
+        if let Some(i) = edit {
+            if let Err(e) = self.edit_recipe(i) {
+                self.notice = Some(e);
+            }
+        }
     }
 
     /// Shows one matched table on the preview (its first page).
@@ -249,8 +419,10 @@ fn page_preview(ui: &mut egui::Ui, scan: &PdfScan, page: usize, table: Option<(&
 
     if let Some((recipe, res)) = table {
         for region in res.regions.iter().filter(|r| r.page == page) {
-            let left = recipe.columns.first().map_or(0.0, |c| c.x_min);
-            let right = recipe.columns.last().map_or(0.0, |c| c.x_max);
+            // A marked table (R16b) has no column list: its band is the box it was read from.
+            let marked = res.grid.as_ref().map(|g| (g.area.x_min, g.area.x_max));
+            let left = recipe.columns.first().map(|c| c.x_min).or(marked.map(|m| m.0)).unwrap_or(0.0);
+            let right = recipe.columns.last().map(|c| c.x_max).or(marked.map(|m| m.1)).unwrap_or(0.0);
             let top = to_screen(left, region.y_top + theme::PDF_ROW_ABOVE_PT);
             let bottom = to_screen(right, region.y_bottom - theme::PDF_ROW_BELOW_PT);
             let band = egui::Rect::from_two_pos(top, bottom);
@@ -341,6 +513,7 @@ impl MicroParquetApp {
         }
         let tk = *theme::tokens(self.dark_mode);
         let recipe_dirs = default_recipe_dirs(Some(&self.paths.root_dir));
+        let user_dir = self.paths.root_dir.join("pdf_recipes");
         let preview_rows = if matches!(self.pdf_wizard.step, WizardStep::Preview | WizardStep::Import) && self.pdf_wizard.ticks_long() { self.pdf_wizard.tidy() } else { Err(String::new()) };
         let outputs_ok = !matches!(self.pdf_wizard.step, WizardStep::Import) || self.pdf_wizard.outputs().is_ok();
         let mut action: Option<WizardAction> = None;
@@ -348,8 +521,8 @@ impl MicroParquetApp {
         theme::modal("Import a PDF publication").default_width(theme::DIALOG_W_PDF_WIZARD).fill_height().show(ctx, |d| {
             d.header(|ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if w.step == WizardStep::Mark {
-                        ui.label(egui::RichText::new(WizardStep::Mark.title()).strong().color(tk.accent));
+                    if matches!(w.step, WizardStep::Mark | WizardStep::Recipes) {
+                        ui.label(egui::RichText::new(w.step.title()).strong().color(tk.accent));
                         return;
                     }
                     for (i, s) in WizardStep::ALL.iter().enumerate() {
@@ -514,6 +687,7 @@ impl MicroParquetApp {
                         theme::error_label(ui, e);
                     }
                 }
+                WizardStep::Recipes => w.recipes_ui(ui, &user_dir, &tk),
                 WizardStep::Import => {
                     let scan = w.scan.clone();
                     let outs = w.outputs();
@@ -541,6 +715,14 @@ impl MicroParquetApp {
                             if pick.clicked() {
                                 action = Some(WizardAction::ChooseFile);
                             }
+                            if ui.button("Saved recipes\u{2026}").on_hover_text("Rename or delete the recipes you saved").clicked() {
+                                action = Some(WizardAction::Recipes);
+                            }
+                        }
+                        WizardStep::Recipes => {
+                            if ui.button("Back").clicked() {
+                                w.back();
+                            }
                         }
                         WizardStep::Recipe | WizardStep::Preview => {
                             if ui.button("Back").clicked() {
@@ -562,6 +744,9 @@ impl MicroParquetApp {
                             }
                             if w.step == WizardStep::Recipe && !none && ui.button("Mark a table\u{2026}").on_hover_text("Pick a page and draw a box round a table to import it as it is, once or with a recipe saved for later issues").clicked() {
                                 action = Some(WizardAction::Mark);
+                            }
+                            if w.step == WizardStep::Recipe && ui.button("Saved recipes\u{2026}").on_hover_text("Open a saved recipe in the editor on this file, rename it or delete it").clicked() {
+                                action = Some(WizardAction::Recipes);
                             }
                             if w.step == WizardStep::Recipe
                                 && ui.button("Inspect layout (advanced)").on_hover_text("Opens every piece of text in the file with its page and position, as a table: what a new recipe is written from. Nothing is imported.").clicked()
@@ -609,6 +794,10 @@ impl MicroParquetApp {
                 }
             }
             Some(WizardAction::Mark) => self.pdf_wizard.start_marking(),
+            Some(WizardAction::Recipes) => {
+                self.pdf_wizard.notice = None;
+                self.pdf_wizard.open_recipes(&self.paths.root_dir.join("pdf_recipes"));
+            }
             Some(WizardAction::ImportMarked) | Some(WizardAction::SaveMarked) => {
                 let save = matches!(action, Some(WizardAction::SaveMarked));
                 if let Err(e) = self.pdf_wizard_import_marked(save) {

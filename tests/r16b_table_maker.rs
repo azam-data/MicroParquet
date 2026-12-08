@@ -24,7 +24,7 @@ fn aid_when_asked() {
     }
     let (h, d) = suggest(&b, &area, r.row_tolerance, &r.rules.missing_tokens);
     println!("header {h} dividers {d:?}");
-    r.box_table = Some(BoxTable { area, header_lines: h, dividers: d, shape: TableShape::AsIs, start_text: String::new(), start_gap: 0.0, stop_text: String::new(), kinds: vec![], headings: vec![] });
+    r.box_table = Some(BoxTable::new(area, h, d, TableShape::AsIs));
     match read_table(&r, &b, Mode::Make) {
         Ok((g, bt)) => {
             println!("start {:?} stop {:?}", bt.start_text, bt.stop_text);
@@ -55,7 +55,7 @@ fn wair_recipe(b: &[PdfTextBox]) -> micro_parquet::pdf_publications::PdfTableRec
     r.unit = "%".into();
     r.id = recipe_id(&r.publication, &r.table_name);
     r.anchors = pick_anchors(b, &area, r.row_tolerance).expect("anchors");
-    r.box_table = Some(BoxTable { area, header_lines: h, dividers: d, shape: TableShape::AsIs, start_text: String::new(), start_gap: 0.0, stop_text: String::new(), kinds: vec![], headings: vec![] });
+    r.box_table = Some(BoxTable::new(area, h, d, TableShape::AsIs));
     r
 }
 
@@ -73,7 +73,8 @@ fn r16b_a_box_round_the_wair_table_is_suggested_and_read_as_it_is_printed() {
     let (g, made) = read_table(&r, &b, Mode::Make).expect("reads");
     assert_eq!(g.rows.len(), 66, "61 banks, 4 bank groups and All Banks");
     assert_eq!(g.headings.len(), 9);
-    assert!(g.headings[3].starts_with("Overall") && g.headings[8].starts_with("Spread"), "{:?}", g.headings);
+    // R16c: a group heading ("WAIR for Deposits") heads every column under it.
+    assert!(g.headings[3] == "WAIR for Deposits Overall (3)" && g.headings[8].starts_with("Spread"), "{:?}", g.headings);
     assert_eq!(g.kinds[0], ColumnKind::Text);
     assert!(g.kinds[1..].iter().all(|k| *k == ColumnKind::Number));
     // pdftotext -layout, page 1.
@@ -135,7 +136,7 @@ fn remittance_at(b: &[PdfTextBox], shape: TableShape, top: f64, bottom: f64) -> 
     r.rules.join_wrapped_labels = true;
     r.rules.heading_keywords = vec!["Banks".into()];
     r.anchors = pick_anchors(b, &area, r.row_tolerance).expect("anchors");
-    r.box_table = Some(BoxTable { area, header_lines: h, dividers: d, shape, start_text: String::new(), start_gap: 0.0, stop_text: String::new(), kinds: vec![], headings: vec![] });
+    r.box_table = Some(BoxTable::new(area, h, d, shape));
     r
 }
 
@@ -211,3 +212,4 @@ fn r16b_month_end_year_from_title_when_given() {
     assert_eq!(row(&g, "Agrani Bank PLC")[3], "25.63");
     assert_eq!(row(&g, "Grand Total").last().unwrap(), "2858.68");
 }
+
