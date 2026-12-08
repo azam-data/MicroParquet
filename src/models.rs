@@ -486,6 +486,33 @@ impl Default for ColumnFormatSpec {
     }
 }
 
+/// R13: how the grid shows a null cell.
+pub const GRID_NULL_TEXT: &str = "\u{2013}";
+
+/// R13: one cell as the tab's grid shows it, in the column's number format (the grid and the Report studio's data tables
+/// both use this, so a printed table reads as the screen). `None` for a null (the grid shows `GRID_NULL_TEXT`).
+pub fn grid_cell_text(
+    c: &polars::prelude::Series,
+    r_idx: usize,
+    col_formats: &HashMap<String, ColumnFormatSpec>,
+    num_format: NumberDisplayFormat,
+    global_decimals: usize,
+) -> Option<String> {
+    use polars::prelude::AnyValue;
+    let cname = c.name().as_str();
+    let spec = col_formats.get(cname);
+    match c.get(r_idx) {
+        Ok(AnyValue::Null) => None,
+        Ok(AnyValue::Float64(v)) => Some(format_metric_value(v, cname, spec, num_format, global_decimals)),
+        Ok(AnyValue::Float32(v)) => Some(format_metric_value(v as f64, cname, spec, num_format, global_decimals)),
+        Ok(AnyValue::String(s)) if s.is_empty() => Some("(blank)".to_string()),
+        Ok(AnyValue::String(s)) => Some(s.to_string()),
+        Ok(AnyValue::Int64(v)) if !TabState::is_likely_id_column(cname) => Some(format_with_commas(v as f64, 0)),
+        Ok(other) => Some(format!("{}", other)),
+        Err(_) => Some(String::new()),
+    }
+}
+
 /// Formats any f64 value respecting per-column format overrides, smart column name detection,
 /// global monetary scale, and adjustable decimal precision (0..=6).
 pub fn format_metric_value(

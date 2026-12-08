@@ -186,17 +186,13 @@ fn cell_text_and_state(
     num_format: NumberDisplayFormat,
     global_decimals: usize,
 ) -> (String, CellVisual) {
-    let cname = c.name().as_str();
-    let spec = col_formats.get(cname);
-    match c.get(r_idx) {
-        Ok(AnyValue::Null) => (theme::BLANK_CELL.to_string(), CellVisual::Null),
-        Ok(AnyValue::Float64(v)) => (format_metric_value(v, cname, spec, num_format, global_decimals), CellVisual::Value),
-        Ok(AnyValue::Float32(v)) => (format_metric_value(v as f64, cname, spec, num_format, global_decimals), CellVisual::Value),
-        Ok(AnyValue::String(s)) if s.is_empty() => ("(blank)".to_string(), CellVisual::Blank),
-        Ok(AnyValue::String(s)) => (s.to_string(), CellVisual::Value),
-        Ok(AnyValue::Int64(v)) if !TabState::is_likely_id_column(cname) => (format_with_commas(v as f64, 0), CellVisual::Value),
-        Ok(other) => (format!("{}", other), CellVisual::Value),
-        Err(_) => ("".to_string(), CellVisual::Blank),
+    // R13: the words come from the one function the Report studio's data tables print with
+    let text = micro_parquet::models::grid_cell_text(c, r_idx, col_formats, num_format, global_decimals);
+    match (c.get(r_idx), text) {
+        (Ok(AnyValue::Null), _) | (_, None) => (theme::BLANK_CELL.to_string(), CellVisual::Null),
+        (Ok(AnyValue::String(s)), Some(t)) if s.is_empty() => (t, CellVisual::Blank),
+        (Err(_), Some(t)) => (t, CellVisual::Blank),
+        (_, Some(t)) => (t, CellVisual::Value),
     }
 }
 

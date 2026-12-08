@@ -76,6 +76,12 @@ pub struct Shell6Ui {
     /// R12: why a measure of the report could not be worked out, by name.
     pub report_errors: std::collections::BTreeMap<String, String>,
     pub report_status: Option<String>,
+    /// R13: the as-of date read from the data (the last date of the snapshot column), or why there is none.
+    pub report_as_of: Option<Result<chrono::NaiveDate, String>>,
+    /// R13: the logo of the page preview's header, by the picture's key.
+    pub report_logo_tex: Option<ReportLogoTex>,
+    /// R13: "Pick logo…" was pressed: the app opens the file dialog.
+    pub report_pick_logo: bool,
     /// R9: a report text box has the keyboard, so typing in it is one undo step.
     pub report_edit_open: bool,
     pub draft_measure: MeasureMeta,
@@ -139,6 +145,9 @@ impl Default for Shell6Ui {
             report: Default::default(),
             report_selected: None,
             report_errors: Default::default(),
+            report_as_of: None,
+            report_logo_tex: None,
+            report_pick_logo: false,
             report_status: None,
             report_edit_open: false,
             draft_measure: MeasureMeta::default(),
@@ -1458,7 +1467,7 @@ pub fn render_visuals_shelf_bar(
 }
 
 /// R12: what the Report studio shows that the app holds.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ReportCtx {
     /// The open table: (title, rows, columns).
     pub active_info: Option<(String, usize, usize)>,
@@ -1468,6 +1477,14 @@ pub struct ReportCtx {
     pub pivot_tabs: Vec<(String, String)>,
     pub chart_tabs: Vec<(String, String)>,
     pub data_tabs: Vec<(String, String)>,
+    /// R13: the as-of date read from the data ("31 Oct 2026"), or why there is none.
+    pub as_of: Result<String, String>,
+}
+
+impl Default for ReportCtx {
+    fn default() -> Self {
+        Self { active_info: None, measures: Vec::new(), pivot_tabs: Vec::new(), chart_tabs: Vec::new(), data_tabs: Vec::new(), as_of: Err("no table is open".to_string()) }
+    }
 }
 
 /// R12: the widest an A4 page is drawn, portrait and landscape (points).
@@ -1568,6 +1585,42 @@ pub fn render_report_studio_panel_live(
                         }
                     });
                 });
+                // R13: the running header (logo, title, as-of date) and footer (words, Page n of N) of every page
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(theme::semibold("Header and footer:").size(type_scale::CAPTION));
+                    match &state.report.logo {
+                        Some(l) => {
+                            ui.label(egui::RichText::new(format!("Logo: {}", l.name)).size(type_scale::CAPTION));
+                            if buttons::button(ui, "Remove logo", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                                state.report.logo = None;
+                            }
+                        }
+                        None => {
+                            if buttons::button(ui, &format!("{} Pick logo\u{2026}", theme::ph::PLUS), buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                                state.report_pick_logo = true;
+                            }
+                        }
+                    }
+                    let mut show_as_of = !state.report.hide_as_of;
+                    let as_of_label = match &rc.as_of {
+                        Ok(d) => format!("As-of date ({d})"),
+                        Err(_) => "As-of date".to_string(),
+                    };
+                    if ui.checkbox(&mut show_as_of, as_of_label).changed() {
+                        state.report.hide_as_of = !show_as_of;
+                    }
+                    let mut pages = !state.report.hide_page_numbers;
+                    if ui.checkbox(&mut pages, "Page n of N").changed() {
+                        state.report.hide_page_numbers = !pages;
+                    }
+                    ui.label(egui::RichText::new("Footer:").size(type_scale::CAPTION));
+                    ui.add(egui::TextEdit::singleline(&mut state.report.footer).hint_text("Confidential: management only").desired_width(220.0));
+                });
+                if let (Err(why), false) = (&rc.as_of, state.report.hide_as_of) {
+                    if why != "being worked out" {
+                        ui.label(egui::RichText::new(format!("No as-of date in the header: {why}.")).size(type_scale::CAPTION).color(theme::rgb(pal.text.tertiary)));
+                    }
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.label(theme::semibold("Add:").size(type_scale::CAPTION));
                     for kind in DesignBlockKind::starters() {
@@ -1597,6 +1650,8 @@ pub fn render_report_studio_panel_live(
             let n_pages = pages.len();
             let title = state.report_title_or(fallback_title).to_string();
             let n_blocks = state.report.blocks.len();
+            let (footer, hide_as_of, hide_pages) = (state.report.footer.trim().to_string(), state.report.hide_as_of, state.report.hide_page_numbers);
+            let logo_tex = report_logo_texture(ui.ctx(), state);
             for (pi, idxs) in pages.iter().enumerate() {
                 ui.label(egui::RichText::new(format!("Page {} of {}", pi + 1, n_pages)).size(type_scale::CAPTION).color(theme::rgb(pal.text.tertiary)));
                 let resp = egui::Frame::none()
@@ -1611,7 +1666,22 @@ pub fn render_report_studio_panel_live(
                         ui.set_min_height(page_h - 2.0 * pad);
                         let inner_w = page_w - 2.0 * pad;
                         let brand = theme::rgb(light.brand.brand);
-                        let (bar, _) = ui.allocate_exact_size(egui::vec2(inner_w, 4.0), egui::Sense::hover());
+                        // R13: the running header as the PDF prints it: logo, title, as-of date at the right
+                        ui.horizontal(|ui| {
+                            if let Some((_, tex)) = &logo_tex {
+                                let [tw, th] = tex.size();
+                                let h = 22.0_f32;
+                                let wl = (h * tw as f32 / th.max(1) as f32).min(100.0);
+                                ui.add(egui::Image::new((tex.id(), egui::vec2(wl, wl * th as f32 / tw.max(1) as f32))));
+                            }
+                            ui.label(theme::semibold(&title).size(type_scale::CAPTION).color(theme::rgb(light.text.primary)));
+                            if let (Ok(d), false) = (&rc.as_of, hide_as_of) {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(egui::RichText::new(format!("As of {d}")).size(type_scale::CAPTION).color(theme::rgb(light.text.secondary)));
+                                });
+                            }
+                        });
+                        let (bar, _) = ui.allocate_exact_size(egui::vec2(inner_w, 2.0), egui::Sense::hover());
                         ui.painter().rect_filled(bar, egui::Rounding::ZERO, brand);
                         if pi == 0 {
                             ui.add(egui::Label::new(theme::semibold(&title).size(type_scale::TITLE).color(theme::rgb(light.text.primary))).wrap());
@@ -1656,6 +1726,18 @@ pub fn render_report_studio_panel_live(
                                     draw_block(ui, block, selected, w, &live, rc, state.report_live_loading, &state.report_errors, draw_data);
                                 });
                             ui.add_space(spacing::XS);
+                        }
+                        // R13: the footer: its words at the left, Page n of N at the right
+                        if !footer.is_empty() || !hide_pages {
+                            ui.add_space(spacing::SM);
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(&footer).size(type_scale::CAPTION).color(theme::rgb(light.text.secondary)));
+                                if !hide_pages {
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        ui.label(egui::RichText::new(format!("Page {} of {}", pi + 1, n_pages)).size(type_scale::CAPTION).color(theme::rgb(light.text.secondary)));
+                                    });
+                                }
+                            });
                         }
                     });
                 if resp.response.rect.height() > page_h + 1.0 {
@@ -1805,10 +1887,12 @@ fn draw_block(
         }
         DesignBlockKind::Table { tab } => {
             if selected {
-                tab_picker(ui, tab, &rc.pivot_tabs, "No pivot tabs yet: build one in Visuals (Build Pivot), then pick it here.");
+                // R13: a pivot tab, or a data tab (every row of it prints)
+                let choices: Vec<(String, String)> = rc.pivot_tabs.iter().cloned().chain(rc.data_tabs.iter().map(|(k, t)| (k.clone(), format!("{t} (every row)")))).collect();
+                tab_picker(ui, tab, &choices, "No pivot or data tabs yet: open a table, or build a pivot in Visuals (Build Pivot), then pick it here.");
             }
             if tab.is_empty() {
-                ui.label(egui::RichText::new("Pick the pivot tab this table shows.").color(muted));
+                ui.label(egui::RichText::new("Pick the pivot tab or data tab this table shows.").color(muted));
             } else {
                 draw_data(ui, &block_view, w);
             }
@@ -1833,5 +1917,32 @@ fn draw_block(
             }
             ui.label(egui::RichText::new("The next block starts a new page.").size(type_scale::CAPTION).color(muted));
         }
+    }
+}
+
+/// R13: the report logo as a texture for the page preview (made again only when the logo changes). `None` without a logo, or
+/// when the picture can't be read (the PDF export then says why).
+fn report_logo_texture(ctx: &egui::Context, state: &mut Shell6Ui) -> Option<(String, egui::TextureHandle)> {
+    let Some(l) = &state.report.logo else {
+        state.report_logo_tex = None;
+        return None;
+    };
+    let key = format!("{}|{}x{}|{}", l.name, l.w, l.h, l.png_b64.len());
+    if state.report_logo_tex.as_ref().map(|t| &t.0) != Some(&key) {
+        let img = l.png().ok().and_then(|b| ::image::load_from_memory(&b).ok())?;
+        let rgba = img.to_rgba8();
+        let ci = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+        state.report_logo_tex = Some(ReportLogoTex(key, ctx.load_texture("report_logo", ci, egui::TextureOptions::LINEAR)));
+    }
+    state.report_logo_tex.as_ref().map(|t| (t.0.clone(), t.1.clone()))
+}
+
+/// R13: the logo's texture of the page preview, by the picture's key.
+#[derive(Clone)]
+pub struct ReportLogoTex(pub String, pub egui::TextureHandle);
+
+impl std::fmt::Debug for ReportLogoTex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ReportLogoTex({})", self.0)
     }
 }

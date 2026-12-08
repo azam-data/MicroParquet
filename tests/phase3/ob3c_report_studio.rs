@@ -53,8 +53,12 @@ fn build_sample_report(orientation: Orientation) -> ReportDocument {
                 title: "Branch Performance".into(),
                 headers: vec!["Branch".into(), "Region".into(), "Revenue".into()],
                 rows,
+                right: vec![false, false, true],
+                label_cols: 1,
+                note: None,
             },
         ],
+        ..Default::default()
     }
 }
 

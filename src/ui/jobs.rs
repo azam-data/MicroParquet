@@ -200,6 +200,15 @@ impl MicroParquetApp {
                             self.status_message = l;
                         }
                     }
+                    JobKind::ReportTable => {
+                        for v in self.report_tables.values_mut().filter(|v| v.pending) {
+                            v.pending = false;
+                            v.table = Some(Err(msg.clone()));
+                        }
+                        if let Some(l) = line {
+                            self.status_message = l;
+                        }
+                    }
                     JobKind::ShelfChart => {
                         self.shell6.shelf_chart_loading = false;
                         self.shell6.shelf_chart = Some(Err(msg.clone()));
@@ -229,6 +238,13 @@ impl MicroParquetApp {
                     }
                     if kind == JobKind::ReportMeasures {
                         self.shell6.report_live_loading = false;
+                    }
+                    if kind == JobKind::ReportTable {
+                        // asked again on the next frame
+                        self.report_tables.values_mut().filter(|v| v.pending).for_each(|v| {
+                            v.pending = false;
+                            v.sig.clear();
+                        });
                     }
                     if kind == JobKind::ChartsAbc {
                         self.shell6.charts_abc.full_df_loading = false;
@@ -282,6 +298,16 @@ impl MicroParquetApp {
                 self.shell6.report_live_sig = r.sig;
                 self.shell6.report_live_values = r.values;
                 self.shell6.report_errors = r.errors;
+                self.shell6.report_as_of = r.as_of;
+            }
+            JobOutput::ReportTable(r) => {
+                // a result for a table the block has moved on from is dropped
+                if let Some(v) = self.report_tables.get_mut(&r.block_id) {
+                    if v.sig == r.sig {
+                        v.pending = false;
+                        v.table = Some(r.table);
+                    }
+                }
             }
             JobOutput::ShelfChart(r) => self.apply_shelf_chart(*r),
             JobOutput::ChartsAbc(r) => {

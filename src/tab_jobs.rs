@@ -75,6 +75,8 @@ pub enum JobOutput {
     FormulaLive(Box<FormulaLiveJobResult>),
     /// Full-table Report Studio measure values (Group A).
     ReportMeasures(Box<ReportMeasuresResult>),
+    /// R13: a data tab's rows for a Report studio table, in the column number format.
+    ReportTable(Box<ReportTableResult>),
     /// Full-table Extended Chart Studio aggregated DataFrame (Group A).
     ChartsAbc(Box<ChartsAbcJobResult>),
     ShelfChart(Box<ShelfChartResult>),
@@ -1668,6 +1670,8 @@ pub struct ReportMeasuresRequest {
     pub engine: crate::formula_measures::FormulaEngine,
     /// R10: the formula measures' settings (a Stock measure reads the last date only).
     pub metas: std::collections::BTreeMap<String, crate::measures::MeasureMeta>,
+    /// R13: the snapshot date column whose last date is the report's as-of date (`None`: the table has none to read).
+    pub as_of_col: Option<String>,
 }
 
 pub struct ReportMeasuresResult {
@@ -1676,6 +1680,8 @@ pub struct ReportMeasuresResult {
     pub values: HashMap<String, String>,
     /// R12: why a measure could not be worked out on this table, by name (the report says so instead of leaving a gap).
     pub errors: std::collections::BTreeMap<String, String>,
+    /// R13: the last date of the snapshot date column (the report's as-of date), or why there is none.
+    pub as_of: Option<std::result::Result<chrono::NaiveDate, String>>,
 }
 
 /// Evaluate all registered formula measures over the tab's full LazyFrame for Report Studio.
@@ -1716,12 +1722,89 @@ pub fn compute_report_measures_full(
             }
         }
     }
+    // R13: the as-of date is the last date of the snapshot column, over every row
+    let as_of = req.as_of_col.as_ref().map(|c| {
+        crate::model_calendar::snapshot_counts(df.clone().lazy(), c)
+            .map_err(|e| format!("{e:#}"))
+            .and_then(|d| d.last().map(|(d, _)| *d).ok_or_else(|| format!("the date column '{c}' has no dates")))
+    });
     Ok(ReportMeasuresResult {
         tab_id: req.tab_id,
         sig: req.sig,
         values,
         errors,
+        as_of,
     })
+}
+
+/// R13: the most rows a Report studio table prints (about 2,000 A4 pages). A bigger table is refused with what to do.
+pub const REPORT_TABLE_MAX_ROWS: usize = 100_000;
+
+/// R13: a data tab for a Report studio table block.
+pub struct ReportTableRequest {
+    pub block_id: String,
+    pub sig: String,
+    pub title: String,
+    pub source: TabSource,
+    pub steps: Vec<TransformStep>,
+    pub temp_dir: PathBuf,
+    pub col_formats: HashMap<String, crate::models::ColumnFormatSpec>,
+    pub num_format: crate::models::NumberDisplayFormat,
+    pub decimals: usize,
+}
+
+/// R13: every row of a data tab as the PDF prints it: each value in its column's number format, as the tab's grid shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReportTableText {
+    pub headers: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+    /// Number columns, right-aligned.
+    pub right: Vec<bool>,
+}
+
+pub struct ReportTableResult {
+    pub block_id: String,
+    pub sig: String,
+    /// The rows, or why the table can't be printed (a plain message).
+    pub table: std::result::Result<std::sync::Arc<ReportTableText>, String>,
+}
+
+/// R13: reads every row of the data tab (after its steps) and writes each value in its column's number format.
+pub fn report_table_job(req: ReportTableRequest, ctx: &JobCtx) -> Result<ReportTableResult> {
+    ctx.check()?;
+    ctx.set_progress(format!("Reading every row of '{}' for the report\u{2026}", req.title), None);
+    let table = report_table_text(&req, ctx).map(std::sync::Arc::new).map_err(|e| format!("{e:#}"));
+    Ok(ReportTableResult { block_id: req.block_id, sig: req.sig, table })
+}
+
+fn report_table_text(req: &ReportTableRequest, ctx: &JobCtx) -> Result<ReportTableText> {
+    let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
+    let df = lf.limit((REPORT_TABLE_MAX_ROWS + 1) as u32).collect().with_context(|| format!("Could not read the rows of '{}'", req.title))?;
+    if df.height() > REPORT_TABLE_MAX_ROWS {
+        anyhow::bail!(
+            "'{}' has more than {} rows, too many to print. Filter it, or show a pivot of it in the report instead.",
+            req.title,
+            crate::models::format_with_commas(REPORT_TABLE_MAX_ROWS as f64, 0)
+        );
+    }
+    ctx.check()?;
+    let cols = df.get_columns();
+    let headers: Vec<String> = cols.iter().map(|c| c.name().to_string()).collect();
+    let right: Vec<bool> = cols.iter().map(|c| c.dtype().is_numeric()).collect();
+    let mut rows = Vec::with_capacity(df.height());
+    for i in 0..df.height() {
+        if i % 10_000 == 0 {
+            ctx.check()?;
+        }
+        rows.push(
+            cols.iter()
+                .map(|c| {
+                    crate::models::grid_cell_text(c, i, &req.col_formats, req.num_format, req.decimals).unwrap_or_else(|| crate::models::GRID_NULL_TEXT.to_string())
+                })
+                .collect(),
+        );
+    }
+    Ok(ReportTableText { headers, rows, right })
 }
 
 pub struct ChartsAbcRequest {
