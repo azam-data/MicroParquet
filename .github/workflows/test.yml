@@ -26,6 +26,16 @@ jobs:
         run: cargo test
       - name: cargo test --no-default-features (Pivotry — general BI)
         run: cargo test --no-default-features
+      # R17: both editions build with no compiler warnings. The test builds above are fresh, so this only
+      # replays their warnings (no second build).
+      - name: No compiler warnings (both editions)
+        run: |
+          cargo test --no-run --message-format=short 2>&1 | tee /tmp/warn-mp.log
+          cargo test --no-run --no-default-features --message-format=short 2>&1 | tee /tmp/warn-pv.log
+          if grep -E '^(src|tests)/.*warning' /tmp/warn-mp.log /tmp/warn-pv.log; then
+            echo "ERROR: compiler warnings (listed above). Fix them; don't hide them with #[allow]."
+            exit 1
+          fi
       - name: cargo clippy --all-features
         run: cargo clippy --all-features
       - name: Verify Pivotry release binary guard

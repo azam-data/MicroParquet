@@ -7,12 +7,14 @@ use crate::ui::theme;
 use eframe::egui;
 use micro_parquet::design::{active_palette, motion as dm, radius};
 
+#[cfg(test)]
 /// Cubic ease-out curve for crisp UI entrances and chart draw-ins.
 pub fn ease_out_cubic(t: f32) -> f32 {
     let u = 1.0 - t.clamp(0.0, 1.0);
     1.0 - u * u * u
 }
 
+#[cfg(test)]
 /// Returns eased progress in `[0.0, 1.0]` for an animation keyed by `id`.
 /// When `reduce_motion` is true, immediately returns `1.0` without requesting a repaint.
 pub fn progress(ctx: &egui::Context, id: egui::Id, active: bool, duration_ms: u32, reduce_motion: bool) -> f32 {

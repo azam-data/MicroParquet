@@ -73,21 +73,3 @@ pub fn menu_row(
     paint_focus_ring(ui, &resp, radius::CONTROL);
     apply_disabled_reason(resp, disabled_reason)
 }
-
-/// Rich tooltip content block (title + body lines) inside a tooltip or popover.
-pub fn rich_tooltip_body(ui: &mut egui::Ui, title: &str, detail: &str) {
-    let pal = active_palette(ui.visuals().dark_mode);
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        ui.label(
-            theme::semibold(title)
-                .size(type_scale::CAPTION)
-                .color(theme::rgb(pal.text.primary)),
-        );
-        ui.label(
-            egui::RichText::new(detail)
-                .size(type_scale::CAPTION)
-                .color(theme::rgb(pal.text.secondary)),
-        );
-    });
-}

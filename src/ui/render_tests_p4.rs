@@ -1351,7 +1351,7 @@ fn f1_the_details_button_beside_the_line_break_note_opens_the_list_and_its_repla
         rig.app.status_message = "Loaded multi.csv: 5 rows from 12 lines, 3 records contain line breaks inside quotes, read in 0.4 s from the local disk drive".to_string();
         let p = rig.draw(6);
         let report = crate::ui::status::status_report(&rig.ctx).expect("status bar");
-        let chip = p.boxes.iter().find(|(t, _)| (t.ends_with(" 3 line breaks") && !t.contains("cleaned"))).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the chip is on the bar: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.contains("break") || t.contains("Rows")).collect::<Vec<_>>()));
+        let chip = p.boxes.iter().find(|(t, _)| t.ends_with(" 3 line breaks") && !t.contains("cleaned")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the chip is on the bar: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.contains("break") || t.contains("Rows")).collect::<Vec<_>>()));
         let details = p.boxes.iter().find(|(t, _)| t == "Details").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the Details button is on the bar"));
         // never cut: the chip's text is whole, the button beside it, both inside the bar
         assert!(details.left() >= chip.right() - 1.0 && (details.center().y - chip.center().y).abs() < 6.0, "{what}: beside the chip: {details:?} vs {chip:?}");
@@ -1390,14 +1390,14 @@ fn i15_the_line_break_warning_has_a_replace_button_that_adds_the_step_and_clears
         let what = rig.what.clone();
         let p = rig.draw(6);
         assert!(rig.app.tabs[0].steps.is_empty(), "{what}: nothing is applied automatically");
-        let note = p.boxes.iter().find(|(t, _)| (t.ends_with(" 3 line breaks") && !t.contains("cleaned"))).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the chip is shown"));
+        let note = p.boxes.iter().find(|(t, _)| t.ends_with(" 3 line breaks") && !t.contains("cleaned")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the chip is shown"));
         let button = p.boxes.iter().find(|(t, _)| t == "Replace with spaces").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the button"));
         assert!(button.left() >= note.left() && button.top() >= note.top() - 4.0 && button.bottom() <= note.bottom() + 4.0, "{what}: the button is on the note's line: {button:?} vs {note:?}");
         rig.click(button.center());
         let p = rig.draw(6);
         assert_eq!(rig.app.tabs[0].steps.len(), 1, "{what}");
         assert!(matches!(&rig.app.tabs[0].steps[0], TransformStep::CleanLineBreaks { columns, .. } if columns.is_empty()), "{what}: {:?}", rig.app.tabs[0].steps);
-        assert!(!p.boxes.iter().any(|(t, _)| (t.ends_with(" 3 line breaks") && !t.contains("cleaned"))), "{what}: the warning is gone");
+        assert!(!p.boxes.iter().any(|(t, _)| t.ends_with(" 3 line breaks") && !t.contains("cleaned")), "{what}: the warning is gone");
         assert!(p.boxes.iter().any(|(t, _)| t == "3 line breaks cleaned (step 1)"), "{what}: the neutral chip says which step");
         assert!(!p.boxes.iter().any(|(t, _)| t == "Replace with spaces"), "{what}: and so is the button");
         // the value in the table is clean: the second row's remark is on one line
@@ -1406,7 +1406,7 @@ fn i15_the_line_break_warning_has_a_replace_button_that_adds_the_step_and_clears
         // undo brings the note back
         rig.app.undo_steps();
         let p = rig.draw(6);
-        assert!(p.boxes.iter().any(|(t, _)| (t.ends_with(" 3 line breaks") && !t.contains("cleaned"))), "{what}: undo restores the chip");
+        assert!(p.boxes.iter().any(|(t, _)| t.ends_with(" 3 line breaks") && !t.contains("cleaned")), "{what}: undo restores the chip");
         // the Details dialog has the button too (the bar may have no room for it)
         rig.app.row_details_open = true;
         let p = rig.draw(6);

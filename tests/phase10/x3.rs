@@ -6,7 +6,6 @@ use micro_parquet::charts::spec::{ChartAgg, ChartKind, ChartSpec};
 use micro_parquet::dash_export::*;
 use micro_parquet::dashboard::*;
 use micro_parquet::kpi::KpiUnit;
-use micro_parquet::models::*;
 use polars::prelude::*;
 use std::process::Command;
 

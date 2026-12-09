@@ -205,8 +205,10 @@ pub(crate) fn run_headless_cli(args: &crate::CliArgs, paths: &PortablePaths) -> 
 mod tests {
     use super::*;
     use clap::Parser;
+    #[cfg(feature = "banking")]
     use micro_parquet::packs::*;
 
+    #[cfg(feature = "banking")]
     fn unzip(zip: &Path, entry: &str) -> String {
         let out = std::process::Command::new("unzip").arg("-p").arg(zip).arg(entry).output().expect("unzip must be installed");
         String::from_utf8_lossy(&out.stdout).to_string()

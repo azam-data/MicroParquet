@@ -352,7 +352,7 @@ fn template_forms() -> Vec<(&'static str, ChartData)> {
 // ------------------------------------------------------------------- Table toggle and the Chart tab
 
 use crate::ui::render_tests_p4::Rig;
-use crate::ui::tests::{open_tab as _open_tab_unused, parquet_source, test_app};
+use crate::ui::tests::{parquet_source, test_app};
 use std::collections::HashMap;
 
 fn chart_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
@@ -485,11 +485,6 @@ fn scroll_clear_of_header(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&Rig) 
         rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dir), modifiers: egui::Modifiers::NONE }]);
     }
     panic!("{}: {what} could not be scrolled clear of the header", rig.what);
-}
-
-fn bar_box(p: &Painted, text: &str) -> Option<egui::Rect> {
-    let in_bar = |b: &egui::Rect| b.top() < theme::TOP_BAR_H;
-    p.boxes.iter().find(|(t, b)| t.trim() == text && in_bar(b)).or_else(|| p.boxes.iter().find(|(t, b)| t.contains(text) && in_bar(b))).map(|(_, b)| *b)
 }
 
 #[test]

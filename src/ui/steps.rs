@@ -40,6 +40,8 @@ pub(crate) struct StepRowSpec<'a> {
 }
 
 /// Where the parts of a step row were drawn.
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 pub struct StepRowRects {
     pub title: egui::Rect,
@@ -55,6 +57,8 @@ pub struct StepRowRects {
 }
 
 /// The steps panel as drawn in the last frame.
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub struct StepsReport {
     /// What the panel leaves inside its margins: nothing may reach past its right edge.
@@ -68,21 +72,23 @@ pub struct StepsReport {
 }
 
 /// The right panel's scrolling middle as drawn in the last frame (Phase 6 U2).
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 pub struct RightPanelReport {
-    /// The visible part of the tab, and the size of everything in it.
+    /// The visible part of the tab.
     pub scroll: egui::Rect,
-    pub content: egui::Vec2,
-    /// How far it is scrolled.
-    pub offset: f32,
     pub tab: RightTab,
 }
 
+#[cfg(test)]
 pub fn right_panel_report(ctx: &egui::Context) -> Option<RightPanelReport> {
     ctx.data(|d| d.get_temp::<RightPanelReport>(egui::Id::new("right_panel_report")))
 }
 
 /// The Column tab as drawn in the last frame.
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub struct InspectorReport {
     /// What the tab leaves inside its panel.
@@ -93,10 +99,12 @@ pub struct InspectorReport {
     pub bars: Vec<egui::Rect>,
 }
 
+#[cfg(test)]
 pub fn inspector_report(ctx: &egui::Context) -> Option<InspectorReport> {
     ctx.data(|d| d.get_temp::<InspectorReport>(egui::Id::new("inspector_report")))
 }
 
+#[cfg(test)]
 pub fn steps_report(ctx: &egui::Context) -> Option<StepsReport> {
     ctx.data(|d| d.get_temp::<StepsReport>(egui::Id::new("steps_report")))
 }
@@ -490,7 +498,7 @@ impl MicroParquetApp {
                         RightTab::Chart => self.render_chart_tab(ui),
                         RightTab::Analytics => self.render_analytics_tab(ui),
                     });
-                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("right_panel_report"), RightPanelReport { scroll: area.inner_rect, content: area.content_size, offset: area.state.offset.y, tab }));
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("right_panel_report"), RightPanelReport { scroll: area.inner_rect, tab }));
                 // the left edge: drag to resize, double-click for today's width (added last, so it is on top)
                 let panel = ui.max_rect();
                 let strip = egui::Rect::from_min_max(panel.min, egui::pos2(panel.min.x + theme::RIGHT_PANEL_GRAB, panel.max.y));

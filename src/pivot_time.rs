@@ -82,8 +82,6 @@ struct Comp {
     weight: Option<String>,
     filters: Vec<FilterCondition>,
     sign: f64,
-    /// A plain time value (no named measure): Show rows can list its rows.
-    plain: bool,
     group: usize,
     pos: usize,
 }
@@ -132,7 +130,7 @@ fn base_comp(m: &crate::measures::NamedMeasure, schema: &Schema, sign: f64) -> R
     if aggregation.needs_number() || !column.is_empty() {
         column_check(schema, name, column, *aggregation)?;
     }
-    Ok(Comp { column: column.clone(), agg: *aggregation, weight: weight.clone(), filters: filters.clone(), sign: sign * s.factor(), plain: false, group: 0, pos: 0 })
+    Ok(Comp { column: column.clone(), agg: *aggregation, weight: weight.clone(), filters: filters.clone(), sign: sign * s.factor(), group: 0, pos: 0 })
 }
 
 /// The components of the value `j` of the pivot: its own column, or the base measures behind a named measure.
@@ -140,7 +138,7 @@ fn resolve_value(spec: &PivotSpec, j: usize, ctx: &ModelContext, schema: &Schema
     let v = &spec.values[j];
     let t = v.time.unwrap_or_default();
     if t.agg != TimeAgg::Measure {
-        comps.push(Comp { column: v.field.clone(), agg: t.agg, weight: v.weight_col.clone(), filters: Vec::new(), sign: 1.0, plain: true, group: 0, pos: 0 });
+        comps.push(Comp { column: v.field.clone(), agg: t.agg, weight: v.weight_col.clone(), filters: Vec::new(), sign: 1.0, group: 0, pos: 0 });
         return Ok(Res::Single(comps.len() - 1));
     }
     let Some(m) = ctx.measures.iter().find(|m| m.name() == v.field) else {

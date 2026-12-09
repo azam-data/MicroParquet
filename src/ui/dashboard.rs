@@ -14,7 +14,6 @@ use std::collections::HashMap;
 
 /// What "Dashboard" says outside a project.
 pub const NO_PROJECT: &str = "Dashboards belong to a project. Save or open a project first.";
-pub const DASH_BUTTON: &str = "Dashboard";
 
 /// A design being made: the picture, the slots drawn so far.
 pub struct TplEdit {
@@ -124,9 +123,8 @@ pub struct DashboardUi {
     pub last_tick_fp: Option<u64>,
     pub tick_skips: u64,
     pub tick_runs: u64,
-    /// DS6.2: Starter-dashboard banner text and 1-step undo snapshot after Auto-explore.
+    /// DS6.2: Starter-dashboard banner text after Auto-explore (R17: its undo is a step of the shared undo stack).
     pub explore_banner: Option<String>,
-    pub undo_explore: Option<Option<Dashboard>>,
     /// R9: the label of the edit gesture in progress (a drag, a typed title), so one gesture is one undo step.
     pub undo_open: Option<String>,
     /// The layout the page was asked to switch to, waiting for the dialog's answer: `true` is Free.
@@ -531,7 +529,10 @@ impl MicroParquetApp {
         let plan = done.plan;
         let pages = micro_parquet::explore::explore_plan_to_dashboard_pages(&plan, &tab_key);
         self.status_message = format!("Explored all {} rows of '{}'.", micro_parquet::models::format_with_commas(plan.total_rows as f64, 0), title);
-        self.dashboard_ui.undo_explore = Some(self.project.dashboard.clone());
+        // R17: one undo step (Ctrl+Z, or Undo in Visuals) puts back the dashboard Auto-Explore replaced
+        let mut snap = self.shell6.capture_undo_snapshot();
+        snap.dashboard = Some(self.project.dashboard.clone());
+        self.shell6.undo_stack.push("Auto-Explore", snap);
         self.dashboard_ui.explore_banner = Some(plan.banner);
         self.project.dashboard = Some(Dashboard {
             id: format!("explore_{tab_id}"),
@@ -543,16 +544,6 @@ impl MicroParquetApp {
         self.dashboard_ui.page = 0;
         self.dashboard_ui.last_tick_fp = None;
         self.ws.view = micro_parquet::workspace::View::Dashboard;
-    }
-
-    /// DS6.2: Restores the dashboard state from before Auto-explore.
-    pub(crate) fn undo_explore(&mut self) {
-        if let Some(prev) = self.dashboard_ui.undo_explore.take() {
-            self.project.dashboard = prev;
-            self.dashboard_ui.explore_banner = None;
-            self.dashboard_ui.page = 0;
-            self.dashboard_ui.last_tick_fp = None;
-        }
     }
 
     pub(crate) fn apply_dash_item(&mut self, r: DashItemResult) {
@@ -1141,7 +1132,7 @@ impl MicroParquetApp {
             });
         });
         let pages_rect = pages_panel.response.rect;
-        ui.painter().vline(pages_rect.right() - 0.5, pages_rect.y_range(), egui::Stroke::new(1.0, theme::panel_divider(self.dark_mode)));
+        ui.painter().vline(pages_rect.right() - 0.5, pages_rect.y_range(), egui::Stroke::new(1.0_f32, theme::panel_divider(self.dark_mode)));
         egui::CentralPanel::default().frame(egui::Frame::none().inner_margin(egui::Margin { left: theme::SPACE_S, ..Default::default() })).show_inside(ui, |ui| {
             self.render_dash_page(ui, &dash.pages[pi], dash.default_kpi_unit, &mut rects, &mut open_tab, &mut acts);
         });

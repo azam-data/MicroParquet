@@ -121,7 +121,7 @@ fn d1_items_are_added_by_clicks_draw_the_tabs_own_numbers_and_fit_at_three_sizes
         let page = &d.pages[0];
         assert_eq!(page.items.len(), 2, "{what}");
         assert!(matches!(page.items[0].kind, DashItemKind::Chart(_)) && matches!(page.items[1].kind, DashItemKind::Pivot(_)), "{what}");
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         // the chart item shows the chart tab's own numbers
         let chart_tab_id = rig.app.tabs.iter().find(|t| rig.app.chart_tabs.contains_key(&t.id)).expect("the chart tab").id;
         let own = &rig.app.chart_tabs[&chart_tab_id].data;

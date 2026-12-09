@@ -9,12 +9,14 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use eframe::egui;
+#[cfg(not(test))]
 use micro_parquet::charts::echarts::render_standalone_echarts_html;
 use micro_parquet::charts::layout::ChartLayout;
 use micro_parquet::charts::maps::{
     choropleth_echarts_option, discover_map_packs, layout_choropleth, load_geojson_file,
     ChoroplethSpec, GeoFeatureCollection,
 };
+#[cfg(not(test))]
 use micro_parquet::charts::pdf::export_layout_pdf;
 use micro_parquet::charts::wave_a::{layout_wave_a, wave_a_echarts_option, BulletItem, WaveAChart};
 use micro_parquet::charts::wave_b::{
@@ -22,7 +24,6 @@ use micro_parquet::charts::wave_b::{
     WaveBChart,
 };
 use micro_parquet::design::{active_palette, spacing, type_scale};
-use polars::prelude::DataFrame;
 use serde_json::Value as JsonValue;
 
 use crate::ui::kit::{buttons, chips};
@@ -208,7 +209,9 @@ impl ChartsAbcUi {
     }
 }
 
-pub(crate) use micro_parquet::charts::extended::{extract_pairs, ExtractedPairs};
+pub(crate) use micro_parquet::charts::extended::ExtractedPairs;
+#[cfg(test)]
+pub(crate) use micro_parquet::charts::extended::extract_pairs;
 
 /// Build the live `(ChartLayout, EChartsOption, optional_map_registration, notes)` for `state.selected`,
 /// or `Err(empty_state_message)` when no valid data is available (never fake demo numbers).

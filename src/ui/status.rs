@@ -3,6 +3,8 @@
 use crate::ui::prelude::*;
 
 /// What the status bar drew in its last frame (tests read it).
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 pub struct StatusReport {
     /// The bar's content area.
@@ -18,6 +20,7 @@ pub struct StatusReport {
 }
 
 /// The status bar's last frame.
+#[cfg(test)]
 pub fn status_report(ctx: &egui::Context) -> Option<StatusReport> {
     ctx.data(|d| d.get_temp::<StatusReport>(egui::Id::new("status_report")))
 }

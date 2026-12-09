@@ -1543,7 +1543,6 @@ mod banking_p6_p1p2 {
 use super::*;
 use micro_parquet::banking::{GapInputSpec, GapRole as P1GapRole, RateShockSpec};
 use micro_parquet::tool_runs::*;
-use micro_parquet::dq::{dq_dir, list_rulesets, load_ruleset};
 
 fn p1_book() -> DataFrame {
     DataFrame::new(vec![
@@ -2021,6 +2020,7 @@ fn pclick(rig: &mut Rig, r: egui::Rect) {
 
 // ---- P3: month-on-month variance
 use micro_parquet::dq::{dq_dir, list_rulesets, load_ruleset};
+#[cfg(feature = "banking")]
 use micro_parquet::tool_runs::*;
 
 fn mom_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
@@ -2133,7 +2133,7 @@ fn dq_btn(rig: &Rig, name: &str) -> egui::Rect {
 
 /// Scrolls the dialog's body with the mouse wheel until the button is inside the window, then clicks it.
 fn dq_scroll_click(rig: &mut Rig, name: &str) {
-    let screen = rig.ctx.screen_rect();
+    let _screen = rig.ctx.screen_rect();
     let title = format!("{}  Data-quality scorecard", theme::ph::SCALES);
     for _ in 0..40 {
         let b = dq_btn(rig, name);
@@ -2624,13 +2624,6 @@ fn bar_box(p: &Painted, text: &str) -> Option<egui::Rect> {
     p.boxes.iter().find(|(t, b)| t.trim() == text.trim() && in_bar(b)).or_else(|| p.boxes.iter().find(|(t, b)| matches!(text, "Banking" | "Export") && t.contains(text) && in_bar(b))).map(|(_, b)| *b)
 }
 
-fn click_menu(rig: &mut Rig, name: &str) -> Painted {
-    let p = rig.draw(3);
-    let b = bar_box(&p, name).unwrap_or_else(|| panic!("{}: the menu '{name}' is in the bar", rig.what));
-    pclick(rig, b);
-    rig.draw(3)
-}
-
 #[cfg(feature = "banking")]
 #[test]
 fn f3_the_menus_are_file_edit_view_banking_export_help_and_edit_has_undo_redo_the_transforms_and_data_checks() {
@@ -2728,11 +2721,6 @@ fn f3_view_toolbar_buttons_switch_each_button_off_and_on_and_are_saved() {
 }
 
 impl Rig {
-    /// The box of a checkbox of the open View submenu (below the bar).
-    fn app_view_box(&mut self, name: &str) -> egui::Rect {
-        let p = self.draw(2);
-        p.boxes.iter().filter(|(t, b)| t == name && b.top() > theme::TOP_BAR_H).map(|(_, b)| *b).last().unwrap_or_else(|| panic!("{}: a box for '{name}'", self.what))
-    }
 }
 
 #[test]

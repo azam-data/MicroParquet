@@ -9,9 +9,11 @@
 
 #![allow(dead_code)]
 
+#[cfg(feature = "banking")]
 use crate::p9_m6 as m6;
 #[cfg(feature = "banking")]
 use crate::p9_p8_baseline::{chart_data_hash, csv_of, hash};
+#[cfg(feature = "banking")]
 use micro_parquet::charts::calc::compute;
 use micro_parquet::charts::pack::PackChart;
 use micro_parquet::charts::spec::{ChartAgg, ChartKind, ChartSpec};
@@ -20,6 +22,7 @@ use micro_parquet::model_calendar::date_link;
 use micro_parquet::models::*;
 use micro_parquet::packs::*;
 use micro_parquet::project::*;
+#[cfg(feature = "banking")]
 use polars::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

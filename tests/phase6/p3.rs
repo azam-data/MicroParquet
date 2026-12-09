@@ -291,5 +291,5 @@ fn g7_the_same_file_twice_is_refused_as_both_months_but_a_different_file_is_not(
     let err = compile_tab_lazy(&mk(&a, &b), &[], &d).err().expect("refused");
     assert!(format!("{err:#}").contains("the previous and the current month are the same file"), "{err:#}");
     let other = parquet(&d, "oct", &curr());
-    compile_tab_lazy(&mk(&a, &other), &[], &d).expect("two different files compile");
+    let _ = compile_tab_lazy(&mk(&a, &other), &[], &d).expect("two different files compile");
 }

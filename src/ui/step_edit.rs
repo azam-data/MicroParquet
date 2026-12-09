@@ -66,6 +66,7 @@ pub struct EditingStep {
     pub tool: ActiveToolModal,
 }
 
+#[cfg(feature = "banking")]
 fn opt(s: &str) -> Option<String> {
     let t = s.trim();
     if t.is_empty() {

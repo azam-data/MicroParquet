@@ -120,6 +120,7 @@ pub fn scale_word(s: &MoneyScale) -> &'static str {
     }
 }
 
+#[cfg(test)]
 /// A category label cut to `max` characters with "…" (the whole label is in the tooltip).
 pub fn short_label(label: &str, max: usize) -> String {
     if label.chars().count() <= max {
@@ -165,6 +166,7 @@ impl MicroParquetApp {
         spec.measure_list().first().and_then(|m| m.time).is_some_and(|t| t.show == micro_parquet::models::TimeShow::PercentChange)
     }
 
+    #[cfg(test)]
     /// One value as the tooltip writes it: in the chart's scale, or in the column's own format.
     pub(crate) fn chart_value_text(&self, spec: &ChartSpec, v: f64) -> String {
         if spec.agg == ChartAgg::Count {
@@ -1335,6 +1337,7 @@ impl MicroParquetApp {
         Ok(())
     }
 
+    #[cfg(test)]
     /// The tooltip of one bar or point: the category (whole), the series, the value in the chart's
     /// format and the number of rows behind it.
     pub(crate) fn chart_tip(&self, d: &ChartData, j: usize, i: usize) -> String {

@@ -15,7 +15,6 @@ use micro_parquet::charts::layout::{chart_title, LayoutOpts, MarkKind, Prim, Rol
 use micro_parquet::charts::samples::*;
 use micro_parquet::charts::templates::{detect, fits, prepare, yield_curves, Ctx, Template};
 use micro_parquet::charts::tokens as t;
-use micro_parquet::models::*;
 use polars::prelude::*;
 
 const EN: &str = "\u{2013}";

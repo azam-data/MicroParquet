@@ -11,7 +11,6 @@ use crate::ui::render_tests_p7::SIZES3;
 use crate::ui::tests::{parquet_source, settle, test_app};
 use micro_parquet::commands::CommandId;
 use micro_parquet::dashboard::*;
-use micro_parquet::models::*;
 use micro_parquet::workspace::{ModelStep, SettingsSection, View};
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use std::collections::HashMap;

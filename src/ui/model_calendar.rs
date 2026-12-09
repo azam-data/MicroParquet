@@ -5,14 +5,12 @@ use crate::ui::prelude::*;
 use chrono::NaiveDate;
 use micro_parquet::dates::{Weekday, MONTHS_LONG};
 use micro_parquet::jobs::{JobKey, JobKind};
-use micro_parquet::model::{self, AsOf, DateLink, ModelCalendar};
+use micro_parquet::model::{AsOf, DateLink, ModelCalendar};
 use micro_parquet::model_calendar as mc;
 use micro_parquet::model_calendar::SnapshotInfo;
 use micro_parquet::tab_jobs::{compute_date_info, DateInfoRequest, DateInfoResult, JobOutput};
 use std::hash::{Hash, Hasher};
 
-pub const CALENDAR_DIALOG_TITLE: &str = "Model calendar";
-pub const AS_OF_DIALOG_TITLE: &str = "As-of date";
 
 /// The snapshot dates of one date-linked tab, as the last job found them.
 #[derive(Clone, Debug)]
@@ -61,10 +59,6 @@ fn hash_of<T: Hash>(v: &T) -> u64 {
 
 impl MicroParquetApp {
     // ---------------------------------------------------------------------------- the model's calendar
-
-    pub(crate) fn model_calendar(&self) -> Option<&ModelCalendar> {
-        self.project.model.calendar.as_ref()
-    }
 
     /// The Calendar tab of the model, when it is open.
     pub(crate) fn model_calendar_tab(&self) -> Option<usize> {
@@ -554,9 +548,4 @@ impl MicroParquetApp {
         }
         ModalOutcome { close: false, step: None }
     }
-}
-
-/// The model's `all_links` as the app reads them (the user's links, then the date links).
-pub fn effective_links(m: &model::Model) -> Vec<model::Link> {
-    m.all_links()
 }

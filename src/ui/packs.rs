@@ -182,7 +182,7 @@ impl MicroParquetApp {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "banking"))]
     pub(crate) fn pack_open_for_test(&mut self, name: &str) {
         self.pack_open(name);
     }

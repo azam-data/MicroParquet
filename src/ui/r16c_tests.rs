@@ -126,7 +126,7 @@ fn r16c_the_box_edges_move_by_their_handles_and_the_page_zooms() {
 #[test]
 fn r16c_every_page_and_column_names_import_one_table() {
     let (mut rig, p) = marked("r16c_every");
-    let p = click_text(&mut rig, &p, "Read every page like this one", egui::Rect::EVERYTHING);
+    let _p = click_text(&mut rig, &p, "Read every page like this one", egui::Rect::EVERYTHING);
     assert!(rig.app.pdf_wizard.maker.as_ref().unwrap().recipe.box_table.as_ref().unwrap().every_page);
     assert_eq!(rows_read(&rig), 13 * 66);
     let g = match &rig.app.pdf_wizard.maker.as_ref().unwrap().preview { Some(Ok(g)) => g.clone(), other => panic!("{other:?}") };
@@ -194,7 +194,7 @@ fn r16c_saved_recipes_open_in_the_editor_rename_and_delete() {
     rig.app.open_pdf_wizard();
     let p = rig.draw(2);
     let p = click_text(&mut rig, &p, "Saved recipes", egui::Rect::EVERYTHING);
-    let p = click_text(&mut rig, &p, "Rename", egui::Rect::EVERYTHING);
+    let _p = click_text(&mut rig, &p, "Rename", egui::Rect::EVERYTHING);
     if let Some((_, _, table)) = rig.app.pdf_wizard.renaming.as_mut() {
         *table = "WAIR monthly".into();
     }

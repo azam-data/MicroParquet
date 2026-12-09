@@ -3,7 +3,7 @@
 //! trend, yield curves, data quality, gap ladder, LCR/NSFR, NII bridge), the waterfall minimum height
 //! and connectors, "row"/"rows", and the Excel axes.
 
-use crate::p7_c1::{all_sizes, check, lay, overlap};
+use crate::p7_c1::{all_sizes, lay, overlap};
 use crate::p7_c3::{forms, heat, opts as html_opts};
 use crate::p7_c5::{all_cases, chart_of, v3_ladder};
 use micro_parquet::chart::ChartKind;

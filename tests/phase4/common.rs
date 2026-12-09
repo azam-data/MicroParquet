@@ -63,6 +63,7 @@ pub fn close(actual: Option<f64>, expected: f64, tol: f64, what: &str) {
 }
 
 /// 1,234.5 style text: thousands separators, at most `dp` decimals, no trailing zeros.
+#[cfg(feature = "banking")]
 pub fn fmt_num(x: f64, dp: usize) -> String {
     let s = format!("{:.*}", dp, x.abs());
     let (int, frac) = match s.split_once('.') {
@@ -85,6 +86,7 @@ pub fn fmt_num(x: f64, dp: usize) -> String {
 }
 
 /// A money amount with exactly two decimals and thousands separators: 1,350.50.
+#[cfg(feature = "banking")]
 pub fn money(x: f64) -> String {
     let s = fmt_num(x, 2);
     match s.split_once('.') {
@@ -94,6 +96,7 @@ pub fn money(x: f64) -> String {
 }
 
 /// One cell as the guide shows it. `fixed` = always that many decimals (money columns).
+#[cfg(feature = "banking")]
 fn cell(v: AnyValue, dp: Option<usize>, fixed: bool) -> String {
     match v {
         AnyValue::Null => "(blank)".to_string(),
@@ -129,6 +132,7 @@ fn cell(v: AnyValue, dp: Option<usize>, fixed: bool) -> String {
 
 /// A Markdown table of the chosen columns. A column name may end in `:2` (always two decimals,
 /// for money) or `:~4` (up to four decimals, no trailing zeros); numbers are right-aligned.
+#[cfg(feature = "banking")]
 pub fn md(df: &DataFrame, cols: &[&str]) -> String {
     let mut head = String::from("|");
     let mut rule = String::from("|");
@@ -232,6 +236,7 @@ pub fn cell_value(sheet: &str, cell: &str) -> Option<String> {
 }
 
 /// The number-format code a cell uses (style index -> cellXfs -> custom format code).
+#[cfg(feature = "banking")]
 pub fn cell_format_code(sheet: &str, styles: &str, cell: &str) -> String {
     let tag = sheet.split(&format!("<c r=\"{cell}\"")).nth(1).unwrap_or_else(|| panic!("no cell {cell}"));
     let tag = tag.split('>').next().unwrap_or("");

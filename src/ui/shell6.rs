@@ -261,18 +261,11 @@ impl Shell6Ui {
     }
 
     /// Undoes the last cross-panel action, returning its label if any.
+    #[cfg(test)]
     pub fn undo_global(&mut self) -> Option<String> {
         let cur = self.capture_undo_snapshot();
         let (label, prev) = self.undo_stack.undo(cur)?;
         self.restore_undo_snapshot(prev);
-        Some(label)
-    }
-
-    /// Redoes the last undone cross-panel action, returning its label if any.
-    pub fn redo_global(&mut self) -> Option<String> {
-        let cur = self.capture_undo_snapshot();
-        let (label, next) = self.undo_stack.redo(cur)?;
-        self.restore_undo_snapshot(next);
         Some(label)
     }
 
@@ -480,6 +473,7 @@ pub const RAIL_AUTO_FOLD_W: f32 = 1000.0;
 const RAIL_ITEM_H: f32 = 34.0;
 
 /// Renders the shared 6-panel left rail (labelled 212 px by default; collapses to 56 px icons).
+#[cfg(test)]
 pub fn render_rail6(ui: &mut egui::Ui, state: &mut Shell6Ui) {
     let _ = render_rail6_with_views(ui, state);
 }
@@ -853,6 +847,7 @@ pub struct MeasuresView<'a> {
 }
 
 /// The OB3a Measures panel with no app behind it (the layout tests).
+#[cfg(test)]
 pub fn render_measures_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, list: &[MeasureEntry]) {
     let view = MeasuresView { list, has_active_table: false, date_columns: &[], can_make_model_measures: false };
     let _ = render_measures_panel_with_df(ui, state, &view);
@@ -1439,6 +1434,7 @@ pub fn render_visuals_shelf_bar_interactive(
 }
 
 /// Legacy static wrapper kept for existing render tests.
+#[cfg(test)]
 pub fn render_visuals_shelf_bar(
     ui: &mut egui::Ui,
     state: &mut Shell6Ui,
@@ -1490,6 +1486,7 @@ pub const REPORT_PAGE_W_PORTRAIT: f32 = 560.0;
 pub const REPORT_PAGE_W_LANDSCAPE: f32 = 800.0;
 
 /// Renders the Report studio with no data blocks drawn (the tests of the shell).
+#[cfg(test)]
 pub fn render_report_studio_panel(ui: &mut egui::Ui, state: &mut Shell6Ui, title: &str) {
     let _ = render_report_studio_panel_live(ui, state, title, &ReportCtx::default(), &mut |_, _, _| {});
 }

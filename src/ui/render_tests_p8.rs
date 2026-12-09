@@ -2385,7 +2385,7 @@ fn w7_view_house_colours_lists_adds_edits_and_removes_by_real_clicks_at_three_si
             assert_eq!(rig.app.active_tool, ActiveToolModal::HouseColours, "{what}: View ▸ House colours… opens the dialog");
             let title = format!("{}  {}", theme::ph::PALETTE, crate::ui::colour_picker::HOUSE_TITLE);
             let p = rig.draw(4);
-            let r = assert_dialog_fits(&rig.ctx, &title, &what);
+            let _r = assert_dialog_fits(&rig.ctx, &title, &what);
             assert!(has_text(&p, "No house colours yet"), "{what}: the empty list says so");
             // Add: type a name, click Add, the picker opens for it
             let b = house_field(&rig, "New name");
@@ -2468,7 +2468,7 @@ fn w7_a_chart_tab_takes_the_pick_without_being_calculated_again_and_a_chart_of_o
         rig.draw(4);
         assert_dialog_fits(&rig.ctx, &picker_title("Ctg"), &what);
         let r = picker_field(&rig, "Deep Pink");
-        let before = rig.ctx.memory(|m| m.layer_id_at(r.center()));
+        let _before = rig.ctx.memory(|m| m.layer_id_at(r.center()));
         rig.draw(2);
         click_rect(&mut rig, r);
         rig.draw(3);

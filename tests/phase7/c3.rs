@@ -13,7 +13,6 @@ use micro_parquet::charts::spec::{ChartSpec, MeasureSpec, PanelSpec, RefLine, St
 use micro_parquet::charts::tokens as t;
 use micro_parquet::sort_lists::SortOrder;
 use polars::prelude::*;
-use serde_json::Value;
 use std::path::PathBuf;
 
 pub(crate) fn opts() -> LayoutOpts {
