@@ -64,6 +64,7 @@ pub mod ifrs9;
 pub mod liquidity;
 pub mod pdf_maker;
 pub mod pdf_wizard;
+#[cfg(feature = "banking")]
 pub mod pick;
 pub mod normaliser;
 pub mod pivot;
@@ -176,6 +177,8 @@ mod r16_tests;
 mod r16b_tests;
 #[cfg(test)]
 mod r16c_tests;
+#[cfg(test)]
+mod r17_tests;
 #[cfg(test)]
 mod tests;
 pub mod theme;

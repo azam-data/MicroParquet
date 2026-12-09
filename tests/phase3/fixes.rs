@@ -453,6 +453,7 @@ fn fix12_excel_thousands_and_millions_by_format_lakh_and_crore_divided_and_sums_
 
 /// Macros saved by the Phase 1 (c6e780d) and Phase 2 (4278ef5) merge-commit code, each with
 /// every step type, and the result that code gave on the fixture frame (see tests/fixtures).
+#[cfg(feature = "banking")]
 const OLD_MACROS: [(&str, &str); 2] = [
     ("phase1_every_step.mpq.json", "phase1_every_step.expected.csv"),
     ("phase2_every_step.mpq.json", "phase2_every_step.expected.csv"),
@@ -491,6 +492,7 @@ fn fix13_genuine_old_macros_load_and_replay_to_the_results_their_code_gave() {
     }
 }
 /// The synthetic loan book the fixtures are replayed on (the same in every version's test).
+#[cfg(feature = "banking")]
 pub fn fixture_frame() -> polars::prelude::DataFrame {
     use polars::prelude::*;
     let day = |s: &str| (chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap() - chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap()).num_days() as i32;
@@ -523,6 +525,7 @@ pub fn fixture_frame() -> polars::prelude::DataFrame {
 }
 
 /// Replays `steps` on the fixture frame and returns the result as CSV text.
+#[cfg(feature = "banking")]
 pub fn replay_to_csv(steps: &[micro_parquet::models::TransformStep], dir: &std::path::Path) -> String {
     use polars::prelude::*;
     std::fs::create_dir_all(dir).unwrap();

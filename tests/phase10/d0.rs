@@ -3,6 +3,7 @@
 use crate::common::fixtures_dir;
 #[cfg(feature = "banking")]
 use crate::p10_p9_baseline as base;
+#[cfg(feature = "banking")]
 use std::collections::BTreeMap;
 
 /// Writes the fixture. Run on the Phase 9 code only: `cargo test --test phase3 d0_write_the_phase9 -- --ignored`.

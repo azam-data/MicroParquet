@@ -302,11 +302,6 @@ fn bar_separator(ui: &mut egui::Ui, color: egui::Color32) {
     ui.painter().vline(rect.center().x, rect.y_range(), theme::line(color));
 }
 
-/// The view the bar belongs to (tests).
-pub fn bar_view(app: &MicroParquetApp) -> View {
-    app.ws.view
-}
-
 // ------------------------------------------------------------------------------------------------- R6: the new shell
 
 /// R6: the width of the search box in the new top bar `bar_w` wide.

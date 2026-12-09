@@ -41,7 +41,6 @@ pub struct LinkDraft {
 /// The lookup columns a data tab can use as fields, under one link (Phase 9 M1): "Branch master ›" and its columns.
 #[derive(Clone, Debug)]
 pub struct LookupGroup {
-    pub link: Link,
     /// "Accounts → Branch master".
     pub link_name: String,
     pub lookup_title: String,
@@ -187,7 +186,7 @@ impl MicroParquetApp {
                 .and_then(|id| self.model_tab_info(id))
                 .map(|i| i.columns.into_iter().map(|(c, dt)| (model::ModelFieldRef::new(l, &name, &title, &c), dt)).collect())
                 .unwrap_or_default();
-            out.push(LookupGroup { link: l.clone(), link_name: name, lookup_title: title.clone(), refusal: self.model_status_of(l).refusal(&title), columns });
+            out.push(LookupGroup { link_name: name, lookup_title: title.clone(), refusal: self.model_status_of(l).refusal(&title), columns });
         }
         out
     }

@@ -6,7 +6,7 @@
 
 use crate::ui::chart::ChartRects;
 use crate::ui::prelude::*;
-use micro_parquet::charts::gallery::{apply_card, card_by_id, cards_for, fit_columns, Card, Question};
+use micro_parquet::charts::gallery::{apply_card, cards_for, fit_columns, Card, Question};
 use micro_parquet::charts::data::ChartData;
 use micro_parquet::charts::library;
 use micro_parquet::charts::spec::{ChartAgg, ChartKind, ChartSpec, MeasureSpec, RefLine, Stack, Status, Transform};
@@ -1196,15 +1196,6 @@ impl MicroParquetApp {
         rects.fields.push(("Advanced options header".to_string(), h.header_response.rect));
     }
 
-    /// The buttons of the studio: save, open and the two kinds of tab.
-    pub(crate) fn studio_card_ids() -> Vec<&'static str> {
-        micro_parquet::charts::gallery::CARDS.iter().map(|c| c.id).collect()
-    }
-}
-
-/// A card by its id (tests).
-pub fn card(id: &str) -> Option<&'static Card> {
-    card_by_id(id)
 }
 
 impl MicroParquetApp {

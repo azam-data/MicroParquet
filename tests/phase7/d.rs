@@ -3,7 +3,9 @@
 use micro_parquet::chart::{ChartAgg, ChartKind};
 use micro_parquet::charts::calc::compute;
 use micro_parquet::charts::data::ChartData;
-use micro_parquet::charts::layout::{hit_test, layout_chart, ApproxMeasure, ChartLayout, LayoutOpts, MarkKind, Prim, Role};
+#[cfg(feature = "banking")]
+use micro_parquet::charts::layout::hit_test;
+use micro_parquet::charts::layout::{layout_chart, ApproxMeasure, ChartLayout, LayoutOpts, MarkKind, Prim, Role};
 use micro_parquet::charts::spec::{ChartSpec, MeasureSpec, Stack, Transform};
 use micro_parquet::charts::tokens as t;
 use micro_parquet::sort_lists::SortOrder;

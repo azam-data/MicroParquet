@@ -7,7 +7,6 @@ use crate::ui::prelude::*;
 use micro_parquet::measures::{check_measure, removal_refusal, suggest, ColumnKind, ColumnTag, DayCount, NamedMeasure, PlanAgg, PlanShow, RatioFormat, Sign, Term};
 use micro_parquet::models::{CondOp, FilterCondition, TimeAgg};
 
-pub const MEASURES_DIALOG_TITLE: &str = "Measures";
 /// The first choice of a column's list.
 pub const NOT_TAGGED: &str = "Not tagged";
 

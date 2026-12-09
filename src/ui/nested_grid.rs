@@ -6,6 +6,8 @@ use super::*;
 use micro_parquet::pivot_view::{NestedKind, NestedView};
 
 /// Where a line of the Nested view was drawn (for the render tests: what is clicked, what is bold, how far it is indented).
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub(crate) struct NestedLineReport {
     /// The line's index in the view.
@@ -27,6 +29,7 @@ pub(crate) struct NestedGridReport {
 }
 
 /// The report of the Nested grid drawn for `tab_id` in the last frame.
+#[cfg(test)]
 pub(crate) fn nested_grid_report(ctx: &egui::Context, tab_id: u64) -> Option<NestedGridReport> {
     ctx.data(|d| d.get_temp::<NestedGridReport>(egui::Id::new(("nested_grid_report", tab_id))))
 }

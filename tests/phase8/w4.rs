@@ -210,7 +210,7 @@ fn w4_a_project_of_six_kinds_of_tab_round_trips_by_the_hash_of_its_rows() {
 fn w4_moving_the_project_folder_and_its_files_together_opens_through_the_relative_paths() {
     let r = rig("p8w4_move");
     let snaps = session(&r);
-    let (pfile, saved) = save(&r, &snaps[..3], 1, "move");
+    let (_pfile, saved) = save(&r, &snaps[..3], 1, "move");
     let Recipe::File(f) = &saved.project.tabs[0].recipe else { panic!("a file") };
     assert_eq!(f.source.file.rel_path, "../data/Loans.csv", "the path from the project's folder");
     assert!(f.source.file.path.ends_with("data/Loans.csv"));

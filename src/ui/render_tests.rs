@@ -796,7 +796,7 @@ fn pop_out_shows_a_button_only_where_native_windows_work_and_docks_back_where_th
     }
     let b = box_of(&p.expect("p"), "Pop out");
     let click = |pressed: bool| egui::Event::PointerButton { pos: b.center(), button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
-    let mut run = |events: Vec<egui::Event>, app: &mut MicroParquetApp| {
+    let run = |events: Vec<egui::Event>, app: &mut MicroParquetApp| {
         let mut i = input.clone();
         i.events = events;
         let _ = ctx.run(i, |c| app.frame_ui(c));

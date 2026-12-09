@@ -44,7 +44,9 @@ fn f0_the_schema_dialog_check_box_adds_the_clean_line_breaks_step_and_unticking_
 // ----------------------------------------------------------------------------- R1: cash-flow ladder
 
 use crate::ui::layout_tests::Painted;
-use crate::ui::render_tests::{assert_dialog_fits, inside, screen};
+#[cfg(feature = "banking")]
+use crate::ui::render_tests::assert_dialog_fits;
+use crate::ui::render_tests::{inside, screen};
 use crate::ui::render_tests_p4::{click_text, Rig, SCREENS};
 use crate::ui::tests::parquet_source;
 use micro_parquet::commands::CommandId;

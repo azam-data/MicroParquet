@@ -8,8 +8,7 @@
 
 use crate::common::{dir, fixtures_dir, floats, strings};
 use crate::p9_m1 as m1;
-use crate::p9_m3::{cal_field, month_year, names as build_names, settings};
-use chrono::Datelike as _;
+use crate::p9_m3::{cal_field, names as build_names, settings};
 use crate::p9_m5::{measure_value, plain_measure, pct};
 use chrono::{Datelike, NaiveDate, Weekday};
 use micro_parquet::dates::DatePart;

@@ -872,6 +872,8 @@ pub struct TabRename {
 }
 
 /// What the strip drew for one tab, for the render tests.
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub struct TabCell {
     pub index: usize,
@@ -895,6 +897,7 @@ impl Default for TabStripReport {
     }
 }
 
+#[cfg(test)]
 pub fn tab_strip_report(ctx: &egui::Context) -> Option<TabStripReport> {
     ctx.data(|d| d.get_temp::<TabStripReport>(egui::Id::new("tab_strip_report")))
 }

@@ -9,7 +9,7 @@ use crate::ui::chart::{scale_word, tab_key, ChartTabInfo};
 use crate::ui::prelude::*;
 use micro_parquet::commands::CommandId;
 use micro_parquet::project::{
-    build_project_progress, changed_since_saved, hashing_text, load_project, look_in_folder, opened_summary, project_dir_of, project_name, projects_dir, push_recent, source_rows, short_date, write_project, Excluded, HashCache, Opener,
+    build_project_progress, changed_since_saved, hashing_text, load_project, look_in_folder, opened_summary, project_dir_of, project_name, push_recent, source_rows, short_date, write_project, Excluded, HashCache, Opener,
     Prepared, Project, ProjectTab, SourceRow, SourceStatus, TabSnapshot, PROJECT_EXT,
 };
 use micro_parquet::tab_jobs::{ProjectBuilt, ProjectChecked, ProjectLoaded};
@@ -301,7 +301,7 @@ impl MicroParquetApp {
         }
         #[cfg(not(test))]
         {
-            let dir = projects_dir();
+            let dir = micro_parquet::project::projects_dir();
             let mut d = rfd::FileDialog::new().add_filter(micro_parquet::edition::PROJECT_FILTER_LABEL, micro_parquet::edition::ACCEPTED_PROJECT_EXTS).set_directory(if dir.is_dir() { dir } else { self.paths.root_dir.clone() });
             if save {
                 d = d.set_file_name(format!("{}.{}", if self.project.name.is_empty() { "Project" } else { &self.project.name }, PROJECT_EXT));

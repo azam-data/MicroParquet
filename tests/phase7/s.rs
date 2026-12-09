@@ -4,11 +4,11 @@
 use crate::p7_c1::lay;
 use crate::p7_c3::forms;
 use crate::p7_c4::tmp;
-use micro_parquet::chart::{ChartAgg, ChartKind, ChartSpec};
+use micro_parquet::chart::{ChartKind, ChartSpec};
 use micro_parquet::charts::calc::compute;
 use micro_parquet::charts::data::ChartData;
 use micro_parquet::charts::echarts::{chart_html, chart_pair};
-use micro_parquet::charts::layout::{layout_chart, ApproxMeasure, LayoutOpts, Role};
+use micro_parquet::charts::layout::{LayoutOpts, Role};
 use micro_parquet::charts::tokens as t;
 use polars::prelude::*;
 

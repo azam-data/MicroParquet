@@ -520,8 +520,6 @@ struct Ser {
     name: String,
     vals: Vec<Option<f64>>,
     rows: Vec<u64>,
-    /// What each share was a share of (for the tooltip), when the measure is a percentage.
-    base: Vec<Option<f64>>,
     colour: Color32,
 }
 
@@ -778,18 +776,15 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
         ChartKind::Donut => donut_form(&mut b, data, body, opts, &mut cm),
         _ => {
             // the panels: the spec's linked panels, one per measure when there are several, or one
-            let ml = data.spec.measure_list();
             let mut plans: Vec<Plan> = Vec::new();
             let n_series = data.series.len();
             let mk_series = |measure: usize| -> Vec<Ser> {
                 let Some(md) = data.measure(measure) else { return Vec::new() };
-                let bases = share_bases(&md.values, ml.get(measure).map(|m| m.transform).unwrap_or(Transform::None));
                 (0..n_series)
                     .map(|i| Ser {
                         name: data.series.get(i).cloned().unwrap_or_default(),
                         vals: md.values.get(i).cloned().unwrap_or_default(),
                         rows: md.rows.get(i).cloned().unwrap_or_default(),
-                        base: bases.get(i).cloned().unwrap_or_default(),
                         colour: series_colour(data.series.get(i).map(String::as_str).unwrap_or(""), i, n_series, &cm),
                     })
                     .collect()
@@ -797,14 +792,12 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
             if !data.facets.is_empty() {
                 for (fi, f) in data.facets.iter().enumerate() {
                     let fd = &f.data;
-                    let bases = share_bases(&fd.values, ml.first().map(|m| m.transform).unwrap_or(Transform::None));
                     let ns = fd.series.len();
                     let series = (0..ns)
                         .map(|i| Ser {
                             name: fd.series[i].clone(),
                             vals: fd.values.get(i).cloned().unwrap_or_default(),
                             rows: fd.rows.get(i).cloned().unwrap_or_default(),
-                            base: bases.get(i).cloned().unwrap_or_default(),
                             colour: series_colour(&fd.series[i], data.series.iter().position(|x| *x == fd.series[i]).unwrap_or(i), n_series.max(ns), &cm),
                         })
                         .collect();
@@ -819,7 +812,7 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
                         let md = data.measure(mi);
                         let (vals, rows) = md.as_ref().map(|m| collapse_series(&m.values, &m.rows, data.categories.len())).unwrap_or_default();
                         let name = data.measure_names.get(mi).cloned().unwrap_or_default();
-                        vec![Ser { name, vals, rows, base: Vec::new(), colour: rgb(t::series_colour(0, opts.dark).unwrap_or(0)) }]
+                        vec![Ser { name, vals, rows, colour: rgb(t::series_colour(0, opts.dark).unwrap_or(0)) }]
                     } else {
                         mk_series(mi)
                     };
@@ -838,15 +831,6 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
     // legend (above the plots: added after the plan so the plots start below it)
     b.out.colour_map = cm;
     b.out
-}
-
-/// What each share was a share of: `[series][category]`.
-fn share_bases(values: &[Vec<Option<f64>>], t: Transform) -> Vec<Vec<Option<f64>>> {
-    if !matches!(t, Transform::ShareOfTotal | Transform::ShareOfCategory | Transform::ShareOfSeries) {
-        return Vec::new();
-    }
-    // the values here are already shares; the base is not kept, so the tip names the kind of base
-    values.iter().map(|r| r.iter().map(|_| None).collect()).collect()
 }
 
 pub(crate) fn base_word(t: Transform) -> &'static str {

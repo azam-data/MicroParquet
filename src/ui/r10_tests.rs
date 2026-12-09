@@ -2,7 +2,6 @@
 //! measures) with folders, kinds and targets; "How is this worked out?" gives the same number as the measure, from the whole table;
 //! a Stock measure is never added across dates; and a KPI card can be made from a column of a plain file.
 
-use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::Rig;
 use crate::ui::shell6::MeasuresAction;

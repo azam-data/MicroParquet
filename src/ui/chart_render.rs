@@ -21,11 +21,13 @@ thread_local! {
 }
 
 /// Number of `layout_chart` invocations performed on the current thread since last reset.
+#[cfg(test)]
 pub fn chart_layout_call_count() -> u64 {
     LAYOUT_CALL_COUNT.with(|c| c.get())
 }
 
 /// Resets the thread-local `layout_chart` call counter (for deterministic DS3 performance tests).
+#[cfg(test)]
 pub fn reset_chart_layout_call_count() {
     LAYOUT_CALL_COUNT.with(|c| c.set(0));
 }
@@ -199,6 +201,8 @@ impl Measure for EguiMeasure<'_> {
 }
 
 /// What `show_chart` drew (the render tests read it).
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub struct ChartShown {
     pub layout: Arc<ChartLayout>,

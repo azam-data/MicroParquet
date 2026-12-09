@@ -36,6 +36,7 @@ pub struct WorkspaceUi {
 }
 
 impl MicroParquetApp {
+    #[cfg(test)]
     pub(crate) fn view(&self) -> View {
         self.ws.view
     }

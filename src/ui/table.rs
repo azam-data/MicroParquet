@@ -40,6 +40,8 @@ impl micro_parquet::table_layout::FontMetrics for EguiMetrics<'_> {
 
 /// Where one cell of the grid's heading block was laid out and what it may paint (tests check that
 /// neither leaves the table's frame).
+/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 pub struct CellRect {
     pub layout: egui::Rect,
@@ -57,16 +59,19 @@ pub struct GridReport {
 }
 
 /// The report of the grid drawn for `tab_id` in the last frame.
+#[cfg(test)]
 pub fn grid_report(ctx: &egui::Context, tab_id: u64) -> Option<GridReport> {
     ctx.data(|d| d.get_temp::<GridReport>(egui::Id::new(("grid_report", tab_id))))
 }
 
 /// Asks the grid of `tab_id` to scroll sideways to `x` in its next frame.
+#[cfg(test)]
 pub fn request_grid_scroll(ctx: &egui::Context, tab_id: u64, x: f32) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new(("grid_scroll_x", tab_id)), x));
 }
 
 /// Asks the grid of `tab_id` to scroll its rows to `y` in its next frame (the heading block stays).
+#[cfg(test)]
 pub fn request_grid_scroll_y(ctx: &egui::Context, tab_id: u64, y: f32) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new(("grid_scroll_y", tab_id)), y));
 }

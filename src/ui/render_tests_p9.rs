@@ -1343,7 +1343,7 @@ fn p2_pictures_of_the_layout_in_the_dialog_and_of_the_nested_tab() {
 
 // ================================================================================ M0: the model core
 
-use crate::ui::model::{ModelRects, KEY_CHECK_TITLE, LINKS_TITLE, MODEL_TITLE};
+use crate::ui::model::{ModelRects, MODEL_TITLE};
 use micro_parquet::model::{self, KeyPair, LinkStatus};
 
 /// A table written as a Parquet file next to the rig's temporary files, as a tab source.
@@ -2001,7 +2001,7 @@ fn m1_the_pivot_field_list_expands_a_link_and_lookup_fields_go_to_rows_values_an
     }
 }
 
-use crate::ui::render_tests_p8::{category_index, double_click, has_text, mark_at, pump_until, right_click, text_box, value_cell_of_row, PLOT_ID};
+use crate::ui::render_tests_p8::{category_index, double_click, mark_at, pump_until, right_click, text_box, value_cell_of_row, PLOT_ID};
 
 /// The rows of a tab as its steps give them, read under the project's model (as the app's jobs read them).
 fn rows_under_model(rig: &Rig, at: usize) -> DataFrame {
@@ -2109,7 +2109,7 @@ fn m1_the_filter_dialog_takes_a_lookup_field_its_value_picker_lists_no_match_las
     for (ppp, w, h) in SIZES3 {
         for dark in [false, true] {
             let (mut rig, what) = m1_rig("p9m1filter", ppp, w, h, dark);
-            let title = m1_filter_on_region(&mut rig, &what);
+            let _title = m1_filter_on_region(&mut rig, &what);
             let c = rig.app.filter.conditions[0].clone();
             assert_eq!((c.column.as_str(), c.lookup.as_ref().map(|l| l.column.as_str())), ("Branch master \u{b7} Region", Some("Region")), "{what}: the condition is on the lookup field");
             assert_eq!(c.subject(), "Branch master \u{203a} Region", "{what}");
@@ -2281,7 +2281,7 @@ fn m1_show_rows_from_a_pivot_cell_and_a_chart_mark_grouped_by_a_lookup_field_giv
             let df = rows_under_model(&rig, n);
             assert_eq!((df.height(), sum_balance_of(&df)), (rows, sum), "{what}: the rows tab of {label} equals the cell");
             assert!(matches!(rig.app.tabs[n].steps.last(), Some(TransformStep::FilterGroup { keep_matching: true, .. })), "{what}");
-            let FilterCondition { lookup, .. } = rig.app.tabs[n].steps.last().and_then(|s| s.as_filter_group()).expect("a filter").0[0].clone() else { unreachable!() };
+            let FilterCondition { lookup, .. } = rig.app.tabs[n].steps.last().and_then(|s| s.as_filter_group()).expect("a filter").0[0].clone();
             assert!(lookup.is_some(), "{what}: the filter is on the lookup field");
             rig.app.active_tab = at;
             n += 1;
@@ -2662,7 +2662,7 @@ fn m1_a_lookup_that_gets_a_repeated_key_after_the_check_is_refused_in_the_key_ch
 
 // ================================================================================ M2: the shared calendar and the as-of date
 
-use crate::ui::model_calendar::{CalRects, AS_OF_DIALOG_TITLE, CALENDAR_DIALOG_TITLE};
+use crate::ui::model_calendar::CalRects;
 use micro_parquet::model::AsOf;
 
 fn m2_date_series(name: &str, dates: &[(i32, u32, u32)]) -> Series {
@@ -2767,13 +2767,6 @@ fn cal_checkbox(rig: &mut Rig) {
 
 fn calendar_tab_at(rig: &Rig) -> usize {
     rig.app.model_calendar_tab().unwrap_or_else(|| panic!("{}: the Calendar tab is open", rig.what))
-}
-
-fn calendar_source(rig: &Rig) -> (micro_parquet::dates::CalendarSettings, i32, i32) {
-    match &rig.app.tabs[calendar_tab_at(rig)].source {
-        TabSource::Calendar { settings, first_year, last_year } => (*settings, *first_year, *last_year),
-        other => panic!("{}: the Calendar tab's source: {other:?}", rig.what),
-    }
 }
 
 /// Waits until both linked tabs' dates have been read and the Calendar covers their years.
@@ -3095,7 +3088,6 @@ fn m2_pictures_of_the_calendar_dialog_the_calendar_tab_and_the_as_of_dialog() {
 
 // ------------------------------------------------------------------------------------------------ M3: balances and flows
 
-use crate::ui::model_measures::MEASURES_DIALOG_TITLE;
 use micro_parquet::measures::ColumnTag;
 use micro_parquet::models::{TimeAgg, TimeValue};
 

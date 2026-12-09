@@ -1,7 +1,9 @@
 //! W0: the calendar core (`src/dates.rs`), the Calendar and Ranges orders, their Python mirrors,
 //! `engine::column_orders`, the settings, the version housekeeping and the Phase 7 replay of goal 3.
 
-use crate::common::{dir, replay_to_csv, run_steps, strings};
+#[cfg(feature = "banking")]
+use crate::common::replay_to_csv;
+use crate::common::{dir, run_steps, strings};
 use crate::common8::*;
 #[cfg(feature = "banking")]
 use crate::p7_baseline;
@@ -9,6 +11,7 @@ use micro_parquet::dates::*;
 use micro_parquet::models::*;
 use micro_parquet::sort_lists::{detect_order, validate_list, SortList, SortOrder};
 use polars::prelude::*;
+#[cfg(feature = "banking")]
 use std::collections::BTreeMap;
 use std::path::Path;
 

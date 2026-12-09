@@ -9,7 +9,9 @@ use micro_parquet::design::{active_palette, radius, spacing, stroke, type_scale}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogSize {
+    #[cfg(test)]
     Small,
+    #[cfg(test)]
     Medium,
     Large,
 }
@@ -17,7 +19,9 @@ pub enum DialogSize {
 impl DialogSize {
     pub fn width(self) -> f32 {
         match self {
+            #[cfg(test)]
             DialogSize::Small => 420.0,
+            #[cfg(test)]
             DialogSize::Medium => 640.0,
             DialogSize::Large => 960.0,
         }
@@ -26,7 +30,6 @@ impl DialogSize {
 
 pub struct DialogOutcome {
     pub closed_by_esc: bool,
-    pub confirmed_by_enter: bool,
 }
 
 /// Canonical DS4.6 modal dialog with translucent scrim, clamped width (S 420 / M 640 / L 960),
@@ -57,7 +60,6 @@ pub fn show_dialog(
         });
 
     let closed_by_esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    let confirmed_by_enter = ctx.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.ctrl);
 
     egui::Window::new(title)
         .id(id)
@@ -102,7 +104,6 @@ pub fn show_dialog(
 
     DialogOutcome {
         closed_by_esc,
-        confirmed_by_enter,
     }
 }
 
@@ -133,33 +134,6 @@ pub fn notice_banner(ui: &mut egui::Ui, tone: BadgeTone, title: &str, message: &
                 );
             });
         });
-}
-
-/// Centered empty-state callout with heading, explanation, and optional primary action slot.
-pub fn empty_state(
-    ui: &mut egui::Ui,
-    heading: &str,
-    body: &str,
-    action: impl FnOnce(&mut egui::Ui),
-) {
-    let pal = active_palette(ui.visuals().dark_mode);
-    ui.vertical_centered(|ui| {
-        ui.add_space(spacing::MD);
-        ui.label(
-            theme::semibold(heading)
-                .size(type_scale::HEADING)
-                .color(theme::rgb(pal.text.primary)),
-        );
-        ui.add_space(spacing::XS);
-        ui.label(
-            egui::RichText::new(body)
-                .size(type_scale::BODY)
-                .color(theme::rgb(pal.text.secondary)),
-        );
-        ui.add_space(spacing::MD);
-        action(ui);
-        ui.add_space(spacing::MD);
-    });
 }
 
 /// Linear progress bar using the active brand colour.
