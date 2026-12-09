@@ -8,7 +8,7 @@ use crate::ui::layout_tests::schema_modal;
 use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_r::dump_output;
-use crate::ui::tests::{open_tab, parquet_source, test_app};
+use crate::ui::tests::{parquet_source, test_app};
 use micro_parquet::chart::{ChartAgg, ChartKind, ChartSpec};
 use micro_parquet::dashboard::{DashItem, DashItemKind, DashPage, Dashboard, PageLayout};
 use micro_parquet::edition;
@@ -75,7 +75,7 @@ pub(crate) fn add_chart_tab(app: &mut MicroParquetApp, src: &TabSource, base_id:
     let lf = micro_parquet::engine::compile_tab_lazy(src, &[], &app.paths.temp_dir).expect("compile base");
     let data = micro_parquet::charts::calc::compute(lf, &spec).expect("compute chart");
     let (_, chart_src) = micro_parquet::project::chart_tab_source(src, &[], &spec, &app.paths.temp_dir).expect("chart tab src");
-    open_tab(app, chart_src, vec![]);
+    open_named(app, &format!("{} by {}", value_col(), category_col()), chart_src, vec![]);
     let chart_id = app.tabs.last().expect("chart tab").id;
     let unit = if edition::HAS_BANKING { "BDT Crore" } else { "USD" }.to_string();
     app.chart_tabs.insert(
@@ -96,7 +96,7 @@ pub(crate) fn build_12_tile_dashboard(app: &mut MicroParquetApp, src: &TabSource
         column_totals: true,
         ..Default::default()
     });
-    open_tab(app, src.clone(), vec![pv_step]);
+    open_named(app, &format!("{} summary", value_col()), src.clone(), vec![pv_step]);
     let pivot_id = app.tabs.last().expect("pivot tab").id;
 
     app.project.active = true;
@@ -112,11 +112,13 @@ pub(crate) fn build_12_tile_dashboard(app: &mut MicroParquetApp, src: &TabSource
         items.push(DashItem {
             id: format!("k{}", i + 1),
             title_override: Some(format!("KPI {}", i + 1)),
+            // R19: the card a user makes on a plain file ("Quick measure from a column"): the whole table, no model calendar.
             kind: DashItemKind::Kpi(KpiSpec {
                 source: KpiSource::Value {
                     tab: base_key.clone(),
                     value: PivotValue { field: value_col().into(), agg: PivotAgg::Sum, weight_col: None, time: None },
                 },
+                table_stat: Some(micro_parquet::kpi::TableStat::Value),
                 ..Default::default()
             }),
             rect: None,
@@ -163,8 +165,24 @@ pub(crate) fn build_12_tile_dashboard(app: &mut MicroParquetApp, src: &TabSource
     app.dashboard_ui.page = 0;
 }
 
+/// Opens the canonical table under its own name ("Loans" or "Sales"), as the app names a tab after its file.
+fn open_table(app: &mut MicroParquetApp, src: TabSource) {
+    open_named(app, if edition::HAS_BANKING { "Loans" } else { "Sales" }, src, Vec::new());
+}
+
+fn open_named(app: &mut MicroParquetApp, title: &str, src: TabSource, steps: Vec<TransformStep>) {
+    app.create_tab_from_source(title.into(), src, steps, std::collections::HashMap::new());
+    crate::ui::tests::settle(app);
+    assert!(!app.tabs.is_empty(), "tab did not open: {}", app.status_message);
+}
+
 fn setup_screen(stem: &str, dark: bool) -> (MicroParquetApp, egui::Context, egui::RawInput) {
     let mut app = test_app(&format!("ds0_{stem}_{}", if dark { "d" } else { "l" }));
+    // R19: show the app as a user gets it, not the screen-test defaults: the new shell, the edition's own units and
+    // the edition's plain-file rules (test_app pins Crore and the old shell for older screen tests).
+    app.use_shell6_rail = true;
+    app.num_format = edition::default_number_format();
+    app.plain_time_scope = !edition::HAS_BANKING;
     app.dark_mode = dark;
     let (ctx, input) = screen(1.0, SHOT_W, SHOT_H);
     theme::apply_ui_theme(&ctx, dark, 1.0);
@@ -179,78 +197,80 @@ fn setup_screen(stem: &str, dark: bool) -> (MicroParquetApp, egui::Context, egui
             // Empty app: start screen
         }
         "s02_data_table" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.ws.view = View::Data;
         }
         "s03_schema_dialog" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.pending_csv_modal = Some(schema_modal(5, 16, false));
         }
         "s04_pivot_builder" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.active_tool = ActiveToolModal::PivotBuilder;
         }
         "s05_chart_studio" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.show_steps_sidebar = true;
             app.right_tab = RightTab::Chart;
         }
         "s06_chart_tab" => {
-            open_tab(&mut app, src.clone(), vec![]);
+            open_table(&mut app, src.clone());
             let base_id = app.tabs[0].id;
             let _ = add_chart_tab(&mut app, &src, base_id);
             app.active_tab = app.tabs.len() - 1;
         }
         "s07_dashboard_12" => {
-            open_tab(&mut app, src.clone(), vec![]);
+            open_table(&mut app, src.clone());
             build_12_tile_dashboard(&mut app, &src);
             app.ws.view = View::Dashboard;
         }
         "s08_report_view" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.ws.view = View::Report;
         }
         "s09_model" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.ws.view = View::Model;
         }
         "s10_assistant" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.assistant.open = true;
         }
         "s11_settings" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.ws.settings_open = true;
         }
         "s12_command_palette" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.open_command_palette();
         }
         "s13_export_dialog" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.active_tool = ActiveToolModal::MultiTabExport;
         }
         "s14_notices" => {
-            open_tab(&mut app, src, vec![]);
+            open_table(&mut app, src);
             app.status_message = "\u{E4E0} Baseline notice: 3 unreadable rows in source file".into();
             app.status_log.push(("09:00:00".into(), "Loaded dataset successfully".into()));
             app.status_log.push(("09:00:02".into(), "\u{E4E0} 3 rows had unreadable numeric values".into()));
             app.messages_open = true;
         }
         "s15_explore_result" => {
-            // Baseline placeholder before DS6 auto-explore: table with column inspector open.
-            open_tab(&mut app, src, vec![]);
-            app.show_steps_sidebar = true;
-            app.right_tab = RightTab::Column;
-            app.selected_column = Some(value_col().into());
+            // R19: the real Auto-Explore result (DS0 had a placeholder: the column inspector).
+            open_table(&mut app, src);
+            app.explore_tab(0);
+            crate::ui::tests::settle(&mut app);
+            assert!(app.project.dashboard.is_some(), "Auto-Explore made no dashboard: {}", app.status_message);
+            app.ws.view = View::Dashboard;
         }
         "s16_kit_gallery" => {
-            // Baseline placeholder before DS4.7 kit gallery: ManageColumns modal over active data view.
-            open_tab(&mut app, src, vec![]);
-            app.active_tool = ActiveToolModal::ManageColumns;
+            // R19: the real Design kit gallery (DS0 had a placeholder: the Manage columns dialog).
+            open_table(&mut app, src);
+            app.kit_gallery.open = true;
         }
         other => panic!("unknown canonical screen: {other}"),
     }
+    app.shell6.active_panel = if stem == "s01_start" { micro_parquet::shell6::Panel6::Home } else { crate::ui::shell6::panel_from_view(app.ws.view) };
 
     (app, ctx, input)
 }

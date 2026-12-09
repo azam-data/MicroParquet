@@ -390,6 +390,9 @@ impl MicroParquetApp {
             } else {
                 self.project.name.clone()
             }
+        } else if self.active_is_chart_tab() {
+            // R19: a chart tab reads a scratch file ("chart_tab_<n>_<id>.parquet"); its own title is what the user knows
+            self.tabs.get(self.active_tab).map(|t| t.title.clone()).unwrap_or_default()
         } else if let Some(f) = self.active_file_name() {
             f
         } else {

@@ -26,8 +26,8 @@ SCREENS = [
     ("s12_command_palette", "S12 Command palette"),
     ("s13_export_dialog", "S13 Export dialog"),
     ("s14_notices", "S14 Notices"),
-    ("s15_explore_result", "S15 Explore (baseline)"),
-    ("s16_kit_gallery", "S16 Kit gallery (baseline)"),
+    ("s15_explore_result", "S15 Auto-Explore"),
+    ("s16_kit_gallery", "S16 Design kit"),
 ]
 
 

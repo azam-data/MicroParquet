@@ -148,10 +148,14 @@ pub fn list_xlsx_sheets(path: &Path) -> Result<Vec<XlsxSheetInfo>> {
         let Some(end) = after.find('>') else { break };
         let tag = &after[..end + 1];
         if let (Some(id), Some(target)) = (attr_val(tag, "Id"), attr_val(tag, "Target")) {
-            let norm = if target.starts_with("xl/") {
+            // R19: a target that starts with "/" is from the package root ("/xl/worksheets/sheet1.xml", as Python's
+            // openpyxl writes it); otherwise it is relative to the xl/ folder ("worksheets/sheet1.xml").
+            let norm = if let Some(abs) = target.strip_prefix('/') {
+                abs.to_string()
+            } else if target.starts_with("xl/") {
                 target.to_string()
             } else {
-                format!("xl/{}", target.trim_start_matches('/'))
+                format!("xl/{}", target)
             };
             rels.insert(id.to_string(), norm);
         }

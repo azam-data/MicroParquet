@@ -72,8 +72,9 @@ impl MicroParquetApp {
         let filter = self.shell6.visual_filter;
         let items = self.library_items(filter);
         let read_only = self.shell6.mode.is_read_only();
-        ui.label(theme::semibold(format!("Saved visuals ({})", items.len())));
+        let heading = theme::semibold(format!("Saved visuals ({})", items.len()));
         if items.is_empty() {
+            ui.label(heading);
             let line = if filter == VisualFilter::Kpis {
                 "KPI cards are made from a measure: Measures, then Send to a dashboard KPI card."
             } else {
@@ -83,29 +84,34 @@ impl MicroParquetApp {
             return;
         }
         let mut act: Option<LibraryAct> = None;
-        egui::ScrollArea::vertical().id_salt("visuals_library").max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
-            for v in &items {
-                ui.horizontal(|ui| {
-                    ui.label(theme::semibold(v.title()));
-                    ui.label(egui::RichText::new(v.kind_word()).color(tk.muted));
-                    if ui.button("Open").clicked() {
-                        act = Some(LibraryAct::Open(v.clone()));
-                    }
-                    ui.add_enabled_ui(!read_only, |ui| {
-                        ui.menu_button(format!("Send to {}", theme::ph::CARET_DOWN), |ui| {
-                            let on_dash = !matches!(v, VisualRef::Table { .. });
-                            if ui.add_enabled(on_dash, egui::Button::new("Dashboard")).on_disabled_hover_text("A dashboard shows pivots and charts. Send a pivot of this table.").clicked() {
-                                act = Some(LibraryAct::ToDashboard(v.clone()));
-                                ui.close_menu();
-                            }
-                            if ui.button("Report").clicked() {
-                                act = Some(LibraryAct::ToReport(v.clone()));
-                                ui.close_menu();
-                            }
+        // R19: on a short window (the office laptop at 125% is about 690 px high) the chart or table under the list kept too
+        // little room ("too small to draw"). The list then starts folded; its heading opens it.
+        let fits = ui.available_height() - max_h >= theme::VISUALS_MIN_CONTENT_H;
+        egui::CollapsingHeader::new(heading).id_salt("visuals_library_head").default_open(fits).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("visuals_library").max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
+                for v in &items {
+                    ui.horizontal(|ui| {
+                        ui.label(theme::semibold(v.title()));
+                        ui.label(egui::RichText::new(v.kind_word()).color(tk.muted));
+                        if ui.button("Open").clicked() {
+                            act = Some(LibraryAct::Open(v.clone()));
+                        }
+                        ui.add_enabled_ui(!read_only, |ui| {
+                            ui.menu_button(format!("Send to {}", theme::ph::CARET_DOWN), |ui| {
+                                let on_dash = !matches!(v, VisualRef::Table { .. });
+                                if ui.add_enabled(on_dash, egui::Button::new("Dashboard")).on_disabled_hover_text("A dashboard shows pivots and charts. Send a pivot of this table.").clicked() {
+                                    act = Some(LibraryAct::ToDashboard(v.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui.button("Report").clicked() {
+                                    act = Some(LibraryAct::ToReport(v.clone()));
+                                    ui.close_menu();
+                                }
+                            });
                         });
                     });
-                });
-            }
+                }
+            });
         });
         match act {
             Some(LibraryAct::Open(v)) => self.open_visual(&v),
