@@ -1729,6 +1729,8 @@ mod tests {
 pub const DASH_LEFT_W: f32 = 120.0;
 /// The width of the page and item properties.
 pub const DASH_RIGHT_W: f32 = 216.0;
+/// R19: the height an open chart or table keeps under the Visuals library; on a shorter window the library starts folded.
+pub const VISUALS_MIN_CONTENT_H: f32 = 300.0;
 /// What a text box in the properties keeps clear of the panel's edge.
 pub const DASH_PROPS_PAD: f32 = 24.0;
 pub const DASH_LABEL_EDIT_W: f32 = 110.0;
