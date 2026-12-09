@@ -532,6 +532,7 @@ impl MicroParquetApp {
             if ui.button("Switch to Classic layout").on_hover_text("The menu bar and side panel of earlier versions").clicked() {
                 ui.close_menu();
                 self.use_shell6_rail = false;
+                self.show_steps_sidebar = true;
                 self.status_message = "Switched to Classic layout. Settings \u{25b8} Switch to 6-panel layout brings this one back.".to_string();
             }
         }

@@ -548,6 +548,17 @@ pub const DIALOG_W_PYTHON: f32 = 760.0;
 // The pivot builder (Phase 4 V1), after docs/design/Pivot.dc.html.
 pub const DIALOG_W_PIVOT_BUILDER: f32 = 1100.0;
 pub const DIALOG_MIN_W_PIVOT_BUILDER: f32 = 700.0;
+/// U2: the builder opens as wide as the window allows, up to this (a laptop at 125% is about 1,230 pt wide), so the preview
+/// has the room; `DIALOG_W_PIVOT_BUILDER` stays the base other dialogs are sized from.
+pub const DIALOG_W_PIVOT_BUILDER_OPEN: f32 = 1600.0;
+/// U2: the four areas sit in one row when each plain area gets at least this; Values gets `PIVOT_VALUES_SHARE` times as much.
+pub const PIVOT_AREA_ONE_ROW_MIN_W: f32 = 170.0;
+pub const PIVOT_VALUES_SHARE: f32 = 1.5;
+/// Filters, Columns and Rows: the areas of one share each.
+pub const PIVOT_PLAIN_AREAS: f32 = 3.0;
+/// U2 checks: the share of the window the pivot preview is at least as wide as, and the tallest the Visuals shelves' row may be.
+pub const PIVOT_PREVIEW_MIN_SHARE: f32 = 0.55;
+pub const SHELF_ROW_MAX_H: f32 = 80.0;
 pub const PIVOT_FIELDS_W: f32 = 240.0;
 /// The field list takes at most this share of the dialog's width.
 pub const PIVOT_FIELDS_MAX_SHARE: f32 = 0.35;

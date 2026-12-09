@@ -514,7 +514,8 @@ impl MicroParquetApp {
             global_decimals: 2,
             parquet_dialect: ParquetDialect::ArchiveZstd,
             export_csv_mdy: false,
-            show_steps_sidebar: true,
+            // U2: the Data side panel starts folded; adding a step or clicking a column opens it (the Classic layout opens it)
+            show_steps_sidebar: false,
             chart_popped: false,
             chart_pop_requests: 0,
             chart_tabs: HashMap::new(),
@@ -1043,6 +1044,10 @@ impl MicroParquetApp {
                 };
                 if ui.button(layout_label).clicked() {
                     self.use_shell6_rail = !self.use_shell6_rail;
+                    // U2: the Classic layout keeps its side panel open, as it always was
+                    if !self.use_shell6_rail {
+                        self.show_steps_sidebar = true;
+                    }
                     self.status_message = if self.use_shell6_rail {
                         "Switched to 6-panel layout.".to_string()
                     } else {

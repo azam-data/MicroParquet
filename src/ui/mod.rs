@@ -160,6 +160,8 @@ mod r4_tests;
 #[cfg(test)]
 mod r6_tests;
 #[cfg(test)]
+mod u2_tests;
+#[cfg(test)]
 mod r10_tests;
 #[cfg(test)]
 mod r11_tests;

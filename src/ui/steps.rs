@@ -544,7 +544,13 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         let area = ctx.available_rect();
         let size = egui::vec2(theme::SHOW_ARROW_W, theme::SHOW_ARROW_H);
-        let pos = egui::pos2(area.right() - size.x, area.top() + theme::SPACE_L);
+        // U2: the panel now starts folded, so the arrow keeps a strip of its own: the page (its pager, the grid's last
+        // column) ends left of it instead of under it. The strip is as wide as the button was drawn (egui's padding can make it
+        // wider than asked).
+        let width_id = egui::Id::new("panel_show_arrow_w");
+        let strip_w = ctx.data(|d| d.get_temp::<f32>(width_id)).unwrap_or(size.x).max(size.x);
+        let pos = egui::pos2(area.right() - strip_w, area.top() + theme::SPACE_L);
+        egui::SidePanel::right("panel_show_strip").exact_width(strip_w).resizable(false).show_separator_line(false).frame(egui::Frame::none()).show(ctx, |_| {});
         let mut show = false;
         let mut rect = None;
         egui::Area::new(egui::Id::new("panel_show_arrow")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
@@ -554,6 +560,9 @@ impl MicroParquetApp {
             rect = Some(b.rect);
             show = b.clicked();
         });
+        if let Some(r) = rect {
+            ctx.data_mut(|d| d.insert_temp(width_id, r.width()));
+        }
         self.ws.panel_toggle_rect = rect;
         if show {
             self.show_steps_sidebar = true;
