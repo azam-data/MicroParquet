@@ -93,6 +93,18 @@ impl ColDataType {
             ColDataType::DateISO => "Date (YYYY-MM-DD)",
         }
     }
+
+    /// Plain words for Pivotry's list of columns.
+    pub fn plain_label(&self) -> &'static str {
+        match self {
+            ColDataType::Utf8 => "Text (keeps leading zeros)",
+            ColDataType::Float64 => "Number with decimals",
+            ColDataType::Int64 => "Whole number",
+            ColDataType::DateMDY => "Date (month/day/year)",
+            ColDataType::DateDMY => "Date (day/month/year)",
+            ColDataType::DateISO => "Date (year-month-day)",
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -109,6 +121,15 @@ impl PiiMaskMode {
             PiiMaskMode::None => "No Masking",
             PiiMaskMode::ClientNameHash => "Mask Name (CLIENT_XXXX)",
             PiiMaskMode::AccountNumber => "Mask Acct (ACCT_XXXX)",
+        }
+    }
+
+    /// Plain words for Pivotry's list of columns.
+    pub fn plain_label(&self) -> &'static str {
+        match self {
+            PiiMaskMode::None => "Show as it is",
+            PiiMaskMode::ClientNameHash => "Hide names (CLIENT_XXXX)",
+            PiiMaskMode::AccountNumber => "Hide account numbers (ACCT_XXXX)",
         }
     }
 }

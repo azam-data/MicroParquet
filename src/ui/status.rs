@@ -257,18 +257,10 @@ impl MicroParquetApp {
                             )
                             .on_hover_text(js.summary());
                         }
-                        // Parse-failure chip: green at zero, warning colour otherwise.
-                        let chip_text = if tab.parse_failures.is_empty() { "0 parse failures".to_string() } else { format!("\u{26A0} {}", parse_failure_summary(&tab.parse_failures)) };
+                        // Parse-failure chip: only when there are failures.
+                        let chip_text = format!("\u{26A0} {}", parse_failure_summary(&tab.parse_failures));
                         let chip_w = theme::text_width(ui, &chip_text, theme::TEXT_SMALL).min(bar_w * theme::STATUS_LABEL_SHARE) + 2.0 * theme::SPACE_M;
-                        if !room_for(ui, chip_w) {
-                        } else if tab.parse_failures.is_empty() {
-                            egui::Frame::none()
-                                .fill(tk.success_soft)
-                                .rounding(egui::Rounding::same(theme::RADIUS_PILL))
-                                .inner_margin(theme::MARGIN_CHIP_PILL)
-                                .show(ui, |ui| {
-                                    ui.label(theme::semibold("0 parse failures").color(tk.success));
-                                });
+                        if tab.parse_failures.is_empty() || !room_for(ui, chip_w) {
                         } else {
                             let detail: Vec<String> = tab
                                 .parse_failures

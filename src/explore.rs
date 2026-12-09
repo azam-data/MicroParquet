@@ -698,6 +698,7 @@ pub fn explore_table(df: &DataFrame, table_name: &str) -> ExplorePlan {
         table_name,
         shape.label()
     );
+    banner.push_str(" Double-click a card to see the rows behind its number.");
     // R3: a tile left out says why on the banner (a trend over a text date column, a bar whose groups don't add up)
     if !dropped_tiles.is_empty() {
         let notes: Vec<String> = dropped_tiles.iter().map(|d| if d.ends_with('.') { d.clone() } else { format!("{d}.") }).collect();

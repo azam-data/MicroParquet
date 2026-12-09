@@ -2,8 +2,24 @@
 
 use crate::ui::prelude::*;
 
-pub const SCHEMA_TITLE_PARQUET: &str = "\u{E434} Schema & Ingestion (Parquet): Types & PII Masking";
-pub const SCHEMA_TITLE_CSV: &str = "\u{E434} Schema & Ingestion: CSV 5-Row Raw Preview, Linebreak Sanitizer & Strict Schema Lock";
+pub const SCHEMA_TITLE_PARQUET: &str = "\u{E434} Columns and types";
+/// The column headings of the types list. Pivotry uses plain words and shows "Dr/Cr sign" only
+/// when a column of the file carries Dr/Cr.
+pub fn schema_headers(show_sign: bool) -> Vec<&'static str> {
+    let mut v = vec!["Keep", "Column Name", "Rename to"];
+    if micro_parquet::edition::HAS_BANKING {
+        v.extend(["Target Data Type", "PII Anonymizer"]);
+    } else {
+        v.extend(["Type", "Hide personal data"]);
+    }
+    if show_sign {
+        v.push("Dr/Cr Sign");
+    }
+    v.extend(["Reverse sign", "Parse Failures", "Sample Values"]);
+    v
+}
+
+pub const SCHEMA_TITLE_CSV: &str = "\u{E434} Columns and types";
 
 pub struct PendingCsvModal {
     pub csv_path: PathBuf,
@@ -688,12 +704,14 @@ impl MicroParquetApp {
             }
             let failures = &modal.parse_failures;
             let columns = &mut modal.config.columns;
+            // Pivotry shows the Dr/Cr column only for a file whose values carry Dr/Cr
+            let show_sign = micro_parquet::edition::HAS_BANKING || columns.iter().any(|c| c.has_dr_cr || c.sign_convention != SignConvention::Unset);
             ui.push_id("schema_columns", |ui| {
               // a list wider than the card scrolls sideways inside it; the heading row stays above
               // the rows that scroll up and down
               egui::ScrollArea::horizontal().id_salt("schema_columns_x").auto_shrink([false, false]).show(ui, |ui| {
                 let limit = ui.clip_rect();
-                TableBuilder::new(ui)
+                let mut tb = TableBuilder::new(ui)
                     .min_scrolled_height(0.0)
                     .striped(true)
                     .resizable(true)
@@ -702,13 +720,16 @@ impl MicroParquetApp {
                     .column(Column::initial(theme::SCHEMA_COL_NAME_W).at_least(theme::SCHEMA_COL_MIN_W).clip(true))
                     .column(Column::initial(theme::SCHEMA_COL_RENAME_W).at_least(theme::SCHEMA_COL_MIN_W))
                     .column(Column::initial(theme::SCHEMA_COL_TYPE_W).at_least(theme::SCHEMA_COL_MIN_W))
-                    .column(Column::initial(theme::SCHEMA_COL_PII_W).at_least(theme::SCHEMA_COL_MIN_W))
-                    .column(Column::initial(theme::SCHEMA_COL_SIGN_W).at_least(theme::SCHEMA_COL_MIN_W))
+                    .column(Column::initial(theme::SCHEMA_COL_PII_W).at_least(theme::SCHEMA_COL_MIN_W));
+                if show_sign {
+                    tb = tb.column(Column::initial(theme::SCHEMA_COL_SIGN_W).at_least(theme::SCHEMA_COL_MIN_W));
+                }
+                tb
                     .column(Column::initial(theme::SCHEMA_COL_REVERSE_W).at_least(theme::SCHEMA_COL_MIN_W))
                     .column(Column::initial(theme::SCHEMA_COL_FAIL_W).at_least(theme::SCHEMA_COL_MIN_W))
                     .column(Column::remainder().at_least(theme::SCHEMA_COL_MIN_W).clip(true))
                     .header(theme::HEADER_ROW_H, |mut header| {
-                        for title in ["Keep", "Column Name", "Rename to", "Target Data Type", "PII Anonymizer", "Dr/Cr Sign", "Reverse sign", "Parse Failures", "Sample Values"] {
+                        for title in schema_headers(show_sign) {
                             header.col(|ui| theme::header_cell(ui, title, limit));
                         }
                     })
@@ -765,10 +786,10 @@ impl MicroParquetApp {
                                 ui.add_enabled_ui(convertible, |ui| {
                                     egui::ComboBox::from_id_salt(format!("dtype_{}", i))
                                         .width(theme::SCHEMA_COMBO_W)
-                                        .selected_text(col_cfg.dtype.label())
+                                        .selected_text(if micro_parquet::edition::HAS_BANKING { col_cfg.dtype.label() } else { col_cfg.dtype.plain_label() })
                                         .show_ui(ui, |ui| {
                                             for dt in ColDataType::all() {
-                                                ui.selectable_value(&mut col_cfg.dtype, *dt, dt.label());
+                                                ui.selectable_value(&mut col_cfg.dtype, *dt, if micro_parquet::edition::HAS_BANKING { dt.label() } else { dt.plain_label() });
                                             }
                                         });
                                 });
@@ -777,14 +798,15 @@ impl MicroParquetApp {
                                 ui.add_enabled_ui(convertible, |ui| {
                                     egui::ComboBox::from_id_salt(format!("pii_{}", i))
                                         .width(theme::SCHEMA_COMBO_W)
-                                        .selected_text(col_cfg.pii_mask.label())
+                                        .selected_text(if micro_parquet::edition::HAS_BANKING { col_cfg.pii_mask.label() } else { col_cfg.pii_mask.plain_label() })
                                         .show_ui(ui, |ui| {
                                             for mode in [PiiMaskMode::None, PiiMaskMode::ClientNameHash, PiiMaskMode::AccountNumber] {
-                                                ui.selectable_value(&mut col_cfg.pii_mask, mode, mode.label());
+                                                ui.selectable_value(&mut col_cfg.pii_mask, mode, if micro_parquet::edition::HAS_BANKING { mode.label() } else { mode.plain_label() });
                                             }
                                         });
                                 });
                             });
+                            if show_sign {
                             row.col(|ui| {
                                 if col_cfg.dtype == ColDataType::Float64 {
                                     egui::ComboBox::from_id_salt(format!("sign_{}", i))
@@ -799,6 +821,7 @@ impl MicroParquetApp {
                                     ui.label("\u{2014}");
                                 }
                             });
+                            }
                             row.col(|ui| {
                                 let number = matches!(col_cfg.dtype, ColDataType::Float64 | ColDataType::Int64);
                                 ui.add_enabled_ui((number || col_cfg.reverse_sign) && !col_cfg.drop, |ui| {

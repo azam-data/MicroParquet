@@ -487,7 +487,7 @@ fn columns_heading_row_stays_above_the_rows() {
     assert!(head_y < first_y, "{head_y} < {first_y}");
     // 400 rows do not make the card taller: it scrolls inside
     assert!(r.columns.height() < 700.0);
-    for h in ["Target Data Type", "PII Anonymizer", "Dr/Cr Sign", "Parse Failures", "Sample Values"] {
+    for h in crate::ui::schema::schema_headers(micro_parquet::edition::HAS_BANKING).into_iter().skip(3) {
         assert!(texts.iter().any(|(t, _)| t == h), "{h}");
     }
 }
@@ -648,7 +648,8 @@ fn schema_preview_and_columns_list_use_the_same_heading_style() {
         p
     }
     let p = collect_all(schema_modal(5, 10, false));
-    for h in ["Col0", "Column Name", "Target Data Type", "Sample Values"] {
+    let type_head = if micro_parquet::edition::HAS_BANKING { "Target Data Type" } else { "Type" };
+    for h in ["Col0", "Column Name", type_head, "Sample Values"] {
         let t = p.texts.iter().find(|(t, _, _)| t == h).unwrap_or_else(|| panic!("{h} not painted"));
         assert_eq!(t.2, theme::family_bold(), "{h} is bold");
         assert!(

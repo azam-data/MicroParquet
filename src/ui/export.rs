@@ -85,7 +85,7 @@ impl MicroParquetApp {
     pub(crate) fn render_multi_export_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
         let mut close_modal = false;
         let step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E150} Consolidated Multi-Tab Exporter (.xlsx / .pdf)")
+        theme::modal("\u{E150} Export tabs")
             .collapsible(false)
             .show(ctx, |d| {
                 d.body(|ui| {

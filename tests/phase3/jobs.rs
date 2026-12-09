@@ -265,7 +265,7 @@ mod functions {
         assert_eq!(tab.control_sum, Some(10000.75));
         assert_eq!(tab.baseline_control_sum, Some(10000.75));
         assert_eq!(tab.cached_slice.height(), 4);
-        assert!(loaded.status.starts_with("Tab created and evaluated out-of-core."));
+        assert!(loaded.status.starts_with("Opened "));
 
         let step = TransformStep::FilterRows {
             column: "Brancd".into(),

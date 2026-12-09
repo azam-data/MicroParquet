@@ -727,7 +727,8 @@ impl MicroParquetApp {
             let room = (ui.available_width() - theme::PIVOT_FOOTER_BUTTONS_W - theme::PIVOT_GAP).max(0.0);
             let r = ui
                 .allocate_ui_with_layout(egui::vec2(room, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let color = if matches!(self.pivot_builder.preview, Some(Err(_))) { tk.danger } else { tk.muted };
+                    // guidance before any field is placed is grey; only a real error is red
+                    let color = if matches!(&self.pivot_builder.preview, Some(Err(e)) if e != micro_parquet::tab_jobs::PIVOT_EMPTY_HINT) { tk.danger } else { tk.muted };
                     ui.add(egui::Label::new(egui::RichText::new(hint).color(color)).truncate());
                 })
                 .response;
