@@ -487,7 +487,7 @@ fn columns_heading_row_stays_above_the_rows() {
     assert!(head_y < first_y, "{head_y} < {first_y}");
     // 400 rows do not make the card taller: it scrolls inside
     assert!(r.columns.height() < 700.0);
-    for h in ["Target Data Type", "PII Anonymizer", "Dr/Cr Sign", "Parse Failures", "Sample Values"] {
+    for h in crate::ui::schema::schema_headers(micro_parquet::edition::HAS_BANKING).into_iter().skip(3) {
         assert!(texts.iter().any(|(t, _)| t == h), "{h}");
     }
 }

@@ -310,7 +310,10 @@ fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
     };
     let mut status = match &page_error {
         Some(e) => format!("Tab created, but its first page could not be read: {}.{}", e, count_note),
-        None => format!("Tab created and evaluated out-of-core.{}", count_note),
+        None => match totals.rows {
+            Some(n) => format!("Opened {} rows.{}", crate::models::format_with_commas(n as f64, 0), count_note),
+            None => format!("Opened.{}", count_note),
+        },
     };
     if let Some(n) = key_note {
         status.push_str(&format!(" 🔑 {}", n));
@@ -1250,6 +1253,9 @@ pub const PIVOT_PREVIEW_ROWS_MAX: usize = 500;
 
 /// The field list of the builder, and the pivot's first rows. A pivot that cannot be built gives
 /// its message in `table`, not an error of the job (the dialog shows it).
+/// What the pivot builder says before the shelves are filled in: guidance, not an error.
+pub const PIVOT_EMPTY_HINT: &str = "Drag fields into Rows or Columns, and a field into Values, to see the table.";
+
 pub fn compute_pivot_preview(req: PivotPreviewRequest, ctx: &JobCtx) -> Result<PivotPreviewResult> {
     ctx.check()?;
     ctx.set_progress("Pivot preview…".to_string(), None);
@@ -1261,7 +1267,7 @@ pub fn compute_pivot_preview(req: PivotPreviewRequest, ctx: &JobCtx) -> Result<P
     let mut nested = None;
     let (mut notes, mut warnings) = (Vec::new(), Vec::new());
     let (table, total_rows) = if req.spec.values.is_empty() || (req.spec.rows.is_empty() && req.spec.columns.is_empty()) {
-        (Err("Drag fields into Rows or Columns, and a field into Values, to see the table.".to_string()), 0)
+        (Err(PIVOT_EMPTY_HINT.to_string()), 0)
     } else {
         let wants_nested = matches!(req.spec.layout, crate::models::PivotLayout::Nested { .. }) && !req.spec.rows.is_empty();
         let lf_nested = if wants_nested { Some(lf.clone()) } else { None };

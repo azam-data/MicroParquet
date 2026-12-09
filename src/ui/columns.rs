@@ -27,7 +27,7 @@ impl MicroParquetApp {
     pub(crate) fn render_columns_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
         let mut close_modal = false;
         let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E546} Columns: Drop, Order, Rename & Number Format")
+        theme::modal("\u{E546} Manage columns")
             .collapsible(false)
             .default_width(theme::DIALOG_W_TOOL)
             .show(ctx, |dlg| {

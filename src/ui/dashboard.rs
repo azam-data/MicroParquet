@@ -996,6 +996,8 @@ impl MicroParquetApp {
                                     kind: micro_parquet::dashboard::DashItemKind::Text(
                                         micro_parquet::dashboard::TextSpec {
                                             text: format!("{} — place visual or measure here", slot.name),
+                                            // body-text size, not the larger default
+                                            size: micro_parquet::dashboard::TextSize::Small,
                                             ..Default::default()
                                         },
                                     ),
@@ -1704,7 +1706,9 @@ impl MicroParquetApp {
                 (_, Some(ItemData::Kpi(k)), _) => {
                     let DashItemKind::Kpi(spec) = &item.kind else { continue };
                     Self::draw_kpi(&mut child, &tk, spec, k, default_unit, &item.id, rects);
-                    child.label(egui::RichText::new("Double-click the card to see the rows behind its number").size(theme::TEXT_LABEL).color(tk.muted));
+                    // said once in the Explore banner; on a card only on hover
+                    let card = child.min_rect();
+                    child.interact(card, egui::Id::new(("kpi_rows_hint", &item.id)), egui::Sense::hover()).on_hover_text("Double-click the card to see the rows behind its number");
                 }
                 (_, Some(ItemData::Table(t)), _) => {
                     if let Some(c) = page.state.cross.as_ref().filter(|c| c.item == item.id) {
