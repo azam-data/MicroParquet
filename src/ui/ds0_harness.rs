@@ -310,8 +310,11 @@ fn ds0_capture_16_canonical_screens() {
         None
     };
 
+    // R18: DS0_SHOTS_SUBDIR=r18 writes the after-pictures next to the DS0 baseline, not over it.
+    let sub = std::env::var("DS0_SHOTS_SUBDIR").unwrap_or_else(|_| "ds0".to_string());
     let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("docs/design/shots/ds0")
+        .join("docs/design/shots")
+        .join(sub)
         .join(edition::EDITION_ID);
     if write_shots {
         std::fs::create_dir_all(&out_dir).expect("create shots dir");
