@@ -130,7 +130,8 @@ fn assert_layout(rig: &Rig, p: &Painted) {
     }
     assert!(inside(b.toggles, b.right), "{what}: the toggles {:?} are inside the right side {:?}", b.toggles, b.right);
     assert!(inside(b.preview, b.right), "{what}: the preview {:?} is inside the right side {:?}", b.preview, b.right);
-    assert!(b.preview.top() >= b.toggles.bottom() - 0.5 && b.toggles.top() >= b.areas[Area::Rows.index()].bottom() - 0.5, "{what}: areas, toggles and preview follow one another without overlap");
+    // (U2: the areas may share one row, so the toggles follow every area)
+    assert!(b.preview.top() >= b.toggles.bottom() - 0.5 && Area::ALL.iter().all(|a| b.toggles.top() >= b.areas[a.index()].bottom() - 0.5), "{what}: areas, toggles and preview follow one another without overlap");
     assert!(inside(b.preview_scroll, b.preview), "{what}: the scrolling preview {:?} is inside its card {:?}", b.preview_scroll, b.preview);
     for (area, name, c) in &b.chips {
         assert!(inside(*c, b.areas[area.index()]), "{what}: the chip '{name}' {c:?} is inside its area {:?}", b.areas[area.index()]);
@@ -160,7 +161,7 @@ fn the_pivot_dialog_lists_the_fields_with_badges_and_keeps_every_panel_inside_th
         let what = rig.what.clone();
         // the fields, the search box and the design's wording
         assert!(p.boxes.iter().any(|(t, _)| t.contains("Search 35 fields")), "{what}: the search box counts the fields");
-        for t in ["FIELDS", "Filters", "Columns", "Rows", "Values", "Row totals", "Column totals", "Subtotals", "Show values as", "No calculation", "Scale", "Preview", "Create pivot tab", "Cancel", "Bucket", "Bank", "Balance", "Rate"] {
+        for t in ["FIELDS", "Filters", "Columns", "Rows", "Values", "Row totals", "Column totals", "Subtotals", "Show values as: No calculation", "Preview", "Create pivot tab", "Cancel", "Bucket", "Bank", "Balance", "Rate"] {
             assert!(p.boxes.iter().any(|(x, _)| x.contains(t)), "{what}: '{t}' is in the dialog");
         }
         // type badges: Aa for text, # for numbers
@@ -321,7 +322,8 @@ fn the_filter_checklist_picks_values_searches_and_the_preview_follows() {
         // all values are ticked when a filter is new: no restriction
         assert!(rig.app.pivot_builder.spec.filters[0].values.is_empty(), "{what}");
         let b = rig.rects();
-        let conv = p.boxes.iter().find(|(t, bx)| t == "Conventional" && inside(*bx, b.popup)).map(|(_, bx)| *bx).expect("the Conventional checkbox label");
+        // (U2: the preview's own "Conventional" heading can sit under the checklist; the checklist is painted last)
+        let conv = p.boxes.iter().filter(|(t, bx)| t == "Conventional" && inside(*bx, b.popup)).map(|(_, bx)| *bx).last().expect("the Conventional checkbox label");
         rig.click(conv.center());
         let s = rig.app.pivot_builder.spec.clone();
         assert_eq!(s.filters[0].values, vec![Some("Islami".to_string())], "{what}: unticking Conventional keeps Islami");

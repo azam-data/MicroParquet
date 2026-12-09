@@ -94,6 +94,8 @@ pub struct PivotRects {
     pub agg_combos: Vec<(usize, egui::Rect)>,
     /// The warnings above the preview (Phase 9 M3).
     pub warnings: Vec<egui::Rect>,
+    /// U2: the "Bigger preview" / "Show fields" button in the row under the title.
+    pub fold: egui::Rect,
 }
 
 impl Default for PivotRects {
@@ -121,6 +123,7 @@ impl Default for PivotRects {
             blank_line: n,
             agg_combos: Vec::new(),
             warnings: Vec::new(),
+            fold: n,
         }
     }
 }
@@ -177,6 +180,9 @@ pub struct PivotBuilderState {
     pub esc_busy: bool,
     /// A field's menu was open in this frame's drawing (egui does not list its menus among the open pop-ups).
     pub menu_open: bool,
+    /// U2: "Bigger preview" folds the field list, the areas and the totals away, so the preview has the whole dialog.
+    /// Kept while the app runs (the next pivot opens the same way).
+    pub settings_folded: bool,
 }
 
 /// What a frame of the builder asks for, drawn docked or in its own window.
@@ -687,6 +693,18 @@ impl MicroParquetApp {
                         acts.toggle_pop = true;
                     }
                 }
+                // U2 (left of Pop out, which stays at the right edge): the preview can have the whole dialog; the same button brings the fields back
+                let folded = self.pivot_builder.settings_folded;
+                let (label, tip) = if folded {
+                    (format!("{} Show fields", egui_phosphor::regular::ARROWS_IN), "Show the field list, the areas and the totals again")
+                } else {
+                    (format!("{} Bigger preview", egui_phosphor::regular::ARROWS_OUT), "Fold the field list, the areas and the totals away so the preview fills the dialog")
+                };
+                let b = ui.button(label).on_hover_text(tip);
+                rects.fold = b.rect;
+                if b.clicked() {
+                    self.pivot_builder.settings_folded = !folded;
+                }
                 ui.add(egui::Label::new(egui::RichText::new(subtitle).color(tk.muted)).truncate());
             });
         });
@@ -785,7 +803,7 @@ impl MicroParquetApp {
         let title = format!("{}  Pivot table", theme::ph::TABLE);
         let mut rects = PivotRects::default();
         theme::modal(&title)
-            .default_width(theme::DIALOG_W_PIVOT_BUILDER)
+            .default_width(theme::DIALOG_W_PIVOT_BUILDER_OPEN)
             .min_width(theme::DIALOG_MIN_W_PIVOT_BUILDER)
             .fill_height()
             .show(ctx, |d| {
@@ -947,6 +965,15 @@ impl MicroParquetApp {
         let right_w = (total_w - fields_w - theme::PIVOT_GAP - theme::SPACE_M).max(0.0);
         rects.body = ui.max_rect();
         let h = body_h.max(theme::PIVOT_PREVIEW_MIN_H);
+        if self.pivot_builder.settings_folded {
+            // U2: the preview alone, as wide and tall as the dialog's middle
+            let out = ui.allocate_ui_with_layout(egui::vec2(total_w, h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                self.pivot_preview(ui, (h - theme::SPACE_XS).max(theme::PIVOT_PREVIEW_MIN_H), &tk, rects);
+            });
+            rects.right = out.response.rect;
+            self.pivot_filter_popup(ui.ctx(), rects);
+            return;
+        }
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = theme::PIVOT_GAP;
             let left = ui.allocate_ui_with_layout(egui::vec2(fields_w, h), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -1221,28 +1248,35 @@ impl MicroParquetApp {
     fn pivot_right_panel(&mut self, ui: &mut egui::Ui, h: f32, tk: &theme::Tokens, rects: &mut PivotRects) {
         ui.spacing_mut().item_spacing.y = theme::PIVOT_GAP;
         let start = ui.cursor().top();
-        // the four areas, two by two
+        // the four areas: in one row when each has room (U2: that gives the preview one area's height more), else two by two.
+        // In one row Values is wider, as its chips carry the aggregation box.
         let gap = theme::PIVOT_GAP;
         let w = ui.available_width();
-        let cell_w = ((w - gap) / 2.0).max(0.0);
-        for pair in [[Area::Filters, Area::Columns], [Area::Rows, Area::Values]] {
+        let unit = ((w - theme::PIVOT_PLAIN_AREAS * gap) / (theme::PIVOT_PLAIN_AREAS + theme::PIVOT_VALUES_SHARE)).max(0.0);
+        let rows_of_areas: Vec<Vec<(Area, f32)>> = if unit >= theme::PIVOT_AREA_ONE_ROW_MIN_W {
+            vec![vec![(Area::Filters, unit), (Area::Columns, unit), (Area::Rows, unit), (Area::Values, unit * theme::PIVOT_VALUES_SHARE)]]
+        } else {
+            let cell_w = ((w - gap) / 2.0).max(0.0);
+            vec![vec![(Area::Filters, cell_w), (Area::Columns, cell_w)], vec![(Area::Rows, cell_w), (Area::Values, cell_w)]]
+        };
+        for row in rows_of_areas {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                for area in pair {
+                for (area, cell_w) in row {
                     let r = ui.allocate_ui_with_layout(egui::vec2(cell_w, theme::PIVOT_AREA_MIN_H), egui::Layout::top_down(egui::Align::Min), |ui| self.pivot_area(ui, area, cell_w, tk, rects));
                     rects.areas[area.index()] = r.response.rect;
                 }
             });
         }
         // totals, show values as, scale, sort: groups of controls packed into rows by their width
-        // (a combo box does not wrap by itself)
+        // (a combo box does not wrap by itself); U2: one row on a laptop
         let start_toggles = ui.cursor().top();
         let avail = ui.available_width();
         let widths = [self.toggle_group_width(ui, 0), self.toggle_group_width(ui, 1), self.toggle_group_width(ui, 2), self.toggle_group_width(ui, 3)];
         let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
         let mut used = 0.0;
         for (g, gw) in widths.iter().enumerate() {
-            let need = if rows.last().map(|r| r.is_empty()).unwrap_or(true) { *gw } else { used + theme::SPACE_L + *gw };
+            let need = if rows.last().map(|r| r.is_empty()).unwrap_or(true) { *gw } else { used + theme::SPACE_M + *gw };
             if need > avail && !rows.last().map(|r| r.is_empty()).unwrap_or(true) {
                 rows.push(Vec::new());
                 used = *gw;
@@ -1255,7 +1289,7 @@ impl MicroParquetApp {
         }
         for row in rows {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = theme::SPACE_L;
+                ui.spacing_mut().item_spacing.x = theme::SPACE_M;
                 for g in row {
                     self.toggle_group(ui, g);
                 }
@@ -1272,10 +1306,12 @@ impl MicroParquetApp {
         let spec_snapshot = self.pivot_builder.spec.clone();
         let hovered = egui::DragAndDrop::has_payload_of_type::<String>(ui.ctx());
         let stroke = if hovered { theme::line(tk.accent) } else { theme::line(tk.border) };
-        let frame = egui::Frame::none().fill(tk.zebra).stroke(stroke).rounding(theme::RADIUS_PANEL).inner_margin(theme::SPACE_M);
+        // U2: a tighter box (8 pt above and below, 8 pt between lines), so the preview under the areas has the room
+        let frame = egui::Frame::none().fill(tk.zebra).stroke(stroke).rounding(theme::RADIUS_PANEL).inner_margin(egui::Margin::symmetric(theme::SPACE_M, theme::SPACE_S));
         let mut remove: Option<usize> = None;
         let mut open_popup: Option<String> = None;
         let (zone, dropped) = ui.dnd_drop_zone::<String, ()>(frame, |ui| {
+            ui.spacing_mut().item_spacing.y = theme::SPACE_S;
             ui.set_min_size(egui::vec2((w - 2.0 * theme::SPACE_M - 2.0).max(0.0), theme::PIVOT_AREA_MIN_H - 2.0 * theme::SPACE_M));
             ui.set_max_width((w - 2.0 * theme::SPACE_M - 2.0).max(0.0));
             ui.horizontal(|ui| {
@@ -1287,7 +1323,8 @@ impl MicroParquetApp {
             // the chips flow into rows by their width (a row never needs more than the area has)
             let avail = ui.available_width();
             if area == Area::Filters && spec_snapshot.filters.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(FILTERS_EMPTY_HINT).size(theme::TEXT_LABEL).color(tk.muted)).truncate());
+                // (U2: wrapped, not cut, now that the areas share one row)
+                ui.add(egui::Label::new(egui::RichText::new(FILTERS_EMPTY_HINT).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
             }
             enum Chip {
                 Plain(String, String),
@@ -1890,19 +1927,43 @@ impl MicroParquetApp {
 impl MicroParquetApp {
     /// The width of a group of the toggles row: 0 the three totals boxes, 1 show values as,
     /// 2 scale, 3 sort rows.
+    /// The width a group of options takes: the totals' three boxes, or one box that carries its own name ("Scale: As in View").
     fn toggle_group_width(&self, ui: &egui::Ui, g: usize) -> f32 {
         let text_w = |t: &str| ui.fonts(|f| f.layout_no_wrap(t.to_string(), egui::FontId::new(theme::TEXT_BASE, egui::FontFamily::Proportional), egui::Color32::WHITE).size().x);
-        let check = |t: &str| text_w(t) + ui.spacing().icon_width + ui.spacing().icon_spacing + theme::SPACE_L;
-        let combo = |w: f32| w + ui.spacing().interact_size.y + theme::SPACE_S;
+        let check = |t: &str| text_w(t) + ui.spacing().icon_width + ui.spacing().icon_spacing;
         match g {
-            0 => check("Row totals") + check("Column totals") + check("Subtotals"),
-            1 => text_w("Show values as") + theme::SPACE_S + combo(theme::PIVOT_COMBO_W),
-            2 => text_w("Scale") + theme::SPACE_S + combo(theme::PIVOT_COMBO_W),
-            _ => text_w("Sort rows") + theme::SPACE_S + combo(theme::PIVOT_COMBO_SORT_W),
+            0 => check("Row totals") + check("Column totals") + check("Subtotals") + 2.0 * theme::SPACE_S,
+            _ => self.option_combo_w(ui, g),
         }
     }
 
+    /// U2: what an option's box shows, its name first, so no label beside it takes the row's room.
+    fn option_text(&self, g: usize) -> String {
+        let s = &self.pivot_builder.spec;
+        match g {
+            1 => format!("Show values as: {}", s.show_as.label()),
+            2 => format!("Scale: {}", s.scale.label()),
+            _ => {
+                let order = match s.sort_by_value {
+                    None => "Natural order".to_string(),
+                    Some(b) => format!("{} {}", s.values.get(b.value_index).map(|v| v.label()).unwrap_or_default(), if b.descending { "(high to low)" } else { "(low to high)" }),
+                };
+                format!("Sort rows: {order}")
+            }
+        }
+    }
+
+    /// The width of an option's box (egui's box width includes its arrow): its text, the arrow and the padding.
+    fn option_combo_w(&self, ui: &egui::Ui, g: usize) -> f32 {
+        let w = ui.fonts(|f| f.layout_no_wrap(self.option_text(g), egui::FontId::new(theme::TEXT_BASE, egui::FontFamily::Proportional), egui::Color32::WHITE).size().x);
+        w.max(theme::PIVOT_COMBO_AGG_W) + ui.spacing().interact_size.y + theme::SPACE_S
+    }
+
+    /// One group of options. U2: each box carries its own name ("Scale: As in View"), so the four groups fit one row on a
+    /// laptop.
     fn toggle_group(&mut self, ui: &mut egui::Ui, g: usize) {
+        let text = if g == 0 { String::new() } else { self.option_text(g) };
+        let combo_w = if g == 0 { 0.0 } else { self.option_combo_w(ui, g) };
         let s = &mut self.pivot_builder.spec;
         ui.spacing_mut().item_spacing.x = theme::SPACE_S;
         match g {
@@ -1912,28 +1973,21 @@ impl MicroParquetApp {
                 ui.checkbox(&mut s.subtotals, "Subtotals");
             }
             1 => {
-                ui.label("Show values as");
-                egui::ComboBox::from_id_salt("pivot_show_as").width(theme::PIVOT_COMBO_W).selected_text(s.show_as.label()).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("pivot_show_as").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                     for a in PivotShowAs::all() {
                         ui.selectable_value(&mut s.show_as, *a, a.label());
                     }
                 });
             }
             2 => {
-                ui.label("Scale");
-                egui::ComboBox::from_id_salt("pivot_scale").width(theme::PIVOT_COMBO_W).selected_text(s.scale.label()).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("pivot_scale").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                     for a in PivotScale::all() {
                         ui.selectable_value(&mut s.scale, *a, a.label());
                     }
                 });
             }
             _ => {
-                ui.label("Sort rows");
-                let current = match s.sort_by_value {
-                    None => "Natural order".to_string(),
-                    Some(b) => format!("{} {}", s.values.get(b.value_index).map(|v| v.label()).unwrap_or_default(), if b.descending { "(high to low)" } else { "(low to high)" }),
-                };
-                egui::ComboBox::from_id_salt("pivot_sort").width(theme::PIVOT_COMBO_SORT_W).selected_text(current).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("pivot_sort").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                     ui.selectable_value(&mut s.sort_by_value, None, "Natural order");
                     for (i, v) in s.values.clone().iter().enumerate() {
                         ui.selectable_value(&mut s.sort_by_value, Some(PivotSortByValue { value_index: i, descending: true }), format!("{} (high to low)", v.label()));

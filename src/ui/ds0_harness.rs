@@ -183,6 +183,8 @@ fn setup_screen(stem: &str, dark: bool) -> (MicroParquetApp, egui::Context, egui
     app.use_shell6_rail = true;
     app.num_format = edition::default_number_format();
     app.plain_time_scope = !edition::HAS_BANKING;
+    // U2: a new app starts with the Data side panel folded (the chart-studio screen opens it)
+    app.show_steps_sidebar = false;
     app.dark_mode = dark;
     let (ctx, input) = screen(1.0, SHOT_W, SHOT_H);
     theme::apply_ui_theme(&ctx, dark, 1.0);

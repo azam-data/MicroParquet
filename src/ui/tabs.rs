@@ -387,6 +387,11 @@ impl MicroParquetApp {
                 tab.viewport_offset = 0;
                 self.selected_step = Some(at);
             }
+            // U2: a folded side panel opens on Steps, so the new step is in view (an open panel keeps its tab: SQL stays on SQL)
+            if !self.show_steps_sidebar {
+                self.show_steps_sidebar = true;
+                self.right_tab = RightTab::Steps;
+            }
             // The job's result replaces this message: with the notes, or with the error.
             self.status_message = format!("Step added: {}.", step_label);
             self.refresh_tab_at(self.active_tab, false, Some(format!("Step added: {}.", step_label)));

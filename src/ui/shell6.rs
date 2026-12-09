@@ -1280,16 +1280,37 @@ pub fn render_visuals_shelf_bar_interactive(
                 ("Values", &state.shelf_vals),
                 ("Filters", &state.shelf_filters),
             ];
-            for (shelf_name, items) in shelves {
-                ui.horizontal_wrapped(|ui| {
+            // U2: the four shelves sit side by side in one row (they were stacked and took about 200 px from the chart).
+            // Each column has its name and "+ Add" on the first line and its fields, wrapped, under it.
+            ui.columns(shelves.len(), |cols| {
+            for ((shelf_name, items), ui) in shelves.into_iter().zip(cols.iter_mut()) {
+                ui.horizontal(|ui| {
                     ui.label(
                         theme::semibold(shelf_name)
                             .size(type_scale::CAPTION)
                             .color(theme::rgb(pal.text.secondary)),
                     );
+                    if !read_only && !names.is_empty() {
+                        ui.menu_button("+ Add", |ui| {
+                            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                                for col in &names {
+                                    let already = items.iter().any(|x| x == col);
+                                    if ui
+                                        .add_enabled(!already, egui::Button::new(col))
+                                        .clicked()
+                                    {
+                                        edit = Some(ShelfEdit::Add(shelf_name, col.clone()));
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
+                        });
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
                     if items.is_empty() {
                         ui.label(
-                            egui::RichText::new("No fields — click + Add")
+                            egui::RichText::new("No fields")
                                 .size(type_scale::CAPTION)
                                 .color(theme::rgb(pal.text.tertiary)),
                         );
@@ -1347,24 +1368,9 @@ pub fn render_visuals_shelf_bar_interactive(
                             }
                         }
                     }
-                    if !read_only && !names.is_empty() {
-                        ui.menu_button("+ Add", |ui| {
-                            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                                for col in &names {
-                                    let already = items.iter().any(|x| x == col);
-                                    if ui
-                                        .add_enabled(!already, egui::Button::new(col))
-                                        .clicked()
-                                    {
-                                        edit = Some(ShelfEdit::Add(shelf_name, col.clone()));
-                                        ui.close_menu();
-                                    }
-                                }
-                            });
-                        });
-                    }
                 });
             }
+            });
         });
     state.shelf_filter_rects = filter_rects;
 

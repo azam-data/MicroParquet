@@ -524,6 +524,8 @@ fn u2_a_new_app_state_built_from_the_settings_file_starts_at_the_saved_width() {
         // a second run of the app on the same data folder
         let mut again = MicroParquetApp::new(rig.app.paths.clone(), egui::Context::default());
         again.jobs = JobQueue::inline();
+        // (U2: a new app starts with the side panel folded; the user opens it)
+        again.show_steps_sidebar = true;
         let src = parquet_source(&root, "book2", DataFrame::new(vec![Series::new("A".into(), &[1i64, 2])]).expect("frame"));
         again.create_tab_from_source("T".into(), src, vec![], HashMap::new());
         settle(&mut again);
