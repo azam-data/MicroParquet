@@ -648,7 +648,8 @@ fn schema_preview_and_columns_list_use_the_same_heading_style() {
         p
     }
     let p = collect_all(schema_modal(5, 10, false));
-    for h in ["Col0", "Column Name", "Target Data Type", "Sample Values"] {
+    let type_head = if micro_parquet::edition::HAS_BANKING { "Target Data Type" } else { "Type" };
+    for h in ["Col0", "Column Name", type_head, "Sample Values"] {
         let t = p.texts.iter().find(|(t, _, _)| t == h).unwrap_or_else(|| panic!("{h} not painted"));
         assert_eq!(t.2, theme::family_bold(), "{h} is bold");
         assert!(
