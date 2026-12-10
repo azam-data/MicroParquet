@@ -46,6 +46,8 @@ pub enum LibraryAct {
     Open(VisualRef),
     ToDashboard(VisualRef),
     ToReport(VisualRef),
+    /// R20: a pivot kept in Visuals becomes a data source (listed in Data too).
+    ToData(VisualRef),
 }
 
 impl MicroParquetApp {
@@ -84,10 +86,9 @@ impl MicroParquetApp {
             return;
         }
         let mut act: Option<LibraryAct> = None;
-        // R19: on a short window (the office laptop at 125% is about 690 px high) the chart or table under the list kept too
-        // little room ("too small to draw"). The list then starts folded; its heading opens it.
-        let fits = ui.available_height() - max_h >= theme::VISUALS_MIN_CONTENT_H;
-        egui::CollapsingHeader::new(heading).id_salt("visuals_library_head").default_open(fits).show(ui, |ui| {
+        // R19/R20: the list starts folded (owner, 10 Dec 2026: it squeezed the chart under it to nothing on the office laptop);
+        // its heading opens it, and egui keeps it open or shut from then on.
+        egui::CollapsingHeader::new(heading).id_salt("visuals_library_head").default_open(false).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("visuals_library").max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
                 for v in &items {
                     ui.horizontal(|ui| {
@@ -107,6 +108,10 @@ impl MicroParquetApp {
                                     act = Some(LibraryAct::ToReport(v.clone()));
                                     ui.close_menu();
                                 }
+                                if self.visual_only(v) && ui.button("Data (as a data source)").on_hover_text("List this pivot in Data too, as a table other steps, links and pivots can use").clicked() {
+                                    act = Some(LibraryAct::ToData(v.clone()));
+                                    ui.close_menu();
+                                }
                             });
                         });
                     });
@@ -120,6 +125,15 @@ impl MicroParquetApp {
             }
             Some(LibraryAct::ToReport(v)) => {
                 self.status_message = self.send_visual_to_report(&v).unwrap_or_else(|e| e);
+            }
+            Some(LibraryAct::ToData(v)) => {
+                if let VisualRef::Pivot { key, title } = &v {
+                    if let Some(id) = self.model_tab_id(key) {
+                        self.project.visual_only_ids.remove(&id);
+                        self.project.dirty = true;
+                        self.status_message = format!("'{title}' is now a data source: it is listed in Data too.");
+                    }
+                }
             }
             None => {}
         }
@@ -141,7 +155,17 @@ impl MicroParquetApp {
                 self.shell6.charts_abc.open = true;
                 self.activate_panel6(Panel6::Visuals);
             }
+            // R20: a pivot kept in Visuals opens there (Data does not list it)
+            _ if self.visual_only(v) => self.activate_panel6(Panel6::Visuals),
             _ => self.activate_panel6(Panel6::Data),
+        }
+    }
+
+    /// R20: a pivot built from the shelves and kept in Visuals only.
+    pub(crate) fn visual_only(&self, v: &VisualRef) -> bool {
+        match v {
+            VisualRef::Pivot { key, .. } => self.model_tab_id(key).is_some_and(|id| self.project.visual_only_ids.contains(&id)),
+            _ => false,
         }
     }
 

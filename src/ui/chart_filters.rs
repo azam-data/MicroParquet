@@ -272,8 +272,8 @@ impl MicroParquetApp {
             // ---- add a filter on any column
             ui.horizontal(|ui| {
                 let shown = add.as_ref().map(|(c, _)| c.clone()).unwrap_or_else(|| "Add a filter on\u{2026}".to_string());
-                let r = egui::ComboBox::from_id_salt("chart_filter_add").width(theme::CHART_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, |ui| {
-                    for c in avail {
+                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_filter_add").width(theme::CHART_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                    for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                         if ui.selectable_label(add.as_ref().is_some_and(|(a, _)| a == c), c).clicked() {
                             add = Some((c.clone(), None));
                             open_now = Some(FieldKey::column(c));

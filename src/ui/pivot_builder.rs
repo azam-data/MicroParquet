@@ -161,6 +161,12 @@ pub struct PivotBuilderState {
     pub popup: Option<FilterPopup>,
     /// Make a new tab (false: the pivot is added to this tab, or an edited step is replaced).
     pub new_tab: bool,
+    /// R20: opened with "Build Pivot from Shelves": the footer asks whether the pivot is also a data source.
+    pub from_shelves: bool,
+    /// R20: also list the pivot in Data as a data source (off: it stays in Visuals only).
+    pub add_to_data: bool,
+    /// R20: set when such a pivot is created and kept in Visuals only; the new tab takes it.
+    pub keep_in_visuals: bool,
     pub rects: PivotRects,
     pub open: bool,
     /// The date columns whose parts are listed under them in the field list (W2).
@@ -268,6 +274,9 @@ impl MicroParquetApp {
         b.value_columns.clear();
         b.popup = None;
         b.new_tab = !editing;
+        b.from_shelves = false;
+        b.add_to_data = false;
+        b.keep_in_visuals = false;
         b.popped = false;
         b.popout_start = None;
         b.preview_limit = 0;
@@ -740,9 +749,12 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         let editing = self.editing.is_some();
         let can_create = self.pivot_builder_step().is_some();
+        // R20: a pivot from the Visuals shelves stays in Visuals unless it is ticked to be a data source too
+        let ask_data = self.pivot_builder.from_shelves && !editing;
         ui.horizontal(|ui| {
             let hint = self.pivot_hint();
-            let room = (ui.available_width() - theme::PIVOT_FOOTER_BUTTONS_W - theme::PIVOT_GAP).max(0.0);
+            let choice_w = if ask_data { theme::PIVOT_FOOTER_CHOICE_W } else { 0.0 };
+            let room = (ui.available_width() - theme::PIVOT_FOOTER_BUTTONS_W - choice_w - theme::PIVOT_GAP).max(0.0);
             let r = ui
                 .allocate_ui_with_layout(egui::vec2(room, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     // guidance before any field is placed is grey; only a real error is red
@@ -759,12 +771,19 @@ impl MicroParquetApp {
                     if let Some(s) = self.pivot_builder_step() {
                         acts.step = Some((s, self.pivot_builder.new_tab));
                         acts.close = true;
+                        self.pivot_builder.keep_in_visuals = ask_data && !self.pivot_builder.add_to_data;
                     }
                 }
                 let cancel = ui.button("Cancel");
                 rects.buttons.push(("Cancel".to_string(), cancel.rect));
                 if cancel.clicked() {
                     acts.close = true;
+                }
+                if ask_data {
+                    let c = ui.checkbox(&mut self.pivot_builder.add_to_data, "Also add to Data as a data source").on_hover_text(
+                        "Off: the pivot stays in Visuals with your charts and pivots. On: it is also listed in Data, as a table other steps, links and pivots can use.",
+                    );
+                    rects.buttons.push(("Add to Data".to_string(), c.rect));
                 }
             });
         });
@@ -1575,8 +1594,8 @@ impl MicroParquetApp {
             if wavg {
                 ui.label(egui::RichText::new("by").color(tk.muted));
                 let shown = weight.clone().unwrap_or_else(|| "choose".to_string());
-                egui::ComboBox::from_id_salt(("pivot_weight", i)).width(theme::PIVOT_COMBO_WEIGHT_W - ui.spacing().interact_size.y).selected_text(shown).show_ui(ui, |ui| {
-                    for n in &numbers {
+                crate::ui::colpick::SearchCombo::from_id_salt(("pivot_weight", i)).width(theme::PIVOT_COMBO_WEIGHT_W - ui.spacing().interact_size.y).selected_text(shown).show_ui(ui, numbers.len(), |ui, q| {
+                    for n in numbers.iter().filter(|n| crate::ui::colpick::hit(q, n)) {
                         ui.selectable_value(&mut weight, Some(n.clone()), n.as_str());
                     }
                 });

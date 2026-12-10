@@ -156,11 +156,15 @@ pub struct Project {
     /// are written exactly as before and open with an empty report.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_design: Option<crate::report_studio::ReportDesign>,
+    /// R20: the keys of the pivots built from the Visuals shelves and kept in Visuals only (not a data source in Data). Not in the
+    /// file when there are none, so older projects are written exactly as before; an older app shows them in Data too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub visual_only_tabs: Vec<String>,
 }
 
 impl Default for Project {
     fn default() -> Self {
-        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None }
+        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new() }
     }
 }
 

@@ -1029,9 +1029,9 @@ fn measures_list_and_editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &Meas
                 ui.horizontal_wrapped(|ui| {
                     caption(ui, "A balance is read on the last date only. Date of the balances:", secondary);
                     let shown = if state.draft_date_column.is_empty() { "Chosen from the column names".to_string() } else { state.draft_date_column.clone() };
-                    egui::ComboBox::from_id_salt("measure_stock_date").selected_text(shown).show_ui(ui, |ui| {
+                    crate::ui::colpick::SearchCombo::from_id_salt("measure_stock_date").selected_text(shown).show_ui(ui, view.date_columns.len(), |ui, pick_q| {
                         ui.selectable_value(&mut state.draft_date_column, String::new(), "Chosen from the column names");
-                        for d in view.date_columns {
+                        for d in view.date_columns.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                             ui.selectable_value(&mut state.draft_date_column, d.clone(), d);
                         }
                     });
@@ -1292,8 +1292,11 @@ pub fn render_visuals_shelf_bar_interactive(
                     );
                     if !read_only && !names.is_empty() {
                         ui.menu_button("+ Add", |ui| {
-                            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                                for col in &names {
+                            // R20: type to find a column instead of scrolling through all of them.
+                            let q = crate::ui::colpick::search_field(ui, ui.id().with(("shelf_add", shelf_name)), names.len());
+                            crate::ui::colpick::no_match(ui, &q, names.iter().any(|c| crate::ui::colpick::hit(&q, c)));
+                            egui::ScrollArea::vertical().max_height(theme::PICK_MENU_LIST_H).show(ui, |ui| {
+                                for col in names.iter().filter(|c| crate::ui::colpick::hit(&q, c)) {
                                     let already = items.iter().any(|x| x == col);
                                     if ui
                                         .add_enabled(!already, egui::Button::new(col))

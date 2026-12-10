@@ -166,11 +166,11 @@ fn col_combo(ui: &mut egui::Ui, id: (&str, usize), value: &mut String, cols: &[S
     };
     let r = ui
         .add_enabled_ui(enabled, |ui| {
-            egui::ComboBox::from_id_salt(id).width(theme::CF_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
+            crate::ui::colpick::SearchCombo::from_id_salt(id).width(theme::CF_COMBO_W).selected_text(shown).show_ui(ui, cols.len(), |ui, pick_q| {
                 if optional {
                     ui.selectable_value(value, String::new(), "(none)");
                 }
-                for c in cols {
+                for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                     ui.selectable_value(value, c.clone(), c.as_str());
                 }
             })

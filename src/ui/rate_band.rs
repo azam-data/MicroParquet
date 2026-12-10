@@ -110,11 +110,11 @@ impl MicroParquetApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Rate column (percent):");
                         theme::sized_combo(ui, theme::COND_COMBO_W, |ui| {
-                            egui::ComboBox::from_id_salt("rb_col")
+                            crate::ui::colpick::SearchCombo::from_id_salt("rb_col")
                                 .width(theme::COND_COMBO_W)
                                 .selected_text(&self.rate_band.rate_col)
-                                .show_ui(ui, |ui| {
-                                    for c in &avail_cols {
+                                .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                    for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                         ui.selectable_value(&mut self.rate_band.rate_col, c.clone(), c);
                                     }
                                 });
