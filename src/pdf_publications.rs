@@ -2963,6 +2963,8 @@ pub fn scan_pdf_publication(pdf_path: &Path, recipe_dirs: &[std::path::PathBuf])
     }
     let boxes = extract_pdf_text_boxes(&bytes)
         .with_context(|| format!("Could not read the text of {}", pdf_path.display()))?;
+    // R22: the ruled lines tell which columns a merged heading or value spans.
+    let rules = extract_pdf_rules(&bytes);
     if boxes.iter().all(|b| b.text.trim().is_empty()) {
         bail!(
             "{} has no text to read: it may be a scanned picture. Only PDFs with a text layer can be imported.",
@@ -2994,7 +2996,7 @@ pub fn scan_pdf_publication(pdf_path: &Path, recipe_dirs: &[std::path::PathBuf])
             }
         }
         let outcome = match best {
-            Some((_, found)) if found == needles.len() => match run_recipe(&recipe, &boxes, &issue) {
+            Some((_, found)) if found == needles.len() => match crate::pdf_table_maker::with_page_rules(&rules, || run_recipe(&recipe, &boxes, &issue)) {
                 Ok(res) => RecipeOutcome::Matched(res),
                 Err(e) => RecipeOutcome::LayoutChanged(e.to_string()),
             },
@@ -3013,6 +3015,5 @@ pub fn scan_pdf_publication(pdf_path: &Path, recipe_dirs: &[std::path::PathBuf])
         };
         trials.push(RecipeTrial { recipe, outcome });
     }
-    let rules = extract_pdf_rules(&bytes);
     Ok(PdfScan { path: pdf_path.to_path_buf(), issue, pages, page_sizes, boxes, rules, trials, recipe_dirs: recipe_dirs.to_vec() })
 }

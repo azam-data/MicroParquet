@@ -77,6 +77,11 @@ fn r20_two_lines_read_as_one_row_are_split_and_the_split_can_be_joined_back() {
     // a coarse row gap reads Sonali and Janata (12 pt apart) as one row
     let mut r = recipe(&b);
     r.row_tolerance = 13.0;
+    // R22: lines of one column (a name above a name) are never read as one row any more; a recipe saved before R22
+    // still can be, and its Split change still works.
+    if let Some(bt) = r.box_table.as_mut() {
+        bt.cell_rules = 0;
+    }
     let (g, _) = read_table(&r, &b, Mode::Make).expect("reads");
     assert!(g.rows.iter().any(|row| row[0].contains("Sonali") && row[0].contains("Janata")), "{:?}", g.rows);
     let r2 = with_edits(r.clone(), &b, &[(RowEditKind::Split, 668.0)]);

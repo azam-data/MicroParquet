@@ -68,13 +68,16 @@ fn r16b_a_box_round_the_wair_table_is_suggested_and_read_as_it_is_printed() {
     let b = boxes("tests/fixtures/pdf/08.wair_Aug2026.pdf");
     let r = wair_recipe(&b);
     let bt = r.box_table.as_ref().unwrap();
-    assert_eq!(bt.header_lines, 5, "five heading lines, the column numbers (1) .. (7) - (3) included");
+    // R22: lines are found by their baselines; "Sl. Bank name" and "Overall", centred in the heading cells, are
+    // one line with "Below 1 year" (before R22 the first piece of a line decided, which made five).
+    assert_eq!(bt.header_lines, 4, "four heading lines, the column numbers (1) .. (7) - (3) included");
     assert_eq!(bt.dividers.len(), 8, "the name and eight columns of rates");
     let (g, made) = read_table(&r, &b, Mode::Make).expect("reads");
     assert_eq!(g.rows.len(), 66, "61 banks, 4 bank groups and All Banks");
     assert_eq!(g.headings.len(), 9);
     // R16c: a group heading ("WAIR for Deposits") heads every column under it.
-    assert!(g.headings[3] == "WAIR for Deposits Overall (3)" && g.headings[8].starts_with("Spread"), "{:?}", g.headings);
+    // R22: the group heading and the column's own are joined with " · ".
+    assert!(g.headings[3] == "WAIR for Deposits \u{00B7} Overall (3)" && g.headings[8].starts_with("Spread"), "{:?}", g.headings);
     assert_eq!(g.kinds[0], ColumnKind::Text);
     assert!(g.kinds[1..].iter().all(|k| *k == ColumnKind::Number));
     // pdftotext -layout, page 1.
