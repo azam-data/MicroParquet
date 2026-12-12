@@ -1835,3 +1835,28 @@ pub const WHATIF_GROWTH_MAX_PCT: f64 = 50.0;
 /// Phase 14: the assistant panel opens this much wider than the Steps panel, and keeps this much for its Ask button.
 pub const ASSISTANT_EXTRA_W: f32 = 24.0;
 pub const ASSISTANT_ASK_W: f32 = 64.0;
+
+// ---------------------------------------------------------------- R20: column pickers with search
+/// A list of columns with at least this many entries gets a search box at its top.
+pub const PICK_SEARCH_MIN: usize = 6;
+/// The search box's width in a column menu (the list can be narrower than the box).
+pub const PICK_SEARCH_W: f32 = 200.0;
+/// The height of the list under the search box in the shelves' "+ Add" menus.
+pub const PICK_MENU_LIST_H: f32 = 260.0;
+/// R20: room for "Also add to Data as a data source" in the pivot builder's footer.
+pub const PIVOT_FOOTER_CHOICE_W: f32 = 250.0;
+/// R20: the PDF table editor's rows: the row-gap setting's range and step (points), the row numbers beside the box.
+pub const PDF_ROW_TOL_MIN: f64 = 0.5;
+pub const PDF_ROW_TOL_MAX: f64 = 12.0;
+pub const PDF_ROW_TOL_STEP: f64 = 0.1;
+pub const PDF_ROW_NUMBER_PX: f32 = 10.0;
+pub const PDF_ROW_NUMBER_GAP: f32 = 3.0;
+/// How strongly a row left out is tinted red on the page picture.
+pub const PDF_LEFT_OUT_ALPHA: f32 = 0.18;
+/// R20: a row change made again on the same printed line takes the first back (points).
+pub const PDF_ROW_EDIT_NEAR_PT: f64 = 1.0;
+/// R20: the height a searchable list is taken to have before it was first drawn (to open it above when there is no room below).
+pub const PICK_POPUP_GUESS_H: f32 = 100.0;
+/// R20: the drop-down triangle of a searchable list, as a share of the icon box (as egui draws its own).
+pub const PICK_ICON_W_SHARE: f32 = 0.7;
+pub const PICK_ICON_H_SHARE: f32 = 0.45;

@@ -246,8 +246,8 @@ impl MicroParquetApp {
                         let col_combo = |ui: &mut egui::Ui, id: (&str, usize), value: &mut String, enabled: bool, push: &mut dyn FnMut(&str, egui::Rect), name: &str| {
                             let r = ui
                                 .add_enabled_ui(enabled, |ui| {
-                                    egui::ComboBox::from_id_salt(id).width(theme::GAP_COMBO_NARROW_W).selected_text(if enabled { value.clone() } else { "\u{2014}".to_string() }).show_ui(ui, |ui| {
-                                        for c in &cols {
+                                    crate::ui::colpick::SearchCombo::from_id_salt(id).width(theme::GAP_COMBO_NARROW_W).selected_text(if enabled { value.clone() } else { "\u{2014}".to_string() }).show_ui(ui, cols.len(), |ui, pick_q| {
+                                        for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                             ui.selectable_value(value, c.clone(), c.as_str());
                                         }
                                     })

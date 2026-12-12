@@ -90,8 +90,8 @@ impl MicroParquetApp {
                 egui::Grid::new("split_date_fields").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
                     ui.label("Date column:");
                     let before = self.split_date.column.clone();
-                    let r = egui::ComboBox::from_id_salt("split_date_col").width(theme::FIELD_W_SORT_COLUMN).selected_text(&self.split_date.column).show_ui(ui, |ui| {
-                        for c in &date_cols {
+                    let r = crate::ui::colpick::SearchCombo::from_id_salt("split_date_col").width(theme::FIELD_W_SORT_COLUMN).selected_text(&self.split_date.column).show_ui(ui, date_cols.len(), |ui, pick_q| {
+                        for c in date_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                             ui.selectable_value(&mut self.split_date.column, c.clone(), c);
                         }
                         if !other_cols.is_empty() {

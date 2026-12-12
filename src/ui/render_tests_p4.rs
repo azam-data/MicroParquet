@@ -1057,7 +1057,9 @@ fn the_rate_shock_dialog_takes_a_repricing_date_a_beta_file_and_a_floor_and_make
         }
         let _ = rep;
         let rep = rig.draw(2);
-        let pick = rep.boxes.iter().filter(|(t, b)| t == "Reprice" && b.top() > 400.0).map(|(_, b)| *b).last().expect("the list offers Reprice");
+        // (R20: the list has a search box now and may open above its box when there is no room below; either way it is
+        // below the table's own "Reprice" heading)
+        let pick = rep.boxes.iter().filter(|(t, b)| t == "Reprice" && b.top() > 200.0).map(|(_, b)| *b).last().expect("the list offers Reprice");
         rig.click(pick.center());
         assert_eq!(rig.app.shock.reprice_col, "Reprice", "{what}");
         let p = rig.draw(2);

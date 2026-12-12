@@ -47,10 +47,70 @@ impl MicroParquetApp {
             Ok(spec) => {
                 self.init_tool_defaults_from_active_tab();
                 self.open_pivot_builder(Some(spec), false);
+                // R20: the footer asks whether the pivot is a data source too (by default it stays in Visuals)
+                self.pivot_builder.from_shelves = true;
                 self.active_tool = ActiveToolModal::PivotBuilder;
             }
             Err(e) => self.status_message = e,
         }
+    }
+
+    /// R20: "+ ▸ New view from the shelves": empty shelves on the data tab the visuals come from (a chart's source tab, a pivot's
+    /// own table), so a new chart can be built after a pivot or a chart took the place of the shelf view. Undo puts the shelves back.
+    pub(crate) fn fresh_shelf_view(&mut self) {
+        if self.shell6.mode.is_read_only() {
+            self.status_message = "Viewer mode is read-only. Switch to Author mode to build a new chart.".to_string();
+            return;
+        }
+        let visual = |app: &Self, i: usize| app.tabs.get(i).is_some_and(|t| app.chart_tabs.contains_key(&t.id)) || app.tab_is_pivot(i);
+        let home: Option<usize> = match self.tabs.get(self.active_tab) {
+            None => None,
+            Some(_) if !visual(self, self.active_tab) => Some(self.active_tab),
+            Some(t) => {
+                let from_chart = self.chart_tabs.get(&t.id).and_then(|c| c.source_tab).and_then(|id| self.tabs.iter().position(|x| x.id == id)).filter(|i| !visual(self, *i));
+                let src = format!("{:?}", t.source);
+                let same_source = (0..self.tabs.len()).rev().find(|i| !visual(self, *i) && self.tabs.get(*i).is_some_and(|x| format!("{:?}", x.source) == src));
+                from_chart.or(same_source)
+            }
+        }
+        .or_else(|| (0..self.tabs.len()).rev().find(|i| !visual(self, *i) && self.tabs.get(*i).is_some_and(|x| !matches!(x.source, TabSource::Unavailable { .. }))));
+        let Some(home) = home else {
+            self.status_message = "Open a data file first: the shelves build charts from a data table.".to_string();
+            return;
+        };
+        let Some(home_id) = self.tabs.get(home).map(|t| t.id) else { return };
+        self.shell6.push_undo("New view from the shelves");
+        // the shelves shown now are kept with their tab; the data tab starts with empty shelves
+        let s6 = &mut self.shell6;
+        if let Some(old) = s6.shelf_tab_id.filter(|id| *id != home_id) {
+            let set = crate::ui::shell6::ShelfSet {
+                rows: std::mem::take(&mut s6.shelf_rows),
+                cols: std::mem::take(&mut s6.shelf_cols),
+                vals: std::mem::take(&mut s6.shelf_vals),
+                filters: std::mem::take(&mut s6.shelf_filters),
+                val_aggs: std::mem::take(&mut s6.shelf_val_aggs),
+                filter_values: std::mem::take(&mut s6.shelf_filter_values),
+            };
+            s6.shelves_by_tab.insert(old, set);
+        }
+        s6.shelves_by_tab.insert(home_id, Default::default());
+        s6.shelf_rows.clear();
+        s6.shelf_cols.clear();
+        s6.shelf_vals.clear();
+        s6.shelf_filters.clear();
+        s6.shelf_val_aggs.clear();
+        s6.shelf_filter_values.clear();
+        s6.shelf_filter_popup = None;
+        s6.shelf_tab_id = Some(home_id);
+        s6.sync_shelves_to_chart_studio();
+        self.activate_panel6(micro_parquet::shell6::Panel6::Visuals);
+        self.active_tab = home;
+        // the data tab is not one Visuals lists: without this the window would follow it to Data
+        self.ws.last_active = Some(home_id);
+        self.selected_column = None;
+        self.init_tool_defaults_from_active_tab();
+        let title = self.tabs.get(home).map(|t| t.title.clone()).unwrap_or_default();
+        self.status_message = format!("New view from the shelves on '{title}': add fields to Rows or Columns and Values.");
     }
 
     /// Asks the worker for the shelf chart when the shelves, the tab or the model changed.
@@ -108,7 +168,10 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         self.render_plain_date_picker(ui);
         let Some(result) = self.shell6.shelf_chart.clone() else {
-            ui.label(egui::RichText::new("Add a field to Rows or Columns and one to Values to see the chart.").color(tk.muted));
+            // R20: on a chart or pivot tab the line would only take room from the tab's own visual
+            if !self.active_tab_in_view() {
+                ui.label(egui::RichText::new("Add a field to Rows or Columns and one to Values to see the chart.").color(tk.muted));
+            }
             return;
         };
         if self.shell6.shelf_chart_loading {
@@ -327,8 +390,8 @@ impl MicroParquetApp {
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new("Balances close on").color(tk.muted));
             let shown = current.clone().unwrap_or_else(|| "Pick the date the balances are on".to_string());
-            egui::ComboBox::from_id_salt(("plain_date_col", id)).selected_text(shown).show_ui(ui, |ui| {
-                for d in &dates {
+            crate::ui::colpick::SearchCombo::from_id_salt(("plain_date_col", id)).selected_text(shown).show_ui(ui, dates.len(), |ui, q| {
+                for d in dates.iter().filter(|d| crate::ui::colpick::hit(q, d)) {
                     if ui.selectable_label(current.as_ref() == Some(d), d).clicked() {
                         pick = Some(d.clone());
                     }

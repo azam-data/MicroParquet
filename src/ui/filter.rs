@@ -265,11 +265,11 @@ impl MicroParquetApp {
                         if i > 0 {
                             ui.label(egui::RichText::new(self.filter.join.label()).color(theme::muted(ui)));
                         }
-                        let col_combo = egui::ComboBox::from_id_salt(("flt_col", i))
+                        let col_combo = crate::ui::colpick::SearchCombo::from_id_salt(("flt_col", i))
                             .width(theme::FIELD_W_COLUMN)
                             .selected_text(&c.column)
-                            .show_ui(ui, |ui| {
-                                for name in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, q| {
+                                for name in avail_cols.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                                     ui.selectable_value(&mut c.column, name.clone(), name);
                                 }
                                 // Phase 9 M1: the lookup columns of each link, "Branch master › Region"

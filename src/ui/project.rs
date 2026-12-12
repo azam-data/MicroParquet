@@ -109,6 +109,10 @@ pub struct ProjectState {
     /// The tabs sent to the Report view with "Send to report" (by tab id), and the keys the project file listed for them while it opens.
     pub report_ids: std::collections::HashSet<u64>,
     pub report_pending: Vec<String>,
+    /// R20: the pivots built from the Visuals shelves that stay in Visuals (not shown in Data), and the keys the project file
+    /// listed for them while it opens.
+    pub visual_only_ids: std::collections::HashSet<u64>,
+    pub visual_only_pending: Vec<String>,
     /// Saved Extended Chart Studio charts (Group C), persisted in `.pvproj`/`.mpproj`.
     pub extended_charts: Vec<micro_parquet::project::SavedExtendedChart>,
     /// What the app knows of the links: the key checks, the open Links dialog.
@@ -200,6 +204,12 @@ impl MicroParquetApp {
             let mut ids: Vec<u64> = self.project.report_ids.iter().copied().collect();
             ids.sort_unstable();
             ids.hash(&mut h);
+        }
+        // R20: the pivots kept in Visuals only (nothing is hashed when there are none)
+        if !self.project.visual_only_ids.is_empty() {
+            let mut ids: Vec<u64> = self.project.visual_only_ids.iter().copied().collect();
+            ids.sort_unstable();
+            ("visual_only", ids).hash(&mut h);
         }
         format!("{:016x}", h.finish())
     }
@@ -342,6 +352,8 @@ impl MicroParquetApp {
         self.shell6.undo_stack = Default::default();
         self.project.report_ids.clear();
         self.project.report_pending.clear();
+        self.project.visual_only_ids.clear();
+        self.project.visual_only_pending.clear();
         self.project.model_ui = crate::ui::model::ModelState::default();
     }
 
@@ -436,6 +448,9 @@ impl MicroParquetApp {
         let mut sent: Vec<String> = b.saved.keys.iter().filter(|(id, _)| self.project.report_ids.contains(id)).map(|(_, k)| k.clone()).collect();
         sent.sort();
         project.report_tabs = sent;
+        let mut kept: Vec<String> = b.saved.keys.iter().filter(|(id, _)| self.project.visual_only_ids.contains(id)).map(|(_, k)| k.clone()).collect();
+        kept.sort();
+        project.visual_only_tabs = kept;
         let draft = SaveDraft { project, excluded: b.saved.excluded, keys: b.saved.keys, path: b.path };
         if draft.excluded.is_empty() {
             self.project_commit(draft);
@@ -513,6 +528,8 @@ impl MicroParquetApp {
         }
         self.project.report_ids.clear();
         self.project.report_pending = draft.project.report_tabs.clone();
+        self.project.visual_only_ids.clear();
+        self.project.visual_only_pending = draft.project.visual_only_tabs.clone();
         self.project.active = true;
         self.project.path = Some(draft.path.clone());
         self.project.name = project_name(&draft.path);
@@ -584,6 +601,9 @@ impl MicroParquetApp {
         if self.project.report_pending.contains(&pt.key) {
             self.project.report_ids.insert(id);
         }
+        if self.project.visual_only_pending.contains(&pt.key) {
+            self.project.visual_only_ids.insert(id);
+        }
         self.project.kept.insert(id, pt.clone());
         if let Some(op) = self.project.opening.as_mut() {
             op.opener.failed(&pt.key, reason);
@@ -611,6 +631,9 @@ impl MicroParquetApp {
         self.project.keys.insert(id, pt.key.clone());
         if self.project.report_pending.contains(&pt.key) {
             self.project.report_ids.insert(id);
+        }
+        if self.project.visual_only_pending.contains(&pt.key) {
+            self.project.visual_only_ids.insert(id);
         }
         if let Some(v) = &pt.chart {
             self.settings.chart.insert(tab_key(&tab), v.clone());

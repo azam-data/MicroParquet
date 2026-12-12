@@ -30,18 +30,18 @@ impl MicroParquetApp {
                 d.body(|ui| {
                     ui.horizontal(|ui| {
                         ui.label("Sanctioned Limit Col:");
-                        egui::ComboBox::from_id_salt("lm_lim")
+                        crate::ui::colpick::SearchCombo::from_id_salt("lm_lim")
                             .selected_text(&self.limits.col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.limits.col, c.clone(), c);
                                 }
                             });
                         ui.label("Outstanding Balance Col:");
-                        egui::ComboBox::from_id_salt("lm_bal")
+                        crate::ui::colpick::SearchCombo::from_id_salt("lm_bal")
                             .selected_text(&self.limits.bal_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.limits.bal_col, c.clone(), c);
                                 }
                             });

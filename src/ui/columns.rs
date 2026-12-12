@@ -75,10 +75,10 @@ impl MicroParquetApp {
                 ui.separator();
                 ui.strong("2. Rename a Column:");
                 ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("ren_old")
+                    crate::ui::colpick::SearchCombo::from_id_salt("ren_old")
                         .selected_text(&self.columns.rename_old)
-                        .show_ui(ui, |ui| {
-                            for c in &avail_cols {
+                        .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                            for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                 ui.selectable_value(&mut self.columns.rename_old, c.clone(), c);
                             }
                         });
