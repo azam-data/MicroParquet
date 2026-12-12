@@ -33,7 +33,7 @@ fn sum(df: &DataFrame, pred: polars::prelude::Expr, e: polars::prelude::Expr) ->
 }
 
 /// A project with a data tab, a chart tab and a pivot tab (by branch), and two formula measures. Returns the three keys.
-fn rig(name: &str) -> (Rig, String, String, String) {
+pub(crate) fn rig(name: &str) -> (Rig, String, String, String) {
     let mut app = crate::ui::tests::test_app(name);
     app.use_shell6_rail = true;
     let src = crate::ui::tests::parquet_source(&app.paths.root_dir.clone(), "accounts", accounts());
@@ -76,7 +76,7 @@ fn three_pages(data: &str, chart: &str, pivot: &str) -> ReportDesign {
     d
 }
 
-fn engine_ready(r: &Rig) -> bool {
+pub(crate) fn engine_ready(r: &Rig) -> bool {
     let items = &r.app.dashboard_ui.items;
     let done = r.app.shell6.report.blocks.iter().filter(|b| matches!(b.kind, DesignBlockKind::Table { .. } | DesignBlockKind::Chart { .. })).all(|b| items.get(&crate::app::report_item_id(&b.id)).is_some_and(|v| v.pending.is_none() && (v.data.is_some() || v.error.is_some())));
     done && !r.app.shell6.report_live_loading && r.app.shell6.report_live_values.contains_key("Total balance")

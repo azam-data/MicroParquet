@@ -82,6 +82,10 @@ pub struct Shell6Ui {
     pub report_logo_tex: Option<ReportLogoTex>,
     /// R13: "Pick logo…" was pressed: the app opens the file dialog.
     pub report_pick_logo: bool,
+    /// Freeform layout: the block being dragged to a new place, by id.
+    pub report_drag: Option<String>,
+    /// Freeform layout: each block's box on screen last frame, by id (where a dragged block can be dropped; the tests read it).
+    pub report_block_rects: Vec<(String, egui::Rect)>,
     /// R9: a report text box has the keyboard, so typing in it is one undo step.
     pub report_edit_open: bool,
     pub draft_measure: MeasureMeta,
@@ -148,6 +152,8 @@ impl Default for Shell6Ui {
             report_as_of: None,
             report_logo_tex: None,
             report_pick_logo: false,
+            report_drag: None,
+            report_block_rects: Vec::new(),
             report_status: None,
             report_edit_open: false,
             draft_measure: MeasureMeta::default(),
@@ -1501,6 +1507,39 @@ enum BlockOp {
     Select(String),
     Shift(String, bool),
     Remove(String),
+    /// Freeform layout: a dragged block dropped next to another block.
+    Place(String, String, micro_parquet::report_studio::DropSide),
+    /// Freeform layout: a block's width, in percent of the page's content width (from its handle or its Width list).
+    Width(String, f32),
+    /// Freeform layout: beside the block before it, or on a line of its own.
+    Beside(String, bool),
+}
+
+/// Freeform layout: the gap between two blocks on one line of the page preview (points).
+const REPORT_ROW_GAP: f32 = spacing::SM;
+/// Freeform layout: how wide the grab strip on a block's right edge is (points).
+const REPORT_HANDLE_W: f32 = spacing::SM;
+/// The narrowest a KPI card of the report is drawn (points).
+const REPORT_KPI_CARD_W: f32 = 120.0;
+/// Freeform layout: a block narrower than this leaves its width off its toolbar (the Width list shows it) (points).
+const REPORT_TOOLBAR_PCT_MIN_W: f32 = 260.0;
+/// Freeform layout: the widths the Width list offers (percent).
+const REPORT_WIDTHS: [u8; 6] = [100, 75, 60, 50, 40, 25];
+
+/// Freeform layout: where a block dropped at `pos` goes next to the block in `rect`: its left or right quarter puts it beside,
+/// else the top or bottom half puts it on a line above or below.
+pub fn report_drop_side(rect: egui::Rect, pos: egui::Pos2) -> micro_parquet::report_studio::DropSide {
+    use micro_parquet::report_studio::DropSide;
+    let fx = (pos.x - rect.left()) / rect.width().max(1.0);
+    if fx < 0.25 {
+        DropSide::Left
+    } else if fx > 0.75 {
+        DropSide::Right
+    } else if pos.y < rect.center().y {
+        DropSide::Above
+    } else {
+        DropSide::Below
+    }
 }
 
 impl Shell6Ui {
@@ -1647,13 +1686,16 @@ pub fn render_report_studio_panel_live(
             let page_w = max_w.min(ui.available_width() - spacing::MD).max(240.0);
             let page_h = page_w * hmm / wmm;
             let pad = spacing::LG;
-            let pages = state.report.pages();
+            let pages = state.report.page_rows();
             let n_pages = pages.len();
             let title = state.report_title_or(fallback_title).to_string();
             let n_blocks = state.report.blocks.len();
             let (footer, hide_as_of, hide_pages) = (state.report.footer.trim().to_string(), state.report.hide_as_of, state.report.hide_page_numbers);
             let logo_tex = report_logo_texture(ui.ctx(), state);
-            for (pi, idxs) in pages.iter().enumerate() {
+            let mut block_rects: Vec<(String, egui::Rect)> = Vec::new();
+            let dragging = state.report_drag.clone();
+            for (pi, rows) in pages.iter().enumerate() {
+                let idxs: Vec<usize> = rows.iter().flatten().copied().collect();
                 ui.label(egui::RichText::new(format!("Page {} of {}", pi + 1, n_pages)).size(type_scale::CAPTION).color(theme::rgb(pal.text.tertiary)));
                 let resp = egui::Frame::none()
                     .fill(theme::rgb(light.surfaces.surface))
@@ -1691,41 +1733,123 @@ pub fn render_report_studio_panel_live(
                         if idxs.is_empty() || (idxs.len() == 1 && state.report.blocks.get(idxs[0]).is_some_and(|b| b.kind == DesignBlockKind::PageBreak)) && pi == 0 && n_pages == 1 {
                             ui.label(egui::RichText::new(if read_only { "This report has no blocks." } else { "Add a heading, text, KPI strip, table, chart or page break with the Add buttons above." }).color(theme::rgb(light.text.tertiary)));
                         }
-                        for &bi in idxs {
-                            let Some(block) = state.report.blocks.get_mut(bi) else { continue };
-                            let selected = !read_only && state.report_selected.as_deref() == Some(block.id.as_str());
-                            if read_only && block.kind == DesignBlockKind::PageBreak {
-                                continue;
-                            }
-                            let border = if selected { theme::rgb(light.brand.brand) } else { theme::rgb(light.lines.border_subtle) };
-                            egui::Frame::none()
-                                .stroke(egui::Stroke::new(if selected { 1.5 } else if read_only { 0.0 } else { stroke::HAIRLINE }, border))
-                                .rounding(egui::Rounding::same(radius::CHIP))
-                                .inner_margin(egui::Margin::same(if read_only { 0.0 } else { spacing::SM }))
-                                .show(ui, |ui| {
-                                    ui.set_width(inner_w - if read_only { 0.0 } else { 2.0 * spacing::SM });
-                                    let w = ui.available_width();
-                                    if !read_only {
-                                        ui.horizontal(|ui| {
-                                            let tag = ui.selectable_label(selected, egui::RichText::new(block.kind.label()).size(type_scale::CAPTION)).on_hover_text("Click to edit this block");
-                                            if tag.clicked() {
-                                                ops.push(BlockOp::Select(block.id.clone()));
-                                            }
-                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.small_button(theme::ph::TRASH).on_hover_text("Delete this block").clicked() {
-                                                    ops.push(BlockOp::Remove(block.id.clone()));
-                                                }
-                                                if ui.add_enabled(bi + 1 < n_blocks, egui::Button::new(theme::ph::ARROW_DOWN).small()).on_hover_text("Move down").clicked() {
-                                                    ops.push(BlockOp::Shift(block.id.clone(), false));
-                                                }
-                                                if ui.add_enabled(bi > 0, egui::Button::new(theme::ph::ARROW_UP).small()).on_hover_text("Move up").clicked() {
-                                                    ops.push(BlockOp::Shift(block.id.clone(), true));
-                                                }
-                                            });
-                                        });
+                        // freeform layout: each line of the page holds one block or blocks side by side, each its share of
+                        // the width; a block is dragged by its grip, and made wider or narrower by its right edge
+                        for row in rows {
+                            let pcts: Vec<u8> = row.iter().filter_map(|&bi| state.report.blocks.get(bi)).map(|b| b.width_pct()).collect();
+                            let geo = micro_parquet::report_studio::row_cells_mm(&pcts, inner_w, REPORT_ROW_GAP);
+                            let first_in_report = row.first().copied() == Some(0);
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                let line_left = ui.cursor().left();
+                                for (k, &bi) in row.iter().enumerate() {
+                                    let Some(&(left, cell_w)) = geo.get(k) else { continue };
+                                    let at = line_left + left;
+                                    if at > ui.cursor().left() {
+                                        ui.add_space(at - ui.cursor().left());
                                     }
-                                    draw_block(ui, block, selected, w, &live, rc, state.report_live_loading, &state.report_errors, draw_data);
-                                });
+                                    let Some(block) = state.report.blocks.get_mut(bi) else { continue };
+                                    let selected = !read_only && state.report_selected.as_deref() == Some(block.id.as_str());
+                                    if read_only && block.kind == DesignBlockKind::PageBreak {
+                                        continue;
+                                    }
+                                    let border = if selected { theme::rgb(light.brand.brand) } else { theme::rgb(light.lines.border_subtle) };
+                                    let pct = block.width_pct();
+                                    let in_line = row.len() > 1;
+                                    let frame = ui.allocate_ui_with_layout(egui::vec2(cell_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                                        ui.set_width(cell_w);
+                                        egui::Frame::none()
+                                            .stroke(egui::Stroke::new(if selected { 1.5 } else if read_only { 0.0 } else { stroke::HAIRLINE }, border))
+                                            .rounding(egui::Rounding::same(radius::CHIP))
+                                            .inner_margin(egui::Margin::same(if read_only { 0.0 } else { spacing::SM }))
+                                            .show(ui, |ui| {
+                                                ui.set_width(cell_w - if read_only { 0.0 } else { 2.0 * spacing::SM });
+                                                let w = ui.available_width();
+                                                if !read_only {
+                                                    ui.horizontal(|ui| {
+                                                        let grip = ui
+                                                            .add(egui::Label::new(egui::RichText::new(theme::ph::DOTS_SIX_VERTICAL).color(theme::rgb(light.text.tertiary))).sense(egui::Sense::click_and_drag()))
+                                                            .on_hover_text("Drag to move this block. Drop it on the left or right edge of another block to put them side by side, or on its top or bottom half for a line of its own.");
+                                                        let tag = ui
+                                                            .add(egui::SelectableLabel::new(selected, egui::RichText::new(block.kind.label()).size(type_scale::CAPTION)))
+                                                            .interact(egui::Sense::drag())
+                                                            .on_hover_text("Click to edit this block; drag to move it");
+                                                        if grip.hovered() || tag.dragged() || grip.dragged() {
+                                                            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                                                        }
+                                                        if grip.drag_started() || tag.drag_started() {
+                                                            state.report_drag = Some(block.id.clone());
+                                                        }
+                                                        if tag.clicked() || grip.clicked() {
+                                                            ops.push(BlockOp::Select(block.id.clone()));
+                                                        }
+                                                        if (in_line || pct < 100) && w >= REPORT_TOOLBAR_PCT_MIN_W {
+                                                            ui.label(egui::RichText::new(format!("{pct}%")).size(type_scale::CAPTION).color(theme::rgb(light.text.tertiary)));
+                                                        }
+                                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                            if ui.small_button(theme::ph::TRASH).on_hover_text("Delete this block").clicked() {
+                                                                ops.push(BlockOp::Remove(block.id.clone()));
+                                                            }
+                                                            if ui.add_enabled(bi + 1 < n_blocks, egui::Button::new(theme::ph::ARROW_DOWN).small()).on_hover_text("Move down").clicked() {
+                                                                ops.push(BlockOp::Shift(block.id.clone(), false));
+                                                            }
+                                                            if ui.add_enabled(bi > 0, egui::Button::new(theme::ph::ARROW_UP).small()).on_hover_text("Move up").clicked() {
+                                                                ops.push(BlockOp::Shift(block.id.clone(), true));
+                                                            }
+                                                        });
+                                                    });
+                                                    // freeform layout: the width, and whether it sits beside the block before it (the
+                                                    // keyboard's way to do what the grip and the edge do)
+                                                    if selected && block.kind != DesignBlockKind::PageBreak {
+                                                        ui.horizontal_wrapped(|ui| {
+                                                            ui.label(egui::RichText::new("Width:").size(type_scale::CAPTION));
+                                                            egui::ComboBox::from_id_salt(("report_width", block.id.as_str())).selected_text(format!("{pct}%")).width(spacing::XXL * 2.0).show_ui(ui, |ui| {
+                                                                for p in REPORT_WIDTHS {
+                                                                    let label = if p == 100 { "100% (full width)".to_string() } else { format!("{p}%") };
+                                                                    if ui.selectable_label(p == pct, label).clicked() {
+                                                                        ops.push(BlockOp::Width(block.id.clone(), p as f32));
+                                                                    }
+                                                                }
+                                                            });
+                                                            let mut beside = in_line && row.first() != Some(&bi);
+                                                            let can = !first_in_report || row.first() != Some(&bi);
+                                                            if ui
+                                                                .add_enabled(can, egui::Checkbox::new(&mut beside, egui::RichText::new("Beside the block before").size(type_scale::CAPTION)))
+                                                                .on_hover_text("Put this block on the same line as the block before it. Blocks that would not fit share the line equally.")
+                                                                .changed()
+                                                            {
+                                                                ops.push(BlockOp::Beside(block.id.clone(), beside));
+                                                            }
+                                                        });
+                                                    }
+                                                }
+                                                draw_block(ui, block, selected, w, &live, rc, state.report_live_loading, &state.report_errors, draw_data);
+                                            });
+                                    });
+                                    let rect = frame.response.rect;
+                                    block_rects.push((block.id.clone(), rect));
+                                    // freeform layout: the right edge is a grab strip: drag it to make the block wider or narrower
+                                    if !read_only && block.kind != DesignBlockKind::PageBreak {
+                                        let strip = egui::Rect::from_min_max(egui::pos2(rect.right() - REPORT_HANDLE_W / 2.0, rect.top()), egui::pos2(rect.right() + REPORT_HANDLE_W / 2.0, rect.bottom()));
+                                        let h = ui.interact(strip, egui::Id::new(("report_block_width", block.id.as_str())), egui::Sense::drag()).on_hover_text("Drag to make this block wider or narrower");
+                                        if h.hovered() || h.dragged() {
+                                            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                                            let bar = egui::Rect::from_center_size(egui::pos2(rect.right(), rect.center().y), egui::vec2(2.0 * stroke::HAIRLINE + 2.0, rect.height().min(spacing::XXL)));
+                                            ui.painter().rect_filled(bar, egui::Rounding::same(1.0), theme::rgb(light.brand.brand));
+                                        }
+                                        if h.dragged() {
+                                            if let Some(p) = h.interact_pointer_pos() {
+                                                let n = row.len() as f32;
+                                                let want = (p.x - rect.left() + REPORT_ROW_GAP * (n - 1.0) / n) / inner_w.max(1.0) * 100.0;
+                                                ops.push(BlockOp::Width(block.id.clone(), want));
+                                                egui::show_tooltip_at_pointer(ui.ctx(), ui.layer_id(), egui::Id::new("report_width_tip"), |ui| {
+                                                    ui.label(format!("{}% of the page's width", micro_parquet::report_studio::snap_pct(want)));
+                                                });
+                                            }
+                                        }
+                                    }
+                                }
+                            });
                             ui.add_space(spacing::XS);
                         }
                         // R13: the footer: its words at the left, Page n of N at the right
@@ -1746,6 +1870,49 @@ pub fn render_report_studio_panel_live(
                 }
                 ui.add_space(spacing::MD);
             }
+            // freeform layout: a dragged block shows where it would go; let go to put it there, Escape to leave it
+            if let Some(drag_id) = dragging.filter(|_| !read_only) {
+                let pos = ui.input(|i| i.pointer.latest_pos());
+                let down = ui.input(|i| i.pointer.primary_down());
+                let target = pos.and_then(|p| block_rects.iter().find(|(id, r)| *id != drag_id && r.contains(p)).map(|(id, r)| (id.clone(), *r, report_drop_side(*r, p))));
+                let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("report_drop")));
+                let brand = theme::rgb(light.brand.brand);
+                if let Some((_, r, side)) = &target {
+                    use micro_parquet::report_studio::DropSide;
+                    let t = spacing::XS;
+                    let mark = match side {
+                        DropSide::Left => egui::Rect::from_min_max(egui::pos2(r.left() - t, r.top()), egui::pos2(r.left(), r.bottom())),
+                        DropSide::Right => egui::Rect::from_min_max(egui::pos2(r.right(), r.top()), egui::pos2(r.right() + t, r.bottom())),
+                        DropSide::Above => egui::Rect::from_min_max(egui::pos2(r.left(), r.top() - t), egui::pos2(r.right(), r.top())),
+                        DropSide::Below => egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom()), egui::pos2(r.right(), r.bottom() + t)),
+                    };
+                    painter.rect_filled(*r, egui::Rounding::same(radius::CHIP), brand.gamma_multiply(0.08));
+                    painter.rect_filled(mark, egui::Rounding::same(1.0), brand);
+                }
+                if pos.is_some() {
+                    let label = state.report.index_of(&drag_id).map(|i| state.report.blocks[i].kind.label()).unwrap_or("Block");
+                    let words = match &target {
+                        Some((_, _, micro_parquet::report_studio::DropSide::Left)) => format!("{label}: beside, on the left"),
+                        Some((_, _, micro_parquet::report_studio::DropSide::Right)) => format!("{label}: beside, on the right"),
+                        Some((_, _, micro_parquet::report_studio::DropSide::Above)) => format!("{label}: a line of its own above"),
+                        Some((_, _, micro_parquet::report_studio::DropSide::Below)) => format!("{label}: a line of its own below"),
+                        None => format!("Moving {label}"),
+                    };
+                    egui::show_tooltip_at_pointer(ui.ctx(), ui.layer_id(), egui::Id::new("report_drag_tip"), |ui| {
+                        ui.label(words);
+                    });
+                }
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    state.report_drag = None;
+                } else if !down {
+                    if let Some((target, _, side)) = target {
+                        ops.push(BlockOp::Place(drag_id, target, side));
+                    }
+                    state.report_drag = None;
+                }
+            }
+            state.report_block_rects = block_rects;
         });
     });
 
@@ -1754,6 +1921,17 @@ pub fn render_report_studio_panel_live(
             BlockOp::Select(id) => state.report_selected = if state.report_selected.as_deref() == Some(id.as_str()) { None } else { Some(id) },
             BlockOp::Shift(id, up) => {
                 state.report.shift(&id, up);
+            }
+            BlockOp::Place(id, target, side) => {
+                if state.report.place(&id, &target, side) {
+                    state.report_selected = Some(id);
+                }
+            }
+            BlockOp::Width(id, pct) => {
+                state.report.set_width(&id, pct);
+            }
+            BlockOp::Beside(id, beside) => {
+                state.report.set_beside(&id, beside);
             }
             BlockOp::Remove(id) => {
                 state.report.remove(&id);
@@ -1846,32 +2024,38 @@ fn draw_block(
         }
         DesignBlockKind::KpiStrip { measures } => {
             let mut drop = None;
-            ui.horizontal_wrapped(|ui| {
-                for (i, m) in measures.iter().enumerate() {
-                    egui::Frame::none()
-                        .fill(theme::rgb(light.surfaces.surface_sunken))
-                        .rounding(egui::Rounding::same(radius::CHIP))
-                        .inner_margin(egui::Margin::same(spacing::SM))
-                        .show(ui, |ui| {
-                            ui.set_min_width(120.0);
-                            ui.vertical(|ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(egui::RichText::new(m).size(type_scale::CAPTION).color(muted));
-                                    if selected && ui.small_button(theme::ph::X).on_hover_text("Take this measure off the strip").clicked() {
-                                        drop = Some(i);
-                                    }
+            // freeform layout: as many cards on a line as the block's width takes (a narrow block puts them under each other)
+            let card_w = REPORT_KPI_CARD_W + 2.0 * spacing::SM + ui.spacing().item_spacing.x;
+            let per_line = ((w / card_w).floor() as usize).max(1);
+            let chunks: Vec<Vec<(usize, &String)>> = measures.iter().enumerate().collect::<Vec<_>>().chunks(per_line).map(|c| c.to_vec()).collect();
+            for chunk in chunks {
+                ui.horizontal(|ui| {
+                    for (i, m) in chunk {
+                        egui::Frame::none()
+                            .fill(theme::rgb(light.surfaces.surface_sunken))
+                            .rounding(egui::Rounding::same(radius::CHIP))
+                            .inner_margin(egui::Margin::same(spacing::SM))
+                            .show(ui, |ui| {
+                                ui.set_min_width(REPORT_KPI_CARD_W.min(w - 2.0 * spacing::SM));
+                                ui.vertical(|ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(egui::RichText::new(m).size(type_scale::CAPTION).color(muted));
+                                        if selected && ui.small_button(theme::ph::X).on_hover_text("Take this measure off the strip").clicked() {
+                                            drop = Some(i);
+                                        }
+                                    });
+                                    let (v, colour) = match (live.get(m), errors.get(m)) {
+                                        (Some(v), _) => (v.clone(), ink),
+                                        (None, Some(_)) => ("Could not be worked out".to_string(), theme::rgb(light.status.bad.fg)),
+                                        (None, None) if loading => ("\u{2026}".to_string(), muted),
+                                        (None, None) => (format!("[missing:{m}]"), theme::rgb(light.status.bad.fg)),
+                                    };
+                                    ui.label(theme::semibold(&v).size(type_scale::HEADING).color(colour));
                                 });
-                                let (v, colour) = match (live.get(m), errors.get(m)) {
-                                    (Some(v), _) => (v.clone(), ink),
-                                    (None, Some(_)) => ("Could not be worked out".to_string(), theme::rgb(light.status.bad.fg)),
-                                    (None, None) if loading => ("\u{2026}".to_string(), muted),
-                                    (None, None) => (format!("[missing:{m}]"), theme::rgb(light.status.bad.fg)),
-                                };
-                                ui.label(theme::semibold(&v).size(type_scale::HEADING).color(colour));
                             });
-                        });
-                }
-            });
+                    }
+                });
+            }
             if let Some(i) = drop {
                 measures.remove(i);
             }
