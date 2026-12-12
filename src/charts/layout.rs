@@ -1108,9 +1108,11 @@ fn panel(b: &mut Builder, data: &ChartData, p: &Plan, axis: &Axis, outer: Rect, 
     let right_pad = if horizontal { tick_labels(axis).iter().map(|s| b.size(s, t::tick_pt(), Face::Regular).x).fold(0.0, f32::max) / 2.0 + 1.0 } else { end_reserve };
     // category names under the columns: every one is kept (full, else on two lines, else angled)
     let mut cat_plan: Option<super::catlabels::CatPlan> = None;
+    let mut left0 = left;
     if show_cats && !horizontal && n_cat > 0 {
         let wf = b.width_fn(t::tick_pt(), Face::Regular);
         let band_est = |l: f32| (outer.right() - right_pad - l) / n_cat as f32;
+        left0 = left;
         let mut pl = super::catlabels::plan(&p.categories, band_est(left), &wf, tick_h);
         if pl.fit == super::catlabels::CatFit::Angled {
             // the first angled label reaches left of its tick: make room so it stays inside the chart
@@ -1126,6 +1128,34 @@ fn panel(b: &mut Builder, data: &ChartData, p: &Plan, axis: &Axis, outer: Rect, 
             b.out.labels_dont_fit = true;
         }
         cat_plan = Some(pl);
+    }
+    // R20: angled names too long for the height (a Visuals chart on a laptop) would leave no plot and the chart was refused,
+    // while the same chart drew on a taller dashboard tile. The names are now shortened ("…") to at most a share of the height,
+    // as horizontal bars already did as a last resort; the tooltip of each bar keeps the full name.
+    if let Some(pl) = cat_plan.as_mut() {
+        if pl.fit == super::catlabels::CatFit::Angled {
+            let room = outer.bottom() - (top + top_inset);
+            let wanted = pl.height + t::MIN_SPACE_PX + tick_h / 2.0 + 2.0;
+            if room - wanted < t::MIN_PLOT_PX {
+                let wf = b.width_fn(t::tick_pt(), Face::Regular);
+                let (sn, cs) = (super::catlabels::ANGLE_DEG.to_radians().sin(), super::catlabels::ANGLE_DEG.to_radians().cos());
+                let cap_h = room * t::CAT_LABEL_MAX_SHARE - (t::MIN_SPACE_PX + tick_h / 2.0 + 2.0) - tick_h * cs - 2.0;
+                let max_w = (cap_h / sn).max(tick_h * 2.0);
+                let widest = pl.labels.iter().map(|l| wf(l)).fold(0.0, f32::max);
+                if max_w < widest {
+                    pl.labels = pl.labels.iter().map(|l| fit_text(l, max_w, &wf)).collect();
+                    let now = pl.labels.iter().map(|l| wf(l)).fold(0.0, f32::max);
+                    pl.height = now * sn + tick_h * cs + 2.0;
+                    b.out.labels_dont_fit = true;
+                    // the room kept left of the first (now shorter) name
+                    let band_now = (outer.right() - right_pad - left0) / n_cat as f32;
+                    let w0 = pl.labels.first().map(|c| wf(c)).unwrap_or(0.0);
+                    let reach = w0 * cs + t::MIN_SPACE_PX;
+                    let have = left0 + band_now / 2.0 - b.bounds.left();
+                    left = left0 + (reach - have).max(0.0);
+                }
+            }
+        }
     }
     let cat_h = match &cat_plan {
         // angled labels start a little lower, clear of the bottom tick label of the value axis

@@ -167,8 +167,8 @@ impl MicroParquetApp {
                     let pick = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut String, rects: &mut MudRects| {
                         ui.label(label);
                         let shown = if cur.is_empty() { "Choose\u{2026}".to_string() } else { cur.clone() };
-                        let r = egui::ComboBox::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
-                            for c in &cols {
+                        let r = crate::ui::colpick::SearchCombo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(shown).show_ui(ui, cols.len(), |ui, pick_q| {
+                            for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                 ui.selectable_value(cur, c.clone(), c);
                             }
                         });

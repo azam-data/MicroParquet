@@ -38,18 +38,18 @@ impl MicroParquetApp {
                 d.body(|ui| {
                     ui.horizontal(|ui| {
                         ui.label("Outstanding Balance Col:");
-                        egui::ComboBox::from_id_salt("ln_bal")
+                        crate::ui::colpick::SearchCombo::from_id_salt("ln_bal")
                             .selected_text(&self.provision.bal_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.provision.bal_col, c.clone(), c);
                                 }
                             });
                         ui.label("CL Status Col (UC/SMA/SS/DF/BL):");
-                        egui::ComboBox::from_id_salt("ln_cl")
+                        crate::ui::colpick::SearchCombo::from_id_salt("ln_cl")
                             .selected_text(&self.provision.cl_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.provision.cl_col, c.clone(), c);
                                 }
                             });

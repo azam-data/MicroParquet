@@ -831,8 +831,8 @@ impl MicroParquetApp {
         for i in 0..dr.pairs.len() {
             ui.horizontal(|ui| {
                 let pick = |ui: &mut egui::Ui, name: String, cols: &[String], value: &mut String, rects: &mut ModelRects| {
-                    let combo = egui::ComboBox::from_id_salt(name.clone()).width(theme::MODEL_COMBO_W).selected_text(if value.is_empty() { "Pick a column".to_string() } else { value.clone() }).show_ui(ui, |ui| {
-                        for c in cols {
+                    let combo = crate::ui::colpick::SearchCombo::from_id_salt(name.clone()).width(theme::MODEL_COMBO_W).selected_text(if value.is_empty() { "Pick a column".to_string() } else { value.clone() }).show_ui(ui, cols.len(), |ui, pick_q| {
+                        for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                             if ui.selectable_label(value == c, c).clicked() {
                                 *value = c.clone();
                             }

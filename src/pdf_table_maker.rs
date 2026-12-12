@@ -31,6 +31,8 @@ pub struct MarkedArea {
 const MID_LINE_PT: f64 = 3.0;
 /// The smallest gap between columns that the suggestion turns into a divider (points).
 const MIN_GAP_PT: f64 = 2.0;
+/// R20: the words of one printed line share its baseline to within this (points); a row change names one line.
+const EDIT_LINE_PT: f64 = 1.0;
 /// How far a number may run over a divider before the table is refused (points; widths are estimates).
 const STRADDLE_SLACK_PT: f64 = 2.5;
 
@@ -69,6 +71,33 @@ pub enum TableShape {
 pub enum ColumnKind {
     Text,
     Number,
+}
+
+/// R20: what a change to the rows does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RowEditKind {
+    /// The printed line starts a row of its own (it had been read with the line above).
+    Split,
+    /// The row that starts on the printed line belongs to the row above it.
+    Join,
+    /// The row that starts on the printed line is left out of the table (a note, a repeated heading).
+    Skip,
+}
+
+/// R20: a change the user made to the rows the app read, at one printed line. The line is found again by its place in the box
+/// (it moves with the box on a later issue) and must read the same words, or the table is refused.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RowEdit {
+    pub kind: RowEditKind,
+    /// The line's baseline on the page the recipe was made from (points, bottom-up).
+    pub y: f64,
+    /// 0: the box on the first page; 1: the rest of the table on the next page.
+    #[serde(default)]
+    pub part: usize,
+    /// The line's words that do not change from issue to issue (empty: a line of numbers only).
+    #[serde(default)]
+    pub text: String,
 }
 
 /// A table marked by hand (saved in the recipe).
@@ -118,6 +147,9 @@ pub struct BoxTable {
     /// R16c: the stable words of the title line above the box that names the period (every page).
     #[serde(default)]
     pub title_text: String,
+    /// R20: the user's changes to the rows (split, joined or left out), in the order they were made.
+    #[serde(default)]
+    pub row_edits: Vec<RowEdit>,
 }
 
 impl BoxTable {
@@ -138,6 +170,7 @@ impl BoxTable {
             next_area: None,
             every_page: false,
             title_text: String::new(),
+            row_edits: Vec::new(),
         }
     }
 }
@@ -163,6 +196,12 @@ pub struct TableGrid {
     /// R16c: how many columns on the left were added by the app (Page, Period) for every page.
     #[serde(default)]
     pub extra: usize,
+    /// R20: the y of the lowest line of each row (the page picture draws each row's band from `row_y` down to it).
+    #[serde(default)]
+    pub row_bottom: Vec<f64>,
+    /// R20: the rows the user left out: (page, top line y, lowest line y).
+    #[serde(default)]
+    pub left_out: Vec<(usize, f64, f64)>,
 }
 
 fn sort_rows(mut v: Vec<&PdfTextBox>, tol: f64) -> Vec<Vec<&PdfTextBox>> {
@@ -768,8 +807,16 @@ pub fn read_table_on(recipe: &PdfTableRecipe, boxes: &[PdfTextBox], mode: Mode, 
         cols.extend(bands[first_value..].iter().map(|(a, z)| ColumnBand { name: String::new(), x_min: *a, x_max: *z, unit: None }));
         body = join_wrapped_label_rows(body, &cols, tol * 2.5, &rules.heading_keywords);
     }
+    // R20: the user's changes to the rows (split, joined, left out).
+    let mut left_out: Vec<(usize, f64, f64)> = Vec::new();
+    if !bt.row_edits.is_empty() {
+        let dy = area.y_top - bt.area.y_top;
+        let next_page = next.map(|n| n.page);
+        body = apply_row_edits(body, &bt.row_edits, dy, page, next_page, &name, &mut left_out)?;
+    }
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut row_y: Vec<f64> = Vec::new();
+    let mut row_bottom: Vec<f64> = Vec::new();
     let mut row_page: Vec<usize> = Vec::new();
     for l in &body {
         let mut cells: Vec<Vec<&str>> = vec![Vec::new(); ncol];
@@ -799,7 +846,9 @@ pub fn read_table_on(recipe: &PdfTableRecipe, boxes: &[PdfTextBox], mode: Mode, 
         if cells.iter().all(|c| c.is_empty()) {
             continue;
         }
-        row_y.push(l[0].y);
+        let (top, low) = row_span(l);
+        row_y.push(top);
+        row_bottom.push(low);
         row_page.push(l[0].page);
         rows.push(cells);
     }
@@ -902,7 +951,87 @@ pub fn read_table_on(recipe: &PdfTableRecipe, boxes: &[PdfTextBox], mode: Mode, 
         .collect();
     let headings = dedupe(headings);
     let heading_y = header.iter().map(|l| l[0].y).collect();
-    Ok((TableGrid { page, area, heading_y, headings, kinds, rows, row_y, row_page, printed, extra: 0 }, out_bt))
+    Ok((TableGrid { page, area, heading_y, headings, kinds, rows, row_y, row_page, printed, extra: 0, row_bottom, left_out }, out_bt))
+}
+
+/// The top and lowest baselines of a row, on the page its first line is on.
+fn row_span(row: &[&PdfTextBox]) -> (f64, f64) {
+    let pg = row.first().map_or(0, |b| b.page);
+    let ys = row.iter().filter(|b| b.page == pg).map(|b| b.y);
+    let top = ys.clone().fold(f64::MIN, f64::max);
+    let low = ys.fold(f64::MAX, f64::min);
+    if top == f64::MIN {
+        (0.0, 0.0)
+    } else {
+        (top, low)
+    }
+}
+
+/// R20: the change at a printed line, as the editor makes it: the line's words that stay the same from issue to issue.
+pub fn row_edit_at(boxes: &[PdfTextBox], page: usize, y: f64, kind: RowEditKind, part: usize) -> RowEdit {
+    let line: Vec<&PdfTextBox> = boxes.iter().filter(|b| b.page == page && (b.y - y).abs() <= EDIT_LINE_PT && !b.text.trim().is_empty()).collect();
+    let mut line = line;
+    line.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+    RowEdit { kind, y, part, text: stable_words(&line_text(&line)) }
+}
+
+/// R20: applies the user's row changes to the rows read from the box(es). Each change finds its printed line again (moved with
+/// the box on a later issue) and checks its words; a line that is gone or reads differently refuses the table.
+fn apply_row_edits<'a>(
+    mut rows: Vec<Vec<&'a PdfTextBox>>,
+    edits: &[RowEdit],
+    dy: f64,
+    page: usize,
+    next_page: Option<usize>,
+    name: &str,
+    left_out: &mut Vec<(usize, f64, f64)>,
+) -> Result<Vec<Vec<&'a PdfTextBox>>> {
+    let near = EDIT_LINE_PT;
+    for e in edits {
+        let (pg, y) = match e.part {
+            0 => (page, e.y + dy),
+            _ => match next_page {
+                Some(p) => (p, e.y),
+                None => continue, // the table ended on its first page this time: nothing of it on the next one
+            },
+        };
+        let at = |b: &&PdfTextBox| b.page == pg && (b.y - y).abs() <= near;
+        let Some(r) = rows.iter().position(|row| row.iter().any(at)) else {
+            let what = if e.text.is_empty() { format!("the line of numbers at {:.0} pt", y) } else { format!("\"{}\"", e.text) };
+            bail!("Layout changed for \"{name}\": a row you changed ({what}) was not found on page {pg}. Take that row change back in the editor, or mark the table again.");
+        };
+        let mut line: Vec<&PdfTextBox> = rows[r].iter().filter(|b| at(b)).copied().collect();
+        line.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+        let now = stable_words(&line_text(&line));
+        if !e.text.is_empty() && now != e.text {
+            bail!("Layout changed for \"{name}\": the row you changed reads \"{now}\" on page {pg}; the recipe has \"{}\"", e.text);
+        }
+        let (top, low) = row_span(&rows[r]);
+        let starts_row = rows[r].first().is_some_and(|b| b.page == pg) && (top - y).abs() <= near;
+        match e.kind {
+            RowEditKind::Split => {
+                if !starts_row {
+                    let (above, rest): (Vec<&PdfTextBox>, Vec<&PdfTextBox>) = rows[r].iter().partition(|b| b.page == pg && b.y > y + near);
+                    rows[r] = above;
+                    rows.insert(r + 1, rest);
+                }
+            }
+            RowEditKind::Join => {
+                if starts_row && r > 0 {
+                    let moved = rows.remove(r);
+                    rows[r - 1].extend(moved);
+                }
+            }
+            RowEditKind::Skip => {
+                if starts_row {
+                    rows.remove(r);
+                    left_out.push((pg, top, low));
+                }
+            }
+        }
+    }
+    rows.retain(|r| !r.is_empty());
+    Ok(rows)
 }
 
 /// Columns that follow the headings: text columns on the left, then headed columns of numbers with
@@ -1000,7 +1129,7 @@ fn combine_pages(recipe: &PdfTableRecipe, grids: Vec<TableGrid>, boxes: &[PdfTex
     printed.extend(first.printed.iter().cloned());
     let mut kinds = vec![ColumnKind::Text; extra];
     kinds.extend(first.kinds.iter().copied());
-    let mut out = TableGrid { headings, kinds, printed, extra, rows: Vec::new(), row_y: Vec::new(), row_page: Vec::new(), ..first };
+    let mut out = TableGrid { headings, kinds, printed, extra, rows: Vec::new(), row_y: Vec::new(), row_page: Vec::new(), row_bottom: Vec::new(), left_out: Vec::new(), ..first };
     for (g, period) in grids.into_iter().zip(periods) {
         if g.kinds != out.kinds[extra..] {
             bail!("Layout changed for \"{name}\": the columns on page {} hold different kinds of values from the first page", g.page);
@@ -1014,7 +1143,9 @@ fn combine_pages(recipe: &PdfTableRecipe, grids: Vec<TableGrid>, boxes: &[PdfTex
             out.rows.push(cells);
             out.row_y.push(g.row_y.get(r).copied().unwrap_or(0.0));
             out.row_page.push(g.row_page.get(r).copied().unwrap_or(g.page));
+            out.row_bottom.push(g.row_bottom.get(r).copied().unwrap_or(0.0));
         }
+        out.left_out.extend(g.left_out.iter().copied());
     }
     Ok(out)
 }

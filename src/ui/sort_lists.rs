@@ -368,8 +368,8 @@ impl MicroParquetApp {
                             }
                             ui.label("Fill from column:");
                             let current = if self.sort_lists.fill_column.is_empty() { "(no column)".to_string() } else { self.sort_lists.fill_column.clone() };
-                            let c = egui::ComboBox::from_id_salt("sort_list_fill_col").width(theme::GAP_COMBO_W).selected_text(current).show_ui(ui, |ui| {
-                                for c in &columns {
+                            let c = crate::ui::colpick::SearchCombo::from_id_salt("sort_list_fill_col").width(theme::GAP_COMBO_W).selected_text(current).show_ui(ui, columns.len(), |ui, pick_q| {
+                                for c in columns.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.sort_lists.fill_column, c.clone(), c);
                                 }
                             });

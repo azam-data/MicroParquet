@@ -40,13 +40,14 @@ pub fn col_combo(ui: &mut egui::Ui, id: &str, value: &mut String, cols: &[String
     } else {
         value.clone()
     };
-    let r = egui::ComboBox::from_id_salt(id).width(theme::CF_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
-        if optional {
+    let r = crate::ui::colpick::SearchCombo::from_id_salt(id).width(theme::CF_COMBO_W).selected_text(shown).show_ui(ui, cols.len(), |ui, q| {
+        if optional && q.is_empty() {
             ui.selectable_value(value, String::new(), "(none)");
         }
-        for c in cols {
+        for c in cols.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
             ui.selectable_value(value, c.clone(), c.as_str());
         }
+        crate::ui::colpick::no_match(ui, q, cols.iter().any(|c| crate::ui::colpick::hit(q, c)));
     });
     r.response.rect
 }

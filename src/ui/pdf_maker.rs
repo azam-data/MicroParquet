@@ -13,8 +13,8 @@ use std::path::PathBuf;
 
 use micro_parquet::pdf_publications::{PdfScan, PdfTableRecipe};
 use micro_parquet::pdf_table_maker::{
-    bands, blank_recipe, finalize, grid_observations, grid_to_df, pick_anchors_for, preview, read_recipe, recipe_id, save_recipe_set, suggest,
-    suggest_table_name, title_year_needle, BoxTable, ColumnKind, MarkedArea, TableGrid, TableShape,
+    bands, blank_recipe, finalize, grid_observations, grid_to_df, lines_in, pick_anchors_for, preview, read_recipe, recipe_id, row_edit_at,
+    save_recipe_set, suggest, suggest_table_name, title_year_needle, BoxTable, ColumnKind, MarkedArea, RowEditKind, TableGrid, TableShape,
 };
 
 use crate::ui::theme;
@@ -25,6 +25,27 @@ pub enum MakerTool {
     #[default]
     DrawBox,
     Dividers,
+    /// R20: the rows the app read, numbered on the page: a click splits or joins them, a right-click leaves one out.
+    Rows,
+}
+
+/// R20: where a click on the page lands among the rows read (PDF points).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RowHit {
+    /// On the line between two rows: the lower row's top line (joining it to the row above).
+    Between(f64),
+    /// Between two printed lines read as one row: the lower line (it starts a row of its own).
+    Inside(f64),
+    /// On a row: its top line (leaving it out, or putting it back).
+    Row(f64),
+}
+
+/// R20: one row of the table as the page picture draws it: its top and lowest baselines, whether it is left out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowBand {
+    pub top: f64,
+    pub low: f64,
+    pub left_out: bool,
 }
 
 /// An edge of the box, dragged by its handle.
@@ -383,6 +404,75 @@ impl TableMaker {
         };
     }
 
+    /// R20: the rows read on the page shown (and the ones left out), top to bottom.
+    pub fn row_bands(&self) -> Vec<RowBand> {
+        let page = self.shown_page();
+        let Some(Ok(g)) = &self.preview else { return Vec::new() };
+        let mut out: Vec<RowBand> = g
+            .row_y
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| g.row_page.get(*i).copied().unwrap_or(g.page) == page)
+            .map(|(i, top)| RowBand { top: *top, low: g.row_bottom.get(i).copied().unwrap_or(*top), left_out: false })
+            .collect();
+        out.extend(g.left_out.iter().filter(|(p, _, _)| *p == page).map(|(_, top, low)| RowBand { top: *top, low: *low, left_out: true }));
+        out.sort_by(|a, b| b.top.partial_cmp(&a.top).unwrap_or(std::cmp::Ordering::Equal));
+        out
+    }
+
+    /// R20: what a click at `y` (PDF points) on the page picture would change. `grab` is how near a line counts (points).
+    /// `leave_out`: a right-click, which always means the row under the pointer.
+    pub fn row_hit(&self, scan: &PdfScan, y: f64, grab: f64, leave_out: bool) -> Option<RowHit> {
+        let area = self.active_area()?;
+        if y < area.y_bottom || y > area.y_top {
+            return None;
+        }
+        let bands = self.row_bands();
+        let band_at = |y: f64| bands.iter().find(|b| y <= b.top + theme::PDF_ROW_ABOVE_PT && y >= b.low - theme::PDF_ROW_BELOW_PT).copied();
+        if leave_out {
+            return band_at(y).map(|b| RowHit::Row(b.top));
+        }
+        // the line between two rows
+        for w in bands.windows(2) {
+            let mid = (w[0].low - theme::PDF_ROW_BELOW_PT + w[1].top + theme::PDF_ROW_ABOVE_PT) / 2.0;
+            if (y - mid).abs() <= grab && !w[0].left_out && !w[1].left_out {
+                return Some(RowHit::Between(w[1].top));
+            }
+        }
+        let band = band_at(y)?;
+        if !band.left_out {
+            // the printed lines of the row: a click between two of them splits the row there
+            let tol = self.recipe.row_tolerance;
+            let lines: Vec<f64> = lines_in(&scan.boxes, &area, tol).iter().map(|l| l[0].y).filter(|ly| *ly <= band.top + tol && *ly >= band.low - tol).collect();
+            for w in lines.windows(2) {
+                if y < w[0] && y >= w[1] {
+                    return Some(RowHit::Inside(w[1]));
+                }
+            }
+        }
+        Some(RowHit::Row(band.top))
+    }
+
+    /// R20: a click on the rows: joins two rows, splits one, or (`leave_out`) leaves one out or puts it back. A change that
+    /// undoes an earlier one takes that one back instead.
+    pub fn row_click(&mut self, scan: &PdfScan, hit: RowHit, leave_out: bool) {
+        let near = theme::PDF_ROW_EDIT_NEAR_PT;
+        let page = self.shown_page();
+        let part = self.part;
+        let Some(bt) = self.recipe.box_table.as_mut() else { return };
+        let (kind, y, undoes) = match (hit, leave_out) {
+            (RowHit::Row(y), true) => (RowEditKind::Skip, y, RowEditKind::Skip),
+            (RowHit::Between(y), false) => (RowEditKind::Join, y, RowEditKind::Split),
+            (RowHit::Inside(y), false) => (RowEditKind::Split, y, RowEditKind::Join),
+            _ => return,
+        };
+        if let Some(i) = bt.row_edits.iter().position(|e| e.part == part && e.kind == undoes && (e.y - y).abs() <= near) {
+            bt.row_edits.remove(i);
+        } else {
+            bt.row_edits.push(row_edit_at(&scan.boxes, page, y, kind, part));
+        }
+    }
+
     /// The recipe with the editor's text fields applied.
     pub fn built(&self) -> PdfTableRecipe {
         self.draft().built()
@@ -544,7 +634,10 @@ impl TableMaker {
         });
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.tool, MakerTool::DrawBox, "Draw the box");
-            ui.add_enabled_ui(self.active_area().is_some(), |ui| ui.selectable_value(&mut self.tool, MakerTool::Dividers, "Lines and edges"));
+            ui.add_enabled_ui(self.active_area().is_some(), |ui| {
+                ui.selectable_value(&mut self.tool, MakerTool::Dividers, "Lines and edges");
+                ui.selectable_value(&mut self.tool, MakerTool::Rows, "Rows");
+            });
         });
         if self.recipe.box_table.is_none() {
             ui.label(egui::RichText::new("Drag on the page to draw a box round the table, headings included.").color(tk.muted));
@@ -576,6 +669,37 @@ impl TableMaker {
             ui.add(egui::DragValue::new(&mut bt.header_lines).range(0..=theme::PDF_MAX_HEADING_LINES));
         });
         ui.label(egui::RichText::new(format!("{} columns", bt.dividers.len() + 1)).color(tk.muted));
+        // R20: the rows, like the columns: numbered on the page, and the changes made to them
+        ui.horizontal(|ui| {
+            ui.label("Lines this close are one row");
+            ui.add(egui::DragValue::new(&mut self.recipe.row_tolerance).range(theme::PDF_ROW_TOL_MIN..=theme::PDF_ROW_TOL_MAX).speed(theme::PDF_ROW_TOL_STEP).suffix(" pt"))
+                .on_hover_text("Printed lines whose baselines are this close (in points) are read as one row. Lower it when two rows were read as one; raise it when one row was split.");
+        });
+        if self.tool == MakerTool::Rows {
+            ui.label(egui::RichText::new("Rows: click the line between two rows to join them, click between two lines of one row to split it, right-click a row to leave it out (or put it back).").color(tk.muted));
+        }
+        if !bt.row_edits.is_empty() {
+            let mut take: Option<usize> = None;
+            egui::CollapsingHeader::new(format!("Row changes ({})", bt.row_edits.len())).id_salt("pdf_maker_row_edits").default_open(true).show(ui, |ui| {
+                for (i, e) in bt.row_edits.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        if ui.small_button("\u{00D7}").on_hover_text("Take this change back").clicked() {
+                            take = Some(i);
+                        }
+                        let what = match e.kind {
+                            RowEditKind::Split => "New row at",
+                            RowEditKind::Join => "Joined to the row above:",
+                            RowEditKind::Skip => "Left out:",
+                        };
+                        let line = if e.text.is_empty() { "a line of numbers".to_string() } else { format!("\"{}\"", e.text) };
+                        ui.label(format!("{what} {line}"));
+                    });
+                }
+            });
+            if let Some(i) = take {
+                bt.row_edits.remove(i);
+            }
+        }
         let mut again = false;
         if ui.button("Suggest again").on_hover_text("Put back the app's own heading lines and column lines for this box").clicked() {
             again = true;
@@ -797,6 +921,22 @@ impl TableMaker {
             }
         };
         match self.tool {
+            MakerTool::Rows => {
+                let grab = f64::from(grab / scale);
+                let left = resp.clicked();
+                let right = resp.secondary_clicked();
+                if let (true, Some(p)) = (left || right, pointer) {
+                    let (_, y) = to_pdf(p);
+                    if let Some(hit) = self.row_hit(scan, y, grab, right) {
+                        self.row_click(scan, hit, right);
+                    }
+                }
+                if let Some(p) = pointer {
+                    if matches!(self.row_hit(scan, to_pdf(p).1, grab, false), Some(RowHit::Between(_)) | Some(RowHit::Inside(_))) {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                    }
+                }
+            }
             MakerTool::DrawBox => {
                 if resp.drag_started() {
                     self.drag_from = origin.map(to_pdf);
@@ -898,6 +1038,26 @@ impl TableMaker {
                     let x = to_screen(*x0, 0.0).x;
                     painter.line_segment([egui::pos2(x, r.top()), egui::pos2(x, r.bottom())], egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
                 }
+                // R20: the rows read: a faint line between rows, a number beside each, a red band over the ones left out
+                let bands = self.row_bands();
+                let row_ink = if self.tool == MakerTool::Rows { tk.accent } else { tk.border };
+                let mut n = 0;
+                for (i, rb) in bands.iter().enumerate() {
+                    let top = to_screen(a.x_min, rb.top + theme::PDF_ROW_ABOVE_PT).y;
+                    let low = to_screen(a.x_min, rb.low - theme::PDF_ROW_BELOW_PT).y;
+                    if rb.left_out {
+                        let band = egui::Rect::from_x_y_ranges(r.left()..=r.right(), top..=low);
+                        painter.rect_filled(band, 0.0, tk.danger.gamma_multiply(theme::PDF_LEFT_OUT_ALPHA));
+                        painter.line_segment([egui::pos2(r.left(), (top + low) / 2.0), egui::pos2(r.right(), (top + low) / 2.0)], egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.danger));
+                        continue;
+                    }
+                    n += 1;
+                    painter.text(egui::pos2(r.left() - theme::PDF_ROW_NUMBER_GAP, (top + low) / 2.0), egui::Align2::RIGHT_CENTER, n.to_string(), egui::FontId::proportional(theme::PDF_ROW_NUMBER_PX), row_ink);
+                    if let Some(next) = bands.get(i + 1) {
+                        let mid = to_screen(a.x_min, (rb.low - theme::PDF_ROW_BELOW_PT + next.top + theme::PDF_ROW_ABOVE_PT) / 2.0).y;
+                        painter.line_segment([egui::pos2(r.left(), mid), egui::pos2(r.right(), mid)], egui::Stroke::new(theme::PDF_PREVIEW_LINE, row_ink));
+                    }
+                }
                 if self.tool == MakerTool::Dividers {
                     let h = theme::PDF_EDGE_HANDLE_PX;
                     for c in [r.left_center(), r.right_center(), r.center_top(), r.center_bottom()] {
@@ -970,11 +1130,14 @@ pub fn grid_preview(ui: &mut egui::Ui, grid: &TableGrid, tk: &theme::Tokens) {
     ui.label(format!("{} rows \u{00D7} {} columns ({n_num} of numbers) on page {}.", grid.rows.len(), grid.headings.len(), grid.page));
     egui::ScrollArea::both().id_salt("pdf_maker_grid").max_height(theme::PDF_MAKER_GRID_H).show(ui, |ui| {
         egui::Grid::new("pdf_maker_grid_rows").striped(true).show(ui, |ui| {
+            // R20: the row numbers match the ones beside the rows on the page
+            ui.label(egui::RichText::new("#").color(tk.muted));
             for h in &grid.headings {
                 ui.label(egui::RichText::new(h).strong());
             }
             ui.end_row();
-            for row in grid.rows.iter().take(theme::PDF_PREVIEW_ROWS) {
+            for (n, row) in grid.rows.iter().take(theme::PDF_PREVIEW_ROWS).enumerate() {
+                ui.label(egui::RichText::new((n + 1).to_string()).color(tk.muted));
                 for (c, cell) in row.iter().enumerate() {
                     if grid.kinds.get(c) == Some(&ColumnKind::Number) {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(cell));

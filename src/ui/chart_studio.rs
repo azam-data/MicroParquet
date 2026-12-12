@@ -817,8 +817,8 @@ impl MicroParquetApp {
                 if spec.kind == ChartKind::Bubble {
                     ui.label("Size");
                     let shown = spec.size.as_ref().and_then(|m| m.column.clone()).unwrap_or_else(|| "(choose)".to_string());
-                    let r = egui::ComboBox::from_id_salt("chart_size").width(combo_w).selected_text(shown).show_ui(ui, |ui| {
-                        for c in numeric {
+                    let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_size").width(combo_w).selected_text(shown).show_ui(ui, numeric.len(), |ui, pick_q| {
+                        for c in numeric.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                             if ui.selectable_label(spec.size.as_ref().and_then(|m| m.column.as_ref()) == Some(c), c).clicked() {
                                 spec.size = Some(MeasureSpec { column: Some(c.clone()), ..Default::default() });
                             }
@@ -1101,9 +1101,11 @@ impl MicroParquetApp {
                 let parts = self.chart_date_parts();
                 let groups = self.chart_model_groups();
                 let warning = theme::tokens(self.dark_mode).warning;
-                let r = egui::ComboBox::from_id_salt("chart_facet").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut spec.facet, None, "(none)");
-                    for c in avail.iter().filter(|c| **c != spec.category && spec.series.as_deref() != Some(c.as_str()) && !spec.drill.iter().any(|l| l.name == **c)) {
+                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_facet").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                    if q.is_empty() {
+                        ui.selectable_value(&mut spec.facet, None, "(none)");
+                    }
+                    for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c) && **c != spec.category && spec.series.as_deref() != Some(c.as_str()) && !spec.drill.iter().any(|l| l.name == **c)) {
                         ui.selectable_value(&mut spec.facet, Some(c.clone()), c);
                     }
                     // W2: a date part as the panels ("Open Date › Year")
@@ -1126,8 +1128,8 @@ impl MicroParquetApp {
                 let m = &mut spec.measures[k + 1];
                 ui.horizontal_wrapped(|ui| {
                     let shown = m.column.clone().unwrap_or_else(|| "(choose)".to_string());
-                    let r = egui::ComboBox::from_id_salt(("chart_m_col", k)).width(combo_w).selected_text(shown).show_ui(ui, |ui| {
-                        for c in avail {
+                    let r = crate::ui::colpick::SearchCombo::from_id_salt(("chart_m_col", k)).width(combo_w).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                        for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                             ui.selectable_value(&mut m.column, Some(c.clone()), c);
                         }
                     });
@@ -1255,8 +1257,8 @@ impl MicroParquetApp {
                 levels.remove(i);
             }
             let used: Vec<String> = levels.iter().map(|l| l.name.clone()).collect();
-            let r = egui::ComboBox::from_id_salt("chart_drill_add").width(theme::CHART_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text("Add a level\u{2026}").show_ui(ui, |ui| {
-                for c in avail.iter().filter(|c| !used.contains(c) && spec.series.as_deref() != Some(c.as_str()) && spec.facet.as_deref() != Some(c.as_str())) {
+            let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_drill_add").width(theme::CHART_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text("Add a level\u{2026}").show_ui(ui, avail.len(), |ui, q| {
+                for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c) && !used.contains(c) && spec.series.as_deref() != Some(c.as_str()) && spec.facet.as_deref() != Some(c.as_str())) {
                     if ui.selectable_label(false, c).clicked() {
                         levels.push(DrillLevel::column(c));
                     }

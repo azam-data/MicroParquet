@@ -378,3 +378,9 @@ pub fn data_label_pt() -> f32 {
 pub fn label_pt() -> f32 {
     LABEL_PT * text_scale()
 }
+
+// ---- R20: long category names on a short chart ----
+/// The plot keeps at least this height; angled category names are shortened ("…") to leave it.
+pub const MIN_PLOT_PX: f32 = 60.0;
+/// Shortened angled names take at most this share of the chart's height.
+pub const CAT_LABEL_MAX_SHARE: f32 = 0.4;

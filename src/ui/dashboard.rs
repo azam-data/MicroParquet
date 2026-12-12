@@ -839,8 +839,8 @@ impl MicroParquetApp {
                 rects.push(("Filter data tab".into(), r.response.rect));
                 ui.label("Field");
                 let cur = af.field.as_ref().map(|(n, _)| n.clone()).unwrap_or_else(|| "Pick a field".into());
-                let r = egui::ComboBox::from_id_salt("dash_add_filter_field").selected_text(cur).show_ui(ui, |ui| {
-                    for (name, m) in &fields {
+                let r = crate::ui::colpick::SearchCombo::from_id_salt("dash_add_filter_field").selected_text(cur).show_ui(ui, fields.len(), |ui, s| {
+                    for (name, m) in fields.iter().filter(|(n, _)| crate::ui::colpick::hit(s, n)) {
                         if ui.selectable_label(af.field.as_ref().is_some_and(|(n, _)| n == name), name).clicked() {
                             af.field = Some((name.clone(), m.clone()));
                             if af.label.is_empty() {
@@ -1881,8 +1881,8 @@ impl MicroParquetApp {
         ui.horizontal(|ui| {
             ui.label("Column");
             let shown = if q.column.is_empty() { "Pick a column".to_string() } else { q.column.clone() };
-            let r = egui::ComboBox::from_id_salt("kpi_quick_col").selected_text(shown).width(w).show_ui(ui, |ui| {
-                for (c, num) in &cols {
+            let r = crate::ui::colpick::SearchCombo::from_id_salt("kpi_quick_col").selected_text(shown).width(w).show_ui(ui, cols.len(), |ui, s| {
+                for (c, num) in cols.iter().filter(|(c, _)| crate::ui::colpick::hit(s, c)) {
                     if ui.selectable_label(q.column == *c, c).clicked() {
                         q.column = c.clone();
                         q.how = Some(quick_default(c, *num, &numeric));
