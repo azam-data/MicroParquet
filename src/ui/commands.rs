@@ -404,14 +404,8 @@ impl MicroParquetApp {
                 // the SQL tab of the right panel (Phase 6 U2); switched on again if View ▸ Side panel had it off
                 self.set_side_tab_visible(crate::ui::steps::RightTab::Sql, true);
             }
-            CommandId::ToggleChart => {
-                // the Chart tab of the right panel (Phase 6 F2): shown, or hidden when it is the tab in view
-                if self.side_panel_shown() && self.right_tab == crate::ui::steps::RightTab::Chart {
-                    self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, false);
-                } else {
-                    self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
-                }
-            }
+            // U3: the Chart button opens the chart dialog (closes it when it is open); it no longer goes to the Data side panel
+            CommandId::ToggleChart => self.toggle_chart_builder(),
             CommandId::ToggleSummary => self.show_summary_row = !self.show_summary_row,
             CommandId::SortLists => self.open_sort_lists(),
             CommandId::CalendarSettings => self.open_calendar_settings(),

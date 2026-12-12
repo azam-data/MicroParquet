@@ -549,6 +549,8 @@ impl MicroParquetApp {
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("chart_popout"), builder, |ctx, class| {
             if class == egui::ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested()) {
                 self.chart_popped = false;
+                // U3: closing the window docks the chart back into the chart dialog, as the pivot builder docks back
+                self.open_chart_builder();
                 return;
             }
             self.chart_popout_ui(ctx);
@@ -1242,7 +1244,7 @@ impl MicroParquetApp {
                 },
                 [] => {
                     self.chart_attach_tab();
-                    self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+                    self.open_chart_builder();
                     self.status_message = "No banking template fits this tab, so the studio is open on it. Charts \u{25b8} New chart \u{25b8} Banking templates lists them.".to_string();
                 }
                 _ => self.open_chart_gallery(),
@@ -1251,7 +1253,7 @@ impl MicroParquetApp {
         #[cfg(not(feature = "banking"))]
         {
             self.chart_attach_tab();
-            self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+            self.open_chart_builder();
         }
     }
 
@@ -1302,7 +1304,7 @@ impl MicroParquetApp {
             prepare(t, &tab.cached_slice, &ctx)
         }
         .map_err(|e| format!("{:#}", e))?;
-        self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+        self.open_chart_builder();
         let message = format!("Chart this \u{2014} {}: {}.", t.name(), prepared.finding);
         // a second chart of the same result (HQLA composition, NII effects by key) opens first, so the main chart is the one in front
         if let Some(c) = prepared.companion.clone() {

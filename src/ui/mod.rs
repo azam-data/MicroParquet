@@ -14,6 +14,7 @@ pub mod colour_picker;
 pub mod chart;
 pub mod chart_render;
 pub mod chart_studio;
+pub mod chart_builder;
 pub mod chart_tab;
 pub mod drill;
 #[cfg(feature = "banking")]
@@ -162,6 +163,8 @@ mod r6_tests;
 #[cfg(test)]
 mod u2_tests;
 #[cfg(test)]
+mod u3_tests;
+#[cfg(test)]
 mod r10_tests;
 #[cfg(test)]
 mod r11_tests;
@@ -197,6 +200,7 @@ pub struct ModalOutcome {
 
 impl MicroParquetApp {
     pub(crate) fn render_active_tool_modal(&mut self, ctx: &egui::Context) {
+        self.take_chart_builder_request();
         if self.active_tool == ActiveToolModal::None {
             return;
         }
@@ -250,6 +254,7 @@ impl MicroParquetApp {
             ActiveToolModal::ModelMeasures => self.render_model_measures_modal(ctx, cols),
             ActiveToolModal::SplitDate => self.render_split_date_modal(ctx, cols),
             ActiveToolModal::ChartGallery => self.render_chart_gallery_modal(ctx, cols),
+            ActiveToolModal::ChartBuilder => self.render_chart_builder(ctx, cols),
             ActiveToolModal::ChartSave => self.render_chart_save_modal(ctx, cols),
             ActiveToolModal::ChartOpen => self.render_chart_open_modal(ctx, cols),
             ActiveToolModal::ChartBook => self.render_chart_book_modal(ctx, cols),
@@ -316,6 +321,8 @@ impl MicroParquetApp {
         };
 
         self.apply_modal_outcome(Some(ctx), outcome);
+        // U3: a gallery card, a suggestion or a saved chart closes its dialog and opens the chart dialog
+        self.take_chart_builder_request();
         // a step chosen in the model's set-up (the strip or Back / Next)
         self.apply_flow_goto();
     }

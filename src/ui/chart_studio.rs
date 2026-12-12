@@ -140,8 +140,8 @@ impl MicroParquetApp {
         apply_card(&mut spec, card);
         fit_columns(&mut spec, &cols);
         self.chart_set_spec(spec);
-        self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
-        self.status_message = format!("Chart: {}. Change it in the Chart tab of the side panel.", card.name);
+        self.open_chart_builder();
+        self.status_message = format!("Chart: {}.", card.name);
     }
 
     /// Takes a suggestion: its form and the columns that play each part.
@@ -168,7 +168,7 @@ impl MicroParquetApp {
             spec.order = micro_parquet::sort_lists::SortOrder::Natural;
         }
         self.chart_set_spec(spec);
-        self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+        self.open_chart_builder();
         self.status_message = format!("Chart: {} ({})", s.kind.label(), s.reason);
     }
 
@@ -381,6 +381,8 @@ impl MicroParquetApp {
             self.shell6.charts_abc.selected = kind;
             self.shell6.charts_abc.open = true;
             self.activate_panel6(micro_parquet::shell6::Panel6::Visuals);
+            // these forms are built in Visuals, not in the chart dialog
+            self.chart_builder_next = false;
             close = true;
         }
         #[cfg(feature = "banking")]
@@ -492,7 +494,7 @@ impl MicroParquetApp {
         }
         self.chart_attach_tab_pub();
         self.chart_set_spec(spec);
-        self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+        self.open_chart_builder();
         Ok(name)
     }
 

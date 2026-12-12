@@ -495,6 +495,10 @@ impl MicroParquetApp {
                         RightTab::Steps => self.render_steps_tab(ui, panel_h),
                         RightTab::Column => self.render_column_tab(ui),
                         RightTab::Sql => self.render_sql_tab(ui, panel_h),
+                        // U3: the studio is drawn once: while the chart dialog is open this tab points to it
+                        RightTab::Chart if self.active_tool == ActiveToolModal::ChartBuilder => {
+                            ui.add(egui::Label::new(egui::RichText::new("The chart is open in the Chart dialog.").color(theme::tokens(self.dark_mode).muted)).wrap());
+                        }
                         RightTab::Chart => self.render_chart_tab(ui),
                         RightTab::Analytics => self.render_analytics_tab(ui),
                     });
