@@ -272,8 +272,8 @@ impl MicroParquetApp {
                             _ => &mut self.behaviour.balance_col,
                         };
                         let shown = if value.is_empty() { "Choose\u{2026}".to_string() } else { value.clone() };
-                        let r = egui::ComboBox::from_id_salt(("bh_col", field)).width(theme::GAP_COMBO_NARROW_W).selected_text(shown).show_ui(ui, |ui| {
-                            for c in &cols {
+                        let r = crate::ui::colpick::SearchCombo::from_id_salt(("bh_col", field)).width(theme::GAP_COMBO_NARROW_W).selected_text(shown).show_ui(ui, cols.len(), |ui, pick_q| {
+                            for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                 ui.selectable_value(value, c.clone(), c.as_str());
                             }
                         });

@@ -103,36 +103,36 @@ impl MicroParquetApp {
                 d.body(|ui| {
                     ui.horizontal(|ui| {
                         ui.label("Open Date:");
-                        egui::ComboBox::from_id_salt("ftp_opn")
+                        crate::ui::colpick::SearchCombo::from_id_salt("ftp_opn")
                             .selected_text(&self.ftp.opn_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.ftp.opn_col, c.clone(), c);
                                 }
                             });
                         ui.label("Maturity Date:");
-                        egui::ComboBox::from_id_salt("ftp_mat")
+                        crate::ui::colpick::SearchCombo::from_id_salt("ftp_mat")
                             .selected_text(&self.ftp.mat_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.ftp.mat_col, c.clone(), c);
                                 }
                             });
                     });
                     ui.horizontal(|ui| {
                         ui.label("Balance Col:");
-                        egui::ComboBox::from_id_salt("ftp_bal")
+                        crate::ui::colpick::SearchCombo::from_id_salt("ftp_bal")
                             .selected_text(&self.ftp.bal_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.ftp.bal_col, c.clone(), c);
                                 }
                             });
                         ui.label("Int Rate Col:");
-                        egui::ComboBox::from_id_salt("ftp_rt")
+                        crate::ui::colpick::SearchCombo::from_id_salt("ftp_rt")
                             .selected_text(&self.ftp.rate_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.ftp.rate_col, c.clone(), c);
                                 }
                             });

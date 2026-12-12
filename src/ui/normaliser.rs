@@ -31,10 +31,10 @@ impl MicroParquetApp {
                     );
                     ui.horizontal(|ui| {
                         ui.label("Source Name Column (e.g. Acttit):");
-                        egui::ComboBox::from_id_salt("norm_src")
+                        crate::ui::colpick::SearchCombo::from_id_salt("norm_src")
                             .selected_text(&self.normaliser.source_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(
                                         &mut self.normaliser.source_col,
                                         c.clone(),

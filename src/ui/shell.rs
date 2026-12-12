@@ -48,6 +48,10 @@ impl MicroParquetApp {
     /// Whether the tab at `idx` is listed in `view`'s tab strip.
     pub(crate) fn tab_visible_in(&self, view: View, idx: usize) -> bool {
         let Some(t) = self.tabs.get(idx) else { return false };
+        // R20: a pivot kept in Visuals only is not a data source, so Data does not list it
+        if view == View::Data && self.project.visual_only_ids.contains(&t.id) {
+            return false;
+        }
         ws::tab_in_view(view, self.chart_tabs.contains_key(&t.id), self.tab_is_pivot(idx), self.project.report_ids.contains(&t.id))
     }
 

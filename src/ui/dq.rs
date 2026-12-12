@@ -290,11 +290,11 @@ impl MicroParquetApp {
                         let col_combo = |ui: &mut egui::Ui, id: &str, label: &str, cur: &mut String, optional: bool, rects: &mut DqRects| {
                             ui.label(label);
                             let shown = if cur.is_empty() { if optional { "(none)".to_string() } else { "Choose\u{2026}".to_string() } } else { cur.clone() };
-                            let r = egui::ComboBox::from_id_salt(id).selected_text(shown).show_ui(ui, |ui| {
+                            let r = crate::ui::colpick::SearchCombo::from_id_salt(id).selected_text(shown).show_ui(ui, cols.len(), |ui, pick_q| {
                                 if optional {
                                     ui.selectable_value(cur, String::new(), "(none)");
                                 }
-                                for c in &cols {
+                                for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(cur, c.clone(), c);
                                 }
                             });
