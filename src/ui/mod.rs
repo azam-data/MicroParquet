@@ -166,6 +166,8 @@ mod u2_tests;
 #[cfg(test)]
 mod u3_tests;
 #[cfg(test)]
+mod u4_tests;
+#[cfg(test)]
 mod r10_tests;
 #[cfg(test)]
 mod r11_tests;

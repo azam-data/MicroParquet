@@ -90,6 +90,52 @@ pub enum ReportBlock {
         title: String,
     },
     PageBreak,
+    /// Freeform layout: blocks side by side on one line, each a share of the page's width. A row with one block is a block
+    /// narrower than the page (it may still run onto the next page); a row of two or more blocks stays on one page.
+    Row {
+        cells: Vec<RowCell>,
+    },
+}
+
+/// Freeform layout: one block of a row and its share of the page's width.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RowCell {
+    /// Percent of the page's content width (20 to 100).
+    pub width_pct: u8,
+    pub block: ReportBlock,
+}
+
+/// Freeform layout: the room between two blocks of a row, in mm.
+pub const ROW_GAP_MM: f32 = 5.0;
+
+/// Freeform layout: where each block of a row starts (mm from the left margin) and how wide it is, for blocks of
+/// `widths_pct` percent of a page `content_w` mm wide. The gaps between them come out of the blocks' widths.
+pub fn row_cells_mm(widths_pct: &[u8], content_w: f32, gap: f32) -> Vec<(f32, f32)> {
+    let n = widths_pct.len().max(1) as f32;
+    let mut x = 0.0_f32;
+    widths_pct
+        .iter()
+        .map(|&p| {
+            let w = (content_w * p.min(100) as f32 / 100.0 - gap * (n - 1.0) / n).max(1.0);
+            let at = (x, w);
+            x += w + gap;
+            at
+        })
+        .collect()
+}
+
+/// How a refusal names a block ("The table 'By branch'").
+fn block_name(b: &ReportBlock) -> String {
+    match b {
+        ReportBlock::SectionHeading { title, .. } => format!("The heading '{title}'"),
+        ReportBlock::Narrative { .. } => "A text block".to_string(),
+        ReportBlock::KpiStrip { .. } => "A KPI strip".to_string(),
+        ReportBlock::FlowTable { title, .. } => format!("The table '{title}'"),
+        ReportBlock::Chart { chart, .. } => format!("The chart '{}'", crate::charts::layout::chart_title(chart)),
+        ReportBlock::Extended { title, .. } => format!("The chart '{title}'"),
+        ReportBlock::PageBreak => "A page break".to_string(),
+        ReportBlock::Row { .. } => "A row of blocks".to_string(),
+    }
 }
 
 fn yes() -> bool {
@@ -178,6 +224,16 @@ pub enum PlacedElement {
     Chart { chart: Box<ChartData>, divisor: f64, decimals: usize, unit: String, height_mm: f32 },
     /// R14: an extended chart form, drawn with the layout of its dashboard tile.
     Extended { data: Box<crate::charts::extended::ExtendedData>, title: String, height_mm: f32 },
+    /// Freeform layout: blocks side by side, each in its own column; the row takes `height_mm` of the page.
+    Row { cells: Vec<PlacedCell>, height_mm: f32 },
+}
+
+/// Freeform layout: one column of a placed row: where it starts (mm from the left margin), how wide it is, what it holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedCell {
+    pub left_mm: f32,
+    pub width_mm: f32,
+    pub elements: Vec<PlacedElement>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -308,103 +364,108 @@ pub fn chart_height_mm(content_w: f32, body_h: f32) -> f32 {
     (content_w * 0.55).min(body_h - 4.0).max(40.0)
 }
 
-/// Lays out `doc` into concrete paginated pages with flowing tables (repeating headers on
-/// continuation pages), resolved live numbers, and exact Table of Contents page numbers.
-pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, String>) -> Result<PaginatedReport> {
-    if doc.blocks.is_empty() {
-        bail!("Report document has no content blocks.");
+/// Lays out blocks on pages: what is on the page being filled, how much of it is used, and the pages already full.
+struct Flow<'a> {
+    live: &'a HashMap<String, String>,
+    content_w: f32,
+    body_h: f32,
+    toc_offset: usize,
+    pages: Vec<PaginatedPage>,
+    /// The room each full page used, by page.
+    heights: Vec<f32>,
+    cur: Vec<PlacedElement>,
+    used: f32,
+    toc: Vec<(String, usize)>,
+    repeated: usize,
+    missing: Vec<String>,
+}
+
+impl<'a> Flow<'a> {
+    fn new(live: &'a HashMap<String, String>, content_w: f32, body_h: f32, toc_offset: usize) -> Self {
+        Flow { live, content_w, body_h, toc_offset, pages: Vec::new(), heights: Vec::new(), cur: Vec::new(), used: 0.0, toc: Vec::new(), repeated: 0, missing: Vec::new() }
     }
-    let (w_mm, h_mm) = doc.paper.dims_mm(doc.orientation);
-    let content_w = w_mm - 2.0 * doc.margin_mm;
-    let body_h_mm = (h_mm - 2.0 * doc.margin_mm - REPORT_HEADER_MM - FOOTER_GAP_MM).max(60.0);
 
-    let mut pages: Vec<PaginatedPage> = Vec::new();
-    let mut toc_entries: Vec<(String, usize)> = Vec::new();
-    let mut repeated_table_headers = 0usize;
-    let mut missing_live_keys = Vec::new();
+    fn page_no(&self) -> usize {
+        self.pages.len() + 1 + self.toc_offset
+    }
 
-    // Reserve page 1 for Table of Contents when enabled.
-    let toc_offset = if doc.include_toc { 1usize } else { 0usize };
-    let mut cur_elems: Vec<PlacedElement> = Vec::new();
-    let mut used_h = 0.0_f32;
-
-    let flush_page = |pages: &mut Vec<PaginatedPage>, cur: &mut Vec<PlacedElement>, used: &mut f32| {
-        if !cur.is_empty() {
-            let pno = pages.len() + 1 + toc_offset;
-            pages.push(PaginatedPage {
-                page_number: pno,
-                elements: std::mem::take(cur),
-            });
+    fn flush(&mut self) {
+        if !self.cur.is_empty() {
+            let page_number = self.page_no();
+            self.pages.push(PaginatedPage { page_number, elements: std::mem::take(&mut self.cur) });
+            self.heights.push(self.used);
         }
-        *used = 0.0;
-    };
+        self.used = 0.0;
+    }
 
-    for block in &doc.blocks {
+    fn place(&mut self, block: &ReportBlock) -> Result<()> {
         match block {
+            ReportBlock::Row { cells } if cells.len() == 1 => self.place_narrow(&cells[0])?,
+            ReportBlock::Row { cells } => self.place_row(cells)?,
             ReportBlock::PageBreak => {
-                flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                self.flush();
             }
             ReportBlock::SectionHeading { title, subtitle } => {
                 let need = if subtitle.is_some() { 16.0 } else { 11.0 };
-                if used_h + need > body_h_mm {
-                    flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                if self.used + need > self.body_h {
+                    self.flush();
                 }
-                let pno = pages.len() + 1 + toc_offset;
-                toc_entries.push((title.clone(), pno));
-                cur_elems.push(PlacedElement::Heading {
+                let pno = self.page_no();
+                self.toc.push((title.clone(), pno));
+                self.cur.push(PlacedElement::Heading {
                     title: title.clone(),
                     subtitle: subtitle.clone(),
                 });
-                used_h += need;
+                self.used += need;
             }
             ReportBlock::Narrative { template } => {
-                let (resolved, mut miss) = resolve_live_text(template, live_values);
-                missing_live_keys.append(&mut miss);
+                let (resolved, mut miss) = resolve_live_text(template, self.live);
+                self.missing.append(&mut miss);
                 // R13: wrapped to the page's width; what does not fit goes on at the top of the next page
-                let lines = wrap_text_mm(&resolved, content_w, BODY_PT, FontKind::Regular);
+                let lines = wrap_text_mm(&resolved, self.content_w, BODY_PT, FontKind::Regular);
                 let mut i = 0usize;
                 while i < lines.len() {
-                    let mut fit = ((body_h_mm - used_h - PARA_GAP_MM) / BODY_LINE_MM).floor().max(0.0) as usize;
+                    let mut fit = ((self.body_h - self.used - PARA_GAP_MM) / BODY_LINE_MM).floor().max(0.0) as usize;
                     if fit == 0 {
-                        if !cur_elems.is_empty() {
-                            flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                        if !self.cur.is_empty() {
+                            self.flush();
                             continue;
                         }
                         fit = 1;
                     }
                     let end = (i + fit).min(lines.len());
                     let text = if i == 0 && end == lines.len() { resolved.clone() } else { lines[i..end].join("\n") };
-                    cur_elems.push(PlacedElement::Paragraph { text });
-                    used_h += (end - i) as f32 * BODY_LINE_MM + PARA_GAP_MM;
+                    self.cur.push(PlacedElement::Paragraph { text });
+                    self.used += (end - i) as f32 * BODY_LINE_MM + PARA_GAP_MM;
                     i = end;
                     if i < lines.len() {
-                        flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                        self.flush();
                     }
                 }
             }
             ReportBlock::KpiStrip { items } => {
                 let need = 22.0_f32;
-                if used_h + need > body_h_mm {
-                    flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                if self.used + need > self.body_h {
+                    self.flush();
                 }
                 let mut resolved_items = Vec::with_capacity(items.len());
                 for (lbl, v_tpl, d_opt) in items {
-                    let (rv, mut miss) = resolve_live_text(v_tpl, live_values);
-                    missing_live_keys.append(&mut miss);
+                    let (rv, mut miss) = resolve_live_text(v_tpl, self.live);
+                    self.missing.append(&mut miss);
                     let rd = d_opt.as_ref().map(|dt| {
-                        let (r, mut m) = resolve_live_text(dt, live_values);
-                        missing_live_keys.append(&mut m);
+                        let (r, mut m) = resolve_live_text(dt, self.live);
+                        self.missing.append(&mut m);
                         r
                     });
                     resolved_items.push((lbl.clone(), rv, rd));
                 }
-                cur_elems.push(PlacedElement::KpiRow { items: resolved_items });
-                used_h += need;
+                self.cur.push(PlacedElement::KpiRow { items: resolved_items });
+                self.used += need;
             }
             ReportBlock::FlowTable { title, headers, rows, right, label_cols, note } => {
                 // R13: columns measured; a table wider than the page goes in parts, each with the row labels again
                 let (widths, heads, cells) = measure_table(headers, rows, right);
-                let parts = column_parts(title, &widths, *label_cols, content_w)?;
+                let parts = column_parts(title, &widths, *label_cols, self.content_w)?;
                 let n_parts = parts.len();
                 for (pi, cols) in parts.iter().enumerate() {
                     let ptitle = if n_parts > 1 {
@@ -428,15 +489,15 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
                     let mut start = 0usize;
                     let mut cont = false;
                     loop {
-                        if used_h + overhead + REPORT_ROW_MM > body_h_mm {
-                            flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                        if self.used + overhead + REPORT_ROW_MM > self.body_h {
+                            self.flush();
                         }
-                        let fit = (((body_h_mm - used_h - overhead) / REPORT_ROW_MM).floor().max(0.0) as usize).max(1);
+                        let fit = (((self.body_h - self.used - overhead) / REPORT_ROW_MM).floor().max(0.0) as usize).max(1);
                         let end = (start + fit).min(cells.len());
                         if cont {
-                            repeated_table_headers += 1;
+                            self.repeated += 1;
                         }
-                        cur_elems.push(PlacedElement::TableSlice {
+                        self.cur.push(PlacedElement::TableSlice {
                             title: if cont { format!("{ptitle} (continued)") } else { ptitle.clone() },
                             headers: p_heads.clone(),
                             rows: cells[start..end].iter().map(|r| cols.iter().map(|&c| r[c].clone()).collect()).collect(),
@@ -444,46 +505,128 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
                             widths: p_widths.clone(),
                             right: p_right.clone(),
                         });
-                        used_h += overhead + (end - start) as f32 * REPORT_ROW_MM;
+                        self.used += overhead + (end - start) as f32 * REPORT_ROW_MM;
                         start = end;
                         if start >= cells.len() {
                             break;
                         }
-                        flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                        self.flush();
                         cont = true;
                     }
                 }
                 if let Some(note) = note.as_ref().filter(|n| !n.trim().is_empty()) {
-                    let lines = wrap_text_mm(note, content_w, NOTE_PT, FontKind::Regular).len().max(1);
+                    let lines = wrap_text_mm(note, self.content_w, NOTE_PT, FontKind::Regular).len().max(1);
                     let need = lines as f32 * NOTE_LINE_MM + 2.0;
-                    if used_h + need > body_h_mm {
-                        flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                    if self.used + need > self.body_h {
+                        self.flush();
                     }
-                    cur_elems.push(PlacedElement::Note { text: note.clone() });
-                    used_h += need;
+                    self.cur.push(PlacedElement::Note { text: note.clone() });
+                    self.used += need;
                 }
             }
             ReportBlock::Chart { chart, divisor, decimals, unit } => {
-                let h = chart_height_mm(content_w, body_h_mm);
+                let h = chart_height_mm(self.content_w, self.body_h);
                 let need = h + 4.0;
-                if used_h + need > body_h_mm {
-                    flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                if self.used + need > self.body_h {
+                    self.flush();
                 }
-                cur_elems.push(PlacedElement::Chart { chart: chart.clone(), divisor: *divisor, decimals: *decimals, unit: unit.clone(), height_mm: h });
-                used_h += need;
+                self.cur.push(PlacedElement::Chart { chart: chart.clone(), divisor: *divisor, decimals: *decimals, unit: unit.clone(), height_mm: h });
+                self.used += need;
             }
             ReportBlock::Extended { data, title } => {
-                let h = chart_height_mm(content_w, body_h_mm);
+                let h = chart_height_mm(self.content_w, self.body_h);
                 let need = h + 4.0;
-                if used_h + need > body_h_mm {
-                    flush_page(&mut pages, &mut cur_elems, &mut used_h);
+                if self.used + need > self.body_h {
+                    self.flush();
                 }
-                cur_elems.push(PlacedElement::Extended { data: data.clone(), title: title.clone(), height_mm: h });
-                used_h += need;
+                self.cur.push(PlacedElement::Extended { data: data.clone(), title: title.clone(), height_mm: h });
+                self.used += need;
             }
         }
+        Ok(())
     }
-    flush_page(&mut pages, &mut cur_elems, &mut used_h);
+
+    /// Freeform layout: one block narrower than the page, at the left. It flows as a full-width block does (a long table
+    /// or text runs onto the next page), in its own width; each page's part of it is a one-column row.
+    fn place_narrow(&mut self, cell: &RowCell) -> Result<()> {
+        let w = row_cells_mm(&[cell.width_pct], self.content_w, ROW_GAP_MM).first().map(|c| c.1).unwrap_or(self.content_w);
+        let (start_page, start_idx, start_used) = (self.pages.len(), self.cur.len(), self.used);
+        let full_w = self.content_w;
+        self.content_w = w;
+        let placed = self.place(&cell.block);
+        self.content_w = full_w;
+        placed.map_err(|e| anyhow::anyhow!("{e} (It is in a block {}% of the page wide: make the block wider.)", cell.width_pct))?;
+        let wrap = |elements: Vec<PlacedElement>, height_mm: f32| PlacedElement::Row { cells: vec![PlacedCell { left_mm: 0.0, width_mm: w, elements }], height_mm };
+        for k in start_page..self.pages.len() {
+            let from = if k == start_page { start_idx } else { 0 };
+            let h = self.heights.get(k).copied().unwrap_or(0.0) - if k == start_page { start_used } else { 0.0 };
+            let page = &mut self.pages[k];
+            let part: Vec<PlacedElement> = page.elements.drain(from.min(page.elements.len())..).collect();
+            if !part.is_empty() {
+                page.elements.push(wrap(part, h.max(0.0)));
+            }
+        }
+        let from = if self.pages.len() == start_page { start_idx } else { 0 };
+        let h = self.used - if self.pages.len() == start_page { start_used } else { 0.0 };
+        let part: Vec<PlacedElement> = self.cur.drain(from.min(self.cur.len())..).collect();
+        if !part.is_empty() {
+            self.cur.push(wrap(part, h.max(0.0)));
+        }
+        Ok(())
+    }
+
+    /// Freeform layout: blocks side by side. Each is laid out in its own width; the row is as tall as its tallest block and
+    /// stays on one page (it starts a new page when it does not fit on this one).
+    fn place_row(&mut self, cells: &[RowCell]) -> Result<()> {
+        let pcts: Vec<u8> = cells.iter().map(|c| c.width_pct).collect();
+        let geo = row_cells_mm(&pcts, self.content_w, ROW_GAP_MM);
+        let mut placed = Vec::with_capacity(cells.len());
+        let mut titles = Vec::new();
+        let mut row_h = 0.0_f32;
+        for (cell, (left, w)) in cells.iter().zip(geo) {
+            let mut sub = Flow::new(self.live, w, self.body_h, 0);
+            sub.place(&cell.block).map_err(|e| anyhow::anyhow!("{e} (It is in a block {}% of the page wide, beside another block: make the block wider.)", cell.width_pct))?;
+            sub.flush();
+            if sub.pages.len() > 1 {
+                bail!(
+                    "{} is too long for one page at {}% of the page's width, and a block beside another block can't run onto the next page. Give it a line of its own (it may then run onto the next page), or make it shorter.",
+                    block_name(&cell.block),
+                    cell.width_pct
+                );
+            }
+            row_h = row_h.max(sub.heights.first().copied().unwrap_or(0.0));
+            titles.extend(sub.toc.into_iter().map(|(t, _)| t));
+            self.missing.append(&mut sub.missing);
+            placed.push(PlacedCell { left_mm: left, width_mm: w, elements: sub.pages.into_iter().next().map(|p| p.elements).unwrap_or_default() });
+        }
+        if self.used + row_h > self.body_h {
+            self.flush();
+        }
+        let pno = self.page_no();
+        self.toc.extend(titles.into_iter().map(|t| (t, pno)));
+        self.cur.push(PlacedElement::Row { cells: placed, height_mm: row_h });
+        self.used += row_h;
+        Ok(())
+    }
+}
+
+/// Lays out `doc` into concrete paginated pages with flowing tables (repeating headers on
+/// continuation pages), resolved live numbers, and exact Table of Contents page numbers.
+pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, String>) -> Result<PaginatedReport> {
+    if doc.blocks.is_empty() {
+        bail!("Report document has no content blocks.");
+    }
+    let (w_mm, h_mm) = doc.paper.dims_mm(doc.orientation);
+    let content_w = w_mm - 2.0 * doc.margin_mm;
+    let body_h_mm = (h_mm - 2.0 * doc.margin_mm - REPORT_HEADER_MM - FOOTER_GAP_MM).max(60.0);
+    // Reserve page 1 for Table of Contents when enabled.
+    let toc_offset = if doc.include_toc { 1usize } else { 0usize };
+    let mut flow = Flow::new(live_values, content_w, body_h_mm, toc_offset);
+    for block in &doc.blocks {
+        flow.place(block)?;
+    }
+    flow.flush();
+    let Flow { mut pages, toc: toc_entries, repeated: repeated_table_headers, missing: missing_live_keys, .. } = flow;
 
     if doc.include_toc {
         let toc_page = PaginatedPage {
@@ -536,6 +679,170 @@ pub fn logo_size_mm(w_px: u32, h_px: u32) -> (f32, f32) {
     let h = 9.0_f32;
     let w = (h * ratio).min(40.0);
     (w, w / ratio.max(f32::EPSILON))
+}
+
+/// Draws placed elements on one PDF page; counts the charts drawn and the ones that printed a message instead.
+struct PdfDraw<'a> {
+    layer: PdfLayerReference,
+    fonts: &'a crate::charts::pdf::ChartPdfFonts,
+    measure: &'a PdfMeasure,
+    pal: crate::design::Palette,
+    h_mm: f32,
+    charts: usize,
+    chart_problems: Vec<String>,
+    page_number: usize,
+}
+
+impl PdfDraw<'_> {
+    fn from_top(&self, top_mm: f32) -> Mm {
+        Mm(self.h_mm - top_mm)
+    }
+
+    /// The width of words in the embedded font, in mm (right-aligned numbers end on the column's edge).
+    fn text_w(&self, s: &str, pt: f32, bold: bool) -> f32 {
+        self.measure.size(s, pt, bold).x * 25.4 / 72.0
+    }
+
+    fn hline(&self, x1: f32, x2: f32, top: f32, colour: crate::design::Rgb, pt: f32) {
+        self.layer.set_outline_color(pdf_rgb(colour));
+        self.layer.set_outline_thickness(pt);
+        self.layer.add_line(Line { points: vec![(Point::new(Mm(x1), self.from_top(top)), false), (Point::new(Mm(x2), self.from_top(top)), false)], is_closed: false });
+    }
+
+    /// Draws `elem` in the column that starts `x` mm from the page's left edge and is `cw` mm wide, from `y` mm below the
+    /// page's top; moves `y` below it.
+    fn element(&mut self, elem: &PlacedElement, x: f32, cw: f32, y: &mut f32) -> Result<()> {
+        match elem {
+            PlacedElement::Toc { entries } => {
+                self.layer.set_fill_color(pdf_rgb(self.pal.brand.brand));
+                self.layer.use_text("Contents", 14.0, Mm(x), self.from_top(*y + 4.0), &self.fonts.semibold);
+                *y += 12.0;
+                for (sec, pno) in entries {
+                    self.layer.set_fill_color(pdf_rgb(self.pal.text.primary));
+                    self.layer.use_text(sec, 10.0, Mm(x + 2.0), self.from_top(*y + 3.0), &self.fonts.regular);
+                    self.layer.set_fill_color(pdf_rgb(self.pal.text.secondary));
+                    self.layer.use_text(
+                        format!("Page {pno}"),
+                        9.5,
+                        Mm(x + cw - 18.0),
+                        self.from_top(*y + 3.0),
+                        &self.fonts.regular,
+                    );
+                    *y += 6.5;
+                }
+            }
+            PlacedElement::Heading { title, subtitle } => {
+                self.layer.set_fill_color(pdf_rgb(self.pal.brand.brand));
+                self.layer.use_text(title, 12.5, Mm(x), self.from_top(*y + 4.0), &self.fonts.semibold);
+                *y += 7.0;
+                if let Some(sub) = subtitle {
+                    self.layer.set_fill_color(pdf_rgb(self.pal.text.secondary));
+                    self.layer.use_text(sub, 9.0, Mm(x), self.from_top(*y + 3.0), &self.fonts.regular);
+                    *y += 5.5;
+                }
+                *y += 2.0;
+            }
+            PlacedElement::Paragraph { text } => {
+                self.layer.set_fill_color(pdf_rgb(self.pal.text.primary));
+                for line in wrap_text_mm(text, cw, BODY_PT, FontKind::Regular) {
+                    self.layer.use_text(line, BODY_PT, Mm(x), self.from_top(*y + 3.4), &self.fonts.regular);
+                    *y += BODY_LINE_MM;
+                }
+                *y += PARA_GAP_MM;
+            }
+            PlacedElement::KpiRow { items } => {
+                let n = items.len().max(1);
+                let cw = cw / n as f32;
+                for (i, (lbl, val, delta)) in items.iter().enumerate() {
+                    let x = x + i as f32 * cw;
+                    self.layer.set_fill_color(pdf_rgb(self.pal.text.secondary));
+                    self.layer.use_text(lbl, 8.5, Mm(x), self.from_top(*y + 3.0), &self.fonts.regular);
+                    self.layer.set_fill_color(pdf_rgb(self.pal.text.primary));
+                    self.layer.use_text(val, 14.0, Mm(x), self.from_top(*y + 10.0), &self.fonts.semibold);
+                    if let Some(d) = delta {
+                        self.layer.set_fill_color(pdf_rgb(self.pal.status.good.fg));
+                        self.layer.use_text(d, 8.0, Mm(x), self.from_top(*y + 15.0), &self.fonts.regular);
+                    }
+                }
+                *y += 22.0;
+            }
+            PlacedElement::TableSlice { title, headers, rows, widths, right, .. } => {
+                self.layer.set_fill_color(pdf_rgb(self.pal.text.primary));
+                self.layer.use_text(title, 9.5, Mm(x), self.from_top(*y + 4.0), &self.fonts.semibold);
+                *y += TABLE_TITLE_MM;
+                let table_w: f32 = widths.iter().sum();
+                // where each column starts, and where a cell's text goes in it
+                let lefts: Vec<f32> = widths.iter().scan(x, |x, w| {
+                    let l = *x;
+                    *x += w;
+                    Some(l)
+                }).collect();
+                let at = |c: usize, s: &str, bold: bool| -> f32 {
+                    if right.get(c).copied().unwrap_or(false) {
+                        lefts[c] + widths[c] - PAD_MM - self.text_w(s, TABLE_PT, bold)
+                    } else {
+                        lefts[c] + PAD_MM
+                    }
+                };
+                self.layer.set_fill_color(pdf_rgb(self.pal.surfaces.surface_sunken));
+                self.layer.add_rect(printpdf::Rect::new(Mm(x), self.from_top(*y + TABLE_HEAD_MM), Mm(x + table_w), self.from_top(*y)).with_mode(printpdf::path::PaintMode::Fill));
+                self.layer.set_fill_color(pdf_rgb(self.pal.text.primary));
+                for (ci, h) in headers.iter().enumerate() {
+                    self.layer.use_text(h, TABLE_PT, Mm(at(ci, h, true)), self.from_top(*y + 4.1), &self.fonts.semibold);
+                }
+                *y += TABLE_HEAD_MM;
+                self.hline(x, x + table_w, *y, self.pal.lines.border_strong, 0.5);
+                self.layer.set_fill_color(pdf_rgb(self.pal.text.primary));
+                for row in rows {
+                    for (ci, cell) in row.iter().enumerate().take(widths.len()) {
+                        if !cell.is_empty() {
+                            self.layer.use_text(cell, TABLE_PT, Mm(at(ci, cell, false)), self.from_top(*y + 3.6), &self.fonts.regular);
+                        }
+                    }
+                    *y += REPORT_ROW_MM;
+                }
+                self.hline(x, x + table_w, *y + 0.6, self.pal.lines.border_subtle, 0.3);
+                *y += TABLE_GAP_MM;
+            }
+            PlacedElement::Note { text } => {
+                self.layer.set_fill_color(pdf_rgb(self.pal.text.secondary));
+                for line in wrap_text_mm(text, cw, NOTE_PT, FontKind::Regular) {
+                    self.layer.use_text(line, NOTE_PT, Mm(x), self.from_top(*y + 2.8), &self.fonts.regular);
+                    *y += NOTE_LINE_MM;
+                }
+                *y += 2.0;
+            }
+            PlacedElement::Chart { chart, divisor, decimals, unit, height_mm } => {
+                let opts = LayoutOpts { dark: false, divisor: *divisor, decimals: *decimals, unit: unit.clone(), bare: false, colours: None };
+                let area = ChartArea { left_mm: x, top_mm: self.h_mm - *y, width_mm: cw, height_mm: *height_mm };
+                let drawn = draw_chart(&self.layer, self.fonts, chart, &opts, area).context("A chart of the report could not be drawn on the PDF page")?;
+                self.charts += 1;
+                if let Some(msg) = drawn.message {
+                    self.chart_problems.push(format!("page {}: {}", self.page_number, msg));
+                }
+                *y += height_mm + 4.0;
+            }
+            PlacedElement::Extended { data, title, height_mm } => {
+                // the tile's layout, in points and always light, drawn over the same area a chart block takes
+                let area = ChartArea { left_mm: x, top_mm: self.h_mm - *y, width_mm: cw, height_mm: *height_mm };
+                let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(area.width_mm / (25.4 / 72.0), area.height_mm / (25.4 / 72.0)));
+                let layout = crate::charts::extended::extended_layout(data, title, rect, false).map_err(anyhow::Error::msg).with_context(|| format!("The chart '{title}' could not be drawn on the PDF page"))?;
+                crate::charts::pdf::draw_layout(&self.layer, self.fonts, &layout, area);
+                self.charts += 1;
+                *y += height_mm + 4.0;
+            }
+            PlacedElement::Row { cells, height_mm } => {
+                for cell in cells {
+                    let mut cy = *y;
+                    for e in &cell.elements {
+                        self.element(e, x + cell.left_mm, cell.width_mm, &mut cy)?;
+                    }
+                }
+                *y += height_mm;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Exports `doc` to a print-safe vector PDF with embedded Source Sans 3 fonts, DS1 brand tokens,
@@ -596,129 +903,13 @@ pub fn export_report_pdf(
         }
         hline(&layer, m, w_mm - m, m + REPORT_HEADER_MM - 3.5, pal.brand.brand, 0.8);
 
+        let mut draw = PdfDraw { layer: layer.clone(), fonts: &fonts, measure: &measure, pal, h_mm, charts, chart_problems: std::mem::take(&mut chart_problems), page_number: page.page_number };
         let mut y = m + REPORT_HEADER_MM;
         for elem in &page.elements {
-            match elem {
-                PlacedElement::Toc { entries } => {
-                    layer.set_fill_color(pdf_rgb(pal.brand.brand));
-                    layer.use_text("Contents", 14.0, Mm(m), from_top(y + 4.0), &fonts.semibold);
-                    y += 12.0;
-                    for (sec, pno) in entries {
-                        layer.set_fill_color(pdf_rgb(pal.text.primary));
-                        layer.use_text(sec, 10.0, Mm(m + 2.0), from_top(y + 3.0), &fonts.regular);
-                        layer.set_fill_color(pdf_rgb(pal.text.secondary));
-                        layer.use_text(
-                            format!("Page {pno}"),
-                            9.5,
-                            Mm(w_mm - m - 18.0),
-                            from_top(y + 3.0),
-                            &fonts.regular,
-                        );
-                        y += 6.5;
-                    }
-                }
-                PlacedElement::Heading { title, subtitle } => {
-                    layer.set_fill_color(pdf_rgb(pal.brand.brand));
-                    layer.use_text(title, 12.5, Mm(m), from_top(y + 4.0), &fonts.semibold);
-                    y += 7.0;
-                    if let Some(sub) = subtitle {
-                        layer.set_fill_color(pdf_rgb(pal.text.secondary));
-                        layer.use_text(sub, 9.0, Mm(m), from_top(y + 3.0), &fonts.regular);
-                        y += 5.5;
-                    }
-                    y += 2.0;
-                }
-                PlacedElement::Paragraph { text } => {
-                    layer.set_fill_color(pdf_rgb(pal.text.primary));
-                    for line in wrap_text_mm(text, content_w, BODY_PT, FontKind::Regular) {
-                        layer.use_text(line, BODY_PT, Mm(m), from_top(y + 3.4), &fonts.regular);
-                        y += BODY_LINE_MM;
-                    }
-                    y += PARA_GAP_MM;
-                }
-                PlacedElement::KpiRow { items } => {
-                    let n = items.len().max(1);
-                    let cw = content_w / n as f32;
-                    for (i, (lbl, val, delta)) in items.iter().enumerate() {
-                        let x = m + i as f32 * cw;
-                        layer.set_fill_color(pdf_rgb(pal.text.secondary));
-                        layer.use_text(lbl, 8.5, Mm(x), from_top(y + 3.0), &fonts.regular);
-                        layer.set_fill_color(pdf_rgb(pal.text.primary));
-                        layer.use_text(val, 14.0, Mm(x), from_top(y + 10.0), &fonts.semibold);
-                        if let Some(d) = delta {
-                            layer.set_fill_color(pdf_rgb(pal.status.good.fg));
-                            layer.use_text(d, 8.0, Mm(x), from_top(y + 15.0), &fonts.regular);
-                        }
-                    }
-                    y += 22.0;
-                }
-                PlacedElement::TableSlice { title, headers, rows, widths, right, .. } => {
-                    layer.set_fill_color(pdf_rgb(pal.text.primary));
-                    layer.use_text(title, 9.5, Mm(m), from_top(y + 4.0), &fonts.semibold);
-                    y += TABLE_TITLE_MM;
-                    let table_w: f32 = widths.iter().sum();
-                    // where each column starts, and where a cell's text goes in it
-                    let lefts: Vec<f32> = widths.iter().scan(m, |x, w| {
-                        let l = *x;
-                        *x += w;
-                        Some(l)
-                    }).collect();
-                    let at = |c: usize, s: &str, bold: bool| -> f32 {
-                        if right.get(c).copied().unwrap_or(false) {
-                            lefts[c] + widths[c] - PAD_MM - text_w(s, TABLE_PT, bold)
-                        } else {
-                            lefts[c] + PAD_MM
-                        }
-                    };
-                    layer.set_fill_color(pdf_rgb(pal.surfaces.surface_sunken));
-                    layer.add_rect(printpdf::Rect::new(Mm(m), from_top(y + TABLE_HEAD_MM), Mm(m + table_w), from_top(y)).with_mode(printpdf::path::PaintMode::Fill));
-                    layer.set_fill_color(pdf_rgb(pal.text.primary));
-                    for (ci, h) in headers.iter().enumerate() {
-                        layer.use_text(h, TABLE_PT, Mm(at(ci, h, true)), from_top(y + 4.1), &fonts.semibold);
-                    }
-                    y += TABLE_HEAD_MM;
-                    hline(&layer, m, m + table_w, y, pal.lines.border_strong, 0.5);
-                    layer.set_fill_color(pdf_rgb(pal.text.primary));
-                    for row in rows {
-                        for (ci, cell) in row.iter().enumerate().take(widths.len()) {
-                            if !cell.is_empty() {
-                                layer.use_text(cell, TABLE_PT, Mm(at(ci, cell, false)), from_top(y + 3.6), &fonts.regular);
-                            }
-                        }
-                        y += REPORT_ROW_MM;
-                    }
-                    hline(&layer, m, m + table_w, y + 0.6, pal.lines.border_subtle, 0.3);
-                    y += TABLE_GAP_MM;
-                }
-                PlacedElement::Note { text } => {
-                    layer.set_fill_color(pdf_rgb(pal.text.secondary));
-                    for line in wrap_text_mm(text, content_w, NOTE_PT, FontKind::Regular) {
-                        layer.use_text(line, NOTE_PT, Mm(m), from_top(y + 2.8), &fonts.regular);
-                        y += NOTE_LINE_MM;
-                    }
-                    y += 2.0;
-                }
-                PlacedElement::Chart { chart, divisor, decimals, unit, height_mm } => {
-                    let opts = LayoutOpts { dark: false, divisor: *divisor, decimals: *decimals, unit: unit.clone(), bare: false, colours: None };
-                    let area = ChartArea { left_mm: m, top_mm: h_mm - y, width_mm: content_w, height_mm: *height_mm };
-                    let drawn = draw_chart(&layer, &fonts, chart, &opts, area).context("A chart of the report could not be drawn on the PDF page")?;
-                    charts += 1;
-                    if let Some(msg) = drawn.message {
-                        chart_problems.push(format!("page {}: {}", page.page_number, msg));
-                    }
-                    y += height_mm + 4.0;
-                }
-                PlacedElement::Extended { data, title, height_mm } => {
-                    // the tile's layout, in points and always light, drawn over the same area a chart block takes
-                    let area = ChartArea { left_mm: m, top_mm: h_mm - y, width_mm: content_w, height_mm: *height_mm };
-                    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(area.width_mm / (25.4 / 72.0), area.height_mm / (25.4 / 72.0)));
-                    let layout = crate::charts::extended::extended_layout(data, title, rect, false).map_err(anyhow::Error::msg).with_context(|| format!("The chart '{title}' could not be drawn on the PDF page"))?;
-                    crate::charts::pdf::draw_layout(&layer, &fonts, &layout, area);
-                    charts += 1;
-                    y += height_mm + 4.0;
-                }
-            }
+            draw.element(elem, m, content_w, &mut y)?;
         }
+        charts = draw.charts;
+        chart_problems = draw.chart_problems;
 
         // Running footer: footer text at the left, Page n of N at the right
         layer.set_fill_color(pdf_rgb(pal.text.secondary));
@@ -808,6 +999,61 @@ pub struct DesignBlock {
     /// Stable within the report ("b1", "b2", …): the designer selects and the engine caches a block by it.
     pub id: String,
     pub kind: DesignBlockKind,
+    /// Freeform layout: percent of the page's width (20 to 100, in steps of 5). 0 (a report saved before): the full width.
+    pub width: u8,
+    /// Freeform layout: the block sits to the right of the block before it, on the same line, while their widths add up to
+    /// 100% at most.
+    pub beside: bool,
+}
+
+/// Freeform layout: the narrowest a block can be, in percent of the page's width.
+pub const MIN_BLOCK_PCT: u8 = 20;
+/// Freeform layout: widths snap to this step (percent).
+pub const BLOCK_PCT_STEP: u8 = 5;
+
+impl DesignBlock {
+    /// The block's share of the page's width, in percent. A page break is always the full width.
+    pub fn width_pct(&self) -> u8 {
+        if self.kind == DesignBlockKind::PageBreak || self.width == 0 || self.width >= 100 {
+            100
+        } else {
+            self.width.max(MIN_BLOCK_PCT)
+        }
+    }
+}
+
+/// Freeform layout: where a dragged block is dropped, next to the block under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropSide {
+    /// A line of its own above the target's line.
+    Above,
+    /// A line of its own below the target's line.
+    Below,
+    /// Beside the target, on its left.
+    Left,
+    /// Beside the target, on its right.
+    Right,
+}
+
+/// `pct` snapped to the width step, and kept between the narrowest width and the full width.
+pub fn snap_pct(pct: f32) -> u8 {
+    let step = BLOCK_PCT_STEP as f32;
+    ((pct / step).round() * step).clamp(MIN_BLOCK_PCT as f32, 100.0) as u8
+}
+
+/// `n` blocks sharing a line equally, in width steps (the first ones take what the steps leave over): 3 is 35, 35, 30.
+fn equal_shares(n: usize) -> Vec<u8> {
+    let n = n.max(1) as u32;
+    let step = BLOCK_PCT_STEP as u32;
+    let base = (100 / n / step) * step;
+    let mut extra = 100 - base * n;
+    (0..n)
+        .map(|_| {
+            let e = extra.min(step);
+            extra -= e;
+            (base + e) as u8
+        })
+        .collect()
 }
 
 /// A report as the designer builds it and the project saves it.
@@ -843,7 +1089,8 @@ impl ReportDesign {
         self.blocks.iter().position(|b| b.id == id)
     }
 
-    /// Adds a block after the block `after` (by id; `None` or an id that is gone: at the end). Returns the new block's id.
+    /// Adds a block after the block `after` (by id; `None` or an id that is gone: at the end), on a line of its own after
+    /// `after`'s line. Returns the new block's id.
     pub fn add(&mut self, kind: DesignBlockKind, after: Option<&str>) -> String {
         let mut n = self.next_id.max(1);
         while self.blocks.iter().any(|b| b.id == format!("b{n}")) {
@@ -851,18 +1098,25 @@ impl ReportDesign {
         }
         let id = format!("b{n}");
         self.next_id = n + 1;
-        let at = after.and_then(|a| self.index_of(a)).map(|i| i + 1).unwrap_or(self.blocks.len());
-        self.blocks.insert(at, DesignBlock { id: id.clone(), kind });
+        // freeform layout: after the whole line the block `after` is on, on a line of its own
+        let at = after.and_then(|a| self.index_of(a)).map(|i| self.row_with(i).last().copied().unwrap_or(i) + 1).unwrap_or(self.blocks.len());
+        self.blocks.insert(at, DesignBlock { id: id.clone(), kind, ..Default::default() });
+        self.settle();
         id
     }
 
-    /// Moves a block one place up (`up`) or down. Returns whether it moved.
+    /// Moves a block one place up (`up`) or down: it swaps places with the block before (after) it. The lines stay as they
+    /// were: each block takes the other's place and width on its line.
     pub fn shift(&mut self, id: &str, up: bool) -> bool {
         let Some(i) = self.index_of(id) else { return false };
         let j = if up { i.checked_sub(1) } else { Some(i + 1).filter(|j| *j < self.blocks.len()) };
         match j {
             Some(j) => {
+                let (si, sj) = ((self.blocks[i].beside, self.blocks[i].width), (self.blocks[j].beside, self.blocks[j].width));
                 self.blocks.swap(i, j);
+                (self.blocks[i].beside, self.blocks[i].width) = si;
+                (self.blocks[j].beside, self.blocks[j].width) = sj;
+                self.settle();
                 true
             }
             None => false,
@@ -872,10 +1126,189 @@ impl ReportDesign {
     pub fn remove(&mut self, id: &str) -> bool {
         match self.index_of(id) {
             Some(i) => {
-                self.blocks.remove(i);
+                self.take(i);
+                self.settle();
                 true
             }
             None => false,
+        }
+    }
+
+    /// Takes block `i` out. The blocks of its line stay on their line: when it started the line, the next block starts it.
+    fn take(&mut self, i: usize) -> DesignBlock {
+        let b = self.blocks.remove(i);
+        if !b.beside {
+            if let Some(next) = self.blocks.get_mut(i) {
+                next.beside = false;
+            }
+        }
+        b
+    }
+
+    /// Freeform layout: makes every block that starts a line say so (a block that no longer fits beside the one before it,
+    /// or that follows a page break, starts its own line), so the lines stay as they are drawn.
+    fn settle(&mut self) {
+        let starts: Vec<usize> = self.rows().iter().filter_map(|r| r.first().copied()).collect();
+        for i in starts {
+            if let Some(b) = self.blocks.get_mut(i) {
+                b.beside = false;
+            }
+        }
+    }
+
+    /// Freeform layout: the blocks of each line of the report, by index, in order. A block beside the block before it
+    /// joins that block's line while their widths add up to 100% at most; a page break is a line of its own.
+    pub fn rows(&self) -> Vec<Vec<usize>> {
+        let mut rows: Vec<Vec<usize>> = Vec::new();
+        let mut sum = 0u32;
+        for (i, b) in self.blocks.iter().enumerate() {
+            let w = b.width_pct() as u32;
+            let prev_is_break = i > 0 && self.blocks[i - 1].kind == DesignBlockKind::PageBreak;
+            let join = b.beside && b.kind != DesignBlockKind::PageBreak && i > 0 && !prev_is_break && sum + w <= 100;
+            match rows.last_mut() {
+                Some(r) if join => {
+                    r.push(i);
+                    sum += w;
+                }
+                _ => {
+                    rows.push(vec![i]);
+                    sum = w;
+                }
+            }
+        }
+        rows
+    }
+
+    /// Freeform layout: the lines of each page (indices of blocks, as `rows`). A page break ends its page, as in `pages`.
+    pub fn page_rows(&self) -> Vec<Vec<Vec<usize>>> {
+        let mut pages = vec![Vec::new()];
+        for row in self.rows() {
+            let breaks = row.iter().any(|&i| self.blocks[i].kind == DesignBlockKind::PageBreak);
+            if let Some(last) = pages.last_mut() {
+                last.push(row);
+            }
+            if breaks {
+                pages.push(Vec::new());
+            }
+        }
+        pages
+    }
+
+    /// The line a block is on (indices of its blocks).
+    fn row_with(&self, i: usize) -> Vec<usize> {
+        self.rows().into_iter().find(|r| r.contains(&i)).unwrap_or_else(|| vec![i])
+    }
+
+    /// Freeform layout: moves block `id` next to block `target` (drag and drop). Above or below: a line of its own, above or
+    /// below the target's whole line. Left or right: beside the target on its line; when the line's widths would add up to
+    /// more than 100%, its blocks share it equally. Refused (false) when the block is the target, either is gone, either is a
+    /// page break beside another block, or the line already holds five blocks.
+    pub fn place(&mut self, id: &str, target: &str, side: DropSide) -> bool {
+        let (Some(i), Some(t)) = (self.index_of(id), self.index_of(target)) else { return false };
+        if i == t {
+            return false;
+        }
+        let beside = matches!(side, DropSide::Left | DropSide::Right);
+        if beside {
+            let line = self.row_with(t);
+            let max = (100 / MIN_BLOCK_PCT) as usize;
+            if self.blocks[i].kind == DesignBlockKind::PageBreak || self.blocks[t].kind == DesignBlockKind::PageBreak || (line.len() >= max && !line.contains(&i)) {
+                return false;
+            }
+        }
+        let mut b = self.take(i);
+        let Some(t) = self.index_of(target) else {
+            self.blocks.insert(i.min(self.blocks.len()), b);
+            return false;
+        };
+        let line: Vec<usize> = self.row_with(t);
+        let line_ids: Vec<String> = line.iter().map(|&k| self.blocks[k].id.clone()).collect();
+        let moved = b.id.clone();
+        match side {
+            DropSide::Left => {
+                b.beside = self.blocks[t].beside;
+                self.blocks[t].beside = true;
+                self.blocks.insert(t, b);
+            }
+            DropSide::Right => {
+                b.beside = true;
+                self.blocks.insert(t + 1, b);
+            }
+            DropSide::Above => {
+                b.beside = false;
+                let at = line.first().copied().unwrap_or(t);
+                self.blocks.insert(at, b);
+            }
+            DropSide::Below => {
+                b.beside = false;
+                let at = line.last().copied().unwrap_or(t) + 1;
+                // the block after the line started the next line; it still does
+                if let Some(next) = self.blocks.get_mut(at) {
+                    next.beside = false;
+                }
+                self.blocks.insert(at.min(self.blocks.len()), b);
+            }
+        }
+        if beside {
+            let mut ids = line_ids;
+            ids.push(moved);
+            let sum: u32 = ids.iter().filter_map(|id| self.index_of(id)).map(|k| self.blocks[k].width_pct() as u32).sum();
+            if sum > 100 {
+                // in the order they are on the line
+                let mut order: Vec<usize> = ids.iter().filter_map(|id| self.index_of(id)).collect();
+                order.sort_unstable();
+                for (k, w) in order.into_iter().zip(equal_shares(ids.len())) {
+                    self.blocks[k].width = if w >= 100 { 0 } else { w };
+                }
+            }
+        }
+        self.settle();
+        true
+    }
+
+    /// Freeform layout: sets a block's width (percent, snapped to steps of 5). A block with a block to its right on its line
+    /// trades width with it (the line keeps its width, as a divider between them moves); the last block of a line takes at
+    /// most what the line has left. Returns the width it took.
+    pub fn set_width(&mut self, id: &str, pct: f32) -> Option<u8> {
+        let i = self.index_of(id)?;
+        if self.blocks[i].kind == DesignBlockKind::PageBreak {
+            return Some(100);
+        }
+        let line = self.row_with(i);
+        let pos = line.iter().position(|&k| k == i)?;
+        let mut want = snap_pct(pct);
+        match line.get(pos + 1) {
+            Some(&next) => {
+                let pair = self.blocks[i].width_pct() + self.blocks[next].width_pct();
+                want = want.min(pair.saturating_sub(MIN_BLOCK_PCT)).max(MIN_BLOCK_PCT);
+                let rest = pair - want;
+                self.blocks[next].width = if rest >= 100 { 0 } else { rest };
+            }
+            None => {
+                let others: u32 = line.iter().filter(|&&k| k != i).map(|&k| self.blocks[k].width_pct() as u32).sum();
+                want = want.min(100u32.saturating_sub(others).max(MIN_BLOCK_PCT as u32) as u8);
+            }
+        }
+        self.blocks[i].width = if want >= 100 { 0 } else { want };
+        self.settle();
+        Some(want)
+    }
+
+    /// Freeform layout: puts a block beside the block before it (`true`; their line's blocks share it equally when they
+    /// would not fit), or on a line of its own (`false`). Returns whether anything changed.
+    pub fn set_beside(&mut self, id: &str, beside: bool) -> bool {
+        let Some(i) = self.index_of(id) else { return false };
+        if beside {
+            match i.checked_sub(1).and_then(|p| self.blocks.get(p)).map(|b| b.id.clone()) {
+                Some(prev) if !self.blocks[i].beside || !self.row_with(i).contains(&(i - 1)) => self.place(id, &prev, DropSide::Right),
+                _ => false,
+            }
+        } else if self.blocks[i].beside {
+            self.blocks[i].beside = false;
+            self.settle();
+            true
+        } else {
+            false
         }
     }
 
@@ -942,33 +1375,46 @@ impl ReportDesign {
     /// The paper document for the PDF. `data` gives a table or chart block's numbers from the engine (or why it can't);
     /// `as_of` is the as-of date read from the data ("31 Oct 2026"), when there is one.
     pub fn to_document(&self, fallback_title: &str, as_of: Option<&str>, mut data: impl FnMut(&DesignBlock) -> Result<ReportBlock>) -> Result<ReportDocument> {
-        let mut blocks = Vec::new();
-        for b in &self.blocks {
-            match &b.kind {
-                DesignBlockKind::Heading { text } => blocks.push(ReportBlock::SectionHeading { title: text.clone(), subtitle: None }),
-                DesignBlockKind::Text { template } => blocks.push(ReportBlock::Narrative { template: template.clone() }),
-                DesignBlockKind::KpiStrip { measures } => blocks.push(ReportBlock::KpiStrip {
-                    items: measures.iter().map(|m| (m.clone(), format!("{{{{{m}}}}}"), None)).collect(),
-                }),
+        let mut one = |b: &DesignBlock| -> Result<ReportBlock> {
+            Ok(match &b.kind {
+                DesignBlockKind::Heading { text } => ReportBlock::SectionHeading { title: text.clone(), subtitle: None },
+                DesignBlockKind::Text { template } => ReportBlock::Narrative { template: template.clone() },
+                DesignBlockKind::KpiStrip { measures } => ReportBlock::KpiStrip { items: measures.iter().map(|m| (m.clone(), format!("{{{{{m}}}}}"), None)).collect() },
                 DesignBlockKind::Table { tab } => {
                     if tab.is_empty() {
                         bail!("A table block has no table. Pick a pivot tab or a data tab for it, or delete the block.");
                     }
-                    blocks.push(data(b)?);
+                    data(b)?
                 }
                 DesignBlockKind::Chart { tab } => {
                     if tab.is_empty() {
                         bail!("A chart block has no chart. Pick a chart tab for it, or delete the block.");
                     }
-                    blocks.push(data(b)?);
+                    data(b)?
                 }
                 DesignBlockKind::Extended { chart } => {
                     if chart.tab.is_empty() || chart.cat_col.is_empty() || chart.val_col.is_empty() {
                         bail!("The chart '{}' has no table or columns. Send it to the report again from the Visuals library, or delete the block.", chart.title);
                     }
-                    blocks.push(data(b)?);
+                    data(b)?
                 }
-                DesignBlockKind::PageBreak => blocks.push(ReportBlock::PageBreak),
+                DesignBlockKind::PageBreak => ReportBlock::PageBreak,
+            })
+        };
+        // freeform layout: a full-width block on a line of its own prints as before; a narrower block, or blocks side by
+        // side, print as a row
+        let mut blocks = Vec::new();
+        for row in self.rows() {
+            let full = row.len() == 1 && self.blocks[row[0]].width_pct() >= 100;
+            if full {
+                blocks.push(one(&self.blocks[row[0]])?);
+            } else {
+                let mut cells = Vec::with_capacity(row.len());
+                for &i in &row {
+                    let b = &self.blocks[i];
+                    cells.push(RowCell { width_pct: b.width_pct(), block: one(b)? });
+                }
+                blocks.push(ReportBlock::Row { cells });
             }
         }
         let title = if self.title.trim().is_empty() { fallback_title.to_string() } else { self.title.trim().to_string() };
@@ -1101,6 +1547,163 @@ mod design_tests {
         let e = column_parts("Wide", &[150.0, 60.0], 1, 186.0).expect_err("refused");
         assert!(format!("{e}").contains("A4 Landscape"), "{e}");
         assert_eq!(column_parts("Fits", &[50.0, 60.0], 1, 186.0).expect("fits"), vec![vec![0, 1]]);
+    }
+
+    fn ids(d: &ReportDesign) -> Vec<Vec<String>> {
+        d.rows().iter().map(|r| r.iter().map(|&i| d.blocks[i].id.clone()).collect()).collect()
+    }
+
+    fn widths(d: &ReportDesign) -> Vec<u8> {
+        d.blocks.iter().map(|b| b.width_pct()).collect()
+    }
+
+    fn table(title: &str, n: usize) -> ReportBlock {
+        ReportBlock::FlowTable {
+            title: title.into(),
+            headers: vec!["Branch".into(), "Balance".into()],
+            rows: (0..n).map(|r| vec![format!("Branch {r}"), format!("{:.2}", r as f64 * 1_000.5)]).collect(),
+            right: vec![false, true],
+            label_cols: 1,
+            note: None,
+        }
+    }
+
+    #[test]
+    fn freeform_a_report_saved_before_has_every_block_full_width_on_its_own_line_and_prints_as_before() {
+        let saved = r#"{"title":"Old","blocks":[{"id":"b1","kind":{"Heading":{"text":"H"}}},{"id":"b2","kind":{"Text":{"template":"x"}}}],"next_id":3}"#;
+        let d: ReportDesign = serde_json::from_str(saved).expect("an old report loads");
+        assert_eq!(widths(&d), vec![100, 100]);
+        assert_eq!(ids(&d), vec![vec!["b1"], vec!["b2"]]);
+        let doc = d.to_document("R", None, |_| bail!("no data blocks")).expect("doc");
+        assert_eq!(doc.blocks, vec![ReportBlock::SectionHeading { title: "H".into(), subtitle: None }, ReportBlock::Narrative { template: "x".into() }], "no rows: the same document as before");
+    }
+
+    #[test]
+    fn freeform_dropping_a_block_beside_another_shares_the_line_and_widths_trade_at_the_divider() {
+        let mut d = ReportDesign::default();
+        let chart = d.add(DesignBlockKind::Heading { text: "chart".into() }, None);
+        let text = d.add(DesignBlockKind::Text { template: "words".into() }, None);
+        let tail = d.add(DesignBlockKind::Text { template: "tail".into() }, None);
+        assert!(d.place(&text, &chart, DropSide::Right));
+        assert_eq!(ids(&d), vec![vec![chart.clone(), text.clone()], vec![tail.clone()]]);
+        assert_eq!(widths(&d), vec![50, 50, 100], "two full-width blocks share the line equally");
+        // the divider between them moves: the chart narrower, the text wider; the line stays 100%
+        assert_eq!(d.set_width(&chart, 61.0), Some(60));
+        assert_eq!(widths(&d), vec![60, 40, 100]);
+        assert_eq!(d.set_width(&chart, 95.0), Some(80), "the text keeps the narrowest width");
+        assert_eq!(widths(&d), vec![80, 20, 100]);
+        // the last block of a line takes at most what is left
+        assert_eq!(d.set_width(&text, 70.0), Some(20));
+        // a third block on the left: three share the line 35/35/30
+        assert!(d.place(&tail, &chart, DropSide::Left));
+        assert_eq!(ids(&d), vec![vec![tail.clone(), chart.clone(), text.clone()]]);
+        assert_eq!(widths(&d), vec![35, 35, 30]);
+        // dragged below: a line of its own under the whole line, keeping its width
+        assert!(d.place(&chart, &text, DropSide::Below));
+        assert_eq!(ids(&d), vec![vec![tail.clone(), text.clone()], vec![chart.clone()]]);
+        assert_eq!(d.blocks[2].width_pct(), 35);
+        // dropped above: its own line above
+        assert!(d.place(&chart, &text, DropSide::Above));
+        assert_eq!(ids(&d), vec![vec![chart.clone()], vec![tail.clone(), text.clone()]]);
+        // on itself, or beside a page break: refused
+        assert!(!d.place(&chart, &chart, DropSide::Right));
+        let br = d.add(DesignBlockKind::PageBreak, None);
+        assert!(!d.place(&chart, &br, DropSide::Left));
+        assert!(!d.set_beside(&br, true));
+    }
+
+    #[test]
+    fn freeform_deleting_or_moving_the_first_block_of_a_line_keeps_the_others_on_their_line() {
+        let mut d = ReportDesign::default();
+        let a = d.add(DesignBlockKind::Heading { text: "a".into() }, None);
+        let b = d.add(DesignBlockKind::Text { template: "b".into() }, None);
+        let c = d.add(DesignBlockKind::Text { template: "c".into() }, None);
+        assert!(d.set_beside(&c, true));
+        assert_eq!(ids(&d), vec![vec![a.clone()], vec![b.clone(), c.clone()]]);
+        // the arrows swap places; the lines stay as they were
+        assert!(d.shift(&b, true));
+        assert_eq!(ids(&d), vec![vec![b.clone()], vec![a.clone(), c.clone()]]);
+        assert!(d.remove(&a));
+        assert_eq!(ids(&d), vec![vec![b.clone()], vec![c.clone()]], "c starts its line; it does not jump beside b");
+        // a new block goes after the selected block's whole line
+        assert!(d.set_beside(&c, true));
+        let n = d.add(DesignBlockKind::Text { template: "n".into() }, Some(&b));
+        assert_eq!(ids(&d), vec![vec![b.clone(), c.clone()], vec![n]]);
+        assert!(d.set_beside(&c, false));
+        assert_eq!(d.rows().len(), 3);
+    }
+
+    #[test]
+    fn freeform_blocks_side_by_side_print_in_their_columns_on_one_page() {
+        let mut d = ReportDesign::default();
+        let t = d.add(DesignBlockKind::Table { tab: "pivot".into() }, None);
+        let x = d.add(DesignBlockKind::Text { template: "Deposits grew {{Growth}} in the month.".into() }, None);
+        assert!(d.place(&x, &t, DropSide::Right));
+        assert_eq!(d.set_width(&t, 60.0), Some(60));
+        let doc = d.to_document("R", None, |_| Ok(table("By branch", 12))).expect("doc");
+        let [ReportBlock::Row { cells }] = doc.blocks.as_slice() else { panic!("one row: {:?}", doc.blocks) };
+        assert_eq!(cells.iter().map(|c| c.width_pct).collect::<Vec<_>>(), vec![60, 40]);
+        let live: HashMap<String, String> = [("Growth".to_string(), "4.2%".to_string())].into();
+        let p = paginate_report(&doc, &live).expect("paginated");
+        assert_eq!(p.pages.len(), 1);
+        let [PlacedElement::Row { cells, height_mm }] = p.pages[0].elements.as_slice() else { panic!("{:?}", p.pages[0].elements) };
+        let content = 210.0 - 2.0 * crate::pdf_layout::LEFT_MM;
+        assert!((cells[0].left_mm).abs() < 0.01);
+        assert!((cells[1].left_mm + cells[1].width_mm - content).abs() < 0.01, "the right block ends at the right margin");
+        assert!((cells[1].left_mm - cells[0].width_mm - ROW_GAP_MM).abs() < 0.01, "a gap between them");
+        assert!(matches!(&cells[0].elements[0], PlacedElement::TableSlice { rows, .. } if rows.len() == 12));
+        assert!(matches!(&cells[1].elements[0], PlacedElement::Paragraph { text } if text.contains("4.2%")));
+        assert!(*height_mm >= TABLE_TITLE_MM + TABLE_HEAD_MM + 12.0 * REPORT_ROW_MM, "the row is as tall as the table");
+        // text in the narrow column wraps to the column, not the page
+        let long = (0..60).map(|i| format!("word{i}")).collect::<Vec<_>>().join(" ");
+        let doc2 = ReportDocument { blocks: vec![ReportBlock::Row { cells: vec![RowCell { width_pct: 40, block: ReportBlock::Narrative { template: long } }] }], ..doc.clone() };
+        let p2 = paginate_report(&doc2, &live).expect("paginated");
+        let PlacedElement::Row { cells: c2, .. } = &p2.pages[0].elements[0] else { panic!() };
+        assert!(c2[0].width_mm < content * 0.41);
+        // and the PDF prints
+        let out = std::env::temp_dir().join("freeform_side_by_side.pdf");
+        let stats = export_report_pdf(&doc, &live, &out).expect("the PDF prints");
+        assert_eq!(stats.page_count, 1);
+        let _ = std::fs::remove_file(out);
+    }
+
+    #[test]
+    fn freeform_a_long_table_beside_another_block_is_refused_but_alone_and_narrow_it_runs_onto_the_next_page() {
+        let side = ReportBlock::Row { cells: vec![RowCell { width_pct: 50, block: table("Long", 120) }, RowCell { width_pct: 50, block: ReportBlock::Narrative { template: "x".into() } }] };
+        let doc = ReportDocument { title: "T".into(), margin_mm: crate::pdf_layout::LEFT_MM, include_toc: false, blocks: vec![side], ..Default::default() };
+        let e = paginate_report(&doc, &HashMap::new()).expect_err("refused");
+        let msg = format!("{e}");
+        assert!(msg.contains("The table 'Long'") && msg.contains("line of its own"), "{msg}");
+        // alone at 60%: every row once, over pages, each page's part in the narrow column
+        let alone = ReportBlock::Row { cells: vec![RowCell { width_pct: 60, block: table("Long", 120) }] };
+        let doc = ReportDocument { blocks: vec![ReportBlock::Narrative { template: "Intro".into() }, alone], ..doc };
+        let p = paginate_report(&doc, &HashMap::new()).expect("flows");
+        assert!(p.pages.len() >= 2);
+        let content = 210.0 - 2.0 * crate::pdf_layout::LEFT_MM;
+        let mut rows = 0;
+        for e in p.pages.iter().flat_map(|pg| &pg.elements) {
+            if let PlacedElement::Row { cells, .. } = e {
+                assert_eq!(cells.len(), 1);
+                assert!(cells[0].width_mm <= content * 0.6 + 0.01);
+                for el in &cells[0].elements {
+                    if let PlacedElement::TableSlice { rows: r, .. } = el {
+                        rows += r.len();
+                    }
+                }
+            }
+        }
+        assert_eq!(rows, 120, "every row once");
+        assert!(matches!(&p.pages[0].elements[0], PlacedElement::Paragraph { .. }), "the text before it stays full width");
+    }
+
+    #[test]
+    fn freeform_snap_and_shares() {
+        assert_eq!(snap_pct(3.0), MIN_BLOCK_PCT);
+        assert_eq!(snap_pct(47.4), 45);
+        assert_eq!(snap_pct(120.0), 100);
+        assert_eq!(equal_shares(2), vec![50, 50]);
+        assert_eq!(equal_shares(3), vec![35, 35, 30]);
+        assert_eq!(equal_shares(5), vec![20; 5]);
     }
 
     #[test]
