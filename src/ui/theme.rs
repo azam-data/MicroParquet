@@ -503,6 +503,12 @@ pub const PDF_TABLE_LIST_W: f32 = 300.0;
 pub const PDF_PREVIEW_TEXT_PT: f32 = 7.0;
 /// The smallest a text box's text is drawn on the page picture, in pixels.
 pub const PDF_PREVIEW_TEXT_MIN: f32 = 3.0;
+/// A piece of text is drawn smaller when it would be this much wider than on the PDF.
+pub const PDF_TEXT_FIT_SLACK: f32 = 1.02;
+/// Where the baseline sits in a line of text when the font does not say (share of its height).
+pub const PDF_BASELINE_SHARE: f32 = 0.8;
+/// Text this far (px) above or below the visible part of the page is not laid out.
+pub const PDF_TEXT_CULL_PX: f32 = 40.0;
 /// The marked band reaches this far above the top row's baseline, in PDF points (a line of text).
 pub const PDF_ROW_ABOVE_PT: f64 = 9.0;
 /// ... and this far below the bottom row's baseline.
@@ -538,6 +544,12 @@ pub const PDF_ZOOM_PERCENT: f64 = 100.0;
 pub const PDF_ZOOM_STEP: f32 = 1.5;
 /// R16c: the square handles on the middle of the box's edges (px).
 pub const PDF_EDGE_HANDLE_PX: f32 = 7.0;
+/// R21: the tallest the list of a recipe's tables is drawn in "Mark a table" (it scrolls).
+pub const PDF_TABLE_LIST_MAX_H: f32 = 120.0;
+/// R21: the controls under that list keep at least this much height.
+pub const PDF_MARK_CONTROLS_MIN_H: f32 = 200.0;
+/// R21: the size of the name over another table's outline on the page in "Mark a table".
+pub const PDF_OTHER_TABLE_LABEL_PX: f32 = 11.0;
 /// R16c: the width of a column-name box in the editor.
 pub const PDF_RENAME_W: f32 = 170.0;
 /// R16c: the saved-recipe list's row label width.
@@ -1835,3 +1847,28 @@ pub const WHATIF_GROWTH_MAX_PCT: f64 = 50.0;
 /// Phase 14: the assistant panel opens this much wider than the Steps panel, and keeps this much for its Ask button.
 pub const ASSISTANT_EXTRA_W: f32 = 24.0;
 pub const ASSISTANT_ASK_W: f32 = 64.0;
+
+// ---------------------------------------------------------------- R20: column pickers with search
+/// A list of columns with at least this many entries gets a search box at its top.
+pub const PICK_SEARCH_MIN: usize = 6;
+/// The search box's width in a column menu (the list can be narrower than the box).
+pub const PICK_SEARCH_W: f32 = 200.0;
+/// The height of the list under the search box in the shelves' "+ Add" menus.
+pub const PICK_MENU_LIST_H: f32 = 260.0;
+/// R20: room for "Also add to Data as a data source" in the pivot builder's footer.
+pub const PIVOT_FOOTER_CHOICE_W: f32 = 250.0;
+/// R20: the PDF table editor's rows: the row-gap setting's range and step (points), the row numbers beside the box.
+pub const PDF_ROW_TOL_MIN: f64 = 0.5;
+pub const PDF_ROW_TOL_MAX: f64 = 12.0;
+pub const PDF_ROW_TOL_STEP: f64 = 0.1;
+pub const PDF_ROW_NUMBER_PX: f32 = 10.0;
+pub const PDF_ROW_NUMBER_GAP: f32 = 3.0;
+/// How strongly a row left out is tinted red on the page picture.
+pub const PDF_LEFT_OUT_ALPHA: f32 = 0.18;
+/// R20: a row change made again on the same printed line takes the first back (points).
+pub const PDF_ROW_EDIT_NEAR_PT: f64 = 1.0;
+/// R20: the height a searchable list is taken to have before it was first drawn (to open it above when there is no room below).
+pub const PICK_POPUP_GUESS_H: f32 = 100.0;
+/// R20: the drop-down triangle of a searchable list, as a share of the icon box (as egui draws its own).
+pub const PICK_ICON_W_SHARE: f32 = 0.7;
+pub const PICK_ICON_H_SHARE: f32 = 0.45;

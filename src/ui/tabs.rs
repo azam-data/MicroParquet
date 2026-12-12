@@ -376,8 +376,14 @@ impl MicroParquetApp {
                 Some(spec) => pivot_tab_title(&spec),
                 None => format!("{} - {}", curr.title, step.short_label()),
             };
+            let is_pivot = step.is_pivot();
             new_steps.push(step);
-            self.create_tab_from_source(title, curr.source, new_steps, updated_formats);
+            let id = self.create_tab_from_source_with(title, curr.source, new_steps, updated_formats, None);
+            // R20: a pivot built from the Visuals shelves stays in Visuals unless it was also made a data source
+            if std::mem::take(&mut self.pivot_builder.keep_in_visuals) && is_pivot {
+                self.project.visual_only_ids.insert(id);
+                self.project.dirty = true;
+            }
         } else {
             let after = self.insert_after.take();
             if let Some(tab) = self.tabs.get_mut(self.active_tab) {
@@ -575,6 +581,7 @@ impl MicroParquetApp {
         if let Some(id) = closed_id {
             self.chart_tabs.remove(&id);
             self.project.report_ids.remove(&id);
+            self.project.visual_only_ids.remove(&id);
             self.nested_views.remove(&id);
             self.pivot_reports.remove(&id);
             self.tab_notes.remove(&id);
@@ -629,6 +636,7 @@ impl MicroParquetApp {
         let mut save_run_tab: Option<usize> = None;
         let mut select: Option<usize> = None;
         let mut new_tab = false;
+        let mut fresh_shelves = false;
         let mut start_rename: Option<usize> = None;
         let mut commit_rename: Option<(u64, Option<String>)> = None;
         let mut report = TabStripReport::default();
@@ -771,12 +779,17 @@ impl MicroParquetApp {
                             if view == micro_parquet::workspace::View::Report {
                                 let ctx = ui.ctx().clone();
                                 let plus = ui.menu_button(theme::ph::PLUS, |ui| {
+                                    // R20: back to empty shelves on the data tab (after a pivot or a chart took the shelf view's place)
+                                    if ui.button(format!("{}  New view from the shelves", theme::ph::CHART_BAR)).on_hover_text("Empty shelves on the data table, to build a new chart or pivot").clicked() {
+                                        fresh_shelves = true;
+                                        ui.close_menu();
+                                    }
                                     for id in [micro_parquet::commands::CommandId::ChartNew, micro_parquet::commands::CommandId::Pivot, micro_parquet::commands::CommandId::SendToReport] {
                                         self.command_menu_item(ui, &ctx, id);
                                     }
                                 });
                                 self.ws.plus_rect = Some(plus.response.rect);
-                                plus.response.on_hover_text("Add a chart, a pivot or the table you are on to the report");
+                                plus.response.on_hover_text("A new view from the shelves, a chart, a pivot, or the table you are on");
                             }
                             if view == micro_parquet::workspace::View::Data && theme::icon_button(ui, theme::ph::PLUS, "Open a file in a new tab").clicked() {
                                 new_tab = true;
@@ -805,6 +818,9 @@ impl MicroParquetApp {
                 self.selected_column = None;
                 self.init_tool_defaults_from_active_tab();
             }
+        }
+        if fresh_shelves {
+            self.fresh_shelf_view();
         }
         if new_tab {
             self.initiate_file_open(false);

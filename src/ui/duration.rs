@@ -37,28 +37,28 @@ impl MicroParquetApp {
                     ui.label("Computes Residual Years (T), Macaulay Duration, Modified Duration, DV01, and ΔEVE.");
                     ui.horizontal(|ui| {
                         ui.label("Balance Col:");
-                        egui::ComboBox::from_id_salt("dur_bal")
+                        crate::ui::colpick::SearchCombo::from_id_salt("dur_bal")
                             .selected_text(&self.duration.bal_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.duration.bal_col, c.clone(), c);
                                 }
                             });
                         ui.label("Int Rate / Yield Col (%):");
-                        egui::ComboBox::from_id_salt("dur_rt")
+                        crate::ui::colpick::SearchCombo::from_id_salt("dur_rt")
                             .selected_text(&self.duration.rate_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.duration.rate_col, c.clone(), c);
                                 }
                             });
                     });
                     ui.horizontal(|ui| {
                         ui.label("Maturity Date Col:");
-                        egui::ComboBox::from_id_salt("dur_mat")
+                        crate::ui::colpick::SearchCombo::from_id_salt("dur_mat")
                             .selected_text(&self.duration.mat_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.duration.mat_col, c.clone(), c);
                                 }
                             });

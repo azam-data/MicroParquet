@@ -98,28 +98,28 @@ impl MicroParquetApp {
                     ui.label("NII_Impact_BDT is signed (+ asset, − liability). Shocked_Annual_Int is gross income or expense after the shock, unsigned.");
                     ui.horizontal(|ui| {
                         ui.label("Balance Col:");
-                        egui::ComboBox::from_id_salt("shk_bal")
+                        crate::ui::colpick::SearchCombo::from_id_salt("shk_bal")
                             .selected_text(&self.shock.bal_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.shock.bal_col, c.clone(), c);
                                 }
                             });
                         ui.label("Int Rate Col:");
-                        egui::ComboBox::from_id_salt("shk_rt")
+                        crate::ui::colpick::SearchCombo::from_id_salt("shk_rt")
                             .selected_text(&self.shock.rate_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.shock.rate_col, c.clone(), c);
                                 }
                             });
                     });
                     ui.horizontal(|ui| {
                         ui.label("Maturity Date Col:");
-                        egui::ComboBox::from_id_salt("shk_mat")
+                        crate::ui::colpick::SearchCombo::from_id_salt("shk_mat")
                             .selected_text(&self.shock.mat_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.shock.mat_col, c.clone(), c);
                                 }
                             });
@@ -156,9 +156,11 @@ impl MicroParquetApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Repricing Date Col:");
                         let shown = if self.shock.reprice_col.is_empty() { "(none: use the maturity)".to_string() } else { self.shock.reprice_col.clone() };
-                        egui::ComboBox::from_id_salt("shk_rep").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.shock.reprice_col, String::new(), "(none: use the maturity)");
-                            for c in &avail_cols {
+                        crate::ui::colpick::SearchCombo::from_id_salt("shk_rep").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                            if pick_q.is_empty() {
+                                ui.selectable_value(&mut self.shock.reprice_col, String::new(), "(none: use the maturity)");
+                            }
+                            for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                 ui.selectable_value(&mut self.shock.reprice_col, c.clone(), c);
                             }
                         });
@@ -176,8 +178,8 @@ impl MicroParquetApp {
                         ui.add_enabled_ui(!self.shock.beta_file.is_empty(), |ui| {
                             ui.label("Product Col:");
                             let shown = if self.shock.product_col.is_empty() { "(choose)".to_string() } else { self.shock.product_col.clone() };
-                            egui::ComboBox::from_id_salt("shk_prod").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            crate::ui::colpick::SearchCombo::from_id_salt("shk_prod").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.shock.product_col, c.clone(), c);
                                 }
                             });

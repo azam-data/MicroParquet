@@ -32,6 +32,28 @@ pub struct PdfTextBox {
     /// Estimated width in points (from the font size; 0 when unknown). Used to find the gaps between columns.
     #[serde(default)]
     pub w: f64,
+    /// Font size in points as printed (0 when unknown). The page picture draws the text at this
+    /// size, so it sits in the same space it has on the PDF.
+    #[serde(default)]
+    pub size: f64,
+}
+
+/// A ruled line printed on a page (a table's cell border or underline), in PDF points. The page
+/// picture draws these so the table looks as it does in the PDF, and column lines snap to them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PdfRule {
+    pub page: usize,
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+impl PdfRule {
+    /// A line that runs up and down the page (x0 = x1, to within half a point).
+    pub fn is_vertical(&self) -> bool {
+        (self.x0 - self.x1).abs() <= 0.5 && (self.y0 - self.y1).abs() > 0.5
+    }
 }
 
 /// Column boundary in points (PDF x-coordinate range `[x_min, x_max)`).
@@ -468,6 +490,8 @@ struct RawSpan {
     y: f64,
     font_size: f64,
     text: String,
+    /// The printed width in points, from the font's own glyph widths (None when the font has none).
+    w: Option<f64>,
 }
 
 pub(crate) fn estimate_text_width(s: &str, fs: f64) -> f64 {
@@ -507,20 +531,38 @@ fn merge_raw_spans(mut spans: Vec<RawSpan>) -> Vec<PdfTextBox> {
     }
 
     let mut out = Vec::new();
+    let push = |out: &mut Vec<PdfTextBox>, pg: usize, sx: f64, sy: f64, ex: f64, fs: f64, txt: &str| {
+        let norm = normalize_pdf_text(txt);
+        if !norm.is_empty() {
+            out.push(PdfTextBox { page: pg, x: sx, y: sy, text: norm, w: (ex - sx).max(0.0), size: fs });
+        }
+    };
     for mut line in lines {
         line.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
-        let mut cur: Option<(usize, f64, f64, f64, f64, String)> = None; // (page, start_x, y, end_x, fs, text)
+        let mut cur: Option<(usize, f64, f64, f64, f64, String, f64)> = None; // (page, start_x, y, end_x, fs, text, printed size)
         for sp in line {
             let fs = sp.font_size.clamp(5.0, 36.0);
-            let est_w = estimate_text_width(&sp.text, fs);
-            if let Some((pg, sx, sy, ex, cfs, ref mut txt)) = cur {
+            // The true printed width when the font says it, else an estimate from the size.
+            let span_w = sp.w.filter(|w| *w > 0.0).unwrap_or_else(|| estimate_text_width(&sp.text, fs));
+            if sp.text.trim().is_empty() {
+                // A space drawn on its own between two words: it joins them with a space when it
+                // follows the text before it, and is dropped anywhere else. The text's end is not
+                // moved, so a trailing space never widens a box.
+                if let Some(c) = cur.as_mut() {
+                    if sp.x - c.3 <= c.4.max(fs) * 0.25 && !c.5.ends_with(' ') {
+                        c.5.push(' ');
+                    }
+                }
+                continue;
+            }
+            if let Some((pg, sx, sy, ex, cfs, ref mut txt, psize)) = cur {
                 let gap = sp.x - ex;
                 let ref_fs = cfs.max(fs);
                 // Join letter fragments directly when gap is tiny; join words with a space when gap is word-sized.
                 if gap <= ref_fs * 0.25 {
                     txt.push_str(&sp.text);
                     if let Some(c) = cur.as_mut() {
-                        c.3 = (sp.x + est_w).max(ex);
+                        c.3 = (sp.x + span_w).max(ex);
                         c.4 = ref_fs;
                     }
                     continue;
@@ -530,36 +572,18 @@ fn merge_raw_spans(mut spans: Vec<RawSpan>) -> Vec<PdfTextBox> {
                     }
                     txt.push_str(&sp.text);
                     if let Some(c) = cur.as_mut() {
-                        c.3 = (sp.x + est_w).max(ex);
+                        c.3 = (sp.x + span_w).max(ex);
                         c.4 = ref_fs;
                     }
                     continue;
                 } else {
-                    let norm = normalize_pdf_text(txt);
-                    if !norm.is_empty() {
-                        out.push(PdfTextBox {
-                            page: pg,
-                            x: sx,
-                            y: sy,
-                            text: norm,
-                            w: (ex - sx).max(0.0),
-                        });
-                    }
+                    push(&mut out, pg, sx, sy, ex, psize, txt);
                 }
             }
-            cur = Some((sp.page, sp.x, sp.y, sp.x + est_w, fs, sp.text));
+            cur = Some((sp.page, sp.x, sp.y, sp.x + span_w, fs, sp.text, sp.font_size));
         }
-        if let Some((pg, sx, sy, ex, _, txt)) = cur {
-            let norm = normalize_pdf_text(&txt);
-            if !norm.is_empty() {
-                out.push(PdfTextBox {
-                    page: pg,
-                    x: sx,
-                    y: sy,
-                    text: norm,
-                    w: (ex - sx).max(0.0),
-                });
-            }
+        if let Some((pg, sx, sy, ex, _, txt, psize)) = cur {
+            push(&mut out, pg, sx, sy, ex, psize, &txt);
         }
     }
     out
@@ -597,6 +621,167 @@ pub fn extract_pdf_text_boxes(pdf_bytes: &[u8]) -> Result<Vec<PdfTextBox>> {
     extract_pdf_text_boxes_legacy(pdf_bytes)
 }
 
+/// The ruled lines of every page: cell borders and underlines, drawn either as stroked paths or
+/// (as Excel does) as thin filled rectangles. Filled areas wider than a line (cell shading) are
+/// left out. Used only to draw the page picture and to snap column lines; nothing is read from them.
+pub fn extract_pdf_rules(pdf_bytes: &[u8]) -> Vec<PdfRule> {
+    let Ok(doc) = lopdf::Document::load_mem(pdf_bytes) else { return Vec::new() };
+    let mut out = Vec::new();
+    for (page_num, page_id) in doc.get_pages() {
+        let xobjects = collect_page_xobjects(&doc, page_id);
+        if let Ok(content) = doc.get_page_content(page_id) {
+            let mut page_rules = Vec::new();
+            rules_from_content(&doc, &content, page_num as usize, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], &xobjects, 0, &mut page_rules);
+            out.extend(page_rules);
+        }
+    }
+    out
+}
+
+/// The most ruled lines kept for one page: a page drawn with thousands of tiny strokes (a chart, a
+/// pattern) is not a table's borders, and drawing them all would slow the picture down.
+const MAX_RULES_PER_PAGE: usize = 6000;
+/// A filled rectangle at most this thick (points) is a line, not shading.
+const RULE_MAX_THICKNESS: f64 = 2.0;
+
+fn rules_from_content(
+    doc: &lopdf::Document,
+    content_bytes: &[u8],
+    page: usize,
+    initial_ctm: [f64; 6],
+    xobjects: &std::collections::HashMap<String, lopdf::ObjectId>,
+    depth: usize,
+    out: &mut Vec<PdfRule>,
+) {
+    if depth > 6 || out.len() >= MAX_RULES_PER_PAGE {
+        return;
+    }
+    let Ok(content) = lopdf::content::Content::decode(content_bytes) else { return };
+    let mut ctm = initial_ctm;
+    let mut stack: Vec<[f64; 6]> = Vec::new();
+    // The path being built: line segments and rectangles, already in page space.
+    let mut segs: Vec<((f64, f64), (f64, f64))> = Vec::new();
+    let mut rects: Vec<[(f64, f64); 4]> = Vec::new();
+    let mut cur: Option<(f64, f64)> = None;
+    let mut start: Option<(f64, f64)> = None;
+    let nums = |ops: &[lopdf::Object]| -> Vec<f64> { ops.iter().filter_map(obj_as_f64).collect() };
+    for op in &content.operations {
+        if out.len() >= MAX_RULES_PER_PAGE {
+            return;
+        }
+        let o = op.operator.as_str();
+        match o {
+            "q" => stack.push(ctm),
+            "Q" => {
+                if let Some(m) = stack.pop() {
+                    ctm = m;
+                }
+            }
+            "cm" => {
+                let v = nums(&op.operands);
+                if v.len() >= 6 {
+                    ctm = mul_mat([v[0], v[1], v[2], v[3], v[4], v[5]], ctm);
+                }
+            }
+            "m" => {
+                let v = nums(&op.operands);
+                if v.len() >= 2 {
+                    let p = apply_mat(ctm, v[0], v[1]);
+                    cur = Some(p);
+                    start = Some(p);
+                }
+            }
+            "l" => {
+                let v = nums(&op.operands);
+                if let (Some(a), true) = (cur, v.len() >= 2) {
+                    let p = apply_mat(ctm, v[0], v[1]);
+                    segs.push((a, p));
+                    cur = Some(p);
+                }
+            }
+            "c" | "v" | "y" => {
+                // Curves are not lines of a table: move on to their end point.
+                let v = nums(&op.operands);
+                if v.len() >= 2 {
+                    cur = Some(apply_mat(ctm, v[v.len() - 2], v[v.len() - 1]));
+                }
+            }
+            "h" => {
+                if let (Some(a), Some(s0)) = (cur, start) {
+                    segs.push((a, s0));
+                    cur = Some(s0);
+                }
+            }
+            "re" => {
+                let v = nums(&op.operands);
+                if v.len() >= 4 {
+                    let (x, y, w, h) = (v[0], v[1], v[2], v[3]);
+                    let c = [apply_mat(ctm, x, y), apply_mat(ctm, x + w, y), apply_mat(ctm, x + w, y + h), apply_mat(ctm, x, y + h)];
+                    rects.push(c);
+                    cur = Some(c[0]);
+                    start = Some(c[0]);
+                }
+            }
+            "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {
+                let stroke = matches!(o, "S" | "s" | "B" | "B*" | "b" | "b*");
+                let fill = matches!(o, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+                if stroke {
+                    for (a, b) in &segs {
+                        out.push(PdfRule { page, x0: a.0, y0: a.1, x1: b.0, y1: b.1 });
+                    }
+                }
+                for c in &rects {
+                    let xs = [c[0].0, c[1].0, c[2].0, c[3].0];
+                    let ys = [c[0].1, c[1].1, c[2].1, c[3].1];
+                    let (x0, x1) = (xs.iter().copied().fold(f64::MAX, f64::min), xs.iter().copied().fold(f64::MIN, f64::max));
+                    let (y0, y1) = (ys.iter().copied().fold(f64::MAX, f64::min), ys.iter().copied().fold(f64::MIN, f64::max));
+                    let (w, h) = (x1 - x0, y1 - y0);
+                    if (stroke || fill) && h <= RULE_MAX_THICKNESS && w > h {
+                        // A thin rectangle lying flat: a horizontal line through its middle.
+                        let ym = (y0 + y1) / 2.0;
+                        out.push(PdfRule { page, x0, y0: ym, x1, y1: ym });
+                    } else if (stroke || fill) && w <= RULE_MAX_THICKNESS && h >= w {
+                        let xm = (x0 + x1) / 2.0;
+                        out.push(PdfRule { page, x0: xm, y0, x1: xm, y1 });
+                    } else if stroke {
+                        // A stroked box: its four sides.
+                        for (a, b) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))] {
+                            out.push(PdfRule { page, x0: a.0, y0: a.1, x1: b.0, y1: b.1 });
+                        }
+                    }
+                }
+                segs.clear();
+                rects.clear();
+                cur = None;
+                start = None;
+            }
+            "Do" if !op.operands.is_empty() => {
+                let Ok(name) = op.operands[0].as_name() else { continue };
+                let Some(&xid) = xobjects.get(String::from_utf8_lossy(name).as_ref()) else { continue };
+                let Ok(lopdf::Object::Stream(stream)) = doc.get_object(xid) else { continue };
+                if stream.dict.get(b"Subtype").ok().and_then(|o| o.as_name().ok()) != Some(b"Form") {
+                    continue;
+                }
+                let form_mat = match stream.dict.get(b"Matrix").ok().and_then(|o| o.as_array().ok()) {
+                    Some(arr) if arr.len() >= 6 => {
+                        let v: Vec<f64> = arr.iter().filter_map(obj_as_f64).collect();
+                        if v.len() >= 6 {
+                            [v[0], v[1], v[2], v[3], v[4], v[5]]
+                        } else {
+                            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+                        }
+                    }
+                    _ => [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                };
+                let bytes = stream.decompressed_content().unwrap_or_else(|_| stream.content.clone());
+                let (_, form_x) = form_resources(doc, &stream.dict, &std::collections::HashMap::new(), xobjects);
+                rules_from_content(doc, &bytes, page, mul_mat(form_mat, ctm), &form_x, depth + 1, out);
+            }
+            _ => {}
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 struct FontDecoder {
     /// 2-byte (or 1-byte) character code -> decoded Unicode string from `/ToUnicode`.
@@ -605,9 +790,39 @@ struct FontDecoder {
     /// Single-byte `/Encoding /Differences` overrides.
     differences: std::collections::HashMap<u8, char>,
     is_two_byte: bool,
+    /// Glyph widths by character code, in thousandths of the font size (`/Widths` of a simple
+    /// font, `/W` of a composite font's descendant). Empty: the font gives none.
+    widths: std::collections::HashMap<u32, f64>,
+    /// The width of a code not in `widths` (`/MissingWidth`, or `/DW` of a composite font).
+    default_width: Option<f64>,
+    /// A composite (Type0) font: two bytes per character code.
+    composite: bool,
 }
 
 impl FontDecoder {
+    /// The character codes of a string as this font reads them.
+    fn codes(&self, bytes: &[u8]) -> Vec<u32> {
+        if self.composite {
+            bytes.chunks(2).map(|c| if c.len() == 2 { u16::from_be_bytes([c[0], c[1]]) as u32 } else { c[0] as u32 }).collect()
+        } else {
+            bytes.iter().map(|b| *b as u32).collect()
+        }
+    }
+
+    /// How far a string moves the text cursor, in thousandths of the font size, plus the number of
+    /// codes and of single-byte spaces in it (for character and word spacing). None when the font
+    /// gives no widths.
+    fn advance(&self, bytes: &[u8]) -> Option<(f64, usize, usize)> {
+        if self.widths.is_empty() && self.default_width.is_none() {
+            return None;
+        }
+        let codes = self.codes(bytes);
+        let fallback = self.default_width.unwrap_or(0.0);
+        let total = codes.iter().map(|c| self.widths.get(c).copied().unwrap_or(fallback)).sum();
+        let spaces = if self.composite { 0 } else { codes.iter().filter(|c| **c == 32).count() };
+        Some((total, codes.len(), spaces))
+    }
+
     fn decode(&self, bytes: &[u8]) -> String {
         if !self.cmap_2.is_empty() || !self.cmap_1.is_empty() {
             let mut out = String::new();
@@ -843,7 +1058,67 @@ fn font_decoder(doc: &lopdf::Document, font_dict: &lopdf::Dictionary) -> FontDec
         }
         dec.is_two_byte = false;
     }
+    dec.composite = composite;
+    read_font_widths(doc, font_dict, composite, &mut dec);
     dec
+}
+
+/// An object, with a reference followed to what it points at.
+fn resolve<'a>(doc: &'a lopdf::Document, o: &'a lopdf::Object) -> Option<&'a lopdf::Object> {
+    doc.dereference(o).ok().map(|(_, o)| o)
+}
+
+/// The glyph widths of a font: `/FirstChar` + `/Widths` (+ `/MissingWidth`) for a simple font,
+/// `/DW` + `/W` of the descendant font for a composite one. A font without them keeps none, and
+/// its text widths are estimated from the font size as before.
+fn read_font_widths(doc: &lopdf::Document, font: &lopdf::Dictionary, composite: bool, dec: &mut FontDecoder) {
+    let get = |d: &'_ lopdf::Dictionary, k: &[u8]| -> Option<lopdf::Object> { d.get(k).ok().and_then(|o| resolve(doc, o)).cloned() };
+    if composite {
+        let Some(lopdf::Object::Array(desc)) = get(font, b"DescendantFonts") else { return };
+        let Some(lopdf::Object::Dictionary(cid)) = desc.first().and_then(|o| resolve(doc, o)).cloned() else { return };
+        dec.default_width = Some(get(&cid, b"DW").as_ref().and_then(obj_as_f64).unwrap_or(1000.0));
+        if let Some(lopdf::Object::Array(w)) = get(&cid, b"W") {
+            let mut i = 0;
+            while i < w.len() {
+                let Some(first) = resolve(doc, &w[i]).and_then(obj_as_f64) else { break };
+                match w.get(i + 1).and_then(|o| resolve(doc, o)) {
+                    Some(lopdf::Object::Array(list)) => {
+                        for (k, v) in list.iter().enumerate() {
+                            if let Some(v) = resolve(doc, v).and_then(obj_as_f64) {
+                                dec.widths.insert(first as u32 + k as u32, v);
+                            }
+                        }
+                        i += 2;
+                    }
+                    Some(last) => {
+                        let (Some(last), Some(v)) = (obj_as_f64(last), w.get(i + 2).and_then(|o| resolve(doc, o)).and_then(obj_as_f64)) else { break };
+                        // A range that is not plausible is not read (a broken file must not hang here).
+                        if last >= first && last - first <= 65_535.0 {
+                            for c in first as u32..=last as u32 {
+                                dec.widths.insert(c, v);
+                            }
+                        }
+                        i += 3;
+                    }
+                    None => break,
+                }
+            }
+        }
+        return;
+    }
+    let first = get(font, b"FirstChar").as_ref().and_then(obj_as_f64);
+    if let (Some(first), Some(lopdf::Object::Array(w))) = (first, get(font, b"Widths")) {
+        for (k, v) in w.iter().enumerate() {
+            if let Some(v) = resolve(doc, v).and_then(obj_as_f64) {
+                dec.widths.insert(first as u32 + k as u32, v);
+            }
+        }
+        let missing = match get(font, b"FontDescriptor") {
+            Some(lopdf::Object::Dictionary(fd)) => get(&fd, b"MissingWidth").as_ref().and_then(obj_as_f64),
+            _ => None,
+        };
+        dec.default_width = Some(missing.unwrap_or(0.0));
+    }
 }
 
 fn collect_page_fonts(
@@ -979,21 +1254,31 @@ fn extract_from_content_bytes(
     // q/Q save and restore the whole graphics state, the text font and leading included: a font set
     // between q and Q must not carry on past the Q (Word-made PDFs set a Type0 font inside q..Q and
     // then draw one-byte text after it with the font the Q restored).
-    let mut ctm_stack: Vec<([f64; 6], Option<String>, f64, f64)> = Vec::new();
+    let mut ctm_stack: Vec<([f64; 6], Option<String>, f64, f64, (f64, f64, f64))> = Vec::new();
     let mut in_bt = false;
     let mut tm = ident;
     let mut tlm = ident;
     let mut leading = 12.0_f64;
     let mut cur_font: Option<String> = None;
     let mut cur_font_size = 9.0_f64;
+    // Character spacing, word spacing and horizontal scaling (Tc, Tw, Tz): they widen the text.
+    let (mut tc, mut tw, mut th) = (0.0_f64, 0.0_f64, 1.0_f64);
     let default_dec = FontDecoder::default();
+    // The printed width of a string (PDF points) and how far it moves the cursor in text space.
+    let measure = |dec: &FontDecoder, bytes: &[u8], kerns: f64, size: f64, tc: f64, tw: f64, th: f64, tm: &[f64; 6], ctm: &[f64; 6]| -> Option<(f64, f64)> {
+        let (adv, n, spaces) = dec.advance(bytes)?;
+        let tx = ((adv - kerns) / 1000.0 * size + tc * n as f64 + tw * spaces as f64) * th;
+        let w = tx * tm[0].hypot(tm[1]) * ctm[0].hypot(ctm[1]);
+        Some((w.max(0.0), tx))
+    };
 
     for op in &content.operations {
         match op.operator.as_str() {
-            "q" => ctm_stack.push((ctm, cur_font.clone(), cur_font_size, leading)),
+            "q" => ctm_stack.push((ctm, cur_font.clone(), cur_font_size, leading, (tc, tw, th))),
             "Q" => {
-                if let Some((prev, font, size, lead)) = ctm_stack.pop() {
+                if let Some((prev, font, size, lead, spacing)) = ctm_stack.pop() {
                     ctm = prev;
+                    (tc, tw, th) = spacing;
                     cur_font = font;
                     cur_font_size = size;
                     leading = lead;
@@ -1080,6 +1365,9 @@ fn extract_from_content_bytes(
                     }
                 }
             }
+            "Tc" if !op.operands.is_empty() => tc = obj_as_f64(&op.operands[0]).unwrap_or(0.0),
+            "Tw" if !op.operands.is_empty() => tw = obj_as_f64(&op.operands[0]).unwrap_or(0.0),
+            "Tz" if !op.operands.is_empty() => th = obj_as_f64(&op.operands[0]).unwrap_or(100.0) / 100.0,
             "TL" if !op.operands.is_empty() => {
                 if let Some(v) = obj_as_f64(&op.operands[0]) {
                     leading = v;
@@ -1130,16 +1418,25 @@ fn extract_from_content_bytes(
                         .and_then(|f| fonts.get(f))
                         .unwrap_or(&default_dec);
                     let decoded = dec.decode(bytes);
-                    if !decoded.trim().is_empty() {
+                    let measured = measure(dec, bytes, 0.0, cur_font_size, tc, tw, th, &tm, &ctm);
+                    // A string of spaces is kept when its width is known: it is the space between two
+                    // words drawn one after the other, and the merge below needs it.
+                    if !decoded.trim().is_empty() || (measured.is_some() && !decoded.is_empty()) {
                         let (x, y) = apply_mat(ctm, tm[4], tm[5]);
-                        let eff_fs = (cur_font_size * tm[0].hypot(tm[1]) * ctm[0].hypot(ctm[1])).max(5.0);
+                        let eff_fs = cur_font_size * tm[0].hypot(tm[1]) * ctm[0].hypot(ctm[1]);
                         out.push(RawSpan {
                             page,
                             x,
                             y,
                             font_size: eff_fs,
                             text: decoded,
+                            w: measured.map(|m| m.0),
                         });
+                    }
+                    // The cursor moves on past the string, so the next one in the same text block
+                    // starts where this one ends (only known when the font gives its widths).
+                    if let Some((_, tx)) = measured {
+                        tm = mul_mat([1.0, 0.0, 0.0, 1.0, tx, 0.0], tm);
                     }
                 }
             }
@@ -1150,34 +1447,45 @@ fn extract_from_content_bytes(
                         .and_then(|f| fonts.get(f))
                         .unwrap_or(&default_dec);
                     let mut joined = String::new();
+                    let mut all_bytes: Vec<u8> = Vec::new();
+                    let mut kerns = 0.0_f64;
                     for item in items {
                         match item {
                             lopdf::Object::String(bytes, _) => {
                                 joined.push_str(&dec.decode(bytes));
+                                all_bytes.extend_from_slice(bytes);
                             }
-                            lopdf::Object::Real(kern) if (*kern as f64) < -180.0 => {
-                                if !joined.ends_with(' ') && !joined.is_empty() {
+                            lopdf::Object::Real(kern) => {
+                                kerns += *kern as f64;
+                                if (*kern as f64) < -180.0 && !joined.ends_with(' ') && !joined.is_empty() {
                                     joined.push(' ');
                                 }
                             }
-                            lopdf::Object::Integer(kern) if (*kern as f64) < -180.0 => {
-                                if !joined.ends_with(' ') && !joined.is_empty() {
+                            lopdf::Object::Integer(kern) => {
+                                kerns += *kern as f64;
+                                if (*kern as f64) < -180.0 && !joined.ends_with(' ') && !joined.is_empty() {
                                     joined.push(' ');
                                 }
                             }
                             _ => {}
                         }
                     }
-                    if !joined.trim().is_empty() {
+                    // Word spacing counts the spaces of the strings only (decoded text may hold added ones).
+                    let measured = measure(dec, &all_bytes, kerns, cur_font_size, tc, tw, th, &tm, &ctm);
+                    if !joined.trim().is_empty() || (measured.is_some() && !joined.is_empty()) {
                         let (x, y) = apply_mat(ctm, tm[4], tm[5]);
-                        let eff_fs = (cur_font_size * tm[0].hypot(tm[1]) * ctm[0].hypot(ctm[1])).max(5.0);
+                        let eff_fs = cur_font_size * tm[0].hypot(tm[1]) * ctm[0].hypot(ctm[1]);
                         out.push(RawSpan {
                             page,
                             x,
                             y,
                             font_size: eff_fs,
                             text: joined,
+                            w: measured.map(|m| m.0),
                         });
+                    }
+                    if let Some((_, tx)) = measured {
+                        tm = mul_mat([1.0, 0.0, 0.0, 1.0, tx, 0.0], tm);
                     }
                 }
             }
@@ -1296,6 +1604,7 @@ fn parse_content_stream_text(stream: &str, page: usize, out: &mut Vec<PdfTextBox
                     x: cur_x,
                     y: cur_y,
                     w: estimate_text_width(trimmed, 7.0),
+                    size: 7.0,
                     text: trimmed.to_string(),
                 });
             }
@@ -2494,6 +2803,8 @@ pub struct PdfScan {
     /// Page width and height in points (from the page's MediaBox), for the preview.
     pub page_sizes: BTreeMap<usize, (f64, f64)>,
     pub boxes: Vec<PdfTextBox>,
+    /// The ruled lines of every page (cell borders), for the page picture.
+    pub rules: Vec<PdfRule>,
     pub trials: Vec<RecipeTrial>,
     /// The folders the recipes were read from (named on the refusal screen).
     pub recipe_dirs: Vec<std::path::PathBuf>,
@@ -2514,6 +2825,11 @@ impl PdfScan {
     /// The text boxes of one page.
     pub fn page_boxes(&self, page: usize) -> impl Iterator<Item = &PdfTextBox> {
         self.boxes.iter().filter(move |b| b.page == page)
+    }
+
+    /// The ruled lines of one page.
+    pub fn page_rules(&self, page: usize) -> impl Iterator<Item = &PdfRule> {
+        self.rules.iter().filter(move |r| r.page == page)
     }
 
     /// The page size in points: the MediaBox, or (when the file has none) the extent of the text.
@@ -2697,5 +3013,6 @@ pub fn scan_pdf_publication(pdf_path: &Path, recipe_dirs: &[std::path::PathBuf])
         };
         trials.push(RecipeTrial { recipe, outcome });
     }
-    Ok(PdfScan { path: pdf_path.to_path_buf(), issue, pages, page_sizes, boxes, trials, recipe_dirs: recipe_dirs.to_vec() })
+    let rules = extract_pdf_rules(&bytes);
+    Ok(PdfScan { path: pdf_path.to_path_buf(), issue, pages, page_sizes, boxes, rules, trials, recipe_dirs: recipe_dirs.to_vec() })
 }

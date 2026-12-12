@@ -1,66 +1,44 @@
-# U3: freeform Report studio layout (decisions)
+# U3: open maximised, and a chart dialog of its own (decisions)
 
-Scope: the owner's point 5 of 12 Dec 2026. Report studio blocks stacked one under another; the owner wants to make a block
-narrower and put another block beside it (for example a chart with a table or text next to it), and to drag blocks around.
-Both editions (the Report studio is shared).
+Scope: the owner's app check of 12 Dec 2026, points 1 and 4: the app does not open full screen; making a chart still sends
+the user to the Data side panel, and should be an independent dialog like the pivot table. Both editions.
 
-## Layout model: lines of blocks, not free x/y
-- A block has a width (percent of the page's content width, 20 to 100 in steps of 5) and a "beside" flag: it sits to the right
-  of the block before it, on the same line, while the line's widths add up to 100% at most. A page break is always a line of
-  its own. Up to five blocks fit a line (20% each).
-- Chosen over free x/y positions (a canvas like the dashboard) because the report is paper: tables and text run onto the next
-  page, and the PDF must work out where each page ends. Lines keep that working: a line is as tall as its tallest block, and
-  everything under it moves down. Free positions would let blocks overlap and leave no rule for a table longer than a page.
-- Saved in the project as two new fields of each block (`width`, `beside`, both `serde(default)`). A report saved before has
-  width 0 and beside false on every block, which means full width on a line of its own: it opens, looks and prints exactly as
-  before (pinned by a test that also checks the PDF document has no rows).
+## 1. The window opens maximised (and stays so)
+- Cause: R20 (PR 61, not merged) added `with_maximized(true)`, but eframe 0.29 asks for `WINDOW_SIZE` again right after the
+  window is made (`apply_viewport_builder_to_window` → `request_inner_size`), and on Windows winit takes a maximised window
+  out of maximised when its size is set. So the window opened at 1240 × 760 even with the flag.
+- Fix: keep `with_maximized(true)` and send `ViewportCommand::Maximized(true)` once when the app starts; eframe carries it out
+  after the first frame, when the size request is behind it. `WINDOW_SIZE` stays the size the window takes when it is restored.
+- Maximised, not full screen (no title bar): the Windows taskbar, the title bar and the close button stay. Same as R20.
+- PR 61 adds the same `with_maximized(true)` line: whichever merges second needs a one-line merge in `src/app.rs`.
+- Not testable here (no Windows window in the sandbox): checked in the owner's Windows build.
 
-## Designer
-- Drag to move: each block has a grip (six dots) at the left of its toolbar; its name tag drags too (a click still opens it).
-  While dragging, the block under the pointer is tinted and one of its edges is marked, and a tip says where the block will go:
-  - left or right quarter of a block: beside it, on that side;
-  - top or bottom half: on a line of its own, above or below the target's whole line.
-  Letting go anywhere else, or pressing Escape, leaves the block where it was.
-- When a block dropped beside others would make the line wider than 100%, the line's blocks share it equally (2: 50/50,
-  3: 35/35/30, 4: 25 each, 5: 20 each). A line that still has room keeps the widths as they are.
-- Width: drag a block's right edge. When there is a block to its right, the two trade width (the divider between them moves,
-  the line keeps its width); the last block of a line can grow only into the room the line has left. A tip shows the width
-  while dragging. Widths snap to 5%.
-- Keyboard path: a selected block shows a Width list (100, 75, 60, 50, 40, 25%) and a "Beside the block before" tick box.
-  The up and down arrows still swap a block with the one before or after it; each takes the other's place and width on its
-  line, so lines stay as they were.
-- A new block from the Add buttons goes after the selected block's whole line, full width on a line of its own.
-- Deleting or moving out the first block of a line leaves the rest of that line together (the next block starts the line; it
-  does not jump up beside the line above).
-- Every drag, resize, width pick or tick is one undo step (the existing report undo snapshot, taken when the mouse is let go).
-- Viewer mode draws the lines but has no grips, no edges to drag and no Width list.
-- A KPI strip in a narrow block puts its cards under each other as needed, so it never pushes the line wider than the page.
-  A block's toolbar leaves out its width (e.g. "40%") when the block is under 260 pt wide; the Width list shows it.
+## 4. The chart dialog
+- Everything that starts or edits a chart opens the chart studio in a dialog titled "Chart": the toolbar's Chart button
+  (Data and Report toolbars), New chart ▸ a card or "Use this chart", Chart this result, a banking template, Open saved chart,
+  Edit on a chart tab, and closing the chart's own window (Pop out). None of them opens the Data side panel or switches page:
+  the user stays on Visuals, Report or wherever they were.
+- The dialog is as wide as the pivot builder (`DIALOG_W_PIVOT_BUILDER_OPEN`, up to 1,600 pt) and as tall as the window allows.
+  The controls sit in a 330 pt column on the left (they scroll); the chart fills the rest, the same "wide" studio the Pop out
+  window already used, so no chart code was duplicated.
+- Top row: "Data: <tab>" on the left; "Chart forms…" (back to the gallery) and "Pop out" (own window, where windows work) on
+  the right. Bottom: "Open as chart tab" (primary; makes the chart tab and closes the dialog) and "Close". Save chart… and
+  Open saved chart… stay among the controls; their own dialogs come back to the chart dialog when they close. Close on the
+  gallery also comes back to it. Esc closes the dialog (a text box or open drop-down list takes Esc first).
+- While a chart tab is edited, the editing banner's "Update chart tab" is used instead of "Open as chart tab"; updating ends
+  the dialog.
+- The Chart button closes the dialog when it is open (it was a show/hide toggle before). While the chart is popped out, the
+  button says the chart is in its own window instead of opening a second studio.
+- "More chart forms" (Combo, Funnel …) in the gallery still go to the Visuals studio, as in R14.
+- The side panel's Chart tab is kept (View ▸ Side panel, Classic layout), but nothing opens it any more; while the dialog is
+  open it says "The chart is open in the Chart dialog." so the studio is never drawn twice.
 
-## PDF
-- A full-width block on a line of its own prints exactly as before (and still runs onto the next page).
-- A narrower block alone on its line prints at its width at the left, and still runs onto the next page (a long table keeps
-  its header on every page).
-- Blocks side by side print in their columns, 5 mm apart; the gaps come out of the blocks' widths so the line ends at the
-  right margin. Text wraps to its column, charts are drawn at the column's width (and so shorter), tables measure their
-  columns against the column's width and go in parts when wider. A line starts a new page when it does not fit in what is
-  left of the page.
-- A block beside another block can't run onto the next page (the blocks beside it would have nothing to stand next to). A block
-  too long for one page at its width is refused with a message naming it and saying what to do: "… Give it a line of its own
-  (it may then run onto the next page), or make it shorter." Nothing is cut silently.
-- A heading inside a line still counts for the contents page, at the line's page.
-
-## Not done
-- Free x/y placement and blocks overlapping (see above).
-- Lines of different heights stay top-aligned; there is no vertical alignment option.
-- The page preview keeps its width (560 pt portrait, 800 pt landscape), so a 25% block is about 125 pt wide on screen.
-
-## Tests
-- Engine: `report_studio::design_tests::freeform_*` (old report loads and prints as before; drop beside / above / below and
-  widths trading at the divider; deleting the first block of a line; side-by-side PDF placement and text wrapping in the
-  column; a long table beside another block refused, alone and narrow it runs onto the next page, every row once).
-- Screen: `src/ui/u3_tests.rs` (drag a block's grip onto another block's right edge, then its right edge to two thirds: drawn
-  side by side, one undo step each, the PDF prints one row with the chart and the text, the layout saves and loads; Viewer mode
-  refuses both drags).
-- Stub proof: with the drop turned off in the designer, `u3_dragging_…` fails at "dropped beside the chart".
-- Pictures: `U3_WRITE_SHOTS=1 cargo test --bin MicroParquet u3_write_shots` writes `docs/design/shots/u3/<edition>/`.
+## Tests and pictures
+- `src/ui/u3_tests.rs` at 1536 × 864 at 125% and 800 × 560, both editions: the Chart button opens the dialog (page and folded
+  side panel unchanged, controls and chart inside, chart beside the controls, width > 85% of the window) and closes it; a
+  gallery card opens it and "Open as chart tab" makes the tab; "Chart forms…" and back; Esc. `U3_WRITE_SHOTS=1` writes light
+  and dark pictures to `docs/design/shots/u3/<edition>/`.
+- Older tests changed to the new behaviour: P7 C2 (gallery card/suggestion, saved chart), P7 C5 (gap ladder template), P6 F2
+  (Pop out docks back into the dialog), R27 (saved chart); each now checks the chart dialog opens, then goes on in the side
+  panel as before.
+- Local: MicroParquet bin 491/491, Pivotry bin 432/432.

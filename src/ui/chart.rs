@@ -549,6 +549,8 @@ impl MicroParquetApp {
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("chart_popout"), builder, |ctx, class| {
             if class == egui::ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested()) {
                 self.chart_popped = false;
+                // U3: closing the window docks the chart back into the chart dialog, as the pivot builder docks back
+                self.open_chart_builder();
                 return;
             }
             self.chart_popout_ui(ctx);
@@ -640,8 +642,8 @@ impl MicroParquetApp {
             let add = |_ui: &mut egui::Ui, name: &str, rects: &mut ChartRects, r: egui::Rect| rects.fields.push((name.to_string(), r));
             let combo_w = theme::CHART_COMBO_W;
             ui.label("Category (X)");
-            let r = egui::ComboBox::from_id_salt("chart_category").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(&spec.category).show_ui(ui, |ui| {
-                for c in &avail {
+            let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_category").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(&spec.category).show_ui(ui, avail.len(), |ui, q| {
+                for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                     ui.selectable_value(&mut spec.category, c.clone(), c);
                 }
                 // W2: the parts of each date column, "Open Date › Quarter"
@@ -663,9 +665,11 @@ impl MicroParquetApp {
             ui.end_row();
             ui.label("Series");
             let shown = spec.series.clone().unwrap_or_else(|| "(none)".to_string());
-            let r = egui::ComboBox::from_id_salt("chart_series").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, |ui| {
-                ui.selectable_value(&mut spec.series, None, "(none)");
-                for c in avail.iter().filter(|c| **c != spec.category && !spec.drill.iter().any(|l| l.name == **c)) {
+            let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_series").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                if q.is_empty() {
+                    ui.selectable_value(&mut spec.series, None, "(none)");
+                }
+                for c in avail.iter().filter(|c| **c != spec.category && !spec.drill.iter().any(|l| l.name == **c) && crate::ui::colpick::hit(q, c)) {
                     ui.selectable_value(&mut spec.series, Some(c.clone()), c);
                 }
                 if let Some(f) = date_part_items(ui, &parts, spec.series.as_deref()) {
@@ -702,8 +706,8 @@ impl MicroParquetApp {
             if spec.time.is_some() || spec.agg.needs_value() {
                 ui.label("Value");
                 let shown = spec.value.clone().unwrap_or_else(|| "(choose)".to_string());
-                let r = egui::ComboBox::from_id_salt("chart_value").width(combo_w).selected_text(shown).show_ui(ui, |ui| {
-                    for c in &avail {
+                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_value").width(combo_w).selected_text(shown).show_ui(ui, avail.len() + tab_measures.len(), |ui, q| {
+                    for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                         if ui.selectable_label(spec.value.as_ref() == Some(c) && spec.time.map(|t| t.agg) != Some(micro_parquet::models::TimeAgg::Measure), c).clicked() {
                             spec.value = Some(c.clone());
                             // a column after a measure: back to an ordinary aggregation
@@ -715,7 +719,7 @@ impl MicroParquetApp {
                     if !tab_measures.is_empty() {
                         ui.separator();
                         ui.label(egui::RichText::new("Measures").size(theme::TEXT_LABEL).weak());
-                        for m in &tab_measures {
+                        for m in tab_measures.iter().filter(|m| crate::ui::colpick::hit(q, m)) {
                             let on = spec.value.as_ref() == Some(m) && spec.time.map(|t| t.agg) == Some(micro_parquet::models::TimeAgg::Measure);
                             if ui.selectable_label(on, m).clicked() {
                                 spec.value = Some(m.clone());
@@ -730,8 +734,8 @@ impl MicroParquetApp {
             if spec.time.map(|t| t.agg == micro_parquet::models::TimeAgg::WAvgAtClosing).unwrap_or(spec.agg == ChartAgg::WeightedAvg) {
                 ui.label("by");
                 let shown = spec.weight.clone().unwrap_or_else(|| "(choose)".to_string());
-                let r = egui::ComboBox::from_id_salt("chart_weight").width(combo_w).selected_text(shown).show_ui(ui, |ui| {
-                    for c in &avail {
+                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_weight").width(combo_w).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                    for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                         ui.selectable_value(&mut spec.weight, Some(c.clone()), c);
                     }
                 });
@@ -1242,7 +1246,7 @@ impl MicroParquetApp {
                 },
                 [] => {
                     self.chart_attach_tab();
-                    self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+                    self.open_chart_builder();
                     self.status_message = "No banking template fits this tab, so the studio is open on it. Charts \u{25b8} New chart \u{25b8} Banking templates lists them.".to_string();
                 }
                 _ => self.open_chart_gallery(),
@@ -1251,7 +1255,7 @@ impl MicroParquetApp {
         #[cfg(not(feature = "banking"))]
         {
             self.chart_attach_tab();
-            self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+            self.open_chart_builder();
         }
     }
 
@@ -1302,7 +1306,7 @@ impl MicroParquetApp {
             prepare(t, &tab.cached_slice, &ctx)
         }
         .map_err(|e| format!("{:#}", e))?;
-        self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+        self.open_chart_builder();
         let message = format!("Chart this \u{2014} {}: {}.", t.name(), prepared.finding);
         // a second chart of the same result (HQLA composition, NII effects by key) opens first, so the main chart is the one in front
         if let Some(c) = prepared.companion.clone() {

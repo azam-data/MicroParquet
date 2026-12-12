@@ -37,10 +37,10 @@ impl MicroParquetApp {
                         ui.text_edit_singleline(&mut self.calc.new_col);
                     });
                     ui.horizontal(|ui| {
-                        egui::ComboBox::from_id_salt("math_l")
+                        crate::ui::colpick::SearchCombo::from_id_salt("math_l")
                             .selected_text(&self.calc.left_col)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     ui.selectable_value(&mut self.calc.left_col, c.clone(), c);
                                 }
                             });
@@ -51,10 +51,10 @@ impl MicroParquetApp {
                     });
                     ui.horizontal(|ui| {
                         if self.calc.right_is_col {
-                            egui::ComboBox::from_id_salt("math_r_col")
+                            crate::ui::colpick::SearchCombo::from_id_salt("math_r_col")
                                 .selected_text(&self.calc.right_val)
-                                .show_ui(ui, |ui| {
-                                    for c in &avail_cols {
+                                .show_ui(ui, avail_cols.len(), |ui, pick_q| {
+                                    for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                         ui.selectable_value(
                                             &mut self.calc.right_val,
                                             c.clone(),

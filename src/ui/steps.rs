@@ -495,6 +495,10 @@ impl MicroParquetApp {
                         RightTab::Steps => self.render_steps_tab(ui, panel_h),
                         RightTab::Column => self.render_column_tab(ui),
                         RightTab::Sql => self.render_sql_tab(ui, panel_h),
+                        // U3: the studio is drawn once: while the chart dialog is open this tab points to it
+                        RightTab::Chart if self.active_tool == ActiveToolModal::ChartBuilder => {
+                            ui.add(egui::Label::new(egui::RichText::new("The chart is open in the Chart dialog.").color(theme::tokens(self.dark_mode).muted)).wrap());
+                        }
                         RightTab::Chart => self.render_chart_tab(ui),
                         RightTab::Analytics => self.render_analytics_tab(ui),
                     });
@@ -1377,10 +1381,10 @@ impl MicroParquetApp {
                 if current.agg == SummaryAgg::WeightedAvg {
                     ui.horizontal(|ui| {
                         ui.label(theme::semibold("Weight").size(theme::TEXT_SMALL).color(tk.muted));
-                        egui::ComboBox::from_id_salt("insp_weight")
+                        crate::ui::colpick::SearchCombo::from_id_salt("insp_weight")
                             .selected_text(current.weight_col.clone().unwrap_or_else(|| "pick a column".to_string()))
-                            .show_ui(ui, |ui| {
-                                for c in &cols {
+                            .show_ui(ui, cols.len(), |ui, pick_q| {
+                                for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                                     if c != &name && ui.selectable_label(current.weight_col.as_deref() == Some(c.as_str()), c).clicked() {
                                         do_summary = Some((
                                             name.clone(),

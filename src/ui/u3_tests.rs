@@ -1,165 +1,190 @@
-//! U3: a freeform Report studio. A block is dragged by its grip onto another block's left or right edge to sit beside it
-//! (or its top or bottom half for a line of its own), and made wider or narrower by dragging its right edge; the line keeps
-//! its width (the divider between two blocks moves). Each change is one undo step, the PDF prints the blocks side by side,
-//! and a report saved before loads with every block full width. `U3_WRITE_SHOTS=1` writes the pictures (light and dark) to
-//! `docs/design/shots/u3/<edition>/`.
+//! U3: the chart dialog. At the owner's laptop (1536 × 864 at 125%) and a small window (800 × 560), in both editions: the Chart
+//! button, a gallery card and "Chart forms…" open the chart studio in a dialog of its own (controls beside the chart), the app
+//! stays on the page it was on and the Data side panel stays folded; "Open as chart tab" makes the chart tab and closes it;
+//! Esc closes it. `U3_WRITE_SHOTS=1` writes the pictures (light and dark) to `docs/design/shots/u3/<edition>/`.
 
-use crate::ui::r12_tests::{engine_ready, rig};
-use crate::ui::render_tests_p4::Rig;
-use crate::ui::render_tests_p8::pump_until;
-use micro_parquet::report_studio::{paginate_report, DesignBlockKind, PlacedElement, ReportBlock, ReportDesign};
-use micro_parquet::shell6::{AppMode, Panel6};
+use crate::ui::chart_builder::chart_builder_title;
+use crate::ui::ds0_harness::{canonical_frame, category_col, python_bin, value_col};
+use crate::ui::layout_tests::{collect_painted, Painted};
+use crate::ui::prelude::*;
+use crate::ui::render_tests::{assert_dialog_fits, inside, screen};
+use crate::ui::render_tests_r::dump_output;
+use crate::ui::tests::{open_tab, parquet_source, settle, test_app};
+use micro_parquet::commands::CommandId;
+use micro_parquet::shell6::Panel6;
+use std::path::PathBuf;
 
-/// A heading, a chart and a text, each on a line of its own.
-fn stacked(data: &str, chart: &str) -> ReportDesign {
-    let mut d = ReportDesign { title: "Monthly deposit brief".into(), data_tab: data.into(), ..Default::default() };
-    d.add(DesignBlockKind::Heading { text: "Summary".into() }, None);
-    d.add(DesignBlockKind::Chart { tab: chart.into() }, None);
-    d.add(DesignBlockKind::Text { template: "Deposits stand at {{Total balance}} at a weighted rate of {{Avg rate}}% over {{row_count}} accounts.".into() }, None);
-    d
+/// (pixels per point, logical width, logical height, name)
+const SIZES: [(f32, f32, f32, &str); 2] = [(1.25, 1536.0 / 1.25, 864.0 / 1.25, "1536x864-125"), (1.0, 800.0, 560.0, "800x560")];
+
+struct Shot {
+    app: MicroParquetApp,
+    ctx: egui::Context,
+    input: egui::RawInput,
+    what: String,
+    dark: bool,
 }
 
-fn drag(rig: &mut Rig, from: egui::Pos2, to: egui::Pos2) {
-    rig.step(vec![egui::Event::PointerMoved(from)]);
-    rig.step(vec![egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
-    for i in 1..=6 {
-        let t = i as f32 / 6.0;
-        rig.step(vec![egui::Event::PointerMoved(from + (to - from) * t)]);
+impl Shot {
+    /// The app as a user gets it: the new shell, the edition's units, the side panel folded, on the Visuals page.
+    fn new(name: &str, size: (f32, f32, f32, &str), dark: bool) -> Shot {
+        let (ppp, w, h, label) = size;
+        let mut app = test_app(&format!("u3_{name}_{label}_{dark}"));
+        app.use_shell6_rail = true;
+        app.num_format = micro_parquet::edition::default_number_format();
+        app.plain_time_scope = !micro_parquet::edition::HAS_BANKING;
+        app.dark_mode = dark;
+        let src = parquet_source(&app.paths.root_dir.clone(), if micro_parquet::edition::HAS_BANKING { "loans" } else { "sales" }, canonical_frame());
+        open_tab(&mut app, src, vec![]);
+        app.show_steps_sidebar = false;
+        let (ctx, input) = screen(ppp, w, h);
+        theme::apply_ui_theme(&ctx, dark, 1.0);
+        let mut s = Shot { app, ctx, input, what: format!("{name} at {label}{}", if dark { " dark" } else { "" }), dark };
+        s.draw(2);
+        s.app.activate_panel6(Panel6::Visuals);
+        s.draw(2);
+        s
     }
-    rig.step(vec![egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
-    rig.draw(2);
-}
 
-fn rect_of(rig: &Rig, id: &str) -> egui::Rect {
-    rig.app.shell6.report_block_rects.iter().find(|(b, _)| b == id).map(|(_, r)| *r).unwrap_or_else(|| panic!("block {id} is drawn"))
-}
-
-/// Where a block's grip is: the first thing on its toolbar.
-fn grip(r: egui::Rect) -> egui::Pos2 {
-    r.left_top() + egui::vec2(micro_parquet::design::spacing::SM + 4.0, micro_parquet::design::spacing::SM + 7.0)
-}
-
-fn lines(d: &ReportDesign) -> Vec<Vec<String>> {
-    d.rows().iter().map(|r| r.iter().map(|&i| d.blocks[i].id.clone()).collect()).collect()
-}
-
-#[test]
-fn u3_dragging_a_block_beside_another_and_its_edge_lays_them_side_by_side_one_undo_step_each() {
-    let (mut rig, data, chart, _pivot) = rig("u3_drag");
-    rig.app.shell6.report = stacked(&data, &chart);
-    rig.app.activate_panel6(Panel6::ReportStudio);
-    pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
-    rig.draw(2);
-    let stacked_design = rig.app.shell6.report.clone();
-    assert_eq!(lines(&stacked_design), vec![vec!["b1"], vec!["b2"], vec!["b3"]]);
-
-    // the text's grip dropped on the chart's right edge: they share the line, half and half
-    let (c, t) = (rect_of(&rig, "b2"), rect_of(&rig, "b3"));
-    drag(&mut rig, grip(t), egui::pos2(c.right() - c.width() * 0.1, c.center().y));
-    let d = rig.app.shell6.report.clone();
-    assert_eq!(lines(&d), vec![vec!["b1"], vec!["b2", "b3"]], "dropped beside the chart");
-    assert_eq!(d.blocks.iter().map(|b| b.width_pct()).collect::<Vec<_>>(), vec![100, 50, 50]);
-    let (c, t) = (rect_of(&rig, "b2"), rect_of(&rig, "b3"));
-    assert!(t.left() > c.right() && (t.top() - c.top()).abs() < 1.0, "drawn side by side: chart {c:?}, text {t:?}");
-    let beside = d.clone();
-
-    // the chart's right edge dragged to two thirds of the line: the chart wider, the text narrower, the line still full
-    let line_left = c.left();
-    let line_w = t.right() - c.left();
-    drag(&mut rig, egui::pos2(c.right(), c.center().y), egui::pos2(line_left + line_w * 0.65, c.center().y));
-    let d = rig.app.shell6.report.clone();
-    let (cw, tw) = (d.blocks[1].width_pct(), d.blocks[2].width_pct());
-    assert!((60..=70).contains(&cw), "the chart is about two thirds wide: {cw}%");
-    assert_eq!(cw + tw, 100, "the divider moved; the line keeps its width");
-    let (c2, t2) = (rect_of(&rig, "b2"), rect_of(&rig, "b3"));
-    assert!(c2.width() > c.width() && t2.width() < t.width() && t2.left() > c2.right());
-    assert!((t2.right() - t.right()).abs() < 1.0, "the line ends where it did");
-
-    // one undo step each: the resize, then the move
-    rig.app.undo_across_panels();
-    assert_eq!(rig.app.shell6.report, beside, "the resize is undone");
-    rig.app.undo_across_panels();
-    assert_eq!(rig.app.shell6.report, stacked_design, "the move is undone");
-    rig.app.redo_across_panels();
-    rig.app.redo_across_panels();
-    assert_eq!(rig.app.shell6.report, d);
-    rig.draw(2);
-
-    // the PDF prints them side by side, from the engine's numbers, on one page
-    let (doc, live, _) = rig.app.report_document().expect("the report's document");
-    assert!(matches!(&doc.blocks[1], ReportBlock::Row { cells } if cells.len() == 2 && cells[0].width_pct == cw && matches!(cells[0].block, ReportBlock::Chart { .. })));
-    let p = paginate_report(&doc, &live).expect("paginated");
-    assert_eq!(p.pages.len(), 1);
-    let row = p.pages[0].elements.iter().find_map(|e| match e {
-        PlacedElement::Row { cells, .. } => Some(cells.clone()),
-        _ => None,
-    });
-    let cells = row.expect("a row on the page");
-    assert!(matches!(cells[0].elements[0], PlacedElement::Chart { .. }) && matches!(&cells[1].elements[0], PlacedElement::Paragraph { text } if !text.contains("[missing")));
-    assert!(cells[1].left_mm > cells[0].width_mm);
-    let out = std::env::temp_dir().join(format!("u3_side_by_side_{}.pdf", std::process::id()));
-    let stats = micro_parquet::report_studio::export_report_pdf(&doc, &live, &out).expect("exported");
-    assert_eq!((stats.page_count, stats.charts), (1, 1));
-    let _ = std::fs::remove_file(&out);
-
-    // the project saves the layout and it comes back the same
-    let saved = serde_json::to_string(&rig.app.shell6.report).expect("saved");
-    assert_eq!(serde_json::from_str::<ReportDesign>(&saved).expect("loaded"), d);
-
-    // dropped on the top half of the heading: a line of its own above it
-    let (h, t) = (rect_of(&rig, "b1"), rect_of(&rig, "b3"));
-    drag(&mut rig, grip(t), egui::pos2(h.center().x, h.top() + 3.0));
-    assert_eq!(lines(&rig.app.shell6.report), vec![vec!["b3"], vec!["b1"], vec!["b2"]]);
-    assert_eq!(rig.app.shell6.report.blocks[0].width_pct(), tw, "it keeps its width");
-}
-
-#[test]
-fn u3_viewer_mode_draws_the_lines_but_refuses_a_drag() {
-    let (mut rig, data, chart, _pivot) = rig("u3_viewer");
-    let mut d = stacked(&data, &chart);
-    assert!(d.set_beside("b3", true));
-    rig.app.shell6.report = d.clone();
-    rig.app.activate_panel6(Panel6::ReportStudio);
-    pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
-    rig.app.set_shell_mode(AppMode::Viewer);
-    rig.draw(2);
-    let (c, t) = (rect_of(&rig, "b2"), rect_of(&rig, "b3"));
-    assert!(t.left() > c.right(), "side by side in Viewer mode too");
-    drag(&mut rig, egui::pos2(t.left() + 6.0, t.top() + 6.0), egui::pos2(c.left() + 4.0, c.center().y));
-    drag(&mut rig, egui::pos2(c.right(), c.center().y), egui::pos2(c.left() + c.width() * 0.5, c.center().y));
-    assert_eq!(rig.app.shell6.report, d, "nothing moved");
-}
-
-#[test]
-fn u3_write_shots() {
-    if std::env::var("U3_WRITE_SHOTS").is_err() {
-        return;
+    fn frame_with(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
+        let mut input = self.input.clone();
+        input.events = events;
+        settle(&mut self.app);
+        let out = self.ctx.run(input, |c| self.app.frame_ui(c));
+        settle(&mut self.app);
+        out
     }
-    let py = crate::ui::ds0_harness::python_bin().expect("U3_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
-    let out_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/design/shots/u3").join(micro_parquet::edition::EDITION_ID);
-    std::fs::create_dir_all(&out_dir).expect("shots dir");
-    for dark in [false, true] {
-        let (mut rig, data, chart, pivot) = rig(&format!("u3_shot_{dark}"));
-        rig.app.dark_mode = dark;
-        crate::ui::theme::apply_ui_theme(&rig.ctx, dark, 1.0);
-        let mut d = stacked(&data, &chart);
-        assert!(d.set_beside("b3", true));
-        d.set_width("b2", 60.0);
-        let k = d.add(DesignBlockKind::KpiStrip { measures: vec!["Total balance".into(), "Avg rate".into()] }, None);
-        let tb = d.add(DesignBlockKind::Table { tab: pivot.clone() }, None);
-        assert!(d.place(&k, &tb, micro_parquet::report_studio::DropSide::Left));
-        d.set_width(&k, 40.0);
-        rig.app.shell6.report = d;
-        rig.app.shell6.report_selected = Some("b2".into());
-        rig.app.activate_panel6(Panel6::ReportStudio);
-        pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
-        rig.draw(3);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
-        let json = std::env::temp_dir().join(format!("u3_{}_{dark}.json", std::process::id()));
-        crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
-        let png = out_dir.join(format!("report-freeform{}.png", if dark { "-dark" } else { "" }));
+
+    fn draw(&mut self, n: usize) -> Painted {
+        let mut last = None;
+        for _ in 0..n {
+            last = Some(self.frame_with(Vec::new()));
+        }
+        collect_painted(&last.expect("a frame").shapes)
+    }
+
+    fn click(&mut self, pos: egui::Pos2) -> Painted {
+        let _ = self.frame_with(vec![egui::Event::PointerMoved(pos)]);
+        let _ = self.frame_with(vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+        let _ = self.frame_with(vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+        self.draw(3)
+    }
+
+    fn key(&mut self, key: egui::Key) -> Painted {
+        let _ = self.frame_with(vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
+        self.draw(2)
+    }
+
+    /// Writes the picture of the next frame when `U3_WRITE_SHOTS` is set.
+    fn picture(&mut self, file: &str) {
+        let Ok(_) = std::env::var("U3_WRITE_SHOTS") else {
+            return;
+        };
+        let py = python_bin().expect("U3_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/design/shots/u3").join(micro_parquet::edition::EDITION_ID);
+        std::fs::create_dir_all(&dir).expect("shots dir");
+        let out = self.frame_with(Vec::new());
+        let json = std::env::temp_dir().join(format!("u3_{}_{file}_{}.json", std::process::id(), self.dark));
+        dump_output(&self.ctx, out, &json, self.dark);
+        let png = dir.join(format!("{file}{}.png", if self.dark { "-dark" } else { "" }));
         let r = std::process::Command::new(py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
         let _ = std::fs::remove_file(&json);
         assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     }
+
+    /// Picks the canonical columns in the studio, so the chart has numbers to draw.
+    fn pick_columns(&mut self) {
+        let mut spec = self.app.chart.spec.clone();
+        spec.category = category_col().to_string();
+        spec.value = Some(value_col().to_string());
+        self.app.chart_set_spec(spec);
+    }
+}
+
+fn darks() -> Vec<bool> {
+    if std::env::var("U3_WRITE_SHOTS").is_ok() {
+        vec![false, true]
+    } else {
+        vec![false]
+    }
+}
+
+#[test]
+fn u3_the_chart_button_opens_a_dialog_of_its_own_and_never_the_data_side_panel() {
+    for size in SIZES {
+        for dark in darks() {
+            let mut s = Shot::new("button", size, dark);
+            let what = s.what.clone();
+            s.app.run_command(&s.ctx.clone(), CommandId::ToggleChart);
+            s.draw(2);
+            s.pick_columns();
+            let p = s.draw(6);
+            assert_eq!(s.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: the Chart button opens the chart dialog");
+            assert_eq!(s.app.shell6.active_panel, Panel6::Visuals, "{what}: the app stays on the page it was on");
+            assert!(!s.app.side_panel_shown(), "{what}: the Data side panel stays folded");
+            let rep = assert_dialog_fits(&s.ctx, &chart_builder_title(), &what);
+            let screen = s.ctx.screen_rect();
+            assert!(rep.window.width() > 0.85 * screen.width(), "{what}: the dialog is as wide as the pivot builder: {:?} in {screen:?}", rep.window);
+            // the controls and the chart are inside the dialog
+            let cat = p.boxes.iter().find(|(t, _)| t == "Category (X)").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the studio's controls are drawn"));
+            assert!(inside(cat, rep.window), "{what}: the controls are in the dialog: {cat:?} in {:?}", rep.window);
+            let plot = s.app.chart.rects.plot.unwrap_or_else(|| panic!("{what}: the chart is drawn"));
+            assert!(inside(plot, rep.window), "{what}: the chart is in the dialog: {plot:?} in {:?}", rep.window);
+            assert!(plot.left() > cat.right(), "{what}: the chart sits beside the controls");
+            let open = s.app.chart_builder_rects.create.unwrap_or_else(|| panic!("{what}: 'Open as chart tab' is drawn"));
+            assert!(inside(open, rep.window), "{what}: 'Open as chart tab' is in the dialog");
+            s.picture(&format!("{}_chart_dialog", size.3));
+            // the button again closes it
+            s.app.run_command(&s.ctx.clone(), CommandId::ToggleChart);
+            s.draw(2);
+            assert_eq!(s.app.active_tool, ActiveToolModal::None, "{what}: the Chart button closes the dialog");
+            assert!(!s.app.side_panel_shown(), "{what}: and leaves the side panel folded");
+        }
+    }
+}
+
+#[test]
+fn u3_a_gallery_card_opens_the_chart_dialog_and_open_as_chart_tab_makes_the_tab() {
+    for size in SIZES {
+        let mut s = Shot::new("card", size, false);
+        let what = s.what.clone();
+        s.app.run_command(&s.ctx.clone(), CommandId::ChartNew);
+        s.draw(2);
+        assert_eq!(s.app.active_tool, ActiveToolModal::ChartGallery, "{what}");
+        let card = micro_parquet::charts::gallery::CARDS.first().expect("a card");
+        s.app.chart_use_card(card);
+        // the gallery closes as it does when a card is clicked; the chart dialog takes its place
+        s.app.active_tool = ActiveToolModal::None;
+        s.pick_columns();
+        s.draw(6);
+        assert_eq!(s.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: a card opens the chart dialog");
+        assert!(!s.app.side_panel_shown(), "{what}: not the side panel");
+        assert_eq!(s.app.shell6.active_panel, Panel6::Visuals, "{what}: the page stays");
+        let tabs = s.app.tabs.len();
+        let open = s.app.chart_builder_rects.create.unwrap_or_else(|| panic!("{what}: 'Open as chart tab'"));
+        s.click(open.center());
+        s.draw(4);
+        assert_eq!(s.app.active_tool, ActiveToolModal::None, "{what}: 'Open as chart tab' closes the dialog");
+        assert_eq!(s.app.tabs.len(), tabs + 1, "{what}: and makes the chart tab");
+        assert!(s.app.chart_tabs.contains_key(&s.app.tabs[s.app.tabs.len() - 1].id), "{what}: the new tab is a chart tab");
+    }
+}
+
+#[test]
+fn u3_chart_forms_goes_to_the_gallery_and_back_and_esc_closes_the_dialog() {
+    let mut s = Shot::new("forms", SIZES[0], false);
+    let what = s.what.clone();
+    s.app.run_command(&s.ctx.clone(), CommandId::ToggleChart);
+    s.pick_columns();
+    s.draw(6);
+    let forms = s.app.chart_builder_rects.forms.unwrap_or_else(|| panic!("{what}: 'Chart forms…'"));
+    s.click(forms.center());
+    assert_eq!(s.app.active_tool, ActiveToolModal::ChartGallery, "{what}: 'Chart forms…' opens the gallery");
+    let close = s.app.chart_gallery.rects.close.unwrap_or_else(|| panic!("{what}: the gallery's Close"));
+    s.click(close.center());
+    s.draw(2);
+    assert_eq!(s.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: Close on the gallery comes back to the chart dialog");
+    s.key(egui::Key::Escape);
+    assert_eq!(s.app.active_tool, ActiveToolModal::None, "{what}: Esc closes the chart dialog");
+    assert!(!s.app.side_panel_shown(), "{what}: the side panel stays folded");
 }

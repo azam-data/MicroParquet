@@ -68,19 +68,19 @@ impl MicroParquetApp {
                             }
                         });
                     ui.label("Target:");
-                    egui::ComboBox::from_id_salt("piv_tgt")
+                    crate::ui::colpick::SearchCombo::from_id_salt("piv_tgt")
                         .selected_text(&self.pivot.new_target)
-                        .show_ui(ui, |ui| {
-                            for c in &avail_cols {
+                        .show_ui(ui, avail_cols.len(), |ui, q| {
+                            for c in avail_cols.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                                 ui.selectable_value(&mut self.pivot.new_target, c.clone(), c);
                             }
                         });
                     if self.pivot.new_func == AggFunc::WeightedAvg {
                         ui.label("Weight:");
-                        egui::ComboBox::from_id_salt("piv_wgt")
+                        crate::ui::colpick::SearchCombo::from_id_salt("piv_wgt")
                             .selected_text(&self.pivot.new_weight)
-                            .show_ui(ui, |ui| {
-                                for c in &avail_cols {
+                            .show_ui(ui, avail_cols.len(), |ui, q| {
+                                for c in avail_cols.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                                     ui.selectable_value(
                                         &mut self.pivot.new_weight,
                                         c.clone(),

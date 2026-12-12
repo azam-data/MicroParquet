@@ -2591,6 +2591,9 @@ fn f2_the_chart_tab_has_a_pop_out_button_only_where_windows_work_and_the_window_
         assert_eq!(rig.app.chart_pop_requests, 1, "{what}: the click asked for the chart's own window");
         rig.draw(4);
         assert!(!rig.app.chart_popped, "{what}: docked back where there is no second window");
+        // U3: docking back opens the chart dialog; the rest of this test reads the side panel's tab
+        assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: docked back into the chart dialog");
+        rig.app.active_tool = ActiveToolModal::None;
         // while it is out, the tab says so and has Dock back
         rig.app.chart_popped = true;
         rig.ctx.set_embed_viewports(true);
