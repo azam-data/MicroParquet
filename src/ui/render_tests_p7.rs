@@ -582,7 +582,8 @@ fn c2_the_gallery_shows_every_card_with_its_use_and_avoid_lines_and_a_click_take
         let g = rig.app.chart_gallery.rects.clone();
         pclick(&mut rig, g.use_suggestion.expect("Use this chart"));
         rig.draw(4);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: taking a suggestion closes the gallery");
+        // U3: the gallery closes and the chart dialog takes its place
+        assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: taking a suggestion closes the gallery and opens the chart dialog");
         assert_eq!((rig.app.chart.spec.kind, rig.app.chart.spec.horizontal, rig.app.chart.spec.by_value), (ChartKind::Bar, true, true), "{what}");
         // take cards by their real rects, scrolling the dialog to them
         for (id, check) in [("bar", ChartKind::Bar), ("line", ChartKind::Line), ("donut", ChartKind::Donut), ("waterfall", ChartKind::Waterfall), ("treemap", ChartKind::Treemap)] {
@@ -594,7 +595,7 @@ fn c2_the_gallery_shows_every_card_with_its_use_and_avoid_lines_and_a_click_take
             assert!(inside(r, dlg.window), "{what}: the card {id} {r:?} is in the dialog {:?}", dlg.window);
             pclick(&mut rig, r);
             rig.draw(4);
-            assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: {id}");
+            assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: {id} opens the chart dialog");
             assert_eq!(rig.app.chart.spec.kind, check, "{what}: the card {id} sets the form");
         }
     }
@@ -695,8 +696,9 @@ fn c2_a_chart_is_saved_by_name_and_opened_again_identically_by_real_clicks() {
         let open = rig.app.chart_open.rects.iter().find(|(n, _)| n == "Open Deposit mix").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the saved chart is listed"));
         pclick(&mut rig, open);
         rig.draw(6);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}");
+        assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: the saved chart opens in the chart dialog");
         assert_eq!(rig.app.chart.spec, saved, "{what}: a saved chart reloads identically");
+        rig.app.active_tool = ActiveToolModal::None;
         // a chart that names a column this tab does not have is refused, naming it
         let mut other = saved.clone();
         other.value = Some("Nonexistent".into());
@@ -880,7 +882,10 @@ fn c5_the_gallery_lists_the_banking_templates_and_a_click_on_the_gap_ladder_char
         pclick(&mut rig, r);
         settle_tabs(&mut rig, 2);
         rig.draw(6);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: the gallery closed");
+        assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: the gallery closed and the chart dialog opened");
+        // (the rest reads the studio in the side panel, as before U3)
+        rig.app.active_tool = ActiveToolModal::None;
+        rig.draw(4);
         assert_eq!(rig.app.tabs.len(), 2, "{what}: the chart's table is a tab of its own");
         assert_eq!(rig.app.tabs[rig.app.active_tab].title, "Chart: gap ladder", "{what}");
         assert_eq!(rig.app.chart.spec.title, "Cumulative gap turns positive after 1\u{2013}3 months", "{what}: the finding is the title");

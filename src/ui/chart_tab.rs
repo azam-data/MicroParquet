@@ -154,7 +154,7 @@ impl MicroParquetApp {
             self.chart_set_spec(spec);
         }
         self.chart.editing = Some(chart_tab);
-        self.set_side_tab_visible(crate::ui::steps::RightTab::Chart, true);
+        self.open_chart_builder();
     }
 
     /// "Update chart tab": the studio's chart replaces the chart tab's own; the tab is calculated again from the source.
