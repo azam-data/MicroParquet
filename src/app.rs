@@ -83,14 +83,16 @@ pub fn run() -> eframe::Result<()> {
         return Ok(());
     }
 
+    // Opens maximised unless the owner closed it un-maximised last time.
+    let start_maximized = micro_parquet::settings::Settings::load(&paths.root_dir).0.window_maximized.unwrap_or(true);
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(ui::tabs::window_title(None))
             .with_inner_size(theme::WINDOW_SIZE)
             .with_min_inner_size(theme::WINDOW_MIN_SIZE)
-            // U3: opens maximised. eframe asks for WINDOW_SIZE right after the window is made, which takes Windows out of
-            // maximised again, so the app asks once more when it starts (below); WINDOW_SIZE is the restore size.
-            .with_maximized(true)
+            // Opens maximised. Windows ignores or undoes a maximise asked for while the window is still hidden, so
+            // `keep_maximised` asks again from the frames that follow; WINDOW_SIZE is the restore size.
+            .with_maximized(start_maximized)
             .with_icon(std::sync::Arc::new(theme::app_icon())),
         ..Default::default()
     };
@@ -100,9 +102,8 @@ pub fn run() -> eframe::Result<()> {
         native_options,
         Box::new(move |cc| {
             theme::load_fonts(&cc.egui_ctx);
-            // U3: carried out after the first frame, when the window has its final size request behind it
-            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
             let mut app = MicroParquetApp::new(paths, cc.egui_ctx.clone());
+            app.maximize_wanted = start_maximized;
             // the saved default zoom (105% when there is none)
             theme::apply_ui_theme(&cc.egui_ctx, false, app.ui_zoom);
             if let Some(n) = rule_notice {
@@ -337,6 +338,12 @@ pub struct MicroParquetApp {
     pub recent_commands: Vec<micro_parquet::commands::CommandId>,
     pub(crate) dark_mode: bool,
     pub(crate) ui_zoom: f32,
+    /// The window should open maximised; cleared once it is (or after a few seconds, so a manual restore is never undone).
+    pub(crate) maximize_wanted: bool,
+    /// Frames spent asking the system to maximise the window.
+    maximize_frames: u32,
+    /// What the window was in at the last frame (saved on exit).
+    window_maximized_now: Option<bool>,
     pub(crate) pending_csv_modal: Option<PendingCsvModal>,
     /// Several saved schemas match the file that was opened: which one? (Phase 6 U1)
     pub template_pick: Option<crate::ui::schema::TemplatePick>,
@@ -566,6 +573,9 @@ impl MicroParquetApp {
             recent_commands,
             dark_mode: false,
             ui_zoom: start_zoom,
+            maximize_wanted: false,
+            maximize_frames: 0,
+            window_maximized_now: None,
             pending_csv_modal: None,
             template_pick: None,
             schema_confirm: None,
@@ -706,11 +716,36 @@ impl eframe::App for MicroParquetApp {
         }
         micro_parquet::charts::echarts::clean_chart_temp(&self.paths.temp_dir);
         // the view the window was in comes back next time
+        if let Some(m) = self.window_maximized_now {
+            self.settings.window_maximized = Some(m);
+        }
         self.save_settings();
     }
 }
 
 impl MicroParquetApp {
+    /// Opens the window maximised and remembers whether it was maximised. The system can drop a maximise that is
+    /// asked for before the window is shown (or when it is moved to a 125% screen), so the request is repeated every
+    /// 10 frames until the window reports it is maximised, for at most 300 frames.
+    fn keep_maximised(&mut self, ctx: &egui::Context) {
+        let (maximized, minimized) = ctx.input(|i| (i.viewport().maximized, i.viewport().minimized));
+        if self.maximize_wanted {
+            if maximized == Some(true) || self.maximize_frames >= 300 {
+                self.maximize_wanted = false;
+            } else {
+                if self.maximize_frames % 10 == 0 {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+                }
+                self.maximize_frames += 1;
+                ctx.request_repaint();
+            }
+        } else if minimized != Some(true) {
+            if let Some(m) = maximized {
+                self.window_maximized_now = Some(m);
+            }
+        }
+    }
+
     /// One frame of the whole window: panels, central table, dialogs. (Tests draw it in a
     /// headless egui context at a given window size and scale.)
     pub(crate) fn frame_ui(&mut self, ctx: &egui::Context) {
@@ -718,6 +753,7 @@ impl MicroParquetApp {
         if let Some(note) = take_pii_key_created_note() {
             self.status_message = note;
         }
+        self.keep_maximised(ctx);
         self.poll_jobs(ctx);
         self.project_tick(ctx);
         let now = ctx.input(|i| i.time);
