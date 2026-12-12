@@ -1516,6 +1516,10 @@ enum BlockOp {
     Width(String, f32),
     /// Freeform layout: beside the block before it, or on a line of its own.
     Beside(String, bool),
+    /// Freeform layout: a block's height in mm of the printed page (`None`: Auto), from its bottom edge or its Height list.
+    Height(String, Option<f32>),
+    /// Freeform layout: the block takes the height of the tallest block on its line.
+    SameHeight(String, bool),
 }
 
 /// Freeform layout: the gap between two blocks on one line of the page preview (points).
@@ -1528,6 +1532,12 @@ const REPORT_KPI_CARD_W: f32 = 120.0;
 const REPORT_TOOLBAR_PCT_MIN_W: f32 = 260.0;
 /// Freeform layout: the widths the Width list offers (percent).
 const REPORT_WIDTHS: [u8; 6] = [100, 75, 60, 50, 40, 25];
+/// Freeform layout: the heights the Height list offers (mm of the printed page), besides Auto.
+const REPORT_HEIGHTS: [u16; 7] = [40, 60, 80, 100, 120, 150, 200];
+/// Freeform layout: the room under a chart on the printed page (mm); a block's height includes it.
+const REPORT_CHART_GAP_MM: f32 = 4.0;
+/// Freeform layout: the shortest a chart is drawn in the page preview (mm of the printed page).
+const REPORT_CHART_MIN_MM: f32 = 10.0;
 
 /// Freeform layout: where a block dropped at `pos` goes next to the block in `rect`: its left or right quarter puts it beside,
 /// else the top or bottom half puts it on a line above or below.
@@ -1738,7 +1748,10 @@ pub fn render_report_studio_panel_live(
                         }
                         // freeform layout: each line of the page holds one block or blocks side by side, each its share of
                         // the width; a block is dragged by its grip, and made wider or narrower by its right edge
+                        // points of the preview per mm of the printed page (the content is the page less its margins)
+                        let mm_px = inner_w / (wmm - 2.0 * micro_parquet::pdf_layout::LEFT_MM).max(1.0);
                         for row in rows {
+                            let line_blocks: Vec<(String, bool)> = row.iter().filter_map(|&bi| state.report.blocks.get(bi)).map(|b| (b.id.clone(), b.same_height)).collect();
                             let pcts: Vec<u8> = row.iter().filter_map(|&bi| state.report.blocks.get(bi)).map(|b| b.width_pct()).collect();
                             let geo = micro_parquet::report_studio::row_cells_mm(&pcts, inner_w, REPORT_ROW_GAP);
                             let first_in_report = row.first().copied() == Some(0);
@@ -1759,6 +1772,25 @@ pub fn render_report_studio_panel_live(
                                     let border = if selected { theme::rgb(light.brand.brand) } else { theme::rgb(light.lines.border_subtle) };
                                     let pct = block.width_pct();
                                     let in_line = row.len() > 1;
+                                    // freeform layout: the room the block takes at least: its own height, or the tallest other block
+                                    // of its line (as measured the frame before)
+                                    let is_break = block.kind == DesignBlockKind::PageBreak;
+                                    let fixed_px = if is_break { 0.0 } else { block.height_mm as f32 * mm_px };
+                                    let match_px = if block.same_height && in_line && !is_break {
+                                        line_blocks.iter().filter(|(i, same)| *i != block.id && !*same).filter_map(|(i, _)| ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new(("report_content_h", i.as_str()))))).fold(0.0_f32, f32::max)
+                                    } else {
+                                        0.0
+                                    };
+                                    let min_px = fixed_px.max(match_px);
+                                    let chart_id = egui::Id::new(("report_chart_h", block.id.as_str()));
+                                    ui.ctx().data_mut(|d| {
+                                        if min_px > 0.0 {
+                                            d.insert_temp(chart_id, (min_px - REPORT_CHART_GAP_MM * mm_px).max(REPORT_CHART_MIN_MM * mm_px));
+                                        } else {
+                                            d.remove::<f32>(chart_id);
+                                        }
+                                    });
+                                    let mut content_top = f32::NAN;
                                     let frame = ui.allocate_ui_with_layout(egui::vec2(cell_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                                         ui.set_width(cell_w);
                                         egui::Frame::none()
@@ -1823,10 +1855,43 @@ pub fn render_report_studio_panel_live(
                                                             {
                                                                 ops.push(BlockOp::Beside(block.id.clone(), beside));
                                                             }
+                                                            // the height: Auto, or a fixed room on the printed page; drag the bottom edge as well
+                                                            ui.label(egui::RichText::new("Height:").size(type_scale::CAPTION));
+                                                            let shown = if block.height_mm == 0 { "Auto".to_string() } else { format!("{} mm", block.height_mm) };
+                                                            egui::ComboBox::from_id_salt(("report_height", block.id.as_str())).selected_text(shown).width(spacing::XXL * 2.0).show_ui(ui, |ui| {
+                                                                if ui.selectable_label(block.height_mm == 0, "Auto (as tall as its content)").clicked() {
+                                                                    ops.push(BlockOp::Height(block.id.clone(), None));
+                                                                }
+                                                                for h in REPORT_HEIGHTS {
+                                                                    if ui.selectable_label(block.height_mm == h, format!("{h} mm")).clicked() {
+                                                                        ops.push(BlockOp::Height(block.id.clone(), Some(h as f32)));
+                                                                    }
+                                                                }
+                                                            });
+                                                            if in_line {
+                                                                let mut same = block.same_height;
+                                                                if ui
+                                                                    .checkbox(&mut same, egui::RichText::new("Same height as the line").size(type_scale::CAPTION))
+                                                                    .on_hover_text("This block is as tall as the tallest block on its line. A chart grows to fit.")
+                                                                    .changed()
+                                                                {
+                                                                    ops.push(BlockOp::SameHeight(block.id.clone(), same));
+                                                                }
+                                                            }
                                                         });
                                                     }
                                                 }
+                                                content_top = ui.cursor().top();
                                                 draw_block(ui, block, selected, w, &live, rc, state.report_live_loading, &state.report_errors, draw_data);
+                                                let used = ui.cursor().top() - content_top;
+                                                if min_px > used {
+                                                    // add_space also leaves the item spacing under it
+                                                    ui.add_space((min_px - used - ui.spacing().item_spacing.y).max(0.0));
+                                                }
+                                                if !block.same_height {
+                                                    let h = used.max(min_px);
+                                                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("report_content_h", block.id.as_str())), h));
+                                                }
                                             });
                                     });
                                     let rect = frame.response.rect;
@@ -1847,6 +1912,24 @@ pub fn render_report_studio_panel_live(
                                                 ops.push(BlockOp::Width(block.id.clone(), want));
                                                 egui::show_tooltip_at_pointer(ui.ctx(), ui.layer_id(), egui::Id::new("report_width_tip"), |ui| {
                                                     ui.label(format!("{}% of the page's width", micro_parquet::report_studio::snap_pct(want)));
+                                                });
+                                            }
+                                        }
+                                        // freeform layout: the bottom edge is a grab strip too: drag it for the block's height
+                                        let strip = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - REPORT_HANDLE_W / 2.0), egui::pos2(rect.right() - REPORT_HANDLE_W / 2.0, rect.bottom() + REPORT_HANDLE_W / 2.0));
+                                        let h = ui.interact(strip, egui::Id::new(("report_block_height", block.id.as_str())), egui::Sense::drag()).on_hover_text("Drag to set this block's height");
+                                        if h.hovered() || h.dragged() {
+                                            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                                            let bar = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.bottom()), egui::vec2(rect.width().min(spacing::XXL), 2.0 * stroke::HAIRLINE + 2.0));
+                                            ui.painter().rect_filled(bar, egui::Rounding::same(1.0), theme::rgb(light.brand.brand));
+                                        }
+                                        if h.dragged() && content_top.is_finite() {
+                                            if let Some(p) = h.interact_pointer_pos() {
+                                                // the frame's bottom padding sits under the content
+                                                let want = (p.y - spacing::SM - content_top) / mm_px.max(0.01);
+                                                ops.push(BlockOp::Height(block.id.clone(), Some(want)));
+                                                egui::show_tooltip_at_pointer(ui.ctx(), ui.layer_id(), egui::Id::new("report_height_tip"), |ui| {
+                                                    ui.label(format!("{} mm tall", want.clamp(micro_parquet::report_studio::MIN_BLOCK_MM as f32, state.report.max_block_height_mm() as f32).round()));
                                                 });
                                             }
                                         }
@@ -1935,6 +2018,12 @@ pub fn render_report_studio_panel_live(
             }
             BlockOp::Beside(id, beside) => {
                 state.report.set_beside(&id, beside);
+            }
+            BlockOp::Height(id, mm) => {
+                state.report.set_height(&id, mm);
+            }
+            BlockOp::SameHeight(id, same) => {
+                state.report.set_same_height(&id, same);
             }
             BlockOp::Remove(id) => {
                 state.report.remove(&id);

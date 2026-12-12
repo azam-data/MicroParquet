@@ -2340,6 +2340,11 @@ fn draw_report_data_table(ui: &mut egui::Ui, view: Option<&ReportTableView>, blo
     }
 }
 
+/// Freeform layout: the height (points) the designer gives a chart block, from its Height or "Same height as the line".
+fn report_block_chart_h(ui: &egui::Ui, block_id: &str) -> Option<f32> {
+    ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new(("report_chart_h", block_id))))
+}
+
 /// R12: a table or chart block of the report, from the numbers the engine worked out (drawn on white paper).
 fn draw_report_data(ui: &mut egui::Ui, items: &std::collections::HashMap<String, crate::ui::dashboard::ItemView>, block: &micro_parquet::report_studio::DesignBlock, w: f32) {
     use micro_parquet::dashboard::ItemData;
@@ -2370,14 +2375,14 @@ fn draw_report_data(ui: &mut egui::Ui, items: &std::collections::HashMap<String,
             let (divisor, decimals, unit) = view.scale.clone().unwrap_or((1.0, 2, String::new()));
             // R13: the whole chart (title, unit, legend, footnote), as the PDF prints it, at the PDF's shape
             let opts = micro_parquet::charts::layout::LayoutOpts { dark: false, divisor, decimals, unit, bare: false, colours: None };
-            let h = (w * 0.55).clamp(180.0, 420.0);
+            let h = report_block_chart_h(ui, &block.id).unwrap_or_else(|| (w * 0.55).clamp(180.0, 420.0));
             ui.allocate_ui(egui::vec2(w, h), |ui| {
                 let _ = crate::ui::chart_render::show_chart_with(ui, egui::Id::new(("report_chart", block.id.clone())), data, &opts, Some(h), None);
             });
         }
         (Some(ItemData::Extended(e)), _) => {
             // R14: the layout of the dashboard tile, at the PDF's shape
-            let h = (w * 0.55).clamp(180.0, 420.0);
+            let h = report_block_chart_h(ui, &block.id).unwrap_or_else(|| (w * 0.55).clamp(180.0, 420.0));
             let rect = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover()).0;
             match micro_parquet::charts::extended::extended_layout(e, &e.chart.title, egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), false) {
                 Ok(layout) => crate::ui::chart_render::paint_layout(&ui.painter_at(rect), &crate::ui::chart_render::layout_moved(layout, rect.min.to_vec2())),

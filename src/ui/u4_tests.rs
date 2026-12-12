@@ -163,3 +163,115 @@ fn u4_write_shots() {
         assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     }
 }
+
+#[test]
+fn u5_dragging_a_blocks_bottom_edge_sets_its_height_one_undo_step_and_the_pdf_prints_it() {
+    let (mut rig, data, chart, _pivot) = rig("u5_height");
+    rig.app.shell6.report = stacked(&data, &chart);
+    rig.app.activate_panel6(Panel6::ReportStudio);
+    pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
+    rig.draw(2);
+    let before = rig.app.shell6.report.clone();
+    assert_eq!(before.blocks[1].height_mm, 0, "Auto to begin with");
+
+    // dragged up to nothing: no shorter than 20 mm, and shorter on the page
+    let c = rect_of(&rig, "b2");
+    drag(&mut rig, egui::pos2(c.center().x, c.bottom()), egui::pos2(c.center().x, c.top() - 40.0));
+    let short = rig.app.shell6.report.clone();
+    assert_eq!(short.blocks[1].height_mm, micro_parquet::report_studio::MIN_BLOCK_MM);
+    let c_short = rect_of(&rig, "b2");
+    assert!(c_short.height() < c.height() - 40.0, "shorter on the page: {} then {}", c.height(), c_short.height());
+    assert_eq!(short.blocks[2].height_mm, 0, "the other blocks keep Auto");
+
+    // the bottom edge dragged down: taller on the page, a height in mm in steps of 5
+    drag(&mut rig, egui::pos2(c_short.center().x, c_short.bottom()), egui::pos2(c_short.center().x, c_short.bottom() + 80.0));
+    let d = rig.app.shell6.report.clone();
+    let h = d.blocks[1].height_mm;
+    assert!(h > 20 && h % 5 == 0, "a height in steps of 5 mm: {h}");
+    let c2 = rect_of(&rig, "b2");
+    assert!(c2.height() > c_short.height() + 40.0, "taller on the page: {} then {}", c_short.height(), c2.height());
+
+    // one undo step each
+    rig.app.undo_across_panels();
+    assert_eq!(rig.app.shell6.report, short, "the second drag is undone");
+    rig.app.undo_across_panels();
+    assert_eq!(rig.app.shell6.report, before, "the first drag is undone");
+    rig.app.redo_across_panels();
+    rig.app.redo_across_panels();
+    assert_eq!(rig.app.shell6.report, d);
+    rig.draw(2);
+
+    // the PDF gives the chart that room: its height less the 4 mm under it, on its own line
+    let (doc, live, _) = rig.app.report_document().expect("the report's document");
+    assert!(matches!(&doc.blocks[1], ReportBlock::Row { cells } if cells.len() == 1 && cells[0].height_mm == h as f32));
+    let p = paginate_report(&doc, &live).expect("paginated");
+    let drawn = p.pages.iter().flat_map(|pg| &pg.elements).find_map(|e| match e {
+        PlacedElement::Row { cells, height_mm } => cells.iter().flat_map(|c| &c.elements).find_map(|e| if let PlacedElement::Chart { height_mm: ch, .. } = e { Some((*ch, *height_mm)) } else { None }),
+        _ => None,
+    });
+    let (ch, row) = drawn.expect("the chart is placed in a row");
+    assert!((ch + 4.0 - h as f32).abs() < 0.01 && (row - h as f32).abs() < 0.01, "chart {ch} mm, line {row} mm for {h} mm");
+    let out = std::env::temp_dir().join(format!("u5_height_{}.pdf", std::process::id()));
+    micro_parquet::report_studio::export_report_pdf(&doc, &live, &out).expect("exported");
+    let _ = std::fs::remove_file(&out);
+
+    // saved and loaded: the same
+    let saved = serde_json::to_string(&rig.app.shell6.report).expect("saved");
+    assert_eq!(serde_json::from_str::<ReportDesign>(&saved).expect("loaded"), d);
+
+    // Viewer mode refuses the drag
+    rig.app.set_shell_mode(AppMode::Viewer);
+    rig.draw(2);
+    let c4 = rect_of(&rig, "b2");
+    drag(&mut rig, egui::pos2(c4.center().x, c4.bottom()), egui::pos2(c4.center().x, c4.bottom() + 60.0));
+    assert_eq!(rig.app.shell6.report, d, "nothing changed in Viewer mode");
+}
+
+#[test]
+fn u5_same_height_pads_the_shorter_block_of_a_line_to_the_taller_one() {
+    let (mut rig, data, chart, _pivot) = rig("u5_same");
+    let mut d = stacked(&data, &chart);
+    assert!(d.set_beside("b3", true));
+    rig.app.shell6.report = d.clone();
+    rig.app.activate_panel6(Panel6::ReportStudio);
+    pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
+    rig.draw(3);
+    let (c, t) = (rect_of(&rig, "b2"), rect_of(&rig, "b3"));
+    assert!(c.height() > t.height() + 20.0, "the text is shorter than the chart: {} and {}", t.height(), c.height());
+    assert!(d.set_same_height("b3", true));
+    rig.app.shell6.report = d;
+    rig.draw(4);
+    let (c, t) = (rect_of(&rig, "b2"), rect_of(&rig, "b3"));
+    assert!((c.height() - t.height()).abs() < 2.0, "the text block is as tall as the chart: {} and {}", t.height(), c.height());
+}
+
+#[test]
+fn u5_write_shots() {
+    if std::env::var("U5_WRITE_SHOTS").is_err() {
+        return;
+    }
+    let py = crate::ui::ds0_harness::python_bin().expect("U5_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
+    let out_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/design/shots/u5").join(micro_parquet::edition::EDITION_ID);
+    std::fs::create_dir_all(&out_dir).expect("shots dir");
+    for dark in [false, true] {
+        let (mut rig, data, chart, _pivot) = rig(&format!("u5_shot_{dark}"));
+        rig.app.dark_mode = dark;
+        crate::ui::theme::apply_ui_theme(&rig.ctx, dark, 1.0);
+        let mut d = stacked(&data, &chart);
+        assert!(d.set_beside("b3", true));
+        d.set_height("b2", Some(100.0));
+        d.set_same_height("b3", true);
+        rig.app.shell6.report = d;
+        rig.app.shell6.report_selected = Some("b3".into());
+        rig.app.activate_panel6(Panel6::ReportStudio);
+        pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
+        rig.draw(4);
+        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+        let json = std::env::temp_dir().join(format!("u5_{}_{dark}.json", std::process::id()));
+        crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
+        let png = out_dir.join(format!("report-height{}.png", if dark { "-dark" } else { "" }));
+        let r = std::process::Command::new(py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
+        let _ = std::fs::remove_file(&json);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    }
+}
