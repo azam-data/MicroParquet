@@ -519,6 +519,8 @@ pub const PDF_PREVIEW_STROKE: f32 = 1.5;
 pub const PDF_PREVIEW_LINE: f32 = 1.0;
 /// The rows the preview step lists (all are imported).
 pub const PDF_PREVIEW_ROWS: usize = 200;
+/// R22: the most cells the check after reading lists by name (all are marked in the table).
+pub const PDF_CHECK_LIST_MAX: usize = 12;
 /// R16b "Mark a table": the tallest the page is drawn (the whole page fits the dialog at 1536 × 864, 125 %).
 pub const PDF_MARK_PAGE_H: f32 = 540.0;
 /// R16b "Mark a table": the most heading lines a box may have.

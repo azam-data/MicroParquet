@@ -13,8 +13,9 @@ use std::path::PathBuf;
 
 use micro_parquet::pdf_publications::{PdfScan, PdfTableRecipe};
 use micro_parquet::pdf_table_maker::{
-    bands, blank_recipe, finalize, grid_observations, grid_to_df, lines_in, pick_anchors_for, preview, read_recipe, recipe_id, row_edit_at,
-    save_recipe_set, suggest, suggest_table_name, title_year_needle, BoxTable, ColumnKind, MarkedArea, RowEditKind, TableGrid, TableShape,
+    bands, blank_recipe, check_cells, finalize, glue_superscripts, grid_observations, grid_to_df, lines_in_with, pick_anchors_for, preview, read_recipe,
+    recipe_id, row_edit_at, save_recipe_set, suggest, suggest_table_name, title_year_needle, with_page_rules, BoxTable, ColumnKind, MarkedArea, RowEditKind,
+    TableGrid, TableShape, CELL_RULES,
 };
 
 use crate::ui::theme;
@@ -272,10 +273,10 @@ impl TableMaker {
         m.editing = Some(path);
         m.tool = MakerTool::Dividers;
         let mut recipe = recipe;
-        match read_recipe(&recipe, &scan.boxes) {
+        match with_page_rules(&scan.rules, || read_recipe(&recipe, &scan.boxes)) {
             Ok(g) => {
                 let area = MarkedArea { page: g.page, ..g.area };
-                let (h, d) = suggest(&scan.boxes, &area, recipe.row_tolerance, &recipe.rules.missing_tokens);
+                let (h, d) = with_page_rules(&scan.rules, || suggest(&scan.boxes, &area, recipe.row_tolerance, &recipe.rules.missing_tokens));
                 if let Some(bt) = recipe.box_table.as_mut() {
                     bt.area = area;
                     if bt.follow_headings {
@@ -373,7 +374,7 @@ impl TableMaker {
             return;
         }
         let tol = self.recipe.row_tolerance;
-        let (header_lines, dividers) = suggest(&scan.boxes, &area, tol, &self.recipe.rules.missing_tokens);
+        let (header_lines, dividers) = with_page_rules(&scan.rules, || suggest(&scan.boxes, &area, tol, &self.recipe.rules.missing_tokens));
         let old = self.recipe.box_table.take();
         let mut bt = BoxTable::new(area, header_lines, dividers, old.as_ref().map(|b| b.shape).unwrap_or_default());
         if let Some(o) = &old {
@@ -443,7 +444,9 @@ impl TableMaker {
         if !band.left_out {
             // the printed lines of the row: a click between two of them splits the row there
             let tol = self.recipe.row_tolerance;
-            let lines: Vec<f64> = lines_in(&scan.boxes, &area, tol).iter().map(|l| l[0].y).filter(|ly| *ly <= band.top + tol && *ly >= band.low - tol).collect();
+            let rules = self.recipe.box_table.as_ref().map_or(0, |b| b.cell_rules);
+            let glued = if rules >= 1 { glue_superscripts(&scan.boxes) } else { scan.boxes.clone() };
+            let lines: Vec<f64> = lines_in_with(&glued, &area, tol, rules).iter().map(|l| l[0].y).filter(|ly| *ly <= band.top + tol && *ly >= band.low - tol).collect();
             for w in lines.windows(2) {
                 if y < w[0] && y >= w[1] {
                     return Some(RowHit::Inside(w[1]));
@@ -486,7 +489,7 @@ impl TableMaker {
             return;
         }
         self.preview_key = key;
-        self.preview = r.box_table.as_ref().map(|_| preview(&r, &scan.boxes).map_err(|e| format!("{e:#}")));
+        self.preview = r.box_table.as_ref().map(|_| with_page_rules(&scan.rules, || preview(&r, &scan.boxes)).map_err(|e| format!("{e:#}")));
     }
 
     /// The data tab of the marked table (as it is, or in long format) and its name.
@@ -524,7 +527,7 @@ impl TableMaker {
             if r.box_table.is_none() {
                 return Err(format!("Table {} ({name}) has no box yet: draw one, or take the table out.", i + 1));
             }
-            let grid = preview(&r, &scan.boxes).map_err(|e| format!("Table {} ({name}) does not read: {e:#}", i + 1))?;
+            let grid = with_page_rules(&scan.rules, || preview(&r, &scan.boxes)).map_err(|e| format!("Table {} ({name}) does not read: {e:#}", i + 1))?;
             let label = if r.table_name.trim().is_empty() { format!("{} page {}", scan.issue, grid.page) } else { r.table_name.trim().to_string() };
             match r.box_table.as_ref().map(|b| b.shape).unwrap_or_default() {
                 TableShape::AsIs => tabs.push((label, grid_to_df(&grid, &r.rules.missing_tokens).map_err(|e| format!("{e:#}"))?)),
@@ -558,7 +561,7 @@ impl TableMaker {
             if r.box_table.is_none() {
                 return Err(format!("{which}Draw a box round the table, or take it out of the recipe."));
             }
-            let fin = finalize(&r, &scan.boxes).map_err(|e| format!("{which}{e:#}"))?;
+            let fin = with_page_rules(&scan.rules, || finalize(&r, &scan.boxes)).map_err(|e| format!("{which}{e:#}"))?;
             let replaces = d.editing.clone().filter(|p| p.parent() == Some(dir));
             done.push((fin, replaces));
         }
@@ -666,8 +669,26 @@ impl TableMaker {
         ui.add_space(theme::SPACE_XS);
         ui.horizontal(|ui| {
             ui.label("Heading lines");
-            ui.add(egui::DragValue::new(&mut bt.header_lines).range(0..=theme::PDF_MAX_HEADING_LINES));
+            ui.add(egui::DragValue::new(&mut bt.header_lines).range(0..=theme::PDF_MAX_HEADING_LINES))
+                .on_hover_text("How many lines at the top of the box are headings. A heading printed over several columns heads each of them: joined with the heading under it (\"Percentage change \u{00B7} Oct 26 over Jun 26\"), or numbered (\"19 October 2025 \u{00B7} 1\", \"\u{00B7} 2\") when nothing is printed under it.");
         });
+        // R22: a recipe saved before R22 keeps the rules it was made with until the user moves it on.
+        if bt.cell_rules < CELL_RULES {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new("This recipe reads with the rules it was saved with.").color(tk.muted));
+                if ui
+                    .button("Use the newer rules")
+                    .on_hover_text("Small raised marks (P, R) stay with their text, rows are found by their baselines, numbers go to the column of their right edge, and a heading over several columns names each of them. Check the preview, then save.")
+                    .clicked()
+                {
+                    bt.cell_rules = CELL_RULES;
+                    let glued = glue_superscripts(&scan.boxes);
+                    let lines = lines_in_with(&glued, &bt.area, self.recipe.row_tolerance, CELL_RULES);
+                    let (h, _) = with_page_rules(&scan.rules, || suggest(&scan.boxes, &bt.area, self.recipe.row_tolerance, &self.recipe.rules.missing_tokens));
+                    bt.header_lines = h.min(lines.len());
+                }
+            });
+        }
         ui.label(egui::RichText::new(format!("{} columns", bt.dividers.len() + 1)).color(tk.muted));
         // R20: the rows, like the columns: numbered on the page, and the changes made to them
         ui.horizontal(|ui| {
@@ -1128,6 +1149,25 @@ pub fn snap_to_border(scan: &PdfScan, area: &MarkedArea, x: f64, reach_pt: f64) 
 pub fn grid_preview(ui: &mut egui::Ui, grid: &TableGrid, tk: &theme::Tokens) {
     let n_num = grid.kinds.iter().filter(|k| **k == ColumnKind::Number).count();
     ui.label(format!("{} rows \u{00D7} {} columns ({n_num} of numbers) on page {}.", grid.rows.len(), grid.headings.len(), grid.page));
+    // R22: the check after reading points at cells that look wrong (fix the marking, not the cell).
+    let notes = check_cells(grid);
+    if notes.is_empty() {
+        ui.label(egui::RichText::new("Check: every cell reads as expected.").color(tk.success));
+    } else {
+        let n = notes.len();
+        let head = if n == 1 { "Check: 1 cell to look at (marked below; point at it to see why).".to_string() } else { format!("Check: {n} cells to look at (marked below; point at one to see why).") };
+        ui.label(egui::RichText::new(head).color(tk.warning).strong());
+        egui::CollapsingHeader::new("What the check found").id_salt("pdf_maker_check").default_open(false).show(ui, |ui| {
+            for note in notes.iter().take(theme::PDF_CHECK_LIST_MAX) {
+                let col = grid.headings.get(note.col).map(String::as_str).unwrap_or("");
+                ui.label(format!("Row {}, \"{col}\": {}", note.row + 1, note.why));
+            }
+            if n > theme::PDF_CHECK_LIST_MAX {
+                ui.label(egui::RichText::new(format!("and {} more.", n - theme::PDF_CHECK_LIST_MAX)).color(tk.muted));
+            }
+        });
+    }
+    let note_at = |r: usize, c: usize| notes.iter().find(|n| n.row == r && n.col == c);
     egui::ScrollArea::both().id_salt("pdf_maker_grid").max_height(theme::PDF_MAKER_GRID_H).show(ui, |ui| {
         egui::Grid::new("pdf_maker_grid_rows").striped(true).show(ui, |ui| {
             // R20: the row numbers match the ones beside the rows on the page
@@ -1139,10 +1179,18 @@ pub fn grid_preview(ui: &mut egui::Ui, grid: &TableGrid, tk: &theme::Tokens) {
             for (n, row) in grid.rows.iter().take(theme::PDF_PREVIEW_ROWS).enumerate() {
                 ui.label(egui::RichText::new((n + 1).to_string()).color(tk.muted));
                 for (c, cell) in row.iter().enumerate() {
-                    if grid.kinds.get(c) == Some(&ColumnKind::Number) {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(cell));
+                    let note = note_at(n, c);
+                    let text = match note {
+                        Some(_) => egui::RichText::new(if cell.is_empty() { "\u{26A0}".to_string() } else { format!("\u{26A0} {cell}") }).color(tk.warning).strong(),
+                        None => egui::RichText::new(cell),
+                    };
+                    let r = if grid.kinds.get(c) == Some(&ColumnKind::Number) {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(text)).inner
                     } else {
-                        ui.label(cell);
+                        ui.label(text)
+                    };
+                    if let Some(note) = note {
+                        r.on_hover_text(note.why.as_str());
                     }
                 }
                 ui.end_row();

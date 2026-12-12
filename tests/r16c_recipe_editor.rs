@@ -61,9 +61,10 @@ fn r16c_a_group_heading_heads_every_column_under_it_and_columns_can_be_renamed()
     let b = boxes(WAIR);
     let mut r = wair_on(&b, 1, false);
     let (g, _) = read_table(&r, &b, Mode::Make).expect("reads");
-    assert_eq!(g.headings[3], "WAIR for Deposits Overall (3)");
-    assert_eq!(g.headings[4], "WAIR for Loans and Advances Large Industry (4)");
-    assert_eq!(g.headings[7], "WAIR for Loans and Advances Overall (7)");
+    // R22: a group heading and the column's own heading are joined with " · ".
+    assert_eq!(g.headings[3], "WAIR for Deposits \u{00B7} Overall (3)");
+    assert_eq!(g.headings[4], "WAIR for Loans and Advances \u{00B7} Large Industry (4)");
+    assert_eq!(g.headings[7], "WAIR for Loans and Advances \u{00B7} Overall (7)");
     assert_eq!(g.headings[8], "Spread (7) - (3)", "Spread is not under the loans heading");
     assert_eq!(g.headings[0], "Sl. Bank name", "the name column has no group heading");
 
@@ -75,7 +76,7 @@ fn r16c_a_group_heading_heads_every_column_under_it_and_columns_can_be_renamed()
     assert_eq!(g.headings[0], "Bank");
     assert_eq!(g.headings[3], "Deposit rate");
     assert_eq!(g.headings[8], "Spread");
-    assert_eq!(g.printed[3], "WAIR for Deposits Overall (3)");
+    assert_eq!(g.printed[3], "WAIR for Deposits \u{00B7} Overall (3)");
     // A later issue (July is page 2) takes the names too: pdftotext -layout, page 2, Agrani 6.27 and 10.93.
     let july: Vec<PdfTextBox> = b.iter().filter(|x| x.page == 2).map(|x| PdfTextBox { page: 1, ..x.clone() }).collect();
     let res = run_recipe(&done, &july, "July").expect("July");

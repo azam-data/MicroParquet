@@ -145,8 +145,9 @@ fn r21_one_recipe_holds_tables_on_two_pages_and_reads_them_together_next_time() 
     assert_eq!(share.height(), 2);
     assert_eq!(share.column(&share.get_column_names()[2].to_string()).unwrap().f64().unwrap().get(0), Some(4901.38));
     let lc = tab_named(&rig, "L/C opening and settlement");
-    assert_eq!(lc.height(), 11);
-    assert_eq!(lc.column(&lc.get_column_names()[2].to_string()).unwrap().f64().unwrap().get(10), Some(18.432));
+    // R22: ten rows, a) to ii) and Total; the item number "13." printed between rows is no longer a row of its own.
+    assert_eq!(lc.height(), 10);
+    assert_eq!(lc.column(&lc.get_column_names()[2].to_string()).unwrap().f64().unwrap().get(9), Some(18.432));
 
     // The next time the file is opened, both tables are matched and ticked: one import reads them all.
     let mut dirs = micro_parquet::pdf_publications::default_recipe_dirs(Some(&rig.app.paths.root_dir));
@@ -161,7 +162,7 @@ fn r21_one_recipe_holds_tables_on_two_pages_and_reads_them_together_next_time() 
     let outs = rig.app.pdf_wizard.outputs().expect("outputs");
     let names: Vec<&str> = outs.iter().map(|(l, _)| l.as_str()).collect();
     assert_eq!(names, ["Broad/Overall Share Price Index", "L/C opening and settlement"], "one import opens both tables");
-    assert_eq!(outs[1].1.height(), 11);
+    assert_eq!(outs[1].1.height(), 10);
     rig.app.pdf_wizard_import().expect("import");
     assert!(rig.app.status_message.contains("from 2 table(s)"), "{}", rig.app.status_message);
 

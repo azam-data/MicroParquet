@@ -75,7 +75,8 @@ fn r16b_a_box_drawn_on_the_page_imports_the_table_as_it_is_once() {
     let (mut rig, p) = marked("r16b_once");
     let m = rig.app.pdf_wizard.maker.as_ref().expect("the editor");
     let bt = m.recipe.box_table.as_ref().expect("a box was drawn");
-    assert_eq!((bt.header_lines, bt.dividers.len()), (5, 8), "the app suggests 5 heading lines and 8 column lines");
+    // R22: lines found by their baselines make the heading 4 lines (it was 5).
+    assert_eq!((bt.header_lines, bt.dividers.len()), (4, 8), "the app suggests 4 heading lines and 8 column lines");
     let g = match &m.preview { Some(Ok(g)) => g.clone(), other => panic!("the table is read: {other:?}") };
     assert_eq!(g.rows.len(), 66);
     assert!(p.texts.iter().any(|(t, _, _)| t.contains("66 rows \u{00D7} 9 columns")), "the preview says what was read");
