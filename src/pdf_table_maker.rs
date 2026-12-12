@@ -349,13 +349,15 @@ fn column_of(b: &PdfTextBox, bands: &[(f64, f64)]) -> usize {
 }
 
 /// The words of a line that stay the same from issue to issue: the longest run with no digits and
-/// no month names.
+/// no month names (nor ranges of months).
 pub fn stable_words(text: &str) -> String {
     let norm = normalize_pdf_text(text);
     let mut best: Vec<&str> = Vec::new();
     let mut cur: Vec<&str> = Vec::new();
     for w in norm.split_whitespace() {
-        if w.chars().any(|c| c.is_ascii_digit()) || is_month_word(w) {
+        // R21: a range of months ("July-October,", "Jul/Sep") changes from issue to issue too.
+        let period = is_month_word(w) || w.split(['-', '/', '\u{2013}']).any(|p| is_month_word(p.trim_matches(|c: char| !c.is_alphanumeric())));
+        if w.chars().any(|c| c.is_ascii_digit()) || period {
             if cur.len() > best.len() {
                 best = std::mem::take(&mut cur);
             }
@@ -368,6 +370,11 @@ pub fn stable_words(text: &str) -> String {
         best = cur;
     }
     best.join(" ")
+}
+
+/// R21: fixed words a line can be found by: at least three letters ("P", "a)" are found everywhere).
+fn distinctive(words: &str) -> bool {
+    words.chars().filter(|c| c.is_alphabetic()).count() >= 3
 }
 
 fn line_text(l: &[&PdfTextBox]) -> String {
@@ -611,14 +618,22 @@ pub fn read_table_on(recipe: &PdfTableRecipe, boxes: &[PdfTextBox], mode: Mode, 
         }
         let lines0 = lines_in(boxes, &area, tol);
         // The first line with words that stay the same from issue to issue ("June, 01-04, ..." has none).
-        let start = lines0.iter().find(|l| !stable_words(&line_text(l)).is_empty());
+        let start = lines0.iter().find(|l| distinctive(&stable_words(&line_text(l))));
         out_bt.start_text = start.map(|l| stable_words(&line_text(l))).unwrap_or_default();
         out_bt.start_gap = start.map_or(0.0, |l| bt.area.y_top - l[0].y);
         let (stop_lines, stop_area) = match &next {
             Some(n) => (page_lines_of(boxes, n.page, tol), *n),
             None => (page_lines.clone(), area),
         };
-        out_bt.stop_text = stop_lines.iter().find(|l| l[0].y + MID_LINE_PT < stop_area.y_bottom).map(|l| stable_words(&line_text(l))).unwrap_or_default();
+        // R21: the very next line, and only when its fixed words can be told apart from others (a
+        // superscript "P" or "a)" would match lines inside the table). Without one the table keeps
+        // the box's height, and a row of numbers just below it refuses the table.
+        out_bt.stop_text = stop_lines
+            .iter()
+            .find(|l| l[0].y + MID_LINE_PT < stop_area.y_bottom)
+            .map(|l| stable_words(&line_text(l)))
+            .filter(|s| distinctive(s))
+            .unwrap_or_default();
         out_bt.title_text = if bt.every_page { title_year_needle(boxes, &area, tol).unwrap_or_default() } else { String::new() };
         if let Some(n) = &next {
             if page_lines_of(boxes, n.page, tol).is_empty() {
@@ -1369,13 +1384,17 @@ pub fn list_saved_recipes(dir: &std::path::Path) -> Vec<SavedRecipe> {
         .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("json") && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("user_")))
         .collect();
     paths.sort();
-    paths
+    let mut out = paths
         .into_iter()
         .map(|path| {
             let recipe = crate::pdf_publications::load_recipe(&path).map_err(|e| format!("{e:#}"));
             SavedRecipe { path, recipe }
         })
-        .collect()
+        .collect::<Vec<_>>();
+    // R21: the tables of one publication together (a recipe with several tables), by file name within it.
+    let publication = |s: &SavedRecipe| s.recipe.as_ref().map(|r| r.publication.to_lowercase()).unwrap_or_default();
+    out.sort_by(|a, b| publication(a).cmp(&publication(b)).then_with(|| a.path.cmp(&b.path)));
+    out
 }
 
 /// R16c: renames a saved recipe (its table name, and so its id and file name).
@@ -1397,4 +1416,71 @@ pub fn delete_saved_recipe(path: &std::path::Path) -> Result<()> {
         bail!("{} is not a recipe you saved, so it is not deleted.", path.display());
     }
     std::fs::remove_file(path).map_err(|e| anyhow::anyhow!("Could not delete {}: {e}", path.display()))
+}
+
+/// R21: a name for a newly marked table, from its first line of words: the first text in the box
+/// (top to bottom, left to right) with at least three letters and no digits, without a serial
+/// number or item letter in front ("1.", "a)"). Empty when the box has none. The user can change it.
+pub fn suggest_table_name(boxes: &[PdfTextBox], area: &MarkedArea, tol: f64) -> String {
+    for line in lines_in(boxes, area, tol) {
+        for b in line {
+            let mut t = b.text.trim();
+            loop {
+                let before = t;
+                t = t.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['.', ')']).trim_start();
+                let mut cs = t.chars();
+                if let (Some(c), Some(')')) = (cs.next(), cs.next()) {
+                    if c.is_ascii_lowercase() {
+                        t = t[2..].trim_start();
+                    }
+                }
+                if t == before {
+                    break;
+                }
+            }
+            if t.chars().filter(|c| c.is_alphabetic()).count() >= 3 && !t.chars().any(|c| c.is_ascii_digit()) {
+                return t.chars().take(SUGGESTED_NAME_MAX).collect::<String>().trim().to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// The longest table name the app suggests (characters).
+const SUGGESTED_NAME_MAX: usize = 60;
+
+/// R21: saves the tables of one recipe together (each table is its own `<id>.json`, so every table
+/// is matched, read and refused on its own and old recipe files stay as they are). Nothing is
+/// written unless every table can be: two tables with the same name, or a name another recipe has,
+/// refuse the save. `tables` pairs each finished table with the file it was opened from (when
+/// editing); `dropped` are files of tables taken out of the recipe, removed once the rest is saved.
+pub fn save_recipe_set(dir: &std::path::Path, tables: &[(PdfTableRecipe, Option<std::path::PathBuf>)], dropped: &[std::path::PathBuf]) -> Result<Vec<std::path::PathBuf>> {
+    if tables.is_empty() {
+        bail!("Mark a table first.");
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for (r, _) in tables {
+        if !seen.insert(r.id.clone()) {
+            bail!("Two tables are called \"{}\". Give each table its own name.", r.table_name);
+        }
+    }
+    let own: Vec<std::path::PathBuf> = tables.iter().filter_map(|(_, p)| p.clone()).chain(dropped.iter().cloned()).collect();
+    for (r, _) in tables {
+        let path = dir.join(format!("{}.json", r.id));
+        if path.exists() && !own.contains(&path) {
+            bail!("A recipe called \"{}\" already exists in {}. Give the table \"{}\" another name.", r.id, dir.display(), r.table_name);
+        }
+    }
+    let mut written = Vec::new();
+    for (r, from) in tables {
+        // A file this recipe opened that another of its tables now writes is not removed.
+        let replaces = from.as_deref().filter(|p| !tables.iter().any(|(o, _)| dir.join(format!("{}.json", o.id)) == *p) || dir.join(format!("{}.json", r.id)) == *p);
+        written.push(save_recipe_over(dir, r, replaces)?);
+    }
+    for p in dropped {
+        if !written.contains(p) && p.exists() {
+            delete_saved_recipe(p)?;
+        }
+    }
+    Ok(written)
 }

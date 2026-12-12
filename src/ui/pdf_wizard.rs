@@ -241,7 +241,15 @@ impl PdfWizard {
         if recipe.box_table.is_none() {
             return Err("This recipe was not made by marking a table, so it cannot be opened in the editor.".into());
         }
-        self.maker = Some(TableMaker::from_saved(&scan, recipe, item.path.clone()));
+        // R21: every saved table of the same publication opens with it, as one recipe.
+        let set: Vec<(PdfTableRecipe, PathBuf)> = self
+            .saved
+            .iter()
+            .filter_map(|s| s.recipe.as_ref().ok().map(|r| (r.clone(), s.path.clone())))
+            .filter(|(r, _)| r.box_table.is_some() && r.publication == recipe.publication)
+            .collect();
+        let start = set.iter().position(|(_, p)| *p == item.path).unwrap_or(0);
+        self.maker = Some(TableMaker::from_saved_set(&scan, set, start));
         self.step = WizardStep::Mark;
         self.error = None;
         Ok(())
@@ -263,8 +271,17 @@ impl PdfWizard {
         let mut start_rename: Option<(PathBuf, String, String)> = None;
         let mut start_delete: Option<PathBuf> = None;
         let has_scan = self.scan.is_some();
+        let publication_of = |s: &SavedRecipe| s.recipe.as_ref().ok().map(|r| r.publication.clone());
+        let mut last_publication: Option<String> = None;
         for (i, item) in self.saved.iter().enumerate() {
             let file = item.path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            // R21: the tables of one publication are one recipe: a heading over them names it.
+            if let Some(p) = publication_of(item).filter(|p| last_publication.as_ref() != Some(p)) {
+                let n = self.saved.iter().filter(|s| publication_of(s).as_ref() == Some(&p)).count();
+                ui.add_space(theme::SPACE_XS);
+                ui.label(egui::RichText::new(if n == 1 { p.clone() } else { format!("{p} \u{00B7} {n} tables, read together") }).strong().color(tk.ink2));
+                last_publication = Some(p);
+            }
             ui.group(|ui| {
                 ui.set_width(theme::PDF_RECIPE_LIST_W);
                 match &item.recipe {
@@ -336,7 +353,7 @@ impl PdfWizard {
                 } else {
                     ui.horizontal(|ui| {
                         let can_open = has_scan && item.recipe.as_ref().is_ok_and(|r| r.box_table.is_some());
-                        let open = ui.add_enabled(can_open, egui::Button::new("Open in the editor"));
+                        let open = ui.add_enabled(can_open, egui::Button::new("Open in the editor")).on_hover_text("Opens this table with the other tables of its publication");
                         let open = if has_scan { open } else { open.on_disabled_hover_text("Read a PDF of this publication first: the recipe is opened on its page") };
                         if open.clicked() {
                             edit = Some(i);
@@ -434,10 +451,7 @@ fn page_preview(ui: &mut egui::Ui, scan: &PdfScan, page: usize, table: Option<(&
             }
         }
     }
-    let size_px = (theme::PDF_PREVIEW_TEXT_PT * scale).max(theme::PDF_PREVIEW_TEXT_MIN);
-    for b in scan.page_boxes(page) {
-        painter.text(to_screen(b.x, b.y), egui::Align2::LEFT_BOTTOM, b.text.as_str(), egui::FontId::proportional(size_px), tk.ink2);
-    }
+    crate::ui::pdf_maker::paint_page_content(&painter, scan, page, rect, scale, ph, tk);
     resp
 }
 
@@ -474,13 +488,24 @@ impl MicroParquetApp {
     pub(crate) fn pdf_wizard_import_marked(&mut self, save: bool) -> Result<(), String> {
         let scan = self.pdf_wizard.scan.clone().ok_or("Read a PDF first.")?;
         let maker = self.pdf_wizard.maker.as_mut().ok_or("Mark a table first.")?;
-        let (label, df) = maker.output(&scan)?;
+        let outputs = maker.outputs(&scan)?;
         let saved = if save { Some(maker.save(&scan, &self.paths.root_dir.join("pdf_recipes"))?) } else { None };
-        let rows = df.height();
-        self.open_in_memory_df(&label, df)?;
-        let msg = match saved {
-            Some(p) => format!("Imported {rows} rows of \"{label}\" and saved its recipe as {}. Later issues of this publication are read by it.", p.display()),
-            None => format!("Imported {rows} rows of \"{label}\" from {}.pdf (no recipe saved).", scan.issue),
+        let rows: usize = outputs.iter().map(|(_, df)| df.height()).sum();
+        let what = match outputs.as_slice() {
+            [(label, _)] => format!("\"{label}\""),
+            many => format!("{} tables", many.len()),
+        };
+        for (label, df) in outputs {
+            self.open_in_memory_df(&label, df)?;
+        }
+        let msg = match saved.as_deref() {
+            Some([p]) => format!("Imported {rows} rows of {what} and saved its recipe as {}. Later issues of this publication are read by it.", p.display()),
+            Some(ps) => format!(
+                "Imported {rows} rows of {what} and saved the recipe's {} tables in {}. Later issues of this publication are read by it, all tables together.",
+                ps.len(),
+                ps.first().and_then(|p| p.parent()).map_or(String::new(), |d| d.display().to_string())
+            ),
+            None => format!("Imported {rows} rows of {what} from {}.pdf (no recipe saved).", scan.issue),
         };
         self.shell6.connector_status = Some(msg.clone());
         self.status_message = msg;
@@ -759,11 +784,14 @@ impl MicroParquetApp {
                                 w.back();
                             }
                             let ready = w.maker.as_ref().is_some_and(|m| matches!(m.preview, Some(Ok(_))));
-                            let once = ui.add_enabled_ui(ready, |ui| theme::primary_button(ui, "Import this table once")).inner;
-                            if once.on_hover_text("Opens the table as a tab; no recipe is saved").clicked() {
+                            let n = w.maker.as_ref().map_or(1, |m| m.table_count());
+                            let once_label = if n == 1 { "Import this table once".to_string() } else { format!("Import these {n} tables once") };
+                            let once = ui.add_enabled_ui(ready, |ui| theme::primary_button(ui, &once_label)).inner;
+                            if once.on_hover_text("Opens the tables as tabs; no recipe is saved").clicked() {
                                 action = Some(WizardAction::ImportMarked);
                             }
-                            let save = ui.add_enabled(ready, egui::Button::new("Save recipe and import"));
+                            let save_label = if n == 1 { "Save recipe and import".to_string() } else { format!("Save recipe ({n} tables) and import") };
+                            let save = ui.add_enabled(ready, egui::Button::new(save_label));
                             if save.on_hover_text("Saves a recipe so later issues of this publication are read by themselves, then opens the table as a tab").clicked() {
                                 action = Some(WizardAction::SaveMarked);
                             }

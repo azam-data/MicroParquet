@@ -242,7 +242,7 @@ fn r16c_write_shots() {
                     m.recipe.box_table.as_mut().unwrap().every_page = true;
                 }
                 let scan = rig.app.pdf_wizard.scan.clone().unwrap();
-                rig.app.pdf_wizard.maker.as_mut().unwrap().save(&scan, &rig.app.paths.root_dir.join("pdf_recipes")).expect("saved");
+                let _ = rig.app.pdf_wizard.maker.as_mut().unwrap().save(&scan, &rig.app.paths.root_dir.join("pdf_recipes")).expect("saved");
                 rig.app.pdf_wizard.open_recipes(&rig.app.paths.root_dir.join("pdf_recipes"));
             }
             rig.app.dark_mode = dark;

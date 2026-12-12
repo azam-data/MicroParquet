@@ -6,7 +6,7 @@ use micro_parquet::pdf_publications::PdfTextBox;
 use micro_parquet::pdf_table_maker::*;
 
 fn tb(page: usize, x: f64, y: f64, text: &str) -> PdfTextBox {
-    PdfTextBox { page, x, y, text: text.to_string(), w: text.len() as f64 * 4.0 }
+    PdfTextBox { page, x, y, text: text.to_string(), w: text.len() as f64 * 4.0, size: 7.0 }
 }
 
 /// A small table: a heading line, then Sonali / Janata / a name over two lines with its numbers on the second / a note.
