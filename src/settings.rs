@@ -57,6 +57,9 @@ pub struct Settings {
     /// DS8.1: Selected DS1 colour preset label (e.g. "Royal blue", "Teal", "Crimson").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme_preset: Option<String>,
+    /// The window was maximised when the app closed. None = never recorded, which opens maximised.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_maximized: Option<bool>,
     /// The assistant panel was open when the window closed (Phase 14).
     #[serde(default)]
     pub assistant_open: bool,
@@ -129,6 +132,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).expect("folder");
         d
+    }
+
+    #[test]
+    fn window_maximised_is_remembered_and_old_files_still_load() {
+        let d = tmp("maximised");
+        std::fs::write(settings_path(&d), "{\"default_zoom\":1.1}").expect("write");
+        let (mut s, note) = Settings::load(&d);
+        assert!(note.is_none());
+        assert_eq!(s.window_maximized, None, "no record opens maximised");
+        s.window_maximized = Some(false);
+        s.save(&d).expect("save");
+        assert_eq!(Settings::load(&d).0.window_maximized, Some(false));
     }
 
     fn msg_text_has_bad(m: &Option<String>) -> bool {
