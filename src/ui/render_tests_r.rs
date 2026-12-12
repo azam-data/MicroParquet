@@ -638,6 +638,9 @@ fn r27_reset_colours_works_every_time_after_open_saved_chart() {
     let dir = rig.app.charts_dir();
     let path = micro_parquet::charts::library::save_chart(&dir, "r27 chart", &spec).expect("saved");
     rig.app.chart_open_named(&path).expect("opened");
+    // U3: it opens in the chart dialog; this route is checked in the side panel's studio, as before
+    assert!(rig.app.chart_builder_next, "the saved chart asks for the chart dialog");
+    rig.app.chart_builder_next = false;
     rig.draw(4);
     pump(&mut rig, "the saved chart is calculated", &chart_ready);
     reset_route(&mut rig, "after open saved chart");

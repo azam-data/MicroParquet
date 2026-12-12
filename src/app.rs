@@ -88,7 +88,8 @@ pub fn run() -> eframe::Result<()> {
             .with_title(ui::tabs::window_title(None))
             .with_inner_size(theme::WINDOW_SIZE)
             .with_min_inner_size(theme::WINDOW_MIN_SIZE)
-            // open maximised (owner, 10 Dec 2026); WINDOW_SIZE stays the restore size
+            // U3: opens maximised. eframe asks for WINDOW_SIZE right after the window is made, which takes Windows out of
+            // maximised again, so the app asks once more when it starts (below); WINDOW_SIZE is the restore size.
             .with_maximized(true)
             .with_icon(std::sync::Arc::new(theme::app_icon())),
         ..Default::default()
@@ -99,6 +100,8 @@ pub fn run() -> eframe::Result<()> {
         native_options,
         Box::new(move |cc| {
             theme::load_fonts(&cc.egui_ctx);
+            // U3: carried out after the first frame, when the window has its final size request behind it
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
             let mut app = MicroParquetApp::new(paths, cc.egui_ctx.clone());
             // the saved default zoom (105% when there is none)
             theme::apply_ui_theme(&cc.egui_ctx, false, app.ui_zoom);
@@ -168,6 +171,8 @@ pub enum ActiveToolModal {
     SplitDate,
     /// New chart: the chart gallery (Phase 7 C2).
     ChartGallery,
+    /// U3: the chart studio as a dialog of its own (like the pivot builder), never the side panel.
+    ChartBuilder,
     /// Charts ▸ Save chart (Phase 7 C2).
     ChartSave,
     /// Charts ▸ Open saved chart (Phase 7 C2).
@@ -267,6 +272,10 @@ pub struct MicroParquetApp {
     pub(crate) show_steps_sidebar: bool,
     /// The chart is shown in its own native window (View ▸ Side panel ▸ Chart ▸ Pop out).
     pub(crate) chart_popped: bool,
+    /// U3: the chart dialog is to open as soon as no other dialog is open (a gallery card closes the gallery first).
+    pub(crate) chart_builder_next: bool,
+    /// What the chart dialog drew (the render tests read it).
+    pub(crate) chart_builder_rects: crate::ui::chart_builder::ChartBuilderRects,
     /// How many times the chart was popped out (the render tests read it: a backend without windows docks it back at once).
     pub(crate) chart_pop_requests: u32,
     /// The tabs that are charts (Phase 7: "Open as tab"), by tab id: they fill the main area with the chart.
@@ -519,6 +528,8 @@ impl MicroParquetApp {
             // U2: the Data side panel starts folded; adding a step or clicking a column opens it (the Classic layout opens it)
             show_steps_sidebar: false,
             chart_popped: false,
+            chart_builder_next: false,
+            chart_builder_rects: Default::default(),
             chart_pop_requests: 0,
             chart_tabs: HashMap::new(),
             dashboard_ui: Default::default(),
