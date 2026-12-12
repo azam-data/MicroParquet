@@ -220,7 +220,7 @@ fn r20_saved_visuals_start_folded_and_a_chart_tab_keeps_its_room_on_the_laptop()
 }
 
 fn tb(x: f64, y: f64, text: &str) -> PdfTextBox {
-    PdfTextBox { page: 1, x, y, text: text.to_string(), w: text.len() as f64 * 4.0 }
+    PdfTextBox { page: 1, x, y, text: text.to_string(), w: text.len() as f64 * 4.0, size: 7.0 }
 }
 
 fn scan() -> PdfScan {
@@ -240,6 +240,7 @@ fn scan() -> PdfScan {
         pages: 1,
         page_sizes: [(1, (612.0, 792.0))].into_iter().collect(),
         boxes,
+        rules: Vec::new(),
         trials: Vec::new(),
         recipe_dirs: Vec::new(),
     }
