@@ -503,6 +503,12 @@ pub const PDF_TABLE_LIST_W: f32 = 300.0;
 pub const PDF_PREVIEW_TEXT_PT: f32 = 7.0;
 /// The smallest a text box's text is drawn on the page picture, in pixels.
 pub const PDF_PREVIEW_TEXT_MIN: f32 = 3.0;
+/// A piece of text is drawn smaller when it would be this much wider than on the PDF.
+pub const PDF_TEXT_FIT_SLACK: f32 = 1.02;
+/// Where the baseline sits in a line of text when the font does not say (share of its height).
+pub const PDF_BASELINE_SHARE: f32 = 0.8;
+/// Text this far (px) above or below the visible part of the page is not laid out.
+pub const PDF_TEXT_CULL_PX: f32 = 40.0;
 /// The marked band reaches this far above the top row's baseline, in PDF points (a line of text).
 pub const PDF_ROW_ABOVE_PT: f64 = 9.0;
 /// ... and this far below the bottom row's baseline.
@@ -538,6 +544,12 @@ pub const PDF_ZOOM_PERCENT: f64 = 100.0;
 pub const PDF_ZOOM_STEP: f32 = 1.5;
 /// R16c: the square handles on the middle of the box's edges (px).
 pub const PDF_EDGE_HANDLE_PX: f32 = 7.0;
+/// R21: the tallest the list of a recipe's tables is drawn in "Mark a table" (it scrolls).
+pub const PDF_TABLE_LIST_MAX_H: f32 = 120.0;
+/// R21: the controls under that list keep at least this much height.
+pub const PDF_MARK_CONTROLS_MIN_H: f32 = 200.0;
+/// R21: the size of the name over another table's outline on the page in "Mark a table".
+pub const PDF_OTHER_TABLE_LABEL_PX: f32 = 11.0;
 /// R16c: the width of a column-name box in the editor.
 pub const PDF_RENAME_W: f32 = 170.0;
 /// R16c: the saved-recipe list's row label width.

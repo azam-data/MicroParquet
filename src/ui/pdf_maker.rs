@@ -13,8 +13,8 @@ use std::path::PathBuf;
 
 use micro_parquet::pdf_publications::{PdfScan, PdfTableRecipe};
 use micro_parquet::pdf_table_maker::{
-    bands, blank_recipe, finalize, grid_observations, grid_to_df, pick_anchors_for, preview, read_recipe, recipe_id, save_recipe_over, suggest,
-    title_year_needle, BoxTable, ColumnKind, MarkedArea, TableGrid, TableShape,
+    bands, blank_recipe, finalize, grid_observations, grid_to_df, pick_anchors_for, preview, read_recipe, recipe_id, save_recipe_set, suggest,
+    suggest_table_name, title_year_needle, BoxTable, ColumnKind, MarkedArea, TableGrid, TableShape,
 };
 
 use crate::ui::theme;
@@ -65,6 +65,47 @@ pub struct TableMaker {
     drag_edge: Option<Edge>,
     /// R16c: the saved recipe being edited (its file); saving writes it again.
     pub editing: Option<PathBuf>,
+    /// R21: the recipe's other tables, in order. The table being marked belongs at `current` among them.
+    pub others: Vec<TableDraft>,
+    /// R21: where the table being marked sits in the recipe's list of tables.
+    pub current: usize,
+    /// R21: files of saved tables taken out of the recipe while editing it (removed when it is saved).
+    pub dropped: Vec<PathBuf>,
+    /// R21: bring the table being marked into view in the list (after one is added).
+    scroll_list: bool,
+}
+
+/// R21: one table of a recipe with several tables, kept as it was marked while another is marked.
+#[derive(Debug, Clone)]
+pub struct TableDraft {
+    pub page: usize,
+    pub recipe: PdfTableRecipe,
+    pub anchors_text: String,
+    pub headings_text: String,
+    pub year_from_title: bool,
+    pub editing: Option<PathBuf>,
+    pub message: Option<String>,
+}
+
+impl TableDraft {
+    /// The recipe with the editor's text fields applied.
+    pub fn built(&self) -> PdfTableRecipe {
+        let mut r = self.recipe.clone();
+        r.anchors = self.anchors_text.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        r.rules.heading_keywords = self.headings_text.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        r.id = recipe_id(&r.publication, &r.table_name);
+        r
+    }
+
+    /// The name shown in the list of the recipe's tables.
+    pub fn label(&self, i: usize) -> String {
+        let name = self.recipe.table_name.trim();
+        let name = if name.is_empty() { format!("Table {}", i + 1) } else { name.to_string() };
+        match &self.recipe.box_table {
+            Some(bt) => format!("{name} \u{00B7} page {}", bt.area.page),
+            None => format!("{name} \u{00B7} not marked yet"),
+        }
+    }
 }
 
 impl TableMaker {
@@ -88,7 +129,116 @@ impl TableMaker {
             part: 0,
             drag_edge: None,
             editing: None,
+            others: Vec::new(),
+            current: 0,
+            dropped: Vec::new(),
+            scroll_list: false,
         }
+    }
+
+    /// R21: the table being marked, as a draft.
+    pub fn draft(&self) -> TableDraft {
+        TableDraft {
+            page: self.page,
+            recipe: self.recipe.clone(),
+            anchors_text: self.anchors_text.clone(),
+            headings_text: self.headings_text.clone(),
+            year_from_title: self.year_from_title,
+            editing: self.editing.clone(),
+            message: self.message.clone(),
+        }
+    }
+
+    /// R21: makes a draft the table being marked (its publication is the recipe's).
+    fn load_draft(&mut self, d: TableDraft) {
+        let publication = self.recipe.publication.clone();
+        self.page = d.page;
+        self.recipe = d.recipe;
+        self.recipe.publication = publication;
+        self.anchors_text = d.anchors_text;
+        self.headings_text = d.headings_text;
+        self.year_from_title = d.year_from_title;
+        self.editing = d.editing;
+        self.message = d.message;
+        self.tool = if self.recipe.box_table.is_some() { MakerTool::Dividers } else { MakerTool::DrawBox };
+        self.part = 0;
+        self.drag_from = None;
+        self.drag_to = None;
+        self.drag_divider = None;
+        self.drag_edge = None;
+        self.preview = None;
+        self.preview_key.clear();
+    }
+
+    /// R21: how many tables the recipe has.
+    pub fn table_count(&self) -> usize {
+        self.others.len() + 1
+    }
+
+    /// R21: every table of the recipe in order, the one being marked included, each with the
+    /// recipe's publication.
+    pub fn drafts(&self) -> Vec<TableDraft> {
+        let mut all = self.others.clone();
+        all.insert(self.current.min(all.len()), self.draft());
+        for d in &mut all {
+            d.recipe.publication = self.recipe.publication.clone();
+        }
+        all
+    }
+
+    /// R21: keeps the table being marked and starts another on the page shown. The table kept
+    /// must read; it is given a name from its first line of words when it has none.
+    pub fn add_table(&mut self, scan: &PdfScan) -> Result<(), String> {
+        self.refresh(scan);
+        match &self.preview {
+            Some(Ok(_)) => {}
+            Some(Err(e)) => return Err(format!("This table does not read yet, so another cannot be added: {e}")),
+            None => return Err("Draw a box round this table first.".into()),
+        }
+        if self.recipe.table_name.trim().is_empty() {
+            if let Some(bt) = &self.recipe.box_table {
+                self.recipe.table_name = suggest_table_name(&scan.boxes, &bt.area, self.recipe.row_tolerance);
+            }
+        }
+        let kept = self.draft();
+        let at = self.current.min(self.others.len());
+        self.others.insert(at, kept);
+        let mut fresh = TableMaker::new(scan, self.page);
+        fresh.recipe.unit = self.recipe.unit.clone();
+        self.current = self.others.len();
+        self.load_draft(fresh.draft());
+        self.scroll_list = true;
+        Ok(())
+    }
+
+    /// R21: marks another table of the recipe (by its place in the list).
+    pub fn switch_to(&mut self, i: usize) {
+        if i == self.current || i > self.others.len() {
+            return;
+        }
+        let kept = self.draft();
+        let at = self.current.min(self.others.len());
+        self.others.insert(at, kept);
+        let d = self.others.remove(i);
+        self.current = i;
+        self.load_draft(d);
+    }
+
+    /// R21: takes the table being marked out of the recipe (its saved file, if any, is removed
+    /// when the recipe is saved). The last table cannot be taken out: it is cleared instead.
+    pub fn remove_current(&mut self, scan: &PdfScan) {
+        if let Some(p) = self.editing.take() {
+            self.dropped.push(p);
+        }
+        if self.others.is_empty() {
+            let fresh = TableMaker::new(scan, self.page);
+            self.load_draft(fresh.draft());
+            return;
+        }
+        let i = self.current.min(self.others.len() - 1);
+        let d = self.others.remove(i);
+        self.current = i;
+        self.load_draft(d);
     }
 
     /// R16c: a saved recipe opened in the editor on this file. The box is put where the recipe
@@ -123,6 +273,22 @@ impl TableMaker {
             bt.area.page = m.page;
         }
         m.recipe = recipe;
+        m
+    }
+
+    /// R21: the saved tables of one recipe opened in the editor together, on the table at `start`.
+    pub fn from_saved_set(scan: &PdfScan, items: Vec<(PdfTableRecipe, PathBuf)>, start: usize) -> Self {
+        let mut drafts: Vec<TableDraft> = items.into_iter().map(|(r, p)| TableMaker::from_saved(scan, r, p).draft()).collect();
+        let mut m = TableMaker::new(scan, 1);
+        if drafts.is_empty() {
+            return m;
+        }
+        let start = start.min(drafts.len() - 1);
+        let first = drafts.remove(start);
+        m.recipe.publication = first.recipe.publication.clone();
+        m.others = drafts;
+        m.current = start;
+        m.load_draft(first);
         m
     }
 
@@ -219,11 +385,7 @@ impl TableMaker {
 
     /// The recipe with the editor's text fields applied.
     pub fn built(&self) -> PdfTableRecipe {
-        let mut r = self.recipe.clone();
-        r.anchors = self.anchors_text.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        r.rules.heading_keywords = self.headings_text.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-        r.id = recipe_id(&r.publication, &r.table_name);
-        r
+        self.draft().built()
     }
 
     /// Reads the table again when the marking changed.
@@ -256,18 +418,62 @@ impl TableMaker {
         Ok((label, df))
     }
 
-    /// Saves the recipe to `dir` after checking it reads this file back exactly.
-    pub fn save(&mut self, scan: &PdfScan, dir: &std::path::Path) -> Result<PathBuf, String> {
-        let r = self.built();
-        if r.table_name.trim().is_empty() {
-            return Err("Give the table a name before saving the recipe.".into());
+    /// R21: every tab the import of the marked tables opens. Each table kept as it is printed
+    /// opens as its own tab; tables in long format share one tab named after the file (or after
+    /// the table, when there is one). A table that does not read stops the import and is named.
+    pub fn outputs(&mut self, scan: &PdfScan) -> Result<Vec<(String, polars::prelude::DataFrame)>, String> {
+        if self.others.is_empty() {
+            return self.output(scan).map(|o| vec![o]);
         }
-        if r.publication.trim().is_empty() {
-            return Err("Give the publication a name before saving the recipe.".into());
+        self.refresh(scan);
+        let mut tabs = Vec::new();
+        let mut long: Vec<(String, Vec<micro_parquet::pdf_publications::TidyObservation>)> = Vec::new();
+        for (i, d) in self.drafts().iter().enumerate() {
+            let r = d.built();
+            let name = d.label(i);
+            if r.box_table.is_none() {
+                return Err(format!("Table {} ({name}) has no box yet: draw one, or take the table out.", i + 1));
+            }
+            let grid = preview(&r, &scan.boxes).map_err(|e| format!("Table {} ({name}) does not read: {e:#}", i + 1))?;
+            let label = if r.table_name.trim().is_empty() { format!("{} page {}", scan.issue, grid.page) } else { r.table_name.trim().to_string() };
+            match r.box_table.as_ref().map(|b| b.shape).unwrap_or_default() {
+                TableShape::AsIs => tabs.push((label, grid_to_df(&grid, &r.rules.missing_tokens).map_err(|e| format!("{e:#}"))?)),
+                TableShape::Long => long.push((label, grid_observations(&r, &grid, &scan.issue).map_err(|e| format!("Table {} ({name}): {e:#}", i + 1))?)),
+            }
         }
-        let done = finalize(&r, &scan.boxes).map_err(|e| format!("{e:#}"))?;
-        let replaces = self.editing.as_deref().filter(|p| p.parent() == Some(dir));
-        save_recipe_over(dir, &done, replaces).map_err(|e| format!("{e:#}"))
+        if !long.is_empty() {
+            let label = if long.len() == 1 { long[0].0.clone() } else { scan.issue.clone() };
+            let obs: Vec<_> = long.into_iter().flat_map(|(_, o)| o).collect();
+            let df = micro_parquet::pdf_publications::observations_to_df(&obs).map_err(|e| format!("{e:#}"))?;
+            tabs.insert(0, (label, df));
+        }
+        Ok(tabs)
+    }
+
+    /// Saves the recipe to `dir` after checking that every table of it reads this file back
+    /// exactly. All its tables are saved together, or none is.
+    pub fn save(&mut self, scan: &PdfScan, dir: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+        let drafts = self.drafts();
+        let many = drafts.len() > 1;
+        let mut done = Vec::with_capacity(drafts.len());
+        for (i, d) in drafts.iter().enumerate() {
+            let r = d.built();
+            let which = if many { format!("Table {} ({}): ", i + 1, d.label(i)) } else { String::new() };
+            if r.table_name.trim().is_empty() {
+                return Err(format!("{which}Give the table a name before saving the recipe."));
+            }
+            if r.publication.trim().is_empty() {
+                return Err("Give the publication a name before saving the recipe.".into());
+            }
+            if r.box_table.is_none() {
+                return Err(format!("{which}Draw a box round the table, or take it out of the recipe."));
+            }
+            let fin = finalize(&r, &scan.boxes).map_err(|e| format!("{which}{e:#}"))?;
+            let replaces = d.editing.clone().filter(|p| p.parent() == Some(dir));
+            done.push((fin, replaces));
+        }
+        let dropped: Vec<PathBuf> = self.dropped.iter().filter(|p| p.parent() == Some(dir)).cloned().collect();
+        save_recipe_set(dir, &done, &dropped).map_err(|e| format!("{e:#}"))
     }
 
     /// The editor: controls on the left, the page on the right, the table underneath.
@@ -277,7 +483,11 @@ impl TableMaker {
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(theme::PDF_TABLE_LIST_W);
-                egui::ScrollArea::vertical().id_salt("pdf_maker_controls").max_height(theme::PDF_MARK_VIEW_H + theme::SPACE_L * 2.0).auto_shrink([false, true]).show(ui, |ui| {
+                // R21: the recipe's tables stay in view above the controls, which scroll on their own.
+                let top = ui.cursor().top();
+                self.tables_ui(ui, scan, tk);
+                let left = (theme::PDF_MARK_VIEW_H + theme::SPACE_L * 2.0 - (ui.cursor().top() - top)).max(theme::PDF_MARK_CONTROLS_MIN_H);
+                egui::ScrollArea::vertical().id_salt("pdf_maker_controls").max_height(left).auto_shrink([false, true]).show(ui, |ui| {
                     self.controls(ui, scan, tk);
                 });
             });
@@ -464,6 +674,56 @@ impl TableMaker {
         }
     }
 
+    /// R21: the recipe's tables: pick one to mark, add another, take one out.
+    fn tables_ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
+        let n = self.table_count();
+        ui.label(egui::RichText::new(if n == 1 { "Tables in this recipe".to_string() } else { format!("Tables in this recipe ({n})") }).strong());
+        let mut pick = None;
+        if n > 1 {
+            egui::ScrollArea::vertical().id_salt("pdf_maker_tables").max_height(theme::PDF_TABLE_LIST_MAX_H).auto_shrink([false, true]).show(ui, |ui| {
+                for (i, d) in self.drafts().iter().enumerate() {
+                    let on = i == self.current;
+                    let r = ui.selectable_label(on, d.label(i)).on_hover_text("Mark this table");
+                    if on && self.scroll_list {
+                        r.scroll_to_me(None);
+                    }
+                    if r.clicked() && !on {
+                        pick = Some(i);
+                    }
+                }
+            });
+            self.scroll_list = false;
+        }
+        let mut add = false;
+        let mut remove = false;
+        ui.horizontal_wrapped(|ui| {
+            let ready = matches!(self.preview, Some(Ok(_)));
+            let b = ui.add_enabled(ready, egui::Button::new("+ Add another table"));
+            let b = if ready { b } else { b.on_disabled_hover_text("Draw a box round this table first, so that it reads") };
+            if b.on_hover_text("Keep this table and mark another, on this page or another one; all of them are saved in one recipe and imported together").clicked() {
+                add = true;
+            }
+            if n > 1 && ui.button("Take this table out").clicked() {
+                remove = true;
+            }
+        });
+        if n == 1 {
+            ui.label(egui::RichText::new("A file with several tables: mark one, then add the next. Saved together, they are all read the next time.").color(tk.muted));
+        }
+        if let Some(i) = pick {
+            self.switch_to(i);
+        }
+        if add {
+            if let Err(e) = self.add_table(scan) {
+                self.message = Some(e);
+            }
+        }
+        if remove {
+            self.remove_current(scan);
+        }
+        ui.add_space(theme::SPACE_S);
+    }
+
     /// Column names: each column's printed heading, and a box to give it a name of its own.
     fn rename_ui(&mut self, ui: &mut egui::Ui, tk: &theme::Tokens) {
         let Some(Ok(grid)) = &self.preview else { return };
@@ -579,9 +839,10 @@ impl TableMaker {
                         }
                         self.set_active_area(a);
                     }
-                    if let (Some(i), Some(p)) = (self.drag_divider, pointer) {
+                    if let (Some(i), Some(p), Some(a)) = (self.drag_divider, pointer, active) {
+                        let x = snap_to_border(scan, &a, to_pdf(p).0, (grab / scale) as f64);
                         if let Some(d) = self.recipe.box_table.as_mut().and_then(|bt| bt.dividers.get_mut(i)) {
-                            *d = to_pdf(p).0;
+                            *d = x;
                         }
                     }
                 }
@@ -598,6 +859,7 @@ impl TableMaker {
                     if let (Some(p), Some(a)) = (pointer, active) {
                         let (x, y) = to_pdf(p);
                         if near(p, &dividers).is_none() && near_edge(p).is_none() && x > a.x_min && x < a.x_max && y > a.y_bottom && y < a.y_top {
+                            let x = snap_to_border(scan, &a, x, (grab / scale) as f64);
                             if let Some(bt) = self.recipe.box_table.as_mut() {
                                 bt.dividers.push(x);
                                 bt.dividers.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -646,15 +908,60 @@ impl TableMaker {
                 }
             }
         }
+        // R21: the recipe's other tables on this page, outlined and named, so the next box is drawn beside them.
+        for (i, d) in self.drafts().iter().enumerate().filter(|(i, _)| *i != self.current) {
+            let Some(bt) = &d.recipe.box_table else { continue };
+            for a in [Some(bt.area), bt.next_area].into_iter().flatten().filter(|a| a.page == page) {
+                let r = area_rect(&a);
+                painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.muted));
+                painter.text(r.left_top() + egui::vec2(0.0, -theme::SPACE_XS), egui::Align2::LEFT_BOTTOM, d.label(i), egui::FontId::proportional(theme::PDF_OTHER_TABLE_LABEL_PX), tk.muted);
+            }
+        }
         if let (Some(a), Some(b)) = (self.drag_from, self.drag_to) {
             let r = egui::Rect::from_two_pos(to_screen(a.0, a.1), to_screen(b.0, b.1));
             painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
         }
-        let size_px = (theme::PDF_PREVIEW_TEXT_PT * scale).max(theme::PDF_PREVIEW_TEXT_MIN);
-        for b in scan.page_boxes(page) {
-            painter.text(to_screen(b.x, b.y), egui::Align2::LEFT_BOTTOM, b.text.as_str(), egui::FontId::proportional(size_px), tk.ink2);
-        }
+        paint_page_content(&painter, scan, page, rect, scale, ph, tk);
     }
+}
+
+/// The page as the PDF prints it: its ruled lines (cell borders), then every piece of text at its
+/// own position and size, sitting on its baseline. Text never runs past the width it has on the
+/// PDF: the app's font is narrower or wider than the PDF's, so a piece that would is drawn smaller.
+pub fn paint_page_content(painter: &egui::Painter, scan: &PdfScan, page: usize, rect: egui::Rect, scale: f32, ph: f32, tk: &theme::Tokens) {
+    let to_screen = |x: f64, y: f64| egui::pos2(rect.left() + x as f32 * scale, rect.top() + (ph - y as f32) * scale);
+    let rule = egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.border);
+    for r in scan.page_rules(page) {
+        painter.line_segment([to_screen(r.x0, r.y0), to_screen(r.x1, r.y1)], rule);
+    }
+    let clip = painter.clip_rect();
+    for b in scan.page_boxes(page) {
+        let at = to_screen(b.x, b.y);
+        if at.y < clip.top() - theme::PDF_TEXT_CULL_PX || at.y > clip.bottom() + theme::PDF_TEXT_CULL_PX || at.x > clip.right() {
+            continue;
+        }
+        let pt = if b.size > 0.0 { b.size as f32 } else { theme::PDF_PREVIEW_TEXT_PT };
+        let mut px = (pt * scale).max(theme::PDF_PREVIEW_TEXT_MIN);
+        let mut galley = painter.layout_no_wrap(b.text.clone(), egui::FontId::proportional(px), tk.ink2);
+        let room = b.w as f32 * scale;
+        if b.w > 0.0 && galley.size().x > room * theme::PDF_TEXT_FIT_SLACK {
+            px = (px * room / galley.size().x).max(theme::PDF_PREVIEW_TEXT_MIN);
+            galley = painter.layout_no_wrap(b.text.clone(), egui::FontId::proportional(px), tk.ink2);
+        }
+        let baseline = galley.rows.first().and_then(|r| r.glyphs.first()).map_or(galley.size().y * theme::PDF_BASELINE_SHARE, |g| g.pos.y);
+        painter.galley(egui::pos2(at.x, at.y - baseline), galley, tk.ink2);
+    }
+}
+
+/// The x of the PDF's own column border (a vertical ruled line crossing the box) within `reach_pt`
+/// of `x`, so a column line dropped near a border sits exactly on it.
+pub fn snap_to_border(scan: &PdfScan, area: &MarkedArea, x: f64, reach_pt: f64) -> f64 {
+    scan.page_rules(area.page)
+        .filter(|r| r.is_vertical() && r.y0.min(r.y1) < area.y_top && r.y0.max(r.y1) > area.y_bottom)
+        .map(|r| r.x0)
+        .filter(|rx| (rx - x).abs() <= reach_pt && *rx > area.x_min && *rx < area.x_max)
+        .min_by(|a, b| (a - x).abs().partial_cmp(&(b - x).abs()).unwrap_or(std::cmp::Ordering::Equal))
+        .unwrap_or(x)
 }
 
 /// The table as read: headings and rows, numbers on the right.
