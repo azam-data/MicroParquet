@@ -1,4 +1,4 @@
-# U5: the window opens maximised (decisions)
+# U6: the window opens maximised (decisions)
 
 Scope: the owner's point 1 of 12 Dec 2026 (U3 / PR 62 did not fix it on the Windows 11 laptop at 125% scaling). Both editions.
 
