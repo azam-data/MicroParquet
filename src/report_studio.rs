@@ -103,6 +103,20 @@ pub struct RowCell {
     /// Percent of the page's content width (20 to 100).
     pub width_pct: u8,
     pub block: ReportBlock,
+    /// Height of the block in mm, the room under it included. 0 (a report saved before): as tall as its content. A chart is
+    /// drawn to this height; text, KPI strips and tables take at least this much room (their content is never cut).
+    #[serde(default)]
+    pub height_mm: f32,
+    /// The block takes the height of the tallest block on its line (a chart grows to it).
+    #[serde(default)]
+    pub same_height: bool,
+}
+
+impl RowCell {
+    /// A block of `width_pct` percent of the page with the height of its content.
+    pub fn new(width_pct: u8, block: ReportBlock) -> Self {
+        RowCell { width_pct, block, height_mm: 0.0, same_height: false }
+    }
 }
 
 /// Freeform layout: the room between two blocks of a row, in mm.
@@ -359,6 +373,20 @@ pub fn column_parts(title: &str, widths: &[f32], label_cols: usize, room_mm: f32
     Ok(parts)
 }
 
+/// The room under a chart in the PDF (mm); a block's height includes it.
+const CHART_GAP_MM: f32 = 4.0;
+/// The shortest a chart is drawn (mm).
+const MIN_CHART_MM: f32 = 10.0;
+
+/// The fixed height of a block of a row (mm; 0 when it is as tall as its content). Refused when a page can't hold it.
+fn cell_height_mm(cell: &RowCell, body_h: f32) -> Result<f32> {
+    let h = cell.height_mm.max(0.0);
+    if h > body_h {
+        bail!("{} is set to {:.0} mm tall, but a page has room for {:.0} mm. Make it shorter (or set its height to Auto).", block_name(&cell.block), h, body_h);
+    }
+    Ok(h)
+}
+
 /// The height a chart takes on a page `content_w` wide with `body_h` of room.
 pub fn chart_height_mm(content_w: f32, body_h: f32) -> f32 {
     (content_w * 0.55).min(body_h - 4.0).max(40.0)
@@ -378,11 +406,13 @@ struct Flow<'a> {
     toc: Vec<(String, usize)>,
     repeated: usize,
     missing: Vec<String>,
+    /// Height a chart is drawn at (mm), when the block has a fixed height; else the chart's own proportion.
+    chart_h: Option<f32>,
 }
 
 impl<'a> Flow<'a> {
     fn new(live: &'a HashMap<String, String>, content_w: f32, body_h: f32, toc_offset: usize) -> Self {
-        Flow { live, content_w, body_h, toc_offset, pages: Vec::new(), heights: Vec::new(), cur: Vec::new(), used: 0.0, toc: Vec::new(), repeated: 0, missing: Vec::new() }
+        Flow { live, content_w, body_h, toc_offset, pages: Vec::new(), heights: Vec::new(), cur: Vec::new(), used: 0.0, toc: Vec::new(), repeated: 0, missing: Vec::new(), chart_h: None }
     }
 
     fn page_no(&self) -> usize {
@@ -525,7 +555,7 @@ impl<'a> Flow<'a> {
                 }
             }
             ReportBlock::Chart { chart, divisor, decimals, unit } => {
-                let h = chart_height_mm(self.content_w, self.body_h);
+                let h = self.chart_h.map(|h| h.min(self.body_h - 4.0)).unwrap_or_else(|| chart_height_mm(self.content_w, self.body_h));
                 let need = h + 4.0;
                 if self.used + need > self.body_h {
                     self.flush();
@@ -534,7 +564,7 @@ impl<'a> Flow<'a> {
                 self.used += need;
             }
             ReportBlock::Extended { data, title } => {
-                let h = chart_height_mm(self.content_w, self.body_h);
+                let h = self.chart_h.map(|h| h.min(self.body_h - 4.0)).unwrap_or_else(|| chart_height_mm(self.content_w, self.body_h));
                 let need = h + 4.0;
                 if self.used + need > self.body_h {
                     self.flush();
@@ -550,12 +580,22 @@ impl<'a> Flow<'a> {
     /// or text runs onto the next page), in its own width; each page's part of it is a one-column row.
     fn place_narrow(&mut self, cell: &RowCell) -> Result<()> {
         let w = row_cells_mm(&[cell.width_pct], self.content_w, ROW_GAP_MM).first().map(|c| c.1).unwrap_or(self.content_w);
+        let want_h = cell_height_mm(cell, self.body_h)?;
+        if want_h > 0.0 && self.used + want_h > self.body_h {
+            self.flush();
+        }
         let (start_page, start_idx, start_used) = (self.pages.len(), self.cur.len(), self.used);
         let full_w = self.content_w;
         self.content_w = w;
+        self.chart_h = (want_h > 0.0).then(|| (want_h - CHART_GAP_MM).max(MIN_CHART_MM));
         let placed = self.place(&cell.block);
         self.content_w = full_w;
+        self.chart_h = None;
         placed.map_err(|e| anyhow::anyhow!("{e} (It is in a block {}% of the page wide: make the block wider.)", cell.width_pct))?;
+        if want_h > 0.0 && self.pages.len() == start_page {
+            // a fixed height is the room the block takes, at least
+            self.used = self.used.max(start_used + want_h);
+        }
         let wrap = |elements: Vec<PlacedElement>, height_mm: f32| PlacedElement::Row { cells: vec![PlacedCell { left_mm: 0.0, width_mm: w, elements }], height_mm };
         for k in start_page..self.pages.len() {
             let from = if k == start_page { start_idx } else { 0 };
@@ -575,28 +615,53 @@ impl<'a> Flow<'a> {
         Ok(())
     }
 
+    /// Freeform layout: one block of a row laid out on a page of its own, `w` mm wide. `height` (mm, 0: none) is the room it
+    /// takes at least; a chart is drawn to it.
+    fn lay_cell(live: &'a HashMap<String, String>, body_h: f32, cell: &RowCell, w: f32, height: f32) -> Result<Flow<'a>> {
+        let mut sub = Flow::new(live, w, body_h, 0);
+        sub.chart_h = (height > 0.0).then(|| (height - CHART_GAP_MM).max(MIN_CHART_MM));
+        sub.place(&cell.block).map_err(|e| anyhow::anyhow!("{e} (It is in a block {}% of the page wide, beside another block: make the block wider.)", cell.width_pct))?;
+        sub.flush();
+        if sub.pages.len() > 1 {
+            bail!(
+                "{} is too long for one page at {}% of the page's width, and a block beside another block can't run onto the next page. Give it a line of its own (it may then run onto the next page), or make it shorter.",
+                block_name(&cell.block),
+                cell.width_pct
+            );
+        }
+        if let Some(h) = sub.heights.first_mut() {
+            *h = h.max(height);
+        }
+        Ok(sub)
+    }
+
     /// Freeform layout: blocks side by side. Each is laid out in its own width; the row is as tall as its tallest block and
     /// stays on one page (it starts a new page when it does not fit on this one).
     fn place_row(&mut self, cells: &[RowCell]) -> Result<()> {
         let pcts: Vec<u8> = cells.iter().map(|c| c.width_pct).collect();
         let geo = row_cells_mm(&pcts, self.content_w, ROW_GAP_MM);
+        let mut subs = Vec::with_capacity(cells.len());
+        for (cell, (_, w)) in cells.iter().zip(&geo) {
+            subs.push(Self::lay_cell(self.live, self.body_h, cell, *w, cell_height_mm(cell, self.body_h)?)?);
+        }
+        let own_h = |sub: &Flow| sub.heights.first().copied().unwrap_or(0.0);
+        let mut row_h = subs.iter().map(own_h).fold(0.0_f32, f32::max);
+        // "same height": a block lays itself out again at the height of the tallest block of the line (a chart grows to it)
+        for (k, cell) in cells.iter().enumerate() {
+            if cell.same_height && row_h > own_h(&subs[k]) + 0.01 {
+                let mut again = Self::lay_cell(self.live, self.body_h, cell, geo[k].1, row_h)?;
+                again.toc = std::mem::take(&mut subs[k].toc);
+                again.missing = std::mem::take(&mut subs[k].missing);
+                subs[k] = again;
+            }
+        }
+        row_h = subs.iter().map(own_h).fold(0.0_f32, f32::max);
         let mut placed = Vec::with_capacity(cells.len());
         let mut titles = Vec::new();
-        let mut row_h = 0.0_f32;
-        for (cell, (left, w)) in cells.iter().zip(geo) {
-            let mut sub = Flow::new(self.live, w, self.body_h, 0);
-            sub.place(&cell.block).map_err(|e| anyhow::anyhow!("{e} (It is in a block {}% of the page wide, beside another block: make the block wider.)", cell.width_pct))?;
-            sub.flush();
-            if sub.pages.len() > 1 {
-                bail!(
-                    "{} is too long for one page at {}% of the page's width, and a block beside another block can't run onto the next page. Give it a line of its own (it may then run onto the next page), or make it shorter.",
-                    block_name(&cell.block),
-                    cell.width_pct
-                );
-            }
-            row_h = row_h.max(sub.heights.first().copied().unwrap_or(0.0));
+        for (sub, (left, w)) in subs.into_iter().zip(geo) {
             titles.extend(sub.toc.into_iter().map(|(t, _)| t));
-            self.missing.append(&mut sub.missing);
+            let mut missing = sub.missing;
+            self.missing.append(&mut missing);
             placed.push(PlacedCell { left_mm: left, width_mm: w, elements: sub.pages.into_iter().next().map(|p| p.elements).unwrap_or_default() });
         }
         if self.used + row_h > self.body_h {
@@ -1004,7 +1069,17 @@ pub struct DesignBlock {
     /// Freeform layout: the block sits to the right of the block before it, on the same line, while their widths add up to
     /// 100% at most.
     pub beside: bool,
+    /// Height of the block in mm of the printed page. 0 (Auto, and a report saved before): as tall as its content. A chart is
+    /// drawn to this height; text, KPI strips and tables take at least this much room.
+    pub height_mm: u16,
+    /// The block takes the height of the tallest block on its line (a chart grows to it).
+    pub same_height: bool,
 }
+
+/// Freeform layout: the shortest a fixed block height can be, in mm.
+pub const MIN_BLOCK_MM: u16 = 20;
+/// Freeform layout: block heights snap to this step (mm).
+pub const BLOCK_MM_STEP: u16 = 5;
 
 /// Freeform layout: the narrowest a block can be, in percent of the page's width.
 pub const MIN_BLOCK_PCT: u8 = 20;
@@ -1294,6 +1369,39 @@ impl ReportDesign {
         Some(want)
     }
 
+    /// The tallest a block can be: what a page has room for under its header (mm, in steps of 5).
+    pub fn max_block_height_mm(&self) -> u16 {
+        let (_, h_mm) = self.paper.dims_mm(self.orientation);
+        let body = (h_mm - 2.0 * crate::pdf_layout::LEFT_MM - REPORT_HEADER_MM - FOOTER_GAP_MM).max(60.0);
+        ((body / BLOCK_MM_STEP as f32).floor() as u16 * BLOCK_MM_STEP).max(MIN_BLOCK_MM)
+    }
+
+    /// Freeform layout: sets a block's height in mm (snapped to steps of 5, between 20 and what a page holds); `None` is Auto
+    /// (as tall as its content). Returns the height it took (0 for Auto), or `None` for a block that is gone or a page break.
+    pub fn set_height(&mut self, id: &str, mm: Option<f32>) -> Option<u16> {
+        let i = self.index_of(id)?;
+        if self.blocks[i].kind == DesignBlockKind::PageBreak {
+            return None;
+        }
+        let max = self.max_block_height_mm();
+        let step = BLOCK_MM_STEP as f32;
+        let took = mm.map(|m| (((m / step).round() * step).clamp(MIN_BLOCK_MM as f32, max as f32)) as u16).unwrap_or(0);
+        self.blocks[i].height_mm = took;
+        Some(took)
+    }
+
+    /// Freeform layout: the block takes the height of the tallest block on its line (`true`), or its own. Returns whether
+    /// anything changed.
+    pub fn set_same_height(&mut self, id: &str, same: bool) -> bool {
+        match self.index_of(id) {
+            Some(i) if self.blocks[i].kind != DesignBlockKind::PageBreak && self.blocks[i].same_height != same => {
+                self.blocks[i].same_height = same;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Freeform layout: puts a block beside the block before it (`true`; their line's blocks share it equally when they
     /// would not fit), or on a line of its own (`false`). Returns whether anything changed.
     pub fn set_beside(&mut self, id: &str, beside: bool) -> bool {
@@ -1405,14 +1513,15 @@ impl ReportDesign {
         // side, print as a row
         let mut blocks = Vec::new();
         for row in self.rows() {
-            let full = row.len() == 1 && self.blocks[row[0]].width_pct() >= 100;
+            let full = row.len() == 1 && self.blocks[row[0]].width_pct() >= 100 && self.blocks[row[0]].height_mm == 0;
             if full {
                 blocks.push(one(&self.blocks[row[0]])?);
             } else {
                 let mut cells = Vec::with_capacity(row.len());
                 for &i in &row {
                     let b = &self.blocks[i];
-                    cells.push(RowCell { width_pct: b.width_pct(), block: one(b)? });
+                    let paper_break = b.kind == DesignBlockKind::PageBreak;
+                    cells.push(RowCell { width_pct: b.width_pct(), block: one(b)?, height_mm: if paper_break { 0.0 } else { b.height_mm as f32 }, same_height: b.same_height && row.len() > 1 });
                 }
                 blocks.push(ReportBlock::Row { cells });
             }
@@ -1656,7 +1765,7 @@ mod design_tests {
         assert!(*height_mm >= TABLE_TITLE_MM + TABLE_HEAD_MM + 12.0 * REPORT_ROW_MM, "the row is as tall as the table");
         // text in the narrow column wraps to the column, not the page
         let long = (0..60).map(|i| format!("word{i}")).collect::<Vec<_>>().join(" ");
-        let doc2 = ReportDocument { blocks: vec![ReportBlock::Row { cells: vec![RowCell { width_pct: 40, block: ReportBlock::Narrative { template: long } }] }], ..doc.clone() };
+        let doc2 = ReportDocument { blocks: vec![ReportBlock::Row { cells: vec![RowCell::new(40, ReportBlock::Narrative { template: long })] }], ..doc.clone() };
         let p2 = paginate_report(&doc2, &live).expect("paginated");
         let PlacedElement::Row { cells: c2, .. } = &p2.pages[0].elements[0] else { panic!() };
         assert!(c2[0].width_mm < content * 0.41);
@@ -1667,15 +1776,147 @@ mod design_tests {
         let _ = std::fs::remove_file(out);
     }
 
+    fn chart() -> ReportBlock {
+        ReportBlock::Chart { chart: Box::default(), divisor: 1.0, decimals: 2, unit: String::new() }
+    }
+
+    fn chart_heights(p: &PaginatedReport) -> Vec<f32> {
+        let mut out = Vec::new();
+        for e in p.pages.iter().flat_map(|pg| &pg.elements) {
+            match e {
+                PlacedElement::Chart { height_mm, .. } => out.push(*height_mm),
+                PlacedElement::Row { cells, .. } => out.extend(cells.iter().flat_map(|c| &c.elements).filter_map(|e| if let PlacedElement::Chart { height_mm, .. } = e { Some(*height_mm) } else { None })),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn height_a_report_saved_before_has_auto_height_and_prints_as_before() {
+        let saved = r#"{"blocks":[{"id":"b1","kind":{"Text":{"template":"x"}},"width":50}],"next_id":2}"#;
+        let d: ReportDesign = serde_json::from_str(saved).expect("loads");
+        assert_eq!((d.blocks[0].height_mm, d.blocks[0].same_height), (0, false));
+        // an old saved row (no height fields on its cells) loads too
+        let row = r#"{"Row":{"cells":[{"width_pct":50,"block":"PageBreak"}]}}"#;
+        let r: ReportBlock = serde_json::from_str(row).expect("old row loads");
+        assert!(matches!(&r, ReportBlock::Row { cells } if cells[0].height_mm == 0.0 && !cells[0].same_height));
+        // a full-width block with no height is still not a row
+        let doc = d.to_document("R", None, |_| bail!("none")).expect("doc");
+        assert!(matches!(doc.blocks[0], ReportBlock::Row { .. }), "50% wide: a row, as before");
+    }
+
+    #[test]
+    fn height_is_snapped_clamped_and_auto_clears_it() {
+        let mut d = ReportDesign::default();
+        let c = d.add(DesignBlockKind::Chart { tab: "c".into() }, None);
+        let br = d.add(DesignBlockKind::PageBreak, None);
+        assert_eq!(d.set_height(&c, Some(87.0)), Some(85));
+        assert_eq!(d.set_height(&c, Some(3.0)), Some(MIN_BLOCK_MM));
+        let max = d.max_block_height_mm();
+        assert_eq!(d.set_height(&c, Some(5000.0)), Some(max), "no taller than a page holds");
+        assert!(max <= 255 && max >= 150, "A4 portrait page: {max}");
+        assert_eq!(d.set_height(&c, None), Some(0));
+        assert_eq!(d.set_height(&br, Some(50.0)), None, "a page break has no height");
+        assert_eq!(d.set_height("gone", Some(50.0)), None);
+        assert!(d.set_same_height(&c, true));
+        assert!(!d.set_same_height(&c, true), "nothing changed");
+        assert!(!d.set_same_height(&br, true));
+    }
+
+    #[test]
+    fn height_a_fixed_chart_prints_at_its_height_alone_and_beside_another_block() {
+        let mut d = ReportDesign::default();
+        let c = d.add(DesignBlockKind::Chart { tab: "c".into() }, None);
+        let t = d.add(DesignBlockKind::Text { template: "x".into() }, None);
+        // alone, full width: 90 mm of room (the chart is 86 mm and 4 mm under it)
+        assert_eq!(d.set_height(&c, Some(90.0)), Some(90));
+        let doc = d.to_document("R", None, |_| Ok(chart())).expect("doc");
+        let p = paginate_report(&doc, &HashMap::new()).expect("paginated");
+        assert_eq!(chart_heights(&p), vec![86.0]);
+        // auto: the proportion of the page, as before
+        d.set_height(&c, None);
+        let doc = d.to_document("R", None, |_| Ok(chart())).expect("doc");
+        assert!(matches!(doc.blocks[0], ReportBlock::Chart { .. }), "no height, full width: the block as before");
+        let p = paginate_report(&doc, &HashMap::new()).expect("paginated");
+        let auto = chart_heights(&p)[0];
+        assert!((auto - chart_height_mm(210.0 - 2.0 * crate::pdf_layout::LEFT_MM, 297.0 - 2.0 * crate::pdf_layout::LEFT_MM - REPORT_HEADER_MM - 4.0)).abs() < 0.01);
+        // beside a text: the row is as tall as the chart's room
+        assert!(d.place(&t, &c, DropSide::Right));
+        d.set_height(&c, Some(120.0));
+        let doc = d.to_document("R", None, |b| Ok(if b.id == c { chart() } else { ReportBlock::Narrative { template: "short".into() } })).expect("doc");
+        let p = paginate_report(&doc, &HashMap::new()).expect("paginated");
+        assert_eq!(chart_heights(&p), vec![116.0]);
+        let [PlacedElement::Row { height_mm, .. }] = p.pages[0].elements.as_slice() else { panic!("{:?}", p.pages[0].elements) };
+        assert!((height_mm - 120.0).abs() < 0.01, "{height_mm}");
+    }
+
+    #[test]
+    fn height_a_text_block_takes_at_least_its_height_and_never_loses_words() {
+        let mut d = ReportDesign::default();
+        let a = d.add(DesignBlockKind::Text { template: "short".into() }, None);
+        let b = d.add(DesignBlockKind::Text { template: "after".into() }, None);
+        d.set_height(&a, Some(100.0));
+        let doc = d.to_document("R", None, |_| bail!("none")).expect("doc");
+        let p = paginate_report(&doc, &HashMap::new()).expect("paginated");
+        let [PlacedElement::Row { height_mm, .. }, PlacedElement::Paragraph { .. }] = p.pages[0].elements.as_slice() else { panic!("{:?}", p.pages[0].elements) };
+        assert!((height_mm - 100.0).abs() < 0.01, "{height_mm}");
+        // a long text in a short block is not cut: it takes the room its words need
+        let long = "word ".repeat(400);
+        d.blocks[0].kind = DesignBlockKind::Text { template: long.clone() };
+        d.set_height(&a, Some(20.0));
+        let doc = d.to_document("R", None, |_| bail!("none")).expect("doc");
+        let p = paginate_report(&doc, &HashMap::new()).expect("paginated");
+        let words: usize = p.pages.iter().flat_map(|pg| &pg.elements).map(|e| match e {
+            PlacedElement::Row { cells, .. } => cells.iter().flat_map(|c| &c.elements).map(|e| if let PlacedElement::Paragraph { text } = e { text.split_whitespace().count() } else { 0 }).sum(),
+            _ => 0,
+        }).sum();
+        assert_eq!(words, 400, "every word printed");
+        let _ = b;
+        // taller than a page can hold: refused with the block named
+        d.blocks[0].height_mm = 250;
+        d.blocks[0].kind = DesignBlockKind::Text { template: "x".into() };
+        d.paper = PaperSize::A4;
+        d.orientation = Orientation::Landscape;
+        let doc = d.to_document("R", None, |_| bail!("none")).expect("doc");
+        let e = paginate_report(&doc, &HashMap::new()).expect_err("too tall for the page").to_string();
+        assert!(e.contains("A text block") && e.contains("250 mm") && e.contains("Auto"), "{e}");
+    }
+
+    #[test]
+    fn height_same_height_makes_a_chart_as_tall_as_the_tallest_block_of_its_line() {
+        let mut d = ReportDesign::default();
+        let c = d.add(DesignBlockKind::Chart { tab: "c".into() }, None);
+        let t = d.add(DesignBlockKind::Table { tab: "t".into() }, None);
+        assert!(d.place(&t, &c, DropSide::Right));
+        let make = |d: &ReportDesign| {
+            let doc = d.to_document("R", None, |b| Ok(if b.id == c { chart() } else { table("Rows", 25) })).expect("doc");
+            paginate_report(&doc, &HashMap::new()).expect("paginated")
+        };
+        let before = chart_heights(&make(&d))[0];
+        assert!(d.set_same_height(&c, true));
+        let p = make(&d);
+        let [PlacedElement::Row { height_mm, cells }] = p.pages[0].elements.as_slice() else { panic!("{:?}", p.pages[0].elements) };
+        let grown = chart_heights(&p)[0];
+        assert!(grown > before + 1.0, "the chart grew from {before} to {grown}");
+        assert!((grown + 4.0 - height_mm).abs() < 0.01, "chart {grown} + gap = the line {height_mm}");
+        assert_eq!(cells.len(), 2);
+        // alone on its line there is nothing to match: the flag prints nothing different
+        d.set_beside(&t, false);
+        d.set_width(&c, 100.0);
+        let doc = d.to_document("R", None, |_| Ok(chart())).expect("doc");
+        assert!(matches!(doc.blocks[0], ReportBlock::Chart { .. }));
+    }
+
     #[test]
     fn freeform_a_long_table_beside_another_block_is_refused_but_alone_and_narrow_it_runs_onto_the_next_page() {
-        let side = ReportBlock::Row { cells: vec![RowCell { width_pct: 50, block: table("Long", 120) }, RowCell { width_pct: 50, block: ReportBlock::Narrative { template: "x".into() } }] };
+        let side = ReportBlock::Row { cells: vec![RowCell::new(50, table("Long", 120)), RowCell::new(50, ReportBlock::Narrative { template: "x".into() })] };
         let doc = ReportDocument { title: "T".into(), margin_mm: crate::pdf_layout::LEFT_MM, include_toc: false, blocks: vec![side], ..Default::default() };
         let e = paginate_report(&doc, &HashMap::new()).expect_err("refused");
         let msg = format!("{e}");
         assert!(msg.contains("The table 'Long'") && msg.contains("line of its own"), "{msg}");
         // alone at 60%: every row once, over pages, each page's part in the narrow column
-        let alone = ReportBlock::Row { cells: vec![RowCell { width_pct: 60, block: table("Long", 120) }] };
+        let alone = ReportBlock::Row { cells: vec![RowCell::new(60, table("Long", 120))] };
         let doc = ReportDocument { blocks: vec![ReportBlock::Narrative { template: "Intro".into() }, alone], ..doc };
         let p = paginate_report(&doc, &HashMap::new()).expect("flows");
         assert!(p.pages.len() >= 2);
