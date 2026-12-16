@@ -289,7 +289,11 @@ impl PdfWizard {
                         ui.label(egui::RichText::new(r.table_name.as_str()).strong());
                         let mut how: Vec<&str> = Vec::new();
                         if let Some(bt) = &r.box_table {
-                            how.push(if bt.shape == TableShape::AsIs { "as it is" } else { "long format" });
+                            how.push(match bt.shape {
+                                TableShape::AsIs => "as it is",
+                                TableShape::Long => "long format",
+                                TableShape::Picks => "picked values",
+                            });
                             if bt.follow_headings {
                                 how.push("columns follow the headings");
                             }
