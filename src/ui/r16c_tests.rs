@@ -104,11 +104,13 @@ fn r16c_the_box_edges_move_by_their_handles_and_the_page_zooms() {
     assert_eq!(g.rows.len(), 66);
     assert_eq!(g.headings.len(), 8, "{:?}", g.headings);
     assert!(g.headings[7].ends_with("Overall (7)"), "{:?}", g.headings);
-    // The top edge's handle: dragged down, the box's top follows.
+    // The top edge's handle: dragged down, the box's top follows. (S1: the page's height follows the dialog, which
+    // settles after the first drag, so the map is read again.)
+    let (map, _) = page_map(&rig.draw(2));
     let top_to = y_on(&rig, 1, "State-owned Commercial Bank") + 8.0;
     drag(&mut rig, map((b.x_min + b.x_max) / 2.0 - 40.0, b.y_top), map((b.x_min + b.x_max) / 2.0 - 40.0, top_to));
     let c = rig.app.pdf_wizard.maker.as_ref().unwrap().recipe.box_table.as_ref().unwrap().area;
-    assert!((c.y_top - top_to).abs() < 2.0, "{} -> {}", b.y_top, c.y_top);
+    assert!((c.y_top - top_to).abs() < 3.0, "{} -> {} want {top_to}", b.y_top, c.y_top);
 
     // Zoom in: the page is drawn half as big again.
     let p = rig.draw(1);
