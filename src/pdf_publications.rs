@@ -212,7 +212,9 @@ pub struct PdfTableRecipe {
     /// R16b: a table marked by hand in the app (a box on the page, its heading lines and column
     /// dividers). When set, `columns` and `auto_columns` are not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub box_table: Option<crate::pdf_table_maker::BoxTable>,
+    pub box_table: Option<crate::pdf_table_maker::BoxTable>,    /// S3: values read from sentences of the page (when set, the recipe reads no table).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sentences: Vec<crate::pdf_sentences::SentencePick>,
 }
 
 fn default_row_tolerance() -> f64 {
@@ -1928,6 +1930,9 @@ pub fn run_recipe(
     boxes: &[PdfTextBox],
     issue: &str,
 ) -> Result<RecipeRunResult> {
+    if !recipe.sentences.is_empty() {
+        return crate::pdf_sentences::read_sentences(recipe, boxes, issue);
+    }
     if recipe.box_table.is_some() {
         return crate::pdf_table_maker::run_box_recipe(recipe, boxes, issue);
     }

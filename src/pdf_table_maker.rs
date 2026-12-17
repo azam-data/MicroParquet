@@ -756,6 +756,7 @@ pub fn blank_recipe() -> PdfTableRecipe {
         auto_columns: None,
         rules: serde_json::from_str("{}").unwrap_or_default(),
         box_table: None,
+        sentences: Vec::new(),
     }
 }
 
