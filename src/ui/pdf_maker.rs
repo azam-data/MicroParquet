@@ -14,8 +14,8 @@ use std::path::PathBuf;
 use micro_parquet::pdf_publications::{PdfScan, PdfTableRecipe};
 use micro_parquet::pdf_table_maker::{
     bands, blank_recipe, check_cells, finalize, glue_superscripts, grid_observations, grid_to_df, lines_in_with, pick_anchors_for, preview, read_recipe,
-    recipe_id, row_edit_at, save_recipe_set, suggest, suggest_table_name, title_year_needle, with_page_rules, BoxTable, ColumnKind, MarkedArea, RowEditKind,
-    TableGrid, TableShape, CELL_RULES,
+    make_pick, pick_position, pick_row_name, recipe_id, row_edit_at, save_recipe_set, stable_words, suggest, suggest_table_name, title_year_needle, with_page_rules,
+    BoxTable, ColumnKind, MarkedArea, RowEditKind, TableGrid, TableShape, CELL_RULES,
 };
 
 use crate::ui::theme;
@@ -56,6 +56,33 @@ enum Edge {
     Right,
     Top,
     Bottom,
+}
+
+/// S2: the value being picked in the table: its cell, and where its row name and column name are printed (the app
+/// suggests them; a click on another cell of the row, or on a heading, changes them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PickDraft {
+    pub row: usize,
+    pub value_col: usize,
+    pub row_col: usize,
+    pub head_line: usize,
+    pub head_col: usize,
+}
+
+impl PickDraft {
+    /// The value at `row`, `col`, with the row name from the first text cell of its row with words that stay the same,
+    /// and the column name from the lowest heading line printed over its column.
+    pub fn suggest(grid: &TableGrid, row: usize, col: usize) -> Self {
+        let cells = grid.rows.get(row).cloned().unwrap_or_default();
+        let text_col = |c: &usize| grid.kinds.get(*c) == Some(&ColumnKind::Text) && cells.get(*c).is_some_and(|t| !t.trim().is_empty());
+        let row_col = (0..cells.len())
+            .filter(text_col)
+            .find(|c| stable_words(&cells[*c]).chars().filter(|ch| ch.is_alphabetic()).count() >= 3)
+            .or_else(|| (0..cells.len()).find(text_col))
+            .unwrap_or(0);
+        let head_line = (0..grid.head_cells.len()).rev().find(|l| grid.head_cells[*l].get(col).is_some_and(|t| !t.is_empty())).unwrap_or(0);
+        PickDraft { row, value_col: col, row_col, head_line, head_col: col }
+    }
 }
 
 /// The "Mark a table" state.
@@ -99,6 +126,10 @@ pub struct TableMaker {
     pub popped: bool,
     /// S1: how tall the page may be drawn: what the dialog's body leaves (set by the wizard each frame).
     pub view_h: f32,
+    /// S2: the value being picked (with "Picked values").
+    pub pick: Option<PickDraft>,
+    /// S2: with "Picked values", the table to pick from is shown where the page is (the page is still there to move the box).
+    pub pick_view: bool,
 }
 
 /// R21: one table of a recipe with several tables, kept as it was marked while another is marked.
@@ -161,6 +192,8 @@ impl TableMaker {
             scroll_list: false,
             popped: false,
             view_h: theme::PDF_MARK_VIEW_H,
+            pick: None,
+            pick_view: false,
         }
     }
 
@@ -196,6 +229,8 @@ impl TableMaker {
         self.drag_edge = None;
         self.preview = None;
         self.preview_key.clear();
+        self.pick = None;
+        self.pick_view = self.recipe.box_table.as_ref().is_some_and(|b| b.shape == TableShape::Picks);
     }
 
     /// R21: how many tables the recipe has.
@@ -511,7 +546,7 @@ impl TableMaker {
         let shape = r.box_table.as_ref().map(|b| b.shape).unwrap_or_default();
         let df = match shape {
             TableShape::AsIs => grid_to_df(&grid, &r.rules.missing_tokens),
-            TableShape::Long => grid_observations(&r, &grid, &scan.issue).and_then(|o| micro_parquet::pdf_publications::observations_to_df(&o)),
+            TableShape::Long | TableShape::Picks => grid_observations(&r, &grid, &scan.issue).and_then(|o| micro_parquet::pdf_publications::observations_to_df(&o)),
         }
         .map_err(|e| format!("{e:#}"))?;
         Ok((label, df))
@@ -537,7 +572,7 @@ impl TableMaker {
             let label = if r.table_name.trim().is_empty() { format!("{} page {}", scan.issue, grid.page) } else { r.table_name.trim().to_string() };
             match r.box_table.as_ref().map(|b| b.shape).unwrap_or_default() {
                 TableShape::AsIs => tabs.push((label, grid_to_df(&grid, &r.rules.missing_tokens).map_err(|e| format!("{e:#}"))?)),
-                TableShape::Long => long.push((label, grid_observations(&r, &grid, &scan.issue).map_err(|e| format!("Table {} ({name}): {e:#}", i + 1))?)),
+                TableShape::Long | TableShape::Picks => long.push((label, grid_observations(&r, &grid, &scan.issue).map_err(|e| format!("Table {} ({name}): {e:#}", i + 1))?)),
             }
         }
         if !long.is_empty() {
@@ -597,22 +632,152 @@ impl TableMaker {
                     if ui.button("Bring the page back here").clicked() {
                         self.popped = false;
                     }
-                } else {
-                    self.zoom_row(ui);
-                    if ui.button("Pop out").on_hover_text("Open the page in its own window, to use a bigger or second screen").clicked() {
-                        self.popped = true;
-                    }
-                    self.page_ui(ui, scan, tk, self.page_h());
+                    return;
                 }
+                let picking = self.recipe.box_table.as_ref().is_some_and(|b| b.shape == TableShape::Picks);
+                let grid = match &self.preview {
+                    Some(Ok(g)) if picking => Some(g.clone()),
+                    _ => None,
+                };
+                if let Some(grid) = &grid {
+                    // S2: picking is done in the table, shown where the page is; the page is a click away.
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.pick_view, true, "Table to pick from");
+                        ui.selectable_value(&mut self.pick_view, false, "Page");
+                    });
+                    if self.pick_view {
+                        self.pick_grid(ui, grid, tk);
+                        return;
+                    }
+                }
+                self.zoom_row(ui);
+                if ui.button("Pop out").on_hover_text("Open the page in its own window, to use a bigger or second screen").clicked() {
+                    self.popped = true;
+                }
+                self.page_ui(ui, scan, tk, self.page_h());
             });
         });
         ui.add_space(theme::SPACE_S);
         self.refresh(scan);
+        let picking = self.recipe.box_table.as_ref().is_some_and(|b| b.shape == TableShape::Picks) && self.pick_view;
         match &self.preview {
+            Some(Ok(_)) if picking => {}
             Some(Ok(grid)) => grid_preview(ui, grid, tk),
             Some(Err(e)) => theme::error_label(ui, e),
             None => {}
         }
+    }
+
+    /// S2: the table with its heading lines one by one, every cell clickable: a number picks the value, a text cell of
+    /// its row the row name, a heading the column name. Picked values are marked.
+    fn pick_grid(&mut self, ui: &mut egui::Ui, grid: &TableGrid, tk: &theme::Tokens) {
+        let picked: Vec<(usize, usize)> = self.recipe.box_table.as_ref().map(|b| b.picks.iter().filter_map(|p| pick_position(grid, p)).collect()).unwrap_or_default();
+        ui.label(egui::RichText::new("Click a number to pick it. Then click the cell of its row that names it, or the heading that names its column, to change the app's suggestion.").color(tk.muted));
+        if let Some(d) = self.pick {
+            let cell = |r: usize, c: usize| grid.rows.get(r).and_then(|x| x.get(c)).cloned().unwrap_or_default();
+            let head = grid.head_cells.get(d.head_line).and_then(|l| l.get(d.head_col)).cloned().unwrap_or_default();
+            let mut add = false;
+            let mut cancel = false;
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new(format!("Value: {}", cell(d.row, d.value_col))).strong());
+                    ui.separator();
+                    ui.label(format!("Row name: {}", cell(d.row, d.row_col)));
+                    ui.separator();
+                    ui.label(format!("Column name: {head} (heading line {})", d.head_line + 1));
+                    add = ui.button("Add this value").clicked();
+                    cancel = ui.button("Cancel").clicked();
+                });
+            });
+            if add {
+                if let Err(e) = self.add_pick() {
+                    self.message = Some(e);
+                }
+            }
+            if cancel {
+                self.pick = None;
+            }
+        }
+        if let Some(m) = &self.message {
+            theme::warning_label(ui, m);
+        }
+        let draft = self.pick;
+        let mut clicked: Option<(bool, usize, usize)> = None;
+        egui::ScrollArea::both().id_salt("pdf_maker_pick_grid").max_height(self.page_h()).auto_shrink([false, true]).show(ui, |ui| {
+            egui::Grid::new("pdf_maker_pick_rows").striped(true).show(ui, |ui| {
+                for (li, line) in grid.head_cells.iter().enumerate() {
+                    ui.label(egui::RichText::new(format!("H{}", li + 1)).color(tk.muted)).on_hover_text(format!("Heading line {}", li + 1));
+                    for (c, cell) in line.iter().enumerate() {
+                        let on = draft.is_some_and(|d| d.head_line == li && d.head_col == c);
+                        let text = egui::RichText::new(cell.as_str()).strong();
+                        if !cell.is_empty() && ui.selectable_label(on, text).on_hover_text("Use this as the column name").clicked() {
+                            clicked = Some((true, li, c));
+                        } else if cell.is_empty() {
+                            ui.label("");
+                        }
+                    }
+                    ui.end_row();
+                }
+                for (n, row) in grid.rows.iter().take(theme::PDF_PREVIEW_ROWS).enumerate() {
+                    ui.label(egui::RichText::new((n + 1).to_string()).color(tk.muted));
+                    for (c, cell) in row.iter().enumerate() {
+                        if cell.is_empty() {
+                            ui.label("");
+                            continue;
+                        }
+                        let number = grid.kinds.get(c) == Some(&ColumnKind::Number);
+                        let on = draft.is_some_and(|d| d.row == n && (d.value_col == c || d.row_col == c));
+                        let done = picked.contains(&(n, c));
+                        let text = if done { egui::RichText::new(format!("\u{2713} {cell}")).color(tk.success).strong() } else { egui::RichText::new(cell.as_str()) };
+                        let hint = if number { "Pick this value" } else { "Use this as the row name" };
+                        if ui.selectable_label(on, text).on_hover_text(hint).clicked() {
+                            clicked = Some((false, n, c));
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+        if grid.rows.len() > theme::PDF_PREVIEW_ROWS {
+            ui.label(egui::RichText::new(format!("The first {} of {} rows are shown.", theme::PDF_PREVIEW_ROWS, grid.rows.len())).color(tk.muted));
+        }
+        if let Some((head, a, c)) = clicked {
+            self.pick_click(grid, head, a, c);
+        }
+    }
+
+    /// S2: a click in the picking table: a heading (line `a`) or a cell (row `a`), column `c`.
+    pub fn pick_click(&mut self, grid: &TableGrid, head: bool, a: usize, c: usize) {
+        self.message = None;
+        if head {
+            match self.pick.as_mut() {
+                Some(d) => {
+                    d.head_line = a;
+                    d.head_col = c;
+                }
+                None => self.message = Some("Click the number first, then the heading that names its column.".into()),
+            }
+            return;
+        }
+        if grid.kinds.get(c) == Some(&ColumnKind::Number) {
+            self.pick = Some(PickDraft::suggest(grid, a, c));
+            return;
+        }
+        match self.pick.as_mut() {
+            Some(d) if d.row == a => d.row_col = c,
+            Some(_) => self.message = Some("The row name must be in the same row as the value.".into()),
+            None => self.message = Some("Click the number first, then the cell that names its row.".into()),
+        }
+    }
+
+    /// S2: adds the value being picked to the table's picks.
+    pub fn add_pick(&mut self) -> Result<(), String> {
+        let Some(d) = self.pick else { return Err("Click a number in the table first.".into()) };
+        let Some(Ok(grid)) = &self.preview else { return Err("The box does not read as a table yet.".into()) };
+        let Some(bt) = self.recipe.box_table.as_mut() else { return Err("Draw a box round the table first.".into()) };
+        push_pick(bt, grid, d)?;
+        self.pick = None;
+        Ok(())
     }
 
     fn zoom_row(&mut self, ui: &mut egui::Ui) {
@@ -774,6 +939,20 @@ impl TableMaker {
         ui.label(egui::RichText::new("Output").strong());
         ui.radio_value(&mut bt.shape, TableShape::AsIs, "As it is (rows and columns like the PDF)");
         ui.radio_value(&mut bt.shape, TableShape::Long, "Long format (one row per number)");
+        if ui
+            .radio_value(&mut bt.shape, TableShape::Picks, "Picked values (only the numbers you pick)")
+            .on_hover_text("Pick single numbers from the table, each with a row name and a column name printed anywhere in the table. One row per value: name, period, value.")
+            .clicked()
+        {
+            self.pick_view = true;
+        }
+        if bt.shape == TableShape::Picks {
+            let grid = match &self.preview {
+                Some(Ok(g)) => Some(g),
+                _ => None,
+            };
+            picks_ui(ui, bt, grid, tk);
+        }
         ui.add_space(theme::SPACE_S);
         ui.label(egui::RichText::new("Rules").strong());
         ui.checkbox(&mut self.recipe.rules.join_wrapped_labels, "Names run onto two lines").on_hover_text("A name printed over two lines with its numbers beside one of them is read as one row");
@@ -1206,6 +1385,44 @@ pub fn snap_to_border(scan: &PdfScan, area: &MarkedArea, x: f64, reach_pt: f64) 
         .filter(|rx| (rx - x).abs() <= reach_pt && *rx > area.x_min && *rx < area.x_max)
         .min_by(|a, b| (a - x).abs().partial_cmp(&(b - x).abs()).unwrap_or(std::cmp::Ordering::Equal))
         .unwrap_or(x)
+}
+
+/// S2: adds the value being picked to the table's picks (refused when it is picked already or would not be found again).
+fn push_pick(bt: &mut BoxTable, grid: &TableGrid, d: PickDraft) -> Result<(), String> {
+    let p = make_pick(bt, grid, d.row, d.value_col, d.row_col, d.head_line, d.head_col).map_err(|e| format!("{e:#}"))?;
+    if bt.picks.iter().any(|q| q.row_text == p.row_text && q.row_nth == p.row_nth && q.value_col == p.value_col) {
+        return Err("This value is picked already.".into());
+    }
+    bt.picks.push(p);
+    Ok(())
+}
+
+/// S2: the picked values of the table: each with a box for the name it is imported under, and a button to take it out.
+fn picks_ui(ui: &mut egui::Ui, bt: &mut BoxTable, grid: Option<&TableGrid>, tk: &theme::Tokens) {
+    let Some(grid) = grid else {
+        ui.label(egui::RichText::new("The box must read as a table before values can be picked.").color(tk.muted));
+        return;
+    };
+    if bt.picks.is_empty() {
+        ui.label(egui::RichText::new("Click a number in the table below the page to pick it.").color(tk.muted));
+        return;
+    }
+    ui.label(egui::RichText::new(format!("Picked values ({})", bt.picks.len())).strong());
+    let mut take = None;
+    for (i, p) in bt.picks.iter_mut().enumerate() {
+        let value = pick_position(grid, p).and_then(|(r, c)| grid.rows.get(r).and_then(|x| x.get(c)).cloned()).unwrap_or_default();
+        ui.horizontal(|ui| {
+            if ui.small_button("\u{00D7}").on_hover_text("Take this value out").clicked() {
+                take = Some(i);
+            }
+            let hint = pick_row_name(p);
+            ui.add(egui::TextEdit::singleline(&mut p.name).hint_text(hint).desired_width(theme::PDF_RENAME_W)).on_hover_text("The name the value is imported under");
+        });
+        ui.label(egui::RichText::new(format!("{} \u{00B7} {value}", p.head_printed)).color(tk.muted));
+    }
+    if let Some(i) = take {
+        bt.picks.remove(i);
+    }
 }
 
 /// The table as read: headings and rows, numbers on the right.

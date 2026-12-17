@@ -190,6 +190,8 @@ mod r21_tests;
 #[cfg(test)]
 mod s1_tests;
 #[cfg(test)]
+mod s2_tests;
+#[cfg(test)]
 mod r17_tests;
 #[cfg(test)]
 mod r20_tests;
