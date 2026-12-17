@@ -148,6 +148,10 @@ pub struct TableMaker {
     pub dropped: Vec<PathBuf>,
     /// R21: bring the table being marked into view in the list (after one is added).
     scroll_list: bool,
+    /// S1: the page is open in its own window (the dialog then shows a note in its place).
+    pub popped: bool,
+    /// S1: how tall the page may be drawn: what the dialog's body leaves (set by the wizard each frame).
+    pub view_h: f32,
     /// S2: the value being picked (with "Picked values").
     pub pick: Option<PickDraft>,
     /// S2: with "Picked values", the table to pick from is shown where the page is (the page is still there to move the box).
@@ -226,6 +230,8 @@ impl TableMaker {
             current: 0,
             dropped: Vec::new(),
             scroll_list: false,
+            popped: false,
+            view_h: theme::PDF_MARK_VIEW_H,
             pick: None,
             pick_view: false,
             sentence_mode: false,
@@ -706,7 +712,7 @@ impl TableMaker {
                 // R21: the recipe's tables stay in view above the controls, which scroll on their own.
                 let top = ui.cursor().top();
                 self.tables_ui(ui, scan, tk);
-                let left = (theme::PDF_MARK_VIEW_H + theme::SPACE_L * 2.0 - (ui.cursor().top() - top)).max(theme::PDF_MARK_CONTROLS_MIN_H);
+                let left = (self.page_h() + theme::SPACE_L * 2.0 - (ui.cursor().top() - top)).max(theme::PDF_MARK_CONTROLS_MIN_H);
                 egui::ScrollArea::vertical().id_salt("pdf_maker_controls").max_height(left).auto_shrink([false, true]).show(ui, |ui| {
                     self.controls(ui, scan, tk);
                 });
@@ -715,6 +721,14 @@ impl TableMaker {
                 if self.sentence_mode {
                     ui.horizontal(|ui| self.mode_ui(ui));
                     self.sentence_ui(ui, scan, tk);
+                    return;
+                }
+                if self.popped {
+                    ui.add_space(theme::SPACE_M);
+                    ui.add(egui::Label::new(egui::RichText::new("The page is open in its own window. Mark the table there; the table read from it shows below.").color(tk.muted)).wrap());
+                    if ui.button("Bring the page back here").clicked() {
+                        self.popped = false;
+                    }
                     return;
                 }
                 let picking = self.recipe.box_table.as_ref().is_some_and(|b| b.shape == TableShape::Picks);
@@ -735,7 +749,10 @@ impl TableMaker {
                     }
                 }
                 self.zoom_row(ui, grid.is_none());
-                self.page_ui(ui, scan, tk);
+                if ui.button("Pop out").on_hover_text("Open the page in its own window, to use a bigger or second screen").clicked() {
+                    self.popped = true;
+                }
+                self.page_ui(ui, scan, tk, self.page_h());
             });
         });
         ui.add_space(theme::SPACE_S);
@@ -824,7 +841,7 @@ impl TableMaker {
         ui.label(egui::RichText::new(format!("Sentences with a number on page {page}")).strong());
         let mut pick = None;
         // The marking and the list share the page's height, so the dialog does not grow.
-        let left = (theme::PDF_MARK_VIEW_H - (ui.cursor().top() - top)).max(theme::PDF_SENTENCE_LIST_MIN_H);
+        let left = (self.page_h() - (ui.cursor().top() - top)).max(theme::PDF_SENTENCE_LIST_MIN_H);
         egui::ScrollArea::vertical().id_salt("pdf_maker_sentences").max_height(left).auto_shrink([false, true]).show(ui, |ui| {
             let mut any = false;
             for r in on_page.iter().filter(|r| words[(*r).clone()].iter().any(|w| word_value(&w.text).is_some())) {
@@ -1023,7 +1040,7 @@ impl TableMaker {
         }
         let draft = self.pick;
         let mut clicked: Option<(bool, usize, usize)> = None;
-        egui::ScrollArea::both().id_salt("pdf_maker_pick_grid").max_height(theme::PDF_MARK_VIEW_H).auto_shrink([false, true]).show(ui, |ui| {
+        egui::ScrollArea::both().id_salt("pdf_maker_pick_grid").max_height(self.page_h()).auto_shrink([false, true]).show(ui, |ui| {
             egui::Grid::new("pdf_maker_pick_rows").striped(true).show(ui, |ui| {
                 for (li, line) in grid.head_cells.iter().enumerate() {
                     ui.label(egui::RichText::new(format!("H{}", li + 1)).color(tk.muted)).on_hover_text(format!("Heading line {}", li + 1));
@@ -1425,12 +1442,58 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         });
     }
 
-    fn page_ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
+    /// The page's height in the dialog: what the body leaves, never less than a usable minimum.
+    fn page_h(&self) -> f32 {
+        self.view_h.max(theme::PDF_MARK_MIN_VIEW_H)
+    }
+
+    /// S1: the page in its own native window, with the marked table under it. Closing the window brings the
+    /// page back into the dialog. A backend without windows also docks it back.
+    pub fn popout(&mut self, ctx: &egui::Context, scan: &PdfScan, tk: &theme::Tokens) {
+        if !self.popped {
+            return;
+        }
+        let builder = egui::ViewportBuilder::default()
+            .with_title(format!("{} \u{2014} PDF page", micro_parquet::edition::APP_NAME))
+            .with_inner_size(theme::PDF_POPOUT_SIZE)
+            .with_min_inner_size(theme::PDF_POPOUT_MIN_SIZE)
+            .with_resizable(true)
+            .with_maximize_button(true)
+            .with_minimize_button(true);
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("pdf_page_popout"), builder, |ctx, class| {
+            if class == egui::ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested()) {
+                self.popped = false;
+                return;
+            }
+            self.popout_ui(ctx, scan, tk);
+        });
+    }
+
+    /// What fills the page's own window (tests draw it in a headless window of its size).
+    pub fn popout_ui(&mut self, ctx: &egui::Context, scan: &PdfScan, tk: &theme::Tokens) {
+        self.refresh(scan);
+        egui::TopBottomPanel::bottom("pdf_popout_table").resizable(true).default_height(theme::PDF_POPOUT_TABLE_H).show(ctx, |ui| {
+            egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| match &self.preview {
+                Some(Ok(grid)) => grid_preview(ui, grid, tk),
+                Some(Err(e)) => theme::error_label(ui, e),
+                None => {
+                    ui.label(egui::RichText::new("Draw a box round the table to see it read here.").color(tk.muted));
+                }
+            });
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            self.zoom_row(ui, false);
+            let h = (ui.available_height() - theme::SPACE_S).max(theme::PDF_POPOUT_MIN_PAGE_H);
+            self.page_ui(ui, scan, tk, h);
+        });
+    }
+
+    fn page_ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens, view_h: f32) {
         let page = self.shown_page();
         let (pw, ph) = scan.page_size(page);
         let (pw, ph) = (pw.max(1.0) as f32, ph.max(1.0) as f32);
         let avail = ui.available_width();
-        let fit = (avail / pw).min(theme::PDF_MARK_VIEW_H / ph);
+        let fit = (avail / pw).min(view_h / ph);
         let scale = fit * self.zoom;
         // The window keeps its size: the whole page at 100 %; zoomed in, the page scrolls inside it.
         egui::ScrollArea::both()

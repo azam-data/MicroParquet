@@ -188,6 +188,8 @@ mod r16c_tests;
 #[cfg(test)]
 mod r21_tests;
 #[cfg(test)]
+mod s1_tests;
+#[cfg(test)]
 mod s2_tests;
 #[cfg(test)]
 mod s3_tests;

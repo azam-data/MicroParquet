@@ -538,6 +538,15 @@ pub const PDF_WIZARD_POLL_MS: u64 = 100;
 /// R16c: the height of the page window and of the controls beside it in "Mark a table" (each scrolls
 /// on its own, so the dialog fits 1536 × 864 at 125 % without scrolling to reach the page).
 pub const PDF_MARK_VIEW_H: f32 = 440.0;
+/// S1: what the dialog's body keeps for the text and zoom row above the page, so the page gets the rest.
+pub const PDF_MARK_CHROME_H: f32 = 100.0;
+/// S1: the least height of the page in the dialog, however small the window (the body scrolls then).
+pub const PDF_MARK_MIN_VIEW_H: f32 = 300.0;
+/// S1: the page's own window: its opening and smallest size, the table strip under the page, the least page height.
+pub const PDF_POPOUT_SIZE: [f32; 2] = [1100.0, 760.0];
+pub const PDF_POPOUT_MIN_SIZE: [f32; 2] = [600.0, 420.0];
+pub const PDF_POPOUT_TABLE_H: f32 = 180.0;
+pub const PDF_POPOUT_MIN_PAGE_H: f32 = 200.0;
 /// R16c: the page in "Mark a table" can be zoomed from fit-to-panel up to this many times.
 pub const PDF_ZOOM_MAX: f32 = 6.0;
 /// R16c: the zoom shown as a percentage (1.0 = 100 %).

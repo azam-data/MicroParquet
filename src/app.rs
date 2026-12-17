@@ -341,7 +341,7 @@ pub struct MicroParquetApp {
     /// The window should open maximised; cleared once it is (or after a few seconds, so a manual restore is never undone).
     pub(crate) maximize_wanted: bool,
     /// Frames spent asking the system to maximise the window.
-    maximize_frames: u32,
+    maximise_guard: MaximiseGuard,
     /// What the window was in at the last frame (saved on exit).
     window_maximized_now: Option<bool>,
     pub(crate) pending_csv_modal: Option<PendingCsvModal>,
@@ -574,7 +574,7 @@ impl MicroParquetApp {
             dark_mode: false,
             ui_zoom: start_zoom,
             maximize_wanted: false,
-            maximize_frames: 0,
+            maximise_guard: MaximiseGuard::default(),
             window_maximized_now: None,
             pending_csv_modal: None,
             template_pick: None,
@@ -728,15 +728,17 @@ impl MicroParquetApp {
     /// asked for before the window is shown (or when it is moved to a 125% screen), so the request is repeated every
     /// 10 frames until the window reports it is maximised, for at most 300 frames.
     fn keep_maximised(&mut self, ctx: &egui::Context) {
-        let (maximized, minimized) = ctx.input(|i| (i.viewport().maximized, i.viewport().minimized));
+        let (maximized, minimized, outer, monitor) =
+            ctx.input(|i| (i.viewport().maximized, i.viewport().minimized, i.viewport().outer_rect, i.viewport().monitor_size));
         if self.maximize_wanted {
-            if maximized == Some(true) || self.maximize_frames >= 300 {
-                self.maximize_wanted = false;
-            } else {
-                if self.maximize_frames % 10 == 0 {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-                }
-                self.maximize_frames += 1;
+            let (cmd, ask_again) = self.maximise_guard.step(MaximiseInfo { maximized, outer, monitor });
+            match cmd {
+                MaximiseCmd::Maximise => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true)),
+                MaximiseCmd::Restore => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false)),
+                MaximiseCmd::None => {}
+                MaximiseCmd::Done => self.maximize_wanted = false,
+            }
+            if ask_again {
                 ctx.request_repaint();
             }
         } else if minimized != Some(true) {
@@ -2575,5 +2577,127 @@ impl MicroParquetApp {
         self.render_filter_bar(ui);
         self.render_mom_commentary(ui);
         self.render_table_area(ui);
+    }
+}
+
+/// What the window says about its own size (egui points).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MaximiseInfo {
+    pub maximized: Option<bool>,
+    pub outer: Option<egui::Rect>,
+    pub monitor: Option<egui::Vec2>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MaximiseCmd {
+    None,
+    Maximise,
+    Restore,
+    Done,
+}
+
+/// A window counts as really maximised when it covers this share of the screen in both directions (the taskbar
+/// takes a few percent of the height).
+const MAXIMISED_MIN_SHARE: f32 = 0.9;
+/// How many times a maximise that the system reported but did not do is undone and asked for again.
+const MAXIMISE_RETRIES: u32 = 3;
+/// Frames between two requests, and the most frames the guard keeps trying.
+const MAXIMISE_EVERY_FRAMES: u32 = 10;
+const MAXIMISE_MAX_FRAMES: u32 = 300;
+
+/// Gets the window really maximised. Windows can report "maximised" while the window still has its restore size
+/// (the Pivotry window opened at 1320 x 740 on a bigger screen with a maximise button shaped as maximised). So the
+/// reported flag is not trusted alone: the window's outer rectangle is compared with the monitor, and a
+/// "maximised" window under 90 % of the screen is restored and maximised again, at most 3 times.
+#[derive(Default, Debug)]
+pub(crate) struct MaximiseGuard {
+    frames: u32,
+    retries: u32,
+    restore_sent: bool,
+}
+
+impl MaximiseGuard {
+    /// One frame. Returns what to ask of the window, and whether to keep drawing frames to look again.
+    pub(crate) fn step(&mut self, info: MaximiseInfo) -> (MaximiseCmd, bool) {
+        let frame = self.frames;
+        self.frames += 1;
+        if self.frames > MAXIMISE_MAX_FRAMES {
+            return (MaximiseCmd::Done, false);
+        }
+        let fills = match (info.outer, info.monitor) {
+            (Some(o), Some(m)) if m.x > 1.0 && m.y > 1.0 => Some(o.width() >= m.x * MAXIMISED_MIN_SHARE && o.height() >= m.y * MAXIMISED_MIN_SHARE),
+            _ => None,
+        };
+        if info.maximized == Some(true) && fills != Some(false) {
+            return (MaximiseCmd::Done, false);
+        }
+        if info.maximized == Some(true) {
+            // reported maximised, yet small: undo it, then ask again (a few times, then give up)
+            if self.restore_sent {
+                self.restore_sent = false;
+                return (MaximiseCmd::Maximise, true);
+            }
+            if self.retries >= MAXIMISE_RETRIES {
+                return (MaximiseCmd::Done, false);
+            }
+            self.retries += 1;
+            self.restore_sent = true;
+            return (MaximiseCmd::Restore, true);
+        }
+        self.restore_sent = false;
+        if frame % MAXIMISE_EVERY_FRAMES == 0 {
+            (MaximiseCmd::Maximise, true)
+        } else {
+            (MaximiseCmd::None, true)
+        }
+    }
+}
+
+#[cfg(test)]
+mod maximise_tests {
+    use super::*;
+
+    fn info(max: bool, w: f32, h: f32) -> MaximiseInfo {
+        MaximiseInfo { maximized: Some(max), outer: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))), monitor: Some(egui::vec2(1536.0, 864.0)) }
+    }
+
+    #[test]
+    fn really_maximised_is_done() {
+        let mut g = MaximiseGuard::default();
+        assert_eq!(g.step(info(true, 1536.0, 824.0)).0, MaximiseCmd::Done);
+    }
+
+    #[test]
+    fn reported_maximised_but_small_is_restored_and_maximised_again_then_given_up() {
+        let mut g = MaximiseGuard::default();
+        // the 1320 x 740 window on a 1536 x 864 screen
+        let mut seen = vec![];
+        for _ in 0..20 {
+            seen.push(g.step(info(true, 1320.0, 740.0)).0);
+            if *seen.last().unwrap() == MaximiseCmd::Done {
+                break;
+            }
+        }
+        assert_eq!(&seen[..4], &[MaximiseCmd::Restore, MaximiseCmd::Maximise, MaximiseCmd::Restore, MaximiseCmd::Maximise]);
+        assert_eq!(seen.iter().filter(|c| **c == MaximiseCmd::Restore).count(), 3);
+        assert_eq!(*seen.last().unwrap(), MaximiseCmd::Done);
+    }
+
+    #[test]
+    fn a_small_window_that_then_grows_stops_the_retries() {
+        let mut g = MaximiseGuard::default();
+        assert_eq!(g.step(info(true, 1320.0, 740.0)).0, MaximiseCmd::Restore);
+        assert_eq!(g.step(info(true, 1320.0, 740.0)).0, MaximiseCmd::Maximise);
+        assert_eq!(g.step(info(true, 1536.0, 830.0)).0, MaximiseCmd::Done);
+    }
+
+    #[test]
+    fn unknown_screen_size_trusts_the_flag_and_not_maximised_keeps_asking() {
+        let mut g = MaximiseGuard::default();
+        let unknown = MaximiseInfo { maximized: Some(true), outer: None, monitor: None };
+        assert_eq!(g.step(unknown).0, MaximiseCmd::Done);
+        let mut g = MaximiseGuard::default();
+        assert_eq!(g.step(info(false, 1320.0, 740.0)).0, MaximiseCmd::Maximise);
+        assert_eq!(g.step(info(false, 1320.0, 740.0)).0, MaximiseCmd::None);
     }
 }

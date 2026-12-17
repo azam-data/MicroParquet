@@ -572,6 +572,7 @@ impl MicroParquetApp {
                     }
                 });
             });
+            let page_h = d.body_max_h() - theme::PDF_MARK_CHROME_H;
             d.body_scroll(|ui| match w.step {
                 WizardStep::Pick => {
                     ui.add(egui::Label::new("Choose a Bangladesh Bank publication saved as PDF. Every saved recipe is tried on it; a table is imported only when its recipe reads it exactly, so a changed layout is refused, never guessed.").wrap());
@@ -714,6 +715,7 @@ impl MicroParquetApp {
                 },
                 WizardStep::Mark => {
                     if let (Some(scan), Some(m)) = (w.scan.clone(), w.maker.as_mut()) {
+                        m.view_h = page_h;
                         m.ui(ui, &scan, &tk);
                     }
                     if let Some(e) = &w.error {
@@ -821,6 +823,11 @@ impl MicroParquetApp {
                 });
             });
         });
+        if matches!(w.step, WizardStep::Mark) {
+            if let (Some(scan), Some(m)) = (w.scan.clone(), w.maker.as_mut()) {
+                m.popout(ctx, &scan, &tk);
+            }
+        }
         match action {
             Some(WizardAction::Close) => self.pdf_wizard = PdfWizard::default(),
             Some(WizardAction::ChooseFile) => {
