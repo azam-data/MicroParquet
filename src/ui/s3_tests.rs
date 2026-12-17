@@ -63,7 +63,7 @@ fn s3_values_are_read_from_sentences_saved_and_read_again_next_time() {
     let p = rig.draw(2);
     let p = click(&mut rig, &p, "Mark a table");
     assert_eq!(rig.app.pdf_wizard.step, WizardStep::Mark);
-    let p = click(&mut rig, &p, "Values from sentences");
+    let _ = click(&mut rig, &p, "Values from sentences");
     assert!(rig.app.pdf_wizard.maker.as_ref().unwrap().sentence_mode);
 
     // The reserves: the sentence, its number, and its period; the name is typed.
