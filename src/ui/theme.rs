@@ -563,6 +563,13 @@ pub const PDF_MARK_CONTROLS_MIN_H: f32 = 200.0;
 pub const PDF_OTHER_TABLE_LABEL_PX: f32 = 11.0;
 /// R16c: the width of a column-name box in the editor.
 pub const PDF_RENAME_W: f32 = 170.0;
+/// S3: the most page lines offered as the line that names a sentence's period.
+pub const PDF_PERIOD_LINES_MAX: usize = 12;
+/// S3: the height of the list of lines that name a period, and the least height of the list of sentences.
+pub const PDF_PERIOD_LINES_H: f32 = 96.0;
+pub const PDF_SENTENCE_LIST_MIN_H: f32 = 120.0;
+/// S3: the box for a value's name typed beside its sentence.
+pub const PDF_SENTENCE_NAME_W: f32 = 255.0;
 /// R16c: the saved-recipe list's row label width.
 pub const PDF_RECIPE_LIST_W: f32 = 420.0;
 pub const DIALOG_W_PIVOT: f32 = 720.0;
