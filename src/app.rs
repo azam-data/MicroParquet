@@ -1202,9 +1202,32 @@ impl MicroParquetApp {
     pub(crate) fn open_in_memory_df_with_source(
         &mut self,
         name: &str,
+        df: polars::prelude::DataFrame,
+        source_path: Option<PathBuf>,
+        sheet_name: Option<String>,
+    ) -> Result<u64, String> {
+        self.open_in_memory_df_formatted(name, df, source_path, sheet_name, HashMap::new())
+    }
+
+    /// Opens a table whose figures are in the source's own unit (a PDF publication's USD million, say): its number columns show as
+    /// plain numbers with commas, never in the global Crore scale (which would show every value as 0.00 Cr).
+    pub(crate) fn open_in_memory_df_plain(&mut self, name: &str, df: polars::prelude::DataFrame) -> Result<(), String> {
+        let plain: HashMap<String, ColumnFormatSpec> = df
+            .get_columns()
+            .iter()
+            .filter(|c| c.dtype().is_numeric())
+            .map(|c| (c.name().to_string(), ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 2 }))
+            .collect();
+        self.open_in_memory_df_formatted(name, df, None, None, plain).map(|_| ())
+    }
+
+    pub(crate) fn open_in_memory_df_formatted(
+        &mut self,
+        name: &str,
         mut df: polars::prelude::DataFrame,
         source_path: Option<PathBuf>,
         sheet_name: Option<String>,
+        col_formats: HashMap<String, ColumnFormatSpec>,
     ) -> Result<u64, String> {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT_SNAPSHOT_ID: AtomicU64 = AtomicU64::new(1);
@@ -1232,7 +1255,7 @@ impl MicroParquetApp {
                 config: IngestionConfig::default(),
             },
             Vec::new(),
-            HashMap::new(),
+            col_formats,
             None,
         );
         if let Some(src) = source_path {
