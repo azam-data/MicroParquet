@@ -212,7 +212,9 @@ pub struct PdfTableRecipe {
     /// R16b: a table marked by hand in the app (a box on the page, its heading lines and column
     /// dividers). When set, `columns` and `auto_columns` are not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub box_table: Option<crate::pdf_table_maker::BoxTable>,
+    pub box_table: Option<crate::pdf_table_maker::BoxTable>,    /// S3: values read from sentences of the page (when set, the recipe reads no table).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sentences: Vec<crate::pdf_sentences::SentencePick>,
 }
 
 fn default_row_tolerance() -> f64 {
@@ -1928,6 +1930,9 @@ pub fn run_recipe(
     boxes: &[PdfTextBox],
     issue: &str,
 ) -> Result<RecipeRunResult> {
+    if !recipe.sentences.is_empty() {
+        return crate::pdf_sentences::read_sentences(recipe, boxes, issue);
+    }
     if recipe.box_table.is_some() {
         return crate::pdf_table_maker::run_box_recipe(recipe, boxes, issue);
     }
@@ -2413,12 +2418,58 @@ pub fn run_recipe(
     })
 }
 
-/// Convert tidy observations to a Polars `DataFrame` with the canonical 9-column schema:
-/// `indicator`, `breakdown`, `period`, `value`, `unit`, `status`, `publication`, `issue`, `page`.
+/// S2: the date a period names, for sorting and charting by time: a day ("22 November 2026", "31/10/2026", day first)
+/// is that day; a month with its year ("September, 2026", "Oct-26", "June'26") is the month's last day. Anything else
+/// (no year, two months such as "Sep'26 over Sep'25", a fiscal year) names no single date: `None`, and the period stays
+/// as printed.
+pub fn period_date(text: &str) -> Option<chrono::NaiveDate> {
+    use chrono::NaiveDate;
+    let t = normalize_pdf_text(text);
+    // A date written in numbers, day first.
+    let numeric: Vec<NaiveDate> = t
+        .split(|c: char| c.is_whitespace() || c == ',' || c == '(' || c == ')')
+        .filter_map(|w| {
+            let p: Vec<&str> = w.split(['/', '.', '-']).collect();
+            if p.len() != 3 || p[2].len() != 4 || p.iter().any(|x| x.is_empty() || !x.chars().all(|c| c.is_ascii_digit())) {
+                return None;
+            }
+            NaiveDate::from_ymd_opt(p[2].parse().ok()?, p[1].parse().ok()?, p[0].parse().ok()?)
+        })
+        .collect();
+    let words: Vec<&str> = t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let months: Vec<usize> = words.iter().enumerate().filter(|(_, w)| !w.chars().any(|c| c.is_ascii_digit()) && is_month_word(w)).map(|(i, _)| i).collect();
+    if !numeric.is_empty() {
+        return (numeric.len() == 1 && months.is_empty()).then(|| numeric[0]);
+    }
+    let [m] = months.as_slice() else { return None };
+    let low = words[*m].to_lowercase();
+    let month = MONTHS.iter().position(|n| *n == low || (low.len() <= 4 && n.starts_with(&low)))?;
+    let month = (month % 12) as u32 + 1;
+    // Years: four digits, or two digits right after the month ("Oct-26", "June'26").
+    let mut years: Vec<i32> = words.iter().filter(|w| w.len() == 4 && w.chars().all(|c| c.is_ascii_digit())).filter_map(|w| w.parse().ok()).filter(|y| (1900..=2100).contains(y)).collect();
+    if let Some(w) = words.get(m + 1).filter(|w| w.len() == 2 && w.chars().all(|c| c.is_ascii_digit())) {
+        years.push(2000 + w.parse::<i32>().ok()?);
+    }
+    let [year] = years.as_slice() else { return None };
+    let day = m.checked_sub(1).and_then(|i| words.get(i)).filter(|w| w.len() <= 2 && w.chars().all(|c| c.is_ascii_digit())).and_then(|w| w.parse::<u32>().ok());
+    match day {
+        Some(d) => NaiveDate::from_ymd_opt(*year, month, d),
+        None => {
+            let first = NaiveDate::from_ymd_opt(*year, month, 1)?;
+            Some(crate::dates::month_end(first))
+        }
+    }
+}
+
+/// Convert tidy observations to a Polars `DataFrame` with the canonical columns:
+/// `indicator`, `breakdown`, `period`, `period_date` (S2: the date the period names, see `period_date`), `value`,
+/// `unit`, `status`, `publication`, `issue`, `page`.
 pub fn observations_to_df(obs: &[TidyObservation]) -> Result<DataFrame> {
     let indicators: Vec<&str> = obs.iter().map(|o| o.indicator.as_str()).collect();
     let breakdowns: Vec<&str> = obs.iter().map(|o| o.breakdown.as_str()).collect();
     let periods: Vec<&str> = obs.iter().map(|o| o.period.as_str()).collect();
+    let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1).ok_or_else(|| anyhow::anyhow!("no epoch"))?;
+    let period_dates: Vec<Option<i32>> = obs.iter().map(|o| period_date(&o.period).map(|d| (d - epoch).num_days() as i32)).collect();
     let values: Vec<Option<f64>> = obs.iter().map(|o| o.value).collect();
     let units: Vec<&str> = obs.iter().map(|o| o.unit.as_str()).collect();
     let statuses: Vec<&str> = obs.iter().map(|o| o.status.as_str()).collect();
@@ -2430,6 +2481,7 @@ pub fn observations_to_df(obs: &[TidyObservation]) -> Result<DataFrame> {
         Series::new("indicator".into(), indicators),
         Series::new("breakdown".into(), breakdowns),
         Series::new("period".into(), periods),
+        Series::new("period_date".into(), period_dates).cast(&DataType::Date)?,
         Series::new("value".into(), values),
         Series::new("unit".into(), units),
         Series::new("status".into(), statuses),

@@ -179,6 +179,7 @@ fn r22_the_check_names_the_cells_that_look_wrong() {
         row_bottom: vec![],
         left_out: vec![],
         notes: vec![],
+        head_cells: vec![],
     };
     let n = check_cells(&g);
     let at = |r: usize, c: usize| n.iter().find(|x| x.row == r && x.col == c).map(|x| x.why.as_str()).unwrap_or("");
