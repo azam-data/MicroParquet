@@ -277,3 +277,24 @@ fn r12_write_shots() {
         assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     }
 }
+
+#[test]
+fn the_report_never_works_its_measures_out_on_a_pivot_or_a_table_without_their_columns() {
+    let (mut rig, _data, _chart, _pivot) = rig("r12_auto_table");
+    let what = rig.what.clone();
+    assert!(rig.app.shell6.report.data_tab.is_empty(), "{what}: the report has no table of its own");
+    // the pivot is the open tab: the measures still read the data table
+    let pivot_i = rig.app.tabs.len() - 1;
+    assert!(rig.app.tab_is_pivot(pivot_i), "{what}");
+    rig.app.active_tab = pivot_i;
+    assert_eq!(rig.app.report_data_tab_index(), Some(0), "{what}: a pivot is skipped");
+    // a data table without Balance and Rate is open: the first table that has them is used
+    let src = crate::ui::tests::parquet_source(&rig.app.paths.root_dir.clone(), "other", DataFrame::new(vec![Series::new("Branch".into(), vec!["Dhaka"]).into()]).expect("frame"));
+    crate::ui::tests::open_tab(&mut rig.app, src, vec![]);
+    rig.app.active_tab = rig.app.tabs.len() - 1;
+    assert_eq!(rig.app.report_data_tab_index(), Some(0), "{what}: a table without the measures' columns is skipped");
+    // the report's own table still wins
+    let key = rig.app.model_ensure_key(rig.app.tabs[rig.app.tabs.len() - 1].id);
+    rig.app.shell6.report.data_tab = key;
+    assert_eq!(rig.app.report_data_tab_index(), Some(rig.app.tabs.len() - 1), "{what}: a chosen table is used as it is");
+}
