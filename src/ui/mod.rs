@@ -247,7 +247,13 @@ impl MicroParquetApp {
         }
 
         let cols = avail_cols;
-        let outcome = match self.active_tool {
+        // Esc closes the dialog, like its Cancel button. Not while a text box, a drop-down list or a pop-up has the keyboard (Esc
+        // closes that first, the next Esc the dialog), and not for the two dialogs that read Esc themselves. Read before the
+        // dialog is drawn, because egui lets go of a text box's keyboard when Esc arrives.
+        let own_esc = matches!(self.active_tool, ActiveToolModal::ChartBuilder | ActiveToolModal::PivotBuilder);
+        let esc_busy = own_esc || self.command_open || ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open());
+        let esc_close = !esc_busy && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let mut outcome = match self.active_tool {
             ActiveToolModal::FilterRows => self.render_filter_modal(ctx, cols),
             ActiveToolModal::SortRows => self.render_sort_modal(ctx, cols),
             ActiveToolModal::SortLists => self.render_sort_lists_modal(ctx, cols),
@@ -333,6 +339,7 @@ impl MicroParquetApp {
             ActiveToolModal::None => ModalOutcome { close: false, step: None },
         };
 
+        outcome.close |= esc_close;
         self.apply_modal_outcome(Some(ctx), outcome);
         // U3: a gallery card, a suggestion or a saved chart closes its dialog and opens the chart dialog
         self.take_chart_builder_request();

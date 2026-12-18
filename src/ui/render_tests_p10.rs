@@ -1116,3 +1116,19 @@ fn a_dashboard_template_adds_a_free_page_with_its_slots_and_keeps_it() {
     assert!(!pg.id.is_empty() && d.pages[0].id != pg.id, "{what}: the page has its own id");
     assert_eq!(rig.app.dashboard_ui.page, 1, "{what}: the new page is shown");
 }
+
+#[test]
+fn esc_closes_a_tool_dialog() {
+    let esc = || vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+    let mut rig = rig10("p10_esc_dialog", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
+    let what = rig.what.clone();
+    dashboard_with_two_items(&mut rig);
+    for tool in [ActiveToolModal::FilterRows, ActiveToolModal::SortRows, ActiveToolModal::ManageColumns, ActiveToolModal::StackFiles] {
+        rig.app.active_tool = tool;
+        rig.draw(3);
+        assert_eq!(rig.app.active_tool, tool, "{what}: {tool:?} is open");
+        rig.step(esc());
+        rig.draw(2);
+        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: Esc closes {tool:?}");
+    }
+}
