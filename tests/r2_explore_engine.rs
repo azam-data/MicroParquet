@@ -231,3 +231,26 @@ fn r2_explore_a_million_rows_within_three_seconds() {
     eprintln!("explored 1,000,000 rows in {secs:.2}s");
     assert!(secs < 3.0, "explore took {secs:.2}s");
 }
+
+/// A CBS file names the interest rate "Crirte": it is a rate (a weighted average), never a column to add up.
+#[test]
+fn crirte_is_a_rate_and_is_never_summed() {
+    use micro_parquet::explore::{explore_table, ExploreTileKind};
+    use polars::prelude::*;
+    let df = df!(
+        "Branch" => &["Dhaka", "Sylhet", "Dhaka", "Sylhet", "Dhaka", "Sylhet"],
+        "Balance" => &[100.0, 300.0, 200.0, 50.0, 400.0, 150.0],
+        "Matamt" => &[10.0, 30.0, 20.0, 5.0, 40.0, 15.0],
+        "Crirte" => &[5.0, 9.0, 6.0, 7.5, 8.0, 10.0],
+    )
+    .expect("df");
+    let plan = explore_table(&df, "deposits");
+    assert!(!plan.tiles.iter().any(|t| matches!(&t.kind, ExploreTileKind::KpiSum { field, .. } if field == "Crirte")), "Crirte has no 'Total' card");
+    let mean = plan.tiles.iter().find_map(|t| match &t.kind {
+        ExploreTileKind::KpiMean { field, weight, .. } if field == "Crirte" => Some(weight.clone()),
+        _ => None,
+    });
+    assert_eq!(mean, Some(Some("Balance".to_string())), "Crirte is a rate card weighted by Balance");
+    // the same rule as the rest of the app
+    assert!(micro_parquet::summary::is_rate_like_name("Crirte"));
+}

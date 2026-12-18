@@ -41,8 +41,8 @@ fn is_date(dt: &DataType) -> bool {
     matches!(dt, DataType::Date | DataType::Datetime(_, _))
 }
 
-/// Name tokens that mark a rate-like number column (owner answer to Q5).
-pub const RATE_NAME_TOKENS: [&str; 5] = ["rate", "pct", "percent", "yield", "spread"];
+/// Name tokens that mark a rate-like number column (owner answer to Q5). "crirte" is the CBS name of the interest rate.
+pub const RATE_NAME_TOKENS: [&str; 6] = ["rate", "pct", "percent", "yield", "spread", "crirte"];
 
 /// True when a column's name tokens (Phase 1 tokeniser: "IntRate", "Int_Rate", "Yield %")
 /// include rate, pct, percent, yield or spread.

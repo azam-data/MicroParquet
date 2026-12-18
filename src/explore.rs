@@ -236,7 +236,7 @@ pub fn profile_columns(df: &DataFrame) -> Vec<ColumnProfile> {
         } else if is_num {
             if is_id_name(&lower) {
                 (ColumnRole::Identifier, None)
-            } else if is_rate_name(&lower) {
+            } else if is_rate_name(&lower) || crate::summary::is_rate_like_name(&name) {
                 (ColumnRole::Rate, None)
             } else if is_measure_name(&lower) || dt.is_float() || distinct_count > 10 {
                 (ColumnRole::Measure, None)
