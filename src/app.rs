@@ -92,7 +92,7 @@ pub fn run() -> eframe::Result<()> {
             .with_min_inner_size(theme::WINDOW_MIN_SIZE)
             // Opens maximised. Windows ignores or undoes a maximise asked for while the window is still hidden, so
             // `keep_maximised` asks again from the frames that follow; WINDOW_SIZE is the restore size.
-            .with_maximized(start_maximized)
+            .with_maximized(false)
             .with_icon(std::sync::Arc::new(theme::app_icon())),
         ..Default::default()
     };
@@ -2614,6 +2614,8 @@ pub(crate) struct MaximiseGuard {
     frames: u32,
     retries: u32,
     restore_sent: bool,
+    /// The window said "maximised" without giving its size: it is toggled once anyway (what pressing the button twice does).
+    unknown_toggled: bool,
 }
 
 impl MaximiseGuard {
@@ -2628,8 +2630,16 @@ impl MaximiseGuard {
             (Some(o), Some(m)) if m.x > 1.0 && m.y > 1.0 => Some(o.width() >= m.x * MAXIMISED_MIN_SHARE && o.height() >= m.y * MAXIMISED_MIN_SHARE),
             _ => None,
         };
-        if info.maximized == Some(true) && fills != Some(false) {
+        if info.maximized == Some(true) && fills == Some(true) {
             return (MaximiseCmd::Done, false);
+        }
+        if info.maximized == Some(true) && fills.is_none() && !self.restore_sent {
+            // no size to check against (the real Windows window gave none): one restore and maximise, as pressing the
+            // button twice does, then trust it
+            if self.unknown_toggled {
+                return (MaximiseCmd::Done, false);
+            }
+            self.unknown_toggled = true;
         }
         if info.maximized == Some(true) {
             // reported maximised, yet small: undo it, then ask again (a few times, then give up)
@@ -2695,6 +2705,9 @@ mod maximise_tests {
     fn unknown_screen_size_trusts_the_flag_and_not_maximised_keeps_asking() {
         let mut g = MaximiseGuard::default();
         let unknown = MaximiseInfo { maximized: Some(true), outer: None, monitor: None };
+        // reported maximised with no size to check: toggled once (restore, maximise), then trusted
+        assert_eq!(g.step(unknown).0, MaximiseCmd::Restore);
+        assert_eq!(g.step(unknown).0, MaximiseCmd::Maximise);
         assert_eq!(g.step(unknown).0, MaximiseCmd::Done);
         let mut g = MaximiseGuard::default();
         assert_eq!(g.step(info(false, 1320.0, 740.0)).0, MaximiseCmd::Maximise);
