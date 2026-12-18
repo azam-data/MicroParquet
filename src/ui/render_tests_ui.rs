@@ -558,3 +558,37 @@ fn ui14_a_chart_item_and_a_pivot_item_side_by_side_show_money_in_the_same_unit()
     let expected = if micro_parquet::edition::HAS_BANKING { "Crore" } else { "" };
     assert_eq!((divisor, unit.as_str()), (pivot_unit.divisor(), expected), "{what}: both are in the edition's unit");
 }
+
+#[test]
+fn ui13_a_tiles_panel_also_closes_on_esc_and_in_present_mode_and_on_a_click_on_the_toolbar() {
+    let (ppp, w, h) = SIZES3[0];
+    let mut rig = rig_ui("ui13_panel_close", ppp, w, h);
+    let what = rig.what.clone();
+    open_dashboard(&mut rig);
+    let open_panel = |rig: &mut Rig| {
+        let list = dash_rects(rig);
+        let b = rect_in(&list, "Hint Add KPI", &rig.what.clone());
+        rig.click_later(b.center());
+        rig.draw(4);
+        assert!(rig.app.dashboard_ui.selected.is_some(), "{}: the new tile is selected", rig.what);
+        assert!(dash_rects(rig).iter().any(|(n, _)| n == "Tile panel"), "{}: its panel is open", rig.what);
+    };
+    // 1. Esc
+    open_panel(&mut rig);
+    rig.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
+    rig.draw(3);
+    assert!(rig.app.dashboard_ui.selected.is_none(), "{what}: Esc lets the tile go");
+    assert!(!dash_rects(&rig).iter().any(|(n, _)| n == "Tile panel"), "{what}: the panel is gone after Esc");
+    // 2. a click on the toolbar (Present) closes it, and it does not come back over the presentation
+    let d = rig.app.project.dashboard.as_mut().expect("d");
+    d.pages[0].items.clear();
+    rig.draw(3);
+    open_panel(&mut rig);
+    let list2 = dash_rects(&rig);
+    let present = rect_in(&list2, "Present", &what);
+    rig.click_later(present.center());
+    rig.draw(4);
+    assert!(rig.app.dashboard_ui.presentation_mode, "{what}");
+    assert!(rig.app.dashboard_ui.selected.is_none(), "{what}: a click on the toolbar lets the tile go");
+    assert!(!dash_rects(&rig).iter().any(|(n, _)| n == "Tile panel"), "{what}: no panel over the presentation");
+}
