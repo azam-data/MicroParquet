@@ -482,7 +482,7 @@ impl MicroParquetApp {
         let rows: usize = outputs.iter().map(|(_, df)| df.height()).sum();
         let n_tables = self.pdf_wizard.ticked.len();
         for (label, df) in outputs {
-            self.open_in_memory_df(&label, df)?;
+            self.open_in_memory_df_plain(&label, df)?;
         }
         let msg = format!("Imported {rows} rows from {n_tables} table(s) of {file}.pdf.");
         self.shell6.connector_status = Some(msg.clone());
@@ -504,7 +504,7 @@ impl MicroParquetApp {
             many => format!("{} tables", many.len()),
         };
         for (label, df) in outputs {
-            self.open_in_memory_df(&label, df)?;
+            self.open_in_memory_df_plain(&label, df)?;
         }
         let msg = match saved.as_deref() {
             Some([p]) => format!("Imported {rows} rows of {what} and saved its recipe as {}. Later issues of this publication are read by it.", p.display()),
@@ -526,7 +526,7 @@ impl MicroParquetApp {
         let scan = self.pdf_wizard.scan.clone().ok_or("Read a PDF first.")?;
         let df = text_boxes_to_df(&scan.boxes).map_err(|e| format!("{e:#}"))?;
         let label = format!("{}_layout", scan.issue);
-        self.open_in_memory_df(&label, df)?;
+        self.open_in_memory_df_plain(&label, df)?;
         let msg = format!("Opened the layout of {}.pdf: {} text boxes on {} page(s).", scan.issue, scan.boxes.len(), scan.pages);
         self.shell6.connector_status = Some(msg.clone());
         self.status_message = msg;
