@@ -238,7 +238,8 @@ impl PdfWizard {
         let scan = self.scan.clone().ok_or("Read a PDF of this publication first: the recipe is opened on its page.")?;
         let item = self.saved.get(i).ok_or("That recipe is no longer listed.")?;
         let recipe = item.recipe.clone()?;
-        if recipe.box_table.is_none() {
+        let made_here = |r: &PdfTableRecipe| r.box_table.is_some() || !r.sentences.is_empty();
+        if !made_here(&recipe) {
             return Err("This recipe was not made by marking a table, so it cannot be opened in the editor.".into());
         }
         // R21: every saved table of the same publication opens with it, as one recipe.
@@ -246,7 +247,7 @@ impl PdfWizard {
             .saved
             .iter()
             .filter_map(|s| s.recipe.as_ref().ok().map(|r| (r.clone(), s.path.clone())))
-            .filter(|(r, _)| r.box_table.is_some() && r.publication == recipe.publication)
+            .filter(|(r, _)| made_here(r) && r.publication == recipe.publication)
             .collect();
         let start = set.iter().position(|(_, p)| *p == item.path).unwrap_or(0);
         self.maker = Some(TableMaker::from_saved_set(&scan, set, start));
@@ -288,8 +289,15 @@ impl PdfWizard {
                     Ok(r) => {
                         ui.label(egui::RichText::new(r.table_name.as_str()).strong());
                         let mut how: Vec<&str> = Vec::new();
+                        if !r.sentences.is_empty() {
+                            how.push("values from sentences");
+                        }
                         if let Some(bt) = &r.box_table {
-                            how.push(if bt.shape == TableShape::AsIs { "as it is" } else { "long format" });
+                            how.push(match bt.shape {
+                                TableShape::AsIs => "as it is",
+                                TableShape::Long => "long format",
+                                TableShape::Picks => "picked values",
+                            });
                             if bt.follow_headings {
                                 how.push("columns follow the headings");
                             }
@@ -352,7 +360,7 @@ impl PdfWizard {
                     });
                 } else {
                     ui.horizontal(|ui| {
-                        let can_open = has_scan && item.recipe.as_ref().is_ok_and(|r| r.box_table.is_some());
+                        let can_open = has_scan && item.recipe.as_ref().is_ok_and(|r| r.box_table.is_some() || !r.sentences.is_empty());
                         let open = ui.add_enabled(can_open, egui::Button::new("Open in the editor")).on_hover_text("Opens this table with the other tables of its publication");
                         let open = if has_scan { open } else { open.on_disabled_hover_text("Read a PDF of this publication first: the recipe is opened on its page") };
                         if open.clicked() {
@@ -564,6 +572,7 @@ impl MicroParquetApp {
                     }
                 });
             });
+            let page_h = d.body_max_h() - theme::PDF_MARK_CHROME_H;
             d.body_scroll(|ui| match w.step {
                 WizardStep::Pick => {
                     ui.add(egui::Label::new("Choose a Bangladesh Bank publication saved as PDF. Every saved recipe is tried on it; a table is imported only when its recipe reads it exactly, so a changed layout is refused, never guessed.").wrap());
@@ -706,6 +715,7 @@ impl MicroParquetApp {
                 },
                 WizardStep::Mark => {
                     if let (Some(scan), Some(m)) = (w.scan.clone(), w.maker.as_mut()) {
+                        m.view_h = page_h;
                         m.ui(ui, &scan, &tk);
                     }
                     if let Some(e) = &w.error {
@@ -783,7 +793,7 @@ impl MicroParquetApp {
                             if ui.button("Back").clicked() {
                                 w.back();
                             }
-                            let ready = w.maker.as_ref().is_some_and(|m| matches!(m.preview, Some(Ok(_))));
+                            let ready = w.maker.as_ref().is_some_and(|m| matches!(m.preview, Some(Ok(_))) || (m.sentence_mode && !m.recipe.sentences.is_empty()));
                             let n = w.maker.as_ref().map_or(1, |m| m.table_count());
                             let once_label = if n == 1 { "Import this table once".to_string() } else { format!("Import these {n} tables once") };
                             let once = ui.add_enabled_ui(ready, |ui| theme::primary_button(ui, &once_label)).inner;
@@ -813,6 +823,11 @@ impl MicroParquetApp {
                 });
             });
         });
+        if matches!(w.step, WizardStep::Mark) {
+            if let (Some(scan), Some(m)) = (w.scan.clone(), w.maker.as_mut()) {
+                m.popout(ctx, &scan, &tk);
+            }
+        }
         match action {
             Some(WizardAction::Close) => self.pdf_wizard = PdfWizard::default(),
             Some(WizardAction::ChooseFile) => {

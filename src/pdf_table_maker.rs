@@ -63,6 +63,47 @@ pub enum TableShape {
     AsIs,
     /// One row per number: indicator, breakdown, period, value, unit, status, publication, issue, page.
     Long,
+    /// S2: only the values picked from the table (`BoxTable::picks`), one row each, in the long format's columns.
+    Picks,
+}
+
+/// S2: one value picked from a marked table: the number in one cell, named by a row name and a column name printed
+/// elsewhere in the table (the row name in the first column, the column name in the third heading line, the value in
+/// the fifth column). Each issue finds the row again by its name and reads the column name afresh, so the period follows
+/// the issue ("September, 2026" becomes "October, 2026").
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CellPick {
+    /// The name the value is imported under (empty: the row name as printed).
+    #[serde(default)]
+    pub name: String,
+    /// The column that holds the row name.
+    pub row_col: usize,
+    /// The row name's words that stay the same from issue to issue: the row is found by them.
+    pub row_text: String,
+    /// Which of the rows with these words holds the value (0: the first), and how many there were when the pick was made.
+    /// A later issue with a different number of them is refused.
+    #[serde(default)]
+    pub row_nth: usize,
+    #[serde(default = "one")]
+    pub row_count: usize,
+    /// The column that holds the value.
+    pub value_col: usize,
+    /// R16c "Columns follow the headings": the words of the value column's heading that stay the same, by which the
+    /// column is found in each issue (its place is used otherwise).
+    #[serde(default)]
+    pub value_heading: String,
+    /// Where the column name is printed: its heading line (0: the top one) and column.
+    pub head_line: usize,
+    pub head_col: usize,
+    /// The row name and column name when the pick was made (shown in the editor).
+    #[serde(default)]
+    pub row_printed: String,
+    #[serde(default)]
+    pub head_printed: String,
+}
+
+fn one() -> usize {
+    1
 }
 
 /// What a column holds (found when the recipe is made; a later issue must read the same way).
@@ -155,6 +196,9 @@ pub struct BoxTable {
     /// printed over several columns names each of them.
     #[serde(default)]
     pub cell_rules: u32,
+    /// S2: the values picked from the table (with `TableShape::Picks`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picks: Vec<CellPick>,
 }
 
 impl BoxTable {
@@ -177,6 +221,7 @@ impl BoxTable {
             title_text: String::new(),
             row_edits: Vec::new(),
             cell_rules: CELL_RULES,
+            picks: Vec::new(),
         }
     }
 }
@@ -211,6 +256,10 @@ pub struct TableGrid {
     /// R22: what reading the table noticed about single cells (a value printed across merged columns).
     #[serde(default)]
     pub notes: Vec<CellNote>,
+    /// S2: the heading lines one by one: the text each line prints over each column (`[line][column]`; a heading printed
+    /// over several columns is in each of them). Picked values take their column name from here.
+    #[serde(default)]
+    pub head_cells: Vec<Vec<String>>,
 }
 
 /// R22: the rules a new table is read with (see `BoxTable::cell_rules`).
@@ -707,6 +756,7 @@ pub fn blank_recipe() -> PdfTableRecipe {
         auto_columns: None,
         rules: serde_json::from_str("{}").unwrap_or_default(),
         box_table: None,
+        sentences: Vec::new(),
     }
 }
 
@@ -1053,6 +1103,23 @@ pub fn read_table_on(recipe: &PdfTableRecipe, boxes: &[PdfTextBox], mode: Mode, 
         }
         None => None,
     };
+    // S2: each heading line over each column, for a picked value's column name.
+    let head_cells: Vec<Vec<String>> = (0..header.len())
+        .map(|li| {
+            (0..ncol)
+                .map(|c| {
+                    let parts: Vec<&str> = levels[c].iter().filter(|(l, _, _)| *l == li).map(|(_, _, t)| t.as_str()).collect();
+                    let mut t = normalize_pdf_text(&parts.join(" "));
+                    if let Some(y) = &title_year {
+                        if t.split_whitespace().any(is_month_word) && last_year_in(&t).is_none() {
+                            t = format!("{t} {y}");
+                        }
+                    }
+                    t
+                })
+                .collect()
+        })
+        .collect();
     let printed: Vec<String> = head_parts
         .iter()
         .enumerate()
@@ -1331,7 +1398,7 @@ pub fn read_table_on(recipe: &PdfTableRecipe, boxes: &[PdfTextBox], mode: Mode, 
         .collect();
     let headings = dedupe(headings);
     let heading_y = header.iter().map(|l| l[0].y).collect();
-    Ok((TableGrid { page, area, heading_y, headings, kinds, rows, row_y, row_page, printed, extra: 0, row_bottom, left_out, notes }, out_bt))
+    Ok((TableGrid { page, area, heading_y, headings, kinds, rows, row_y, row_page, printed, extra: 0, row_bottom, left_out, notes, head_cells }, out_bt))
 }
 
 /// R22: a cell that holds no value but is fine: empty, dashes, or "n.a.".
@@ -1606,7 +1673,8 @@ fn combine_pages(recipe: &PdfTableRecipe, grids: Vec<TableGrid>, boxes: &[PdfTex
     printed.extend(first.printed.iter().cloned());
     let mut kinds = vec![ColumnKind::Text; extra];
     kinds.extend(first.kinds.iter().copied());
-    let mut out = TableGrid { headings, kinds, printed, extra, rows: Vec::new(), row_y: Vec::new(), row_page: Vec::new(), row_bottom: Vec::new(), left_out: Vec::new(), notes: Vec::new(), ..first };
+    let head_cells = first.head_cells.iter().map(|l| std::iter::repeat(String::new()).take(extra).chain(l.iter().cloned()).collect()).collect();
+    let mut out = TableGrid { headings, kinds, printed, extra, head_cells, rows: Vec::new(), row_y: Vec::new(), row_page: Vec::new(), row_bottom: Vec::new(), left_out: Vec::new(), notes: Vec::new(), ..first };
     for (g, period) in grids.into_iter().zip(periods) {
         if g.kinds != out.kinds[extra..] {
             bail!("Layout changed for \"{name}\": the columns on page {} hold different kinds of values from the first page", g.page);
@@ -1686,6 +1754,9 @@ pub fn finalize(recipe: &PdfTableRecipe, boxes: &[PdfTextBox]) -> Result<PdfTabl
     if every {
         read_recipe(&out, boxes)?;
     }
+    if let Some(bt) = out.box_table.as_ref().filter(|b| b.shape == TableShape::Picks) {
+        read_picks(&out, bt, &back, "")?;
+    }
     Ok(out)
 }
 
@@ -1697,8 +1768,11 @@ fn is_subtotal(label: &str, rules: &crate::pdf_publications::RowRules) -> bool {
     })
 }
 
-/// The long rows of a grid: one per number.
+/// The long rows of a grid: one per number (S2: one per picked value, with `TableShape::Picks`).
 pub fn grid_observations(recipe: &PdfTableRecipe, grid: &TableGrid, issue: &str) -> Result<Vec<TidyObservation>> {
+    if let Some(bt) = recipe.box_table.as_ref().filter(|b| b.shape == TableShape::Picks) {
+        return read_picks(recipe, bt, grid, issue);
+    }
     let indicator = if !recipe.default_indicator.is_empty() {
         recipe.default_indicator.clone()
     } else if !recipe.table_name.is_empty() {
@@ -1743,6 +1817,165 @@ pub fn grid_observations(recipe: &PdfTableRecipe, grid: &TableGrid, issue: &str)
         }
     }
     Ok(obs)
+}
+
+fn table_label(recipe: &PdfTableRecipe) -> String {
+    if recipe.table_name.is_empty() {
+        recipe.id.clone()
+    } else {
+        recipe.table_name.clone()
+    }
+}
+
+/// S2: the rows of `grid` whose name in column `col` has these fixed words (case and spacing ignored).
+fn rows_named(grid: &TableGrid, col: usize, words: &str) -> Vec<usize> {
+    let want = normalize_pdf_text(words).to_lowercase();
+    grid.rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.get(col).is_some_and(|t| stable_words(t).to_lowercase() == want))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// S2: a value picked in the editor: the number at `row`, `value_col` of the grid, the row name in column `row_col` of
+/// the same row, the column name in heading line `head_line` over column `head_col`. Refused when the cell is not a
+/// number, or the row name or column name could not be found again in a later issue.
+pub fn make_pick(bt: &BoxTable, grid: &TableGrid, row: usize, value_col: usize, row_col: usize, head_line: usize, head_col: usize) -> Result<CellPick> {
+    if bt.every_page || grid.extra > 0 {
+        bail!("Values can't be picked from a table read on every page. Untick \"Read every page like this one\".");
+    }
+    let Some(cells) = grid.rows.get(row) else { bail!("Row {} is not in the table.", row + 1) };
+    let value = cells.get(value_col).map(|v| v.trim()).unwrap_or("");
+    if grid.kinds.get(value_col) != Some(&ColumnKind::Number) || value.is_empty() {
+        bail!("Pick a number: \"{value}\" in row {} is not in a column of numbers.", row + 1);
+    }
+    let row_printed = normalize_pdf_text(cells.get(row_col).map(String::as_str).unwrap_or(""));
+    let row_text = stable_words(&row_printed);
+    if !distinctive(&row_text) {
+        bail!(
+            "The row name \"{row_printed}\" has too few words that stay the same from issue to issue, so the row could not be found again. Click the cell that holds the row's name."
+        );
+    }
+    let named = rows_named(grid, row_col, &row_text);
+    let Some(row_nth) = named.iter().position(|r| *r == row) else {
+        bail!("The row name must be in the same row as the value.");
+    };
+    let head_printed = grid.head_cells.get(head_line).and_then(|l| l.get(head_col)).cloned().unwrap_or_default();
+    if head_printed.is_empty() {
+        bail!("Heading line {} has nothing over column {}. Click the heading that names the value's column.", head_line + 1, head_col + 1);
+    }
+    let value_heading = if bt.follow_headings {
+        if head_col != value_col {
+            bail!("With \"Columns follow the headings\", the column name must be printed over the value's own column.");
+        }
+        let h = stable_words(grid.printed.get(value_col).map(String::as_str).unwrap_or(""));
+        let same = grid.printed.iter().filter(|p| stable_words(p).eq_ignore_ascii_case(&h)).count();
+        if !distinctive(&h) || same != 1 {
+            bail!(
+                "With \"Columns follow the headings\", a picked value's column is found by its heading, and \"{}\" has no words of its own that stay the same. Untick \"Columns follow the headings\" to find it by its place.",
+                grid.printed.get(value_col).map(String::as_str).unwrap_or("")
+            );
+        }
+        h
+    } else {
+        String::new()
+    };
+    Ok(CellPick { name: String::new(), row_col, row_text, row_nth, row_count: named.len(), value_col, value_heading, head_line, head_col, row_printed, head_printed })
+}
+
+/// S2: where a pick's value is in `grid` (row, column), when it reads there by its place (the editor marks it).
+pub fn pick_position(grid: &TableGrid, p: &CellPick) -> Option<(usize, usize)> {
+    let rows = rows_named(grid, p.row_col, &p.row_text);
+    (rows.len() == p.row_count).then(|| rows.get(p.row_nth).map(|r| (*r, p.value_col))).flatten()
+}
+
+/// S2: the row name a pick was made with, without a serial number or item letter in front.
+pub fn pick_row_name(p: &CellPick) -> String {
+    strip_item_mark(&p.row_printed).to_string()
+}
+
+/// S2: the name a pick is imported under: the user's own, or the row name.
+pub fn pick_name(p: &CellPick) -> String {
+    let n = p.name.trim();
+    if n.is_empty() {
+        pick_row_name(p)
+    } else {
+        n.to_string()
+    }
+}
+
+/// S2: the picked values of a table, one row each. Anything that does not read the way it did when the pick was made
+/// refuses the table: the row name printed a different number of times, an empty cell, a column name that is gone.
+pub fn read_picks(recipe: &PdfTableRecipe, bt: &BoxTable, grid: &TableGrid, issue: &str) -> Result<Vec<TidyObservation>> {
+    let name = table_label(recipe);
+    if bt.picks.is_empty() {
+        bail!("\"{name}\" has no picked values. Click a number in the table to pick it.");
+    }
+    if grid.extra > 0 || bt.every_page {
+        bail!("Values can't be picked from a table read on every page (\"{name}\").");
+    }
+    let mut out = Vec::with_capacity(bt.picks.len());
+    for p in &bt.picks {
+        let what = pick_name(p);
+        let rows = rows_named(grid, p.row_col, &p.row_text);
+        if rows.len() != p.row_count {
+            bail!(
+                "Layout changed for \"{name}\": the row \"{}\" is printed {} time(s) in the table on page {}; when \"{what}\" was picked it was printed {} time(s)",
+                p.row_text,
+                rows.len(),
+                grid.page,
+                p.row_count
+            );
+        }
+        let Some(&row) = rows.get(p.row_nth) else { bail!("Recipe \"{name}\" is damaged: the pick \"{what}\" names a row that is not there. Pick it again.") };
+        let (vcol, hcol) = if p.value_heading.is_empty() {
+            (p.value_col, p.head_col)
+        } else {
+            let found: Vec<usize> = grid.printed.iter().enumerate().filter(|(_, h)| stable_words(h).eq_ignore_ascii_case(&p.value_heading)).map(|(i, _)| i).collect();
+            match found.as_slice() {
+                [c] => (*c, *c),
+                [] => bail!("Layout changed for \"{name}\": no column is headed \"{}\" on page {}, so \"{what}\" can't be read", p.value_heading, grid.page),
+                _ => bail!("Layout changed for \"{name}\": {} columns are headed \"{}\" on page {}, so \"{what}\" can't be read", found.len(), p.value_heading, grid.page),
+            }
+        };
+        let raw = grid.rows[row].get(vcol).map(|v| v.trim()).unwrap_or("");
+        if grid.kinds.get(vcol) != Some(&ColumnKind::Number) {
+            bail!("Layout changed for \"{name}\": the column of \"{what}\" holds text on page {}, not numbers", grid.page);
+        }
+        if raw.is_empty() {
+            bail!("Layout changed for \"{name}\": nothing is printed for \"{what}\" on page {}", grid.page);
+        }
+        let (value, status) = parse_cell_value(raw, &recipe.rules.missing_tokens).map_err(|e| anyhow::anyhow!("\"{raw}\" for \"{what}\": {e}"))?;
+        let period = grid.head_cells.get(p.head_line).and_then(|l| l.get(hcol)).cloned().unwrap_or_default();
+        if period.is_empty() {
+            bail!(
+                "Layout changed for \"{name}\": the column name of \"{what}\" (heading line {}, \"{}\" when it was picked) is not printed on page {}",
+                p.head_line + 1,
+                p.head_printed,
+                grid.page
+            );
+        }
+        out.push(TidyObservation {
+            indicator: what,
+            breakdown: String::new(),
+            period,
+            value,
+            unit: recipe.unit.clone(),
+            status: status.unwrap_or_else(|| "final".into()),
+            publication: recipe.publication.clone(),
+            issue: issue.to_string(),
+            page: grid.row_page.get(row).copied().unwrap_or(grid.page),
+            is_subtotal: false,
+        });
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for o in &out {
+        if !seen.insert((o.indicator.to_lowercase(), o.period.to_lowercase())) {
+            bail!("Two picked values of \"{name}\" are both called \"{}\" for \"{}\". Give one of them another name.", o.indicator, o.period);
+        }
+    }
+    Ok(out)
 }
 
 /// The table as the PDF prints it: its headings as column names; a number column as numbers (a
@@ -1903,26 +2136,32 @@ pub fn delete_saved_recipe(path: &std::path::Path) -> Result<()> {
 pub fn suggest_table_name(boxes: &[PdfTextBox], area: &MarkedArea, tol: f64) -> String {
     for line in lines_in(boxes, area, tol) {
         for b in line {
-            let mut t = b.text.trim();
-            loop {
-                let before = t;
-                t = t.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['.', ')']).trim_start();
-                let mut cs = t.chars();
-                if let (Some(c), Some(')')) = (cs.next(), cs.next()) {
-                    if c.is_ascii_lowercase() {
-                        t = t[2..].trim_start();
-                    }
-                }
-                if t == before {
-                    break;
-                }
-            }
+            let t = strip_item_mark(&b.text);
             if t.chars().filter(|c| c.is_alphabetic()).count() >= 3 && !t.chars().any(|c| c.is_ascii_digit()) {
                 return t.chars().take(SUGGESTED_NAME_MAX).collect::<String>().trim().to_string();
             }
         }
     }
     String::new()
+}
+
+/// A name without the serial number or item letter printed in front of it ("1.", "a)", "12. c)").
+pub fn strip_item_mark(text: &str) -> &str {
+    let mut t = text.trim();
+    loop {
+        let before = t;
+        t = t.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['.', ')']).trim_start();
+        let mut cs = t.chars();
+        if let (Some(c), Some(')')) = (cs.next(), cs.next()) {
+            if c.is_ascii_lowercase() {
+                t = t[2..].trim_start();
+            }
+        }
+        if t == before {
+            break;
+        }
+    }
+    t
 }
 
 /// The longest table name the app suggests (characters).

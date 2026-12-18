@@ -985,7 +985,12 @@ impl MicroParquetApp {
                         .on_hover_text(tpl.description)
                         .clicked()
                     {
-                        if let Some(d) = self.project.dashboard.as_mut() {
+                        {
+                            // the page goes on this frame's copy of the dashboard: one pushed straight onto
+                            // `project.dashboard` is overwritten when the frame settles
+                            let d = &mut dash;
+                            let taken: Vec<String> = d.pages.iter().map(|p| p.id.clone()).collect();
+                            let page_id = self.dashboard_ui.fresh_id("p", &taken);
                             let items: Vec<micro_parquet::dashboard::DashItem> = tpl
                                 .slots
                                 .iter()
@@ -1007,7 +1012,10 @@ impl MicroParquetApp {
                                 })
                                 .collect();
                             let pg = micro_parquet::dashboard::DashPage {
+                                id: page_id,
                                 title: tpl.name.to_string(),
+                                // the slots hold their own places: a Grid page would ignore them
+                                layout: PageLayout::Free,
                                 items,
                                 ..Default::default()
                             };
