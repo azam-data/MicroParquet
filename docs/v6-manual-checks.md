@@ -56,3 +56,19 @@ Logged changes:
 Colours (dark checked by the owner):
 - [ ] Light and dark match the prototype's slate colours and the teal (Pivotry) or blue / amber (MicroParquet) accent.
 - [ ] MicroParquet: the Classic layout (Settings ▸ Switch to Classic layout) still works and keeps its own title bar.
+
+## S2: the new Home page (PR in progress)
+Compare with `pivotry/v6-shots/s2/prototype_Home.png` (prototype) and `app_microparquet_Home*.png` (app); dark ones are yours.
+- [ ] Home opens first (and by the logo): head, "Bring data in" pills, Auto-Explore row, recent cards, quick-jump card look like the prototype.
+- [ ] New Project starts an empty project; Open Project opens the file picker; both ask about unsaved changes first.
+- [ ] Each pill works: CSV / Parquet, Excel, JSON, HTML table, PDF publication, Paste clipboard, Append folder.
+- [ ] Stack / merge files, Batch folder converter and CSV → Parquet (direct) open their dialogs from Home.
+- [ ] Recent projects: save two projects; both show as cards with size, folder and "just now"; a click opens the project; the open one says "Open" / "Active now".
+- [ ] Move or delete a recent project's file: its card says "Missing" and does not open.
+- [ ] Open a table: the quick-jump card shows open tables, rows, control total and the Δ vs source pill; Open Pivots / Visuals / Dashboard go there.
+- [ ] Auto-Explore is greyed with no table; with a table it builds the dashboard.
+- [ ] "Try sample projects" opens three sample cards; a click loads that sample table.
+- [ ] "What's new in this version" opens the window; Esc or the cross closes it.
+- [ ] Window at 125% scaling and also narrow (about 800 px wide): nothing is cut off or overlapping; cards drop to 2 or 1 across.
+- [ ] Known gaps (see docs/v6-s2-decisions.md): no "Import Power BI / JSON Blueprint" button yet; Phosphor icons instead of emoji.
+

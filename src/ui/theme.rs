@@ -332,6 +332,79 @@ pub const SHELL_DOT_SAVED: Color32 = Color32::from_rgb(0x10, 0xB9, 0x81);
 pub const SHELL_DOT_UNSAVED: Color32 = Color32::from_rgb(0xF5, 0x9E, 0x0B);
 /// v6 S1: the close button's hover colour (the system's red).
 pub const SHELL_CLOSE_HOVER: Color32 = Color32::from_rgb(196, 43, 28);
+
+// v6 S2: the Home page (Pivotry-v6.html, renderHomeWorkspace). The prototype's page sets `html { font-size: 12.5px }`, so every
+// Tailwind spacing class is in units of 12.5 px (px-8 = 25, p-4 = 12.5), not 16; each name carries its class. Line height is 1.5.
+/// max-w-[1140px] (the box, padding included).
+pub const HOME_MAX_W: f32 = 1140.0;
+/// px-8 / py-7.
+pub const HOME_PAD_X: f32 = 25.0;
+pub const HOME_PAD_Y: f32 = 21.875;
+/// Eyebrow and section labels: text-[11px] font-semibold uppercase tracking-wider (0.05em).
+pub const TEXT_HOME_LABEL: f32 = 11.0;
+pub const HOME_TRACKING_EM: f32 = 0.05;
+/// h1: text-[22px] font-semibold tracking-tight (-0.025em).
+pub const TEXT_HOME_TITLE: f32 = 22.0;
+pub const HOME_TITLE_TRACKING_EM: f32 = -0.025;
+/// Sub line: text-[12.5px].
+pub const TEXT_HOME_SUB: f32 = 12.5;
+/// Eyebrow / sub: mb-1, mt-1.
+pub const HOME_HEAD_GAP: f32 = 3.125;
+/// Header: pb-6 and its border-b; gap-4 between the text and the buttons.
+pub const HOME_HEAD_PB: f32 = 18.75;
+pub const HOME_HEAD_GAP_X: f32 = 12.5;
+/// pv-btn: text 11.5, radius 6, 1 px border. Padding: py-1.5 px-3.5 (New Project), py-1.5 px-3 (Open Project), py-1 px-3 (pills and
+/// Auto-Explore), and the class's own 4 / 10 where no utility sets one (Open Pivots ...).
+pub const TEXT_HOME_BTN: f32 = 11.5;
+pub const HOME_BTN_RADIUS: f32 = 6.0;
+pub const HOME_BTN_PAD_HEAD_PRIMARY: egui::Vec2 = egui::vec2(10.9375, 4.6875);
+pub const HOME_BTN_PAD_HEAD: egui::Vec2 = egui::vec2(9.375, 4.6875);
+pub const HOME_BTN_PAD_PILL: egui::Vec2 = egui::vec2(9.375, 3.125);
+pub const HOME_BTN_PAD_STD: egui::Vec2 = egui::vec2(10.0, 4.0);
+/// gap-[5px] between a button's icon and label; gap-2 between buttons.
+pub const HOME_BTN_ICON_GAP: f32 = 5.0;
+pub const HOME_GAP_BTN: f32 = 6.25;
+/// mt-5 (before Bring data in), mb-2.5 (label to pills), mt-3 (pills to Auto-Explore).
+pub const HOME_BRING_TOP: f32 = 15.625;
+pub const HOME_LABEL_GAP: f32 = 7.8125;
+pub const HOME_ROW_GAP: f32 = 9.375;
+/// Recent projects: mt-7, mb-3 under the label, grid gap-3.5, rounded-xl, p-4, min-h-[126px], title 13, badge 10, meta 11.5, foot 11.
+pub const HOME_RECENT_TOP: f32 = 21.875;
+pub const HOME_RECENT_LABEL_GAP: f32 = 9.375;
+pub const HOME_GRID_GAP: f32 = 10.9375;
+pub const HOME_CARD_RADIUS: f32 = 9.375;
+pub const HOME_CARD_PAD: f32 = 12.5;
+pub const HOME_CARD_MIN_H: f32 = 126.0;
+pub const TEXT_HOME_CARD_TITLE: f32 = 13.0;
+pub const TEXT_HOME_BADGE: f32 = 10.0;
+/// Badge: px-1.5 py-0.5.
+pub const HOME_BADGE_PAD: egui::Vec2 = egui::vec2(1.875, 1.5625);
+pub const TEXT_HOME_CARD_META: f32 = 11.5;
+/// mt-2 above the meta line; mt-4 pt-2.5 above and inside the foot.
+pub const HOME_CARD_META_GAP: f32 = 6.25;
+pub const HOME_CARD_FOOT_GAP: f32 = 12.5;
+pub const HOME_CARD_FOOT_PAD: f32 = 7.8125;
+pub const TEXT_HOME_CARD_FOOT: f32 = 11.0;
+/// Quick-jump card: mt-6, p-4, stat label 10.5, value 17, reconciliation 13, gap-6 between stats, divider h-8 (25).
+pub const HOME_STATUS_TOP: f32 = 18.75;
+pub const TEXT_HOME_STAT_LABEL: f32 = 10.5;
+pub const TEXT_HOME_STAT_VALUE: f32 = 17.0;
+pub const TEXT_HOME_STAT_SMALL: f32 = 13.0;
+pub const HOME_STAT_GAP: f32 = 18.75;
+pub const HOME_STAT_DIVIDER_H: f32 = 25.0;
+/// gap-4 between the stats and the buttons when the card wraps.
+pub const HOME_STATUS_WRAP_GAP: f32 = 12.5;
+/// Sample projects: toggle 12 medium; cards mt-3, gap-3, rounded-lg, p-3.5, name 12.5, text 11.5, mt-1 between.
+pub const TEXT_HOME_TOGGLE: f32 = 12.0;
+pub const HOME_SAMPLE_GAP: f32 = 9.375;
+pub const HOME_SAMPLE_RADIUS: f32 = 6.25;
+pub const HOME_SAMPLE_PAD: f32 = 10.9375;
+pub const HOME_SAMPLE_NAME_GAP: f32 = 3.125;
+pub const TEXT_HOME_SAMPLE_NAME: f32 = 12.5;
+/// Tailwind's breakpoints, in window width: sm (two recent cards across), md (three samples), lg (four recent cards).
+pub const HOME_BP_SM: f32 = 640.0;
+pub const HOME_BP_MD: f32 = 768.0;
+pub const HOME_BP_LG: f32 = 1024.0;
 /// R6: the height of a panel's toolbar row (the commands the old menu bar held for that panel).
 pub const PANEL_TOOLBAR_H: f32 = 40.0;
 /// R6: the padding at each side of a side-panel tab's name in the new shell (five tabs share the panel).

@@ -255,16 +255,16 @@ fn r8_home_cards_wrap_and_none_is_cut_off_at_1291_px_or_in_a_small_window() {
         for fold in [true, false] {
             let mut s = shot(Panel6::Home, size, false);
             s.app.shell6.rail_collapsed = fold;
+            s.app.shell6.home_samples_open = true;
             s.draw(4);
             let what = format!("{} folded={fold}", s.what);
             let screen = s.ctx.screen_rect();
             let rail_w = if s.app.shell6.rail_collapsed || s.app.shell6.rail_narrow { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
             let rects = s.app.shell6.home_rects.clone();
             let names: Vec<&str> = rects.iter().map(|(n, _)| n.as_str()).collect();
-            for need in ["Open", "Recent projects", "More ways"] {
-                assert!(names.contains(&need), "{what}: Home has the {need} card: {names:?}");
+            for need in ["Head", "Bring data in", "Status"] {
+                assert!(names.contains(&need), "{what}: Home has the {need} block: {names:?}");
             }
-            assert_eq!(names.iter().filter(|n| n.starts_with("Start ")).count(), 4, "{what}: four quick starts: {names:?}");
             assert_eq!(names.iter().filter(|n| n.starts_with("Sample ")).count(), micro_parquet::samples::SampleDataset::ALL.len(), "{what}: every sample: {names:?}");
             for (n, r) in &rects {
                 assert!(r.left() >= rail_w - 0.5, "{what}: {n} starts right of the rail: {r:?}");
@@ -281,21 +281,20 @@ fn r8_home_cards_wrap_and_none_is_cut_off_at_1291_px_or_in_a_small_window() {
 }
 
 #[test]
-fn r8_home_lists_the_dashboard_pages_the_report_the_visuals_and_the_recent_projects() {
+fn r8_home_lists_the_recent_projects_and_the_open_tables_totals() {
     let mut s = shot(Panel6::DashboardStudio, SIZES[0], false);
     let recent = s.app.paths.root_dir.join("Deposit review.mpproj").display().to_string();
     s.app.settings.recent_projects = vec![recent.clone()];
-    let home = s.app.home_overview();
-    let pages = s.app.project.dashboard.as_ref().map(|d| d.pages.len()).unwrap_or(0);
-    assert!(pages >= 1, "the dashboard has a page");
-    assert_eq!(home.dashboard_pages.len(), pages, "every dashboard page is in the Open list");
-    assert_eq!(home.tables.len(), s.app.tabs.len());
-    assert_eq!(home.report_title, format!("{} Executive Report", micro_parquet::edition::APP_NAME), "a report with no title shows the app's report name");
-    assert_eq!(home.recent, vec![("Deposit review".to_string(), recent)], "recent projects, by name");
-    // and Home draws them in its Open card
+    let home = s.app.home_view(100.0);
+    assert_eq!(home.recent.len(), 1);
+    assert_eq!(home.recent[0].name, "Deposit review", "recent projects, by name");
+    assert_eq!(home.recent[0].badge, crate::ui::v6::home::RecentBadge::Missing, "a file that is not there says so");
+    let stats = home.stats.expect("a table is open");
+    assert_eq!(stats.tables, s.app.tabs.len());
+    assert_eq!(stats.rows, s.app.tabs[s.app.active_tab].total_rows, "the rows come from the table's own count");
     s.app.activate_panel6(Panel6::Home);
     s.draw(3);
-    assert!(s.app.shell6.home_rects.iter().any(|(n, _)| n == "Open"));
+    assert!(s.app.shell6.home_rects.iter().any(|(n, _)| n.starts_with("Recent")));
 }
 
 #[test]
