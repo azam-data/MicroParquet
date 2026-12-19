@@ -23,7 +23,7 @@ pub struct StatusReport {
 
 /// v6 S1: the text of the status bar's units menu.
 pub fn units_button_text(f: NumberDisplayFormat) -> String {
-    format!("{} {} {}", crate::ui::v6::words::UNITS_PREFIX, crate::ui::v6::words::unit_short(f), theme::ph::CARET_DOWN)
+    format!("{} {} {}", crate::ui::v6::words::UNITS_PREFIX, crate::ui::v6::words::unit_short(f), "\u{25be}")
 }
 
 /// The status bar's last frame.
@@ -88,6 +88,9 @@ impl MicroParquetApp {
     /// scale, and the job progress or last message.
     pub(crate) fn render_status_bar(&mut self, ctx: &egui::Context) {
         let tk = theme::active_tokens(self.dark_mode);
+        // v6 S1: the prototype's status bar (Pivotry-v6.html, footer): 11 px text in the secondary colour
+        let c = crate::ui::v6::shell_colours(self.dark_mode);
+        let mut zoom_step: Option<bool> = None;
         let mut reset_baseline_clicked = false;
         let mut open_row_details = false;
         let mut replace_breaks = false;
@@ -103,25 +106,29 @@ impl MicroParquetApp {
         let mut cancel_job: Option<u64> = None;
         egui::TopBottomPanel::bottom("status_bar")
             .exact_height(theme::STATUS_BAR_H)
-            .frame(egui::Frame::none().fill(tk.surface).inner_margin(theme::MARGIN_STATUS_BAR))
+            .frame(egui::Frame::none().fill(c.surface).inner_margin(theme::MARGIN_STATUS_BAR))
             .show(ctx, |ui| {
-                theme::top_border(ui, tk.border);
+                theme::top_border(ui, c.border);
+                ui.style_mut().override_text_style = None;
+                ui.style_mut().override_font_id = Some(egui::FontId::proportional(theme::TEXT_STATUS));
+                ui.visuals_mut().override_text_color = Some(c.text2);
                 // The "Messages" button sits at the far right; everything else, ending with the
                 // last message, shares the room to its left and is cut with "…" or clipped there,
                 // never drawn past the window.
                 let full = ui.max_rect();
-                let btn_w = theme::status_button_width(ui, "Messages");
+                let messages_text = format!("{} ({})", crate::ui::v6::words::MESSAGES, self.status_log.len());
+                let btn_w = status_text_w(ui, &messages_text) + theme::STATUS_DOT + theme::STATUS_DOT_GAP + theme::STATUS_ITEM_GAP + 1.0;
                 // the zoom label ("105%") sits left of it, wide enough for "200%"
                 // (in a narrow window it goes first: the message keeps its room)
                 let show_zoom = full.width() >= theme::STATUS_ZOOM_MIN_BAR_W;
-                let zoom_w = if show_zoom { theme::text_width(ui, "200%", theme::TEXT_SMALL) + 2.0 * theme::SPACE_XS + theme::STATUS_ITEM_GAP } else { 0.0 };
+                let zoom_w = if show_zoom { status_text_w(ui, &format!("\u{2212} {} 200% +", crate::ui::v6::words::APP_ZOOM)) + 2.0 * theme::STATUS_ZOOM_PAD_X + 2.0 * theme::STATUS_ZOOM_PAD_X + theme::STATUS_ITEM_GAP } else { 0.0 };
                 // v6 S1: the units menu ("Units: Crore ▾") sits left of the zoom, as wide as its text
                 let units_text = units_button_text(self.num_format);
                 // (a narrow window drops it with the zoom, so the running job and the last message keep their room; Settings
                 // ▸ Units & numbers has the same choice)
                 // (and like the old scale label, it shows only while a table is open: before that no number is on screen)
                 let show_units = show_zoom && !self.tabs.is_empty();
-                let units_w = if show_units { theme::text_width(ui, &units_text, theme::TEXT_SMALL) + 2.0 * theme::SPACE_XS + theme::STATUS_ITEM_GAP } else { 0.0 };
+                let units_w = if show_units { status_text_w(ui, &units_text) + 2.0 * theme::STATUS_UNITS_PAD_X + 2.0 + theme::STATUS_ITEM_GAP } else { 0.0 };
                 let right_rect = egui::Rect::from_min_max(egui::pos2(full.right() - btn_w - zoom_w - units_w, full.top()), full.max);
                 let left_rect = egui::Rect::from_min_max(full.min, egui::pos2(right_rect.left() - theme::STATUS_ITEM_GAP, full.bottom()));
                 let bar_w = left_rect.width();
@@ -130,7 +137,6 @@ impl MicroParquetApp {
                     |ui| {
                     ui.set_clip_rect(left_rect.intersect(ui.clip_rect()));
                     ui.spacing_mut().item_spacing.x = theme::STATUS_ITEM_GAP;
-                    ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
                     // an optional item is drawn only when the last message keeps some room
                     // (a running job keeps the room its bar, time and Cancel button need)
                     let job_reserve = if self.jobs.active_long().is_some() { theme::STATUS_JOB_RESERVE } else { 0.0 };
@@ -144,8 +150,11 @@ impl MicroParquetApp {
                         let count = |n: Option<usize>| {
                             n.map(|r| format_with_commas(r as f64, 0)).unwrap_or_else(|| "\u{2014}".to_string())
                         };
-                        ui.label(egui::RichText::new("Rows").color(tk.muted));
-                        ui.label(theme::mono_semibold(count(tab.totals.rows)));
+                        // "36 rows · 12 cols", then a short line
+                        let cols = tab.cached_slice.width();
+                        let shape = if cols > 0 { format!("{} rows \u{b7} {} cols", count(tab.totals.rows), cols) } else { format!("{} rows", count(tab.totals.rows)) };
+                        ui.label(theme::medium(shape).size(theme::TEXT_STATUS).color(c.text));
+                        status_divider(ui, &c);
                         // the model: how many links, and how many cannot be used (Phase 9 M0)
                         let (n_links, n_broken) = self.model_counts();
                         if let Some(text) = micro_parquet::model::status_bar_text(n_links, n_broken).filter(|t| room_for(ui, theme::text_width(ui, t, theme::TEXT_SMALL))) {
@@ -182,13 +191,15 @@ impl MicroParquetApp {
                             theme::clipped_label(ui, egui::RichText::new(format!("{}  {}", theme::ph::WARNING, note)).color(tk.warning), w).on_hover_text(note.clone());
                         }
                         if let (Some(col_name), Some(sum_val)) = (&tab.control_col, tab.control_sum) {
-                            theme::clipped_label(ui, egui::RichText::new(format!("Control [{}]", col_name)).color(tk.muted), bar_w * theme::STATUS_LABEL_SHARE)
+                            ui.spacing_mut().item_spacing.x = theme::STATUS_CONTROL_GAP;
+                            theme::clipped_label(ui, egui::RichText::new(format!("Control [{}]:", col_name)), bar_w * theme::STATUS_LABEL_SHARE)
                                 .on_hover_text(col_name.clone());
                             // in the column's own display format, with thousands separators ("44,940.64 Cr")
                             let spec = tab.col_formats.get(col_name.as_str());
                             let scale = micro_parquet::models::resolved_scale(col_name, spec, self.num_format);
-                            ui.label(theme::mono_semibold(micro_parquet::models::format_metric_value(sum_val, col_name, spec, self.num_format, 2)))
+                            ui.label(theme::mono_semibold(micro_parquet::models::format_metric_value(sum_val, col_name, spec, self.num_format, 2)).size(theme::TEXT_STATUS).color(c.text))
                                 .on_hover_text(format!("Raw: {}", format_with_commas(sum_val, 2)));
+                            ui.spacing_mut().item_spacing.x = theme::STATUS_ITEM_GAP;
                             // the change against the source is in the same unit
                             let delta_text = |d: f64| match scale {
                                 Some(sc) => format!("{}{}", if d >= 0.0 { "+" } else { "" }, sc.format(d, 2)),
@@ -197,19 +208,15 @@ impl MicroParquetApp {
                             // With a filter the total is expected to differ from the source's: say so,
                             // in grey. Only an unfiltered pipeline whose total moved is a warning.
                             let filtered = tab.has_active_filter();
-                            let delta_label = if filtered { "\u{394} vs source (after filters)" } else { "\u{394} vs source" };
-                            if let Some(base) = tab.baseline_control_sum.filter(|_| room_for(ui, 2.0 * theme::STATUS_ITEM_GAP + theme::text_width(ui, &format!("{} +000.00 Cr", delta_label), theme::TEXT_SMALL))) {
+                            let delta_label = if filtered { crate::ui::v6::words::DELTA_FILTERED } else { crate::ui::v6::words::DELTA };
+                            if let Some(base) = tab.baseline_control_sum.filter(|_| room_for(ui, 2.0 * theme::STATUS_ITEM_GAP + status_text_w(ui, &format!("{} {} +000.00 Cr", theme::ph::CHECK, delta_label)))) {
                                 let diff = sum_val - base;
-                                ui.label(egui::RichText::new(delta_label).color(tk.muted));
+                                // the prototype's pill: accent when the total matches the source, amber when it moved; grey with filters
                                 if filtered {
-                                    ui.label(
-                                        theme::mono_semibold(delta_text(diff)).color(tk.muted),
-                                    )
-                                    .on_hover_text("The filters remove rows, so the total is expected to differ from the source file's.");
+                                    delta_pill(ui, &format!("{} {}", delta_label, delta_text(diff)), c.elevated, c.muted)
+                                        .on_hover_text("The filters remove rows, so the total is expected to differ from the source file's.");
                                 } else if diff.abs() > 0.01 { // not a size: a difference below a paisa is none
-                                    ui.label(
-                                        theme::mono_semibold(delta_text(diff)).color(tk.warning),
-                                    );
+                                    delta_pill(ui, &format!("{} {} {}", theme::ph::WARNING, delta_label, delta_text(diff)), c.warn_soft, c.warn);
                                     if ui
                                         .small_button(theme::ph::ARROWS_CLOCKWISE)
                                         .on_hover_text("Pin the current total as the new baseline (0.00 Cr)") // not a size: text
@@ -218,13 +225,7 @@ impl MicroParquetApp {
                                         reset_baseline_clicked = true;
                                     }
                                 } else {
-                                    egui::Frame::none()
-                                        .fill(tk.success_soft)
-                                        .rounding(egui::Rounding::same(theme::RADIUS_SMALL))
-                                        .inner_margin(theme::MARGIN_CHIP_ZERO)
-                                        .show(ui, |ui| {
-                                            ui.label(theme::mono_semibold(delta_text(0.0).trim_start_matches('+').to_string()).color(tk.success));
-                                        });
+                                    delta_pill(ui, &format!("{} {} {}", theme::ph::CHECK, delta_label, delta_text(0.0).trim_start_matches('+')), c.accent_soft, c.accent);
                                 }
                             }
                         }
@@ -384,24 +385,54 @@ impl MicroParquetApp {
                 ui.allocate_new_ui(
                     egui::UiBuilder::new().max_rect(right_rect).layout(egui::Layout::right_to_left(egui::Align::Center)),
                     |ui| {
-                        ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
-                        // the zoom is the far right item: a click opens the Zoom menu (the same as View > Zoom)
+                        ui.spacing_mut().item_spacing.x = theme::STATUS_ITEM_GAP;
+                        // right to left: Messages with its dot, a short line, the app's zoom (− App 100% +), the units
+                        let (b, _) = ui.allocate_exact_size(egui::vec2(status_text_w(ui, &messages_text) + theme::STATUS_DOT + theme::STATUS_DOT_GAP, ui.available_height()), egui::Sense::hover());
+                        let resp = ui.interact(b, egui::Id::new("status_messages"), egui::Sense::click()).on_hover_text(crate::ui::v6::words::MESSAGES_TIP);
+                        ui.painter().circle_filled(egui::pos2(b.left() + theme::STATUS_DOT * theme::HALF, b.center().y), theme::STATUS_DOT * theme::HALF, c.accent);
+                        ui.painter().text(egui::pos2(b.left() + theme::STATUS_DOT + theme::STATUS_DOT_GAP, b.center().y), egui::Align2::LEFT_CENTER, &messages_text, egui::FontId::proportional(theme::TEXT_STATUS), if resp.hovered() { c.text } else { c.text2 });
+                        status_button = b;
+                        if resp.clicked() {
+                            open_messages = true;
+                        }
                         if show_zoom {
-                            let label = egui::RichText::new(crate::ui::zoom::percent_text(self.ui_zoom)).color(tk.muted);
+                            status_divider(ui, &c);
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            if status_link(ui, "+", &c).on_hover_text(crate::ui::v6::words::APP_ZOOM_TIP).clicked() {
+                                zoom_step = Some(true);
+                            }
+                            // the label opens the Zoom menu (the same as View > Zoom)
+                            let label = egui::RichText::new(format!("{} {}", crate::ui::v6::words::APP_ZOOM, crate::ui::zoom::percent_text(self.ui_zoom))).size(theme::TEXT_STATUS).color(c.text2);
                             let z = ui
                                 .scope(|ui| {
-                                    ui.spacing_mut().button_padding.x = theme::SPACE_XS;
+                                    ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
+                                    ui.spacing_mut().interact_size.y = 0.0;
+                                    ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                                    ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
                                     ui.menu_button(label, |ui| self.zoom_menu_contents(ui, ctx))
                                 })
                                 .inner;
                             status_zoom = z.response.rect;
                             z.response.on_hover_text("Zoom: click for the menu (Ctrl+= / Ctrl+- / Ctrl+0)");
+                            if status_link(ui, "\u{2212}", &c).on_hover_text(crate::ui::v6::words::APP_ZOOM_TIP).clicked() {
+                                zoom_step = Some(false);
+                            }
+                            ui.spacing_mut().item_spacing.x = theme::STATUS_ITEM_GAP;
                         }
                         if show_units {
+                            // "Units: Crore ▾" on the elevated colour with a border
                             let u = ui
                                 .scope(|ui| {
-                                    ui.spacing_mut().button_padding.x = theme::SPACE_XS;
-                                    ui.menu_button(egui::RichText::new(&units_text).color(tk.muted), |ui| {
+                                    ui.spacing_mut().button_padding = egui::vec2(theme::STATUS_UNITS_PAD_X, 0.0);
+                                    ui.spacing_mut().interact_size.y = 0.0;
+                                    let v = ui.visuals_mut();
+                                    v.widgets.inactive.weak_bg_fill = c.elevated;
+                                    v.widgets.inactive.bg_stroke = theme::line(c.border);
+                                    v.widgets.hovered.weak_bg_fill = c.elevated;
+                                    v.widgets.hovered.bg_stroke = theme::line(c.border);
+                                    v.widgets.inactive.rounding = egui::Rounding::same(theme::RADIUS_SMALL);
+                                    v.widgets.hovered.rounding = egui::Rounding::same(theme::RADIUS_SMALL);
+                                    ui.menu_button(egui::RichText::new(&units_text).size(theme::TEXT_STATUS).color(c.text2), |ui| {
                                         for fmt in NumberDisplayFormat::all() {
                                             if ui.selectable_label(self.num_format == *fmt, fmt.label()).clicked() {
                                                 pick_units = Some(*fmt);
@@ -414,17 +445,17 @@ impl MicroParquetApp {
                             status_units = u.response.rect;
                             u.response.on_hover_text(crate::ui::v6::words::UNITS_TIP);
                         }
-                        let b = ui.small_button("Messages").on_hover_text("The last 50 messages");
-                        status_button = b.rect;
-                        if b.clicked() {
-                            open_messages = true;
-                        }
                     },
                 );
                 status_bar = full;
                 status_left = left_rect;
             });
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("status_report"), StatusReport { bar: status_bar, left: status_left, content: status_content, messages: status_button, zoom: status_zoom, units: status_units }));
+        match zoom_step {
+            Some(true) => self.zoom_in(ctx),
+            Some(false) => self.zoom_out(ctx),
+            None => {}
+        }
         if let Some(f) = pick_units {
             self.set_units(f);
         }
@@ -562,4 +593,33 @@ impl MicroParquetApp {
             self.messages_open = false;
         }
     }
+}
+
+/// The width of `text` in the status bar's 11 px font.
+fn status_text_w(ui: &egui::Ui, text: &str) -> f32 {
+    theme::text_width(ui, text, theme::TEXT_STATUS)
+}
+
+/// The prototype's short line between groups of the status bar (border-l, 12 px high).
+fn status_divider(ui: &mut egui::Ui, c: &crate::ui::v6::ShellColours) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(1.0, theme::STATUS_DIVIDER_H), egui::Sense::hover());
+    ui.painter().vline(r.center().x, r.y_range(), theme::line(c.border));
+}
+
+/// A plain text button of the status bar ("−", "+"), with 4 px each side; the text darkens on hover.
+fn status_link(ui: &mut egui::Ui, text: &str, c: &crate::ui::v6::ShellColours) -> egui::Response {
+    let w = status_text_w(ui, text) + 2.0 * theme::STATUS_ZOOM_PAD_X;
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, ui.available_height()), egui::Sense::click());
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(theme::TEXT_STATUS), if resp.hovered() { c.text } else { c.text2 });
+    resp
+}
+
+/// The Δ vs source pill: 10.5 px semibold, round ends, 6 px each side.
+fn delta_pill(ui: &mut egui::Ui, text: &str, fill: egui::Color32, ink: egui::Color32) -> egui::Response {
+    egui::Frame::none()
+        .fill(fill)
+        .rounding(egui::Rounding::same(theme::RADIUS_PILL))
+        .inner_margin(egui::Margin::symmetric(theme::STATUS_PILL_PAD_X, 0.0))
+        .show(ui, |ui| ui.label(theme::semibold(text).size(theme::TEXT_STATUS_PILL).color(ink)))
+        .inner
 }

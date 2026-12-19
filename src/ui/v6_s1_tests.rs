@@ -69,7 +69,9 @@ fn s1_the_top_bar_holds_the_project_items_without_overlap_at_both_sizes() {
             rig.app.activate_panel6(panel);
             rig.draw(3);
             let what = format!("{panel:?} at {}", size.1);
-            let names = ["Mark", "Name", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings", "Minimise", "Maximise", "Close"];
+            // (a narrow window drops the app's name beside the logo, the prototype's last item to give way)
+            let wide = rig.ctx.screen_rect().width() > 1000.0;
+            let names: Vec<&str> = ["Mark", "Name", "Project", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings", "Minimise", "Maximise", "Close"].into_iter().filter(|n| wide || *n != "Name").collect();
             let rects: Vec<(&str, egui::Rect)> = names.iter().map(|n| (*n, rig.bar(n).unwrap_or_else(|| panic!("{what}: the top bar has {n}")))).collect();
             let screen = rig.ctx.screen_rect();
             for (i, (na, ra)) in rects.iter().enumerate() {
@@ -87,7 +89,7 @@ fn s1_the_top_bar_holds_the_project_items_without_overlap_at_both_sizes() {
             assert!((close.right() - screen.right()).abs() < 0.5, "{what}: Close is at the window's right edge: {close:?}");
             // the project's items follow its name (the owner's ask, 19 Dec), not the search
             let after_name = rig.bar("Project").or(rig.bar("Name")).map_or(0.0, |r| r.right());
-            assert!(x("Saved") - after_name <= theme::SHELL_BAR_GAP + 1.0, "{what}: the dot sits right after the project name ({after_name} -> {})", x("Saved"));
+            assert!(x("Saved") - after_name <= theme::SHELL_GAP + 1.0, "{what}: the dot sits right after the project name ({after_name} -> {})", x("Saved"));
         }
     }
 }
@@ -152,7 +154,7 @@ fn s1_the_units_menu_is_in_the_status_bar_and_a_unit_change_is_logged() {
     app.run_command(&ctx, CommandId::DecimalsUp);
     let log: Vec<String> = rig.log().into_iter().map(|(_, c)| c).collect();
     assert_eq!(log, ["Set units to Lakh", "Set units to Crore", "Set decimal places to 3"], "the same unit twice is one line");
-    assert_eq!(crate::ui::status::units_button_text(NumberDisplayFormat::BdtCrore), format!("Units: Crore {}", theme::ph::CARET_DOWN));
+    assert_eq!(crate::ui::status::units_button_text(NumberDisplayFormat::BdtCrore), "Units: Crore \u{25be}".to_string());
 }
 
 #[test]

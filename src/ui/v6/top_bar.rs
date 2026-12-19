@@ -1,12 +1,12 @@
-//! v6 S1: the top bar of the shell, which is also the window's title bar. Left: logo, app name, the project, the Saved /
-//! Unsaved dot, then (Author mode) Projects ▾, Save, Undo and Redo. Right: the search (Ctrl+K) beside the Author / Viewer
-//! switch, the theme, the settings menu, and minimise, maximise and close (a Mac keeps its traffic lights on the left). The
-//! empty room between drags the window. Every item is placed at a measured spot, so nothing overlaps at any window width: the
-//! search narrows first, then the project name.
+//! v6 S1: the top bar of the shell, which is also the window's title bar, drawn as the v6 prototype draws it (Pivotry-v6.html,
+//! header). Left: the logo and app name (a click goes Home), "/", the project's name box, the Saved / Unsaved dot, then (Author
+//! mode) Projects ▾, Save, Undo and Redo. Right: the round search (Ctrl+K), the Author / Viewer switch, the light / dark switch,
+//! settings, and minimise, maximise and close (a Mac keeps its traffic lights on the left). The empty room between drags the
+//! window. Every item is placed at a measured spot, so nothing overlaps at any window width: the search narrows first, then
+//! the name box, then the app's name goes.
 
 use super::words as w;
 use crate::ui::prelude::*;
-use crate::ui::top_bar::{button_w, text_w};
 use micro_parquet::commands::CommandId;
 use micro_parquet::shell6::AppMode;
 use crate::ui::top_bar::BarRects;
@@ -74,10 +74,79 @@ fn toggle_maximised(ctx: &egui::Context) {
     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximised));
 }
 
-/// Buttons sized to the bar's controls.
-fn compact_buttons(ui: &mut egui::Ui) {
-    ui.spacing_mut().button_padding.y = 0.0;
-    ui.spacing_mut().interact_size.y = theme::SHELL_CONTROL_H;
+/// Text laid out in one of the prototype's fonts and sizes.
+fn text(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egui::Color32) -> std::sync::Arc<egui::Galley> {
+    ui.painter().layout_no_wrap(s.to_string(), egui::FontId::new(size, family), colour)
+}
+
+/// The name box's height: 12 px text with its line height, padding and border.
+fn name_box_h() -> f32 {
+    theme::TEXT_SHELL_NAME * theme::SHELL_LINE + 2.0 * theme::SHELL_NAME_PAD.y + 2.0
+}
+
+/// A pv-btn-xs (Projects ▾, Save): 11 px medium on the surface, a 1 px border, 5 px corners; the border darkens on hover.
+fn xs_button<'a>(label: &str, c: &super::ShellColours) -> egui::Button<'a> {
+    egui::Button::new(egui::RichText::new(label).size(theme::TEXT_SHELL_BTN).family(theme::family_medium()).color(c.text)).fill(c.surface).stroke(theme::line(c.border)).rounding(theme::SHELL_BTN_RADIUS)
+}
+
+fn xs_button_w(ui: &egui::Ui, label: &str) -> f32 {
+    text(ui, label, theme::TEXT_SHELL_BTN, theme::family_medium(), egui::Color32::WHITE).size().x + 2.0 * theme::SHELL_BTN_PAD.x + 2.0
+}
+
+fn xs_button_rect(x: f32, cy: f32, w: f32) -> egui::Rect {
+    let h = theme::TEXT_SHELL_BTN * theme::SHELL_LINE + 2.0 * theme::SHELL_BTN_PAD.y + 2.0;
+    egui::Rect::from_min_size(egui::pos2(x, cy - h * theme::HALF), egui::vec2(w, h))
+}
+
+/// The height of a pv-seg switch: its buttons' 11 px text with padding, the switch's padding and border.
+fn seg_height() -> f32 {
+    theme::TEXT_SHELL_BTN * theme::SHELL_LINE + 2.0 * theme::SHELL_SEG_BTN_PAD.y + 2.0 * theme::SHELL_SEG_PAD + 2.0
+}
+
+fn seg_button_w(ui: &egui::Ui, label: &str) -> f32 {
+    text(ui, label, theme::TEXT_SHELL_BTN, theme::family_medium(), egui::Color32::WHITE).size().x + 2.0 * theme::SHELL_SEG_BTN_PAD.x
+}
+
+fn seg_width(ui: &egui::Ui, labels: &[&str]) -> f32 {
+    labels.iter().map(|l| seg_button_w(ui, l)).sum::<f32>() + theme::SHELL_SEG_GAP * (labels.len().saturating_sub(1)) as f32 + 2.0 * theme::SHELL_SEG_PAD + 2.0
+}
+
+/// A pv-seg switch in `rect`: the elevated track with a border, the active button on the surface with a small shadow. Returns
+/// the button clicked, if any.
+fn seg(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], tip: &str, c: &super::ShellColours) -> Option<usize> {
+    ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, c.elevated, theme::line(c.border));
+    let inner = rect.shrink(1.0 + theme::SHELL_SEG_PAD);
+    let mut x = inner.left();
+    let mut picked = None;
+    ui.interact(rect, egui::Id::new(id), egui::Sense::hover()).on_hover_text(tip);
+    for (i, (label, on)) in items.iter().enumerate() {
+        let r = egui::Rect::from_min_size(egui::pos2(x, inner.top()), egui::vec2(seg_button_w(ui, label), inner.height()));
+        x = r.right() + theme::SHELL_SEG_GAP;
+        let resp = ui.interact(r, egui::Id::new((id, i)), egui::Sense::click());
+        if *on {
+            ui.painter().add(egui::epaint::Shadow { offset: egui::vec2(0.0, 1.0), blur: 2.0, spread: 0.0, color: c.shadow }.as_shape(r, theme::SHELL_SEG_BTN_RADIUS));
+            ui.painter().rect_filled(r, theme::SHELL_SEG_BTN_RADIUS, c.surface);
+        }
+        let colour = if *on || resp.hovered() { c.text } else { c.text2 };
+        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *label, egui::FontId::new(theme::TEXT_SHELL_BTN, theme::family_medium()), colour);
+        if resp.clicked() && !*on {
+            picked = Some(i);
+        }
+    }
+    picked
+}
+
+/// The prototype's logo: a rounded tile in the accent colour with a white "P".
+pub fn paint_shell_logo(p: &egui::Painter, r: egui::Rect, accent: egui::Color32) {
+    // drawn on the prototype's 24-unit grid
+    let s = r.width() / 24.0;
+    let at = |x: f32, y: f32| r.min + egui::vec2(x * s, y * s);
+    let white = egui::Color32::WHITE;
+    p.rect_filled(egui::Rect::from_min_max(at(2.0, 2.0), at(22.0, 22.0)), 5.5 * s, accent);
+    // the stem, the bowl (round on its right) and the bowl's hole
+    p.rect_filled(egui::Rect::from_min_max(at(7.5, 7.5), at(10.2, 16.5)), 0.0, white);
+    p.rect_filled(egui::Rect::from_min_max(at(10.0, 7.5), at(16.2, 13.5)), egui::Rounding { nw: 0.0, sw: 0.0, ne: 3.0 * s, se: 3.0 * s }, white);
+    p.rect_filled(egui::Rect::from_min_max(at(10.2, 9.7), at(13.8, 11.3)), egui::Rounding { nw: 0.0, sw: 0.0, ne: 0.8 * s, se: 0.8 * s }, accent);
 }
 
 /// A window with no system frame is resized from a thin band along its edges (not when maximised).
@@ -115,11 +184,6 @@ fn window_edges(ctx: &egui::Context) {
     }
 }
 
-/// The width of the search box in a top bar `bar_w` wide.
-pub fn shell_search_w(bar_w: f32) -> f32 {
-    (bar_w * theme::SHELL_SEARCH_SHARE).clamp(theme::SEARCH_ICON_W, theme::SEARCH_MAX_W)
-}
-
 impl MicroParquetApp {
     /// The name the top bar shows next to the app's: the project, else the open file, else a plain line.
     pub(crate) fn shell_project_label(&self) -> String {
@@ -149,14 +213,14 @@ impl MicroParquetApp {
     pub(crate) fn render_shell_top_bar(&mut self, ctx: &egui::Context) -> BarRects {
         sync_window_frame(ctx, true);
         window_edges(ctx);
-        let tk = theme::active_tokens(self.dark_mode);
+        let c = super::shell_colours(self.dark_mode);
         let mut rects: BarRects = Vec::new();
-        let margin = egui::Margin { left: theme::SPACE_M + MAC_LIGHTS_W, right: if WINDOW_BUTTONS { 0.0 } else { theme::SPACE_M }, top: 0.0, bottom: 0.0 };
+        let margin = egui::Margin { left: theme::SHELL_PAD_X + MAC_LIGHTS_W, right: if WINDOW_BUTTONS { 0.0 } else { theme::SHELL_PAD_X }, top: 0.0, bottom: 0.0 };
         egui::TopBottomPanel::top("top_bar")
             .exact_height(theme::SHELL_TOP_BAR_H)
-            .frame(egui::Frame::none().fill(tk.surface).inner_margin(margin))
+            .frame(egui::Frame::none().fill(c.surface).inner_margin(margin))
             .show(ctx, |ui| {
-                theme::bottom_border(ui, tk.border);
+                theme::bottom_border(ui, c.border);
                 let full = ui.max_rect();
                 // the bar is the window's title bar: drag it to move the window, double-click it to maximise or restore
                 // (registered first, so every item on it takes its own clicks)
@@ -167,167 +231,162 @@ impl MicroParquetApp {
                 if bar.double_clicked() {
                     toggle_maximised(ctx);
                 }
-                let gap = theme::SHELL_BAR_GAP;
-                let bgap = theme::SHELL_BTN_GAP;
-                let cy = full.center().y;
-                let icon = egui::Vec2::splat(theme::SHELL_ICON_BTN);
-                let ctl_h = theme::SHELL_CONTROL_H;
+                let gap = theme::SHELL_GAP;
+                // (the bar's own height: egui's panel rect can run a point past it)
+                let cy = full.top() + theme::SHELL_TOP_BAR_H * theme::HALF;
                 let author = !self.shell6.mode.is_read_only();
 
-                // right to left: the window buttons, settings, theme, mode
-                let mut right = full.right();
-                if WINDOW_BUTTONS {
-                    right = self.window_buttons(ui, ctx, full, &mut rects);
-                }
-                let gear_rect = egui::Rect::from_center_size(egui::pos2(right - theme::SPACE_XS - icon.x * theme::HALF, cy), icon);
-                let theme_rect = gear_rect.translate(egui::vec2(-(icon.x + theme::SPACE_XS), 0.0));
-                let seg_labels = [(AppMode::Author, "Author", "Build and edit"), (AppMode::Viewer, "Viewer", "What a manager sees: dashboards, KPIs and reports, read-only")];
-                let seg_pad = theme::SPACE_S;
-                let seg_w: Vec<f32> = seg_labels.iter().map(|(_, t, _)| text_w(ui, t) + 2.0 * seg_pad).collect();
-                let seg_total: f32 = seg_w.iter().sum();
-                let seg_rect = egui::Rect::from_min_max(egui::pos2(theme_rect.left() - gap - seg_total, cy - ctl_h * theme::HALF), egui::pos2(theme_rect.left() - gap, cy + ctl_h * theme::HALF));
+                // right to left: the window buttons, settings, the theme switch, the Author / Viewer switch, then the search
+                let mut right = if WINDOW_BUTTONS { self.window_buttons(ui, ctx, full, &mut rects) - gap } else { full.right() };
+                // (28 px in the prototype's 38 px bar; the owner's 30 px bar leaves it 2 px each side)
+                let gear = theme::SHELL_GEAR.min(theme::SHELL_TOP_BAR_H - 2.0 * theme::SHELL_SEG_PAD);
+                let gear_rect = egui::Rect::from_center_size(egui::pos2(right - gear * theme::HALF, cy), egui::Vec2::splat(gear));
+                right = gear_rect.left() - gap;
+                let theme_items = [(theme::ph::SUN, !self.dark_mode), (theme::ph::MOON, self.dark_mode)];
+                let theme_w = seg_width(ui, &theme_items.map(|(t, _)| t));
+                let theme_rect = egui::Rect::from_min_max(egui::pos2(right - theme_w, cy - seg_height() * theme::HALF), egui::pos2(right, cy + seg_height() * theme::HALF));
+                right = theme_rect.left() - gap;
+                let mode_items = [(w::AUTHOR, self.shell6.mode == AppMode::Author), (w::VIEWER, self.shell6.mode == AppMode::Viewer)];
+                let mode_w = seg_width(ui, &mode_items.map(|(t, _)| t));
+                let mode_rect = egui::Rect::from_min_max(egui::pos2(right - mode_w, cy - seg_height() * theme::HALF), egui::pos2(right, cy + seg_height() * theme::HALF));
+                let search_right = mode_rect.left() - gap;
 
-                // left: logo and name
-                let logo = egui::Rect::from_min_size(egui::pos2(full.left(), cy - theme::SHELL_LOGO * theme::HALF), egui::Vec2::splat(theme::SHELL_LOGO));
-                theme::paint_app_logo(ui.painter(), logo);
-                rects.push(("Mark".to_string(), logo));
-                let name_g = ui.painter().layout_no_wrap(micro_parquet::edition::APP_NAME.to_string(), egui::FontId::proportional(theme::TEXT_BASE), tk.ink);
-                let name_rect = egui::Rect::from_min_size(egui::pos2(logo.right() + theme::SPACE_S, cy - name_g.size().y * theme::HALF), name_g.size());
-                ui.painter().galley(name_rect.min, name_g, tk.ink);
-                rects.push(("Name".to_string(), name_rect));
-
-                // the project's own items, measured: the dot, then Projects, Save, Undo, Redo (Author mode)
+                // left to right, measured first: the logo button (logo and app name), "/", the name box, the Saved dot, then
+                // (Author mode) Projects ▾, Save, Undo and Redo
+                let brand = text(ui, micro_parquet::edition::APP_NAME, theme::TEXT_SHELL_BRAND, theme::family_semibold(), c.text);
+                let slash = text(ui, "/", theme::TEXT_SHELL_NAME, egui::FontFamily::Proportional, c.muted);
                 let save = self.save_state();
-                let small = theme::TEXT_SMALL;
-                let pill_w = save.map_or(0.0, |s| theme::SHELL_SAVE_DOT + theme::SPACE_XS + theme::text_width(ui, s.label(), small));
-                let projects_text = format!("{} {}", MenuKind::Project.label(), theme::ph::CARET_DOWN);
-                let save_text = format!("{}  {}", theme::ph::FLOPPY_DISK, w::SAVE);
-                let projects_w = if author { button_w(ui, &projects_text) } else { 0.0 };
-                let save_w = if author { button_w(ui, &save_text) } else { 0.0 };
-                let undo_w = if author { 2.0 * icon.x + theme::SPACE_XS } else { 0.0 };
-                let items_w = pill_w + if author { 3.0 * bgap + projects_w + save_w + undo_w } else { 0.0 };
+                let save_g = save.map(|s| text(ui, s.label(), theme::TEXT_SHELL_SAVE, theme::family_medium(), c.muted));
+                let pill_w = save_g.as_ref().map_or(0.0, |g| theme::SHELL_SAVE_DOT + theme::SHELL_SAVE_DOT_GAP + g.size().x);
+                let projects_text = format!("{} \u{25be}", MenuKind::Project.label());
+                let save_text = format!("{} {}", theme::ph::FLOPPY_DISK, w::SAVE);
+                let projects_w = if author { xs_button_w(ui, &projects_text) } else { 0.0 };
+                let save_w = if author { xs_button_w(ui, &save_text) } else { 0.0 };
+                let undo_w = if author { theme::SHELL_UNDO_LEAD + 2.0 * theme::SHELL_UNDO.x + theme::SHELL_UNDO_GAP } else { 0.0 };
+                let items_w = if save.is_some() { gap + pill_w } else { 0.0 } + if author { 3.0 * gap + projects_w + save_w + undo_w } else { 0.0 };
+                let x0 = full.left();
+                let logo_w = 2.0 * theme::SHELL_LOGO_PAD.x + theme::SHELL_LOGO;
+                let brand_w = theme::SHELL_LOGO_GAP + brand.size().x;
+                // a small window gives way in this order: the search narrows to its glass, the name box to its least, the
+                // app's name goes, then the name box
+                let mut over = (x0 + logo_w + brand_w + 2.0 * gap + slash.size().x + gap + theme::SHELL_NAME_W + items_w + gap + theme::SHELL_SEARCH.x - search_right).max(0.0);
+                let mut take = |most: f32| {
+                    let t = over.min(most);
+                    over -= t;
+                    t
+                };
+                let search_w = theme::SHELL_SEARCH.x - take(theme::SHELL_SEARCH.x - theme::SHELL_SEARCH_MIN_W);
+                let mut name_w = theme::SHELL_NAME_W - take(theme::SHELL_NAME_W - theme::SHELL_NAME_MIN_W);
+                let show_brand = take(brand_w) < brand_w * theme::HALF;
+                name_w -= take(name_w);
 
-                // v6 S1: the items follow the project name; the search sits beside Author / Viewer. The room between them
-                // is for dragging the window. When it runs out the search narrows first, then the project name.
-                let label = self.shell_project_label();
-                let label_w = theme::text_width(ui, &label, theme::TEXT_BASE) + theme::SPACE_XS;
-                let left_end = name_rect.right() + gap;
-                let mid = (seg_rect.left() - gap - left_end - items_w - gap).max(0.0);
-                let search_w = shell_search_w(full.width()).min((mid - label_w.min(theme::SHELL_PROJECT_MIN_W) - gap).max(theme::SEARCH_ICON_W));
-                let proj_w = label_w.min(theme::SHELL_PROJECT_MAX_W).min((mid - search_w - gap).max(0.0));
-                let search_rect = egui::Rect::from_min_max(egui::pos2(seg_rect.left() - gap - search_w, cy - ctl_h * theme::HALF), egui::pos2(seg_rect.left() - gap, cy + ctl_h * theme::HALF));
-                let mut x = left_end;
-                if proj_w > theme::SPACE_M {
-                    let proj_rect = egui::Rect::from_min_max(egui::pos2(x, full.top()), egui::pos2(x + proj_w, full.bottom()));
-                    let r = ui
-                        .allocate_new_ui(egui::UiBuilder::new().max_rect(proj_rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                            ui.add(egui::Label::new(theme::semibold(&label).color(tk.ink2)).truncate().selectable(false)).on_hover_text(&label)
-                        })
-                        .inner;
-                    rects.push(("Project".to_string(), r.rect));
-                    x = r.rect.right() + gap;
+                // the logo button: logo and app name, a click goes Home
+                let logo_btn = egui::Rect::from_min_size(egui::pos2(x0, cy - (theme::SHELL_LOGO + 2.0 * theme::SHELL_LOGO_PAD.y) * theme::HALF), egui::vec2(logo_w + if show_brand { brand_w } else { 0.0 }, theme::SHELL_LOGO + 2.0 * theme::SHELL_LOGO_PAD.y));
+                let resp = ui.interact(logo_btn, egui::Id::new("shell_home"), egui::Sense::click()).on_hover_text(w::HOME_TIP);
+                if resp.hovered() {
+                    ui.painter().rect_filled(logo_btn, theme::SHELL_LOGO_RADIUS, c.hover);
+                }
+                let logo = egui::Rect::from_min_size(egui::pos2(x0 + theme::SHELL_LOGO_PAD.x, cy - theme::SHELL_LOGO * theme::HALF), egui::Vec2::splat(theme::SHELL_LOGO));
+                paint_shell_logo(ui.painter(), logo, c.accent);
+                rects.push(("Mark".to_string(), logo));
+                if show_brand {
+                    let r = egui::Rect::from_min_size(egui::pos2(logo.right() + theme::SHELL_LOGO_GAP, cy - brand.size().y * theme::HALF), brand.size());
+                    ui.painter().galley(r.min, brand, c.text);
+                    rects.push(("Name".to_string(), r));
+                }
+                if resp.clicked() {
+                    self.activate_panel6(micro_parquet::shell6::Panel6::Home);
+                }
+                let mut x = logo_btn.right() + gap;
+                ui.painter().galley(egui::pos2(x, cy - slash.size().y * theme::HALF), slash.clone(), c.muted);
+                x += slash.size().x + gap;
+                if name_w >= theme::SHELL_NAME_HIDE_W {
+                    let r = self.shell_name_box(ui, egui::Rect::from_min_size(egui::pos2(x, cy - name_box_h() * theme::HALF), egui::vec2(name_w, name_box_h())), &c);
+                    rects.push(("Project".to_string(), r));
+                    x = r.right() + gap;
                 }
 
-                let ctl = |x: f32, wd: f32| egui::Rect::from_min_max(egui::pos2(x, cy - ctl_h * theme::HALF), egui::pos2(x + wd, cy + ctl_h * theme::HALF));
-                if let Some(s) = save {
-                    let r = ctl(x, pill_w);
-                    let colour = if s == SaveState::Saved { tk.success } else { tk.warning };
-                    ui.painter().circle_filled(egui::pos2(r.left() + theme::SHELL_SAVE_DOT * theme::HALF, cy), theme::SHELL_SAVE_DOT * theme::HALF, colour);
-                    ui.painter().text(egui::pos2(r.left() + theme::SHELL_SAVE_DOT + theme::SPACE_XS, cy), egui::Align2::LEFT_CENTER, s.label(), egui::FontId::proportional(small), tk.muted);
+                if let (Some(s), Some(g)) = (save, save_g) {
+                    let r = egui::Rect::from_min_size(egui::pos2(x, cy - g.size().y * theme::HALF), egui::vec2(pill_w, g.size().y));
+                    let dot = if s == SaveState::Saved { theme::SHELL_DOT_SAVED } else { theme::SHELL_DOT_UNSAVED };
+                    ui.painter().circle_filled(egui::pos2(r.left() + theme::SHELL_SAVE_DOT * theme::HALF, cy), theme::SHELL_SAVE_DOT * theme::HALF, dot);
+                    ui.painter().galley(egui::pos2(r.left() + theme::SHELL_SAVE_DOT + theme::SHELL_SAVE_DOT_GAP, r.top()), g, c.muted);
                     ui.interact(r, egui::Id::new("shell_save_state"), egui::Sense::hover()).on_hover_text(s.tip());
                     rects.push(("Saved".to_string(), r));
-                    x = r.right() + bgap;
+                    x = r.right() + gap;
                 }
                 let mut undo_clicked: Option<bool> = None;
                 if author {
-                    let r = ui
-                        .allocate_new_ui(egui::UiBuilder::new().max_rect(ctl(x, projects_w)).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                            compact_buttons(ui);
-                            ui.menu_button(projects_text.clone(), |ui| self.draw_menu_entries(ui, ctx, MenuKind::Project)).response.on_hover_text(w::PROJECTS_TIP)
+                    let r = xs_button_rect(x, cy, projects_w);
+                    let resp = ui
+                        .allocate_new_ui(egui::UiBuilder::new().max_rect(r), |ui| {
+                            ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
+                            ui.spacing_mut().interact_size.y = 0.0;
+                            egui::menu::menu_custom_button(ui, xs_button(&projects_text, &c).min_size(r.size()), |ui| self.draw_menu_entries(ui, ctx, MenuKind::Project)).response.on_hover_text(w::PROJECTS_TIP)
                         })
                         .inner;
-                    rects.push(("Projects".to_string(), r.rect));
-                    x += projects_w + bgap;
-                    let r = ui
-                        .allocate_new_ui(egui::UiBuilder::new().max_rect(ctl(x, save_w)).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                            compact_buttons(ui);
-                            ui.button(save_text.clone()).on_hover_text(w::SAVE_TIP)
+                    rects.push(("Projects".to_string(), resp.rect));
+                    x = r.right() + gap;
+                    let r = xs_button_rect(x, cy, save_w);
+                    let resp = ui
+                        .allocate_new_ui(egui::UiBuilder::new().max_rect(r), |ui| {
+                            ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
+                            ui.spacing_mut().interact_size.y = 0.0;
+                            ui.add(xs_button(&save_text, &c).min_size(r.size())).on_hover_text(w::SAVE_TIP)
                         })
                         .inner;
-                    rects.push(("Save".to_string(), r.rect));
-                    if r.clicked() {
+                    rects.push(("Save".to_string(), resp.rect));
+                    if resp.clicked() {
                         self.run_command(ctx, CommandId::ProjectSave);
                     }
-                    x += save_w + bgap;
+                    x = r.right() + gap + theme::SHELL_UNDO_LEAD;
                     for (redo, glyph, tip, off, name) in [(false, theme::ph::ARROW_U_UP_LEFT, w::UNDO_TIP, w::NOTHING_TO_UNDO, "Undo"), (true, theme::ph::ARROW_U_UP_RIGHT, w::REDO_TIP, w::NOTHING_TO_REDO, "Redo")] {
-                        let r = egui::Rect::from_center_size(egui::pos2(x + icon.x * theme::HALF, cy), icon);
+                        let r = egui::Rect::from_min_size(egui::pos2(x, cy - theme::SHELL_UNDO.y * theme::HALF), theme::SHELL_UNDO);
                         let can = self.can_undo_or_redo(redo);
                         let resp = ui.interact(r, egui::Id::new(("shell_undo", redo)), if can { egui::Sense::click() } else { egui::Sense::hover() });
                         if can && resp.hovered() {
-                            ui.painter().rect_filled(r, theme::RADIUS_CONTROL, tk.zebra);
+                            ui.painter().rect_filled(r, theme::SHELL_LOGO_RADIUS, c.hover);
                         }
-                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(theme::TEXT_BASE), if can { tk.ink2 } else { tk.muted.gamma_multiply(theme::HALF) });
+                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(theme::TEXT_SHELL_UNDO), if can { c.text2 } else { c.muted.gamma_multiply(theme::HALF) });
                         if resp.on_hover_text(if can { tip } else { off }).clicked() {
                             undo_clicked = Some(redo);
                         }
                         rects.push((name.to_string(), r));
-                        x = r.right() + theme::SPACE_XS;
+                        x = r.right() + theme::SHELL_UNDO_GAP;
                     }
                 }
                 if let Some(redo) = undo_clicked {
                     self.undo_or_redo(redo);
                 }
 
-                let r = self.shell_search_box(ui, search_rect);
+                let search_rect = egui::Rect::from_min_max(egui::pos2(search_right - search_w, cy - theme::SHELL_SEARCH.y * theme::HALF), egui::pos2(search_right, cy + theme::SHELL_SEARCH.y * theme::HALF));
+                let r = self.shell_search_box(ui, search_rect, &c);
                 rects.push(("Search".to_string(), r));
 
-                // Author / Viewer
-                ui.painter().rect(seg_rect, theme::RADIUS_CONTROL, tk.surface, theme::line(tk.border));
-                let mut sx = seg_rect.left();
-                let mut picked: Option<AppMode> = None;
-                for ((mode, label, tip), wd) in seg_labels.iter().zip(&seg_w) {
-                    let r = egui::Rect::from_min_size(egui::pos2(sx, seg_rect.top()), egui::vec2(*wd, seg_rect.height()));
-                    sx += wd;
-                    let on = self.shell6.mode == *mode;
-                    let resp = ui.interact(r, egui::Id::new(("shell_mode", *label)), egui::Sense::click()).on_hover_text(*tip);
-                    if on {
-                        ui.painter().rect_filled(r.shrink(1.0), theme::RADIUS_CONTROL, tk.accent_soft);
-                    } else if resp.hovered() {
-                        ui.painter().rect_filled(r.shrink(1.0), theme::RADIUS_CONTROL, tk.zebra);
-                    }
-                    let text = if on { theme::semibold(*label).color(tk.ink) } else { egui::RichText::new(*label).color(tk.muted) };
-                    let g = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
-                    ui.painter().galley(r.center() - g.size() * theme::HALF, g, tk.ink);
-                    if resp.clicked() {
-                        picked = Some(*mode);
+                if let Some(i) = seg(ui, "shell_mode", mode_rect, &mode_items, w::MODE_TIP, &c) {
+                    self.set_shell_mode(if i == 0 { AppMode::Author } else { AppMode::Viewer });
+                }
+                rects.push(("Mode".to_string(), mode_rect));
+                if let Some(i) = seg(ui, "shell_theme", theme_rect, &theme_items, w::THEME_TIP, &c) {
+                    if (i == 1) != self.dark_mode {
+                        self.run_command(ctx, CommandId::ToggleTheme);
                     }
                 }
-                rects.push(("Mode".to_string(), seg_rect));
-                if let Some(m) = picked {
-                    self.set_shell_mode(m);
-                }
-
-                // theme
-                let resp = ui.interact(theme_rect, egui::Id::new("shell_theme"), egui::Sense::click()).on_hover_text("Switch light or dark");
-                if resp.hovered() {
-                    ui.painter().rect_filled(theme_rect, theme::RADIUS_CONTROL, tk.zebra);
-                }
-                let glyph = if self.dark_mode { theme::ph::SUN } else { theme::ph::MOON };
-                ui.painter().text(theme_rect.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(theme::TEXT_BASE), if resp.hovered() { tk.ink } else { tk.muted });
                 rects.push(("Theme".to_string(), theme_rect));
-                if resp.clicked() {
-                    self.run_command(ctx, CommandId::ToggleTheme);
-                }
 
                 // settings: a menu with the dialog, the zoom, help and about
                 let r = ui
-                    .allocate_new_ui(egui::UiBuilder::new().max_rect(gear_rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                        compact_buttons(ui);
+                    .allocate_new_ui(egui::UiBuilder::new().max_rect(gear_rect), |ui| {
+                        let v = ui.visuals_mut();
+                        v.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                        v.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+                        v.widgets.hovered.weak_bg_fill = c.hover;
+                        v.widgets.hovered.bg_stroke = egui::Stroke::NONE;
+                        v.widgets.active.bg_stroke = egui::Stroke::NONE;
                         ui.spacing_mut().button_padding = egui::Vec2::ZERO;
-                        ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
-                        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
-                        let btn = egui::Button::new(egui::RichText::new(theme::ph::GEAR_SIX).size(theme::TEXT_BASE).color(tk.muted)).min_size(icon);
-                        egui::menu::menu_custom_button(ui, btn, |ui| self.shell_settings_menu(ui, ctx)).response.on_hover_text("Settings")
+                        ui.spacing_mut().interact_size.y = 0.0;
+                        let btn = egui::Button::new(egui::RichText::new(theme::ph::GEAR_SIX).size(theme::SHELL_GEAR_ICON).color(c.text2)).min_size(gear_rect.size()).rounding(theme::SHELL_GEAR_RADIUS);
+                        egui::menu::menu_custom_button(ui, btn, |ui| self.shell_settings_menu(ui, ctx)).response.on_hover_text(w::SETTINGS_TIP)
                     })
                     .inner;
                 rects.push(("Settings".to_string(), r.rect));
@@ -335,28 +394,71 @@ impl MicroParquetApp {
         rects
     }
 
-    /// The search box (Ctrl+K), drawn to the bar's height: the icon, "Search…" and the Ctrl K key when there is room.
-    fn shell_search_box(&mut self, ui: &mut egui::Ui, rect: egui::Rect) -> egui::Rect {
-        let tk = theme::active_tokens(self.dark_mode);
-        let resp = ui.interact(rect, egui::Id::new("shell_search"), egui::Sense::click()).on_hover_text("Search commands, columns and help (Ctrl+K)");
-        ui.painter().rect(rect, theme::RADIUS_CONTROL, tk.accent_soft, theme::line(tk.accent_soft_border));
-        let p = ui.painter_at(rect);
-        let font = egui::FontId::proportional(theme::TEXT_SMALL);
-        let icon_x = rect.left() + theme::SPACE_S;
-        p.text(egui::pos2(icon_x, rect.center().y), egui::Align2::LEFT_CENTER, theme::ph::MAGNIFYING_GLASS, font.clone(), tk.accent);
-        let hint = if rect.width() >= theme::SEARCH_LONG_HINT_W { "Search actions, columns, help\u{2026}" } else { "Search\u{2026}" };
-        let mut hint_right = rect.right() - theme::SPACE_S;
-        if rect.width() >= theme::SEARCH_BADGE_MIN_W {
-            let g = p.layout_no_wrap("Ctrl K".to_string(), egui::FontId::monospace(theme::TEXT_KEYCAP), tk.muted);
-            let key = egui::Rect::from_center_size(egui::pos2(rect.right() - theme::SPACE_S - g.size().x * theme::HALF - theme::SPACE_XS, rect.center().y), g.size() + egui::vec2(2.0 * theme::SPACE_XS, 2.0));
-            p.rect(key, theme::RADIUS_SMALL, tk.surface, theme::line(tk.border));
-            p.galley(key.center() - g.size() * theme::HALF, g, tk.muted);
-            hint_right = key.left() - theme::SPACE_XS;
+    /// The project's name box ("/ ALCO_Deposits_FY26_Q4"): 12 px medium, a border on hover, editable in Author mode while a
+    /// project is open. Enter or a click elsewhere renames the project; Esc keeps the old name.
+    fn shell_name_box(&mut self, ui: &mut egui::Ui, rect: egui::Rect, c: &super::ShellColours) -> egui::Rect {
+        let id = egui::Id::new("shell_name_box");
+        let buf_id = id.with("buf");
+        let editable = self.project.active && !self.shell6.mode.is_read_only();
+        let font = egui::FontId::new(theme::TEXT_SHELL_NAME, theme::family_medium());
+        let mut buf: Option<String> = ui.data(|d| d.get_temp::<String>(buf_id)).filter(|_| editable);
+        if let Some(text) = buf.as_mut() {
+            ui.painter().rect(rect, theme::SHELL_BTN_RADIUS, c.surface, theme::line(c.accent));
+            let te = egui::TextEdit::singleline(text).id(id).font(font).text_color(c.text).frame(false).margin(theme::SHELL_NAME_PAD).desired_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
+            let resp = ui.put(rect, te);
+            if !resp.has_focus() && !resp.lost_focus() {
+                resp.request_focus();
+            }
+            if resp.lost_focus() {
+                let cancelled = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                let typed = text.clone();
+                ui.data_mut(|d| d.remove::<String>(buf_id));
+                if !cancelled {
+                    if let Err(e) = self.rename_project(&typed) {
+                        self.status_message = e;
+                    }
+                }
+            } else {
+                ui.data_mut(|d| d.insert_temp(buf_id, text.clone()));
+            }
+            return rect;
         }
-        let hint_x = icon_x + theme::TEXT_SMALL + theme::SPACE_S;
-        if hint_right - hint_x > theme::SPACE_M {
-            ui.painter_at(egui::Rect::from_min_max(egui::pos2(hint_x, rect.top()), egui::pos2(hint_right, rect.bottom())))
-                .text(egui::pos2(hint_x, rect.center().y), egui::Align2::LEFT_CENTER, hint, font, tk.accent);
+        let label = self.shell_project_label();
+        let resp = ui.interact(rect, id.with("show"), if editable { egui::Sense::click() } else { egui::Sense::hover() });
+        if editable && resp.hovered() {
+            ui.painter().rect_stroke(rect, theme::SHELL_BTN_RADIUS, theme::line(c.border));
+        }
+        let mut job = egui::text::LayoutJob::single_section(label.clone(), egui::TextFormat::simple(font, c.text));
+        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
+        let g = ui.fonts(|f| f.layout_job(job));
+        ui.painter().galley(egui::pos2(rect.left() + theme::SHELL_NAME_PAD.x, rect.center().y - g.size().y * theme::HALF), g, c.text);
+        let tip = if editable { format!("{label}\n{}", w::NAME_TIP) } else if self.project.active { label } else { format!("{label}\n{}", w::NAME_NO_PROJECT_TIP) };
+        if resp.on_hover_text(tip).clicked() {
+            ui.data_mut(|d| d.insert_temp(buf_id, self.project.name.clone()));
+        }
+        rect
+    }
+
+    /// The search button (Ctrl+K): round ends, the glass, "Search…" and the Ctrl+K key, as much as its width holds.
+    fn shell_search_box(&mut self, ui: &mut egui::Ui, rect: egui::Rect, c: &super::ShellColours) -> egui::Rect {
+        let resp = ui.interact(rect, egui::Id::new("shell_search"), egui::Sense::click()).on_hover_text(w::SEARCH_TIP);
+        ui.painter().rect(rect, rect.height() * theme::HALF, c.elevated, theme::line(if resp.hovered() { c.border_strong } else { c.border }));
+        let p = ui.painter_at(rect);
+        let glass_x = rect.left() + theme::SHELL_SEARCH_PAD_X;
+        p.text(egui::pos2(glass_x, rect.center().y), egui::Align2::LEFT_CENTER, theme::ph::MAGNIFYING_GLASS, egui::FontId::proportional(theme::SHELL_SEARCH_ICON), c.muted);
+        let hint_x = glass_x + theme::SHELL_SEARCH_ICON + theme::SHELL_LOGO_GAP;
+        let mut hint_right = rect.right() - theme::SHELL_SEARCH_PAD_X;
+        let key = text(ui, w::SEARCH_KEY, theme::TEXT_SHELL_KBD, egui::FontFamily::Monospace, c.muted);
+        let hint = text(ui, w::SEARCH, theme::TEXT_SHELL_SEARCH, egui::FontFamily::Proportional, c.text2);
+        let key_w = key.size().x + 2.0 * theme::SHELL_KBD_PAD_X;
+        if hint_right - hint_x >= hint.size().x + theme::SHELL_GAP + key_w {
+            let k = egui::Rect::from_min_max(egui::pos2(hint_right - key_w, rect.center().y - key.size().y * theme::HALF - 1.0), egui::pos2(hint_right, rect.center().y + key.size().y * theme::HALF + 1.0));
+            p.rect(k, theme::RADIUS_SMALL, c.surface, theme::line(c.border));
+            p.galley(k.center() - key.size() * theme::HALF, key, c.muted);
+            hint_right = k.left() - theme::SHELL_GAP;
+        }
+        if hint_right - hint_x >= hint.size().x {
+            p.galley(egui::pos2(hint_x, rect.center().y - hint.size().y * theme::HALF), hint, c.text2);
         }
         self.command_box_rect = rect;
         if resp.clicked() {

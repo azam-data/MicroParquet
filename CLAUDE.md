@@ -33,6 +33,7 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 - Sizes and colours come from the theme, wording from one place; no hard-coded currency, periods or rates.
 - Each session adds tests for what it builds, keeps 0 compiler warnings in both editions, and deletes the old code it replaces in the same PR.
 - Each v6 session writes `docs/v6-<session>-decisions.md`: what was chosen and why.
+- Match the v6 prototype exactly (owner rule, 19 Dec 2026): every UI element is checked against `/mnt/project-files/pivotry/ui-v6/Pivotry-v6.html` (artifact https://claude.ai/artifact/7PK3byhR2cfhLnKZ4PdYwL) and built with its sizes, fonts and weights, colours, spacing, corners, icons and wording. Read the element's markup and CSS first; put the values in the theme with the prototype's name in the comment. Anything egui can't match is listed in the decisions file and told to the owner explicitly in the report, never silently approximated. Where the owner chose otherwise (the 30 px title bar), the owner's choice wins and is noted.
 
 ## Python isolation (v6)
 - Python lives only in `src/python/`, behind one small interface. No other module imports it or starts `python.exe`.

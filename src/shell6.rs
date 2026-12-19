@@ -10,11 +10,10 @@ use crate::dashboard::DashItemKind;
 use crate::workspace::View;
 use serde::{Deserialize, Serialize};
 
-/// R7: the rail is 148 px with labels (70% of R6's 212) and folds to 39 px icons (70% of 56); it starts folded.
-pub const RAIL_EXPANDED_W: f32 = 148.0;
-pub const RAIL_COLLAPSED_W: f32 = 39.0;
-/// R7: the rail's inner margin when it is folded (the icons are `RAIL_COLLAPSED_W` less twice this wide).
-pub const RAIL_FOLDED_MARGIN: f32 = 2.0;
+/// v6 S1: the rail is 172 px with labels and folds to 48 px icons, as the v6 prototype (R7's 148 / 39 px gave way to the owner's
+/// 19 Dec rule that every element matches the prototype); it starts folded.
+pub const RAIL_EXPANDED_W: f32 = 172.0;
+pub const RAIL_COLLAPSED_W: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RailGroup {

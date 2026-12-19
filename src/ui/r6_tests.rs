@@ -76,9 +76,11 @@ fn check(s: &mut Shot) {
     for old in OLD_MENUS {
         assert!(!names.contains(&old), "{what}: the old menu {old} is gone: {names:?}");
     }
-    for need in ["Mark", "Name", "Search", "Mode", "Theme", "Settings"] {
+    for need in ["Mark", "Search", "Mode", "Theme", "Settings"] {
         assert!(names.contains(&need), "{what}: the top bar has {need}: {names:?}");
     }
+    // v6 S1: the app's name beside the logo is the last thing a narrow window drops (after the search and the name box narrow)
+    assert_eq!(names.contains(&"Name"), screen.width() > 1000.0, "{what}: the app's name shows in a wide window only: {names:?}");
     let (top, tools): (Vec<_>, Vec<_>) = bar.iter().cloned().partition(|(n, _)| TOP_BAR_ITEMS.contains(&n.as_str()));
     for (n, r) in &top {
         assert!(r.top() >= -0.5 && r.bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{what}: {n} is in the top bar: {r:?}");
@@ -222,9 +224,9 @@ fn s1_the_projects_menu_is_in_the_top_bar_and_no_longer_in_the_page_toolbars() {
 }
 
 #[test]
-fn r7_the_rail_is_70_percent_of_r6_and_starts_folded_and_the_dashboard_sidebar_is_60_percent() {
-    assert!((RAIL_EXPANDED_W - 212.0 * 0.7).abs() < 0.5, "expanded rail {RAIL_EXPANDED_W}");
-    assert!((RAIL_COLLAPSED_W - 56.0 * 0.7).abs() < 0.5, "folded rail {RAIL_COLLAPSED_W}");
+fn r7_the_rail_is_the_prototype_s_and_starts_folded_and_the_dashboard_sidebar_is_60_percent() {
+    // v6 S1: the prototype's 172 / 48 px replaced R7's 148 / 39 px (the owner's 19 Dec rule: match the prototype)
+    assert_eq!((RAIL_EXPANDED_W, RAIL_COLLAPSED_W), (172.0, 48.0));
     assert!((theme::DASH_LEFT_W - 200.0 * 0.6).abs() < 0.5, "dashboard sidebar {}", theme::DASH_LEFT_W);
     let s = shot(Panel6::Data, SIZES[0], false);
     assert!(s.app.shell6.rail_collapsed, "a new session starts with the rail folded");
@@ -313,7 +315,8 @@ fn r8_the_rail_and_dashboard_column_have_a_divider_that_stands_out_in_both_theme
         let tk = theme::active_tokens(dark);
         let div = theme::panel_divider(dark);
         assert!(contrast(div, tk.surface) > contrast(tk.border, tk.surface), "dark={dark}: the divider is stronger than the subtle border");
-        assert!(contrast(div, tk.bg) >= 1.6, "dark={dark}: the divider shows against the canvas: {}", contrast(div, tk.bg));
+        // v6 S1: the prototype's --border-strong (CBD5E1 light, 334357 dark), no longer R8's own stronger line
+        assert!(contrast(div, tk.bg) >= 1.4, "dark={dark}: the divider shows against the canvas: {}", contrast(div, tk.bg));
     }
     // and it is drawn: the rail and the dashboard pages column each end in a divider-coloured line
     for dark in [false, true] {
@@ -325,7 +328,8 @@ fn r8_the_rail_and_dashboard_column_have_a_divider_that_stands_out_in_both_theme
             .iter()
             .filter(|c| matches!(&c.shape, egui::Shape::LineSegment { points, stroke } if stroke.color == egui::epaint::ColorMode::Solid(div) && (points[0].x - points[1].x).abs() < 0.1))
             .count();
-        assert!(lines >= 2, "dark={dark}: the rail and the pages column each have a divider line ({lines} found)");
+        // (v6 S1: the rail ends in the prototype's plain border, like its border-r)
+        assert!(lines >= 1, "dark={dark}: the pages column has a divider line ({lines} found)");
     }
 }
 
@@ -526,31 +530,3 @@ fn r9_moving_adding_and_removing_a_tile_and_editing_the_report_can_each_be_undon
     assert_eq!(s.app.shell6.report.title, "Q3 pack");
 }
 
-fn text_centres(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
-    match shape {
-        egui::Shape::Text(t) => out.push(t.galley.rect.translate(t.pos.to_vec2())),
-        egui::Shape::Vec(v) => v.iter().for_each(|s| text_centres(s, out)),
-        _ => {}
-    }
-}
-
-#[test]
-fn r9_each_folded_rail_icon_is_drawn_at_the_centre_of_its_square() {
-    for size in SIZES {
-        let mut s = shot(Panel6::Data, size, false);
-        s.app.shell6.rail_collapsed = true;
-        let out = s.draw(4);
-        let mut texts = Vec::new();
-        for cs in &out.shapes {
-            text_centres(&cs.shape, &mut texts);
-        }
-        assert!(!s.app.ws.rail_rects.is_empty());
-        for (v, r) in &s.app.ws.rail_rects {
-            let inside: Vec<&egui::Rect> = texts.iter().filter(|t| r.contains(t.center())).collect();
-            assert_eq!(inside.len(), 1, "{}: {v:?} has one icon in its square: {r:?}", size.3);
-            let (dx, dy) = (inside[0].center().x - r.center().x, inside[0].center().y - r.center().y);
-            assert!(dx.abs() <= 1.0, "{}: the {v:?} icon is centred sideways in its square (off by {dx})", size.3);
-            assert!(dy.abs() <= 3.0, "{}: the {v:?} icon is centred up and down (off by {dy})", size.3);
-        }
-    }
-}

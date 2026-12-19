@@ -61,11 +61,41 @@ the F2 change path. Both editions.
   setting, from the Settings dialog, the units menu and the commands (Ctrl+K). They are logged but not undoable (you pick the
   setting again). The theme, the zoom and reduced motion are how one person likes to look at the app, so they are not logged.
 
-## Not done here
-- Editable project name in the top bar (the prototype's text box): renaming a project file is Save As; left for S3 or later.
-- Whole-app zoom − / + buttons in the status bar: the zoom menu (click on "100%") already does this.
+## Matching the prototype (owner, 19 Dec: "check every ui element with the prototype and match exactly")
+Rule added to CLAUDE.md. Values read from `pivotry/ui-v6/Pivotry-v6.html` and kept in `ui/theme.rs` with the prototype's name.
+- Colours: the one palette (`design::engine`) now has the prototype's slate neutrals (canvas F8FAFC, elevated F1F5F9, border
+  E2E8F0 / CBD5E1, text 0F172A / 475569 / 64748B; dark 0B1117 / 111923 / 172230 / 1C2938, border 243040 / 334357, text F1F5F9 /
+  94A3B8). Edition accents: Pivotry 0F766E (dark 2DD4BF), MicroParquet 1F5FAD (dark E8A33D). The Emerald preset, which had
+  0F766E, is now 047857. A brand that leaves text on it under 4.5:1 on the darker surface (Crimson, dark) moves further from it.
+- Font: Source Sans 3 Medium added (the prototype's weight 500; same family and licence as the other three weights).
+- Top bar: P logo tile, "Pivotry / name" with a 185 px name box (12 px medium), the dot pill (10.5 px, emerald / amber dot),
+  Projects ▾ and Save as pv-btn-xs, Undo / Redo 28 x 24, round 210 x 25 search with the Ctrl+K key, Author / Viewer and ☀ / ☾ as
+  pv-seg switches, a 28 px gear (26 px in the 30 px bar). The logo and name go Home. A narrow window narrows the search, then the
+  name box, then drops the app's name.
+- Name box: click, type, Enter renames the project. A saved project's file is renamed in its folder (refused when the name is
+  taken or has \ / : * ? " < > |); an unsaved project keeps the name for its first save. Logged, not undone (rename again).
+- Rail: 48 / 172 px (was R7's 39 / 148), the prototype's line icons drawn from its SVG paths, 32 px items 6 px in, accent bar,
+  PREPARE / ANALYSE / PRESENT headings 10 px spaced, the Navigation toggle on top, Ask AI at the bottom under a line. The rail
+  ends in the plain border, as the prototype (R8's stronger line stays on the Dashboard pages column).
+- Status bar: 26 px, 11 px text; "N rows · M cols", a short line, "Control [x]: value", the Δ pill (accent with ✓ when it
+  matches, amber with ⚠ when it moved, grey after filters); right: "Units: Crore ▾", "− App 105% +", a line, "● Messages (n)".
+
+- A bug the new sizes showed: linked chart panels that grow past their box (`charts::layout`) left the footnote at the box's
+  bottom, over the last panel's axis labels. The footnote now moves down with the panels.
+
+## What egui can't match exactly (told to the owner)
+- The bar height: the owner's 30 px instead of the prototype's 38 px (owner's choice); the gear is 26 px to fit.
+- Icons: the prototype's emoji (💾, ↶ ↷, ☀ ☾, ✓ ⚠) are drawn with Phosphor icons of the same meaning; egui has no colour emoji.
+- The folded rail's tooltip is egui's own bubble, not the prototype's dark one at 54 px.
+- Hover and colour transitions (0.12 s) are instant; the switch's shadow is egui's soft shadow, close to shadow-sm.
+- "Scale: 100%" (a page's own zoom) is not in the status bar: the app has no per-page zoom yet.
+- About 120 older screens still read the fixed MicroParquet colours (`theme::tokens`), not the palette; they move to it with
+  their own v6 sessions.
 
 ## Tests
+- `src/ui/v6_s1_match_tests.rs` (4): the palette's prototype values, the top bar's sizes, the name box renaming the file, the
+  rail's geometry. The R9 test (icon glyph centred in its square) is gone: the icons are drawn lines placed as the prototype.
+  The R7 rail-width test now pins 172 / 48; the Δ test reads the pill; the zoom test expects Messages at the far right.
 - `src/ui/v6_s1_tests.rs` (10 tests). Stub proofs: the rename undo test fails when the snapshot does not restore the name; the
   units test fails when commands do not log settings. Both stubs restored.
 - Updated: `r6_tests` (top bar items; the Projects-menu test now checks it is in the top bar and not in toolbars), `ob3a_shell`

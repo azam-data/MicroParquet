@@ -168,6 +168,8 @@ mod r6_tests;
 #[cfg(test)]
 mod v6_s1_tests;
 #[cfg(test)]
+mod v6_s1_match_tests;
+#[cfg(test)]
 mod u2_tests;
 #[cfg(test)]
 mod u3_tests;

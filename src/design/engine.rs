@@ -10,6 +10,9 @@ use std::sync::{OnceLock, RwLock};
 
 /// Minimum WCAG 2.1 contrast ratio for normal text and UI labels.
 pub const MIN_TEXT_CONTRAST: f64 = 4.5;
+/// How far, and in how many steps at most, a brand colour moves so text on it reads (v6 S1).
+const BRAND_TEXT_STEP: f32 = 0.04;
+const BRAND_TEXT_STEPS: usize = 25;
 
 /// Colour-named presets (never named after banks).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,12 +48,22 @@ impl ThemePreset {
 
     pub fn brand_hex(self) -> &'static str {
         match self {
-            ThemePreset::RoyalBlue => "#2B5CE6",
-            ThemePreset::Teal => "#0D7377",
-            ThemePreset::Emerald => "#0F766E",
+            ThemePreset::RoyalBlue => "#1F5FAD",
+            ThemePreset::Teal => "#0F766E",
+            ThemePreset::Emerald => "#047857",
             ThemePreset::Crimson => "#B91C1C",
             ThemePreset::NavyGold => "#1E3A8A",
             ThemePreset::Graphite => "#334155",
+        }
+    }
+
+    /// v6 S1: the prototype's dark accent for the two edition colours (Pivotry teal, MicroParquet royal blue). Other presets
+    /// have none and are lifted towards white in dark mode.
+    pub fn dark_brand_hex(self) -> Option<&'static str> {
+        match self {
+            ThemePreset::Teal => Some("#2DD4BF"),
+            ThemePreset::RoyalBlue => Some("#E8A33D"),
+            _ => None,
         }
     }
 
@@ -204,30 +217,41 @@ pub fn derive_palette(spec: &ThemeSpec, dark: bool) -> (Palette, ContrastReport)
     let mut report = ContrastReport::default();
     let raw_brand = Rgb::from_hex(&spec.brand)
         .or_else(|| Rgb::from_hex(default_edition_preset().brand_hex()))
-        .unwrap_or(Rgb::new(0x2B, 0x5C, 0xE6));
+        .unwrap_or(Rgb::new(0x1F, 0x5F, 0xAD));
 
     // One cool-slate neutral family for app and charts.
     let surfaces = if dark {
         Surfaces {
-            canvas: Rgb::new(0x11, 0x16, 0x1F),
-            surface: Rgb::new(0x18, 0x1F, 0x2B),
-            surface_raised: Rgb::new(0x20, 0x29, 0x38),
-            surface_sunken: Rgb::new(0x13, 0x19, 0x24),
+            canvas: Rgb::new(0x0B, 0x11, 0x17),
+            surface: Rgb::new(0x11, 0x19, 0x23),
+            surface_raised: Rgb::new(0x1C, 0x29, 0x38),
+            surface_sunken: Rgb::new(0x17, 0x22, 0x30),
             scrim: Rgba::new(0x05, 0x08, 0x0F, 165),
         }
     } else {
         Surfaces {
-            canvas: Rgb::new(0xF4, 0xF6, 0xF9),
+            canvas: Rgb::new(0xF8, 0xFA, 0xFC),
             surface: Rgb::new(0xFF, 0xFF, 0xFF),
             surface_raised: Rgb::new(0xFF, 0xFF, 0xFF),
-            surface_sunken: Rgb::new(0xF1, 0xF4, 0xF8),
+            surface_sunken: Rgb::new(0xF1, 0xF5, 0xF9),
             scrim: Rgba::new(0x0F, 0x17, 0x2A, 105),
         }
     };
 
     // Keep brand hue consistent in light & dark; lift slightly in dark mode before contrast check.
-    let brand_candidate = if dark { raw_brand.mix(Rgb::new(0xFF, 0xFF, 0xFF), 0.25) } else { raw_brand };
-    let brand_main = ensure_contrast("brand", brand_candidate, surfaces.surface, MIN_TEXT_CONTRAST, &mut report);
+    // v6 S1: the two edition colours have the prototype's own dark accent (teal 2DD4BF, amber E8A33D); others are lifted.
+    let edition_dark = ThemePreset::ALL.iter().find(|p| Rgb::from_hex(p.brand_hex()) == Some(raw_brand)).and_then(|p| p.dark_brand_hex()).and_then(Rgb::from_hex);
+    let brand_candidate = if dark { edition_dark.unwrap_or_else(|| raw_brand.mix(Rgb::new(0xFF, 0xFF, 0xFF), 0.25)) } else { raw_brand };
+    let mut brand_main = ensure_contrast("brand", brand_candidate, surfaces.surface, MIN_TEXT_CONTRAST, &mut report);
+    // v6 S1: text on the brand must read too; on the darker v6 surface a mid brand (crimson) can sit between white and ink, so
+    // it moves on, away from the surface, until one of them does
+    let away = if dark { Rgb::new(0xFF, 0xFF, 0xFF) } else { Rgb::new(0x00, 0x00, 0x00) };
+    for _ in 0..BRAND_TEXT_STEPS {
+        if contrast_ratio(pick_text_on(brand_main), brand_main) >= MIN_TEXT_CONTRAST {
+            break;
+        }
+        brand_main = brand_main.mix(away, BRAND_TEXT_STEP);
+    }
     let hover = if dark {
         brand_main.mix(Rgb::new(0xFF, 0xFF, 0xFF), 0.14)
     } else {
@@ -239,7 +263,7 @@ pub fn derive_palette(spec: &ThemeSpec, dark: bool) -> (Palette, ContrastReport)
         brand_main.mix(Rgb::new(0x00, 0x00, 0x00), 0.22)
     };
     let soft = if dark {
-        surfaces.surface.mix(brand_main, 0.20)
+        surfaces.surface.mix(brand_main, 0.14)
     } else {
         Rgb::new(0xFF, 0xFF, 0xFF).mix(brand_main, 0.10)
     };
@@ -252,14 +276,14 @@ pub fn derive_palette(spec: &ThemeSpec, dark: bool) -> (Palette, ContrastReport)
 
     let lines = if dark {
         Lines {
-            border_subtle: Rgb::new(0x2A, 0x34, 0x46),
-            border_strong: Rgb::new(0x3E, 0x4C, 0x63),
+            border_subtle: Rgb::new(0x24, 0x30, 0x40),
+            border_strong: Rgb::new(0x33, 0x43, 0x57),
             focus_ring: brand.brand,
         }
     } else {
         Lines {
-            border_subtle: Rgb::new(0xDE, 0xE4, 0xED),
-            border_strong: Rgb::new(0xB8, 0xC4, 0xD6),
+            border_subtle: Rgb::new(0xE2, 0xE8, 0xF0),
+            border_strong: Rgb::new(0xCB, 0xD5, 0xE1),
             focus_ring: brand.brand,
         }
     };
@@ -267,15 +291,15 @@ pub fn derive_palette(spec: &ThemeSpec, dark: bool) -> (Palette, ContrastReport)
     let (t_pri, t_sec, t_ter, t_dis) = if dark {
         (
             Rgb::new(0xF1, 0xF5, 0xF9),
-            Rgb::new(0xB8, 0xC4, 0xD6),
-            Rgb::new(0x8E, 0x9E, 0xB5),
+            Rgb::new(0x94, 0xA3, 0xB8),
+            Rgb::new(0x64, 0x74, 0x8B),
             Rgb::new(0x5E, 0x6D, 0x82),
         )
     } else {
         (
-            Rgb::new(0x14, 0x20, 0x2E),
-            Rgb::new(0x46, 0x54, 0x6A),
-            Rgb::new(0x5B, 0x6A, 0x7F),
+            Rgb::new(0x0F, 0x17, 0x2A),
+            Rgb::new(0x47, 0x55, 0x69),
+            Rgb::new(0x64, 0x74, 0x8B),
             Rgb::new(0x94, 0xA3, 0xB8),
         )
     };

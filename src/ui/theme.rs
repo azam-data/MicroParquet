@@ -237,36 +237,101 @@ pub const TEXT_INSPECTOR_TITLE: f32 = 20.0;
 /// The single top bar (app mark, menus, toolbar groups, search); replaces the 36 px title strip
 /// and the 52 px toolbar.
 pub const TOP_BAR_H: f32 = 44.0;
-/// The top bar of the new shell, which is also the window's title bar (v6 S1: about 125% of the Windows title bar).
+/// The top bar of the new shell, which is also the window's title bar (v6 S1: about 125% of the Windows title bar; the
+/// prototype's is 38 px, the owner chose the slimmer bar on 19 Dec).
 pub const SHELL_TOP_BAR_H: f32 = 30.0;
-/// R6: the logo tile in the new top bar.
-pub const SHELL_LOGO: f32 = 18.0;
-/// R6: an icon button of the new top bar (undo, redo, theme, settings).
-pub const SHELL_ICON_BTN: f32 = 24.0;
-/// v6 S1: the height of the top bar's buttons, search box and Author / Viewer switch.
-pub const SHELL_CONTROL_H: f32 = 22.0;
+// v6 S1: the top bar as the prototype draws it (Pivotry-v6.html, header). Every value is the prototype's CSS pixel size.
+/// Padding at the bar's two ends (px-2.5).
+pub const SHELL_PAD_X: f32 = 10.0;
+/// The gap between the bar's items (gap-2).
+pub const SHELL_GAP: f32 = 8.0;
+/// The logo tile, and the gap between it and the app's name (gap-1.5).
+pub const SHELL_LOGO: f32 = 20.0;
+pub const SHELL_LOGO_GAP: f32 = 6.0;
+/// The logo button's padding (px-1 py-0.5) and corner.
+pub const SHELL_LOGO_PAD: egui::Vec2 = egui::vec2(4.0, 2.0);
+pub const SHELL_LOGO_RADIUS: f32 = 4.0;
+/// The app's name (13 px semibold), the "/" after it (12 px) and the project name box (12 px medium, 185 px, px-1.5 py-0.5).
+pub const TEXT_SHELL_BRAND: f32 = 13.0;
+pub const TEXT_SHELL_NAME: f32 = 12.0;
+pub const SHELL_NAME_W: f32 = 185.0;
+pub const SHELL_NAME_PAD: egui::Vec2 = egui::vec2(6.0, 2.0);
+/// In a small window the name box narrows to this before the app's name goes, and below the second it is not shown.
+pub const SHELL_NAME_MIN_W: f32 = 80.0;
+pub const SHELL_NAME_HIDE_W: f32 = 24.0;
+/// The Saved / Unsaved pill: 10.5 px text after an 8 px dot, 4 px apart.
+pub const TEXT_SHELL_SAVE: f32 = 10.5;
+pub const SHELL_SAVE_DOT: f32 = 8.0;
+pub const SHELL_SAVE_DOT_GAP: f32 = 4.0;
+/// Projects ▾ and Save (pv-btn pv-btn-xs: 11 px, padding 2 px 7 px, 5 px corners, 1 px border).
+pub const TEXT_SHELL_BTN: f32 = 11.0;
+pub const SHELL_BTN_PAD: egui::Vec2 = egui::vec2(7.0, 2.0);
+pub const SHELL_BTN_RADIUS: f32 = 5.0;
+/// Undo and Redo (w-7 h-6, 2 px apart, 4 px more before them).
+pub const SHELL_UNDO: egui::Vec2 = egui::vec2(28.0, 24.0);
+pub const SHELL_UNDO_GAP: f32 = 2.0;
+pub const SHELL_UNDO_LEAD: f32 = 4.0;
+pub const TEXT_SHELL_UNDO: f32 = 14.0;
+/// The search button (210 x 25 px, round ends, px-2.5, 11.5 px text, a 14 px glass, a 10 px mono Ctrl+K key with px-1.5).
+pub const SHELL_SEARCH: egui::Vec2 = egui::vec2(210.0, 25.0);
+pub const SHELL_SEARCH_PAD_X: f32 = 10.0;
+pub const TEXT_SHELL_SEARCH: f32 = 11.5;
+pub const SHELL_SEARCH_ICON: f32 = 14.0;
+pub const TEXT_SHELL_KBD: f32 = 10.0;
+pub const SHELL_KBD_PAD_X: f32 = 6.0;
+/// The narrowest the search gets in a small window (the glass alone).
+pub const SHELL_SEARCH_MIN_W: f32 = 34.0;
+/// The two switches (pv-seg: 2 px padding, 7 px corners, 2 px gap; pv-seg-btn: 11 px, padding 2 px 8 px, 5 px corners).
+pub const SHELL_SEG_PAD: f32 = 2.0;
+pub const SHELL_SEG_RADIUS: f32 = 7.0;
+pub const SHELL_SEG_GAP: f32 = 2.0;
+pub const SHELL_SEG_BTN_PAD: egui::Vec2 = egui::vec2(8.0, 2.0);
+pub const SHELL_SEG_BTN_RADIUS: f32 = 5.0;
+/// The settings button (w-7 h-7, rounded-md) and its 16 px gear.
+pub const SHELL_GEAR: f32 = 28.0;
+pub const SHELL_GEAR_ICON: f32 = 16.0;
+pub const SHELL_GEAR_RADIUS: f32 = 6.0;
+/// The line height the prototype's text has (1.5 times its size).
+pub const SHELL_LINE: f32 = 1.5;
 /// v6 S1: a window button (minimise, maximise, close) at the right end of the top bar.
 pub const SHELL_WINDOW_BTN_W: f32 = 40.0;
 /// v6 S1: the band along the window's edges that resizes it (the window has no system frame).
 pub const SHELL_RESIZE_EDGE: f32 = 5.0;
 /// v6 S1: the room the Mac's traffic lights take at the left of the bar.
 pub const SHELL_MAC_LIGHTS_W: f32 = 70.0;
-/// v6 S1: the most room the project name takes in the top bar (it is cut with "…" past it).
-pub const SHELL_PROJECT_MAX_W: f32 = 260.0;
+// v6 S1: the rail as the prototype draws it (Pivotry-v6.html, #left-rail and .rail-item).
+/// The rail's padding above and below (py-2), and the gap between its items (gap-0.5).
+pub const RAIL6_PAD_Y: f32 = 8.0;
+pub const RAIL6_GAP: f32 = 2.0;
+/// An item: 32 px high, 1 px / 6 px margin, 11 px padding, 7 px corners, a 16 px icon 10 px before the 12 px label.
+pub const RAIL6_ITEM_H: f32 = 32.0;
+pub const RAIL6_ITEM_MARGIN: egui::Vec2 = egui::vec2(6.0, 1.0);
+pub const RAIL6_ITEM_PAD_X: f32 = 11.0;
+pub const RAIL6_ITEM_RADIUS: f32 = 7.0;
+pub const RAIL6_ICON: f32 = 16.0;
+pub const RAIL6_ICON_GAP: f32 = 10.0;
+pub const TEXT_RAIL6: f32 = 12.0;
+/// The open page's bar: 3 px wide, 6 px in from the item's top and bottom.
+pub const RAIL6_BAR_W: f32 = 3.0;
+pub const RAIL6_BAR_INSET: f32 = 6.0;
+/// The Navigation toggle's 11 px caption, and the 4 px under the toggle (mb-1).
+pub const TEXT_RAIL6_CAPTION: f32 = 11.0;
+pub const RAIL6_TOGGLE_GAP: f32 = 4.0;
+/// A group heading: 10 px, 14 px in, 12 px above, 4 px below; uppercase text spaced 0.05 em (tracking-wider).
+pub const TEXT_RAIL6_GROUP: f32 = 10.0;
+pub const RAIL6_GROUP_PAD_X: f32 = 14.0;
+pub const RAIL6_GROUP_PAD_TOP: f32 = 12.0;
+pub const RAIL6_GROUP_PAD_BOTTOM: f32 = 4.0;
+pub const RAIL6_TRACKING: f32 = 0.05;
+/// The room above Ask AI, under its line (pt-2).
+pub const RAIL6_FOOT_PAD: f32 = 8.0;
+/// v6 S1: the Saved / Unsaved dot (the prototype's emerald-500 and amber-500).
+pub const SHELL_DOT_SAVED: Color32 = Color32::from_rgb(0x10, 0xB9, 0x81);
+pub const SHELL_DOT_UNSAVED: Color32 = Color32::from_rgb(0xF5, 0x9E, 0x0B);
 /// v6 S1: the close button's hover colour (the system's red).
 pub const SHELL_CLOSE_HOVER: Color32 = Color32::from_rgb(196, 43, 28);
-/// R6: the gap between the items of the new top bar.
-pub const SHELL_BAR_GAP: f32 = 12.0;
-/// R6: the share of the bar the search box may take (between `SEARCH_ICON_W` and `SEARCH_MAX_W`).
-pub const SHELL_SEARCH_SHARE: f32 = 0.26;
 /// R6: the height of a panel's toolbar row (the commands the old menu bar held for that panel).
 pub const PANEL_TOOLBAR_H: f32 = 40.0;
-/// v6 S1: the Saved / Unsaved dot in the top bar.
-pub const SHELL_SAVE_DOT: f32 = 8.0;
-/// v6 S1: the gap between the project buttons of the top bar (Projects, Save, Undo, Redo).
-pub const SHELL_BTN_GAP: f32 = 6.0;
-/// R6: the least room the project name keeps in the top bar before the search box gets narrower.
-pub const SHELL_PROJECT_MIN_W: f32 = 120.0;
 /// R6: the padding at each side of a side-panel tab's name in the new shell (five tabs share the panel).
 pub const SIDE_TAB_PAD_X: f32 = 4.0;
 pub const TAB_STRIP_H: f32 = 40.0;
@@ -281,7 +346,20 @@ pub const HALF: f32 = 0.5;
 pub const MAX_DECIMALS: usize = 6;
 /// The most lines the commentary box shows before it scrolls.
 pub const MOM_BOX_ROWS: usize = 8;
-pub const STATUS_BAR_H: f32 = 32.0;
+/// v6 S1: the status bar as the prototype draws it (Pivotry-v6.html, footer): 26 px high, 12 px padding and gaps, 11 px text.
+pub const STATUS_BAR_H: f32 = 26.0;
+pub const TEXT_STATUS: f32 = 11.0;
+/// The Δ vs source pill (10.5 px semibold, px-1.5), the gap inside "Control [x]: value" (gap-1.5).
+pub const TEXT_STATUS_PILL: f32 = 10.5;
+pub const STATUS_PILL_PAD_X: f32 = 6.0;
+pub const STATUS_CONTROL_GAP: f32 = 6.0;
+/// The short lines between groups (h-3), the Messages dot (w-1.5) and its gap (gap-1).
+pub const STATUS_DIVIDER_H: f32 = 12.0;
+pub const STATUS_DOT: f32 = 6.0;
+pub const STATUS_DOT_GAP: f32 = 4.0;
+/// The units button's padding (px-1.5) and the zoom's − and + (px-1).
+pub const STATUS_UNITS_PAD_X: f32 = 6.0;
+pub const STATUS_ZOOM_PAD_X: f32 = 4.0;
 pub const RIGHT_PANEL_W: f32 = 316.0;
 /// The right panel can be dragged as wide as this share of the window, and its left edge reacts
 /// within this many points (double-click there goes back to the minimum width).
@@ -768,8 +846,8 @@ pub fn palette_shadow() -> egui::Shadow {
 pub const MARGIN_CENTRAL: egui::Margin = egui::Margin { left: 16.0, right: 16.0, top: 14.0, bottom: 8.0 };
 pub const MARGIN_SEARCH_BOX: egui::Margin = egui::Margin::symmetric(10.0, 6.0);
 pub const MARGIN_KEYCAP: egui::Margin = egui::Margin::symmetric(5.0, 1.0);
-pub const MARGIN_STATUS_BAR: egui::Margin = egui::Margin::symmetric(14.0, 0.0);
-pub const STATUS_ITEM_GAP: f32 = 14.0;
+pub const MARGIN_STATUS_BAR: egui::Margin = egui::Margin::symmetric(12.0, 0.0);
+pub const STATUS_ITEM_GAP: f32 = 12.0;
 /// The longest a long item of the status bar (a note, a chip) may be, as a share of the bar.
 pub const STATUS_LABEL_SHARE: f32 = 0.3;
 /// The last message is not drawn at all when less than this is left for it.
@@ -924,6 +1002,14 @@ pub fn icons_in_text(s: &str) -> String {
 pub fn family_semibold() -> FontFamily {
     FontFamily::Name("sans-semibold".into())
 }
+/// v6 S1: Source Sans 3 Medium (the prototype's font-weight 500).
+pub fn family_medium() -> FontFamily {
+    FontFamily::Name("sans-medium".into())
+}
+/// Text in Source Sans 3 Medium.
+pub fn medium(text: impl Into<String>) -> RichText {
+    RichText::new(text).family(family_medium())
+}
 pub fn family_bold() -> FontFamily {
     FontFamily::Name("sans-bold".into())
 }
@@ -951,7 +1037,7 @@ pub fn label_text(text: impl Into<String>) -> RichText {
 }
 
 /// The fonts the program draws with, all compiled into it (no font file is read at run time):
-/// Source Sans 3 Regular / SemiBold / Bold for text, JetBrains Mono Regular / SemiBold for
+/// Source Sans 3 Regular / Medium / SemiBold / Bold for text, JetBrains Mono Regular / SemiBold for
 /// numbers, and Phosphor for icons. Licences: `assets/fonts/OFL-*` and `THIRD_PARTY_NOTICES.md`.
 pub fn font_definitions() -> egui::FontDefinitions {
     use egui::FontData;
@@ -959,8 +1045,9 @@ pub fn font_definitions() -> egui::FontDefinitions {
     let proportional_defaults = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let mono_defaults = fonts.families.get(&FontFamily::Monospace).cloned().unwrap_or_default();
 
-    let embedded: [(&str, &'static [u8]); 5] = [
+    let embedded: [(&str, &'static [u8]); 6] = [
         ("sans-regular", include_bytes!("../../assets/fonts/SourceSans3-Regular.ttf")),
+        ("sans-medium-font", include_bytes!("../../assets/fonts/SourceSans3-Medium.ttf")),
         ("sans-semibold-font", include_bytes!("../../assets/fonts/SourceSans3-Semibold.ttf")),
         ("sans-bold-font", include_bytes!("../../assets/fonts/SourceSans3-Bold.ttf")),
         ("jbm-regular", include_bytes!("../../assets/fonts/JetBrainsMono-Regular.ttf")),
@@ -988,11 +1075,12 @@ pub fn font_definitions() -> egui::FontDefinitions {
     };
     fonts.families.insert(family_semibold(), with_first("sans-semibold-font", &prop));
     fonts.families.insert(family_bold(), with_first("sans-bold-font", &prop));
+    fonts.families.insert(family_medium(), with_first("sans-medium-font", &prop));
     fonts.families.insert(family_mono_semibold(), with_first("jbm-semibold", &mono_list));
 
     // Icons: Phosphor, as a fallback behind the first font of every family.
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
-    for fam in [FontFamily::Monospace, family_semibold(), family_bold(), family_mono_semibold()] {
+    for fam in [FontFamily::Monospace, family_semibold(), family_medium(), family_bold(), family_mono_semibold()] {
         if let Some(list) = fonts.families.get_mut(&fam) {
             let at = 1.min(list.len());
             list.insert(at, "phosphor".into());
@@ -1708,8 +1796,8 @@ mod tests {
 
     #[test]
     fn sizes_follow_the_spec() {
-        // the single top bar (44) replaced the 36 px title strip and the 52 px toolbar
-        assert_eq!((TOP_BAR_H, TAB_STRIP_H, STATUS_BAR_H, RIGHT_PANEL_W), (44.0, 40.0, 32.0, 316.0));
+        // the single top bar (44) replaced the 36 px title strip and the 52 px toolbar; v6 S1: the prototype's 26 px status bar
+        assert_eq!((TOP_BAR_H, TAB_STRIP_H, STATUS_BAR_H, RIGHT_PANEL_W), (44.0, 40.0, 26.0, 316.0));
         assert_eq!((HEADER_ROW_H, SELECTOR_ROW_H, SUMMARY_BAND_H, DATA_ROW_H), (38.0, 30.0, 38.0, 32.0));
         assert_eq!((TEXT_BASE, TEXT_SMALL, TEXT_LABEL, TEXT_INSPECTOR_TITLE), (14.0, 13.0, 12.0, 20.0));
     }

@@ -937,7 +937,6 @@ fn includes_zero(kind: ChartKind) -> bool {
 /// All panels, stacked (linked panels) or in a grid (small multiples), under one legend.
 fn panels_form(b: &mut Builder, data: &ChartData, plans: &[Plan], body: Rect, opts: &LayoutOpts, cm: &ColourMap) {
     let spec = &data.spec;
-    let ink2 = rgb(b.ink.ink2);
     let multi = !data.facets.is_empty();
     let mut area = body;
 
@@ -959,7 +958,6 @@ fn panels_form(b: &mut Builder, data: &ChartData, plans: &[Plan], body: Rect, op
         let y = legend_row(b, &names, area);
         area = Rect::from_min_max(pos2(area.left(), y), area.max);
     }
-    let _ = ink2;
 
     // shared value scale across panels of a small multiple (the default); each linked panel has its own
     let mut shared: Option<(f64, f64)> = None;
@@ -986,11 +984,12 @@ fn panels_form(b: &mut Builder, data: &ChartData, plans: &[Plan], body: Rect, op
     // small multiples and linked panels never get squeezed below a readable height: the chart grows instead
     let cell_h = if multi { cell_h_avail.max(SMALL_PANEL_H) } else if n > 1 { cell_h_avail.max(LINKED_PANEL_H) } else { cell_h_avail };
     if cell_h > cell_h_avail {
-        b.out.needed_height = (area.top() - b.out.rect.top()) + cell_h * rows as f32 + gap * (rows as f32 - 1.0) + (b.out.rect.bottom() - body.bottom()) + 1.0;
-        b.out.needed_height = b.out.needed_height.max(b.out.rect.height());
-        if b.out.needed_height > b.out.rect.height() {
-            // the panels run below the given rectangle: the chart's own bounds grow with them
+        b.out.needed_height = ((area.top() - b.out.rect.top()) + cell_h * rows as f32 + gap * (rows as f32 - 1.0) + (b.out.rect.bottom() - body.bottom()) + 1.0).max(b.out.rect.height());
+        if b.out.needed_height > b.out.rect.height() { // the panels run below the given rectangle: the chart's bounds grow, the footnote moves under the last panel
             b.bounds = Rect::from_min_max(b.bounds.min, pos2(b.bounds.right(), b.bounds.top() + b.out.needed_height));
+            let grow = egui::vec2(0.0, b.out.needed_height - b.out.rect.height());
+            b.out.texts.iter_mut().filter(|t| t.role == Role::Footnote).for_each(|t| t.rect = t.rect.translate(grow));
+            b.out.footnote = b.out.footnote.map(|r| r.translate(grow));
         }
     }
     let cell_w = (area.width() - gap * (cols as f32 - 1.0)) / cols as f32;

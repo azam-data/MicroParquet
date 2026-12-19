@@ -13,7 +13,7 @@ use micro_parquet::measures::{MeasureEntry, MeasureKind, MeasureMeta, MeasureSou
 use micro_parquet::model::SavedFormulaMeasure;
 use micro_parquet::samples::SampleDataset;
 use micro_parquet::shell6::{
-    AppMode, Panel6, RailGroup, VisualFilter, RAIL_COLLAPSED_W, RAIL_EXPANDED_W,
+    AppMode, Panel6, VisualFilter,
 };
 use micro_parquet::workspace::View;
 use micro_parquet::models::{PivotFilter, PivotValue};
@@ -444,139 +444,11 @@ pub fn view_for_panel(p: Panel6) -> Option<View> {
     }
 }
 
-fn panel_glyph(p: Panel6) -> &'static str {
-    match p {
-        Panel6::Home => theme::ph::HOUSE,
-        Panel6::Data => theme::ph::TABLE,
-        Panel6::Model => theme::ph::GRAPH,
-        Panel6::Measures => theme::ph::CALCULATOR,
-        Panel6::Pivots => theme::ph::GRID_NINE,
-        Panel6::Visuals => theme::ph::CHART_BAR,
-        Panel6::Kpis => theme::ph::GAUGE,
-        Panel6::DashboardStudio => theme::ph::SQUARES_FOUR,
-        Panel6::ReportStudio => theme::ph::FILE_TEXT,
-    }
-}
-
 /// R6: the width of a sample card on Home.
 const SAMPLE_CARD_W: f32 = 240.0;
 
 /// R6: below this window width the rail folds to icons by itself, so the panel keeps its room.
 pub const RAIL_AUTO_FOLD_W: f32 = 1000.0;
-
-/// R6: the height of a rail item with its label.
-const RAIL_ITEM_H: f32 = 34.0;
-
-/// Renders the shared 6-panel left rail (labelled 212 px by default; collapses to 56 px icons).
-#[cfg(test)]
-pub fn render_rail6(ui: &mut egui::Ui, state: &mut Shell6Ui) {
-    let _ = render_rail6_with_views(ui, state);
-}
-
-/// Renders the 6-panel rail and returns `(legacy_view_rects, clicked_panel)` so `MicroParquetApp`
-/// can sync `Panel6` with `View` and preserve rail-rect tracking for UI tests.
-pub fn render_rail6_with_views(
-    ui: &mut egui::Ui,
-    state: &mut Shell6Ui,
-) -> (Vec<(View, egui::Rect)>, Option<Panel6>) {
-    let dark = ui.visuals().dark_mode;
-    let pal = active_palette(dark);
-    // (a narrow window folds the rail by itself; the person's own choice comes back when the window is wide again)
-    let folded = state.rail_collapsed || state.rail_narrow;
-    let target_w = if folded { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
-    // R9: the items are as wide as the room inside the panel's margins (less the 1 px divider on its right edge). Before, the
-    // panel was asked for its full width on top of its margins, so the icons sat against the right line and looked cut off.
-    let inner_w = (ui.available_width().min(target_w) - 1.0).max(1.0);
-    ui.set_max_width(inner_w);
-
-    let mut view_rects: Vec<(View, egui::Rect)> = Vec::new();
-    let mut clicked_panel: Option<Panel6> = None;
-
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = spacing::XS;
-        if !state.rail_narrow {
-        ui.horizontal(|ui| {
-            let toggle_glyph = if state.rail_collapsed {
-                theme::ph::CARET_RIGHT
-            } else {
-                theme::ph::CARET_LEFT
-            };
-            if buttons::icon_button(
-                ui,
-                toggle_glyph,
-                if state.rail_collapsed { "Show the panel names" } else { "Fold the rail to icons" },
-                false,
-                None,
-            )
-            .clicked()
-            {
-                state.rail_collapsed = !state.rail_collapsed;
-            }
-            // (R6: the app's name, the project and the Author/Viewer switch are in the top bar)
-        });
-        ui.separator();
-        }
-
-        let mut last_group = RailGroup::Top;
-        for panel in Panel6::ALL {
-            if !panel.visible_in(state.mode) {
-                continue;
-            }
-            let grp = panel.group();
-            if grp != last_group && grp != RailGroup::Top {
-                ui.add_space(spacing::XS);
-                if !folded {
-                    ui.label(
-                        egui::RichText::new(grp.label())
-                            .size(10.5)
-                            .color(theme::rgb(pal.text.tertiary)),
-                    );
-                }
-                last_group = grp;
-            }
-
-            let selected = state.active_panel == panel;
-            let resp = if folded {
-                let side = inner_w;
-                nav::rail_item_sized(ui, panel_glyph(panel), panel.label(), selected, side)
-            } else {
-                let fill = if selected {
-                    theme::rgb(pal.brand.soft)
-                } else {
-                    egui::Color32::TRANSPARENT
-                };
-                let fg = if selected {
-                    theme::rgb(pal.brand.brand)
-                } else {
-                    theme::rgb(pal.text.primary)
-                };
-                // (R6: left-aligned, as the prototype's rail)
-                ui.add(
-                    egui::Button::new(
-                        egui::RichText::new(format!("{}   {}", panel_glyph(panel), panel.label()))
-                            .size(type_scale::BODY)
-                            .color(fg),
-                    )
-                    .fill(fill)
-                    .stroke(egui::Stroke::NONE)
-                    .rounding(egui::Rounding::same(radius::CONTROL))
-                    .min_size(egui::vec2(inner_w, RAIL_ITEM_H)),
-                )
-                .on_hover_text(panel.purpose())
-            };
-            if let Some(v) = view_for_panel(panel) {
-                view_rects.push((v, resp.rect));
-            }
-            if resp.clicked() {
-                state.active_panel = panel;
-                clicked_panel = Some(panel);
-            }
-        }
-
-    });
-
-    (view_rects, clicked_panel)
-}
 
 /// R8: what Home lists about the open work (the prototype's project overview). Built by the app each frame from what is open.
 #[derive(Clone, Debug, Default, PartialEq)]
