@@ -88,6 +88,8 @@ pub struct ModelState {
     pub cal: crate::ui::model_calendar::CalUi,
     /// The Measures dialog (Phase 9 M3).
     pub measures: crate::ui::model_measures::MeasuresUi,
+    /// v6 M1: the Model page (card places, the relationship dialog, the as-of box).
+    pub page: crate::ui::v6::model::ModelPageUi,
 }
 
 fn fingerprint<T: Hash>(v: &T) -> u64 {
@@ -475,8 +477,8 @@ impl MicroParquetApp {
         Some((Link { data_tab: di.key.clone(), lookup_tab: li.key.clone(), keys, unmatched_value }, di, li))
     }
 
-    /// OK of the form: checks the link and, when it is fine, makes or replaces it.
-    fn model_commit_draft(&mut self, mut d: LinkDraft) -> LinkDraft {
+    /// OK of the form: checks the link and, when it is fine, makes or replaces it (one undoable step, v6 M1).
+    pub(crate) fn model_commit_draft(&mut self, mut d: LinkDraft) -> LinkDraft {
         if d.plan {
             return self.model_commit_plan(d);
         }
@@ -488,8 +490,10 @@ impl MicroParquetApp {
             d.error = format!("{:#}", e);
             return d;
         }
+        let before = self.model_undo_state();
         link.data_tab = self.model_ensure_key(d.data_tab.unwrap_or_default());
         link.lookup_tab = self.model_ensure_key(d.lookup_tab.unwrap_or_default());
+        let label = format!("{} link {}", if d.editing.is_some() { "Edit" } else { "Add" }, model::link_name(&di.title, &li.title));
         match d.editing {
             Some(i) if i < self.project.model.links.len() => {
                 let old = self.project.model.links[i].clone();
@@ -501,10 +505,22 @@ impl MicroParquetApp {
                 self.project.model_ui.selected = Some(self.project.model.links.len() - 1);
             }
         }
+        self.apply_model_change(label, before);
         d.error.clear();
         d.editing = None;
         d.data_tab = None;
         d
+    }
+
+    /// v6 M1: removes link `i` (one undoable step).
+    pub(crate) fn model_remove_link(&mut self, i: usize) {
+        let Some(l) = self.project.model.links.get(i).cloned() else { return };
+        let before = self.model_undo_state();
+        let label = format!("Remove link {}", self.model_link_name(&l));
+        self.project.model.links.remove(i);
+        self.project.model_ui.runtime.remove(&(l.data_tab, l.lookup_tab));
+        self.project.model_ui.selected = None;
+        self.apply_model_change(label, before);
     }
 
     /// OK of the budget and target form: the plan table is read now, so a repeated month and key is refused here.
@@ -757,9 +773,7 @@ impl MicroParquetApp {
         }
         if remove {
             if let Some(i) = selected {
-                let l = self.project.model.links.remove(i);
-                self.project.model_ui.runtime.remove(&(l.data_tab, l.lookup_tab));
-                self.project.model_ui.selected = None;
+                self.model_remove_link(i);
             }
         }
         if close {

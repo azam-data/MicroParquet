@@ -183,7 +183,7 @@ fn ob2_pivotry_has_no_banking_wording_in_hints_or_palette() {
             assert!(!lower.contains(forbidden), "Pivotry search entry leaked '{forbidden}': {phrase} -> {desc}");
         }
     }
-    let hint = empty_hint(View::Data, HintState { data_tabs: 0, report_tabs: 0, project: false, dashboard: false, links: 0 }).unwrap();
+    let hint = empty_hint(View::Data, HintState { data_tabs: 0, report_tabs: 0, project: false, dashboard: false }).unwrap();
     for c in &hint.cards {
         assert!(!c.body.to_ascii_lowercase().contains("core banking"), "Pivotry start card leaked core banking");
     }

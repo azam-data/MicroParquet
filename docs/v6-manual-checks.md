@@ -125,3 +125,15 @@ Compare with `pivotry/v6-shots/d2/prototype_Columns-*.png` (prototype) and `app_
 - [ ] Open an existing Rename step from the step list to edit it: the same dialog opens with the new name filled in; Apply changes just that step.
 - [ ] Known gaps (see docs/v6-d2-decisions.md): Columns and types keeps its old frame and layout (only Treat as added); no drag to reorder; Treat as drives the totals row only (pivots, KPIs and measures still guess rate from the name).
 
+
+## M1: Model page (PR in progress)
+Compare with `pivotry/v6-shots/m1/prototype_Model*.png` (prototype) and `app_microparquet_Model*.png` (app); dark ones are yours.
+- [ ] Open a project with a data table and two lookups (or open three tables and save them as a project), go to Model. The page shows "Star-Schema Data Model" with "+ New Connection" and "Auto-Layout" on the right, a dotted canvas with one card per table (FACT, LOOKUP, DATE, TABLE badges; key columns highlighted with a key), and the inspector on the right. The old row of Model buttons is gone.
+- [ ] Drag a card by its head: it moves and its connectors follow. Auto-Layout puts every card back (lookups left and right, calendar above the fact table).
+- [ ] Click a connector line (or its "1→*" pill, or a card under Active Links): "Edit Relationship" opens with its tables and columns. Change the To Column, Save Connection: the link changes; Ctrl+Z (or Undo in the top bar) takes it back. Delete Connection removes it; Undo brings it back. Esc, ✕, Cancel or a click outside closes the dialog.
+- [ ] "+ New Connection": pick a lookup (From) and a data table (To) and their key columns, Save. Picking the same table twice says "From and To tables must be different". After a moment the inspector shows the new link's check.
+- [ ] Key Uniqueness Check: with a branch code in the data that is not in the branch master, "Unmatched keys in …" shows the count and "(sum …)" of the value column picked in "Open key check…", in amber with ⚠; with none, "0 (sum 0.00) ✓". Each lookup key shows "Unique ✓" or "Duplicates ⚠". Check one sum against Excel.
+- [ ] Calendar & As-Of Date: type 31/12/2026 in the as-of box and press Enter: the status bar says "As of 31 Dec 2026". Type 31/13/2026: refused in words, nothing changes. Clear the box and Enter: back to the latest data. Fiscal Year Start ▸ July: the Calendar's fiscal fields change; Undo puts January back. "Calendar set-up…" opens the calendar step.
+- [ ] Set-up steps: each line opens its step; "Step-by-step set-up…" opens the first step that needs work.
+- [ ] 125% scaling and a narrow window (about 800 px): the header buttons stay right, the inspector scrolls, the canvas scrolls; nothing overlaps.
+- [ ] Known gaps (see docs/v6-m1-decisions.md): card places are not saved with the project; cardinality and cross-filter show their one value only; the key icon is not the coloured emoji; "+" is a plain plus.

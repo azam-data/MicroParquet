@@ -697,6 +697,7 @@ impl MicroParquetApp {
         let mut cur = self.shell6.capture_undo_snapshot();
         cur.dashboard = Some(self.project.dashboard.clone());
         cur.measures = Some((self.project.model.formula_measures.clone(), self.project.model.measure_meta.clone()));
+        cur.model = Some(self.model_undo_state());
         match self.shell6.undo_stack.undo(cur) {
             Some((lbl, prev)) => {
                 self.apply_cross_panel_snapshot(prev);
@@ -717,6 +718,7 @@ impl MicroParquetApp {
         let mut cur = self.shell6.capture_undo_snapshot();
         cur.dashboard = Some(self.project.dashboard.clone());
         cur.measures = Some((self.project.model.formula_measures.clone(), self.project.model.measure_meta.clone()));
+        cur.model = Some(self.model_undo_state());
         match self.shell6.undo_stack.redo(cur) {
             Some((lbl, next)) => {
                 self.apply_cross_panel_snapshot(next);
@@ -745,6 +747,9 @@ impl MicroParquetApp {
                 self.project.model.measure_meta = meta;
                 self.project.dirty = true;
             }
+        }
+        if let Some(m) = snap.model.clone() {
+            self.restore_model_undo_state(m);
         }
         self.shell6.restore_undo_snapshot(snap);
     }

@@ -56,6 +56,8 @@ pub struct Shell6UndoSnapshot {
     pub report: micro_parquet::report_studio::ReportDesign,
     /// R9: the dashboard as it was (`None`: this step did not touch the dashboard).
     pub dashboard: Option<Option<micro_parquet::dashboard::Dashboard>>,
+    /// v6 M1: the model's links, as-of date and calendar settings as they were (`None`: this step did not touch them).
+    pub model: Option<crate::ui::change::ModelUndoState>,
 }
 
 #[derive(Debug)]
@@ -218,6 +220,7 @@ impl Shell6Ui {
             measures: None,
             report: self.report.clone(),
             dashboard: None,
+            model: None,
         }
     }
 

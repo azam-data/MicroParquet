@@ -2244,13 +2244,6 @@ pub const HINT_CARD_W: f32 = 196.0;
 /// The share of the window's height above an empty screen's content.
 pub const HINT_TOP_SHARE: f32 = 0.2;
 pub const TEXT_HINT_TITLE: f32 = 20.0;
-/// The relationship diagram: a table's box, the gaps between boxes, and the room a link's status pill takes.
-pub const DIAGRAM_NODE_W: f32 = 180.0;
-pub const DIAGRAM_NODE_H: f32 = 44.0;
-pub const DIAGRAM_COL_GAP: f32 = 190.0;
-pub const DIAGRAM_ROW_GAP: f32 = 30.0;
-pub const DIAGRAM_PAD: f32 = 16.0;
-pub const DIAGRAM_EDGE_W: f32 = 1.5;
 /// The model's step flow: the strip of steps above a dialog's body.
 pub const STEPPER_GAP: f32 = 4.0;
 // v6 S3: the Settings dialog, from the prototype's `openSettingsModal` (the page's 1 rem is 12.5 px).
@@ -2289,8 +2282,125 @@ pub const SEARCH_BIG_MIN_W: f32 = 260.0;
 pub const MARGIN_RAIL: egui::Margin = egui::Margin { left: 6.0, right: 6.0, top: 10.0, bottom: 8.0 };
 /// The model's set-up window: the same width at every step.
 pub const DIALOG_W_MODEL_FLOW: f32 = DIALOG_W_PIVOT_BUILDER * MODEL_DIALOG_SHARE;
-/// The share of the Model view's height the diagram may take.
-pub const MODEL_DIAGRAM_SHARE: f32 = 0.55;
+
+// v6 M1: the Model page, from the prototype's `renderModelWorkspace`, `drawModelConnectors` and `openRelationshipDialog`
+// (Pivotry-v6.html; the page's 1 rem is 12.5 px, so `px-4` = 12.5).
+/// The header row: `h-[40px] px-4 border-b`, `gap-3`; "Star-Schema Data Model" `text-[13px] font-semibold`, the hint `text-[11px]`;
+/// the buttons `gap-2`.
+pub const MODEL_HEAD_H: f32 = 40.0;
+pub const MODEL_HEAD_PAD_X: f32 = 12.5;
+pub const MODEL_HEAD_GAP: f32 = 9.375;
+pub const MODEL_TITLE: f32 = 13.0;
+pub const MODEL_HINT: f32 = 11.0;
+pub const MODEL_BTN_GAP: f32 = 6.25;
+/// `.pv-btn-xs`: `padding: 2px 7px; font-size: 11px; border-radius: 5px` (medium weight, 1 px border).
+pub const XS_BTN_TEXT: f32 = 11.0;
+pub const XS_BTN_PAD: egui::Vec2 = egui::vec2(7.0, 2.0);
+pub const XS_BTN_RADIUS: f32 = 5.0;
+/// `.dot-grid`: `radial-gradient(var(--dot-grid) 1px, transparent 1px)` every 18 px; the SVG's `min-width:960px; min-height:600px`;
+/// `startModelCardDrag` keeps a card 12 px from the canvas edge.
+pub const MODEL_DOT_STEP: f32 = 18.0;
+pub const MODEL_DOT_R: f32 = 1.0;
+pub const MODEL_CANVAS_MIN: egui::Vec2 = egui::vec2(960.0, 600.0);
+pub const MODEL_CARD_MIN_POS: f32 = 12.0;
+/// A table card: `CARD_W = 224`, `rounded-xl`, `shadow-[var(--shadow-md)]`, 1 px border (the fact table's in --accent).
+pub const MODEL_CARD_W: f32 = 224.0;
+pub const MODEL_CARD_RADIUS: f32 = 9.375;
+/// --shadow-md: `0 6px 20px rgba(15,23,42,.09)` light, `0 8px 24px rgba(0,0,0,.35)` dark.
+pub const MODEL_SHADOW_LIGHT: (f32, f32, u8) = (6.0, 20.0, 23);
+pub const MODEL_SHADOW_DARK: (f32, f32, u8) = (8.0, 24.0, 89);
+/// The card's head: `px-3 py-2 border-b`, the name `text-[12px] font-semibold`, the badge `text-[9.5px] uppercase font-semibold px-1.5
+/// py-0.5 rounded border`.
+pub const MODEL_CARD_HEAD_PAD: egui::Vec2 = egui::vec2(9.375, 6.25);
+pub const MODEL_CARD_NAME: f32 = 12.0;
+pub const MODEL_BADGE_TEXT: f32 = 9.5;
+pub const MODEL_BADGE_PAD: egui::Vec2 = egui::vec2(4.6875, 1.5625);
+pub const MODEL_BADGE_RADIUS: f32 = 3.125;
+/// The card's columns: `p-2 max-h-[210px] overflow-y-auto space-y-0.5 text-[11px]`; a row `px-1.5 py-0.5 rounded`, its type
+/// `mono text-[9.5px]`; a key row `pv-bg-accent-soft font-semibold` with a key before the name.
+pub const MODEL_CARD_BODY_PAD: f32 = 6.25;
+pub const MODEL_CARD_BODY_MAX_H: f32 = 210.0;
+pub const MODEL_ROW_TEXT: f32 = 11.0;
+pub const MODEL_ROW_PAD: egui::Vec2 = egui::vec2(4.6875, 1.5625);
+pub const MODEL_ROW_GAP: f32 = 1.5625;
+pub const MODEL_ROW_RADIUS: f32 = 3.125;
+pub const MODEL_TYPE_TEXT: f32 = 9.5;
+/// A connector (`drawModelConnectors`): a 2 px curve, 3.5 px dots at both ends, a `44 × 20` pill (`rx=10`, 1.2 px border) with a mono
+/// 10 px semibold "1→*"; the control points sit `max(48, 45%)` out horizontally, `max(40, 45%)` vertically; 14 px wide to click.
+pub const MODEL_LINK_W: f32 = 2.0;
+pub const MODEL_LINK_DOT: f32 = 3.5;
+pub const MODEL_PILL: egui::Vec2 = egui::vec2(44.0, 20.0);
+pub const MODEL_PILL_STROKE: f32 = 1.2;
+pub const MODEL_PILL_TEXT: f32 = 10.0;
+pub const MODEL_BEND_SHARE: f32 = 0.45;
+pub const MODEL_BEND_MIN_X: f32 = 48.0;
+pub const MODEL_BEND_MIN_Y: f32 = 40.0;
+pub const MODEL_LINK_HIT: f32 = 7.0;
+/// `autoArrangeModel`: lookups at x 52 and 675, the fact table at x 350 (y 185), the calendar above it (y 18), lookups from y 65.
+/// More of a kind stack below with a gap; tables with no link go in a fourth column.
+pub const MODEL_AUTO_LEFT_X: f32 = 52.0;
+pub const MODEL_AUTO_MID_X: f32 = 350.0;
+pub const MODEL_AUTO_RIGHT_X: f32 = 675.0;
+pub const MODEL_AUTO_OTHER_X: f32 = 998.0;
+pub const MODEL_AUTO_CAL_Y: f32 = 18.0;
+pub const MODEL_AUTO_LOOKUP_Y: f32 = 65.0;
+pub const MODEL_AUTO_FACT_Y: f32 = 185.0;
+pub const MODEL_AUTO_GAP: f32 = 24.0;
+/// The prototype's fact table starts 15 px under its calendar (169.8 → 185); a taller calendar pushes it down the same way.
+pub const MODEL_AUTO_UNDER_CAL: f32 = 15.0;
+/// The inspector: `w-[295px] border-l p-3.5 space-y-4`.
+pub const MODEL_SIDE_W: f32 = 295.0;
+pub const MODEL_SIDE_PAD: f32 = 10.9375;
+pub const MODEL_SIDE_GAP: f32 = 12.5;
+/// "Active Links (3)" `text-[10.5px] font-semibold uppercase tracking-wider mb-2`; "＋ Add" `text-[11px] font-semibold`.
+pub const MODEL_SIDE_LABEL: f32 = 10.5;
+pub const MODEL_SIDE_LABEL_GAP: f32 = 6.25;
+pub const MODEL_ADD_TEXT: f32 = 11.0;
+/// A link card: `p-2.5 rounded-lg pv-elevated border space-y-1.5`; its line `text-[11.5px] font-semibold`, the "1:*" `mono text-[10px]
+/// px-1.5 rounded`, the columns `mono text-[10.5px] mt-0.5`.
+pub const MODEL_LINK_CARD_PAD: f32 = 7.8125;
+pub const MODEL_LINK_CARD_GAP: f32 = 4.6875;
+pub const MODEL_LINK_CARD_TEXT: f32 = 11.5;
+pub const MODEL_LINK_CARD_PILL: f32 = 10.0;
+pub const MODEL_LINK_CARD_PILL_PAD: f32 = 4.6875;
+pub const MODEL_LINK_CARD_SUB: f32 = 10.5;
+pub const MODEL_LINK_CARD_SUB_GAP: f32 = 1.5625;
+/// The boxes (key check, set-up steps): `p-3 rounded-lg pv-elevated border space-y-1.5 text-[11.5px]`, title `text-[11px] uppercase`.
+pub const MODEL_BOX_PAD: f32 = 9.375;
+pub const MODEL_BOX_GAP: f32 = 4.6875;
+pub const MODEL_BOX_TEXT: f32 = 11.5;
+pub const MODEL_BOX_TITLE: f32 = 11.0;
+pub const MODEL_RADIUS_LG: f32 = 6.25;
+/// Calendar & As-Of Date: `space-y-2.5 pt-2 border-t text-[12px]`, labels `text-[11px] mb-1`, the box `px-2.5 py-1 text-[12px] mono`
+/// (6 px corners), the fiscal year `select` the same size.
+pub const MODEL_CAL_TOP: f32 = 6.25;
+pub const MODEL_CAL_GAP: f32 = 7.8125;
+pub const MODEL_FIELD_LABEL: f32 = 11.0;
+pub const MODEL_FIELD_LABEL_GAP: f32 = 3.125;
+pub const MODEL_FIELD_TEXT: f32 = 12.0;
+pub const MODEL_FIELD_PAD: egui::Vec2 = egui::vec2(7.8125, 3.125);
+pub const MODEL_FIELD_RADIUS: f32 = 6.0;
+/// The steps box: `space-y-1`; its button `mt-1`.
+pub const MODEL_STEPS_GAP: f32 = 3.125;
+pub const MODEL_STEPS_BTN_TOP: f32 = 3.125;
+/// The relationship dialog (`#small-dialog`): `max-w-[540px] max-h-[86vh] rounded-xl shadow-lg`; header `px-4 py-3` with a 13.5 px
+/// semibold title; body `p-4 space-y-3.5`, two columns `gap-3`; labels `text-[11px] font-semibold mb-1`; selects `px-2.5 py-1.5`; the
+/// key check strip `p-2.5 rounded-lg text-[11.5px]`; footer `px-4 py-3 border-t`, buttons `pv-btn` (11.5 px, `4px 10px`, 6 px corners).
+pub const LINK_DLG_W: f32 = 540.0;
+pub const LINK_DLG_SCREEN_PAD: f32 = 16.0;
+pub const LINK_DLG_HEAD_PAD: egui::Vec2 = egui::vec2(12.5, 9.375);
+pub const LINK_DLG_TITLE: f32 = 13.5;
+pub const LINK_DLG_BODY_PAD: f32 = 12.5;
+pub const LINK_DLG_ROW_GAP: f32 = 10.9375;
+pub const LINK_DLG_COL_GAP: f32 = 9.375;
+pub const LINK_DLG_SELECT_PAD: egui::Vec2 = egui::vec2(7.8125, 4.6875);
+pub const LINK_DLG_CHECK_PAD: f32 = 7.8125;
+pub const BTN_TEXT: f32 = 11.5;
+pub const BTN_PAD: egui::Vec2 = egui::vec2(10.0, 4.0);
+pub const BTN_RADIUS: f32 = 6.0;
+/// --shadow-lg: `0 18px 48px rgba(15,23,42,.18)` light, `0 20px 54px rgba(0,0,0,.55)` dark.
+pub const SHADOW_LG_LIGHT: (f32, f32, u8) = (18.0, 48.0, 46);
+pub const SHADOW_LG_DARK: (f32, f32, u8) = (20.0, 54.0, 140);
 
 /// Phase 12: the top of a percentage input.
 pub const PCT_MAX: f64 = 100.0;
