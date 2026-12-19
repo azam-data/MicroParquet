@@ -1327,7 +1327,7 @@ fn build_one(data: &ChartData, opts: &LayoutOpts, dark: bool) -> Result<(Value, 
     let mut cm = opts.colours.clone().unwrap_or_else(|| spec.colour_map.clone());
     let named: Vec<String> = data.series.iter().filter(|s| !s.is_empty()).cloned().collect();
     cm.assign_all(&named);
-    let lp = LabelPlan::new(spec, opts);
+    let lp = LabelPlan::for_data(data, opts);
     // "All" on the page: every label is in the option and ECharts hides the ones that really overlap at the size the
     // page is shown in (`labelLayout.hideOverlap`); the nominal rule of the app, the workbook and the script is not used
     let dropped: std::collections::HashSet<(usize, usize, usize)> = std::collections::HashSet::new();

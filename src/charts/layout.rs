@@ -5,7 +5,7 @@
 //! (docs/phase7-spec.md) is applied here: bars at most 24 px, 4 px rounded data-ends, 2 px gaps,
 //! one zero baseline, horizontal-only grids, selective labels with collision checks, the legend rules.
 
-use super::axis::{padded_floor, fit_text, nice_ticks, tick_text, value_text, wrap_text, ValueKind, MINUS};
+use super::axis::{padded_floor, fit_text, nice_ticks, value_text, wrap_text, ValueKind, MINUS};
 use super::colours::{single_colour, Colour, ColourMap};
 use super::data::{collapse_series, heatmap, waterfall_from_data, ChartData, HeatFill, StepKind, WaterfallStep};
 use super::spec::{ChartAgg, ChartKind, ChartSpec, LabelMode, Stack, Status, Transform};
@@ -627,7 +627,7 @@ pub fn layout_chart(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Mea
 }
 
 fn layout_chart_scaled(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) -> ChartLayout {
-    let plan = super::labels::LabelPlan::new(&data.spec, opts);
+    let plan = super::labels::LabelPlan::for_data(data, opts);
     let mut notes: Vec<String> = Vec::new();
     if plan.kind_on(ValueKind::Amount) {
         notes.extend(plan.unit_note(&data.spec));
@@ -660,7 +660,7 @@ fn layout_chart_scaled(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn 
 
 fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure, extra_notes: &[String]) -> ChartLayout {
     let ink = t::ink(opts.dark);
-    let mut b = Builder { m, ink, dark: opts.dark, bounds: rect, out: ChartLayout::empty(rect, rgb(ink.surface), opts.dark), lp: super::labels::LabelPlan::new(&data.spec, opts) };
+    let mut b = Builder { m, ink, dark: opts.dark, bounds: rect, out: ChartLayout::empty(rect, rgb(ink.surface), opts.dark), lp: super::labels::LabelPlan::for_data(data, opts) };
     let pad = (rect.width() * t::PADDING_SHARE).max(t::MIN_SPACE_PX);
     let outer = rect.shrink(pad);
     if outer.width() < 60.0 || outer.height() < 60.0 {
@@ -865,7 +865,7 @@ fn make_axis(lo: f64, hi: f64, include_zero: bool, vk: ValueKind, max_ticks: usi
 }
 
 fn tick_labels(ax: &Axis) -> Vec<String> {
-    ax.ticks.iter().map(|v| tick_text(*v, ax.step, ax.vk)).collect()
+    super::axis::tick_texts(&ax.ticks, ax.step, ax.vk)
 }
 
 /// Draws the legend row above the plots; returns the y below it.

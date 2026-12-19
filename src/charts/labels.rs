@@ -43,6 +43,17 @@ impl LabelPlan {
         LabelPlan { mode: l.mode, percent: l.percent, decimals: l.decimals.map(|d| d.min(4)), opts: lo, unit_changed }
     }
 
+    /// The plan for a chart with its data: when the labels' decimals are not set by hand, they are raised so the
+    /// smallest non-zero amount keeps two significant figures (120.3 M in billions reads 0.12 B, not 0.1 B).
+    pub fn for_data(data: &ChartData, opts: &LayoutOpts) -> LabelPlan {
+        let mut p = LabelPlan::new(&data.spec, opts);
+        if p.decimals.is_none() && super::layout::value_kind(&data.spec, 0) == ValueKind::Amount {
+            let scaled_values = data.values.iter().flatten().flatten().map(|v| v / p.opts.divisor);
+            p.opts.decimals = crate::numfmt::label_decimals(scaled_values, p.opts.decimals);
+        }
+        p
+    }
+
     /// True when the labels are drawn exactly as a chart saved before this setting was drawn them.
     pub fn is_default(&self) -> bool {
         self.mode == LabelMode::Auto && self.percent && self.decimals.is_none() && !self.unit_changed
@@ -109,7 +120,7 @@ pub fn dropped_labels(data: &ChartData, opts: &LayoutOpts, width: f32, height: f
 
 /// The extra footnote lines the label setting asks for: the unit, and the labels left out.
 pub fn footnote_notes(data: &ChartData, opts: &LayoutOpts, dropped: usize) -> Vec<String> {
-    let plan = LabelPlan::new(&data.spec, opts);
+    let plan = LabelPlan::for_data(data, opts);
     let mut v = Vec::new();
     if plan.kind_on(ValueKind::Amount) {
         v.extend(plan.unit_note(&data.spec));

@@ -459,7 +459,7 @@ fn chart_to_python_scaled(data: &ChartData, opts: &LayoutOpts) -> Result<String>
     } else {
         let _ = writeln!(w, "# Needs: pip install pandas matplotlib");
     }
-    let plan = super::labels::LabelPlan::new(spec, opts);
+    let plan = super::labels::LabelPlan::for_data(data, opts);
     let dropped = super::labels::dropped_labels(data, opts, 1000.0, 520.0);
     let label_code = label_helpers(&plan, opts, &dropped, data);
     preamble(&mut w, opts.dark, plotly, opts.decimals, &label_code);

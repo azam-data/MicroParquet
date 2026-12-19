@@ -378,28 +378,10 @@ pub enum NumberDisplayFormat {
     BdtCrore,
     BdtThousand,
     BdtMillion,
+    BdtBillion,
 }
 
-/// A money scale: the value is divided by `divisor` and shown with `suffix`
-/// ("2.50 Cr"); reports name it in the header with `unit` ("Balance (BDT Cr)").
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MoneyScale {
-    pub divisor: f64,
-    pub suffix: &'static str,
-    pub unit: &'static str,
-}
-
-pub const SCALE_THOUSAND: MoneyScale = MoneyScale { divisor: 1_000.0, suffix: "K", unit: "BDT K" };
-pub const SCALE_MILLION: MoneyScale = MoneyScale { divisor: 1_000_000.0, suffix: "M", unit: "BDT M" };
-pub const SCALE_LAKH: MoneyScale = MoneyScale { divisor: 100_000.0, suffix: "L", unit: "BDT L" };
-pub const SCALE_CRORE: MoneyScale = MoneyScale { divisor: 10_000_000.0, suffix: "Cr", unit: "BDT Cr" };
-
-impl MoneyScale {
-    /// `value` divided by the scale, with thousands separators and the suffix: "25.00 M".
-    pub fn format(&self, value: f64, decimals: usize) -> String {
-        format!("{} {}", format_with_commas(value / self.divisor, decimals), self.suffix)
-    }
-}
+pub use crate::numfmt::{MoneyScale, SCALE_BILLION, SCALE_CRORE, SCALE_LAKH, SCALE_MILLION, SCALE_THOUSAND};
 
 impl NumberDisplayFormat {
     pub fn label(&self) -> &'static str {
@@ -408,6 +390,7 @@ impl NumberDisplayFormat {
             NumberDisplayFormat::StandardCommas => "Commas (1,234.56)",
             NumberDisplayFormat::BdtThousand => "BDT Thousand (÷ 1,000)",
             NumberDisplayFormat::BdtMillion => "BDT Million (÷ 1,000,000)",
+            NumberDisplayFormat::BdtBillion => "BDT Billion (÷ 1,000,000,000)",
             NumberDisplayFormat::BdtLakh => "BDT Lakh (÷ 100,000)",
             NumberDisplayFormat::BdtCrore => "BDT Crore (÷ 10,000,000)",
         }
@@ -420,13 +403,15 @@ impl NumberDisplayFormat {
             NumberDisplayFormat::BdtMillion => Some(SCALE_MILLION),
             NumberDisplayFormat::BdtLakh => Some(SCALE_LAKH),
             NumberDisplayFormat::BdtCrore => Some(SCALE_CRORE),
+            NumberDisplayFormat::BdtBillion => Some(SCALE_BILLION),
             NumberDisplayFormat::Raw | NumberDisplayFormat::StandardCommas => None,
         }
     }
 
-    /// Every scale in menu order: Crore, Lakh, Million, Thousand, then plain.
+    /// Every scale in menu order: Billion, Crore, Lakh, Million, Thousand, then plain.
     pub fn all() -> &'static [NumberDisplayFormat] {
         &[
+            NumberDisplayFormat::BdtBillion,
             NumberDisplayFormat::BdtCrore,
             NumberDisplayFormat::BdtLakh,
             NumberDisplayFormat::BdtMillion,
@@ -445,6 +430,7 @@ pub enum MetricFormatType {
     BdtLakh,         // Divide by 100,000 + " L"
     BdtThousand,     // Divide by 1,000 + " K"
     BdtMillion,      // Divide by 1,000,000 + " M"
+    BdtBillion,      // Divide by 1,000,000,000 + " B"
     StandardCommas,  // 1,234.56
     Raw,             // Unformatted float
     PercentAsIs,     // e.g. 8.5 -> "8.50%"
@@ -455,6 +441,7 @@ impl MetricFormatType {
     pub fn all() -> &'static [MetricFormatType] {
         &[
             MetricFormatType::Auto,
+            MetricFormatType::BdtBillion,
             MetricFormatType::BdtCrore,
             MetricFormatType::BdtLakh,
             MetricFormatType::BdtMillion,
@@ -473,6 +460,7 @@ impl MetricFormatType {
             MetricFormatType::BdtLakh => Some(SCALE_LAKH),
             MetricFormatType::BdtThousand => Some(SCALE_THOUSAND),
             MetricFormatType::BdtMillion => Some(SCALE_MILLION),
+            MetricFormatType::BdtBillion => Some(SCALE_BILLION),
             _ => None,
         }
     }
@@ -484,6 +472,7 @@ impl MetricFormatType {
             MetricFormatType::BdtLakh => "BDT Lakh (L)",
             MetricFormatType::BdtThousand => "BDT Thousand (K)",
             MetricFormatType::BdtMillion => "BDT Million (M)",
+            MetricFormatType::BdtBillion => "BDT Billion (B)",
             MetricFormatType::StandardCommas => "Decimal / Commas",
             MetricFormatType::PercentAsIs => "Percent (% as-is, e.g. 8.5%)",
             MetricFormatType::PercentDiv100 => "Percent (÷100 & %, e.g. 0.085 -> 8.5%)",
@@ -558,7 +547,8 @@ pub fn format_metric_value(
         MetricFormatType::BdtCrore
         | MetricFormatType::BdtLakh
         | MetricFormatType::BdtThousand
-        | MetricFormatType::BdtMillion => match resolved_type.scale() {
+        | MetricFormatType::BdtMillion
+        | MetricFormatType::BdtBillion => match resolved_type.scale() {
             Some(sc) => sc.format(val, dec),
             None => format_with_commas(val, dec),
         },
@@ -1866,11 +1856,12 @@ pub enum PivotScale {
     Lakh,
     Million,
     Crore,
+    Billion,
 }
 
 impl PivotScale {
     pub fn all() -> &'static [PivotScale] {
-        &[PivotScale::Global, PivotScale::Plain, PivotScale::Thousand, PivotScale::Lakh, PivotScale::Million, PivotScale::Crore]
+        &[PivotScale::Global, PivotScale::Plain, PivotScale::Thousand, PivotScale::Lakh, PivotScale::Million, PivotScale::Crore, PivotScale::Billion]
     }
 
     pub fn label(&self) -> &'static str {
@@ -1881,6 +1872,7 @@ impl PivotScale {
             PivotScale::Lakh => "Lakh",
             PivotScale::Million => "Million",
             PivotScale::Crore => "Crore",
+            PivotScale::Billion => "Billion",
         }
     }
 
@@ -1893,6 +1885,7 @@ impl PivotScale {
             PivotScale::Lakh => Some(MetricFormatType::BdtLakh),
             PivotScale::Million => Some(MetricFormatType::BdtMillion),
             PivotScale::Crore => Some(MetricFormatType::BdtCrore),
+            PivotScale::Billion => Some(MetricFormatType::BdtBillion),
         }
     }
 }

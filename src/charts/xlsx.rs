@@ -248,7 +248,7 @@ fn add_chart_sheet_scaled(wb: &mut Workbook, sheet_name: &str, data: &ChartData,
         int: Format::new().set_num_format(num_code(0, false, true)).set_font_name(t::FONT_EXCEL),
         head: Format::new().set_bold().set_font_name(t::FONT_EXCEL).set_border_bottom(rust_xlsxwriter::FormatBorder::Thin),
         text: Format::new().set_font_name(t::FONT_EXCEL),
-        lp: super::labels::LabelPlan::new(spec, opts),
+        lp: super::labels::LabelPlan::for_data(data, opts),
         dropped: super::labels::dropped_labels(data, opts, 720.0, 360.0),
         segs: if spec.inside_labels && spec.stack != Stack::Grouped {
             let l = super::layout::layout_chart(data, egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(720.0, 360.0)), &LayoutOpts { dark: false, ..opts.clone() }, &super::layout::ApproxMeasure);

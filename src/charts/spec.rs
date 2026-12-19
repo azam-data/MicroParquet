@@ -314,11 +314,12 @@ pub enum ChartScale {
     Lakh,
     Million,
     Crore,
+    Billion,
 }
 
 impl ChartScale {
     pub fn all() -> &'static [ChartScale] {
-        &[ChartScale::Follow, ChartScale::Plain, ChartScale::Thousand, ChartScale::Lakh, ChartScale::Million, ChartScale::Crore]
+        &[ChartScale::Follow, ChartScale::Plain, ChartScale::Thousand, ChartScale::Lakh, ChartScale::Million, ChartScale::Crore, ChartScale::Billion]
     }
     pub fn label(&self) -> &'static str {
         match self {
@@ -328,6 +329,7 @@ impl ChartScale {
             ChartScale::Lakh => "Lakh",
             ChartScale::Million => "Million",
             ChartScale::Crore => "Crore",
+            ChartScale::Billion => "Billion",
         }
     }
     /// The scale to divide by; `None` = no division. `Follow` is resolved by the caller.
@@ -339,6 +341,7 @@ impl ChartScale {
             ChartScale::Lakh => Some(MetricFormatType::BdtLakh.scale()),
             ChartScale::Million => Some(MetricFormatType::BdtMillion.scale()),
             ChartScale::Crore => Some(MetricFormatType::BdtCrore.scale()),
+            ChartScale::Billion => Some(MetricFormatType::BdtBillion.scale()),
         }
     }
 }
@@ -414,11 +417,12 @@ pub enum LabelUnit {
     Lakh,
     Million,
     Crore,
+    Billion,
 }
 
 impl LabelUnit {
     pub fn all() -> &'static [LabelUnit] {
-        &[LabelUnit::AsView, LabelUnit::Absolute, LabelUnit::Thousand, LabelUnit::Lakh, LabelUnit::Million, LabelUnit::Crore]
+        &[LabelUnit::AsView, LabelUnit::Absolute, LabelUnit::Thousand, LabelUnit::Lakh, LabelUnit::Million, LabelUnit::Crore, LabelUnit::Billion]
     }
     pub fn label(&self) -> &'static str {
         match self {
@@ -428,6 +432,7 @@ impl LabelUnit {
             LabelUnit::Lakh => "Lakh",
             LabelUnit::Million => "Million",
             LabelUnit::Crore => "Crore",
+            LabelUnit::Billion => "Billion",
         }
     }
     /// BDT per unit; `None` = as in the view.
@@ -439,6 +444,7 @@ impl LabelUnit {
             LabelUnit::Lakh => Some(100_000.0),
             LabelUnit::Million => Some(1_000_000.0),
             LabelUnit::Crore => Some(10_000_000.0),
+            LabelUnit::Billion => Some(1_000_000_000.0),
         }
     }
 }
@@ -686,12 +692,7 @@ impl Default for ChartTarget {
 impl ChartTarget {
     /// The target in the column's own unit (BDT for money).
     pub fn raw(&self) -> f64 {
-        self.value * match self.unit {
-            crate::kpi::KpiUnit::Crore => 10_000_000.0,
-            crate::kpi::KpiUnit::Lakh => 100_000.0,
-            crate::kpi::KpiUnit::Million => 1_000_000.0,
-            _ => 1.0,
-        }
+        self.value * self.unit.divisor()
     }
 }
 

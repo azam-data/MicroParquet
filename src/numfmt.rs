@@ -1,0 +1,126 @@
+//! The one number formatter (v6 F3): the six display units and the rules every screen, chart and
+//! export follows. Plain functions, no drawing.
+//!
+//! * Units: Plain, K (thousand), L (lakh), M (million), Cr (crore), B (billion).
+//! * Axis ticks never repeat: if two ticks would read the same, decimals are added until they differ
+//!   (so "1B, 1B, 0B" never happens).
+//! * Bar values keep two significant figures on the smallest bar (120.3 M shown in billions reads
+//!   0.12 B, not 0.1 B).
+
+/// A display unit for amounts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Plain,
+    K,
+    L,
+    M,
+    Cr,
+    B,
+}
+
+impl Unit {
+    /// Menu order.
+    pub const ALL: [Unit; 6] = [Unit::Plain, Unit::K, Unit::L, Unit::M, Unit::Cr, Unit::B];
+
+    /// What the amount is divided by.
+    pub fn divisor(self) -> f64 {
+        match self {
+            Unit::Plain => 1.0,
+            Unit::K => 1_000.0,
+            Unit::L => 100_000.0,
+            Unit::M => 1_000_000.0,
+            Unit::Cr => 10_000_000.0,
+            Unit::B => 1_000_000_000.0,
+        }
+    }
+
+    /// The text after the number; empty for Plain.
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Unit::Plain => "",
+            Unit::K => "K",
+            Unit::L => "L",
+            Unit::M => "M",
+            Unit::Cr => "Cr",
+            Unit::B => "B",
+        }
+    }
+
+    /// The word for menus.
+    pub fn label(self) -> &'static str {
+        match self {
+            Unit::Plain => "Plain",
+            Unit::K => "Thousand",
+            Unit::L => "Lakh",
+            Unit::M => "Million",
+            Unit::Cr => "Crore",
+            Unit::B => "Billion",
+        }
+    }
+}
+
+/// The text shown for a number that is missing or not finite. Never "0".
+pub const NO_NUMBER: &str = "\u{2014}";
+
+/// `value` in `unit` with `decimals`, thousands separators and the suffix ("25.00 M"); Plain has no suffix.
+pub fn format(value: f64, unit: Unit, decimals: usize) -> String {
+    if !value.is_finite() {
+        return NO_NUMBER.to_string();
+    }
+    let body = crate::models::format_with_commas(value / unit.divisor(), decimals);
+    match unit {
+        Unit::Plain => body,
+        u => format!("{} {}", body, u.suffix()),
+    }
+}
+
+/// Decimals for the value labels of bars: at least `base`, and enough that the smallest non-zero value
+/// (already divided into the unit) shows two significant figures, up to 3 decimals.
+pub fn label_decimals(scaled_values: impl IntoIterator<Item = f64>, base: usize) -> usize {
+    let min = scaled_values.into_iter().filter(|v| v.is_finite() && *v != 0.0).map(f64::abs).fold(f64::INFINITY, f64::min);
+    if !min.is_finite() {
+        return base;
+    }
+    let need = (1.0 - min.log10().floor()).clamp(1.0, 3.0) as usize;
+    base.max(need)
+}
+
+/// Decimals for the tick labels of an axis: `start` (what the step needs), raised until no two tick
+/// labels read the same. Gives up at 6.
+pub fn distinct_tick_decimals(ticks: &[f64], start: usize) -> usize {
+    let mut d = start;
+    while d < 6 {
+        let mut seen = std::collections::HashSet::new();
+        let all_distinct = ticks.iter().all(|t| seen.insert(crate::models::format_with_commas(*t, d)));
+        if all_distinct {
+            return d;
+        }
+        d += 1;
+    }
+    d
+}
+
+/// A money scale: the value is divided by `divisor` and shown with `suffix`
+/// ("2.50 Cr"); reports name it in the header with `unit` ("Balance (BDT Cr)").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MoneyScale {
+    pub divisor: f64,
+    pub suffix: &'static str,
+    pub unit: &'static str,
+}
+
+pub const SCALE_THOUSAND: MoneyScale = MoneyScale { divisor: 1_000.0, suffix: "K", unit: "BDT K" };
+pub const SCALE_MILLION: MoneyScale = MoneyScale { divisor: 1_000_000.0, suffix: "M", unit: "BDT M" };
+pub const SCALE_LAKH: MoneyScale = MoneyScale { divisor: 100_000.0, suffix: "L", unit: "BDT L" };
+pub const SCALE_CRORE: MoneyScale = MoneyScale { divisor: 10_000_000.0, suffix: "Cr", unit: "BDT Cr" };
+pub const SCALE_BILLION: MoneyScale = MoneyScale { divisor: 1_000_000_000.0, suffix: "B", unit: "BDT B" };
+
+impl MoneyScale {
+    /// `value` divided by the scale, with thousands separators and the suffix: "25.00 M".
+    pub fn format(&self, value: f64, decimals: usize) -> String {
+        if !value.is_finite() {
+            return NO_NUMBER.to_string();
+        }
+        format!("{} {}", crate::models::format_with_commas(value / self.divisor, decimals), self.suffix)
+    }
+}

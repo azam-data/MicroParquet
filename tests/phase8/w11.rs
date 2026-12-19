@@ -33,7 +33,11 @@ fn narrow_n(n: usize, stack: Stack, inside: bool) -> ChartData {
         }
     }
     let df = DataFrame::new(vec![Series::new("Month".into(), m).into(), Series::new("Product".into(), p).into(), Series::new("Balance".into(), v).into()]).expect("df");
-    let s = ChartSpec { category: "Month".into(), series: Some("Product".into()), value: Some("Balance".into()), agg: ChartAgg::Sum, kind: ChartKind::Bar, stack, top_n: 500, inside_labels: inside, ..Default::default() };
+    let mut s = ChartSpec { category: "Month".into(), series: Some("Product".into()), value: Some("Balance".into()), agg: ChartAgg::Sum, kind: ChartKind::Bar, stack, top_n: 500, inside_labels: inside, ..Default::default() };
+    // one decimal, set by hand: the tiny 0.04 would otherwise raise every label to three decimals (F3's two-figure rule)
+    if inside {
+        s.labels.decimals = Some(1);
+    }
     compute(df.lazy(), &s).expect("the chart")
 }
 
@@ -56,6 +60,8 @@ fn rule(seg: egui::Rect, text: egui::Vec2, column: bool) -> &'static str {
 /// other label, white or ink by contrast (never the series colour), and the segments below the share asked for have none.
 fn check_labels(l: &ChartLayout, d: &ChartData, m: &dyn Measure, min_pct: f64, what: &str) -> (usize, usize, usize) {
     let column = !d.spec.horizontal;
+    // the decimals the chart's labels really use (F3: the smallest amount keeps two significant figures)
+    let dec = micro_parquet::charts::labels::LabelPlan::for_data(d, &opts(false, 1)).opts.decimals;
     let pt = micro_parquet::charts::tokens::data_label_pt();
     let segments: Vec<&micro_parquet::charts::layout::Mark> = l.marks.iter().filter(|x| x.kind == MarkKind::Segment).collect();
     let labels: Vec<&micro_parquet::charts::layout::LText> = l.texts.iter().filter(|t| t.role == Role::Cell).collect();
@@ -74,7 +80,7 @@ fn check_labels(l: &ChartLayout, d: &ChartData, m: &dyn Measure, min_pct: f64, w
         // the text this segment would carry
         let text = match d.spec.stack {
             Stack::Percent => format!("{}%", micro_parquet::models::format_with_commas(share, 1)),
-            _ => micro_parquet::charts::axis::value_text(seg.value.unwrap_or(0.0), micro_parquet::charts::axis::ValueKind::Amount, 1, false),
+            _ => micro_parquet::charts::axis::value_text(seg.value.unwrap_or(0.0), micro_parquet::charts::axis::ValueKind::Amount, dec, false),
         };
         let sz = m.size(&text, pt, false);
         match (rule(seg.rect, sz, column), sl) {

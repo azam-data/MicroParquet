@@ -137,7 +137,7 @@ impl MicroParquetApp {
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut t.value).speed(1.0));
                     egui::ComboBox::from_id_salt("target_unit").width(theme::ANALYTICS_UNIT_W).selected_text(t.unit.label()).show_ui(ui, |ui| {
-                        for u in [KpiUnit::Crore, KpiUnit::Lakh, KpiUnit::Million, KpiUnit::Absolute, KpiUnit::Percent] {
+                        for u in [KpiUnit::Crore, KpiUnit::Lakh, KpiUnit::Million, KpiUnit::Absolute, KpiUnit::Percent, KpiUnit::Thousand, KpiUnit::Billion] {
                             ui.selectable_value(&mut t.unit, u, u.label());
                         }
                     });

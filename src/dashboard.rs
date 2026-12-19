@@ -324,6 +324,7 @@ pub enum ItemUnit {
     Million,
     Thousand,
     Absolute,
+    Billion,
 }
 
 /// The edition's own unit: Crore in MicroParquet, whole amounts in Pivotry.
@@ -334,12 +335,13 @@ impl Default for ItemUnit {
 }
 
 impl ItemUnit {
-    pub const ALL: [ItemUnit; 5] = [ItemUnit::Crore, ItemUnit::Lakh, ItemUnit::Million, ItemUnit::Thousand, ItemUnit::Absolute];
+    pub const ALL: [ItemUnit; 6] = [ItemUnit::Crore, ItemUnit::Lakh, ItemUnit::Million, ItemUnit::Billion, ItemUnit::Thousand, ItemUnit::Absolute];
     pub fn label(self) -> &'static str {
         match self {
             ItemUnit::Crore => "Crore",
             ItemUnit::Lakh => "Lakh",
             ItemUnit::Million => "Million",
+            ItemUnit::Billion => "Billion",
             ItemUnit::Thousand => "Thousand",
             ItemUnit::Absolute => if crate::edition::HAS_BANKING { "Absolute (BDT)" } else { "Plain numbers" },
         }
@@ -349,6 +351,7 @@ impl ItemUnit {
             ItemUnit::Crore => 10_000_000.0,
             ItemUnit::Lakh => 100_000.0,
             ItemUnit::Million => 1_000_000.0,
+            ItemUnit::Billion => 1_000_000_000.0,
             ItemUnit::Thousand => 1_000.0,
             ItemUnit::Absolute => 1.0,
         }
@@ -359,6 +362,7 @@ impl ItemUnit {
             ItemUnit::Crore => "Cr",
             ItemUnit::Lakh => "Lakh",
             ItemUnit::Million => "M",
+            ItemUnit::Billion => "B",
             ItemUnit::Thousand => "K",
             ItemUnit::Absolute => if crate::edition::HAS_BANKING { "BDT" } else { "" },
         }
