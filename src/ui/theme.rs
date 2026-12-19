@@ -536,7 +536,7 @@ pub const TEXT_MONO: f32 = 13.0;
 /// The progress bar in the status bar.
 pub const PROGRESS_BAR_W: f32 = 120.0;
 /// The schema dialog: width, the preview's fixed 5 rows, and the columns list.
-pub const SCHEMA_DIALOG_W: f32 = 1040.0;
+pub const SCHEMA_DIALOG_W: f32 = 1120.0;
 /// The narrowest the schema dialog can be made: its header buttons still fit.
 pub const SCHEMA_DIALOG_MIN_W: f32 = 640.0;
 /// The size of the schema dialog's own native window, and the smallest it can be made.
@@ -566,6 +566,7 @@ pub const SCHEMA_COL_REVERSE_W: f32 = 72.0;
 pub const SCHEMA_COL_NAME_W: f32 = 150.0;
 pub const SCHEMA_COL_RENAME_W: f32 = 120.0;
 pub const SCHEMA_COL_TYPE_W: f32 = 104.0;
+pub const SCHEMA_COL_TREAT_W: f32 = 104.0; // v6 D2 "Treat as"
 pub const SCHEMA_COL_PII_W: f32 = 104.0;
 pub const SCHEMA_COL_SIGN_W: f32 = 104.0;
 pub const SCHEMA_COL_FAIL_W: f32 = 72.0;
@@ -1728,6 +1729,17 @@ pub fn modal<'a>(title: &str) -> Dialog<'a> {
     Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false }
 }
 
+/// Tells the dialog log (what the layout tests read) that a prototype dialog was drawn in `window`.
+pub fn report_proto_dialog(ctx: &egui::Context, title: &str, window: egui::Rect, bounds: egui::Rect) {
+    let report = DialogReport { window, header: egui::Rect::NOTHING, footer: egui::Rect::NOTHING, body: window, bounds };
+    ctx.data_mut(|d| {
+        d.insert_temp(egui::Id::new(("dialog_report", title)), report);
+        let log = d.get_temp_mut_or_default::<DialogLog>(egui::Id::new("dialog_log"));
+        log.0.retain(|(t, _)| t != title);
+        log.0.push((title.to_string(), report));
+    });
+}
+
 impl<'a> Dialog<'a> {
     pub fn collapsible(mut self, v: bool) -> Self {
         self.collapsible = v;
@@ -1849,6 +1861,26 @@ impl<'a> Dialog<'a> {
     }
 }
 
+// v6 D2: the Manage columns dialog (renderColumnsDialog; Tailwind units are 12.5 px)
+pub const MC_HEADER_H: f32 = 60.0; // px-5 py-3 + 14 px title + 11 px subtitle, line height 1.5
+pub const MC_TOOLBAR_H: f32 = 40.0; // px-5 py-2 + a 12 px input
+pub const MC_PAD_X: f32 = 25.0; // px-5
+pub const MC_PAD_Y: f32 = 15.0; // py-3
+pub const MC_SUB_SIZE: f32 = 11.0;
+pub const MC_TEXT: f32 = 12.0;
+pub const MC_SEARCH_W: f32 = 175.0; // w-56
+pub const MC_BTN_GAP: f32 = 12.5; // gap-2 (the xs buttons: 8 px)
+pub const MC_BTN_PAD: egui::Vec2 = egui::vec2(10.0, 3.5);
+pub const MC_CELL_PAD: f32 = 4.6875; // p-1.5
+pub const MC_ROW_H: f32 = 33.0; // p-1.5 + a 12 px input (py-0.5) at line height 1.5
+pub const MC_INPUT_H: f32 = 22.0;
+pub const MC_BTN_H: f32 = 26.0; // pv-btn: py-1 + 11.5 px at 1.5
+pub const MC_XS_H: f32 = 20.0; // pv-btn-xs
+pub const MC_HEAD_H: f32 = 18.0;
+pub const MC_HEAD_SIZE: f32 = 10.5;
+pub const MC_W_ORDER: f32 = 55.0; // the prototype auto-sizes this column to its arrows
+pub const MC_W_KEEP: f32 = 37.5; // w-12
+pub const MC_W_DEC: f32 = 62.5; // w-20
 /// v6 S3: the prototype's dialog frame (`.pv-scrim` centring, a `rounded-xl` box with a header row: a 14 px semibold title on the left
 /// and a ghost "✕" on the right, a rule under it). Any v6 dialog can use it; Settings is the first.
 pub const PROTO_DIALOG_RADIUS: f32 = 9.375;

@@ -2,6 +2,7 @@
 
 pub mod home;
 pub mod kpis;
+pub mod manage_columns;
 pub mod model;
 pub mod model_link;
 pub mod pivots;

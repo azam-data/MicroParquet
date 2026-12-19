@@ -9,6 +9,9 @@ pub struct ColumnsState {
     pub rename_new: String,
     /// Formats chosen with "Apply": applied together with the column step it adds.
     pub apply_formats: Option<Vec<(String, ColumnFormatSpec)>>,
+    /// v6 D2: the "Find a column" text and the "Rename to" the owner typed, by the column's name in the file.
+    pub query: String,
+    pub renames: HashMap<String, String>,
 }
 
 impl Default for ColumnsState {
@@ -18,92 +21,48 @@ impl Default for ColumnsState {
             rename_old: String::new(),
             rename_new: String::new(),
             apply_formats: None,
+            query: String::new(),
+            renames: HashMap::new(),
         }
     }
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_columns_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E546} Manage columns")
-            .collapsible(false)
-            .default_width(theme::DIALOG_W_TOOL)
-            .show(ctx, |dlg| {
-              dlg.body(|ui| {
-                ui.strong("1. Keep/Drop, Reorder & Set Per-Column Display Format:");
-                egui::ScrollArea::vertical()
-                    .max_height(theme::LIST_MAX_H_L)
-                    .show(ui, |ui| {
-                        let len = self.columns.list.len();
-                        let mut swap_pair: Option<(usize, usize)> = None;
-                        for i in 0..len {
-                            ui.horizontal(|ui| {
-                                if ui.small_button("\u{E08E}").clicked() && i > 0 {
-                                    swap_pair = Some((i, i - 1));
-                                }
-                                if ui.small_button("\u{E03E}").clicked() && i + 1 < len {
-                                    swap_pair = Some((i, i + 1));
-                                }
-                                let (ref col_name, ref mut is_checked, ref mut spec) =
-                                    self.columns.list[i];
-                                ui.checkbox(is_checked, col_name.as_str());
-
-                                egui::ComboBox::from_id_salt(format!("col_fmt_{}", i))
-                                    .selected_text(spec.fmt_type.label())
-                                    .show_ui(ui, |ui| {
-                                        for ft in MetricFormatType::all() {
-                                            ui.selectable_value(
-                                                &mut spec.fmt_type,
-                                                *ft,
-                                                ft.label(),
-                                            );
-                                        }
-                                    });
-                                ui.label("Dec:");
-                                ui.add(
-                                    egui::DragValue::new(&mut spec.decimals).range(0..=6),
-                                );
-                            });
-                        }
-                        if let Some((a, b)) = swap_pair {
-                            self.columns.list.swap(a, b);
-                        }
-                    });
-
-                ui.separator();
-                ui.strong("2. Rename a Column:");
-                ui.horizontal(|ui| {
-                    crate::ui::colpick::SearchCombo::from_id_salt("ren_old")
-                        .selected_text(&self.columns.rename_old)
-                        .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                            for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                ui.selectable_value(&mut self.columns.rename_old, c.clone(), c);
-                            }
-                        });
-                    ui.label("->");
-                    ui.text_edit_singleline(&mut self.columns.rename_new);
-                    if ui.button("Rename").clicked() && !self.columns.rename_new.trim().is_empty() {
-                        step_to_apply = self.rename_step().map(|s| (s, false));
-                        close_modal = true;
-                    }
-                });
-              });
-              dlg.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if theme::primary_button(ui, "\u{E182} Apply Column Selection, Order & Formats").clicked() {
-                        self.columns.apply_formats =
-                            Some(self.columns.list.iter().map(|(c, _, spec)| (c.clone(), *spec)).collect());
-                        step_to_apply = self.tool_step(&ActiveToolModal::ManageColumns).map(|s| (s, false));
-                        close_modal = true;
-                    }
-                    if ui.button("Close").clicked() {
-                        close_modal = true;
-                    }
-                });
-              });
-            });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+    /// The Manage columns dialog (v6 D2: drawn in `ui::v6::manage_columns`). Apply adds the selection as one step and each typed
+    /// rename as its own step after it; editing a rename step changes just that rename.
+    pub(crate) fn render_columns_modal(&mut self, ctx: &egui::Context, _avail_cols: Vec<String>) -> ModalOutcome {
+        let rename_edit = self.editing.as_ref().is_some_and(|e| {
+            self.tabs.iter().find(|t| t.id == e.tab_id).and_then(|t| t.steps.get(e.index)).is_some_and(|s| matches!(s, TransformStep::RenameColumn { .. }))
+        });
+        let can_rename = self.editing.is_none() || rename_edit;
+        let reply = self.draw_manage_columns(ctx, can_rename);
+        if reply.close {
+            return ModalOutcome { close: true, step: None };
+        }
+        if !reply.apply {
+            return ModalOutcome { close: false, step: None };
+        }
+        if rename_edit {
+            let old = self.columns.rename_old.clone();
+            let new = self.columns.renames.get(&old).cloned().unwrap_or_default();
+            self.columns.rename_new = new;
+            return ModalOutcome { close: true, step: self.rename_step().map(|s| (s, false)) };
+        }
+        let renames = crate::ui::v6::manage_columns::typed_renames(&self.columns.list, &self.columns.renames);
+        // formats are kept under the name the column has afterwards
+        let shown = |c: &str| renames.iter().find(|(o, _)| o == c).map(|(_, n)| n.clone()).unwrap_or_else(|| c.to_string());
+        self.columns.apply_formats = Some(self.columns.list.iter().map(|(c, _, spec)| (shown(c), *spec)).collect());
+        let select = self.tool_step(&ActiveToolModal::ManageColumns).map(|s| (s, false));
+        if self.editing.is_some() || renames.is_empty() {
+            return ModalOutcome { close: true, step: select };
+        }
+        // the selection first, then each rename, all through the one path that adds a step to the tab
+        if let Some((step, new_tab)) = select {
+            self.push_step_to_active_tab(step, new_tab);
+        }
+        for (old_name, new_name) in renames {
+            self.push_step_to_active_tab(TransformStep::RenameColumn { old_name, new_name }, false);
+        }
+        ModalOutcome { close: true, step: None }
     }
 }

@@ -189,6 +189,9 @@ pub struct ColumnSchemaConfig {
     /// balances that arrive negative).
     #[serde(default, skip_serializing_if = "is_false")]
     pub reverse_sign: bool,
+    /// v6 D2 "Treat as" (`treat_as::TreatAs`); none = the app's guess from the name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub treat_as: Option<crate::treat_as::TreatAs>,
 }
 
 impl ColumnSchemaConfig {

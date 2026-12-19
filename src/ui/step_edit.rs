@@ -260,6 +260,7 @@ impl MicroParquetApp {
                 self.columns.list = list;
             }
             TransformStep::RenameColumn { old_name, new_name } => {
+                self.columns.renames.insert(old_name.clone(), new_name.clone());
                 self.columns.rename_old = old_name;
                 self.columns.rename_new = new_name;
             }

@@ -462,6 +462,15 @@ impl MicroParquetApp {
             return;
         };
         if let Some(tab) = self.tabs.get_mut(idx) {
+            // v6 D2: a "Treat as" the owner chose sets that column's summary; no choice leaves the name-based default
+            if let TabSource::SingleFile { config, .. } = &new_source {
+                for c in config.columns.iter().filter(|c| !c.drop) {
+                    let name = c.final_name();
+                    if let Some(t) = c.treat_as {
+                        tab.summary.insert(name.clone(), t.summary(tab.control_col.as_deref(), &name));
+                    }
+                }
+            }
             tab.source = new_source;
             tab.steps = steps;
             tab.parse_failures = parse_failures;

@@ -135,7 +135,7 @@ fn a_modal_dialog_may_cover_the_right_panel_and_the_schema_dialog_is_not_squeeze
     let central = theme::central_area(&ctx);
     assert!((area.width() - 1219.05).abs() < 0.5 && (r.bounds.width() - (1219.05 - 32.0)).abs() < 0.6, "the dialog may be {} wide at most: {:?}", 1219.05 - 32.0, r.bounds);
     assert!(central.right() < area.right() - theme::RIGHT_PANEL_W + 1.0, "the right panel lies beside the central area: {central:?}");
-    // the Schema dialog asks for 1040 + the frame: it gets it, more than the 871 the central area would allow
+    // the Schema dialog asks for 1120 + the frame: it gets it, more than the 871 the central area would allow
     assert!(r.window.width() > 1000.0 && r.window.width() <= 1187.5, "{:?}", r.window);
     assert!(r.window.right() > central.right(), "it covers the right panel: dialog {:?}, central area {central:?}", r.window);
     assert!(inside(r.footer, area.shrink(theme::DIALOG_EDGE)), "the footer {:?} is inside the area {area:?}", r.footer);
