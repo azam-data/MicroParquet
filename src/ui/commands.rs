@@ -598,7 +598,7 @@ impl MicroParquetApp {
                                         .hint_text(egui::RichText::new(crate::ui::v6::words::PALETTE_HINT).size(theme::SEARCH_INPUT).color(c.muted))
                                         .font(egui::FontId::proportional(theme::SEARCH_INPUT))
                                         .frame(false)
-                                        .desired_width((ui.available_width() - esc_w - 2.0 * theme::SEARCH_HEAD_GAP).max(40.0)),
+                                        .desired_width((ui.available_width() - esc_w - 2.0 * theme::SEARCH_HEAD_GAP).max(theme::SEARCH_INPUT_MIN_W)),
                                 );
                                 if self.command_focus {
                                     edit.request_focus();
@@ -632,26 +632,40 @@ impl MicroParquetApp {
                                 for (row, idx) in results.iter().enumerate() {
                                     let it = &items[*idx];
                                     let on_cursor = row == self.command_cursor;
-                                    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::SEARCH_ROW_H), egui::Sense::click());
+                                    let row_w = ui.available_width();
+                                    let dim = it.reason.is_some();
+                                    let text_col = if dim { c.muted } else { c.text };
+                                    let group = ui.painter().layout_no_wrap(it.group.to_uppercase(), egui::FontId::new(theme::SEARCH_GROUP, theme::family_semibold()), c.accent);
+                                    let gw = group.size().x;
+                                    let label = ui.painter().layout_no_wrap(it.label.clone(), egui::FontId::new(theme::SEARCH_LABEL, theme::family_medium()), text_col);
+                                    let label_w = label.size().x;
+                                    let name_x = theme::SEARCH_ROW_PAD_X + gw + theme::SEARCH_GROUP_GAP;
+                                    // the reason, in the prototype's hint place on the right when it fits beside the name; when it does not it
+                                    // wraps under the name (the whole reason stays readable, as Phase 8 W6 asked)
+                                    let hint = it.reason.map(|why| ui.painter().layout_no_wrap(why.to_string(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted));
+                                    let hint_fits = hint.as_ref().is_some_and(|h| row_w - theme::SEARCH_ROW_PAD_X - h.size().x > name_x + label_w + theme::SEARCH_GROUP_GAP);
+                                    let wrapped = match (&hint, hint_fits) {
+                                        (Some(_), false) => it.reason.map(|why| ui.painter().layout(why.to_string(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted, (row_w - name_x - theme::SEARCH_ROW_PAD_X).max(theme::SEARCH_INPUT_MIN_W))),
+                                        _ => None,
+                                    };
+                                    let row_h = theme::SEARCH_ROW_H + wrapped.as_ref().map_or(0.0, |g| g.size().y);
+                                    let (rect, r) = ui.allocate_exact_size(egui::vec2(row_w, row_h), egui::Sense::click());
                                     if on_cursor || r.hovered() {
                                         ui.painter().rect_filled(rect, theme::SEARCH_ROW_RADIUS, c.hover);
                                     }
-                                    let dim = it.reason.is_some();
-                                    let text_col = if dim { c.muted } else { c.text };
                                     let x = rect.left() + theme::SEARCH_ROW_PAD_X;
-                                    let group = ui.painter().layout_no_wrap(it.group.to_uppercase(), egui::FontId::new(theme::SEARCH_GROUP, theme::family_semibold()), c.accent);
-                                    let gw = group.size().x;
-                                    ui.painter().galley(egui::pos2(x, rect.center().y - group.size().y / 2.0), group, c.accent);
-                                    let label = ui.painter().layout_no_wrap(it.label.clone(), egui::FontId::new(theme::SEARCH_LABEL, theme::family_medium()), text_col);
-                                    let label_w = label.size().x;
-                                    ui.painter().galley(egui::pos2(x + gw + theme::SEARCH_GROUP_GAP, rect.center().y - label.size().y / 2.0), label, text_col);
-                                    if let Some(why) = it.reason {
-                                        let hint = ui.painter().layout_no_wrap(why.to_string(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted);
-                                        let hx = rect.right() - theme::SEARCH_ROW_PAD_X - hint.size().x;
-                                        // (a reason that would run into the name is left to the hover text)
-                                        if hx > x + gw + theme::SEARCH_GROUP_GAP + label_w + theme::SEARCH_GROUP_GAP {
-                                            ui.painter().galley(egui::pos2(hx, rect.center().y - hint.size().y / 2.0), hint, c.muted);
+                                    let line_y = rect.top() + theme::SEARCH_ROW_H / 2.0;
+                                    ui.painter().galley(egui::pos2(x, line_y - group.size().y / 2.0), group, c.accent);
+                                    ui.painter().galley(egui::pos2(rect.left() + name_x, line_y - label.size().y / 2.0), label, text_col);
+                                    match (hint, wrapped) {
+                                        (Some(h), None) => {
+                                            let hx = rect.right() - theme::SEARCH_ROW_PAD_X - h.size().x;
+                                            ui.painter().galley(egui::pos2(hx, line_y - h.size().y / 2.0), h, c.muted);
                                         }
+                                        (_, Some(g)) => {
+                                            ui.painter().galley(egui::pos2(rect.left() + name_x, rect.top() + theme::SEARCH_ROW_H - theme::SEARCH_ROW_PAD_Y), g, c.muted);
+                                        }
+                                        _ => {}
                                     }
                                     let r = match &it.full_reason {
                                         Some(full) => r.on_hover_text(full),

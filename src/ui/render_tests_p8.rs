@@ -2077,8 +2077,8 @@ fn w6_ctrl_k_rows_with_a_long_reason_wrap_under_their_title_and_nothing_overlaps
         let p = rig.draw(3);
         let row = text_box(&p, "Chart this result").unwrap_or_else(|| panic!("{what}: the row: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>()));
         let area = rig.ctx.memory(|m| m.area_rect(egui::Id::new("command_palette"))).expect("the search was drawn");
-        // the reason is the 'Needs a result tab' sentence of Phase 7, whole, below the title and inside the search
-        let lines: Vec<&(String, egui::Rect)> = p.glyphs.iter().filter(|(t, b)| inside(*b, area) && b.top() >= row.bottom() - 1.0 && b.top() < row.bottom() + 60.0 && !t.contains("Chart this result")).collect();
+        // the reason is the 'Needs a result tab' sentence of Phase 7, whole and inside the search (v6 S4: right of the title when it fits, else below)
+        let lines: Vec<&(String, egui::Rect)> = p.glyphs.iter().filter(|(t, b)| inside(*b, area) && b.top() >= row.top() - 3.0 && b.top() < row.bottom() + 60.0 && !t.contains("Chart this result") && !t.contains("VISUALISE")).collect();
         let text: String = lines.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>().join(" ");
         assert!(text.contains("Open a tool's result tab") && text.contains("to chart it."), "{what}: the whole reason is shown: {text:?}");
         let reason = "Open a tool's result tab (for example the gap ladder or the IRRBB scenarios) to chart it.";

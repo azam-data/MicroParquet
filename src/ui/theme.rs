@@ -938,6 +938,9 @@ pub const SEARCH_LIST_PAD: f32 = 4.6875;
 pub const SEARCH_LIST_MAX_H: f32 = 340.0 - 2.0 * SEARCH_LIST_PAD;
 /// A row: px-3 py-2 around a 12.5 px label at line height 1.5.
 pub const SEARCH_ROW_PAD_X: f32 = 9.375;
+pub const SEARCH_ROW_PAD_Y: f32 = 6.25;
+/// The least width the box keeps in a very narrow window.
+pub const SEARCH_INPUT_MIN_W: f32 = 40.0;
 pub const SEARCH_ROW_H: f32 = 2.0 * 6.25 + 12.5 * 1.5;
 /// rounded-lg.
 pub const SEARCH_ROW_RADIUS: f32 = 6.25;
