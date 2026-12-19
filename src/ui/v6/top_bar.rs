@@ -403,7 +403,7 @@ impl MicroParquetApp {
         let font = egui::FontId::new(theme::TEXT_SHELL_NAME, theme::family_medium());
         let mut buf: Option<String> = ui.data(|d| d.get_temp::<String>(buf_id)).filter(|_| editable);
         if let Some(text) = buf.as_mut() {
-            ui.painter().rect(rect, theme::SHELL_BTN_RADIUS, c.surface, theme::line(c.accent));
+            ui.painter().rect(rect, theme::SHELL_NAME_RADIUS, c.surface, theme::line(c.accent));
             let te = egui::TextEdit::singleline(text).id(id).font(font).text_color(c.text).frame(false).margin(theme::SHELL_NAME_PAD).desired_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
             let resp = ui.put(rect, te);
             if !resp.has_focus() && !resp.lost_focus() {
@@ -425,9 +425,8 @@ impl MicroParquetApp {
         }
         let label = self.shell_project_label();
         let resp = ui.interact(rect, id.with("show"), if editable { egui::Sense::click() } else { egui::Sense::hover() });
-        if editable && resp.hovered() {
-            ui.painter().rect_stroke(rect, theme::SHELL_BTN_RADIUS, theme::line(c.border));
-        }
+        // the prototype's input: a 1 px border, 6 px corners, darker on hover
+        ui.painter().rect_stroke(rect, theme::SHELL_NAME_RADIUS, theme::line(if editable && resp.hovered() { c.border_strong } else { c.border }));
         let mut job = egui::text::LayoutJob::single_section(label.clone(), egui::TextFormat::simple(font, c.text));
         job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
         let g = ui.fonts(|f| f.layout_job(job));

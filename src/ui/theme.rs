@@ -256,6 +256,8 @@ pub const TEXT_SHELL_BRAND: f32 = 13.0;
 pub const TEXT_SHELL_NAME: f32 = 12.0;
 pub const SHELL_NAME_W: f32 = 185.0;
 pub const SHELL_NAME_PAD: egui::Vec2 = egui::vec2(6.0, 2.0);
+/// The name box is the prototype's input: 1 px border, 6 px corners.
+pub const SHELL_NAME_RADIUS: f32 = 6.0;
 /// In a small window the name box narrows to this before the app's name goes, and below the second it is not shown.
 pub const SHELL_NAME_MIN_W: f32 = 80.0;
 pub const SHELL_NAME_HIDE_W: f32 = 24.0;
