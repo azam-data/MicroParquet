@@ -292,6 +292,8 @@ impl MicroParquetApp {
             }
             self.columns.rename_old = first.clone();
         }
+        self.columns.query.clear();
+        self.columns.renames.clear();
         self.columns.list = cols
             .iter()
             .map(|c| {

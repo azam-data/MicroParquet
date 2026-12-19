@@ -113,3 +113,15 @@ Compare with `pivotry/v6-shots/d1/prototype_Ribbon-*.png` (prototype) and `app_m
 - [ ] MicroParquet ▸ Analyse: the "MicroParquet only" badge, Treasury & ALM ▾, Loans & credit ▾, Islamic window ▾, Reports ▾, Data checks ▾, Saved tool runs…: each tool opens. Pivotry ▸ View ▸ Quick Analytics ▾ lists the scorecard, MoM variance, top movers, report packs, saved runs.
 - [ ] Menus open 4 px under their button; a click outside or Esc closes them. At 125% and in a narrow window (about 800 px) the row scrolls sideways rather than overlapping.
 - [ ] Known gaps (see docs/v6-d1-decisions.md): ~25 prototype items are drawn dimmed with "Not in the app yet" (Refresh, Parameters, Append, Keep / remove rows, Use first row as headers, Unpivot, Fill Down, Detect Types, Trim & Clean, UPPERCASE, Check total, Split Column, Column from Examples, Bin / Bucket, Index / Duplicate column, Window / Rank, Python Editor, Advanced Step Editor, Quality / Distribution / Formula Bar, Grid Zoom, Filter Bar, Sources). Tell me which you want built.
+
+
+## D2: Columns and types, Manage columns (PR in progress)
+Compare with `pivotry/v6-shots/d2/prototype_Columns-*.png` (prototype) and `app_microparquet_Columns-*.png` (app); dark ones are yours.
+- [ ] Open a CSV or Parquet file, "Columns & types…": there is a new "Treat as" column (Plain / Balance / Rate % / ID / key) after Type. A column named like a rate shows Rate %, an account or code column shows ID / key, a balance column Balance.
+- [ ] Set a number column whose name does not say rate (say "Factor_X") to Rate % and apply the schema. With a control column pinned, the totals row shows a weighted average for it, not a sum. Set an ID-like number to Plain: the totals row now sums it. Save the schema as a template and load it: the picks come back.
+- [ ] Data ▸ Rows & Columns ▸ Columns… opens Manage columns in the prototype's style: subtitle "n of m kept", Find a column, Keep all, Drop all, Sort A–Z, then the table.
+- [ ] Untick two columns, reorder one with the arrows, type a new name in "Rename to" for another, pick a display format, Apply: steps "keep/reorder" then "Rename" appear in the step list; Ctrl+Z takes each back; the formats show on the renamed column.
+- [ ] Give two columns the same new name: Apply is greyed and says why on hover.
+- [ ] Open an existing Rename step from the step list to edit it: the same dialog opens with the new name filled in; Apply changes just that step.
+- [ ] Known gaps (see docs/v6-d2-decisions.md): Columns and types keeps its old frame and layout (only Treat as added); no drag to reorder; Treat as drives the totals row only (pivots, KPIs and measures still guess rate from the name).
+

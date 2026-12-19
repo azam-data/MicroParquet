@@ -637,7 +637,7 @@ fn schema_preview_and_columns_list_use_the_same_heading_style() {
         for _ in 0..3 {
             let out = ctx.run(input.clone(), |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.allocate_ui(egui::vec2(1000.0, 600.0), |ui| {
+                    ui.allocate_ui(egui::vec2(theme::SCHEMA_DIALOG_W - 2.0 * theme::SPACE_M, 600.0), |ui| {
                         let mut reread = false;
                         app.schema_cards(ui, &mut modal, &mut reread, 600.0);
                     });

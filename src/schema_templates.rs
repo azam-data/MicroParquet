@@ -108,6 +108,7 @@ pub fn apply_template(detected: &IngestionConfig, template: &IngestionConfig) ->
                 rename_to: t.rename_to.clone(),
                 drop: t.drop,
                 reverse_sign: t.reverse_sign,
+                treat_as: t.treat_as,
             },
             None => d.clone(),
         })

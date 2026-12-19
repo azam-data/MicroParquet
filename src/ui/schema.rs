@@ -1,6 +1,7 @@
 //! Screen module `schema` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use micro_parquet::treat_as::TreatAs;
 
 pub const SCHEMA_TITLE_PARQUET: &str = "\u{E434} Columns and types";
 /// The column headings of the types list. Pivotry uses plain words and shows "Dr/Cr sign" only
@@ -8,9 +9,9 @@ pub const SCHEMA_TITLE_PARQUET: &str = "\u{E434} Columns and types";
 pub fn schema_headers(show_sign: bool) -> Vec<&'static str> {
     let mut v = vec!["Keep", "Column Name", "Rename to"];
     if micro_parquet::edition::HAS_BANKING {
-        v.extend(["Target Data Type", "PII Anonymizer"]);
+        v.extend(["Target Data Type", "Treat as", "PII Anonymizer"]);
     } else {
-        v.extend(["Type", "Hide personal data"]);
+        v.extend(["Type", "Treat as", "Hide personal data"]);
     }
     if show_sign {
         v.push("Dr/Cr Sign");
@@ -720,6 +721,7 @@ impl MicroParquetApp {
                     .column(Column::initial(theme::SCHEMA_COL_NAME_W).at_least(theme::SCHEMA_COL_MIN_W).clip(true))
                     .column(Column::initial(theme::SCHEMA_COL_RENAME_W).at_least(theme::SCHEMA_COL_MIN_W))
                     .column(Column::initial(theme::SCHEMA_COL_TYPE_W).at_least(theme::SCHEMA_COL_MIN_W))
+                    .column(Column::initial(theme::SCHEMA_COL_TREAT_W).at_least(theme::SCHEMA_COL_MIN_W))
                     .column(Column::initial(theme::SCHEMA_COL_PII_W).at_least(theme::SCHEMA_COL_MIN_W));
                 if show_sign {
                     tb = tb.column(Column::initial(theme::SCHEMA_COL_SIGN_W).at_least(theme::SCHEMA_COL_MIN_W));
@@ -793,6 +795,24 @@ impl MicroParquetApp {
                                             }
                                         });
                                 });
+                            });
+                            row.col(|ui| {
+                                // v6 D2 "Treat as": stored only when it differs from the app's guess from the name
+                                let guess = TreatAs::guess(&col_cfg.name);
+                                let mut shown = TreatAs::shown(col_cfg.treat_as, &col_cfg.name);
+                                ui.add_enabled_ui(!col_cfg.drop, |ui| {
+                                    egui::ComboBox::from_id_salt(format!("treat_{}", i))
+                                        .width(theme::SCHEMA_COMBO_W)
+                                        .selected_text(shown.label())
+                                        .show_ui(ui, |ui| {
+                                            for t in TreatAs::ALL {
+                                                ui.selectable_value(&mut shown, t, t.label());
+                                            }
+                                        })
+                                        .response
+                                        .on_hover_text(format!("How the numbers are read: Rate % is averaged with a weight, ID / key is counted, Balance and Plain add up. Guess from the name: {}.", guess.label()));
+                                });
+                                col_cfg.treat_as = TreatAs::to_store(shown, &col_cfg.name);
                             });
                             row.col(|ui| {
                                 ui.add_enabled_ui(convertible, |ui| {

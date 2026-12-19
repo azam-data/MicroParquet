@@ -50,6 +50,7 @@ pub mod model;
 pub mod model_calendar;
 pub mod models;
 pub mod numfmt;
+pub mod treat_as;
 pub mod mom;
 pub mod movers;
 #[cfg(feature = "banking")]

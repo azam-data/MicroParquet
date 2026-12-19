@@ -671,7 +671,7 @@ fn seg_button(ui: &mut egui::Ui, label: &str, on: bool, c: &ShellColours) -> egu
 }
 
 /// `pv-btn`: 11.5 px, bordered.
-fn pv_button(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> egui::Response {
+pub(super) fn pv_button(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> egui::Response {
     ui.add(
         egui::Button::new(
             egui::RichText::new(label)
@@ -686,7 +686,7 @@ fn pv_button(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> egui::Response
 }
 
 /// `pv-btn pv-btn-xs`: 11 px.
-fn pv_button_xs(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> egui::Response {
+pub(super) fn pv_button_xs(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> egui::Response {
     ui.add(
         egui::Button::new(
             egui::RichText::new(label)
