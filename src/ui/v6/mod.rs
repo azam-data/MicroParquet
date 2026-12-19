@@ -119,7 +119,7 @@ pub mod words {
         pub const SHOW_FOLDER: &str = "Show the saved file in its folder";
         pub const NEED_PROJECT: &str = "There is no saved project to copy. Ask the author to save the project first.";
         pub const NEED_SAVED: &str = "The project has changes that are not saved. Switch to Author mode and save it first.";
-        pub const COPY_DONE: &str = "Saved a copy. Attach it to an email or a Teams chat; it opens like the project, and Viewer mode shows only Dashboard, KPIs and Report:";
+        pub const COPY_DONE: &str = "Saved a copy. Attach it to an email or a Teams chat; it opens in Viewer mode, which shows only Dashboard, KPIs and Report:";
         pub const COPY_FAILED: &str = "The copy could not be saved:";
         pub const FOLDER_DONE: &str = "Folder opened: attach the file to an email or a Teams chat:";
         pub const FOLDER_FAILED: &str = "The folder could not be opened:";

@@ -409,7 +409,7 @@
       }
     ]
   },
-  "project_version": 5,
+  "project_version": 6,
   "report_design": null,
   "report_tabs": [],
   "saved_at": "2026-11-25T17:01:09+00:00",
@@ -1400,5 +1400,6 @@
       "title": "Chart: Balance by Wing"
     }
   ],
+  "viewer_only": false,
   "visual_only_tabs": []
 }

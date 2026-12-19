@@ -409,7 +409,7 @@
       }
     ]
   },
-  "project_version": 5,
+  "project_version": 6,
   "report_design": null,
   "report_tabs": [],
   "saved_at": "2026-11-25T02:20:34+00:00",
@@ -2005,5 +2005,6 @@
       "title": "ADR"
     }
   ],
+  "viewer_only": false,
   "visual_only_tabs": []
 }

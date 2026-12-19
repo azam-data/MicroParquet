@@ -178,7 +178,7 @@ fn t3_summary_choices_are_saved_in_macros_and_a_macro_without_them_is_refused() 
     micro_parquet::macros::save_macro_to_file(&recipe, &p).unwrap();
     assert_eq!(micro_parquet::macros::load_macro_from_file(&p).unwrap().summary, over);
     // a version 5 macro without its summary key is refused, not filled in
-    let missing = r#"{"format_version":5,"name":"o","description":"","created_at":"","enforce_balance_control":false,"control_column":null,"optional_ingestion_schema":null,"steps":[]}"#;
+    let missing = r#"{"format_version":6,"name":"o","description":"","created_at":"","enforce_balance_control":false,"control_column":null,"optional_ingestion_schema":null,"steps":[]}"#;
     std::fs::write(&p, missing).unwrap();
     assert!(format!("{:#}", micro_parquet::macros::load_macro_from_file(&p).err().expect("refused")).contains("missing field `summary`"));
     std::fs::remove_dir_all(&dir).ok();

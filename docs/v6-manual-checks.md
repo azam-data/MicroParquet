@@ -89,5 +89,5 @@ Compare with `pivotry/v6-shots/s3/prototype_Settings-*.png` and `prototype_Viewe
 - [ ] Settings at 125% and at a narrow window (about 800 px): the dialog fits, nothing is cut off.
 - [ ] Viewer: the top bar shows "Share ▾" in the place of Projects / Save / Undo / Redo; the rail shows only KPIs, Dashboard and Report.
 - [ ] Viewer ▸ Share: PDF, PowerPoint and HTML open the Dashboard's export dialog; "Export the numbers to Excel" runs the Excel export.
-- [ ] Viewer ▸ Share ▸ "Save a viewer copy of the project" writes "<name> (viewer copy).mpproj" next to the project (refused with a message when the project has unsaved changes). "Show the saved file in its folder" opens Explorer on it.
-- [ ] Known gaps (see docs/v6-s3-decisions.md): the viewer copy is a plain copy that opens in Author mode; Edition is read-only; dialog header and place come from the app's standard dialog.
+- [ ] Viewer ▸ Share ▸ "Save a viewer copy of the project" writes "<name> (viewer copy).mpproj" next to the project (refused with a message when the project has unsaved changes). Open that copy: it starts in Viewer mode; switching to Author makes it editable. A project saved by the older version is refused with the "older version" message (format is now 6). "Show the saved file in its folder" opens Explorer on it.
+- [ ] Known gaps (see docs/v6-s3-decisions.md): Edition is read-only; only Settings uses the centred prototype dialog frame, other dialogs still have the old one.

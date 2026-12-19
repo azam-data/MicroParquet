@@ -42,62 +42,110 @@ impl MicroParquetApp {
         let screen = ctx.screen_rect();
         let width = (screen.width() * theme::SET_DIALOG_VW).min(theme::SET_DIALOG_MAX_W);
         let height = (screen.height() * theme::SET_DIALOG_VH).min(theme::SET_DIALOG_MAX_H);
-        theme::modal(SETTINGS_TITLE).fill_height().open(&mut open).default_width(width).min_width(width).show(ctx, |d| {
-            d.body(|ui| {
+        theme::modal(SETTINGS_TITLE).open(&mut open).show_prototype(
+            ctx,
+            egui::vec2(width, height),
+            (c.text, c.border, c.hover),
+            |ui, inner| {
                 ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.allocate_ui_with_layout(egui::vec2(theme::SET_NAV_W, height - theme::SET_HEADER_H), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.spacing_mut().item_spacing.y = theme::SET_NAV_GAP;
-                        for s in SettingsSection::ALL {
-                            let r = nav_item(ui, s.label(), s == section, &c);
-                            rects.push((s.label().to_string(), r.rect));
-                            if r.clicked() {
-                                select = Some(s);
-                            }
+                    ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                    // the list: `w-[190px] border-r p-2 space-y-0.5`
+                    let (nav_rect, _) = ui.allocate_exact_size(
+                        egui::vec2(theme::SET_NAV_W, inner.y),
+                        egui::Sense::hover(),
+                    );
+                    ui.painter()
+                        .vline(nav_rect.right(), nav_rect.y_range(), theme::line(c.border));
+                    let mut nav_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(nav_rect.shrink(theme::SET_NAV_OUTER))
+                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                    );
+                    nav_ui.spacing_mut().item_spacing.y = theme::SET_NAV_GAP;
+                    for s in SettingsSection::ALL {
+                        let r = nav_item(&mut nav_ui, s.label(), s == section, &c);
+                        rects.push((s.label().to_string(), r.rect));
+                        if r.clicked() {
+                            select = Some(s);
                         }
-                    });
-                    ui.add_space(theme::SET_BODY_PAD);
-                    ui.vertical(|ui| {
-                        ui.set_max_width(theme::SET_BODY_MAX_W);
-                        ui.spacing_mut().item_spacing.y = theme::SET_BODY_GAP;
-                        // the prototype's 12 px body text
-                        for st in [egui::TextStyle::Body, egui::TextStyle::Button] {
-                            if let Some(f) = ui.style_mut().text_styles.get_mut(&st) {
-                                f.size = theme::SET_TEXT;
-                            }
-                        }
-                        match section {
-                            SettingsSection::Display => self.settings_display(ui, ctx, &c, &mut rects),
-                            SettingsSection::Units => self.settings_units(ui, &c, &mut rects),
-                            SettingsSection::Calendar => self.settings_calendar(ui, &mut rects),
-                            SettingsSection::AsOf => {
-                                let text = self.model_as_of_text().unwrap_or_else(|| w::AS_OF_NONE.to_string());
-                                ui.label(theme::semibold(text).color(c.text));
-                                ui.add(egui::Label::new(egui::RichText::new(w::AS_OF_NOTE).color(c.muted).size(theme::SET_TEXT_NOTE)).wrap());
-                                let b = pv_button(ui, w::AS_OF_BUTTON, &c);
-                                rects.push((w::AS_OF_RECT.to_string(), b.rect));
-                                if b.clicked() {
-                                    leave = Some(section);
-                                }
-                            }
-                            SettingsSection::Colours => {
-                                if self.settings_house(ui, ctx, &c, &mut rects) {
-                                    leave = Some(section);
-                                }
-                            }
-                            SettingsSection::SortLists => {
-                                if self.settings_sort_lists(ui, &c, &mut rects) {
-                                    leave = Some(section);
-                                }
-                            }
-                            SettingsSection::Toolbar => self.settings_toolbar(ui, &c, &mut rects),
-                            SettingsSection::Edition => settings_edition(ui, &c, &mut rects),
-                            SettingsSection::About => settings_about(ui, &c),
-                        }
-                    });
+                    }
+                    // the section: `flex-1 p-5 space-y-3 max-w-[560px] text-[12px]`
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .max_height(inner.y)
+                        .show(ui, |ui| {
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                egui::Frame::none()
+                                    .inner_margin(egui::Margin::same(theme::SET_BODY_PAD))
+                                    .show(ui, |ui| {
+                                        // (a narrow window gives the body what is left of the list and the scroll bar)
+                                        ui.set_max_width(theme::SET_BODY_MAX_W.min(
+                                            inner.x
+                                                - theme::SET_NAV_W
+                                                - 2.0 * theme::SET_BODY_PAD
+                                                - 14.0,
+                                        ));
+                                        ui.spacing_mut().item_spacing =
+                                            egui::vec2(8.0, theme::SET_BODY_GAP);
+                                        for st in [egui::TextStyle::Body, egui::TextStyle::Button] {
+                                            if let Some(f) = ui.style_mut().text_styles.get_mut(&st)
+                                            {
+                                                f.size = theme::SET_TEXT;
+                                            }
+                                        }
+                                        match section {
+                                            SettingsSection::Display => {
+                                                self.settings_display(ui, ctx, &c, &mut rects)
+                                            }
+                                            SettingsSection::Units => {
+                                                self.settings_units(ui, &c, &mut rects)
+                                            }
+                                            SettingsSection::Calendar => {
+                                                self.settings_calendar(ui, &mut rects)
+                                            }
+                                            SettingsSection::AsOf => {
+                                                let text = self
+                                                    .model_as_of_text()
+                                                    .unwrap_or_else(|| w::AS_OF_NONE.to_string());
+                                                ui.label(theme::semibold(text).color(c.text));
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        egui::RichText::new(w::AS_OF_NOTE)
+                                                            .color(c.muted)
+                                                            .size(theme::SET_TEXT_NOTE),
+                                                    )
+                                                    .wrap(),
+                                                );
+                                                let b = pv_button(ui, w::AS_OF_BUTTON, &c);
+                                                rects.push((w::AS_OF_RECT.to_string(), b.rect));
+                                                if b.clicked() {
+                                                    leave = Some(section);
+                                                }
+                                            }
+                                            SettingsSection::Colours => {
+                                                if self.settings_house(ui, ctx, &c, &mut rects) {
+                                                    leave = Some(section);
+                                                }
+                                            }
+                                            SettingsSection::SortLists => {
+                                                if self.settings_sort_lists(ui, &c, &mut rects) {
+                                                    leave = Some(section);
+                                                }
+                                            }
+                                            SettingsSection::Toolbar => {
+                                                self.settings_toolbar(ui, &c, &mut rects)
+                                            }
+                                            SettingsSection::Edition => {
+                                                settings_edition(ui, &c, &mut rects)
+                                            }
+                                            SettingsSection::About => settings_about(ui, &c),
+                                        }
+                                    });
+                            });
+                        });
                 });
-            });
-        });
+            },
+        );
         self.ws.settings_rects = rects;
         if let Some(s) = select {
             self.ws.settings_section = s;
@@ -116,7 +164,13 @@ impl MicroParquetApp {
         }
     }
 
-    fn settings_display(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, c: &ShellColours, rects: Rects) {
+    fn settings_display(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        c: &ShellColours,
+        rects: Rects,
+    ) {
         row(ui, w::THEME, |ui| {
             for (name, dark) in [(w::LIGHT, false), (w::DARK, true)].into_iter().rev() {
                 let r = seg_button(ui, name, self.dark_mode == dark, c);
@@ -132,13 +186,18 @@ impl MicroParquetApp {
         row(ui, w::ZOOM, |ui| {
             let mut picked: Option<f32> = None;
             let shown = zoom_option(current);
-            let r = egui::ComboBox::from_id_salt("settings_zoom").selected_text(shown).show_ui(ui, |ui| {
-                for pct in w::ZOOM_CHOICES {
-                    if ui.selectable_label(pct == current, zoom_option(pct)).clicked() {
-                        picked = Some(pct as f32 / 100.0);
+            let r = egui::ComboBox::from_id_salt("settings_zoom")
+                .selected_text(shown)
+                .show_ui(ui, |ui| {
+                    for pct in w::ZOOM_CHOICES {
+                        if ui
+                            .selectable_label(pct == current, zoom_option(pct))
+                            .clicked()
+                        {
+                            picked = Some(pct as f32 / 100.0);
+                        }
                     }
-                }
-            });
+                });
             rects.push((w::ZOOM.to_string(), r.response.rect));
             if let Some(z) = picked {
                 self.zoom_set_default(z);
@@ -155,7 +214,11 @@ impl MicroParquetApp {
             }
         });
         row(ui, w::MAXIMISED, |ui| {
-            let mut on = self.settings.open_maximised.or(self.settings.window_maximized).unwrap_or(true);
+            let mut on = self
+                .settings
+                .open_maximised
+                .or(self.settings.window_maximized)
+                .unwrap_or(true);
             let r = ui.checkbox(&mut on, "");
             rects.push((w::MAXIMISED.to_string(), r.rect));
             if r.changed() {
@@ -165,7 +228,9 @@ impl MicroParquetApp {
         });
         // the two options the app already had and the prototype's Display section does not show
         row(ui, w::REDUCE_MOTION, |ui| {
-            let r = ui.checkbox(&mut self.settings.reduce_motion, "").on_hover_text(w::REDUCE_MOTION_TIP);
+            let r = ui
+                .checkbox(&mut self.settings.reduce_motion, "")
+                .on_hover_text(w::REDUCE_MOTION_TIP);
             rects.push(("Reduce motion".to_string(), r.rect));
             if r.changed() {
                 self.save_settings();
@@ -187,7 +252,10 @@ impl MicroParquetApp {
                 self.ws.settings_open = false;
             }
             #[cfg(feature = "banking")]
-            if pv_button_xs(ui, w::CLASSIC, c).on_hover_text(w::CLASSIC_TIP).clicked() {
+            if pv_button_xs(ui, w::CLASSIC, c)
+                .on_hover_text(w::CLASSIC_TIP)
+                .clicked()
+            {
                 self.use_shell6_rail = false;
                 self.show_steps_sidebar = true;
                 self.ws.settings_open = false;
@@ -198,11 +266,13 @@ impl MicroParquetApp {
 
     fn settings_units(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
         row(ui, w::MONEY_IN, |ui| {
-            let r = egui::ComboBox::from_id_salt("settings_units").selected_text(w::unit_choice(self.num_format)).show_ui(ui, |ui| {
-                for fmt in w::UNIT_ORDER {
-                    ui.selectable_value(&mut self.num_format, fmt, w::unit_choice(fmt));
-                }
-            });
+            let r = egui::ComboBox::from_id_salt("settings_units")
+                .selected_text(w::unit_choice(self.num_format))
+                .show_ui(ui, |ui| {
+                    for fmt in w::UNIT_ORDER {
+                        ui.selectable_value(&mut self.num_format, fmt, w::unit_choice(fmt));
+                    }
+                });
             rects.push(("Money shown in".to_string(), r.response.rect));
         });
         row(ui, w::DECIMALS, |ui| {
@@ -211,47 +281,81 @@ impl MicroParquetApp {
             rects.push(("Decimal places".to_string(), r.rect));
             self.global_decimals = d as usize;
         });
-        ui.add(egui::Label::new(egui::RichText::new(w::UNITS_NOTE).color(c.muted).size(theme::SET_TEXT_NOTE)).wrap());
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(w::UNITS_NOTE)
+                    .color(c.muted)
+                    .size(theme::SET_TEXT_NOTE),
+            )
+            .wrap(),
+        );
     }
 
     fn settings_calendar(&mut self, ui: &mut egui::Ui, rects: Rects) {
         let mut cal = self.settings.calendar;
         row(ui, w::FY_STARTS, |ui| {
-            let r = egui::ComboBox::from_id_salt("settings_fy").selected_text(MONTHS_LONG[(cal.fy_start_month.clamp(1, 12) - 1) as usize]).show_ui(ui, |ui| {
-                for (i, m) in MONTHS_LONG.iter().enumerate() {
-                    ui.selectable_value(&mut cal.fy_start_month, i as u32 + 1, *m);
-                }
-            });
+            let r = egui::ComboBox::from_id_salt("settings_fy")
+                .selected_text(MONTHS_LONG[(cal.fy_start_month.clamp(1, 12) - 1) as usize])
+                .show_ui(ui, |ui| {
+                    for (i, m) in MONTHS_LONG.iter().enumerate() {
+                        ui.selectable_value(&mut cal.fy_start_month, i as u32 + 1, *m);
+                    }
+                });
             rects.push((w::FY_STARTS.to_string(), r.response.rect));
         });
         row(ui, w::WEEK_STARTS, |ui| {
-            let r = egui::ComboBox::from_id_salt("settings_week").selected_text(cal.week_start.long()).show_ui(ui, |ui| {
-                for day in Weekday::ALL {
-                    ui.selectable_value(&mut cal.week_start, day, day.long());
-                }
-            });
+            let r = egui::ComboBox::from_id_salt("settings_week")
+                .selected_text(cal.week_start.long())
+                .show_ui(ui, |ui| {
+                    for day in Weekday::ALL {
+                        ui.selectable_value(&mut cal.week_start, day, day.long());
+                    }
+                });
             rects.push((w::WEEK_STARTS.to_string(), r.response.rect));
         });
         if cal != self.settings.calendar {
             self.settings.calendar = cal;
             self.save_settings();
-            self.status_message = format!("Calendar saved: {}. Steps you already have keep their own calendar.", cal.status_line());
+            self.status_message = format!(
+                "Calendar saved: {}. Steps you already have keep their own calendar.",
+                cal.status_line()
+            );
         }
         let tk = shell_colours(self.dark_mode);
-        ui.add(egui::Label::new(egui::RichText::new(w::CALENDAR_NOTE).color(tk.muted).size(theme::SET_TEXT_NOTE)).wrap());
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(w::CALENDAR_NOTE)
+                    .color(tk.muted)
+                    .size(theme::SET_TEXT_NOTE),
+            )
+            .wrap(),
+        );
     }
 
     /// House colours, the colour theme (presets, Power BI import) and their preview. True when "Edit colours" was pressed.
-    fn settings_house(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, c: &ShellColours, rects: Rects) -> bool {
+    fn settings_house(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        c: &ShellColours,
+        rects: Rects,
+    ) -> bool {
         let mut edit = false;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = theme::SET_BODY_GAP * 0.85;
             let dark = self.dark_mode;
-            for h in micro_parquet::charts::colours::house::list().iter().take(theme::SET_SWATCHES) {
-                let (r, resp) = ui.allocate_exact_size(egui::Vec2::splat(theme::SET_SWATCH), egui::Sense::hover());
+            for h in micro_parquet::charts::colours::house::list()
+                .iter()
+                .take(theme::SET_SWATCHES)
+            {
+                let (r, resp) = ui.allocate_exact_size(
+                    egui::Vec2::splat(theme::SET_SWATCH),
+                    egui::Sense::hover(),
+                );
                 let hex = h.pick.colour().hex(dark);
                 let col = egui::Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8);
-                ui.painter().rect(r, theme::SET_SWATCH_RADIUS, col, theme::line(c.border));
+                ui.painter()
+                    .rect(r, theme::SET_SWATCH_RADIUS, col, theme::line(c.border));
                 resp.on_hover_text(&h.name);
             }
         });
@@ -266,11 +370,20 @@ impl MicroParquetApp {
             }
         });
         // colour theme presets (named by colour, never by bank) and a live preview
-        ui.label(theme::semibold(w::COLOUR_THEME).size(theme::SET_TEXT).color(c.text));
-        let active_name = self.settings.theme_preset.clone().unwrap_or_else(|| micro_parquet::design::default_edition_preset().label().to_string());
+        ui.label(
+            theme::semibold(w::COLOUR_THEME)
+                .size(theme::SET_TEXT)
+                .color(c.text),
+        );
+        let active_name = self.settings.theme_preset.clone().unwrap_or_else(|| {
+            micro_parquet::design::default_edition_preset()
+                .label()
+                .to_string()
+        });
         ui.horizontal_wrapped(|ui| {
             for preset in micro_parquet::design::ThemePreset::ALL {
-                let resp = crate::ui::kit::chips::chip(ui, preset.label(), active_name == preset.label());
+                let resp =
+                    crate::ui::kit::chips::chip(ui, preset.label(), active_name == preset.label());
                 rects.push((format!("Preset {}", preset.label()), resp.rect));
                 if resp.clicked() {
                     let _ = micro_parquet::design::set_active_theme(preset.to_spec());
@@ -282,15 +395,30 @@ impl MicroParquetApp {
             }
         });
         let pal = micro_parquet::design::active_palette(self.dark_mode);
-        let (prev_rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(320.0), 42.0), egui::Sense::hover());
+        let (prev_rect, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().min(320.0), 42.0),
+            egui::Sense::hover(),
+        );
         let p = ui.painter();
-        p.rect_filled(prev_rect, egui::Rounding::same(micro_parquet::design::radius::CONTROL), theme::rgb(pal.surfaces.canvas));
+        p.rect_filled(
+            prev_rect,
+            egui::Rounding::same(micro_parquet::design::radius::CONTROL),
+            theme::rgb(pal.surfaces.canvas),
+        );
         let card = prev_rect.shrink(5.0);
-        p.rect(card, egui::Rounding::same(micro_parquet::design::radius::CHIP), theme::rgb(pal.surfaces.surface), egui::Stroke::new(1.0_f32, theme::rgb(pal.lines.border_subtle)));
+        p.rect(
+            card,
+            egui::Rounding::same(micro_parquet::design::radius::CHIP),
+            theme::rgb(pal.surfaces.surface),
+            egui::Stroke::new(1.0_f32, theme::rgb(pal.lines.border_subtle)),
+        );
         for (i, col) in pal.data.series.iter().take(5).enumerate() {
             let h = 8.0 + (i as f32 * 3.0).min(16.0);
             let x = card.left() + 8.0 + i as f32 * 24.0;
-            let r = egui::Rect::from_min_max(egui::pos2(x, card.bottom() - 4.0 - h), egui::pos2(x + 18.0, card.bottom() - 4.0));
+            let r = egui::Rect::from_min_max(
+                egui::pos2(x, card.bottom() - 4.0 - h),
+                egui::pos2(x + 18.0, card.bottom() - 4.0),
+            );
             p.rect_filled(r, egui::Rounding::same(2.0), theme::rgb(*col));
         }
         edit
@@ -298,8 +426,14 @@ impl MicroParquetApp {
 
     fn import_powerbi_theme(&mut self, ctx: &egui::Context) {
         #[cfg(not(test))]
-        if let Some(p) = rfd::FileDialog::new().add_filter("Power BI Theme JSON", &["json"]).pick_file() {
-            match std::fs::read_to_string(&p).map_err(|e| anyhow::anyhow!(e)).and_then(|raw| micro_parquet::design::import_powerbi_theme(&raw)) {
+        if let Some(p) = rfd::FileDialog::new()
+            .add_filter("Power BI Theme JSON", &["json"])
+            .pick_file()
+        {
+            match std::fs::read_to_string(&p)
+                .map_err(|e| anyhow::anyhow!(e))
+                .and_then(|raw| micro_parquet::design::import_powerbi_theme(&raw))
+            {
                 Ok(imp) => {
                     let name = imp.spec.name.clone();
                     let _ = micro_parquet::design::set_active_theme(imp.spec);
@@ -324,15 +458,35 @@ impl MicroParquetApp {
     fn settings_sort_lists(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) -> bool {
         let mut open = false;
         if self.sort_lists.lists.is_empty() {
-            ui.add(egui::Label::new(egui::RichText::new(w::NO_SORT_LISTS).color(c.muted).size(theme::SET_TEXT_NOTE)).wrap());
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(w::NO_SORT_LISTS)
+                        .color(c.muted)
+                        .size(theme::SET_TEXT_NOTE),
+                )
+                .wrap(),
+            );
         }
         for l in &self.sort_lists.lists {
             let shown: Vec<&str> = l.values.iter().map(|s| s.as_str()).collect();
-            egui::Frame::none().fill(c.elevated).stroke(theme::line(c.border)).rounding(theme::SET_CARD_RADIUS).inner_margin(theme::SET_CARD_PAD).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(theme::medium(&l.name).color(c.text));
-                ui.add(egui::Label::new(egui::RichText::new(shown.join(", ")).color(c.muted).size(theme::SET_TEXT_NOTE).family(egui::FontFamily::Monospace)).truncate());
-            });
+            egui::Frame::none()
+                .fill(c.elevated)
+                .stroke(theme::line(c.border))
+                .rounding(theme::SET_CARD_RADIUS)
+                .inner_margin(theme::SET_CARD_PAD)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(theme::medium(&l.name).color(c.text));
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(shown.join(", "))
+                                .color(c.muted)
+                                .size(theme::SET_TEXT_NOTE)
+                                .family(egui::FontFamily::Monospace),
+                        )
+                        .truncate(),
+                    );
+                });
         }
         let b = pv_button_xs(ui, w::NEW_LIST, c);
         rects.push(("Edit sort lists".to_string(), b.rect));
@@ -350,7 +504,11 @@ impl MicroParquetApp {
             let ui = &mut cols[0];
             ui.label(theme::label_text(w::TABS_HEAD).color(c.muted));
             for t in crate::ui::steps::RightTab::ALL {
-                let mut on = !self.settings.side_panel_hidden.iter().any(|n| n == t.name());
+                let mut on = !self
+                    .settings
+                    .side_panel_hidden
+                    .iter()
+                    .any(|n| n == t.name());
                 let r = ui.checkbox(&mut on, t.name());
                 rects.push((format!("Tab {}", t.name()), r.rect));
                 if r.changed() {
@@ -378,7 +536,14 @@ impl MicroParquetApp {
 
 /// Edition: which program this is. The edition is chosen when the app is built, so this shows it and cannot switch it.
 fn settings_edition(ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
-    ui.add(egui::Label::new(egui::RichText::new(w::EDITION_NOTE).color(c.text2).size(theme::SET_TEXT_NOTE)).wrap());
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(w::EDITION_NOTE)
+                .color(c.text2)
+                .size(theme::SET_TEXT_NOTE),
+        )
+        .wrap(),
+    );
     let mp = micro_parquet::edition::HAS_BANKING;
     ui.horizontal(|ui| {
         for (name, is_mp) in [(w::EDITION_PIVOTRY, false), (w::EDITION_MP, true)] {
@@ -389,14 +554,46 @@ fn settings_edition(ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
             }
         }
     });
-    let note = if mp { w::EDITION_MP_NOTE } else { w::EDITION_PIVOTRY_NOTE };
-    ui.add(egui::Label::new(egui::RichText::new(note).color(c.muted).size(theme::SET_TEXT_NOTE)).wrap());
+    let note = if mp {
+        w::EDITION_MP_NOTE
+    } else {
+        w::EDITION_PIVOTRY_NOTE
+    };
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(note)
+                .color(c.muted)
+                .size(theme::SET_TEXT_NOTE),
+        )
+        .wrap(),
+    );
 }
 
 fn settings_about(ui: &mut egui::Ui, c: &ShellColours) {
-    ui.label(theme::semibold(format!("{} \u{2014} {}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION)).color(c.text));
-    ui.add(egui::Label::new(egui::RichText::new(micro_parquet::edition::APP_ABOUT).color(c.muted).size(theme::SET_TEXT_NOTE)).wrap());
-    ui.add(egui::Label::new(egui::RichText::new(w::ABOUT_OFFLINE).color(c.muted).size(theme::SET_TEXT_NOTE)).wrap());
+    ui.label(
+        theme::semibold(format!(
+            "{} \u{2014} {}",
+            micro_parquet::edition::APP_NAME,
+            micro_parquet::edition::APP_VERSION
+        ))
+        .color(c.text),
+    );
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(micro_parquet::edition::APP_ABOUT)
+                .color(c.muted)
+                .size(theme::SET_TEXT_NOTE),
+        )
+        .wrap(),
+    );
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(w::ABOUT_OFFLINE)
+                .color(c.muted)
+                .size(theme::SET_TEXT_NOTE),
+        )
+        .wrap(),
+    );
 }
 
 fn zoom_option(pct: i32) -> String {
@@ -416,39 +613,89 @@ fn row(ui: &mut egui::Ui, label: &str, controls: impl FnOnce(&mut egui::Ui)) {
 }
 
 fn divider(ui: &mut egui::Ui, c: &ShellColours) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(theme::SET_BODY_MAX_W), 1.0), egui::Sense::hover());
+    let (r, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width().min(theme::SET_BODY_MAX_W), 1.0),
+        egui::Sense::hover(),
+    );
     ui.painter().rect_filled(r, 0.0, c.border);
 }
 
 /// A list entry: `px-2.5 py-1.5 rounded-lg`, the open one in the accent colour on its soft fill, semibold.
 fn nav_item(ui: &mut egui::Ui, label: &str, on: bool, c: &ShellColours) -> egui::Response {
-    let font = egui::FontId::new(theme::SET_TEXT, if on { theme::family_semibold() } else { egui::FontFamily::Proportional });
+    let font = egui::FontId::new(
+        theme::SET_TEXT,
+        if on {
+            theme::family_semibold()
+        } else {
+            egui::FontFamily::Proportional
+        },
+    );
     let h = theme::SET_TEXT * theme::SHELL_LINE + 2.0 * theme::SET_NAV_PAD.y;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::SET_NAV_W - 2.0 * theme::SET_NAV_OUTER, h), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(
+        egui::vec2(theme::SET_NAV_W - 2.0 * theme::SET_NAV_OUTER, h),
+        egui::Sense::click(),
+    );
     if on {
-        ui.painter().rect_filled(rect, theme::SET_NAV_RADIUS, c.accent_soft);
+        ui.painter()
+            .rect_filled(rect, theme::SET_NAV_RADIUS, c.accent_soft);
     } else if resp.hovered() {
-        ui.painter().rect_filled(rect, theme::SET_NAV_RADIUS, c.hover);
+        ui.painter()
+            .rect_filled(rect, theme::SET_NAV_RADIUS, c.hover);
     }
-    ui.painter().text(egui::pos2(rect.left() + theme::SET_NAV_PAD.x, rect.center().y), egui::Align2::LEFT_CENTER, label, font, if on { c.accent } else { c.text });
+    ui.painter().text(
+        egui::pos2(rect.left() + theme::SET_NAV_PAD.x, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        font,
+        if on { c.accent } else { c.text },
+    );
     resp
 }
 
 /// One button of a pv-seg switch.
 fn seg_button(ui: &mut egui::Ui, label: &str, on: bool, c: &ShellColours) -> egui::Response {
-    let b = egui::Button::new(egui::RichText::new(label).size(theme::TEXT_SHELL_BTN).family(theme::family_medium()).color(if on { c.text } else { c.text2 }))
-        .fill(if on { c.surface } else { c.elevated })
-        .stroke(if on { theme::line(c.border) } else { egui::Stroke::NONE })
-        .rounding(theme::SHELL_SEG_BTN_RADIUS);
+    let b = egui::Button::new(
+        egui::RichText::new(label)
+            .size(theme::TEXT_SHELL_BTN)
+            .family(theme::family_medium())
+            .color(if on { c.text } else { c.text2 }),
+    )
+    .fill(if on { c.surface } else { c.elevated })
+    .stroke(if on {
+        theme::line(c.border)
+    } else {
+        egui::Stroke::NONE
+    })
+    .rounding(theme::SHELL_SEG_BTN_RADIUS);
     ui.add(b)
 }
 
 /// `pv-btn`: 11.5 px, bordered.
 fn pv_button(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> egui::Response {
-    ui.add(egui::Button::new(egui::RichText::new(label).size(theme::TEXT_HOME_BTN).family(theme::family_medium()).color(c.text)).fill(c.surface).stroke(theme::line(c.border)).rounding(theme::HOME_BTN_RADIUS))
+    ui.add(
+        egui::Button::new(
+            egui::RichText::new(label)
+                .size(theme::TEXT_HOME_BTN)
+                .family(theme::family_medium())
+                .color(c.text),
+        )
+        .fill(c.surface)
+        .stroke(theme::line(c.border))
+        .rounding(theme::HOME_BTN_RADIUS),
+    )
 }
 
 /// `pv-btn pv-btn-xs`: 11 px.
 fn pv_button_xs(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> egui::Response {
-    ui.add(egui::Button::new(egui::RichText::new(label).size(theme::TEXT_SHELL_BTN).family(theme::family_medium()).color(c.text)).fill(c.surface).stroke(theme::line(c.border)).rounding(theme::SHELL_BTN_RADIUS))
+    ui.add(
+        egui::Button::new(
+            egui::RichText::new(label)
+                .size(theme::TEXT_SHELL_BTN)
+                .family(theme::family_medium())
+                .color(c.text),
+        )
+        .fill(c.surface)
+        .stroke(theme::line(c.border))
+        .rounding(theme::SHELL_BTN_RADIUS),
+    )
 }

@@ -15,7 +15,11 @@ pub fn viewer_copy_path(project: &std::path::Path) -> Option<std::path::PathBuf>
     let dir = project.parent()?;
     let mut n = 1;
     loop {
-        let name = if n == 1 { format!("{stem} {}.{ext}", w::COPY_SUFFIX) } else { format!("{stem} {} {n}.{ext}", w::COPY_SUFFIX) };
+        let name = if n == 1 {
+            format!("{stem} {}.{ext}", w::COPY_SUFFIX)
+        } else {
+            format!("{stem} {} {n}.{ext}", w::COPY_SUFFIX)
+        };
         let p = dir.join(name);
         if !p.exists() {
             return Some(p);
@@ -27,12 +31,23 @@ pub fn viewer_copy_path(project: &std::path::Path) -> Option<std::path::PathBuf>
 impl MicroParquetApp {
     /// The entries of the Share menu.
     pub(crate) fn viewer_share_entries(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.label(egui::RichText::new(w::MENU_TITLE).color(shell_muted(self.dark_mode)).size(theme::TEXT_SHELL_SAVE));
-        for (label, hint, format) in [(w::PDF, ".pdf", ExportFormat::Pdf), (w::PPTX, ".pptx", ExportFormat::Pptx), (w::HTML, ".html", ExportFormat::Html)] {
+        ui.label(
+            egui::RichText::new(w::MENU_TITLE)
+                .color(shell_muted(self.dark_mode))
+                .size(theme::TEXT_SHELL_SAVE),
+        );
+        for (label, hint, format) in [
+            (w::PDF, ".pdf", ExportFormat::Pdf),
+            (w::PPTX, ".pptx", ExportFormat::Pptx),
+            (w::HTML, ".html", ExportFormat::Html),
+        ] {
             if ui.button(format!("{label}   {hint}")).clicked() {
                 ui.close_menu();
                 self.activate_panel6(Panel6::DashboardStudio);
-                self.dashboard_ui.export = Some(ExportDlg { format, ..Default::default() });
+                self.dashboard_ui.export = Some(ExportDlg {
+                    format,
+                    ..Default::default()
+                });
             }
         }
         if ui.button(format!("{}   .xlsx", w::XLSX)).clicked() {
@@ -40,7 +55,14 @@ impl MicroParquetApp {
             self.run_command(ctx, CommandId::ExportXlsx);
         }
         ui.separator();
-        if ui.button(format!("{}   .{}", w::COPY, micro_parquet::edition::PROJECT_EXT)).clicked() {
+        if ui
+            .button(format!(
+                "{}   .{}",
+                w::COPY,
+                micro_parquet::edition::PROJECT_EXT
+            ))
+            .clicked()
+        {
             ui.close_menu();
             self.save_viewer_copy();
         }
@@ -64,15 +86,25 @@ impl MicroParquetApp {
             self.status_message = w::NEED_PROJECT.to_string();
             return;
         };
-        self.status_message = match std::fs::copy(&path, &to) {
-            Ok(_) => format!("{} {}", w::COPY_DONE, to.display()),
-            Err(e) => format!("{} {e}", w::COPY_FAILED),
+        // the saved file with the viewer flag on: whoever opens it lands in Viewer mode
+        let made = micro_parquet::project::load_project(&path).and_then(|mut p| {
+            p.viewer_only = true;
+            micro_parquet::project::write_project(&to, &p)
+        });
+        self.status_message = match made {
+            Ok(()) => format!("{} {}", w::COPY_DONE, to.display()),
+            Err(e) => format!("{} {e:#}", w::COPY_FAILED),
         };
     }
 
     /// Opens the project file's folder in the system's file manager.
     pub(crate) fn show_project_in_folder(&mut self) {
-        let Some(path) = self.project.path.clone().filter(|p| self.project.active && p.exists()) else {
+        let Some(path) = self
+            .project
+            .path
+            .clone()
+            .filter(|p| self.project.active && p.exists())
+        else {
             self.status_message = w::NEED_PROJECT.to_string();
             return;
         };
@@ -87,7 +119,14 @@ impl MicroParquetApp {
             "xdg-open"
         };
         // (tests never open a window)
-        let opened = if cfg!(test) { Ok(()) } else { std::process::Command::new(opener).arg(dir).spawn().map(|_| ()) };
+        let opened = if cfg!(test) {
+            Ok(())
+        } else {
+            std::process::Command::new(opener)
+                .arg(dir)
+                .spawn()
+                .map(|_| ())
+        };
         if let Err(e) = opened {
             self.status_message = format!("{} {e}", w::FOLDER_FAILED);
             return;

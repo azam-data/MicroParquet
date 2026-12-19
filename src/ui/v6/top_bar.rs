@@ -533,6 +533,9 @@ impl MicroParquetApp {
     /// Switches Author / Viewer. A page Viewer mode does not show is left for the dashboard.
     pub(crate) fn set_shell_mode(&mut self, mode: AppMode) {
         self.shell6.mode = mode;
+        if mode == AppMode::Author {
+            self.project.viewer_only = false; // an author who switches over has an editable project again
+        }
         if !self.shell6.active_panel.visible_in(mode) {
             self.activate_panel6(micro_parquet::shell6::Panel6::DashboardStudio);
         }

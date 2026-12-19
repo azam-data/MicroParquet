@@ -32,11 +32,13 @@ Session S3 of the Pivotry v6 build plan. Both editions. Checked against `Pivotry
 ## Not matched, told to the owner
 1. **Edition cannot be switched.** The prototype's two buttons are a preview. Here the edition is chosen when the program is built (the
    banking code is not in Pivotry), so both buttons are shown, the other one is greyed with a hint, and a note says so.
-2. **Viewer copy is a plain copy.** "Save a viewer copy" copies the saved project file to "<name> (viewer copy).mpproj"; it opens in Author
-   mode, the reader switches to Viewer. A copy that opens read-only needs a flag in the project file, which is a format change (version 6 and
-   new fixtures): left for a session you choose.
-3. **Dialog frame.** The prototype's dialog is centred with a white header row and a ✕ button; the app's standard dialog opens at the top
-   of the work area with its own title bar (tinted in the edition colour). Changing that changes every dialog; not done here.
+2. ~~Viewer copy~~ (done in this PR, owner chose the exact match): the project file is **format version 6** with a `viewer_only` flag
+   (always written; fixtures and tests regenerated, CLAUDE.md and the guide say 6). "Save a viewer copy" writes the saved project with the flag
+   on; opening it starts Viewer mode. Switching to Author mode clears the flag, so an author who opens a copy can edit and save it normally.
+   The toggle is not locked: Viewer is "read-only" by the app's refusals, not by a password.
+3. ~~Dialog frame~~ (done for Settings): `Dialog::show_prototype` in `ui/theme.rs` is the shared frame helper: centred in the work area, a
+   `rounded-xl` box, header row with a 14 px semibold title and a ghost ✕, a rule under it. Only Settings uses it now. **Every other dialog still
+   uses the old frame** (top-placed, egui title bar); moving them is listed for a later session (about 120 dialogs).
 4. **Dim background.** A plain dimmed tint, not a blur (egui can't blur): already in the egui list.
 5. **Checkboxes** in the Settings rows are egui's checkboxes (tick on a rounded box); the prototype's are filled accent boxes.
 6. **Rows the app has and the prototype does not:** Reduce motion, Density (Comfortable / Compact), Raw numbers in the unit list. Kept so
@@ -54,6 +56,9 @@ edition; Viewer has "Share ▾" and no Projects / Save / Undo / Redo and does no
 refusals (no project, unsaved changes); units go through the change path. The old Settings test in `render_tests_ui.rs` follows the new
 names. Stub proof: `viewer_copy_path` returning the project's own path fails `s3_the_viewer_copy_is_named_beside_the_project_and_never_overwrites`.
 `S3_WRITE_SHOTS=1` writes the pictures.
+
+## Another trap
+A vertical `ScrollArea` inside `ui.horizontal_top` inherits the left-to-right layout: wrap its content in `with_layout(top_down)`.
 
 ## A trap found
 `ui.set_min_height` inside the dialog body (a scroll area) made buttons in the body stop taking clicks; the dialog's `fill_height()` is
