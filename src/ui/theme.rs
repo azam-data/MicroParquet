@@ -1731,6 +1731,111 @@ impl<'a> Dialog<'a> {
     }
 }
 
+/// v6 S3: the prototype's dialog frame (`.pv-scrim` centring, a `rounded-xl` box with a header row: a 14 px semibold title on the left
+/// and a ghost "✕" on the right, a rule under it). Any v6 dialog can use it; Settings is the first.
+pub const PROTO_DIALOG_RADIUS: f32 = 9.375;
+/// `px-5 py-3` around the 14 px title at 1.5 line height.
+pub const PROTO_HEADER_H: f32 = 39.75;
+pub const PROTO_HEADER_PAD_X: f32 = 15.625;
+pub const PROTO_TITLE_SIZE: f32 = 14.0;
+/// The ✕ button (`pv-btn pv-btn-ghost`).
+pub const PROTO_CLOSE: egui::Vec2 = egui::vec2(24.0, 22.0);
+
+impl<'a> Dialog<'a> {
+    /// Shows the dialog in the prototype's frame, centred, `size` big (never bigger than the window). `add` draws below the header; the
+    /// header's ✕ (or the `open` flag) closes it. `colours` = (text, rule, hover fill).
+    pub fn show_prototype<R>(
+        self,
+        ctx: &egui::Context,
+        size: egui::Vec2,
+        colours: (Color32, Color32, Color32),
+        add: impl FnOnce(&mut egui::Ui, egui::Vec2) -> R,
+    ) -> Option<R> {
+        let bounds = dialog_bounds(dialog_area(ctx));
+        let size = egui::vec2(size.x.min(bounds.width()), size.y.min(bounds.height()));
+        let title = self.title.clone();
+        let mut closed = false;
+        let frame = egui::Frame::window(&ctx.style())
+            .inner_margin(egui::Margin::ZERO)
+            .rounding(PROTO_DIALOG_RADIUS);
+        let out = egui::Window::new(self.title.as_str())
+            .id(egui::Id::new(("proto_dialog", self.title.as_str())))
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .fixed_pos(bounds.center())
+            .fixed_size(size)
+            .frame(frame)
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                let (rect, _) = ui
+                    .allocate_exact_size(egui::vec2(size.x, PROTO_HEADER_H), egui::Sense::hover());
+                ui.painter().text(
+                    egui::pos2(rect.left() + PROTO_HEADER_PAD_X, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    &title,
+                    FontId::new(PROTO_TITLE_SIZE, family_semibold()),
+                    colours.0,
+                );
+                let x = egui::Rect::from_center_size(
+                    egui::pos2(
+                        rect.right() - PROTO_HEADER_PAD_X - PROTO_CLOSE.x * HALF,
+                        rect.center().y,
+                    ),
+                    PROTO_CLOSE,
+                );
+                let resp = ui.interact(
+                    x,
+                    egui::Id::new(("proto_close", title.as_str())),
+                    egui::Sense::click(),
+                );
+                if resp.hovered() {
+                    ui.painter().rect_filled(x, 6.0, colours.2);
+                }
+                ui.painter().text(
+                    x.center(),
+                    egui::Align2::CENTER_CENTER,
+                    ph::X,
+                    FontId::proportional(TEXT_BASE),
+                    colours.0,
+                );
+                closed = resp.clicked();
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.bottom(),
+                    egui::Stroke::new(1.0_f32, colours.1),
+                );
+                add(ui, egui::vec2(size.x, size.y - PROTO_HEADER_H))
+            });
+        let window = out.as_ref().map(|o| o.response.rect);
+        if closed {
+            if let Some(open) = self.open {
+                *open = false;
+            }
+        }
+        if let Some(w) = window {
+            let report = DialogReport {
+                window: w,
+                header: egui::Rect::NOTHING,
+                footer: egui::Rect::NOTHING,
+                body: w,
+                bounds,
+            };
+            ctx.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("dialog_report", self.title.as_str())),
+                    report,
+                );
+                let log = d.get_temp_mut_or_default::<DialogLog>(egui::Id::new("dialog_log"));
+                log.0.retain(|(t, _)| t != &self.title);
+                log.0.push((self.title.clone(), report));
+            });
+        }
+        out.and_then(|o| o.inner)
+    }
+}
+
 /// The inside of a dialog under construction.
 pub struct DialogUi<'a> {
     pub ui: &'a mut egui::Ui,
@@ -1998,11 +2103,33 @@ pub const DIAGRAM_PAD: f32 = 16.0;
 pub const DIAGRAM_EDGE_W: f32 = 1.5;
 /// The model's step flow: the strip of steps above a dialog's body.
 pub const STEPPER_GAP: f32 = 4.0;
-/// The Settings dialog: its width, the list on the left, and what the right side keeps for labels.
-pub const DIALOG_W_SETTINGS: f32 = 660.0;
-pub const SETTINGS_NAV_W: f32 = 176.0;
-pub const SETTINGS_LABEL_W: f32 = 150.0;
-pub const SETTINGS_BODY_MIN_H: f32 = 260.0;
+// v6 S3: the Settings dialog, from the prototype's `openSettingsModal` (the page's 1 rem is 12.5 px).
+/// `#semi-dialog`: `w-[78vw] max-w-[1180px] h-[76vh] max-h-[820px]`.
+pub const SET_DIALOG_VW: f32 = 0.78;
+pub const SET_DIALOG_MAX_W: f32 = 1180.0;
+pub const SET_DIALOG_VH: f32 = 0.76;
+pub const SET_DIALOG_MAX_H: f32 = 820.0;
+/// The header row: `px-5 py-3` around a 14 px title (the egui window's title bar is used for it).
+pub const SET_HEADER_H: f32 = 40.0;
+/// `nav.w-[190px]`, `p-2` (6.25), `space-y-0.5` (1.5625), buttons `px-2.5 py-1.5 rounded-lg`, `text-[12px]`.
+pub const SET_NAV_W: f32 = 190.0;
+pub const SET_NAV_OUTER: f32 = 6.25;
+pub const SET_NAV_GAP: f32 = 1.5625;
+pub const SET_NAV_PAD: egui::Vec2 = egui::vec2(7.8125, 4.6875);
+pub const SET_NAV_RADIUS: f32 = 6.25;
+/// The body: `p-5` (15.625), `space-y-3` (9.375), `max-w-[560px]`, `text-[12px]`; notes `text-[11px]`.
+pub const SET_BODY_PAD: f32 = 15.625;
+pub const SET_BODY_GAP: f32 = 9.375;
+pub const SET_BODY_MAX_W: f32 = 560.0;
+pub const SET_TEXT: f32 = 12.0;
+pub const SET_TEXT_NOTE: f32 = 11.0;
+/// House colour swatches: `w-8 h-8 rounded-lg border`, six of them.
+pub const SET_SWATCH: f32 = 25.0;
+pub const SET_SWATCH_RADIUS: f32 = 6.25;
+pub const SET_SWATCHES: usize = 6;
+/// Sort list cards: `p-2 rounded-lg pv-elevated border`.
+pub const SET_CARD_PAD: f32 = 6.25;
+pub const SET_CARD_RADIUS: f32 = 6.25;
 /// The floating panel next to a selected dashboard tile.
 pub const TILE_PANEL_W: f32 = 236.0;
 pub const TILE_PANEL_GAP: f32 = 8.0;

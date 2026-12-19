@@ -72,3 +72,22 @@ Compare with `pivotry/v6-shots/s2/prototype_Home.png` (prototype) and `app_micro
 - [ ] Window at 125% scaling and also narrow (about 800 px wide): nothing is cut off or overlapping; cards drop to 2 or 1 across.
 - [ ] Known gaps (see docs/v6-s2-decisions.md): no "Import Power BI / JSON Blueprint" button yet; Phosphor icons instead of emoji.
 
+
+## S3: Settings and Viewer mode (PR in progress)
+Compare with `pivotry/v6-shots/s3/prototype_Settings-*.png` and `prototype_Viewer.png` (prototype) and `app_microparquet_*` (app); dark ones are yours.
+- [ ] Gear ▸ Settings (or Ctrl+K "Settings") opens the dialog with nine entries in this order: Display, Units, Calendar, As-of date, House colours, Sort lists, Toolbar & panels, Edition, About. Esc or the ✕ closes it.
+- [ ] Display: Light / Dark switches at once. "Default app zoom" 100 / 125 (office laptop) / 150 % sets the zoom now and at the next start.
+- [ ] Display: untick "Rail starts folded" and "Open the window maximised", close the app, start it again: the rail starts open and the window starts un-maximised. Tick both again.
+- [ ] Display: "Design kit…" opens the design kit; (MicroParquet) "Classic layout" switches to the old menus.
+- [ ] Units: the list offers Plain, Thousands, Lakh, Millions, Crore, Billions (and Raw). Decimal places 0 to 6. The change shows in every table, and in the step log.
+- [ ] Calendar: fiscal year start and week start change at once (no Save button); a Split date step made earlier keeps its own calendar.
+- [ ] As-of date: "Change the as-of date…" opens the Model set-up at that step.
+- [ ] House colours: your house colours show as squares; "Edit colours…" opens the editor; a colour theme chip changes the chart colours; "Import Power BI theme…" reads a .json.
+- [ ] Sort lists: saved lists show as cards; "New list" opens the editor.
+- [ ] Toolbar & panels: switch the summary strip, a side-panel tab and a Data button off and on; each takes effect at once.
+- [ ] Edition: shows which program this is (cannot be switched; see docs/v6-s3-decisions.md). About: name, version, "works fully offline".
+- [ ] Settings at 125% and at a narrow window (about 800 px): the dialog fits, nothing is cut off.
+- [ ] Viewer: the top bar shows "Share ▾" in the place of Projects / Save / Undo / Redo; the rail shows only KPIs, Dashboard and Report.
+- [ ] Viewer ▸ Share: PDF, PowerPoint and HTML open the Dashboard's export dialog; "Export the numbers to Excel" runs the Excel export.
+- [ ] Viewer ▸ Share ▸ "Save a viewer copy of the project" writes "<name> (viewer copy).mpproj" next to the project (refused with a message when the project has unsaved changes). Open that copy: it starts in Viewer mode; switching to Author makes it editable. A project saved by the older version is refused with the "older version" message (format is now 6). "Show the saved file in its folder" opens Explorer on it.
+- [ ] Known gaps (see docs/v6-s3-decisions.md): Edition is read-only; only Settings uses the centred prototype dialog frame, other dialogs still have the old one.

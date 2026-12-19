@@ -404,10 +404,13 @@ pub enum SettingsSection {
     Colours,
     SortLists,
     Toolbar,
+    /// v6 S3: which program this is (read-only: the edition is chosen when the app is built).
+    Edition,
+    About,
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 7] = [
+    pub const ALL: [SettingsSection; 9] = [
         SettingsSection::Display,
         SettingsSection::Units,
         SettingsSection::Calendar,
@@ -415,17 +418,21 @@ impl SettingsSection {
         SettingsSection::Colours,
         SettingsSection::SortLists,
         SettingsSection::Toolbar,
+        SettingsSection::Edition,
+        SettingsSection::About,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
             SettingsSection::Display => "Display",
-            SettingsSection::Units => "Units & numbers",
-            SettingsSection::Calendar => "Calendar & fiscal year",
+            SettingsSection::Units => "Units",
+            SettingsSection::Calendar => "Calendar",
             SettingsSection::AsOf => "As-of date",
-            SettingsSection::Colours => "Colours",
+            SettingsSection::Colours => "House colours",
             SettingsSection::SortLists => "Sort lists",
             SettingsSection::Toolbar => "Toolbar & panels",
+            SettingsSection::Edition => "Edition",
+            SettingsSection::About => "About",
         }
     }
 }

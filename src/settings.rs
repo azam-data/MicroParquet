@@ -60,6 +60,12 @@ pub struct Settings {
     /// The window was maximised when the app closed. None = never recorded, which opens maximised.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_maximized: Option<bool>,
+    /// v6 S3 (Settings ▸ Display): the rail starts open. Off (the default) it starts folded, as the prototype's box is ticked.
+    #[serde(default)]
+    pub rail_starts_open: bool,
+    /// v6 S3 (Settings ▸ Display): always open the window maximised (true), or never (false). None = as it was when the app closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_maximised: Option<bool>,
     /// The assistant panel was open when the window closed (Phase 14).
     #[serde(default)]
     pub assistant_open: bool,
@@ -73,6 +79,11 @@ pub fn settings_path(root: &Path) -> PathBuf {
 }
 
 impl Settings {
+    /// Whether the window opens maximised: as Settings ▸ Display says, else as it was left, else yes.
+    pub fn start_maximised(&self) -> bool {
+        self.open_maximised.or(self.window_maximized).unwrap_or(true)
+    }
+
     /// Reads `settings.json` from the data folder. A missing file gives the defaults and no
     /// message; a damaged one gives the defaults and a message (the damaged file is kept next to
     /// it as `settings.json.bad`).

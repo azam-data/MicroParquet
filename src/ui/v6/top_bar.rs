@@ -262,8 +262,9 @@ impl MicroParquetApp {
                 let save_text = format!("{} {}", theme::ph::FLOPPY_DISK, w::SAVE);
                 let projects_w = if author { xs_button_w(ui, &projects_text) } else { 0.0 };
                 let save_w = if author { xs_button_w(ui, &save_text) } else { 0.0 };
+                let share_w = if author { 0.0 } else { xs_button_w(ui, w::viewer::BUTTON) };
                 let undo_w = if author { theme::SHELL_UNDO_LEAD + 2.0 * theme::SHELL_UNDO.x + theme::SHELL_UNDO_GAP } else { 0.0 };
-                let items_w = if save.is_some() { gap + pill_w } else { 0.0 } + if author { 3.0 * gap + projects_w + save_w + undo_w } else { 0.0 };
+                let items_w = if save.is_some() { gap + pill_w } else { 0.0 } + if author { 3.0 * gap + projects_w + save_w + undo_w } else { gap + share_w };
                 let x0 = full.left();
                 let logo_w = 2.0 * theme::SHELL_LOGO_PAD.x + theme::SHELL_LOGO;
                 let brand_w = theme::SHELL_LOGO_GAP + brand.size().x;
@@ -354,6 +355,23 @@ impl MicroParquetApp {
                         rects.push((name.to_string(), r));
                         x = r.right() + theme::SHELL_UNDO_GAP;
                     }
+                }
+                if !author {
+                    // Viewer mode: Share ▾ takes the place of the author's buttons (the prototype's #viewer-share-btn, primary)
+                    let r = xs_button_rect(x, cy, share_w);
+                    let resp = ui
+                        .allocate_new_ui(egui::UiBuilder::new().max_rect(r), |ui| {
+                            ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
+                            ui.spacing_mut().interact_size.y = 0.0;
+                            let b = egui::Button::new(egui::RichText::new(w::viewer::BUTTON).size(theme::TEXT_SHELL_BTN).family(theme::family_medium()).color(egui::Color32::WHITE))
+                                .fill(c.accent)
+                                .stroke(theme::line(c.accent))
+                                .rounding(theme::SHELL_BTN_RADIUS)
+                                .min_size(r.size());
+                            egui::menu::menu_custom_button(ui, b, |ui| self.viewer_share_entries(ui, ctx)).response
+                        })
+                        .inner;
+                    rects.push(("Viewer share".to_string(), resp.rect));
                 }
                 if let Some(redo) = undo_clicked {
                     self.undo_or_redo(redo);
@@ -515,6 +533,9 @@ impl MicroParquetApp {
     /// Switches Author / Viewer. A page Viewer mode does not show is left for the dashboard.
     pub(crate) fn set_shell_mode(&mut self, mode: AppMode) {
         self.shell6.mode = mode;
+        if mode == AppMode::Author {
+            self.project.viewer_only = false; // an author who switches over has an editable project again
+        }
         if !self.shell6.active_panel.visible_in(mode) {
             self.activate_panel6(micro_parquet::shell6::Panel6::DashboardStudio);
         }

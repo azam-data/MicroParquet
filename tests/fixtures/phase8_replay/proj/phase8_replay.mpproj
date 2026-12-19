@@ -4,7 +4,7 @@
   "dashboard": null,
   "extended_charts": [],
   "model": {},
-  "project_version": 5,
+  "project_version": 6,
   "report_design": null,
   "report_tabs": [],
   "saved_at": "2026-11-24T07:22:26+00:00",
@@ -980,5 +980,6 @@
       "title": "Chart: Balance by Open Date Year"
     }
   ],
+  "viewer_only": false,
   "visual_only_tabs": []
 }
