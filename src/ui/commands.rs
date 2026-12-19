@@ -3,6 +3,7 @@
 
 use crate::ui::prelude::*;
 use micro_parquet::commands::{self as cmds, CommandId};
+use micro_parquet::shell6::Panel6;
 
 /// The icon of a command (an icon-font glyph).
 pub fn command_icon(id: CommandId) -> &'static str {
@@ -111,10 +112,17 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::TopMovers => ph::TREND_UP,
         CommandId::About => ph::INFO,
         CommandId::Settings => ph::GEAR,
-        CommandId::GoReport => ph::SQUARES_FOUR,
+        CommandId::GoHome => ph::HOUSE,
+        CommandId::GoVisuals => ph::SQUARES_FOUR,
         CommandId::GoDashboard => ph::CHART_PIE_SLICE,
-        CommandId::GoData => ph::TABLE,
+        CommandId::GoData | CommandId::GoPivots => ph::TABLE,
         CommandId::GoModel | CommandId::ModelSetup => ph::TREE_STRUCTURE,
+        CommandId::GoMeasures => ph::CALCULATOR,
+        CommandId::GoKpis => ph::GAUGE,
+        CommandId::GoReport => ph::FILE_TEXT,
+        CommandId::ImportPdf => ph::FILE_PDF,
+        CommandId::AutoExplore => ph::LIGHTNING,
+        CommandId::WhatsNew => ph::INFO,
         CommandId::SendToReport => ph::PAPER_PLANE_TILT,
         CommandId::ToggleAnalytics => ph::CHART_LINE_UP,
         CommandId::ModelLinks => ph::LINK,
@@ -436,10 +444,21 @@ impl MicroParquetApp {
             CommandId::TopMovers => self.open_movers(),
             CommandId::About => self.show_about = true,
             CommandId::Settings => self.open_settings(None),
-            CommandId::GoReport => self.switch_view(micro_parquet::workspace::View::Report),
-            CommandId::GoData => self.switch_view(micro_parquet::workspace::View::Data),
-            CommandId::GoDashboard => self.switch_view(micro_parquet::workspace::View::Dashboard),
-            CommandId::GoModel => self.switch_view(micro_parquet::workspace::View::Model),
+            CommandId::GoHome => self.activate_panel6(Panel6::Home),
+            CommandId::GoData => self.activate_panel6(Panel6::Data),
+            CommandId::GoModel => self.activate_panel6(Panel6::Model),
+            CommandId::GoMeasures => self.activate_panel6(Panel6::Measures),
+            CommandId::GoPivots => self.activate_panel6(Panel6::Pivots),
+            CommandId::GoVisuals => self.activate_panel6(Panel6::Visuals),
+            CommandId::GoKpis => self.activate_panel6(Panel6::Kpis),
+            CommandId::GoDashboard => self.activate_panel6(Panel6::DashboardStudio),
+            CommandId::GoReport => self.activate_panel6(Panel6::ReportStudio),
+            CommandId::ImportPdf => self.open_pdf_wizard(),
+            CommandId::AutoExplore => {
+                self.explore_tab(self.active_tab);
+                self.activate_panel6(Panel6::DashboardStudio);
+            }
+            CommandId::WhatsNew => self.shell6.whats_new_open = true,
             CommandId::SendToReport => self.send_to_report(),
             CommandId::ToggleAnalytics => self.toggle_analytics(),
             CommandId::ModelSetup => self.open_model_flow(None),
@@ -516,7 +535,6 @@ impl MicroParquetApp {
         if !self.command_open {
             return;
         }
-        let tk = *theme::tokens(self.dark_mode);
         let items = self.palette_items();
         let entries: Vec<cmds::Entry> = items
             .iter()
@@ -524,7 +542,7 @@ impl MicroParquetApp {
             .collect();
         let mut results: Vec<usize> = cmds::rank(&self.command_query, &entries);
         // With nothing typed: the recently used first, then the actions in menu order.
-        results.truncate(if self.command_query.trim().is_empty() { 40 } else { 60 });
+        results.truncate(if self.command_query.trim().is_empty() { usize::MAX } else { 60 });
 
         let (down, up, enter, esc) = ctx.input_mut(|i| {
             (
@@ -552,101 +570,115 @@ impl MicroParquetApp {
         if self.command_opened_pass == u64::MAX {
             self.command_opened_pass = pass;
         }
+        let c = crate::ui::v6::shell_colours(self.dark_mode);
+        let screen = ctx.screen_rect();
+        // the scrim (--scrim): a plain tint over the whole window, as in the prototype (no blur in egui)
+        ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("command_palette_scrim"))).rect_filled(screen, 0.0, theme::search_scrim(self.dark_mode));
+        let width = theme::SEARCH_W.min(screen.width() - 2.0 * theme::SEARCH_SCRIM_PAD);
         let area = egui::Area::new(egui::Id::new("command_palette"))
             .order(egui::Order::Foreground)
-            .anchor(egui::Align2::CENTER_TOP, [0.0, theme::PALETTE_TOP])
+            .fixed_pos(egui::pos2(screen.center().x - width / 2.0, screen.top() + screen.height() * theme::SEARCH_TOP_VH))
             .show(ctx, |ui| {
                 egui::Frame::none()
-                    .fill(tk.surface)
-                    .stroke(theme::line(tk.border))
-                    .rounding(egui::Rounding::same(theme::RADIUS_PALETTE))
+                    .fill(c.surface)
+                    .stroke(theme::line(c.border))
+                    .rounding(egui::Rounding::same(theme::SEARCH_RADIUS))
                     .shadow(theme::palette_shadow())
-                    .inner_margin(egui::Margin::same(theme::SPACE_M))
                     .show(ui, |ui| {
-                        ui.set_width(theme::PALETTE_W);
-                        let edit = ui.add(
-                            egui::TextEdit::singleline(&mut self.command_query)
-                                .hint_text("Search actions, columns, help\u{2026}")
-                                .desired_width(f32::INFINITY),
-                        );
-                        if self.command_focus {
-                            edit.request_focus();
-                            self.command_focus = false;
-                        }
-                        if edit.changed() {
-                            self.command_cursor = 0;
-                        }
-                        ui.add_space(theme::SPACE_S);
-                        egui::ScrollArea::vertical().max_height(theme::PALETTE_LIST_MAX_H).show(ui, |ui| {
-                            if results.is_empty() {
-                                ui.label(egui::RichText::new("Nothing matches.").color(tk.muted));
-                            }
-                            // with nothing typed: what you used last, a few things to try, then every action
-                            let empty_query = self.command_query.trim().is_empty();
-                            let mut section = if empty_query { 0 } else { 3 };
-                            for (row, idx) in results.iter().enumerate() {
-                                let it = &items[*idx];
-                                if empty_query {
-                                    let recent_row = it.recent.is_some();
-                                    if section == 0 && recent_row {
-                                        ui.label(theme::label_text("RECENT").color(tk.muted));
-                                        section = 1;
-                                    }
-                                    if section <= 1 && !recent_row {
-                                        ui.label(theme::label_text("TRY TYPING").color(tk.muted));
-                                        for (phrase, finds) in micro_parquet::workspace::TRY_TYPING {
-                                            let r = ui.add(egui::Label::new(egui::RichText::new(format!("\u{201c}{}\u{201d}  \u{2192}  {}", phrase, finds)).color(tk.ink2)).sense(egui::Sense::click()));
-                                            if r.clicked() {
-                                                self.command_query = phrase.to_string();
-                                                self.command_cursor = 0;
-                                                self.command_focus = true;
-                                            }
-                                        }
-                                        ui.label(theme::label_text("ALL ACTIONS").color(tk.muted));
-                                        section = 2;
-                                    }
+                        ui.set_width(width);
+                        ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                        // header row: the search icon, the box, the ESC key
+                        egui::Frame::none().inner_margin(theme::SEARCH_HEAD_MARGIN).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = theme::SEARCH_HEAD_GAP;
+                                ui.label(egui::RichText::new(theme::ph::MAGNIFYING_GLASS).size(theme::SEARCH_ICON).color(c.accent));
+                                let esc_w = theme::SEARCH_KEY_W;
+                                let edit = ui.add(
+                                    egui::TextEdit::singleline(&mut self.command_query)
+                                        .hint_text(egui::RichText::new(crate::ui::v6::words::PALETTE_HINT).size(theme::SEARCH_INPUT).color(c.muted))
+                                        .font(egui::FontId::proportional(theme::SEARCH_INPUT))
+                                        .frame(false)
+                                        .desired_width((ui.available_width() - esc_w - 2.0 * theme::SEARCH_HEAD_GAP).max(theme::SEARCH_INPUT_MIN_W)),
+                                );
+                                if self.command_focus {
+                                    edit.request_focus();
+                                    self.command_focus = false;
                                 }
-                                let on_cursor = row == self.command_cursor;
-                                let fill = if on_cursor { tk.accent_soft } else { egui::Color32::TRANSPARENT };
-                                let color = if it.reason.is_some() { tk.muted } else { tk.ink };
-                                let r = egui::Frame::none()
-                                    .fill(fill)
-                                    .rounding(egui::Rounding::same(theme::RADIUS_CONTROL))
-                                    .inner_margin(theme::MARGIN_PALETTE_ROW)
+                                if edit.changed() {
+                                    self.command_cursor = 0;
+                                }
+                                egui::Frame::none()
+                                    .fill(c.elevated)
+                                    .stroke(theme::line(c.border))
+                                    .rounding(egui::Rounding::same(theme::SEARCH_KEY_RADIUS))
+                                    .inner_margin(theme::SEARCH_KEY_MARGIN)
                                     .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        ui.vertical(|ui| {
-                                            ui.horizontal(|ui| {
-                                                if let Some(id) = it.id {
-                                                    ui.label(egui::RichText::new(command_icon(id)).color(tk.ink2));
-                                                } else {
-                                                    ui.label(egui::RichText::new(theme::ph::TABLE).color(tk.ink2));
-                                                }
-                                                ui.label(egui::RichText::new(&it.label).color(color));
-                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                    ui.label(theme::label_text(it.group).color(tk.muted));
-                                                });
-                                            });
-                                            // the reason has a line of its own and wraps: a long one never runs into the title
-                                            if let Some(why) = it.reason {
-                                                ui.add(egui::Label::new(theme::label_text(why).color(tk.muted)).wrap());
-                                            }
-                                        });
-                                    })
-                                    .response
-                                    .interact(egui::Sense::click());
-                                // the whole reason on hover, as on the greyed menu items
-                                let r = match &it.full_reason {
-                                    Some(full) => r.on_hover_text(full),
-                                    None => r,
-                                };
-                                if on_cursor && (down || up) {
-                                    r.scroll_to_me(None);
+                                        ui.label(theme::mono("ESC").size(theme::SEARCH_KEY_TEXT).color(c.muted));
+                                    });
+                            });
+                        });
+                        let sep = ui.max_rect().left()..=ui.max_rect().right();
+                        ui.painter().hline(sep, ui.cursor().top(), theme::line(c.border));
+                        // the list
+                        egui::Frame::none().inner_margin(theme::SEARCH_LIST_PAD).show(ui, |ui| {
+                            egui::ScrollArea::vertical().max_height(theme::SEARCH_LIST_MAX_H).auto_shrink([false, true]).show(ui, |ui| {
+                                if results.is_empty() {
+                                    ui.add_space(theme::SEARCH_EMPTY_PAD);
+                                    ui.vertical_centered(|ui| {
+                                        ui.label(egui::RichText::new(format!("No matching commands for \"{}\"", self.command_query)).size(theme::SEARCH_LABEL).color(c.muted));
+                                    });
+                                    ui.add_space(theme::SEARCH_EMPTY_PAD);
                                 }
-                                if r.clicked() {
-                                    run = Some(*idx);
+                                for (row, idx) in results.iter().enumerate() {
+                                    let it = &items[*idx];
+                                    let on_cursor = row == self.command_cursor;
+                                    let row_w = ui.available_width();
+                                    let dim = it.reason.is_some();
+                                    let text_col = if dim { c.muted } else { c.text };
+                                    let group = ui.painter().layout_no_wrap(it.group.to_uppercase(), egui::FontId::new(theme::SEARCH_GROUP, theme::family_semibold()), c.accent);
+                                    let gw = group.size().x;
+                                    let label = ui.painter().layout_no_wrap(it.label.clone(), egui::FontId::new(theme::SEARCH_LABEL, theme::family_medium()), text_col);
+                                    let label_w = label.size().x;
+                                    let name_x = theme::SEARCH_ROW_PAD_X + gw + theme::SEARCH_GROUP_GAP;
+                                    // the reason, in the prototype's hint place on the right when it fits beside the name; when it does not it
+                                    // wraps under the name (the whole reason stays readable, as Phase 8 W6 asked)
+                                    let hint = it.reason.map(|why| ui.painter().layout_no_wrap(why.to_string(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted));
+                                    let hint_fits = hint.as_ref().is_some_and(|h| row_w - theme::SEARCH_ROW_PAD_X - h.size().x > name_x + label_w + theme::SEARCH_GROUP_GAP);
+                                    let wrapped = match (&hint, hint_fits) {
+                                        (Some(_), false) => it.reason.map(|why| ui.painter().layout(why.to_string(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted, (row_w - name_x - theme::SEARCH_ROW_PAD_X).max(theme::SEARCH_INPUT_MIN_W))),
+                                        _ => None,
+                                    };
+                                    let row_h = theme::SEARCH_ROW_H + wrapped.as_ref().map_or(0.0, |g| g.size().y);
+                                    let (rect, r) = ui.allocate_exact_size(egui::vec2(row_w, row_h), egui::Sense::click());
+                                    if on_cursor || r.hovered() {
+                                        ui.painter().rect_filled(rect, theme::SEARCH_ROW_RADIUS, c.hover);
+                                    }
+                                    let x = rect.left() + theme::SEARCH_ROW_PAD_X;
+                                    let line_y = rect.top() + theme::SEARCH_ROW_H / 2.0;
+                                    ui.painter().galley(egui::pos2(x, line_y - group.size().y / 2.0), group, c.accent);
+                                    ui.painter().galley(egui::pos2(rect.left() + name_x, line_y - label.size().y / 2.0), label, text_col);
+                                    match (hint, wrapped) {
+                                        (Some(h), None) => {
+                                            let hx = rect.right() - theme::SEARCH_ROW_PAD_X - h.size().x;
+                                            ui.painter().galley(egui::pos2(hx, line_y - h.size().y / 2.0), h, c.muted);
+                                        }
+                                        (_, Some(g)) => {
+                                            ui.painter().galley(egui::pos2(rect.left() + name_x, rect.top() + theme::SEARCH_ROW_H - theme::SEARCH_ROW_PAD_Y), g, c.muted);
+                                        }
+                                        _ => {}
+                                    }
+                                    let r = match &it.full_reason {
+                                        Some(full) => r.on_hover_text(full),
+                                        None => r,
+                                    };
+                                    if on_cursor && (down || up) {
+                                        r.scroll_to_me(None);
+                                    }
+                                    if r.clicked() {
+                                        run = Some(*idx);
+                                    }
                                 }
-                            }
+                            });
                         });
                     });
             });

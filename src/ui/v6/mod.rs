@@ -68,6 +68,7 @@ pub mod words {
     pub const UNITS_TIP: &str = "The unit of every money value on screen";
     pub const UNITS_PREFIX: &str = "Units:";
     pub const HOME_TIP: &str = "Home";
+    pub const PALETTE_HINT: &str = "Type a command, workspace, Add Column dialog, editor, or measure\u{2026}";
     pub const SEARCH: &str = "Search\u{2026}";
     pub const SEARCH_KEY: &str = "Ctrl+K";
     pub const SEARCH_TIP: &str = "Search commands, fields, measures (Ctrl+K)";

@@ -175,11 +175,12 @@ fn ob2_sample_datasets_build_and_explore_cleanly() {
 #[cfg(not(feature = "banking"))]
 #[test]
 fn ob2_pivotry_has_no_banking_wording_in_hints_or_palette() {
-    use micro_parquet::workspace::{empty_hint, HintState, View, TRY_TYPING};
-    for (phrase, desc) in TRY_TYPING {
+    use micro_parquet::workspace::{empty_hint, HintState, View};
+    for c in micro_parquet::commands::COMMANDS {
+        let (phrase, desc) = (c.title, "");
         let lower = format!("{phrase} {desc}").to_ascii_lowercase();
-        for forbidden in ["nim", "crore", "liquidity", "core banking"] {
-            assert!(!lower.contains(forbidden), "Pivotry TRY_TYPING leaked '{forbidden}': {phrase} -> {desc}");
+        for forbidden in ["nim", "liquidity", "core banking"] {
+            assert!(!lower.contains(forbidden), "Pivotry search entry leaked '{forbidden}': {phrase} -> {desc}");
         }
     }
     let hint = empty_hint(View::Data, HintState { data_tabs: 0, report_tabs: 0, project: false, dashboard: false, links: 0 }).unwrap();

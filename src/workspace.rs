@@ -113,7 +113,7 @@ pub fn workflow_of(id: CommandId) -> &'static str {
         I::Audit => "Analyse",
         I::ToggleChart => "Visualise",
         I::Settings | I::TogglePanel => "Settings",
-        I::GoReport | I::GoDashboard | I::GoData | I::GoModel | I::SendToReport | I::ToggleAnalytics => "Workspace",
+        I::GoHome | I::GoData | I::GoModel | I::GoMeasures | I::GoPivots | I::GoVisuals | I::GoKpis | I::GoDashboard | I::GoReport | I::AutoExplore | I::SendToReport | I::ToggleAnalytics => "Workspace",
         _ => match c.group {
             CommandGroup::File => "File",
             CommandGroup::Edit | CommandGroup::Transform => "Data",
@@ -312,12 +312,26 @@ pub fn shell_top_bar_commands() -> Vec<CommandId> {
     v
 }
 
+/// The nine rail pages as commands, in rail order (v6 S4: the search can take you to every page).
+pub const GO_COMMANDS: [CommandId; 9] = [
+    CommandId::GoHome,
+    CommandId::GoData,
+    CommandId::GoModel,
+    CommandId::GoMeasures,
+    CommandId::GoPivots,
+    CommandId::GoVisuals,
+    CommandId::GoKpis,
+    CommandId::GoDashboard,
+    CommandId::GoReport,
+];
+
 /// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar and
 /// settings menu, the rail, and the Settings dialog (the units, zoom and display commands that never had a button).
 pub fn shell_reachable_commands() -> Vec<CommandId> {
     use crate::shell6::Panel6;
     let mut v: Vec<CommandId> = shell_top_bar_commands();
-    v.extend([CommandId::GoReport, CommandId::GoDashboard, CommandId::GoData, CommandId::GoModel]);
+    v.extend(GO_COMMANDS);
+    v.extend([CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew]);
     v.extend_from_slice(SETTINGS_ONLY);
     for panel in [Panel6::Data, Panel6::Visuals, Panel6::Model] {
         for (item, _) in shell_panel_bar(panel).unwrap_or_default() {
@@ -371,7 +385,8 @@ pub fn reachable_commands() -> Vec<CommandId> {
     v.extend(cmds::in_group(CommandGroup::File).map(|c| c.id));
     v.extend_from_slice(SETTINGS_MENU);
     v.extend(cmds::in_group(CommandGroup::Help).map(|c| c.id));
-    v.extend_from_slice(&[CommandId::GoReport, CommandId::GoDashboard, CommandId::GoData, CommandId::GoModel]);
+    v.extend(GO_COMMANDS);
+    v.extend([CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew]);
     for view in View::ALL {
         for (item, _) in view_bar(view) {
             match item {
@@ -783,12 +798,6 @@ pub fn empty_dashboard_hint(chart_tabs: usize, pivot_tabs: usize) -> Hint {
 
 // ------------------------------------------------------------------------------------------------- the palette
 
-/// The suggestions the search shows before anything is typed: a phrase to type and what it finds.
-#[cfg(feature = "banking")]
-pub const TRY_TYPING: &[(&str, &str)] = &[("nim", "Model measures"), ("as of", "Set the as-of date"), ("crore", "Show money in Crore"), ("gap", "Liquidity gap ladder")];
-#[cfg(not(feature = "banking"))]
-pub const TRY_TYPING: &[(&str, &str)] = &[("pivot", "Build a pivot table"), ("chart", "New chart"), ("as of", "Set the as-of date"), ("export", "Export dashboard or table")];
-
 /// The hint's rows for the empty search: the recent commands (those that exist), newest first, at most `n`.
 pub fn recent_for_palette(recent: &[CommandId], n: usize) -> Vec<CommandId> {
     recent.iter().copied().filter(|id| cmds::command(*id).is_some()).take(n).collect()
@@ -1008,6 +1017,5 @@ mod tests {
     fn the_empty_search_lists_only_commands_that_exist() {
         let r = recent_for_palette(&[CommandId::MomVariance, CommandId::Pivot, CommandId::ExportPdf, CommandId::Filter], 3);
         assert_eq!(r, vec![CommandId::MomVariance, CommandId::Pivot, CommandId::ExportPdf]);
-        assert_eq!(TRY_TYPING.len(), 4);
     }
 }

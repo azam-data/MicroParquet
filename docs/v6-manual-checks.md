@@ -91,3 +91,14 @@ Compare with `pivotry/v6-shots/s3/prototype_Settings-*.png` and `prototype_Viewe
 - [ ] Viewer ▸ Share: PDF, PowerPoint and HTML open the Dashboard's export dialog; "Export the numbers to Excel" runs the Excel export.
 - [ ] Viewer ▸ Share ▸ "Save a viewer copy of the project" writes "<name> (viewer copy).mpproj" next to the project (refused with a message when the project has unsaved changes). Open that copy: it starts in Viewer mode; switching to Author makes it editable. A project saved by the older version is refused with the "older version" message (format is now 6). "Show the saved file in its folder" opens Explorer on it.
 - [ ] Known gaps (see docs/v6-s3-decisions.md): Edition is read-only; only Settings uses the centred prototype dialog frame, other dialogs still have the old one.
+
+
+## S4: Ctrl+K search (PR in progress)
+Compare with `pivotry/v6-shots/s4/prototype_Search*.png` and `app_microparquet_Search*.png`; dark ones are yours.
+- [ ] Ctrl+K (or the Search box in the top bar) opens the search centred near the top, with a darker tint over the window; Esc, a click outside, or Ctrl+K again closes it.
+- [ ] Type "go to": nine entries, Go to Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report. Up / Down moves, Enter opens the page. Check each lands on the page of the same name.
+- [ ] Type "pdf": "Import a table from a PDF..." opens the PDF import. Type "explore" with a table open: Auto-Explore builds the dashboard. Type "what changed": the What's new window opens.
+- [ ] Type a few commands you use (filter, sort, pivot, export pdf, units, settings): each is found at the top and runs. A greyed row says why on its right and on hover.
+- [ ] Open the Search with nothing typed: the last commands you used come first, then all the others (scroll). Type nonsense: "No matching commands for ...".
+- [ ] 125% scaling and a narrow window (about 800 px): the box fits with a margin each side; nothing cut off.
+- [ ] Known gaps (see docs/v6-s4-decisions.md): no letter spacing on the group word, no hand-written hints on the right, fields and measures are not searched yet.

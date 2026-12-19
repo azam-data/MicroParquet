@@ -632,7 +632,6 @@ pub fn line_thick(color: Color32) -> Stroke {
 pub const RADIUS_SMALL: f32 = 4.0;
 pub const RADIUS_PILL: f32 = 10.0;
 pub const RADIUS_CHIP: f32 = 14.0;
-pub const RADIUS_PALETTE: f32 = 10.0;
 pub const RADIUS_BAR: f32 = 3.0;
 /// Rounded at the top only: the tabs and the histogram bars.
 pub const ROUNDING_TAB_TOP: egui::Rounding = egui::Rounding { nw: RADIUS_CONTROL, ne: RADIUS_CONTROL, sw: 0.0, se: 0.0 };
@@ -909,13 +908,58 @@ pub const CHART_LINE_W: f32 = 2.0;
 /// Room under the plot for the x-axis names (the render tests look for them there).
 pub const CHART_AXIS_BAND: f32 = 28.0;
 pub const CHART_POINT_R: f32 = 3.0;
-// command palette
-pub const PALETTE_W: f32 = 560.0;
-pub const PALETTE_TOP: f32 = 90.0;
-pub const PALETTE_LIST_MAX_H: f32 = 380.0;
-pub const PALETTE_SHADOW_ALPHA: u8 = 60;
+// Ctrl+K search (v6 S4). Every size is the prototype's (Pivotry-v6.html, "Command Palette"); its Tailwind spacing is in 12.5 px
+// units (html font-size 12.5px), so px-3 = 9.375, py-2 = 6.25, gap-2 = 6.25.
+/// max-w-[560px].
+pub const SEARCH_W: f32 = 560.0;
+/// pt-[12vh] on the scrim.
+pub const SEARCH_TOP_VH: f32 = 0.12;
+/// .pv-scrim padding: 16px.
+pub const SEARCH_SCRIM_PAD: f32 = 16.0;
+/// rounded-xl.
+pub const SEARCH_RADIUS: f32 = 9.375;
+/// px-3.5 py-2.5 of the header row.
+pub const SEARCH_HEAD_MARGIN: egui::Margin = egui::Margin { left: 10.9375, right: 10.9375, top: 7.8125, bottom: 7.8125 };
+/// gap-2.
+pub const SEARCH_HEAD_GAP: f32 = 6.25;
+/// w-4 h-4 search icon.
+pub const SEARCH_ICON: f32 = 12.5;
+/// text-[13px] input.
+pub const SEARCH_INPUT: f32 = 13.0;
+/// The ESC key: mono 10 px, px-1.5 py-0.5, rounded (3.125).
+pub const SEARCH_KEY_TEXT: f32 = 10.0;
+pub const SEARCH_KEY_MARGIN: egui::Margin = egui::Margin { left: 4.6875, right: 4.6875, top: 1.5625, bottom: 1.5625 };
+pub const SEARCH_KEY_RADIUS: f32 = 3.125;
+/// The width the ESC key takes (three mono glyphs at 10 px plus its padding and border).
+pub const SEARCH_KEY_W: f32 = 3.0 * 6.0 + 2.0 * 4.6875 + 2.0;
+/// p-1.5 around the list.
+pub const SEARCH_LIST_PAD: f32 = 4.6875;
+/// max-h-[340px].
+pub const SEARCH_LIST_MAX_H: f32 = 340.0 - 2.0 * SEARCH_LIST_PAD;
+/// A row: px-3 py-2 around a 12.5 px label at line height 1.5.
+pub const SEARCH_ROW_PAD_X: f32 = 9.375;
+pub const SEARCH_ROW_PAD_Y: f32 = 6.25;
+/// The least width the box keeps in a very narrow window.
+pub const SEARCH_INPUT_MIN_W: f32 = 40.0;
+pub const SEARCH_ROW_H: f32 = 2.0 * 6.25 + 12.5 * 1.5;
+/// rounded-lg.
+pub const SEARCH_ROW_RADIUS: f32 = 6.25;
+/// The group word: 10 px semibold uppercase; mr-2 after it.
+pub const SEARCH_GROUP: f32 = 10.0;
+pub const SEARCH_GROUP_GAP: f32 = 6.25;
+/// The command's name: 12.5 px medium.
+pub const SEARCH_LABEL: f32 = 12.5;
+/// The hint on the right: 11 px muted.
+pub const SEARCH_HINT: f32 = 11.0;
+/// "No matching commands": p-6.
+pub const SEARCH_EMPTY_PAD: f32 = 18.75;
+/// --scrim: rgba(15,23,42, .36) light, .56 dark.
+pub fn search_scrim(dark: bool) -> Color32 {
+    Color32::from_rgba_unmultiplied(15, 23, 42, if dark { 143 } else { 92 })
+}
+/// --shadow-lg: 0 18px 48px rgba(15,23,42,.18) light, 0 20px 54px rgba(0,0,0,.55) dark (egui has one shadow; the light one is used).
 pub fn palette_shadow() -> egui::Shadow {
-    egui::Shadow { offset: egui::vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(PALETTE_SHADOW_ALPHA) }
+    egui::Shadow { offset: egui::vec2(0.0, 18.0), blur: 48.0, spread: 0.0, color: Color32::from_rgba_unmultiplied(15, 23, 42, 46) }
 }
 // paddings
 pub const MARGIN_CENTRAL: egui::Margin = egui::Margin { left: 16.0, right: 16.0, top: 14.0, bottom: 8.0 };
@@ -938,7 +982,6 @@ pub const MARGIN_CHIP_ZERO: egui::Margin = egui::Margin::symmetric(6.0, 1.0);
 pub const MARGIN_CHIP_PILL: egui::Margin = egui::Margin::symmetric(8.0, 1.0);
 pub const MARGIN_EDIT_BANNER: egui::Margin = egui::Margin::symmetric(12.0, 6.0);
 pub const EDIT_BANNER_GAP: f32 = 6.0;
-pub const MARGIN_PALETTE_ROW: egui::Margin = egui::Margin::symmetric(8.0, 5.0);
 pub const MARGIN_TAB_STRIP: egui::Margin = egui::Margin { left: 12.0, right: 12.0, top: 0.0, bottom: 0.0 };
 pub fn margin_tab(active: bool) -> egui::Margin {
     egui::Margin::symmetric(14.0, if active { 7.0 } else { 5.0 })
