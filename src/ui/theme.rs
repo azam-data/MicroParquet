@@ -301,6 +301,81 @@ pub const SHELL_WINDOW_BTN_W: f32 = 40.0;
 pub const SHELL_RESIZE_EDGE: f32 = 5.0;
 /// v6 S1: the room the Mac's traffic lights take at the left of the bar.
 pub const SHELL_MAC_LIGHTS_W: f32 = 70.0;
+// v6 D1: the Data ribbon as the prototype draws it (Pivotry-v6.html, renderDataStudio, renderDataRibbonActions, popMenu,
+// openRoundMenu). Tailwind's spacing is in 12.5 px rem units (px-3 = 9.375); the rest are the prototype's CSS pixels.
+/// The tab row (h-[30px], border-b included) and its padding (px-3).
+pub const RIBBON_TABS_H: f32 = 30.0;
+pub const RIBBON_PAD_X: f32 = 9.375;
+/// A tab: text-[11.5px], px-2.5, h-[29px], a 2 px accent line under the active one (border-b-2); gap-1 between tabs.
+pub const TEXT_RIBBON_TAB: f32 = 11.5;
+pub const RIBBON_TAB_PAD_X: f32 = 7.8125;
+pub const RIBBON_TAB_H: f32 = 29.0;
+pub const RIBBON_TAB_LINE: f32 = 2.0;
+pub const RIBBON_TAB_GAP: f32 = 3.125;
+/// The buttons at the right end of the tab row (gap-2).
+pub const RIBBON_TOGGLE_GAP: f32 = 6.25;
+/// The action row (h-[38px], border-b included, on --bg-elevated) and the gap between its items (gap-1.5).
+pub const RIBBON_ACTIONS_H: f32 = 38.0;
+pub const RIBBON_ITEM_GAP: f32 = 4.6875;
+/// A group line (h-4 border-l mx-0.5).
+pub const RIBBON_SEP_H: f32 = 12.5;
+pub const RIBBON_SEP_MARGIN: f32 = 1.5625;
+/// pv-btn-xs: 11 px medium, padding 2 px 7 px, 5 px corners, a 1 px border (the same as the top bar's SHELL_BTN_*).
+pub const TEXT_RIBBON_BTN: f32 = 11.0;
+/// The primary button's text in dark mode (html.dark .pv-btn-primary: #042F2E, semibold).
+pub const RIBBON_PRIMARY_DARK_TEXT: Color32 = Color32::from_rgb(0x04, 0x2F, 0x2E);
+/// How strongly a "not built yet" item is drawn (the prototype has no such state).
+pub const RIBBON_LATER_ALPHA: f32 = 0.45;
+/// The "MicroParquet only" badge: text-[10.5px] px-1.5 py-0.5 rounded, semibold on --accent-soft.
+pub const TEXT_RIBBON_BADGE: f32 = 10.5;
+pub const RIBBON_BADGE_PAD: egui::Vec2 = egui::vec2(4.6875, 1.5625);
+pub const RIBBON_BADGE_RADIUS: f32 = 3.125;
+/// A check box of the View tab (text-[11px] px-1.5 gap-1.5, a 14 px box with 3 px corners and a 1.5 px border).
+pub const TEXT_RIBBON_CHECK: f32 = 11.0;
+pub const RIBBON_CHECK_PAD_X: f32 = 4.6875;
+pub const RIBBON_CHECK_GAP: f32 = 4.6875;
+pub const RIBBON_CHECK_BOX: f32 = 14.0;
+pub const RIBBON_CHECK_RADIUS: f32 = 3.0;
+pub const RIBBON_CHECK_STROKE: f32 = 1.5;
+/// Grid Zoom (pv-surface border rounded-md px-1 py-0.5, a 10.5 px label with px-1, ghost − and + buttons).
+pub const TEXT_RIBBON_ZOOM_LABEL: f32 = 10.5;
+pub const RIBBON_ZOOM_PAD: egui::Vec2 = egui::vec2(3.125, 1.5625);
+pub const RIBBON_ZOOM_RADIUS: f32 = 4.6875;
+/// popMenu: 230 px wide (290 for Analyse, 250 Macros, 270 Export tabs), 4 px under its button, p-1, rounded-lg, --shadow-lg.
+pub const RIBBON_MENU_W: f32 = 230.0;
+pub const RIBBON_MENU_W_ANALYSE: f32 = 290.0;
+pub const RIBBON_MENU_W_MACROS: f32 = 250.0;
+pub const RIBBON_MENU_W_EXPORT_TABS: f32 = 270.0;
+pub const RIBBON_MENU_DROP: f32 = 4.0;
+pub const RIBBON_MENU_SCREEN_PAD: f32 = 8.0;
+pub const RIBBON_MENU_PAD: f32 = 3.125;
+pub const RIBBON_MENU_RADIUS: f32 = 6.25;
+/// The menu's title: text-[10px] semibold uppercase, px-2 py-1, a line under it, mb-1.
+pub const TEXT_RIBBON_MENU_TITLE: f32 = 10.0;
+pub const RIBBON_MENU_TITLE_PAD: egui::Vec2 = egui::vec2(6.25, 3.125);
+pub const RIBBON_MENU_TITLE_GAP: f32 = 3.125;
+/// A menu line: 11.5 px, px-2 py-1.5, rounded; a separator is my-1 with a 1 px line.
+pub const TEXT_RIBBON_MENU: f32 = 11.5;
+pub const RIBBON_MENU_ITEM_PAD: egui::Vec2 = egui::vec2(6.25, 4.6875);
+pub const RIBBON_MENU_ITEM_RADIUS: f32 = 3.125;
+pub const RIBBON_MENU_SEP_MARGIN: f32 = 3.125;
+/// The Round menu: 260 px wide, p-2; its title 10 px with px-1 pb-1; each mode a radio row (px-1 py-1, gap-2, a 14 px radio
+/// with a 7 px dot, the name 11.5 px medium over a 10.5 px muted line); then Decimal places (pt-2 mt-1 border-t) and the
+/// buttons (pt-2, gap-1.5, at the right).
+pub const ROUND_MENU_W: f32 = 260.0;
+pub const ROUND_MENU_PAD: f32 = 6.25;
+pub const ROUND_ROW_PAD: f32 = 3.125;
+pub const ROUND_RADIO: f32 = 14.0;
+pub const ROUND_RADIO_DOT: f32 = 7.0;
+pub const ROUND_RADIO_TOP: f32 = 1.5625;
+pub const ROUND_RADIO_GAP: f32 = 6.25;
+pub const TEXT_ROUND_HINT: f32 = 10.5;
+pub const ROUND_SECTION_GAP: f32 = 6.25;
+pub const ROUND_SECTION_MARGIN: f32 = 3.125;
+/// The places box (select px-2 py-0.5, 6 px corners).
+pub const ROUND_SELECT_PAD: egui::Vec2 = egui::vec2(6.25, 1.5625);
+pub const ROUND_SELECT_RADIUS: f32 = 6.0;
+pub const ROUND_SELECT_W: f32 = 40.5;
 // v6 S1: the rail as the prototype draws it (Pivotry-v6.html, #left-rail and .rail-item).
 /// The rail's padding above and below (py-2), and the gap between its items (gap-0.5).
 pub const RAIL6_PAD_Y: f32 = 8.0;

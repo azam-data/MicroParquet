@@ -1,6 +1,6 @@
-//! R17: the banking and ALM tools sit in Data's Analyse menu (the plan's item #11). In the new shell the Analyse menu is drawn in
-//! the Data panel's toolbar only, never in the top bar or in another panel; every banking command is in it, grouped under its
-//! heading; running one from anywhere takes the window to Data. Pivotry's Analyse menu has the general tools only.
+//! R17: the banking and ALM tools sit in Data's Analyse menu (the plan's item #11). v6 D1: in the new shell they are the Data
+//! ribbon's Analyse tab (MicroParquet only), never in the top bar or in another panel; every banking command is in it, grouped
+//! under its heading; running one from anywhere takes the window to Data. Pivotry's general tools are in View ▸ Quick Analytics.
 
 use crate::ui::ds0_harness::canonical_frame;
 use crate::ui::render_tests::screen;
@@ -54,29 +54,52 @@ fn analyse_commands() -> Vec<CommandId> {
     v
 }
 
+/// The commands of the ribbon tab `tab` (its buttons and the lines of its menus).
+fn ribbon_tab_commands(tab: micro_parquet::ribbon::RibbonTab) -> Vec<CommandId> {
+    use micro_parquet::ribbon::{Act, Item, Line};
+    let mut v = Vec::new();
+    let mut add = |a: &Act| match a {
+        Act::Cmd(id) => v.push(*id),
+        Act::Cmds(ids) => v.extend_from_slice(ids),
+        Act::Later(_) => {}
+    };
+    for item in micro_parquet::ribbon::items(tab) {
+        match &item {
+            Item::Button { act, .. } | Item::Check { act, .. } => add(act),
+            Item::Menu { lines, .. } => lines.iter().for_each(|l| if let Line::Item(_, a) = l { add(a) }),
+            _ => {}
+        }
+    }
+    v
+}
+
 #[test]
 fn r17_the_analyse_menu_is_in_the_data_toolbar_only_and_holds_every_banking_tool() {
-    let has = |panel: Panel6| shell_panel_bar(panel).unwrap_or_default().iter().any(|(i, _)| *i == BarItem::Menu(MenuKind::Analyse));
-    assert!(has(Panel6::Data), "Data's toolbar has the Analyse menu");
-    assert!(!has(Panel6::Visuals) && !has(Panel6::Model), "only Data has the Analyse menu");
-    let analyse = analyse_commands();
+    use micro_parquet::ribbon::RibbonTab;
+    assert_eq!(RibbonTab::all().contains(&RibbonTab::Analyse), micro_parquet::edition::HAS_BANKING, "Analyse is a Data ribbon tab in MicroParquet only");
+    assert!(shell_panel_bar(Panel6::Visuals).unwrap_or_default().iter().all(|(i, _)| *i != BarItem::Menu(MenuKind::Analyse)));
+    assert!(shell_panel_bar(Panel6::Model).unwrap_or_default().iter().all(|(i, _)| *i != BarItem::Menu(MenuKind::Analyse)));
+    // (Pivotry's general tools of the group sit in View ▸ Quick Analytics)
+    let analyse = ribbon_tab_commands(if micro_parquet::edition::HAS_BANKING { RibbonTab::Analyse } else { RibbonTab::View });
     for c in cmds::in_group(CommandGroup::Banking) {
-        assert!(analyse.contains(&c.id), "{:?} ({}) is in Data ▸ Analyse", c.id, c.title);
+        assert!(analyse.contains(&c.id), "{:?} ({}) is in Data ▸ Analyse (Pivotry: View ▸ Quick Analytics)", c.id, c.title);
         for panel in [Panel6::Visuals, Panel6::Model] {
             assert!(!panel_commands(panel).contains(&c.id), "{:?} is not in the {panel:?} toolbar", c.id);
         }
         assert_eq!(micro_parquet::workspace::home_view(c.id), Some(micro_parquet::workspace::View::Data), "{:?} works in Data", c.id);
     }
-    // the headings: the banking sections (MicroParquet) or the general tools (Pivotry), then the data checks
-    let subs: Vec<&str> = menu_entries(MenuKind::Analyse).iter().filter_map(|e| if let MenuEntry::Sub(n, _) = e { Some(*n) } else { None }).collect();
+    // the headings: the banking sections (MicroParquet), or the general tools in View ▸ Quick Analytics (Pivotry)
+    let menus: Vec<&str> = micro_parquet::ribbon::items(RibbonTab::Analyse).iter().filter_map(|i| if let micro_parquet::ribbon::Item::Menu { title, .. } = i { Some(*title) } else { None }).collect();
     if micro_parquet::edition::HAS_BANKING {
-        assert_eq!(subs, ["Treasury & ALM", "Loans & credit", "Islamic window", "Reports", "Data checks"]);
+        assert_eq!(menus, ["Treasury & ALM", "Loans & credit", "Islamic window", "Reports", "Data checks"]);
+        assert!(analyse.contains(&CommandId::SavedRuns));
     } else {
-        assert!(subs.is_empty(), "Pivotry's Analyse menu is a plain list: {subs:?}");
+        let view = ribbon_tab_commands(RibbonTab::View);
         for id in [CommandId::MomVariance, CommandId::TopMovers, CommandId::Packs, CommandId::DqScorecard, CommandId::SavedRuns] {
-            assert!(analyse.contains(&id), "{id:?} is in Pivotry's Analyse menu");
+            assert!(view.contains(&id), "{id:?} is in Pivotry's View ▸ Quick Analytics");
         }
     }
+    let _ = analyse_commands();
 }
 
 #[test]
@@ -108,15 +131,17 @@ fn r17_running_a_banking_tool_from_another_panel_takes_the_window_to_data() {
 #[test]
 fn r17_the_analyse_menu_is_drawn_in_the_data_toolbar_not_in_the_top_bar() {
     let mut rig = rig("r17_drawn");
+    // MicroParquet: the Analyse tab of the Data ribbon; Pivotry: View ▸ Quick Analytics ▾
+    let name = if micro_parquet::edition::HAS_BANKING { "Tab Analyse" } else { "Tab View" };
     for panel in [Panel6::Data, Panel6::Visuals, Panel6::Model, Panel6::Home] {
         rig.app.activate_panel6(panel);
         rig.draw(3);
-        let at = rig.app.ws.bar_rects.iter().find(|(n, _)| n == "Analyse").map(|(_, r)| *r);
+        let at = rig.app.ws.bar_rects.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         if panel == Panel6::Data {
-            let r = at.unwrap_or_else(|| panic!("Data draws Analyse: {:?}", rig.app.ws.bar_rects.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>()));
-            assert!(r.top() >= theme::SHELL_TOP_BAR_H - 0.5, "Analyse is in the panel's toolbar row, under the top bar: {r:?}");
+            let r = at.unwrap_or_else(|| panic!("Data draws {name}: {:?}", rig.app.ws.bar_rects.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>()));
+            assert!(r.top() >= theme::SHELL_TOP_BAR_H - 0.5, "it is in the ribbon, under the top bar: {r:?}");
         } else {
-            assert!(at.is_none(), "{panel:?} has no Analyse menu");
+            assert!(at.is_none(), "{panel:?} has no Data ribbon");
         }
     }
 }
@@ -124,22 +149,21 @@ fn r17_the_analyse_menu_is_drawn_in_the_data_toolbar_not_in_the_top_bar() {
 #[cfg(feature = "banking")]
 #[test]
 fn r17_a_click_through_data_analyse_opens_the_gap_ladder_in_data() {
-    use crate::ui::render_tests_p4::click_text;
-    use eframe::egui;
     let mut rig = rig("r17_click_gap_ladder");
     rig.app.activate_panel6(Panel6::Data);
-    let p = rig.draw(3);
-    let analyse = rig.app.ws.bar_rects.iter().find(|(n, _)| n == "Analyse").map(|(_, r)| *r).expect("Analyse is drawn");
-    let p = click_text(&mut rig, &p, "Analyse", analyse);
-    for head in ["Treasury & ALM", "Loans & credit", "Islamic window", "Reports", "Data checks"] {
-        assert!(p.boxes.iter().any(|(t, _)| t.contains(head)), "the menu shows {head}");
+    rig.draw(3);
+    let at = |rig: &Rig, name: &str| rig.app.ws.ribbon.rects.iter().find(|(n, _)| n == name).map(|(_, r)| r.center()).unwrap_or_else(|| panic!("{name} is drawn"));
+    let p = at(&rig, "Tab Analyse");
+    rig.click_later(p);
+    rig.draw(2);
+    for head in ["Treasury & ALM \u{25be}", "Loans & credit \u{25be}", "Islamic window \u{25be}", "Reports \u{25be}", "Data checks \u{25be}"] {
+        assert!(rig.app.ws.ribbon.rects.iter().any(|(n, _)| n == head), "the Analyse tab shows {head}");
     }
-    // hover the heading to open its list, then pick the tool
-    let head = p.boxes.iter().filter(|(t, _)| t.contains("Treasury & ALM")).map(|(_, b)| *b).last().expect("heading");
-    rig.step(vec![egui::Event::PointerMoved(head.center())]);
-    let p = rig.draw(3);
-    let p = click_text(&mut rig, &p, "Liquidity gap ladder", egui::Rect::EVERYTHING);
-    let _ = p;
+    let p = at(&rig, "Treasury & ALM \u{25be}");
+    rig.click_later(p);
+    rig.draw(2);
+    let p = at(&rig, "Liquidity gap ladder\u{2026}");
+    rig.click_later(p);
     rig.draw(2);
     assert_eq!(rig.app.shell6.active_panel, Panel6::Data, "the tool opens in Data");
     assert_ne!(rig.app.active_tool, crate::app::ActiveToolModal::None, "the gap ladder dialog is open");

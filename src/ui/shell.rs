@@ -33,6 +33,8 @@ pub struct WorkspaceUi {
     pub plus_rect: Option<egui::Rect>,
     /// The side panel's hide button (when the panel is shown) or its show arrow (when it is hidden).
     pub panel_toggle_rect: Option<egui::Rect>,
+    /// v6 D1: the Data page's ribbon (its tab, the open menu, the Round choices).
+    pub ribbon: crate::ui::v6::ribbon::RibbonUi,
 }
 
 impl MicroParquetApp {

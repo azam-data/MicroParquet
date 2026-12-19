@@ -104,6 +104,16 @@ Compare with `pivotry/v6-shots/s4/prototype_Search*.png` and `app_microparquet_S
 - [ ] Known gaps (see docs/v6-s4-decisions.md): no letter spacing on the group word, no hand-written hints on the right, fields and measures are not searched yet.
 
 
+## D1: Data ribbon (PR in progress)
+Compare with `pivotry/v6-shots/d1/prototype_Ribbon-*.png` (prototype) and `app_microparquet_Ribbon-*.png` (app); dark ones are yours.
+- [ ] Data page: two rows under the top bar. Tabs Home, Rows & Columns, Transform, Add Column, Analyse (MicroParquet only; not in Pivotry), View, Share; Filter Bar, Sources, Steps & Column at the right. Click each tab: its buttons show in the row below. The old Data toolbar row is gone.
+- [ ] Click a number column's heading, then Transform ▸ Round ▾: pick Round up, 1 decimal place, Apply. The column is rounded away from zero (e.g. 6.255 → 6.3, −2.345 → −2.4), one step "Round up <column> to 1 dp" is added, Ctrl+Z takes it back. With a text column selected, Apply is greyed and says why.
+- [ ] Transform ▸ Text → number on a text column of amounts ("1,200"): it becomes numbers (a Set to Number step). Greyed with a reason on a number column.
+- [ ] Every working button opens what it says: Open…, Columns & types…, Merge (Join), Stack files…, Batch…, Filter rows…, Sort rows…, Columns…, Group By, Clean line breaks, Split date, Normalise names, fx Calculated Column, IF/ELSE Conditional, Date Parts, SQL Editor, Quick Analytics, Query Dependencies, Chart panel, Send to report, Export table ▾ (both Parquet kinds, CSV, Excel), Export tabs ▾, Copy table, Macros ▾, Python code, Steps & Column.
+- [ ] MicroParquet ▸ Analyse: the "MicroParquet only" badge, Treasury & ALM ▾, Loans & credit ▾, Islamic window ▾, Reports ▾, Data checks ▾, Saved tool runs…: each tool opens. Pivotry ▸ View ▸ Quick Analytics ▾ lists the scorecard, MoM variance, top movers, report packs, saved runs.
+- [ ] Menus open 4 px under their button; a click outside or Esc closes them. At 125% and in a narrow window (about 800 px) the row scrolls sideways rather than overlapping.
+- [ ] Known gaps (see docs/v6-d1-decisions.md): ~25 prototype items are drawn dimmed with "Not in the app yet" (Refresh, Parameters, Append, Keep / remove rows, Use first row as headers, Unpivot, Fill Down, Detect Types, Trim & Clean, UPPERCASE, Check total, Split Column, Column from Examples, Bin / Bucket, Index / Duplicate column, Window / Rank, Python Editor, Advanced Step Editor, Quality / Distribution / Formula Bar, Grid Zoom, Filter Bar, Sources). Tell me which you want built.
+
 ## M1: Model page (PR in progress)
 Compare with `pivotry/v6-shots/m1/prototype_Model*.png` (prototype) and `app_microparquet_Model*.png` (app); dark ones are yours.
 - [ ] Open a project with a data table and two lookups (or open three tables and save them as a project), go to Model. The page shows "Star-Schema Data Model" with "+ New Connection" and "Auto-Layout" on the right, a dotted canvas with one card per table (FACT, LOOKUP, DATE, TABLE badges; key columns highlighted with a key), and the inspector on the right. The old row of Model buttons is gone.

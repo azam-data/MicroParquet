@@ -2532,7 +2532,12 @@ define_transform_step! {
         #[serde(default)]
         prefix: String,
     },
+    /// v6 D1: one number column rounded in place (Round, Round up, Round down; 0 to 6 places): see `crate::round`.
+    RoundColumn { column: String, mode: crate::round::RoundMode, places: u8 },
 }
+
+/// The saved names of the step kinds a person can make (all but `Unavailable`), for the v6 D1 ribbon test.
+pub fn step_kind_names() -> &'static [&'static str] { KNOWN_STEP_VARIANTS }
 
 impl TransformStep {
     /// A filter step as conditions, for the chip bar and the editor: a `FilterGroup`, or an old
@@ -2612,6 +2617,7 @@ impl TransformStep {
             TransformStep::GroupByPivot { .. } | TransformStep::PivotTable { .. } => "Pivot",
             TransformStep::SqlQuery { .. } => "SQL",
             TransformStep::SplitDate { .. } => "Split date",
+            TransformStep::RoundColumn { mode, .. } => mode.label(),
             TransformStep::Unavailable { .. } => "Unavailable step",
             TransformStep::Skipped { .. } => "Off",
         }
@@ -2647,12 +2653,9 @@ impl TransformStep {
 
     pub fn short_label(&self) -> String {
         match self {
-            TransformStep::SelectAndReorderColumns { cols } => {
-                format!("Select/Order {} Cols", cols.len())
-            }
-            TransformStep::RenameColumn { old_name, new_name } => {
-                format!("Rename {} -> {}", old_name, new_name)
-            }
+            TransformStep::SelectAndReorderColumns { cols } => format!("Select/Order {} Cols", cols.len()),
+            TransformStep::RenameColumn { old_name, new_name } => format!("Rename {} -> {}", old_name, new_name),
+            TransformStep::RoundColumn { column, mode, places } => crate::round::step_label(column, *mode, *places),
             TransformStep::ConvertToNumber { columns } => {
                 format!("Set to Number: {}", columns.join(", "))
             }

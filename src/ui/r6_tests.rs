@@ -209,12 +209,13 @@ fn r7_every_command_is_in_the_search_and_in_a_place_of_the_new_shell() {
 
 #[test]
 fn s1_the_projects_menu_is_in_the_top_bar_and_no_longer_in_the_page_toolbars() {
+    // (v6 D1: Data has the ribbon, which has no Projects menu either)
     // v6 M1: the Model page has no page toolbar any more (its buttons are in the page's own header)
     for panel in [Panel6::Data, Panel6::Visuals] {
         for size in SIZES {
             let mut s = shot(panel, size, false);
             s.draw(4);
-            let items = s.app.panel_toolbar_items().expect("the panel has a toolbar");
+            let items = if panel == Panel6::Data { Vec::new() } else { s.app.panel_toolbar_items().expect("the panel has a toolbar") };
             assert!(!items.iter().any(|(i, _)| matches!(i, micro_parquet::workspace::BarItem::Menu(micro_parquet::workspace::MenuKind::Project))), "{}: no Projects menu in the page toolbar", s.what);
             let bar = s.app.ws.bar_rects.clone();
             let projects = bar.iter().filter(|(n, _)| n == "Projects").map(|(_, r)| *r).collect::<Vec<_>>();

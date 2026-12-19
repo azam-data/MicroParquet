@@ -2697,9 +2697,8 @@ fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
             let exprs: Vec<Expr> = cols.iter().map(|c| col(c)).collect();
             Ok(lf.select(exprs))
         }
-        TransformStep::RenameColumn { old_name, new_name } => {
-            Ok(lf.rename([old_name.as_str()], [new_name.as_str()]))
-        }
+        TransformStep::RenameColumn { old_name, new_name } => Ok(lf.rename([old_name.as_str()], [new_name.as_str()])),
+        TransformStep::RoundColumn { column, mode, places } => crate::round::apply_round(lf, column, *mode, *places),
         TransformStep::ConvertToNumber { columns } => {
             let mut lf = lf;
             let schema = lf

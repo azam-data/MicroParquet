@@ -322,12 +322,12 @@ pub fn plan_panel_toolbar(avail: f32, w: &BarWidths) -> BarPlan {
 }
 
 impl MicroParquetApp {
-    /// R6: the panel the new shell shows a toolbar row for (Data, Visuals and Model: the commands the old menu bar held
-    /// for them); `None` for the others.
+    /// R6: the panel the new shell shows a toolbar row for (Visuals and Model: the commands the old menu bar held for them;
+    /// v6 D1: Data has the ribbon); `None` for the others.
     pub(crate) fn panel_toolbar_items(&self) -> Option<Vec<BarEntry>> {
         use micro_parquet::commands::CommandId as I;
         use micro_parquet::shell6::Panel6;
-        if !matches!(self.shell6.active_panel, Panel6::Data | Panel6::Visuals | Panel6::Model) {
+        if !matches!(self.shell6.active_panel, Panel6::Visuals | Panel6::Model) {
             return None;
         }
         // the toolbar items switched on in Settings (v6 S1: the Projects menu is in the top bar)
@@ -336,14 +336,9 @@ impl MicroParquetApp {
             BarItem::Cmd(id) => !self.settings.toolbar_hidden.iter().any(|n| n == crate::ui::commands::toolbar_label(*id)),
             BarItem::Menu(_) => true,
         });
-        match self.ws.view {
-            // the side panel (Chart, Analytics) is in Data only: its buttons are there
-            View::Report => v.retain(|(item, _)| !matches!(item, BarItem::Cmd(I::ToggleChart | I::ToggleAnalytics))),
-            View::Data => {
-                let g = v.iter().map(|(_, g)| *g).max().unwrap_or(0);
-                v.push((BarItem::Cmd(I::ToggleAnalytics), g));
-            }
-            _ => {}
+        // the side panel (Chart, Analytics) is in Data only: its buttons are on the ribbon (v6 D1)
+        if self.ws.view == View::Report {
+            v.retain(|(item, _)| !matches!(item, BarItem::Cmd(I::ToggleChart | I::ToggleAnalytics)));
         }
         if v.is_empty() {
             None
@@ -352,7 +347,7 @@ impl MicroParquetApp {
         }
     }
 
-    /// R6: the toolbar row of the Data, Visuals or Model panel, under the tab strip. Buttons that do not fit fold into "»".
+    /// R6: the toolbar row of the Visuals or Model panel, under the tab strip. Buttons that do not fit fold into "»".
     pub(crate) fn render_panel_toolbar(&mut self, ctx: &egui::Context) -> BarRects {
         let mut rects: BarRects = Vec::new();
         let Some(visible) = self.panel_toolbar_items() else {

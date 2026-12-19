@@ -5,6 +5,7 @@ pub mod kpis;
 pub mod model;
 pub mod model_link;
 pub mod pivots;
+pub mod ribbon;
 pub mod project_name;
 pub mod rail;
 pub mod settings;
