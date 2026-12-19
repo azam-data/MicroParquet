@@ -8,6 +8,7 @@ pub mod batch;
 #[cfg(feature = "banking")]
 pub mod buckets;
 pub mod calc_column;
+pub mod change;
 pub mod calendar;
 pub mod chart_filters;
 pub mod colour_picker;
@@ -159,6 +160,8 @@ mod ob3a_tests;
 mod r3_tests;
 #[cfg(test)]
 mod r4_tests;
+#[cfg(test)]
+mod f2_tests;
 #[cfg(test)]
 mod r6_tests;
 #[cfg(test)]

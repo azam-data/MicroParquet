@@ -623,9 +623,9 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
     }
     assert_eq!(app.tabs.len(), 1);
 
-    // 1. Interactive Visuals shelves: unlimited Rows levels (4 levels) + sync to chart studio + GlobalUndoStack
+    // 1. Interactive Visuals shelves: unlimited Rows levels (4 levels) + sync to chart studio + the one undo stack
     app.activate_panel6(Panel6::Visuals);
-    app.shell6.push_undo("Add Region to Rows");
+    app.shell6.propose_edit(Panel6::Visuals, "Add Region to Rows");
     app.shell6.shelf_rows = vec!["Region".into(), "Branch".into(), "Segment".into(), "Product".into()];
     app.shell6.shelf_cols = vec!["Quarter".into()];
     app.shell6.shelf_vals = vec!["Amount".into(), "Profit".into()];
@@ -655,7 +655,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
     );
     assert!(
         app.shell6.shelf_rows.is_empty(),
-        "Ctrl+Z must undo Visuals shelf edit via GlobalUndoStack (status: {})",
+        "Ctrl+Z must undo Visuals shelf edit via the pages undo stack (status: {})",
         app.status_message
     );
     assert!(app.status_message.contains("Undid:"), "status: {}", app.status_message);
@@ -676,7 +676,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
         },
         |c| app.frame_ui(c),
     );
-    assert_eq!(app.shell6.shelf_rows.len(), 4, "Ctrl+Y must redo Visuals shelf edit via GlobalUndoStack");
+    assert_eq!(app.shell6.shelf_rows.len(), 4, "Ctrl+Y must redo Visuals shelf edit via the pages undo stack");
     assert!(app.status_message.contains("Redid:"), "status: {}", app.status_message);
 
     // 2. Viewer mode read-only enforcement blocks edits and saving over the project

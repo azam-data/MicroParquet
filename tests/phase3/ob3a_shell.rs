@@ -3,7 +3,7 @@
 //!   and exported cleanly to Excel, PPTX, and PDF (no 3-level cap).
 //! - 6-panel shell model, Author vs Viewer visibility, studio insert guard (refuses raw data tables).
 //! - Measures metadata (folders, Stock/Flow/Ratio date-sum guard, time presets, RAG target band).
-//! - GlobalUndoStack bounded undo/redo.
+//! - change::UndoStack bounded undo/redo.
 
 use micro_parquet::dashboard::{DashItemKind, DashRect, ItemData, TableData};
 use micro_parquet::dashboard_pdf::{export_dashboard_pdf, DashPdfPlan, PdfDashItem, PdfDashPage};
@@ -13,7 +13,7 @@ use micro_parquet::pivot_table::build_pivot;
 use micro_parquet::pivot_view::build_nested;
 use micro_parquet::pptx::{build_pptx, PptxPlan, PptxSlide};
 use micro_parquet::shell6::{
-    dash_item_allowed_in_studio, studio_allows_insert, AppMode, GlobalUndoStack, Panel6,
+    dash_item_allowed_in_studio, studio_allows_insert, AppMode, Panel6,
     StudioInsertKind,
 };
 use polars::prelude::*;
@@ -127,7 +127,7 @@ fn ob3a_six_panel_model_viewer_mode_studio_guard_and_global_undo() {
     assert!(dash_item_allowed_in_studio(&DashItemKind::Chart("c1".into())));
 
     // Global undo/redo stack
-    let mut stack = GlobalUndoStack::default();
+    let mut stack = micro_parquet::change::UndoStack::default();
     assert!(!stack.can_undo());
     stack.push("Add chart tile", 10u32);
     stack.push("Rename page", 20u32);

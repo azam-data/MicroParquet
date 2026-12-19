@@ -157,9 +157,9 @@ impl MicroParquetApp {
         let Some(tab) = self.tabs.get_mut(self.active_tab) else {
             return;
         };
-        tab.record_undo();
+        let (id, before) = (tab.id, tab.snapshot());
         tab.steps[i] = step;
-        let id = tab.id;
+        self.apply(crate::ui::change::Change::tab(id, before, format!("Pivot layout: {}", layout.label())));
         self.status_message = format!("Pivot layout: {}.", layout.label());
         self.selected_step = Some(i);
         // the table is the same: only the view is built again

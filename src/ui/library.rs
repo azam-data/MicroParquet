@@ -186,7 +186,7 @@ impl MicroParquetApp {
         }
         self.project.active = true;
         if let Some(prev) = self.project.dashboard.clone() {
-            self.shell6.push_dashboard_undo("Add tile", &prev);
+            self.apply_dashboard_change("Add tile", &prev);
         }
         let mut dash = self.project.dashboard.take().unwrap_or_default();
         if dash.pages.is_empty() {
@@ -223,7 +223,7 @@ impl MicroParquetApp {
                 DesignBlockKind::Extended { chart: c.clone() }
             }
         };
-        self.shell6.push_undo("Send to report");
+        self.shell6.propose_edit(micro_parquet::shell6::Panel6::ReportStudio, "Send to report");
         let after = self.shell6.report_selected.clone();
         let id = self.shell6.report.add(kind, after.as_deref());
         self.shell6.report_selected = Some(id);

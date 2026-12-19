@@ -86,11 +86,14 @@ impl MicroParquetApp {
     /// Removes the tab's sort.
     pub(crate) fn clear_sort(&mut self) {
         if let Some(i) = self.last_sort_step() {
-            if let Some(tab) = self.tabs.get_mut(self.active_tab) {
-                tab.record_undo();
+            self.edit_tab(self.active_tab, "Remove sort", |tab| {
+                if i >= tab.steps.len() {
+                    return false;
+                }
                 tab.steps.remove(i);
                 tab.viewport_offset = 0;
-            }
+                true
+            });
             self.status_message = "Sort removed.".to_string();
             self.refresh_active_tab(false);
         }

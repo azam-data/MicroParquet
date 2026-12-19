@@ -4,6 +4,7 @@ use micro_parquet::engine::{compile_tab_lazy, validate_steps};
 use micro_parquet::jobs::JobCtx;
 use micro_parquet::macros::*;
 use micro_parquet::models::*;
+use micro_parquet::change::{UndoStack, UNDO_LEVELS};
 use micro_parquet::steps_edit::*;
 use micro_parquet::tab_jobs::*;
 use polars::prelude::*;
@@ -284,33 +285,33 @@ fn t4_counts_stay_valid_until_a_step_before_them_changes() {
 #[test]
 fn t4_undo_and_redo_at_least_fifty_levels() {
     let mut steps: Vec<TransformStep> = vec![calc()];
-    let mut h = StepHistory::default();
+    let mut h = UndoStack::default();
     assert!(!h.can_undo() && !h.can_redo());
     for i in 0..60 {
-        h.record(&steps);
+        h.push("change", steps.clone());
         steps.push(filter_br(&format!("B{i}")));
     }
     assert_eq!(steps.len(), 61);
     assert!(h.undo_levels() >= 50);
     // walk back 55 changes
     for n in 0..55 {
-        let prev = h.undo(&steps).expect("undo");
+        let prev = h.undo(steps.clone()).map(|(_, s)| s).expect("undo");
         steps = prev;
         assert_eq!(steps.len(), 60 - n);
     }
     assert_eq!(steps.len(), 6);
     // and forward again
-    let next = h.redo(&steps).unwrap();
+    let next = h.redo(steps.clone()).map(|(_, s)| s).unwrap();
     assert_eq!(next.len(), 7);
     steps = next;
     // a new change ends the redo chain
-    h.record(&steps);
+    h.push("change", steps.clone());
     steps.push(filter_br("new"));
     assert!(!h.can_redo());
-    assert!(h.redo(&steps).is_none());
+    assert!(h.redo(steps.clone()).map(|(_, s)| s).is_none());
     // the changes that were left (5 never undone, the redone one, the new one) can all be undone
     let mut n = 0;
-    while let Some(prev) = h.undo(&steps) {
+    while let Some(prev) = h.undo(steps.clone()).map(|(_, s)| s) {
         steps = prev;
         n += 1;
     }
@@ -321,14 +322,14 @@ fn t4_undo_and_redo_at_least_fifty_levels() {
 
 #[test]
 fn t4_history_is_capped_so_memory_stays_bounded() {
-    let mut h = StepHistory::default();
+    let mut h = UndoStack::default();
     let mut steps = vec![calc()];
-    for i in 0..(HISTORY_LEVELS + 40) {
-        h.record(&steps);
+    for i in 0..(UNDO_LEVELS + 40) {
+        h.push("change", steps.clone());
         steps.push(filter_br(&format!("{i}")));
     }
-    assert_eq!(h.undo_levels(), HISTORY_LEVELS);
-    assert!(HISTORY_LEVELS >= 50);
+    assert_eq!(h.undo_levels(), UNDO_LEVELS);
+    assert!(UNDO_LEVELS >= 50);
 }
 
 #[test]
@@ -336,17 +337,17 @@ fn t4_edit_then_undo_round_trip_on_a_real_list() {
     let d = dir("roundtrip");
     let src = source(&d);
     let mut steps = vec![calc(), filter_cr()];
-    let mut h = StepHistory::default();
+    let mut h = UndoStack::default();
     let original = steps.clone();
     // delete the calc column: filter breaks
-    h.record(&steps);
+    h.push("change", steps.clone());
     delete_step(&mut steps, 0);
     assert_eq!(validate_steps(&src, &steps, &d).unwrap().len(), 1);
     // undo: valid again, same list
-    steps = h.undo(&steps).unwrap();
+    steps = h.undo(steps.clone()).map(|(_, s)| s).unwrap();
     assert_eq!(format!("{:?}", steps), format!("{:?}", original));
     assert!(validate_steps(&src, &steps, &d).unwrap().is_empty());
-    steps = h.redo(&steps).unwrap();
+    steps = h.redo(steps.clone()).map(|(_, s)| s).unwrap();
     assert_eq!(steps.len(), 1);
     std::fs::remove_dir_all(&d).ok();
 }

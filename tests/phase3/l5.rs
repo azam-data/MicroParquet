@@ -210,8 +210,8 @@ fn l5_an_older_macro_is_refused_and_a_missing_ftp_interpolation_is_never_guessed
     std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap()).unwrap();
     let e = load_macro_from_file(&p).err().expect("refused");
     assert_eq!(format!("{e:#}"), micro_parquet::project::older_format_message());
-    // a version 4 macro whose FTP step lacks its interpolation is refused, not read as NextPointUp
-    v.as_object_mut().unwrap().insert("format_version".into(), 4.into());
+    // a version 5 macro whose FTP step lacks its interpolation is refused, not read as NextPointUp
+    v.as_object_mut().unwrap().insert("format_version".into(), 5.into());
     strip_keys(&mut v, &["interpolation"]);
     std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap()).unwrap();
     let e = load_macro_from_file(&p).err().expect("refused");
@@ -234,7 +234,7 @@ fn l5_a_macro_round_trips_with_its_versions() {
     }
     assert_eq!(macro_file_version(&p3).as_deref(), Some(env!("CARGO_PKG_VERSION")));
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p3).unwrap()).unwrap();
-    assert_eq!(v["format_version"], 4);
+    assert_eq!(v["format_version"], 5);
     std::fs::remove_dir_all(&d).ok();
 }
 

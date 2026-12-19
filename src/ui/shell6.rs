@@ -133,8 +133,10 @@ pub struct Shell6Ui {
     pub shelf_tab_id: Option<u64>,
     /// The shelves of the other tabs (by tab id).
     pub shelves_by_tab: std::collections::BTreeMap<u64, ShelfSet>,
-    /// Global undo/redo stack across Measures, Visuals shelves, and Report Studio.
-    pub undo_stack: micro_parquet::shell6::GlobalUndoStack<Shell6UndoSnapshot>,
+    /// Undo/redo across Measures, Visuals shelves, Report studio and Dashboard studio. Only `MicroParquetApp::apply` pushes to it.
+    pub undo_stack: micro_parquet::change::UndoStack<Shell6UndoSnapshot>,
+    /// v6 F2: changes made by screen code that has no access to the app; applied at the end of the frame.
+    pub proposed: Vec<crate::ui::change::Change>,
 }
 
 impl Default for Shell6Ui {
@@ -189,13 +191,14 @@ impl Default for Shell6Ui {
             shelf_date_cols: std::collections::BTreeMap::new(),
             shelf_tab_id: None,
             shelves_by_tab: Default::default(),
-            undo_stack: micro_parquet::shell6::GlobalUndoStack::default(),
+            undo_stack: micro_parquet::change::UndoStack::default(),
+            proposed: Vec::new(),
         }
     }
 }
 
 impl Shell6Ui {
-    /// Captures a snapshot of cross-panel shell state for `GlobalUndoStack`.
+    /// Captures a snapshot of cross-panel shell state for `the undo stack`.
     pub fn capture_undo_snapshot(&self) -> Shell6UndoSnapshot {
         Shell6UndoSnapshot {
             shelf_rows: self.shelf_rows.clone(),
@@ -208,13 +211,6 @@ impl Shell6Ui {
             report: self.report.clone(),
             dashboard: None,
         }
-    }
-
-    /// R9: pushes the dashboard as it was before an edit (with the shelves and report as they are now) as one undo step.
-    pub fn push_dashboard_undo(&mut self, label: impl Into<String>, before: &micro_parquet::dashboard::Dashboard) {
-        let mut snap = self.capture_undo_snapshot();
-        snap.dashboard = Some(Some(before.clone()));
-        self.undo_stack.push(label, snap);
     }
 
     /// R9/R12: the report's title, page shape and blocks settle after the panel drew them. `pre` is the state before the widgets ran.
@@ -234,13 +230,13 @@ impl Shell6Ui {
             return false;
         }
         if !(busy && self.report_edit_open) {
-            self.undo_stack.push("Edit report", pre);
+            self.proposed.push(crate::ui::change::Change::pages(Panel6::ReportStudio, "Edit report", pre));
         }
         self.report_edit_open = busy;
         true
     }
 
-    /// Restores a snapshot from `GlobalUndoStack`.
+    /// Restores a snapshot from `the undo stack`.
     pub fn restore_undo_snapshot(&mut self, snap: Shell6UndoSnapshot) {
         self.shelf_rows = snap.shelf_rows;
         self.shelf_cols = snap.shelf_cols;
@@ -260,19 +256,10 @@ impl Shell6Ui {
         self.sync_shelves_to_chart_studio();
     }
 
-    /// Pushes the current state onto `GlobalUndoStack` before a mutation.
-    pub fn push_undo(&mut self, label: impl Into<String>) {
+    /// Call before an edit on `page` made by screen code: the state as it is now goes to the one change path.
+    pub fn propose_edit(&mut self, page: Panel6, label: impl Into<String>) {
         let snap = self.capture_undo_snapshot();
-        self.undo_stack.push(label, snap);
-    }
-
-    /// Undoes the last cross-panel action, returning its label if any.
-    #[cfg(test)]
-    pub fn undo_global(&mut self) -> Option<String> {
-        let cur = self.capture_undo_snapshot();
-        let (label, prev) = self.undo_stack.undo(cur)?;
-        self.restore_undo_snapshot(prev);
-        Some(label)
+        self.proposed.push(crate::ui::change::Change::pages(page, label, snap));
     }
 
     /// Syncs interactive Rows/Values shelves to the Extended Chart Studio fields.
@@ -1265,7 +1252,7 @@ pub fn render_visuals_shelf_bar_interactive(
     });
     ui.add_space(spacing::XS);
 
-    // Track shelf mutations so we push to GlobalUndoStack once per click.
+    // Track shelf mutations so we push to the undo stack once per click.
     enum ShelfEdit {
         Add(&'static str, String),
         Remove(&'static str, usize),
@@ -1386,7 +1373,7 @@ pub fn render_visuals_shelf_bar_interactive(
     if let Some(ev) = edit {
         match ev {
             ShelfEdit::Add(shelf, col) => {
-                state.push_undo(format!("Add {col} to {shelf}"));
+                state.propose_edit(Panel6::Visuals, format!("Add {col} to {shelf}"));
                 let target = match shelf {
                     "Rows" => &mut state.shelf_rows,
                     "Columns" => &mut state.shelf_cols,
@@ -1403,7 +1390,7 @@ pub fn render_visuals_shelf_bar_interactive(
                 }
             }
             ShelfEdit::Remove(shelf, idx) => {
-                state.push_undo(format!("Remove field from {shelf}"));
+                state.propose_edit(Panel6::Visuals, format!("Remove field from {shelf}"));
                 let target = match shelf {
                     "Rows" => &mut state.shelf_rows,
                     "Columns" => &mut state.shelf_cols,
@@ -1427,7 +1414,7 @@ pub fn render_visuals_shelf_bar_interactive(
                 }
             }
             ShelfEdit::MoveLeft(shelf, idx) => {
-                state.push_undo(format!("Reorder {shelf}"));
+                state.propose_edit(Panel6::Visuals, format!("Reorder {shelf}"));
                 let target = match shelf {
                     "Rows" => &mut state.shelf_rows,
                     "Columns" => &mut state.shelf_cols,
@@ -1439,7 +1426,7 @@ pub fn render_visuals_shelf_bar_interactive(
                 }
             }
             ShelfEdit::SetAgg(v) => {
-                state.push_undo(format!("{} of {}", shelf_agg_label(&v), v.field));
+                state.propose_edit(Panel6::Visuals, format!("{} of {}", shelf_agg_label(&v), v.field));
                 state.shelf_val_aggs.insert(v.field.clone(), v);
             }
         }

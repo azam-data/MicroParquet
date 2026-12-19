@@ -79,7 +79,7 @@ impl MicroParquetApp {
             return;
         };
         let Some(home_id) = self.tabs.get(home).map(|t| t.id) else { return };
-        self.shell6.push_undo("New view from the shelves");
+        self.shell6.propose_edit(micro_parquet::shell6::Panel6::Visuals, "New view from the shelves");
         // the shelves shown now are kept with their tab; the data tab starts with empty shelves
         let s6 = &mut self.shell6;
         if let Some(old) = s6.shelf_tab_id.filter(|id| *id != home_id) {
@@ -207,7 +207,7 @@ impl MicroParquetApp {
             }
         }
         if let Some(v) = fix {
-            self.shell6.push_undo(format!("Closing balance of {}", v.field));
+            self.shell6.propose_edit(micro_parquet::shell6::Panel6::Visuals, format!("Closing balance of {}", v.field));
             self.shell6.shelf_val_aggs.insert(v.field.clone(), v);
         }
         let tab = self.tabs.get(self.active_tab);
@@ -334,7 +334,7 @@ impl MicroParquetApp {
         let field = popup.field.clone();
         self.shell6.shelf_filter_popup = if close { None } else { Some(popup) };
         if let Some(values) = apply {
-            self.shell6.push_undo(format!("Filter {field}"));
+            self.shell6.propose_edit(micro_parquet::shell6::Panel6::Visuals, format!("Filter {field}"));
             if values.is_empty() {
                 self.shell6.shelf_filter_values.remove(&field);
             } else {

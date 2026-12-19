@@ -19,7 +19,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// The one project file format this build writes and reads (v6 F1). Both editions use it. A file with any other version, or
 /// none, is refused with a plain message; there is no loader for older formats.
-pub const PROJECT_VERSION: u32 = 4;
+pub const PROJECT_VERSION: u32 = 5;
 /// The extension of a project file.
 pub const PROJECT_EXT: &str = "mpproj";
 /// How many projects "Open recent project" lists.
@@ -136,11 +136,13 @@ pub struct Project {
     pub report_design: Option<crate::report_studio::ReportDesign>,
     /// R20: the keys of the pivots built from the Visuals shelves and kept in Visuals only (not a data source in Data).
     pub visual_only_tabs: Vec<String>,
+    /// v6 F2: every change made to the project, in order (page, time, who, change).
+    pub step_log: Vec<crate::change::LogLine>,
 }
 
 impl Default for Project {
     fn default() -> Self {
-        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new() }
+        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new(), step_log: Vec::new() }
     }
 }
 

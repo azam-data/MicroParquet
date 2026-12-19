@@ -4,7 +4,7 @@
   "created_at": "c6e780d",
   "description": "Every step type, saved by the Phase 1 code (merge commit c6e780d).",
   "enforce_balance_control": true,
-  "format_version": 4,
+  "format_version": 5,
   "name": "Phase 1",
   "optional_ingestion_schema": null,
   "steps": [
