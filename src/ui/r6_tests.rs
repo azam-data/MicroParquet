@@ -16,7 +16,7 @@ use std::path::PathBuf;
 const SIZES: [(f32, f32, f32, &str); 2] = [(1.25, 1536.0 / 1.25, 864.0 / 1.25, "1536x864@125"), (1.0, 800.0, 560.0, "800x560")];
 
 /// What the new top bar holds; everything else in `bar_rects` is the panel's toolbar.
-const TOP_BAR_ITEMS: [&str; 15] = ["Mark", "Name", "Project", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings", "Minimise", "Maximise", "Close"];
+const TOP_BAR_ITEMS: [&str; 16] = ["Mark", "Name", "Project", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings", "Minimise", "Maximise", "Close", "Viewer share"];
 
 /// What only the old menu bar had.
 const OLD_MENUS: [&str; 2] = ["File", "Help"];

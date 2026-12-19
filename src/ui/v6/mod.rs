@@ -5,7 +5,9 @@ pub mod kpis;
 pub mod pivots;
 pub mod project_name;
 pub mod rail;
+pub mod settings;
 pub mod top_bar;
+pub mod viewer_share;
 
 /// v6 S1: the prototype's colour roles (Pivotry-v6.html, :root and html.dark), read from the one palette.
 #[derive(Clone, Copy, Debug)]
@@ -102,6 +104,88 @@ pub mod words {
             F::BdtLakh => "Lakh",
             F::BdtCrore => "Crore",
         }
+    }
+
+    /// The Share menu of Viewer mode (v6 S3): wording as in the prototype's openViewerShare.
+    pub mod viewer {
+        pub const BUTTON: &str = "Share \u{25be}";
+        pub const MENU_TITLE: &str = "Share what you see";
+        pub const PDF: &str = "Export to PDF (current filters)";
+        pub const PPTX: &str = "Export to PowerPoint";
+        pub const HTML: &str = "Export to HTML (opens in any browser)";
+        pub const XLSX: &str = "Export the numbers to Excel";
+        pub const COPY: &str = "Save a viewer copy of the project";
+        pub const COPY_SUFFIX: &str = "(viewer copy)";
+        pub const SHOW_FOLDER: &str = "Show the saved file in its folder";
+        pub const NEED_PROJECT: &str = "There is no saved project to copy. Ask the author to save the project first.";
+        pub const NEED_SAVED: &str = "The project has changes that are not saved. Switch to Author mode and save it first.";
+        pub const COPY_DONE: &str = "Saved a copy. Attach it to an email or a Teams chat; it opens like the project, and Viewer mode shows only Dashboard, KPIs and Report:";
+        pub const COPY_FAILED: &str = "The copy could not be saved:";
+        pub const FOLDER_DONE: &str = "Folder opened: attach the file to an email or a Teams chat:";
+        pub const FOLDER_FAILED: &str = "The folder could not be opened:";
+    }
+
+    /// The Settings dialog (v6 S3): wording as in the prototype's openSettingsModal.
+    pub mod settings {
+        use micro_parquet::models::NumberDisplayFormat as F;
+        pub const THEME: &str = "Theme";
+        pub const LIGHT: &str = "Light";
+        pub const DARK: &str = "Dark";
+        pub const ZOOM: &str = "Default app zoom";
+        pub const ZOOM_OFFICE: &str = "125% (office laptop)";
+        pub const ZOOM_CHOICES: [i32; 3] = [100, 125, 150];
+        pub const RAIL_FOLDED: &str = "Rail starts folded";
+        pub const MAXIMISED: &str = "Open the window maximised";
+        pub const REDUCE_MOTION: &str = "Reduce motion";
+        pub const REDUCE_MOTION_TIP: &str = "Disable transitions, chart draw-ins, and loading shimmers";
+        pub const DENSITY: &str = "Density";
+        pub const COMPACT: &str = "Compact";
+        pub const COMFORTABLE: &str = "Comfortable";
+        pub const DESIGN_KIT: &str = "Design kit\u{2026}";
+        #[cfg(feature = "banking")]
+        pub const CLASSIC: &str = "Classic layout";
+        #[cfg(feature = "banking")]
+        pub const CLASSIC_TIP: &str = "The menu bar and side panel of earlier versions";
+        #[cfg(feature = "banking")]
+        pub const CLASSIC_DONE: &str = "Switched to Classic layout. Settings \u{25b8} Switch to 6-panel layout brings this one back.";
+        pub const MONEY_IN: &str = "Money shown in";
+        pub const DECIMALS: &str = "Decimal places";
+        pub const UNITS_NOTE: &str = "Units change how numbers look, never the data. No currency sign is added.";
+        /// The order and wording of the prototype's units list, with the two the app also has (Raw numbers).
+        pub const UNIT_ORDER: [F; 7] = [F::StandardCommas, F::BdtThousand, F::BdtLakh, F::BdtMillion, F::BdtCrore, F::BdtBillion, F::Raw];
+        pub fn unit_choice(f: F) -> &'static str {
+            match f {
+                F::StandardCommas => "Plain numbers",
+                F::BdtThousand => "Thousands (K)",
+                F::BdtLakh => "Lakh (L)",
+                F::BdtMillion => "Millions (M)",
+                F::BdtCrore => "Crore (Cr)",
+                F::BdtBillion => "Billions (B)",
+                F::Raw => "Raw numbers (no commas)",
+            }
+        }
+        pub const FY_STARTS: &str = "Fiscal year starts";
+        pub const WEEK_STARTS: &str = "Week starts";
+        pub const CALENDAR_NOTE: &str = "Used by Split date, the date parts of pivots, charts and filters, and the Calendar sort order. A step keeps the calendar it was made with, so a change here does not change steps you already have.";
+        pub const AS_OF_NONE: &str = "Not set: the model has no calendar yet.";
+        pub const AS_OF_NOTE: &str = "The date the model reports as of: balances, windows and the status bar use it. It is saved in the project.";
+        pub const AS_OF_BUTTON: &str = "Change the as-of date\u{2026}";
+        pub const AS_OF_RECT: &str = "Change the as-of date";
+        pub const EDIT_COLOURS: &str = "Edit colours\u{2026}";
+        pub const IMPORT_PBI: &str = "Import Power BI theme\u{2026}";
+        pub const COLOUR_THEME: &str = "Colour theme";
+        pub const NO_SORT_LISTS: &str = "No sort lists yet. A sort list puts values in your own order (tenors, risk grades) wherever a table or chart sorts.";
+        pub const NEW_LIST: &str = "\u{ff0b} New list";
+        pub const SUMMARY_STRIP: &str = "Show the summary strip";
+        pub const TABS_HEAD: &str = "TABS OF THE SIDE PANEL";
+        pub const BUTTONS_HEAD: &str = "TOOLBAR BUTTONS (DATA VIEW)";
+        pub const EDITION_NOTE: &str = "The same shell runs both apps. This one is chosen when the program is built, so it is shown here and cannot be switched.";
+        pub const EDITION_PIVOTRY: &str = "Pivotry (teal)";
+        pub const EDITION_MP: &str = "MicroParquet (royal blue)";
+        pub const EDITION_OTHER_TIP: &str = "This is the other program: install it to use it";
+        pub const EDITION_MP_NOTE: &str = "MicroParquet adds the Analyse tab to Data with all banking tools and uses Crore by default.";
+        pub const EDITION_PIVOTRY_NOTE: &str = "Pivotry has no banking tools and shows plain numbers by default.";
+        pub const ABOUT_OFFLINE: &str = "Works fully offline. Assistant uses a local model.";
     }
 
     /// The Home page (v6 S2): wording as in the prototype's renderHomeWorkspace.

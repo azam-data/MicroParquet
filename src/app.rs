@@ -83,8 +83,7 @@ pub fn run() -> eframe::Result<()> {
         return Ok(());
     }
 
-    // Opens maximised unless the owner closed it un-maximised last time.
-    let start_maximized = micro_parquet::settings::Settings::load(&paths.root_dir).0.window_maximized.unwrap_or(true);
+    let start_maximized = micro_parquet::settings::Settings::load(&paths.root_dir).0.start_maximised();
     let native_options = eframe::NativeOptions {
         viewport: ui::v6::top_bar::own_title_bar(egui::ViewportBuilder::default())
             .with_title(ui::tabs::window_title(None))
@@ -688,6 +687,7 @@ impl MicroParquetApp {
         if let Some(note) = settings_note {
             app.status_message = note;
         }
+        app.shell6.rail_collapsed = !app.settings.rail_starts_open; // Settings ▸ Display
         // a broken house colours file is refused at start-up, with its line; the charts use the palette (Phase 8 W7)
         if let Some(e) = micro_parquet::charts::colours::house::error() {
             app.status_message = e;

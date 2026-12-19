@@ -943,7 +943,7 @@ fn no_size_literal_is_left_outside_theme_rs() {
                         | "charts_abc.rs"
                         | "dashboard.rs"
                         | "model_page.rs"
-                        | "settings_dialog.rs"
+                        | "settings.rs"
                         | "chart.rs"
                         | "chart_render.rs"
                         | "assistant.rs"

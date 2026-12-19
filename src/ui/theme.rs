@@ -1998,11 +1998,33 @@ pub const DIAGRAM_PAD: f32 = 16.0;
 pub const DIAGRAM_EDGE_W: f32 = 1.5;
 /// The model's step flow: the strip of steps above a dialog's body.
 pub const STEPPER_GAP: f32 = 4.0;
-/// The Settings dialog: its width, the list on the left, and what the right side keeps for labels.
-pub const DIALOG_W_SETTINGS: f32 = 660.0;
-pub const SETTINGS_NAV_W: f32 = 176.0;
-pub const SETTINGS_LABEL_W: f32 = 150.0;
-pub const SETTINGS_BODY_MIN_H: f32 = 260.0;
+// v6 S3: the Settings dialog, from the prototype's `openSettingsModal` (the page's 1 rem is 12.5 px).
+/// `#semi-dialog`: `w-[78vw] max-w-[1180px] h-[76vh] max-h-[820px]`.
+pub const SET_DIALOG_VW: f32 = 0.78;
+pub const SET_DIALOG_MAX_W: f32 = 1180.0;
+pub const SET_DIALOG_VH: f32 = 0.76;
+pub const SET_DIALOG_MAX_H: f32 = 820.0;
+/// The header row: `px-5 py-3` around a 14 px title (the egui window's title bar is used for it).
+pub const SET_HEADER_H: f32 = 40.0;
+/// `nav.w-[190px]`, `p-2` (6.25), `space-y-0.5` (1.5625), buttons `px-2.5 py-1.5 rounded-lg`, `text-[12px]`.
+pub const SET_NAV_W: f32 = 190.0;
+pub const SET_NAV_OUTER: f32 = 6.25;
+pub const SET_NAV_GAP: f32 = 1.5625;
+pub const SET_NAV_PAD: egui::Vec2 = egui::vec2(7.8125, 4.6875);
+pub const SET_NAV_RADIUS: f32 = 6.25;
+/// The body: `p-5` (15.625), `space-y-3` (9.375), `max-w-[560px]`, `text-[12px]`; notes `text-[11px]`.
+pub const SET_BODY_PAD: f32 = 15.625;
+pub const SET_BODY_GAP: f32 = 9.375;
+pub const SET_BODY_MAX_W: f32 = 560.0;
+pub const SET_TEXT: f32 = 12.0;
+pub const SET_TEXT_NOTE: f32 = 11.0;
+/// House colour swatches: `w-8 h-8 rounded-lg border`, six of them.
+pub const SET_SWATCH: f32 = 25.0;
+pub const SET_SWATCH_RADIUS: f32 = 6.25;
+pub const SET_SWATCHES: usize = 6;
+/// Sort list cards: `p-2 rounded-lg pv-elevated border`.
+pub const SET_CARD_PAD: f32 = 6.25;
+pub const SET_CARD_RADIUS: f32 = 6.25;
 /// The floating panel next to a selected dashboard tile.
 pub const TILE_PANEL_W: f32 = 236.0;
 pub const TILE_PANEL_GAP: f32 = 8.0;

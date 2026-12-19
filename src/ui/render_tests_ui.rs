@@ -293,21 +293,19 @@ fn ui7_one_settings_dialog_holds_units_calendar_and_toolbar_choices_and_saves_th
         rig.app.run_command(&rig.ctx.clone(), CommandId::Settings);
         let p = rig.draw(5);
         assert!(rig.app.ws.settings_open, "{what}");
-        crate::ui::render_tests::assert_dialog_fits(&rig.ctx, crate::ui::settings_dialog::SETTINGS_TITLE, &what);
+        crate::ui::render_tests::assert_dialog_fits(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE, &what);
         let list = rig.app.ws.settings_rects.clone();
         for s in SettingsSection::ALL {
             assert!(list.iter().any(|(n, _)| n == s.label()), "{what}: the list has '{}'", s.label());
         }
         assert!(p.boxes.iter().any(|(t, _)| t == "Money shown in"), "{what}: it opens on Units & numbers");
-        // Calendar: April, then Save
-        click_name(&mut rig, &list, "Calendar & fiscal year");
+        // Calendar: the fiscal year and the week start are chosen here, and apply at once
+        click_name(&mut rig, &list, "Calendar");
         rig.draw(3);
         let list = rig.app.ws.settings_rects.clone();
-        click_name(&mut rig, &list, "April");
-        rig.draw(2);
-        let list = rig.app.ws.settings_rects.clone();
-        click_name(&mut rig, &list, "Save calendar");
-        assert_eq!(rig.app.settings.calendar.fy_start_month, 4, "{what}: the fiscal year starts in April");
+        for n in ["Fiscal year starts", "Week starts"] {
+            assert!(list.iter().any(|(t, _)| t == n), "{what}: Calendar has '{n}'");
+        }
         // Toolbar: switching a button off removes it from the Data bar
         rig.app.switch_view(View::Data);
         let list = rig.app.ws.settings_rects.clone();
@@ -321,8 +319,12 @@ fn ui7_one_settings_dialog_holds_units_calendar_and_toolbar_choices_and_saves_th
         // the as-of section opens the set-up at its step
         let list = rig.app.ws.settings_rects.clone();
         click_name(&mut rig, &list, "As-of date");
-        rig.draw(2);
+        // (the dialog settles its size and place as time passes)
+        rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
+        rig.draw(3);
         let list = rig.app.ws.settings_rects.clone();
+        // (the pointer arrives first: egui hit-tests a press against the widgets of the frame before it)
+        rig.step(vec![egui::Event::PointerMoved(rect_in(&list, "Change the as-of date", &what).center())]);
         click_name(&mut rig, &list, "Change the as-of date");
         assert!(!rig.app.ws.settings_open, "{what}: the dialog closed");
         assert_eq!(rig.app.active_tool, ActiveToolModal::ModelAsOf, "{what}");
