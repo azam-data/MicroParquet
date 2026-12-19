@@ -19,11 +19,27 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 
 ## Rules
 - Don't upgrade or add dependencies unless the task says so.
-- New fields on serialised types get `#[serde(default)]`, so old macro JSON still loads.
+- One file format: projects and macro files are version 4 (`project::PROJECT_VERSION`). Refuse anything else with a plain message (`project::check_format`); never add a loader, alias or `#[serde(default)]` just so an older file opens. A format change bumps the version and regenerates the test fixtures.
 - No `unwrap()`/`expect()`/index-panics on user-data paths. Return `anyhow::Result` with a plain message a banker can act on.
 - Fail loudly on bad input (wrong type, unmapped code) instead of defaulting a value.
 - Change only what the task needs. Don't reformat untouched files.
 - One commit per task, then push.
+
+## Clean code (v6)
+- One job per module. New v6 screens go in `src/ui/v6/<page>.rs`, one file per page.
+- File size: warn over 1,500 lines, fail over 2,500 (`tests/v6_f1_file_size.rs`). Files already over 2,500 are grandfathered at their size and may not grow.
+- Numbers come from the engine, never from screen code. Screen code only lays out and calls the engine.
+- Every change goes through the one change path (from F2), so undo, the step log and replay never drift apart.
+- Sizes and colours come from the theme, wording from one place; no hard-coded currency, periods or rates.
+- Each session adds tests for what it builds, keeps 0 compiler warnings in both editions, and deletes the old code it replaces in the same PR.
+- Each v6 session writes `docs/v6-<session>-decisions.md`: what was chosen and why.
+
+## Python isolation (v6)
+- Python lives only in `src/python/`, behind one small interface. No other module imports it or starts `python.exe`.
+- Python is looked for only when a Python feature is opened, never at start-up; a missing or blocked Python never delays opening the app or a project.
+- If Python cannot start, only Python features stop, with one plain message (what failed, what to ask IT). Every other page works as normal.
+- A project with Python steps or charts still opens: charts show their last saved picture with "Python not available, showing the last result"; steps after a Python step are flagged, never silently skipped.
+- SQL, step replay, exports and all non-Python charts never need Python. The full test suite must pass with Python absent, apart from the Python tests.
 
 ## Domain conventions
 - CBS dates are usually D/M/Y. Money is BDT, displayed in Crore (1 Cr = 10,000,000).

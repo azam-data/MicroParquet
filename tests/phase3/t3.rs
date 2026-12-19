@@ -159,7 +159,7 @@ fn t3_values_are_shown_with_separators_scale_and_dates() {
 }
 
 #[test]
-fn t3_summary_choices_are_saved_in_macros_and_old_macros_load_without_them() {
+fn t3_summary_choices_are_saved_in_macros_and_a_macro_without_them_is_refused() {
     let mut over = HashMap::new();
     over.insert("Int Rate".to_string(), SummarySpec { agg: SummaryAgg::WeightedAvg, weight_col: Some("Balance".into()) });
     let recipe = MacroRecipe {
@@ -177,10 +177,10 @@ fn t3_summary_choices_are_saved_in_macros_and_old_macros_load_without_them() {
     let p = dir.join("s.mpq.json");
     micro_parquet::macros::save_macro_to_file(&recipe, &p).unwrap();
     assert_eq!(micro_parquet::macros::load_macro_from_file(&p).unwrap().summary, over);
-    // a macro from before this task has no summary key
-    let old = r#"{"name":"o","description":"","created_at":"","enforce_balance_control":false,"control_column":null,"optional_ingestion_schema":null,"steps":[]}"#;
-    std::fs::write(&p, old).unwrap();
-    assert!(micro_parquet::macros::load_macro_from_file(&p).unwrap().summary.is_empty());
+    // a version 4 macro without its summary key is refused, not filled in
+    let missing = r#"{"format_version":4,"name":"o","description":"","created_at":"","enforce_balance_control":false,"control_column":null,"optional_ingestion_schema":null,"steps":[]}"#;
+    std::fs::write(&p, missing).unwrap();
+    assert!(format!("{:#}", micro_parquet::macros::load_macro_from_file(&p).err().expect("refused")).contains("missing field `summary`"));
     std::fs::remove_dir_all(&dir).ok();
 }
 

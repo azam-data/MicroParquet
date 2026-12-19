@@ -126,12 +126,12 @@ fn t1_text_operators_and_blanks() {
 }
 
 #[test]
-fn t1_a_v12_macro_with_filter_rows_loads_and_gives_the_same_rows() {
+fn t1_a_macro_with_filter_rows_loads_and_gives_the_same_rows() {
     let d = dir("macro");
     let src = source(&d);
-    // As written by v1.2: a FilterRows step, no FilterGroup anywhere.
+    // A FilterRows step, no FilterGroup anywhere.
     let json = r#"{
-        "name": "old", "description": "", "created_at": "2026-01-01 10:00",
+        "format_version": 4, "summary": {}, "name": "old", "description": "", "created_at": "2026-01-01 10:00",
         "enforce_balance_control": false, "control_column": null, "optional_ingestion_schema": null,
         "steps": [ { "FilterRows": { "column": "Brancd", "operator": "Eq", "value": "DHK", "keep_matching": true } } ]
     }"#;

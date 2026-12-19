@@ -142,12 +142,12 @@ fn r12_a_three_page_report_saves_and_reopens_identical_with_tokens_from_the_engi
     assert_eq!((again.get("Total balance"), again.get("Avg rate")), (Some(&want_total), Some(&want_rate)), "the same numbers");
     assert!(!rig.app.project.dirty && rig.app.project.saved_fp == rig.app.project_fingerprint(), "a project that was just opened has nothing unsaved");
 
-    // an old project (no report in the file) opens with an empty report; a blank report adds nothing to the file
-    let mut old = saved.clone();
-    old.report_design = None;
-    let json = serde_json::to_string(&old).expect("json");
-    assert!(!json.contains("report_design"), "an old project's bytes stay as they were");
-    let back: micro_parquet::project::Project = serde_json::from_str(&json).expect("an old project opens");
+    // a project without a report writes `null` and opens with none
+    let mut none = saved.clone();
+    none.report_design = None;
+    let json = serde_json::to_string(&none).expect("json");
+    assert!(json.contains("\"report_design\":null"), "every part is written");
+    let back: micro_parquet::project::Project = serde_json::from_str(&json).expect("opens");
     assert!(back.report_design.is_none());
 }
 

@@ -256,10 +256,9 @@ fn r3_forms_that_would_need_made_up_numbers_are_refused_with_a_reason() {
 }
 
 #[test]
-fn r3_charts_saved_before_r3_still_load_and_new_ones_round_trip() {
+fn r3_a_chart_without_its_tab_is_refused_and_new_ones_round_trip() {
     let old = r#"{"id":"ext_chart_1","title":"Pareto","kind":"Pareto","cat_col":"Region","val_col":"Revenue","val2_col":"","top_n":5}"#;
-    let c: SavedExtendedChart = serde_json::from_str(old).unwrap();
-    assert_eq!(c.tab, "");
+    assert!(serde_json::from_str::<SavedExtendedChart>(old).is_err(), "one file format (v6 F1): a missing field is never filled in");
     let item = micro_parquet::dashboard::DashItem { id: "i1".into(), kind: DashItemKind::Extended(pareto("t1")), ..Default::default() };
     let back: micro_parquet::dashboard::DashItem = serde_json::from_str(&serde_json::to_string(&item).unwrap()).unwrap();
     assert_eq!(back, item);

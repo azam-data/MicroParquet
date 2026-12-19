@@ -264,54 +264,47 @@ fn without_saved_at(text: &str) -> String {
 }
 
 #[test]
-fn m0_a_project_with_a_model_is_version_2_and_round_trips_and_one_without_is_version_1_with_no_model_section() {
+fn m0_a_project_with_a_model_round_trips_and_every_project_is_version_4() {
     let r = rig("p9m0_project");
     let (snaps, model) = model_of(&r);
-    // with a model: version 2, a model section
+    // with a model: a model section
     let with = save(&r, &snaps, model.clone(), "with");
     let text = std::fs::read_to_string(&with).expect("text");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 2);
+    assert_eq!(v["project_version"], 4);
     assert_eq!(v["model"]["links"][0]["lookup_tab"], "t2");
     assert_eq!(v["model"]["links"][0]["keys"][0], serde_json::json!({"data": "BRANCH", "lookup": "CODE"}));
     assert_eq!(v["model"]["links"][0]["unmatched_value"], "BAL");
-    assert!(v["model"].get("calendar").is_none() && v["model"].get("measures").is_none(), "the parts that are empty are not written: {}", v["model"]);
     // save -> open -> save gives the same bytes but saved_at
     let loaded = load_project(&with).expect("opens");
     assert_eq!(loaded.model, model);
-    assert_eq!(loaded.project_version, 2);
+    assert_eq!(loaded.project_version, 4);
     let again = r.root.join("proj/again.mpproj");
     write_project(&again, &loaded).expect("writes again");
     assert_eq!(without_saved_at(&std::fs::read_to_string(&again).expect("again")), without_saved_at(&text), "the same bytes but saved_at");
-    // without a model: version 1 and no model section, as Phase 8 wrote it
+    // without a model: still version 4, and the (empty) model is written
     let without = save(&r, &snaps, Model::default(), "without");
     let t = std::fs::read_to_string(&without).expect("text");
     let v: serde_json::Value = serde_json::from_str(&t).expect("json");
-    assert_eq!(v["project_version"], 1);
-    assert!(v.get("model").is_none(), "no model section in a project without a model");
-    // even if the version in memory says 2
+    assert_eq!(v["project_version"], 4);
+    assert!(v.get("model").is_some(), "every section is written, empty or not");
+    // whatever the version in memory says
     let mut p = load_project(&without).expect("opens");
     p.project_version = 2;
-    assert!(p.to_json().expect("text").contains("\"project_version\": 1"));
-    // an old project (no model section) opens with an empty model
+    assert!(p.to_json().expect("text").contains("\"project_version\": 4"));
     assert!(load_project(&without).expect("opens").model.is_empty());
 }
 
 #[test]
-fn m0_the_v1_8_0_app_refuses_a_version_2_project_with_its_newer_app_message() {
-    let r = rig("p9m0_refuse");
-    let (snaps, model) = model_of(&r);
-    let with = save(&r, &snaps, model, "with");
-    let text = std::fs::read_to_string(&with).expect("text");
-    let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    // the version check as v1.8.0 has it: it reads up to version 1
-    let e = check_version(&v, 1).err().expect("refused by v1.8.0");
-    assert_eq!(format!("{e:#}"), format!("This project was saved by a newer MicroParquet v{}. Update the app to open it.", env!("CARGO_PKG_VERSION")));
-    // this app reads it
-    assert!(check_version(&v, PROJECT_VERSION_MODEL).is_ok());
-    // a project of a version this app does not know is still refused
-    let e = Project::from_json(r#"{"project_version": 4, "app_version": "9.9.0", "tabs": []}"#, "x.mpproj").err().expect("refused");
-    assert_eq!(format!("{e:#}"), "This project was saved by a newer MicroParquet v9.9.0. Update the app to open it.");
+fn m0_any_other_project_version_is_refused_with_one_plain_message() {
+    let older = format!("This file was made by an older version of {} and can't be opened.", micro_parquet::edition::APP_NAME);
+    for text in [r#"{"project_version": 1, "tabs": []}"#, r#"{"project_version": 3, "tabs": []}"#, r#"{"tabs": []}"#, r#"{"project_version": "4", "tabs": []}"#] {
+        let e = Project::from_json(text, "x.mpproj").err().expect("refused");
+        assert_eq!(format!("{e:#}"), older, "{text}");
+    }
+    let e = Project::from_json(r#"{"project_version": 5, "app_version": "9.9.0", "tabs": []}"#, "x.mpproj").err().expect("refused");
+    assert_eq!(format!("{e:#}"), format!("This file was made by a newer version of {} and can't be opened. Update the app to open it.", micro_parquet::edition::APP_NAME));
+    assert!(check_version(&serde_json::json!({"project_version": PROJECT_VERSION})).is_ok());
 }
 
 /// Opens the project's tabs as the app does (without a window) and gives each tab for the key check.

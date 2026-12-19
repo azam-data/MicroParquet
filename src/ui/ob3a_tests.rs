@@ -450,12 +450,6 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
         reopened.project.dashboard.as_ref().unwrap().pages[0].items.len(),
         1
     );
-
-    // 4. Legacy project JSON without `formula_measures` or `extended_charts` still loads cleanly
-    let legacy_json = r#"{"project_version": 1, "app_version": "1.10.0", "tabs": []}"#;
-    let legacy: Project = serde_json::from_str(legacy_json).expect("legacy project loads");
-    assert!(legacy.model.formula_measures.is_empty());
-    assert!(legacy.extended_charts.is_empty());
 }
 
 #[test]

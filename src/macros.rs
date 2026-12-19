@@ -6,29 +6,40 @@ use crate::models::{
 use anyhow::{Context, Result};
 use std::path::Path;
 
+/// The key that holds a macro file's format version. A macro file is in the same format generation as a project
+/// (`crate::project::PROJECT_VERSION`); any other version, or none, is refused.
+pub const MACRO_FORMAT_KEY: &str = "format_version";
+
 pub fn save_macro_to_file(recipe: &MacroRecipe, path: &Path) -> Result<()> {
-    // The program version is written next to the recipe; older files without it still load.
-    let mut value = serde_json::to_value(recipe).context("Failed to serialize macro recipe")?;
+    // The format version and the program version are written next to the recipe.
+    let mut value = serde_json::to_value(recipe).context("The macro could not be written")?;
     if let Some(obj) = value.as_object_mut() {
+        obj.insert(MACRO_FORMAT_KEY.to_string(), crate::project::PROJECT_VERSION.into());
         obj.insert("app_version".to_string(), env!("CARGO_PKG_VERSION").into());
     }
-    let json = serde_json::to_string_pretty(&value).context("Failed to serialize macro recipe")?;
-    std::fs::write(path, json).context("Failed to write .mpq.json file")?;
+    let json = serde_json::to_string_pretty(&value).context("The macro could not be written")?;
+    std::fs::write(path, json).with_context(|| format!("Could not write the macro file {}", path.display()))?;
     Ok(())
 }
 
-/// The program version a macro file was saved with (`None` for files from before it was written).
+/// The program version a macro file was saved with.
 pub fn macro_file_version(path: &Path) -> Option<String> {
     let raw = std::fs::read_to_string(path).ok()?;
     let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
     v.get("app_version")?.as_str().map(str::to_string)
 }
 
+/// Reads a macro file. A file in any other format version, or with none, is refused before its steps are read.
 pub fn load_macro_from_file(path: &Path) -> Result<MacroRecipe> {
-    let raw = std::fs::read_to_string(path).context("Failed to read .mpq.json file")?;
-    let recipe: MacroRecipe =
-        serde_json::from_str(&raw).context("Failed to parse .mpq.json structure")?;
-    Ok(recipe)
+    let raw = std::fs::read_to_string(path).with_context(|| format!("Could not read the macro file {}", path.display()))?;
+    macro_from_json(&raw, &path.display().to_string())
+}
+
+/// Reads a macro from its text (see `load_macro_from_file`).
+pub fn macro_from_json(text: &str, name: &str) -> Result<MacroRecipe> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| anyhow::anyhow!("The macro file {} is not valid: {}.", name, e))?;
+    crate::project::check_format(&v, MACRO_FORMAT_KEY)?;
+    serde_json::from_value(v).map_err(|e| anyhow::anyhow!("The macro file {} is not valid: {}.", name, e))
 }
 
 /// True when the Python generator has a translation for this step.

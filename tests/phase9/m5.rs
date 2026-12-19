@@ -324,9 +324,9 @@ fn m5_a_project_with_measures_round_trips_and_headless_writes_the_same_pivot_tab
     let mut saved = build_project(&snaps, Some(1), &project_dir_of(&pfile), &paths, &mut cache).expect("builds");
     saved.project.model = model.clone();
     write_project(&pfile, &saved.project).expect("writes");
-    // the measures are in the file, as version 2, and open again unchanged
+    // the measures are in the file and open again unchanged
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&pfile).expect("text")).expect("json");
-    assert_eq!(v["project_version"], 2);
+    assert_eq!(v["project_version"], 4);
     assert_eq!(v["model"]["measures"][3]["kind"], "Ratio");
     assert_eq!(v["model"]["measures"][3]["annualise"], "Actual/365");
     assert_eq!(v["model"]["measures"][0]["sign"], "Minus");

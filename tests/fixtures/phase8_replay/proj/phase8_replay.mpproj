@@ -1,7 +1,12 @@
 {
   "active_tab": "t6",
   "app_version": "1.8.0",
-  "project_version": 1,
+  "dashboard": null,
+  "extended_charts": [],
+  "model": {},
+  "project_version": 4,
+  "report_design": null,
+  "report_tabs": [],
   "saved_at": "2026-11-24T07:22:26+00:00",
   "tabs": [
     {
@@ -973,5 +978,6 @@
       "summary": {},
       "title": "Chart: Balance by Open Date Year"
     }
-  ]
+  ],
+  "visual_only_tabs": []
 }

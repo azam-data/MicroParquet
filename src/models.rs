@@ -2079,12 +2079,6 @@ pub enum FtpCurveMode {
     },
 }
 
-/// Interpolation of an FTP step saved without the field (before Phase 2): the old step lookup.
-#[cfg(feature = "banking")]
-pub fn legacy_ftp_interpolation() -> FtpInterpolation {
-    FtpInterpolation::NextPointUp
-}
-
 #[cfg(feature = "banking")]
 pub fn default_bd_ftp_curve() -> Vec<FtpPoint> {
     vec![
@@ -2355,9 +2349,7 @@ define_transform_step! {
         rate_col: String,
         curve: Vec<FtpPoint>,
         is_liability: bool,
-        /// Steps saved before Phase 2 (no field) load as NextPointUp, so old macros reproduce
-        /// their past results; new steps from the FTP modal default to Linear.
-        #[serde(default = "legacy_ftp_interpolation")]
+        /// How rates between curve points are read. Required in the file: a missing value is refused, never guessed.
         interpolation: FtpInterpolation,
         /// Which curve: the points typed in the step (`curve`; every step saved before Phase 4), the
         /// curve of the store on a fixed date, or each deal's own curve by its open date (V4).
@@ -3372,7 +3364,6 @@ pub struct MacroRecipe {
     pub optional_ingestion_schema: Option<IngestionConfig>,
     pub steps: Vec<TransformStep>,
     /// The tab's summary choices per column (columns left out use their default).
-    #[serde(default)]
     pub summary: HashMap<String, SummarySpec>,
 }
 
