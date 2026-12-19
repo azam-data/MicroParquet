@@ -277,6 +277,13 @@ impl MicroParquetApp {
         }
         cmds::note_used(&mut self.recent_commands, id, 12);
         let _ = std::fs::write(self.paths.root_dir.join("recent_commands.txt"), cmds::recent_to_text(&self.recent_commands));
+        // v6 S1: a command that changes a logged setting (units, decimals) writes its step-log line
+        let settings_before = self.logged_settings();
+        self.run_command_inner(ctx, id);
+        self.log_settings_changes(settings_before);
+    }
+
+    fn run_command_inner(&mut self, ctx: &egui::Context, id: CommandId) {
         match id {
             CommandId::OpenFile => self.initiate_file_open(false),
             CommandId::DirectConvert => self.initiate_file_open(true),
@@ -288,8 +295,8 @@ impl MicroParquetApp {
             CommandId::PythonExport => self.prepare_python_preview_for_active_tab(),
             CommandId::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             CommandId::ProjectNew | CommandId::ProjectOpen | CommandId::ProjectRecent | CommandId::ProjectSave | CommandId::ProjectSaveAs | CommandId::ProjectClose => self.run_project_command(id),
-            CommandId::Undo => self.undo_steps(),
-            CommandId::Redo => self.redo_steps(),
+            CommandId::Undo => self.undo_or_redo(false),
+            CommandId::Redo => self.undo_or_redo(true),
             CommandId::Filter => self.open_filter_editor_default(),
             CommandId::Sort => self.open_sort_editor(None),
             CommandId::Columns => {

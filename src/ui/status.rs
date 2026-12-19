@@ -17,6 +17,13 @@ pub struct StatusReport {
     pub messages: egui::Rect,
     /// The zoom label left of it (a click opens the Zoom menu).
     pub zoom: egui::Rect,
+    /// v6 S1: the units menu ("Units: Crore ▾").
+    pub units: egui::Rect,
+}
+
+/// v6 S1: the text of the status bar's units menu.
+pub fn units_button_text(f: NumberDisplayFormat) -> String {
+    format!("{} {} {}", crate::ui::v6::words::UNITS_PREFIX, crate::ui::v6::words::unit_short(f), theme::ph::CARET_DOWN)
 }
 
 /// The status bar's last frame.
@@ -90,6 +97,8 @@ impl MicroParquetApp {
         let mut status_left = egui::Rect::NOTHING;
         let mut status_button = egui::Rect::NOTHING;
         let mut status_zoom = egui::Rect::NOTHING;
+        let mut status_units = egui::Rect::NOTHING;
+        let mut pick_units: Option<NumberDisplayFormat> = None;
         self.log_status_message();
         let mut cancel_job: Option<u64> = None;
         egui::TopBottomPanel::bottom("status_bar")
@@ -106,7 +115,14 @@ impl MicroParquetApp {
                 // (in a narrow window it goes first: the message keeps its room)
                 let show_zoom = full.width() >= theme::STATUS_ZOOM_MIN_BAR_W;
                 let zoom_w = if show_zoom { theme::text_width(ui, "200%", theme::TEXT_SMALL) + 2.0 * theme::SPACE_XS + theme::STATUS_ITEM_GAP } else { 0.0 };
-                let right_rect = egui::Rect::from_min_max(egui::pos2(full.right() - btn_w - zoom_w, full.top()), full.max);
+                // v6 S1: the units menu ("Units: Crore ▾") sits left of the zoom, as wide as its text
+                let units_text = units_button_text(self.num_format);
+                // (a narrow window drops it with the zoom, so the running job and the last message keep their room; Settings
+                // ▸ Units & numbers has the same choice)
+                // (and like the old scale label, it shows only while a table is open: before that no number is on screen)
+                let show_units = show_zoom && !self.tabs.is_empty();
+                let units_w = if show_units { theme::text_width(ui, &units_text, theme::TEXT_SMALL) + 2.0 * theme::SPACE_XS + theme::STATUS_ITEM_GAP } else { 0.0 };
+                let right_rect = egui::Rect::from_min_max(egui::pos2(full.right() - btn_w - zoom_w - units_w, full.top()), full.max);
                 let left_rect = egui::Rect::from_min_max(full.min, egui::pos2(right_rect.left() - theme::STATUS_ITEM_GAP, full.bottom()));
                 let bar_w = left_rect.width();
                 ui.allocate_new_ui(
@@ -281,12 +297,6 @@ impl MicroParquetApp {
                                 detail.join("\n")
                             ));
                         }
-                        let scale = format!("Scale: {}", self.num_format.label());
-                        let scale_w = theme::text_width(ui, &scale, theme::TEXT_SMALL).min(bar_w * theme::STATUS_LABEL_SHARE);
-                        if room_for(ui, scale_w) {
-                        theme::clipped_label(ui, egui::RichText::new(scale.clone()).color(tk.muted), (ui.available_width() - theme::STATUS_MIN_MESSAGE_W).max(0.0).min(bar_w * theme::STATUS_LABEL_SHARE))
-                            .on_hover_text(scale);
-                        }
                     }
                     if let Some(job) = self.jobs.active_long() {
                         ui.spinner();
@@ -387,6 +397,23 @@ impl MicroParquetApp {
                             status_zoom = z.response.rect;
                             z.response.on_hover_text("Zoom: click for the menu (Ctrl+= / Ctrl+- / Ctrl+0)");
                         }
+                        if show_units {
+                            let u = ui
+                                .scope(|ui| {
+                                    ui.spacing_mut().button_padding.x = theme::SPACE_XS;
+                                    ui.menu_button(egui::RichText::new(&units_text).color(tk.muted), |ui| {
+                                        for fmt in NumberDisplayFormat::all() {
+                                            if ui.selectable_label(self.num_format == *fmt, fmt.label()).clicked() {
+                                                pick_units = Some(*fmt);
+                                                ui.close_menu();
+                                            }
+                                        }
+                                    })
+                                })
+                                .inner;
+                            status_units = u.response.rect;
+                            u.response.on_hover_text(crate::ui::v6::words::UNITS_TIP);
+                        }
                         let b = ui.small_button("Messages").on_hover_text("The last 50 messages");
                         status_button = b.rect;
                         if b.clicked() {
@@ -397,7 +424,10 @@ impl MicroParquetApp {
                 status_bar = full;
                 status_left = left_rect;
             });
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("status_report"), StatusReport { bar: status_bar, left: status_left, content: status_content, messages: status_button, zoom: status_zoom }));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("status_report"), StatusReport { bar: status_bar, left: status_left, content: status_content, messages: status_button, zoom: status_zoom, units: status_units }));
+        if let Some(f) = pick_units {
+            self.set_units(f);
+        }
         if open_messages {
             self.messages_open = true;
         }

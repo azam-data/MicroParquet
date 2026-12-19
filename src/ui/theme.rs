@@ -249,6 +249,10 @@ pub const SHELL_BAR_GAP: f32 = 12.0;
 pub const SHELL_SEARCH_SHARE: f32 = 0.26;
 /// R6: the height of a panel's toolbar row (the commands the old menu bar held for that panel).
 pub const PANEL_TOOLBAR_H: f32 = 40.0;
+/// v6 S1: the Saved / Unsaved dot in the top bar.
+pub const SHELL_SAVE_DOT: f32 = 8.0;
+/// v6 S1: the gap between the project buttons of the top bar (Projects, Save, Undo, Redo).
+pub const SHELL_BTN_GAP: f32 = 6.0;
 /// R6: the least room the project name keeps in the top bar before the search box gets narrower.
 pub const SHELL_PROJECT_MIN_W: f32 = 120.0;
 /// R6: the padding at each side of a side-panel tab's name in the new shell (five tabs share the panel).

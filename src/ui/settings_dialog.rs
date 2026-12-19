@@ -31,6 +31,13 @@ impl MicroParquetApp {
         if !self.ws.settings_open {
             return;
         }
+        // v6 S1: what the dialog changed this frame goes to the step log
+        let before = self.logged_settings();
+        self.render_settings_dialog_inner(ctx);
+        self.log_settings_changes(before);
+    }
+
+    fn render_settings_dialog_inner(&mut self, ctx: &egui::Context) {
         let tk = *theme::tokens(self.dark_mode);
         let mut open = true;
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();

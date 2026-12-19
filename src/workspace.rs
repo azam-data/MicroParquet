@@ -286,8 +286,8 @@ pub fn view_bar(view: View) -> Vec<BarEntry> {
     }
 }
 
-/// R7: the toolbar of a panel in the new shell: the Project menu (the old File menu) first, then the view's own bar.
-/// `None` for the panels that have no toolbar row (Home, Measures, Dashboard, Report studio).
+/// The toolbar of a page in the new shell: the view's own bar (v6 S1: the Projects menu moved to the top bar).
+/// `None` for the pages that have no toolbar row (Home, Measures, Pivots, KPIs, Dashboard, Report).
 pub fn shell_panel_bar(panel: crate::shell6::Panel6) -> Option<Vec<BarEntry>> {
     use crate::shell6::Panel6;
     let view = match panel {
@@ -296,16 +296,28 @@ pub fn shell_panel_bar(panel: crate::shell6::Panel6) -> Option<Vec<BarEntry>> {
         Panel6::Model => View::Model,
         _ => return None,
     };
-    let mut v: Vec<BarEntry> = vec![(BarItem::Menu(MenuKind::Project), 0)];
-    v.extend(view_bar(view).into_iter().map(|(i, g)| (i, g + 1)));
-    Some(v)
+    Some(view_bar(view))
 }
 
-/// R7: every command a person reaches in the new shell without Ctrl+K: the panel toolbars and their menus, the top bar and
+/// v6 S1: the commands of the top bar: the Projects menu, Save, Undo and Redo, the theme and the settings menu.
+pub fn shell_top_bar_commands() -> Vec<CommandId> {
+    let mut v: Vec<CommandId> = menu_entries(MenuKind::Project)
+        .into_iter()
+        .filter_map(|e| match e {
+            MenuEntry::Cmd(id) => Some(id),
+            _ => None,
+        })
+        .collect();
+    v.extend([CommandId::ProjectSave, CommandId::Undo, CommandId::Redo, CommandId::ToggleTheme, CommandId::Settings, CommandId::About]);
+    v
+}
+
+/// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar and
 /// settings menu, the rail, and the Settings dialog (the units, zoom and display commands that never had a button).
 pub fn shell_reachable_commands() -> Vec<CommandId> {
     use crate::shell6::Panel6;
-    let mut v: Vec<CommandId> = vec![CommandId::Settings, CommandId::ToggleTheme, CommandId::About, CommandId::GoReport, CommandId::GoDashboard, CommandId::GoData, CommandId::GoModel];
+    let mut v: Vec<CommandId> = shell_top_bar_commands();
+    v.extend([CommandId::GoReport, CommandId::GoDashboard, CommandId::GoData, CommandId::GoModel]);
     v.extend_from_slice(SETTINGS_ONLY);
     for panel in [Panel6::Data, Panel6::Visuals, Panel6::Model] {
         for (item, _) in shell_panel_bar(panel).unwrap_or_default() {

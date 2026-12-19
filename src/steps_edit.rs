@@ -80,6 +80,8 @@ pub struct TabSnapshot {
     pub control_col: Option<String>,
     pub summary: HashMap<String, SummarySpec>,
     pub col_formats: HashMap<String, ColumnFormatSpec>,
+    /// v6 S1: the tab's name, so a rename is undone with the rest.
+    pub title: String,
 }
 
 impl TabState {
@@ -90,6 +92,7 @@ impl TabState {
             control_col: self.control_col.clone(),
             summary: self.summary.clone(),
             col_formats: self.col_formats.clone(),
+            title: self.title.clone(),
         }
     }
 
@@ -101,6 +104,7 @@ impl TabState {
         self.control_col = s.control_col;
         self.summary = s.summary;
         self.col_formats = s.col_formats;
+        self.title = s.title;
         ctrl_changed
     }
 

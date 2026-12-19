@@ -109,12 +109,12 @@ fn ob3a_five_level_nested_pivot_indents_all_five_levels_and_exports() {
 
 #[test]
 fn ob3a_six_panel_model_viewer_mode_studio_guard_and_global_undo() {
-    assert_eq!(Panel6::SIX_PANELS.len(), 6);
+    assert_eq!(Panel6::ALL.len(), 9, "v6 S1: nine pages");
 
-    // Author sees all 7; Viewer sees only Dashboard studio and Report studio
+    // Author sees all 9; Viewer sees only the Dashboard, the KPIs and the Report
     for p in Panel6::ALL {
         assert!(p.visible_in(AppMode::Author));
-        let viewer_ok = matches!(p, Panel6::DashboardStudio | Panel6::ReportStudio);
+        let viewer_ok = matches!(p, Panel6::DashboardStudio | Panel6::Kpis | Panel6::ReportStudio);
         assert_eq!(p.visible_in(AppMode::Viewer), viewer_ok);
     }
 

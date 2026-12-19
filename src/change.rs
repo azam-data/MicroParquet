@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// One line of the step log.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct LogLine {
-    /// The page the change was made on ("Data", "Visuals", "Dashboard studio" …).
+    /// The page the change was made on ("Data", "Visuals", "Dashboard" …).
     pub page: String,
     /// Local time of the change, `YYYY-MM-DD HH:MM:SS`.
     pub at: String,

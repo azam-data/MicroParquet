@@ -1,4 +1,4 @@
-//! R6: the new shell. Every one of the seven panels, at the owner's laptop (1536 × 864 at 125%) and at a small window
+//! R6: the new shell. Every one of the pages (nine from v6 S1), at the owner's laptop (1536 × 864 at 125%) and at a small window
 //! (800 × 560): the prototype's top bar and no old menu bar, the side panel only in Data, nothing overlapping, and every
 //! command still reachable without the old menus. `R6_WRITE_SHOTS=1` writes the pictures (light and dark) to
 //! `target/r6-shots/<edition>/`.
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 const SIZES: [(f32, f32, f32, &str); 2] = [(1.25, 1536.0 / 1.25, 864.0 / 1.25, "1536x864@125"), (1.0, 800.0, 560.0, "800x560")];
 
 /// What the new top bar holds; everything else in `bar_rects` is the panel's toolbar.
-const TOP_BAR_ITEMS: [&str; 7] = ["Mark", "Name", "Project", "Search", "Mode", "Theme", "Settings"];
+const TOP_BAR_ITEMS: [&str; 12] = ["Mark", "Name", "Project", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings"];
 
 /// What only the old menu bar had.
 const OLD_MENUS: [&str; 2] = ["File", "Help"];
@@ -206,15 +206,17 @@ fn r7_every_command_is_in_the_search_and_in_a_place_of_the_new_shell() {
 }
 
 #[test]
-fn r7_the_project_menu_is_the_first_item_of_every_panel_toolbar() {
+fn s1_the_projects_menu_is_in_the_top_bar_and_no_longer_in_the_page_toolbars() {
     for panel in [Panel6::Data, Panel6::Visuals, Panel6::Model] {
         for size in SIZES {
             let mut s = shot(panel, size, false);
             s.draw(4);
             let items = s.app.panel_toolbar_items().expect("the panel has a toolbar");
-            assert!(matches!(items[0].0, micro_parquet::workspace::BarItem::Menu(micro_parquet::workspace::MenuKind::Project)), "{}: Project comes first", s.what);
+            assert!(!items.iter().any(|(i, _)| matches!(i, micro_parquet::workspace::BarItem::Menu(micro_parquet::workspace::MenuKind::Project))), "{}: no Projects menu in the page toolbar", s.what);
             let bar = s.app.ws.bar_rects.clone();
-            assert!(bar.iter().any(|(n, _)| n == "Projects"), "{}: the Projects menu is drawn: {:?}", s.what, bar.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>());
+            let projects = bar.iter().filter(|(n, _)| n == "Projects").map(|(_, r)| *r).collect::<Vec<_>>();
+            assert_eq!(projects.len(), 1, "{}: one Projects menu: {:?}", s.what, bar.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>());
+            assert!(projects[0].bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{}: it is in the top bar: {:?}", s.what, projects[0]);
         }
     }
 }

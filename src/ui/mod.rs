@@ -106,6 +106,7 @@ pub mod table;
 pub mod tabs;
 pub mod tile;
 pub mod top_bar;
+pub mod v6;
 pub mod value_picker;
 pub mod zoom;
 #[cfg(test)]
@@ -164,6 +165,8 @@ mod r4_tests;
 mod f2_tests;
 #[cfg(test)]
 mod r6_tests;
+#[cfg(test)]
+mod v6_s1_tests;
 #[cfg(test)]
 mod u2_tests;
 #[cfg(test)]

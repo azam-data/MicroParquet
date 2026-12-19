@@ -440,7 +440,7 @@ pub fn view_for_panel(p: Panel6) -> Option<View> {
         Panel6::Model => Some(View::Model),
         Panel6::Visuals => Some(View::Report),
         Panel6::DashboardStudio => Some(View::Dashboard),
-        Panel6::Home | Panel6::Measures | Panel6::ReportStudio => None,
+        Panel6::Home | Panel6::Measures | Panel6::Pivots | Panel6::Kpis | Panel6::ReportStudio => None,
     }
 }
 
@@ -450,7 +450,9 @@ fn panel_glyph(p: Panel6) -> &'static str {
         Panel6::Data => theme::ph::TABLE,
         Panel6::Model => theme::ph::GRAPH,
         Panel6::Measures => theme::ph::CALCULATOR,
+        Panel6::Pivots => theme::ph::GRID_NINE,
         Panel6::Visuals => theme::ph::CHART_BAR,
+        Panel6::Kpis => theme::ph::GAUGE,
         Panel6::DashboardStudio => theme::ph::SQUARES_FOUR,
         Panel6::ReportStudio => theme::ph::FILE_TEXT,
     }
