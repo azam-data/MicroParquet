@@ -337,6 +337,7 @@ pub const SETTINGS_ONLY: &[CommandId] = &[
     CommandId::ScaleLakh,
     CommandId::ScaleMillion,
     CommandId::ScaleThousand,
+    CommandId::ScaleBillion,
     CommandId::ScalePlain,
     CommandId::ScaleRaw,
     CommandId::DecimalsUp,

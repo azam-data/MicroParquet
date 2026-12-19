@@ -349,6 +349,7 @@ impl MicroParquetApp {
                 "L" => Some(F::BdtLakh),
                 "M" => Some(F::BdtMillion),
                 "K" => Some(F::BdtThousand),
+                "B" => Some(F::BdtBillion),
                 _ => None,
             },
             // "Plain (BDT)" chosen on the chart: the table shows the numbers as they are

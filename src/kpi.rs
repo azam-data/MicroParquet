@@ -36,6 +36,8 @@ pub enum KpiUnit {
     Million,
     Absolute,
     Percent,
+    Thousand,
+    Billion,
     /// Percentage points.
     Pp,
     /// The stored number as it is.
@@ -43,13 +45,15 @@ pub enum KpiUnit {
 }
 
 impl KpiUnit {
-    pub const ALL: [KpiUnit; 8] = [KpiUnit::Auto, KpiUnit::Crore, KpiUnit::Lakh, KpiUnit::Million, KpiUnit::Absolute, KpiUnit::Percent, KpiUnit::Pp, KpiUnit::AsIs];
+    pub const ALL: [KpiUnit; 10] = [KpiUnit::Auto, KpiUnit::Crore, KpiUnit::Lakh, KpiUnit::Million, KpiUnit::Absolute, KpiUnit::Percent, KpiUnit::Pp, KpiUnit::AsIs, KpiUnit::Thousand, KpiUnit::Billion];
     pub fn label(self) -> &'static str {
         match self {
             KpiUnit::Auto => "Automatic",
             KpiUnit::Crore => "Crore",
             KpiUnit::Lakh => "Lakh",
             KpiUnit::Million => "Million",
+            KpiUnit::Thousand => "Thousand",
+            KpiUnit::Billion => "Billion",
             KpiUnit::Absolute => "Absolute",
             KpiUnit::Percent => "Percent",
             KpiUnit::Pp => "Percentage points",
@@ -62,17 +66,21 @@ impl KpiUnit {
             KpiUnit::Crore => " Cr",
             KpiUnit::Lakh => " Lakh",
             KpiUnit::Million => " M",
+            KpiUnit::Thousand => " K",
+            KpiUnit::Billion => " B",
             KpiUnit::Percent => "%",
             KpiUnit::Pp => " pp",
             KpiUnit::Auto | KpiUnit::Absolute | KpiUnit::AsIs => "",
         }
     }
     /// What the stored number is divided by.
-    fn divisor(self) -> f64 {
+    pub fn divisor(self) -> f64 {
         match self {
             KpiUnit::Crore => 10_000_000.0,
             KpiUnit::Lakh => 100_000.0,
             KpiUnit::Million => 1_000_000.0,
+            KpiUnit::Thousand => 1_000.0,
+            KpiUnit::Billion => 1_000_000_000.0,
             _ => 1.0,
         }
     }

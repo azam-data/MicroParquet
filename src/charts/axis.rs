@@ -117,6 +117,12 @@ pub fn tick_text(v: f64, step: f64, kind: ValueKind) -> String {
     with_minus(s, MINUS)
 }
 
+/// The text of every tick of an axis: the decimals the step needs, raised until no two ticks read the same.
+pub fn tick_texts(ticks: &[f64], step: f64, kind: ValueKind) -> Vec<String> {
+    let d = crate::numfmt::distinct_tick_decimals(ticks, decimals_for_step(step));
+    ticks.iter().map(|v| tick_text(*v, 10f64.powi(-(d as i32)), kind)).collect()
+}
+
 /// A data label: `decimals` for amounts, one for percentages, none for counts, with the true minus
 /// sign for a negative. `signed` writes a "+" before a positive (waterfall steps).
 pub fn value_text(v: f64, kind: ValueKind, decimals: usize, signed: bool) -> String {

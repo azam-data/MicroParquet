@@ -79,6 +79,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         | CommandId::ScaleLakh
         | CommandId::ScaleMillion
         | CommandId::ScaleThousand
+        | CommandId::ScaleBillion
         | CommandId::ScalePlain
         | CommandId::ScaleRaw => ph::HASH,
         CommandId::DecimalsUp | CommandId::DecimalsDown => ph::PERCENT,
@@ -395,6 +396,7 @@ impl MicroParquetApp {
             CommandId::ScaleLakh => self.num_format = NumberDisplayFormat::BdtLakh,
             CommandId::ScaleMillion => self.num_format = NumberDisplayFormat::BdtMillion,
             CommandId::ScaleThousand => self.num_format = NumberDisplayFormat::BdtThousand,
+            CommandId::ScaleBillion => self.num_format = NumberDisplayFormat::BdtBillion,
             CommandId::ScalePlain => self.num_format = NumberDisplayFormat::StandardCommas,
             CommandId::ScaleRaw => self.num_format = NumberDisplayFormat::Raw,
             CommandId::DecimalsUp => self.global_decimals = (self.global_decimals + 1).min(6),
