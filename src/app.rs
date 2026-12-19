@@ -86,7 +86,7 @@ pub fn run() -> eframe::Result<()> {
     // Opens maximised unless the owner closed it un-maximised last time.
     let start_maximized = micro_parquet::settings::Settings::load(&paths.root_dir).0.window_maximized.unwrap_or(true);
     let native_options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+        viewport: ui::v6::top_bar::own_title_bar(egui::ViewportBuilder::default())
             .with_title(ui::tabs::window_title(None))
             .with_inner_size(theme::WINDOW_SIZE)
             .with_min_inner_size(theme::WINDOW_MIN_SIZE)
@@ -807,7 +807,7 @@ impl MicroParquetApp {
         self.render_right_panel(ctx);
         theme::set_central_area(ctx, ctx.available_rect());
 
-        // Central workspace: 6-panel shell dispatch (Home, Data, Model, Measures, Visuals, Dashboard studio, Report studio).
+        // Central workspace: the shell's nine pages (Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report).
         let tk = theme::active_tokens(self.dark_mode);
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_CENTRAL))
@@ -820,6 +820,14 @@ impl MicroParquetApp {
                         }
                         micro_parquet::shell6::Panel6::Measures => {
                             self.render_measures_live(ui);
+                            return;
+                        }
+                        micro_parquet::shell6::Panel6::Pivots => {
+                            self.render_pivots_page(ui);
+                            return;
+                        }
+                        micro_parquet::shell6::Panel6::Kpis => {
+                            self.render_kpis_page(ui);
                             return;
                         }
                         micro_parquet::shell6::Panel6::ReportStudio => {

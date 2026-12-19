@@ -744,7 +744,9 @@ fn the_status_bar_shows_stages_and_elapsed_time_and_a_percentage_only_for_bytes(
         assert!(t.contains(lab), "{lab} in: {t}");
     }
     assert!(t.contains("1 s") || t.contains("2 s"), "the elapsed time is shown: {t}");
-    assert!(!t.contains('%'), "no percentage without bytes: {t}");
+    // (the app's zoom, "App 105%", is not the job's)
+    let job_part: String = t.split(" | ").filter(|p| !p.starts_with("App ")).collect::<Vec<_>>().join(" | ");
+    assert!(!job_part.contains('%'), "no percentage without bytes: {t}");
 
     // a loop that reads bytes itself: a real percentage (1 MB of 4 MB = 25%), with what it does
     let _ = step_tx.send(1);
@@ -758,7 +760,8 @@ fn the_status_bar_shows_stages_and_elapsed_time_and_a_percentage_only_for_bytes(
     let _ = step_tx.send(2);
     std::thread::sleep(std::time::Duration::from_millis(100));
     let t = status_bar_text(&mut app);
-    assert!(!t.contains('%'), "no percentage after the loop: {t}");
+    let job_part: String = t.split(" | ").filter(|p| !p.starts_with("App ")).collect::<Vec<_>>().join(" | ");
+    assert!(!job_part.contains('%'), "no percentage after the loop: {t}");
     let _ = step_tx.send(3);
 }
 

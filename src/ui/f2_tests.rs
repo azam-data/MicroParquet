@@ -89,7 +89,7 @@ fn f2_measures_and_dashboard_changes_name_their_page() {
     app.apply_dashboard_change("Add tile", &dash);
     let log = changes(&app);
     assert_eq!(log[0], ("Measures".to_string(), "Save measure [Total]".to_string()));
-    assert_eq!(log[1], ("Dashboard studio".to_string(), "Add tile".to_string()));
+    assert_eq!(log[1], ("Dashboard".to_string(), "Add tile".to_string()));
     assert_eq!(app.shell6.undo_stack.next_undo_label(), Some("Add tile"));
 }
 

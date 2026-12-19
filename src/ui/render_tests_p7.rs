@@ -869,7 +869,8 @@ fn c5_the_gallery_lists_the_banking_templates_and_a_click_on_the_gap_ladder_char
         }
         // a card that does not fit this tab says why, and the gallery stays open
         let at = dlg.body.center();
-        let r = scroll_into_view(&mut rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.templates.iter().find(|(n, _)| n == "irrbb-scenarios").map(|(_, r)| *r), "the IRRBB card");
+        // (in the dialog, not only on screen: the 26 px status bar leaves screen below the dialog)
+        let r = scroll_into_view(&mut rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.templates.iter().find(|(n, _)| n == "irrbb-scenarios").map(|(_, r)| *r).filter(|r| inside(*r, dlg.window)), "the IRRBB card");
         assert!(inside(r, dlg.window), "{what}: the IRRBB card is in the dialog");
         pclick(&mut rig, r);
         rig.draw(4);

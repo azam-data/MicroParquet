@@ -1,21 +1,19 @@
-//! OB3a: Shared 6-panel navigation shell model, Author/Viewer mode, studio insert guard,
-//! and global undo/redo stack for both Pivotry and MicroParquet.
+//! The shell's pages, Author/Viewer mode and the studio insert guard, for both Pivotry and MicroParquet.
 //!
-//! Rail flow:
+//! Rail flow (v6 S1, nine pages):
 //! - Home
 //! - Prepare: Data, Model, Measures
-//! - Analyse: Visuals
-//! - Present: Dashboard studio, Report studio
+//! - Analyse: Pivots, Visuals, KPIs
+//! - Present: Dashboard, Report
 
 use crate::dashboard::DashItemKind;
 use crate::workspace::View;
 use serde::{Deserialize, Serialize};
 
-/// R7: the rail is 148 px with labels (70% of R6's 212) and folds to 39 px icons (70% of 56); it starts folded.
-pub const RAIL_EXPANDED_W: f32 = 148.0;
-pub const RAIL_COLLAPSED_W: f32 = 39.0;
-/// R7: the rail's inner margin when it is folded (the icons are `RAIL_COLLAPSED_W` less twice this wide).
-pub const RAIL_FOLDED_MARGIN: f32 = 2.0;
+/// v6 S1: the rail is 172 px with labels and folds to 48 px icons, as the v6 prototype (R7's 148 / 39 px gave way to the owner's
+/// 19 Dec rule that every element matches the prototype); it starts folded.
+pub const RAIL_EXPANDED_W: f32 = 172.0;
+pub const RAIL_COLLAPSED_W: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RailGroup {
@@ -36,7 +34,7 @@ impl RailGroup {
     }
 }
 
-/// The shared 6-panel shell (+ Home) used by both Pivotry and MicroParquet.
+/// The pages of the shell used by both Pivotry and MicroParquet (the name is older than the v6 KPIs and Pivots pages).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum Panel6 {
     Home,
@@ -44,28 +42,25 @@ pub enum Panel6 {
     Data,
     Model,
     Measures,
+    /// v6 S1: the pivots of the open work (the full page is M3).
+    Pivots,
     Visuals,
+    /// v6 S1: the KPI cards of the project (the full page is V3).
+    Kpis,
     DashboardStudio,
     ReportStudio,
 }
 
 impl Panel6 {
-    pub const ALL: [Panel6; 7] = [
+    /// The nine pages, in rail order.
+    pub const ALL: [Panel6; 9] = [
         Panel6::Home,
         Panel6::Data,
         Panel6::Model,
         Panel6::Measures,
+        Panel6::Pivots,
         Panel6::Visuals,
-        Panel6::DashboardStudio,
-        Panel6::ReportStudio,
-    ];
-
-    /// The six core workspace panels (excluding Home).
-    pub const SIX_PANELS: [Panel6; 6] = [
-        Panel6::Data,
-        Panel6::Model,
-        Panel6::Measures,
-        Panel6::Visuals,
+        Panel6::Kpis,
         Panel6::DashboardStudio,
         Panel6::ReportStudio,
     ];
@@ -76,9 +71,11 @@ impl Panel6 {
             Panel6::Data => "Data",
             Panel6::Model => "Model",
             Panel6::Measures => "Measures",
+            Panel6::Pivots => "Pivots",
             Panel6::Visuals => "Visuals",
-            Panel6::DashboardStudio => "Dashboard studio",
-            Panel6::ReportStudio => "Report studio",
+            Panel6::Kpis => "KPIs",
+            Panel6::DashboardStudio => "Dashboard",
+            Panel6::ReportStudio => "Report",
         }
     }
 
@@ -86,7 +83,7 @@ impl Panel6 {
         match self {
             Panel6::Home => RailGroup::Top,
             Panel6::Data | Panel6::Model | Panel6::Measures => RailGroup::Prepare,
-            Panel6::Visuals => RailGroup::Analyse,
+            Panel6::Pivots | Panel6::Visuals | Panel6::Kpis => RailGroup::Analyse,
             Panel6::DashboardStudio | Panel6::ReportStudio => RailGroup::Present,
         }
     }
@@ -97,17 +94,19 @@ impl Panel6 {
             Panel6::Data => "Sources, tables, applied steps, data quality, and single-table tools",
             Panel6::Model => "Table diagram, relationships, shared calendar, and key check",
             Panel6::Measures => "Named measures with folders, stock/flow/ratio tags, time presets, and RAG targets",
+            Panel6::Pivots => "The pivots of the open tables, and a new pivot",
             Panel6::Visuals => "Charts, pivots, KPI cards, and tables with fields pane and shelf bar",
+            Panel6::Kpis => "The KPI cards of the project's dashboard",
             Panel6::DashboardStudio => "Interactive dashboards with grid or free layout, filters, cross-filtering, and Present mode",
             Panel6::ReportStudio => "Paginated A4/Letter paper reports with headers, footers, page numbers, and repeating tables",
         }
     }
 
-    /// Viewer mode shows only Dashboards and Reports (read-only) for managers.
+    /// Viewer mode shows only the Dashboard, the KPIs and the Report (read-only) for managers.
     pub fn visible_in(self, mode: AppMode) -> bool {
         match mode {
             AppMode::Author => true,
-            AppMode::Viewer => matches!(self, Panel6::DashboardStudio | Panel6::ReportStudio),
+            AppMode::Viewer => matches!(self, Panel6::DashboardStudio | Panel6::Kpis | Panel6::ReportStudio),
         }
     }
 
@@ -115,10 +114,10 @@ impl Panel6 {
     /// commands stay 100% compatible.
     pub fn to_legacy_view(self) -> View {
         match self {
-            Panel6::Home | Panel6::Data => View::Data,
+            Panel6::Home | Panel6::Data | Panel6::Pivots => View::Data,
             Panel6::Model | Panel6::Measures => View::Model,
             Panel6::Visuals => View::Report,
-            Panel6::DashboardStudio | Panel6::ReportStudio => View::Dashboard,
+            Panel6::DashboardStudio | Panel6::Kpis | Panel6::ReportStudio => View::Dashboard,
         }
     }
 

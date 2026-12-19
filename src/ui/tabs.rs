@@ -611,6 +611,16 @@ impl MicroParquetApp {
         }
     }
 
+    /// v6 S1: a tab the person closes (its cross, middle click, Ctrl+W): the step log records it. Undo does not reopen it.
+    pub(crate) fn close_tab_by_user(&mut self, idx: usize) {
+        let Some(title) = self.tabs.get(idx).map(|t| t.title.clone()) else {
+            return;
+        };
+        self.close_tab(idx);
+        let page = self.shell6.active_panel;
+        self.apply(crate::ui::change::Change::no_undo(page, format!("Close tab '{title}'")));
+    }
+
     /// Ctrl+W closes the active tab, unless a dialog or the search is open or a text box has the keyboard.
     pub(crate) fn handle_tab_shortcuts(&mut self, ctx: &egui::Context) {
         if self.tabs.is_empty() || self.active_tool != ActiveToolModal::None || self.command_open || ctx.wants_keyboard_input() {
@@ -618,7 +628,7 @@ impl MicroParquetApp {
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W)) {
             let at = self.active_tab;
-            self.close_tab(at);
+            self.close_tab_by_user(at);
         }
     }
 
@@ -807,10 +817,8 @@ impl MicroParquetApp {
 
         if let Some((tab_id, text)) = commit_rename {
             self.tab_rename = None;
-            if let Some(t) = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
-                if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
-                    tab.title = t;
-                }
+            if let Some(t) = text {
+                self.rename_tab(tab_id, &t);
             }
         }
         if let Some(idx) = start_rename {
@@ -859,7 +867,7 @@ impl MicroParquetApp {
             self.explore_tab(idx);
         }
         if let Some(idx) = tab_to_close {
-            self.close_tab(idx);
+            self.close_tab_by_user(idx);
         }
     }
 }

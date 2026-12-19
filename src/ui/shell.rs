@@ -179,28 +179,7 @@ impl MicroParquetApp {
     pub(crate) fn render_rail(&mut self, ctx: &egui::Context) {
         let tk = theme::active_tokens(self.dark_mode);
         if self.use_shell6_rail {
-            self.shell6.rail_narrow = ctx.screen_rect().width() < crate::ui::shell6::RAIL_AUTO_FOLD_W;
-            let folded = self.shell6.rail_collapsed || self.shell6.rail_narrow;
-            let rail_w = if folded { micro_parquet::shell6::RAIL_COLLAPSED_W } else { micro_parquet::shell6::RAIL_EXPANDED_W };
-            let rail_margin = if folded { micro_parquet::shell6::RAIL_FOLDED_MARGIN } else { micro_parquet::design::spacing::XS };
-            let mut view_rects: Vec<(View, egui::Rect)> = Vec::new();
-            let mut clicked_panel: Option<micro_parquet::shell6::Panel6> = None;
-            egui::SidePanel::left("view_rail")
-                .exact_width(rail_w)
-                .resizable(false)
-                .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::same(rail_margin)))
-                .show(ctx, |ui| {
-                    // R8: a strong line between the rail and what is beside it (the subtle border vanished in the dark theme)
-                    theme::right_border(ui, theme::panel_divider(self.dark_mode));
-                    let (vr, cp) = crate::ui::shell6::render_rail6_with_views(ui, &mut self.shell6);
-                    view_rects = vr;
-                    clicked_panel = cp;
-                    self.render_rail_assistant_button(ui);
-                });
-            self.ws.rail_rects = view_rects;
-            if let Some(panel) = clicked_panel {
-                self.activate_panel6(panel);
-            }
+            self.render_v6_rail(ctx);
             return;
         }
 

@@ -1,12 +1,12 @@
 //! OB3a UI acceptance tests:
-//! - Renders the shared 6-panel rail (expanded 168 px & collapsed 48 px), Author & Viewer modes,
+//! - Renders the panels in Author & Viewer modes (the v6 rail is an app method, tested in v6_s1_tests),
 //!   Measures panel, Visuals shelf bar (with 5 Rows fields), and Report studio panel in light & dark
 //!   at 800x560 and 1320x740.
 
 use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
 use crate::ui::shell6::{
-    render_measures_panel, render_rail6, render_report_studio_panel, render_visuals_shelf_bar,
+    render_measures_panel, render_report_studio_panel, render_visuals_shelf_bar,
     Shell6Ui,
 };
 use micro_parquet::shell6::{AppMode, Panel6};
@@ -22,9 +22,6 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
             for panel in Panel6::ALL {
                 state.active_panel = panel;
                 let out = ctx.run(input.clone(), |c| {
-                    egui::SidePanel::left("ob3a_rail").show(c, |ui| {
-                        render_rail6(ui, &mut state);
-                    });
                     egui::CentralPanel::default().show(c, |ui| match state.active_panel {
                         Panel6::Measures => {
                             let mut model = micro_parquet::model::Model::default();
@@ -61,9 +58,6 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
             state.rail_collapsed = true;
             state.mode = AppMode::Viewer;
             let out = ctx.run(input.clone(), |c| {
-                egui::SidePanel::left("ob3a_rail_v").show(c, |ui| {
-                    render_rail6(ui, &mut state);
-                });
                 egui::CentralPanel::default().show(c, |ui| {
                     render_report_studio_panel(ui, &mut state, "Viewer Report");
                 });

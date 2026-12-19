@@ -429,7 +429,7 @@ impl MicroParquetApp {
         }
     }
 
-    /// The rail's "Ask" button, at the foot of the rail.
+    /// The Classic layout rail's "Ask" button, at the foot of the rail (the v6 rail has its own Ask AI, `ui::v6::rail`).
     pub(crate) fn render_rail_assistant_button(&mut self, ui: &mut egui::Ui) {
         let tk = *theme::tokens(self.dark_mode);
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {

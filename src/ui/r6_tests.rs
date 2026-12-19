@@ -1,4 +1,4 @@
-//! R6: the new shell. Every one of the seven panels, at the owner's laptop (1536 × 864 at 125%) and at a small window
+//! R6: the new shell. Every one of the pages (nine from v6 S1), at the owner's laptop (1536 × 864 at 125%) and at a small window
 //! (800 × 560): the prototype's top bar and no old menu bar, the side panel only in Data, nothing overlapping, and every
 //! command still reachable without the old menus. `R6_WRITE_SHOTS=1` writes the pictures (light and dark) to
 //! `target/r6-shots/<edition>/`.
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 const SIZES: [(f32, f32, f32, &str); 2] = [(1.25, 1536.0 / 1.25, 864.0 / 1.25, "1536x864@125"), (1.0, 800.0, 560.0, "800x560")];
 
 /// What the new top bar holds; everything else in `bar_rects` is the panel's toolbar.
-const TOP_BAR_ITEMS: [&str; 7] = ["Mark", "Name", "Project", "Search", "Mode", "Theme", "Settings"];
+const TOP_BAR_ITEMS: [&str; 15] = ["Mark", "Name", "Project", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings", "Minimise", "Maximise", "Close"];
 
 /// What only the old menu bar had.
 const OLD_MENUS: [&str; 2] = ["File", "Help"];
@@ -76,12 +76,14 @@ fn check(s: &mut Shot) {
     for old in OLD_MENUS {
         assert!(!names.contains(&old), "{what}: the old menu {old} is gone: {names:?}");
     }
-    for need in ["Mark", "Name", "Search", "Mode", "Theme", "Settings"] {
+    for need in ["Mark", "Search", "Mode", "Theme", "Settings"] {
         assert!(names.contains(&need), "{what}: the top bar has {need}: {names:?}");
     }
+    // v6 S1: the app's name beside the logo is the last thing a narrow window drops (after the search and the name box narrow)
+    assert_eq!(names.contains(&"Name"), screen.width() > 1000.0, "{what}: the app's name shows in a wide window only: {names:?}");
     let (top, tools): (Vec<_>, Vec<_>) = bar.iter().cloned().partition(|(n, _)| TOP_BAR_ITEMS.contains(&n.as_str()));
     for (n, r) in &top {
-        assert!(r.top() >= -0.5 && r.bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{what}: {n} is in the 48 px bar: {r:?}");
+        assert!(r.top() >= -0.5 && r.bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{what}: {n} is in the top bar: {r:?}");
         assert!(r.left() >= -0.5 && r.right() <= screen.right() + 0.5, "{what}: {n} is inside the window: {r:?}");
     }
     for group in [&top, &tools] {
@@ -206,23 +208,25 @@ fn r7_every_command_is_in_the_search_and_in_a_place_of_the_new_shell() {
 }
 
 #[test]
-fn r7_the_project_menu_is_the_first_item_of_every_panel_toolbar() {
+fn s1_the_projects_menu_is_in_the_top_bar_and_no_longer_in_the_page_toolbars() {
     for panel in [Panel6::Data, Panel6::Visuals, Panel6::Model] {
         for size in SIZES {
             let mut s = shot(panel, size, false);
             s.draw(4);
             let items = s.app.panel_toolbar_items().expect("the panel has a toolbar");
-            assert!(matches!(items[0].0, micro_parquet::workspace::BarItem::Menu(micro_parquet::workspace::MenuKind::Project)), "{}: Project comes first", s.what);
+            assert!(!items.iter().any(|(i, _)| matches!(i, micro_parquet::workspace::BarItem::Menu(micro_parquet::workspace::MenuKind::Project))), "{}: no Projects menu in the page toolbar", s.what);
             let bar = s.app.ws.bar_rects.clone();
-            assert!(bar.iter().any(|(n, _)| n == "Projects"), "{}: the Projects menu is drawn: {:?}", s.what, bar.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>());
+            let projects = bar.iter().filter(|(n, _)| n == "Projects").map(|(_, r)| *r).collect::<Vec<_>>();
+            assert_eq!(projects.len(), 1, "{}: one Projects menu: {:?}", s.what, bar.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>());
+            assert!(projects[0].bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{}: it is in the top bar: {:?}", s.what, projects[0]);
         }
     }
 }
 
 #[test]
-fn r7_the_rail_is_70_percent_of_r6_and_starts_folded_and_the_dashboard_sidebar_is_60_percent() {
-    assert!((RAIL_EXPANDED_W - 212.0 * 0.7).abs() < 0.5, "expanded rail {RAIL_EXPANDED_W}");
-    assert!((RAIL_COLLAPSED_W - 56.0 * 0.7).abs() < 0.5, "folded rail {RAIL_COLLAPSED_W}");
+fn r7_the_rail_is_the_prototype_s_and_starts_folded_and_the_dashboard_sidebar_is_60_percent() {
+    // v6 S1: the prototype's 172 / 48 px replaced R7's 148 / 39 px (the owner's 19 Dec rule: match the prototype)
+    assert_eq!((RAIL_EXPANDED_W, RAIL_COLLAPSED_W), (172.0, 48.0));
     assert!((theme::DASH_LEFT_W - 200.0 * 0.6).abs() < 0.5, "dashboard sidebar {}", theme::DASH_LEFT_W);
     let s = shot(Panel6::Data, SIZES[0], false);
     assert!(s.app.shell6.rail_collapsed, "a new session starts with the rail folded");
@@ -311,7 +315,8 @@ fn r8_the_rail_and_dashboard_column_have_a_divider_that_stands_out_in_both_theme
         let tk = theme::active_tokens(dark);
         let div = theme::panel_divider(dark);
         assert!(contrast(div, tk.surface) > contrast(tk.border, tk.surface), "dark={dark}: the divider is stronger than the subtle border");
-        assert!(contrast(div, tk.bg) >= 1.6, "dark={dark}: the divider shows against the canvas: {}", contrast(div, tk.bg));
+        // v6 S1: the prototype's --border-strong (CBD5E1 light, 334357 dark), no longer R8's own stronger line
+        assert!(contrast(div, tk.bg) >= 1.4, "dark={dark}: the divider shows against the canvas: {}", contrast(div, tk.bg));
     }
     // and it is drawn: the rail and the dashboard pages column each end in a divider-coloured line
     for dark in [false, true] {
@@ -323,7 +328,8 @@ fn r8_the_rail_and_dashboard_column_have_a_divider_that_stands_out_in_both_theme
             .iter()
             .filter(|c| matches!(&c.shape, egui::Shape::LineSegment { points, stroke } if stroke.color == egui::epaint::ColorMode::Solid(div) && (points[0].x - points[1].x).abs() < 0.1))
             .count();
-        assert!(lines >= 2, "dark={dark}: the rail and the pages column each have a divider line ({lines} found)");
+        // (v6 S1: the rail ends in the prototype's plain border, like its border-r)
+        assert!(lines >= 1, "dark={dark}: the pages column has a divider line ({lines} found)");
     }
 }
 
@@ -524,31 +530,3 @@ fn r9_moving_adding_and_removing_a_tile_and_editing_the_report_can_each_be_undon
     assert_eq!(s.app.shell6.report.title, "Q3 pack");
 }
 
-fn text_centres(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
-    match shape {
-        egui::Shape::Text(t) => out.push(t.galley.rect.translate(t.pos.to_vec2())),
-        egui::Shape::Vec(v) => v.iter().for_each(|s| text_centres(s, out)),
-        _ => {}
-    }
-}
-
-#[test]
-fn r9_each_folded_rail_icon_is_drawn_at_the_centre_of_its_square() {
-    for size in SIZES {
-        let mut s = shot(Panel6::Data, size, false);
-        s.app.shell6.rail_collapsed = true;
-        let out = s.draw(4);
-        let mut texts = Vec::new();
-        for cs in &out.shapes {
-            text_centres(&cs.shape, &mut texts);
-        }
-        assert!(!s.app.ws.rail_rects.is_empty());
-        for (v, r) in &s.app.ws.rail_rects {
-            let inside: Vec<&egui::Rect> = texts.iter().filter(|t| r.contains(t.center())).collect();
-            assert_eq!(inside.len(), 1, "{}: {v:?} has one icon in its square: {r:?}", size.3);
-            let (dx, dy) = (inside[0].center().x - r.center().x, inside[0].center().y - r.center().y);
-            assert!(dx.abs() <= 1.0, "{}: the {v:?} icon is centred sideways in its square (off by {dx})", size.3);
-            assert!(dy.abs() <= 3.0, "{}: the {v:?} icon is centred up and down (off by {dy})", size.3);
-        }
-    }
-}

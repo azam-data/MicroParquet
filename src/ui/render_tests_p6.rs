@@ -853,9 +853,9 @@ fn u6_the_zoom_label_at_the_right_end_of_the_status_bar_opens_the_menu_and_its_i
         rig.draw(5);
         let rep = status_report(&rig.ctx).expect("status bar");
         assert!(rep.zoom.is_positive() && inside(rep.zoom, rep.bar), "{what}: the zoom label {:?} is in the bar {:?}", rep.zoom, rep.bar);
-        assert!(rep.zoom.left() >= rep.left.right() - 0.5 && rep.zoom.right() >= rep.messages.right() - 0.5, "{what}: it is the right-most item: {:?} vs Messages {:?}", rep.zoom, rep.messages);
+        assert!(rep.zoom.left() >= rep.left.right() - 0.5 && rep.zoom.right() <= rep.messages.left() + 0.5, "{what}: it is right of the items, left of Messages (v6 S1, the prototype's order): {:?} vs Messages {:?}", rep.zoom, rep.messages);
         let p = rig.draw(2);
-        assert!(p.boxes.iter().any(|(t, b)| t == "105%" && inside(*b, rep.zoom)), "{what}: the label reads 105%");
+        assert!(p.boxes.iter().any(|(t, b)| t == "App 105%" && inside(*b, rep.zoom)), "{what}: the label reads App 105%");
         // a click opens the Zoom menu
         rig.click(rep.zoom.center());
         let p = rig.draw(3);

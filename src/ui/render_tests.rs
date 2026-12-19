@@ -46,7 +46,8 @@ fn check_report(ctx: &egui::Context, r: theme::DialogReport, what: &str) {
     assert!(inside(area, screen), "{what}: the area {area:?} is inside the window {screen:?}");
     // the area is the window less the top bar, the tab strip and the status bar: it covers the right panel
     assert!((area.width() - screen.width()).abs() < 0.5, "{what}: the area spans the window's width (the right panel too): {area:?}");
-    assert!(area.top() >= theme::TOP_BAR_H + theme::TAB_STRIP_H - 0.5, "{what}: the area starts under the top bar and tab strip: {area:?}");
+    // (the shorter of the two top bars: the new shell's, which is also the title bar, and the Classic one)
+    assert!(area.top() >= theme::SHELL_TOP_BAR_H.min(theme::TOP_BAR_H) + theme::TAB_STRIP_H - 0.5, "{what}: the area starts under the top bar and tab strip: {area:?}");
     assert!(area.bottom() <= screen.bottom() - theme::STATUS_BAR_H + 0.5, "{what}: the area ends above the status bar: {area:?}");
     assert!(inside(r.bounds, area.shrink(theme::DIALOG_EDGE)) && (r.bounds.width() - (area.width() - 32.0)).abs() < 0.6, "{what}: bounds are the area less 16 px: {:?}", r.bounds);
     assert!(inside(r.window, r.bounds), "{what}: the dialog {:?} fits in {:?}", r.window, r.bounds);
@@ -597,7 +598,6 @@ fn exports_keep_blanks_as_they_were() {
 #[test]
 fn delta_vs_source_is_grey_after_filters_and_a_warning_only_without_one() {
     use crate::ui::layout_tests::collect_painted;
-    let tk = theme::active_tokens(false);
     let filter = || TransformStep::FilterRows { column: "Branch".into(), operator: FilterOp::Eq, value: "DHK".into(), keep_matching: true };
     for (ppp, w, h) in SCREENS {
         let (ctx, input) = screen(ppp, w, h);
@@ -609,39 +609,39 @@ fn delta_vs_source_is_grey_after_filters_and_a_warning_only_without_one() {
             }
             p.expect("frames")
         };
-        let colour = |p: &crate::ui::layout_tests::Painted, t: &str| p.colors.iter().find(|(x, _)| x == t).map(|(_, c)| *c);
         let new_app = |name: &str, steps: Vec<TransformStep>| {
             let mut app = test_app(name);
             let src = parquet_source(&app.paths.root_dir.clone(), "loans", loans_frame());
             open_tab(&mut app, src, steps);
             app
         };
-        // 1. a filter: the total is 1,000,000 below the source's; label says why and everything is grey
+        // v6 S1: the prototype's pill holds the label and the value in one text: grey after filters, amber when the total
+        // moved, the accent with a tick when it matches
+        let c = crate::ui::v6::shell_colours(false);
+        let find = |p: &crate::ui::layout_tests::Painted, start: &str| p.colors.iter().find(|(t, _)| t.starts_with(start)).cloned().unwrap_or_else(|| panic!("ppp {ppp}: {start}… shown: {:?}", p.colors.iter().map(|c| c.0.clone()).filter(|t| t.contains("vs source")).collect::<Vec<_>>()));
+        // 1. a filter: the total is 1,000,000 below the source's; the pill says why and is grey
         let mut app = new_app("r7filter", vec![filter()]);
         assert!(app.tabs[app.active_tab].has_active_filter());
         let p = paint(&mut app);
-        assert_eq!(colour(&p, "\u{394} vs source (after filters)"), Some(tk.muted), "ppp {ppp}: the label is grey");
-        let value = p.colors.iter().find(|(t, _)| t.ends_with(" Cr") && t.starts_with('-')).unwrap_or_else(|| panic!("ppp {ppp}: the difference is shown: {:?}", p.colors.iter().map(|c| c.0.clone()).filter(|t| t.contains("Cr")).collect::<Vec<_>>()));
-        assert_eq!(value.1, tk.muted, "ppp {ppp}: the difference is grey, not a warning");
-        assert!(colour(&p, "\u{394} vs source").is_none(), "ppp {ppp}: only the filtered label");
-        // 2. a filter that is turned off does not count
+        let (t, col) = find(&p, "\u{394} vs source (after filters): -");
+        assert!(t.ends_with(" Cr"), "ppp {ppp}: {t}");
+        assert_eq!(col, c.muted, "ppp {ppp}: the difference is grey, not a warning");
+        // 2. a filter that is turned off does not count: the total matches, the accent pill
         let off = TransformStep::Skipped { step: Box::new(filter()) };
         let mut app = new_app("r7off", vec![off]);
         assert!(!app.tabs[app.active_tab].has_active_filter());
         let p = paint(&mut app);
-        assert_eq!(colour(&p, "\u{394} vs source"), Some(tk.muted), "ppp {ppp}: plain label without an active filter");
+        assert_eq!(find(&p, &format!("{} \u{394} vs source: ", theme::ph::CHECK)).1, c.accent, "ppp {ppp}: no active filter");
         // 3. no filter and the total moved: a warning
         let mut app = new_app("r7warn", vec![]);
         let idx = app.active_tab;
         app.tabs[idx].baseline_control_sum = app.tabs[idx].control_sum.map(|s| s - 25_000_000.0);
         let p = paint(&mut app);
-        assert_eq!(colour(&p, "\u{394} vs source"), Some(tk.muted), "ppp {ppp}");
-        let value = p.colors.iter().find(|(t, _)| t.starts_with('+') && t.ends_with(" Cr")).unwrap_or_else(|| panic!("ppp {ppp}: +2.50 Cr shown"));
-        assert_eq!((value.0.as_str(), value.1), ("+2.50 Cr", tk.warning), "ppp {ppp}");
-        // 4. no filter and nothing moved: the green zero
+        assert_eq!(find(&p, &format!("{} \u{394} vs source: ", theme::ph::WARNING)), (format!("{} \u{394} vs source: +2.50 Cr", theme::ph::WARNING), c.warn), "ppp {ppp}");
+        // 4. no filter and nothing moved: the tick and 0.00
         let mut app = new_app("r7zero", vec![]);
         let p = paint(&mut app);
-        assert_eq!(colour(&p, "0.00 Cr"), Some(tk.success), "ppp {ppp}");
+        assert_eq!(find(&p, &format!("{} \u{394} vs source: ", theme::ph::CHECK)), (format!("{} \u{394} vs source: 0.00 Cr", theme::ph::CHECK), c.accent), "ppp {ppp}");
     }
 }
 

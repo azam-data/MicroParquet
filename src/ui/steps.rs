@@ -765,25 +765,39 @@ impl MicroParquetApp {
         if !redo && !undo {
             return;
         }
+        self.undo_or_redo(redo);
+    }
+
+    /// Whether Undo goes to the pages' stack (outside Data, or with no tab) rather than the active tab's steps.
+    fn undo_is_across_panels(&self) -> bool {
+        (self.use_shell6_rail && self.shell6.active_panel != micro_parquet::shell6::Panel6::Data) || self.tabs.is_empty()
+    }
+
+    /// v6 S1: Undo (or Redo) the last change on this page, from Ctrl+Z / Ctrl+Y or the top bar's buttons.
+    pub(crate) fn undo_or_redo(&mut self, redo: bool) {
         if self.shell6.mode.is_read_only() {
             self.status_message = "Viewer mode is read-only. Switch to Author mode to edit.".to_string();
             return;
         }
-        let on_non_data_panel = self.use_shell6_rail
-            && self.shell6.active_panel != micro_parquet::shell6::Panel6::Data;
-        if on_non_data_panel || self.tabs.is_empty() {
-            if redo {
-                self.redo_across_panels();
-            } else if undo {
-                self.undo_across_panels();
-            }
-            return;
+        match (self.undo_is_across_panels(), redo) {
+            (true, true) => self.redo_across_panels(),
+            (true, false) => self.undo_across_panels(),
+            (false, true) => self.redo_steps(),
+            (false, false) => self.undo_steps(),
         }
-        if redo {
-            self.redo_steps();
-        } else if undo {
-            self.undo_steps();
+    }
+
+    /// v6 S1: whether the top bar's Undo (or Redo) has something to do on this page.
+    pub(crate) fn can_undo_or_redo(&self, redo: bool) -> bool {
+        if self.shell6.mode.is_read_only() {
+            return false;
         }
+        if self.undo_is_across_panels() {
+            // a change screen code proposed this frame is applied before the undo
+            let stack = &self.shell6.undo_stack;
+            return if redo { stack.can_redo() } else { stack.can_undo() || !self.shell6.proposed.is_empty() };
+        }
+        self.tabs.get(self.active_tab).is_some_and(|t| if redo { t.history.can_redo() } else { t.history.can_undo() })
     }
 
     /// Opens the editor for step `i`, prefilled (its tool modal, the filter or the sort editor).

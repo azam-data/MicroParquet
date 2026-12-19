@@ -22,6 +22,8 @@ pub(crate) enum Before {
     Tab { id: u64, snap: TabSnapshot },
     /// The other pages: the shelves, the report, and the dashboard or the measures when the change touched them.
     Pages(Box<Shell6UndoSnapshot>),
+    /// v6 S1: a change Undo does not take back (a tab closed, a setting): it is only written to the step log.
+    NoUndo,
 }
 
 /// One edit: the page it was made on, its plain label, and the state before it.
@@ -42,6 +44,45 @@ impl Change {
     pub(crate) fn pages(page: Panel6, label: impl Into<String>, before: Shell6UndoSnapshot) -> Self {
         Self { page, label: label.into(), before: Before::Pages(Box::new(before)) }
     }
+
+    /// v6 S1: a change that is logged but not undone (a tab closed, a setting changed).
+    pub(crate) fn no_undo(page: Panel6, label: impl Into<String>) -> Self {
+        Self { page, label: label.into(), before: Before::NoUndo }
+    }
+}
+
+/// v6 S1: the settings whose changes go in the step log, because they change what the numbers and tables show. The theme, the
+/// zoom and reduced motion are how one person likes to look at the app, so they are not logged.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LoggedSettings {
+    pub units: NumberDisplayFormat,
+    pub decimals: usize,
+    pub summary_row: bool,
+    pub calendar: micro_parquet::dates::CalendarSettings,
+    pub toolbar_hidden: Vec<String>,
+}
+
+impl LoggedSettings {
+    /// One log line per setting that differs in `after`.
+    pub(crate) fn lines(&self, after: &Self) -> Vec<String> {
+        let mut v = Vec::new();
+        if self.units != after.units {
+            v.push(format!("Set units to {}", crate::ui::v6::words::unit_short(after.units)));
+        }
+        if self.decimals != after.decimals {
+            v.push(format!("Set decimal places to {}", after.decimals));
+        }
+        if self.summary_row != after.summary_row {
+            v.push(if after.summary_row { "Show the summary row" } else { "Hide the summary row" }.to_string());
+        }
+        if self.calendar != after.calendar {
+            v.push(format!("Set the calendar: {}", after.calendar.status_line()));
+        }
+        if self.toolbar_hidden != after.toolbar_hidden {
+            v.push("Change the toolbar buttons".to_string());
+        }
+        v
+    }
 }
 
 impl MicroParquetApp {
@@ -61,6 +102,7 @@ impl MicroParquetApp {
                 self.shell6.undo_stack.push(label.clone(), *snap);
                 label
             }
+            Before::NoUndo => label,
         };
         self.project.step_log.push(line_now(page.label(), &text));
     }
@@ -90,6 +132,50 @@ impl MicroParquetApp {
         }
         self.apply(Change::tab(id, before, label));
         true
+    }
+
+    /// v6 S1: the logged settings as they are now.
+    pub(crate) fn logged_settings(&self) -> LoggedSettings {
+        LoggedSettings {
+            units: self.num_format,
+            decimals: self.global_decimals,
+            summary_row: self.show_summary_row,
+            calendar: self.settings.calendar,
+            toolbar_hidden: self.settings.toolbar_hidden.clone(),
+        }
+    }
+
+    /// v6 S1: writes one log line per setting changed since `before` (on the page that is open).
+    pub(crate) fn log_settings_changes(&mut self, before: LoggedSettings) {
+        let page = self.shell6.active_panel;
+        for line in before.lines(&self.logged_settings()) {
+            self.apply(Change::no_undo(page, line));
+        }
+    }
+
+    /// v6 S1: sets the unit money is shown in (the status bar's units menu and the Units commands).
+    pub(crate) fn set_units(&mut self, f: NumberDisplayFormat) {
+        let before = self.logged_settings();
+        self.num_format = f;
+        self.log_settings_changes(before);
+    }
+
+    /// v6 S1: renames tab `id` (an empty name is no change). Undo takes the old name back.
+    pub(crate) fn rename_tab(&mut self, id: u64, name: &str) -> bool {
+        let name = name.trim();
+        let Some(idx) = self.tabs.iter().position(|t| t.id == id) else {
+            return false;
+        };
+        let old = self.tabs.get(idx).map(|t| t.title.clone()).unwrap_or_default();
+        let label = format!("Rename tab from '{old}'");
+        let changed = self.edit_tab(idx, label, |t| {
+            if name.is_empty() || t.title == name {
+                return false;
+            }
+            t.title = name.to_string();
+            true
+        });
+        changed
     }
 
     /// The measures as they are, for the state before a change.
