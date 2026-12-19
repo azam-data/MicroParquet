@@ -1,14 +1,13 @@
-//! UI revamp: the project file keeps its bytes when nothing was sent to the report, a list of sent tabs is saved and read back, and
-//! an old project (no list) opens with none.
+//! UI revamp: a list of sent tabs is saved and read back (an empty list is written too: one file format, v6 F1).
 
 use micro_parquet::project::Project;
 
 #[test]
-fn ui_a_project_without_sent_tabs_has_no_report_tabs_in_its_file() {
+fn ui_a_project_without_sent_tabs_writes_an_empty_list() {
     let p = Project::default();
     let text = p.to_json().expect("json");
-    assert!(!text.contains("report_tabs"), "nothing sent: nothing written, so the bytes are what Phase 10 wrote\n{text}");
-    assert!(text.contains("\"project_version\": 1"), "{text}");
+    assert!(text.contains("\"report_tabs\": []"), "{text}");
+    assert!(text.contains("\"project_version\": 4"), "{text}");
 }
 
 #[test]
@@ -20,14 +19,6 @@ fn ui_sent_tabs_are_written_and_read_back_in_the_same_order() {
     assert_eq!(back.report_tabs, vec!["t2".to_string(), "t5".to_string()]);
     // saving what was read gives the same bytes
     assert_eq!(back.to_json().expect("again"), text);
-}
-
-#[test]
-fn ui_an_older_project_file_opens_with_no_sent_tabs() {
-    let old = r#"{"project_version":1,"app_version":"1.8.0","saved_at":"2026-11-01T10:00:00+06:00","active_tab":"","tabs":[]}"#;
-    let p: Project = serde_json::from_str(old).expect("an old project opens");
-    assert!(p.report_tabs.is_empty());
-    assert!(p.dashboard.is_none());
 }
 
 #[test]

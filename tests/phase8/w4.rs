@@ -362,12 +362,13 @@ fn w4_a_tab_that_did_not_open_keeps_its_recipe_when_the_project_is_saved_again()
 }
 
 #[test]
-fn w4_a_newer_project_is_refused_unknown_fields_are_ignored_and_the_recent_list_keeps_eight() {
-    let newer = r#"{"project_version": 4, "app_version": "9.9.0", "tabs": []}"#;
+fn w4_a_newer_project_is_refused_and_the_recent_list_keeps_eight() {
+    let newer = r#"{"project_version": 5, "app_version": "9.9.0", "tabs": []}"#;
     let e = Project::from_json(newer, "x.mpproj").err().expect("refused");
-    assert_eq!(format!("{e:#}"), "This project was saved by a newer MicroParquet v9.9.0. Update the app to open it.");
-    let p = Project::from_json(r#"{"project_version": 1, "future": {"a": 1}, "tabs": [{"key": "t1", "title": "T", "recipe": {"kind": "file", "future": 1, "source": {"file": {"name": "a.csv"}}}, "later": true}]}"#, "x.mpproj").expect("unknown fields are ignored");
-    assert_eq!((p.tabs.len(), p.tabs[0].key.as_str()), (1, "t1"));
+    assert!(format!("{e:#}").starts_with("This file was made by a newer version of"), "{e:#}");
+    // a version 4 file with a part missing is refused, never filled in with a guess
+    let e = Project::from_json(r#"{"project_version": 4, "tabs": [{"key": "t1", "title": "T", "recipe": {"kind": "file", "source": {"file": {"name": "a.csv"}}}}]}"#, "x.mpproj").err().expect("refused");
+    assert!(format!("{e:#}").starts_with("The project file x.mpproj is not valid: missing field"), "{e:#}");
     assert!(Project::from_json("{ not json", "x.mpproj").is_err());
     let mut recent: Vec<String> = Vec::new();
     for i in 0..10 {

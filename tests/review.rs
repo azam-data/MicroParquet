@@ -380,7 +380,7 @@ fn t22b_headless_stops_on_control_column_failures() {
         summary: Default::default(),
     };
     let m = tmpdir().join("pf_headless.mpq.json");
-    std::fs::write(&m, serde_json::to_string(&recipe).unwrap()).unwrap();
+    micro_parquet::macros::save_macro_to_file(&recipe, &m).unwrap();
     let out = tmpdir().join("pf_headless_out.csv");
     let _ = std::fs::remove_file(&out);
     let run = |extra: &[&str]| {
@@ -598,7 +598,7 @@ fn t24b_headless_parquet_applies_macro_schema() {
         summary: Default::default(),
     };
     let m = tmpdir().join("p5_headless.mpq.json");
-    std::fs::write(&m, serde_json::to_string(&recipe).unwrap()).unwrap();
+    micro_parquet::macros::save_macro_to_file(&recipe, &m).unwrap();
     let out = tmpdir().join("p5_headless_out.parquet");
     let _ = std::fs::remove_file(&out);
     let r = std::process::Command::new(env!("CARGO_BIN_EXE_MicroParquet"))
@@ -1124,9 +1124,11 @@ fn t11_ftp_step_vs_interpolation() {
 }
 
 #[test]
-fn t11b_old_ftp_macro_reproduces_step_rates() {
-    // A macro saved before Phase 2: its FTP step has no "interpolation" field.
+fn t11b_next_point_up_ftp_macro_reproduces_step_rates() {
+    // A macro whose FTP step reads the curve with the step lookup (Next point up).
     let json = r#"{
+        "format_version": 4,
+        "summary": {},
         "name": "FTP monthly",
         "description": "v1.1.1 recipe",
         "created_at": "2026-10-31 10:00:00",
@@ -1135,14 +1137,14 @@ fn t11b_old_ftp_macro_reproduces_step_rates() {
         "optional_ingestion_schema": null,
         "steps": [
             {"FtpCurveMap": {"opndat_col": "Opndat", "matdat_col": "Matdat", "bal_col": "Balance",
-                             "rate_col": "Rate", "is_liability": true,
+                             "rate_col": "Rate", "is_liability": true, "interpolation": "NextPointUp",
                              "curve": [{"tenor_days": 30, "ftp_rate": 8.75}, {"tenor_days": 91, "ftp_rate": 9.5},
                                        {"tenor_days": 182, "ftp_rate": 10.1}]}}
         ]
     }"#;
-    let path = tmpdir().join("t11b_old_ftp.mpq.json");
+    let path = tmpdir().join("t11b_ftp.mpq.json");
     std::fs::write(&path, json).unwrap();
-    let recipe = micro_parquet::macros::load_macro_from_file(&path).expect("old FTP macro must load");
+    let recipe = micro_parquet::macros::load_macro_from_file(&path).expect("the FTP macro loads");
     assert!(matches!(recipe.steps[0], TransformStep::FtpCurveMap { interpolation: FtpInterpolation::NextPointUp, .. }));
     // Running it gives the past (step) rates: 100 days -> 10.10, 31 days -> 9.50.
     let o = days(2026, 1, 1);
@@ -1710,36 +1712,15 @@ fn t19b_blank_balances_reported() {
 }
 
 #[test]
-fn t20_v111_macro_json_still_loads() {
-    // A macro saved by v1.1.1 (before any Phase 1 fields existed)
+fn t20_a_v111_macro_is_refused_with_a_plain_message() {
+    // A macro saved by v1.1.1: no format version, so it is refused before any step is read (v6 F1)
     let json = r#"{
-        "name": "ALCO monthly",
-        "description": "v1.1.1 recipe",
-        "created_at": "2026-10-31 10:00:00",
-        "enforce_balance_control": true,
-        "control_column": "Balance",
-        "optional_ingestion_schema": null,
-        "steps": [
-            {"RateShockSim": {"bal_col": "Balance", "rate_col": "Rate", "mat_col": "Matdat",
-                              "cutoff_date": "2026-10-31", "shock_bps": 200.0}},
-            {"DurationAnalysis": {"bal_col": "Balance", "rate_col": "Rate", "mat_col": "Matdat",
-                                  "cutoff_date": "2026-10-31", "compounding_freq": 1,
-                                  "shock_bps": 200.0, "default_sight_years": 0.0833}},
-            {"LoanClassificationProvision": {"bal_col": "Balance", "cl_status_col": "CL",
-                                             "segment_col": null, "suspense_col": "Susp",
-                                             "security_col": null}}
-        ]
+        "name": "ALCO monthly", "description": "v1.1.1 recipe", "created_at": "2026-10-31 10:00:00",
+        "enforce_balance_control": true, "control_column": "Balance", "optional_ingestion_schema": null,
+        "steps": [{"RateShockSim": {"bal_col": "Balance", "rate_col": "Rate", "mat_col": "Matdat", "cutoff_date": "2026-10-31", "shock_bps": 200.0}}]
     }"#;
-    let recipe: MacroRecipe = serde_json::from_str(json).expect("v1.1.1 macro JSON must load");
-    assert_eq!(recipe.steps.len(), 3);
-    assert!(matches!(recipe.steps[0], TransformStep::RateShockSim { side_col: None, .. }));
-    assert!(matches!(recipe.steps[1], TransformStep::DurationAnalysis { side_col: None, .. }));
-    match &recipe.steps[2] {
-        TransformStep::LoanClassificationProvision { cutoff_date, collateral_type_col, .. } => {
-            assert!(cutoff_date.is_empty() && collateral_type_col.is_none());
-        }
-        other => panic!("unexpected step {other:?}"),
-    }
+    let e = micro_parquet::macros::macro_from_json(json, "old.mpq.json").err().expect("refused");
+    assert_eq!(format!("{e:#}"), micro_parquet::project::older_format_message());
 }
 
 #[test]

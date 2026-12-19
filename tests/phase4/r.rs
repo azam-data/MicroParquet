@@ -483,7 +483,7 @@ fn i8_a_curve_in_another_currency_is_not_used_and_a_file_without_a_currency_is_a
     // a blank currency in the editor is refused too (it is saved only with one)
     assert!(parse_curve_file("2026-03-01.json", r#"{ "currency": "  ", "points": [ { "tenor_days": 30, "rate_pct": 8.0 } ] }"#).is_err());
     // an old step without the field reads BDT
-    let old: TransformStep = serde_json::from_str(r#"{"FtpCurveMap":{"opndat_col":"O","matdat_col":"M","bal_col":"B","rate_col":"R","curve":[],"is_liability":true,"curve_mode":{"OriginationDate":{"use_earliest_for_older":false}}}}"#).expect("loads");
+    let old: TransformStep = serde_json::from_str(r#"{"FtpCurveMap":{"opndat_col":"O","matdat_col":"M","bal_col":"B","rate_col":"R","curve":[],"is_liability":true,"interpolation":"Linear","curve_mode":{"OriginationDate":{"use_earliest_for_older":false}}}}"#).expect("loads");
     assert!(matches!(old, TransformStep::FtpCurveMap { ref currency, .. } if currency == "BDT"));
     set_curves_dir_override(None);
 }

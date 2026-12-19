@@ -260,15 +260,14 @@ fn v4_the_step_reads_the_store_and_follows_an_edited_curve_and_old_steps_are_unc
 }
 
 #[test]
-fn v4_an_old_macro_json_has_no_curve_mode_and_the_new_modes_survive_a_macro_file() {
+fn v4_a_step_without_curve_mode_is_inline_and_the_new_modes_survive_a_macro_file() {
     // the exact JSON of a Phase 2 step: loads as a typed curve and gives what it gave
     let json = r#"{"FtpCurveMap":{"opndat_col":"Opndat","matdat_col":"Matdat","bal_col":"Balance","rate_col":"Rate","curve":[{"tenor_days":30,"ftp_rate":8.75}],"is_liability":true,"interpolation":"Linear"}}"#;
     let old: TransformStep = serde_json::from_str(json).expect("loads");
     assert!(matches!(old, TransformStep::FtpCurveMap { curve_mode: FtpCurveMode::Inline, .. }));
-    // and a Phase 1 step (no interpolation either)
+    // a step with no interpolation is refused, never guessed (v6 F1)
     let p1 = r#"{"FtpCurveMap":{"opndat_col":"Opndat","matdat_col":"Matdat","bal_col":"Balance","rate_col":"Rate","curve":[{"tenor_days":30,"ftp_rate":8.75}],"is_liability":false}}"#;
-    let old: TransformStep = serde_json::from_str(p1).expect("loads");
-    assert!(matches!(old, TransformStep::FtpCurveMap { curve_mode: FtpCurveMode::Inline, interpolation: FtpInterpolation::NextPointUp, .. }));
+    assert!(serde_json::from_str::<TransformStep>(p1).is_err());
     // the new modes round-trip through a macro file
     let dir = dir("v4_macro");
     let recipe = MacroRecipe {

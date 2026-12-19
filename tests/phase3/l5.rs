@@ -202,57 +202,39 @@ fn rich_recipe() -> MacroRecipe {
 }
 
 #[test]
-fn l5_a_phase1_macro_without_any_later_field_still_loads_with_the_old_meaning() {
+fn l5_an_older_macro_is_refused_and_a_missing_ftp_interpolation_is_never_guessed() {
     let d = dir("p1");
+    // a macro without the format version (every file saved before v6 F1) is refused with the plain message
     let mut v = serde_json::to_value(rich_recipe()).unwrap();
-    // fields added in Phase 2 and later
-    strip_keys(
-        &mut v,
-        &["side_col", "interpolation", "sign_convention", "has_dr_cr", "source_dtype", "separator", "skip_rows", "encoding", "format_spec", "app_version", "active_statuses", "rate_min_pct", "rate_max_pct"],
-    );
     let p = d.join("phase1.mpq.json");
     std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap()).unwrap();
-    let r = load_macro_from_file(&p).unwrap();
-    assert_eq!(r.name, "ALCO");
-    assert_eq!(r.steps.len(), 3);
-    match &r.steps[1] {
-        TransformStep::RateShockSim { side_col, .. } => assert!(side_col.is_none(), "old shock macros have no side column"),
-        s => panic!("{s:?}"),
-    }
-    match &r.steps[2] {
-        TransformStep::FtpCurveMap { interpolation, .. } => {
-            assert_eq!(*interpolation, FtpInterpolation::NextPointUp, "old FTP macros keep their past results")
-        }
-        s => panic!("{s:?}"),
-    }
-    let col = &r.optional_ingestion_schema.unwrap().columns[0];
-    assert_eq!(col.sign_convention, SignConvention::Unset);
-    assert!(!col.has_dr_cr);
+    let e = load_macro_from_file(&p).err().expect("refused");
+    assert_eq!(format!("{e:#}"), micro_parquet::project::older_format_message());
+    // a version 4 macro whose FTP step lacks its interpolation is refused, not read as NextPointUp
+    v.as_object_mut().unwrap().insert("format_version".into(), 4.into());
+    strip_keys(&mut v, &["interpolation"]);
+    std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    let e = load_macro_from_file(&p).err().expect("refused");
+    assert!(format!("{e:#}").contains("missing field `interpolation`"), "{e:#}");
     std::fs::remove_dir_all(&d).ok();
 }
 
 #[test]
-fn l5_a_phase2_macro_and_a_phase3_macro_load_and_round_trip() {
+fn l5_a_macro_round_trips_with_its_versions() {
     let d = dir("p2");
-    // Phase 2: everything present, no app_version key.
-    let mut v = serde_json::to_value(rich_recipe()).unwrap();
-    strip_keys(&mut v, &["app_version"]);
-    let p2 = d.join("phase2.mpq.json");
-    std::fs::write(&p2, serde_json::to_string(&v).unwrap()).unwrap();
-    let r2 = load_macro_from_file(&p2).unwrap();
-    assert_eq!(macro_file_version(&p2), None);
-    match &r2.steps[2] {
-        TransformStep::FtpCurveMap { interpolation, .. } => assert_eq!(*interpolation, FtpInterpolation::Linear),
-        s => panic!("{s:?}"),
-    }
-    // Phase 3: saved by this version, with a Set to Number step.
     let mut r3 = rich_recipe();
     r3.steps.push(TransformStep::ConvertToNumber { columns: vec!["Amount_Text".into()] });
     let p3 = d.join("phase3.mpq.json");
     save_macro_to_file(&r3, &p3).unwrap();
     let back = load_macro_from_file(&p3).unwrap();
     assert_eq!(back.steps.len(), 4);
+    match &back.steps[2] {
+        TransformStep::FtpCurveMap { interpolation, .. } => assert_eq!(*interpolation, FtpInterpolation::Linear),
+        s => panic!("{s:?}"),
+    }
     assert_eq!(macro_file_version(&p3).as_deref(), Some(env!("CARGO_PKG_VERSION")));
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p3).unwrap()).unwrap();
+    assert_eq!(v["format_version"], 4);
     std::fs::remove_dir_all(&d).ok();
 }
 

@@ -927,13 +927,13 @@ fn w4_save_lists_the_tabs_it_leaves_out_and_a_newer_project_is_refused_by_the_me
         assert_eq!(saved.tabs.len(), 1, "{what}: the other tab is saved");
         assert!(rig.app.status_message.contains("1 left out"), "{what}: {}", rig.app.status_message);
 
-        // a project saved by a newer program is refused with the version, and no dialog opens
+        // a project saved by a newer program is refused with a plain message, and no dialog opens
         let newer = root.join("proj").join("Newer.mpproj");
-        std::fs::write(&newer, r#"{"project_version": 4, "app_version": "9.9.0", "tabs": []}"#).expect("file");
+        std::fs::write(&newer, r#"{"project_version": 5, "app_version": "9.9.0", "tabs": []}"#).expect("file");
         rig.app.project.test_pick = Some(newer);
         file_item(&mut rig, "Open project\u{2026}");
         assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}");
-        assert_eq!(rig.app.status_message, "This project was saved by a newer MicroParquet v9.9.0. Update the app to open it.", "{what}");
+        assert_eq!(rig.app.status_message, micro_parquet::project::newer_format_message(), "{what}");
     }
 }
 

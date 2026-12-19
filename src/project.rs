@@ -17,12 +17,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-/// The version of the file format this build writes and reads.
-pub const PROJECT_VERSION: u32 = 1;
-/// The version of a project that has a model (Phase 9 M0). The v1.8.0 app refuses it with its "newer MicroParquet" message.
-pub const PROJECT_VERSION_MODEL: u32 = 2;
-/// The version of a project that has a dashboard (Phase 10 D0). The v1.9.0 app refuses it with its "newer MicroParquet" message.
-pub const PROJECT_VERSION_DASHBOARD: u32 = 3;
+/// The one project file format this build writes and reads (v6 F1). Both editions use it. A file with any other version, or
+/// none, is refused with a plain message; there is no loader for older formats.
+pub const PROJECT_VERSION: u32 = 4;
 /// The extension of a project file.
 pub const PROJECT_EXT: &str = "mpproj";
 /// How many projects "Open recent project" lists.
@@ -38,7 +35,6 @@ pub fn projects_dir() -> PathBuf {
 
 /// A data file as the project knew it when it was saved.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
 pub struct FileRef {
     /// The file's name ("Loans.csv").
     pub name: String,
@@ -54,7 +50,6 @@ pub struct FileRef {
 
 /// A file with the column names it had: the names the tabs built on it read.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
 pub struct SourceFile {
     pub file: FileRef,
     /// The file's own column names (before any rename of the Schema box).
@@ -62,7 +57,6 @@ pub struct SourceFile {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
-#[serde(default)]
 pub struct FileRecipe {
     pub source: SourceFile,
     pub is_parquet: bool,
@@ -70,7 +64,6 @@ pub struct FileRecipe {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
-#[serde(default)]
 pub struct RunRecipe {
     /// The tool run; its source names are project tab keys.
     pub run: ToolRun,
@@ -79,7 +72,6 @@ pub struct RunRecipe {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
-#[serde(default)]
 pub struct ChartRecipe {
     /// The key of the tab the chart draws.
     pub source: String,
@@ -101,22 +93,16 @@ pub struct ProjectTab {
     pub title: String,
     pub recipe: Recipe,
     /// The tab's own steps (for a file tab all of them; for a tool's result the steps added after it).
-    #[serde(default)]
     pub steps: Vec<TransformStep>,
-    #[serde(default)]
     pub col_formats: BTreeMap<String, ColumnFormatSpec>,
-    #[serde(default)]
     pub summary: BTreeMap<String, SummarySpec>,
-    #[serde(default)]
     pub control_col: Option<String>,
     /// The side panel's chart choices for this tab (a `ChartSpec` as `settings.json` keeps it).
-    #[serde(default)]
     pub chart: Option<serde_json::Value>,
 }
 
 /// A chart saved from the Extended Chart Studio (Waves A/B/C) inside a project file (Group C).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-#[serde(default)]
 pub struct SavedExtendedChart {
     pub id: String,
     pub title: String,
@@ -126,12 +112,11 @@ pub struct SavedExtendedChart {
     pub val_col: String,
     pub val2_col: String,
     pub top_n: Option<usize>,
-    /// The data tab the chart reads, by project key (R3); empty in projects saved before R3.
+    /// The data tab the chart reads, by project key (R3).
     pub tab: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(default)]
 pub struct Project {
     pub project_version: u32,
     pub app_version: String,
@@ -139,26 +124,17 @@ pub struct Project {
     /// The key of the active tab ("" = none).
     pub active_tab: String,
     pub tabs: Vec<ProjectTab>,
-    /// The model: links between tabs (Phase 9 M0). Not in the file when it is empty, and then the project is version 1.
-    #[serde(skip_serializing_if = "crate::model::Model::is_empty")]
+    /// The model: links between tabs (Phase 9 M0).
     pub model: crate::model::Model,
-    /// The dashboard (Phase 10 D0). Not in the file when there is none, and then the project is version 1 or 2 exactly as Phase 9 wrote it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The dashboard (Phase 10 D0); `null` when there is none.
     pub dashboard: Option<crate::dashboard::Dashboard>,
-    /// The keys of the tabs sent to the Report view with "Send to report" (UI revamp). Not in the file when there are none, so a project
-    /// without any is written exactly as before; an older app ignores the list.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// The keys of the tabs sent to the Report view with "Send to report" (UI revamp).
     pub report_tabs: Vec<String>,
-    /// Saved Extended Chart Studio charts (Group C). Omitted when empty for byte-identical compatibility.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Saved Extended Chart Studio charts (Group C).
     pub extended_charts: Vec<SavedExtendedChart>,
-    /// R12: the report the Report studio designs (blocks on A4 pages). Not in the file when there is none, so older projects
-    /// are written exactly as before and open with an empty report.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// R12: the report the Report studio designs (blocks on A4 pages); `null` when there is none.
     pub report_design: Option<crate::report_studio::ReportDesign>,
-    /// R20: the keys of the pivots built from the Visuals shelves and kept in Visuals only (not a data source in Data). Not in the
-    /// file when there are none, so older projects are written exactly as before; an older app shows them in Data too.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// R20: the keys of the pivots built from the Visuals shelves and kept in Visuals only (not a data source in Data).
     pub visual_only_tabs: Vec<String>,
 }
 
@@ -182,32 +158,25 @@ fn sorted_value(v: serde_json::Value) -> serde_json::Value {
 }
 
 impl Project {
-    /// The file's text: keys in alphabetical order, so saving the same project twice gives the same bytes.
+    /// The file's text: keys in alphabetical order, so saving the same project twice gives the same bytes. Every field is
+    /// written, empty or not, and the version is always `PROJECT_VERSION`.
     pub fn to_json(&self) -> Result<String> {
-        let mut v = serde_json::to_value(self).context("The project could not be written")?;
-        // a project with a dashboard is version 3, one with a model version 2, one with neither version 1, whatever the value in memory
         if let Some(d) = &self.dashboard {
             d.validate()?;
         }
+        let mut v = serde_json::to_value(self).context("The project could not be written")?;
         if let Some(m) = v.as_object_mut() {
-            let ver = if self.dashboard.is_some() {
-                PROJECT_VERSION_DASHBOARD
-            } else if self.model.is_empty() {
-                PROJECT_VERSION
-            } else {
-                PROJECT_VERSION_MODEL
-            };
-            m.insert("project_version".to_string(), serde_json::json!(ver));
+            m.insert("project_version".to_string(), serde_json::json!(PROJECT_VERSION));
         }
         let mut text = serde_json::to_string_pretty(&sorted_value(v)).context("The project could not be written")?;
         text.push('\n');
         Ok(text)
     }
 
-    /// Reads a project from its text. A newer project version is refused before anything else is read.
+    /// Reads a project from its text. A file of any other format version is refused before anything else is read.
     pub fn from_json(text: &str, name: &str) -> Result<Project> {
         let v: serde_json::Value = serde_json::from_str(text).map_err(|e| anyhow!("The project file {} is not valid: {}.", name, e))?;
-        check_version(&v, PROJECT_VERSION_DASHBOARD)?;
+        check_version(&v)?;
         serde_json::from_value::<Project>(v).map_err(|e| anyhow!("The project file {} is not valid: {}.", name, e))
     }
 
@@ -216,15 +185,29 @@ impl Project {
     }
 }
 
-/// Refuses a project saved by a newer app than one that reads up to `supported`. (The v1.8.0 app reads up to version 1, so it refuses
-/// a project with a model with this message; the test of that calls this with 1.)
-pub fn check_version(v: &serde_json::Value, supported: u32) -> Result<()> {
-    let ver = v.get("project_version").and_then(|x| x.as_u64()).unwrap_or(PROJECT_VERSION as u64);
-    if ver > supported as u64 {
-        let by = v.get("app_version").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(|s| format!("v{}", s)).unwrap_or_else(|| format!("(project version {})", ver));
-        bail!("This project was saved by a newer MicroParquet {}. Update the app to open it.", by);
+/// The message for a project or recipe file in an older format (or none we know).
+pub fn older_format_message() -> String {
+    format!("This file was made by an older version of {} and can't be opened.", crate::edition::APP_NAME)
+}
+
+/// The message for a file written by a newer build.
+pub fn newer_format_message() -> String {
+    format!("This file was made by a newer version of {} and can't be opened. Update the app to open it.", crate::edition::APP_NAME)
+}
+
+/// Accepts a file whose `key` is exactly `PROJECT_VERSION`; anything else (missing, older, newer, not a number) is refused
+/// with one plain message.
+pub fn check_format(v: &serde_json::Value, key: &str) -> Result<()> {
+    match v.get(key).and_then(|x| x.as_u64()) {
+        Some(ver) if ver == PROJECT_VERSION as u64 => Ok(()),
+        Some(ver) if ver > PROJECT_VERSION as u64 => bail!(newer_format_message()),
+        _ => bail!(older_format_message()),
     }
-    Ok(())
+}
+
+/// Refuses a project that is not in the one format this build reads.
+pub fn check_version(v: &serde_json::Value) -> Result<()> {
+    check_format(v, "project_version")
 }
 
 /// Reads a project file.

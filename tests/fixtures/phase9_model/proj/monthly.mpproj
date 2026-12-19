@@ -1,6 +1,8 @@
 {
   "active_tab": "t7",
   "app_version": "1.8.0",
+  "dashboard": null,
+  "extended_charts": [],
   "model": {
     "calendar": {
       "date_links": [
@@ -407,7 +409,9 @@
       }
     ]
   },
-  "project_version": 2,
+  "project_version": 4,
+  "report_design": null,
+  "report_tabs": [],
   "saved_at": "2026-11-25T02:20:34+00:00",
   "tabs": [
     {
@@ -1999,5 +2003,6 @@
       "summary": {},
       "title": "ADR"
     }
-  ]
+  ],
+  "visual_only_tabs": []
 }

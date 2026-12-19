@@ -86,7 +86,7 @@ fn replay_project() -> Project {
 }
 
 #[test]
-fn d0_a_project_without_a_dashboard_saves_byte_for_byte_as_phase9_saves_it() {
+fn d0_a_project_without_a_dashboard_saves_byte_for_byte_as_it_was_read() {
     for rel in ["phase9_replay/proj/phase9_replay.mpproj", "phase9_model/proj/monthly.mpproj"] {
         let path = fixtures_dir().join(rel);
         let text = std::fs::read_to_string(&path).expect("the file");
@@ -94,30 +94,19 @@ fn d0_a_project_without_a_dashboard_saves_byte_for_byte_as_phase9_saves_it() {
         assert!(p.dashboard.is_none());
         assert_eq!(p.to_json().expect("json"), text, "{rel}: the same bytes");
         let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-        assert_eq!(v["project_version"], 2, "{rel}: a model: version 2");
-        assert!(v.get("dashboard").is_none());
+        assert_eq!(v["project_version"], 4, "{rel}");
+        assert!(v["dashboard"].is_null(), "{rel}: no dashboard is written as null");
     }
-    // no model, no dashboard: version 1
-    let v: serde_json::Value = serde_json::from_str(&Project::default().to_json().expect("json")).expect("json");
-    assert_eq!(v["project_version"], 1);
 }
 
 #[test]
-fn d0_a_project_with_a_dashboard_saves_as_version_3_and_the_v190_app_refuses_it() {
+fn d0_a_project_with_a_dashboard_saves_as_version_4_and_opens() {
     let mut p = replay_project();
     p.dashboard = Some(dashboard());
     let text = p.to_json().expect("json");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 3);
-    // the v1.9.0 app reads up to version 2: its check refuses this file
-    let e = check_version(&v, PROJECT_VERSION_MODEL).expect_err("refused").to_string();
-    assert!(e.starts_with("This project was saved by a newer MicroParquet v") && e.ends_with("Update the app to open it."), "{e}");
-    // this build reads it
+    assert_eq!(v["project_version"], 4);
     assert!(Project::from_json(&text, "x").is_ok());
-    // even a dashboard on a project without a model is version 3
-    let mut bare = Project::default();
-    bare.dashboard = Some(Dashboard::default());
-    assert!(bare.to_json().expect("json").contains("\"project_version\": 3"));
 }
 
 #[test]
@@ -135,15 +124,6 @@ fn d0_a_dashboard_of_2_pages_and_5_items_is_stable_over_save_open_save() {
     write_project(&f, &p).expect("writes");
     assert_eq!(std::fs::read_to_string(&f).expect("read"), first);
     let _ = std::fs::remove_file(&f);
-}
-
-#[test]
-fn d0_an_old_dashboard_without_new_fields_still_loads() {
-    let text = r#"{"project_version": 3, "tabs": [], "dashboard": {"id": "d", "pages": [{"id": "p", "items": [{"id": "i"}]}]}}"#;
-    let p = Project::from_json(text, "x").expect("loads");
-    let page = &p.dashboard.expect("a dashboard").pages[0];
-    assert_eq!(page.layout, PageLayout::Grid { per_row: 2 });
-    assert!(page.filters.is_empty() && page.state == PageState::default());
 }
 
 #[test]
