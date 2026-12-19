@@ -49,8 +49,8 @@ None. A project is not a script; use "Copy as Python" on a tab, or a macro, for 
 
 ## 7. Saved in
 
-- The `.mpproj` file (JSON, `"project_version": 4`), written where you choose, with a path relative to the project so a project and its files can be moved together.
-- **One file format.** Every project is written as `"project_version": 4`, with every section (model, dashboard, report) present even when empty. A file of any other version is refused with "This file was made by an older version of … and can't be opened." (or "…a newer version…, Update the app to open it."). Macro files (`.mpq.json`) carry `"format_version": 4` and follow the same rule.
+- The `.mpproj` file (JSON, `"project_version": 5`), written where you choose, with a path relative to the project so a project and its files can be moved together.
+- **One file format.** Every project is written as `"project_version": 5`, with every section (model, dashboard, report) present even when empty. A file of any other version is refused with "This file was made by an older version of … and can't be opened." (or "…a newer version…, Update the app to open it."). Macro files (`.mpq.json`) carry `"format_version": 5` and follow the same rule.
 - **The model.** A project that has links, a calendar, column tags, an as-of date or measures keeps them in its `model` section. Open one on this month's files as usual: the open line also says which links are broken ("9 tabs opened; link 'Accounts → Branch master' is broken: 3 duplicate keys"), and the status bar shows "Model: 4 links · 1 broken". Relinking a lookup file to one with a duplicate key makes its link Broken. See [Links between tabs](model-links.md), [Key check](key-check.md) and [A monthly model, start to finish](monthly-model.md).
 - `settings.json`: the last 8 projects.
 - Headless: `MicroParquet --project <file> --export-dir <folder>` opens the project (no relinking: a missing or short file stops the run, naming it) and writes every tab as Parquet. If any tab fails, nothing is written.

@@ -124,10 +124,10 @@ fn r4_a_new_values_field_gets_its_default_and_undo_takes_a_pick_back() {
     let bal = fields.iter().find(|f| f.name == "Balance").expect("Balance").clone();
     assert_eq!(rig.app.shell6.shelf_value(&bal).agg, PivotAgg::Sum);
     rig.app.shell6.shelf_vals = vec!["Balance".into()];
-    rig.app.shell6.push_undo("Average of Balance");
+    rig.app.shell6.propose_edit(Panel6::Visuals, "Average of Balance");
     rig.app.shell6.shelf_val_aggs.insert("Balance".into(), PivotValue { field: "Balance".into(), agg: PivotAgg::Average, weight_col: None, time: None });
     assert_eq!(rig.app.shell6.shelf_value(&bal).agg, PivotAgg::Average);
-    rig.app.shell6.undo_global();
+    rig.app.undo_across_panels();
     assert_eq!(rig.app.shell6.shelf_value(&bal).agg, PivotAgg::Sum, "undo takes the pick back");
 }
 

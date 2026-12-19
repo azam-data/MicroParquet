@@ -218,7 +218,7 @@ impl MicroParquetApp {
         if cond_idx >= conds.len() {
             return;
         }
-        tab.record_undo();
+        let (tab_id, before) = (tab.id, tab.snapshot());
         conds.remove(cond_idx);
         if conds.is_empty() {
             tab.steps.remove(step_idx);
@@ -226,6 +226,7 @@ impl MicroParquetApp {
             *slot = TransformStep::FilterGroup { conditions: conds, join, keep_matching: keep };
         }
         tab.viewport_offset = 0;
+        self.apply(crate::ui::change::Change::tab(tab_id, before, "Remove filter condition"));
         self.status_message = "Filter condition removed.".to_string();
         self.refresh_active_tab(false);
     }

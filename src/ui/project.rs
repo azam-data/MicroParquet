@@ -113,6 +113,8 @@ pub struct ProjectState {
     /// listed for them while it opens.
     pub visual_only_ids: std::collections::HashSet<u64>,
     pub visual_only_pending: Vec<String>,
+    /// v6 F2: the step log (every change, in order), saved in the project file. Only the one change path adds to it.
+    pub step_log: Vec<micro_parquet::change::LogLine>,
     /// Saved Extended Chart Studio charts (Group C), persisted in `.pvproj`/`.mpproj`.
     pub extended_charts: Vec<micro_parquet::project::SavedExtendedChart>,
     /// What the app knows of the links: the key checks, the open Links dialog.
@@ -350,6 +352,8 @@ impl MicroParquetApp {
         self.shell6.report_errors.clear();
         // the undo steps belong to the project that closed (they would put its report or dashboard back into the next one)
         self.shell6.undo_stack = Default::default();
+        self.shell6.proposed.clear();
+        self.project.step_log.clear();
         self.project.report_ids.clear();
         self.project.report_pending.clear();
         self.project.visual_only_ids.clear();
@@ -451,6 +455,8 @@ impl MicroParquetApp {
         let mut kept: Vec<String> = b.saved.keys.iter().filter(|(id, _)| self.project.visual_only_ids.contains(id)).map(|(_, k)| k.clone()).collect();
         kept.sort();
         project.visual_only_tabs = kept;
+        self.apply_pending_changes();
+        project.step_log = self.project.step_log.clone();
         let draft = SaveDraft { project, excluded: b.saved.excluded, keys: b.saved.keys, path: b.path };
         if draft.excluded.is_empty() {
             self.project_commit(draft);
@@ -530,6 +536,7 @@ impl MicroParquetApp {
         self.project.report_pending = draft.project.report_tabs.clone();
         self.project.visual_only_ids.clear();
         self.project.visual_only_pending = draft.project.visual_only_tabs.clone();
+        self.project.step_log = draft.project.step_log.clone();
         self.project.active = true;
         self.project.path = Some(draft.path.clone());
         self.project.name = project_name(&draft.path);

@@ -1,14 +1,10 @@
 //! Editing the list of steps (Phase 3 T4): move, delete, duplicate, turn off, insert, and the
-//! undo / redo history. All of it works on plain lists, so it is tested without the UI.
+//! undo state of a tab (the undo stack itself is `change::UndoStack`). All of it works on plain lists, so it is tested without the UI.
 
 use crate::models::{ColumnFormatSpec, SummarySpec, TabSource, TabState, TransformStep};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
-use std::collections::VecDeque;
-
-/// How many changes can be undone.
-pub const HISTORY_LEVELS: usize = 100;
 
 /// Moves the step at `from` to position `to` (the other steps shift). False when either index
 /// is out of range or nothing moves.
@@ -108,62 +104,6 @@ impl TabState {
         ctrl_changed
     }
 
-    /// Call before an undoable change: keeps the state as it is now.
-    pub fn record_undo(&mut self) {
-        let s = self.snapshot();
-        self.history.record(&s);
-    }
-}
-
-/// Undo / redo: the states as they were before each change (a tab keeps [`TabSnapshot`]s; the
-/// default is a plain list of steps).
-#[derive(Clone, Debug)]
-pub struct StepHistory<T = Vec<TransformStep>> {
-    undo: VecDeque<T>,
-    redo: Vec<T>,
-}
-
-impl<T> Default for StepHistory<T> {
-    fn default() -> Self {
-        Self { undo: VecDeque::new(), redo: Vec::new() }
-    }
-}
-
-impl<T: Clone> StepHistory<T> {
-    /// Call before a change, with the state as it is now. A new change ends the redo chain.
-    pub fn record(&mut self, before: &T) {
-        self.undo.push_back(before.clone());
-        while self.undo.len() > HISTORY_LEVELS {
-            self.undo.pop_front();
-        }
-        self.redo.clear();
-    }
-
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
-
-    pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
-    }
-
-    /// The state to go back to; `current` is kept for redo.
-    pub fn undo(&mut self, current: &T) -> Option<T> {
-        let prev = self.undo.pop_back()?;
-        self.redo.push(current.clone());
-        Some(prev)
-    }
-
-    /// The state to go forward to; `current` is kept for undo.
-    pub fn redo(&mut self, current: &T) -> Option<T> {
-        let next = self.redo.pop()?;
-        self.undo.push_back(current.clone());
-        Some(next)
-    }
-
-    pub fn undo_levels(&self) -> usize {
-        self.undo.len()
-    }
 }
 
 fn hash_step<H: Hasher>(step: &TransformStep, state: &mut H) {

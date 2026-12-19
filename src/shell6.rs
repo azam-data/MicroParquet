@@ -16,7 +16,6 @@ pub const RAIL_EXPANDED_W: f32 = 148.0;
 pub const RAIL_COLLAPSED_W: f32 = 39.0;
 /// R7: the rail's inner margin when it is folded (the icons are `RAIL_COLLAPSED_W` less twice this wide).
 pub const RAIL_FOLDED_MARGIN: f32 = 2.0;
-pub const MAX_GLOBAL_UNDO: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RailGroup {
@@ -210,60 +209,6 @@ pub fn dash_item_allowed_in_studio(kind: &DashItemKind) -> bool {
             | DashItemKind::Text(_)
             | DashItemKind::Image(_)
     )
-}
-
-/// Bounded global undo/redo stack with plain-English action labels.
-#[derive(Clone, Debug)]
-pub struct GlobalUndoStack<T> {
-    undo: Vec<(String, T)>,
-    redo: Vec<(String, T)>,
-}
-
-impl<T> Default for GlobalUndoStack<T> {
-    fn default() -> Self {
-        Self {
-            undo: Vec::new(),
-            redo: Vec::new(),
-        }
-    }
-}
-
-impl<T: Clone> GlobalUndoStack<T> {
-    pub fn push(&mut self, label: impl Into<String>, snapshot: T) {
-        self.redo.clear();
-        if self.undo.len() >= MAX_GLOBAL_UNDO {
-            self.undo.remove(0);
-        }
-        self.undo.push((label.into(), snapshot));
-    }
-
-    pub fn undo(&mut self, current: T) -> Option<(String, T)> {
-        let (label, prev) = self.undo.pop()?;
-        self.redo.push((label.clone(), current));
-        Some((label, prev))
-    }
-
-    pub fn redo(&mut self, current: T) -> Option<(String, T)> {
-        let (label, next) = self.redo.pop()?;
-        self.undo.push((label.clone(), current));
-        Some((label, next))
-    }
-
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
-
-    pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
-    }
-
-    pub fn next_undo_label(&self) -> Option<&str> {
-        self.undo.last().map(|(l, _)| l.as_str())
-    }
-
-    pub fn next_redo_label(&self) -> Option<&str> {
-        self.redo.last().map(|(l, _)| l.as_str())
-    }
 }
 
 // ------------------------------------------------------------------------------------------------ R4: the Visuals shelves

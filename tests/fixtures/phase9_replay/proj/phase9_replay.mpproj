@@ -409,10 +409,11 @@
       }
     ]
   },
-  "project_version": 4,
+  "project_version": 5,
   "report_design": null,
   "report_tabs": [],
   "saved_at": "2026-11-25T17:01:09+00:00",
+  "step_log": [],
   "tabs": [
     {
       "chart": null,

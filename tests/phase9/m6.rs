@@ -860,7 +860,7 @@ fn m6_the_notes_that_phase_9_changed_say_what_the_code_now_does() {
     let filter = read("filter.md");
     assert!(filter.contains("(no match)") && filter.contains("model-links.md"), "filter.md takes lookup fields");
     let projects = read("projects.md");
-    assert!(projects.contains("\"project_version\": 4") && projects.contains("Model: 4 links"), "projects.md names the one file format");
+    assert!(projects.contains("\"project_version\": 5") && projects.contains("Model: 4 links"), "projects.md names the one file format");
     let grouping = read("date-grouping.md");
     assert!(grouping.contains("balances-and-flows.md") && !grouping.contains("are measures of Phase 9"), "the stocks box points to the new note");
     // the refusal the notes quote is the text the code gives

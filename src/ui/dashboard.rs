@@ -532,7 +532,7 @@ impl MicroParquetApp {
         // R17: one undo step (Ctrl+Z, or Undo in Visuals) puts back the dashboard Auto-Explore replaced
         let mut snap = self.shell6.capture_undo_snapshot();
         snap.dashboard = Some(self.project.dashboard.clone());
-        self.shell6.undo_stack.push("Auto-Explore", snap);
+        self.apply(crate::ui::change::Change::pages(micro_parquet::shell6::Panel6::DashboardStudio, "Auto-Explore", snap));
         self.dashboard_ui.explore_banner = Some(plan.banner);
         self.project.dashboard = Some(Dashboard {
             id: format!("explore_{tab_id}"),
@@ -1407,7 +1407,7 @@ impl MicroParquetApp {
         };
         let same_gesture = busy && self.dashboard_ui.undo_open.as_deref() == Some(label);
         if !same_gesture {
-            self.shell6.push_dashboard_undo(label, &before);
+            self.apply_dashboard_change(label, &before);
         }
         self.dashboard_ui.undo_open = if busy { Some(label.to_string()) } else { None };
         self.project.dashboard = Some(after);

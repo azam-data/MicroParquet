@@ -19,7 +19,7 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 
 ## Rules
 - Don't upgrade or add dependencies unless the task says so.
-- One file format: projects and macro files are version 4 (`project::PROJECT_VERSION`). Refuse anything else with a plain message (`project::check_format`); never add a loader, alias or `#[serde(default)]` just so an older file opens. A format change bumps the version and regenerates the test fixtures.
+- One file format: projects and macro files are version 5 (`project::PROJECT_VERSION`; v6 F2 added the step log). Refuse anything else with a plain message (`project::check_format`); never add a loader, alias or `#[serde(default)]` just so an older file opens. A format change bumps the version and regenerates the test fixtures.
 - No `unwrap()`/`expect()`/index-panics on user-data paths. Return `anyhow::Result` with a plain message a banker can act on.
 - Fail loudly on bad input (wrong type, unmapped code) instead of defaulting a value.
 - Change only what the task needs. Don't reformat untouched files.

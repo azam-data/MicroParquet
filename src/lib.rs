@@ -30,6 +30,7 @@ pub mod dq;
 pub mod ecl;
 pub mod edition;
 pub mod explore;
+pub mod change;
 pub mod engine;
 pub mod forecast;
 pub mod forecast_chart;

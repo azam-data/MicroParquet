@@ -331,14 +331,15 @@ impl MicroParquetApp {
                         self.pending_summary.insert(id, recipe.summary.clone());
                     }
                 } else {
-                    if let Some(tab) = self.tabs.get_mut(self.active_tab) {
-                        tab.record_undo();
+                    let label = format!("Run macro '{}'", recipe.name);
+                    self.edit_tab(self.active_tab, label, |tab| {
                         tab.summary.extend(recipe.summary.clone());
                         tab.steps.extend(recipe.steps);
                         if recipe.enforce_balance_control && recipe.control_column.is_some() {
                             tab.control_col = recipe.control_column;
                         }
-                    }
+                        true
+                    });
                     self.refresh_active_tab(true);
                 }
                 self.status_message = format!("Loaded and executed macro '{}'.", recipe.name);
@@ -629,12 +630,12 @@ impl MicroParquetApp {
         let Some(tab) = self.tabs.get_mut(idx) else {
             return;
         };
-        let before = tab.snapshot();
+        let (id, before) = (tab.id, tab.snapshot());
         let Some(sel) = f(&mut tab.steps) else {
             return;
         };
-        tab.history.record(&before);
         tab.viewport_offset = 0;
+        self.apply(crate::ui::change::Change::tab(id, before, status.trim_end_matches('.')));
         self.selected_step = sel;
         self.confirm_delete_step = None;
         self.status_message = status.to_string();
@@ -647,14 +648,15 @@ impl MicroParquetApp {
             return;
         };
         let current = tab.snapshot();
-        match tab.history.undo(&current) {
-            Some(state) => {
+        match tab.history.undo(current) {
+            Some((label, state)) => {
                 // Steps, control column, summary choices and formats go back together.
                 let ctrl_changed = tab.restore(state);
                 tab.summary_cells.clear();
                 tab.viewport_offset = 0;
                 self.selected_step = None;
                 self.status_message = "Undone.".to_string();
+                self.log_undo(micro_parquet::shell6::Panel6::Data, &label, false);
                 self.refresh_tab_at(idx, ctrl_changed, Some("Undone.".to_string()));
                 self.init_tool_defaults_from_active_tab();
             }
@@ -668,14 +670,15 @@ impl MicroParquetApp {
             return;
         };
         let current = tab.snapshot();
-        match tab.history.redo(&current) {
-            Some(state) => {
+        match tab.history.redo(current) {
+            Some((label, state)) => {
                 // Steps, control column, summary choices and formats go back together.
                 let ctrl_changed = tab.restore(state);
                 tab.summary_cells.clear();
                 tab.viewport_offset = 0;
                 self.selected_step = None;
                 self.status_message = "Redone.".to_string();
+                self.log_undo(micro_parquet::shell6::Panel6::Data, &label, true);
                 self.refresh_tab_at(idx, ctrl_changed, Some("Redone.".to_string()));
                 self.init_tool_defaults_from_active_tab();
             }
@@ -690,12 +693,14 @@ impl MicroParquetApp {
             self.status_message = "Viewer mode is read-only. Switch to Author mode to edit.".to_string();
             return;
         }
+        self.apply_pending_changes();
         let mut cur = self.shell6.capture_undo_snapshot();
         cur.dashboard = Some(self.project.dashboard.clone());
         cur.measures = Some((self.project.model.formula_measures.clone(), self.project.model.measure_meta.clone()));
         match self.shell6.undo_stack.undo(cur) {
             Some((lbl, prev)) => {
                 self.apply_cross_panel_snapshot(prev);
+                self.log_undo(self.shell6.active_panel, &lbl, false);
                 self.status_message = format!("Undid: {lbl}.");
             }
             None => self.status_message = "Nothing to undo.".to_string(),
@@ -708,12 +713,14 @@ impl MicroParquetApp {
             self.status_message = "Viewer mode is read-only. Switch to Author mode to edit.".to_string();
             return;
         }
+        self.apply_pending_changes();
         let mut cur = self.shell6.capture_undo_snapshot();
         cur.dashboard = Some(self.project.dashboard.clone());
         cur.measures = Some((self.project.model.formula_measures.clone(), self.project.model.measure_meta.clone()));
         match self.shell6.undo_stack.redo(cur) {
             Some((lbl, next)) => {
                 self.apply_cross_panel_snapshot(next);
+                self.log_undo(self.shell6.active_panel, &lbl, true);
                 self.status_message = format!("Redid: {lbl}.");
             }
             None => self.status_message = "Nothing to redo.".to_string(),
@@ -743,7 +750,7 @@ impl MicroParquetApp {
     }
 
     /// Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes changes across panels (using
-    /// `GlobalUndoStack` on Measures/Visuals/Report/Model/Home panels, and tab step history on Data),
+    /// the pages undo stack on Measures/Visuals/Report/Model/Home panels, and tab step history on Data),
     /// unless the keyboard is busy in a text box or the app is in read-only Viewer mode.
     pub(crate) fn handle_step_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.wants_keyboard_input() {

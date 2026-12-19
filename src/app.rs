@@ -917,6 +917,7 @@ impl MicroParquetApp {
         ui::kit::gallery::show_gallery(ctx, &mut self.kit_gallery, self.settings.reduce_motion);
         self.render_quit_guard(ctx);
         self.render_chart_popout(ctx);
+        self.apply_pending_changes();
     }
 }
 
@@ -1721,18 +1722,6 @@ impl MicroParquetApp {
         }
     }
 
-    /// R10: the measures as they are, for an undo step.
-    fn measures_snapshot(&self) -> (Vec<micro_parquet::model::SavedFormulaMeasure>, std::collections::BTreeMap<String, micro_parquet::measures::MeasureMeta>) {
-        (self.project.model.formula_measures.clone(), self.project.model.measure_meta.clone())
-    }
-
-    /// R10: one undo step for a change to the measures (`before`: as they were).
-    fn push_measures_undo(&mut self, label: String, before: (Vec<micro_parquet::model::SavedFormulaMeasure>, std::collections::BTreeMap<String, micro_parquet::measures::MeasureMeta>)) {
-        let mut snap = self.shell6.capture_undo_snapshot();
-        snap.measures = Some(before);
-        self.shell6.undo_stack.push(label, snap);
-    }
-
     /// R10: applies an edit of the Measures panel to the project's model. Returns the message for the editor, or the refusal.
     pub(crate) fn apply_measures_action(&mut self, action: crate::ui::shell6::MeasuresAction) -> Result<String, String> {
         use crate::ui::shell6::MeasuresAction;
@@ -1775,7 +1764,7 @@ impl MicroParquetApp {
                         format!("There is no measure called [{}].", missing)
                     });
                 }
-                let before = self.measures_snapshot();
+                let before = self.measures_state();
                 let rec = micro_parquet::model::SavedFormulaMeasure { name: name.clone(), formula: formula.trim().to_string(), meta };
                 let model = &mut self.project.model;
                 match original.as_ref().and_then(|o| model.formula_measures.iter().position(|f| f.name == *o)) {
@@ -1820,7 +1809,7 @@ impl MicroParquetApp {
                     }
                     None => model.formula_measures.push(rec),
                 }
-                self.push_measures_undo(format!("Save measure [{name}]"), before);
+                self.apply_measures_change(format!("Save measure [{name}]"), before);
                 self.shell6.measure_selected = Some(name.clone());
                 self.shell6.report_live_sig.clear();
                 self.project.dirty = true;
@@ -1830,14 +1819,14 @@ impl MicroParquetApp {
                 if !self.project.model.measures.iter().any(|m| m.name() == name) {
                     return Err(format!("The measure '{}' is not in the model any more.", name));
                 }
-                let before = self.measures_snapshot();
+                let before = self.measures_state();
                 let keep = micro_parquet::measures::MeasureMeta { kind: Default::default(), date_column: None, ..meta };
                 if keep == micro_parquet::measures::MeasureMeta::default() {
                     self.project.model.measure_meta.remove(&name);
                 } else {
                     self.project.model.measure_meta.insert(name.clone(), keep);
                 }
-                self.push_measures_undo(format!("Folder and target of [{name}]"), before);
+                self.apply_measures_change(format!("Folder and target of [{name}]"), before);
                 self.project.dirty = true;
                 Ok(format!("Saved the folder and target of [{name}]."))
             }
@@ -1868,9 +1857,9 @@ impl MicroParquetApp {
                 if !users.is_empty() {
                     return Err(format!("[{}] is used by {}. Change those first.", name, users.join(", ")));
                 }
-                let before = self.measures_snapshot();
+                let before = self.measures_state();
                 self.project.model.formula_measures.retain(|f| f.name != name);
-                self.push_measures_undo(format!("Delete measure [{name}]"), before);
+                self.apply_measures_change(format!("Delete measure [{name}]"), before);
                 self.shell6.load_measure_draft(None);
                 self.shell6.report_live_sig.clear();
                 self.project.dirty = true;
@@ -1993,7 +1982,7 @@ impl MicroParquetApp {
         }
         self.project.active = true;
         if let Some(prev) = self.project.dashboard.clone() {
-            self.shell6.push_dashboard_undo("Add tile", &prev);
+            self.apply_dashboard_change("Add tile", &prev);
         }
         let mut dash = self.project.dashboard.take().unwrap_or_default();
         if dash.pages.is_empty() {
@@ -2211,7 +2200,7 @@ impl MicroParquetApp {
         if self.shell6.mode.is_read_only() || self.shell6.report.logo == logo {
             return;
         }
-        self.shell6.push_undo("Report logo");
+        self.shell6.propose_edit(micro_parquet::shell6::Panel6::ReportStudio, "Report logo");
         self.shell6.report.logo = logo;
     }
 

@@ -319,7 +319,7 @@ impl MicroParquetApp {
         if idx >= tab.steps.len() {
             return;
         }
-        tab.record_undo();
+        let (tab_id, before, label) = (tab.id, tab.snapshot(), format!("Edit step: {}", step.short_label()));
         // as when a step is added: a pivot's measure formats and the Columns dialog's formats
         if let TransformStep::GroupByPivot { aggs, .. } = &step {
             for a in aggs {
@@ -334,6 +334,7 @@ impl MicroParquetApp {
         }
         tab.steps[idx] = step;
         tab.viewport_offset = 0;
+        self.apply(crate::ui::change::Change::tab(tab_id, before, label));
         self.status_message = status.to_string();
         self.refresh_tab_at(self.active_tab, false, Some(status.to_string()));
     }
@@ -386,12 +387,15 @@ impl MicroParquetApp {
             }
         } else {
             let after = self.insert_after.take();
-            if let Some(tab) = self.tabs.get_mut(self.active_tab) {
-                tab.record_undo();
-                let at = micro_parquet::steps_edit::insert_after(&mut tab.steps, after, step);
+            let mut at = None;
+            self.edit_tab(self.active_tab, format!("Add step: {step_label}"), |tab| {
+                at = Some(micro_parquet::steps_edit::insert_after(&mut tab.steps, after, step));
                 tab.col_formats = updated_formats;
                 tab.viewport_offset = 0;
-                self.selected_step = Some(at);
+                true
+            });
+            if at.is_some() {
+                self.selected_step = at;
             }
             // U2: a folded side panel opens on Steps, so the new step is in view (an open panel keeps its tab: SQL stays on SQL)
             if !self.show_steps_sidebar {
@@ -528,12 +532,12 @@ impl MicroParquetApp {
 
     /// The user picked a summary (or a weight column) for a column of the active tab.
     pub(crate) fn set_summary(&mut self, column: &str, spec: SummarySpec) {
-        if let Some(tab) = self.tabs.get_mut(self.active_tab) {
-            tab.record_undo();
+        self.edit_tab(self.active_tab, format!("Summary of {column}"), |tab| {
             tab.summary.insert(column.to_string(), spec);
             // The old values no longer match the choice; the job replaces them.
             tab.summary_cells.retain(|c| c.column != column);
-        }
+            true
+        });
         self.submit_summary(self.active_tab);
     }
 
@@ -546,9 +550,11 @@ impl MicroParquetApp {
         if tab.control_col == column {
             return false;
         }
-        tab.record_undo();
-        tab.control_col = column;
-        true
+        let label = format!("Control column: {}", column.as_deref().unwrap_or("none"));
+        self.edit_tab(self.active_tab, label, |tab| {
+            tab.control_col = column;
+            true
+        })
     }
 
     /// A tab id nobody has used (ids are never reused, unlike positions).

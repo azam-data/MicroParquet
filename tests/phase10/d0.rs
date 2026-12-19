@@ -94,18 +94,18 @@ fn d0_a_project_without_a_dashboard_saves_byte_for_byte_as_it_was_read() {
         assert!(p.dashboard.is_none());
         assert_eq!(p.to_json().expect("json"), text, "{rel}: the same bytes");
         let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-        assert_eq!(v["project_version"], 4, "{rel}");
+        assert_eq!(v["project_version"], 5, "{rel}");
         assert!(v["dashboard"].is_null(), "{rel}: no dashboard is written as null");
     }
 }
 
 #[test]
-fn d0_a_project_with_a_dashboard_saves_as_version_4_and_opens() {
+fn d0_a_project_with_a_dashboard_saves_as_version_5_and_opens() {
     let mut p = replay_project();
     p.dashboard = Some(dashboard());
     let text = p.to_json().expect("json");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 4);
+    assert_eq!(v["project_version"], 5);
     assert!(Project::from_json(&text, "x").is_ok());
 }
 
