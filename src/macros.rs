@@ -1084,6 +1084,16 @@ pub fn generate_python_polars_code(
                     source_col, new_col
                 ));
             }
+            TransformStep::RoundColumn { column, mode, places } => {
+                // the same rule as the app (crate::round): 15 significant digits first, whole-number columns left as they are
+                py.push_str(PY_ROUND_HELPER);
+                let c = py_escape(column);
+                py.push_str(&format!(
+                    "if not lf.collect_schema()[\"{c}\"].is_integer():\n    lf = lf.with_columns(\n        pl.col(\"{c}\").cast(pl.Float64).map_elements(lambda v: _mp_round(v, \"{}\", {}), return_dtype=pl.Float64).alias(\"{c}\")\n    )\n\n",
+                    mode.python_name(),
+                    places
+                ));
+            }
             TransformStep::CleanLineBreaks { columns, trim_all } => {
                 let list = if columns.is_empty() {
                     "[c for c, t in lf.collect_schema().items() if t == pl.String]".to_string()
@@ -1368,6 +1378,18 @@ fn py_values_expr(name: &str, values: &[String], or_blank: bool, negate: bool) -
 
 /// Python mirror of the picked-values conditions (Phase 6 U7): numbers as numbers, dates as dates,
 /// the rest as text; a blank never matches "in", and is unknown for "not in" unless blank was picked.
+/// v6 D1: the Round step in Python, the same rule as `crate::round::round_value`.
+const PY_ROUND_HELPER: &str = r#"import math as _math
+def _mp_round(v, mode, dp):
+    if v is None or v != v or v in (float("inf"), float("-inf")):
+        return v
+    f = 10 ** min(dp, 6)
+    s = float(f"{abs(v) * f:.14e}")
+    m = _math.floor(s + 0.5) if mode == "nearest" else (_math.ceil(s) if mode == "up" else _math.floor(s))
+    return -(m / f) if v < 0 else m / f
+
+"#;
+
 const PY_VALUES_HELPER: &str = r#"import datetime as _dt
 
 

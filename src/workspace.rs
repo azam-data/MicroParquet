@@ -287,11 +287,11 @@ pub fn view_bar(view: View) -> Vec<BarEntry> {
 }
 
 /// The toolbar of a page in the new shell: the view's own bar (v6 S1: the Projects menu moved to the top bar).
-/// `None` for the pages that have no toolbar row (Home, Measures, Pivots, KPIs, Dashboard, Report).
+/// `None` for the pages that have no toolbar row (Home, Measures, Pivots, KPIs, Dashboard, Report) and for Data, which has
+/// the ribbon instead (v6 D1, `crate::ribbon`).
 pub fn shell_panel_bar(panel: crate::shell6::Panel6) -> Option<Vec<BarEntry>> {
     use crate::shell6::Panel6;
     let view = match panel {
-        Panel6::Data => View::Data,
         Panel6::Visuals => View::Report,
         Panel6::Model => View::Model,
         _ => return None,
@@ -333,7 +333,8 @@ pub fn shell_reachable_commands() -> Vec<CommandId> {
     v.extend(GO_COMMANDS);
     v.extend([CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew]);
     v.extend_from_slice(SETTINGS_ONLY);
-    for panel in [Panel6::Data, Panel6::Visuals, Panel6::Model] {
+    v.extend(crate::ribbon::reachable_commands());
+    for panel in [Panel6::Visuals, Panel6::Model] {
         for (item, _) in shell_panel_bar(panel).unwrap_or_default() {
             match item {
                 BarItem::Cmd(id) => v.push(id),
@@ -349,8 +350,6 @@ pub fn shell_reachable_commands() -> Vec<CommandId> {
             }
         }
     }
-    // the Data panel's own side-panel buttons
-    v.push(CommandId::ToggleAnalytics);
     v
 }
 
@@ -387,6 +386,8 @@ pub fn reachable_commands() -> Vec<CommandId> {
     v.extend(cmds::in_group(CommandGroup::Help).map(|c| c.id));
     v.extend(GO_COMMANDS);
     v.extend([CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew]);
+    // v6 D1: the Data ribbon of the new shell
+    v.extend(crate::ribbon::reachable_commands());
     for view in View::ALL {
         for (item, _) in view_bar(view) {
             match item {

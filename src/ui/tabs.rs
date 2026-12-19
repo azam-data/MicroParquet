@@ -636,6 +636,11 @@ impl MicroParquetApp {
     /// that selects on click, closes on middle click, renames on double click; its cross sits on top
     /// of it (registered after it, so a click on the cross is the cross's, not the tab's).
     pub(crate) fn render_tab_strip_panel(&mut self, ctx: &egui::Context) {
+        // v6 D1: the Data page's ribbon sits above its tab strip
+        if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Data {
+            let rects = self.render_data_ribbon(ctx);
+            self.ws.bar_rects.extend(rects);
+        }
         // the tabs of the view (the Model and Dashboard views have none)
         let view = self.ws.view;
         let listed = self.visible_tab_indexes(view);

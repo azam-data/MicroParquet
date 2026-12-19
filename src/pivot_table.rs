@@ -1078,6 +1078,11 @@ pub fn pivot_rows_of(steps: &[TransformStep], steps_run: usize) -> PivotRows {
                 later_made.retain(|c| c != old_name);
                 later_made.push(new_name.clone());
             }
+            TransformStep::RoundColumn { column, .. } => {
+                if labels.contains(column) {
+                    return no(format!("a step after the pivot rounds '{}', a row field of the pivot.", column));
+                }
+            }
             TransformStep::ConvertToNumber { columns } => {
                 if let Some(l) = labels.iter().find(|l| columns.contains(l)) {
                     return no(format!("a step after the pivot sets '{}', a row field of the pivot, to Number.", l));
@@ -1202,6 +1207,11 @@ fn track_pivot_totals(steps: &[TransformStep]) -> PivotTracking {
             TransformStep::RenameColumn { old_name, new_name } => {
                 if let Some(l) = labels.iter_mut().find(|l| *l == old_name) {
                     *l = new_name.clone();
+                }
+            }
+            TransformStep::RoundColumn { column, .. } => {
+                if labels.contains(column) {
+                    t.lost = true;
                 }
             }
             TransformStep::ConvertToNumber { columns } => {
