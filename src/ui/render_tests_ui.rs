@@ -113,7 +113,7 @@ fn ui1_the_rail_switches_views_and_each_view_lists_its_own_tabs_at_three_sizes()
         assert_eq!(rig.app.view(), View::Model, "{what}");
         assert!(strip_texts(&p).iter().all(|t| !has_text(&[t.clone()], "Book")), "{what}: Model has no tab strip");
         // back to Report by the command (Ctrl+K "Go to the Report view")
-        rig.app.run_command(&rig.ctx.clone(), CommandId::GoReport);
+        rig.app.run_command(&rig.ctx.clone(), CommandId::GoVisuals);
         rig.draw(3);
         assert_eq!(rig.app.view(), View::Report, "{what}");
         assert!(rig.app.active_tab_in_view(), "{what}: a view that does not list the active tab shows one of its own");
@@ -234,50 +234,31 @@ fn ui5_every_empty_view_says_what_to_do_and_its_buttons_work() {
 // ------------------------------------------------------------------------------------------------ Ctrl+K
 
 #[test]
-fn ui6_the_empty_search_lists_what_you_used_last_and_phrases_to_try_and_a_click_on_a_phrase_types_it() {
+fn ui6_the_empty_search_lists_what_you_used_last_first_then_every_action_and_typing_finds_a_command() {
+    // v6 S4: the prototype's search has no RECENT / TRY TYPING headings; the recently used simply come first
     let mut rig = rig_ui("ui6_k", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     let what = rig.what.clone();
-    #[cfg(feature = "banking")]
-    { rig.app.recent_commands = vec![CommandId::GapLadder, CommandId::Pivot]; }
-    #[cfg(not(feature = "banking"))]
-    { rig.app.recent_commands = vec![CommandId::Pivot, CommandId::Sort]; }
+    rig.app.recent_commands = vec![CommandId::Pivot, CommandId::Sort];
     rig.app.open_command_palette();
     let p = rig.draw(4);
     let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
-    for want in ["RECENT", "TRY TYPING", "ALL ACTIONS"] {
-        assert!(texts.iter().any(|t| t == want), "{what}: '{want}' in {:?}", texts.iter().take(40).collect::<Vec<_>>());
+    let pivot = texts.iter().position(|t| t.contains("Pivot")).expect("pivot is listed");
+    let sort = texts.iter().position(|t| t.contains("Sort")).expect("sort is listed");
+    assert!(pivot < sort, "{what}: the recent commands come first, newest first: {:?}", texts.iter().take(12).collect::<Vec<_>>());
+    for gone in ["RECENT", "TRY TYPING", "ALL ACTIONS"] {
+        assert!(!texts.iter().any(|t| t == gone), "{what}: the prototype has no '{gone}' heading");
     }
-    let recent_head = texts.iter().position(|t| t == "RECENT").expect("heading");
-    let try_head = texts.iter().position(|t| t == "TRY TYPING").expect("heading");
-    #[cfg(feature = "banking")]
-    let first_recent = texts.iter().position(|t| t.contains("Liquidity gap ladder")).expect("the gap ladder is listed");
-    #[cfg(not(feature = "banking"))]
-    let first_recent = texts.iter().enumerate().skip(recent_head + 1).find(|(_, t)| t.contains("Pivot")).map(|(i, _)| i).expect("pivot is listed");
-    assert!(recent_head < first_recent && first_recent < try_head, "{what}: the recent commands come first");
-    // the workflow tag at the right of a result is the new name, not the old menu
-    #[cfg(feature = "banking")]
-    assert!(texts.iter().any(|t| t == "Analyse"), "{what}: the gap ladder is tagged Analyse");
-    // a click on a phrase types it
-    #[cfg(feature = "banking")]
-    {
-        let (_, b) = p.boxes.iter().find(|(t, _)| t.contains("nim") && t.contains("\u{2192}")).cloned().unwrap_or_else(|| panic!("{what}: the 'nim' phrase in {texts:?}"));
-        rig.click_later(b.center());
-        assert_eq!(rig.app.command_query, "nim", "{what}");
+    // the group word at the left of a row is upper case, as in the prototype
+    assert!(texts.iter().any(|t| t == "DATA"), "{what}: rows carry their group in capitals");
+    for (q, want) in [("as of", "Set the as-of date"), ("settings", "Settings"), ("go to kpis", "Go to KPIs")] {
+        rig.app.command_query = q.to_string();
         let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("Model measures")), "{what}: 'nim' finds the measures");
-        // the words a banker types find the model steps and the Settings dialog
-        for (q, want) in [("as of", "Set the as-of date"), ("crore", "Show money in Crore"), ("settings", "Settings")] {
-            rig.app.command_query = q.to_string();
-            let p = rig.draw(3);
-            assert!(p.boxes.iter().any(|(t, _)| t.contains(want)), "{what}: '{q}' finds '{want}'");
-        }
+        assert!(p.boxes.iter().any(|(t, _)| t.contains(want)), "{what}: '{q}' finds '{want}'");
     }
-    #[cfg(not(feature = "banking"))]
-    {
-        rig.app.command_query = "settings".to_string();
-        let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("Settings")), "{what}: 'settings' finds 'Settings'");
-    }
+    rig.app.command_query = "zzzz".to_string();
+    let p = rig.draw(3);
+    assert!(p.boxes.iter().any(|(t, _)| t.contains("No matching commands for \"zzzz\"")), "{what}: says nothing matches");
+    rig.app.command_query.clear();
     // the box in the bar is wide and says what it searches
     let bar = { rig.draw(2); rig.app.ws.bar_rects.clone() };
     assert!(rect_in(&bar, "Search", &what).width() >= theme::SEARCH_MIN_W, "{what}");
