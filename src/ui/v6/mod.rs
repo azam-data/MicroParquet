@@ -1,5 +1,6 @@
 //! v6 screens: one file per page, plus the shell's top bar. Screen code here only lays out and calls the app and the engine.
 
+pub mod home;
 pub mod kpis;
 pub mod pivots;
 pub mod project_name;
@@ -101,6 +102,81 @@ pub mod words {
             F::BdtLakh => "Lakh",
             F::BdtCrore => "Crore",
         }
+    }
+
+    /// The Home page (v6 S2): wording as in the prototype's renderHomeWorkspace.
+    pub mod home {
+        pub const GOOD_MORNING: &str = "Good morning";
+        pub const GOOD_AFTERNOON: &str = "Good afternoon";
+        pub const GOOD_EVENING: &str = "Good evening";
+        pub const EYEBROW: &str = "Local-First Analytical Workspace";
+        pub const TITLE_TAIL: &str = "open a file and start.";
+        pub const SUB: &str = "No project needed to start: everything works on an unsaved session, and Save turns it into a project (.mpproj).";
+        pub const NEW_PROJECT: &str = "New Project";
+        pub const NEW_PROJECT_TIP: &str = "Start a new, empty project";
+        pub const OPEN_PROJECT: &str = "Open Project";
+        pub const OPEN_PROJECT_TIP: &str = "Open a saved project (.mpproj)";
+        pub const BRING: &str = "Bring Data In";
+        pub const PILL_CSV: &str = "CSV / Parquet";
+        pub const PILL_CSV_TIP: &str = "Open a CSV or Parquet file";
+        pub const PILL_EXCEL: &str = "Excel";
+        pub const PILL_EXCEL_TIP: &str = "Open an Excel workbook (.xlsx)";
+        pub const PILL_JSON: &str = "JSON";
+        pub const PILL_JSON_TIP: &str = "Open a JSON or NDJSON file";
+        pub const PILL_HTML: &str = "HTML table";
+        pub const PILL_HTML_TIP: &str = "Open the first table of an HTML file";
+        pub const PILL_PDF: &str = "PDF publication";
+        pub const PILL_PDF_TIP: &str = "Read a table or values from a PDF publication";
+        pub const PILL_PASTE: &str = "Paste clipboard";
+        pub const PILL_PASTE_TIP: &str = "Paste a table from the clipboard";
+        pub const PILL_APPEND: &str = "Append folder";
+        pub const PILL_APPEND_TIP: &str = "Stack every file of a folder into one table";
+        pub const PILL_STACK: &str = "Stack / merge files";
+        pub const PILL_STACK_TIP: &str = "Stack files with the same columns into one table";
+        pub const PILL_BATCH: &str = "Batch folder converter";
+        pub const PILL_BATCH_TIP: &str = "Convert a whole folder tree between CSV and Parquet";
+        pub const PILL_DIRECT: &str = "CSV \u{2192} Parquet (direct)";
+        pub const PILL_DIRECT_TIP: &str = "Convert one CSV to Parquet without opening it";
+        pub const AUTO_EXPLORE: &str = "Auto-Explore this file";
+        pub const AUTO_EXPLORE_OFF: &str = "Open a file first: Auto-Explore builds the dashboard from it";
+        pub const AUTO_EXPLORE_HINT: &str = "Builds a starter dashboard from any open file: KPI cards and charts, all from the full table.";
+        pub const WHATS_NEW_LINK: &str = "What's new in this version \u{25b8}";
+        pub const RECENT: &str = "Recent Projects";
+        pub const LOCAL_NOTE: &str = "All files stay 100% local on disk";
+        pub const NO_RECENT: &str = "No recent projects yet. Save a project and it is listed here.";
+        pub const BADGE_OPEN: &str = "Open";
+        pub const BADGE_SAVED: &str = "Saved";
+        pub const BADGE_MISSING: &str = "Missing";
+        pub const OPEN: &str = "Open";
+        pub const ACTIVE_NOW: &str = "Active now";
+        pub const JUST_NOW: &str = "Just now";
+        pub const MISSING_META: &str = "The file is no longer there";
+        pub const MISSING_TIP: &str = "This project file was moved or deleted";
+        pub const STAT_TABLES: &str = "Open tables";
+        pub const STAT_ROWS: &str = "Rows";
+        pub const STAT_CONTROL: &str = "Control";
+        pub const STAT_RECON: &str = "Reconciliation";
+        pub const STATS_NONE: &str = "No table open yet. Open a file and its totals show here.";
+        pub const OPEN_PIVOTS: &str = "Open Pivots";
+        pub const OPEN_VISUALS: &str = "Open Visuals";
+        pub const OPEN_DASHBOARD: &str = "Open Dashboard";
+        pub const SAMPLES: &str = "Try sample projects";
+        pub const SAMPLE_TIP: &str = "Load this sample table (offline)";
+        pub const WHATS_NEW_TITLE: &str = "What's new in this version";
+        pub const ADDED_TITLE: &str = "Added";
+        pub const ADDED: [&str; 5] = [
+            "Top bar: Projects menu, Save, Undo and Redo; the bar is the window's title bar",
+            "Rail: nine pages, folded or open",
+            "Home: recent projects, Stack, Batch folder converter, direct CSV \u{2192} Parquet, Auto-Explore",
+            "One number formatter for every unit, with Billions added",
+            "One change path: every edit can be undone and is written to the step log",
+        ];
+        pub const EGUI_TITLE: &str = "Changed: egui workarounds";
+        pub const EGUI: [(&str, &str); 3] = [
+            ("Blurred glass behind dialogs", "Plain dimmed tint (egui can't blur)"),
+            ("Inter font with tabular digits", "Source Sans 3 (egui can't switch tabular digits on)"),
+            ("Emoji icons on the Home buttons", "Phosphor line icons (egui draws no colour emoji)"),
+        ];
     }
 
     pub const PIVOTS_TITLE: &str = "Pivots";
