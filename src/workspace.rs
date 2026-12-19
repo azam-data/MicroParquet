@@ -293,7 +293,7 @@ pub fn shell_panel_bar(panel: crate::shell6::Panel6) -> Option<Vec<BarEntry>> {
     use crate::shell6::Panel6;
     let view = match panel {
         Panel6::Visuals => View::Report,
-        Panel6::Model => View::Model,
+        // v6 M1: the Model page has its own header and inspector (MODEL_PAGE_COMMANDS)
         _ => return None,
     };
     Some(view_bar(view))
@@ -311,6 +311,10 @@ pub fn shell_top_bar_commands() -> Vec<CommandId> {
     v.extend([CommandId::ProjectSave, CommandId::Undo, CommandId::Redo, CommandId::ToggleTheme, CommandId::Settings, CommandId::About]);
     v
 }
+
+/// v6 M1: the set-up commands the Model page reaches: New Connection and the link cards (Links), Open key check…, Calendar set-up…,
+/// the as-of box and the six set-up steps (each opens its step), Step-by-step set-up….
+pub const MODEL_PAGE_COMMANDS: [CommandId; 6] = [CommandId::ModelSetup, CommandId::ModelLinks, CommandId::ModelKeyCheck, CommandId::ModelCalendar, CommandId::ModelAsOf, CommandId::ModelMeasures];
 
 /// The nine rail pages as commands, in rail order (v6 S4: the search can take you to every page).
 pub const GO_COMMANDS: [CommandId; 9] = [
@@ -334,7 +338,8 @@ pub fn shell_reachable_commands() -> Vec<CommandId> {
     v.extend([CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew]);
     v.extend_from_slice(SETTINGS_ONLY);
     v.extend(crate::ribbon::reachable_commands());
-    for panel in [Panel6::Visuals, Panel6::Model] {
+    v.extend(MODEL_PAGE_COMMANDS);
+    for panel in [Panel6::Visuals] {
         for (item, _) in shell_panel_bar(panel).unwrap_or_default() {
             match item {
                 BarItem::Cmd(id) => v.push(id),
@@ -591,97 +596,6 @@ pub fn first_open_step(steps: &[StepInfo]) -> ModelStep {
     steps.iter().find(|s| matches!(s.state, StepState::Todo | StepState::Problem)).map(|s| s.step).unwrap_or(ModelStep::Measures)
 }
 
-// ------------------------------------------------------------------------------------------------- the diagram
-
-/// A table in the relationship diagram.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DiagramNode {
-    pub key: String,
-    pub title: String,
-    /// Column of the diagram, from the left: data tables first, lookups after.
-    pub column: usize,
-    pub row: usize,
-}
-
-/// A link in the diagram: data table → lookup table, and what its key check says.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DiagramEdge {
-    pub from: String,
-    pub to: String,
-    /// "Matched", "2 duplicate keys", "Not checked"…
-    pub status: String,
-    pub bad: bool,
-}
-
-/// What the diagram draws.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct Diagram {
-    pub nodes: Vec<DiagramNode>,
-    pub edges: Vec<DiagramEdge>,
-    pub columns: usize,
-    pub rows: usize,
-}
-
-/// A link as the diagram needs it: the keys and titles of the two tabs and the key check's words.
-#[derive(Clone, Debug)]
-pub struct DiagramLink {
-    pub data_key: String,
-    pub data_title: String,
-    pub lookup_key: String,
-    pub lookup_title: String,
-    pub status: String,
-    pub bad: bool,
-}
-
-/// Lays the tables out: a table that is only ever a data table is in the first column, a table some link reads as a lookup is in
-/// the next column after every table that points to it. The calendar (when there is one) is a lookup too, in the last column, with
-/// an edge from each table that has a date link. Order inside a column follows the order the links were made.
-pub fn layout_diagram(links: &[DiagramLink], calendar: Option<(&str, &str)>, date_links: &[(String, String)]) -> Diagram {
-    let mut all: Vec<DiagramLink> = links.to_vec();
-    if let Some((cal_key, cal_title)) = calendar {
-        for (data_key, data_title) in date_links {
-            all.push(DiagramLink { data_key: data_key.clone(), data_title: data_title.clone(), lookup_key: cal_key.to_string(), lookup_title: cal_title.to_string(), status: "Date link".to_string(), bad: false });
-        }
-    }
-    let mut order: Vec<(String, String)> = Vec::new();
-    for l in &all {
-        for (k, t) in [(&l.data_key, &l.data_title), (&l.lookup_key, &l.lookup_title)] {
-            if !order.iter().any(|(ok, _)| ok == k) {
-                order.push((k.clone(), t.clone()));
-            }
-        }
-    }
-    // a column is one more than the deepest table that points to the table (links never loop; the bound keeps a bad file from looping us)
-    let mut col: Vec<usize> = vec![0; order.len()];
-    let idx = |k: &str| order.iter().position(|(ok, _)| ok == k);
-    for _ in 0..order.len() {
-        let mut changed = false;
-        for l in &all {
-            if let (Some(a), Some(b)) = (idx(&l.data_key), idx(&l.lookup_key)) {
-                if a != b && col[b] < col[a] + 1 {
-                    col[b] = col[a] + 1;
-                    changed = true;
-                }
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
-    let mut counts: Vec<usize> = Vec::new();
-    let mut nodes = Vec::new();
-    for (i, (key, title)) in order.iter().enumerate() {
-        let c = col[i];
-        if counts.len() <= c {
-            counts.resize(c + 1, 0);
-        }
-        nodes.push(DiagramNode { key: key.clone(), title: title.clone(), column: c, row: counts[c] });
-        counts[c] += 1;
-    }
-    let edges = all.iter().map(|l| DiagramEdge { from: l.data_key.clone(), to: l.lookup_key.clone(), status: l.status.clone(), bad: l.bad }).collect();
-    Diagram { nodes, edges, columns: counts.len(), rows: counts.iter().copied().max().unwrap_or(0) }
-}
-
 // ------------------------------------------------------------------------------------------------- empty screens
 
 /// What a button of an empty screen does.
@@ -719,7 +633,6 @@ pub struct HintState {
     pub report_tabs: usize,
     pub project: bool,
     pub dashboard: bool,
-    pub links: usize,
 }
 
 fn card(title: &'static str, body: &'static str, button: &'static str, action: HintAction) -> HintCard {
@@ -759,14 +672,6 @@ pub fn empty_hint(view: View, s: HintState) -> Option<Hint> {
                     card("Send a table", "Show the table you are working on in the report", "Send to report", HintAction::Run(CommandId::SendToReport)),
                 ]
             },
-        }),
-        View::Model if s.links == 0 => Some(Hint {
-            title: "The model is empty",
-            line: "Link your lookups (branch master, product master, GL map) to the data, then set the calendar and the as-of date.",
-            cards: vec![
-                card("Set up the model", "Tables, links, key check, calendar, as-of date and measures, one step at a time", "Start set-up\u{2026}", HintAction::Run(CommandId::ModelSetup)),
-                card("Open files first", "The model links tables that are open as tabs", "Go to Data", HintAction::Go(View::Data)),
-            ],
         }),
         _ => None,
     }
@@ -960,35 +865,6 @@ mod tests {
         assert_eq!(ModelStep::Measures.next(), None);
     }
 
-    fn link(d: &str, l: &str, status: &str, bad: bool) -> DiagramLink {
-        DiagramLink { data_key: d.into(), data_title: d.to_uppercase(), lookup_key: l.into(), lookup_title: l.to_uppercase(), status: status.into(), bad }
-    }
-
-    #[test]
-    fn the_diagram_puts_data_tables_left_and_lookups_to_their_right() {
-        let d = layout_diagram(&[link("tb", "branch", "Matched", false), link("tb", "product", "2 duplicate keys", true), link("budget", "branch", "Matched", false)], Some(("cal", "Calendar")), &[("tb".into(), "TB".into())]);
-        let at = |k: &str| d.nodes.iter().find(|n| n.key == k).map(|n| (n.column, n.row)).unwrap_or((99, 99));
-        assert_eq!(at("tb"), (0, 0));
-        assert_eq!(at("budget"), (0, 1));
-        assert_eq!(at("branch"), (1, 0));
-        assert_eq!(at("product"), (1, 1));
-        assert_eq!(at("cal"), (1, 2), "the calendar is a lookup of the table with a date link");
-        assert_eq!((d.columns, d.rows), (2, 3));
-        assert_eq!(d.edges.len(), 4);
-        assert!(d.edges.iter().any(|e| e.bad && e.to == "product"));
-        assert_eq!(d.edges.last().map(|e| e.status.as_str()), Some("Date link"));
-    }
-
-    #[test]
-    fn a_chain_of_lookups_gets_a_column_each_and_a_loop_cannot_hang_the_layout() {
-        let chain = layout_diagram(&[link("a", "b", "", false), link("b", "c", "", false)], None, &[]);
-        let col = |k: &str| chain.nodes.iter().find(|n| n.key == k).map(|n| n.column);
-        assert_eq!((col("a"), col("b"), col("c")), (Some(0), Some(1), Some(2)));
-        let looped = layout_diagram(&[link("a", "b", "", false), link("b", "a", "", false)], None, &[]);
-        assert_eq!(looped.nodes.len(), 2);
-        assert!(layout_diagram(&[], None, &[]).nodes.is_empty());
-    }
-
     #[test]
     fn each_empty_view_says_what_to_do_next_and_the_buttons_do_something() {
         let none = HintState::default();
@@ -1002,7 +878,7 @@ mod tests {
         assert!(empty_hint(View::Report, HintState { report_tabs: 1, ..none }).is_none());
         assert!(empty_hint(View::Report, HintState { dashboard: true, ..none }).is_some(), "the dashboard is its own view: an empty Report still says what to do");
         assert!(empty_hint(View::Dashboard, none).is_none(), "the Dashboard view has its own empty-page cards");
-        assert!(empty_hint(View::Model, none).is_some() && empty_hint(View::Model, HintState { links: 1, ..none }).is_none());
+        assert!(empty_hint(View::Model, none).is_none(), "v6 M1: the Model page draws its tables and set-up, empty or not");
         for v in View::ALL {
             if let Some(h) = empty_hint(v, none) {
                 assert!(!h.title.is_empty() && !h.line.is_empty() && h.cards.iter().all(|c| !c.button.is_empty() && !c.body.is_empty()));
