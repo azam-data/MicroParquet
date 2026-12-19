@@ -91,7 +91,6 @@ pub mod reconcile;
 pub mod schema;
 pub mod shell;
 pub mod analytics;
-pub mod model_page;
 pub mod model_flow;
 pub mod sort;
 pub mod sort_lists;
@@ -174,6 +173,8 @@ mod v6_s2_tests;
 mod v6_s3_tests;
 #[cfg(test)]
 mod v6_s4_tests;
+#[cfg(test)]
+mod v6_m1_tests;
 #[cfg(test)]
 mod u2_tests;
 #[cfg(test)]

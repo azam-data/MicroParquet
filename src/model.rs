@@ -234,6 +234,26 @@ pub fn type_word(dt: &DataType) -> &'static str {
     }
 }
 
+/// v6 M1: a column's kind on a Model page card, as the prototype names it: Text, Date, Int64, Decimal, Boolean.
+pub fn card_type_word(dt: &DataType) -> String {
+    match dt {
+        DataType::String => "Text".to_string(),
+        DataType::Boolean => "Boolean".to_string(),
+        DataType::Date => "Date".to_string(),
+        DataType::Datetime(..) => "Date time".to_string(),
+        DataType::Float32 | DataType::Float64 | DataType::Decimal(..) => "Decimal".to_string(),
+        DataType::Int8 => "Int8".to_string(),
+        DataType::Int16 => "Int16".to_string(),
+        DataType::Int32 => "Int32".to_string(),
+        DataType::Int64 => "Int64".to_string(),
+        DataType::UInt8 => "UInt8".to_string(),
+        DataType::UInt16 => "UInt16".to_string(),
+        DataType::UInt32 => "UInt32".to_string(),
+        DataType::UInt64 => "UInt64".to_string(),
+        d => format!("{d}"),
+    }
+}
+
 fn pair_list(keys: &[KeyPair]) -> String {
     keys.iter().map(|k| format!("{} \u{2194} {}", k.data, k.lookup)).collect::<Vec<_>>().join(", ")
 }
@@ -403,6 +423,35 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 impl KeyCheck {
+    /// v6 M1: every lookup key is there once and none is blank (the Model page's "Unique ✓").
+    pub fn lookup_unique(&self) -> bool {
+        self.duplicate_keys == 0 && self.lookup_blank_keys == 0
+    }
+
+    /// v6 M1: how many different keys the lookup has (a repeated key counts once), for "Unique ✓ (8/8)".
+    pub fn lookup_distinct(&self) -> usize {
+        self.lookup_rows.saturating_sub(self.duplicate_rows) + self.duplicate_keys
+    }
+
+    /// v6 M1: the sum of the chosen value column over every unmatched data row; `None` when no number column was chosen.
+    /// No unmatched keys sum to 0 whatever the column.
+    pub fn unmatched_total(&self) -> Option<f64> {
+        if self.unmatched.is_empty() {
+            return Some(0.0);
+        }
+        self.value_column.as_ref()?;
+        Some(self.unmatched.iter().filter_map(|u| u.sum).sum())
+    }
+
+    /// v6 M1: "0 (sum 0.00)", "3 (sum 1,250.75)", or "3" when no value column was picked (the key check picks one).
+    pub fn unmatched_text(&self) -> String {
+        let n = crate::models::format_with_commas(self.unmatched.len() as f64, 0);
+        match self.unmatched_total() {
+            Some(s) => format!("{} (sum {})", n, crate::models::format_with_commas(s, 2)),
+            None => n,
+        }
+    }
+
     pub fn status(&self) -> LinkStatus {
         let mut reasons = Vec::new();
         if self.duplicate_keys > 0 {

@@ -218,16 +218,7 @@ fn ui5_every_empty_view_says_what_to_do_and_its_buttons_work() {
         let list = rig.app.ws.hint_rects.clone();
         click_name(&mut rig, &list, "Go to Data");
         assert_eq!(rig.app.view(), View::Data, "{what}");
-        // Model with nothing says the model needs a project; with one it offers the set-up
-        rig.app.switch_view(View::Model);
-        rig.draw(3);
-        assert!(rig.app.ws.model_rects.iter().any(|(n, _)| n == "Save project as"), "{what}: no project, so it says so: {:?}", rig.app.ws.model_rects);
-        rig.app.project.active = true;
-        rig.draw(3);
-        assert!(rig.app.ws.hint_rects.iter().any(|(n, _)| n == "Start set-up\u{2026}"), "{what}: {:?}", rig.app.ws.hint_rects);
-        let list = rig.app.ws.hint_rects.clone();
-        click_name(&mut rig, &list, "Start set-up\u{2026}");
-        assert_eq!(rig.app.active_tool, ActiveToolModal::ModelTables, "{what}: with nothing open the set-up starts at Tables");
+        // v6 M1: the Model page has no empty screen: it draws the open tables and its set-up (src/ui/v6_m1_tests.rs)
     }
 }
 
@@ -364,40 +355,6 @@ fn ui9_the_model_setup_is_one_window_with_a_strip_of_steps_and_back_and_next() {
         rig.app.project.active = false;
         rig.app.run_command(&rig.ctx.clone(), CommandId::ModelSetup);
         assert_eq!(rig.app.active_tool, ActiveToolModal::ModelNoProject, "{what}");
-    }
-}
-
-#[test]
-fn ui10_the_model_view_draws_the_links_as_a_diagram_with_their_state_and_each_card_opens_its_step() {
-    for (ppp, w, h) in SIZES3 {
-        let mut rig = rig_ui("ui10_model", ppp, w, h);
-        let what = rig.what.clone();
-        let book = rig.app.tabs.iter().find(|t| t.title == "Book").map(|t| t.id).expect("Book");
-        let other = rig.app.tabs.iter().find(|t| t.title == "Other").map(|t| t.id).expect("Other");
-        let (kb, ko) = (rig.app.model_ensure_key(book), rig.app.model_ensure_key(other));
-        rig.app.project.model.links.push(micro_parquet::model::Link { data_tab: kb, lookup_tab: ko, keys: vec![micro_parquet::model::KeyPair { data: "Region".into(), lookup: "Region".into() }], unmatched_value: None });
-        rig.app.switch_view(View::Model);
-        rig.draw(5);
-        let list = rig.app.ws.model_rects.clone();
-        let (nb, no) = (rect_in(&list, "Node Book", &what), rect_in(&list, "Node Other", &what));
-        assert!(nb.right() < no.left(), "{what}: the data table is left of its lookup: {nb:?} {no:?}");
-        assert!(list.iter().any(|(n, _)| n.starts_with("Link ")), "{what}: the link says what its key check found: {:?}", list.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>());
-        for (n, r) in &list {
-            assert!(r.left() >= theme::RAIL_W - 0.5 || n.starts_with("Node") || n.starts_with("Link"), "{what}: '{n}' {r:?}");
-        }
-        // the steps are clickable and the cards open their step
-        click_name(&mut rig, &list, "Change As-of date");
-        assert_eq!(rig.app.active_tool, ActiveToolModal::ModelAsOf, "{what}");
-        rig.app.active_tool = ActiveToolModal::None;
-        rig.draw(2);
-        let list = rig.app.ws.model_rects.clone();
-        click_name(&mut rig, &list, "Step Key check");
-        assert_eq!(rig.app.active_tool, ActiveToolModal::ModelKeyCheck, "{what}");
-        rig.app.active_tool = ActiveToolModal::None;
-        rig.draw(2);
-        let list = rig.app.ws.model_rects.clone();
-        click_name(&mut rig, &list, "Set up");
-        assert_eq!(rig.app.active_tool, ActiveToolModal::ModelKeyCheck, "{what}: the set-up starts at the first step that needs work (the links are not checked)");
     }
 }
 

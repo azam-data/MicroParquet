@@ -15,6 +15,9 @@ use micro_parquet::steps_edit::TabSnapshot;
 /// The measures as they are (formula measures, and the model measures' folders and targets).
 pub(crate) type MeasuresState = (Vec<micro_parquet::model::SavedFormulaMeasure>, std::collections::BTreeMap<String, micro_parquet::measures::MeasureMeta>);
 
+/// v6 M1: the model as the Model page changes it: the links, the as-of date and the calendar's settings.
+pub(crate) type ModelUndoState = (Vec<micro_parquet::model::Link>, micro_parquet::model::AsOf, Option<micro_parquet::dates::CalendarSettings>);
+
 /// What a change touched, as it was before it.
 #[derive(Debug)]
 pub(crate) enum Before {
@@ -195,5 +198,39 @@ impl MicroParquetApp {
         let mut snap = self.shell6.capture_undo_snapshot();
         snap.dashboard = Some(Some(before.clone()));
         self.apply(Change::pages(Panel6::DashboardStudio, label, snap));
+    }
+
+    /// v6 M1: the model's links, as-of date and calendar settings as they are now.
+    pub(crate) fn model_undo_state(&self) -> ModelUndoState {
+        let m = &self.project.model;
+        (m.links.clone(), m.as_of.clone(), m.calendar.as_ref().map(|c| c.settings))
+    }
+
+    /// v6 M1: a change to the model's links, as-of date or calendar settings (`before`: as they were).
+    pub(crate) fn apply_model_change(&mut self, label: impl Into<String>, before: ModelUndoState) {
+        let mut snap = self.shell6.capture_undo_snapshot();
+        snap.model = Some(before);
+        self.project.dirty = true;
+        self.apply(Change::pages(Panel6::Model, label, snap));
+    }
+
+    /// v6 M1: puts the model back as it was (Undo, Redo). A link that changed is checked again; the calendar is rebuilt when its
+    /// settings changed.
+    pub(crate) fn restore_model_undo_state(&mut self, (links, as_of, settings): ModelUndoState) {
+        if links != self.project.model.links {
+            self.project.model.links = links;
+            self.project.model_ui.selected = None;
+            self.project.dirty = true;
+        }
+        if as_of != self.project.model.as_of {
+            self.project.model.as_of = as_of;
+            self.project.dirty = true;
+        }
+        if let Some(s) = settings {
+            if self.project.model.calendar.as_ref().is_some_and(|c| c.settings != s) {
+                self.model_calendar_set_settings(s);
+                self.project.dirty = true;
+            }
+        }
     }
 }

@@ -2,6 +2,8 @@
 
 pub mod home;
 pub mod kpis;
+pub mod model;
+pub mod model_link;
 pub mod pivots;
 pub mod project_name;
 pub mod rail;
@@ -105,6 +107,67 @@ pub mod words {
             F::BdtLakh => "Lakh",
             F::BdtCrore => "Crore",
         }
+    }
+
+    /// The Model page (v6 M1): wording as in the prototype's renderModelWorkspace and openRelationshipDialog.
+    pub mod model {
+        pub const TITLE: &str = "Star-Schema Data Model";
+        pub const HINT: &str = "Drag cards freely \u{b7} Click any connector line to edit relationship";
+        pub const NEW_CONNECTION: &str = "+ New Connection";
+        pub const AUTO_LAYOUT: &str = "Auto-Layout";
+        pub const AUTO_LAYOUT_DONE: &str = "Star schema arranged cleanly";
+        pub const NO_TABLES: &str = "No tables yet. Open a file in Data and its table shows here.";
+        pub const FACT: &str = "Fact";
+        pub const LOOKUP: &str = "Lookup";
+        pub const DATE: &str = "Date";
+        pub const TABLE: &str = "Table";
+        pub const ACTIVE_LINKS: &str = "Active Links";
+        pub const ADD: &str = "+ Add";
+        pub const NO_LINKS: &str = "No links yet. + Add joins a lookup to a data table.";
+        pub const CARDINALITY: &str = "1:*";
+        pub const PILL: &str = "1\u{2192}*";
+        pub const SINGLE: &str = "Single";
+        pub const KEY_CHECK: &str = "Key Uniqueness Check";
+        pub const UNMATCHED_IN: &str = "Unmatched keys in";
+        pub const UNMATCHED_TIP: &str = "Data keys with no row in the lookup, and the sum of the value column they carry. Open key check\u{2026} lists them and picks the value column.";
+        pub const NO_VALUE_COLUMN_TIP: &str = "Pick the value column in Open key check\u{2026} to see the sum these keys carry.";
+        pub const OPEN_KEY_CHECK: &str = "Open key check\u{2026}";
+        pub const UNIQUE: &str = "Unique";
+        pub const DUPLICATES: &str = "Duplicates";
+        pub const CHECKING: &str = "Checking\u{2026}";
+        pub const CANT_CHECK: &str = "Can't check";
+        pub const CALENDAR: &str = "Calendar & As-Of Date";
+        pub const AS_OF: &str = "Reporting As-Of Date (D/M/Y)";
+        pub const AS_OF_LATEST_TIP: &str = "The latest date in the data. Type a date (day/month/year) and press Enter to fix it; clear the box and press Enter to follow the latest data again.";
+        pub const AS_OF_NEEDS_CALENDAR: &str = "Needs the calendar";
+        pub const NEEDS_CALENDAR_TIP: &str = "Turn the model calendar on first: Calendar set-up\u{2026}";
+        pub const CALENDAR_SETUP: &str = "Calendar set-up\u{2026}";
+        pub const FY_START: &str = "Fiscal Year Start";
+        pub const FY_MONTHS: [u32; 4] = [1, 4, 7, 10];
+        pub const SETUP_STEPS: &str = "Set-up steps";
+        pub const STEP_BY_STEP: &str = "Step-by-step set-up\u{2026}";
+        pub const TODO: &str = "To do";
+        pub const OPTIONAL: &str = "Optional";
+        pub const DLG_EDIT: &str = "Edit Relationship";
+        pub const DLG_NEW: &str = "New Relationship Connection";
+        pub const FROM_TABLE: &str = "From Table (Lookup / 1)";
+        pub const FROM_COLUMN: &str = "From Column";
+        pub const TO_TABLE: &str = "To Table (Fact / *)";
+        pub const TO_COLUMN: &str = "To Column";
+        pub const CARDINALITY_LABEL: &str = "Cardinality";
+        pub const ONE_TO_MANY: &str = "One-to-Many (1:*)";
+        pub const CARDINALITY_TIP: &str = "A link always joins one lookup row to many data rows.";
+        pub const CROSS_FILTER: &str = "Cross-Filter Direction";
+        pub const CROSS_FILTER_TIP: &str = "Filters on the lookup's fields narrow the data table. Filtering the other way is not offered.";
+        pub const KEY_VALIDATION: &str = "Key Validation";
+        pub const DUPLICATE_WARNING: &str = "Duplicate Warning";
+        pub const CHECKED_ON_SAVE: &str = "Checked when you save";
+        pub const MORE_KEYS: &str = "Also matched on";
+        pub const DELETE: &str = "Delete Connection";
+        pub const CANCEL: &str = "Cancel";
+        pub const SAVE: &str = "Save Connection";
+        pub const SAME_TABLE: &str = "From and To tables must be different";
+        pub const PICK_TABLES: &str = "Open at least two tables in Data to link them.";
     }
 
     /// The Share menu of Viewer mode (v6 S3): wording as in the prototype's openViewerShare.

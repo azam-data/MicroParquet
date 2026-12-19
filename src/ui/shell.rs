@@ -226,7 +226,6 @@ impl MicroParquetApp {
             report_tabs: self.visible_tab_indexes(View::Report).len(),
             project: self.project.active,
             dashboard: self.project.dashboard.is_some(),
-            links: self.project.model.links.len(),
         };
         ws::empty_hint(self.ws.view, s)
     }
