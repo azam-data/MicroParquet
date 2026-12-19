@@ -28,6 +28,9 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::CleanBreaks => ph::BROOM,
         CommandId::SplitDate => ph::CALENDAR,
         CommandId::JoinTabs => ph::LINK,
+        CommandId::ColumnsTypes => ph::COLUMNS,
+        CommandId::TextToNumber => ph::CALCULATOR,
+        CommandId::Round => ph::CALCULATOR,
         CommandId::CopyTable => ph::CLIPBOARD_TEXT,
         #[cfg(feature = "banking")]
         CommandId::Buckets => ph::CALENDAR,
@@ -226,6 +229,9 @@ impl MicroParquetApp {
                     | CommandId::ModelAsOf
                     | CommandId::ModelMeasures
                     | CommandId::SaveMacro
+                    | CommandId::ColumnsTypes
+                    | CommandId::TextToNumber
+                    | CommandId::Round
             );
             if is_mutating {
                 return Some("Viewer mode is read-only. Switch to Author mode to edit or save.".to_string());
@@ -244,6 +250,14 @@ impl MicroParquetApp {
         );
         if self.active_is_unavailable() && is_export_or_macro {
             return Some("This tab could not be opened, so it has nothing to export. Its reason is in the main area.".to_string());
+        }
+        if id == CommandId::ColumnsTypes && !self.tabs.get(self.active_tab).is_some_and(|t| matches!(t.source, TabSource::SingleFile { .. })) {
+            return Some("Columns & types works on a tab read from one CSV or Parquet file.".to_string());
+        }
+        if id == CommandId::TextToNumber && self.tabs.get(self.active_tab).is_some() {
+            if let Some(why) = self.column_step_block(id) {
+                return Some(why);
+            }
         }
         if id == CommandId::ExportTabPptx && !(self.active_is_chart_tab() || self.tab_is_pivot(self.active_tab)) {
             return Some("Open a chart tab or a pivot tab first: the slide shows that one. A plain table goes to PowerPoint from the Dashboard view.".to_string());
@@ -330,6 +344,9 @@ impl MicroParquetApp {
                 self.active_tool = ActiveToolModal::CleanLineBreaks;
             }
             CommandId::JoinTabs => self.active_tool = ActiveToolModal::JoinTabs,
+            CommandId::ColumnsTypes => self.open_schema_modal_for_active_tab(),
+            CommandId::TextToNumber => self.text_to_number_selected(),
+            CommandId::Round => self.open_round_menu(),
             CommandId::CopyTable => self.copy_table_to_clipboard(ctx),
             #[cfg(feature = "banking")]
             CommandId::GapLadder => self.open_gap_ladder(),

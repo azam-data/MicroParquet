@@ -45,6 +45,7 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::FilterGroup { .. }
         | TransformStep::SortRows { .. }
         | TransformStep::ConvertToNumber { .. }
+        | TransformStep::RoundColumn { .. }
         | TransformStep::SqlQuery { .. }
         | TransformStep::Skipped { .. }
         | TransformStep::Unavailable { .. } => return None,

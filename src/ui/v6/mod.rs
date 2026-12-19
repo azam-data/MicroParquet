@@ -3,6 +3,7 @@
 pub mod home;
 pub mod kpis;
 pub mod pivots;
+pub mod ribbon;
 pub mod project_name;
 pub mod rail;
 pub mod settings;

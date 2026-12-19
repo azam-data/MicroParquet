@@ -38,6 +38,12 @@ pub enum CommandId {
     SplitDate,
     JoinTabs,
     CopyTable,
+    /// v6 D1: Data ▸ Home ▸ Columns & types…: the import dialog of the active tab's file again.
+    ColumnsTypes,
+    /// v6 D1: Data ▸ Transform ▸ Text → number: the selected column read as numbers.
+    TextToNumber,
+    /// v6 D1: Data ▸ Transform ▸ Round ▾: the Round menu for the selected column.
+    Round,
     // Banking
     #[cfg(feature = "banking")]
     Buckets,
@@ -252,6 +258,9 @@ pub const COMMANDS: &[Command] = &[
     c(I::Normaliser, "Counterparty name normaliser\u{2026}", G::Transform, "clean entity names ltd", N::Tab),
     c(I::JoinTabs, "SQL join of two open tabs\u{2026}", G::Transform, "merge lookup left right", N::TwoTabs),
     c(I::CopyTable, "Copy the table to the clipboard", G::Transform, "excel powerpoint slides paste spreadsheet", N::Tab),
+    c(I::ColumnsTypes, "Columns and types of the file\u{2026}", G::File, "schema import read again header delimiter types re-read", N::Tab),
+    c(I::TextToNumber, "Text \u{2192} number (selected column)", G::Transform, "convert set to number amount parse cast", N::Tab),
+    c(I::Round, "Round the selected column\u{2026}", G::Transform, "round up down decimals places roundup rounddown excel", N::Tab),
     #[cfg(feature = "banking")]
     c(I::Buckets, "Maturity bucketer (SLP / LCR / custom)\u{2026}", G::Banking, "alm gap liquidity tenor", N::Tab),
     #[cfg(feature = "banking")]
@@ -479,7 +488,9 @@ pub fn adds_step_to_active_tab(id: CommandId) -> bool {
         | CommandId::Conditional
         | CommandId::Normaliser
         | CommandId::CleanBreaks
-        | CommandId::SplitDate => true,
+        | CommandId::SplitDate
+        | CommandId::TextToNumber
+        | CommandId::Round => true,
         #[cfg(feature = "banking")]
         CommandId::Buckets
         | CommandId::RateProfile

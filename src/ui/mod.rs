@@ -175,6 +175,8 @@ mod v6_s3_tests;
 #[cfg(test)]
 mod v6_s4_tests;
 #[cfg(test)]
+mod v6_d1_tests;
+#[cfg(test)]
 mod u2_tests;
 #[cfg(test)]
 mod u3_tests;

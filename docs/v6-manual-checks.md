@@ -102,3 +102,14 @@ Compare with `pivotry/v6-shots/s4/prototype_Search*.png` and `app_microparquet_S
 - [ ] Open the Search with nothing typed: the last commands you used come first, then all the others (scroll). Type nonsense: "No matching commands for ...".
 - [ ] 125% scaling and a narrow window (about 800 px): the box fits with a margin each side; nothing cut off.
 - [ ] Known gaps (see docs/v6-s4-decisions.md): no letter spacing on the group word, no hand-written hints on the right, fields and measures are not searched yet.
+
+
+## D1: Data ribbon (PR in progress)
+Compare with `pivotry/v6-shots/d1/prototype_Ribbon-*.png` (prototype) and `app_microparquet_Ribbon-*.png` (app); dark ones are yours.
+- [ ] Data page: two rows under the top bar. Tabs Home, Rows & Columns, Transform, Add Column, Analyse (MicroParquet only; not in Pivotry), View, Share; Filter Bar, Sources, Steps & Column at the right. Click each tab: its buttons show in the row below. The old Data toolbar row is gone.
+- [ ] Click a number column's heading, then Transform ▸ Round ▾: pick Round up, 1 decimal place, Apply. The column is rounded away from zero (e.g. 6.255 → 6.3, −2.345 → −2.4), one step "Round up <column> to 1 dp" is added, Ctrl+Z takes it back. With a text column selected, Apply is greyed and says why.
+- [ ] Transform ▸ Text → number on a text column of amounts ("1,200"): it becomes numbers (a Set to Number step). Greyed with a reason on a number column.
+- [ ] Every working button opens what it says: Open…, Columns & types…, Merge (Join), Stack files…, Batch…, Filter rows…, Sort rows…, Columns…, Group By, Clean line breaks, Split date, Normalise names, fx Calculated Column, IF/ELSE Conditional, Date Parts, SQL Editor, Quick Analytics, Query Dependencies, Chart panel, Send to report, Export table ▾ (both Parquet kinds, CSV, Excel), Export tabs ▾, Copy table, Macros ▾, Python code, Steps & Column.
+- [ ] MicroParquet ▸ Analyse: the "MicroParquet only" badge, Treasury & ALM ▾, Loans & credit ▾, Islamic window ▾, Reports ▾, Data checks ▾, Saved tool runs…: each tool opens. Pivotry ▸ View ▸ Quick Analytics ▾ lists the scorecard, MoM variance, top movers, report packs, saved runs.
+- [ ] Menus open 4 px under their button; a click outside or Esc closes them. At 125% and in a narrow window (about 800 px) the row scrolls sideways rather than overlapping.
+- [ ] Known gaps (see docs/v6-d1-decisions.md): ~25 prototype items are drawn dimmed with "Not in the app yet" (Refresh, Parameters, Append, Keep / remove rows, Use first row as headers, Unpivot, Fill Down, Detect Types, Trim & Clean, UPPERCASE, Check total, Split Column, Column from Examples, Bin / Bucket, Index / Duplicate column, Window / Rank, Python Editor, Advanced Step Editor, Quality / Distribution / Formula Bar, Grid Zoom, Filter Bar, Sources). Tell me which you want built.
