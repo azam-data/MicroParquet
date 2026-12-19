@@ -158,9 +158,12 @@ impl MicroParquetApp {
         let tk = theme::active_tokens(self.dark_mode);
         let mut rects: BarRects = Vec::new();
         let visible = self.visible_bar_items();
+        // v6 S1: the Classic layout has the system's title bar (on a Mac, the traffic lights sit at the bar's left end)
+        crate::ui::v6::top_bar::sync_window_frame(ctx, false);
+        let margin = egui::Margin { left: theme::SPACE_M + crate::ui::v6::top_bar::MAC_LIGHTS_W, right: theme::SPACE_M, top: 0.0, bottom: 0.0 };
         egui::TopBottomPanel::top("top_bar")
             .exact_height(theme::TOP_BAR_H)
-            .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::symmetric(theme::SPACE_M, 0.0)))
+            .frame(egui::Frame::none().fill(tk.surface).inner_margin(margin))
             .show(ctx, |ui| {
                 theme::bottom_border(ui, tk.border);
                 ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;

@@ -16,7 +16,7 @@ use std::path::PathBuf;
 const SIZES: [(f32, f32, f32, &str); 2] = [(1.25, 1536.0 / 1.25, 864.0 / 1.25, "1536x864@125"), (1.0, 800.0, 560.0, "800x560")];
 
 /// What the new top bar holds; everything else in `bar_rects` is the panel's toolbar.
-const TOP_BAR_ITEMS: [&str; 12] = ["Mark", "Name", "Project", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings"];
+const TOP_BAR_ITEMS: [&str; 15] = ["Mark", "Name", "Project", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings", "Minimise", "Maximise", "Close"];
 
 /// What only the old menu bar had.
 const OLD_MENUS: [&str; 2] = ["File", "Help"];
@@ -81,7 +81,7 @@ fn check(s: &mut Shot) {
     }
     let (top, tools): (Vec<_>, Vec<_>) = bar.iter().cloned().partition(|(n, _)| TOP_BAR_ITEMS.contains(&n.as_str()));
     for (n, r) in &top {
-        assert!(r.top() >= -0.5 && r.bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{what}: {n} is in the 48 px bar: {r:?}");
+        assert!(r.top() >= -0.5 && r.bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{what}: {n} is in the top bar: {r:?}");
         assert!(r.left() >= -0.5 && r.right() <= screen.right() + 0.5, "{what}: {n} is inside the window: {r:?}");
     }
     for group in [&top, &tools] {

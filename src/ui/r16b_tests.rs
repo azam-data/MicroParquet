@@ -38,7 +38,8 @@ fn page_map(p: &Painted) -> impl Fn(f64, f64) -> egui::Pos2 {
     let (a, b) = (at("Sl."), at("(7) - (3)")); // PDF (37.4, 929.9) and (525.0, 915.0)
     let sx = (b.left() - a.left()) / (525.0 - 37.4);
     let ox = a.left() - 37.4 * sx;
-    let oy = a.bottom() + 929.9 * sx;
+    // the text is drawn with its baseline on the PDF baseline, about 80% down its rectangle (the rest is the descent)
+    let oy = a.top() + a.height() * crate::ui::theme::PDF_BASELINE_SHARE + 929.9 * sx;
     move |x: f64, y: f64| egui::pos2(ox + x as f32 * sx, oy - y as f32 * sx)
 }
 

@@ -69,7 +69,7 @@ fn s1_the_top_bar_holds_the_project_items_without_overlap_at_both_sizes() {
             rig.app.activate_panel6(panel);
             rig.draw(3);
             let what = format!("{panel:?} at {}", size.1);
-            let names = ["Mark", "Name", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings"];
+            let names = ["Mark", "Name", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings", "Minimise", "Maximise", "Close"];
             let rects: Vec<(&str, egui::Rect)> = names.iter().map(|n| (*n, rig.bar(n).unwrap_or_else(|| panic!("{what}: the top bar has {n}")))).collect();
             let screen = rig.ctx.screen_rect();
             for (i, (na, ra)) in rects.iter().enumerate() {
@@ -82,6 +82,12 @@ fn s1_the_top_bar_holds_the_project_items_without_overlap_at_both_sizes() {
             // left to right as the prototype: the dot, Projects, Save, Undo, Redo, then the search beside Author / Viewer
             let x = |n: &str| rects.iter().find(|(m, _)| *m == n).map(|(_, r)| r.left()).unwrap_or_default();
             assert!(x("Saved") < x("Projects") && x("Projects") < x("Save") && x("Save") < x("Undo") && x("Undo") < x("Redo") && x("Redo") < x("Search") && x("Search") < x("Mode"), "{what}: order");
+            assert!(x("Settings") < x("Minimise") && x("Minimise") < x("Maximise") && x("Maximise") < x("Close"), "{what}: the window buttons come after Settings");
+            let close = rects.iter().find(|(m, _)| *m == "Close").map(|(_, r)| *r).unwrap_or(egui::Rect::NOTHING);
+            assert!((close.right() - screen.right()).abs() < 0.5, "{what}: Close is at the window's right edge: {close:?}");
+            // the project's items follow its name (the owner's ask, 19 Dec), not the search
+            let after_name = rig.bar("Project").or(rig.bar("Name")).map_or(0.0, |r| r.right());
+            assert!(x("Saved") - after_name <= theme::SHELL_BAR_GAP + 1.0, "{what}: the dot sits right after the project name ({after_name} -> {})", x("Saved"));
         }
     }
 }

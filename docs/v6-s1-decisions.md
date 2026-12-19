@@ -8,6 +8,20 @@ the F2 change path. Both editions.
   bar stays until C1).
 - Left to right, as the prototype: logo, app name, project name, Saved / Unsaved dot, Projects ▾, Save, Undo, Redo. Right: the
   search (Ctrl+K) beside Author / Viewer, the theme, the settings menu.
+- **The owner's review (19 Dec):** the dot, Projects, Save, Undo and Redo follow the project name directly (before, the project
+  name took all the spare room and pushed them right). The search stays beside Author / Viewer, as the plan says.
+- **The bar is the window's title bar** (owner, 19 Dec). On Windows and Linux the system frame is off
+  (`ViewportBuilder::with_decorations(false)`), and minimise, maximise / restore and close come after Settings, at the window's
+  right edge (close turns red on hover, as Windows). Dragging the empty part of the bar moves the window; a double-click
+  maximises or restores it. A 5 pt band along the window's edges resizes it (`ViewportCommand::BeginResize`), except when
+  maximised. Close goes through the same path as the system's, so the unsaved-changes question still comes.
+- **On a Mac** the system's traffic lights stay: the title bar is hidden and the content runs under it
+  (`with_fullsize_content_view`, `with_titlebar_shown(false)`), and the bar leaves 70 pt at its left end for the lights. No own
+  window buttons there.
+- **Slimmer:** the bar is 30 pt high (about 125% of the Windows title bar in the owner's screenshot), its controls 22 pt, icons
+  24 pt, text 14 pt. The search box is drawn to that height in the top bar (the old framed box was 32 pt tall).
+- The Classic layout (MicroParquet, until C1) switches the system frame back on (`ViewportCommand::Decorations`), and on a Mac
+  also leaves room for the traffic lights.
 - The dot has three states: **Saved** (green), **Unsaved** (amber) for a project with changes, and **Not saved** (amber) for open
   tables that are not a project yet. Nothing is shown when nothing is open. The old "•" after the project name is gone.
 - Projects ▾ is the R7 Project menu, unchanged. It is **removed from the Data, Visuals and Model toolbars**, so there is one
@@ -56,3 +70,6 @@ the F2 change path. Both editions.
   units test fails when commands do not log settings. Both stubs restored.
 - Updated: `r6_tests` (top bar items; the Projects-menu test now checks it is in the top bar and not in toolbars), `ob3a_shell`
   (nine pages, Viewer pages), `f2_tests` (page name "Dashboard").
+- After the bar became 30 pt: the PDF-marking tests (`r16b`, `r16c`) placed the pointer from the text's rectangle bottom, which
+  is the descent below the baseline and depends on the zoom; they now use the baseline (80% down, as the page drawing does).
+  The dialog-area test takes the shorter of the two top bars.

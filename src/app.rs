@@ -86,7 +86,7 @@ pub fn run() -> eframe::Result<()> {
     // Opens maximised unless the owner closed it un-maximised last time.
     let start_maximized = micro_parquet::settings::Settings::load(&paths.root_dir).0.window_maximized.unwrap_or(true);
     let native_options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+        viewport: ui::v6::top_bar::own_title_bar(egui::ViewportBuilder::default())
             .with_title(ui::tabs::window_title(None))
             .with_inner_size(theme::WINDOW_SIZE)
             .with_min_inner_size(theme::WINDOW_MIN_SIZE)

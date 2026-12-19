@@ -237,12 +237,24 @@ pub const TEXT_INSPECTOR_TITLE: f32 = 20.0;
 /// The single top bar (app mark, menus, toolbar groups, search); replaces the 36 px title strip
 /// and the 52 px toolbar.
 pub const TOP_BAR_H: f32 = 44.0;
-/// R6: the top bar of the new shell (logo, project, Author/Viewer, theme, settings, search), as the prototype.
-pub const SHELL_TOP_BAR_H: f32 = 48.0;
+/// The top bar of the new shell, which is also the window's title bar (v6 S1: about 125% of the Windows title bar).
+pub const SHELL_TOP_BAR_H: f32 = 30.0;
 /// R6: the logo tile in the new top bar.
-pub const SHELL_LOGO: f32 = 24.0;
-/// R6: an icon button of the new top bar (theme, settings).
-pub const SHELL_ICON_BTN: f32 = 32.0;
+pub const SHELL_LOGO: f32 = 18.0;
+/// R6: an icon button of the new top bar (undo, redo, theme, settings).
+pub const SHELL_ICON_BTN: f32 = 24.0;
+/// v6 S1: the height of the top bar's buttons, search box and Author / Viewer switch.
+pub const SHELL_CONTROL_H: f32 = 22.0;
+/// v6 S1: a window button (minimise, maximise, close) at the right end of the top bar.
+pub const SHELL_WINDOW_BTN_W: f32 = 40.0;
+/// v6 S1: the band along the window's edges that resizes it (the window has no system frame).
+pub const SHELL_RESIZE_EDGE: f32 = 5.0;
+/// v6 S1: the room the Mac's traffic lights take at the left of the bar.
+pub const SHELL_MAC_LIGHTS_W: f32 = 70.0;
+/// v6 S1: the most room the project name takes in the top bar (it is cut with "…" past it).
+pub const SHELL_PROJECT_MAX_W: f32 = 260.0;
+/// v6 S1: the close button's hover colour (the system's red).
+pub const SHELL_CLOSE_HOVER: Color32 = Color32::from_rgb(196, 43, 28);
 /// R6: the gap between the items of the new top bar.
 pub const SHELL_BAR_GAP: f32 = 12.0;
 /// R6: the share of the bar the search box may take (between `SEARCH_ICON_W` and `SEARCH_MAX_W`).

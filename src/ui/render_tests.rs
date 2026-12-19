@@ -46,7 +46,8 @@ fn check_report(ctx: &egui::Context, r: theme::DialogReport, what: &str) {
     assert!(inside(area, screen), "{what}: the area {area:?} is inside the window {screen:?}");
     // the area is the window less the top bar, the tab strip and the status bar: it covers the right panel
     assert!((area.width() - screen.width()).abs() < 0.5, "{what}: the area spans the window's width (the right panel too): {area:?}");
-    assert!(area.top() >= theme::TOP_BAR_H + theme::TAB_STRIP_H - 0.5, "{what}: the area starts under the top bar and tab strip: {area:?}");
+    // (the shorter of the two top bars: the new shell's, which is also the title bar, and the Classic one)
+    assert!(area.top() >= theme::SHELL_TOP_BAR_H.min(theme::TOP_BAR_H) + theme::TAB_STRIP_H - 0.5, "{what}: the area starts under the top bar and tab strip: {area:?}");
     assert!(area.bottom() <= screen.bottom() - theme::STATUS_BAR_H + 0.5, "{what}: the area ends above the status bar: {area:?}");
     assert!(inside(r.bounds, area.shrink(theme::DIALOG_EDGE)) && (r.bounds.width() - (area.width() - 32.0)).abs() < 0.6, "{what}: bounds are the area less 16 px: {:?}", r.bounds);
     assert!(inside(r.window, r.bounds), "{what}: the dialog {:?} fits in {:?}", r.window, r.bounds);
