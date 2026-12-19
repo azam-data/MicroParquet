@@ -12,3 +12,7 @@
 
 ## Open
 - The user's real Windows machine is needed to confirm the maximise fix; if it still opens small, the log of `outer_rect` and `monitor_size` is the next thing to look at.
+
+## Follow-up (18 Dec): still needed two presses on the real window
+- The user's test: the window looks maximised but is not; pressing the button twice maximises it. The first fix relied on the window reporting its size, which the real window apparently does not, so it trusted the flag.
+- Now: the window is created un-maximised (a maximised-at-creation window kept its 1320 x 740 size), then asked to maximise from the first frames. When it reports maximised and its size cannot be checked, it is restored and maximised once anyway (what the double press does), then trusted. With a known size the 90 % check from above still applies.
