@@ -739,6 +739,8 @@ impl MicroParquetApp {
                 rects.push(("Present".into(), pb.rect));
                 if pb.clicked() {
                     self.dashboard_ui.presentation_mode = !self.dashboard_ui.presentation_mode;
+                    // a tile's settings do not stay open over a presentation
+                    self.dashboard_ui.selected = None;
                 }
                 // Phase 13: saved views of the page's filters, one click each
                 let n_views = dash.pages[pi].views.len();
@@ -985,7 +987,12 @@ impl MicroParquetApp {
                         .on_hover_text(tpl.description)
                         .clicked()
                     {
-                        if let Some(d) = self.project.dashboard.as_mut() {
+                        {
+                            // the page goes on this frame's copy of the dashboard: one pushed straight onto
+                            // `project.dashboard` is overwritten when the frame settles
+                            let d = &mut dash;
+                            let taken: Vec<String> = d.pages.iter().map(|p| p.id.clone()).collect();
+                            let page_id = self.dashboard_ui.fresh_id("p", &taken);
                             let items: Vec<micro_parquet::dashboard::DashItem> = tpl
                                 .slots
                                 .iter()
@@ -1007,7 +1014,10 @@ impl MicroParquetApp {
                                 })
                                 .collect();
                             let pg = micro_parquet::dashboard::DashPage {
+                                id: page_id,
                                 title: tpl.name.to_string(),
+                                // the slots hold their own places: a Grid page would ignore them
+                                layout: PageLayout::Free,
                                 items,
                                 ..Default::default()
                             };
@@ -1139,7 +1149,7 @@ impl MicroParquetApp {
             self.render_dash_page(ui, &dash.pages[pi], dash.default_kpi_unit, &mut rects, &mut open_tab, &mut acts);
         });
         // the selected tile's settings float beside it and go when you click somewhere else
-        if let Some(ii) = self.dashboard_ui.selected.clone().and_then(|id| dash.pages[pi].items.iter().position(|i| i.id == id)) {
+        if let Some(ii) = self.dashboard_ui.selected.clone().filter(|_| !self.dashboard_ui.presentation_mode).and_then(|id| dash.pages[pi].items.iter().position(|i| i.id == id)) {
             let tile = rects.iter().find(|(n, _)| *n == format!("Item {}", dash.pages[pi].items[ii].id)).map(|(_, r)| *r);
             let page_area = rects.iter().find(|(n, _)| n == "Page area").map(|(_, r)| *r).unwrap_or_else(|| ui.max_rect());
             if let Some(tile) = tile {
@@ -1147,6 +1157,8 @@ impl MicroParquetApp {
                 let x = if right_room >= theme::TILE_PANEL_W + theme::TILE_PANEL_GAP { tile.right() + theme::TILE_PANEL_GAP } else { (tile.left() - theme::TILE_PANEL_W - theme::TILE_PANEL_GAP).max(page_area.left()) };
                 let pos = egui::pos2(x, tile.top().max(page_area.top()));
                 let ctx = ui.ctx().clone();
+                // read before the panel is drawn: a text box or a drop-down list takes the first Esc
+                let esc_busy = ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open());
                 let area = egui::Area::new(egui::Id::new("dash_tile_panel")).order(egui::Order::Foreground).fixed_pos(pos).constrain_to(page_area.union(ui.max_rect())).show(&ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.set_width(theme::TILE_PANEL_W);
@@ -1238,6 +1250,12 @@ impl MicroParquetApp {
                     });
                 });
                 rects.push(("Tile panel".into(), area.response.rect));
+                // the panel also goes on Esc, and on a press anywhere that is not it, a drop-down list of it or the page (the page
+                // closes it itself, and an item takes its own click)
+                let pressed_elsewhere = ctx.input(|i| i.pointer.any_pressed()) && !ctx.is_pointer_over_area() && !ctx.input(|i| i.pointer.interact_pos()).is_some_and(|p| page_area.contains(p));
+                if pressed_elsewhere || (!esc_busy && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
+                    self.dashboard_ui.selected = None;
+                }
             }
         }
 

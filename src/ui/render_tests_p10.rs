@@ -1094,3 +1094,41 @@ fn x3_the_export_dialog_asks_the_email_question_checks_the_size_and_writes_the_t
     rig.draw(2);
     assert!(rig.app.dashboard_ui.export.is_none(), "{what}: Close closes the dialog");
 }
+
+#[test]
+fn a_dashboard_template_adds_a_free_page_with_its_slots_and_keeps_it() {
+    let mut rig = rig10("p10_template_page", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
+    let what = rig.what.clone();
+    dashboard_with_two_items(&mut rig);
+    // (the menu button and its entries are plain egui widgets: found by their painted text)
+    let first = micro_parquet::design::templates::builtin_templates().remove(0);
+    let p = rig.draw(2);
+    let b = p.boxes.iter().find(|(t, _)| t.trim().ends_with("Templates")).map(|(_, r)| *r).expect("Templates button");
+    crate::ui::render_tests_p8::click_rect(&mut rig, b);
+    let p = rig.draw(3);
+    let e = p.boxes.iter().find(|(t, _)| t.as_str() == first.name).map(|(_, r)| *r).expect("template entry");
+    crate::ui::render_tests_p8::click_rect(&mut rig, e);
+    rig.draw(4);
+    let d = rig.app.project.dashboard.as_ref().expect("d");
+    assert_eq!(d.pages.len(), 2, "{what}: the template page is kept, not overwritten");
+    let pg = &d.pages[1];
+    assert_eq!((pg.items.len(), pg.layout.clone()), (first.slots.len(), micro_parquet::dashboard::PageLayout::Free), "{what}");
+    assert!(!pg.id.is_empty() && d.pages[0].id != pg.id, "{what}: the page has its own id");
+    assert_eq!(rig.app.dashboard_ui.page, 1, "{what}: the new page is shown");
+}
+
+#[test]
+fn esc_closes_a_tool_dialog() {
+    let esc = || vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+    let mut rig = rig10("p10_esc_dialog", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
+    let what = rig.what.clone();
+    dashboard_with_two_items(&mut rig);
+    for tool in [ActiveToolModal::FilterRows, ActiveToolModal::SortRows, ActiveToolModal::ManageColumns, ActiveToolModal::StackFiles] {
+        rig.app.active_tool = tool;
+        rig.draw(3);
+        assert_eq!(rig.app.active_tool, tool, "{what}: {tool:?} is open");
+        rig.step(esc());
+        rig.draw(2);
+        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: Esc closes {tool:?}");
+    }
+}

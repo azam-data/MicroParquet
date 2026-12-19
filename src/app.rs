@@ -1202,9 +1202,32 @@ impl MicroParquetApp {
     pub(crate) fn open_in_memory_df_with_source(
         &mut self,
         name: &str,
+        df: polars::prelude::DataFrame,
+        source_path: Option<PathBuf>,
+        sheet_name: Option<String>,
+    ) -> Result<u64, String> {
+        self.open_in_memory_df_formatted(name, df, source_path, sheet_name, HashMap::new())
+    }
+
+    /// Opens a table whose figures are in the source's own unit (a PDF publication's USD million, say): its number columns show as
+    /// plain numbers with commas, never in the global Crore scale (which would show every value as 0.00 Cr).
+    pub(crate) fn open_in_memory_df_plain(&mut self, name: &str, df: polars::prelude::DataFrame) -> Result<(), String> {
+        let plain: HashMap<String, ColumnFormatSpec> = df
+            .get_columns()
+            .iter()
+            .filter(|c| c.dtype().is_numeric())
+            .map(|c| (c.name().to_string(), ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 2 }))
+            .collect();
+        self.open_in_memory_df_formatted(name, df, None, None, plain).map(|_| ())
+    }
+
+    pub(crate) fn open_in_memory_df_formatted(
+        &mut self,
+        name: &str,
         mut df: polars::prelude::DataFrame,
         source_path: Option<PathBuf>,
         sheet_name: Option<String>,
+        col_formats: HashMap<String, ColumnFormatSpec>,
     ) -> Result<u64, String> {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT_SNAPSHOT_ID: AtomicU64 = AtomicU64::new(1);
@@ -1232,7 +1255,7 @@ impl MicroParquetApp {
                 config: IngestionConfig::default(),
             },
             Vec::new(),
-            HashMap::new(),
+            col_formats,
             None,
         );
         if let Some(src) = source_path {
@@ -1997,18 +2020,45 @@ impl MicroParquetApp {
         Ok(id)
     }
 
-    /// R12: the tab the report's measures are worked out on: the report's own table, else the open one.
+    /// R12: the tab the report's measures are worked out on: the report's own table, else (automatic) the open one when it is a
+    /// data table, else the first data table that has the columns the measures read. Never a pivot, a chart or an unavailable tab.
+    /// `None` when none fits: the report then asks for a table to be picked.
     pub(crate) fn report_data_tab_index(&self) -> Option<usize> {
         let key = &self.shell6.report.data_tab;
-        if key.is_empty() {
-            return self.tabs.get(self.active_tab).map(|_| self.active_tab);
+        if !key.is_empty() {
+            return self.tabs.iter().position(|t| self.project.keys.get(&t.id) == Some(key));
         }
-        self.tabs.iter().position(|t| self.project.keys.get(&t.id) == Some(key))
+        let usable = |i: usize| {
+            let t = &self.tabs[i];
+            !self.chart_tabs.contains_key(&t.id) && !self.tab_is_pivot(i) && !matches!(t.source, micro_parquet::models::TabSource::Unavailable { .. })
+        };
+        // the order tried: the open tab first, then the others as they are in the bar
+        let order: Vec<usize> = std::iter::once(self.active_tab).chain(0..self.tabs.len()).filter(|&i| i < self.tabs.len() && usable(i)).collect();
+        let (engine, _) = self.project.model.formula_engine();
+        let mut needed: Vec<String> = Vec::new();
+        for f in &self.project.model.formula_measures {
+            if let Ok(expr) = micro_parquet::formula_measures::parse_formula(&f.formula) {
+                for c in micro_parquet::formula_measures::referenced_columns(&engine, &expr) {
+                    if !needed.contains(&c) {
+                        needed.push(c);
+                    }
+                }
+            }
+        }
+        let cols: Vec<Vec<String>> = order.iter().map(|&i| self.tabs[i].available_columns().iter().map(|c| c.to_lowercase()).collect()).collect();
+        // a column no open data table has is read through the model's links: it does not count against a table
+        needed.retain(|c| cols.iter().any(|t| t.contains(&c.to_lowercase())));
+        order.iter().zip(&cols).find(|(_, t)| needed.iter().all(|c| t.contains(&c.to_lowercase()))).map(|(&i, _)| i)
     }
 
     /// R12: the report's measures (whole table, on the worker) and its tables and charts (by the dashboard's engine path) are
     /// worked out again when what they read changed.
     pub(crate) fn report_tick(&mut self) {
+        // no data table has the measures' columns (the open one is a pivot, say): say so, and what to do, instead of a column error
+        if self.shell6.report.data_tab.is_empty() && !self.tabs.is_empty() && !self.project.model.formula_measures.is_empty() && self.report_data_tab_index().is_none() {
+            let why = "no open data table has the columns this measure reads. Pick the report's table under \"Measures worked out on\".";
+            self.shell6.report_errors = self.project.model.formula_measures.iter().map(|f| (f.name.clone(), why.to_string())).collect();
+        }
         let as_of_col = self.report_as_of_column().ok();
         if let Some(tab) = self.report_data_tab_index().and_then(|i| self.tabs.get(i)) {
             // R13: also with no measures, for the as-of date the report's header reads from the data

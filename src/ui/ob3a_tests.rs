@@ -804,3 +804,26 @@ fn group_g_about_box_matches_edition() {
 fn pairs_for(state: &crate::ui::charts_abc::ChartsAbcUi, df: &polars::prelude::DataFrame) -> Result<crate::ui::charts_abc::ExtractedPairs, String> {
     crate::ui::charts_abc::extract_pairs(Some(df), &state.cat_col, &state.val_col, &state.val2_col, state.top_n)
 }
+
+#[test]
+fn a_pdf_table_shows_its_numbers_plain_not_in_the_global_crore_scale() {
+    use micro_parquet::models::{format_metric_value, NumberDisplayFormat};
+    use polars::prelude::*;
+    let mut app = crate::ui::tests::test_app("pdf_plain_numbers");
+    app.use_shell6_rail = true;
+    let (ctx, input) = screen(1.0, 1280.0, 720.0);
+    theme::apply_ui_theme(&ctx, false, 1.0);
+    let df = df!("Bank" => &["A", "B"], "June, 2026" => &[1234.5, 20.25]).expect("df");
+    app.open_in_memory_df_plain("31Jul2026 page 1", df).expect("open");
+    for _ in 0..400 {
+        let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
+        if !app.tabs.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let tab = app.tabs.first().expect("the PDF table opened as a tab");
+    let shown = format_metric_value(1234.5, "June, 2026", tab.col_formats.get("June, 2026"), NumberDisplayFormat::BdtCrore, 2);
+    assert_eq!(shown, "1,234.50", "USD million figures are not divided into Crore");
+    assert!(!tab.col_formats.contains_key("Bank"), "text columns have no number format");
+}

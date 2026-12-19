@@ -1625,7 +1625,7 @@ pub fn render_report_studio_panel_live(
                     ui.add(egui::TextEdit::singleline(&mut state.report.title).hint_text(fallback_title).desired_width(320.0));
                     ui.add_space(spacing::MD);
                     ui.label(theme::semibold("Measures worked out on:").size(type_scale::CAPTION));
-                    let open = rc.active_info.as_ref().map(|(t, _, _)| format!("The open table ({t})")).unwrap_or_else(|| "The open table".to_string());
+                    let open = rc.active_info.as_ref().map(|(t, _, _)| format!("Automatic ({t})")).unwrap_or_else(|| "Automatic (the open data table, else the first that fits)".to_string());
                     let shown = if state.report.data_tab.is_empty() {
                         open.clone()
                     } else {
