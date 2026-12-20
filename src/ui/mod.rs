@@ -194,6 +194,8 @@ mod v6_v1_tests;
 #[cfg(test)]
 mod v6_v3_tests;
 #[cfg(test)]
+mod v6_v4_tests;
+#[cfg(test)]
 mod u2_tests;
 #[cfg(test)]
 mod u3_tests;

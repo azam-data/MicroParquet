@@ -548,8 +548,7 @@ impl MicroParquetApp {
                     VisAct::ToDashboard | VisAct::ToReport => {
                         let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
                         let v = crate::ui::library::VisualRef::Chart { key: crate::ui::chart::tab_key(tab), title: tab.title.clone() };
-                        let r = if act == VisAct::ToDashboard { self.send_visual_to_dashboard(&v) } else { self.send_visual_to_report(&v) };
-                        self.status_message = r.unwrap_or_else(|e| e);
+                        self.send_visual(&v, act == VisAct::ToDashboard);
                     }
                     VisAct::Export(E::Book) => self.run_command(ctx, CommandId::ChartBook),
                     VisAct::Export(E::Pptx) => self.run_command(ctx, CommandId::ExportTabPptx),

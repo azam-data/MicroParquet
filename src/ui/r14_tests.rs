@@ -28,7 +28,7 @@ fn accounts() -> DataFrame {
 }
 
 /// A project with a data tab, a chart tab and a pivot tab (by branch). Returns the keys.
-fn rig(name: &str) -> (Rig, String, String, String) {
+pub(super) fn rig(name: &str) -> (Rig, String, String, String) {
     let mut app = crate::ui::tests::test_app(name);
     app.use_shell6_rail = true;
     let src = crate::ui::tests::parquet_source(&app.paths.root_dir.clone(), "accounts", accounts());
@@ -53,7 +53,7 @@ fn rig(name: &str) -> (Rig, String, String, String) {
     (rig, keys[0].clone(), keys[1].clone(), keys[2].clone())
 }
 
-fn combo(tab: &str) -> SavedExtendedChart {
+pub(super) fn combo(tab: &str) -> SavedExtendedChart {
     SavedExtendedChart { id: "ext_chart_1".into(), title: "Combo (Balance)".into(), kind: "Combo".into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Revenue".into(), top_n: None, tab: tab.into() }
 }
 

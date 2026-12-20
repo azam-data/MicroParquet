@@ -45,7 +45,7 @@ fn cards(r: &Rig) -> Vec<KpiCard> {
 
 /// The deposits table open, three cards made with KPI from a column (the closing balance, the weighted rate, the account count), the
 /// KPIs page open with the numbers worked out.
-fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> Rig {
+pub(super) fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> Rig {
     let mut app = test_app(name);
     app.use_shell6_rail = true;
     app.dark_mode = dark;

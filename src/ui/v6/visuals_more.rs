@@ -75,26 +75,18 @@ impl MicroParquetApp {
                         }
                         crate::ui::charts_abc::ChartsAbcAction::AddToDashboard(chart) => {
                             // the chart keeps the tab it reads and the columns the preview drew, so the tile shows the same chart
-                            let msg = match self.pin_extended_chart(chart, pairs.as_ref()) {
-                                Ok(chart) => {
-                                    let title = chart.title.clone();
-                                    match self.add_extended_chart_to_dashboard(chart) {
-                                        Ok(_) => format!("Added '{title}' to the dashboard."),
-                                        Err(e) => e,
-                                    }
-                                }
-                                Err(e) => e,
-                            };
-                            self.shell6.charts_abc.status = Some(msg.clone());
-                            self.status_message = msg;
+                            match self.pin_extended_chart(chart, pairs.as_ref()) {
+                                Ok(chart) => self.send_visual(&crate::ui::library::VisualRef::Extended(chart), true),
+                                Err(e) => self.status_message = e,
+                            }
+                            self.shell6.charts_abc.status = Some(self.status_message.clone());
                         }
                         crate::ui::charts_abc::ChartsAbcAction::AddToReport(chart) => {
-                            let msg = match self.pin_extended_chart(chart, pairs.as_ref()) {
-                                Ok(chart) => self.send_visual_to_report(&crate::ui::library::VisualRef::Extended(chart)).unwrap_or_else(|e| e),
-                                Err(e) => e,
-                            };
-                            self.shell6.charts_abc.status = Some(msg.clone());
-                            self.status_message = msg;
+                            match self.pin_extended_chart(chart, pairs.as_ref()) {
+                                Ok(chart) => self.send_visual(&crate::ui::library::VisualRef::Extended(chart), false),
+                                Err(e) => self.status_message = e,
+                            }
+                            self.shell6.charts_abc.status = Some(self.status_message.clone());
                         }
                     }
                 }
