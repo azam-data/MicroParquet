@@ -346,29 +346,23 @@ fn base_option(env: &Env, title: &str, legend: Option<Vec<(String, u32)>>, foot:
 fn category_axis(env: &Env, grid: usize, cats: &[String], horizontal: bool, show_labels: bool, gap: bool) -> Value {
     let ink = env.ink;
     let mut label = json!({"show": show_labels, "color": hx(ink.ink2), "fontFamily": t::FONT_HTML, "fontSize": t::tick_pt(), "margin": 8,
-                           // every category keeps its label: none is skipped (interval 0), none is overlapped away
+                           // v6 V2: a name is cut with "…" to its slot; only when even cut names would touch is every n-th written
                            "interval": 0, "hideOverlap": false});
     if show_labels && !cats.is_empty() {
         if horizontal {
-            label["overflow"] = json!("break");
+            label["overflow"] = json!("truncate");
+            label["ellipsis"] = json!(super::catlabels::ELLIPSIS.to_string());
             label["width"] = json!((PAGE_CHART_W * 0.34).round());
         } else {
-            // the same decision as the app, at the width of a page chart: full, else two lines, else angled 35 degrees
+            // the same rule as the app (v6 V2), at the width of a page chart: full, else cut with "…", else every n-th name
             let measure = super::layout::ApproxMeasure;
             let wf = |s: &str| -> f32 { <super::layout::ApproxMeasure as super::layout::Measure>::size(&measure, s, t::tick_pt(), false).x };
             let band = (PAGE_CHART_W - 120.0) / cats.len() as f32;
             let pl = super::catlabels::plan(cats, band, &wf, t::tick_pt() * 1.3);
-            match pl.fit {
-                super::catlabels::CatFit::Full => {}
-                super::catlabels::CatFit::Wrapped => {
-                    label["overflow"] = json!("break");
-                    label["width"] = json!((band - 4.0).max(10.0).round());
-                    label["lineHeight"] = json!((t::tick_pt() * 1.3).round());
-                }
-                super::catlabels::CatFit::Angled => {
-                    label["rotate"] = json!(super::catlabels::ANGLE_DEG);
-                }
-            }
+            label["overflow"] = json!("truncate");
+            label["ellipsis"] = json!(super::catlabels::ELLIPSIS.to_string());
+            label["width"] = json!((band - super::catlabels::GAP_PX).max(10.0).round());
+            label["interval"] = json!(pl.step.saturating_sub(1));
         }
     }
     json!({

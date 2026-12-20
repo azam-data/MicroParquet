@@ -366,6 +366,42 @@ pub fn with_text_scale<R>(scale: f32, f: impl FnOnce() -> R) -> R {
     f()
 }
 
+thread_local! {
+    static VIEW_BOX_W: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// The largest factor a view box grows chart text by (a very wide chart keeps readable, not huge, text).
+pub const VIEW_BOX_MAX: f32 = 1.6;
+
+/// The width of the drawing a chart's text is sized for on this thread (0 = none): the v6 prototype draws a Visuals chart as
+/// an SVG of 780 × 380 scaled to its card, so its text grows with the card.
+pub fn view_box_w() -> f32 {
+    VIEW_BOX_W.with(|c| c.get())
+}
+
+/// Runs `f` with charts' text sized as in a drawing `w` wide scaled to the chart (v6 V2).
+pub fn with_view_box<R>(w: f32, f: impl FnOnce() -> R) -> R {
+    struct Restore(f32);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            VIEW_BOX_W.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(VIEW_BOX_W.with(|c| c.replace(w)));
+    f()
+}
+
+/// The text factor of a chart `width` wide: 1 unless inside `with_view_box`, then its width against the view box's (never
+/// smaller than 1, at most `VIEW_BOX_MAX`).
+pub fn view_box_factor(width: f32) -> f32 {
+    let vb = view_box_w();
+    if vb > 0.0 && width.is_finite() {
+        (width / vb).clamp(1.0, VIEW_BOX_MAX)
+    } else {
+        1.0
+    }
+}
+
 /// Axis tick text, scaled by the Text size setting.
 pub fn tick_pt() -> f32 {
     TICK_PT * text_scale()

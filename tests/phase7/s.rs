@@ -91,36 +91,22 @@ fn category_texts(l: &micro_parquet::charts::layout::ChartLayout) -> Vec<String>
 }
 
 #[test]
-fn s2_every_category_keeps_its_label_full_then_two_lines_then_angled() {
-    use micro_parquet::charts::catlabels::{plan, wrap_two, CatFit};
+fn s2_category_labels_are_full_else_cut_with_an_ellipsis_and_never_touch() {
+    // v6 V2 replaced the Phase 7 rule (full, two lines, angled) with the prototype's: full, else cut with "…"
+    use micro_parquet::charts::catlabels::plan;
     let wf = |s: &str| s.chars().count() as f32 * 5.0;
-    // the rule itself
     let names: Vec<String> = ["Jan", "Feb", "Mar"].map(String::from).to_vec();
-    assert_eq!(plan(&names, 60.0, &wf, 13.0).fit, CatFit::Full);
+    assert_eq!(plan(&names, 60.0, &wf, 13.0).labels, names);
     let names: Vec<String> = ["1\u{2013}3 months", "6\u{2013}12 months", "Over 10 years"].map(String::from).to_vec();
     let p = plan(&names, 45.0, &wf, 13.0);
-    assert_eq!(p.fit, CatFit::Wrapped, "labels with spaces go on two lines");
-    assert!(p.labels.iter().all(|l| l.lines().count() <= 2) && p.labels.iter().any(|l| l.contains('\n')));
-    let joined: Vec<String> = p.labels.iter().map(|l| l.replace('\n', " ")).collect();
-    assert_eq!(joined, names, "the words are never changed or cut");
-    let one_word: Vec<String> = ["Deposits_2026_Q1", "Deposits_2026_Q2"].map(String::from).to_vec();
-    let p = plan(&one_word, 40.0, &wf, 13.0);
-    assert_eq!(p.fit, CatFit::Angled, "a long single word is angled");
-    assert_eq!(p.labels, one_word);
-    assert!(p.fits, "40 px bands leave a line of room between 35 degree labels");
-    assert!(!plan(&one_word, 12.0, &wf, 13.0).fits, "bands narrower than a line cannot be saved by angling");
-    assert_eq!(wrap_two("Over 10 years", &wf), Some(("Over".into(), "10 years".into())).or(Some(("Over 10".into(), "years".into()))).filter(|_| false).or(wrap_two("Over 10 years", &wf)));
+    assert!(p.cut && p.labels.iter().all(|l| !l.contains('\n')) && p.labels.iter().any(|l| l.ends_with('\u{2026}')), "{:?}", p.labels);
     // the app: the 10 buckets at 610 x 430 have 10 labels, none overlapping
     let d = ten_buckets();
     let l = lay(&d, 610.0, 430.0, false);
     let cats = category_texts(&l);
     assert_eq!(cats.len(), 10, "every bucket has its label: {cats:?}");
-    for want in d.categories.iter() {
-        assert!(cats.contains(want), "'{want}' is written in full (on two lines at most): {cats:?}");
-    }
     crate::p7_c1::check(&l, "10 buckets at 610x430");
     assert!(!l.labels_dont_fit);
-    // both themes and the three sizes of the studio
     for (w, h) in [(316.0, 420.0), (900.0, 560.0), (1219.0, 686.0), (610.0, 430.0)] {
         for dark in [false, true] {
             let l = lay(&d, w, h, dark);
@@ -128,17 +114,20 @@ fn s2_every_category_keeps_its_label_full_then_two_lines_then_angled() {
             crate::p7_c1::check(&l, &format!("10 buckets {w}x{h}"));
         }
     }
-    // 12 long names in a narrow chart: angled, all there, inside the chart
+    // 12 long names in a narrow chart: cut with "…", level, all there, inside the chart
     let d = long_names(12);
     let l = lay(&d, 420.0, 420.0, false);
-    assert_eq!(category_texts(&l).len(), 12);
-    assert!(l.texts.iter().filter(|x| x.role == Role::Category).all(|x| x.angle != 0.0), "angled");
+    let cats = category_texts(&l);
+    assert_eq!(cats.len(), 12);
+    assert!(cats.iter().all(|c| c.ends_with('\u{2026}')), "{cats:?}");
+    assert!(l.texts.iter().filter(|x| x.role == Role::Category).all(|x| x.angle == 0.0), "level");
     crate::p7_c1::check(&l, "12 long names");
-    // 40 columns in a side panel: nothing is left out, and the chart says the labels do not fit
+    // 40 columns in a side panel: only every n-th name, and the chart says the labels do not fit
     let d = long_names(40);
     let l = lay(&d, 316.0, 420.0, false);
-    assert_eq!(category_texts(&l).len(), 40, "all 40 are written");
+    assert!(category_texts(&l).len() < 40);
     assert!(l.labels_dont_fit, "and the chart says they do not fit");
+    crate::p7_c1::check(&l, "40 names");
     // horizontal bars have room: every name, full
     let mut h = long_names(12);
     h.spec.horizontal = true;
@@ -148,41 +137,15 @@ fn s2_every_category_keeps_its_label_full_then_two_lines_then_angled() {
 }
 
 #[test]
-fn s2_the_page_the_workbook_and_the_script_keep_every_category_label_too() {
+fn s2_the_page_and_the_script_cut_category_labels_like_the_app() {
     let d = ten_buckets();
-    // the page: interval 0 (none skipped), nothing hidden for overlap, and the nominal width decides wrapping
     let pair = chart_pair(&d, &opts()).unwrap();
     let ax = &pair.light["xAxis"][0]["axisLabel"];
     assert_eq!(ax["interval"], 0, "{ax}");
-    assert_eq!(ax["hideOverlap"], false);
-    assert!(ax["overflow"].is_null() && ax["rotate"].is_null(), "ten buckets fit the page in full: {ax}");
-    // 16 names with spaces do not fit in full: two lines
-    let pair = chart_pair(&long_names(16), &opts()).unwrap();
-    let ax = &pair.light["xAxis"][0]["axisLabel"];
-    assert_eq!((ax["interval"].clone(), ax["overflow"].clone()), (serde_json::json!(0), serde_json::json!("break")), "{ax}");
-    assert!(ax["width"].as_f64().unwrap() > 20.0 && ax["rotate"].is_null());
-    // names that cannot be wrapped are angled in the page
-    let pair = chart_pair(&long_names(30), &opts()).unwrap();
-    let ax = &pair.light["xAxis"][0]["axisLabel"];
-    assert_eq!((ax["interval"].clone(), ax["rotate"].clone()), (serde_json::json!(0), serde_json::json!(35.0)), "{ax}");
-    // the workbook: every label (interval 1); angled when it must be
-    if python() {
-        for (name, dd, rot) in [("full", ten_buckets(), false), ("angled", long_names(30), true)] {
-            let p = tmp(&format!("s2-{name}.xlsx"));
-            micro_parquet::charts::xlsx::write_chart_xlsx(&p, &dd, &opts()).unwrap();
-            let o = std::process::Command::new("python3")
-                .arg("-I")
-                .arg("-c")
-                .arg("import sys,zipfile,re; z=zipfile.ZipFile(sys.argv[1]); x=[z.read(n).decode() for n in z.namelist() if re.match(r'xl/charts/chart\\d+\\.xml$', n)][0]; print(re.search(r'tickLblSkip val=\"([2-9]|[0-9][0-9])\"', x) is None, 'rot=\"-2100000\"' in x or 'rot=\"2100000\"' in x)")
-                .arg(&p)
-                .output()
-                .unwrap();
-            let out = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            assert!(out.starts_with("True"), "{name}: the workbook asks for no skipping interval: {out}");
-            assert_eq!(out.ends_with("True"), rot, "{name}: rotation 35 degrees only when needed: {out}");
-        }
-    }
-    // the script: every tick label is there (run where matplotlib is installed)
+    assert_eq!(ax["overflow"], "truncate");
+    assert_eq!(ax["ellipsis"], "\u{2026}");
+    assert!(ax["rotate"].is_null());
+    // the script writes the cut names (run where matplotlib is installed)
     if python() && std::process::Command::new("python3").arg("-c").arg("import matplotlib, pandas").output().map(|o| o.status.success()).unwrap_or(false) {
         for (name, dd) in [("ten", ten_buckets()), ("thirty", long_names(30))] {
             let script = micro_parquet::charts::python::chart_to_python(&dd, &opts()).unwrap();
@@ -192,8 +155,7 @@ fn s2_the_page_the_workbook_and_the_script_keep_every_category_label_too() {
             let o = std::process::Command::new("python3").arg("-c").arg(wrapper).arg(&path).env("MPLBACKEND", "Agg").output().unwrap();
             assert!(o.status.success(), "{name}: {}", String::from_utf8_lossy(&o.stderr));
             let j: Vec<Vec<String>> = serde_json::from_slice(&o.stdout).unwrap();
-            assert_eq!(j[0].len(), dd.categories.len(), "{name}: every category has its tick label: {j:?}");
-            assert!(j[0].iter().all(|s| !s.is_empty()));
+            assert_eq!(j[0].len(), dd.categories.len(), "{name}: every category has its tick: {j:?}");
         }
     }
 }
@@ -487,7 +449,7 @@ fn s6_a_chart_tab_in_a_pdf_is_the_chart_on_the_first_page_and_the_table_only_whe
         assert_eq!(pdf_pages(&path), 1, "{name}");
         let text = pdf_text(&path, 1).split_whitespace().collect::<Vec<_>>().join(" ");
         let probe = match name {
-            "angled" => "number 07".to_string(),
+            "angled" => "Categ".to_string(), // v6 V2: long names are cut with "…"
             "donut" => "P00".to_string(),
             _ => "Volume".to_string(),
         };

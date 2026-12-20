@@ -429,7 +429,8 @@ impl MicroParquetApp {
         if dimmed {
             sub.set_opacity(theme::CHART_TAB_DIMMED_OPACITY);
         }
-        crate::ui::chart_render::show_chart_with(&mut sub, egui::Id::new(("visual", id)), &data, &opts, Some(rect.height()), Some(&drill)).action
+        // v6 V2: the chart's text grows with the card, as the prototype's 780-wide drawing does
+        micro_parquet::charts::tokens::with_view_box(theme::VIS_CHART_VIEW_BOX_W, || crate::ui::chart_render::show_chart_with(&mut sub, egui::Id::new(("visual", id)), &data, &opts, Some(rect.height()), Some(&drill)).action)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -608,6 +609,9 @@ impl MicroParquetApp {
             return;
         };
         let mut spec = ChartSpec { category: cat.clone(), by_value: cat_kind == micro_parquet::tab_jobs::FieldKind::Text, ..Default::default() };
+        // v6 V2: a visual's data labels are on for every bar and point (the prototype's `dataLabels: true`); the ones with no room
+        // are left out and counted
+        spec.labels.mode = micro_parquet::charts::spec::LabelMode::All;
         let numeric: Vec<String> = fields.iter().filter(|(_, k)| *k == micro_parquet::tab_jobs::FieldKind::Number).map(|(n, _)| n.clone()).collect();
         let pick = numeric.iter().find(|n| !roles.is_rate(n) && roles.chosen(n) != Some(micro_parquet::treat_as::TreatAs::Id)).or(numeric.first());
         match pick {

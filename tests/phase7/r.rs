@@ -984,8 +984,9 @@ fn r23_each_data_label_option_works_in_the_app_the_page_the_workbook_and_the_scr
     // Unit: labels in Crore while the view is plain (divisor 1): 1,250 BDT is 0.0001 Cr -> "0.00"; in Thousand it is "1.25"
     let thousand = with_labels(&col, |l| l.unit = LabelUnit::Thousand);
     let tk: Vec<String> = lay_with(&thousand, &crore()).texts.iter().filter(|x| x.role == Role::Label).map(|x| x.text.clone()).collect();
-    assert!(tk.contains(&"1.25".to_string()), "1,250 in Thousand is 1.25: {tk:?}");
-    assert!(html_labels(&thousand).contains(&"1.25".to_string()));
+    // (v6 V2: the unit after the value, two significant figures from one decimal: 1,250 reads 1.2K or 1.3K)
+    assert!(tk.first().is_some_and(|t| t.starts_with("1.") && t.ends_with('K') && t.len() == 4), "1,250 in Thousand is 1.2K: {tk:?}");
+    assert_eq!(html_labels(&thousand).first(), tk.first(), "the page says the same");
     let note = "Data labels are in Thousand";
     assert!(lay_with(&thousand, &crore()).texts.iter().any(|x| x.role == Role::Footnote && x.text.contains(note)), "the chart says so");
     assert!(chart_to_python(&thousand, &crore()).unwrap().contains(note) && chart_pair(&thousand, &crore()).unwrap().light.to_string().contains(note));
@@ -1009,7 +1010,7 @@ fn r23_each_data_label_option_works_in_the_app_the_page_the_workbook_and_the_scr
         assert_eq!(e["hidden"].as_u64().unwrap(), 4, "{e}");
     }
     if let Some(j) = xlsx_json(&thousand, "thousand") {
-        assert!(j["texts"].as_array().unwrap().iter().any(|v| v == "1.25"), "{j}");
+        assert!(j["texts"].as_array().unwrap().first().and_then(|v| v.as_str()) == tk.first().map(|s| s.as_str()), "the workbook says the same as the app: {j}");
     }
     // the script (where matplotlib is installed)
     if has_matplotlib() {
@@ -1044,9 +1045,9 @@ fn r24_all_never_prints_a_label_that_collides_and_says_how_many_were_left_out() 
             assert!(!(a.rect.intersects(b.rect) && a.rect.intersect(b.rect).width() > 0.5 && a.rect.intersect(b.rect).height() > 0.5), "'{}' overlaps '{}'", a.text, b.text);
         }
     }
-    let note = format!("{} data label", l.dropped.len());
+    let note = format!("{} labels hidden to avoid overlap", l.dropped.len());
     let foot = l.texts.iter().find(|x| x.role == Role::Footnote).map(|x| x.text.clone()).unwrap_or_default();
-    assert!(foot.contains(&note) && foot.contains("left out where"), "the note says how many: {foot}");
+    assert!(foot.contains(&note) && foot.contains("point to a bar for its value"), "the note says how many (v6 V2 wording): {foot}");
     // the page keeps every label in the option and lets ECharts hide the ones that really overlap; its note says so
     let pair = chart_pair(&d, &o).unwrap();
     assert!(pair.light.to_string().contains("would overlap are hidden"), "the page's note");
@@ -1056,7 +1057,7 @@ fn r24_all_never_prints_a_label_that_collides_and_says_how_many_were_left_out() 
     // the script and the workbook keep the nominal rule: they leave out the labels the app leaves out, and say it
     let py = chart_to_python(&d, &o).unwrap();
     assert!(py.contains("DROPPED = {(0, "), "the script lists the labels it leaves out");
-    assert!(py.contains("left out where"));
+    assert!(py.contains("hidden to avoid overlap"));
     // Auto and the other modes never drop anything
     assert!(layout_chart(&with_labels(&d, |l| l.mode = LabelMode::Auto), egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(420.0, 420.0)), &o, &ApproxMeasure).dropped.is_empty());
 }

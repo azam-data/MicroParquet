@@ -119,3 +119,7 @@ pub const VIS_RADIO_GAP: f32 = 4.6875;
 pub const VIS_RADIO_ROW_GAP: f32 = 9.375;
 /// "Data Labels" beside the units select: `text-[11.5px]`.
 pub const VIS_LABELS_TEXT: f32 = 11.5;
+
+/// v6 V2: the prototype draws the Visuals chart as `renderChartSvg(vis, items, 780, 380)`, an SVG scaled to its card, so the
+/// chart's text grows with the card; the app sizes the chart's text for a drawing this wide (see `tokens::with_view_box`).
+pub const VIS_CHART_VIEW_BOX_W: f32 = 780.0;

@@ -231,3 +231,12 @@ Compare with `pivotry/v6-shots/v3/prototype_KPIs*.png` (prototype) and `app_micr
 - [ ] 125% scaling and a narrow window (about 800 px): the cards stay three across, a long number gets smaller instead of being cut, nothing overlaps the inspector.
 - [ ] Known gaps (see docs/v6-v3-decisions.md): no sparkline on a card made from a column, 12 not 6 months, no Bold mono, the unit has a space ("36,182.25 M"), extra Custom fields (direction, target, margins), no backdrop blur, no delete (use the Dashboard page), format settings of M2 not used yet.
 
+
+## V2: chart labels never overlap (PR in progress)
+Compare with `pivotry/v6-shots/v2/compare_*.png` (prototype above, app below); dark ones are yours.
+- [ ] Visuals: a new visual of a balance column in Millions. Every bar's value says its unit ("6,891.0M", one decimal, more only when the smallest bar needs two significant figures) and the value axis says it too ("8,000M"; 0 stays "0"). Switch Format ▸ units to Crore and Lakh: "58.3 Cr", "3.0 L" (with a space, as the prototype); K, M and B have none.
+- [ ] Visuals at 1536 × 864 (125%): the chart's text is bigger than before and grows with the card as the prototype's does; values are semibold. Make the window narrow: the text goes back to its normal size, never smaller.
+- [ ] Put a column with long names on X (for example a product name): the names are cut with "…" to the width of their bar, level, never angled or on two lines; point to a bar: the tooltip has the full name. With very many bars only every second (third…) name is written, so none touch (the chart side panel then offers "Switch to horizontal bars").
+- [ ] Data labels ▸ All on a crowded chart: no two values touch. A value that has no room above its column sits inside the top of the column in white; a line's value tries above, below, right, then left of its point. Values that still have no room are left out and the chart says "N labels hidden to avoid overlap · point to a bar for its value".
+- [ ] Export the same chart to PDF: names, values, ticks and the note are the same as on screen. Export to PowerPoint and open it in PowerPoint: names cut with "…" (Edit Data still has the full names), the value axis in round steps with "M" after each number, every n-th name when there are very many.
+- [ ] Known gaps (see docs/v6-v2-decisions.md): category names and ticks are 10 pt, not 10.5; no white halo behind values; the HTML page lets ECharts cut names itself; Excel can't cut names (it writes every n-th); bars keep the app's width.

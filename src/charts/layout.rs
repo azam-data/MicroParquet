@@ -336,6 +336,12 @@ fn subtitle_base(data: &ChartData, opts: &LayoutOpts) -> String {
     }
 }
 
+#[path = "label_spots.rs"]
+mod label_spots;
+
+/// Data labels are semibold, as the prototype's (`font-weight="600"`; v6 V2).
+const LABEL_FACE: Face = Face::Semibold;
+
 fn rgb(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
@@ -371,6 +377,8 @@ struct Builder<'a> {
     out: ChartLayout,
     /// Which data labels, in which unit and decimals (the Data labels setting).
     lp: super::labels::LabelPlan,
+    /// The unit after an amount on a value axis ("600M"; v6 V2).
+    tick_suffix: &'static str,
 }
 
 impl<'a> Builder<'a> {
@@ -411,16 +419,6 @@ impl<'a> Builder<'a> {
         let sz = self.size(s, pt, face);
         let rect = Rect::from_center_size(at, egui::vec2(sz.y, sz.x));
         self.out.texts.push(LText { text: t::tidy(s), rect, pt, face, colour, role, angle: -std::f32::consts::FRAC_PI_2 });
-        rect
-    }
-
-    /// A label turned 35° up to the right whose end (its top-right corner before turning) is at `end`: written without any check.
-    fn put_angled(&mut self, role: Role, s: &str, end: Pos2, pt: f32, face: Face, colour: Color32) -> Rect {
-        let sz = self.size(s, pt, face);
-        let (sn, cs) = (super::catlabels::ANGLE_DEG.to_radians().sin(), super::catlabels::ANGLE_DEG.to_radians().cos());
-        let left = end.x - sz.x * cs;
-        let rect = Rect::from_min_max(pos2(left, end.y), pos2(end.x + sz.y * sn, end.y + sz.x * sn + sz.y * cs));
-        self.out.texts.push(LText { text: t::tidy(s), rect, pt, face, colour, role, angle: -super::catlabels::ANGLE_DEG.to_radians() });
         rect
     }
 
@@ -624,7 +622,7 @@ impl ChartLayout {
 /// Lays the chart out in `rect`.
 pub fn layout_chart(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) -> ChartLayout {
     let data = &super::visual::with_average_line(data); // v6 V1: the average line and the trend (Analytics)
-    t::with_text_scale(data.spec.text_size.factor(), || super::visual::trend_overlay(layout_chart_scaled(data, rect, opts, m), data, opts, m))
+    t::with_text_scale(data.spec.text_size.factor() * t::view_box_factor(rect.width()), || super::visual::trend_overlay(layout_chart_scaled(data, rect, opts, m), data, opts, m))
 }
 
 fn layout_chart_scaled(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) -> ChartLayout {
@@ -661,7 +659,7 @@ fn layout_chart_scaled(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn 
 
 fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure, extra_notes: &[String]) -> ChartLayout {
     let ink = t::ink(opts.dark);
-    let mut b = Builder { m, ink, dark: opts.dark, bounds: rect, out: ChartLayout::empty(rect, rgb(ink.surface), opts.dark), lp: super::labels::LabelPlan::for_data(data, opts) };
+    let mut b = Builder { m, ink, dark: opts.dark, bounds: rect, out: ChartLayout::empty(rect, rgb(ink.surface), opts.dark), lp: super::labels::LabelPlan::for_data(data, opts), tick_suffix: crate::numfmt::chart_suffix(opts.divisor) };
     let pad = (rect.width() * t::PADDING_SHARE).max(t::MIN_SPACE_PX);
     let outer = rect.shrink(pad);
     if outer.width() < 60.0 || outer.height() < 60.0 {
@@ -705,6 +703,9 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
     if !opts.bare {
         foot.extend(data.notes.iter().cloned());
         foot.extend(extra_notes.iter().cloned());
+    } else {
+        // v6 V2: a bare chart (the Visuals card) still says how many labels it hid, at its bottom right as the prototype does
+        foot.extend(extra_notes.iter().filter(|n| n.contains(super::labels::HIDDEN_WORDS)).cloned());
     }
     let mut foot_top = outer.bottom();
     if !foot.is_empty() {
@@ -720,7 +721,8 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
         foot_top = outer.bottom() - lh * lines.len() as f32;
         let mut fr: Option<Rect> = None;
         for (i, l) in lines.iter().enumerate() {
-            let r = b.put(Role::Footnote, l, Anchor::TopLeft, pos2(outer.left(), foot_top + lh * i as f32), t::FOOTNOTE_PT, Face::Regular, muted_c);
+            let (anchor, x) = if opts.bare { (Anchor::TopRight, outer.right()) } else { (Anchor::TopLeft, outer.left()) };
+            let r = b.put(Role::Footnote, l, anchor, pos2(x, foot_top + lh * i as f32), t::FOOTNOTE_PT, Face::Regular, muted_c);
             fr = Some(fr.map_or(r, |q| q.union(r)));
         }
         b.out.footnote = fr;
@@ -865,8 +867,14 @@ fn make_axis(lo: f64, hi: f64, include_zero: bool, vk: ValueKind, max_ticks: usi
     Axis { lo: l, hi: h, ticks, step, vk }
 }
 
-fn tick_labels(ax: &Axis) -> Vec<String> {
-    super::axis::tick_texts(&ax.ticks, ax.step, ax.vk)
+fn tick_labels(ax: &Axis, suffix: &str) -> Vec<String> {
+    let texts = super::axis::tick_texts(&ax.ticks, ax.step, ax.vk);
+    if ax.vk == ValueKind::Amount && !suffix.is_empty() {
+        // a zero tick is the same in every unit
+        texts.into_iter().zip(&ax.ticks).map(|(s, v)| if *v == 0.0 { s } else { format!("{}{}", s, suffix) }).collect()
+    } else {
+        texts
+    }
 }
 
 /// Draws the legend row above the plots; returns the y below it.
@@ -1018,7 +1026,7 @@ fn panels_form(b: &mut Builder, data: &ChartData, plans: &[Plan], body: Rect, op
         let lo2 = if spec.pad_axis_below && p.kind == ChartKind::Line { padded_floor(lo2, hi2, max_ticks) } else { lo2 };
         axes.push(make_axis(lo2, hi2, includes_zero(p.kind), p.vk, max_ticks));
     }
-    let label_w = |ax: &Axis, b: &Builder| -> f32 { tick_labels(ax).iter().map(|s| b.size(s, t::tick_pt(), Face::Regular).x).fold(0.0, f32::max) };
+    let label_w = |ax: &Axis, b: &Builder| -> f32 { tick_labels(ax, b.tick_suffix).iter().map(|s| b.size(s, t::tick_pt(), Face::Regular).x).fold(0.0, f32::max) };
     let horizontal = spec.horizontal && matches!(spec.kind, ChartKind::Bar);
     let left_margin = if horizontal {
         // horizontal bars: the category names stand on the left
@@ -1100,69 +1108,21 @@ fn panel(b: &mut Builder, data: &ChartData, p: &Plan, axis: &Axis, outer: Rect, 
 
     // room for the value labels above the tallest mark
     let tick_h = b.size("0", t::tick_pt(), Face::Regular).y;
-    let label_h = b.size("0", t::data_label_pt(), Face::Regular).y;
+    let label_h = b.size("0", t::data_label_pt(), LABEL_FACE).y;
     let ref_room = if spec.ref_lines.is_empty() { 0.0 } else { label_h + t::MIN_SPACE_PX };
     let top_inset = (if horizontal { tick_h / 2.0 } else { (label_h + t::MIN_SPACE_PX).max(tick_h / 2.0) }) + ref_room;
-    let mut left = outer.left() + if show_ticks || horizontal { left_margin } else { t::MIN_SPACE_PX };
+    let left = outer.left() + if show_ticks || horizontal { left_margin } else { t::MIN_SPACE_PX };
     // a horizontal bar chart's last tick label is centred on the plot's right edge: leave room for half of it
-    let right_pad = if horizontal { tick_labels(axis).iter().map(|s| b.size(s, t::tick_pt(), Face::Regular).x).fold(0.0, f32::max) / 2.0 + 1.0 } else { end_reserve };
-    // category names under the columns: every one is kept (full, else on two lines, else angled)
+    let right_pad = if horizontal { tick_labels(axis, b.tick_suffix).iter().map(|s| b.size(s, t::tick_pt(), Face::Regular).x).fold(0.0, f32::max) / 2.0 + 1.0 } else { end_reserve };
+    // category names under the columns (v6 V2): full, else cut with "…", else only every n-th (never two touching)
     let mut cat_plan: Option<super::catlabels::CatPlan> = None;
-    let mut left0 = left;
     if show_cats && !horizontal && n_cat > 0 {
         let wf = b.width_fn(t::tick_pt(), Face::Regular);
-        let band_est = |l: f32| (outer.right() - right_pad - l) / n_cat as f32;
-        left0 = left;
-        let mut pl = super::catlabels::plan(&p.categories, band_est(left), &wf, tick_h);
-        if pl.fit == super::catlabels::CatFit::Angled {
-            // the first angled label reaches left of its tick: make room so it stays inside the chart
-            let w0 = p.categories.first().map(|c| wf(c)).unwrap_or(0.0);
-            let reach = w0 * super::catlabels::ANGLE_DEG.to_radians().cos() + t::MIN_SPACE_PX;
-            let have = left + band_est(left) / 2.0 - b.bounds.left();
-            if reach > have {
-                left += reach - have;
-                pl = super::catlabels::plan(&p.categories, band_est(left), &wf, tick_h);
-            }
-        }
-        if !pl.fits {
-            b.out.labels_dont_fit = true;
-        }
+        let pl = super::catlabels::plan(&p.categories, (outer.right() - right_pad - left) / n_cat as f32, &wf, tick_h);
+        b.out.labels_dont_fit |= !pl.fits();
         cat_plan = Some(pl);
     }
-    // R20: angled names too long for the height (a Visuals chart on a laptop) would leave no plot and the chart was refused,
-    // while the same chart drew on a taller dashboard tile. The names are now shortened ("…") to at most a share of the height,
-    // as horizontal bars already did as a last resort; the tooltip of each bar keeps the full name.
-    if let Some(pl) = cat_plan.as_mut() {
-        if pl.fit == super::catlabels::CatFit::Angled {
-            let room = outer.bottom() - (top + top_inset);
-            let wanted = pl.height + t::MIN_SPACE_PX + tick_h / 2.0 + 2.0;
-            if room - wanted < t::MIN_PLOT_PX {
-                let wf = b.width_fn(t::tick_pt(), Face::Regular);
-                let (sn, cs) = (super::catlabels::ANGLE_DEG.to_radians().sin(), super::catlabels::ANGLE_DEG.to_radians().cos());
-                let cap_h = room * t::CAT_LABEL_MAX_SHARE - (t::MIN_SPACE_PX + tick_h / 2.0 + 2.0) - tick_h * cs - 2.0;
-                let max_w = (cap_h / sn).max(tick_h * 2.0);
-                let widest = pl.labels.iter().map(|l| wf(l)).fold(0.0, f32::max);
-                if max_w < widest {
-                    pl.labels = pl.labels.iter().map(|l| fit_text(l, max_w, &wf)).collect();
-                    let now = pl.labels.iter().map(|l| wf(l)).fold(0.0, f32::max);
-                    pl.height = now * sn + tick_h * cs + 2.0;
-                    b.out.labels_dont_fit = true;
-                    // the room kept left of the first (now shorter) name
-                    let band_now = (outer.right() - right_pad - left0) / n_cat as f32;
-                    let w0 = pl.labels.first().map(|c| wf(c)).unwrap_or(0.0);
-                    let reach = w0 * cs + t::MIN_SPACE_PX;
-                    let have = left0 + band_now / 2.0 - b.bounds.left();
-                    left = left0 + (reach - have).max(0.0);
-                }
-            }
-        }
-    }
-    let cat_h = match &cat_plan {
-        // angled labels start a little lower, clear of the bottom tick label of the value axis
-        Some(pl) if pl.fit == super::catlabels::CatFit::Angled => pl.height + t::MIN_SPACE_PX + tick_h / 2.0 + 2.0,
-        Some(pl) => pl.height + t::MIN_SPACE_PX,
-        None => 0.0,
-    };
+    let cat_h = cat_plan.as_ref().map_or(0.0, |pl| pl.height + t::MIN_SPACE_PX);
     let bottom_axis_h = if horizontal { tick_h + t::MIN_SPACE_PX } else { cat_h };
     let plot = Rect::from_min_max(pos2(left, top + top_inset), pos2(outer.right() - right_pad, outer.bottom() - bottom_axis_h));
     if plot.width() < 20.0 || plot.height() < 20.0 {
@@ -1195,7 +1155,7 @@ fn panel(b: &mut Builder, data: &ChartData, p: &Plan, axis: &Axis, outer: Rect, 
     };
 
     // gridlines (horizontal for columns, vertical for horizontal bars), tick labels, the baseline
-    let ticks_text = tick_labels(axis);
+    let ticks_text = tick_labels(axis, b.tick_suffix);
     let mut tick_pos = Vec::new();
     for (v, s) in axis.ticks.iter().zip(ticks_text.iter()) {
         let c = v_of(*v);
@@ -1229,7 +1189,8 @@ fn panel(b: &mut Builder, data: &ChartData, p: &Plan, axis: &Axis, outer: Rect, 
 
     // marks
     let vk = p.vk;
-    let fmt = |v: f64, signed: bool| value_text(scaled(v, vk, opts), vk, opts.decimals, signed);
+    let unit_after = if vk == ValueKind::Amount { b.tick_suffix } else { "" };
+    let fmt = |v: f64, signed: bool| format!("{}{}", value_text(scaled(v, vk, opts), vk, opts.decimals, signed), unit_after);
     let tipv = |s: usize, c: usize, v: Option<f64>| -> String { tip_text(data, p, s, c, v, vk, opts) };
     let _ = &tipv;
     match p.kind {
@@ -1476,7 +1437,7 @@ fn line_end_reserve(b: &Builder, p: &Plan, spec: &ChartSpec, opts: &LayoutOpts) 
     let mut w: f32 = 0.0;
     for s in &p.series {
         if let Some(Some(v)) = s.vals.last() {
-            w = w.max(b.size(&value_text(scaled(*v, p.vk, opts), p.vk, opts.decimals, false), t::data_label_pt(), Face::Regular).x);
+            w = w.max(b.size(&value_text(scaled(*v, p.vk, opts), p.vk, opts.decimals, false), t::data_label_pt(), LABEL_FACE).x);
         }
         if p.series.len() <= 4 || (spec.highlight.is_some() && p.series.len() > 1) {
             w = w.max(b.size(&s.name, t::label_pt(), Face::Regular).x);
@@ -1497,27 +1458,15 @@ fn category_labels(b: &mut Builder, p: &Plan, plot: Rect, band: f32, horizontal:
         return;
     }
     let ink_c = rgb(b.ink.ink);
-    let tick_h = b.size("0", t::tick_pt(), Face::Regular).y;
     if horizontal {
+        let tick_h = b.size("0", t::tick_pt(), Face::Regular).y;
         let max_w = (plot.left() - b.bounds.left()).max(20.0) - t::MIN_SPACE_PX;
-        if band < tick_h {
-            // bars thinner than their names are tall: nothing is left out, the studio says to use fewer
-            b.out.labels_dont_fit = true;
-        }
-        for (i, c) in p.categories.iter().enumerate() {
-            let wf = b.width_fn(t::tick_pt(), Face::Regular);
-            // the full name; a long one on two lines; only as a last resort cut (and the chart says so)
-            let shown = if wf(c) <= max_w {
-                c.clone()
-            } else {
-                match super::catlabels::wrap_two(c, &wf) {
-                    Some((x, y)) if wf(&x).max(wf(&y)) <= max_w => format!("{}\n{}", x, y),
-                    _ => {
-                        b.out.labels_dont_fit = true;
-                        fit_text(c, max_w, &wf)
-                    }
-                }
-            };
+        let wf = b.width_fn(t::tick_pt(), Face::Regular);
+        // bars thinner than a name is tall: every n-th name, and the chart says the labels don't fit
+        let step = if band < tick_h { (tick_h / band.max(0.05)).ceil() as usize } else { 1 };
+        b.out.labels_dont_fit |= step > 1;
+        for (i, c) in p.categories.iter().enumerate().filter(|(i, _)| i % step == 0) {
+            let shown = super::catlabels::fit_label(c, max_w, &wf);
             let y = plot.top() + band * (i as f32 + 0.5);
             b.put(Role::Category, &shown, Anchor::MidRight, pos2(plot.left() - t::MIN_SPACE_PX, y), t::tick_pt(), Face::Regular, ink_c);
         }
@@ -1525,23 +1474,9 @@ fn category_labels(b: &mut Builder, p: &Plan, plot: Rect, band: f32, horizontal:
     }
     let Some(pl) = cat_plan else { return };
     let y = plot.bottom() + t::MIN_SPACE_PX / 2.0 + 1.0;
-    let y_angled = plot.bottom() + tick_h / 2.0 + 2.0;
-    let n_lbl = pl.labels.len();
-    let step = if n_lbl > 40 && band < 24.0 {
-        ((42.0 / band.max(0.05)).ceil() as usize).max(1)
-    } else {
-        1
-    };
-    for (i, label) in pl.labels.iter().enumerate() {
-        if step > 1 && i % step != 0 && i + 1 != n_lbl {
-            continue;
-        }
+    for (i, label) in pl.labels.iter().enumerate().filter(|(i, _)| pl.shows(*i)) {
         let x = plot.left() + band * (i as f32 + 0.5);
-        if pl.fit == super::catlabels::CatFit::Angled {
-            b.put_angled(Role::Category, label, pos2(x, y_angled), t::tick_pt(), Face::Regular, ink_c);
-        } else {
-            b.put(Role::Category, label, Anchor::TopCentre, pos2(x, y), t::tick_pt(), Face::Regular, ink_c);
-        }
+        b.put(Role::Category, label, Anchor::TopCentre, pos2(x, y), t::tick_pt(), Face::Regular, ink_c);
     }
 }
 
@@ -1722,7 +1657,7 @@ fn bars(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32,
     // each segment labelled beside its stack with its value and its share of the stack, nudged apart vertically
     if spec.segment_labels && stacked && !horizontal && b.lp.kind_on(p.vk) {
         let ink_c = rgb(ink.ink);
-        let lh = b.size("Ag", t::data_label_pt(), Face::Regular).y;
+        let lh = b.size("Ag", t::data_label_pt(), LABEL_FACE).y;
         for c in 0..n_cat {
             let segs: Vec<(Rect, f64)> = b.out.marks.iter().filter(|m| m.panel == pidx && m.category == c && m.kind == MarkKind::Segment).filter_map(|m| m.value.map(|v| (m.rect, v))).collect();
             let total: f64 = segs.iter().map(|s| s.1.abs()).sum();
@@ -1758,7 +1693,7 @@ fn bars(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32,
                 }
             }
             for (it, y) in items.iter().zip(ys.iter()) {
-                b.try_put(Role::Label, &it.2, Anchor::MidLeft, pos2(it.1, *y), t::data_label_pt(), Face::Regular, ink_c);
+                b.try_put(Role::Label, &it.2, Anchor::MidLeft, pos2(it.1, *y), t::data_label_pt(), LABEL_FACE, ink_c);
             }
         }
     }
@@ -1776,7 +1711,7 @@ fn bars(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32,
             b.line(pos2(mid - half, y), pos2(mid + half, y), t::LINE_PX, ink_c);
             if show_net && b.lp.shows(c, n_cat, true) {
                 let text = b.lp.diverging(net, p.vk);
-                b.try_put_clear(Role::Label, &text, Anchor::MidLeft, pos2(mid + half + 4.0, y), t::data_label_pt(), Face::Regular, ink_c);
+                b.try_put_clear(Role::Label, &text, Anchor::MidLeft, pos2(mid + half + 4.0, y), t::data_label_pt(), LABEL_FACE, ink_c);
             }
         }
         return;
@@ -1829,14 +1764,19 @@ fn bars(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32,
             None
         };
         let fill = bar.and_then(|r| b.out.prims.iter().rev().find_map(|p| if let Prim::Rect { rect, fill, .. } = p { (*rect == r).then_some(*fill) } else { None }));
-        let placed = b.try_label((pidx, 0, c), Role::Label, &text, anchor, pos, label_pt, Face::Regular, ink_c);
-        // a long bar whose value does not fit beyond its tip (it ends at the edge of the plot) carries the value inside its end
+        let placed = b.try_label((pidx, 0, c), Role::Label, &text, anchor, pos, label_pt, LABEL_FACE, ink_c);
+        // a bar whose value does not fit beyond its tip carries it inside its end (v6 V2: columns too, the prototype's
+        // second spot), in white or ink by contrast with the fill; then it is no longer counted as hidden
+        if placed.is_none() && one && !horizontal {
+            label_spots::inside_column(b, (pidx, 0, c), &text, positive);
+        }
         if placed.is_none() {
             if let (Some(r), Some(f)) = (bar, fill) {
-                let sz = b.size(&text, label_pt, Face::Regular);
+                let sz = b.size(&text, label_pt, LABEL_FACE);
                 if r.width() >= sz.x + 14.0 {
                     let (anchor, x) = if positive { (Anchor::MidRight, r.right() - 6.0) } else { (Anchor::MidLeft, r.left() + 6.0) };
-                    b.put(Role::Cell, &text, anchor, pos2(x, mid), label_pt, Face::Regular, contrast_text(f));
+                    b.put(Role::Cell, &text, anchor, pos2(x, mid), label_pt, LABEL_FACE, contrast_text(f));
+                    b.out.dropped.retain(|k| *k != (pidx, 0, c));
                 }
             }
         }
@@ -1846,7 +1786,7 @@ fn bars(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32,
             let col = rgb(st.status.hex());
             let icon = 10.0;
             let size = b.size(&st.label, label_pt, Face::Regular);
-            let value_w = b.size(&text, label_pt, Face::Regular).x;
+            let value_w = b.size(&text, label_pt, LABEL_FACE).x;
             if let (Some(r), Some(f)) = (bar, fill) {
                 if r.width() >= icon + 5.0 + size.x + value_w + 36.0 {
                     let ix = r.left() + 8.0 + icon / 2.0;
@@ -1885,10 +1825,10 @@ fn bar_labels_every_mark(b: &mut Builder, p: &Plan, pidx: usize, horizontal: boo
         if stacked {
             // inside the segment, in the text colour its fill asks for; left out when it does not fit
             let fill = b.out.prims.iter().rev().find_map(|q| if let Prim::Rect { rect, fill, .. } = q { (*rect == r).then_some(*fill) } else { None });
-            let sz = b.size(&text, pt, Face::Regular);
+            let sz = b.size(&text, pt, LABEL_FACE);
             if r.width() >= sz.x + 4.0 && r.height() >= sz.y + 2.0 {
                 let col = fill.map(contrast_text).unwrap_or(ink_c);
-                b.put(Role::Cell, &text, Anchor::Centre, r.center(), pt, Face::Regular, col);
+                b.put(Role::Cell, &text, Anchor::Centre, r.center(), pt, LABEL_FACE, col);
             } else {
                 b.out.dropped.push((pidx, si, c));
             }
@@ -1902,7 +1842,7 @@ fn bar_labels_every_mark(b: &mut Builder, p: &Plan, pidx: usize, horizontal: boo
             } else {
                 (Anchor::TopCentre, pos2(r.center().x, r.bottom() + gapl))
             };
-            b.try_label((pidx, si, c), Role::Label, &text, anchor, pos, pt, Face::Regular, ink_c);
+            b.try_label((pidx, si, c), Role::Label, &text, anchor, pos, pt, LABEL_FACE, ink_c);
         }
     }
     let _ = n_cat;
@@ -1918,14 +1858,14 @@ const SEGMENT_PAD_ACROSS: f32 = 2.0;
 /// or ink by contrast with the segment's fill, never the series colour.
 fn segment_label(b: &mut Builder, key: (usize, usize, usize), r: Rect, text: &str, fill: Color32, horizontal: bool) {
     let pt = t::data_label_pt();
-    let sz = b.size(text, pt, Face::Regular);
+    let sz = b.size(text, pt, LABEL_FACE);
     let col = contrast_text(fill);
     let fits_straight = r.width() >= sz.x + 2.0 * SEGMENT_PAD_ALONG && r.height() >= sz.y + 2.0 * SEGMENT_PAD_ACROSS;
     let fits_turned = !horizontal && r.height() >= sz.x + 2.0 * SEGMENT_PAD_ALONG && r.width() >= sz.y + 2.0 * SEGMENT_PAD_ACROSS;
     if fits_straight {
-        b.put(Role::Cell, text, Anchor::Centre, r.center(), pt, Face::Regular, col);
+        b.put(Role::Cell, text, Anchor::Centre, r.center(), pt, LABEL_FACE, col);
     } else if fits_turned {
-        b.put_turned(Role::Cell, text, r.center(), pt, Face::Regular, col);
+        b.put_turned(Role::Cell, text, r.center(), pt, LABEL_FACE, col);
     } else {
         return;
     }
@@ -1982,7 +1922,7 @@ fn waterfall(b: &mut Builder, data: &ChartData, p: &Plan, steps: &[WaterfallStep
         let mid = centre(i);
         let top = g.coord(scaled(s.top, p.vk, opts));
         let text = b.lp.text(s.value, p.vk, s.kind == StepKind::Delta);
-        b.try_label((pidx, 0, i), Role::Label, &text, Anchor::BottomCentre, pos2(mid, top - 4.0), t::data_label_pt(), Face::Regular, ink_c);
+        b.try_label((pidx, 0, i), Role::Label, &text, Anchor::BottomCentre, pos2(mid, top - 4.0), t::data_label_pt(), LABEL_FACE, ink_c);
     }
 }
 
@@ -2181,7 +2121,7 @@ fn lines(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32
                         (true, false) => String::new(),
                     };
                     if !text.is_empty() {
-                        b.try_label((pidx, si, lc), Role::Label, &text, Anchor::MidLeft, pos2(lp.x + t::MARKER_PX, lp.y), t::data_label_pt(), Face::Regular, ink_c);
+                        b.try_label((pidx, si, lc), Role::Label, &text, Anchor::MidLeft, pos2(lp.x + t::MARKER_PX, lp.y), t::data_label_pt(), LABEL_FACE, ink_c);
                     }
                 }
             } else if n_ser <= 4 || all_named {
@@ -2205,7 +2145,7 @@ fn lines(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32
                     }
                     let Some(pt) = point(si, c) else { continue };
                     let text = b.lp.text(v, p.vk, false);
-                    b.try_label((pidx, si, c), Role::Label, &text, Anchor::BottomCentre, pos2(pt.x, pt.y - t::MARKER_PX - 2.0), t::data_label_pt(), Face::Regular, ink_c);
+                    label_spots::point_label(b, (pidx, si, c), &text, pt, ink_c);
                 }
             }
         }
@@ -2315,7 +2255,7 @@ fn scatter_form(b: &mut Builder, data: &ChartData, body: Rect, opts: &LayoutOpts
     let tick_h = b.size("0", t::tick_pt(), Face::Regular).y;
     let ax = make_axis(xs0, xs1, false, ValueKind::Plain, 7);
     let ay = make_axis(ys0, ys1, false, ValueKind::Plain, ((area.height() / 46.0).floor() as usize).clamp(3, 7));
-    let ylab = tick_labels(&ay);
+    let ylab = tick_labels(&ay, b.tick_suffix);
     let left = ylab.iter().map(|s| b.size(s, t::tick_pt(), Face::Regular).x).fold(0.0, f32::max) + t::MIN_SPACE_PX;
     let ml = spec.measure_list();
     let (xname, yname) = (spec.category.clone(), ml.first().and_then(|m| m.column.clone()).unwrap_or_default());
@@ -2333,7 +2273,7 @@ fn scatter_form(b: &mut Builder, data: &ChartData, body: Rect, opts: &LayoutOpts
         b.put(Role::Tick, s, Anchor::MidRight, pos2(plot.left() - t::MIN_SPACE_PX, py(*v)), t::tick_pt(), Face::Regular, muted_c);
     }
     b.line(pos2(plot.left(), plot.bottom()), pos2(plot.right(), plot.bottom()), t::GRID_PX, base_c);
-    let xlab = tick_labels(&ax);
+    let xlab = tick_labels(&ax, b.tick_suffix);
     let mut last_right = f32::NEG_INFINITY;
     for (v, s) in ax.ticks.iter().zip(xlab.iter()) {
         let r = b.rect_for(s, t::tick_pt(), Face::Regular, Anchor::TopCentre, pos2(px(*v), plot.bottom() + t::MIN_SPACE_PX / 2.0));
