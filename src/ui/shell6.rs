@@ -88,6 +88,7 @@ pub struct Shell6Ui {
     pub pivots_page: crate::ui::v6::pivots_inspector::PivotsPageUi,
     /// v6 V1: the Visuals page (inspector tab, field list, the boxes being typed in, the pop-out).
     pub visuals_page: crate::ui::v6::visuals_inspector::VisualsPageUi,
+    pub kpis_page: crate::ui::v6::kpis::KpisPageUi,
     pub report_live_values: std::collections::HashMap<String, String>,
     pub report_live_sig: String,
     pub report_live_loading: bool,
@@ -139,6 +140,7 @@ impl Default for Shell6Ui {
             measures_page: Default::default(),
             pivots_page: Default::default(),
             visuals_page: Default::default(),
+            kpis_page: Default::default(),
             report_live_values: std::collections::HashMap::new(),
             report_live_sig: String::new(),
             report_live_loading: false,

@@ -117,12 +117,12 @@ fn soft(c: egui::Color32, a: f32) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (255.0 * a) as u8)
 }
 
-fn input_h(size: f32, pad: egui::Vec2) -> f32 {
+pub(crate) fn input_h(size: f32, pad: egui::Vec2) -> f32 {
     line_h(size) + 2.0 * pad.y + 2.0
 }
 
 /// A one-line text box (`input`): the frame, then the text edit inside it. Returns the edit's response.
-fn text_box(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, text: &mut String, size: f32, pad: egui::Vec2, family: egui::FontFamily, hint: &str, enabled: bool, m: &Mc) -> egui::Response {
+pub(crate) fn text_box(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, text: &mut String, size: f32, pad: egui::Vec2, family: egui::FontFamily, hint: &str, enabled: bool, m: &Mc) -> egui::Response {
     let focused = ui.memory(|mem| mem.has_focus(id));
     let c = &m.c;
     ui.painter().rect(rect, egui::Rounding::same(theme::MODEL_FIELD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, if focused { c.accent } else { c.border }));
@@ -148,7 +148,7 @@ fn text_box(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, text: &mut String
 }
 
 /// A `select`: the box with its caret and the list under it. Returns the value picked this frame.
-fn select<T: Clone + PartialEq>(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, items: &[(T, String)], current: &T, enabled: bool, off_tip: Option<&str>, m: &Mc) -> Option<T> {
+pub(crate) fn select<T: Clone + PartialEq>(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, items: &[(T, String)], current: &T, enabled: bool, off_tip: Option<&str>, m: &Mc) -> Option<T> {
     let shown = items.iter().find(|(v, _)| v == current).map(|(_, l)| l.clone()).unwrap_or_default();
     let resp = ui.interact(rect, id.with("box"), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     let open = ui.memory(|mem| mem.is_popup_open(id));
@@ -187,7 +187,7 @@ fn tick(ui: &egui::Ui, r: egui::Rect, on: bool, round: bool, enabled: bool, m: &
 }
 
 /// A tick or radio with its label, from `x` on the line centred at `cy`. Returns its rect and the click.
-fn ticked(ui: &mut egui::Ui, x: f32, cy: f32, label: &str, size: f32, family: egui::FontFamily, on: bool, round: bool, enabled: bool, id: egui::Id, m: &Mc) -> (egui::Rect, bool) {
+pub(crate) fn ticked(ui: &mut egui::Ui, x: f32, cy: f32, label: &str, size: f32, family: egui::FontFamily, on: bool, round: bool, enabled: bool, id: egui::Id, m: &Mc) -> (egui::Rect, bool) {
     let g = galley(ui, label, size, family, if enabled { m.c.text } else { m.c.muted }, None);
     let w = theme::MEAS_TICK + theme::MEAS_TICK_GAP + g.size().x;
     let rect = egui::Rect::from_min_size(egui::pos2(x, cy - line_h(size) / 2.0), egui::vec2(w, line_h(size)));

@@ -3,6 +3,8 @@
 pub mod column_inspector;
 pub mod home;
 pub mod kpis;
+pub mod kpis_inspector;
+pub mod kpis_quick;
 pub mod manage_columns;
 pub mod measures;
 pub mod model;
@@ -343,9 +345,4 @@ pub mod words {
         ];
     }
 
-    pub const KPIS_TITLE: &str = "KPIs";
-    pub const KPIS_LINE: &str = "The KPI cards on the project's dashboard. Click one to see it there.";
-    pub const KPIS_NEED_PROJECT: &str = "KPI cards live on a project's dashboard. Save your work as a project, then add a KPI card on the Dashboard page.";
-    pub const KPIS_NONE: &str = "No KPI cards yet. Add one on the Dashboard page with + KPI.";
-    pub const KPIS_GO_DASHBOARD: &str = "Go to the Dashboard";
 }
