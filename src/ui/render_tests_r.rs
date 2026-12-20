@@ -312,9 +312,9 @@ fn s7_labels_that_do_not_fit_offer_horizontal_bars_in_one_click_and_the_donut_ge
         let field = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
         assert!(shown.layout.labels_dont_fit, "{what}: 40 long names in a side panel run into each other, and the chart knows it");
-        // either every name is written, or the chart says it is too small for them: never a blank plot
+        // v6 V2: only every n-th name is written (cut with "…"), so none touch, or the chart says it is too small: never a blank plot
         let cats = shown.layout.texts.iter().filter(|t| t.role == Role::Category).count();
-        assert!(cats == 40 || shown.layout.message.is_some(), "{what}: {cats} names and no message");
+        assert!((cats > 0 && cats < 40) || shown.layout.message.is_some(), "{what}: {cats} names and no message");
         let r = scroll_into_view(&mut rig, at, &field("Labels don't fit"), "the message");
         assert!(r.width() > 10.0, "{what}");
         let r = scroll_into_view(&mut rig, at, &field("Switch to horizontal bars"), "the switch");

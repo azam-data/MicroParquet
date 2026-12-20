@@ -59,6 +59,24 @@ impl Unit {
     }
 }
 
+/// The unit an amount divided by `divisor` is in; `None` for a divisor that is not one of the six.
+pub fn unit_of_divisor(divisor: f64) -> Option<Unit> {
+    Unit::ALL.into_iter().find(|u| (u.divisor() - divisor).abs() < 1e-9 * u.divisor())
+}
+
+/// What a chart writes after an amount on its labels and value axis (v6 V2, the prototype's `fmtNum`): "583.0M", "1.2B",
+/// "45K", but "12.5 Cr" and "3.0 L" with a space; nothing for Plain or a scale that is not one of the six units.
+pub fn chart_suffix(divisor: f64) -> &'static str {
+    match unit_of_divisor(divisor) {
+        Some(Unit::K) => "K",
+        Some(Unit::L) => " L",
+        Some(Unit::M) => "M",
+        Some(Unit::Cr) => " Cr",
+        Some(Unit::B) => "B",
+        _ => "",
+    }
+}
+
 /// The text shown for a number that is missing or not finite. Never "0".
 pub const NO_NUMBER: &str = "\u{2014}";
 

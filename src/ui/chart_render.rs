@@ -433,7 +433,8 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
 
     let data_hash = hash_chart_data(data);
     let opts_hash = hash_layout_opts(opts);
-    let theme_hash = hash_active_theme(opts.dark);
+    // (a chart sized for a view box (v6 V2, Visuals) is cached apart from the same chart elsewhere)
+    let theme_hash = hash_active_theme(opts.dark) ^ (micro_parquet::charts::tokens::view_box_w().to_bits() as u64).rotate_left(29);
     let ppp_q = (ctx.pixels_per_point() * 100.0).round() as u32;
     let width_q = width.round() as i32;
     let avail_h_q = avail_h.round() as i32;

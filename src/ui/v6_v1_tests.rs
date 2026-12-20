@@ -13,7 +13,7 @@ use micro_parquet::charts::visual::{self as vis, VisualType};
 use micro_parquet::shell6::Panel6;
 use polars::prelude::{col, df, DataType, IntoLazy};
 
-fn deposits() -> DataFrame {
+pub(super) fn deposits() -> DataFrame {
     let n = 36usize;
     let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1).expect("epoch");
     let day = (chrono::NaiveDate::from_ymd_opt(2026, 12, 18).expect("day") - epoch).num_days() as i32;
@@ -28,7 +28,7 @@ fn deposits() -> DataFrame {
     d.lazy().with_column(col("As_Of_Date").cast(DataType::Date)).collect().expect("date")
 }
 
-fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
+pub(super) fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
     for _ in 0..800 {
         if done(r) {
             return;
@@ -42,12 +42,12 @@ fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
 }
 
 /// The visual's numbers are worked out for the chart it shows now.
-fn ready(r: &Rig) -> bool {
+pub(super) fn ready(r: &Rig) -> bool {
     r.app.visual_entries().first().and_then(|e| r.app.chart_tabs.get(&e.id)).is_some_and(|i| i.next_spec.is_none() && i.pending_sig.is_none() && !i.data.categories.is_empty())
 }
 
 /// The deposits table and a new visual of it, the Visuals page open.
-fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> (Rig, u64) {
+pub(super) fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> (Rig, u64) {
     let mut app = test_app(name);
     app.use_shell6_rail = true;
     app.dark_mode = dark;
@@ -80,12 +80,12 @@ fn spec(r: &Rig, id: u64) -> micro_parquet::charts::spec::ChartSpec {
     r.app.visual_spec(id).expect("the visual")
 }
 
-fn act(r: &mut Rig, id: u64, a: VisAct) {
+pub(super) fn act(r: &mut Rig, id: u64, a: VisAct) {
     let ctx = r.ctx.clone();
     r.app.apply_visual_act(&ctx, Some(id), a);
 }
 
-fn ins(r: &mut Rig, id: u64, a: InsAct) {
+pub(super) fn ins(r: &mut Rig, id: u64, a: InsAct) {
     act(r, id, VisAct::Inspector(a));
 }
 

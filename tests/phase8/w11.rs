@@ -420,6 +420,12 @@ fn w11_with_both_options_off_the_output_equals_phase_7s() {
     micro_parquet::charts::tokens::pin_validated_palette_for_tests();
     let want: std::collections::BTreeMap<String, String> = serde_json::from_str(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/phase8_w11_off.hashes.json")).expect("the fixture")).expect("its json");
     let got = crate::p8_w11_baseline::outputs();
+    // a deliberate change to the renderers (v6 V2: category names cut with "…", units on labels) is recorded with UPDATE_GOLDEN=1
+    if std::env::var("UPDATE_GOLDEN").is_ok() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/phase8_w11_off.hashes.json");
+        std::fs::write(&path, serde_json::to_string_pretty(&got).expect("json") + "\n").expect("the fixture");
+        return;
+    }
     // (without pdftotext the PDF pages are not read, here and in the baseline)
     let have_pdf = crate::p8_w11_baseline::have_pdftotext();
     let want: std::collections::BTreeMap<String, String> = want.into_iter().filter(|(k, _)| have_pdf || !k.contains("/pdf/")).collect();

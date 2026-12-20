@@ -80,10 +80,10 @@ fn f3_chart_labels_use_the_two_figure_rule_unless_set_by_hand() {
     data.values = vec![vec![Some(120_300_000.0), Some(2_500_000_000.0)]];
     let opts = LayoutOpts { divisor: 1e9, decimals: 1, ..LayoutOpts::default() };
     let plan = LabelPlan::for_data(&data, &opts);
-    assert_eq!(plan.text(120_300_000.0, micro_parquet::charts::axis::ValueKind::Amount, false), "0.12");
+    assert_eq!(plan.text(120_300_000.0, micro_parquet::charts::axis::ValueKind::Amount, false), "0.12B", "v6 V2: the unit after the value");
     // decimals set by hand are kept
     let mut by_hand = data.clone();
     by_hand.spec.labels.decimals = Some(1);
     let plan = LabelPlan::for_data(&by_hand, &opts);
-    assert_eq!(plan.text(120_300_000.0, micro_parquet::charts::axis::ValueKind::Amount, false), "0.1");
+    assert_eq!(plan.text(120_300_000.0, micro_parquet::charts::axis::ValueKind::Amount, false), "0.1B");
 }

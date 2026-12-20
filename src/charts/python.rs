@@ -342,22 +342,18 @@ fn label_helpers(plan: &super::labels::LabelPlan, opts: &LayoutOpts, dropped: &[
     };
     let scale = if plan.opts.divisor > 0.0 { opts.divisor / plan.opts.divisor } else { 1.0 };
     let cats = &data.categories;
-    let (fit, slot_chars) = if cats.is_empty() {
-        ("full", 0)
+    // v6 V2: the same names as the app (full, else cut with "…") at the width of a workbook chart, and every n-th when even
+    // cut names would touch
+    let (cat_names, cat_step) = if cats.is_empty() {
+        (Vec::new(), 1)
     } else {
         let m = super::layout::ApproxMeasure;
         let wf = |s: &str| -> f32 { <super::layout::ApproxMeasure as super::layout::Measure>::size(&m, s, t::tick_pt(), false).x };
         let band = (720.0 - 90.0) / cats.len() as f32;
         let pl = super::catlabels::plan(cats, band, &wf, t::tick_pt() * 1.3);
-        (
-            match pl.fit {
-                super::catlabels::CatFit::Full => "full",
-                super::catlabels::CatFit::Wrapped => "wrapped",
-                super::catlabels::CatFit::Angled => "angled",
-            },
-            ((band - 4.0) / (t::tick_pt() * 0.5)).floor().max(1.0) as usize,
-        )
+        (pl.labels, pl.step)
     };
+    let cat_names = cat_names.iter().map(|n| self::s(n)).collect::<Vec<_>>().join(", ");
     let mut cells: Vec<String> = dropped.iter().map(|(_, si, ci)| format!("({}, {})", si, ci)).collect();
     cells.sort();
     cells.dedup();
@@ -367,26 +363,15 @@ LABEL_SCALE = {scale}  # the labels' unit against the numbers in the tables belo
 LDEC = {ldec}  # decimals of the labels (None = the view's)
 LPCT = {lpct}  # labels on percentages
 DROPPED = {{{dropped}}}  # labels of "all" left out because they would overlap: (series, category)
-CAT_FIT = "{fit}"  # category labels: full, wrapped (two lines) or angled (35 degrees); none is cut or left out
-CAT_SLOT = {slot_chars}  # characters of a label that fit its slot
+CAT_NAMES = [{cat_names}]  # category labels as written: full, else cut with "…" (the full name is in the table)
+CAT_STEP = {cat_step}  # every n-th label is written when even cut names would touch (1 = all)
 
 def cat_labels(ax, names):
-    """Every category keeps its label: full, else on two lines, else angled 35 degrees (never cut, never left out)."""
+    """Category names never run into each other: full, else cut with "…", else only every n-th written."""
     names = [str(n) for n in names]
-    if CAT_FIT == "wrapped":
-        out = []
-        for n in names:
-            if len(n) <= CAT_SLOT or " " not in n:
-                out.append(n)
-                continue
-            cuts = [i for i, c in enumerate(n) if c == " "]
-            i = min(cuts, key=lambda k: max(k, len(n) - k - 1))
-            out.append(n[:i] + "\n" + n[i + 1:])
-        names = out
-    if CAT_FIT == "angled":
-        ax.set_xticks(range(len(names)), names, rotation=35, ha="right", rotation_mode="anchor")
-    else:
-        ax.set_xticks(range(len(names)), names)
+    shown = CAT_NAMES if len(CAT_NAMES) == len(names) else names
+    shown = [n if i % CAT_STEP == 0 else "" for i, n in enumerate(shown)]
+    ax.set_xticks(range(len(names)), shown)
 
 def ring_labels(ax, wedges, parts):
     """Donut labels outside the ring with leader lines ("HC  64%"); a part under 1% has none; labels are nudged apart."""
@@ -426,8 +411,8 @@ def lab(v, kind="amount", signed=False):
         ldec = plan.decimals.map(|d| d.to_string()).unwrap_or_else(|| "None".to_string()),
         lpct = if plan.percent { "True" } else { "False" },
         dropped = cells.join(", "),
-        fit = fit,
-        slot_chars = slot_chars,
+        cat_names = cat_names,
+        cat_step = cat_step,
     )
 }
 

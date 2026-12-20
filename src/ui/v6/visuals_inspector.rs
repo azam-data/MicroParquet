@@ -612,7 +612,7 @@ impl MicroParquetApp {
                 Ok(true)
             }),
             InsAct::Labels(on) => self.visual_edit(id, if on { "Show data labels" } else { "Hide data labels" }, |s| {
-                s.labels.mode = if on { LabelMode::Auto } else { LabelMode::None };
+                s.labels.mode = if on { LabelMode::All } else { LabelMode::None }; // v6 V2: every value, as the prototype
                 Ok(true)
             }),
             InsAct::Highlight(h) => self.visual_edit(id, "Highlight a category", |s| {

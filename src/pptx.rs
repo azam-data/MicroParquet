@@ -92,6 +92,74 @@ pub(crate) struct ChartPart {
     pub(crate) mini: bool,
     /// The kind the series on the second axis are drawn as ("line" over bars: a combo or Pareto chart); empty = the same as `kind`.
     pub(crate) second_kind: &'static str,
+    /// How the axes are written (v6 V2): category names cut with "…", every n-th, ticks in the unit.
+    pub(crate) fit: AxisFit,
+}
+
+/// The v6 V2 rule for a slide chart (the app's, at the width of a slide chart): category names full, else cut with "…" (the
+/// full names stay in the chart's data sheet), only every n-th when even cut names would touch; the value axis in round steps
+/// with the unit after each tick ("600M", "12.5 Cr"), decimals added only until no two ticks read the same.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct AxisFit {
+    /// The names as written (empty = the categories as they are).
+    pub(crate) shown: Vec<String>,
+    /// Every n-th category name is written (0 or 1 = all).
+    pub(crate) skip: usize,
+    /// The step between value-axis ticks, in the unit.
+    pub(crate) major: Option<f64>,
+    /// The value axis's number format when it carries a unit.
+    pub(crate) numfmt: Option<String>,
+}
+
+/// The size of the text in a slide chart (its `defRPr sz`), in points.
+const CHART_TEXT_PT: f32 = 12.0;
+/// The room a slide chart's category axis has, in points: the chart frame less the value axis.
+const CHART_AXIS_W_PT: f32 = ((SLIDE_W - 2 * MARGIN) / 12_700) as f32 - 60.0;
+/// The share of the frame horizontal bars keep for their names.
+const CHART_NAMES_SHARE: f32 = 0.3;
+
+/// Applies the v6 V2 rule to a slide chart whose amounts were divided by `div`.
+fn fit_axes(mut part: ChartPart, div: f64) -> ChartPart {
+    use crate::charts::layout::{ApproxMeasure, Measure};
+    if part.kind == "donut" || part.mini || part.categories.is_empty() {
+        return part;
+    }
+    let m = ApproxMeasure;
+    let wf = |s: &str| -> f32 { m.size(s, CHART_TEXT_PT, false).x };
+    if part.horizontal {
+        part.fit.shown = part.categories.iter().map(|c| crate::charts::catlabels::fit_label(c, CHART_AXIS_W_PT * CHART_NAMES_SHARE, &wf)).collect();
+        part.fit.skip = 1;
+    } else {
+        let pl = crate::charts::catlabels::plan(&part.categories, CHART_AXIS_W_PT / part.categories.len() as f32, &wf, CHART_TEXT_PT);
+        part.fit.shown = pl.labels;
+        part.fit.skip = pl.step;
+    }
+    let suffix = crate::numfmt::chart_suffix(div);
+    if suffix.is_empty() || part.unit == "%" || part.grouping == "percentStacked" {
+        return part;
+    }
+    // the extent of the first axis: the bars' ends (a stack's positive and negative sums)
+    let first: Vec<&Series> = part.series.iter().enumerate().filter(|(i, s)| !part.secondary.contains(i) && !s.hidden).map(|(_, s)| s).collect();
+    let (mut lo, mut hi) = (0.0f64, 0.0f64);
+    for k in 0..part.categories.len() {
+        let vals = first.iter().filter_map(|s| s.values.get(k).copied().flatten());
+        if part.grouping == "stacked" {
+            let (p, n): (Vec<f64>, Vec<f64>) = vals.partition(|v| *v >= 0.0);
+            hi = hi.max(p.iter().sum());
+            lo = lo.min(n.iter().sum());
+        } else {
+            for v in vals {
+                hi = hi.max(v);
+                lo = lo.min(v);
+            }
+        }
+    }
+    let (ticks, step) = crate::charts::axis::nice_ticks(lo, hi, 6);
+    let d = crate::numfmt::distinct_tick_decimals(&ticks, crate::charts::axis::decimals_for_step(step));
+    let decimals = if d == 0 { String::new() } else { format!(".{}", "0".repeat(d)) };
+    part.fit.numfmt = Some(format!("#,##0{}\"{}\"", decimals, suffix));
+    part.fit.major = Some(step);
+    part
 }
 
 fn plain(s: &str) -> String {
@@ -160,7 +228,8 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                 (_, Stack::Percent) => "percentStacked",
             };
             let grouping = if kind == "area" && grouping == "clustered" { "standard" } else { grouping };
-            Body::Chart(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: "" })
+            let (div0, _) = measure_scale(spec, 0, scale);
+            Body::Chart(fit_axes(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: "", fit: AxisFit::default() }, div0))
         }
         ChartKind::Donut => {
             let (div, _) = measure_scale(spec, 0, scale);
@@ -175,13 +244,13 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                 numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                 secondary: Vec::new(),
                 unit2: String::new(),
-                mini: false, second_kind: "",
+                mini: false, second_kind: "", fit: AxisFit::default(),
             })
         }
         ChartKind::Histogram => match &c.hist {
             Some(h) => {
                 let cats: Vec<String> = h.counts.iter().enumerate().map(|(i, _)| format!("{} \u{2013} {}", format_with_commas(h.edges[i], 2), format_with_commas(h.edges.get(i + 1).copied().unwrap_or(h.edges[i]), 2))).collect();
-                Body::Chart(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "" })
+                Body::Chart(fit_axes(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "", fit: AxisFit::default() }, 1.0))
             }
             None => Body::Note("The histogram has no bins.".into()),
         },
@@ -204,7 +273,7 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                     }
                 }
                 let s = |name: &str, values: Vec<Option<f64>>, colour: u32, hidden: bool| Series { name: name.into(), values, colour, hidden };
-                Body::Chart(ChartPart {
+                Body::Chart(fit_axes(ChartPart {
                     kind: "bar",
                     grouping: "stacked",
                     horizontal: false,
@@ -214,8 +283,8 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                     numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                     secondary: Vec::new(),
                     unit2: String::new(),
-                    mini: false, second_kind: "",
-                })
+                    mini: false, second_kind: "", fit: AxisFit::default(),
+                }, div))
             }
         },
         ChartKind::Heatmap => {
@@ -302,7 +371,7 @@ fn kpi_body(k: &crate::kpi::KpiValue, spec: &KpiSpec, default_unit: KpiUnit) -> 
         graphic: v.graphic.clone(),
         spark: if v.spark.iter().flatten().count() > 1 {
             let labels: Vec<String> = if k.spark_labels.len() == v.spark.len() { k.spark_labels.clone() } else { (1..=v.spark.len()).map(|i| i.to_string()).collect() };
-            Some(ChartPart { kind: "line", grouping: "standard", horizontal: false, categories: labels, series: vec![Series { name: spec.title.clone(), values: v.spark.clone(), colour: colour_of(0), hidden: false }], unit: String::new(), numfmt: "#,##0.00", secondary: Vec::new(), unit2: String::new(), mini: true, second_kind: "" })
+            Some(ChartPart { kind: "line", grouping: "standard", horizontal: false, categories: labels, series: vec![Series { name: spec.title.clone(), values: v.spark.clone(), colour: colour_of(0), hidden: false }], unit: String::new(), numfmt: "#,##0.00", secondary: Vec::new(), unit2: String::new(), mini: true, second_kind: "", fit: AxisFit::default() })
         } else {
             None
         },
@@ -365,6 +434,7 @@ fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
         unit2: String::new(),
         mini: false,
         second_kind: "",
+        fit: AxisFit::default(),
     };
     match e.chart.kind.trim().to_ascii_lowercase().as_str() {
         "combo" => {
@@ -459,7 +529,7 @@ fn chart_xml(c: &ChartPart) -> String {
             sp = sp,
             dpts = dpts,
             cat_ref = cat_ref,
-            cats = str_cache(&c.categories),
+            cats = str_cache(if c.fit.shown.len() == n { &c.fit.shown } else { &c.categories }),
             last = n + 1,
             n = n,
             pts = pts,
@@ -490,13 +560,15 @@ fn chart_xml(c: &ChartPart) -> String {
         let del = if c.mini { 1 } else { 0 };
         let grid = if c.mini { String::new() } else { "<c:majorGridlines><c:spPr><a:ln w=\"6350\"><a:solidFill><a:srgbClr val=\"E1E0D9\"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>".to_string() };
         let mut x = format!(
-            "<c:catAx><c:axId val=\"111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{cp}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:crossAx val=\"112\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"112\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{vp}\"/>{grid}{title}<c:numFmt formatCode=\"{fmt}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"111\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/></c:valAx>",
+            "<c:catAx><c:axId val=\"111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{cp}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:crossAx val=\"112\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/>{skip}<c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"112\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{vp}\"/>{grid}{title}<c:numFmt formatCode=\"{fmt}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"111\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/>{major}</c:valAx>",
             del = del,
             cp = cat_pos,
             vp = val_pos,
             grid = grid,
             title = title(&c.unit),
-            fmt = c.numfmt
+            fmt = c.fit.numfmt.as_deref().map(esc).unwrap_or_else(|| c.numfmt.to_string()),
+            skip = if c.fit.skip > 1 { format!("<c:tickLblSkip val=\"{}\"/>", c.fit.skip) } else { String::new() },
+            major = c.fit.major.map(|m| format!("<c:majorUnit val=\"{}\"/>", m)).unwrap_or_default()
         );
         if !second.is_empty() {
             x.push_str(&format!(

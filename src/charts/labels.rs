@@ -49,7 +49,9 @@ impl LabelPlan {
         let mut p = LabelPlan::new(&data.spec, opts);
         if p.decimals.is_none() && super::layout::value_kind(&data.spec, 0) == ValueKind::Amount {
             let scaled_values = data.values.iter().flatten().flatten().map(|v| v / p.opts.divisor);
-            p.opts.decimals = crate::numfmt::label_decimals(scaled_values, p.opts.decimals);
+            // v6 V2: a label in a unit ("583.0M") starts from one decimal, as the prototype's bars do
+            let base = if crate::numfmt::chart_suffix(p.opts.divisor).is_empty() { p.opts.decimals } else { 1 };
+            p.opts.decimals = crate::numfmt::label_decimals(scaled_values, base);
         }
         p
     }
@@ -83,7 +85,16 @@ impl LabelPlan {
             ValueKind::Percent => self.decimals.unwrap_or(1),
             ValueKind::Count => 0,
         };
-        signed_body(v, vk, d, signed)
+        format!("{}{}", signed_body(v, vk, d, signed), self.suffix(vk))
+    }
+
+    /// The unit after an amount ("M", " Cr"); empty for other numbers and for Plain (v6 V2: every label says its unit).
+    pub fn suffix(&self, vk: ValueKind) -> &'static str {
+        if vk == ValueKind::Amount {
+            crate::numfmt::chart_suffix(self.opts.divisor)
+        } else {
+            ""
+        }
     }
 
     /// A value as a signed (diverging) label says it: always a sign, two decimals for a percentage unless set.
@@ -94,7 +105,7 @@ impl LabelPlan {
             ValueKind::Count => 0,
             _ => self.opts.decimals,
         };
-        signed_body(v, vk, d, true)
+        format!("{}{}", signed_body(v, vk, d, true), self.suffix(vk))
     }
 
     /// "Data labels are in Lakh" when the label unit is not the view's.
@@ -103,10 +114,14 @@ impl LabelPlan {
     }
 }
 
-/// The note under a chart that left labels out: "3 data labels left out where they would overlap".
+/// The note under a chart that left labels out (v6 V2, the prototype's words): "3 labels hidden to avoid overlap · point to a
+/// bar for its value".
 pub fn dropped_note(n: usize) -> Option<String> {
-    (n > 0).then(|| format!("{} data label{} left out where {} would overlap", n, if n == 1 { "" } else { "s" }, if n == 1 { "it" } else { "they" }))
+    (n > 0).then(|| format!("{} label{} {} \u{b7} point to a bar for its value", n, if n == 1 { "" } else { "s" }, HIDDEN_WORDS))
 }
+
+/// The words of the note that says labels were left out.
+pub const HIDDEN_WORDS: &str = "hidden to avoid overlap";
 
 /// The labels the app's layout leaves out for this chart at the size of an exported chart (a page of about 1,060 px,
 /// a workbook chart of 720 px): the HTML, Excel and Python renderers leave out the same ones.

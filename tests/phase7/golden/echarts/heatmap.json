@@ -452,12 +452,15 @@
     {
       "axisLabel": {
         "color": "#52514e",
+        "ellipsis": "…",
         "fontFamily": "'Source Sans 3', 'Segoe UI', system-ui, sans-serif",
         "fontSize": 10.0,
         "hideOverlap": false,
         "interval": 0,
         "margin": 8,
-        "show": true
+        "overflow": "truncate",
+        "show": true,
+        "width": 231.0
       },
       "axisLine": {
         "show": false
@@ -485,12 +488,13 @@
     {
       "axisLabel": {
         "color": "#52514e",
+        "ellipsis": "…",
         "fontFamily": "'Source Sans 3', 'Segoe UI', system-ui, sans-serif",
         "fontSize": 10.0,
         "hideOverlap": false,
         "interval": 0,
         "margin": 8,
-        "overflow": "break",
+        "overflow": "truncate",
         "show": true,
         "width": 360.0
       },

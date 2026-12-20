@@ -1,88 +1,108 @@
-//! Category labels (Phase 7 final fixes, item 2): every category keeps its label, in all four renderers.
-//! The rule, one for all: the full text when it fits its slot; else every long label wrapped to two lines
-//! (at a space); else every label angled 35°. A label is never cut, never left out. When even the angled
-//! labels would run into each other the chart says so ("Labels don't fit; try horizontal bars").
+//! Category labels (v6 V2, the prototype's rule): category names never run into each other. A name is written in full
+//! when it fits its slot, else cut to what fits with "…" (at least two letters); the full name stays in the tooltip.
+//! When even the shortest cut names would touch, only every n-th name is written, so two never overlap; the chart then
+//! says the labels don't fit (and offers horizontal bars). The same rule in every renderer: the app and the PDF (one
+//! layout), the PowerPoint, HTML, Excel and Python exports.
 
-/// The angle of angled labels, in degrees.
-pub const ANGLE_DEG: f32 = 35.0;
+/// The mark that ends a cut name.
+pub const ELLIPSIS: char = '\u{2026}';
 
-/// How the category labels of a chart are written.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CatFit {
-    /// Each on one line, level.
-    Full,
-    /// The long ones on two lines, level.
-    Wrapped,
-    /// All on one line, angled 35° up to the right, ending at the tick.
-    Angled,
-}
+/// Letters a cut name keeps at least (before the "…").
+pub const MIN_KEPT: usize = 2;
 
-/// The decision for one axis.
+/// How the category labels of one axis are written.
 #[derive(Clone, Debug)]
 pub struct CatPlan {
-    pub fit: CatFit,
-    /// The labels as written (a wrapped one has a line break), same order as the categories.
+    /// The labels as written (full or cut with "…"), same order as the categories.
     pub labels: Vec<String>,
-    /// The height the labels need under the plot.
+    /// The height the labels need under the plot (one line).
     pub height: f32,
-    /// False when even angled labels run into each other.
-    pub fits: bool,
+    /// Only every `step`-th label is written (1 = all of them).
+    pub step: usize,
+    /// True when at least one name was cut.
+    pub cut: bool,
 }
 
-/// Splits a label into two lines at the space that makes the longer line shortest; `None` when it has no space.
-pub fn wrap_two(label: &str, width_of: &dyn Fn(&str) -> f32) -> Option<(String, String)> {
-    let mut best: Option<(f32, String, String)> = None;
-    for (i, c) in label.char_indices() {
-        if c != ' ' {
-            continue;
-        }
-        let (a, b) = (label[..i].trim_end().to_string(), label[i + 1..].trim_start().to_string());
-        if a.is_empty() || b.is_empty() {
-            continue;
-        }
-        let w = width_of(&a).max(width_of(&b));
-        if best.as_ref().is_none_or(|x| w < x.0) {
-            best = Some((w, a, b));
-        }
+impl CatPlan {
+    /// True when the label at `i` is written.
+    pub fn shows(&self, i: usize) -> bool {
+        i % self.step.max(1) == 0
     }
-    best.map(|(_, a, b)| (a, b))
+
+    /// False when names had to be left out (only every n-th written).
+    pub fn fits(&self) -> bool {
+        self.step <= 1
+    }
 }
 
-/// Plans the labels of a vertical axis: `band` is the width of one category, `width_of` measures a text, `line_h` is
+/// `name` in full when it is at most `slot` wide, else cut to what fits with "…" (never shorter than two letters and "…").
+pub fn fit_label(name: &str, slot: f32, width_of: &dyn Fn(&str) -> f32) -> String {
+    if width_of(name) <= slot {
+        return name.to_string();
+    }
+    let chars: Vec<char> = name.chars().collect();
+    let mut keep = chars.len().saturating_sub(1);
+    loop {
+        let cut: String = chars.iter().take(keep).collect::<String>().trim_end().to_string();
+        let s = format!("{}{}", cut, ELLIPSIS);
+        if keep <= MIN_KEPT || width_of(&s) <= slot {
+            return s;
+        }
+        keep -= 1;
+    }
+}
+
+/// Plans the labels under a vertical axis: `band` is the width of one category, `width_of` measures a text, `line_h` is
 /// the height of one line.
 pub fn plan(names: &[String], band: f32, width_of: &dyn Fn(&str) -> f32, line_h: f32) -> CatPlan {
-    let slot = (band - 4.0).max(1.0);
-    let widest = names.iter().map(|n| width_of(n)).fold(0.0, f32::max);
-    if widest <= slot {
-        return CatPlan { fit: CatFit::Full, labels: names.to_vec(), height: line_h, fits: true };
-    }
-    // wrapped: every label that is too wide is split in two, and then every line fits
-    let mut wrapped: Vec<String> = Vec::with_capacity(names.len());
-    let mut ok = true;
-    for n in names {
-        if width_of(n) <= slot {
-            wrapped.push(n.clone());
-            continue;
-        }
-        match wrap_two(n, width_of) {
-            Some((a, b)) if width_of(&a).max(width_of(&b)) <= slot => wrapped.push(format!("{}\n{}", a, b)),
-            _ => {
-                ok = false;
-                break;
-            }
-        }
-    }
-    if ok {
-        let two = wrapped.iter().any(|w| w.contains('\n'));
-        return CatPlan { fit: CatFit::Wrapped, labels: wrapped, height: if two { line_h * 2.0 } else { line_h }, fits: true };
-    }
-    // angled: the labels run up to the right; neighbours are far enough apart when the band, seen along the slope, is a line high
-    let (s, c) = (ANGLE_DEG.to_radians().sin(), ANGLE_DEG.to_radians().cos());
-    let height = widest * s + line_h * c + 2.0;
-    CatPlan { fit: CatFit::Angled, labels: names.to_vec(), height, fits: band * s >= line_h }
+    let slot = (band - GAP_PX).max(1.0);
+    let labels: Vec<String> = names.iter().map(|n| fit_label(n, slot, width_of)).collect();
+    let cut = labels.iter().zip(names).any(|(l, n)| l != n);
+    // the shortest cut names may still be wider than one band: write every n-th so neighbours keep a gap
+    let widest = labels.iter().map(|l| width_of(l)).fold(0.0, f32::max);
+    let step = if widest <= slot || band <= 0.0 { 1 } else { ((widest + GAP_PX) / band).ceil().max(1.0) as usize };
+    CatPlan { labels, height: line_h, step, cut }
 }
+
+/// The room kept between two neighbouring category names.
+pub const GAP_PX: f32 = 4.0;
 
 /// The widest label line (what a renderer reserves beside horizontal bars): the full names.
 pub fn longest(names: &[String], width_of: &dyn Fn(&str) -> f32) -> f32 {
     names.iter().map(|n| width_of(n)).fold(0.0, f32::max)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wf(s: &str) -> f32 {
+        s.chars().count() as f32 * 5.0
+    }
+
+    #[test]
+    fn v2_names_fit_or_are_cut_with_an_ellipsis() {
+        assert_eq!(fit_label("Jan", 60.0, &wf), "Jan");
+        // 30 px holds 6 letters: 5 and the "…"
+        assert_eq!(fit_label("Corporate deposits", 30.0, &wf), "Corpo\u{2026}");
+        // a trailing space is not kept before the "…"
+        assert_eq!(fit_label("Over 10 years", 30.0, &wf), "Over\u{2026}");
+        // never shorter than two letters
+        assert_eq!(fit_label("Treasury", 4.0, &wf), "Tr\u{2026}");
+    }
+
+    #[test]
+    fn v2_plan_cuts_and_thins_so_no_two_names_touch() {
+        let names: Vec<String> = ["1\u{2013}3 months", "6\u{2013}12 months", "Over 10 years"].map(String::from).to_vec();
+        let p = plan(&names, 100.0, &wf, 13.0);
+        assert_eq!((p.labels.clone(), p.step, p.cut), (names.clone(), 1, false));
+        let p = plan(&names, 45.0, &wf, 13.0);
+        assert!(p.cut && p.step == 1 && p.labels.iter().all(|l| wf(l) <= 41.0), "{:?}", p.labels);
+        // bands narrower than "Ab…": every n-th name, with a gap between written ones
+        let many: Vec<String> = (0..40).map(|i| format!("Branch {i}")).collect();
+        let p = plan(&many, 8.0, &wf, 13.0);
+        assert!(p.step > 1 && !p.fits());
+        let widest = p.labels.iter().map(|l| wf(l)).fold(0.0, f32::max);
+        assert!(p.step as f32 * 8.0 >= widest + GAP_PX);
+    }
 }

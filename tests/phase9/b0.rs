@@ -23,6 +23,11 @@ fn b0_the_phase8_samples_replay_to_the_hashes_the_phase8_code_gave() {
         assert!(!v.starts_with('/') && !v.contains(":\\") || v.contains("tests/fixtures/phase8_replay"), "a path outside the fixtures: {v}");
     }
     let got = base::replay(&fx, &std::env::temp_dir().join(format!("mp_b0_replay_{}", std::process::id())));
+    // a deliberate change to the chart layout (v6 V2: category names cut with "…", units on labels) is recorded with UPDATE_GOLDEN=1
+    if std::env::var("UPDATE_GOLDEN").is_ok() {
+        std::fs::write(fx.join("phase8_replay.hashes.json"), serde_json::to_string_pretty(&got).expect("json") + "\n").expect("the hashes");
+        return;
+    }
     let differ: Vec<&String> = want.keys().chain(got.keys()).filter(|k| want.get(*k) != got.get(*k)).collect();
     assert!(differ.is_empty(), "these differ from what the Phase 8 code gave: {differ:?}");
     assert_eq!(got, want);

@@ -1,6 +1,6 @@
 //! R20: a chart with many long category names on a short Visuals panel was refused ("too small for its category labels")
-//! while the same chart drew on a taller dashboard tile. The angled names are now shortened ("…") to leave the plot room;
-//! every bar is still drawn, the tooltip keeps each full name, and the chart says the labels don't fit.
+//! while the same chart drew on a taller dashboard tile. Since v6 V2 the names are cut with "…" to their slot (the prototype's
+//! rule) at any height: every bar is still drawn, the tooltip keeps each full name, and the plot keeps its room.
 
 use micro_parquet::chart::{ChartAgg, ChartKind};
 use micro_parquet::charts::calc::compute;
@@ -29,14 +29,14 @@ fn r20_long_names_on_a_short_chart_are_shortened_instead_of_refusing_the_chart()
         assert_eq!(bars, 31, "{what}: every product has its bar");
         let cats: Vec<&str> = l.texts.iter().filter(|t| t.role == Role::Category).map(|t| t.text.as_str()).collect();
         assert!(cats.iter().any(|c| c.ends_with('\u{2026}')), "{what}: long names are shortened: {cats:?}");
-        assert!(l.labels_dont_fit, "{what}: the chart says the labels don't fit (and offers horizontal bars)");
         let plot = l.panels.first().expect("a plot").plot;
         assert!(plot.height() >= micro_parquet::charts::tokens::MIN_PLOT_PX - 1.0, "{what}: the plot keeps its room: {plot:?}");
         for t in &l.texts {
             assert!(l.rect.expand(1.0).contains_rect(t.rect), "{what}: '{}' {:?} stays inside the chart", t.text, t.rect);
         }
     }
-    // a tall chart keeps every name in full, as before
+    // a tall chart cuts them the same way (the width of a bar decides, not the height), and the tooltips keep them in full
     let tall = layout_chart(&data, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 640.0)), &opts, &ApproxMeasure);
-    assert!(tall.texts.iter().filter(|t| t.role == Role::Category).all(|t| !t.text.ends_with('\u{2026}')), "a tall chart writes every name in full");
+    assert!(tall.texts.iter().filter(|t| t.role == Role::Category).all(|t| t.text.ends_with('\u{2026}')), "cut with '…' at any height");
+    assert!(tall.marks.iter().all(|m| m.tip.contains("CORPORATE TERM DEPOSIT RECEIPT SCHEME")), "the full name is in each tooltip");
 }

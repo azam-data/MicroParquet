@@ -522,12 +522,15 @@
     {
       "axisLabel": {
         "color": "#52514e",
+        "ellipsis": "…",
         "fontFamily": "'Source Sans 3', 'Segoe UI', system-ui, sans-serif",
         "fontSize": 10.0,
         "hideOverlap": false,
         "interval": 0,
         "margin": 8,
-        "show": true
+        "overflow": "truncate",
+        "show": true,
+        "width": 153.0
       },
       "axisLine": {
         "lineStyle": {

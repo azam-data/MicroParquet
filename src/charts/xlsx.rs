@@ -151,23 +151,21 @@ impl<'a> Cx<'a> {
         chart.title().set_name(&t::tidy(title)).set_font(&font(t::TITLE_PT as f64 - 1.0, true, ink.ink));
         chart.chart_area().set_format(ChartFormat::new().set_no_border().set_solid_fill(&ChartSolidFill::new().set_color(rgb(ink.surface))));
         chart.plot_area().set_format(ChartFormat::new().set_no_border().set_no_fill());
-        let mut tick_font = font(t::tick_pt() as f64, false, ink.ink2);
-        // every category keeps its label (interval 1); angled 35 degrees when full and two-line labels do not fit
-        let mut angled = false;
+        let tick_font = font(t::tick_pt() as f64, false, ink.ink2);
+        // v6 V2: category names never run into each other; Excel cannot cut a name it reads from the sheet, so only every n-th
+        // is written when the app's cut names would still touch at the width of a workbook chart
+        let mut step = 1;
         if !horizontal && !self.data.categories.is_empty() {
             let m = super::layout::ApproxMeasure;
             let wf = |s: &str| -> f32 { <super::layout::ApproxMeasure as super::layout::Measure>::size(&m, s, t::tick_pt(), false).x };
             let band = (720.0 - 90.0) / self.data.categories.len() as f32;
-            angled = super::catlabels::plan(&self.data.categories, band, &wf, t::tick_pt() * 1.3).fit == super::catlabels::CatFit::Angled;
-        }
-        if angled {
-            tick_font.set_rotation(super::catlabels::ANGLE_DEG as i16);
+            step = super::catlabels::plan(&self.data.categories, band, &wf, t::tick_pt() * 1.3).step;
         }
         let grid = ChartLine::new().set_color(rgb(ink.grid)).set_width(0.75).to_owned();
         // category axis: the baseline only
         {
             let ax = if horizontal { chart.y_axis() } else { chart.x_axis() };
-            ax.set_font(&tick_font).set_major_gridlines(false).set_major_tick_type(ChartAxisTickType::None).set_label_position(ChartAxisLabelPosition::Low).set_label_interval(1);
+            ax.set_font(&tick_font).set_major_gridlines(false).set_major_tick_type(ChartAxisTickType::None).set_label_position(ChartAxisLabelPosition::Low).set_label_interval(step as u16);
             ax.set_format(&mut line_fmt(ink.baseline, 1.0));
             if horizontal {
                 ax.set_reverse();
