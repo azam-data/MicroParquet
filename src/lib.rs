@@ -60,6 +60,7 @@ pub mod packs;
 pub mod problems;
 pub mod project;
 pub mod paths;
+pub mod pdf_checks;
 pub mod pdf_layout;
 pub mod formula_measures;
 pub mod pivot_table;

@@ -937,6 +937,7 @@ fn no_size_literal_is_left_outside_theme_rs() {
                     n,
                     "theme.rs"
                         | "theme_measures.rs"
+                        | "theme_pdf.rs"
                         | "tests.rs"
                         | "tile.rs"
                         | "motion.rs"

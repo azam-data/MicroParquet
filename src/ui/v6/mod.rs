@@ -7,6 +7,7 @@ pub mod manage_columns;
 pub mod measures;
 pub mod model;
 pub mod model_link;
+pub mod pdf_import;
 pub mod pivots;
 pub mod ribbon;
 pub mod project_name;

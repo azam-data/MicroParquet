@@ -737,85 +737,6 @@ pub const PDF_TITLE_FIELD_W: f32 = 320.0;
 pub const DIALOG_W_ABOUT: f32 = 560.0;
 pub const DIALOG_W_FILTER: f32 = 640.0;
 pub const DIALOG_W_TOOL: f32 = 680.0;
-/// R16: the PDF import wizard (wide enough for the table list beside a page picture).
-pub const DIALOG_W_PDF_WIZARD: f32 = 1040.0;
-/// The tallest the wizard's page picture is drawn.
-pub const PDF_PREVIEW_MAX_H: f32 = 560.0;
-/// The width of the wizard's list of matched tables, left of the page picture.
-pub const PDF_TABLE_LIST_W: f32 = 300.0;
-/// The nominal size of a text box on the page picture, in PDF points (scaled with the page).
-pub const PDF_PREVIEW_TEXT_PT: f32 = 7.0;
-/// The smallest a text box's text is drawn on the page picture, in pixels.
-pub const PDF_PREVIEW_TEXT_MIN: f32 = 3.0;
-/// A piece of text is drawn smaller when it would be this much wider than on the PDF.
-pub const PDF_TEXT_FIT_SLACK: f32 = 1.02;
-/// Where the baseline sits in a line of text when the font does not say (share of its height).
-pub const PDF_BASELINE_SHARE: f32 = 0.8;
-/// Text this far (px) above or below the visible part of the page is not laid out.
-pub const PDF_TEXT_CULL_PX: f32 = 40.0;
-/// The marked band reaches this far above the top row's baseline, in PDF points (a line of text).
-pub const PDF_ROW_ABOVE_PT: f64 = 9.0;
-/// ... and this far below the bottom row's baseline.
-pub const PDF_ROW_BELOW_PT: f64 = 3.0;
-/// The outline of the marked band.
-pub const PDF_PREVIEW_STROKE: f32 = 1.5;
-/// The page's outline and the column dividers on the page picture.
-pub const PDF_PREVIEW_LINE: f32 = 1.0;
-/// The rows the preview step lists (all are imported).
-pub const PDF_PREVIEW_ROWS: usize = 200;
-/// R22: the most cells the check after reading lists by name (all are marked in the table).
-pub const PDF_CHECK_LIST_MAX: usize = 12;
-/// R16b "Mark a table": the tallest the page is drawn (the whole page fits the dialog at 1536 × 864, 125 %).
-pub const PDF_MARK_PAGE_H: f32 = 540.0;
-/// R16b "Mark a table": the most heading lines a box may have.
-pub const PDF_MAX_HEADING_LINES: usize = 12;
-/// How close (pixels) the pointer must be to a column line to drag it.
-pub const PDF_DIVIDER_GRAB_PX: f32 = 6.0;
-/// The smallest box that counts as drawn (PDF points); a click is not a box.
-pub const PDF_MIN_BOX_PT: f64 = 6.0;
-/// The width of the section-heading words box.
-pub const PDF_MAKER_FIELD_W: f32 = 120.0;
-/// The tallest the marked table's preview is drawn.
-pub const PDF_MAKER_GRID_H: f32 = 320.0;
-/// How often the wizard looks for the finished read of a file, in milliseconds.
-pub const PDF_WIZARD_POLL_MS: u64 = 100;
-/// R16c: the height of the page window and of the controls beside it in "Mark a table" (each scrolls
-/// on its own, so the dialog fits 1536 × 864 at 125 % without scrolling to reach the page).
-pub const PDF_MARK_VIEW_H: f32 = 440.0;
-/// S1: what the dialog's body keeps for the text and zoom row above the page, so the page gets the rest.
-pub const PDF_MARK_CHROME_H: f32 = 100.0;
-/// S1: the least height of the page in the dialog, however small the window (the body scrolls then).
-pub const PDF_MARK_MIN_VIEW_H: f32 = 300.0;
-/// S1: the page's own window: its opening and smallest size, the table strip under the page, the least page height.
-pub const PDF_POPOUT_SIZE: [f32; 2] = [1100.0, 760.0];
-pub const PDF_POPOUT_MIN_SIZE: [f32; 2] = [600.0, 420.0];
-pub const PDF_POPOUT_TABLE_H: f32 = 180.0;
-pub const PDF_POPOUT_MIN_PAGE_H: f32 = 200.0;
-/// R16c: the page in "Mark a table" can be zoomed from fit-to-panel up to this many times.
-pub const PDF_ZOOM_MAX: f32 = 6.0;
-/// R16c: the zoom shown as a percentage (1.0 = 100 %).
-pub const PDF_ZOOM_PERCENT: f64 = 100.0;
-/// R16c: each press of + or - multiplies or divides the zoom by this.
-pub const PDF_ZOOM_STEP: f32 = 1.5;
-/// R16c: the square handles on the middle of the box's edges (px).
-pub const PDF_EDGE_HANDLE_PX: f32 = 7.0;
-/// R21: the tallest the list of a recipe's tables is drawn in "Mark a table" (it scrolls).
-pub const PDF_TABLE_LIST_MAX_H: f32 = 120.0;
-/// R21: the controls under that list keep at least this much height.
-pub const PDF_MARK_CONTROLS_MIN_H: f32 = 200.0;
-/// R21: the size of the name over another table's outline on the page in "Mark a table".
-pub const PDF_OTHER_TABLE_LABEL_PX: f32 = 11.0;
-/// R16c: the width of a column-name box in the editor.
-pub const PDF_RENAME_W: f32 = 170.0;
-/// S3: the most page lines offered as the line that names a sentence's period.
-pub const PDF_PERIOD_LINES_MAX: usize = 12;
-/// S3: the height of the list of lines that name a period, and the least height of the list of sentences.
-pub const PDF_PERIOD_LINES_H: f32 = 96.0;
-pub const PDF_SENTENCE_LIST_MIN_H: f32 = 120.0;
-/// S3: the box for a value's name typed beside its sentence.
-pub const PDF_SENTENCE_NAME_W: f32 = 255.0;
-/// R16c: the saved-recipe list's row label width.
-pub const PDF_RECIPE_LIST_W: f32 = 420.0;
 pub const DIALOG_W_PIVOT: f32 = 720.0;
 pub const DIALOG_W_PIVOT_CONVERT: f32 = 520.0;
 pub const DIALOG_W_PYTHON: f32 = 760.0;
@@ -2478,16 +2399,6 @@ pub const PICK_SEARCH_W: f32 = 200.0;
 pub const PICK_MENU_LIST_H: f32 = 260.0;
 /// R20: room for "Also add to Data as a data source" in the pivot builder's footer.
 pub const PIVOT_FOOTER_CHOICE_W: f32 = 250.0;
-/// R20: the PDF table editor's rows: the row-gap setting's range and step (points), the row numbers beside the box.
-pub const PDF_ROW_TOL_MIN: f64 = 0.5;
-pub const PDF_ROW_TOL_MAX: f64 = 12.0;
-pub const PDF_ROW_TOL_STEP: f64 = 0.1;
-pub const PDF_ROW_NUMBER_PX: f32 = 10.0;
-pub const PDF_ROW_NUMBER_GAP: f32 = 3.0;
-/// How strongly a row left out is tinted red on the page picture.
-pub const PDF_LEFT_OUT_ALPHA: f32 = 0.18;
-/// R20: a row change made again on the same printed line takes the first back (points).
-pub const PDF_ROW_EDIT_NEAR_PT: f64 = 1.0;
 /// R20: the height a searchable list is taken to have before it was first drawn (to open it above when there is no room below).
 pub const PICK_POPUP_GUESS_H: f32 = 100.0;
 /// R20: the drop-down triangle of a searchable list, as a share of the icon box (as egui draws its own).
@@ -2497,3 +2408,5 @@ pub const PICK_ICON_H_SHARE: f32 = 0.45;
 
 /// v6 M2: the Measures page sizes (`MEAS_*`), in their own file so this one stays under the size limit.
 pub use crate::ui::theme_measures::*;
+/// v6 D4: the PDF import page sizes (`PDF_*`).
+pub use crate::ui::theme_pdf::*;

@@ -99,7 +99,7 @@ fn xs_button_rect(x: f32, cy: f32, w: f32) -> egui::Rect {
 }
 
 /// The height of a pv-seg switch: its buttons' 11 px text with padding, the switch's padding and border.
-fn seg_height() -> f32 {
+pub(crate) fn seg_height() -> f32 {
     theme::TEXT_SHELL_BTN * theme::SHELL_LINE + 2.0 * theme::SHELL_SEG_BTN_PAD.y + 2.0 * theme::SHELL_SEG_PAD + 2.0
 }
 
@@ -107,13 +107,18 @@ fn seg_button_w(ui: &egui::Ui, label: &str) -> f32 {
     text(ui, label, theme::TEXT_SHELL_BTN, theme::family_medium(), egui::Color32::WHITE).size().x + 2.0 * theme::SHELL_SEG_BTN_PAD.x
 }
 
-fn seg_width(ui: &egui::Ui, labels: &[&str]) -> f32 {
+pub(crate) fn seg_width(ui: &egui::Ui, labels: &[&str]) -> f32 {
     labels.iter().map(|l| seg_button_w(ui, l)).sum::<f32>() + theme::SHELL_SEG_GAP * (labels.len().saturating_sub(1)) as f32 + 2.0 * theme::SHELL_SEG_PAD + 2.0
 }
 
 /// A pv-seg switch in `rect`: the elevated track with a border, the active button on the surface with a small shadow. Returns
 /// the button clicked, if any.
-fn seg(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], tip: &str, c: &super::ShellColours) -> Option<usize> {
+pub(crate) fn seg(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], tip: &str, c: &super::ShellColours) -> Option<usize> {
+    seg_with(ui, id, rect, items, tip, c, false)
+}
+
+/// `seg`, where `on_too` also reports a click on the chosen item (the PDF page starts marking from it).
+pub(crate) fn seg_with(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], tip: &str, c: &super::ShellColours, on_too: bool) -> Option<usize> {
     ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, c.elevated, theme::line(c.border));
     let inner = rect.shrink(1.0 + theme::SHELL_SEG_PAD);
     let mut x = inner.left();
@@ -129,7 +134,7 @@ fn seg(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], ti
         }
         let colour = if *on || resp.hovered() { c.text } else { c.text2 };
         ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *label, egui::FontId::new(theme::TEXT_SHELL_BTN, theme::family_medium()), colour);
-        if resp.clicked() && !*on {
+        if resp.clicked() && (on_too || !*on) {
             picked = Some(i);
         }
     }

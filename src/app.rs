@@ -909,7 +909,7 @@ impl MicroParquetApp {
         self.render_xlsx_sheet_picker(ctx);
         self.render_import_warnings_modal(ctx);
         self.render_clipboard_paste_modal(ctx);
-        self.render_pdf_wizard(ctx);
+        self.render_pdf_import(ctx);
         self.render_template_picker(ctx);
         self.render_schema_confirm(ctx);
         self.render_export_guard(ctx);

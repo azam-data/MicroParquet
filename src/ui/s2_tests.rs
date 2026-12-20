@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use crate::ui::layout_tests::Painted;
-use crate::ui::pdf_wizard::WizardStep;
+use crate::ui::pdf_maker::PdfMode;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::{click_text, Rig};
 use micro_parquet::models::TabSource;
@@ -37,8 +37,8 @@ fn picking(name: &str) -> (Rig, Painted) {
     let mut rig = rig(name);
     rig.app.pdf_wizard.load_now(PathBuf::from(WEEKLY), pack());
     let p = rig.draw(2);
-    let _ = click_text(&mut rig, &p, "Mark a table", egui::Rect::EVERYTHING);
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Mark);
+    let _ = click_text(&mut rig, &p, PdfMode::ColumnGuides.label(), egui::Rect::EVERYTHING);
+    assert!(rig.app.pdf_wizard.maker.is_some());
     let scan = rig.app.pdf_wizard.scan.clone().unwrap();
     {
         let m = rig.app.pdf_wizard.maker.as_mut().unwrap();
@@ -48,11 +48,13 @@ fn picking(name: &str) -> (Rig, Painted) {
         m.recipe.publication = "Weekly Selected Economic Indicators".into();
     }
     rig.draw(3);
-    // "Picked values" is chosen under Output (the controls scroll; the radio sets the shape and shows the table).
+    // v6 D4: "Picked values" is chosen on the page's switch (it sets the shape and shows the table to pick from).
+    let p = rig.draw(1);
+    let _ = click_text(&mut rig, &p, PdfMode::PickedValues.label(), egui::Rect::EVERYTHING);
     {
-        let m = rig.app.pdf_wizard.maker.as_mut().unwrap();
-        m.recipe.box_table.as_mut().unwrap().shape = TableShape::Picks;
-        m.pick_view = true;
+        let m = rig.app.pdf_wizard.maker.as_ref().unwrap();
+        assert_eq!(m.recipe.box_table.as_ref().unwrap().shape, TableShape::Picks);
+        assert!(m.pick_view);
     }
     let p = rig.draw(3);
     (rig, p)
@@ -63,6 +65,14 @@ fn table_top(p: &Painted) -> egui::Rect {
     p.boxes.iter().find(|(t, _)| t.starts_with("Click a number to pick it")).map(|(_, r)| *r).expect("the picking table is shown")
 }
 
+/// v6 D4: a click on a text of the picking table (the live preview on the right shows the same numbers).
+fn click_in(rig: &mut Rig, p: &Painted, text: &str) -> Painted {
+    let top = table_top(p).top();
+    let right = p.boxes.iter().find(|(t, _)| t == crate::ui::v6::pdf_import::words::PREVIEW_TITLE).map_or(f32::INFINITY, |(_, r)| r.left());
+    let b = p.boxes.iter().filter(|(t, r)| t.contains(text) && r.top() >= top - 1.0 && r.right() < right).map(|(_, b)| *b).last().unwrap_or_else(|| panic!("'{text}' is in the picking table"));
+    rig.click(b.center())
+}
+
 #[test]
 fn s2_picked_values_are_clicked_in_the_table_imported_and_read_again_next_time() {
     let (mut rig, p) = picking("s2_pick");
@@ -70,7 +80,7 @@ fn s2_picked_values_are_clicked_in_the_table_imported_and_read_again_next_time()
     assert!(p.texts.iter().any(|(t, _, _)| t == "H2"), "heading lines are shown one by one");
 
     // The growth: a click on 4.09 picks it; the app suggests the row name and the lowest heading over the column.
-    let _ = click_text(&mut rig, &p, "4.09", table_top(&p));
+    let _ = click_in(&mut rig, &p, "4.09");
     let p = rig.draw(2);
     {
         let m = rig.app.pdf_wizard.maker.as_ref().unwrap();
@@ -90,13 +100,13 @@ fn s2_picked_values_are_clicked_in_the_table_imported_and_read_again_next_time()
     assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().recipe.box_table.as_ref().unwrap().picks.len(), 1);
 
     // The amount: its column name is clicked in the heading line that prints "September, 2026".
-    let _ = click_text(&mut rig, &p, "1827941.70", table_top(&p));
+    let _ = click_in(&mut rig, &p, "1827941.70");
     // (each click is followed by a frame: the picking panel above the table moves it)
     let p = rig.draw(2);
-    let _ = click_text(&mut rig, &p, "June, 2026", table_top(&p));
+    let _ = click_in(&mut rig, &p, "June, 2026");
     let p = rig.draw(2);
     assert!(p.texts.iter().any(|(t, _, _)| t.starts_with("Column name: June, 2026")), "a heading click changes the column name");
-    let _ = click_text(&mut rig, &p, "September, 2026", table_top(&p));
+    let _ = click_in(&mut rig, &p, "September, 2026");
     let p = rig.draw(2);
     assert!(p.texts.iter().any(|(t, _, _)| t.starts_with("Column name: September, 2026")));
     let _ = click_text(&mut rig, &p, "Add this value", egui::Rect::EVERYTHING);
@@ -105,7 +115,8 @@ fn s2_picked_values_are_clicked_in_the_table_imported_and_read_again_next_time()
 
     // Saved and imported: one row per pick, the period as printed and the date it names.
     let p = rig.draw(2);
-    let _ = click_text(&mut rig, &p, "Save recipe and import", egui::Rect::EVERYTHING);
+    let p = click_text(&mut rig, &p, crate::ui::v6::pdf_import::words::SAVE, egui::Rect::EVERYTHING);
+    let _ = click_text(&mut rig, &p, crate::ui::v6::pdf_import::words::LOAD, egui::Rect::EVERYTHING);
     rig.draw(3);
     assert!(!rig.app.pdf_wizard.open, "{:?} {:?}", rig.app.pdf_wizard.error, rig.app.pdf_wizard.maker.as_ref().map(|m| m.message.clone()));
     let tab = rig.app.tabs.iter().find(|t| t.title.contains("Money and credit")).expect("a tab for the picks");
@@ -132,9 +143,9 @@ fn s2_picked_values_are_clicked_in_the_table_imported_and_read_again_next_time()
 #[test]
 fn s2_a_click_on_a_row_name_in_another_row_is_refused_in_words() {
     let (mut rig, p) = picking("s2_other_row");
-    let _ = click_text(&mut rig, &p, "4.09", table_top(&p));
+    let _ = click_in(&mut rig, &p, "4.09");
     let p = rig.draw(2);
-    let _ = click_text(&mut rig, &p, "a) Net Credit to the Govt. Sector", table_top(&p));
+    let _ = click_in(&mut rig, &p, "a) Net Credit to the Govt. Sector");
     let m = rig.app.pdf_wizard.maker.as_ref().unwrap();
     assert_eq!(m.message.as_deref(), Some("The row name must be in the same row as the value."));
 }
@@ -151,11 +162,11 @@ fn s2_write_shots() {
     std::fs::create_dir_all(&out_dir).expect("shots dir");
     for dark in [false, true] {
         let (mut rig, p) = picking(&format!("s2_shot_{dark}"));
-        let _ = click_text(&mut rig, &p, "4.09", table_top(&p));
+        let _ = click_in(&mut rig, &p, "4.09");
         let p = rig.draw(2);
         let _ = click_text(&mut rig, &p, "Add this value", egui::Rect::EVERYTHING);
         let p = rig.draw(2);
-        let _ = click_text(&mut rig, &p, "1827941.70", table_top(&p));
+        let _ = click_in(&mut rig, &p, "1827941.70");
         rig.app.dark_mode = dark;
         crate::ui::theme::apply_ui_theme(&rig.ctx, dark, 1.0);
         rig.draw(3);
