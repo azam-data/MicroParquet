@@ -1,0 +1,711 @@
+//! v6 V1: the Visuals page, as the prototype draws it (`renderVisualsStudio`): the 40 px toolbar (drill buttons, level, Sort, Top N,
+//! Show Data Table; Pop out, Export, Copy JSON, Send to Dashboard, Send to Report), the chart in a card on the canvas with the data
+//! table drawer under it, the tab bar of visuals with "+ New Visual", and (Author mode) the inspector (`visuals_inspector`).
+//!
+//! A visual is a chart tab: its numbers are worked out from its source tab by the engine (`charts::calc`), and the page's rules on a
+//! chart (type, X hierarchy, values, sort, analytics) are `charts::visual`. Every change goes through `visual_edit`, the one change
+//! path with Undo and the step log.
+
+use super::model::{button, button_size, colours, galley, line_h, Look, Mc};
+use crate::ui::chart_render::ChartAction;
+use crate::ui::prelude::*;
+use micro_parquet::charts::spec::ChartSpec;
+use micro_parquet::charts::visual as vis;
+use micro_parquet::commands::CommandId;
+
+/// The wording of the page, in one place (the prototype's words).
+pub mod words {
+    pub const LEVEL: &str = "Level: ";
+    pub const BACK_TO_VISUAL: &str = "\u{2190} Back to the visual";
+    pub const SORT_DOWN: &str = "Sort \u{25bc}";
+    pub const SORT_UP: &str = "Sort \u{25b2}";
+    pub const SHOW_TABLE: &str = "Show Data Table";
+    pub const POP_OUT: &str = "\u{29c9} Pop out";
+    pub const EXPORT: &str = "Export \u{25be}";
+    pub const COPY_JSON: &str = "Copy JSON";
+    pub const TO_DASHBOARD: &str = "Send to Dashboard";
+    pub const TO_REPORT: &str = "Send to Report";
+    pub const NEW_VISUAL: &str = "+ New Visual";
+    pub const NEW_VISUAL_PLAIN: &str = "New Visual";
+    pub const NEW_VISUAL_TIP: &str = "A new chart of the first data table, on the Visuals page";
+    pub const DRILL_UP: &str = "\u{2191} Drill Up";
+    pub const DRILL_MODE: &str = "\u{2193} Turn on Click-to-Drill Down";
+    pub const NEXT_LEVEL: &str = "\u{21ca} Go to Next Level in Hierarchy (not in the app yet: right-click a bar and Drill down)";
+    pub const EXPAND: &str = "\u{2442} Expand All Down One Level (not in the app yet)";
+    pub const DRILL_HINT: &str = "Click any bar to drill down \u{2193}";
+    pub const NEED_TABLE: &str = "Open a table first: a visual is drawn from one.";
+    pub const NO_VISUALS: &str = "No visuals yet. Press + New Visual to chart the open table.";
+    pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to change a visual.";
+    pub const POPPED: &str = "This visual is in its own window. Close that window to bring it back.";
+    pub const CANT_POP: &str = "This screen cannot open another window.";
+    pub const COPIED: &str = "Copied the visual's settings as JSON.";
+    pub const EXPORTS: [(Export, &str); 5] = [
+        (Export::Html, "HTML (interactive)"),
+        (Export::Xlsx, "Excel with a native chart"),
+        (Export::Pptx, "PowerPoint (.pptx)"),
+        (Export::Png, "PNG picture"),
+        (Export::Book, "Chart book (all charts, one HTML)"),
+    ];
+    pub const PNG_LATER: &str = "A PNG picture of a chart is not in the app yet: use HTML (it saves pictures) or PowerPoint.";
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Export {
+        Html,
+        Xlsx,
+        Pptx,
+        Png,
+        Book,
+    }
+}
+
+/// One visual the page lists: its tab and title.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisualEntry {
+    pub tab_idx: usize,
+    pub id: u64,
+    pub title: String,
+}
+
+/// What the page's buttons ask for, applied after drawing.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum VisAct {
+    SelectTab(usize),
+    CloseTab(usize),
+    NewVisual,
+    DrillUp,
+    ToggleClickDrill,
+    Sort,
+    Top(usize),
+    ToggleTable,
+    PopOut,
+    Export(words::Export),
+    CopyJson,
+    ToDashboard,
+    ToReport,
+    Chart(ChartAction),
+    Inspector(crate::ui::v6::visuals_inspector::InsAct),
+}
+
+impl MicroParquetApp {
+    /// The chart tabs, in tab order.
+    pub(crate) fn visual_entries(&self) -> Vec<VisualEntry> {
+        self.tabs.iter().enumerate().filter(|(_, t)| self.chart_tabs.contains_key(&t.id)).map(|(i, t)| VisualEntry { tab_idx: i, id: t.id, title: t.title.clone() }).collect()
+    }
+
+    /// The chart a visual draws from now on (a change waiting for its numbers comes first).
+    pub(crate) fn visual_spec(&self, id: u64) -> Option<ChartSpec> {
+        self.chart_tabs.get(&id).map(|i| i.next_spec.clone().unwrap_or_else(|| i.data.spec.clone()))
+    }
+
+    /// Every visual's chart, for the state before a change.
+    pub(crate) fn visual_specs(&self) -> Vec<(u64, ChartSpec)> {
+        let mut v: Vec<(u64, ChartSpec)> = self.chart_tabs.keys().filter_map(|id| self.visual_spec(*id).map(|s| (*id, s))).collect();
+        v.sort_by_key(|(id, _)| *id);
+        v
+    }
+
+    /// Undo and Redo: the visuals' charts as they were.
+    pub(crate) fn restore_visual_specs(&mut self, specs: Vec<(u64, ChartSpec)>) {
+        for (id, spec) in specs {
+            if self.visual_spec(id).is_some_and(|s| s != spec) {
+                self.visual_put_spec(id, spec);
+            }
+        }
+    }
+
+    /// Puts `spec` on visual `id`: a change of look is drawn at once; a change of the numbers is worked out again from the source.
+    fn visual_put_spec(&mut self, id: u64, spec: ChartSpec) {
+        let src = self.chart_tabs.get(&id).and_then(|i| i.source_tab).and_then(|s| self.tabs.iter().find(|t| t.id == s));
+        let scale = self.chart_scale_of(&spec, src);
+        let Some(info) = self.chart_tabs.get_mut(&id) else { return };
+        let current = info.next_spec.clone().unwrap_or_else(|| info.data.spec.clone());
+        self.project.dirty = true;
+        if current.calc_key() == spec.calc_key() && info.next_spec.is_none() {
+            info.divisor = scale.map(|s| s.divisor).unwrap_or(1.0);
+            info.unit = scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string();
+            info.data.spec = spec;
+        } else {
+            self.chart_tab_set_spec(id, spec);
+            // worked out on the next frame, not after the link timer
+            self.chart_tab_checked_at = f64::NEG_INFINITY;
+        }
+    }
+
+    /// The one change path of the Visuals page: `edit` changes a copy of the visual's chart and says whether anything changed, or
+    /// why it can't. A change is kept for Undo, written to the step log and put on the visual.
+    pub(crate) fn visual_edit(&mut self, id: u64, label: impl Into<String>, edit: impl FnOnce(&mut ChartSpec) -> Result<bool, String>) {
+        if self.shell6.mode.is_read_only() {
+            self.status_message = words::READ_ONLY.to_string();
+            return;
+        }
+        let Some(before) = self.visual_spec(id) else { return };
+        let mut spec = before.clone();
+        match edit(&mut spec) {
+            Err(e) => self.status_message = e,
+            Ok(false) => {}
+            Ok(true) if spec == before => {}
+            Ok(true) => {
+                let mut snap = self.shell6.capture_undo_snapshot();
+                snap.visuals = Some(self.visual_specs());
+                self.apply(crate::ui::change::Change::pages(micro_parquet::shell6::Panel6::Visuals, label, snap));
+                self.visual_put_spec(id, spec);
+            }
+        }
+    }
+
+    /// The page: the active tab is a visual (the first one when it is not).
+    pub(crate) fn render_visuals_page6(&mut self, ui: &mut egui::Ui) {
+        let m = colours(self.dark_mode);
+        let entries = self.visual_entries();
+        if let Some(first) = entries.first() {
+            if !entries.iter().any(|e| e.tab_idx == self.active_tab) {
+                self.active_tab = first.tab_idx;
+                self.selected_column = None;
+            }
+        }
+        let mg = theme::MARGIN_CENTRAL;
+        let full = egui::Rect::from_min_max(ui.max_rect().min - egui::vec2(mg.left, mg.top), ui.max_rect().max + egui::vec2(mg.right, mg.bottom));
+        let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full).layout(egui::Layout::top_down(egui::Align::Min)));
+        page.set_clip_rect(full.intersect(ui.clip_rect().expand2(egui::vec2(mg.left, mg.top))));
+        let ui = &mut page;
+        ui.painter().rect_filled(full, 0.0, m.canvas);
+        let mut rects: Vec<(String, egui::Rect)> = Vec::new();
+        let mut acts: Vec<VisAct> = Vec::new();
+        let read_only = self.shell6.mode.is_read_only();
+        let active = entries.iter().find(|e| e.tab_idx == self.active_tab).cloned();
+        let spec = active.as_ref().and_then(|e| self.visual_spec(e.id));
+
+        let bar = egui::Rect::from_min_size(full.min, egui::vec2(full.width(), theme::VIS_TOOLBAR_H));
+        self.visual_toolbar(ui, bar, &m, spec.as_ref(), read_only, &mut acts, &mut rects);
+
+        let body = egui::Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), full.max);
+        let show_inspector = !read_only && active.is_some();
+        let inspector_w = if show_inspector { theme::VIS_INSPECTOR_W.min(body.width() * 0.5) } else { 0.0 };
+        let main = egui::Rect::from_min_max(body.min, egui::pos2(body.right() - inspector_w, body.bottom()));
+        let tabs_bar = egui::Rect::from_min_max(egui::pos2(main.left(), main.bottom() - theme::PIV_TABS_H), main.max);
+        let canvas = egui::Rect::from_min_max(main.min, egui::pos2(main.right(), tabs_bar.top()));
+        if self.shell6.charts_abc.open {
+            let mut more = ui.new_child(egui::UiBuilder::new().max_rect(canvas.shrink(theme::VIS_CANVAS_PAD)).layout(egui::Layout::top_down(egui::Align::Min)));
+            self.render_more_charts(&mut more);
+        } else {
+            self.visual_canvas(ui, canvas, &m, active.as_ref(), &mut acts, &mut rects);
+        }
+        self.visual_tab_bar(ui, tabs_bar, &m, &entries, read_only, &mut acts, &mut rects);
+        if let (true, Some(e), Some(s)) = (show_inspector, active.as_ref(), spec.as_ref()) {
+            let side = egui::Rect::from_min_max(egui::pos2(body.right() - inspector_w, body.top()), body.max);
+            self.visual_inspector(ui, side, &m, e.id, s, &mut acts, &mut rects);
+        }
+        self.ws.hint_rects = rects;
+        for a in acts {
+            self.apply_visual_act(ui.ctx(), active.as_ref().map(|e| e.id), a);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn visual_toolbar(&mut self, ui: &mut egui::Ui, bar: egui::Rect, m: &Mc, spec: Option<&ChartSpec>, read_only: bool, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
+        let c = &m.c;
+        ui.painter().rect_filled(bar, 0.0, c.surface);
+        ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, theme::line(c.border));
+        let cy = bar.center().y;
+        let none = if spec.is_none() { Some(words::NEED_TABLE) } else { None };
+        let edit_off = none.or(if read_only { Some(words::READ_ONLY) } else { None });
+        let mut x = bar.left() + theme::VIS_TOOLBAR_PAD_X;
+
+        // the four drill buttons in their elevated group
+        let drill_mode = self.shell6.visuals_page.click_drill;
+        let at_top = spec.is_none_or(|s| s.depth() == 0);
+        let icons: [(&str, &str, bool, bool, Option<VisAct>); 4] = [
+            (theme::ph::ARROW_UP, words::DRILL_UP, false, at_top, Some(VisAct::DrillUp)),
+            (theme::ph::ARROW_DOWN, words::DRILL_MODE, drill_mode, false, Some(VisAct::ToggleClickDrill)),
+            (theme::ph::CARET_DOUBLE_DOWN, words::NEXT_LEVEL, false, true, None),
+            (theme::ph::GIT_FORK, words::EXPAND, false, true, None),
+        ];
+        let bh = line_h(theme::XS_BTN_TEXT) + 2.0 * theme::XS_BTN_PAD.y;
+        let bw = theme::VIS_DRILL_ICON + 2.0 * theme::XS_BTN_PAD.x;
+        let gw = 4.0 * bw + 3.0 * theme::VIS_DRILL_GAP + 2.0 * theme::VIS_DRILL_PAD + 2.0;
+        let gh = bh + 2.0 * theme::VIS_DRILL_PAD + 2.0;
+        let group = egui::Rect::from_min_size(egui::pos2(x, cy - gh * 0.5), egui::vec2(gw, gh));
+        ui.painter().rect(group, egui::Rounding::same(theme::VIS_DRILL_RADIUS), c.elevated, theme::line(c.border));
+        rects.push(("Drill buttons".to_string(), group));
+        let mut bx = group.left() + 1.0 + theme::VIS_DRILL_PAD;
+        for (i, (icon, tip, on, dim, act)) in icons.into_iter().enumerate() {
+            let r = egui::Rect::from_min_size(egui::pos2(bx, group.top() + 1.0 + theme::VIS_DRILL_PAD), egui::vec2(bw, bh));
+            bx = r.right() + theme::VIS_DRILL_GAP;
+            let usable = edit_off.is_none() || (i == 0 && none.is_none());
+            let resp = ui.interact(r, ui.id().with(("vis_drill", i)), egui::Sense::click()).on_hover_text(tip);
+            if on {
+                ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_CHIP_RADIUS), c.accent);
+            } else if resp.hovered() && !dim {
+                ui.painter().rect_filled(r, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+            }
+            let ink = if on { m.on_brand } else { c.text };
+            let ink = if dim || !usable { ink.gamma_multiply(0.4) } else { ink };
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::new(theme::VIS_DRILL_ICON, theme::family_semibold()), ink);
+            rects.push((tip.to_string(), r));
+            if resp.clicked() && !dim && usable {
+                if let Some(a) = act {
+                    acts.push(a);
+                }
+            }
+        }
+        x = group.right() + theme::VIS_TOOLBAR_GAP;
+        // "Level: Region"
+        let level = spec.map(vis::level_text).unwrap_or_default();
+        let mut job = egui::text::LayoutJob::default();
+        let fmt = |family: egui::FontFamily, col: egui::Color32| egui::TextFormat { font_id: egui::FontId::new(theme::VIS_LEVEL_TEXT, family), color: col, line_height: Some(line_h(theme::VIS_LEVEL_TEXT)), ..Default::default() };
+        job.append(words::LEVEL, 0.0, fmt(egui::FontFamily::Proportional, c.muted));
+        job.append(&level, 0.0, fmt(theme::family_bold(), c.text));
+        let g = ui.fonts(|f| f.layout_job(job));
+        ui.painter().galley(egui::pos2(x, cy - g.size().y * 0.5), g.clone(), c.text);
+        x += g.size().x + theme::VIS_TOOLBAR_GAP;
+        ui.painter().vline(x, egui::Rangef::new(cy - theme::VIS_DIVIDER_H * 0.5, cy + theme::VIS_DIVIDER_H * 0.5), theme::line(c.border));
+        x += 1.0 + theme::VIS_TOOLBAR_GAP;
+        // Sort, Top N, Show Data Table
+        let sort = if spec.is_some_and(vis::sorted_ascending) { words::SORT_UP } else { words::SORT_DOWN };
+        let size = button_size(ui, sort, true);
+        let r = egui::Rect::from_min_size(egui::pos2(x, cy - size.y * 0.5), size);
+        if button(ui, r, sort, Look::Plain, true, edit_off, m).on_hover_text("Sort the bars by their value").clicked() {
+            acts.push(VisAct::Sort);
+        }
+        rects.push(("Sort".to_string(), r));
+        x = r.right() + theme::VIS_TOOLBAR_GAP;
+        let top = spec.map(vis::top_choice).unwrap_or(0);
+        let label = vis::TOP_CHOICES.iter().find(|(n, _)| *n == top).map(|(_, l)| *l).unwrap_or_default();
+        let widest = vis::TOP_CHOICES.iter().map(|(_, l)| galley(ui, l, theme::VIS_SELECT_TEXT, egui::FontFamily::Proportional, c.text, None).size().x).fold(0.0, f32::max);
+        let sw = widest + 2.0 * theme::VIS_SELECT_PAD.x + theme::VIS_SELECT_ARROW_W + 2.0;
+        let sh = line_h(theme::VIS_SELECT_TEXT) + 2.0 * theme::VIS_SELECT_PAD.y + 2.0;
+        let sr = egui::Rect::from_min_size(egui::pos2(x, cy - sh * 0.5), egui::vec2(sw, sh));
+        let items: Vec<(usize, String)> = vis::TOP_CHOICES.iter().map(|(n, l)| (*n, l.to_string())).collect();
+        if let Some(n) = select(ui, "vis_top", sr, label, &items, &top, theme::VIS_SELECT_TEXT, theme::VIS_SELECT_PAD, edit_off, m) {
+            acts.push(VisAct::Top(n));
+        }
+        rects.push(("Top N".to_string(), sr));
+        x = sr.right() + theme::VIS_TOOLBAR_GAP;
+        let table_on = self.tabs.get(self.active_tab).and_then(|t| self.chart_tabs.get(&t.id)).is_some_and(|i| i.show_table);
+        let size = button_size(ui, words::SHOW_TABLE, true);
+        let r = egui::Rect::from_min_size(egui::pos2(x, cy - size.y * 0.5), size);
+        if toggle_button(ui, r, words::SHOW_TABLE, table_on, none, m).clicked() {
+            acts.push(VisAct::ToggleTable);
+        }
+        rects.push((words::SHOW_TABLE.to_string(), r));
+
+        // the right group, from the right edge
+        let can_pop = !ui.ctx().embed_viewports();
+        let popped = self.shell6.visuals_page.popped.is_some();
+        let other_off = |act: &VisAct| -> Option<&'static str> {
+            match act {
+                VisAct::ToDashboard | VisAct::ToReport if read_only => Some(words::READ_ONLY),
+                VisAct::PopOut if !can_pop => Some(words::CANT_POP),
+                VisAct::PopOut if popped => Some(words::POPPED),
+                _ => none,
+            }
+        };
+        let mut rx = bar.right() - theme::VIS_TOOLBAR_PAD_X;
+        let items: [(&str, Look, VisAct); 5] = [
+            (words::TO_REPORT, Look::Plain, VisAct::ToReport),
+            (words::TO_DASHBOARD, Look::Primary, VisAct::ToDashboard),
+            (words::COPY_JSON, Look::Plain, VisAct::CopyJson),
+            (words::EXPORT, Look::Plain, VisAct::Export(words::Export::Html)),
+            (words::POP_OUT, Look::Plain, VisAct::PopOut),
+        ];
+        for (label, look, act) in items {
+            let size = button_size(ui, label, true);
+            let r = egui::Rect::from_min_size(egui::pos2(rx - size.x, cy - size.y * 0.5), size);
+            rx = r.left() - theme::VIS_RIGHT_GAP;
+            let resp = button(ui, r, label, look, true, other_off(&act), m);
+            rects.push((label.to_string(), r));
+            if label == words::EXPORT {
+                let id = ui.id().with("vis_export_menu");
+                if resp.clicked() {
+                    ui.memory_mut(|mem| mem.toggle_popup(id));
+                }
+                egui::popup::popup_below_widget(ui, id, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+                    ui.set_min_width(theme::VIS_EXPORT_MENU_W);
+                    for (i, (w, text)) in words::EXPORTS.iter().enumerate() {
+                        if i == 4 {
+                            ui.separator();
+                        }
+                        let b = ui.add_enabled(*w != words::Export::Png, egui::Button::new(*text).frame(false));
+                        let b = if *w == words::Export::Png { b.on_disabled_hover_text(words::PNG_LATER) } else { b };
+                        if b.clicked() {
+                            acts.push(VisAct::Export(*w));
+                        }
+                    }
+                });
+            } else if resp.clicked() {
+                acts.push(act);
+            }
+        }
+    }
+
+    fn visual_canvas(&mut self, ui: &mut egui::Ui, canvas: egui::Rect, m: &Mc, active: Option<&VisualEntry>, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
+        let c = &m.c;
+        ui.painter().rect_filled(canvas, 0.0, m.canvas);
+        let inner = canvas.shrink(theme::VIS_CANVAS_PAD);
+        let Some(entry) = active else {
+            let text = if self.first_plain_table().is_some() { words::NO_VISUALS } else { words::NEED_TABLE };
+            let g = galley(ui, text, theme::PIV_CARD_NAME, theme::family_medium(), c.muted, None);
+            ui.painter().galley(inner.min, g, c.muted);
+            return;
+        };
+        let Some(info) = self.chart_tabs.get(&entry.id) else { return };
+        let show_table = info.show_table;
+        let card_bottom = if show_table { inner.bottom() - theme::VIS_TABLE_H - theme::VIS_TABLE_TOP } else { inner.bottom() };
+        let card = egui::Rect::from_min_max(inner.min, egui::pos2(inner.right(), card_bottom));
+        ui.painter().add(egui::epaint::Shadow { offset: egui::vec2(0.0, 1.0), blur: 2.0, spread: 0.0, color: c.shadow }.as_shape(card, theme::VIS_CARD_RADIUS));
+        ui.painter().rect(card, egui::Rounding::same(theme::VIS_CARD_RADIUS), c.surface, theme::line(c.border));
+        rects.push(("Visual card".to_string(), card));
+        let body = card.shrink(theme::VIS_CARD_PAD + 1.0);
+        let spec = self.visual_spec(entry.id).unwrap_or_default();
+        let title = galley(ui, &entry.title, theme::VIS_TITLE, theme::family_semibold(), c.text, Some(body.width()));
+        let ty = body.top();
+        ui.painter().galley(egui::pos2(body.left(), ty), title.clone(), c.text);
+        let sub = self.visual_subtitle(&spec);
+        let sg = galley(ui, &sub, theme::VIS_SUBTITLE, egui::FontFamily::Proportional, c.muted, Some(body.width()));
+        let sy = ty + title.size().y;
+        ui.painter().galley(egui::pos2(body.left(), sy), sg.clone(), c.muted);
+        let mut extra_y = sy + sg.size().y;
+        // the notes of a visual that is not up to date
+        let note = if let Some(cl) = &info.closed {
+            Some((format!("The source tab '{}' is closed. Reopen it to change or refresh this visual.", cl.title), c.text2))
+        } else {
+            info.error.as_ref().map(|e| (format!("The visual could not be updated from its source tab, so it shows the last numbers: {e}"), m.bad))
+        };
+        if let Some((text, col)) = note {
+            let ng = galley(ui, &text, theme::VIS_SUBTITLE, theme::family_medium(), col, Some(body.width()));
+            ui.painter().galley(egui::pos2(body.left(), extra_y), ng.clone(), col);
+            extra_y += ng.size().y;
+        }
+        let chart_rect = egui::Rect::from_min_max(egui::pos2(body.left(), extra_y + theme::VIS_HEAD_GAP), body.max);
+        let popped = self.shell6.visuals_page.popped == Some(entry.id);
+        if popped {
+            let g = galley(ui, words::POPPED, theme::PIV_CARD_NAME, theme::family_medium(), c.muted, Some(chart_rect.width()));
+            ui.painter().galley(chart_rect.center() - g.size() * 0.5, g, c.muted);
+        } else if chart_rect.height() > 40.0 {
+            if let Some(a) = self.draw_visual_chart(ui, chart_rect, entry.id) {
+                acts.push(VisAct::Chart(a));
+            }
+        }
+        rects.push(("Visual chart".to_string(), chart_rect));
+        if show_table {
+            let t = egui::Rect::from_min_max(egui::pos2(inner.left(), card.bottom() + theme::VIS_TABLE_TOP), inner.max);
+            ui.painter().rect(t, egui::Rounding::same(theme::VIS_CARD_RADIUS), c.surface, theme::line(c.border));
+            rects.push(("Data table".to_string(), t));
+            let Some(info) = self.chart_tabs.get(&entry.id) else { return };
+            let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: true, colours: None };
+            let data = info.data.clone();
+            let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(t.shrink(theme::VIS_TABLE_PAD)).layout(egui::Layout::top_down(egui::Align::Min)));
+            sub.set_clip_rect(t.shrink(1.0).intersect(ui.clip_rect()));
+            egui::ScrollArea::vertical().id_salt("vis_table").auto_shrink([false, false]).show(&mut sub, |ui| {
+                ui.style_mut().override_font_id = Some(egui::FontId::proportional(theme::VIS_TABLE_TEXT));
+                crate::ui::chart_render::show_table(ui, &data, &opts);
+            });
+        }
+    }
+
+    /// "Combo · X: Region · Left Y: Balance · Right Y: Rate (WAVG)", and the drill hint while a click drills.
+    fn visual_subtitle(&self, spec: &ChartSpec) -> String {
+        let mut s = format!("{} \u{b7} X: {}", vis::type_word(spec), vis::level_text(spec));
+        let left = vis::value_of(spec, 0).map(|m| m.column.unwrap_or_else(|| "Rows".to_string())).unwrap_or_default();
+        s.push_str(&format!(" \u{b7} Left Y: {left}"));
+        if let Some(r) = vis::value_of(spec, 1) {
+            s.push_str(&format!(" \u{b7} Right Y: {} ({})", r.column.unwrap_or_default(), vis::agg_word(r.agg)));
+        }
+        if self.shell6.visuals_page.click_drill {
+            s.push_str(&format!(" \u{b7} {}", words::DRILL_HINT));
+        }
+        s
+    }
+
+    /// The visual's chart in `rect`, with its right-click menu (Drill down, Show rows, Keep only this, Exclude this).
+    pub(crate) fn draw_visual_chart(&mut self, ui: &mut egui::Ui, rect: egui::Rect, id: u64) -> Option<ChartAction> {
+        let mut drill = self.chart_tab_drill_ctx(id);
+        drill.click_off = !self.shell6.visuals_page.click_drill;
+        let info = self.chart_tabs.get(&id)?;
+        let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: true, colours: None };
+        let data = info.data.clone();
+        let dimmed = info.closed.is_some();
+        let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
+        sub.set_clip_rect(rect.intersect(ui.clip_rect()));
+        if dimmed {
+            sub.set_opacity(theme::CHART_TAB_DIMMED_OPACITY);
+        }
+        crate::ui::chart_render::show_chart_with(&mut sub, egui::Id::new(("visual", id)), &data, &opts, Some(rect.height()), Some(&drill)).action
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn visual_tab_bar(&mut self, ui: &mut egui::Ui, bar: egui::Rect, m: &Mc, entries: &[VisualEntry], read_only: bool, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
+        let c = &m.c;
+        ui.painter().rect_filled(bar, 0.0, c.surface);
+        ui.painter().hline(bar.x_range(), bar.top() + 0.5, theme::line(c.border));
+        let cy = bar.center().y;
+        let mut x = bar.left() + theme::PIV_TABS_PAD_X;
+        let many = entries.len() > 1;
+        for e in entries {
+            let on = e.tab_idx == self.active_tab;
+            let family = if on { theme::family_semibold() } else { theme::family_medium() };
+            let ink = if on { c.accent } else { c.text2 };
+            let g = galley(ui, &e.title, theme::PIV_TAB_TEXT, family, ink, Some(theme::PIV_TAB_MAX_TEXT_W));
+            let close_w = if many && !read_only { theme::PIV_TAB_GAP + theme::PIV_TAB_CLOSE } else { 0.0 };
+            let w = g.size().x + 2.0 * theme::PIV_TAB_PAD_X + close_w + 2.0;
+            let r = egui::Rect::from_min_size(egui::pos2(x, cy - theme::PIV_TAB_H * 0.5), egui::vec2(w, theme::PIV_TAB_H));
+            x = r.right() + theme::PIV_TABS_GAP;
+            if x > bar.right() {
+                break;
+            }
+            let resp = ui.interact(r, ui.id().with(("vis_tab", e.id)), egui::Sense::click());
+            if on {
+                let border = egui::Color32::from_rgba_unmultiplied(c.accent.r(), c.accent.g(), c.accent.b(), (theme::PIV_TAB_ACTIVE_BORDER_ALPHA * 255.0) as u8);
+                ui.painter().rect(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.accent_soft, theme::line(border));
+            } else if resp.hovered() {
+                ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.hover);
+            }
+            ui.painter().galley(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), g, ink);
+            rects.push((format!("Visual {}", e.title), r));
+            if close_w > 0.0 {
+                let cr = egui::Rect::from_center_size(egui::pos2(r.right() - theme::PIV_TAB_PAD_X - theme::PIV_TAB_CLOSE * 0.5 - 1.0, cy), egui::Vec2::splat(theme::PIV_TAB_CLOSE + 4.0));
+                let cresp = ui.interact(cr, ui.id().with(("vis_tab_x", e.id)), egui::Sense::click());
+                let alpha = if cresp.hovered() { 1.0 } else { 0.6 };
+                ui.painter().text(cr.center(), egui::Align2::CENTER_CENTER, theme::ph::X, egui::FontId::proportional(theme::PIV_TAB_CLOSE), ink.gamma_multiply(alpha));
+                if cresp.clicked() {
+                    acts.push(VisAct::CloseTab(e.tab_idx));
+                    continue;
+                }
+            }
+            if resp.clicked() && !on {
+                acts.push(VisAct::SelectTab(e.tab_idx));
+            }
+        }
+        let new_size = button_size(ui, words::NEW_VISUAL, true);
+        let nr = egui::Rect::from_min_size(egui::pos2(x, cy - new_size.y * 0.5), new_size);
+        let off = if read_only {
+            Some(words::READ_ONLY)
+        } else if self.first_plain_table().is_none() {
+            Some(words::NEED_TABLE)
+        } else {
+            None
+        };
+        let resp = ui.interact(nr, ui.id().with("vis_new"), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
+        if off.is_none() && resp.hovered() {
+            ui.painter().rect_filled(nr, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+        }
+        let ink = if off.is_none() { c.accent } else { c.muted };
+        let g = galley(ui, words::NEW_VISUAL, theme::XS_BTN_TEXT, theme::family_semibold(), ink, None);
+        ui.painter().galley(nr.center() - g.size() * 0.5, g, ink);
+        rects.push((words::NEW_VISUAL.to_string(), nr));
+        let resp = match off {
+            Some(why) => resp.on_hover_text(why),
+            None => resp.on_hover_text("Chart the table that is open"),
+        };
+        if resp.clicked() && off.is_none() {
+            acts.push(VisAct::NewVisual);
+        }
+    }
+
+    pub(crate) fn apply_visual_act(&mut self, ctx: &egui::Context, active: Option<u64>, act: VisAct) {
+        use words::Export as E;
+        match act {
+            VisAct::SelectTab(i) => {
+                if i < self.tabs.len() {
+                    self.active_tab = i;
+                    self.selected_column = None;
+                }
+            }
+            VisAct::CloseTab(i) => self.close_tab_by_user(i),
+            VisAct::NewVisual => self.new_visual(),
+            VisAct::ToggleClickDrill => self.shell6.visuals_page.click_drill = !self.shell6.visuals_page.click_drill,
+            VisAct::PopOut => self.shell6.visuals_page.popped = active,
+            VisAct::ToggleTable => {
+                if let Some(info) = active.and_then(|id| self.chart_tabs.get_mut(&id)) {
+                    info.show_table = !info.show_table;
+                }
+            }
+            VisAct::Inspector(a) => {
+                if let Some(id) = active {
+                    self.apply_visual_inspector_act(ctx, id, a);
+                }
+            }
+            act => {
+                let Some(id) = active else { return };
+                match act {
+                    VisAct::DrillUp => self.visual_edit(id, "Drill up", |s| Ok(vis::drill_up(s))),
+                    VisAct::Sort => self.visual_edit(id, "Sort the bars", |s| {
+                        vis::toggle_sort(s);
+                        Ok(true)
+                    }),
+                    VisAct::Top(n) => self.visual_edit(id, format!("Show {}", vis::TOP_CHOICES.iter().find(|(k, _)| *k == n).map(|(_, l)| *l).unwrap_or("All Items")), |s| {
+                        vis::set_top(s, n);
+                        Ok(true)
+                    }),
+                    VisAct::Chart(a) => self.chart_tab_chart_action(id, a),
+                    VisAct::CopyJson => match self.visual_spec(id).map(|s| serde_json::to_string_pretty(&s)) {
+                        Some(Ok(text)) => {
+                            ctx.copy_text(text);
+                            self.status_message = words::COPIED.to_string();
+                        }
+                        Some(Err(e)) => self.status_message = format!("The visual could not be written as JSON: {e}"),
+                        None => {}
+                    },
+                    VisAct::ToDashboard | VisAct::ToReport => {
+                        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
+                        let v = crate::ui::library::VisualRef::Chart { key: crate::ui::chart::tab_key(tab), title: tab.title.clone() };
+                        let r = if act == VisAct::ToDashboard { self.send_visual_to_dashboard(&v) } else { self.send_visual_to_report(&v) };
+                        self.status_message = r.unwrap_or_else(|e| e);
+                    }
+                    VisAct::Export(E::Book) => self.run_command(ctx, CommandId::ChartBook),
+                    VisAct::Export(E::Pptx) => self.run_command(ctx, CommandId::ExportTabPptx),
+                    VisAct::Export(E::Png) => self.status_message = words::PNG_LATER.to_string(),
+                    VisAct::Export(e) => {
+                        if self.visual_into_studio(id) {
+                            if e == E::Html {
+                                self.chart_export_html();
+                            } else {
+                                self.chart_export_xlsx();
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// The studio's chart becomes the visual's (its numbers and settings), so the studio's exports write the visual.
+    fn visual_into_studio(&mut self, id: u64) -> bool {
+        let Some(info) = self.chart_tabs.get(&id) else { return false };
+        if info.next_spec.is_some() || info.pending_sig.is_some() {
+            self.status_message = "The visual is still being worked out. Wait for it to finish, then try again.".to_string();
+            return false;
+        }
+        let data = info.data.clone();
+        let source = info.source_tab;
+        self.chart.spec = data.spec.clone();
+        self.chart.data = Some(data);
+        self.chart.tab_id = source;
+        self.chart.busy = false;
+        self.chart.error = None;
+        true
+    }
+
+    /// "+ New Visual": a column chart of the open table (the first text column by the first number, a rate weighted by the
+    /// balance), as a chart tab linked to that table.
+    pub(crate) fn new_visual(&mut self) {
+        if self.shell6.mode.is_read_only() {
+            self.status_message = words::READ_ONLY.to_string();
+            return;
+        }
+        let Some(idx) = self.first_plain_table() else {
+            self.status_message = words::NEED_TABLE.to_string();
+            return;
+        };
+        let Some(tab) = self.tabs.get(idx) else { return };
+        let exec = tab.exec_steps.min(tab.steps.len());
+        let (source, steps, src_id, control) = (tab.source.clone(), tab.steps[..exec].to_vec(), tab.id, tab.control_col.clone());
+        let fields = self.visual_fields_of(src_id);
+        let roles = micro_parquet::treat_as::Roles::of_source(&source);
+        let text = fields.iter().find(|(_, k)| *k == micro_parquet::tab_jobs::FieldKind::Text).or_else(|| fields.iter().find(|(_, k)| *k != micro_parquet::tab_jobs::FieldKind::Number));
+        let Some((cat, cat_kind)) = text.cloned() else {
+            self.status_message = "This table has no text or date column to put on the X axis.".to_string();
+            return;
+        };
+        let mut spec = ChartSpec { category: cat.clone(), by_value: cat_kind == micro_parquet::tab_jobs::FieldKind::Text, ..Default::default() };
+        let numeric: Vec<String> = fields.iter().filter(|(_, k)| *k == micro_parquet::tab_jobs::FieldKind::Number).map(|(n, _)| n.clone()).collect();
+        let pick = numeric.iter().find(|n| !roles.is_rate(n) && roles.chosen(n) != Some(micro_parquet::treat_as::TreatAs::Id)).or(numeric.first());
+        match pick {
+            Some(n) => {
+                let weight = micro_parquet::measures::rate_weight_column(&numeric, control.as_deref(), n, &roles);
+                match vis::measure_for(n, roles.is_rate(n), weight) {
+                    Ok(mm) => {
+                        let _ = vis::set_value(&mut spec, 0, mm);
+                    }
+                    Err(e) => {
+                        self.status_message = e;
+                        return;
+                    }
+                }
+            }
+            None => spec.agg = micro_parquet::charts::spec::ChartAgg::Count,
+        }
+        let sig = micro_parquet::tab_jobs::source_signature(&source, &steps);
+        let (data, chart_src) = match micro_parquet::project::chart_tab_source(&source, &steps, &spec, &self.paths.temp_dir) {
+            Ok(x) => x,
+            Err(e) => {
+                self.status_message = format!("The visual could not be drawn: {e:#}");
+                return;
+            }
+        };
+        let scale = self.chart_scale(&data.spec);
+        let info = crate::ui::chart::ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string(), Some(src_id), sig);
+        let title = format!("Visual {}", self.chart_tabs.len() + 1);
+        let formats = self.chart_data_formats(&data);
+        let id = self.create_tab_from_source_with(title.clone(), chart_src, Vec::new(), formats, None);
+        self.chart_tabs.insert(id, info);
+        self.project.dirty = true;
+        self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Visuals, format!("New visual '{title}'")));
+        self.status_message = format!("Added '{title}'.");
+    }
+
+    /// The pop-out window of the visual (a native window; closing it brings the visual back to the page).
+    pub(crate) fn render_visual_popout(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.shell6.visuals_page.popped else { return };
+        if !self.chart_tabs.contains_key(&id) {
+            self.shell6.visuals_page.popped = None;
+            return;
+        }
+        let title = self.tabs.iter().find(|t| t.id == id).map(|t| t.title.clone()).unwrap_or_default();
+        let builder = egui::ViewportBuilder::default()
+            .with_title(format!("{} \u{2014} {}", micro_parquet::edition::APP_NAME, title))
+            .with_inner_size(theme::VIS_POPOUT_SIZE)
+            .with_min_inner_size(theme::VIS_POPOUT_MIN)
+            .with_resizable(true);
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("visual_popout"), builder, |ctx, class| {
+            if class == egui::ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested()) {
+                self.shell6.visuals_page.popped = None;
+                return;
+            }
+            self.visual_popout_ui(ctx, id);
+        });
+    }
+
+    /// What fills the visual's own window (tests draw it in a window of its size).
+    pub(crate) fn visual_popout_ui(&mut self, ctx: &egui::Context, id: u64) {
+        let m = colours(self.dark_mode);
+        egui::CentralPanel::default().frame(egui::Frame::none().fill(m.c.surface).inner_margin(theme::VIS_CARD_PAD)).show(ctx, |ui| {
+            let rect = ui.available_rect_before_wrap();
+            if let Some(a) = self.draw_visual_chart(ui, rect, id) {
+                self.chart_tab_chart_action(id, a);
+            }
+        });
+    }
+}
+
+/// A `pv-btn-xs` that is on (accent-soft fill and an accent border) or off.
+fn toggle_button(ui: &mut egui::Ui, rect: egui::Rect, label: &str, on: bool, off: Option<&str>, m: &Mc) -> egui::Response {
+    if !on || off.is_some() {
+        return button(ui, rect, label, Look::Plain, true, off, m);
+    }
+    let c = &m.c;
+    let resp = ui.interact(rect, ui.id().with(("vis_toggle", label)), egui::Sense::click());
+    ui.painter().rect(rect, egui::Rounding::same(theme::XS_BTN_RADIUS), c.accent_soft, theme::line(c.accent));
+    let g = galley(ui, label, theme::XS_BTN_TEXT, theme::family_medium(), c.text, None);
+    ui.painter().galley(rect.center() - g.size() * 0.5, g, c.text);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A native-looking `select`: the box with its text and arrow, and the list under it. Returns the value picked this frame.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn select<T: Clone + PartialEq>(ui: &mut egui::Ui, id: &str, rect: egui::Rect, shown: &str, items: &[(T, String)], current: &T, size: f32, pad: egui::Vec2, off: Option<&str>, m: &Mc) -> Option<T> {
+    let c = &m.c;
+    let resp = ui.interact(rect, ui.id().with(("vis_select", id)), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
+    let open = ui.memory(|mem| mem.is_popup_open(ui.id().with(("vis_select_list", id))));
+    ui.painter().rect(rect, egui::Rounding::same(theme::VIS_SELECT_RADIUS), c.surface, theme::line(if open { c.accent } else { c.border }));
+    let ink = if off.is_none() { c.text } else { c.muted };
+    let g = galley(ui, shown, size, egui::FontFamily::Proportional, ink, Some(rect.width() - 2.0 * pad.x - theme::VIS_SELECT_ARROW_W));
+    ui.painter().galley(egui::pos2(rect.left() + pad.x + 1.0, rect.center().y - g.size().y * 0.5), g, ink);
+    ui.painter().text(egui::pos2(rect.right() - pad.x, rect.center().y), egui::Align2::RIGHT_CENTER, theme::ph::CARET_DOWN, egui::FontId::proportional(size), ink);
+    if let Some(why) = off {
+        resp.on_hover_text(why);
+        return None;
+    }
+    let list = ui.id().with(("vis_select_list", id));
+    super::model::select_popup(ui, &resp, list, items, current)
+}

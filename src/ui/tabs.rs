@@ -379,14 +379,8 @@ impl MicroParquetApp {
                 Some(spec) => pivot_tab_title(&spec),
                 None => format!("{} - {}", curr.title, step.short_label()),
             };
-            let is_pivot = step.is_pivot();
             new_steps.push(step);
-            let id = self.create_tab_from_source_with(title, curr.source, new_steps, updated_formats, None);
-            // R20: a pivot built from the Visuals shelves stays in Visuals unless it was also made a data source
-            if std::mem::take(&mut self.pivot_builder.keep_in_visuals) && is_pivot {
-                self.project.visual_only_ids.insert(id);
-                self.project.dirty = true;
-            }
+            self.create_tab_from_source_with(title, curr.source, new_steps, updated_formats, None);
         } else {
             let after = self.insert_after.take();
             let mut at = None;
@@ -802,8 +796,8 @@ impl MicroParquetApp {
                             if view == micro_parquet::workspace::View::Report {
                                 let ctx = ui.ctx().clone();
                                 let plus = ui.menu_button(theme::ph::PLUS, |ui| {
-                                    // R20: back to empty shelves on the data tab (after a pivot or a chart took the shelf view's place)
-                                    if ui.button(format!("{}  New view from the shelves", theme::ph::CHART_BAR)).on_hover_text("Empty shelves on the data table, to build a new chart or pivot").clicked() {
+                                    // v6 V1: a new visual of the first data table
+                                    if ui.button(format!("{}  {}", theme::ph::CHART_BAR, crate::ui::v6::visuals::words::NEW_VISUAL_PLAIN)).on_hover_text(crate::ui::v6::visuals::words::NEW_VISUAL_TIP).clicked() {
                                         fresh_shelves = true;
                                         ui.close_menu();
                                     }
@@ -841,7 +835,7 @@ impl MicroParquetApp {
             }
         }
         if fresh_shelves {
-            self.fresh_shelf_view();
+            self.new_visual();
         }
         if new_tab {
             self.initiate_file_open(false);

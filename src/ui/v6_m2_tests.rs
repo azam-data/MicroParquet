@@ -353,10 +353,9 @@ fn m2_write_the_pictures() {
 // ------------------------------------------------------------------------------------------------ "Treat as" (from D2)
 
 #[test]
-fn m2_treat_as_decides_rate_and_balance_in_pivots_kpi_cards_shelves_and_measures() {
+fn m2_treat_as_decides_rate_and_balance_in_pivots_kpi_cards_and_measures() {
     use micro_parquet::kpi::{quick_default, quick_measure};
     use micro_parquet::models::{ColumnSchemaConfig, PivotAgg};
-    use micro_parquet::shell6::{shelf_default_value, ShelfField};
     use micro_parquet::treat_as::{Roles, TreatAs};
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
     let numeric = s(&["Pricing", "Exposure", "Balance Fc", "Crirte"]);
@@ -373,15 +372,6 @@ fn m2_treat_as_decides_rate_and_balance_in_pivots_kpi_cards_shelves_and_measures
     let exposure = quick_default("Exposure", true, &numeric, &roles);
     assert_eq!(quick_measure(exposure.clone(), &dates, &roles).expect("balance").closing_on.as_deref(), Some("Report Date"), "a column marked Balance closes on the last date");
     assert_eq!(quick_measure(exposure, &dates, &none).expect("plain").closing_on, None);
-
-    // shelves
-    let weight = micro_parquet::measures::rate_weight_column(&numeric, None, "Pricing", &roles);
-    let pricing = ShelfField { name: "Pricing".into(), number: true, weight, chosen: roles.chosen("Pricing"), ..Default::default() };
-    assert_eq!(how(shelf_default_value(&pricing)), (PivotAgg::WeightedAvg, Some("Exposure".into())));
-    let crirte = ShelfField { name: "Crirte".into(), number: true, weight: Some("Exposure".into()), chosen: Some(TreatAs::Plain), ..Default::default() };
-    assert_eq!(how(shelf_default_value(&crirte)), (PivotAgg::Sum, None));
-    let marked_plain = ShelfField { name: "Balance Fc".into(), number: true, chosen: Some(TreatAs::Plain), ..Default::default() };
-    assert!(!marked_plain.looks_like_balance(), "a balance-like name marked Plain is not a balance");
 
     // the choices come from the tab's schema (a dropped column has none; a renamed one goes by its new name)
     let col = |name: &str, rename: Option<&str>, t: TreatAs, drop: bool| ColumnSchemaConfig { name: name.into(), rename_to: rename.map(Into::into), treat_as: Some(t), drop, ..Default::default() };

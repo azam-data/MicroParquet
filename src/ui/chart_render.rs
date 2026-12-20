@@ -234,6 +234,8 @@ pub struct DrillCtx {
     /// The chart is an item on a dashboard page (Phase 10 D3): a click filters the page, and the menu has "Drill down" and
     /// "Filter the page by this" only (the numbers of the chart's tab are not changed from a page).
     pub page: bool,
+    /// v6 V1: a left click does not drill (the Visuals page's "↓" is off); the right-click menu still does.
+    pub click_off: bool,
 }
 
 /// What a click or a menu item asked for, with the mark it was on.
@@ -416,6 +418,7 @@ fn paint_hover(ctx: &egui::Context, id: egui::Id, l: &ChartLayout, h: &Hover, po
 
 /// Draws the chart in the space the ui has (`height` if given), with hover. Facet charts that need more
 /// height than there is make the ui taller (put the chart in a vertical scroll area).
+#[cfg(test)]
 pub fn show_chart(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: &LayoutOpts, height: Option<f32>) -> ChartShown {
     show_chart_with(ui, id, data, opts, height, None)
 }
@@ -505,16 +508,16 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
                     hv.tip.push_str(&format!(" \u{b7} right-click to drill into {}", dc.next_level));
                 }
             } else if let Some(dc) = live.filter(|d| d.has_drill) {
-                hv.tip.push_str(&if dc.can_down { format!("\n\u{2192} Click to drill into {}", dc.next_level) } else { "\n\u{2192} Last level: a click does nothing".to_string() });
+                hv.tip.push_str(&if dc.can_down && dc.click_off { format!("\n\u{2192} Right-click to drill into {}", dc.next_level) } else if dc.can_down { format!("\n\u{2192} Click to drill into {}", dc.next_level) } else { "\n\u{2192} Last level: a click does nothing".to_string() });
             }
-            if live.is_some_and(|d| d.page || d.can_down) {
+            if live.is_some_and(|d| d.page || (d.can_down && !d.click_off)) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             tooltip = Some(paint_hover(ui.ctx(), id, &layout, &hv, pos));
         }
     }
     if let Some(dc) = live {
-        if resp.clicked_by(egui::PointerButton::Primary) && (dc.can_down || dc.page) {
+        if resp.clicked_by(egui::PointerButton::Primary) && ((dc.can_down && !dc.click_off) || dc.page) {
             if let Some(mark) = resp.interact_pointer_pos().and_then(&target_at) {
                 action = Some(if dc.page { ChartAction::CrossFilter(mark) } else { ChartAction::DrillDown(mark) });
             }
@@ -556,6 +559,9 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
                 item(ui, "Open in the main view", true, "", ChartAction::OpenSource);
                 return;
             }
+            // v6 V1: the menu is headed by the item it is for (the prototype's popMenu title)
+            ui.label(egui::RichText::new(&mark.category).size(theme::CHART_MENU_HEAD).strong().color(ui.visuals().weak_text_color()));
+            ui.separator();
             item(ui, "Drill down", down_ok, &down_why, ChartAction::DrillDown(mark.clone()));
             item(ui, "Show rows", dc.rows_unavailable.is_none(), dc.rows_unavailable.as_deref().unwrap_or(""), ChartAction::ShowRows(mark.clone()));
             item(ui, "Keep only this", true, "", ChartAction::Keep(mark.clone()));

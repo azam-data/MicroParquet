@@ -17,6 +17,9 @@ pub mod rail;
 pub mod settings;
 pub mod top_bar;
 pub mod viewer_share;
+pub mod visuals;
+pub mod visuals_inspector;
+pub mod visuals_more;
 
 /// v6 S1: the prototype's colour roles (Pivotry-v6.html, :root and html.dark), read from the one palette.
 #[derive(Clone, Copy, Debug)]

@@ -210,12 +210,12 @@ fn r7_every_command_is_in_the_search_and_in_a_place_of_the_new_shell() {
 #[test]
 fn s1_the_projects_menu_is_in_the_top_bar_and_no_longer_in_the_page_toolbars() {
     // (v6 D1: Data has the ribbon, which has no Projects menu either)
-    // v6 M1: the Model page has no page toolbar any more (its buttons are in the page's own header)
+    // v6 M1: the Model page has no page toolbar any more (its buttons are in the page's own header); v6 V1: nor Visuals
     for panel in [Panel6::Data, Panel6::Visuals] {
         for size in SIZES {
             let mut s = shot(panel, size, false);
             s.draw(4);
-            let items = if panel == Panel6::Data { Vec::new() } else { s.app.panel_toolbar_items().expect("the panel has a toolbar") };
+            let items = s.app.panel_toolbar_items().unwrap_or_default();
             assert!(!items.iter().any(|(i, _)| matches!(i, micro_parquet::workspace::BarItem::Menu(micro_parquet::workspace::MenuKind::Project))), "{}: no Projects menu in the page toolbar", s.what);
             let bar = s.app.ws.bar_rects.clone();
             let projects = bar.iter().filter(|(n, _)| n == "Projects").map(|(_, r)| *r).collect::<Vec<_>>();
@@ -459,11 +459,12 @@ fn r9_viewer_mode_refuses_every_dashboard_report_measure_and_command_edit() {
         assert!(!s.app.shell6.settle_report_edit(pre, false));
         assert_eq!(s.app.shell6.report, r0);
     }
-    // a chart studio chart onto the dashboard, a pivot from the shelves, Ctrl+Z / Ctrl+Y, and every command that changes something
+    // a chart studio chart onto the dashboard, a new visual, Ctrl+Z / Ctrl+Y, and every command that changes something
     assert!(s.app.add_extended_chart_to_dashboard(Default::default()).unwrap_err().contains("Viewer mode"));
-    s.app.shell6.shelf_rows = vec!["a".into()];
-    s.app.shelf_apply_to_pivot();
+    let tabs = s.app.tabs.len();
+    s.app.new_visual();
     assert!(s.app.status_message.contains("Viewer mode"), "{}", s.app.status_message);
+    assert_eq!(s.app.tabs.len(), tabs, "no new visual in Viewer mode");
     s.app.undo_across_panels();
     assert!(s.app.status_message.contains("Viewer mode"));
     s.app.redo_across_panels();

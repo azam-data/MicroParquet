@@ -4,7 +4,7 @@
   "created_at": "c01b78b",
   "description": "A RateShockSim step with a side column saved by the code of main (c01b78b), before Phase 4 V5.",
   "enforce_balance_control": true,
-  "format_version": 7,
+  "format_version": 8,
   "name": "phase4_rate_shock_side_main",
   "optional_ingestion_schema": null,
   "steps": [

@@ -305,6 +305,15 @@ fn view_items() -> Vec<Item> {
         Item::GridZoom,
         Item::Sep,
         b("Chart panel", I::ToggleChart),
+    ]);
+    if cfg!(feature = "banking") {
+        // v6 V1: MicroParquet reached it from the old Visuals toolbar (Pivotry has it under Quick Analytics)
+        v.push(b("Analytics panel", I::ToggleAnalytics));
+    }
+    v.extend([
+        // v6 V1: these were in the old Visuals toolbar's Visualise menu
+        b("Chart this result", I::ChartThis),
+        b("Open saved chart", I::ChartOpenSaved),
         b("Send to report", I::SendToReport),
     ]);
     v

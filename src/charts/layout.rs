@@ -623,7 +623,8 @@ impl ChartLayout {
 
 /// Lays the chart out in `rect`.
 pub fn layout_chart(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) -> ChartLayout {
-    t::with_text_scale(data.spec.text_size.factor(), || layout_chart_scaled(data, rect, opts, m))
+    let data = &super::visual::with_average_line(data); // v6 V1: the average line and the trend (Analytics)
+    t::with_text_scale(data.spec.text_size.factor(), || super::visual::trend_overlay(layout_chart_scaled(data, rect, opts, m), data, opts, m))
 }
 
 fn layout_chart_scaled(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) -> ChartLayout {

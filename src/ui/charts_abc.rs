@@ -130,6 +130,8 @@ impl ExtendedChartKind {
 pub enum ChartsAbcAction {
     SaveToProject(micro_parquet::project::SavedExtendedChart),
     AddToDashboard(micro_parquet::project::SavedExtendedChart),
+    /// v6 V1: the chart as a block of the report (the Visuals library that did this is gone).
+    AddToReport(micro_parquet::project::SavedExtendedChart),
 }
 
 #[derive(Debug, Default)]
@@ -633,6 +635,10 @@ pub fn render_charts_abc_studio(
                         if buttons::button(ui, "Add to Dashboard", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
                             let id = format!("ext_chart_{}", saved_charts.len() + 1);
                             action = Some(ChartsAbcAction::AddToDashboard(state.to_saved_chart(id)));
+                        }
+                        if buttons::button(ui, "Add to Report", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
+                            let id = format!("ext_chart_{}", saved_charts.len() + 1);
+                            action = Some(ChartsAbcAction::AddToReport(state.to_saved_chart(id)));
                         }
                         if buttons::button(ui, "Export Interactive HTML (ECharts)", buttons::ButtonVariant::Primary, buttons::ButtonOpts::default()).clicked() {
                             #[cfg(not(test))]

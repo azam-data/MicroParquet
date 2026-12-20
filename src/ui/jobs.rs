@@ -214,13 +214,6 @@ impl MicroParquetApp {
                             self.status_message = l;
                         }
                     }
-                    JobKind::ShelfChart => {
-                        self.shell6.shelf_chart_loading = false;
-                        self.shell6.shelf_chart = Some(Err(msg.clone()));
-                        if let Some(l) = line {
-                            self.status_message = l;
-                        }
-                    }
                     JobKind::Quick => self.shell6.quick.fail(msg.clone()),
                     JobKind::ChartsAbc => {
                         self.shell6.charts_abc.pairs_loading = false;
@@ -261,9 +254,6 @@ impl MicroParquetApp {
                     }
                     if kind == JobKind::Quick {
                         self.shell6.quick.pending = false;
-                    }
-                    if kind == JobKind::ShelfChart {
-                        self.shell6.shelf_chart_loading = false;
                     }
                     if let Some(l) = line {
                         self.status_message = l;
@@ -331,7 +321,6 @@ impl MicroParquetApp {
                     }
                 }
             }
-            JobOutput::ShelfChart(r) => self.apply_shelf_chart(*r),
             JobOutput::ChartsAbc(r) => {
                 self.shell6.charts_abc.pairs_loading = false;
                 self.shell6.charts_abc.pairs_sig = r.sig;
@@ -422,7 +411,7 @@ impl MicroParquetApp {
             JobOutput::PivotPreview(r) => self.apply_pivot_preview(*r),
             JobOutput::AutoOrder(r) => self.apply_auto_order(&r),
             JobOutput::PivotValues(r) => {
-                if !self.apply_sort_list_fill(&r) && !self.apply_pivot_bar_values(&r) && !self.apply_shelf_filter_values(&r) {
+                if !self.apply_sort_list_fill(&r) && !self.apply_pivot_bar_values(&r) {
                     self.apply_pivot_values(*r)
                 }
             }
