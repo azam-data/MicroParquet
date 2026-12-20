@@ -361,7 +361,7 @@ impl MicroParquetApp {
     fn send_active_pivot(&mut self, dashboard: bool) {
         let Some(tab) = self.tabs.get(self.active_tab) else { return };
         let v = crate::ui::library::VisualRef::Pivot { key: crate::ui::chart::tab_key(tab), title: tab.title.clone() };
-        self.status_message = if dashboard { self.send_visual_to_dashboard(&v) } else { self.send_visual_to_report(&v) }.unwrap_or_else(|e| e);
+        self.send_visual(&v, dashboard);
     }
 }
 

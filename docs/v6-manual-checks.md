@@ -231,3 +231,11 @@ Compare with `pivotry/v6-shots/v3/prototype_KPIs*.png` (prototype) and `app_micr
 - [ ] 125% scaling and a narrow window (about 800 px): the cards stay three across, a long number gets smaller instead of being cut, nothing overlaps the inspector.
 - [ ] Known gaps (see docs/v6-v3-decisions.md): no sparkline on a card made from a column, 12 not 6 months, no Bold mono, the unit has a space ("36,182.25 M"), extra Custom fields (direction, target, margins), no backdrop blur, no delete (use the Dashboard page), format settings of M2 not used yet.
 
+
+## V4: Send to Dashboard / Report (PR in progress)
+1. Visuals: pick a chart, press **Send to Dashboard**. The Dashboard page opens with the new tile selected and the status line says "Sent '…' to the dashboard". Ctrl+Z takes the tile away in one step.
+2. Visuals: **Send to Report** opens the Report page with a new chart block selected. Send a second one: it is added after the selected block.
+3. Pivots: **Send to Dashboard** and **Send to Report** do the same for the pivot (table tile / table block).
+4. More charts (extended studio): "Add to dashboard" and "Add to report" now also open the page they went to.
+5. Refusals: in Viewer mode, or for a saved chart that names no table, the page stays where it is, the status line says why, and the undo list and step log get no new line.
+6. KPIs: select one card, press **Send to Report**: the strip holds only that card's measure. With none selected it holds every named measure and says which cards it left out. **Send to Dashboard** opens the Dashboard on the selected card.

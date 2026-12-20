@@ -25,6 +25,7 @@ pub mod words {
     pub const NEW_CARD: &str = "+ New KPI card";
     pub const TO_DASHBOARD: &str = "Send to Dashboard";
     pub const TO_REPORT: &str = "Send to Report";
+    pub const ON_DASHBOARD: &str = "The KPI cards are on the dashboard.";
     pub const COUNT_TAIL: &str = "every value worked out on all rows by the data engine";
     pub const VS_LAST_MONTH: &str = "vs last month";
     pub const VS_LAST_YEAR: &str = "vs same period last year";
@@ -415,6 +416,10 @@ impl MicroParquetApp {
             KpiAct::ToDashboard => {
                 let entry = cards.iter().find(|c| Some(&c.id) == self.shell6.kpis_page.selected.as_ref()).map(|c| KpiEntry { page: c.page, page_title: String::new(), item_id: c.id.clone(), title: c.title.clone() });
                 self.open_kpi_on_dashboard(entry.as_ref());
+                self.status_message = match entry {
+                    Some(e) => format!("'{}' is on the dashboard.", e.title),
+                    None => words::ON_DASHBOARD.to_string(),
+                };
             }
             KpiAct::ToReport => match self.kpis_to_report(cards) {
                 Ok(msg) => self.status_message = msg,
@@ -492,6 +497,9 @@ impl MicroParquetApp {
 
     /// "Send to Report": a KPI strip of the cards that show a named measure, added to the report after the selected block.
     fn kpis_to_report(&mut self, cards: &[KpiCard]) -> Result<String, String> {
+        // the prototype sends the selected cards: the selected one when there is one, else all of them
+        let picked: Vec<KpiCard> = cards.iter().filter(|c| Some(&c.id) == self.shell6.kpis_page.selected.as_ref()).cloned().collect();
+        let cards: &[KpiCard] = if picked.is_empty() { cards } else { &picked };
         let names: Vec<String> = cards.iter().filter_map(|c| c.measure_name.clone()).fold(Vec::new(), |mut v, n| {
             if !v.contains(&n) {
                 v.push(n);
