@@ -6,6 +6,8 @@ use crate::ui::save_dialog::{choose_folder, choose_save_path, SaveSpec};
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct ExportState {
     pub multi_checks: Vec<bool>,
+    /// v6 D5: which "Export tabs" menu line opened the tab picker: the PDF report (true) or the Excel workbook (false).
+    pub multi_pdf: bool,
     pub split_col: String,
     pub split_format: SplitExportFormat,
     /// Export waiting for "Export anyway" / "Cancel" because of parse failures.
@@ -56,6 +58,7 @@ impl Default for ExportState {
     fn default() -> Self {
         Self {
             multi_checks: Vec::new(),
+            multi_pdf: false,
             split_col: "Brancd".to_string(),
             split_format: SplitExportFormat::Parquet,
             guard: None,
@@ -85,44 +88,35 @@ impl MicroParquetApp {
     pub(crate) fn render_multi_export_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
         let mut close_modal = false;
         let step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E150} Export tabs")
+        let pdf = self.export.multi_pdf;
+        // wording is the menu line's (workspace commands), so the dialog says what the user chose
+        let title = if pdf { "Export tabs to a PDF report" } else { "Export tabs to an Excel workbook" };
+        theme::modal(title)
             .collapsible(false)
             .show(ctx, |d| {
                 d.body(|ui| {
-                    ui.strong("Select Open Tabs / Views to Include:");
+                    ui.strong("Tabs to include:");
                     if self.export.multi_checks.len() != self.tabs.len() {
                         self.export.multi_checks = vec![true; self.tabs.len()];
                     }
                     for (i, tab) in self.tabs.iter().enumerate() {
                         let ref mut is_checked = self.export.multi_checks[i];
-                        ui.checkbox(
-                            is_checked,
-                            format!("Tab {}: {} ({} rows)", i + 1, tab.title, tab.total_rows),
-                        );
+                        ui.checkbox(is_checked, format!("Tab {}: {} ({} rows)", i + 1, tab.title, tab.total_rows));
                     }
                     ui.separator();
-                    ui.horizontal(|ui| {
+                    if pdf {
+                        ui.checkbox(&mut self.export.totals_pdf, "Totals row in PDF").on_hover_text("The summary band under each tab's rows.");
+                    } else {
                         ui.checkbox(&mut self.export.totals_xlsx, "Totals row in Excel")
                             .on_hover_text("The summary row (as chosen above each column) under each sheet's data.");
-                        ui.checkbox(&mut self.export.totals_pdf, "Totals row in PDF")
-                            .on_hover_text("The summary band under each tab's rows.");
-                    });
+                    }
                 });
                 d.footer(|ui| {
                     ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .button("\u{E150} Export Selected Tabs to Single .xlsx...")
-                            .clicked()
-                        {
-                            self.run_guarded_export(GuardedExport::MultiXlsx);
-                            close_modal = true;
-                        }
-
-                        if ui
-                            .button("\u{E702} Export Selected Tabs to a .pdf...")
-                            .clicked()
-                        {
-                            self.run_guarded_export(GuardedExport::MultiPdf);
+                        let any = self.export.multi_checks.iter().any(|c| *c);
+                        let label = if pdf { "Export PDF\u{2026}" } else { "Export Excel\u{2026}" };
+                        if ui.add_enabled(any, egui::Button::new(label)).on_disabled_hover_text("Tick at least one tab.").clicked() {
+                            self.run_guarded_export(if pdf { GuardedExport::MultiPdf } else { GuardedExport::MultiXlsx });
                             close_modal = true;
                         }
                         if ui.button("Cancel").clicked() {
