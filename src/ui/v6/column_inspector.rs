@@ -305,60 +305,6 @@ impl MicroParquetApp {
                             });
                             ui.add_space(th::INSP_PAD);
                         }
-                        // the distribution, or the months of a date column
-                        let mut log = self_log;
-                        if let Some(n) = &st.number {
-                            let nb = n.histogram.len();
-                            let step = (n.range_hi - n.range_lo) / nb as f64;
-                            let bars: Vec<(u64, String)> = n
-                                .histogram
-                                .iter()
-                                .enumerate()
-                                .map(|(i, k)| {
-                                    let (a, b) = if step > 0.0 { (n.range_lo + step * i as f64, n.range_lo + step * (i + 1) as f64) } else { (n.range_lo, n.range_hi) };
-                                    (*k, format!("{} to {}: {} value{}", num(a), num(b), count(*k), if *k == 1 { "" } else { "s" }))
-                                })
-                                .collect();
-                            let caption_text = if n.range_hi > n.range_lo {
-                                format!("{} bars from {} to {} (the 1st to the 99th percentile)", nb, num(n.range_lo), num(n.range_hi))
-                            } else {
-                                format!("{} bar: every value in range is {}", 1, num(n.range_lo))
-                            };
-                            let plural = |k: u64| if k == 1 { "value" } else { "values" };
-                            let extra = (n.below + n.above > 0).then(|| format!("{} {} below range, {} {} above range", count(n.below), plural(n.below), count(n.above), plural(n.above)));
-                            chart(ui, &c, "Distribution", &bars, caption_text, extra, &mut log, &mut bar_rects);
-                            ui.add_space(th::INSP_PAD);
-                        }
-                        if let Some(dt) = &st.date {
-                            let shown: &[(i32, u32, u64)] = if dt.months.len() > theme::INSPECTOR_MAX_MONTHS { &dt.months[dt.months.len() - theme::INSPECTOR_MAX_MONTHS..] } else { &dt.months };
-                            if !shown.is_empty() {
-                                let bars: Vec<(u64, String)> = shown.iter().map(|(y, m, k)| (*k, format!("{:04}-{:02}: {} value{}", y, m, count(*k), if *k == 1 { "" } else { "s" }))).collect();
-                                let first = shown[0];
-                                let last = shown[shown.len() - 1];
-                                let mut cap = format!("{} month{} from {:04}-{:02} to {:04}-{:02}", dt.months.len(), if dt.months.len() == 1 { "" } else { "s" }, dt.months[0].0, dt.months[0].1, dt.months[dt.months.len() - 1].0, dt.months[dt.months.len() - 1].1);
-                                if shown.len() < dt.months.len() {
-                                    cap.push_str(&format!("; the bars show the last {} ({:04}-{:02} to {:04}-{:02})", shown.len(), first.0, first.1, last.0, last.1));
-                                }
-                                chart(ui, &c, "Values per month", &bars, cap, None, &mut log, &mut bar_rects);
-                                ui.add_space(th::INSP_PAD);
-                            }
-                        }
-                        new_log = log;
-                        if let Some(t) = &st.text {
-                            card(ui, &c, |ui| {
-                                caption(ui, &format!("Most frequent (top {})", t.top.len().min(micro_parquet::column_stats::TOP_VALUES)), &c);
-                                for (v, k) in &t.top {
-                                    ui.add_space(th::INSP_CARD_GAP);
-                                    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), th::INSP_ROW * 1.5), egui::Sense::hover());
-                                    let right = ui.painter().text(rect.right_center(), egui::Align2::RIGHT_CENTER, count(*k), egui::FontId::new(th::TEXT_COUNT, egui::FontFamily::Monospace), c.muted);
-                                    let font = egui::FontId::new(th::INSP_ROW, egui::FontFamily::Proportional);
-                                    let cut = ellipsise(ui, v, &font, (right.left() - rect.left() - 6.25).max(10.0));
-                                    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, cut, font, c.text);
-                                    r.on_hover_text(v.clone());
-                                }
-                            });
-                            ui.add_space(th::INSP_PAD);
-                        }
                     });
                 }
 
@@ -430,6 +376,72 @@ impl MicroParquetApp {
                                     }
                                 }
                             });
+                    });
+                }
+
+                // the charts and lists the older inspector had, after the prototype's blocks
+                if let Some(st) = stats {
+                    ui.add_space(th::INSP_PAD);
+                    ui.scope(|ui| {
+                        if stale {
+                            ui.set_opacity(theme::DISABLED_OPACITY);
+                        }
+                        let count = |n: u64| format_with_commas(n as f64, 0);
+                        let num = |v: f64| format_metric_value(v, &name, spec, num_format, decimals);
+                        // the distribution, or the months of a date column
+                        let mut log = self_log;
+                        if let Some(n) = &st.number {
+                            let nb = n.histogram.len();
+                            let step = (n.range_hi - n.range_lo) / nb as f64;
+                            let bars: Vec<(u64, String)> = n
+                                .histogram
+                                .iter()
+                                .enumerate()
+                                .map(|(i, k)| {
+                                    let (a, b) = if step > 0.0 { (n.range_lo + step * i as f64, n.range_lo + step * (i + 1) as f64) } else { (n.range_lo, n.range_hi) };
+                                    (*k, format!("{} to {}: {} value{}", num(a), num(b), count(*k), if *k == 1 { "" } else { "s" }))
+                                })
+                                .collect();
+                            let caption_text = if n.range_hi > n.range_lo {
+                                format!("{} bars from {} to {} (the 1st to the 99th percentile)", nb, num(n.range_lo), num(n.range_hi))
+                            } else {
+                                format!("{} bar: every value in range is {}", 1, num(n.range_lo))
+                            };
+                            let plural = |k: u64| if k == 1 { "value" } else { "values" };
+                            let extra = (n.below + n.above > 0).then(|| format!("{} {} below range, {} {} above range", count(n.below), plural(n.below), count(n.above), plural(n.above)));
+                            chart(ui, &c, "Distribution", &bars, caption_text, extra, &mut log, &mut bar_rects);
+                            ui.add_space(th::INSP_PAD);
+                        }
+                        if let Some(dt) = &st.date {
+                            let shown: &[(i32, u32, u64)] = if dt.months.len() > theme::INSPECTOR_MAX_MONTHS { &dt.months[dt.months.len() - theme::INSPECTOR_MAX_MONTHS..] } else { &dt.months };
+                            if !shown.is_empty() {
+                                let bars: Vec<(u64, String)> = shown.iter().map(|(y, m, k)| (*k, format!("{:04}-{:02}: {} value{}", y, m, count(*k), if *k == 1 { "" } else { "s" }))).collect();
+                                let first = shown[0];
+                                let last = shown[shown.len() - 1];
+                                let mut cap = format!("{} month{} from {:04}-{:02} to {:04}-{:02}", dt.months.len(), if dt.months.len() == 1 { "" } else { "s" }, dt.months[0].0, dt.months[0].1, dt.months[dt.months.len() - 1].0, dt.months[dt.months.len() - 1].1);
+                                if shown.len() < dt.months.len() {
+                                    cap.push_str(&format!("; the bars show the last {} ({:04}-{:02} to {:04}-{:02})", shown.len(), first.0, first.1, last.0, last.1));
+                                }
+                                chart(ui, &c, "Values per month", &bars, cap, None, &mut log, &mut bar_rects);
+                                ui.add_space(th::INSP_PAD);
+                            }
+                        }
+                        new_log = log;
+                        if let Some(t) = &st.text {
+                            card(ui, &c, |ui| {
+                                caption(ui, &format!("Most frequent (top {})", t.top.len().min(micro_parquet::column_stats::TOP_VALUES)), &c);
+                                for (v, k) in &t.top {
+                                    ui.add_space(th::INSP_CARD_GAP);
+                                    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), th::INSP_ROW * 1.5), egui::Sense::hover());
+                                    let right = ui.painter().text(rect.right_center(), egui::Align2::RIGHT_CENTER, count(*k), egui::FontId::new(th::TEXT_COUNT, egui::FontFamily::Monospace), c.muted);
+                                    let font = egui::FontId::new(th::INSP_ROW, egui::FontFamily::Proportional);
+                                    let cut = ellipsise(ui, v, &font, (right.left() - rect.left() - 6.25).max(10.0));
+                                    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, cut, font, c.text);
+                                    r.on_hover_text(v.clone());
+                                }
+                            });
+                            ui.add_space(th::INSP_PAD);
+                        }
                     });
                 }
             });

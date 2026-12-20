@@ -1537,7 +1537,7 @@ fn c2_a_skewed_column_shows_its_bars_between_the_percentiles_the_outliers_a_log_
             assert!(b.right() <= rep.inner.right() + 0.5 && b.left() >= rep.inner.left() - 0.5, "{what}: bar slot {b:?} in the panel {:?}", rep.inner);
         }
         // more than one bar has values: the painted bars (accent-coloured rectangles) are several
-        let accent = theme::tokens(false).accent.gamma_multiply(theme::HISTOGRAM_BAR_ALPHA);
+        let accent = crate::ui::v6::shell_colours(false).accent.gamma_multiply(theme::HISTOGRAM_BAR_ALPHA); // (v6 D3: the prototype palette)
         let painted_bars = p.rects.iter().filter(|(r, f)| *f == accent && rep.bars.iter().any(|b| b.contains(r.center()))).count();
         assert!(painted_bars > 1, "{what}: more than one non-empty bar: {painted_bars}");
         // a tooltip per bar: range and count
