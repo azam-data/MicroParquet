@@ -240,3 +240,10 @@ Compare with `pivotry/v6-shots/v2/compare_*.png` (prototype above, app below); d
 - [ ] Data labels ▸ All on a crowded chart: no two values touch. A value that has no room above its column sits inside the top of the column in white; a line's value tries above, below, right, then left of its point. Values that still have no room are left out and the chart says "N labels hidden to avoid overlap · point to a bar for its value".
 - [ ] Export the same chart to PDF: names, values, ticks and the note are the same as on screen. Export to PowerPoint and open it in PowerPoint: names cut with "…" (Edit Data still has the full names), the value axis in round steps with "M" after each number, every n-th name when there are very many.
 - [ ] Known gaps (see docs/v6-v2-decisions.md): category names and ticks are 10 pt, not 10.5; no white halo behind values; the HTML page lets ECharts cut names itself; Excel can't cut names (it writes every n-th); bars keep the app's width.
+## V4: Send to Dashboard / Report (PR in progress)
+1. Visuals: pick a chart, press **Send to Dashboard**. The Dashboard page opens with the new tile selected and the status line says "Sent '…' to the dashboard". Ctrl+Z takes the tile away in one step.
+2. Visuals: **Send to Report** opens the Report page with a new chart block selected. Send a second one: it is added after the selected block.
+3. Pivots: **Send to Dashboard** and **Send to Report** do the same for the pivot (table tile / table block).
+4. More charts (extended studio): "Add to dashboard" and "Add to report" now also open the page they went to.
+5. Refusals: in Viewer mode, or for a saved chart that names no table, the page stays where it is, the status line says why, and the undo list and step log get no new line.
+6. KPIs: select one card, press **Send to Report**: the strip holds only that card's measure. With none selected it holds every named measure and says which cards it left out. **Send to Dashboard** opens the Dashboard on the selected card.

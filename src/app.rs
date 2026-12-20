@@ -1778,32 +1778,8 @@ impl MicroParquetApp {
         if chart.cat_col.is_empty() || chart.val_col.is_empty() || (uses_second_value(&chart.kind) && chart.val2_col.is_empty()) {
             return Err(format!("Pick the columns of the {} chart first.", chart.kind));
         }
-        self.project.active = true;
-        if let Some(prev) = self.project.dashboard.clone() {
-            self.apply_dashboard_change("Add tile", &prev);
-        }
-        let mut dash = self.project.dashboard.take().unwrap_or_default();
-        if dash.pages.is_empty() {
-            dash.pages.push(micro_parquet::dashboard::DashPage { id: "page_1".into(), title: "Overview".into(), ..Default::default() });
-        }
-        let pi = self.dashboard_ui.page.min(dash.pages.len() - 1);
-        let before = dash.pages[pi].items.len();
-        self.dash_add_item(&mut dash, pi, micro_parquet::dashboard::DashItemKind::Extended(chart.clone()));
-        let added = dash.pages[pi].items.len() > before;
-        let id = match dash.pages[pi].items.last_mut().filter(|_| added) {
-            Some(item) => {
-                item.title_override = Some(chart.title.clone());
-                Some(item.id.clone())
-            }
-            None => None,
-        };
-        self.project.dashboard = Some(dash);
-        let Some(id) = id else {
-            return Err(std::mem::take(&mut self.dashboard_ui.notice));
-        };
+        let id = self.dashboard_add_kind(micro_parquet::dashboard::DashItemKind::Extended(chart.clone()), Some(chart.title.clone()))?;
         self.upsert_extended_chart(chart);
-        self.dashboard_ui.last_tick_fp = None;
-        self.project.dirty = true;
         Ok(id)
     }
 
