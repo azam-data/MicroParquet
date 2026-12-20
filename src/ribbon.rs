@@ -274,7 +274,7 @@ fn view_items() -> Vec<Item> {
         Item::Sep,
     ];
     if cfg!(feature = "banking") {
-        v.push(Item::Button { label: "\u{26a1} Quick Analytics", act: Act::Cmd(I::ToggleAnalytics), style: Style::Accent });
+        v.push(Item::Button { label: "\u{26a1} Quick Analytics", act: Act::Cmd(I::QuickAnalytics), style: Style::Accent });
     } else {
         // Pivotry has no Analyse tab: the data checks and the variance tools sit with Quick Analytics
         v.push(Item::Menu {
@@ -282,6 +282,7 @@ fn view_items() -> Vec<Item> {
             title: "Quick Analytics",
             size: MenuSize::Standard,
             lines: vec![
+                cmd("Diagnostics drawer", I::QuickAnalytics),
                 cmd("Analytics panel", I::ToggleAnalytics),
                 Line::Sep,
                 cmd("Data-quality scorecard\u{2026}", I::DqScorecard),

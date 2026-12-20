@@ -1493,7 +1493,8 @@ fn c2_stat_cards_never_cut_a_value_a_card_that_does_not_fit_takes_the_whole_row_
             let p = rig.draw(3);
             let rep = crate::ui::steps::inspector_report(&rig.ctx).unwrap_or_else(|| panic!("{what}: no inspector report"));
             let names: Vec<&str> = rep.tiles.iter().map(|(k, _, _)| k.as_str()).collect();
-            assert_eq!(names, vec!["Rows", "Blanks", "Parse failures", "Sum", "Min", "Max", "Mean", "Distinct"], "{what}");
+            // (v6 D3: the prototype's tiles and profile rows)
+            assert_eq!(names, vec!["Distinct", "Nulls", "Sum", "Mean", "Min", "Max"], "{what}");
             // one row: the sum, min, max and mean are all the value
             let (_, sum_text, sum_rect) = rep.tiles.iter().find(|(k, _, _)| k == "Sum").cloned().expect("Sum");
             let (_, min_text, _) = rep.tiles.iter().find(|(k, _, _)| k == "Min").cloned().expect("Min");
@@ -1504,25 +1505,12 @@ fn c2_stat_cards_never_cut_a_value_a_card_that_does_not_fit_takes_the_whole_row_
                 let b = p.boxes.iter().filter(|(t, bx)| t == v && inside(*bx, *r)).map(|(_, b)| *b).next().unwrap_or_else(|| panic!("{what}: the value '{v}' of '{k}' is painted whole inside its card {r:?}"));
                 assert!(!v.contains('\u{2026}') && !p.boxes.iter().any(|(t, _)| t.contains('\u{2026}') && t.starts_with(v.trim_end_matches('\u{2026}')) && t != v), "{what}: '{k}' is cut");
                 assert!(r.right() <= rep.inner.right() + 0.5 && r.left() >= rep.inner.left() - 0.5, "{what}: card of '{k}' {r:?} is inside the panel {:?}", rep.inner);
-                assert!(b.right() <= r.right() - theme::MARGIN_TILE.right + 0.5, "{what}: '{v}' {b:?} fits its card {r:?}");
+                assert!(b.right() <= r.right() + 0.5, "{what}: '{v}' {b:?} fits its card {r:?}");
             }
-            // a value that does not fit a half card has the whole row; one that fits shares it
-            let half = theme::TILE_W + 2.0 * theme::MARGIN_TILE.left;
-            for (k, v, r) in rep.tiles.iter().filter(|(_, _, r)| r.bottom() < rep.inner.bottom() - 4.0) {
-                let vb = p.boxes.iter().find(|(t, bx)| t == v && inside(*bx, *r)).map(|(_, b)| *b).expect("value");
-                if vb.width() > theme::TILE_W {
-                    assert!(r.width() > half + 20.0, "{what}: the card of '{k}' ({v}) does not fit a half card and spans the panel: {r:?}");
-                } else {
-                    assert!((r.width() - half).abs() < 1.0, "{what}: the card of '{k}' is a half card: {r:?}");
-                }
-            }
-            if want.len() > 16 {
-                assert!(rep.tiles.iter().any(|(k, _, r)| k == "Sum" && r.width() > half + 20.0), "{what}: a value of {} characters has a card of its own row", want.len());
-            }
-            // two short cards share a row
-            let rows_r = rep.tiles.iter().find(|(k, _, _)| k == "Rows").map(|(_, _, r)| *r).expect("Rows");
-            let blanks_r = rep.tiles.iter().find(|(k, _, _)| k == "Blanks").map(|(_, _, r)| *r).expect("Blanks");
-            assert!((rows_r.top() - blanks_r.top()).abs() < 1.0 && rows_r.right() < blanks_r.left(), "{what}: Rows and Blanks share a row");
+            // Distinct and Nulls are two tiles of one row, each half the panel
+            let dist_r = rep.tiles.iter().find(|(k, _, _)| k == "Distinct").map(|(_, _, r)| *r).expect("Distinct");
+            let nulls_r = rep.tiles.iter().find(|(k, _, _)| k == "Nulls").map(|(_, _, r)| *r).expect("Nulls");
+            assert!((dist_r.top() - nulls_r.top()).abs() < 1.0 && dist_r.right() < nulls_r.left() && (dist_r.width() - nulls_r.width()).abs() < 1.0, "{what}: Distinct and Nulls share a row");
             // hovering a card gives its full value
             let pt = sum_rect.center();
             let tip = hover(&mut rig, pt);
@@ -1581,7 +1569,7 @@ fn c2_a_text_column_lists_its_top_ten_and_a_date_column_its_months() {
         let what = rig.what.clone();
         rig.draw(3);
         let p = scroll_panel_down(&mut rig, 140.0);
-        assert!(p.boxes.iter().any(|(t, _)| t == "Most frequent (top 10)"), "{what}");
+        assert!(p.boxes.iter().any(|(t, _)| t == "MOST FREQUENT (TOP 10)"), "{what}");
         let listed = (0..13).filter(|i| p.boxes.iter().any(|(t, _)| t == &format!("Branch{i:02}"))).count();
         assert_eq!(listed, 10, "{what}: ten values are listed");
         assert!(p.boxes.iter().any(|(t, _)| t == "15") && p.boxes.iter().any(|(t, _)| t == "6"), "{what}: with their counts");

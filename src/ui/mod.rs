@@ -178,6 +178,8 @@ mod v6_d1_tests;
 #[cfg(test)]
 mod v6_d2_tests;
 #[cfg(test)]
+mod v6_d3_tests;
+#[cfg(test)]
 mod v6_m1_tests;
 #[cfg(test)]
 mod u2_tests;
@@ -231,6 +233,8 @@ pub struct ModalOutcome {
 
 impl MicroParquetApp {
     pub(crate) fn render_active_tool_modal(&mut self, ctx: &egui::Context) {
+        // v6 D3: the Quick Analytics drawer is drawn here (app.rs may not grow)
+        self.render_quick_analytics(ctx);
         self.take_chart_builder_request();
         if self.active_tool == ActiveToolModal::None {
             return;

@@ -216,6 +216,7 @@ impl MicroParquetApp {
                             self.status_message = l;
                         }
                     }
+                    JobKind::Quick => self.shell6.quick.fail(msg.clone()),
                     JobKind::ChartsAbc => {
                         self.shell6.charts_abc.pairs_loading = false;
                         self.shell6.charts_abc.status = Some(format!("The chart could not be worked out: {msg}"));
@@ -248,6 +249,9 @@ impl MicroParquetApp {
                     }
                     if kind == JobKind::ChartsAbc {
                         self.shell6.charts_abc.pairs_loading = false;
+                    }
+                    if kind == JobKind::Quick {
+                        self.shell6.quick.pending = false;
                     }
                     if kind == JobKind::ShelfChart {
                         self.shell6.shelf_chart_loading = false;
@@ -404,6 +408,7 @@ impl MicroParquetApp {
                     self.apply_pivot_values(*r)
                 }
             }
+            JobOutput::QuickStats(r) => self.apply_quick_stats(*r),
             JobOutput::ColumnStats(r) => {
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == r.tab_id) {
                     tab.column_stats = Some(r.stats);

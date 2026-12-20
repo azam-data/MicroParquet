@@ -148,6 +148,8 @@ pub enum CommandId {
     WhatsNew,
     SendToReport,
     ToggleAnalytics,
+    /// v6 D3: the Quick Analytics drawer.
+    QuickAnalytics,
     ModelSetup,
     ModelLinks,
     ModelKeyCheck,
@@ -361,6 +363,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::AutoExplore, "Auto-Explore this table", G::Workspace, "starter dashboard kpis charts explore", N::Tab),
     c(I::WhatsNew, "What changed in v6", G::Help, "whats new release notes list changes", N::Nothing),
     c(I::SendToReport, "Send this table to the report", G::Workspace, "show publish report view add pivot result table", N::Tab),
+    c(I::QuickAnalytics, "Open Quick Analytics drawer", G::Workspace, "diagnostics benford skew outliers nulls duplicates data checks top contributors", N::Tab),
     c(I::ToggleAnalytics, "Show or hide the Analytics pane", G::Workspace, "forecast plan actual movers placeholder dock", N::Nothing),
     c(I::ModelSetup, "Model set-up: step by step\u{2026}", G::Model, "tables links key check calendar as of measures relationships wizard flow", N::Nothing),
     c(I::ModelLinks, "Model links\u{2026}", G::Model, "relationship lookup branch product master join keys", N::Nothing),
