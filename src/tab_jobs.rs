@@ -29,6 +29,8 @@ use std::path::{Path, PathBuf};
 /// What a finished job hands back to the UI.
 pub enum JobOutput {
     ColumnStats(Box<ColumnStatsResult>),
+    /// v6 D3: the numbers of the Quick Analytics drawer.
+    QuickStats(Box<QuickStatsResult>),
     PivotPreview(Box<PivotPreviewResult>),
     PivotValues(Box<PivotValuesResult>),
     /// The labels of a field for its auto order (Phase 8 W0).
@@ -1177,6 +1179,33 @@ pub fn compute_tab_column_stats(req: ColumnStatsRequest, ctx: &JobCtx) -> Result
     let lf = crate::pivot_table::without_total_rows(compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?, &req.steps);
     let stats = crate::column_stats::compute_column_stats(lf, &req.column, key)?;
     Ok(ColumnStatsResult { tab_id: req.tab_id, stats })
+}
+
+/// v6 D3: what the Quick Analytics drawer asks for.
+pub struct QuickStatsRequest {
+    pub tab_id: u64,
+    pub source: TabSource,
+    pub steps: Vec<TransformStep>,
+    /// The number column the owner has selected, if any.
+    pub selected: Option<String>,
+    pub control: Option<String>,
+    pub temp_dir: PathBuf,
+}
+
+/// The drawer's numbers, or the plain reason there are none (shown in the drawer).
+pub struct QuickStatsResult {
+    pub tab_id: u64,
+    pub outcome: Result<crate::quick_analytics::QuickStats, String>,
+}
+
+/// The Quick Analytics numbers over the whole result of the tab.
+pub fn compute_tab_quick_stats(req: QuickStatsRequest, ctx: &JobCtx) -> Result<QuickStatsResult> {
+    ctx.check()?;
+    ctx.set_progress("Quick Analytics…".to_string(), None);
+    let key = stats_key(&req.source, &req.steps);
+    let lf = crate::pivot_table::without_total_rows(compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?, &req.steps);
+    let outcome = crate::quick_analytics::compute_quick_stats(lf, req.selected.as_deref(), req.control.as_deref(), key).map_err(|e| format!("{e:#}"));
+    Ok(QuickStatsResult { tab_id: req.tab_id, outcome })
 }
 
 // -------------------------------------------------------------------------- pivot builder (V1)

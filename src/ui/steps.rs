@@ -420,9 +420,12 @@ impl MicroParquetApp {
         }
         let tk = *theme::tokens(self.dark_mode);
         let n_steps = self.tabs.get(self.active_tab).map(|t| t.steps.len()).unwrap_or(0);
-        let max_w = (ctx.screen_rect().width() * theme::RIGHT_PANEL_MAX_SHARE).max(theme::RIGHT_PANEL_W);
+        // v6 D3: in the new shell the Steps and Column tabs are the prototype's 290 px inspector; the SQL, Chart and Analytics
+        // tabs need today's 316. A width the owner dragged to (kept in settings.json) wins over both.
+        let min_w = if self.use_shell6_rail && matches!(self.right_tab, RightTab::Steps | RightTab::Column) { theme::INSP_W } else { theme::RIGHT_PANEL_W };
+        let max_w = (ctx.screen_rect().width() * theme::RIGHT_PANEL_MAX_SHARE).max(min_w);
         // the width is ours (the panel is drawn at exactly this width): dragging the left edge sets it
-        let width = self.right_panel_w.clamp(theme::RIGHT_PANEL_W, max_w);
+        let width = if self.settings.right_panel_width.is_none() && !self.right_panel_dragging { min_w } else { self.right_panel_w.clamp(min_w, max_w) };
         self.right_panel_w = width;
         let mut grab: Option<egui::Response> = None;
         let mut hide_panel = false;
@@ -452,17 +455,19 @@ impl MicroParquetApp {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-                            let labels: Vec<(RightTab, String)> = visible.iter().map(|t| (*t, if *t == RightTab::Steps { format!("Steps \u{b7} {}", n_steps) } else { t.name().to_string() })).collect();
-                            let room = ui.available_width() - (visible.len() as f32 - 1.0) * theme::SPACE_XS;
-                            let even = room / visible.len() as f32;
+                            // v6 D3: the prototype's switch has Steps and Column only; SQL, Chart and Analytics join it while one of them is open
+                            let shown_tabs: Vec<RightTab> = visible.iter().copied().filter(|t| !self.use_shell6_rail || matches!(t, RightTab::Steps | RightTab::Column) || *t == self.right_tab).collect();
+                            let labels: Vec<(RightTab, String)> = shown_tabs.iter().map(|t| (*t, if *t == RightTab::Steps { if self.use_shell6_rail { format!("Steps ({})", n_steps) } else { format!("Steps \u{b7} {}", n_steps) } } else { t.name().to_string() })).collect();
+                            let room = ui.available_width() - (shown_tabs.len() as f32 - 1.0) * theme::SPACE_XS;
+                            let even = room / shown_tabs.len() as f32;
                             // R6: the new shell's panel has five tabs (Analytics too): each is as wide as its name, and the room
                             // left is shared; the Classic layout keeps equal tabs
                             let text_w: Vec<f32> = labels
                                 .iter()
                                 .map(|(_, l)| egui::WidgetText::from(theme::semibold(l.clone())).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x + 2.0 * theme::SIDE_TAB_PAD_X)
                                 .collect();
-                            let spare = (room - text_w.iter().sum::<f32>()).max(0.0) / visible.len() as f32;
-                            let widths: Vec<f32> = if self.use_shell6_rail { text_w.iter().map(|w| w + spare).collect() } else { vec![even; visible.len()] };
+                            let spare = (room - text_w.iter().sum::<f32>()).max(0.0) / shown_tabs.len() as f32;
+                            let widths: Vec<f32> = if self.use_shell6_rail { text_w.iter().map(|w| w + spare).collect() } else { vec![even; shown_tabs.len()] };
                             if self.use_shell6_rail {
                                 ui.spacing_mut().button_padding.x = theme::SIDE_TAB_PAD_X;
                             }
@@ -524,7 +529,7 @@ impl MicroParquetApp {
                 self.set_right_panel_width(None);
             } else if r.dragged() {
                 if let Some(p) = r.interact_pointer_pos() {
-                    let w = (ctx.screen_rect().right() - p.x).clamp(theme::RIGHT_PANEL_W, max_w);
+                    let w = (ctx.screen_rect().right() - p.x).clamp(min_w, max_w);
                     if (w - self.right_panel_w).abs() > 0.01 { // not a size: a change that is not rounding
                         self.right_panel_w = w;
                         ctx.request_repaint();
@@ -535,7 +540,7 @@ impl MicroParquetApp {
                 // the drag ended: the width is kept in settings.json
                 self.right_panel_dragging = false;
                 let w = self.right_panel_w;
-                let new = if w > theme::RIGHT_PANEL_W + 0.5 { Some(w) } else { None };
+                let new = if w > min_w + 0.5 { Some(w) } else { None };
                 if self.settings.right_panel_width != new {
                     self.settings.right_panel_width = new;
                     self.save_settings();
@@ -1150,315 +1155,6 @@ impl MicroParquetApp {
             self.insert_after = self.selected_step;
             self.init_tool_defaults_from_active_tab();
             self.active_tool = tool;
-        }
-    }
-
-    /// The Column tab (inspector): name, type and format, counts, statistics, a histogram or the
-    /// most frequent values, and actions for the column.
-    fn render_column_tab(&mut self, ui: &mut egui::Ui) {
-        use micro_parquet::column_stats::ColumnKind;
-        let tk = *theme::tokens(self.dark_mode);
-        let mut do_filter: Option<String> = None;
-        let mut do_sort: Option<String> = None;
-        let mut do_summary: Option<(String, SummarySpec)> = None;
-        let mut do_format = false;
-        let mut do_type = false;
-        let mut do_split: Option<String> = None;
-        let (num_format, decimals) = (self.num_format, self.global_decimals);
-        let self_log = self.inspector_log;
-        let mut new_log = self_log;
-        let mut tile_rects: Vec<(String, String, egui::Rect)> = Vec::new();
-        let mut bar_rects: Vec<egui::Rect> = Vec::new();
-        let mut panel_inner = egui::Rect::NOTHING;
-        ui.scope(|ui| {
-            panel_inner = ui.available_rect_before_wrap();
-            egui::Frame::none().inner_margin(theme::MARGIN_PANEL_COLUMN).show(ui, |ui| {
-                let Some(tab) = self.tabs.get(self.active_tab) else {
-                    return;
-                };
-                let cols = tab.available_columns();
-                let Some(name) = self.selected_column.clone().filter(|c| cols.contains(c)) else {
-                    ui.label(egui::RichText::new("Click a column header to see its statistics.").color(tk.muted));
-                    return;
-                };
-                let dtype = tab.cached_slice.column(&name).map(|c| c.dtype().clone()).ok();
-                let spec = tab.col_formats.get(&name);
-                let key = stats_key(&tab.source, &tab.steps[..tab.exec_steps.min(tab.steps.len())]);
-                let stats = tab.column_stats.as_ref().filter(|s| s.column == name);
-                let stale = stats.is_none_or(|s| s.key != key);
-
-                ui.label(theme::bold(name.clone()).size(theme::TEXT_INSPECTOR_TITLE));
-                if let Some(original) = tab.source.file_name_of(&name) {
-                    ui.add(egui::Label::new(egui::RichText::new(format!("From file: {}", original)).size(theme::TEXT_LABEL).color(tk.muted)).truncate()).on_hover_text(format!("From file: {}", original));
-                }
-                let kind_label = match stats.map(|s| &s.kind) {
-                    Some(ColumnKind::Number) => "Number",
-                    Some(ColumnKind::Date) => "Date",
-                    Some(ColumnKind::Text) => "Text",
-                    Some(ColumnKind::Other) => "Other",
-                    None => match &dtype {
-                        Some(d) if d.is_numeric() => "Number",
-                        Some(d) if d.is_temporal() => "Date",
-                        Some(_) => "Text",
-                        None => "",
-                    },
-                };
-                let is_number = kind_label == "Number";
-                let format_text = if is_number {
-                    let scale = resolved_scale(&name, spec, num_format);
-                    let dec = spec.map(|s| s.decimals).unwrap_or(decimals);
-                    match scale {
-                        Some(s) => format!("{} \u{b7} {} \u{b7} {} dp", kind_label, s.suffix, dec),
-                        None => format!("{} \u{b7} {} dp", kind_label, dec),
-                    }
-                } else {
-                    kind_label.to_string()
-                };
-                ui.label(egui::RichText::new(format_text).color(tk.muted));
-                ui.add_space(theme::SPACE_M);
-
-                if stale {
-                    ui.label(theme::semibold("Updating\u{2026}").size(theme::TEXT_SMALL).color(tk.accent));
-                }
-                if let Some(st) = stats {
-                    ui.scope(|ui| {
-                        if stale {
-                            ui.set_opacity(theme::DISABLED_OPACITY);
-                        }
-                        let count = |n: u64| format_with_commas(n as f64, 0);
-                        let fails = tab.parse_failures.iter().find(|f| f.column == name).map(|f| f.count as u64).unwrap_or(0);
-                        let num = |v: f64| format_metric_value(v, &name, spec, num_format, decimals);
-                        let mut tiles: Vec<(&str, String, Option<egui::Color32>)> = vec![
-                            ("Rows", count(st.rows), None),
-                            ("Blanks", count(st.blanks), None),
-                            ("Parse failures", count(fails), Some(if fails == 0 { tk.success } else { tk.warning })),
-                        ];
-                        if let Some(n) = &st.number {
-                            tiles.push(("Sum", num(n.sum), None));
-                            tiles.push(("Min", num(n.min), None));
-                            tiles.push(("Max", num(n.max), None));
-                            tiles.push(("Mean", num(n.mean), None));
-                            tiles.push(("Distinct", count(n.distinct), None));
-                        }
-                        if let Some(d) = &st.date {
-                            tiles.push(("Min", micro_parquet::summary::date_text(d.min), None));
-                            tiles.push(("Max", micro_parquet::summary::date_text(d.max), None));
-                        }
-                        if let Some(t) = &st.text {
-                            tiles.push(("Distinct", count(t.distinct), None));
-                        }
-                        // Stat cards: two to a row; a value that does not fit a half card is never cut:
-                        // its card takes the whole row. Every card shows the full value on hover.
-                        let width_of = |ui: &egui::Ui, rt: egui::RichText| egui::WidgetText::from(rt).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x;
-                        let mut card_rows: Vec<Vec<usize>> = Vec::new();
-                        let mut current: Vec<usize> = Vec::new();
-                        for (i, (k, v, _)) in tiles.iter().enumerate() {
-                            let fits = width_of(ui, theme::mono_semibold(v.clone())) <= theme::TILE_W && width_of(ui, theme::semibold(*k).size(theme::TEXT_LABEL)) <= theme::TILE_W;
-                            if fits {
-                                current.push(i);
-                                if current.len() == 2 {
-                                    card_rows.push(std::mem::take(&mut current));
-                                }
-                            } else {
-                                if !current.is_empty() {
-                                    card_rows.push(std::mem::take(&mut current));
-                                }
-                                card_rows.push(vec![i]);
-                            }
-                        }
-                        if !current.is_empty() {
-                            card_rows.push(current);
-                        }
-                        for row in &card_rows {
-                            ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = theme::SPACE_S;
-                                for &i in row {
-                                    let (k, v, color) = &tiles[i];
-                                    let whole_row = width_of(ui, theme::mono_semibold(v.clone())) > theme::TILE_W || width_of(ui, theme::semibold(*k).size(theme::TEXT_LABEL)) > theme::TILE_W;
-                                    let inner_w = if whole_row { ui.available_width() - 2.0 * theme::MARGIN_TILE.left } else { theme::TILE_W };
-                                    let card = egui::Frame::none().fill(tk.bg).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(theme::MARGIN_TILE).show(ui, |ui| {
-                                        ui.set_width(inner_w);
-                                        // (the row is left to right: the key and the value stack in their own column)
-                                        ui.vertical(|ui| {
-                                            ui.label(theme::semibold(*k).size(theme::TEXT_LABEL).color(tk.muted));
-                                            ui.add(egui::Label::new(theme::mono_semibold(v.clone()).color(color.unwrap_or(tk.ink))).wrap_mode(egui::TextWrapMode::Extend));
-                                        });
-                                    });
-                                    card.response.clone().on_hover_text(format!("{}: {}", k, v));
-                                    tile_rects.push((k.to_string(), v.clone(), card.response.rect));
-                                }
-                            });
-                            ui.add_space(theme::SPACE_XS);
-                        }
-                        // a bar chart: bars scale with the count, or with its logarithm; each bar says what it holds
-                        let mut chart = |ui: &mut egui::Ui, title: &str, bars: &[(u64, String)], caption: String, extra: Option<String>, log: &mut bool| {
-                            ui.add_space(theme::SPACE_M);
-                            ui.horizontal(|ui| {
-                                ui.label(theme::semibold(title).size(theme::TEXT_LABEL).color(tk.muted));
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.checkbox(log, "Log scale").on_hover_text("Bar heights follow the logarithm of the count, so a few large bars do not hide the small ones");
-                                });
-                            });
-                            let scale = |c: u64| if *log { (1.0 + c as f32).ln() } else { c as f32 };
-                            let max = bars.iter().map(|b| scale(b.0)).fold(f32::MIN_POSITIVE, f32::max);
-                            let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::HISTOGRAM_H), egui::Sense::hover());
-                            let w = rect.width() / bars.len().max(1) as f32;
-                            for (i, (c, tip)) in bars.iter().enumerate() {
-                                let h = (scale(*c) / max) * rect.height();
-                                let slot = egui::Rect::from_min_max(egui::pos2(rect.left() + i as f32 * w, rect.top()), egui::pos2(rect.left() + (i as f32 + 1.0) * w, rect.bottom()));
-                                let bar = egui::Rect::from_min_max(egui::pos2(slot.left() + theme::HISTOGRAM_BAR_GAP, rect.bottom() - h), egui::pos2(slot.right() - theme::HISTOGRAM_BAR_GAP, rect.bottom()));
-                                ui.painter().rect_filled(bar, theme::ROUNDING_BAR_TOP, tk.accent.gamma_multiply(theme::HISTOGRAM_BAR_ALPHA));
-                                // the whole slot answers the pointer, also where the bar is short or empty
-                                let id = ui.id().with(("bar", title, i));
-                                ui.interact(slot, id, egui::Sense::hover()).on_hover_text(tip.clone());
-                                bar_rects.push(slot);
-                            }
-                            ui.add(egui::Label::new(egui::RichText::new(caption).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
-                            if let Some(e) = extra {
-                                ui.add(egui::Label::new(egui::RichText::new(e).size(theme::TEXT_LABEL).color(tk.ink)).wrap());
-                            }
-                        };
-                        let mut log = self_log;
-                        if let Some(n) = &st.number {
-                            let nb = n.histogram.len();
-                            let step = (n.range_hi - n.range_lo) / nb as f64;
-                            let bars: Vec<(u64, String)> = n
-                                .histogram
-                                .iter()
-                                .enumerate()
-                                .map(|(i, c)| {
-                                    let (a, b) = if step > 0.0 { (n.range_lo + step * i as f64, n.range_lo + step * (i + 1) as f64) } else { (n.range_lo, n.range_hi) };
-                                    (*c, format!("{} to {}: {} value{}", num(a), num(b), count(*c), if *c == 1 { "" } else { "s" }))
-                                })
-                                .collect();
-                            let caption = if n.range_hi > n.range_lo {
-                                format!("{} bars from {} to {} (the 1st to the 99th percentile)", nb, num(n.range_lo), num(n.range_hi))
-                            } else {
-                                format!("{} bar: every value in range is {}", 1, num(n.range_lo))
-                            };
-                            let plural = |c: u64| if c == 1 { "value" } else { "values" };
-                            let extra = if n.below + n.above > 0 {
-                                Some(format!("{} {} below range, {} {} above range", count(n.below), plural(n.below), count(n.above), plural(n.above)))
-                            } else {
-                                None
-                            };
-                            chart(ui, "Distribution", &bars, caption, extra, &mut log);
-                        }
-                        if let Some(dt) = &st.date {
-                            let shown: &[(i32, u32, u64)] = if dt.months.len() > theme::INSPECTOR_MAX_MONTHS { &dt.months[dt.months.len() - theme::INSPECTOR_MAX_MONTHS..] } else { &dt.months };
-                            if !shown.is_empty() {
-                                let bars: Vec<(u64, String)> = shown.iter().map(|(y, m, c)| (*c, format!("{:04}-{:02}: {} value{}", y, m, count(*c), if *c == 1 { "" } else { "s" }))).collect();
-                                let first = shown[0];
-                                let last = shown[shown.len() - 1];
-                                let mut caption = format!("{} month{} from {:04}-{:02} to {:04}-{:02}", dt.months.len(), if dt.months.len() == 1 { "" } else { "s" }, dt.months[0].0, dt.months[0].1, dt.months[dt.months.len() - 1].0, dt.months[dt.months.len() - 1].1);
-                                if shown.len() < dt.months.len() {
-                                    caption.push_str(&format!("; the bars show the last {} ({:04}-{:02} to {:04}-{:02})", shown.len(), first.0, first.1, last.0, last.1));
-                                }
-                                chart(ui, "Values per month", &bars, caption, None, &mut log);
-                            }
-                        }
-                        new_log = log;
-                        if let Some(t) = &st.text {
-                            ui.add_space(theme::SPACE_M);
-                            ui.label(theme::semibold(format!("Most frequent (top {})", t.top.len().min(micro_parquet::column_stats::TOP_VALUES))).size(theme::TEXT_LABEL).color(tk.muted));
-                            for (v, c) in &t.top {
-                                ui.horizontal(|ui| {
-                                    ui.add(egui::Label::new(egui::RichText::new(v.clone()).color(tk.ink)).truncate()).on_hover_text(v.clone());
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        ui.label(theme::mono(count(*c)).size(theme::TEXT_COUNT).color(tk.muted));
-                                    });
-                                });
-                            }
-                        }
-                    });
-                }
-
-                // actions
-                ui.add_space(theme::SPACE_M);
-                let wide = |ui: &mut egui::Ui, text: String| ui.add_sized([ui.available_width(), theme::WIDE_BTN_H], egui::Button::new(theme::semibold(text)));
-                if wide(ui, format!("{}  Filter on this column\u{2026}", theme::ph::FUNNEL)).clicked() {
-                    do_filter = Some(name.clone());
-                }
-                if wide(ui, format!("{}  Add as sort level", theme::ph::SORT_ASCENDING)).clicked() {
-                    do_sort = Some(name.clone());
-                }
-                // a Date or Datetime column can be split into its parts (W1)
-                if dtype.as_ref().is_some_and(micro_parquet::dates::is_date_type) && wide(ui, format!("{}  Split date\u{2026}", theme::ph::CALENDAR)).clicked() {
-                    do_split = Some(name.clone());
-                }
-                // Summary: the choice for this column, and the weight of a weighted average
-                let current = tab.summary.get(&name).cloned().unwrap_or_else(|| match dtype.as_ref() {
-                    Some(d) => micro_parquet::summary::default_spec_for(d, &name, tab.control_col.as_deref()),
-                    None => SummarySpec::default(),
-                });
-                ui.horizontal(|ui| {
-                    ui.label(theme::semibold("Summary").size(theme::TEXT_SMALL).color(tk.muted));
-                    egui::ComboBox::from_id_salt("insp_summary")
-                        .selected_text(current.agg.label())
-                        .show_ui(ui, |ui| {
-                            for agg in SummaryAgg::all() {
-                                let needs_numbers = matches!(agg, SummaryAgg::Sum | SummaryAgg::Average | SummaryAgg::WeightedAvg);
-                                if ui.add_enabled(!needs_numbers || is_number, egui::SelectableLabel::new(current.agg == *agg, agg.label())).clicked() {
-                                    do_summary = Some((name.clone(), SummarySpec { agg: *agg, weight_col: current.weight_col.clone() }));
-                                }
-                            }
-                        });
-                });
-                if current.agg == SummaryAgg::WeightedAvg {
-                    ui.horizontal(|ui| {
-                        ui.label(theme::semibold("Weight").size(theme::TEXT_SMALL).color(tk.muted));
-                        crate::ui::colpick::SearchCombo::from_id_salt("insp_weight")
-                            .selected_text(current.weight_col.clone().unwrap_or_else(|| "pick a column".to_string()))
-                            .show_ui(ui, cols.len(), |ui, pick_q| {
-                                for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    if c != &name && ui.selectable_label(current.weight_col.as_deref() == Some(c.as_str()), c).clicked() {
-                                        do_summary = Some((
-                                            name.clone(),
-                                            SummarySpec { agg: SummaryAgg::WeightedAvg, weight_col: Some(c.clone()) },
-                                        ));
-                                    }
-                                }
-                            });
-                    });
-                }
-                let single = matches!(tab.source, TabSource::SingleFile { .. });
-                ui.menu_button(
-                    theme::semibold(format!("{}  Change type or format\u{2026}", theme::ph::SLIDERS_HORIZONTAL)),
-                    |ui| {
-                        if ui.button("Number format and decimals (Columns)\u{2026}").clicked() {
-                            do_format = true;
-                            ui.close_menu();
-                        }
-                        let t = ui.add_enabled(single, egui::Button::new("Column type (Schema & Ingestion)\u{2026}"));
-                        if t.on_disabled_hover_text("Types are set on the file; this tab is not a single file.").clicked() {
-                            do_type = true;
-                            ui.close_menu();
-                        }
-                    },
-                );
-            });
-        });
-
-        self.inspector_log = new_log;
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("inspector_report"), InspectorReport { inner: panel_inner, tiles: tile_rects, bars: bar_rects }));
-        if let Some(c) = do_filter {
-            self.open_filter_editor_for_column(&c);
-        }
-        if let Some(c) = do_sort {
-            self.sort_from_header(&c, false, true);
-        }
-        if let Some((c, spec)) = do_summary {
-            self.set_summary(&c, spec);
-        }
-        if do_format {
-            self.init_tool_defaults_from_active_tab();
-            self.active_tool = ActiveToolModal::ManageColumns;
-        }
-        if do_type {
-            self.open_schema_modal_for_active_tab();
-        }
-        if let Some(c) = do_split {
-            self.open_split_date(Some(c));
         }
     }
 }

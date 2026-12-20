@@ -20,7 +20,7 @@ pub use micro_parquet::macros::{
     python_untranslated_steps, save_macro_to_file,
 };
 pub use micro_parquet::models::{
-    PivotAgg, PivotFilter, PivotLayout, PivotScale, PivotShowAs, PivotSortByValue, PivotSpec, PivotValue, format_metric_value, format_with_commas, resolved_scale, sort_marks, parquet_native_type,
+    PivotAgg, PivotFilter, PivotLayout, PivotScale, PivotShowAs, PivotSortByValue, PivotSpec, PivotValue, format_metric_value, format_with_commas, sort_marks, parquet_native_type,
     AggFunc, AggSpec, BatchDirection, BlankRule, BatchSchemaStrategy, ColDataType, ColumnFormatSpec, CondRule,
     CsvTextEncoding, CondOp, FilterCondition, FilterOp, GroupJoin, PivotFieldOrder, SortLevel, SummaryAgg,
     SummarySpec, IngestionConfig, MacroRecipe, MathOp, MetricFormatType, NumberDisplayFormat, ParquetDialect,

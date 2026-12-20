@@ -1881,6 +1881,43 @@ pub const MC_HEAD_SIZE: f32 = 10.5;
 pub const MC_W_ORDER: f32 = 55.0; // the prototype auto-sizes this column to its arrows
 pub const MC_W_KEEP: f32 = 37.5; // w-12
 pub const MC_W_DEC: f32 = 62.5; // w-20
+
+// v6 D3: the Quick Analytics drawer (`#drawer-panel`, `renderQuickAnalyticsDrawer`) and the Column inspector
+// (`renderDataRightInspector`) of Pivotry-v6.html. Values measured in a browser at the prototype's 12.5 px root.
+pub const QA_W: f32 = 460.0; // w-[460px] (max 92vw)
+pub const QA_MAX_VW: f32 = 0.92;
+pub const QA_HEAD_PAD_X: f32 = 12.5; // px-4
+pub const QA_HEAD_PAD_Y: f32 = 9.375; // py-3
+pub const QA_TITLE: f32 = 13.0;
+pub const QA_BODY_PAD: f32 = 12.5; // p-4
+pub const QA_GAP: f32 = 12.5; // space-y-4
+pub const QA_TILE_GAP: f32 = 6.25; // gap-2
+pub const QA_CARD_PAD: f32 = 9.375; // p-3
+pub const QA_CARD_TITLE: f32 = 11.5;
+pub const QA_TILE_PAD: f32 = 7.8125; // p-2.5
+pub const QA_TILE_LABEL: f32 = 10.0;
+pub const QA_TILE_VALUE: f32 = 14.0;
+pub const QA_ROW_GAP: f32 = 4.6875; // space-y-1.5
+pub const QA_ROW_TEXT: f32 = 11.0;
+pub const QA_BTN_H: f32 = 22.5; // pv-btn-xs
+pub const QA_BAR_H: f32 = 4.6875; // h-1.5
+pub const QA_BENFORD_TEXT: f32 = 10.5;
+pub const QA_BENFORD_BAR_H: f32 = 7.8125; // h-2.5
+pub const QA_BENFORD_DIGIT_W: f32 = 9.375; // w-3
+pub const QA_BENFORD_PCT_W: f32 = 31.25; // w-10
+pub const QA_BENFORD_MARK_W: f32 = 1.5625; // w-0.5
+pub const CARD_RADIUS_LG: f32 = 6.25; // rounded-lg at the 12.5 px root
+pub const QA_CLOSE: egui::Vec2 = egui::vec2(25.2, 22.5); // pv-btn-ghost pv-btn-xs
+
+pub const INSP_W: f32 = 290.0; // w-[290px]
+pub const INSP_HEAD_H: f32 = 40.0; // p-2 around the segmented switch
+pub const INSP_PAD: f32 = 9.375; // p-3 (space-y-3 between blocks)
+pub const INSP_LABEL: f32 = 10.5; // text-[10.5px] uppercase tracking-wider
+pub const INSP_NAME: f32 = 14.0;
+pub const INSP_ROW: f32 = 11.5;
+pub const INSP_CARD_PAD: f32 = 7.8125; // p-2.5
+pub const INSP_CARD_GAP: f32 = 4.6875; // space-y-1.5
+pub const INSP_BTN_H: f32 = 22.5; // pv-btn-xs w-full
 /// v6 S3: the prototype's dialog frame (`.pv-scrim` centring, a `rounded-xl` box with a header row: a 14 px semibold title on the left
 /// and a ghost "✕" on the right, a rule under it). Any v6 dialog can use it; Settings is the first.
 pub const PROTO_DIALOG_RADIUS: f32 = 9.375;

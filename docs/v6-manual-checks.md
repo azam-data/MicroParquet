@@ -138,6 +138,19 @@ Compare with `pivotry/v6-shots/m1/prototype_Model*.png` (prototype) and `app_mic
 - [ ] 125% scaling and a narrow window (about 800 px): the header buttons stay right, the inspector scrolls, the canvas scrolls; nothing overlaps.
 - [ ] Known gaps (see docs/v6-m1-decisions.md): card places are not saved with the project; cardinality and cross-filter show their one value only; the key icon is not the coloured emoji; "+" is a plain plus.
 
+
+## D3: Column inspector, Quick Analytics drawer (PR in progress)
+Compare with `pivotry/v6-shots/d3/prototype_inspector*.png` / `prototype_drawer*.png` (prototype) and `app_microparquet_inspector*.png` / `app_microparquet_drawer*.png` (app); dark ones are yours.
+- [ ] Open a table, click a number column's heading, open the side panel (Steps & Column). The switch shows "Steps (n)" and "Column" only. The Column tab shows SELECTED COLUMN, the name, a type badge (Int64, Float64, String ...), "Treat this column as" (Plain / Balance / Rate % with a weight list), Distinct and Nulls tiles ("0 (0%)"), Numeric Profile (Sum, Mean, Min, Max) and Quick Actions.
+- [ ] Check Sum, Mean, Min, Max and Distinct against Excel for one column (they follow the Units setting; set Units to Plain to see every digit). Click a text column: Distinct and Nulls show, no numeric profile; the most frequent values are listed.
+- [ ] Pick "Rate %" for a number column and choose its weight: the totals row shows a weighted average; Ctrl+Z puts it back. Pick Plain or Balance: it sums again.
+- [ ] Sort Ascending / Descending sort the table by that column. Remove Column drops it (one step, Ctrl+Z brings it back). Try it on the control column: it refuses in words and nothing changes.
+- [ ] Press the lightning "Quick Analytics" button (View tab; Ctrl+K "Quick Analytics"). A 460 px drawer slides over the right: Nulls / Dupes, Skew, Outliers (>2σ), Data checks, Top 5 Contributors, Benford's Law first-digit check. Esc, the cross, or a click on the dimmed page closes it.
+- [ ] Check against Excel: empty cells and exact duplicate rows of the whole table; the Top 5 (names added up per counterparty, each as a share of the column total); the first digit counts (Benford) for one amount column; the outliers (values above mean + 2 standard deviations).
+- [ ] In the drawer: Data-quality scorecard, Dirty-data auditor (MicroParquet only) and Month-on-month variance each open their tool; the drawer closes.
+- [ ] A table with no number column: the drawer says so in words.
+- [ ] Known gaps (see docs/v6-d3-decisions.md): the scorecard and auditor buttons say "Run", they do not show a score (the prototype's 96 / 100 is made up); numbers follow Units where the prototype shows plain numbers; no letter spacing on the small uppercase headings; the SQL, Chart and Analytics tabs of the side panel join the switch only while open.
+
 ## M2: Measures page (PR in progress)
 Compare with `pivotry/v6-shots/m2/prototype_Measures*.png` (prototype) and `app_microparquet_Measures*.png` (app); dark ones are yours.
 - [ ] Open a project with a data table and two or three formula measures, go to Measures. Left: "Measures (N)", "+ New", the search box and one card per measure with its value on the right and "folder · presets" under it. Right: the card with name, folder, live value, formula, Format / Decimals / Scale Unit, Kind of value, presets and targets.

@@ -113,7 +113,7 @@ pub fn workflow_of(id: CommandId) -> &'static str {
         I::Audit => "Analyse",
         I::ToggleChart => "Visualise",
         I::Settings | I::TogglePanel => "Settings",
-        I::GoHome | I::GoData | I::GoModel | I::GoMeasures | I::GoPivots | I::GoVisuals | I::GoKpis | I::GoDashboard | I::GoReport | I::AutoExplore | I::SendToReport | I::ToggleAnalytics => "Workspace",
+        I::GoHome | I::GoData | I::GoModel | I::GoMeasures | I::GoPivots | I::GoVisuals | I::GoKpis | I::GoDashboard | I::GoReport | I::AutoExplore | I::SendToReport | I::ToggleAnalytics | I::QuickAnalytics => "Workspace",
         _ => match c.group {
             CommandGroup::File => "File",
             CommandGroup::Edit | CommandGroup::Transform => "Data",

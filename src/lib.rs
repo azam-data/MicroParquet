@@ -50,6 +50,7 @@ pub mod model;
 pub mod model_calendar;
 pub mod models;
 pub mod numfmt;
+pub mod quick_analytics;
 pub mod treat_as;
 pub mod mom;
 pub mod movers;
