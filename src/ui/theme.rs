@@ -2495,5 +2495,6 @@ pub const PICK_ICON_W_SHARE: f32 = 0.7;
 pub const PICK_ICON_H_SHARE: f32 = 0.45;
 
 
-/// v6 M2: the Measures page sizes (`MEAS_*`), in their own file so this one stays under the size limit.
+/// v6 M2, M3: the Measures (`MEAS_*`) and Pivots (`PIV_*`) page sizes, in their own files so this one stays under the size limit.
 pub use crate::ui::theme_measures::*;
+pub use crate::ui::theme_pivots::*;

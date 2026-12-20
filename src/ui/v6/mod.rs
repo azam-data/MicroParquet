@@ -8,6 +8,7 @@ pub mod measures;
 pub mod model;
 pub mod model_link;
 pub mod pivots;
+pub mod pivots_inspector;
 pub mod ribbon;
 pub mod project_name;
 pub mod quick_analytics;
@@ -337,13 +338,6 @@ pub mod words {
             ("Emoji icons on the Home buttons", "Phosphor line icons (egui draws no colour emoji)"),
         ];
     }
-
-    pub const PIVOTS_TITLE: &str = "Pivots";
-    pub const PIVOTS_LINE: &str = "The pivots of the open tables. Click one to open it.";
-    pub const PIVOTS_NEW: &str = "New pivot";
-    pub const PIVOTS_NEW_TIP: &str = "Build a pivot from the table that is open";
-    pub const PIVOTS_NEED_TABLE: &str = "Open a table first: a pivot is built from one.";
-    pub const PIVOTS_NONE: &str = "No pivots yet. Click New pivot to build one from the open table.";
 
     pub const KPIS_TITLE: &str = "KPIs";
     pub const KPIS_LINE: &str = "The KPI cards on the project's dashboard. Click one to see it there.";
