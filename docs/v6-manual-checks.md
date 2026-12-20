@@ -200,3 +200,18 @@ Compare with `pivotry/v6-shots/d5/prototype_Share-*.png` (prototype) and `app_mi
 - [ ] Copy table: paste into Excel; the status bar says how many rows were copied (a table longer than the page says "Copied n of the table's m rows").
 - [ ] Viewer mode: exports and Copy are not offered as edits (they still work where they only read).
 - [ ] Known gaps (docs/v6-d5-decisions.md): save box and checks before each export (the prototype downloads at once), Copy takes the page's rows, Macros ▾ stays until E2.
+
+## V3: KPIs page (PR in progress)
+Compare with `pivotry/v6-shots/v3/prototype_KPIs*.png` (prototype) and `app_microparquet_KPIs*.png` (app); dark ones are yours.
+- [ ] Open a plain file (no project). KPIs page: toolbar "KPI cards", "+ KPI from a column…" and "+ New KPI card", empty canvas with the hint. Press "+ KPI from a column…": pick Balance, "Closing balance (stock)", Add card. The card shows the balance; compare it with the grid's total.
+- [ ] Pick a rate column: "Weighted average by <balance column>" is offered first and is the same number as the status bar. A column of text offers Count and Distinct count.
+- [ ] Click a card: its ring and the inspector follow. Change the Title: the card, the Dashboard page and an export show the new title. Ctrl+Z undoes it.
+- [ ] Red / amber / green ▸ "Custom for this card": type a target, pick the good direction, set the margins. The dot is green, amber or red as the number sits; the words under the select say the bands. Try an amber margin smaller than the green one: it is refused in words.
+- [ ] A measure with a red / amber / green set on the Measures page: on the card pick the measure, then "From the measure's targets": same colours as on the Measures page. A measure without one says so.
+- [ ] Number format ▸ Crore / Lakh / Millions: the number changes unit, a typed target keeps its meaning (the colour does not jump).
+- [ ] With a project that has the model calendar: "Compare with" ▸ Last month shows the change and "vs last month"; Sparkline shows the last 12 periods; a month with no number is a gap, never zero.
+- [ ] Send to Dashboard opens the Dashboard page on the card. Send to Report adds a KPI strip of the named-measure cards to the report; cards from columns are listed as left out.
+- [ ] Viewer mode: no inspector and no "+" buttons; the page only shows the cards.
+- [ ] 125% scaling and a narrow window (about 800 px): the cards stay three across, a long number gets smaller instead of being cut, nothing overlaps the inspector.
+- [ ] Known gaps (see docs/v6-v3-decisions.md): no sparkline on a card made from a column, 12 not 6 months, no Bold mono, the unit has a space ("36,182.25 M"), extra Custom fields (direction, target, margins), no backdrop blur, no delete (use the Dashboard page), format settings of M2 not used yet.
+

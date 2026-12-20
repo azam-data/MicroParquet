@@ -116,6 +116,7 @@ pub struct Shell6Ui {
     /// v6 M2: the Measures page (search, syntax help, the list's values).
     pub measures_page: crate::ui::v6::measures::MeasuresPageUi,
     pub pivots_page: crate::ui::v6::pivots_inspector::PivotsPageUi,
+    pub kpis_page: crate::ui::v6::kpis::KpisPageUi,
     pub report_live_values: std::collections::HashMap<String, String>,
     pub report_live_sig: String,
     pub report_live_loading: bool,
@@ -188,6 +189,7 @@ impl Default for Shell6Ui {
             explain_for: String::new(),
             measures_page: Default::default(),
             pivots_page: Default::default(),
+            kpis_page: Default::default(),
             report_live_values: std::collections::HashMap::new(),
             report_live_sig: String::new(),
             report_live_loading: false,

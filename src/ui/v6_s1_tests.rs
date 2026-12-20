@@ -229,6 +229,6 @@ fn s1_kpis_without_a_project_says_how_to_get_one() {
     let mut rig = Rig::new("s1_kpis_none", SIZES[1], false);
     rig.app.activate_panel6(Panel6::Kpis);
     rig.draw(3);
-    assert!(rig.app.ws.hint_rects.is_empty(), "no cards and no dashboard button without a project");
+    assert!(!rig.app.ws.hint_rects.iter().any(|(n, _)| n.starts_with("KPI ")), "no cards without a project");
     assert!(!rig.app.project.active);
 }

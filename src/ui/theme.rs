@@ -2411,3 +2411,5 @@ pub use crate::ui::theme_measures::*;
 /// v6 D4: the PDF import page sizes (`PDF_*`).
 pub use crate::ui::theme_pdf::*;
 pub use crate::ui::theme_pivots::*;
+/// v6 V3: the KPIs page sizes (`KPIS_*`).
+pub use crate::ui::theme_kpis::*;
