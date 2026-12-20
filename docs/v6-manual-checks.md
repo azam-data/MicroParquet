@@ -190,3 +190,13 @@ Compare with `pivotry/v6-shots/d4/prototype_PDF-import*.png` (prototype) and `ap
 - [ ] 125% scaling: nothing runs off the page; a landscape PDF scrolls sideways at 100% (zoom to 70% to see it whole).
 - [ ] Known gaps (see docs/v6-d4-decisions.md): page arrows at the foot of the page, no "Sum matches PDF footer" check, extra Inspect layout… and settings card, no backdrop blur.
 
+
+## D5: Data ▸ Share menu (PR in progress)
+Compare with `pivotry/v6-shots/d5/prototype_Share-*.png` (prototype) and `app_microparquet_Share-*.png` (app); dark ones are yours.
+- [ ] Data ▸ Share: Export table ▾, Export tabs ▾, Copy table, Macros ▾, Python code. Export table ▾ lists Parquet archive (Zstd), Parquet Power BI (Snappy), CSV, Excel (MicroParquet also CL-1 workbook). Each opens its save box; open the file: numbers equal the grid.
+- [ ] Export tabs ▾ ▸ "Excel workbook, a sheet per tab": the dialog says "Export tabs to an Excel workbook", all tabs ticked, one "Export Excel…" button. Untick all: the button is greyed. Open the workbook: a sheet per ticked tab.
+- [ ] Export tabs ▾ ▸ "PDF report of the open tabs": the dialog says "…to a PDF report" and has "Totals row in PDF"; Export PDF… then asks title, orientation, page size.
+- [ ] Export tabs ▾ ▸ "Split export…" opens the split dialog as before.
+- [ ] Copy table: paste into Excel; the status bar says how many rows were copied (a table longer than the page says "Copied n of the table's m rows").
+- [ ] Viewer mode: exports and Copy are not offered as edits (they still work where they only read).
+- [ ] Known gaps (docs/v6-d5-decisions.md): save box and checks before each export (the prototype downloads at once), Copy takes the page's rows, Macros ▾ stays until E2.

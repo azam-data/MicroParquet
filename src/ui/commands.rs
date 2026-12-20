@@ -411,6 +411,7 @@ impl MicroParquetApp {
             CommandId::ExportParquet => self.run_guarded_export(GuardedExport::Parquet),
             CommandId::ExportCsv => self.run_guarded_export(GuardedExport::Csv),
             CommandId::ExportXlsx | CommandId::ExportPdf => {
+                self.export.multi_pdf = id == CommandId::ExportPdf;
                 self.export.multi_checks = vec![true; self.tabs.len()];
                 self.active_tool = ActiveToolModal::MultiTabExport;
             }
