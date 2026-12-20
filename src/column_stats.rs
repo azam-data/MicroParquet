@@ -63,6 +63,8 @@ pub struct ColumnStats {
     pub number: Option<NumberStats>,
     pub date: Option<DateStats>,
     pub text: Option<TextStats>,
+    /// v6 D3: distinct values (blank text and nulls left out); none for a column of another kind.
+    pub distinct: Option<u64>,
     /// Identifies the steps these numbers belong to (a result for older steps is stale).
     pub key: u64,
 }
@@ -129,6 +131,7 @@ pub fn compute_column_stats(lf: LazyFrame, column: &str, key: u64) -> Result<Col
         ColumnKind::Date => {
             exprs.push(c.clone().cast(DataType::Date).min().cast(DataType::Int32).alias("__dmin"));
             exprs.push(c.clone().cast(DataType::Date).max().cast(DataType::Int32).alias("__dmax"));
+            exprs.push(c.clone().cast(DataType::Date).drop_nulls().n_unique().cast(DataType::UInt64).alias("__distinct"));
         }
         ColumnKind::Text => {
             let non_blank = when(blank_text(column)).then(lit(NULL).cast(DataType::String)).otherwise(c.clone());
@@ -149,6 +152,7 @@ pub fn compute_column_stats(lf: LazyFrame, column: &str, key: u64) -> Result<Col
         number: None,
         date: None,
         text: None,
+        distinct: (kind != ColumnKind::Other).then(|| first_u64(&agg, "__distinct")),
         key,
     };
 

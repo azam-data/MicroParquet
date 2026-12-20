@@ -73,6 +73,8 @@ pub struct Shell6Ui {
     pub home_samples_open: bool,
     /// v6 S2: the What's new window is open.
     pub whats_new_open: bool,
+    /// v6 D3: the Quick Analytics drawer.
+    pub quick: crate::ui::v6::quick_analytics::QuickState,
     /// v6 S2: the recent-project cards (read at, the paths they were read for, the cards).
     pub home_recent: Option<(f64, Vec<String>, Vec<crate::ui::v6::home::RecentCard>)>,
     pub visual_filter: VisualFilter,
@@ -157,6 +159,7 @@ impl Default for Shell6Ui {
             home_rects: Vec::new(),
             home_samples_open: false,
             whats_new_open: false,
+            quick: Default::default(),
             home_recent: None,
             visual_filter: VisualFilter::All,
             report: Default::default(),

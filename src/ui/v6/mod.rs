@@ -1,5 +1,6 @@
 //! v6 screens: one file per page, plus the shell's top bar. Screen code here only lays out and calls the app and the engine.
 
+pub mod column_inspector;
 pub mod home;
 pub mod kpis;
 pub mod manage_columns;
@@ -9,6 +10,7 @@ pub mod model_link;
 pub mod pivots;
 pub mod ribbon;
 pub mod project_name;
+pub mod quick_analytics;
 pub mod rail;
 pub mod settings;
 pub mod top_bar;
@@ -17,6 +19,8 @@ pub mod viewer_share;
 /// v6 S1: the prototype's colour roles (Pivotry-v6.html, :root and html.dark), read from the one palette.
 #[derive(Clone, Copy, Debug)]
 pub struct ShellColours {
+    /// Dark palette in use (for the few colours the palette has no role for, like the red of a danger button).
+    pub dark: bool,
     pub surface: egui::Color32,
     /// --bg-elevated: the search box, the switches, the units button.
     pub elevated: egui::Color32,
@@ -39,6 +43,7 @@ pub fn shell_colours(dark: bool) -> ShellColours {
     use crate::ui::theme::rgb;
     let p = micro_parquet::design::active_palette(dark);
     ShellColours {
+        dark,
         surface: rgb(p.surfaces.surface),
         elevated: rgb(p.surfaces.surface_sunken),
         hover: rgb(if dark { p.surfaces.surface_raised } else { p.surfaces.surface_sunken }),
