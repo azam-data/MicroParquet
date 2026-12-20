@@ -5,7 +5,8 @@
 use std::path::PathBuf;
 
 use crate::ui::layout_tests::Painted;
-use crate::ui::pdf_wizard::WizardStep;
+use crate::ui::pdf_maker::PdfMode;
+use crate::ui::v6::pdf_import::words;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::{click_text, Rig};
 use micro_parquet::models::TabSource;
@@ -54,9 +55,10 @@ fn to_mark(name: &str) -> (Rig, Painted) {
     let mut rig = rig(name);
     rig.app.pdf_wizard.load_now(PathBuf::from(WEEKLY), pack());
     let p = rig.draw(2);
-    let mut p = click_text(&mut rig, &p, "Mark a table", egui::Rect::EVERYTHING);
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Mark);
-    // It opens on the page of the table step 2 showed (the inflation table on page 2).
+    // v6 D4: a mode on the page's switch starts marking, on the page of the table shown (the inflation table on page 2).
+    let mut p = click_text(&mut rig, &p, PdfMode::ColumnGuides.label(), egui::Rect::EVERYTHING);
+    assert!(rig.app.pdf_wizard.maker.is_some());
+    assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().page, 2);
     while rig.app.pdf_wizard.maker.as_ref().unwrap().page > 1 {
         p = click_text(&mut rig, &p, "\u{2039}", egui::Rect::EVERYTHING);
     }
@@ -95,18 +97,18 @@ fn r21_one_recipe_holds_tables_on_two_pages_and_reads_them_together_next_time() 
     let scan = rig.app.pdf_wizard.scan.clone().unwrap();
     rig.app.pdf_wizard.maker.as_mut().unwrap().set_area(&scan, share_index());
     let p = rig.draw(3);
-    assert!(p.texts.iter().any(|(t, _, _)| t.contains("A file with several tables")), "the editor says a recipe can hold several tables");
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains(words::ADD_TABLE)), "the page offers a recipe of several tables");
 
     // "+ Add another table": the first is kept, named from its first line of words.
-    let p = click_text(&mut rig, &p, "+ Add another table", egui::Rect::EVERYTHING);
+    let p = click_text(&mut rig, &p, words::ADD_TABLE, egui::Rect::EVERYTHING);
     {
         let m = rig.app.pdf_wizard.maker.as_ref().unwrap();
         assert_eq!(m.table_count(), 2, "{:?}", m.message);
         assert_eq!(m.drafts()[0].recipe.table_name, "Broad/Overall Share Price Index");
         assert!(m.recipe.box_table.is_none(), "the second table starts with no box");
     }
-    assert!(p.texts.iter().any(|(t, _, _)| t.contains("Tables in this recipe (2)")));
-    assert!(p.texts.iter().any(|(t, _, _)| t.contains("Broad/Overall Share Price Index \u{00B7} page 1")), "the first table is listed");
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains("Table 2 \u{00B7} not marked yet")), "{:?}", p.texts.iter().filter(|(t, _, _)| t.starts_with("Table")).collect::<Vec<_>>());
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains("Table 1: Broad/Overall Share Price Index \u{00B7} page 1")), "the first table is listed");
 
     // The second table, on page 2.
     let p = click_text(&mut rig, &p, "\u{203A}", egui::Rect::EVERYTHING);
@@ -132,8 +134,8 @@ fn r21_one_recipe_holds_tables_on_two_pages_and_reads_them_together_next_time() 
     let p = click_text(&mut rig, &p, "L/C opening and settlement \u{00B7} page 2", egui::Rect::EVERYTHING);
     assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().current, 1);
 
-    let p = click_text(&mut rig, &p, "Save recipe (2 tables) and import", egui::Rect::EVERYTHING);
-    let _ = p;
+    let p = click_text(&mut rig, &p, words::SAVE, egui::Rect::EVERYTHING);
+    let _ = click_text(&mut rig, &p, words::LOAD, egui::Rect::EVERYTHING);
     rig.draw(3);
     assert!(!rig.app.pdf_wizard.open, "{:?}", rig.app.pdf_wizard.error);
     let dir = rig.app.paths.root_dir.join("pdf_recipes");
@@ -168,8 +170,12 @@ fn r21_one_recipe_holds_tables_on_two_pages_and_reads_them_together_next_time() 
 
     // The saved list shows them as one recipe and opens them together.
     rig.app.pdf_wizard.load_now(PathBuf::from(WEEKLY), pack());
+    let dir = rig.app.paths.root_dir.join("pdf_recipes");
+    rig.app.pdf_wizard.list_saved(&dir);
     let p = rig.draw(2);
-    let p = click_text(&mut rig, &p, "Saved recipes", egui::Rect::EVERYTHING);
+    assert!(p.texts.iter().any(|(t, _, _)| t == "Weekly Selected Economic Indicators"), "the tables are one entry beside the page");
+    assert!(p.texts.iter().any(|(t, _, _)| t == "2 tables \u{00B7} column guides"));
+    let p = click_text(&mut rig, &p, words::EDIT_RECIPES, egui::Rect::EVERYTHING);
     assert!(p.texts.iter().any(|(t, _, _)| t.contains("Weekly Selected Economic Indicators \u{00B7} 2 tables, read together")), "the tables are grouped");
     let _p = click_text(&mut rig, &p, "Open in the editor", egui::Rect::EVERYTHING);
     let m = rig.app.pdf_wizard.maker.as_ref().unwrap();
@@ -199,51 +205,5 @@ fn r21_a_set_is_saved_whole_or_not_at_all() {
         assert_eq!(m.table_count(), 1);
         let saved = m.save(&scan, &dir).expect("saved");
         assert_eq!(saved.len(), 1);
-    }
-}
-
-/// `R21_WRITE_SHOTS=1`: "Mark a table" on the weekly indicators with two tables marked (fit and
-/// zoomed), light and dark, at 1536 × 864 at 125 %, to `target/r21-shots/<edition>/`. With
-/// `R21_PDF=<pdf>` the shots are of that file's first page instead (an owner's file, never committed).
-#[test]
-fn r21_write_shots() {
-    if std::env::var("R21_WRITE_SHOTS").is_err() {
-        return;
-    }
-    let py = crate::ui::ds0_harness::python_bin().expect("R21_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
-    let out_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/r21-shots").join(micro_parquet::edition::EDITION_ID);
-    std::fs::create_dir_all(&out_dir).expect("shots dir");
-    let own = std::env::var("R21_PDF").ok();
-    for dark in [false, true] {
-        for shot in ["mark", "mark-zoom"] {
-            let mut rig = rig(&format!("r21_shot_{shot}_{dark}"));
-            rig.app.pdf_wizard.load_now(PathBuf::from(own.clone().unwrap_or_else(|| WEEKLY.to_string())), pack());
-            let p = rig.draw(2);
-            let _ = click_text(&mut rig, &p, "Mark a table", egui::Rect::EVERYTHING);
-            if own.is_none() {
-                let scan = rig.app.pdf_wizard.scan.clone().unwrap();
-                let m = rig.app.pdf_wizard.maker.as_mut().unwrap();
-                m.page = 1;
-                m.set_area(&scan, MarkedArea::from_corners(1, (30.0, 543.0), (685.0, 505.5)));
-                m.add_table(&scan).expect("added");
-                m.set_area(&scan, share_index());
-                m.recipe.table_name = "Share price index".into();
-            }
-            if shot == "mark-zoom" {
-                let m = rig.app.pdf_wizard.maker.as_mut().unwrap();
-                m.zoom = 2.25;
-            }
-            rig.app.dark_mode = dark;
-            crate::ui::theme::apply_ui_theme(&rig.ctx, dark, 1.0);
-            rig.draw(3);
-            let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
-            let json = std::env::temp_dir().join(format!("r21_{}_{shot}_{dark}.json", std::process::id()));
-            crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
-            let name = if own.is_some() { format!("own-{shot}") } else { shot.to_string() };
-            let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));
-            let r = std::process::Command::new(&py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
-            let _ = std::fs::remove_file(&json);
-            assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-        }
     }
 }

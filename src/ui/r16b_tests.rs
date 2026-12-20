@@ -5,7 +5,6 @@
 use std::path::PathBuf;
 
 use crate::ui::layout_tests::Painted;
-use crate::ui::pdf_wizard::WizardStep;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::{click_text, Rig};
 use micro_parquet::models::TabSource;
@@ -58,9 +57,8 @@ fn marked(name: &str) -> (Rig, Painted) {
     let mut rig = rig(name);
     rig.app.pdf_wizard.load_now(PathBuf::from(WAIR), pack());
     let p = rig.draw(2);
-    assert!(p.texts.iter().any(|(t, _, _)| t.contains("mark the table yourself")), "the refusal points to Mark a table");
-    let p = click_text(&mut rig, &p, "Mark a table", egui::Rect::EVERYTHING);
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Mark);
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains("Mark the table yourself")), "the refusal points to marking the table");
+    assert!(rig.app.pdf_wizard.maker.is_some(), "v6 D4: the file opens straight into marking");
     let map = page_map(&p);
     // From above the first heading line to just under "All Banks" (Source: stays outside).
     let scan = rig.app.pdf_wizard.scan.clone().unwrap();
@@ -80,17 +78,17 @@ fn r16b_a_box_drawn_on_the_page_imports_the_table_as_it_is_once() {
     assert_eq!((bt.header_lines, bt.dividers.len()), (4, 8), "the app suggests 4 heading lines and 8 column lines");
     let g = match &m.preview { Some(Ok(g)) => g.clone(), other => panic!("the table is read: {other:?}") };
     assert_eq!(g.rows.len(), 66);
-    assert!(p.texts.iter().any(|(t, _, _)| t.contains("66 rows \u{00D7} 9 columns")), "the preview says what was read");
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains("66 rows \u{00B7} 9 cols")), "the preview says what was read");
 
     // A click between the serial numbers and the names adds a column line there.
     let map = page_map(&p);
     let p = rig.click_later(map(47.5, 600.0));
     let bt = rig.app.pdf_wizard.maker.as_ref().unwrap().recipe.box_table.clone().unwrap();
     assert_eq!(bt.dividers.len(), 9, "{:?}", bt.dividers);
-    assert!(p.texts.iter().any(|(t, _, _)| t.contains("66 rows \u{00D7} 10 columns")));
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains("66 rows \u{00B7} 10 cols")));
 
     let tabs_before = rig.app.tabs.len();
-    click_text(&mut rig, &p, "Import this table once", egui::Rect::EVERYTHING);
+    click_text(&mut rig, &p, crate::ui::v6::pdf_import::words::LOAD, egui::Rect::EVERYTHING);
     rig.draw(3);
     assert!(!rig.app.pdf_wizard.open, "the wizard closes");
     assert_eq!(rig.app.tabs.len(), tabs_before + 1);
@@ -122,13 +120,16 @@ fn r16b_a_saved_recipe_reads_the_file_next_time_without_marking() {
     }
     let _ = p;
     let p = rig.draw(2);
-    click_text(&mut rig, &p, "Save recipe and import", egui::Rect::EVERYTHING);
-    rig.draw(3);
-    assert!(!rig.app.pdf_wizard.open, "{:?}", rig.app.pdf_wizard.error);
+    let p = click_text(&mut rig, &p, crate::ui::v6::pdf_import::words::SAVE, egui::Rect::EVERYTHING);
+    assert!(rig.app.pdf_wizard.open, "v6 D4: saving keeps the page open: {:?}", rig.app.pdf_wizard.error);
     let saved = rig.app.paths.root_dir.join("pdf_recipes").join("user_weighted_average_interest_rates_wair_by_bank.json");
     assert!(saved.exists(), "the recipe is saved in the data folder's pdf_recipes");
-    let said = rig.app.shell6.connector_status.clone().unwrap_or_default();
+    let said = rig.app.status_message.clone();
     assert!(said.contains("Later issues of this publication are read by it"), "{said}");
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains("Weighted Average Interest Rates")), "the recipe joins the list beside the page");
+    click_text(&mut rig, &p, crate::ui::v6::pdf_import::words::LOAD, egui::Rect::EVERYTHING);
+    rig.draw(3);
+    assert!(!rig.app.pdf_wizard.open, "{:?}", rig.app.pdf_wizard.error);
 
     // The next time the file is opened, the wizard reads it by the saved recipe.
     let mut dirs = micro_parquet::pdf_publications::default_recipe_dirs(Some(&rig.app.paths.root_dir));
@@ -136,43 +137,14 @@ fn r16b_a_saved_recipe_reads_the_file_next_time_without_marking() {
     dirs.extend(pack());
     rig.app.pdf_wizard.load_now(PathBuf::from(WAIR), dirs);
     assert_eq!(rig.app.pdf_wizard.ticked, vec!["user_weighted_average_interest_rates_wair_by_bank".to_string()]);
-    rig.app.pdf_wizard.next();
     let p = rig.draw(2);
-    assert!(p.texts.iter().any(|(t, _, _)| t.contains("66 rows \u{00D7} 9 columns")), "the preview shows the table as printed");
-    rig.app.pdf_wizard.next();
-    let p = rig.draw(2);
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains("66 rows \u{00B7} 9 cols")), "the table pane shows the table as printed");
     let tabs_before = rig.app.tabs.len();
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Import);
-    assert!(p.texts.iter().any(|(t, _, _)| t.contains("66 rows from 1 table(s) open as new tab(s): \"WAIR by bank\"")));
+    assert!(p.texts.iter().any(|(t, _, _)| t.contains("Table 1: WAIR by bank (66 rows)")));
     rig.app.pdf_wizard_import().expect("import");
     rig.draw(3);
     assert_eq!(rig.app.tabs.len(), tabs_before + 1);
     let df = tab_frame(&rig);
     assert_eq!(df.shape(), (66, 9));
     assert!(rig.app.tabs.last().unwrap().title.starts_with("WAIR by bank"), "the tab is named after the table");
-}
-
-/// `R16B_WRITE_SHOTS=1`: the Mark step with a box drawn on the WAIR table, light and dark, at 1536 × 864 at 125 %,
-/// to `target/r16b-shots/<edition>/`.
-#[test]
-fn r16b_write_shots() {
-    if std::env::var("R16B_WRITE_SHOTS").is_err() {
-        return;
-    }
-    let py = crate::ui::ds0_harness::python_bin().expect("R16B_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
-    let out_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/r16b-shots").join(micro_parquet::edition::EDITION_ID);
-    std::fs::create_dir_all(&out_dir).expect("shots dir");
-    for dark in [false, true] {
-        let (mut rig, _) = marked(&format!("r16b_shot_{dark}"));
-        rig.app.dark_mode = dark;
-        crate::ui::theme::apply_ui_theme(&rig.ctx, dark, 1.0);
-        rig.draw(3);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
-        let json = std::env::temp_dir().join(format!("r16b_{}_{dark}.json", std::process::id()));
-        crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
-        let png = out_dir.join(format!("mark{}.png", if dark { "-dark" } else { "" }));
-        let r = std::process::Command::new(&py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
-        let _ = std::fs::remove_file(&json);
-        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-    }
 }

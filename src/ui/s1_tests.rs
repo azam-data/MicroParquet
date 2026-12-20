@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use crate::ui::pdf_wizard::WizardStep;
+use crate::ui::pdf_maker::PdfMode;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::{click_text, Rig};
 use crate::ui::theme;
@@ -19,20 +19,21 @@ fn to_mark(name: &str, w: f32, h: f32) -> Rig {
     rig.draw(2);
     rig.app.pdf_wizard.load_now(PathBuf::from(WEEKLY), vec![PathBuf::from("assets/pdf_recipes/bangladesh_bank")]);
     let p = rig.draw(2);
-    click_text(&mut rig, &p, "Mark a table", egui::Rect::EVERYTHING);
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Mark);
+    click_text(&mut rig, &p, PdfMode::ColumnGuides.label(), egui::Rect::EVERYTHING);
+    assert!(rig.app.pdf_wizard.maker.is_some());
     rig.draw(3);
     rig
 }
 
 #[test]
 fn s1_the_page_fills_the_free_room_of_the_dialog_and_grows_with_the_window() {
+    // v6 D4: the page pane is the page's height (94 % of the window) under the 44 px header
     let small = to_mark("s1_fill_small", 1536.0, 864.0);
-    let r = theme::dialog_report(&small.ctx, "Import a PDF publication").expect("the dialog is drawn");
-    assert!(r.window.bottom() <= r.bounds.bottom() + 1.0, "the dialog stays inside the window at 1536 x 864 @125%: {:?} in {:?}", r.window, r.bounds);
+    let screen_h = small.ctx.screen_rect().height();
     let h_small = small.app.pdf_wizard.maker.as_ref().unwrap().view_h;
+    let want = screen_h * theme::PDF_PAGE_VH - theme::PDF_HEAD_H - 2.0;
+    assert!((h_small - want).abs() < 1.5, "the page pane fills the page under its header at 1536 x 864 @125%: {h_small} vs {want}");
     assert!(h_small >= theme::PDF_MARK_VIEW_H, "the page is not smaller than the old fixed {} px at 1536 x 864: {h_small}", theme::PDF_MARK_VIEW_H);
-    assert!(h_small <= r.body.height(), "and fits the body: {h_small} <= {}", r.body.height());
     let big = to_mark("s1_fill_big", 2200.0, 1300.0);
     let h_big = big.app.pdf_wizard.maker.as_ref().unwrap().view_h;
     assert!(h_big > h_small + 300.0, "a bigger window gives a taller page: {h_big} vs {h_small}");

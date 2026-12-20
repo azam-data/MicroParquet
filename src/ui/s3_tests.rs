@@ -5,7 +5,6 @@
 use std::path::PathBuf;
 
 use crate::ui::layout_tests::Painted;
-use crate::ui::pdf_wizard::WizardStep;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::{click_text, Rig};
 use micro_parquet::models::TabSource;
@@ -61,8 +60,6 @@ fn s3_values_are_read_from_sentences_saved_and_read_again_next_time() {
     let mut rig = rig("s3_sentences");
     rig.app.pdf_wizard.load_now(PathBuf::from(MEI), pack());
     let p = rig.draw(2);
-    let p = click(&mut rig, &p, "Mark a table");
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Mark);
     let _ = click(&mut rig, &p, "Values from sentences");
     assert!(rig.app.pdf_wizard.maker.as_ref().unwrap().sentence_mode);
 
@@ -105,7 +102,8 @@ fn s3_values_are_read_from_sentences_saved_and_read_again_next_time() {
     let p = rig.draw(2);
     assert!(p.texts.iter().any(|(t, _, _)| t == "Values from sentences (2)"));
 
-    let _ = click(&mut rig, &p, "Save recipe and import");
+    let p = click(&mut rig, &p, crate::ui::v6::pdf_import::words::SAVE);
+    let _ = click(&mut rig, &p, crate::ui::v6::pdf_import::words::LOAD);
     rig.draw(3);
     assert!(!rig.app.pdf_wizard.open, "{:?} {:?}", rig.app.pdf_wizard.error, rig.app.pdf_wizard.maker.as_ref().map(|m| m.message.clone()));
     let tab = rig.app.tabs.iter().find(|t| t.title.contains("Headline values")).expect("a tab for the values");
@@ -127,39 +125,4 @@ fn s3_values_are_read_from_sentences_saved_and_read_again_next_time() {
     let res = w.scan.as_ref().unwrap().matched().into_iter().find(|(r, _)| r.id == id).map(|(_, res)| res.clone()).unwrap_or_else(|| panic!("the saved recipe reads the file: {:?}", w.scan.as_ref().unwrap().refusal_lines()));
     assert!(w.ticked.iter().any(|t| t == id));
     assert_eq!(res.observations.iter().map(|o| o.value).collect::<Vec<_>>(), vec![Some(4.8), Some(8.27)]);
-}
-
-/// `S3_WRITE_SHOTS=1`: marking a value in a sentence, light and dark, at 1536 × 864 at 125 %, to `target/s3-shots/<edition>/`.
-#[test]
-fn s3_write_shots() {
-    if std::env::var("S3_WRITE_SHOTS").is_err() {
-        return;
-    }
-    let py = crate::ui::ds0_harness::python_bin().expect("S3_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
-    let out_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/s3-shots").join(micro_parquet::edition::EDITION_ID);
-    std::fs::create_dir_all(&out_dir).expect("shots dir");
-    for dark in [false, true] {
-        let mut rig = rig(&format!("s3_shot_{dark}"));
-        rig.app.pdf_wizard.load_now(PathBuf::from(MEI), pack());
-        let p = rig.draw(2);
-        let p = click(&mut rig, &p, "Mark a table");
-        let _ = click(&mut rig, &p, "Values from sentences");
-        let _ = to_page(&mut rig, 4);
-        let p = rig.draw(2);
-        let p = click(&mut rig, &p, "headline inflation eased slightly");
-        let p = click_word(&mut rig, &p, "8.27");
-        let p = click_word(&mut rig, &p, "The name");
-        let p = click_word(&mut rig, &p, "headline");
-        let _ = click_first(&mut rig, &p, "inflation");
-        rig.app.dark_mode = dark;
-        crate::ui::theme::apply_ui_theme(&rig.ctx, dark, 1.0);
-        rig.draw(3);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
-        let json = std::env::temp_dir().join(format!("s3_{}_{dark}.json", std::process::id()));
-        crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
-        let png = out_dir.join(format!("sentences{}.png", if dark { "-dark" } else { "" }));
-        let r = std::process::Command::new(&py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
-        let _ = std::fs::remove_file(&json);
-        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-    }
 }

@@ -5,7 +5,8 @@
 use std::path::PathBuf;
 
 use crate::ui::layout_tests::Painted;
-use crate::ui::pdf_wizard::WizardStep;
+use crate::ui::pdf_maker::PdfMode;
+use crate::ui::v6::pdf_import::words;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::{click_text, Rig};
 use micro_parquet::models::TabSource;
@@ -65,8 +66,7 @@ fn marked(name: &str) -> (Rig, Painted) {
     let mut rig = rig(name);
     rig.app.pdf_wizard.load_now(PathBuf::from(WAIR), pack());
     let p = rig.draw(2);
-    let p = click_text(&mut rig, &p, "Mark a table", egui::Rect::EVERYTHING);
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Mark);
+    assert!(rig.app.pdf_wizard.maker.is_some(), "v6 D4: a file no recipe reads opens straight into marking");
     let (map, _) = page_map(&p);
     let bottom = (y_on(&rig, 1, "All Banks") + y_on(&rig, 1, "Source:")) / 2.0;
     drag(&mut rig, map(30.0, 950.0), map(560.0, bottom));
@@ -91,8 +91,12 @@ fn rows_read(rig: &Rig) -> usize {
 
 #[test]
 fn r16c_the_box_edges_move_by_their_handles_and_the_page_zooms() {
-    let (mut rig, p) = marked("r16c_edges");
+    let (mut rig, _) = marked("r16c_edges");
     assert_eq!(rows_read(&rig), 66);
+    // v6 D4: the box's edges are moved in "Lines & edges" (chosen on the page's switch)
+    let p = rig.draw(1);
+    let p = click_text(&mut rig, &p, PdfMode::LinesEdges.label(), egui::Rect::EVERYTHING);
+    assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().mode, PdfMode::LinesEdges);
     let (map, s1) = page_map(&p);
     let a = rig.app.pdf_wizard.maker.as_ref().unwrap().recipe.box_table.as_ref().unwrap().area;
     // The right edge's handle dragged left to between "Overall (7)" and "Spread": the Spread column is left out.
@@ -113,15 +117,15 @@ fn r16c_the_box_edges_move_by_their_handles_and_the_page_zooms() {
     let c = rig.app.pdf_wizard.maker.as_ref().unwrap().recipe.box_table.as_ref().unwrap().area;
     assert!((c.y_top - top_to).abs() < 3.0, "{} -> {} want {top_to}", b.y_top, c.y_top);
 
-    // Zoom in: the page is drawn half as big again.
+    // Zoom in: the page is drawn 15 % bigger (v6 D4: the prototype's 70 % to 150 % in steps of 15).
     let p = rig.draw(1);
 
     let p = click_later_text(&mut rig, &p, "+");
-    assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().zoom, crate::ui::theme::PDF_ZOOM_STEP);
+    assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().zoom, 115);
     let (_, s2) = page_map(&p);
-    assert!((s2 / s1 - crate::ui::theme::PDF_ZOOM_STEP).abs() < 0.02, "{s1} -> {s2}");
-    let p = click_later_text(&mut rig, &p, "Fit page");
-    assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().zoom, 1.0, "{:?}", p.boxes.iter().filter(|(t, _)| t.contains("Fit") || t == "+").collect::<Vec<_>>());
+    assert!((s2 / s1 - 1.15).abs() < 0.02, "{s1} -> {s2}");
+    let p = click_later_text(&mut rig, &p, "\u{2212}");
+    assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().zoom, 100);
     let (_, s3) = page_map(&p);
     assert!((s3 - s1).abs() < 0.01, "{s1} {s2} {s3}");
 }
@@ -129,6 +133,12 @@ fn r16c_the_box_edges_move_by_their_handles_and_the_page_zooms() {
 #[test]
 fn r16c_every_page_and_column_names_import_one_table() {
     let (mut rig, p) = marked("r16c_every");
+    // v6 D4: the settings are below the table and its checks: the table pane is scrolled to them
+    let pane = p.boxes.iter().find(|(t, _)| t == crate::ui::v6::pdf_import::words::PREVIEW_TITLE).map(|(_, r)| *r).expect("the table pane");
+    let at = egui::pos2(pane.left() + 100.0, pane.bottom() + 300.0);
+    rig.step(vec![egui::Event::PointerMoved(at)]);
+    rig.step(vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -2000.0), modifiers: egui::Modifiers::NONE }]);
+    let p = rig.draw(3);
     let _p = click_text(&mut rig, &p, "Read every page like this one", egui::Rect::EVERYTHING);
     assert!(rig.app.pdf_wizard.maker.as_ref().unwrap().recipe.box_table.as_ref().unwrap().every_page);
     assert_eq!(rows_read(&rig), 13 * 66);
@@ -139,7 +149,7 @@ fn r16c_every_page_and_column_names_import_one_table() {
     assert_eq!(pages, (1..=13).collect::<Vec<_>>());
     rig.app.pdf_wizard.maker.as_mut().unwrap().recipe.box_table.as_mut().unwrap().names = vec!["Bank".into()];
     let p = rig.draw(3);
-    click_text(&mut rig, &p, "Import this table once", egui::Rect::EVERYTHING);
+    click_text(&mut rig, &p, words::LOAD, egui::Rect::EVERYTHING);
     rig.draw(3);
     assert!(!rig.app.pdf_wizard.open, "{:?}", rig.app.pdf_wizard.error);
     let df = tab_frame(&rig);
@@ -163,40 +173,41 @@ fn r16c_saved_recipes_open_in_the_editor_rename_and_delete() {
         m.recipe.unit = "%".into();
     }
     let p = rig.draw(2);
-    click_text(&mut rig, &p, "Save recipe and import", egui::Rect::EVERYTHING);
+    click_text(&mut rig, &p, words::SAVE, egui::Rect::EVERYTHING);
     rig.draw(3);
     let dir = rig.app.paths.root_dir.join("pdf_recipes");
     let saved = dir.join("user_weighted_average_interest_rates_wair_by_bank.json");
     assert!(saved.exists());
 
-    // The file read again: the list is one button away on step 2.
+    // The file read again: the list is one button away beside the page.
     let mut dirs = micro_parquet::pdf_publications::default_recipe_dirs(Some(&rig.app.paths.root_dir));
     dirs.retain(|d| d.starts_with(&rig.app.paths.root_dir));
     dirs.extend(pack());
     rig.app.pdf_wizard.load_now(PathBuf::from(WAIR), dirs);
     let p = rig.draw(2);
-    let p = click_text(&mut rig, &p, "Saved recipes", egui::Rect::EVERYTHING);
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Recipes);
+    let p = click_text(&mut rig, &p, words::EDIT_RECIPES, egui::Rect::EVERYTHING);
+    assert!(rig.app.pdf_wizard.recipes_open);
     assert!(p.texts.iter().any(|(t, _, _)| t == "WAIR by bank"));
     assert!(p.texts.iter().any(|(t, _, _)| t.contains("Weighted Average Interest Rates \u{00B7} % \u{00B7} as it is")), "what the recipe does is shown");
 
     // Open in the editor: the box is on the page and the table reads; saving writes the same file again.
     let p = click_text(&mut rig, &p, "Open in the editor", egui::Rect::EVERYTHING);
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Mark);
+    assert!(!rig.app.pdf_wizard.recipes_open, "the list closes on the recipe opened");
     assert_eq!(rig.app.pdf_wizard.maker.as_ref().unwrap().editing.as_deref(), Some(saved.as_path()));
     assert_eq!(rows_read(&rig), 66);
     let _ = p;
     rig.app.pdf_wizard.maker.as_mut().unwrap().recipe.unit = "percent".into();
     let p = rig.draw(2);
-    click_text(&mut rig, &p, "Save recipe and import", egui::Rect::EVERYTHING);
+    let p = click_text(&mut rig, &p, words::SAVE, egui::Rect::EVERYTHING);
+    click_text(&mut rig, &p, words::LOAD, egui::Rect::EVERYTHING);
     rig.draw(3);
     assert!(!rig.app.pdf_wizard.open, "{:?}", rig.app.pdf_wizard.error);
     assert_eq!(micro_parquet::pdf_publications::load_recipe(&saved).unwrap().unit, "percent", "the recipe was saved over itself");
 
-    // Rename, then delete, from the list (opened from step 1 this time).
+    // Rename, then delete, from the list (opened before a file is chosen this time).
     rig.app.open_pdf_wizard();
     let p = rig.draw(2);
-    let p = click_text(&mut rig, &p, "Saved recipes", egui::Rect::EVERYTHING);
+    let p = click_text(&mut rig, &p, words::EDIT_RECIPES, egui::Rect::EVERYTHING);
     let _p = click_text(&mut rig, &p, "Rename", egui::Rect::EVERYTHING);
     if let Some((_, _, table)) = rig.app.pdf_wizard.renaming.as_mut() {
         *table = "WAIR monthly".into();
@@ -214,50 +225,9 @@ fn r16c_saved_recipes_open_in_the_editor_rename_and_delete() {
     let p = p.boxes.iter().filter(|(t, _)| t == "Delete").map(|(_, b)| *b).last().map(|b| rig.click(b.center())).expect("the Delete button");
     assert!(!renamed.exists());
     assert!(p.texts.iter().any(|(t, _, _)| t.contains("No saved recipes yet")));
-    let p = click_text(&mut rig, &p, "Back", egui::Rect::EVERYTHING);
     let _ = p;
-    assert_eq!(rig.app.pdf_wizard.step, WizardStep::Pick);
-}
-
-/// `R16C_WRITE_SHOTS=1`: the Mark step zoomed in with the edge handles, and the saved-recipe list, light and
-/// dark, at 1536 × 864 at 125 %, to `target/r16c-shots/<edition>/`.
-#[test]
-fn r16c_write_shots() {
-    if std::env::var("R16C_WRITE_SHOTS").is_err() {
-        return;
-    }
-    let py = crate::ui::ds0_harness::python_bin().expect("R16C_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
-    let out_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/r16c-shots").join(micro_parquet::edition::EDITION_ID);
-    std::fs::create_dir_all(&out_dir).expect("shots dir");
-    for dark in [false, true] {
-        for shot in ["mark", "mark-zoom", "recipes"] {
-            let (mut rig, p) = marked(&format!("r16c_shot_{shot}_{dark}"));
-            if shot == "mark" {
-                let _ = p;
-            } else if shot == "mark-zoom" {
-                click_later_text(&mut rig, &p, "+");
-            } else {
-                {
-                    let m = rig.app.pdf_wizard.maker.as_mut().unwrap();
-                    m.recipe.table_name = "WAIR by bank".into();
-                    m.recipe.publication = "Weighted Average Interest Rates".into();
-                    m.recipe.unit = "%".into();
-                    m.recipe.box_table.as_mut().unwrap().every_page = true;
-                }
-                let scan = rig.app.pdf_wizard.scan.clone().unwrap();
-                let _ = rig.app.pdf_wizard.maker.as_mut().unwrap().save(&scan, &rig.app.paths.root_dir.join("pdf_recipes")).expect("saved");
-                rig.app.pdf_wizard.open_recipes(&rig.app.paths.root_dir.join("pdf_recipes"));
-            }
-            rig.app.dark_mode = dark;
-            crate::ui::theme::apply_ui_theme(&rig.ctx, dark, 1.0);
-            rig.draw(3);
-            let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
-            let json = std::env::temp_dir().join(format!("r16c_{}_{shot}_{dark}.json", std::process::id()));
-            crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
-            let png = out_dir.join(format!("{shot}{}.png", if dark { "-dark" } else { "" }));
-            let r = std::process::Command::new(&py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
-            let _ = std::fs::remove_file(&json);
-            assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-        }
-    }
+    let mut i = rig.input.clone();
+    i.events = vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+    let _ = rig.ctx.run(i, |c| rig.app.frame_ui(c));
+    assert!(!rig.app.pdf_wizard.recipes_open && rig.app.pdf_wizard.open, "Esc closes the list first, then the page");
 }

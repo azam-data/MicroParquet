@@ -46,6 +46,30 @@ pub struct SentenceDraft {
     pub period_line: String,
 }
 
+/// v6 D4: the four ways of marking a PDF (the page's switch): column guides over a box, the rows and the box's edges,
+/// single values picked from the table, values read from sentences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PdfMode {
+    #[default]
+    ColumnGuides,
+    LinesEdges,
+    PickedValues,
+    Sentences,
+}
+
+impl PdfMode {
+    pub const ALL: [PdfMode; 4] = [PdfMode::ColumnGuides, PdfMode::LinesEdges, PdfMode::PickedValues, PdfMode::Sentences];
+    /// The switch's wording (prototype: "Column guides", "Lines & edges", "Picked values", "Values from sentences").
+    pub fn label(self) -> &'static str {
+        match self {
+            PdfMode::ColumnGuides => "Column guides",
+            PdfMode::LinesEdges => "Lines & edges",
+            PdfMode::PickedValues => "Picked values",
+            PdfMode::Sentences => "Values from sentences",
+        }
+    }
+}
+
 /// What a drag on the page does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MakerTool {
@@ -118,6 +142,10 @@ pub struct TableMaker {
     /// The recipe being made: `box_table` is set once a box is drawn.
     pub recipe: PdfTableRecipe,
     pub tool: MakerTool,
+    /// v6 D4: the way of marking chosen on the page's switch.
+    pub mode: PdfMode,
+    /// v6 D4: "Draw the box again": the next drag on the page draws a new box.
+    pub redraw: bool,
     /// Where a box drag started (PDF points).
     drag_from: Option<(f64, f64)>,
     drag_to: Option<(f64, f64)>,
@@ -132,8 +160,8 @@ pub struct TableMaker {
     pub preview: Option<Result<TableGrid, String>>,
     preview_key: String,
     pub message: Option<String>,
-    /// R16c: how far the page is zoomed (1 = the whole page fits).
-    pub zoom: f32,
+    /// v6 D4: the page's zoom in percent (100 = one PDF point to one point on screen, as the prototype's 590 px page).
+    pub zoom: u32,
     /// R16c: 0 while marking the box on the page the table starts on, 1 for its rest on the next page.
     pub part: usize,
     /// R16c: the edge being dragged.
@@ -146,8 +174,6 @@ pub struct TableMaker {
     pub current: usize,
     /// R21: files of saved tables taken out of the recipe while editing it (removed when it is saved).
     pub dropped: Vec<PathBuf>,
-    /// R21: bring the table being marked into view in the list (after one is added).
-    scroll_list: bool,
     /// S1: the page is open in its own window (the dialog then shows a note in its place).
     pub popped: bool,
     /// S1: how tall the page may be drawn: what the dialog's body leaves (set by the wizard each frame).
@@ -213,6 +239,8 @@ impl TableMaker {
             page: page.clamp(1, scan.pages.max(1)),
             recipe,
             tool: MakerTool::DrawBox,
+            mode: PdfMode::ColumnGuides,
+            redraw: false,
             drag_from: None,
             drag_to: None,
             drag_divider: None,
@@ -222,14 +250,13 @@ impl TableMaker {
             preview: None,
             preview_key: String::new(),
             message: None,
-            zoom: 1.0,
+            zoom: theme::PDF_ZOOM_DEFAULT,
             part: 0,
             drag_edge: None,
             editing: None,
             others: Vec::new(),
             current: 0,
             dropped: Vec::new(),
-            scroll_list: false,
             popped: false,
             view_h: theme::PDF_MARK_VIEW_H,
             pick: None,
@@ -277,6 +304,14 @@ impl TableMaker {
         self.preview_key.clear();
         self.pick = None;
         self.pick_view = self.recipe.box_table.as_ref().is_some_and(|b| b.shape == TableShape::Picks);
+        self.mode = if self.sentence_mode {
+            PdfMode::Sentences
+        } else if self.pick_view {
+            PdfMode::PickedValues
+        } else {
+            PdfMode::ColumnGuides
+        };
+        self.redraw = false;
     }
 
     /// R21: how many tables the recipe has.
@@ -324,7 +359,6 @@ impl TableMaker {
         fresh.recipe.unit = self.recipe.unit.clone();
         self.current = self.others.len();
         self.load_draft(fresh.draft());
-        self.scroll_list = true;
         Ok(())
     }
 
@@ -471,6 +505,7 @@ impl TableMaker {
     /// A box drawn (PDF points): the app's suggestion for its headings and dividers, and the anchor
     /// words for its page.
     pub fn set_area(&mut self, scan: &PdfScan, area: MarkedArea) {
+        self.redraw = false;
         if self.part == 1 {
             // The rest of the table on the next page: the column lines stay as they are.
             if let Some(bt) = self.recipe.box_table.as_mut() {
@@ -698,93 +733,146 @@ impl TableMaker {
         save_recipe_set(dir, &done, &dropped).map_err(|e| format!("{e:#}"))
     }
 
-    /// The editor: controls on the left, the page on the right, the table underneath.
-    pub fn ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
+    /// v6 D4: what the page pane shows: the page to mark (or, with picked values, the table to pick from; with
+    /// sentences, the page's sentences). `view_h` is the pane's height.
+    pub fn page_pane(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens, view_h: f32) {
+        self.view_h = view_h;
         self.refresh(scan);
+        self.sync_tool();
         if self.sentence_mode {
-            ui.add(egui::Label::new("Values from sentences: click a sentence of the page, then click the number to read, and the words that name it and its period (or type the name, and click the line of the page that names the period).").wrap());
-        } else {
-            ui.add(egui::Label::new("Draw a box round the table. Then drag a column line to move it, click inside the box to add one, or drag it off the box to take it out. Drag the handles on the box's edges to move them.").wrap());
+            self.sentence_ui(ui, scan, tk);
+            return;
         }
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(theme::PDF_TABLE_LIST_W);
-                // R21: the recipe's tables stay in view above the controls, which scroll on their own.
-                let top = ui.cursor().top();
-                self.tables_ui(ui, scan, tk);
-                let left = (self.page_h() + theme::SPACE_L * 2.0 - (ui.cursor().top() - top)).max(theme::PDF_MARK_CONTROLS_MIN_H);
-                egui::ScrollArea::vertical().id_salt("pdf_maker_controls").max_height(left).auto_shrink([false, true]).show(ui, |ui| {
-                    self.controls(ui, scan, tk);
-                });
+        if self.popped {
+            ui.add_space(theme::SPACE_M);
+            ui.add(egui::Label::new(egui::RichText::new("The page is open in its own window. Mark the table there; the table read from it shows on the right.").color(tk.muted)).wrap());
+            if ui.button("Bring the page back here").clicked() {
+                self.popped = false;
+            }
+            return;
+        }
+        let grid = match &self.preview {
+            Some(Ok(g)) if self.mode == PdfMode::PickedValues => Some(g.clone()),
+            _ => None,
+        };
+        if let Some(grid) = &grid {
+            // S2: picking is done in the table, shown where the page is; the page is a click away.
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.pick_view, true, "Table to pick from");
+                ui.selectable_value(&mut self.pick_view, false, "Page");
             });
-            ui.vertical(|ui| {
-                if self.sentence_mode {
-                    ui.horizontal(|ui| self.mode_ui(ui));
-                    self.sentence_ui(ui, scan, tk);
-                    return;
-                }
-                if self.popped {
-                    ui.add_space(theme::SPACE_M);
-                    ui.add(egui::Label::new(egui::RichText::new("The page is open in its own window. Mark the table there; the table read from it shows below.").color(tk.muted)).wrap());
-                    if ui.button("Bring the page back here").clicked() {
-                        self.popped = false;
-                    }
-                    return;
-                }
-                let picking = self.recipe.box_table.as_ref().is_some_and(|b| b.shape == TableShape::Picks);
-                let grid = match &self.preview {
-                    Some(Ok(g)) if picking => Some(g.clone()),
-                    _ => None,
-                };
-                if let Some(grid) = &grid {
-                    // S2: picking is done in the table, shown where the page is; the page is a click away.
-                    ui.horizontal(|ui| {
-                        self.mode_ui(ui);
-                        ui.selectable_value(&mut self.pick_view, true, "Table to pick from");
-                        ui.selectable_value(&mut self.pick_view, false, "Page");
-                    });
-                    if self.pick_view {
-                        self.pick_grid(ui, grid, tk);
-                        return;
-                    }
-                }
-                self.zoom_row(ui, grid.is_none());
-                if ui.button("Pop out").on_hover_text("Open the page in its own window, to use a bigger or second screen").clicked() {
-                    self.popped = true;
-                }
-                self.page_ui(ui, scan, tk, self.page_h());
-            });
-        });
-        ui.add_space(theme::SPACE_S);
-        self.refresh(scan);
-        let picking = self.recipe.box_table.as_ref().is_some_and(|b| b.shape == TableShape::Picks) && self.pick_view;
-        match &self.preview {
-            Some(Ok(_)) if picking => {}
-            Some(Ok(grid)) => grid_preview(ui, grid, tk),
-            Some(Err(e)) => theme::error_label(ui, e),
-            None => {}
+            if self.pick_view {
+                self.pick_grid(ui, grid, tk);
+                return;
+            }
+        }
+        if self.part == 1 {
+            ui.label(egui::RichText::new(format!("Page {}: the rest of the table", self.shown_page())).strong());
+        }
+        let h = ui.available_height();
+        self.page_ui(ui, scan, tk, h);
+    }
+
+    /// v6 D4: the tool a drag on the page uses follows the mode, and is "draw a box" while there is none.
+    pub fn sync_tool(&mut self) {
+        let want = match self.mode {
+            PdfMode::LinesEdges => MakerTool::Rows,
+            _ => MakerTool::Dividers,
+        };
+        self.tool = if self.active_area().is_none() || self.redraw { MakerTool::DrawBox } else { want };
+        // A box drawn while picking values is read for picking.
+        if self.mode == PdfMode::PickedValues {
+            if let Some(bt) = self.recipe.box_table.as_mut() {
+                bt.shape = TableShape::Picks;
+            }
         }
     }
 
-    /// S3: a table, or values read from sentences (above the page, so the controls on the left keep their place).
-    fn mode_ui(&mut self, ui: &mut egui::Ui) {
-        // S3: a table, or values read from sentences.
-        let mut sent = self.sentence_mode;
-        ui.selectable_value(&mut sent, false, "A table");
-        ui.selectable_value(&mut sent, true, "Values from sentences")
-            .on_hover_text("Read single numbers from sentences of the text (\"reserves were sufficient for 4.8 months\"), each with a name and a period");
-        ui.separator();
-        if sent != self.sentence_mode {
-            if !sent && !self.recipe.sentences.is_empty() {
+    /// v6 D4: switches the way of marking. Values read from sentences and a table are made one at a time: leaving
+    /// sentences that hold values is refused (add another table for the table instead).
+    pub fn set_mode(&mut self, mode: PdfMode) {
+        if mode == self.mode {
+            return;
+        }
+        if self.sentence_mode && mode != PdfMode::Sentences {
+            if !self.recipe.sentences.is_empty() {
                 self.message = Some("Take the values read from sentences out first, or add another table for the table.".into());
-            } else {
-                self.sentence_mode = sent;
-                self.recipe.box_table = None;
-                self.tool = MakerTool::DrawBox;
+                return;
+            }
+            self.sentence_mode = false;
+        }
+        match mode {
+            PdfMode::Sentences => {
+                if self.recipe.box_table.is_some() {
+                    self.recipe.box_table = None;
+                }
+                self.sentence_mode = true;
                 self.preview = None;
                 self.sentence = SentenceDraft::default();
             }
+            PdfMode::PickedValues => {
+                if let Some(bt) = self.recipe.box_table.as_mut() {
+                    bt.shape = TableShape::Picks;
+                }
+                self.pick_view = true;
+            }
+            PdfMode::ColumnGuides | PdfMode::LinesEdges => {
+                if let Some(bt) = self.recipe.box_table.as_mut().filter(|b| b.shape == TableShape::Picks) {
+                    bt.shape = TableShape::AsIs;
+                }
+                self.pick_view = false;
+            }
         }
+        self.message = None;
+        self.mode = mode;
+        self.sync_tool();
+    }
+
+    /// v6 D4: shows another page (the header's arrows). A box drawn on this page is dropped: a table is marked on one page.
+    pub fn go_to_page(&mut self, scan: &PdfScan, page: usize) {
+        let page = page.clamp(1, scan.pages.max(1));
+        if page == self.page || self.part == 1 {
+            return;
+        }
+        self.page = page;
+        self.recipe.box_table = None;
+        self.tool = MakerTool::DrawBox;
+        self.preview = None;
+        self.sentence = SentenceDraft::default();
+    }
+
+    /// v6 D4: zooms the page by steps of the prototype's control (70 % to 150 %, 15 at a time).
+    pub fn zoom_by(&mut self, steps: i32) {
+        let z = self.zoom as i32 + steps * theme::PDF_ZOOM_STEP as i32;
+        self.zoom = z.clamp(theme::PDF_ZOOM_MIN as i32, theme::PDF_ZOOM_MAX as i32) as u32;
+    }
+
+    /// v6 D4: "Auto-Detect Guides": the app's own heading lines and column guides for the box, put back.
+    pub fn auto_detect(&mut self, scan: &PdfScan) -> Result<(), String> {
+        let area = self.recipe.box_table.as_ref().map(|b| b.area).ok_or("Draw a box round the table first: the guides are found inside it.")?;
+        self.part = 0;
+        self.set_area(scan, area);
+        Ok(())
+    }
+
+    /// v6 D4: the values the marking reads one by one (long format, picked values, values from sentences), for the
+    /// table and checks beside the page.
+    pub fn observations(&mut self, scan: &PdfScan) -> Result<Vec<micro_parquet::pdf_publications::TidyObservation>, String> {
+        self.refresh(scan);
+        let r = self.built();
+        if self.sentence_mode {
+            return Self::sentence_observations(&r, scan);
+        }
+        match &self.preview {
+            Some(Ok(g)) => grid_observations(&r, g, &scan.issue).map_err(|e| format!("{e:#}")),
+            Some(Err(e)) => Err(e.clone()),
+            None => Err("Draw a box round the table on the page first.".into()),
+        }
+    }
+
+    /// Is there something to import (a table that reads, or values from sentences)?
+    pub fn ready(&self) -> bool {
+        matches!(self.preview, Some(Ok(_))) || (self.sentence_mode && !self.recipe.sentences.is_empty())
     }
 
     /// S3: the file's words (made once).
@@ -1125,57 +1213,12 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         Ok(())
     }
 
-    fn zoom_row(&mut self, ui: &mut egui::Ui, with_mode: bool) {
-        ui.horizontal(|ui| {
-            if with_mode {
-                self.mode_ui(ui);
-            }
-            if ui.add_enabled(self.zoom > 1.0, egui::Button::new("\u{2212}")).on_hover_text("Zoom out").clicked() {
-                self.zoom = (self.zoom / theme::PDF_ZOOM_STEP).max(1.0);
-            }
-            ui.label(format!("{} %", (f64::from(self.zoom) * theme::PDF_ZOOM_PERCENT).round() as i64)).on_hover_text("100 % fits the whole page");
-            if ui.add_enabled(self.zoom < theme::PDF_ZOOM_MAX, egui::Button::new("+")).on_hover_text("Zoom in").clicked() {
-                self.zoom = (self.zoom * theme::PDF_ZOOM_STEP).min(theme::PDF_ZOOM_MAX);
-            }
-            if ui.add_enabled(self.zoom > 1.0, egui::Button::new("Fit page")).clicked() {
-                self.zoom = 1.0;
-            }
-            if self.part == 1 {
-                ui.label(egui::RichText::new(format!("Page {}: the rest of the table", self.shown_page())).strong());
-            }
-        });
-    }
-
-    fn controls(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
-        ui.add_enabled_ui(self.part == 0, |ui| {
-            ui.horizontal(|ui| {
-                let mut page = self.page;
-                if ui.add_enabled(page > 1, egui::Button::new("\u{2039}")).on_hover_text("Previous page").clicked() {
-                    page -= 1;
-                }
-                ui.label(format!("Page {page} of {}", scan.pages));
-                if ui.add_enabled(page < scan.pages, egui::Button::new("\u{203A}")).on_hover_text("Next page").clicked() {
-                    page += 1;
-                }
-                if page != self.page {
-                    self.page = page;
-                    self.recipe.box_table = None;
-                    self.tool = MakerTool::DrawBox;
-                    self.preview = None;
-                }
-            });
-        });
+    /// The settings of the table being marked (on the right, under the checks).
+    pub fn controls(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
         if self.sentence_mode {
             self.sentence_controls(ui, tk);
             return;
         }
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.tool, MakerTool::DrawBox, "Draw the box");
-            ui.add_enabled_ui(self.active_area().is_some(), |ui| {
-                ui.selectable_value(&mut self.tool, MakerTool::Dividers, "Lines and edges");
-                ui.selectable_value(&mut self.tool, MakerTool::Rows, "Rows");
-            });
-        });
         if self.recipe.box_table.is_none() {
             ui.label(egui::RichText::new("Drag on the page to draw a box round the table, headings included.").color(tk.muted));
             return;
@@ -1255,9 +1298,8 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                 bt.row_edits.remove(i);
             }
         }
-        let mut again = false;
-        if ui.button("Suggest again").on_hover_text("Put back the app's own heading lines and column lines for this box").clicked() {
-            again = true;
+        if ui.button("Draw the box again").on_hover_text("The next drag on the page draws a new box round the table").clicked() {
+            self.redraw = true;
         }
         ui.checkbox(&mut bt.follow_headings, "Columns follow the headings").on_hover_text(
             "For a report whose columns of numbers change from issue to issue (5 weeks on the 21st, 7 at the month end): each issue's headings and column lines are found afresh. The text columns on the left must stay as they are, or the table is refused.",
@@ -1288,17 +1330,11 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         }
 
         ui.add_space(theme::SPACE_S);
-        ui.label(egui::RichText::new("Output").strong());
-        ui.radio_value(&mut bt.shape, TableShape::AsIs, "As it is (rows and columns like the PDF)");
-        ui.radio_value(&mut bt.shape, TableShape::Long, "Long format (one row per number)");
-        if ui
-            .radio_value(&mut bt.shape, TableShape::Picks, "Picked values (only the numbers you pick)")
-            .on_hover_text("Pick single numbers from the table, each with a row name and a column name printed anywhere in the table. One row per value: name, period, value.")
-            .clicked()
-        {
-            self.pick_view = true;
-        }
-        if bt.shape == TableShape::Picks {
+        if bt.shape != TableShape::Picks {
+            ui.label(egui::RichText::new("Output").strong());
+            ui.radio_value(&mut bt.shape, TableShape::AsIs, "As it is (rows and columns like the PDF)");
+            ui.radio_value(&mut bt.shape, TableShape::Long, "Long format (one row per number)");
+        } else {
             let grid = match &self.preview {
                 Some(Ok(g)) => Some(g),
                 _ => None,
@@ -1361,60 +1397,6 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         if every != every_before {
             self.set_every_page(scan, every);
         }
-        if again {
-            self.part = 0;
-            self.set_area(scan, area);
-        }
-    }
-
-    /// R21: the recipe's tables: pick one to mark, add another, take one out.
-    fn tables_ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
-        let n = self.table_count();
-        ui.label(egui::RichText::new(if n == 1 { "Tables in this recipe".to_string() } else { format!("Tables in this recipe ({n})") }).strong());
-        let mut pick = None;
-        if n > 1 {
-            egui::ScrollArea::vertical().id_salt("pdf_maker_tables").max_height(theme::PDF_TABLE_LIST_MAX_H).auto_shrink([false, true]).show(ui, |ui| {
-                for (i, d) in self.drafts().iter().enumerate() {
-                    let on = i == self.current;
-                    let r = ui.selectable_label(on, d.label(i)).on_hover_text("Mark this table");
-                    if on && self.scroll_list {
-                        r.scroll_to_me(None);
-                    }
-                    if r.clicked() && !on {
-                        pick = Some(i);
-                    }
-                }
-            });
-            self.scroll_list = false;
-        }
-        let mut add = false;
-        let mut remove = false;
-        ui.horizontal_wrapped(|ui| {
-            let ready = matches!(self.preview, Some(Ok(_))) || (self.sentence_mode && !self.recipe.sentences.is_empty());
-            let b = ui.add_enabled(ready, egui::Button::new("+ Add another table"));
-            let b = if ready { b } else { b.on_disabled_hover_text("Draw a box round this table first, so that it reads") };
-            if b.on_hover_text("Keep this table and mark another, on this page or another one; all of them are saved in one recipe and imported together").clicked() {
-                add = true;
-            }
-            if n > 1 && ui.button("Take this table out").clicked() {
-                remove = true;
-            }
-        });
-        if n == 1 {
-            ui.label(egui::RichText::new("A file with several tables: mark one, then add the next. Saved together, they are all read the next time.").color(tk.muted));
-        }
-        if let Some(i) = pick {
-            self.switch_to(i);
-        }
-        if add {
-            if let Err(e) = self.add_table(scan) {
-                self.message = Some(e);
-            }
-        }
-        if remove {
-            self.remove_current(scan);
-        }
-        ui.add_space(theme::SPACE_S);
     }
 
     /// Column names: each column's printed heading, and a box to give it a name of its own.
@@ -1444,7 +1426,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
 
     /// The page's height in the dialog: what the body leaves, never less than a usable minimum.
     fn page_h(&self) -> f32 {
-        self.view_h.max(theme::PDF_MARK_MIN_VIEW_H)
+        self.view_h.max(theme::PDF_SENTENCE_LIST_MIN_H)
     }
 
     /// S1: the page in its own native window, with the marked table under it. Closing the window brings the
@@ -1472,6 +1454,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
     /// What fills the page's own window (tests draw it in a headless window of its size).
     pub fn popout_ui(&mut self, ctx: &egui::Context, scan: &PdfScan, tk: &theme::Tokens) {
         self.refresh(scan);
+        self.sync_tool();
         egui::TopBottomPanel::bottom("pdf_popout_table").resizable(true).default_height(theme::PDF_POPOUT_TABLE_H).show(ctx, |ui| {
             egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| match &self.preview {
                 Some(Ok(grid)) => grid_preview(ui, grid, tk),
@@ -1482,27 +1465,43 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
             });
         });
         egui::CentralPanel::default().show(ctx, |ui| {
-            self.zoom_row(ui, false);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(self.zoom > theme::PDF_ZOOM_MIN, egui::Button::new("\u{2212}")).on_hover_text("Zoom out").clicked() {
+                    self.zoom_by(-1);
+                }
+                ui.label(format!("{}%", self.zoom));
+                if ui.add_enabled(self.zoom < theme::PDF_ZOOM_MAX, egui::Button::new("+")).on_hover_text("Zoom in").clicked() {
+                    self.zoom_by(1);
+                }
+            });
             let h = (ui.available_height() - theme::SPACE_S).max(theme::PDF_POPOUT_MIN_PAGE_H);
             self.page_ui(ui, scan, tk, h);
         });
     }
 
+    /// The page at the zoom chosen (100 % = a PDF point to a point), centred in the pane with the prototype's p-6 round
+    /// it; a page bigger than the pane scrolls.
     fn page_ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens, view_h: f32) {
         let page = self.shown_page();
         let (pw, ph) = scan.page_size(page);
         let (pw, ph) = (pw.max(1.0) as f32, ph.max(1.0) as f32);
-        let avail = ui.available_width();
-        let fit = (avail / pw).min(view_h / ph);
-        let scale = fit * self.zoom;
-        // The window keeps its size: the whole page at 100 %; zoomed in, the page scrolls inside it.
+        let scale = self.zoom as f32 / theme::PDF_ZOOM_DEFAULT as f32;
         egui::ScrollArea::both()
             .id_salt("pdf_maker_page")
-            .max_height(ph * fit)
-            .max_width(avail)
+            .max_height(view_h)
             .drag_to_scroll(false)
             .auto_shrink([false, false])
-            .show(ui, |ui| self.page_canvas(ui, scan, page, scale, ph, tk));
+            .show(ui, |ui| {
+                let pad = theme::PDF_PANE_PAD;
+                let left = ((ui.available_width() - pw * scale) * theme::HALF).max(pad);
+                ui.add_space(pad);
+                ui.horizontal(|ui| {
+                    ui.add_space(left);
+                    self.page_canvas(ui, scan, page, scale, ph, tk);
+                    ui.add_space(pad);
+                });
+                ui.add_space(pad);
+            });
     }
 
     fn page_canvas(&mut self, ui: &mut egui::Ui, scan: &PdfScan, page: usize, scale: f32, ph: f32, tk: &theme::Tokens) {
@@ -1537,6 +1536,29 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         };
         match self.tool {
             MakerTool::Rows => {
+                // v6 D4 "Lines & edges": the box's edges are dragged here (the column guides have their own mode).
+                if resp.drag_started() {
+                    self.drag_edge = origin.and_then(near_edge);
+                }
+                if resp.dragged() {
+                    if let (Some(e), Some(p), Some(mut a)) = (self.drag_edge, pointer, active) {
+                        let (x, y) = to_pdf(p);
+                        let min = theme::PDF_MIN_BOX_PT;
+                        match e {
+                            Edge::Left => a.x_min = x.min(a.x_max - min),
+                            Edge::Right => a.x_max = x.max(a.x_min + min),
+                            Edge::Top => a.y_top = y.max(a.y_bottom + min),
+                            Edge::Bottom => a.y_bottom = y.min(a.y_top - min),
+                        }
+                        self.set_active_area(a);
+                    }
+                }
+                if resp.drag_stopped() {
+                    self.drag_edge = None;
+                }
+                if let Some(e) = self.drag_edge.or_else(|| pointer.and_then(near_edge)) {
+                    ui.ctx().set_cursor_icon(if matches!(e, Edge::Left | Edge::Right) { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+                }
                 let grab = f64::from(grab / scale);
                 let left = resp.clicked();
                 let right = resp.secondary_clicked();
@@ -1580,20 +1602,8 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                 let dividers = self.recipe.box_table.as_ref().map(|b| b.dividers.clone()).unwrap_or_default();
                 if resp.drag_started() {
                     self.drag_divider = origin.and_then(|p| near(p, &dividers));
-                    self.drag_edge = if self.drag_divider.is_none() { origin.and_then(near_edge) } else { None };
                 }
                 if resp.dragged() {
-                    if let (Some(e), Some(p), Some(mut a)) = (self.drag_edge, pointer, active) {
-                        let (x, y) = to_pdf(p);
-                        let min = theme::PDF_MIN_BOX_PT;
-                        match e {
-                            Edge::Left => a.x_min = x.min(a.x_max - min),
-                            Edge::Right => a.x_max = x.max(a.x_min + min),
-                            Edge::Top => a.y_top = y.max(a.y_bottom + min),
-                            Edge::Bottom => a.y_bottom = y.min(a.y_top - min),
-                        }
-                        self.set_active_area(a);
-                    }
                     if let (Some(i), Some(p), Some(a)) = (self.drag_divider, pointer, active) {
                         let x = snap_to_border(scan, &a, to_pdf(p).0, (grab / scale) as f64);
                         if let Some(d) = self.recipe.box_table.as_mut().and_then(|bt| bt.dividers.get_mut(i)) {
@@ -1602,7 +1612,6 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                     }
                 }
                 if resp.drag_stopped() {
-                    self.drag_edge = None;
                     if let (Some(i), Some(bt)) = (self.drag_divider.take(), self.recipe.box_table.as_mut()) {
                         if bt.dividers.get(i).is_some_and(|d| *d <= bt.area.x_min || *d >= bt.area.x_max) {
                             bt.dividers.remove(i);
@@ -1613,7 +1622,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                 if resp.clicked() {
                     if let (Some(p), Some(a)) = (pointer, active) {
                         let (x, y) = to_pdf(p);
-                        if near(p, &dividers).is_none() && near_edge(p).is_none() && x > a.x_min && x < a.x_max && y > a.y_bottom && y < a.y_top {
+                        if near(p, &dividers).is_none() && x > a.x_min && x < a.x_max && y > a.y_bottom && y < a.y_top {
                             let x = snap_to_border(scan, &a, x, (grab / scale) as f64);
                             if let Some(bt) = self.recipe.box_table.as_mut() {
                                 bt.dividers.push(x);
@@ -1622,24 +1631,23 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                         }
                     }
                 }
-                let hover_edge = self.drag_edge.or_else(|| pointer.and_then(near_edge));
                 if pointer.is_some_and(|p| near(p, &dividers).is_some()) || self.drag_divider.is_some() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-                } else if let Some(e) = hover_edge {
-                    ui.ctx().set_cursor_icon(if matches!(e, Edge::Left | Edge::Right) { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
                 }
             }
         }
 
-        // Drawing.
+        // Drawing. The page is paper in both themes (the prototype's bg-white page with a slate-300 border and shadow-lg).
+        let paper = theme::tokens(false);
+        ui.painter().add(theme::pdf_page_shadow().as_shape(rect, 0.0));
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-        painter.rect_filled(rect, 0.0, tk.surface);
-        painter.rect_stroke(rect, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.border));
+        painter.rect_filled(rect, 0.0, paper.surface);
+        painter.rect_stroke(rect, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, theme::pdf_page_border()));
         if let Some(bt) = &self.recipe.box_table {
             let shown = if self.part == 1 { bt.next_area } else { Some(bt.area) };
             if let Some(a) = shown.filter(|a| a.page == page) {
                 let r = area_rect(&a);
-                painter.rect_filled(r, 0.0, tk.accent_soft);
+                painter.rect_filled(r, theme::PDF_BOX_RADIUS, tk.accent_soft);
                 if self.part == 0 {
                     if let Some(Ok(grid)) = &self.preview {
                         if let (Some(top), Some(last)) = (grid.heading_y.first(), grid.heading_y.last()) {
@@ -1648,10 +1656,15 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                         }
                     }
                 }
-                painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
-                for (x0, _) in bands(&MarkedArea { x_min: a.x_min, x_max: a.x_max, ..bt.area }, &bt.dividers).iter().skip(1) {
-                    let x = to_screen(*x0, 0.0).x;
-                    painter.line_segment([egui::pos2(x, r.top()), egui::pos2(x, r.bottom())], egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
+                painter.rect_stroke(r, theme::PDF_BOX_RADIUS, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.accent.gamma_multiply(theme::PDF_BOX_BORDER_ALPHA)));
+                // v6 D4: the column guides: a line in the accent with its number in a round handle on the box's top edge
+                // (the prototype's w-0.5 line and w-4 h-4 numbered circle).
+                let guides: Vec<f32> = bands(&MarkedArea { x_min: a.x_min, x_max: a.x_max, ..bt.area }, &bt.dividers).iter().skip(1).map(|(x0, _)| to_screen(*x0, 0.0).x).collect();
+                for (i, x) in guides.iter().enumerate() {
+                    painter.line_segment([egui::pos2(*x, r.top()), egui::pos2(*x, r.bottom())], egui::Stroke::new(theme::PDF_GUIDE_W, tk.accent));
+                    let c = egui::pos2(*x, r.top());
+                    painter.circle_filled(c, theme::PDF_GUIDE_DOT * theme::HALF, tk.accent);
+                    painter.text(c, egui::Align2::CENTER_CENTER, (i + 1).to_string(), egui::FontId::new(theme::PDF_GUIDE_NUM, theme::family_bold()), egui::Color32::WHITE);
                 }
                 // R20: the rows read: a faint line between rows, a number beside each, a red band over the ones left out
                 let bands = self.row_bands();
@@ -1673,7 +1686,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                         painter.line_segment([egui::pos2(r.left(), mid), egui::pos2(r.right(), mid)], egui::Stroke::new(theme::PDF_PREVIEW_LINE, row_ink));
                     }
                 }
-                if self.tool == MakerTool::Dividers {
+                if self.tool == MakerTool::Rows {
                     let h = theme::PDF_EDGE_HANDLE_PX;
                     for c in [r.left_center(), r.right_center(), r.center_top(), r.center_bottom()] {
                         let hr = egui::Rect::from_center_size(c, egui::vec2(h, h));
@@ -1696,7 +1709,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
             let r = egui::Rect::from_two_pos(to_screen(a.0, a.1), to_screen(b.0, b.1));
             painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
         }
-        paint_page_content(&painter, scan, page, rect, scale, ph, tk);
+        paint_page_content(&painter, scan, page, rect, scale, ph, &paper);
     }
 }
 
@@ -1756,7 +1769,7 @@ fn picks_ui(ui: &mut egui::Ui, bt: &mut BoxTable, grid: Option<&TableGrid>, tk: 
         return;
     };
     if bt.picks.is_empty() {
-        ui.label(egui::RichText::new("Click a number in the table below the page to pick it.").color(tk.muted));
+        // v6 D4: the table pane says so above the settings
         return;
     }
     ui.label(egui::RichText::new(format!("Picked values ({})", bt.picks.len())).strong());

@@ -177,3 +177,16 @@ Compare with `pivotry/v6-shots/m3/prototype_Pivots*.png` (prototype) and `app_mi
 - [ ] Viewer mode: no inspector, buttons that change things are greyed with the reason.
 - [ ] 125% scaling and a narrow window (about 800 px): the toolbar, the matrix and the inspector do not overlap.
 - [ ] Known gaps (see docs/v6-m3-decisions.md): no Outline layout, Totals at Top/Bottom, Expand / Collapse All, Repeat Labels, Data Bars, Heatmap or Sparklines (the engine has none of them); no drag from the field list to the wells; the matrix is the app's own grid (row numbers, its own cell look); the field list has the pivot's source table only (linked tables' fields are added in the pivot dialog); the measure format settings (M2) are not yet used by pivots.
+
+## D4: PDF import page (PR in progress)
+Compare with `pivotry/v6-shots/d4/prototype_PDF-import*.png` (prototype) and `app_microparquet_PDF-import*.png` (app); dark ones are yours.
+- [ ] Ctrl+K "Import PDF" (or the Data ribbon) opens one big page over the app: header with "PDF Import", the file name, "Page n of m", the four modes, − 100% +, Auto-Detect Guides, Pop out page, Save recipe, Load Table into Data Studio, ✕. Left: SAVED RECIPES; middle: the page; right: Live Extracted Table Preview and Extraction Quality Checks.
+- [ ] Open a Bangladesh Bank report a built-in recipe reads (e.g. the monthly domestic borrowing report): it opens on the table's page with the table banded, the table on the right, and the checks say "Periods read from the page: …". Load Table into Data Studio opens it as a tab; compare 3 numbers with the PDF.
+- [ ] Open a PDF no recipe reads: the checks say "No saved recipe read this file: n tried" (point at it to see each reason). Draw a box round a table: guides appear numbered; the table and "Guides at: …" update live. Drag a guide: the preview follows.
+- [ ] Lines & edges: drag the box's edges, split / join / leave out rows. Picked values: click a number in "Table to pick from", then its row name and column heading; the check says the period read and its period_date (dd/mm/yyyy). Values from sentences: click a sentence, then the number.
+- [ ] Save recipe: the page stays open and the recipe shows under SAVED RECIPES. Close, open next issue of the same report: the recipe reads it with no marking. Edit recipes… renames and deletes.
+- [ ] Pop out page opens the page in its own window; marking there updates the table on the right. − / + zoom 70% to 150%.
+- [ ] Esc closes the recipes list first, then the page; a click on the dimmed backdrop does nothing (on purpose, so a marking is not lost).
+- [ ] 125% scaling: nothing runs off the page; a landscape PDF scrolls sideways at 100% (zoom to 70% to see it whole).
+- [ ] Known gaps (see docs/v6-d4-decisions.md): page arrows at the foot of the page, no "Sum matches PDF footer" check, extra Inspect layout… and settings card, no backdrop blur.
+
