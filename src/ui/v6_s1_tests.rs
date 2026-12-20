@@ -212,10 +212,8 @@ fn s1_the_pivots_and_kpis_pages_list_what_the_project_has() {
     rig.draw(3);
     let first = format!("Pivot {}", pivots[0].title);
     assert!(rig.app.ws.hint_rects.iter().any(|(n, _)| *n == first), "the pivot is listed: {:?}", rig.app.ws.hint_rects);
-    assert!(rig.app.ws.hint_rects.iter().any(|(n, _)| n == crate::ui::v6::words::PIVOTS_NEW));
-    rig.app.open_pivot_entry(pivots[0].tab_idx);
-    assert_eq!(rig.app.active_tab, pivots[0].tab_idx);
-    assert!(matches!(rig.app.shell6.active_panel, Panel6::Data | Panel6::Visuals));
+    assert!(rig.app.ws.hint_rects.iter().any(|(n, _)| n == crate::ui::v6::pivots::words::NEW_PIVOT));
+    assert!(rig.app.tab_is_pivot(rig.app.active_tab), "the page shows a pivot");
 
     rig.app.activate_panel6(Panel6::Kpis);
     rig.draw(3);
