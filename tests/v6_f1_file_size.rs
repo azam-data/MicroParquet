@@ -15,7 +15,6 @@ const FAIL_LINES: usize = 2_500;
 /// Files over `FAIL_LINES` when the rule came in, with their size then. Lower a size when a file shrinks; never raise
 /// one, and never add a file.
 const GRANDFATHERED: &[(&str, usize)] = &[
-    ("src/app.rs", 2616),
     ("src/banking.rs", 2612),
     ("src/charts/layout.rs", 2737),
     ("src/engine.rs", 4517),

@@ -1694,7 +1694,7 @@ impl MicroParquetApp {
                         child.label(egui::RichText::new(format!("\u{25cf} Selected: {}", c.chip())).size(theme::TEXT_LABEL).color(tk.accent));
                     }
                     let h = (child.available_height() - theme::SPACE_XS).max(theme::SPACE_L);
-                    let ctx = crate::ui::chart_render::DrillCtx { kind_ok: data.spec.kind.drill_reason().is_none(), has_drill: data.spec.has_drill(), can_down: data.spec.has_drill() && !data.spec.at_last_level(), next_level: data.spec.drill.get(data.spec.depth() + 1).map(|l| l.name.clone()).unwrap_or_default(), rows_unavailable: None, blocked: None, page: true };
+                    let ctx = crate::ui::chart_render::DrillCtx { kind_ok: data.spec.kind.drill_reason().is_none(), has_drill: data.spec.has_drill(), can_down: data.spec.has_drill() && !data.spec.at_last_level(), next_level: data.spec.drill.get(data.spec.depth() + 1).map(|l| l.name.clone()).unwrap_or_default(), rows_unavailable: None, blocked: None, page: true, click_off: false };
                     let shown = crate::ui::chart_render::show_chart_with(&mut child, egui::Id::new(("dash_chart", item.id.clone())), data, &opts, Some(h), Some(&ctx));
                     match shown.action {
                         Some(crate::ui::chart_render::ChartAction::CrossFilter(m)) => match CrossPick::from_chart(&data.spec, &m.category, &item.id, res.data_tab.as_deref()) {

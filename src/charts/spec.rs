@@ -656,6 +656,21 @@ pub struct ChartSpec {
     /// Notes on the chart ("policy rate cut"): a numbered marker over a category, and the text in the footnote of every output.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub annotations: Vec<ChartNote>,
+
+    // ---- v6 V1 (format 8) ----
+    /// "Sort ▲": with `by_value`, the categories smallest first. Off = largest first, as before.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sort_ascending: bool,
+    /// Analytics: a line at the average of the bars or points shown ("Average"), worked out again with every calculation.
+    #[serde(skip_serializing_if = "is_false")]
+    pub average_line: bool,
+    /// Analytics: a straight trend line (least squares) through the first series, drawn over the marks.
+    #[serde(skip_serializing_if = "is_false")]
+    pub trend: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// The most notes a chart carries: more than this is a page of text, not a note on a chart.
@@ -759,6 +774,9 @@ impl Default for ChartSpec {
             forecast: None,
             target: None,
             annotations: Vec::new(),
+            sort_ascending: false,
+            average_line: false,
+            trend: false,
         }
     }
 }
@@ -859,14 +877,14 @@ impl ChartSpec {
     /// The settings that change the numbers (not the look): when they change the worker recalculates.
     pub fn calc_key(&self) -> String {
         format!(
-            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{:?}|{:?}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
             self.category,
             self.series,
             self.value,
             self.weight,
             (self.agg, self.time),
             self.order,
-            self.by_value,
+            (self.by_value, self.sort_ascending),
             self.top_n,
             self.measures,
             self.size,

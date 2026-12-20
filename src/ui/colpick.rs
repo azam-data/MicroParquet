@@ -10,7 +10,8 @@ pub fn hit(q: &str, name: &str) -> bool {
     q.is_empty() || name.to_lowercase().contains(q)
 }
 
-/// A muted line when the search matches nothing.
+/// A muted line when the search matches nothing (the banking dialogs use it).
+#[cfg_attr(not(feature = "banking"), allow(dead_code))]
 pub fn no_match(ui: &mut egui::Ui, q: &str, any: bool) {
     if !q.is_empty() && !any {
         ui.label(egui::RichText::new("No column matches.").color(ui.visuals().weak_text_color()));

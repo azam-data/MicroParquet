@@ -56,6 +56,7 @@ impl MicroParquetApp {
             rows_unavailable,
             blocked,
             page: false,
+            click_off: false,
         }
     }
 

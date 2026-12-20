@@ -131,7 +131,7 @@ fn t1_a_macro_with_filter_rows_loads_and_gives_the_same_rows() {
     let src = source(&d);
     // A FilterRows step, no FilterGroup anywhere.
     let json = r#"{
-        "format_version": 7, "summary": {}, "name": "old", "description": "", "created_at": "2026-01-01 10:00",
+        "format_version": 8, "summary": {}, "name": "old", "description": "", "created_at": "2026-01-01 10:00",
         "enforce_balance_control": false, "control_column": null, "optional_ingestion_schema": null,
         "steps": [ { "FilterRows": { "column": "Brancd", "operator": "Eq", "value": "DHK", "keep_matching": true } } ]
     }"#;

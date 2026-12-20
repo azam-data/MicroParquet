@@ -237,7 +237,7 @@ impl MicroParquetApp {
                 summary: t.summary.clone(),
                 control_col: t.control_col.clone(),
                 chart: self.settings.chart.get(&tab_key(t)).cloned(),
-                chart_tab: self.chart_tabs.get(&t.id).and_then(|i| i.source_tab.map(|s| (i.data.spec.clone(), s))),
+                chart_tab: self.chart_tabs.get(&t.id).and_then(|i| i.source_tab.map(|s| (i.next_spec.clone().unwrap_or_else(|| i.data.spec.clone()), s))),
                 kept: self.project.kept.get(&t.id).cloned(),
             })
             .collect()

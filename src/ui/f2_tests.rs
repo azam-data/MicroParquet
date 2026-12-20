@@ -67,17 +67,17 @@ fn f2_screen_code_changes_are_applied_and_logged_in_the_same_frame() {
     let mut rig = crate::ui::render_tests_p4::Rig { app, ctx, input, what: "f2".into() };
     rig.draw(2);
     let app = &mut rig.app;
-    app.activate_panel6(Panel6::Visuals);
-    app.shell6.propose_edit(Panel6::Visuals, "Add Balance to Values");
-    app.shell6.shelf_vals.push("Balance".into());
+    app.activate_panel6(Panel6::ReportStudio);
+    app.shell6.propose_edit(Panel6::ReportStudio, "Edit report");
+    app.shell6.report.title = "Monthly pack".into();
     assert!(app.project.step_log.is_empty(), "not applied before the end of the frame");
     rig.draw(1);
     let app = &mut rig.app;
     assert!(app.shell6.proposed.is_empty());
-    assert_eq!(changes(app), vec![("Visuals".to_string(), "Add Balance to Values".to_string())]);
+    assert_eq!(changes(app), vec![("Report".to_string(), "Edit report".to_string())]);
     app.undo_across_panels();
-    assert!(app.shell6.shelf_vals.is_empty(), "undo takes the field back");
-    assert_eq!(changes(app)[1], ("Visuals".to_string(), "Undo: Add Balance to Values".to_string()));
+    assert!(app.shell6.report.title.is_empty(), "undo takes the title back");
+    assert_eq!(changes(app)[1], ("Report".to_string(), "Undo: Edit report".to_string()));
 }
 
 #[test]

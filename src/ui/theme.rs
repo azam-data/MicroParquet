@@ -751,9 +751,8 @@ pub const PIVOT_AREA_ONE_ROW_MIN_W: f32 = 170.0;
 pub const PIVOT_VALUES_SHARE: f32 = 1.5;
 /// Filters, Columns and Rows: the areas of one share each.
 pub const PIVOT_PLAIN_AREAS: f32 = 3.0;
-/// U2 checks: the share of the window the pivot preview is at least as wide as, and the tallest the Visuals shelves' row may be.
+/// U2 checks: the share of the window the pivot preview is at least as wide as.
 pub const PIVOT_PREVIEW_MIN_SHARE: f32 = 0.55;
-pub const SHELF_ROW_MAX_H: f32 = 80.0;
 pub const PIVOT_FIELDS_W: f32 = 240.0;
 /// The field list takes at most this share of the dialog's width.
 pub const PIVOT_FIELDS_MAX_SHARE: f32 = 0.35;
@@ -879,8 +878,6 @@ pub const CHART_TAB_LINK_CHECK_S: f64 = 0.4;
 /// How faint a chart tab is drawn while its source tab is closed (Phase 8 W5).
 pub const CHART_TAB_DIMMED_OPACITY: f32 = 0.45;
 pub const CHART_MIN_H: f32 = 175.0;
-/// R4: the height of the chart under the Visuals shelves: room for its axes and labels at 125% scaling on a 1920 × 1080 screen.
-pub const SHELF_CHART_H: f32 = 320.0;
 pub const CHART_MAX_H: f32 = 520.0;
 pub const CHART_BAR_W: f64 = 0.65;
 /// The chart's controls and marks.
@@ -2162,8 +2159,6 @@ mod tests {
 pub const DASH_LEFT_W: f32 = 120.0;
 /// The width of the page and item properties.
 pub const DASH_RIGHT_W: f32 = 216.0;
-/// R19: the height an open chart or table keeps under the Visuals library; on a shorter window the library starts folded.
-pub const VISUALS_MIN_CONTENT_H: f32 = 300.0;
 /// What a text box in the properties keeps clear of the panel's edge.
 pub const DASH_PROPS_PAD: f32 = 24.0;
 pub const DASH_LABEL_EDIT_W: f32 = 110.0;
@@ -2395,10 +2390,8 @@ pub const ASSISTANT_ASK_W: f32 = 64.0;
 pub const PICK_SEARCH_MIN: usize = 6;
 /// The search box's width in a column menu (the list can be narrower than the box).
 pub const PICK_SEARCH_W: f32 = 200.0;
-/// The height of the list under the search box in the shelves' "+ Add" menus.
+/// The height of the list under the search box in a "+ Add" menu.
 pub const PICK_MENU_LIST_H: f32 = 260.0;
-/// R20: room for "Also add to Data as a data source" in the pivot builder's footer.
-pub const PIVOT_FOOTER_CHOICE_W: f32 = 250.0;
 /// R20: the height a searchable list is taken to have before it was first drawn (to open it above when there is no room below).
 pub const PICK_POPUP_GUESS_H: f32 = 100.0;
 /// R20: the drop-down triangle of a searchable list, as a share of the icon box (as egui draws its own).
@@ -2411,5 +2404,7 @@ pub use crate::ui::theme_measures::*;
 /// v6 D4: the PDF import page sizes (`PDF_*`).
 pub use crate::ui::theme_pdf::*;
 pub use crate::ui::theme_pivots::*;
+/// v6 V1: the Visuals page sizes (`VIS_*`).
+pub use crate::ui::theme_visuals::*;
 /// v6 V3: the KPIs page sizes (`KPIS_*`).
 pub use crate::ui::theme_kpis::*;

@@ -1,4 +1,4 @@
-//! R14: the Visuals library and Send to. The library lists the project's pivots, charts, extended charts and tables; each can be
+//! R14: Send to. The project's pivots, charts and extended charts can each be
 //! sent to the dashboard or the report, and both show the numbers the engine works out once (same tab, same engine path).
 
 use crate::ui::library::VisualRef;
@@ -9,7 +9,7 @@ use micro_parquet::dashboard::{DashItemKind, ItemData};
 use micro_parquet::models::{PivotAgg, PivotSpec, PivotValue, TransformStep};
 use micro_parquet::project::SavedExtendedChart;
 use micro_parquet::report_studio::{DesignBlockKind, ReportBlock, ReportDesign};
-use micro_parquet::shell6::{AppMode, Panel6, VisualFilter};
+use micro_parquet::shell6::{AppMode, Panel6};
 use polars::prelude::{DataFrame, NamedFrom, Series};
 
 const BRANCHES: [&str; 4] = ["Dhaka", "Chattogram", "Sylhet", "Khulna"];
@@ -66,26 +66,6 @@ fn worked_out(r: &Rig) -> bool {
         _ => items.get(&crate::app::report_item_id(&b.id)).is_some_and(|v| v.pending.is_none() && (v.data.is_some() || v.error.is_some())),
     });
     dash_ok && rep_ok && !r.app.shell6.report_live_loading
-}
-
-#[test]
-fn r14_the_library_lists_each_kind_and_the_chips_filter_it() {
-    let (mut rig, data, chart, pivot) = rig("r14_list");
-    rig.app.upsert_extended_chart(combo(&data));
-    let all = rig.app.library_items(VisualFilter::All);
-    assert_eq!(all.len(), 4, "pivot, chart, extended chart and the data table: {all:?}");
-    assert!(matches!(&all[0], VisualRef::Pivot { key, .. } if *key == pivot));
-    assert!(matches!(&all[1], VisualRef::Chart { key, .. } if *key == chart));
-    assert!(matches!(&all[2], VisualRef::Extended(c) if c.kind == "Combo"));
-    assert!(matches!(&all[3], VisualRef::Table { key, .. } if *key == data));
-    assert_eq!(rig.app.library_items(VisualFilter::Pivots).len(), 1);
-    assert_eq!(rig.app.library_items(VisualFilter::Charts).len(), 2, "a chart tab and an extended chart");
-    assert_eq!(rig.app.library_items(VisualFilter::Tables).len(), 1);
-    assert!(rig.app.library_items(VisualFilter::Kpis).is_empty());
-    // the Visuals panel draws the library without a panic, in a project and with a filter on
-    rig.app.activate_panel6(Panel6::Visuals);
-    rig.app.shell6.visual_filter = VisualFilter::Charts;
-    rig.draw(3);
 }
 
 #[test]
@@ -148,15 +128,11 @@ fn r14_a_chart_a_pivot_and_an_extended_chart_sent_to_the_dashboard_and_the_repor
 #[test]
 fn r14_send_to_says_what_it_cannot_do_and_viewer_mode_refuses_it() {
     let (mut rig, data, _chart, pivot) = rig("r14_refuse");
-    // a data table can go in the report, not on a dashboard
-    let table = VisualRef::Table { key: data.clone(), title: "Accounts".into() };
-    assert!(rig.app.send_visual_to_dashboard(&table).unwrap_err().contains("data table"));
-    rig.app.send_visual_to_report(&table).expect("a table in the report");
     // a saved extended chart that does not name its table is refused, with what to do
     let mut loose = combo("");
     loose.tab.clear();
     let e = rig.app.send_visual_to_report(&VisualRef::Extended(loose)).unwrap_err();
-    assert!(e.contains("save the chart again"), "{e}");
+    assert!(e.contains("does not name its table"), "{e}");
     // a form the PDF can't draw is refused
     let mut gauge = combo(&data);
     gauge.kind = "Gauge".into();

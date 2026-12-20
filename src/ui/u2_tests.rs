@@ -101,42 +101,6 @@ fn darks() -> Vec<bool> {
     }
 }
 
-/// The highest box with this text under the top bar (the status bar may repeat a word lower down).
-fn first_box(p: &Painted, text: &str) -> Option<egui::Rect> {
-    p.boxes.iter().filter(|(t, r)| t == text && r.top() >= theme::SHELL_TOP_BAR_H).map(|(_, r)| *r).min_by(|a, b| a.top().total_cmp(&b.top()))
-}
-
-#[test]
-fn u2_the_four_visuals_shelves_sit_in_one_row_and_leave_the_room_to_the_chart() {
-    for size in SIZES {
-        for dark in darks() {
-            let mut s = Shot::new("visuals", size, dark);
-            s.app.activate_panel6(Panel6::Visuals);
-            s.app.shell6.shelf_rows = vec![category_col().to_string()];
-            s.app.shell6.shelf_vals = vec![value_col().to_string()];
-            s.app.shell6.sync_shelves_to_chart_studio();
-            let p = s.draw(6);
-            let what = s.what.clone();
-            let titles: Vec<egui::Rect> = ["Rows", "Columns", "Values", "Filters"].iter().map(|t| first_box(&p, t).unwrap_or_else(|| panic!("{what}: the shelf '{t}' is drawn"))).collect();
-            for pair in titles.windows(2) {
-                assert!((pair[0].top() - pair[1].top()).abs() < 1.0, "{what}: the shelves share one row: {titles:?}");
-                assert!(pair[0].right() < pair[1].left(), "{what}: the shelves run left to right without overlap: {titles:?}");
-            }
-            // the shelves' card: from the titles to the "No fields" lines under them (Columns and Filters are empty here)
-            let empty = p.boxes.iter().filter(|(t, _)| t == "No fields").map(|(_, r)| r.bottom()).fold(0.0_f32, f32::max);
-            let card_h = empty - titles[0].top();
-            assert!(empty > titles[0].top() && card_h < theme::SHELF_ROW_MAX_H, "{what}: the shelves take one short row ({card_h} pt)");
-            let screen = s.ctx.screen_rect();
-            for (t, r) in &p.boxes {
-                if r.top() < empty && r.bottom() > titles[0].top() && r.left() > theme::RAIL_W {
-                    assert!(r.right() <= screen.right() + 0.5, "{what}: '{t}' {r:?} is inside the window");
-                }
-            }
-            s.picture(&format!("{}_visuals", size.3));
-        }
-    }
-}
-
 #[test]
 fn u2_the_data_side_panel_starts_folded_and_opens_on_a_step_or_a_column() {
     for size in SIZES {

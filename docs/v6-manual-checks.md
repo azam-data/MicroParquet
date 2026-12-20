@@ -201,6 +201,22 @@ Compare with `pivotry/v6-shots/d5/prototype_Share-*.png` (prototype) and `app_mi
 - [ ] Viewer mode: exports and Copy are not offered as edits (they still work where they only read).
 - [ ] Known gaps (docs/v6-d5-decisions.md): save box and checks before each export (the prototype downloads at once), Copy takes the page's rows, Macros ▾ stays until E2.
 
+## V1: Visuals page (PR in progress)
+Compare with `pivotry/v6-shots/v1/prototype_Visuals*.png` (prototype) and `app_microparquet_Visuals*.png` (app); dark ones are yours.
+- [ ] Open a file and go to Visuals in the rail. With no visual yet, "+ New Visual" makes one: a column chart of the first text column by the first balance column. The 40 px toolbar, the card (title, one-line description, chart), the tab bar at the bottom and the inspector (Build, Format, Analytics) on the right are there; no tab strip or ribbon above.
+- [ ] Check one bar against Excel: the sum of that group's balances over every row of the file.
+- [ ] Build: hover a field: X, Y1 and Y2 show. X adds a drill level (chips "1. Region", "2. Segment"; × removes one). Y1 replaces the Left Y value; a rate field (for example Rate_Pct) becomes WAVG, weighted by the balance column, never a plain sum. Y2 makes the chart a Combo.
+- [ ] Combo: bars for the Left Y and, under them, a line panel for the Right Y on the same categories (the app has no second axis). Check one rate point against Excel: SUMPRODUCT(balance, rate) / SUM(balance) for that group. "Clear" removes the Right Y.
+- [ ] Chart types: Column, Bar, Line, Donut, Waterfall draw; Treemap and Bullet are greyed with the reason. "Table" opens Pivots. "More charts…" opens the gallery and a card picked there changes this visual.
+- [ ] Toolbar: Sort ▼/▲ flips the order of the bars; "Top 3 + Other" and "Top 5 + Other" fold the rest into Other; Show Data Table opens the table under the chart. ↑ goes up a drill level; with ↓ on, a click on a bar drills into it; right-click a bar: its name, Drill down, Show rows.
+- [ ] Analytics: Reference Line Average draws the mean of the bars; Target with a number draws that line; Trend draws a dashed straight line through the bars; Forecast (needs a date on X) adds the periods typed; Point Callout puts the text on the largest bar.
+- [ ] Format: units (Auto, K, L, M, Cr, B), Data Labels on/off, highlight one category, colour per category (swatch opens the colour picker), Reset All.
+- [ ] Export ▾: Interactive HTML, Excel, PowerPoint and Chart book save as before (PNG greyed). Copy JSON, Send to Dashboard, Send to Report work. Pop out opens the visual in its own window; closing it brings it back.
+- [ ] Every change above can be undone with Ctrl+Z on Visuals and is in the step log. Save, close and reopen the project: the visuals, their sort, average line and trend are back. (Projects are now version 8: older ones are refused.)
+- [ ] Viewer mode: no inspector; buttons that change a visual say Viewer mode is read-only.
+- [ ] Data ribbon ▸ View: "Chart this result" and "Open saved chart" (and in MicroParquet "Analytics panel") now live here (they were in the old Visuals toolbar).
+- [ ] Known gaps (see docs/v6-v1-decisions.md): Combo is two linked panels, no Style Preset, ⇊ and ⑂ greyed, trend is a straight line (not a moving average), average line is the app's thin grey line, one colour per series, no PNG export, no drag and drop, field list is the visual's own table only.
+
 ## V3: KPIs page (PR in progress)
 Compare with `pivotry/v6-shots/v3/prototype_KPIs*.png` (prototype) and `app_microparquet_KPIs*.png` (app); dark ones are yours.
 - [ ] Open a plain file (no project). KPIs page: toolbar "KPI cards", "+ KPI from a column…" and "+ New KPI card", empty canvas with the hint. Press "+ KPI from a column…": pick Balance, "Closing balance (stock)", Add card. The card shows the balance; compare it with the grid's total.

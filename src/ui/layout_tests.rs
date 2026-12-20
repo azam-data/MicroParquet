@@ -940,6 +940,7 @@ fn no_size_literal_is_left_outside_theme_rs() {
                         | "theme_measures.rs"
                         | "theme_pdf.rs"
                         | "theme_pivots.rs"
+                        | "theme_visuals.rs"
                         | "tests.rs"
                         | "tile.rs"
                         | "motion.rs"

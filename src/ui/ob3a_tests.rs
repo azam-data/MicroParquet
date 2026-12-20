@@ -6,7 +6,7 @@
 use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
 use crate::ui::shell6::{
-    render_report_studio_panel, render_visuals_shelf_bar,
+    render_report_studio_panel,
     Shell6Ui,
 };
 use micro_parquet::shell6::{AppMode, Panel6};
@@ -31,15 +31,6 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
                             let list = model.measure_list();
                             let view = crate::ui::v6::measures::MeasuresView { list: &list, has_active_table: false, date_columns: &[], can_make_model_measures: false, unit: None };
                             let _ = crate::ui::v6::measures::render_measures_page(ui, &mut state, &view);
-                        }
-                        Panel6::Visuals => {
-                            render_visuals_shelf_bar(
-                                ui,
-                                &mut state,
-                                &["Region", "Country", "Branch", "Product", "Channel"],
-                                &["Quarter"],
-                                &["Total Revenue"],
-                            );
                         }
                         Panel6::ReportStudio => {
                             render_report_studio_panel(ui, &mut state, "Monthly Executive Pack");
@@ -620,18 +611,10 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
     }
     assert_eq!(app.tabs.len(), 1);
 
-    // 1. Interactive Visuals shelves: unlimited Rows levels (4 levels) + sync to chart studio + the one undo stack
-    app.activate_panel6(Panel6::Visuals);
-    app.shell6.propose_edit(Panel6::Visuals, "Add Region to Rows");
-    app.shell6.shelf_rows = vec!["Region".into(), "Branch".into(), "Segment".into(), "Product".into()];
-    app.shell6.shelf_cols = vec!["Quarter".into()];
-    app.shell6.shelf_vals = vec!["Amount".into(), "Profit".into()];
-    app.shell6.shelf_filters = vec!["Region".into()];
-    app.shell6.sync_shelves_to_chart_studio();
-    assert_eq!(app.shell6.shelf_rows.len(), 4, "Rows shelf must support unlimited fields");
-    assert_eq!(app.shell6.charts_abc.cat_col, "Region");
-    assert_eq!(app.shell6.charts_abc.val_col, "Amount");
-    assert_eq!(app.shell6.charts_abc.val2_col, "Profit");
+    // 1. A Report page edit goes on the one undo stack (v6 V1: the old Visuals shelves are gone)
+    app.activate_panel6(Panel6::ReportStudio);
+    app.shell6.propose_edit(Panel6::ReportStudio, "Edit report");
+    app.shell6.report.title = "Monthly pack".into();
 
     // Global Ctrl+Z across panels undoes the shelf change, Ctrl+Y redoes it
     let undo_evt = egui::Event::Key {
@@ -651,8 +634,8 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
         |c| app.frame_ui(c),
     );
     assert!(
-        app.shell6.shelf_rows.is_empty(),
-        "Ctrl+Z must undo Visuals shelf edit via the pages undo stack (status: {})",
+        app.shell6.report.title.is_empty(),
+        "Ctrl+Z must undo the report edit via the pages undo stack (status: {})",
         app.status_message
     );
     assert!(app.status_message.contains("Undid:"), "status: {}", app.status_message);
@@ -673,7 +656,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
         },
         |c| app.frame_ui(c),
     );
-    assert_eq!(app.shell6.shelf_rows.len(), 4, "Ctrl+Y must redo Visuals shelf edit via the pages undo stack");
+    assert_eq!(app.shell6.report.title, "Monthly pack", "Ctrl+Y must redo the report edit via the pages undo stack");
     assert!(app.status_message.contains("Redid:"), "status: {}", app.status_message);
 
     // 2. Viewer mode read-only enforcement blocks edits and saving over the project

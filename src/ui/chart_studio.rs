@@ -130,10 +130,23 @@ impl MicroParquetApp {
     pub(crate) fn open_chart_gallery(&mut self) {
         self.chart_gallery = ChartGalleryState::default();
         self.active_tool = ActiveToolModal::ChartGallery;
+        // v6 V1: only the Visuals page's "More charts…" sends the card to a visual (it sets this after opening)
+        self.shell6.visuals_page.gallery_for = None;
     }
 
     /// Takes a card: the form, laid out as the card says, on the columns the tab has; the studio shows it.
     pub(crate) fn chart_use_card(&mut self, card: &Card) {
+        if let Some(id) = self.shell6.visuals_page.gallery_for.take() {
+            // v6 V1: the card's form goes on the visual, which keeps its own fields
+            self.visual_edit(id, format!("Chart type {}", card.name), |s| {
+                if micro_parquet::charts::visual::is_combo(s) {
+                    micro_parquet::charts::visual::set_type(s, micro_parquet::charts::visual::VisualType::Column, None)?;
+                }
+                apply_card(s, card);
+                Ok(true)
+            });
+            return;
+        }
         self.chart_attach_tab_pub();
         let cols = self.chart_suggest_columns();
         let mut spec = self.chart.spec.clone();

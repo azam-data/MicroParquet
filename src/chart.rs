@@ -250,6 +250,11 @@ pub fn compute_chart_fixed(lf: LazyFrame, spec: &ChartSpec, fixed: Option<&Fixed
             (None, None) => Ordering::Equal,
         }
         .then_with(|| SortOrder::Natural.compare(&key(a), &key(b))));
+        // v6 V1 "Sort ▲": smallest first (the blank-valued ones stay last)
+        if spec.sort_ascending {
+            let valued = categories.iter().filter(|c| by_value_of.contains_key(*c)).count();
+            categories[..valued].reverse();
+        }
     } else {
         categories.sort_by(|a, b| spec.order.compare(&key(a), &key(b)));
     }
