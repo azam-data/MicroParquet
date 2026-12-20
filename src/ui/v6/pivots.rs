@@ -1,17 +1,73 @@
-//! v6 S1: the Pivots page. It lists the pivots of the open tables and starts a new one with the existing pivot builder.
-//! The full page (Compact and Tabular layouts, sort lists, export) is session M3.
+//! v6 M3: the Pivots page, as the prototype draws it (`renderPivotStudio`): the 40 px toolbar (layout switch, totals, sort lists, send,
+//! copy, export), the matrix in a card on the canvas, the tab bar of pivots with "+ New Pivot", and (Author mode) the inspector with the
+//! fields and the Rows, Columns, Values and Filters wells (`pivots_inspector`).
+//!
+//! The numbers and the grid are the pivot tab's own (the engine's table, or its Nested view); this file only lays out and asks.
 
-use super::words as w;
+use super::model::{button, button_size, colours, galley, Look, Mc};
+use super::top_bar::{seg, seg_height, seg_width};
 use crate::ui::prelude::*;
 use micro_parquet::commands::CommandId;
-use micro_parquet::shell6::Panel6;
-use micro_parquet::workspace::View;
+use micro_parquet::models::PivotLayout;
+
+/// The wording of the page, in one place (the prototype's words).
+pub mod words {
+    pub const COMPACT: &str = "Compact (Nested)";
+    pub const TABULAR: &str = "Tabular (Side by side)";
+    pub const TOTALS_ON: &str = "Totals: On";
+    pub const TOTALS_OFF: &str = "Totals: Off";
+    pub const TOTALS_TIP: &str = "Show or hide the Grand total row and the Total column";
+    pub const PROMOTE: &str = "Promote to Chart";
+    pub const TO_DASHBOARD: &str = "Send to Dashboard";
+    pub const TO_REPORT: &str = "Send to Report";
+    pub const COPY: &str = "Copy Table";
+    pub const SORT_LISTS: &str = "Sort lists\u{2026}";
+    pub const SORT_LISTS_TIP: &str = "Custom sort lists: e.g. 0-30D, 31-90D, 91-180D \u{2026} instead of A\u{2013}Z";
+    pub const EXPORT: &str = "Export \u{25be}";
+    pub const NEW_PIVOT: &str = "+ New Pivot";
+    pub const HINT: &str = "Double-click any cell for Underlying Source Rows";
+    pub const NEED_TABLE: &str = "Open a table first: a pivot is built from one.";
+    pub const NO_PIVOTS: &str = "No pivots yet. Press + New Pivot to build one from the open table.";
+    pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to change a pivot.";
+    pub const EXPORTS: [(CommandIdWord, &str); 5] = [
+        (CommandIdWord::Xlsx, "Excel workbook (.xlsx)\u{2026}"),
+        (CommandIdWord::Csv, "CSV (.csv)\u{2026}"),
+        (CommandIdWord::Parquet, "Parquet (.parquet)\u{2026}"),
+        (CommandIdWord::Pdf, "PDF report (.pdf)\u{2026}"),
+        (CommandIdWord::Pptx, "PowerPoint slide (.pptx)\u{2026}"),
+    ];
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum CommandIdWord {
+        Xlsx,
+        Csv,
+        Parquet,
+        Pdf,
+        Pptx,
+    }
+}
 
 /// One pivot the page lists: its tab and title.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PivotEntry {
     pub tab_idx: usize,
     pub title: String,
+}
+
+/// What the page's buttons ask for, applied after drawing.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum PivotAct {
+    Layout(PivotLayout),
+    Totals,
+    SortLists,
+    Promote,
+    ToDashboard,
+    ToReport,
+    Copy,
+    Export(words::CommandIdWord),
+    NewPivot,
+    SelectTab(usize),
+    CloseTab(usize),
+    Inspector(crate::ui::v6::pivots_inspector::InspectorAct),
 }
 
 impl MicroParquetApp {
@@ -24,68 +80,291 @@ impl MicroParquetApp {
     }
 
     /// The first tab that is a table (not a pivot, not a chart).
-    fn first_plain_table(&self) -> Option<usize> {
+    pub(crate) fn first_plain_table(&self) -> Option<usize> {
         self.tabs.iter().enumerate().position(|(i, t)| !self.tab_is_pivot(i) && !self.chart_tabs.contains_key(&t.id))
     }
 
-    /// Opens the pivot of tab `idx` where it is listed: the Visuals page when it was sent there, else Data.
-    pub(crate) fn open_pivot_entry(&mut self, idx: usize) {
-        if idx >= self.tabs.len() {
-            return;
+    /// The page: the active tab is a pivot (the first one when it is not).
+    pub(crate) fn render_pivots_page(&mut self, ui: &mut egui::Ui) {
+        let m = colours(self.dark_mode);
+        let entries = self.pivot_entries();
+        if let Some(first) = entries.first() {
+            if !entries.iter().any(|e| e.tab_idx == self.active_tab) {
+                self.active_tab = first.tab_idx;
+                self.selected_column = None;
+                self.init_tool_defaults_from_active_tab();
+            }
         }
-        let panel = if self.tab_visible_in(View::Report, idx) { Panel6::Visuals } else { Panel6::Data };
-        self.activate_panel6(panel);
-        self.active_tab = idx;
-        self.selected_column = None;
-        self.init_tool_defaults_from_active_tab();
+        let mg = theme::MARGIN_CENTRAL;
+        let full = egui::Rect::from_min_max(ui.max_rect().min - egui::vec2(mg.left, mg.top), ui.max_rect().max + egui::vec2(mg.right, mg.bottom));
+        let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full).layout(egui::Layout::top_down(egui::Align::Min)));
+        page.set_clip_rect(full.intersect(ui.clip_rect().expand2(egui::vec2(mg.left, mg.top))));
+        let ui = &mut page;
+        ui.painter().rect_filled(full, 0.0, m.canvas);
+        let mut rects: Vec<(String, egui::Rect)> = Vec::new();
+        let mut acts: Vec<PivotAct> = Vec::new();
+        let read_only = self.shell6.mode.is_read_only();
+        let active = entries.iter().find(|e| e.tab_idx == self.active_tab).cloned();
+        let spec = self.active_pivot().map(|(_, s)| s);
+
+        // toolbar
+        let bar = egui::Rect::from_min_size(full.min, egui::vec2(full.width(), theme::PIV_TOOLBAR_H));
+        self.pivot_toolbar(ui, bar, &m, spec.as_ref(), read_only, &mut acts, &mut rects);
+
+        // body: the matrix column and the inspector
+        let body = egui::Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), full.max);
+        let show_inspector = !read_only && active.is_some();
+        let inspector_w = if show_inspector { theme::PIV_INSPECTOR_W.min(body.width() * 0.5) } else { 0.0 };
+        let main = egui::Rect::from_min_max(body.min, egui::pos2(body.right() - inspector_w, body.bottom()));
+        let tabs_bar = egui::Rect::from_min_max(egui::pos2(main.left(), main.bottom() - theme::PIV_TABS_H), main.max);
+        let canvas = egui::Rect::from_min_max(main.min, egui::pos2(main.right(), tabs_bar.top()));
+        self.pivot_canvas(ui, canvas, &m, active.as_ref(), has_table(self), &mut rects);
+        self.pivot_tab_bar(ui, tabs_bar, &m, &entries, read_only, &mut acts, &mut rects);
+        if show_inspector {
+            let side = egui::Rect::from_min_max(egui::pos2(body.right() - inspector_w, body.top()), body.max);
+            self.pivot_inspector(ui, side, &m, spec.as_ref(), &mut acts);
+        }
+        self.ws.hint_rects = rects;
+        for a in acts {
+            self.apply_pivot_act(ui.ctx(), a);
+        }
     }
 
-    pub(crate) fn render_pivots_page(&mut self, ui: &mut egui::Ui) {
-        let tk = theme::active_tokens(self.dark_mode);
-        let entries = self.pivot_entries();
-        let has_table = self.first_plain_table().is_some();
-        let mut open: Option<usize> = None;
-        let mut new_pivot = false;
-        let mut rects: Vec<(String, egui::Rect)> = Vec::new();
-        egui::Frame::none().inner_margin(egui::Margin::same(theme::SPACE_L)).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = theme::SPACE_S;
-            ui.label(theme::semibold(w::PIVOTS_TITLE).size(theme::TEXT_HINT_TITLE).color(tk.ink));
-            ui.label(egui::RichText::new(w::PIVOTS_LINE).color(tk.muted));
-            if !self.shell6.mode.is_read_only() {
-                let b = ui
-                    .add_enabled(has_table, egui::Button::new(format!("{}  {}", theme::ph::PLUS, w::PIVOTS_NEW)))
-                    .on_hover_text(w::PIVOTS_NEW_TIP)
-                    .on_disabled_hover_text(w::PIVOTS_NEED_TABLE);
-                rects.push((w::PIVOTS_NEW.to_string(), b.rect));
-                new_pivot = b.clicked();
+    fn pivot_toolbar(&mut self, ui: &mut egui::Ui, bar: egui::Rect, m: &Mc, spec: Option<&PivotSpec>, read_only: bool, acts: &mut Vec<PivotAct>, rects: &mut Vec<(String, egui::Rect)>) {
+        let c = &m.c;
+        ui.painter().rect_filled(bar, 0.0, c.surface);
+        ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, theme::line(c.border));
+        let cy = bar.center().y;
+        let has_spec = spec.is_some();
+        let off = if !has_spec { Some(words::NEED_TABLE) } else if read_only { Some(words::READ_ONLY) } else { None };
+        let mut x = bar.left() + theme::PIV_TOOLBAR_PAD_X;
+        // the layout switch: Compact is the Nested layout, Tabular the Side by side one
+        let labels = [words::COMPACT, words::TABULAR];
+        let sw = seg_width(ui, &labels);
+        let sh = seg_height();
+        let seg_rect = egui::Rect::from_min_size(egui::pos2(x, cy - sh * 0.5), egui::vec2(sw, sh));
+        let nested = spec.is_some_and(|s| matches!(s.layout, PivotLayout::Nested { .. }));
+        rects.push(("Compact".to_string(), seg_rect));
+        if let Some(i) = seg(ui, "piv_layout", seg_rect, &[(labels[0], nested), (labels[1], has_spec && !nested)], "How the pivot's rows are shown", c) {
+            if off.is_none() {
+                acts.push(PivotAct::Layout(if i == 0 { PivotLayout::Nested { blank_line_after_group: false } } else { PivotLayout::SideBySide }));
             }
-            ui.add_space(theme::SPACE_S);
-            if entries.is_empty() {
-                let text = if has_table { w::PIVOTS_NONE } else { w::PIVOTS_NEED_TABLE };
-                ui.label(egui::RichText::new(text).color(tk.muted));
-            }
-            for e in &entries {
-                let r = ui.add(egui::Button::new(format!("{}  {}", theme::ph::GRID_NINE, e.title)).frame(false));
-                rects.push((format!("Pivot {}", e.title), r.rect));
-                if r.clicked() {
-                    open = Some(e.tab_idx);
-                }
-            }
-        });
-        self.ws.hint_rects = rects;
-        if new_pivot {
-            let ctx = ui.ctx().clone();
-            // the builder reads the active tab: a table, never a pivot
-            let active_ok = self.tabs.get(self.active_tab).is_some_and(|t| !self.tab_is_pivot(self.active_tab) && !self.chart_tabs.contains_key(&t.id));
-            if !active_ok {
-                if let Some(i) = self.first_plain_table() {
-                    self.active_tab = i;
-                }
-            }
-            self.run_command(&ctx, CommandId::Pivot);
         }
-        if let Some(i) = open {
-            self.open_pivot_entry(i);
+        x = seg_rect.right() + theme::PIV_TOOLBAR_GAP;
+        let totals_on = spec.is_some_and(|s| s.row_totals && s.column_totals);
+        let totals = if totals_on { words::TOTALS_ON } else { words::TOTALS_OFF };
+        let size = button_size(ui, totals, true);
+        let r = egui::Rect::from_min_size(egui::pos2(x, cy - size.y * 0.5), size);
+        if button(ui, r, totals, Look::Plain, true, off, m).on_hover_text(words::TOTALS_TIP).clicked() {
+            acts.push(PivotAct::Totals);
+        }
+        rects.push(("Totals".to_string(), r));
+
+        // the right group, from the right edge
+        let mut rx = bar.right() - theme::PIV_TOOLBAR_PAD_X;
+        let items: [(&str, Look, PivotAct, Option<&str>); 6] = [
+            (words::EXPORT, Look::Plain, PivotAct::Export(words::CommandIdWord::Xlsx), if has_spec { None } else { Some(words::NEED_TABLE) }),
+            (words::SORT_LISTS, Look::Plain, PivotAct::SortLists, None),
+            (words::COPY, Look::Plain, PivotAct::Copy, if has_spec { None } else { Some(words::NEED_TABLE) }),
+            (words::TO_REPORT, Look::Plain, PivotAct::ToReport, if has_spec { None } else { Some(words::NEED_TABLE) }),
+            (words::TO_DASHBOARD, Look::Plain, PivotAct::ToDashboard, if has_spec { None } else { Some(words::NEED_TABLE) }),
+            (words::PROMOTE, Look::Primary, PivotAct::Promote, if has_spec { None } else { Some(words::NEED_TABLE) }),
+        ];
+        for (label, look, act, why) in items {
+            let size = button_size(ui, label, true);
+            let r = egui::Rect::from_min_size(egui::pos2(rx - size.x, cy - size.y * 0.5), size);
+            rx = r.left() - theme::PIV_RIGHT_GAP;
+            // the changes of other pages need Author mode too
+            let why = why.or(if read_only && matches!(act, PivotAct::ToDashboard | PivotAct::ToReport | PivotAct::Promote) { Some(words::READ_ONLY) } else { None });
+            let resp = button(ui, r, label, look, true, why, m);
+            rects.push((label.to_string(), r));
+            if label == words::SORT_LISTS {
+                resp.clone().on_hover_text(words::SORT_LISTS_TIP);
+            }
+            if label == words::EXPORT {
+                let id = ui.id().with("piv_export_menu");
+                if resp.clicked() {
+                    ui.memory_mut(|mem| mem.toggle_popup(id));
+                }
+                egui::popup::popup_below_widget(ui, id, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+                    ui.set_min_width(size.x.max(theme::PIV_EXPORT_MENU_W));
+                    for (word, text) in words::EXPORTS {
+                        if ui.button(text).clicked() {
+                            acts.push(PivotAct::Export(word));
+                        }
+                    }
+                });
+            } else if resp.clicked() {
+                acts.push(act);
+            }
         }
     }
+
+    fn pivot_canvas(&mut self, ui: &mut egui::Ui, canvas: egui::Rect, m: &Mc, active: Option<&PivotEntry>, has_table: bool, rects: &mut Vec<(String, egui::Rect)>) {
+        let c = &m.c;
+        ui.painter().rect_filled(canvas, 0.0, m.canvas);
+        let inner = canvas.shrink(theme::PIV_CANVAS_PAD);
+        let Some(entry) = active else {
+            let text = if has_table { words::NO_PIVOTS } else { words::NEED_TABLE };
+            let g = galley(ui, text, theme::PIV_CARD_NAME, theme::family_medium(), c.muted, None);
+            ui.painter().galley(egui::pos2(inner.left(), inner.top()), g, c.muted);
+            return;
+        };
+        let card = inner;
+        ui.painter().add(m.shadow_md.as_shape(card, theme::PIV_CARD_RADIUS));
+        ui.painter().rect(card, egui::Rounding::same(theme::PIV_CARD_RADIUS), c.surface, theme::line(c.border));
+        let head_h = theme::PIV_CARD_HEAD_PAD.y * 2.0 + super::model::line_h(theme::PIV_CARD_NAME) + 1.0;
+        let head = egui::Rect::from_min_size(card.min, egui::vec2(card.width(), head_h));
+        ui.painter().hline(head.x_range(), head.bottom(), theme::line(c.border));
+        let name = galley(ui, &entry.title, theme::PIV_CARD_NAME, theme::family_semibold(), c.text, Some(card.width() * 0.5));
+        let ny = head.center().y - name.size().y * 0.5;
+        let nw = name.size().x;
+        ui.painter().galley(egui::pos2(head.left() + theme::PIV_CARD_HEAD_PAD.x, ny), name, c.text);
+        let hint_w = card.width() - nw - 3.0 * theme::PIV_CARD_HEAD_PAD.x;
+        if hint_w > 40.0 {
+            let hint = galley(ui, words::HINT, theme::PIV_CARD_HINT, theme::family_medium(), c.muted, Some(hint_w));
+            ui.painter().galley(egui::pos2(head.right() - theme::PIV_CARD_HEAD_PAD.x - hint.size().x, head.center().y - hint.size().y * 0.5), hint, c.muted);
+        }
+        rects.push(("Pivot matrix".to_string(), card));
+        // the matrix: the tab's own grid, under the head
+        let body = egui::Rect::from_min_max(egui::pos2(card.left() + 1.0, head.bottom() + 1.0), card.max - egui::vec2(1.0, 1.0));
+        let mut grid = ui.new_child(egui::UiBuilder::new().max_rect(body).layout(egui::Layout::top_down(egui::Align::Min)));
+        grid.set_clip_rect(body.intersect(ui.clip_rect()));
+        // the summary row's controls belong to a data table: a pivot's totals are its own rows
+        let summary = std::mem::replace(&mut self.show_summary_row, false);
+        self.render_table_area(&mut grid);
+        self.show_summary_row = summary;
+    }
+
+    fn pivot_tab_bar(&mut self, ui: &mut egui::Ui, bar: egui::Rect, m: &Mc, entries: &[PivotEntry], read_only: bool, acts: &mut Vec<PivotAct>, rects: &mut Vec<(String, egui::Rect)>) {
+        let c = &m.c;
+        ui.painter().rect_filled(bar, 0.0, c.surface);
+        ui.painter().hline(bar.x_range(), bar.top() + 0.5, theme::line(c.border));
+        let cy = bar.center().y;
+        let mut x = bar.left() + theme::PIV_TABS_PAD_X;
+        let many = entries.len() > 1;
+        for e in entries {
+            let on = e.tab_idx == self.active_tab;
+            let family = if on { theme::family_semibold() } else { theme::family_medium() };
+            let ink = if on { c.accent } else { c.text2 };
+            let g = galley(ui, &e.title, theme::PIV_TAB_TEXT, family, ink, Some(theme::PIV_TAB_MAX_TEXT_W));
+            let close_w = if many && !read_only { theme::PIV_TAB_GAP + theme::PIV_TAB_CLOSE } else { 0.0 };
+            let w = g.size().x + 2.0 * theme::PIV_TAB_PAD_X + close_w + 2.0;
+            let r = egui::Rect::from_min_size(egui::pos2(x, cy - theme::PIV_TAB_H * 0.5), egui::vec2(w, theme::PIV_TAB_H));
+            x = r.right() + theme::PIV_TABS_GAP;
+            if x > bar.right() {
+                break;
+            }
+            let resp = ui.interact(r, ui.id().with(("piv_tab", e.tab_idx)), egui::Sense::click());
+            if on {
+                let border = egui::Color32::from_rgba_unmultiplied(c.accent.r(), c.accent.g(), c.accent.b(), (theme::PIV_TAB_ACTIVE_BORDER_ALPHA * 255.0) as u8);
+                ui.painter().rect(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.accent_soft, theme::line(border));
+            } else if resp.hovered() {
+                ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.hover);
+            }
+            ui.painter().galley(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), g, ink);
+            rects.push((format!("Pivot {}", e.title), r));
+            if close_w > 0.0 {
+                let cr = egui::Rect::from_center_size(egui::pos2(r.right() - theme::PIV_TAB_PAD_X - theme::PIV_TAB_CLOSE * 0.5 - 1.0, cy), egui::Vec2::splat(theme::PIV_TAB_CLOSE + 4.0));
+                let cresp = ui.interact(cr, ui.id().with(("piv_tab_x", e.tab_idx)), egui::Sense::click());
+                let alpha = if cresp.hovered() { 1.0 } else { 0.6 };
+                ui.painter().text(cr.center(), egui::Align2::CENTER_CENTER, theme::ph::X, egui::FontId::proportional(theme::PIV_TAB_CLOSE), ink.gamma_multiply(alpha));
+                if cresp.clicked() {
+                    acts.push(PivotAct::CloseTab(e.tab_idx));
+                    continue;
+                }
+            }
+            if resp.clicked() && !on {
+                acts.push(PivotAct::SelectTab(e.tab_idx));
+            }
+        }
+        let new_size = button_size(ui, words::NEW_PIVOT, true);
+        let nr = egui::Rect::from_min_size(egui::pos2(x, cy - new_size.y * 0.5), new_size);
+        let off = if read_only {
+            Some(words::READ_ONLY)
+        } else if self.first_plain_table().is_none() {
+            Some(words::NEED_TABLE)
+        } else {
+            None
+        };
+        // `pv-btn pv-btn-ghost pv-btn-xs pv-accent font-semibold`: no frame, the accent colour
+        let resp = ui.interact(nr, ui.id().with("piv_new"), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
+        if off.is_none() && resp.hovered() {
+            ui.painter().rect_filled(nr, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+        }
+        let ink = if off.is_none() { c.accent } else { c.muted };
+        let g = galley(ui, words::NEW_PIVOT, theme::XS_BTN_TEXT, theme::family_semibold(), ink, None);
+        ui.painter().galley(nr.center() - g.size() * 0.5, g, ink);
+        rects.push((words::NEW_PIVOT.to_string(), nr));
+        let resp = match off {
+            Some(why) => resp.on_hover_text(why),
+            None => resp.on_hover_text("Build a pivot from the table that is open"),
+        };
+        if resp.clicked() && off.is_none() {
+            acts.push(PivotAct::NewPivot);
+        }
+    }
+
+    fn apply_pivot_act(&mut self, ctx: &egui::Context, act: PivotAct) {
+        use words::CommandIdWord as W;
+        match act {
+            PivotAct::Layout(l) => self.set_pivot_layout(l),
+            PivotAct::Totals => self.toggle_pivot_totals(),
+            PivotAct::SortLists => self.run_command(ctx, CommandId::SortLists),
+            PivotAct::Promote => self.run_command(ctx, CommandId::ChartThis),
+            PivotAct::ToDashboard => self.send_active_pivot(true),
+            PivotAct::ToReport => self.send_active_pivot(false),
+            PivotAct::Copy => self.run_command(ctx, CommandId::CopyTable),
+            PivotAct::Export(w) => self.run_command(
+                ctx,
+                match w {
+                    W::Xlsx => CommandId::ExportXlsx,
+                    W::Csv => CommandId::ExportCsv,
+                    W::Parquet => CommandId::ExportParquet,
+                    W::Pdf => CommandId::ExportPdf,
+                    W::Pptx => CommandId::ExportTabPptx,
+                },
+            ),
+            PivotAct::NewPivot => {
+                // the builder reads the active tab: a table, never a pivot
+                let active_ok = self.tabs.get(self.active_tab).is_some_and(|t| !self.tab_is_pivot(self.active_tab) && !self.chart_tabs.contains_key(&t.id));
+                if !active_ok {
+                    if let Some(i) = self.first_plain_table() {
+                        self.active_tab = i;
+                    }
+                }
+                self.run_command(ctx, CommandId::Pivot);
+            }
+            PivotAct::SelectTab(i) => {
+                if i < self.tabs.len() {
+                    self.active_tab = i;
+                    self.selected_column = None;
+                    self.init_tool_defaults_from_active_tab();
+                }
+            }
+            PivotAct::CloseTab(i) => self.close_tab_by_user(i),
+            PivotAct::Inspector(a) => self.apply_inspector_act(a),
+        }
+    }
+
+    /// "Totals: On / Off": the Grand total row and the Total column, together (the prototype has one switch).
+    fn toggle_pivot_totals(&mut self) {
+        let Some((i, mut spec)) = self.active_pivot() else { return };
+        let on = !(spec.row_totals && spec.column_totals);
+        spec.row_totals = on;
+        spec.column_totals = on;
+        let status = if on { "Pivot totals on." } else { "Pivot totals off." };
+        self.replace_step_in_active_tab(i, TransformStep::from_pivot_spec(spec), status);
+    }
+
+    /// "Send to Dashboard" / "Send to Report": the pivot tab itself goes there, so the tile has the numbers the tab has.
+    fn send_active_pivot(&mut self, dashboard: bool) {
+        let Some(tab) = self.tabs.get(self.active_tab) else { return };
+        let v = crate::ui::library::VisualRef::Pivot { key: crate::ui::chart::tab_key(tab), title: tab.title.clone() };
+        self.status_message = if dashboard { self.send_visual_to_dashboard(&v) } else { self.send_visual_to_report(&v) }.unwrap_or_else(|e| e);
+    }
+}
+
+fn has_table(app: &MicroParquetApp) -> bool {
+    app.first_plain_table().is_some()
 }

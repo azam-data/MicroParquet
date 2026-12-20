@@ -584,7 +584,7 @@ impl MicroParquetApp {
         }
     }
 
-    fn remove_pivot_chip(&mut self, area: Area, index: usize) {
+    pub(crate) fn remove_pivot_chip(&mut self, area: Area, index: usize) {
         self.remove_pivot_chip_inner(area, index);
         let spec = &mut self.pivot_builder.spec;
         let (rows, cols) = (spec.rows.clone(), spec.columns.clone());
