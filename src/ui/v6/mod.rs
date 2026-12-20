@@ -4,6 +4,7 @@ pub mod column_inspector;
 pub mod home;
 pub mod kpis;
 pub mod manage_columns;
+pub mod measures;
 pub mod model;
 pub mod model_link;
 pub mod pivots;
@@ -77,6 +78,9 @@ pub mod words {
     pub const UNITS_TIP: &str = "The unit of every money value on screen";
     pub const UNITS_PREFIX: &str = "Units:";
     pub const HOME_TIP: &str = "Home";
+    /// v6 M2: the group words of a field of another table and of a measure in Ctrl+K.
+    pub const PALETTE_FIELD: &str = "Field";
+    pub const PALETTE_MEASURE: &str = "Measure";
     pub const PALETTE_HINT: &str = "Type a command, workspace, Add Column dialog, editor, or measure\u{2026}";
     pub const SEARCH: &str = "Search\u{2026}";
     pub const SEARCH_KEY: &str = "Ctrl+K";

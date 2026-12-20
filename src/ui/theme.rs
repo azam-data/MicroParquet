@@ -2493,3 +2493,7 @@ pub const PICK_POPUP_GUESS_H: f32 = 100.0;
 /// R20: the drop-down triangle of a searchable list, as a share of the icon box (as egui draws its own).
 pub const PICK_ICON_W_SHARE: f32 = 0.7;
 pub const PICK_ICON_H_SHARE: f32 = 0.45;
+
+
+/// v6 M2: the Measures page sizes (`MEAS_*`), in their own file so this one stays under the size limit.
+pub use crate::ui::theme_measures::*;

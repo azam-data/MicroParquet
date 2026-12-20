@@ -88,6 +88,8 @@ pub enum JobKind {
     FormulaLive,
     /// Report Studio live measure values evaluated on the tab's full LazyFrame (Group A).
     ReportMeasures,
+    /// v6 M2: the values of the Measures page's list, on the open table.
+    MeasureValues,
     /// R13: a data tab's rows for a Report studio table.
     ReportTable,
     /// Extended Chart Studio (Waves A/B/C) full-table aggregation (Group A).

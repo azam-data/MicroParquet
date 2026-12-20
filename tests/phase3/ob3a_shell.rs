@@ -160,6 +160,10 @@ fn ob3a_measures_metadata_stock_guard_and_rag_band() {
         time_presets: vec![TimePreset::Ytd, TimePreset::Sply],
         target_band: Some(growth_band),
         date_column: None,
+        across_dates: micro_parquet::measures::AcrossDates::Average,
+        format: micro_parquet::measures::ValueFormat::Percent,
+        decimals: 3,
+        scale: micro_parquet::measures::ScaleUnit::None,
     };
     let json = serde_json::to_string(&meta).unwrap();
     let back: MeasureMeta = serde_json::from_str(&json).unwrap();

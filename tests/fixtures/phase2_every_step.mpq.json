@@ -4,7 +4,7 @@
   "created_at": "4278ef5",
   "description": "Every step type, saved by the Phase 2 code (merge commit 4278ef5).",
   "enforce_balance_control": true,
-  "format_version": 6,
+  "format_version": 7,
   "name": "Phase 2",
   "optional_ingestion_schema": null,
   "steps": [

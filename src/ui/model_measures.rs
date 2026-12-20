@@ -403,9 +403,10 @@ fn measure_editor(ui: &mut egui::Ui, e: &mut MeasureEdit, view_tabs: &[MeasureTa
 impl MicroParquetApp {
     /// The tag of a column of a data tab, if it has one.
     pub(crate) fn column_tag(&self, tab_key: &str, column: &str) -> Option<ColumnTag> {
-        // R4: a plain table has no Columns list: its tags are what the column names suggest
-        if tab_key.starts_with(crate::ui::visuals_shelf::PLAIN_KEY) {
-            return micro_parquet::measures::suggest(column);
+        // R4: a plain table has no Columns list: its tags are what the column names suggest (M2: or what "Treat as" says)
+        if let Some(id) = tab_key.strip_prefix(crate::ui::visuals_shelf::PLAIN_KEY) {
+            let tab = self.tabs.iter().find(|t| t.id.to_string() == id);
+            return tab.map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default().tag(column);
         }
         self.project.model.column_kinds.iter().find(|k| k.tab == tab_key && k.column == column).map(|k| k.kind)
     }

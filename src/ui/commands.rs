@@ -168,9 +168,14 @@ pub fn toolbar_label(id: CommandId) -> &'static str {
 
 /// One line of the search results.
 struct Item {
-    /// A command, or `None` for a column of the active tab.
+    /// A command, or `None` for a column, a field of another table or a measure.
     id: Option<CommandId>,
     column: Option<String>,
+    /// v6 M2: a field of another open table (its tab id and column), or a measure (by name).
+    field: Option<(u64, String)>,
+    measure: Option<String>,
+    /// v6 M2: the grey words on the right (a measure's folder and kind, a field's table), when nothing greys the row.
+    note: Option<String>,
     label: String,
     words: String,
     group: &'static str,
@@ -517,6 +522,12 @@ impl MicroParquetApp {
         self.palette_items().iter().filter_map(|i| i.id).collect()
     }
 
+    /// v6 M2: every row the search lists, as (group, label) (tests).
+    #[cfg(test)]
+    pub(crate) fn palette_rows(&self) -> Vec<(String, String)> {
+        self.palette_items().into_iter().map(|i| (i.group.to_string(), i.label)).collect()
+    }
+
     fn palette_items(&self) -> Vec<Item> {
         let state = self.command_state();
         let mut items: Vec<Item> = cmds::COMMANDS
@@ -524,6 +535,9 @@ impl MicroParquetApp {
             .map(|c| Item {
                 id: Some(c.id),
                 column: None,
+                field: None,
+                measure: None,
+                note: None,
                 label: c.title.to_string(),
                 words: format!("{} {} {}", c.words, c.group.label(), micro_parquet::workspace::workflow_of(c.id)),
                 group: micro_parquet::workspace::workflow_of(c.id),
@@ -543,8 +557,48 @@ impl MicroParquetApp {
                     full_reason: None,
                     recent: None,
                     column: Some(name),
+                    field: None,
+                    measure: None,
+                    note: None,
                 });
             }
+        }
+        // v6 M2: the fields of the other open tables, and every measure
+        for (i, tab) in self.tabs.iter().enumerate() {
+            if i == self.active_tab || self.chart_tabs.contains_key(&tab.id) {
+                continue;
+            }
+            for name in tab.available_columns() {
+                items.push(Item {
+                    id: None,
+                    column: None,
+                    label: format!("{} \u{b7} {}", tab.title, name),
+                    words: format!("field column {}", tab.title),
+                    group: crate::ui::v6::words::PALETTE_FIELD,
+                    reason: None,
+                    full_reason: None,
+                    recent: None,
+                    field: Some((tab.id, name)),
+                    measure: None,
+                    note: Some(tab.title.clone()),
+                });
+            }
+        }
+        for e in self.project.model.measure_list() {
+            let folder = if e.folder().is_empty() { String::new() } else { format!("{} \u{b7} ", e.folder()) };
+            items.push(Item {
+                id: None,
+                column: None,
+                label: e.name.clone(),
+                words: format!("measure {} {} {}", e.folder(), e.kind.word(), e.source.label()),
+                group: crate::ui::v6::words::PALETTE_MEASURE,
+                reason: None,
+                full_reason: None,
+                recent: None,
+                field: None,
+                note: Some(format!("{}{}", folder, e.kind.word())),
+                measure: Some(e.name),
+            });
         }
         items
     }
@@ -662,10 +716,11 @@ impl MicroParquetApp {
                                     let name_x = theme::SEARCH_ROW_PAD_X + gw + theme::SEARCH_GROUP_GAP;
                                     // the reason, in the prototype's hint place on the right when it fits beside the name; when it does not it
                                     // wraps under the name (the whole reason stays readable, as Phase 8 W6 asked)
-                                    let hint = it.reason.map(|why| ui.painter().layout_no_wrap(why.to_string(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted));
+                                    let hint_text: Option<String> = it.reason.map(str::to_string).or_else(|| it.note.clone());
+                                    let hint = hint_text.as_ref().map(|why| ui.painter().layout_no_wrap(why.clone(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted));
                                     let hint_fits = hint.as_ref().is_some_and(|h| row_w - theme::SEARCH_ROW_PAD_X - h.size().x > name_x + label_w + theme::SEARCH_GROUP_GAP);
                                     let wrapped = match (&hint, hint_fits) {
-                                        (Some(_), false) => it.reason.map(|why| ui.painter().layout(why.to_string(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted, (row_w - name_x - theme::SEARCH_ROW_PAD_X).max(theme::SEARCH_INPUT_MIN_W))),
+                                        (Some(_), false) => hint_text.as_ref().map(|why| ui.painter().layout(why.clone(), egui::FontId::proportional(theme::SEARCH_HINT), c.muted, (row_w - name_x - theme::SEARCH_ROW_PAD_X).max(theme::SEARCH_INPUT_MIN_W))),
                                         _ => None,
                                     };
                                     let row_h = theme::SEARCH_ROW_H + wrapped.as_ref().map_or(0.0, |g| g.size().y);
@@ -727,6 +782,12 @@ impl MicroParquetApp {
                         self.select_column(&col);
                     }
                     _ => {}
+                }
+                if let Some((tab_id, col)) = it.field.clone() {
+                    self.open_palette_field(tab_id, &col);
+                }
+                if let Some(name) = it.measure.clone() {
+                    self.open_palette_measure(&name);
                 }
             }
         }

@@ -150,3 +150,15 @@ Compare with `pivotry/v6-shots/d3/prototype_inspector*.png` / `prototype_drawer*
 - [ ] In the drawer: Data-quality scorecard, Dirty-data auditor (MicroParquet only) and Month-on-month variance each open their tool; the drawer closes.
 - [ ] A table with no number column: the drawer says so in words.
 - [ ] Known gaps (see docs/v6-d3-decisions.md): the scorecard and auditor buttons say "Run", they do not show a score (the prototype's 96 / 100 is made up); numbers follow Units where the prototype shows plain numbers; no letter spacing on the small uppercase headings; the SQL, Chart and Analytics tabs of the side panel join the switch only while open.
+
+## M2: Measures page (PR in progress)
+Compare with `pivotry/v6-shots/m2/prototype_Measures*.png` (prototype) and `app_microparquet_Measures*.png` (app); dark ones are yours.
+- [ ] Open a project with a data table and two or three formula measures, go to Measures. Left: "Measures (N)", "+ New", the search box and one card per measure with its value on the right and "folder · presets" under it. Right: the card with name, folder, live value, formula, Format / Decimals / Scale Unit, Kind of value, presets and targets.
+- [ ] Check one value against Excel: a SUM(Balance) measure set to currency, Auto shows the total in the status bar's unit (switch Units: to Crore, the list follows). Percent shows the stored rate with % (9.5 stays 9.50%).
+- [ ] Make a measure Stock, Across dates: Average balance, Save, on a file with several report dates. The value is the daily totals added up and divided by the number of dates (check in Excel with a pivot by date). Closing balance gives the last date's total. A WAVG or DIVIDE formula set to Average is refused with a plain message.
+- [ ] "How is this worked out?" shows the formula, the rows read, each part and, for an average, "Divided by the N dates". "▶ Test live" puts the draft's value in Live Evaluated Value without saving. Ctrl+Z after Save takes the change back.
+- [ ] Targets: Green 2000000000, Amber 1750000000 (higher is better), Save; Send to ▾ Dashboard KPI card colours the card by that band. Green 8, Amber 8.8 is read as lower is better.
+- [ ] Ctrl+K: type a measure's name: it is listed as MEASURE with its folder; Enter opens it on the Measures page. Type a column of another open table: FIELD "table · column"; Enter opens that table with the column picked.
+- [ ] "Treat as": in Columns and types mark a column with a plain name (say "Pricing") as Rate % and another as Balance, Apply. In the Pivot Builder and on the Visuals shelves, adding Pricing to Values gives a weighted average by that balance column; a dashboard quick KPI card on it does the same. Mark a rate-like name as Plain: it is summed.
+- [ ] 125% scaling and a narrow window (about 800 px): the list and the card scroll; nothing runs off the window.
+- [ ] Projects saved before this build are refused as "made by an older version" (file format 7). Known gaps (see docs/v6-m2-decisions.md): Save / Delete / explain / Send to buttons under the card (prototype edits live), "+" plain plus, "36,182.25 M" with a space, format settings not yet used by KPI cards and pivots.

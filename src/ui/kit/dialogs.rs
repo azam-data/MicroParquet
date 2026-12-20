@@ -115,8 +115,6 @@ pub fn notice_banner(ui: &mut egui::Ui, tone: BadgeTone, title: &str, message: &
         BadgeTone::Warn => (theme::rgb(pal.status.warn.soft), theme::rgb(pal.status.warn.fg)),
         BadgeTone::Bad => (theme::rgb(pal.status.bad.soft), theme::rgb(pal.status.bad.fg)),
         BadgeTone::Info => (theme::rgb(pal.status.info.soft), theme::rgb(pal.status.info.fg)),
-        BadgeTone::Brand => (theme::rgb(pal.brand.soft), theme::rgb(pal.brand.brand)),
-        BadgeTone::Neutral => (theme::rgb(pal.surfaces.surface_sunken), theme::rgb(pal.lines.border_subtle)),
     };
     egui::Frame::none()
         .fill(bg)

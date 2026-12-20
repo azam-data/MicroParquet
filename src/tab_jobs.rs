@@ -77,6 +77,7 @@ pub enum JobOutput {
     FormulaLive(Box<FormulaLiveJobResult>),
     /// Full-table Report Studio measure values (Group A).
     ReportMeasures(Box<ReportMeasuresResult>),
+    MeasureValues(Box<ReportMeasuresResult>),
     /// R13: a data tab's rows for a Report studio table, in the column number format.
     ReportTable(Box<ReportTableResult>),
     /// Full-table Extended Chart Studio aggregated DataFrame (Group A).
@@ -1684,7 +1685,7 @@ pub fn compute_formula_live_full(
             None => Ok(df),
         },
     };
-    let explained = linked.and_then(|df| crate::formula_measures::explain_measure(&mut req.engine, &df, &req.name, draft, &req.metas)).map(|mut x| {
+    let explained = linked.and_then(|df| crate::formula_measures::explain_measure(&mut req.engine, &df, &req.name, draft, &req.metas, &crate::treat_as::Roles::of_source(&req.source))).map(|mut x| {
         if let Some(n) = &req.note {
             x.notes.insert(0, n.clone());
         }
@@ -1713,6 +1714,10 @@ pub struct ReportMeasuresResult {
     pub tab_id: u64,
     pub sig: String,
     pub values: HashMap<String, String>,
+    /// v6 M2: each measure's number as it is (the Measures page formats it itself).
+    pub numbers: std::collections::BTreeMap<String, f64>,
+    /// v6 M2: why a measure is blank on this table, by name.
+    pub blanks: std::collections::BTreeMap<String, String>,
     /// R12: why a measure could not be worked out on this table, by name (the report says so instead of leaving a gap).
     pub errors: std::collections::BTreeMap<String, String>,
     /// R13: the last date of the snapshot date column (the report's as-of date), or why there is none.
@@ -1729,6 +1734,8 @@ pub fn compute_report_measures_full(
     let df = formula_frame(&req.source, &req.steps, &req.temp_dir, "the report measures")?;
     ctx.check()?;
     let mut values = HashMap::new();
+    let mut numbers = std::collections::BTreeMap::new();
+    let mut blanks = std::collections::BTreeMap::new();
     let mut errors = std::collections::BTreeMap::new();
     let names: Vec<String> = req.engine.measures.keys().cloned().collect();
     for name in names {
@@ -1747,8 +1754,14 @@ pub fn compute_report_measures_full(
                 errors.insert(name.clone(), format!("{e:#}"));
             }
             Ok((v, _)) => {
-            if let crate::formula_measures::EvalValue::Number(n) = v {
-                values.insert(name.clone(), format!("{n:.2}"));
+            match &v {
+                crate::formula_measures::EvalValue::Number(n) => {
+                    values.insert(name.clone(), format!("{n:.2}"));
+                    numbers.insert(name.clone(), *n);
+                }
+                crate::formula_measures::EvalValue::Blank { reason } => {
+                    blanks.insert(name.clone(), format!("Blank: {reason}"));
+                }
             }
             // R11: "{{Name band}}": where the number sits in the measure's target band (Send to report text)
             if let Some(b) = req.metas.get(&name).and_then(|m| m.target_band) {
@@ -1767,6 +1780,8 @@ pub fn compute_report_measures_full(
         tab_id: req.tab_id,
         sig: req.sig,
         values,
+        numbers,
+        blanks,
         errors,
         as_of,
     })

@@ -10,8 +10,6 @@ use micro_parquet::design::{active_palette, radius, spacing, stroke, type_scale}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BadgeTone {
-    Neutral,
-    Brand,
     Good,
     Warn,
     Bad,
@@ -21,8 +19,6 @@ pub enum BadgeTone {
 fn tone_colours(dark: bool, tone: BadgeTone) -> (egui::Color32, egui::Color32, &'static str) {
     let pal = active_palette(dark);
     match tone {
-        BadgeTone::Neutral => (theme::rgb(pal.text.secondary), theme::rgb(pal.surfaces.surface_sunken), ""),
-        BadgeTone::Brand => (theme::rgb(pal.brand.brand), theme::rgb(pal.brand.soft), ""),
         BadgeTone::Good => (theme::rgb(pal.status.good.fg), theme::rgb(pal.status.good.soft), "\u{2713} "),
         BadgeTone::Warn => (theme::rgb(pal.status.warn.fg), theme::rgb(pal.status.warn.soft), "! "),
         BadgeTone::Bad => (theme::rgb(pal.status.bad.fg), theme::rgb(pal.status.bad.soft), "\u{00d7} "),

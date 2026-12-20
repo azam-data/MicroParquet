@@ -321,7 +321,7 @@ fn s3_opening_a_viewer_copy_starts_viewer_mode_and_switching_to_author_clears_th
     p.viewer_only = true;
     let back =
         micro_parquet::project::Project::from_json(&p.to_json().unwrap(), "x.mpproj").unwrap();
-    assert!(back.viewer_only && back.project_version == 6);
+    assert!(back.viewer_only && back.project_version == micro_parquet::project::PROJECT_VERSION);
 }
 
 #[test]

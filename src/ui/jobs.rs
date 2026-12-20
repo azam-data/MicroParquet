@@ -193,6 +193,11 @@ impl MicroParquetApp {
                             self.status_message = l;
                         }
                     }
+                    JobKind::MeasureValues => {
+                        self.shell6.measures_page.values_loading = false;
+                        self.shell6.measures_page.values.clear();
+                        self.shell6.measures_page.value_errors = self.project.model.formula_measures.iter().map(|f| (f.name.clone(), msg.clone())).collect();
+                    }
                     JobKind::ReportMeasures => {
                         self.shell6.report_live_loading = false;
                         self.shell6.report_status = Some(format!("Report measures failed: {msg}"));
@@ -236,6 +241,10 @@ impl MicroParquetApp {
                     }
                     if kind == JobKind::FormulaLive {
                         self.shell6.formula_testing = false;
+                    }
+                    if kind == JobKind::MeasureValues {
+                        self.shell6.measures_page.values_loading = false;
+                        self.shell6.measures_page.values_sig.clear();
                     }
                     if kind == JobKind::ReportMeasures {
                         self.shell6.report_live_loading = false;
@@ -295,6 +304,15 @@ impl MicroParquetApp {
                         Err(e) => Some(format!("Error: {e}")),
                     };
                     self.shell6.measure_explain = Some(r.explained);
+                }
+            }
+            JobOutput::MeasureValues(r) => {
+                let page = &mut self.shell6.measures_page;
+                page.values_loading = false;
+                if page.values_sig == r.sig {
+                    page.values = r.numbers;
+                    page.value_errors = r.errors;
+                    page.value_errors.extend(r.blanks);
                 }
             }
             JobOutput::ReportMeasures(r) => {

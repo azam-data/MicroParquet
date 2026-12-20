@@ -227,13 +227,15 @@ pub struct ShelfField {
     pub tag: Option<ColumnTag>,
     /// The column a rate of this field is weighted by (`measures::rate_weight_column`), if the table has one.
     pub weight: Option<String>,
+    /// M2: the owner's "Treat as" for the column (Columns and types), if any; none = read from the name.
+    pub chosen: Option<crate::treat_as::TreatAs>,
 }
 
 impl ShelfField {
     /// The field's name suggests a balance ("Outstanding", "Balance") but the tab has no date link: Closing balance can't be
     /// worked out yet, and the shelf says why.
     pub fn looks_like_balance(&self) -> bool {
-        self.number && !self.time_ok && crate::measures::suggest(&self.name) == Some(ColumnTag::Balance)
+        self.number && !self.time_ok && crate::treat_as::is_balance(self.chosen, &self.name)
     }
 }
 
@@ -252,7 +254,7 @@ pub fn shelf_default_value(f: &ShelfField) -> PivotValue {
     }
     // a rate is weighted by the balance, as in MicroParquet (at the closing date on a date-linked tab); a plain average only when
     // the table has no balance column
-    if crate::summary::is_rate_like_name(&f.name) {
+    if crate::treat_as::is_rate(f.chosen, &f.name) {
         return match (&f.weight, f.time_ok) {
             (Some(w), true) => PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: Some(TimeValue::of(TimeAgg::WAvgAtClosing)) },
             (Some(w), false) => PivotValue { field: f.name.clone(), agg: PivotAgg::WeightedAvg, weight_col: Some(w.clone()), time: None },

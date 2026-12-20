@@ -453,7 +453,7 @@ impl MicroParquetApp {
         self.project.model.formula_measures.iter().any(|f| f.name == name) && !self.project.model.measures.iter().any(|m| m.name() == name)
     }
 
-    fn default_value_for(&self, field: &str) -> PivotValue {
+    pub(crate) fn default_value_for(&self, field: &str) -> PivotValue {
         if self.is_formula_measure(field) && self.pivot_measures().iter().any(|m| m == field) {
             return PivotValue { field: field.to_string(), agg: PivotAgg::Formula, weight_col: None, time: None };
         }
@@ -473,10 +473,14 @@ impl MicroParquetApp {
                 }
             }
         }
-        let numbers: Vec<&String> = self.pivot_builder.fields.iter().filter(|(_, k)| *k == FieldKind::Number).map(|(n, _)| n).collect();
-        let control = self.tabs.get(self.active_tab).and_then(|t| t.control_col.clone()).filter(|c| numbers.contains(&c) && c != field);
+        let numbers: Vec<String> = self.pivot_builder.fields.iter().filter(|(_, k)| *k == FieldKind::Number).map(|(n, _)| n.clone()).collect();
+        // M2: a rate is what "Treat as" says on the pivot's own table, else what the name says; it is weighted by the control
+        // column, else by the table's balance column (as the shelves weigh it), and a plain average only when there is neither
+        let source = self.pivot_input().and_then(|i| self.tabs.iter().find(|t| t.id == i.tab_id)).or(self.tabs.get(self.active_tab));
+        let roles = source.map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
+        let control = self.tabs.get(self.active_tab).and_then(|t| t.control_col.clone());
         let (mut agg, mut weight) = match kind {
-            FieldKind::Number if micro_parquet::summary::is_rate_like_name(field) => match control {
+            FieldKind::Number if roles.is_rate(field) => match micro_parquet::measures::rate_weight_column(&numbers, control.as_deref(), field, &roles) {
                 Some(c) => (PivotAgg::WeightedAvg, Some(c)),
                 None => (PivotAgg::Average, None),
             },
