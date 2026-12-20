@@ -1681,7 +1681,7 @@ impl MicroParquetApp {
                     return Err(format!("The measure '{}' is not in the model any more.", name));
                 }
                 let before = self.measures_state();
-                let keep = micro_parquet::measures::MeasureMeta { kind: Default::default(), date_column: None, ..meta };
+                let keep = micro_parquet::measures::MeasureMeta { kind: Default::default(), date_column: None, across_dates: Default::default(), ..meta };
                 if keep == micro_parquet::measures::MeasureMeta::default() {
                     self.project.model.measure_meta.remove(&name);
                 } else {
@@ -1780,24 +1780,6 @@ impl MicroParquetApp {
         }
         self.project.dirty = true;
         Ok(format!("Put [{name}] on a KPI card on the dashboard page '{page}'{}.", if rec.meta.target_band.is_some() { ", with its target band" } else { "" }))
-    }
-
-    pub(crate) fn render_measures_live(&mut self, ui: &mut egui::Ui) {
-        let list = self.project.model.measure_list();
-        let has_active_table = self.tabs.get(self.active_tab).is_some();
-        let date_columns: Vec<String> = self.tabs.get(self.active_tab).map(crate::ui::visuals_shelf::date_columns).unwrap_or_default();
-        let view = crate::ui::shell6::MeasuresView { list: &list, has_active_table, date_columns: &date_columns, can_make_model_measures: self.project.active };
-        let action = crate::ui::shell6::render_measures_panel_with_df(ui, &mut self.shell6, &view);
-        if let Some(a) = action {
-            match self.apply_measures_action(a) {
-                Ok(msg) if msg.is_empty() => {}
-                Ok(msg) => self.shell6.formula_preview = Some(msg),
-                Err(why) => {
-                    self.shell6.formula_testing = false;
-                    self.shell6.formula_preview = Some(format!("Error: {why}"));
-                }
-            }
-        }
     }
 
     /// R14: the chart with the project key of the open table and the columns the preview drew (read from the full table), so the

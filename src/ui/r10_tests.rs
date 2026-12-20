@@ -245,10 +245,11 @@ fn r10_saving_renaming_deleting_and_undo_of_measures() {
     assert!(err.contains("Viewer mode"), "{err}");
     // a target the wrong way round is refused, not dropped
     rig.app.shell6.draft_rag_enabled = true;
+    // M2: the prototype's Green Target and Amber Warning: an amber limit above green means lower is better
     rig.app.shell6.draft_rag_red = "9".into();
     rig.app.shell6.draft_rag_green = "5".into();
-    rig.app.shell6.draft_rag_higher_better = true;
-    assert!(rig.app.shell6.build_draft_meta().expect_err("wrong way").contains("red limit must be at or below"));
+    let band = rig.app.shell6.build_draft_meta().expect("reads").target_band.expect("band");
+    assert!(!band.higher_is_better && band.red_threshold == 9.0 && band.green_threshold == 5.0);
     rig.app.shell6.draft_rag_green = "1x".into();
     assert!(rig.app.shell6.build_draft_meta().expect_err("not a number").contains("'1x' is not a number"));
 }
@@ -261,14 +262,14 @@ fn r10_a_kpi_card_can_be_a_quick_measure_of_a_column_on_a_plain_file() {
     let numeric: Vec<String> = ["Balance", "Interest", "Rate"].iter().map(|s| s.to_string()).collect();
     let dates = vec!["Report Date".to_string()];
     // a rate is weighted by its balance; a balance closes on the report date; a text column is counted
-    let rate = quick_default("Rate", true, &numeric);
+    let rate = quick_default("Rate", true, &numeric, &Default::default());
     assert_eq!((rate.agg, rate.weight_col.as_deref()), (PivotAgg::WeightedAvg, Some("Balance")));
-    assert_eq!(quick_default("Branch", false, &numeric).agg, PivotAgg::Count);
-    let bal = quick_measure(quick_default("Balance", true, &numeric), &dates).expect("a balance");
+    assert_eq!(quick_default("Branch", false, &numeric, &Default::default()).agg, PivotAgg::Count);
+    let bal = quick_measure(quick_default("Balance", true, &numeric, &Default::default()), &dates, &Default::default()).expect("a balance");
     assert_eq!((bal.value.agg, bal.closing_on.as_deref(), bal.title.as_str()), (PivotAgg::Sum, Some("Report Date"), "Total Balance"));
-    let int = quick_measure(quick_default("Interest", true, &numeric), &dates).expect("a flow");
+    let int = quick_measure(quick_default("Interest", true, &numeric, &Default::default()), &dates, &Default::default()).expect("a flow");
     assert_eq!(int.closing_on, None, "a flow adds up over every date");
-    let err = quick_measure(quick_default("Balance", true, &numeric), &["Open Date".into(), "Maturity".into()]).expect_err("which date?");
+    let err = quick_measure(quick_default("Balance", true, &numeric, &Default::default()), &["Open Date".into(), "Maturity".into()], &Default::default()).expect_err("which date?");
     assert!(err.contains("several date columns (Open Date, Maturity)"), "{err}");
 
     // the card's number, from the whole table by the engine
@@ -281,7 +282,7 @@ fn r10_a_kpi_card_can_be_a_quick_measure_of_a_column_on_a_plain_file() {
     let v = compute_kpi(&req(card(bal))).expect("works out");
     assert!((v.current.unwrap() - sum_where(&df, last.clone(), "Balance")).abs() < 1e-6);
     assert!(v.period.starts_with("Balances on ") && v.period.contains("400 rows"), "{}", v.period);
-    let r = compute_kpi(&req(card(quick_measure(rate, &dates).expect("rate")))).expect("works out");
+    let r = compute_kpi(&req(card(quick_measure(rate, &dates, &Default::default()).expect("rate")))).expect("works out");
     let cut = df.clone().lazy().filter(last).collect().unwrap();
     let w = cut.column("Balance").unwrap().f64().unwrap();
     let x = cut.column("Rate").unwrap().f64().unwrap();
@@ -294,9 +295,9 @@ fn r10_a_kpi_card_can_be_a_quick_measure_of_a_column_on_a_plain_file() {
     rig.app.use_shell6_rail = true;
     rig.app.dashboard_ui.quick.tab = Some(rig.app.tabs[0].id);
     rig.app.dashboard_ui.quick.column = "Balance".into();
-    rig.app.dashboard_ui.quick.how = Some(quick_default("Balance", true, &numeric));
+    rig.app.dashboard_ui.quick.how = Some(quick_default("Balance", true, &numeric, &Default::default()));
     let mut spec = KpiSpec { title: "New KPI".into(), ..Default::default() };
-    let applied = quick_measure(rig.app.dashboard_ui.quick.how.clone().unwrap(), &dates).expect("quick");
+    let applied = quick_measure(rig.app.dashboard_ui.quick.how.clone().unwrap(), &dates, &Default::default()).expect("quick");
     let key = rig.app.model_ensure_key(rig.app.tabs[0].id);
     spec.source = KpiSource::Value { tab: key, value: applied.value };
     spec.table_stat = Some(TableStat::Value);

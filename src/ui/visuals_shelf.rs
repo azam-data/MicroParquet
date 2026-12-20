@@ -19,14 +19,15 @@ impl MicroParquetApp {
         let key = self.pivot_data_tab(tab.id);
         let time_ok = !key.is_empty();
         let numeric: Vec<String> = tab.cached_slice.get_columns().iter().filter(|c| c.dtype().is_numeric()).map(|c| c.name().to_string()).collect();
+        let roles = micro_parquet::treat_as::Roles::of_source(&tab.source);
         tab.cached_slice
             .get_columns()
             .iter()
             .map(|c| {
                 let name = c.name().to_string();
                 let tag = if time_ok { self.column_tag(&key, &name) } else { None };
-                let weight = micro_parquet::measures::rate_weight_column(&numeric, tab.control_col.as_deref(), &name);
-                ShelfField { number: c.dtype().is_numeric(), time_ok, tag, weight, name }
+                let weight = micro_parquet::measures::rate_weight_column(&numeric, tab.control_col.as_deref(), &name, &roles);
+                ShelfField { number: c.dtype().is_numeric(), time_ok, tag, weight, chosen: roles.chosen(&name), name }
             })
             .collect()
     }
@@ -458,11 +459,12 @@ impl MicroParquetApp {
             .iter()
             .filter_map(|(k, _, _)| self.tabs.iter().find(|t| format!("{PLAIN_KEY}{}", t.id) == *k).map(|t| (k, t)))
             .flat_map(|(k, t)| {
+                let roles = micro_parquet::treat_as::Roles::of_source(&t.source);
                 t.cached_slice
                     .get_columns()
                     .iter()
                     .filter(|c| c.dtype().is_numeric())
-                    .filter_map(|c| micro_parquet::measures::suggest(c.name()).map(|kind| micro_parquet::measures::ColumnKind { tab: k.clone(), column: c.name().to_string(), kind }))
+                    .filter_map(|c| roles.tag(c.name()).map(|kind| micro_parquet::measures::ColumnKind { tab: k.clone(), column: c.name().to_string(), kind }))
                     .collect::<Vec<_>>()
             })
             .collect();

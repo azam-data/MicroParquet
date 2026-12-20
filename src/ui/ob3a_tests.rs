@@ -6,7 +6,7 @@
 use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
 use crate::ui::shell6::{
-    render_measures_panel, render_report_studio_panel, render_visuals_shelf_bar,
+    render_report_studio_panel, render_visuals_shelf_bar,
     Shell6Ui,
 };
 use micro_parquet::shell6::{AppMode, Panel6};
@@ -28,7 +28,9 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
                             for (n, f) in [("Total Revenue", "SUM(Revenue)"), ("Net Margin %", "DIVIDE(SUM(Margin), SUM(Revenue))")] {
                                 model.formula_measures.push(micro_parquet::model::SavedFormulaMeasure { name: n.into(), formula: f.into(), meta: Default::default() });
                             }
-                            render_measures_panel(ui, &mut state, &model.measure_list());
+                            let list = model.measure_list();
+                            let view = crate::ui::v6::measures::MeasuresView { list: &list, has_active_table: false, date_columns: &[], can_make_model_measures: false, unit: None };
+                            let _ = crate::ui::v6::measures::render_measures_page(ui, &mut state, &view);
                         }
                         Panel6::Visuals => {
                             render_visuals_shelf_bar(
@@ -383,6 +385,7 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
             higher_is_better: true,
         }),
         date_column: None,
+        ..Default::default()
     };
     app.project.model.formula_measures.push(micro_parquet::model::SavedFormulaMeasure { name: "NetRevenue".into(), formula: "SUM(Revenue) * 0.9".into(), meta: expected_meta.clone() });
 

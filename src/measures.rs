@@ -99,13 +99,18 @@ pub fn suggest(column: &str) -> Option<ColumnTag> {
 
 /// R4: the column a rate is weighted by, as MicroParquet weights it: the pinned control column when it is one of the number
 /// columns, else the balance column (a column named exactly "Balance" or "Outstanding" first, then the first whose name says
-/// balance, such as "Outstanding Balance"). `None` when there is none: the rate is then a plain average, and says so.
-pub fn rate_weight_column(numeric: &[String], control: Option<&str>, rate: &str) -> Option<String> {
-    if let Some(c) = control.filter(|c| *c != rate && numeric.iter().any(|n| n == c)) {
+/// balance, such as "Outstanding Balance"). M2: a column marked Balance under "Treat as" comes before the names, and one marked
+/// Plain, Rate % or ID / key is never picked by its name. `None` when there is none: the rate is then a plain average, and says so.
+pub fn rate_weight_column(numeric: &[String], control: Option<&str>, rate: &str, roles: &crate::treat_as::Roles) -> Option<String> {
+    use crate::treat_as::TreatAs;
+    // M2: a column the owner marked as something other than a balance never weighs a rate
+    let can = |n: &str| n != rate && !matches!(roles.chosen(n), Some(TreatAs::Plain | TreatAs::Rate | TreatAs::Id));
+    if let Some(c) = control.filter(|c| *c != rate && !matches!(roles.chosen(c), Some(TreatAs::Rate | TreatAs::Id)) && numeric.iter().any(|n| n == c)) {
         return Some(c.to_string());
     }
-    let exact = numeric.iter().find(|n| n.as_str() != rate && matches!(n.trim().to_lowercase().as_str(), "balance" | "outstanding" | "os balance" | "outstanding balance"));
-    exact.or_else(|| numeric.iter().find(|n| n.as_str() != rate && suggest(n) == Some(ColumnTag::Balance))).cloned()
+    let marked = numeric.iter().find(|n| n.as_str() != rate && roles.chosen(n) == Some(TreatAs::Balance));
+    let exact = || numeric.iter().find(|n| can(n) && matches!(n.trim().to_lowercase().as_str(), "balance" | "outstanding" | "os balance" | "outstanding balance"));
+    marked.or_else(exact).or_else(|| numeric.iter().find(|n| can(n) && suggest(n) == Some(ColumnTag::Balance))).cloned()
 }
 
 // ------------------------------------------------------------------------------------------------ the aggregations
@@ -876,8 +881,8 @@ impl MeasureKind {
     pub fn label(self) -> &'static str {
         match self {
             MeasureKind::Stock => "Stock (balance)",
-            MeasureKind::Flow => "Flow (period sum)",
-            MeasureKind::Ratio => "Ratio (%)",
+            MeasureKind::Flow => "Flow (sums over time)",
+            MeasureKind::Ratio => "Ratio",
         }
     }
 
@@ -913,7 +918,7 @@ impl TimePreset {
             TimePreset::Mtd => "MTD",
             TimePreset::Qtd => "QTD",
             TimePreset::Ytd => "YTD",
-            TimePreset::Sply => "Same period last year",
+            TimePreset::Sply => "SPLY",
             TimePreset::Rolling3m => "Rolling 3M",
             TimePreset::Rolling12m => "Rolling 12M",
         }
@@ -958,7 +963,7 @@ impl RagBand {
 }
 
 /// OB3a.2 metadata attached to a named measure (folder organisation, kind, time presets, RAG band).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct MeasureMeta {
     pub folder: Option<String>,
@@ -969,6 +974,117 @@ pub struct MeasureMeta {
     /// `None`: the column whose name says snapshot ("Process Date", "Report Date", "As of"), else the table's only date column.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date_column: Option<String>,
+    /// M2: how a Stock formula measure reads its dates: the closing balance (the last date) or the average balance (every date).
+    pub across_dates: AcrossDates,
+    /// M2: how the Measures page shows the value (format, decimals, scale unit).
+    pub format: ValueFormat,
+    pub decimals: u8,
+    pub scale: ScaleUnit,
+}
+
+impl Default for MeasureMeta {
+    fn default() -> Self {
+        MeasureMeta {
+            folder: None,
+            kind: MeasureKind::default(),
+            time_presets: Vec::new(),
+            target_band: None,
+            date_column: None,
+            across_dates: AcrossDates::default(),
+            format: ValueFormat::default(),
+            // the prototype's new measure shows 2 decimals
+            decimals: 2,
+            scale: ScaleUnit::default(),
+        }
+    }
+}
+
+/// M2: how a balance (Stock) is read across the dates of its snapshot column ("Across dates:" on the Measures page).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum AcrossDates {
+    /// The balances of the last date only.
+    #[default]
+    Closing,
+    /// The daily balances added up and divided by the number of dates (a date with no rows counts as 0).
+    Average,
+}
+
+impl AcrossDates {
+    pub const ALL: [AcrossDates; 2] = [AcrossDates::Closing, AcrossDates::Average];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AcrossDates::Closing => "Closing balance",
+            AcrossDates::Average => "Average balance",
+        }
+    }
+}
+
+/// M2: the "Format" of a measure's value on the Measures page.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum ValueFormat {
+    /// Money: shown in the app's unit when the scale unit is Auto.
+    Currency,
+    /// A rate already in percent (9.5 = 9.5%): the number with a % sign, never multiplied by 100.
+    Percent,
+    #[default]
+    Number,
+    /// A whole number (no decimals).
+    Integer,
+}
+
+impl ValueFormat {
+    pub const ALL: [ValueFormat; 4] = [ValueFormat::Currency, ValueFormat::Percent, ValueFormat::Number, ValueFormat::Integer];
+
+    /// The prototype's words (lower case, as its list shows them).
+    pub fn label(self) -> &'static str {
+        match self {
+            ValueFormat::Currency => "currency",
+            ValueFormat::Percent => "percent",
+            ValueFormat::Number => "number",
+            ValueFormat::Integer => "integer",
+        }
+    }
+}
+
+/// M2: the "Scale Unit" of a money measure: Auto = the app's unit (status bar "Units:"), None = the plain number.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum ScaleUnit {
+    Auto,
+    #[default]
+    None,
+}
+
+impl ScaleUnit {
+    pub const ALL: [ScaleUnit; 2] = [ScaleUnit::Auto, ScaleUnit::None];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ScaleUnit::Auto => "Auto",
+            ScaleUnit::None => "None",
+        }
+    }
+}
+
+/// The most decimals a measure shows (the prototype's box: 0 to 4).
+pub const MAX_MEASURE_DECIMALS: u8 = 4;
+
+/// M2: a measure's value as the Measures page shows it: currency in the app's unit when the scale is Auto ("2,099.56M"), percent
+/// with a % sign, integer with no decimals, number with its decimals. `unit` is the app's money unit (`None`: plain numbers).
+pub fn format_measure_value(v: f64, meta: &MeasureMeta, unit: Option<crate::numfmt::MoneyScale>) -> String {
+    if !v.is_finite() {
+        return crate::numfmt::NO_NUMBER.to_string();
+    }
+    let d = meta.decimals.min(MAX_MEASURE_DECIMALS) as usize;
+    match meta.format {
+        ValueFormat::Currency if meta.scale == ScaleUnit::Auto => match unit {
+            Some(u) => u.format(v, d),
+            None => crate::models::format_with_commas(v, d),
+        },
+        ValueFormat::Currency | ValueFormat::Number => crate::models::format_with_commas(v, d),
+        ValueFormat::Percent => format!("{}%", crate::models::format_with_commas(v, d)),
+        ValueFormat::Integer => crate::models::format_with_commas(v.round(), 0),
+    }
 }
 
 
@@ -1077,6 +1193,8 @@ pub struct MeasureEntry {
     pub summary: String,
     /// Another measure has the same name (an old project can hold a formula and a model measure of one name).
     pub clash: bool,
+    /// M2: how a balance is read across dates (closing or average); `None` for a flow, a ratio or a count.
+    pub across: Option<AcrossDates>,
 }
 
 impl MeasureEntry {
@@ -1174,10 +1292,16 @@ pub fn measure_list(model_measures: &[NamedMeasure], meta: &BTreeMap<String, Mea
             NamedMeasure::Ratio { .. } => MeasureSource::Ratio,
             NamedMeasure::Plan { .. } => MeasureSource::Plan,
         };
-        out.push(MeasureEntry { name: m.name().to_string(), source, tab: m.tab().to_string(), kind, meta: mm, summary: describe(m).join("; "), clash: false });
+        let across = match m {
+            NamedMeasure::Base { aggregation: TimeAgg::AverageBalance, .. } => Some(AcrossDates::Average),
+            NamedMeasure::Base { aggregation: TimeAgg::ClosingBalance, .. } | NamedMeasure::Plan { agg: PlanAgg::Closing, .. } => Some(AcrossDates::Closing),
+            _ => None,
+        };
+        out.push(MeasureEntry { name: m.name().to_string(), source, tab: m.tab().to_string(), kind, meta: mm, summary: describe(m).join("; "), clash: false, across });
     }
     for (name, formula, mm) in formulas {
-        out.push(MeasureEntry { name: name.clone(), source: MeasureSource::Formula, tab: String::new(), kind: mm.kind, meta: mm.clone(), summary: formula.clone(), clash: false });
+        let across = (mm.kind == MeasureKind::Stock).then_some(mm.across_dates);
+        out.push(MeasureEntry { name: name.clone(), source: MeasureSource::Formula, tab: String::new(), kind: mm.kind, meta: mm.clone(), summary: formula.clone(), clash: false, across });
     }
     let names: Vec<String> = out.iter().map(|e| e.name.to_lowercase()).collect();
     for e in out.iter_mut() {

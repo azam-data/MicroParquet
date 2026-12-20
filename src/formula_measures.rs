@@ -1193,7 +1193,7 @@ fn parse_order_date(s: &str) -> Option<chrono::NaiveDate> {
 // R10: a measure's own rows (Stock = the last date only) and "How is this worked out?"
 // ---------------------------------------------------------------------------
 
-use crate::measures::{MeasureKind, MeasureMeta, RagBand};
+use crate::measures::{AcrossDates, MeasureKind, MeasureMeta, RagBand};
 
 /// The rows a Stock measure reads: the balances of the last date of its snapshot column. `column` is empty when the table has no
 /// date column (every row is then taken as one day).
@@ -1203,11 +1203,23 @@ pub struct StockCut {
     pub date: Option<chrono::NaiveDate>,
     pub rows: usize,
     pub of_rows: usize,
+    /// M2: an average balance reads every date: the number of dates its total is divided by (`None`: the closing balance).
+    pub average_of: Option<usize>,
 }
 
 impl StockCut {
     /// "Balances on 31 Oct 2026, the last date in Process Date (1,204 of 14,400 rows)".
     pub fn words(&self) -> String {
+        if let Some(n) = self.average_of.filter(|_| !self.column.is_empty()) {
+            let day = self.date.map(crate::model_calendar::long_date).unwrap_or_else(|| "the last date".to_string());
+            return format!(
+                "An average balance (Stock): the balances of every date in {} added up and divided by its {} dates, to {} ({} rows)",
+                self.column,
+                crate::models::format_with_commas(n as f64, 0),
+                day,
+                crate::models::format_with_commas(self.rows as f64, 0)
+            );
+        }
         if self.column.is_empty() {
             return format!(
                 "A balance (Stock): the table has no date column, so all {} rows are taken as one day",
@@ -1268,10 +1280,19 @@ pub fn measure_rows(df: &DataFrame, who: &str, meta: &MeasureMeta) -> Result<(Da
         return Ok((df.clone(), None));
     }
     let Some(c) = stock_column(df, who, meta)? else {
-        return Ok((df.clone(), Some(StockCut { column: String::new(), date: None, rows: df.height(), of_rows: df.height() })));
+        return Ok((df.clone(), Some(StockCut { column: String::new(), date: None, rows: df.height(), of_rows: df.height(), average_of: None })));
     };
     let day = col(c.as_str()).cast(DataType::Date);
-    let cut = df.clone().lazy().filter(day.clone().eq(day.clone().max())).collect().with_context(|| format!("Could not read the last date of '{}'", c))?;
+    let average_of = match meta.across_dates {
+        AcrossDates::Closing => None,
+        AcrossDates::Average => Some(distinct_dates(df, &c)?),
+    };
+    // an average balance reads the rows of every date (with a date); a closing balance those of the last date
+    let keep = match average_of {
+        Some(_) => day.clone().is_not_null(),
+        None => day.clone().eq(day.clone().max()),
+    };
+    let cut = df.clone().lazy().filter(keep).collect().with_context(|| format!("Could not read the dates of '{}'", c))?;
     let date = cut
         .clone()
         .lazy()
@@ -1281,7 +1302,52 @@ pub fn measure_rows(df: &DataFrame, who: &str, meta: &MeasureMeta) -> Result<(Da
         .and_then(|d| d.column("__d").ok().and_then(|x| x.i32().ok().and_then(|v| v.get(0))))
         .and_then(crate::dates::date_from_days);
     let rows = cut.height();
-    Ok((cut, Some(StockCut { column: c, date, rows, of_rows: df.height() })))
+    if average_of == Some(0) {
+        bail!("[{}] is an average balance, and the date column '{}' has no dates.", who, c);
+    }
+    Ok((cut, Some(StockCut { column: c, date, rows, of_rows: df.height(), average_of })))
+}
+
+/// M2: an average balance divides the formula's total over every date by the number of dates, which is the average of the daily
+/// values only when the formula adds up (SUM or COUNT of columns, added, taken away, or multiplied or divided by a number). Any
+/// other formula (a ratio, a weighted rate, MIN or MAX) is refused with what to do instead, never averaged wrongly.
+pub fn average_refusal(engine: &FormulaEngine, who: &str, expr: &FormulaExpr, meta: &MeasureMeta) -> Result<()> {
+    if meta.kind != MeasureKind::Stock || meta.across_dates != AcrossDates::Average {
+        return Ok(());
+    }
+    fn adds_up(engine: &FormulaEngine, e: &FormulaExpr, seen: &mut BTreeSet<String>) -> bool {
+        match e {
+            FormulaExpr::Agg { func, .. } => matches!(func, AggFn::Sum | AggFn::Count),
+            FormulaExpr::UnaryNeg(a) => adds_up(engine, a, seen),
+            FormulaExpr::Binary { op: BinOp::Add | BinOp::Sub, left, right } => adds_up(engine, left, seen) && adds_up(engine, right, seen),
+            FormulaExpr::Binary { op: BinOp::Mul, left, right } => match (left.as_ref(), right.as_ref()) {
+                (FormulaExpr::Number(_), x) | (x, FormulaExpr::Number(_)) => adds_up(engine, x, seen),
+                _ => false,
+            },
+            FormulaExpr::Binary { op: BinOp::Div, left, right } => matches!(right.as_ref(), FormulaExpr::Number(n) if *n != 0.0) && adds_up(engine, left, seen),
+            FormulaExpr::Divide { num, den, .. } => matches!(den.as_ref(), FormulaExpr::Number(n) if *n != 0.0) && adds_up(engine, num, seen),
+            FormulaExpr::Calculate { expr, .. } => adds_up(engine, expr, seen),
+            FormulaExpr::MeasureRef(n) => seen.insert(n.clone()) && engine.measures.get(n).is_some_and(|x| adds_up(engine, x, seen)),
+            _ => false,
+        }
+    }
+    let mut seen = BTreeSet::new();
+    seen.insert(who.to_string());
+    if !adds_up(engine, expr, &mut seen) {
+        bail!(
+            "[{}] is set to the average balance across dates, which works only for a formula that adds up (SUM or COUNT, with + and \u{2212}). Set it to the closing balance, or make it a Ratio.",
+            who
+        );
+    }
+    Ok(())
+}
+
+/// M2: the value of an average balance: the total over every date divided by the number of dates (a closing balance is as it is).
+pub fn per_date(v: EvalValue, cut: Option<&StockCut>) -> EvalValue {
+    match (v, cut.and_then(|c| c.average_of)) {
+        (EvalValue::Number(x), Some(n)) if n > 0 => EvalValue::Number(x / n as f64),
+        (v, _) => v,
+    }
 }
 
 /// The measures `expr` uses, directly or through other measures (each once).
@@ -1494,6 +1560,7 @@ impl MeasureRun {
         let df = frame_for_measure(df, data_tab, &engine, &[&expr])?;
         let df = with_linked_columns(df, data_tab, context_columns)?;
         stock_use_refusal(&engine, &df, name, &expr, &own.meta, &metas)?;
+        average_refusal(&engine, name, &expr, &own.meta)?;
         let (rows, cut) = measure_rows(&df, name, &own.meta)?;
         Ok(MeasureRun { name: name.to_string(), engine, expr, rows, cut, meta: own.meta.clone() })
     }
@@ -1501,7 +1568,8 @@ impl MeasureRun {
     /// The measure in the filter context `ctx` (column → value as text).
     pub fn at(&mut self, ctx: &FilterContext) -> Result<EvalValue> {
         let expr = self.expr.clone();
-        self.engine.eval(&self.rows, &expr, ctx)
+        let v = self.engine.eval(&self.rows, &expr, ctx)?;
+        Ok(per_date(v, self.cut.as_ref()))
     }
 }
 
@@ -1626,6 +1694,18 @@ pub fn frame_for_all(df: DataFrame, data_tab: &str, engine: &FormulaEngine) -> R
 /// one date (a one-date table has nothing to add up).
 fn stock_use_refusal(engine: &FormulaEngine, df: &DataFrame, who: &str, expr: &FormulaExpr, own: &MeasureMeta, metas: &BTreeMap<String, MeasureMeta>) -> Result<()> {
     if own.kind == MeasureKind::Stock {
+        // M2: a balance read one way (closing) can't use a balance read the other way (average): it would show another number
+        for r in referenced_measures(engine, expr) {
+            if let Some(m) = metas.get(&r).filter(|m| m.kind == MeasureKind::Stock && m.across_dates != own.across_dates) {
+                bail!(
+                    "[{}] is a {} and uses [{}], a {}. Set both to the same choice under Across dates.",
+                    who,
+                    own.across_dates.label().to_lowercase(),
+                    r,
+                    m.across_dates.label().to_lowercase()
+                );
+            }
+        }
         return Ok(());
     }
     for r in referenced_measures(engine, expr) {
@@ -1647,9 +1727,10 @@ fn stock_use_refusal(engine: &FormulaEngine, df: &DataFrame, who: &str, expr: &F
 /// list, the report and "How is this worked out?" agree.
 pub fn eval_measure_expr(engine: &mut FormulaEngine, df: &DataFrame, who: &str, expr: &FormulaExpr, own: &MeasureMeta, metas: &BTreeMap<String, MeasureMeta>) -> Result<(EvalValue, Option<StockCut>, DataFrame)> {
     stock_use_refusal(engine, df, who, expr, own, metas)?;
+    average_refusal(engine, who, expr, own)?;
     let (rows, cut) = measure_rows(df, who, own)?;
     let v = engine.eval(&rows, expr, &FilterContext::new())?;
-    Ok((v, cut, rows))
+    Ok((per_date(v, cut.as_ref()), cut, rows))
 }
 
 /// The value of the saved measure `name` (see `eval_measure_expr`).
@@ -1773,6 +1854,8 @@ fn rows_in_context(df: &DataFrame, ctx: &FilterContext) -> Result<usize> {
 
 struct Walk<'a> {
     df: &'a DataFrame,
+    /// M2: the table's "Treat as" choices, for the notes on a rate or a balance.
+    roles: &'a crate::treat_as::Roles,
     lines: Vec<ExplainLine>,
     filters: Vec<String>,
     notes: Vec<String>,
@@ -1812,13 +1895,13 @@ impl Walk<'_> {
                     AggFn::Count => "Count of filled cells",
                 };
                 self.lines.push(ExplainLine { depth, text: format!("{} of {} over {} rows{}", what, linked_text(column), crate::models::format_with_commas(n as f64, 0), within), value });
-                if *func == AggFn::Avg && crate::summary::is_rate_like_name(column) {
+                if *func == AggFn::Avg && self.roles.is_rate(column) {
                     let note = format!("AVG({}) is a plain average of a rate. A rate is usually weighted by its balance: WAVG({}, Balance).", column, column);
                     if !self.notes.contains(&note) {
                         self.notes.push(note);
                     }
                 }
-                if *func == AggFn::Sum && crate::measures::suggest(column) == Some(crate::measures::ColumnTag::Balance) && self.df.height() > 0 {
+                if *func == AggFn::Sum && self.roles.is_balance(column) && self.df.height() > 0 {
                     let dates = date_columns_of(self.df);
                     if let Some(c) = crate::measures::snapshot_column(&dates, None) {
                         if distinct_dates(self.df, &c)? > 1 {
@@ -1901,7 +1984,7 @@ fn cell_text(c: &Series, row: usize) -> String {
 }
 
 /// "How is this worked out?" for the saved formula measure `name` (or a draft: `draft` = its formula and settings).
-pub fn explain_measure(engine: &mut FormulaEngine, df: &DataFrame, name: &str, draft: Option<(&str, &MeasureMeta)>, metas: &BTreeMap<String, MeasureMeta>) -> Result<Explanation> {
+pub fn explain_measure(engine: &mut FormulaEngine, df: &DataFrame, name: &str, draft: Option<(&str, &MeasureMeta)>, metas: &BTreeMap<String, MeasureMeta>, roles: &crate::treat_as::Roles) -> Result<Explanation> {
     let (formula, expr, own) = match draft {
         Some((f, m)) => (f.to_string(), parse_formula(f)?, m.clone()),
         None => {
@@ -1910,9 +1993,13 @@ pub fn explain_measure(engine: &mut FormulaEngine, df: &DataFrame, name: &str, d
         }
     };
     let (value, cut, rows) = eval_measure_expr(engine, df, name, &expr, &own, metas)?;
-    let mut w = Walk { df: &rows, lines: Vec::new(), filters: Vec::new(), notes: Vec::new(), columns: Vec::new(), visiting: BTreeSet::new() };
+    let mut w = Walk { df: &rows, roles, lines: Vec::new(), filters: Vec::new(), notes: Vec::new(), columns: Vec::new(), visiting: BTreeSet::new() };
     w.visiting.insert(name.to_string());
     w.go(engine, &expr, &FilterContext::new(), 0)?;
+    // M2: the parts above are totals over every date; the value is the total divided by the dates
+    if let Some(n) = cut.as_ref().and_then(|c| c.average_of) {
+        w.lines.push(ExplainLine { depth: 0, text: format!("Divided by the {} dates, for the average balance", crate::models::format_with_commas(n as f64, 0)), value: value_text(&value) });
+    }
     if let Some(c) = cut.as_ref().filter(|c| !c.column.is_empty()) {
         if !w.columns.contains(&c.column) {
             w.columns.insert(0, c.column.clone());

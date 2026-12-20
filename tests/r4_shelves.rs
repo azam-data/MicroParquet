@@ -112,7 +112,7 @@ fn r4_a_field_starts_with_the_right_aggregation_and_offers_the_six() {
     let txt: Vec<PivotAgg> = shelf_value_choices(&text("Segment")).iter().map(|v| v.agg).collect();
     assert_eq!(txt, vec![PivotAgg::Count, PivotAgg::CountDistinct], "text can't be summed");
     // a balance on a date-linked tab starts as Closing balance, and can pick Average balance (of the month-ends)
-    let bal = ShelfField { name: "Balance".into(), number: true, time_ok: true, tag: Some(ColumnTag::Balance), weight: None };
+    let bal = ShelfField { name: "Balance".into(), number: true, time_ok: true, tag: Some(ColumnTag::Balance), weight: None, chosen: None };
     assert_eq!(shelf_default_value(&bal).time.map(|t| t.agg), Some(TimeAgg::ClosingBalance));
     let times: Vec<TimeAgg> = shelf_value_choices(&bal).iter().filter_map(|v| v.time.map(|t| t.agg)).collect();
     assert_eq!(times, vec![TimeAgg::ClosingBalance, TimeAgg::AverageBalance]);
@@ -200,7 +200,7 @@ fn r4_a_balance_gives_the_closing_balance_not_a_sum_and_a_sum_of_it_shows_the_wa
     let d = dir("closing");
     let mut df = frame(600);
     let lf = tab(&d, &mut df);
-    let bal = ShelfField { name: "Balance".into(), number: true, time_ok: true, tag: Some(ColumnTag::Balance), weight: None };
+    let bal = ShelfField { name: "Balance".into(), number: true, time_ok: true, tag: Some(ColumnTag::Balance), weight: None, chosen: None };
     with_scope(scope(&d), || {
         // the default of a balance: Closing balance = the balances of the last month-end
         let spec = shelf_pivot_spec(&["Region".into()], &[], vec![shelf_default_value(&bal)], vec![], "t1");
@@ -308,10 +308,10 @@ fn r4_a_rate_is_weighted_by_the_balance_as_in_microparquet() {
     use micro_parquet::measures::rate_weight_column;
     let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     // the user's file has "Balance Fc" (foreign currency) before "Balance": the exact name wins
-    assert_eq!(rate_weight_column(&v(&["Crirte", "Balance Fc", "Balance", "Matamt"]), None, "Crirte").as_deref(), Some("Balance"));
-    assert_eq!(rate_weight_column(&v(&["Rate", "Outstanding Balance"]), None, "Rate").as_deref(), Some("Outstanding Balance"));
-    assert_eq!(rate_weight_column(&v(&["Rate", "Balance", "Limit"]), Some("Limit"), "Rate").as_deref(), Some("Limit"), "the pinned control column first");
-    assert_eq!(rate_weight_column(&v(&["Rate", "Amount"]), None, "Rate"), None);
+    assert_eq!(rate_weight_column(&v(&["Crirte", "Balance Fc", "Balance", "Matamt"]), None, "Crirte", &Default::default()).as_deref(), Some("Balance"));
+    assert_eq!(rate_weight_column(&v(&["Rate", "Outstanding Balance"]), None, "Rate", &Default::default()).as_deref(), Some("Outstanding Balance"));
+    assert_eq!(rate_weight_column(&v(&["Rate", "Balance", "Limit"]), Some("Limit"), "Rate", &Default::default()).as_deref(), Some("Limit"), "the pinned control column first");
+    assert_eq!(rate_weight_column(&v(&["Rate", "Amount"]), None, "Rate", &Default::default()), None);
     let rate = ShelfField { name: "Interest Rate".into(), number: true, weight: Some("Balance".into()), ..Default::default() };
     let def = shelf_default_value(&rate);
     assert_eq!((def.agg, def.weight_col.as_deref()), (PivotAgg::WeightedAvg, Some("Balance")));

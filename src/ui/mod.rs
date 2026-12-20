@@ -180,6 +180,8 @@ mod v6_d2_tests;
 #[cfg(test)]
 mod v6_m1_tests;
 #[cfg(test)]
+mod v6_m2_tests;
+#[cfg(test)]
 mod u2_tests;
 #[cfg(test)]
 mod u3_tests;
@@ -218,6 +220,7 @@ mod r20_tests;
 #[cfg(test)]
 mod tests;
 pub mod theme;
+pub mod theme_measures;
 
 use crate::ui::prelude::*;
 
