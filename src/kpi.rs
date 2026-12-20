@@ -851,13 +851,13 @@ pub struct QuickMeasure {
 
 /// The aggregations a quick measure of a column can pick: a number column's Sum, Average, weighted average (when the table has a
 /// balance to weigh by), Min, Max, Count and Distinct count; a text or date column's Count and Distinct count.
-pub fn quick_choices(column: &str, is_number: bool, numeric: &[String]) -> Vec<PivotValue> {
+pub fn quick_choices(column: &str, is_number: bool, numeric: &[String], roles: &crate::treat_as::Roles) -> Vec<PivotValue> {
     let plain = |agg: PivotAgg| PivotValue { field: column.to_string(), agg, weight_col: None, time: None };
     if !is_number {
         return vec![plain(PivotAgg::Count), plain(PivotAgg::CountDistinct)];
     }
     let mut out = vec![plain(PivotAgg::Sum), plain(PivotAgg::Average)];
-    if let Some(w) = crate::measures::rate_weight_column(numeric, None, column) {
+    if let Some(w) = crate::measures::rate_weight_column(numeric, None, column, roles) {
         out.push(PivotValue { field: column.to_string(), agg: PivotAgg::WeightedAvg, weight_col: Some(w), time: None });
     }
     out.extend([PivotAgg::Min, PivotAgg::Max, PivotAgg::Count, PivotAgg::CountDistinct].into_iter().map(plain));
@@ -865,12 +865,13 @@ pub fn quick_choices(column: &str, is_number: bool, numeric: &[String]) -> Vec<P
 }
 
 /// The quick measure's default for a column: a rate is weighted by its balance (as MicroParquet does), a balance is a Sum read on
-/// the last date of the snapshot date column, any other number a Sum, a text or date column a Count.
-pub fn quick_default(column: &str, is_number: bool, numeric: &[String]) -> PivotValue {
-    let choices = quick_choices(column, is_number, numeric);
+/// the last date of the snapshot date column, any other number a Sum, a text or date column a Count. A rate and a balance are
+/// what "Treat as" says (M2), else what the name says.
+pub fn quick_default(column: &str, is_number: bool, numeric: &[String], roles: &crate::treat_as::Roles) -> PivotValue {
+    let choices = quick_choices(column, is_number, numeric, roles);
     let want = if !is_number {
         PivotAgg::Count
-    } else if crate::summary::is_rate_like_name(column) {
+    } else if roles.is_rate(column) {
         if choices.iter().any(|c| c.agg == PivotAgg::WeightedAvg) {
             PivotAgg::WeightedAvg
         } else {
@@ -885,10 +886,10 @@ pub fn quick_default(column: &str, is_number: bool, numeric: &[String]) -> Pivot
 /// A quick measure of `value` on a table with the date columns `dates`. A balance (a sum of a balance column, or a rate weighted by
 /// one) is never added across dates: it closes on the snapshot date column, and a table with several date columns, none named as
 /// the snapshot, is refused with what to do (a silently added-up balance would be a wrong number).
-pub fn quick_measure(value: PivotValue, dates: &[String]) -> std::result::Result<QuickMeasure, String> {
+pub fn quick_measure(value: PivotValue, dates: &[String], roles: &crate::treat_as::Roles) -> std::result::Result<QuickMeasure, String> {
     let balance = match value.agg {
-        PivotAgg::Sum | PivotAgg::Average | PivotAgg::Min | PivotAgg::Max => crate::measures::suggest(&value.field) == Some(crate::measures::ColumnTag::Balance),
-        PivotAgg::WeightedAvg => value.weight_col.as_deref().is_some_and(|w| crate::measures::suggest(w) == Some(crate::measures::ColumnTag::Balance)),
+        PivotAgg::Sum | PivotAgg::Average | PivotAgg::Min | PivotAgg::Max => roles.is_balance(&value.field),
+        PivotAgg::WeightedAvg => value.weight_col.as_deref().is_some_and(|w| roles.is_balance(w)),
         PivotAgg::Count | PivotAgg::CountDistinct | PivotAgg::Formula => false,
     };
     let closing_on = if balance && !dates.is_empty() {

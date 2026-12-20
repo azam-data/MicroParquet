@@ -67,3 +67,72 @@ impl TreatAs {
         }
     }
 }
+
+/// M2: the owner's "Treat as" choices of one table, by final column name. A column with no choice is read from its name, as
+/// before. Pivots, KPI cards, the shelves and measures ask this (never the name alone), so a column marked Rate % is always a
+/// balance-weighted average and a rate-like name marked Plain is summed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Roles(std::collections::BTreeMap<String, TreatAs>);
+
+impl Roles {
+    /// The choices stored in a single file's schema (a dropped column has none). Other sources have none.
+    pub fn of_source(source: &crate::models::TabSource) -> Roles {
+        let mut out = std::collections::BTreeMap::new();
+        if let crate::models::TabSource::SingleFile { config, .. } = source {
+            for c in config.columns.iter().filter(|c| !c.drop) {
+                if let Some(t) = c.treat_as {
+                    out.insert(c.final_name(), t);
+                }
+            }
+        }
+        Roles(out)
+    }
+
+    /// Roles from explicit pairs (tests and callers that already hold the choices).
+    pub fn from_pairs<I: IntoIterator<Item = (String, TreatAs)>>(pairs: I) -> Roles {
+        Roles(pairs.into_iter().collect())
+    }
+
+    /// The owner's choice for a column, if any.
+    pub fn chosen(&self, col: &str) -> Option<TreatAs> {
+        self.0.get(col).copied()
+    }
+
+    /// A rate: averaged with a balance weight, never added.
+    pub fn is_rate(&self, col: &str) -> bool {
+        is_rate(self.chosen(col), col)
+    }
+
+    /// A balance (a stock): added across accounts, never across dates.
+    pub fn is_balance(&self, col: &str) -> bool {
+        is_balance(self.chosen(col), col)
+    }
+
+    /// The Model tag a plain table's column gets: a balance is a Stock; a column marked Rate % or ID / key has none; otherwise
+    /// what the name suggests (a flow such as "Interest Income").
+    pub fn tag(&self, col: &str) -> Option<crate::measures::ColumnTag> {
+        use crate::measures::ColumnTag;
+        match self.chosen(col) {
+            Some(TreatAs::Balance) => Some(ColumnTag::Balance),
+            Some(TreatAs::Rate | TreatAs::Id) => None,
+            Some(TreatAs::Plain) => crate::measures::suggest(col).filter(|t| *t != ColumnTag::Balance),
+            None => crate::measures::suggest(col),
+        }
+    }
+}
+
+/// A rate, by the owner's choice or else by name.
+pub fn is_rate(chosen: Option<TreatAs>, col: &str) -> bool {
+    match chosen {
+        Some(t) => t == TreatAs::Rate,
+        None => crate::summary::is_rate_like_name(col),
+    }
+}
+
+/// A balance, by the owner's choice or else by name (`measures::suggest`).
+pub fn is_balance(chosen: Option<TreatAs>, col: &str) -> bool {
+    match chosen {
+        Some(t) => t == TreatAs::Balance,
+        None => crate::measures::suggest(col) == Some(crate::measures::ColumnTag::Balance),
+    }
+}

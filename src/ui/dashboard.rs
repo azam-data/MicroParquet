@@ -1880,7 +1880,7 @@ impl MicroParquetApp {
         let Some(tab) = q.tab.and_then(|id| self.tabs.iter().find(|t| t.id == id)) else { return };
         let cols: Vec<(String, bool)> = tab.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().is_numeric())).collect();
         let numeric: Vec<String> = cols.iter().filter(|(_, n)| *n).map(|(c, _)| c.clone()).collect();
-        let dates = crate::ui::visuals_shelf::date_columns(tab);
+        let (dates, roles) = (crate::ui::visuals_shelf::date_columns(tab), micro_parquet::treat_as::Roles::of_source(&tab.source));
         let w = theme::DASH_RIGHT_W - theme::DASH_PROPS_PAD - theme::KPI_LABEL_W;
         let tab_title = tables.iter().find(|(id, _)| Some(*id) == q.tab).map(|(_, t)| t.clone()).unwrap_or_default();
         ui.horizontal(|ui| {
@@ -1903,7 +1903,7 @@ impl MicroParquetApp {
                 for (c, num) in cols.iter().filter(|(c, _)| crate::ui::colpick::hit(s, c)) {
                     if ui.selectable_label(q.column == *c, c).clicked() {
                         q.column = c.clone();
-                        q.how = Some(quick_default(c, *num, &numeric));
+                        q.how = Some(quick_default(c, *num, &numeric, &roles));
                         q.note.clear();
                     }
                 }
@@ -1911,7 +1911,7 @@ impl MicroParquetApp {
             rects.push(("KPI quick column".into(), r.response.rect));
         });
         let Some(is_number) = cols.iter().find(|(c, _)| *c == q.column).map(|(_, n)| *n) else { return };
-        let choices = quick_choices(&q.column, is_number, &numeric);
+        let choices = quick_choices(&q.column, is_number, &numeric, &roles);
         ui.horizontal(|ui| {
             ui.label("How");
             let shown = q.how.as_ref().map(quick_label).unwrap_or_default();
@@ -1930,13 +1930,13 @@ impl MicroParquetApp {
         rects.push(("KPI quick use".into(), b.rect));
         if b.clicked() {
             if let Some(how) = q.how.clone() {
-                match quick_measure(how, &dates) {
+                match quick_measure(how, &dates, &roles) {
                     Err(why) => q.note = why,
                     Ok(m) => {
                         q.note.clear();
                         let key = self.model_ensure_key(tab_id);
                         self.project.active = true;
-                        let unit = if matches!(m.value.agg, PivotAgg::Count | PivotAgg::CountDistinct | PivotAgg::WeightedAvg) || micro_parquet::summary::is_rate_like_name(&m.value.field) { KpiUnit::AsIs } else { KpiUnit::Auto };
+                        let unit = if matches!(m.value.agg, PivotAgg::Count | PivotAgg::CountDistinct | PivotAgg::WeightedAvg) || roles.is_rate(&m.value.field) { KpiUnit::AsIs } else { KpiUnit::Auto };
                         k.title = m.title;
                         k.source = KpiSource::Value { tab: key, value: m.value };
                         k.table_stat = Some(TableStat::Value);

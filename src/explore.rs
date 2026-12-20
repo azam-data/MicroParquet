@@ -529,7 +529,7 @@ pub fn explore_table(df: &DataFrame, table_name: &str) -> ExplorePlan {
         if let Some(mean) = rc.mean {
             // a rate is weighted by the balance, as in MicroParquet; a plain average only when the table has no balance column
             let numeric: Vec<String> = profiles.iter().filter(|p| p.sum.is_some()).map(|p| p.name.clone()).collect();
-            let weight = crate::measures::rate_weight_column(&numeric, None, &rc.name);
+            let weight = crate::measures::rate_weight_column(&numeric, None, &rc.name, &Default::default());
             let (title, why) = match &weight {
                 Some(w) => (format!("{} (weighted by {})", rc.name, w), format!("Rate column '{}' weighted by '{}'", rc.name, w)),
                 None => (format!("Average {}", rc.name), format!("Mean of rate column '{}' (no balance column to weight it by)", rc.name)),

@@ -4,7 +4,7 @@
   "created_at": "9aadb59",
   "description": "A sort and a pivot table in the form main (9aadb59, Phase 5) saved them: no order fields.",
   "enforce_balance_control": true,
-  "format_version": 6,
+  "format_version": 7,
   "name": "phase6_sort_pivot_unset",
   "optional_ingestion_schema": null,
   "steps": [
