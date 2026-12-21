@@ -239,7 +239,7 @@ fn r12_long_text_wraps_inside_the_a4_portrait_page_r11_fix_kept() {
                 galleys(&s.shape, &mut shown);
             }
         }
-        let max_w = if orientation == Orientation::Portrait { crate::ui::shell6::REPORT_PAGE_W_PORTRAIT } else { crate::ui::shell6::REPORT_PAGE_W_LANDSCAPE };
+        let max_w = crate::ui::v6::report::page_size(rig.app.shell6.report.paper, orientation).x - 2.0 * crate::ui::theme::REP_PAGE_PAD.x;
         let para: Vec<&(String, egui::Rect)> = shown.iter().filter(|(t, _)| t.starts_with("This paragraph is long")).collect();
         assert!(!para.is_empty(), "{orientation:?}: the paragraph is drawn");
         for (_, r) in para {

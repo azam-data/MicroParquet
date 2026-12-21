@@ -5,11 +5,8 @@
 
 use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
-use crate::ui::shell6::{
-    render_report_studio_panel,
-    Shell6Ui,
-};
-use micro_parquet::shell6::{AppMode, Panel6};
+use crate::ui::shell6::Shell6Ui;
+use micro_parquet::shell6::Panel6;
 
 #[test]
 fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
@@ -32,9 +29,6 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
                             let view = crate::ui::v6::measures::MeasuresView { list: &list, has_active_table: false, date_columns: &[], can_make_model_measures: false, unit: None };
                             let _ = crate::ui::v6::measures::render_measures_page(ui, &mut state, &view);
                         }
-                        Panel6::ReportStudio => {
-                            render_report_studio_panel(ui, &mut state, "Monthly Executive Pack");
-                        }
                         _ => {
                             ui.label(panel.label());
                         }
@@ -47,15 +41,6 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
                 );
             }
 
-            // Collapsed 48 px rail + Viewer mode
-            state.rail_collapsed = true;
-            state.mode = AppMode::Viewer;
-            let out = ctx.run(input.clone(), |c| {
-                egui::CentralPanel::default().show(c, |ui| {
-                    render_report_studio_panel(ui, &mut state, "Viewer Report");
-                });
-            });
-            assert!(!out.shapes.is_empty());
         }
     }
 }

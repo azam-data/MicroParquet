@@ -140,10 +140,11 @@ fn r13_a_pivot_table_and_a_chart_print_the_engines_numbers_and_the_chart_with_th
     let (doc, live, _) = rig.app.report_document().expect("the report's document");
     assert!(!doc.page_numbers, "Page n of N turned off");
     let blocks = &rig.app.shell6.report.blocks;
-    // the table: the same words the screen shows (the dashboard's table rows), numbers right-aligned after the labels
+    // the table: the same words the screen shows (in the app's unit), numbers right-aligned after the labels
     let view = rig.app.dashboard_ui.items.get(&crate::app::report_item_id(&blocks[0].id)).expect("worked out");
     let Some(ItemData::Table(t)) = &view.data else { panic!("a table: {:?}", view.error) };
-    let (sh, sr) = crate::app::MicroParquetApp::dash_table_rows(t, Default::default());
+    let shown = micro_parquet::report_studio::pivot_table_text(t, micro_parquet::report_studio::item_unit_of(rig.app.num_format));
+    let (sh, sr) = (shown.headers, shown.rows);
     let Some(ReportBlock::FlowTable { headers, rows, right, label_cols, .. }) = doc.blocks.first() else { panic!("a table first") };
     assert_eq!((headers, rows), (&sh, &sr), "every number in the PDF is the screen's");
     assert_eq!(*label_cols, t.label_columns);

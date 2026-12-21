@@ -247,3 +247,15 @@ Compare with `pivotry/v6-shots/v2/compare_*.png` (prototype above, app below); d
 4. More charts (extended studio): "Add to dashboard" and "Add to report" now also open the page they went to.
 5. Refusals: in Viewer mode, or for a saved chart that names no table, the page stays where it is, the status line says why, and the undo list and step log get no new line.
 6. KPIs: select one card, press **Send to Report**: the strip holds only that card's measure. With none selected it holds every named measure and says which cards it left out. **Send to Dashboard** opens the Dashboard on the selected card.
+
+## R1: Report studio (PR in progress)
+Compare with `pivotry/v6-shots/r1/compare_Report.png` (prototype above, app below); the dark one is yours.
+- [ ] Report page: toolbar A4/Letter, Portrait/Landscape, Logo…, Live/Frozen, Watermark, + / Insert Block. Switch paper and orientation: the page changes size; Export PDF gives the same paper.
+- [ ] Point to a block: the grip on the left and the small / ⧉ ✕ toolbar on the right. Duplicate, then delete: each is one Ctrl+Z. Drag the grip beside another block: they share the line.
+- [ ] Press "/" (or type "/" in an empty block): the menu lists Heading 1, Paragraph, Callout, KPI Strip, 2 Columns, Live Table, Sign-Off, Page Break, Chart. Add a Callout and a Sign-Off and fill them in.
+- [ ] In a paragraph type `**12%**` and `_last month_`: click off the block, they show bold and slanted; Export PDF shows them the same way.
+- [ ] Watermark ▸ Draft and Confidential: the word lies across the page and the PDF.
+- [ ] Frozen: the header says "Frozen snapshot · <time>". Change the data: the report's numbers stay. Save, reopen: still frozen. Live brings the new numbers back.
+- [ ] A table block ▸ Unit ▸ Millions: the page and the PDF show the same cells in Millions with the unit in the heading.
+- [ ] Viewer mode: no inspector, no grip or toolbar, nothing can be changed.
+- [ ] Known gaps (see docs/v6-r1-decisions.md): Phosphor icons, brand-tinted callout, slanted italic, links not clickable in the PDF, Burst PDF and Preflight wait for R2, header right wording, KPI strip values not in the app unit.
