@@ -163,9 +163,7 @@ impl MicroParquetApp {
                         self.chart.error = Some(msg.clone());
                     }
                     JobKind::SqlCheck => {
-                        if let Some(tab) = r.key.scope.and_then(|id| self.tabs.iter_mut().find(|t| t.id == id)) {
-                            tab.sql_error = Some(msg.clone());
-                        }
+                        self.sql_editor_checked(Some(msg.as_str()), "", false);
                         self.status_message = format!("The query was not checked: {}", msg);
                     }
                     // The band must not keep values of an older result: "—" with the reason.

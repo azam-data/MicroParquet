@@ -25,6 +25,8 @@ pub enum CommandId {
     StepEditor,
     /// v6 E4: the full-screen SQL editor (Polars SQL on the open table; run, save as a step, open the result as a tab).
     SqlEditor,
+    /// v6 P2: the full-screen Python editor (a script on the open table with the Python pack; run, save as a step).
+    PythonEditor,
     SavedRuns,
     Quit,
     // Edit
@@ -128,7 +130,6 @@ pub enum CommandId {
     DecimalsUp,
     DecimalsDown,
     TogglePanel,
-    ToggleSql,
     ToggleChart,
     ToggleSummary,
     SortLists,
@@ -249,6 +250,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::LoadMacroNewTab, "Load and replay a macro into a new tab\u{2026}", G::File, "recipe pivlog mplog apply", N::Tab),
     c(I::PythonExport, "Export the steps as a Python script\u{2026}", G::File, "py polars code", N::Tab),
     c(I::SqlEditor, "Full-screen SQL editor\u{2026}", G::View, "sql ide query select polars full screen import export run result save step new tab", N::Tab),
+    c(I::PythonEditor, "Full-screen Python editor\u{2026}", G::View, "python py ide script polars pandas run result save step pack", N::Tab),
     c(I::StepEditor, "Advanced step editor: the project's step log\u{2026}", G::File, "steps log history audit csv replay recipe export import check pivlog mplog", N::Nothing),
     c(I::DqScorecard, "Data-quality scorecard\u{2026}", G::Edit, "data checks dq completeness unique duplicate blank range consistency control total gl rag green amber red score hygiene", N::Tab),
     c(I::SavedRuns, "Saved tool runs: re-run one\u{2026}", G::File, "repeat again rerun result tab gap ladder irrbb reconcile json inputs", N::Nothing),
@@ -344,7 +346,6 @@ pub const COMMANDS: &[Command] = &[
     c(I::DecimalsUp, "More decimal places", G::View, "precision", N::Nothing),
     c(I::DecimalsDown, "Fewer decimal places", G::View, "precision", N::Nothing),
     c(I::TogglePanel, "Show or hide the right panel", G::View, "steps column inspector sidebar", N::Nothing),
-    c(I::ToggleSql, "SQL editor", G::View, "sql query select table self scratchpad run", N::Tab),
     c(I::ToggleChart, "Show or hide the chart", G::View, "graph plot bar line category series aggregation top n", N::Nothing),
     c(I::ToggleSummary, "Show/hide summary row", G::View, "totals sum count average footer selectors band", N::Nothing),
     c(I::SortLists, "Custom sort lists\u{2026}", G::View, "order tenor custom list rank sequence high medium low", N::Nothing),
@@ -438,7 +439,7 @@ pub const TOOLBAR_BUTTONS_FILE: &[CommandId] = &[I::OpenFile, I::Stack, I::Batch
 pub const TOOLBAR_BUTTONS_TRANSFORM: &[CommandId] = &[I::Filter, I::Sort, I::Columns, I::CalcColumn, I::Pivot, I::RateProfile];
 #[cfg(not(feature = "banking"))]
 pub const TOOLBAR_BUTTONS_TRANSFORM: &[CommandId] = &[I::Filter, I::Sort, I::Columns, I::CalcColumn, I::Pivot];
-pub const TOOLBAR_BUTTONS_VIEW: &[CommandId] = &[I::ToggleChart, I::ToggleSql];
+pub const TOOLBAR_BUTTONS_VIEW: &[CommandId] = &[I::ToggleChart];
 /// The items of the Edit menu below Undo and Redo (Undo and Redo come first).
 pub const EDIT_MENU: &[CommandId] = &[I::Undo, I::Redo, I::Conditional, I::Normaliser, I::CleanBreaks, I::SplitDate, I::JoinTabs, I::CopyTable];
 /// Edit ▸ "Data checks".

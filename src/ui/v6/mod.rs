@@ -24,6 +24,7 @@ pub mod project_name;
 pub mod quick_analytics;
 pub mod rail;
 pub mod settings;
+pub mod python_editor;
 pub mod sql_editor;
 pub mod step_editor;
 pub mod step_editor_helper;
@@ -388,6 +389,37 @@ pub mod words {
         }
         pub fn tab_opened(table: &str) -> String {
             format!("Opened the result as a new tab made from \"{table}\" with the query as its last step.")
+        }
+    }
+
+    /// v6 P2: the full-screen Python editor (prototype `renderIdeModal` for 'python').
+    pub mod pyeditor {
+        pub const BADGE: &str = "Python IDE";
+        pub const TITLE: &str = "Polars / Pandas Script Editor";
+        pub const IMPORT: &str = "Import .py";
+        pub const EXPORT: &str = "Export .py";
+        pub const RUN: &str = "\u{25b6} Run Script";
+        pub const CANCEL: &str = "\u{25a0} Cancel";
+        pub const SAVE_STEP: &str = "Save as Step";
+        pub const PRINTED: &str = "Printed output";
+        pub const BUSY: &str = "Running the script in Python\u{2026}";
+        pub const CANCELLED: &str = "Cancelled. Python was stopped; nothing was changed.";
+        pub const NO_TABLE: &str = "Open a table first. The script runs on the open table, which it gets as df.";
+        pub fn ready(table: &str, rows: &str) -> String {
+            format!("Ready. The script runs on the open table \"{table}\" ({rows} rows) as df, in Python from the Python pack. Hand back the result with pivotry.output(df).")
+        }
+        pub fn meta(ms: u128, total: usize, shown: usize, reused: bool) -> String {
+            let again = if reused { " \u{b7} same as the last run" } else { "" };
+            if total > shown { format!("Ran in {ms} ms \u{b7} {total} rows returned \u{b7} first {shown} shown{again}") } else { format!("Ran in {ms} ms \u{b7} {total} rows returned{again}") }
+        }
+        pub fn exported(path: &str) -> String {
+            format!("Exported the script to {path}.")
+        }
+        pub fn imported(path: &str) -> String {
+            format!("Imported {path}. Press Run Script.")
+        }
+        pub fn step_added(table: &str) -> String {
+            format!("Added the script as the next step of \"{table}\". It runs again whenever the steps before it change.")
         }
     }
 

@@ -568,8 +568,8 @@ fn u2_the_tabs_fit_one_row_and_a_tab_with_30_steps_scrolls_to_the_last_step_whic
             if width == 0.0 {
                 assert!((rig.app.right_panel_w - rig.ctx.screen_rect().width() / 2.0).abs() < 1.5, "{what}: {}", rig.app.right_panel_w);
             }
-            // "Steps · 30", "Column" and "SQL" in one row, inside the panel, not overlapping
-            let boxes: Vec<(String, egui::Rect)> = ["Steps \u{b7} 30", "Column", "SQL"].iter().map(|t| (t.to_string(), p.boxes.iter().find(|(x, bx)| x == t && bx.left() >= panel_left).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab '{t}' is shown")))).collect();
+            // "Steps · 30", "Column" and "Chart" in one row, inside the panel, not overlapping (v6 P2: the SQL tab is gone)
+            let boxes: Vec<(String, egui::Rect)> = ["Steps \u{b7} 30", "Column", "Chart"].iter().map(|t| (t.to_string(), p.boxes.iter().find(|(x, bx)| x == t && bx.left() >= panel_left).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab '{t}' is shown")))).collect();
             for (n, b) in &boxes {
                 assert!(b.left() >= panel_left - 0.5 && b.right() <= rig.ctx.screen_rect().right() + 0.5, "{what}: '{n}' {b:?} is inside the panel");
             }
@@ -596,83 +596,39 @@ fn u2_the_tabs_fit_one_row_and_a_tab_with_30_steps_scrolls_to_the_last_step_whic
     micro_parquet::paths::set_data_dir_override(None);
 }
 
-fn open_sql_tab(rig: &mut Rig) -> Painted {
-    rig.app.run_command(&rig.ctx, CommandId::ToggleSql);
-    assert_eq!(rig.app.right_tab, RightTab::Sql, "{}: View > SQL / Ctrl+K 'SQL editor' opens the SQL tab", rig.what);
-    rig.draw(6)
+/// v6 P2: the old SQL tab of the right panel is gone; these tests drive the full-screen SQL editor instead.
+fn open_sql_editor(rig: &mut Rig) {
+    rig.app.run_command(&rig.ctx, CommandId::SqlEditor);
+    rig.draw(4);
+    assert!(rig.app.shell6.step_editor.as_ref().is_some_and(|e| e.kind == crate::ui::v6::step_editor::Kind::Sql), "{}: View > SQL Editor / Ctrl+K opens the SQL editor", rig.what);
 }
 
-fn key_enter(modifiers: egui::Modifiers) -> egui::Event {
-    egui::Event::Key { key: egui::Key::Enter, physical_key: Some(egui::Key::Enter), pressed: true, repeat: false, modifiers }
-}
-
-const CTRL: egui::Modifiers = egui::Modifiers { alt: false, ctrl: true, shift: false, mac_cmd: false, command: true };
-const CTRL_SHIFT: egui::Modifiers = egui::Modifiers { alt: false, ctrl: true, shift: true, mac_cmd: false, command: true };
-
-#[test]
-fn u2_the_sql_tab_has_the_editor_hint_buttons_history_and_error_box_and_they_fit_at_both_widths() {
-    for (ppp, w, h) in SCREENS {
-        for widest in [false, true] {
-            let mut rig = term_rig("p6u2d", ppp, w, h);
-            let what = format!("{} {}", rig.what, if widest { "widest" } else { "narrowest" });
-            if widest {
-                rig.app.set_right_panel_width(Some(10_000.0));
-            }
-            let p = open_sql_tab(&mut rig);
-            let panel_left = rig.ctx.screen_rect().right() - rig.app.right_panel_w;
-            let rects = rig.app.sql_rects;
-            assert!(p.boxes.iter().any(|(t, b)| t == "Table name: self" && b.left() >= panel_left), "{what}: the hint");
-            // the old scratchpad text is kept, in a monospace font
-            assert!(p.texts.iter().any(|(t, _, f)| t.starts_with("SELECT * FROM self LIMIT 100") && *f == egui::FontFamily::Monospace), "{what}: the existing query shows in the editor, in monospace");
-            let font = egui::TextStyle::Monospace.resolve(&rig.ctx.style());
-            let line = rig.ctx.fonts(|f| f.row_height(&font));
-            assert!(rects.editor.height() >= 8.0 * line - 0.5, "{what}: the editor is at least 8 lines tall: {} < {}", rects.editor.height(), 8.0 * line);
-            assert!(rects.editor_rows >= 8, "{what}");
-            let rep = right_panel_report(&rig.ctx).expect("report");
-            for (n, r) in [("editor", rects.editor), ("Apply here", rects.apply), ("New tab", rects.new_tab), ("history", rects.history), ("error box", rects.error)] {
-                assert!(r.left() >= panel_left - 0.5 && r.right() <= rig.ctx.screen_rect().right() + 0.5, "{what}: {n} {r:?} is inside the panel");
-                assert!(r.is_positive(), "{what}: {n} drawn");
-                // (what is below the fold is reached by scrolling: the panel scrolls)
-                let _ = rep;
-            }
-            assert!(!overlaps(rects.apply, rects.new_tab) && !overlaps(rects.editor, rects.apply) && !overlaps(rects.history, rects.error), "{what}: no overlaps");
-            for t in ["Apply here", "New tab"] {
-                assert!(p.boxes.iter().any(|(x, bx)| x == t && inside(*bx, if t == "Apply here" { rects.apply } else { rects.new_tab })), "{what}: '{t}' is whole in its button");
-            }
-            // the editor grows with the panel: the panel at its widest is no shorter, and in a tall window the editor is taller
-            assert!(rects.editor.width() > 200.0, "{what}");
-        }
-    }
-    micro_parquet::paths::set_data_dir_override(None);
+/// Puts `query` in the SQL editor and presses `button`, drawing until the check is back.
+fn sql_press(rig: &mut Rig, query: &str, button: &str) {
+    rig.app.shell6.step_editor.as_mut().expect("open").text = query.to_string();
+    rig.draw(3);
+    let at = rig.app.shell6.step_editor_rects.iter().find(|(n, _)| n == button).map(|(_, r)| r.center()).unwrap_or_else(|| panic!("{}: the {button} button is drawn", rig.what));
+    rig.click(at);
+    settle(&mut rig.app);
+    rig.draw(3);
 }
 
 #[test]
-fn u2_a_12_line_query_runs_with_ctrl_enter_and_ctrl_shift_enter_opens_a_new_tab() {
-    for (ppp, w, h) in SCREENS {
-        let mut rig = term_rig("p6u2e", ppp, w, h);
+fn u2_a_12_line_query_is_saved_as_a_step_and_opens_as_a_new_tab_from_the_sql_editor() {
+    use crate::ui::v6::words::sqleditor as w;
+    for (ppp, w_, h) in SCREENS {
+        let mut rig = term_rig("p6u2e", ppp, w_, h);
         let what = rig.what.clone();
-        open_sql_tab(&mut rig);
+        open_sql_editor(&mut rig);
         let query = "SELECT\n  \"Term Period\",\n  Balance,\n  Balance * 2 AS Double_Balance\nFROM self\nWHERE Balance > 10\n  AND Balance < 100\n  AND \"Term Period\" <> 'abc'\nORDER BY Balance DESC\nLIMIT 50\n-- the twelfth line\n-- is a comment".to_string();
         assert_eq!(query.lines().count(), 12);
-        rig.app.tabs[0].sql_scratchpad = query.clone();
-        let p = rig.draw(3);
-        // focus the editor with a real click inside it, then Ctrl+Enter
-        let editor = rig.app.sql_rects.editor;
-        rig.click(editor.center());
-        let _ = p;
-        rig.step(vec![key_enter(CTRL)]);
-        settle(&mut rig.app);
-        rig.draw(3);
-        assert_eq!(rig.app.tabs[0].steps.len(), 1, "{what}: the query ran as a step: {} / {:?}", rig.app.status_message, rig.app.tabs[0].sql_error);
+        sql_press(&mut rig, &query, w::SAVE_STEP);
+        assert_eq!(rig.app.tabs[0].steps.len(), 1, "{what}: the query was added as a step: {}", rig.app.status_message);
         assert!(matches!(&rig.app.tabs[0].steps[0], TransformStep::SqlQuery { query: q } if q.lines().count() == 12), "{what}");
         assert_eq!(rig.app.tabs[0].cached_slice.height(), 4, "{what}: balances 20, 30, 40 and 60 (50 is 'abc', 10 is not above 10): {}", rig.app.tabs[0].cached_slice.height());
-        // the text was not changed by the key (no extra new line)
-        assert_eq!(rig.app.tabs[0].sql_scratchpad, query, "{what}");
-        // Ctrl+Shift+Enter: a new tab
-        rig.click(rig.app.sql_rects.editor.center());
-        rig.step(vec![key_enter(CTRL_SHIFT)]);
-        settle(&mut rig.app);
-        rig.draw(3);
+        assert_eq!(rig.app.tabs[0].sql_scratchpad, query, "{what}: the editor keeps the table's query");
+        // Open Result in New Tab: a new tab, the first one as it was
+        sql_press(&mut rig, &query, w::OPEN_TAB);
         assert_eq!(rig.app.tabs.len(), 2, "{what}: a new tab: {}", rig.app.status_message);
         assert_eq!(rig.app.tabs[0].steps.len(), 1, "{what}: the first tab is as it was");
     }
@@ -680,90 +636,43 @@ fn u2_a_12_line_query_runs_with_ctrl_enter_and_ctrl_shift_enter_opens_a_new_tab(
 }
 
 #[test]
-fn u2_a_bad_query_shows_its_error_under_the_editor_and_adds_no_step() {
-    for (ppp, w, h) in SCREENS {
-        let mut rig = term_rig("p6u2f", ppp, w, h);
+fn u2_a_bad_query_says_why_in_the_sql_editor_and_adds_no_step() {
+    use crate::ui::v6::step_editor::Pane;
+    use crate::ui::v6::words::sqleditor as w;
+    for (ppp, w_, h) in SCREENS {
+        let mut rig = term_rig("p6u2f", ppp, w_, h);
         let what = rig.what.clone();
-        open_sql_tab(&mut rig);
-        rig.app.tabs[0].sql_scratchpad = "SELECT nosuchcolumn FROM self".to_string();
-        let p = rig.draw(3);
-        let apply = p.boxes.iter().find(|(t, _)| t == "Apply here").map(|(_, b)| *b).expect("button");
-        rig.click(apply.center());
-        settle(&mut rig.app);
-        let p = rig.draw(3);
-        let err = rig.app.tabs[0].sql_error.clone().unwrap_or_else(|| panic!("{what}: an error was kept ({})", rig.app.status_message));
-        assert!(err.to_lowercase().contains("nosuchcolumn") || err.to_lowercase().contains("not found"), "{what}: {err}");
-        assert!(rig.app.tabs[0].steps.is_empty(), "{what}: no step was added");
-        let box_rect = rig.app.sql_rects.error;
-        assert!(p.boxes.iter().any(|(t, b)| t.contains(err.lines().next().unwrap_or("")) && b.intersects(box_rect)), "{what}: the error is painted in its box");
-        // a good query clears it
-        rig.app.tabs[0].sql_scratchpad = "SELECT * FROM self".to_string();
-        let p = rig.draw(3);
-        let apply = p.boxes.iter().find(|(t, _)| t == "Apply here").map(|(_, b)| *b).expect("button");
-        rig.click(apply.center());
-        settle(&mut rig.app);
-        assert!(rig.app.tabs[0].sql_error.is_none() && rig.app.tabs[0].steps.len() == 1, "{what}");
-    }
-    micro_parquet::paths::set_data_dir_override(None);
-}
-
-#[test]
-fn u2_the_history_keeps_ten_queries_and_a_click_on_one_puts_it_back_in_the_editor() {
-    let mut h = Vec::new();
-    for i in 0..12 {
-        crate::ui::sql::remember_query(&mut h, &format!("SELECT {i} FROM self"));
-    }
-    assert_eq!(h.len(), 10);
-    assert_eq!((h[0].as_str(), h[9].as_str()), ("SELECT 2 FROM self", "SELECT 11 FROM self"), "the two oldest were dropped");
-    crate::ui::sql::remember_query(&mut h, "SELECT 5 FROM self");
-    assert_eq!((h.len(), h[9].as_str()), (10, "SELECT 5 FROM self"), "a repeated query moves to the end");
-    crate::ui::sql::remember_query(&mut h, "   ");
-    assert_eq!(h.len(), 10);
-    for (ppp, w, hh) in SCREENS {
-        let mut rig = term_rig("p6u2g", ppp, w, hh);
-        let what = rig.what.clone();
-        open_sql_tab(&mut rig);
-        for i in 0..12 {
-            rig.app.tabs[0].sql_scratchpad = format!("SELECT Balance + {i} AS B FROM self");
-            rig.app.run_sql_query(false);
-            settle(&mut rig.app);
+        open_sql_editor(&mut rig);
+        sql_press(&mut rig, "SELECT nosuchcolumn FROM self", w::SAVE_STEP);
+        match rig.app.shell6.step_editor.as_ref().map(|e| e.pane.clone()) {
+            Some(Pane::Message { ok: false, text }) => assert!(text.to_lowercase().contains("nosuchcolumn") || text.to_lowercase().contains("not found"), "{what}: {text}"),
+            other => panic!("{what}: the editor says why: {other:?} ({})", rig.app.status_message),
         }
-        assert_eq!(rig.app.tabs[0].sql_history.len(), 10, "{what}");
-        assert!(rig.app.tabs[0].sql_history[0].contains("+ 2 "), "{what}: the oldest two are gone: {:?}", rig.app.tabs[0].sql_history);
-        rig.app.tabs[0].sql_scratchpad = "SELECT 1".to_string();
-        rig.draw(4);
-        let combo = rig.app.sql_rects.history;
-        rig.click(combo.center());
-        let p = rig.draw(3);
-        let newest = p.boxes.iter().filter(|(t, _)| t.starts_with("SELECT Balance + 11")).map(|(_, b)| *b).next().unwrap_or_else(|| panic!("{what}: the newest query is listed"));
-        let oldest = p.boxes.iter().filter(|(t, _)| t.starts_with("SELECT Balance + 2 ")).map(|(_, b)| *b).next().unwrap_or_else(|| panic!("{what}: the oldest kept query is listed: {:?}", p.boxes.iter().filter(|(t, _)| t.starts_with("SELECT")).collect::<Vec<_>>()));
-        assert!(newest.top() < oldest.top(), "{what}: newest first");
-        assert!(!p.boxes.iter().any(|(t, _)| t.starts_with("SELECT Balance + 1 ") || t.starts_with("SELECT Balance + 0 ")), "{what}: the dropped ones are not listed");
-        rig.click(oldest.center());
-        assert_eq!(rig.app.tabs[0].sql_scratchpad, "SELECT Balance + 2 AS B FROM self", "{what}: the chosen query is in the editor");
+        assert!(rig.app.tabs[0].steps.is_empty(), "{what}: no step was added");
+        // a good query is added
+        sql_press(&mut rig, "SELECT * FROM self", w::SAVE_STEP);
+        assert_eq!(rig.app.tabs[0].steps.len(), 1, "{what}");
     }
     micro_parquet::paths::set_data_dir_override(None);
 }
 
 #[test]
-fn u2_view_sql_and_ctrl_k_sql_editor_open_the_panel_on_the_sql_tab() {
+fn u2_ctrl_k_sql_editor_opens_the_full_screen_editor_and_the_right_panel_has_no_sql_tab() {
     use micro_parquet::commands::{rank, Entry, COMMANDS};
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     let top = rank("sql editor", &entries)[0];
-    assert_eq!(COMMANDS[top].id, CommandId::ToggleSql, "Ctrl+K 'sql editor' finds the command first");
+    assert_eq!(COMMANDS[top].id, CommandId::SqlEditor, "Ctrl+K 'sql editor' finds the full-screen editor first");
+    assert!(!RightTab::ALL.iter().any(|t| t.name() == "SQL"), "v6 P2: the old SQL tab is gone");
     for (ppp, w, h) in SCREENS {
         let mut rig = term_rig("p6u2h", ppp, w, h);
         let what = rig.what.clone();
-        // SQL is switched off in View ▸ Side panel, and the panel is off
-        rig.app.settings.side_panel_hidden = vec!["SQL".to_string()];
-        rig.app.show_steps_sidebar = false;
         rig.draw(4);
-        // Settings dialog, Toolbar & panels: the SQL box
         rig.app.open_settings(Some(micro_parquet::workspace::SettingsSection::Toolbar));
         rig.draw(4);
-        let item = rig.app.ws.settings_rects.iter().find(|(t, _)| t == "Tab SQL").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Settings lists the SQL tab"));
-        rig.click(item.center());
-        assert!(rig.app.show_steps_sidebar && rig.app.right_tab == RightTab::Sql, "{what}: Settings > SQL opened the panel on the SQL tab");
+        assert!(!rig.app.ws.settings_rects.iter().any(|(t, _)| t == "Tab SQL"), "{what}: Settings no longer lists an SQL tab");
+        rig.app.ws.settings_open = false;
+        rig.draw(2);
+        open_sql_editor(&mut rig);
     }
     micro_parquet::paths::set_data_dir_override(None);
 }
@@ -771,6 +680,8 @@ fn u2_view_sql_and_ctrl_k_sql_editor_open_the_panel_on_the_sql_tab() {
 // ------------------------------------------------------------------------------------------ U6
 
 use crate::ui::status::status_report;
+
+const CTRL: egui::Modifiers = egui::Modifiers { alt: false, ctrl: true, shift: false, mac_cmd: false, command: true };
 
 fn key(key: egui::Key) -> egui::Event {
     egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: CTRL }
@@ -2489,7 +2400,7 @@ fn e1_edit_parameters_saves_a_new_file_dated_today_and_never_overwrites() {
 // ------------------------------------------------------------------------------------------ F2
 
 fn tab_label_boxes(p: &Painted) -> Vec<(String, egui::Rect)> {
-    ["Column", "SQL", "Chart"].iter().filter_map(|n| p.boxes.iter().find(|(t, b)| t == n && b.height() < 24.0 && b.top() < 150.0).map(|(t, b)| (t.clone(), *b))).chain(p.boxes.iter().filter(|(t, b)| t.starts_with("Steps \u{b7} ") && b.top() < 150.0).map(|(t, b)| (t.clone(), *b))).collect()
+    ["Column", "Chart"].iter().filter_map(|n| p.boxes.iter().find(|(t, b)| t == n && b.height() < 24.0 && b.top() < 150.0).map(|(t, b)| (t.clone(), *b))).chain(p.boxes.iter().filter(|(t, b)| t.starts_with("Steps \u{b7} ") && b.top() < 150.0).map(|(t, b)| (t.clone(), *b))).collect()
 }
 
 #[test]
@@ -2503,10 +2414,10 @@ fn f2_four_tab_labels_fit_one_row_at_the_panels_minimum_width_at_both_scales() {
         assert_eq!(rig.app.right_panel_w, theme::RIGHT_PANEL_W, "{what}: the minimum width");
         let screen = rig.ctx.screen_rect();
         let mut labels = tab_label_boxes(&p);
-        assert_eq!(labels.len(), 4, "{what}: all four tab labels are drawn: {labels:?}");
+        assert_eq!(labels.len(), 3, "{what}: all three tab labels are drawn (v6 P2: no SQL tab): {labels:?}");
         labels.sort_by(|a, b| a.1.left().partial_cmp(&b.1.left()).unwrap_or(std::cmp::Ordering::Equal));
         let names: Vec<&str> = labels.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(&names[1..], &["Column", "SQL", "Chart"], "{what}");
+        assert_eq!(&names[1..], &["Column", "Chart"], "{what}");
         assert!(names[0].starts_with("Steps"), "{what}");
         let top = labels[0].1.top();
         for (n, b) in &labels {
@@ -2538,7 +2449,7 @@ fn f2_view_side_panel_switches_tabs_on_and_off_saves_them_and_hiding_all_hides_t
         };
         // the submenu has the four boxes, all ticked
         let p = open_side_panel_menu(&mut rig);
-        for n in ["Steps", "Column", "SQL", "Chart"] {
+        for n in ["Steps", "Column", "Chart"] {
             assert!(p.boxes.iter().any(|(t, _)| t == n), "{what}: the Settings section lists {n}");
         }
         // switch Column off: it leaves the panel and settings.json
@@ -2548,14 +2459,14 @@ fn f2_view_side_panel_switches_tabs_on_and_off_saves_them_and_hiding_all_hides_t
         let p = rig.draw(4);
         assert_eq!(rig.app.settings.side_panel_hidden, vec!["Column".to_string()], "{what}");
         assert!(!tab_label_boxes(&p).iter().any(|(n, _)| n == "Column"), "{what}: the Column tab is gone");
-        assert!(tab_label_boxes(&p).len() == 3, "{what}: three tabs left: {:?}", tab_label_boxes(&p));
+        assert!(tab_label_boxes(&p).len() == 2, "{what}: two tabs left: {:?}", tab_label_boxes(&p));
         let text = std::fs::read_to_string(micro_parquet::settings::settings_path(&rig.app.paths.root_dir)).expect("settings.json");
         assert!(text.contains("\"Column\""), "{what}: saved: {text}");
         // a restarted app takes it back from the file
         let (again, _) = micro_parquet::settings::Settings::load(&rig.app.paths.root_dir);
         assert_eq!(again.side_panel_hidden, vec!["Column".to_string()], "{what}");
-        // hiding all four hides the panel
-        for t in [RightTab::Steps, RightTab::Sql, RightTab::Chart] {
+        // hiding all three hides the panel (v6 P2: the SQL tab is gone)
+        for t in [RightTab::Steps, RightTab::Chart] {
             rig.app.set_side_tab_visible(t, false);
         }
         rig.draw(4);
@@ -2716,7 +2627,7 @@ fn f3_view_toolbar_buttons_switch_each_button_off_and_on_and_are_saved() {
         let p = rig.draw(4);
         let has_icon = |id: CommandId| p.boxes.iter().any(|(t, b)| b.top() < theme::TOP_BAR_H && (t.trim() == icon(id) || t.trim().ends_with(&format!("  {}", crate::ui::commands::toolbar_label(id))) || t.trim() == crate::ui::commands::toolbar_label(id)));
         assert!(!has_icon(CommandId::Pivot) && !has_icon(CommandId::ToggleChart), "{what}: Pivot and Chart are off the bar");
-        assert!(has_icon(CommandId::Filter) && has_icon(CommandId::ToggleSql), "{what}: the others stay");
+        assert!(has_icon(CommandId::Filter) && has_icon(CommandId::Sort), "{what}: the others stay");
         #[cfg(feature = "banking")]
         assert!(has_icon(CommandId::RateProfile), "{what}: RateProfile stays");
         let (again, _) = micro_parquet::settings::Settings::load(&rig.app.paths.root_dir);
@@ -2756,12 +2667,11 @@ fn j1_buttons_keep_their_labels_at_both_scales_and_at_1000_px_the_rightmost_fold
             for id in &folded {
                 assert!(p.boxes.iter().any(|(t, b)| b.top() > theme::TOP_BAR_H && t.ends_with(label_of(*id))), "{what}: the overflow menu has '{}'", label_of(*id));
             }
-            let sql = p.boxes.iter().filter(|(t, b)| b.top() > theme::TOP_BAR_H && t.ends_with("SQL")).map(|(_, b)| *b).last();
-            if let (Some(item), true) = (sql, folded.contains(&CommandId::ToggleSql)) {
-                rig.app.show_steps_sidebar = false;
+            let chart = p.boxes.iter().filter(|(t, b)| b.top() > theme::TOP_BAR_H && t.ends_with("Chart")).map(|(_, b)| *b).last();
+            if let (Some(item), true) = (chart, folded.contains(&CommandId::ToggleChart)) {
                 pclick(&mut rig, item);
                 rig.draw(3);
-                assert!(rig.app.show_steps_sidebar && rig.app.right_tab == RightTab::Sql, "{what}: the folded SQL button ran");
+                assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: the folded Chart button ran");
             }
         }
         if w < 1100.0 {

@@ -3104,11 +3104,9 @@ pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<L
         TransformStep::SqlQuery { query } => {
             let mut ctx = SQLContext::new();
             ctx.register("self", lf);
-            let res_lf = ctx
-                .execute(query)
-                .context("SQL execution failed (use table name 'self')")?;
-            Ok(res_lf)
+            ctx.execute(query).context("SQL execution failed (use table name 'self')")
         }
+        TransformStep::PythonScript { script } => crate::python::run_step(lf, script),
     }
 }
 

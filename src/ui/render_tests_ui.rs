@@ -361,7 +361,7 @@ fn ui9_the_model_setup_is_one_window_with_a_strip_of_steps_and_back_and_next() {
 // ------------------------------------------------------------------------------------------------ the right panel
 
 #[test]
-fn ui11_the_right_panel_has_sql_in_data_and_analytics_in_report_and_the_analytics_pane_changes_nothing() {
+fn ui11_the_right_panel_has_analytics_in_report_only_and_the_analytics_pane_changes_nothing() {
     let mut rig = rig_ui("ui11_panel", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     let what = rig.what.clone();
     rig.app.switch_view(View::Report);
@@ -369,7 +369,7 @@ fn ui11_the_right_panel_has_sql_in_data_and_analytics_in_report_and_the_analytic
     assert!(report.contains(&"Analytics") && !report.contains(&"SQL"), "{what}: {report:?}");
     rig.app.switch_view(View::Data);
     let data: Vec<&str> = rig.app.visible_side_tabs().iter().map(|t| t.name()).collect();
-    assert!(data.contains(&"SQL") && !data.contains(&"Analytics"), "{what}: {data:?}");
+    assert!(data.contains(&"Chart") && !data.contains(&"SQL") && !data.contains(&"Analytics"), "{what}: v6 P2, the SQL tab is gone: {data:?}");
     // Analytics: the four placeholders, drawn, and no step or setting changed by showing it
     rig.app.switch_view(View::Report);
     let steps_before: Vec<usize> = rig.app.tabs.iter().map(|t| t.steps.len()).collect();

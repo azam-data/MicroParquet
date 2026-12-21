@@ -51,7 +51,7 @@ pub enum JobKind {
     PickerValues,
     /// The numbers of the chart (the whole tab, after its steps).
     Chart,
-    /// Checks a SQL query of the SQL tab against the tab's columns before it becomes a step.
+    /// Checks a SQL query of the SQL editor against the tab's columns before it becomes a step.
     SqlCheck,
     /// The data-quality checks of a tab (Phase 6 P4).
     Dq,

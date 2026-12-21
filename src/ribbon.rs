@@ -52,15 +52,12 @@ impl RibbonTab {
 pub enum Later {
     /// In the prototype, not built in the app yet.
     NotBuilt,
-    /// The Python editor (Phase 7).
-    Python,
 }
 
 impl Later {
     pub fn note(self) -> &'static str {
         match self {
             Later::NotBuilt => "Not in the app yet: this is in the v6 design and still to be built.",
-            Later::Python => "Not in the app yet: the Python editor comes with Python inside the app.",
         }
     }
 }
@@ -266,7 +263,7 @@ fn export_table_lines() -> Vec<Line> {
 fn view_items() -> Vec<Item> {
     let mut v = vec![
         primary("SQL Editor", I::SqlEditor),
-        Item::Button { label: "Python Editor", act: Act::Later(Later::Python), style: Style::Primary },
+        primary("Python Editor", I::PythonEditor),
         b("Advanced Step Editor", I::StepEditor),
         Item::Sep,
     ];
@@ -302,7 +299,6 @@ fn view_items() -> Vec<Item> {
         Item::GridZoom,
         Item::Sep,
         b("Chart panel", I::ToggleChart),
-        b("SQL panel", I::ToggleSql),
     ]);
     if cfg!(feature = "banking") {
         // v6 V1: MicroParquet reached it from the old Visuals toolbar (Pivotry has it under Quick Analytics)
@@ -446,6 +442,7 @@ pub fn step_kind_command(kind: &str) -> Option<CommandId> {
         // Group By makes pivot steps; the old Group/Pivot kind is only edited
         "GroupByPivot" | "PivotTable" => I::Pivot,
         "SqlQuery" => I::SqlEditor,
+        "PythonScript" => I::PythonEditor,
         "SplitDate" => I::SplitDate,
         "RoundColumn" => I::Round,
         #[cfg(feature = "banking")]

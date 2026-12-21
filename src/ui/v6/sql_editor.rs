@@ -13,10 +13,15 @@ use micro_parquet::step_replay::StepLogDone;
 
 /// The editor's colours (`.tok-*`): the same palette as the step language.
 pub(super) fn highlight(text: &str, dark: bool, ink: egui::Color32) -> egui::text::LayoutJob {
+    highlight_tokens(text, &sql_run::tokens(text), dark, ink)
+}
+
+/// The text coloured by its tokens (SQL here, Python in v6 P2).
+pub(super) fn highlight_tokens(text: &str, toks: &[(usize, usize, Tok)], dark: bool, ink: egui::Color32) -> egui::text::LayoutJob {
     let pick = |c: (egui::Color32, egui::Color32)| if dark { c.1 } else { c.0 };
     let size = t::SLOG_CODE_TEXT;
     let mut job = egui::text::LayoutJob::default();
-    for (from, to, kind) in sql_run::tokens(text) {
+    for &(from, to, kind) in toks {
         let (colour, italic, semibold) = match kind {
             Tok::Plain => (ink, false, false),
             Tok::Keyword => (pick(t::SLOG_TOK_KW), false, true),
@@ -59,7 +64,7 @@ impl MicroParquetApp {
         tab.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().is_numeric(), c.dtype().is_temporal())).collect()
     }
 
-    /// Opens the editor on the open table's query (the one the SQL tab holds).
+    /// Opens the editor on the open table's query (kept on the tab).
     pub(crate) fn open_sql_editor(&mut self) {
         let Some(tab) = self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)) else {
             self.status_message = w::NO_TABLE.to_string();
@@ -75,7 +80,7 @@ impl MicroParquetApp {
         self.shell6.step_editor = Some(ed);
     }
 
-    /// The query goes back to the table's SQL tab when the editor closes, so nothing typed is lost.
+    /// The query is kept on the table when the editor closes, so nothing typed is lost.
     pub(crate) fn sql_editor_keep(&mut self, text: &str) {
         if let Some(tab) = self.tabs.get_mut(self.active_tab) {
             tab.sql_scratchpad = text.to_string();
@@ -118,7 +123,7 @@ impl MicroParquetApp {
         });
     }
 
-    /// Save as Step / Open Result in New Tab: the SQL tab's own check, then the step (the answer says in the pane).
+    /// Save as Step / Open Result in New Tab: the old SQL tab's check, then the step (the answer says in the pane).
     fn sql_add_step(&mut self, text: &str, new_tab: bool) {
         if self.tabs.get(self.active_tab).is_none_or(|t| self.chart_tabs.contains_key(&t.id)) {
             return self.step_editor_say(false, w::NO_TABLE);
@@ -131,7 +136,7 @@ impl MicroParquetApp {
         self.run_sql_query(new_tab);
     }
 
-    /// The SQL tab's check came back: say what happened in the editor, if it is open.
+    /// The query check came back: say what happened in the editor, if it is open.
     pub(crate) fn sql_editor_checked(&mut self, error: Option<&str>, table: &str, new_tab: bool) {
         if !self.shell6.step_editor.as_ref().is_some_and(|e| e.kind == Kind::Sql) {
             return;
@@ -162,6 +167,38 @@ impl MicroParquetApp {
             match std::fs::write(&p, text) {
                 Ok(()) => self.step_editor_say(true, w::exported(&p.display().to_string())),
                 Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
+            }
+        }
+    }
+
+    /// Save as Step / Open Result in New Tab: checks the query on the worker; the step is added when the check passes
+    /// (the old SQL side panel's check, kept when the panel was removed in v6 P2).
+    pub(crate) fn run_sql_query(&mut self, new_tab: bool) {
+        let Some(tab) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let query = tab.sql_scratchpad.trim().to_string();
+        if query.is_empty() {
+            return self.step_editor_say(false, w::EMPTY);
+        }
+        let req = micro_parquet::tab_jobs::SqlCheckRequest { tab_id: tab.id, source: tab.source.clone(), steps: tab.steps.clone(), query, new_tab, temp_dir: self.paths.temp_dir.clone() };
+        let key = micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::SqlCheck, tab.id);
+        self.jobs.submit(key, "Checking the query", false, move |ctx| micro_parquet::tab_jobs::check_sql_query(req, ctx).map(|r| micro_parquet::tab_jobs::JobOutput::SqlChecked(Box::new(r))));
+        self.status_message = "Checking the query\u{2026}".to_string();
+    }
+
+    /// The worker's answer: the editor says it; a good query becomes a step through the change path.
+    pub(crate) fn apply_sql_checked(&mut self, r: micro_parquet::tab_jobs::SqlChecked) {
+        let Some(idx) = self.tab_position(r.tab_id) else {
+            return;
+        };
+        let title = self.tabs.get(idx).map(|t| t.title.clone()).unwrap_or_default();
+        self.sql_editor_checked(r.error.as_deref(), &title, r.new_tab);
+        match r.error {
+            Some(e) => self.status_message = format!("The query was not added: {}", e),
+            None => {
+                self.active_tab = idx;
+                self.push_step_to_active_tab(micro_parquet::models::TransformStep::SqlQuery { query: r.query }, r.new_tab);
             }
         }
     }

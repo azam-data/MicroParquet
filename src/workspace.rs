@@ -81,8 +81,8 @@ pub fn home_view(id: CommandId) -> Option<View> {
         | I::TopMovers
         | I::Packs
         | I::SavedRuns
-        | I::ToggleSql
-        | I::SqlEditor => Some(View::Data),
+        | I::SqlEditor
+        | I::PythonEditor => Some(View::Data),
         #[cfg(feature = "banking")]
         I::GapLadder
         | I::IrrbbLadder
@@ -107,7 +107,7 @@ pub fn workflow_of(id: CommandId) -> &'static str {
     use CommandId as I;
     let Some(c) = cmds::command(id) else { return "" };
     match id {
-        I::OpenFile | I::DirectConvert | I::Batch | I::Stack | I::SaveMacro | I::LoadMacro | I::LoadMacroNewTab | I::StepEditor | I::Undo | I::Redo | I::ToggleSql | I::SqlEditor => "Data",
+        I::OpenFile | I::DirectConvert | I::Batch | I::Stack | I::SaveMacro | I::LoadMacro | I::LoadMacroNewTab | I::StepEditor | I::Undo | I::Redo | I::SqlEditor | I::PythonEditor => "Data",
         I::PythonExport => "Share",
         I::SavedRuns | I::Pivot | I::DqScorecard => "Analyse",
         #[cfg(feature = "banking")]
@@ -271,7 +271,6 @@ pub fn view_bar(view: View) -> Vec<BarEntry> {
             v.push((Menu(MenuKind::ShareData), 1));
             v.extend(crate::commands::TOOLBAR_BUTTONS_TRANSFORM.iter().map(|id| (Cmd(*id), 2)));
             v.push((Cmd(I::ToggleChart), 3));
-            v.push((Cmd(I::ToggleSql), 3));
             v.push((Cmd(I::SendToReport), 3));
             v
         }

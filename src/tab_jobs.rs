@@ -356,8 +356,6 @@ fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
         viewport_limit: 100,
         cached_slice: slice,
         sql_scratchpad: "SELECT * FROM self LIMIT 100".to_string(),
-        sql_history: Vec::new(),
-        sql_error: None,
         parse_failures,
         join_status: join_stat,
         totals,
@@ -663,9 +661,9 @@ pub fn compute_dq_job(req: DqRequest, ctx: &JobCtx) -> Result<DqJobResult> {
     Ok(DqJobResult { tab_id, token, shown })
 }
 
-// ------------------------------------------------------------------------------------ SQL tab
+// ------------------------------------------------------------------------------------ SQL editor check
 
-/// A query of the SQL tab to check before it is added as a step (Phase 6 U2).
+/// A query of the SQL editor to check before it is added as a step (Phase 6 U2).
 pub struct SqlCheckRequest {
     pub tab_id: u64,
     pub source: TabSource,

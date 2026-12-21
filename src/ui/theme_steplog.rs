@@ -126,3 +126,15 @@ pub const SLOG_AC_ROW_RADIUS: f32 = 3.125;
 pub const SLOG_AC_TEXT: f32 = 11.5;
 /// The tip over a command in the text: the width of its guide.
 pub const SLOG_TIP_W: f32 = 420.0;
+
+// v6 P2: the Python editor's printed-output box under the result (not in the prototype, which has no output panel; made
+// from the pane's own sizes: label `text-[11px]` semibold, box `rounded-lg` with `p-2`, `mt-3` above it)
+/// Share of the result pane the printed output takes after a good run.
+pub const PY_OUT_FRAC: f32 = 0.35;
+pub const PY_OUT_MIN_H: f32 = 90.0;
+/// `mt-3` (12.5 px units).
+pub const PY_OUT_GAP: f32 = 9.375;
+/// `mb-1`.
+pub const PY_OUT_LABEL_GAP: f32 = 3.125;
+/// `p-2`.
+pub const PY_OUT_PAD: f32 = 6.25;

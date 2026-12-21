@@ -348,3 +348,15 @@ No screen yet (the Python editor comes in P2). Choices and gaps: docs/v6-p1-deci
 - [ ] GitHub ▸ Actions ▸ "Build Pivotry Python pack" ▸ Run workflow: it ends green and gives the artifact `Pivotry-Python-Pack-win64`. Note the zip size (plan: about 120 MB) and the "embeddable zip sha256" line in the log; put that hash in the workflow so the build checks it.
 - [ ] On the office laptop: unpack the zip next to `Pivotry.exe` so that `pivotry_data\python\python.exe` exists. Double-click `python.exe` (or run `pivotry_data\python\python.exe -I -c "import numpy, pandas; print('ok')"` in a terminal): it must start without SmartScreen blocking it. Tell the owner/IT result: this decides the rest of Phase 7.
 - [ ] Time that command: Python start with 2 libraries imported (plan: about 1 to 2 seconds).
+
+## P2: Python editor, Python step; old SQL side panel removed (PR in progress)
+Shot: `pivotry/v6-shots/p2/PythonEditor.png` (+ dark). Choices and gaps: docs/v6-p2-decisions.md. Needs the Python pack unpacked (P1).
+- [ ] Data ▸ View ▸ "Python Editor" (and Ctrl+K "Full-screen Python editor") opens the full-screen editor with a starter script. ✕ or Esc closes it; the script is still there when you open it again (until the app closes).
+- [ ] Move the `python` folder away and open the editor: one red line says Python is not installed and where to unpack it; every other page still works. Put it back.
+- [ ] ▶ Run Script (or Ctrl+Enter) on a real file: the first run takes a second or two; the right side shows the rows ("Ran in N ms · N rows returned") and, under them, "Printed output" with what `print(...)` wrote. While it runs the button reads "■ Cancel"; a script with `import time; time.sleep(60)` stops at once on Cancel and says so.
+- [ ] A mistake (e.g. `y = nope` on line 2): the red box says "Python stopped at line 2 of the script: NameError: …"; nothing changes.
+- [ ] Save as Step: the open table gets a "Python script: …" step (Steps panel, step log, totals in the status bar); Undo takes it back. Save the project, close, open again: the step is there and the table is the same.
+- [ ] Snippets (bottom left) are made from your columns; a click inserts at the cursor. Import .py / Export .py read and write a file. Tidy / Format removes spaces at line ends.
+- [ ] The old right-panel SQL tab is gone: Data ▸ View has no "SQL panel" button, Settings ▸ Toolbar & panels has no SQL tab, and the side panel has Steps / Column / Chart only. SQL is in Data ▸ View ▸ SQL Editor.
+- [ ] A project saved before this build (version 10) is refused with the plain "older version" message (format is now 11).
+- [ ] Known gaps: a Python step reads only its own table (`pivotry.table()`), the printed-output box is new (not in the prototype), Paste greyed as in the other editors.
