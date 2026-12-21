@@ -178,9 +178,9 @@ fn b1_the_new_fields_are_saved_and_read_back_and_the_format_is_version_9() {
     assert_eq!(d.pages[0].layout, PageLayout::Columns);
     assert_eq!((d.pages[0].items[0].span, d.pages[0].items[0].immune), (Some(span(4, 120)), true));
     assert_eq!((d.pages[0].items[1].span, d.pages[0].items[1].immune), (None, false));
-    // a version 8 file is refused in plain words
+    // a version 9 file is refused in plain words
     let mut old: serde_json::Value = serde_json::from_str(&text).expect("json");
-    old["project_version"] = 8.into();
+    old["project_version"] = 9.into();
     let err = Project::from_json(&old.to_string(), "x").expect_err("refused");
     assert!(format!("{err:#}").contains("older version"), "{err:#}");
 }

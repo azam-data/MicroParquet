@@ -90,6 +90,18 @@ pub enum ReportBlock {
         title: String,
     },
     PageBreak,
+    /// v6 R1: a boxed paragraph (with marks and live tokens): `accent` is the callout (tinted, a bar at the left), else a
+    /// plain box (one column of a "2 columns" block).
+    Callout {
+        template: String,
+        accent: bool,
+    },
+    /// v6 R1: two signature lines with the names under them.
+    SignOff {
+        prepared_by: String,
+        approved_by: String,
+        date: String,
+    },
     /// Freeform layout: blocks side by side on one line, each a share of the page's width. A row with one block is a block
     /// narrower than the page (it may still run onto the next page); a row of two or more blocks stays on one page.
     Row {
@@ -148,6 +160,9 @@ fn block_name(b: &ReportBlock) -> String {
         ReportBlock::Chart { chart, .. } => format!("The chart '{}'", crate::charts::layout::chart_title(chart)),
         ReportBlock::Extended { title, .. } => format!("The chart '{title}'"),
         ReportBlock::PageBreak => "A page break".to_string(),
+        ReportBlock::Callout { accent: true, .. } => "A callout".to_string(),
+        ReportBlock::Callout { .. } => "A column of text".to_string(),
+        ReportBlock::SignOff { .. } => "The sign-off".to_string(),
         ReportBlock::Row { .. } => "A row of blocks".to_string(),
     }
 }
@@ -175,6 +190,9 @@ pub struct ReportDocument {
     /// R13: "Page n of N" at the right of the footer.
     #[serde(default = "yes")]
     pub page_numbers: bool,
+    /// v6 R1: the word written large and faint across every page ("CONFIDENTIAL"); `None`: none.
+    #[serde(skip)]
+    pub watermark: Option<String>,
 }
 
 impl Default for ReportDocument {
@@ -191,6 +209,7 @@ impl Default for ReportDocument {
             blocks: Vec::new(),
             logo: None,
             page_numbers: true,
+            watermark: None,
         }
     }
 }
@@ -240,6 +259,10 @@ pub enum PlacedElement {
     Extended { data: Box<crate::charts::extended::ExtendedData>, title: String, height_mm: f32 },
     /// Freeform layout: blocks side by side, each in its own column; the row takes `height_mm` of the page.
     Row { cells: Vec<PlacedCell>, height_mm: f32 },
+    /// v6 R1: a boxed paragraph (text with its marks), `height_mm` with its padding.
+    Callout { text: String, accent: bool, height_mm: f32 },
+    /// v6 R1: the sign-off lines.
+    SignOff { prepared_by: String, approved_by: String, date: String },
 }
 
 /// Freeform layout: one column of a placed row: where it starts (mm from the left margin), how wide it is, what it holds.
@@ -284,6 +307,22 @@ const BODY_PT: f32 = 9.5;
 const BODY_LINE_MM: f32 = 4.6;
 const PARA_GAP_MM: f32 = 2.5;
 const TABLE_PT: f32 = 8.0;
+/// v6 R1: the room inside a callout or a column box, on each side (the prototype's p-3.5).
+const CALLOUT_PAD_MM: f32 = 2.9;
+/// v6 R1: the callout's bar at the left (the prototype's border-l-4).
+const CALLOUT_BAR_MM: f32 = 1.1;
+/// v6 R1: the sign-off: the rule, the signature lines and the names under them.
+pub const SIGNOFF_MM: f32 = 26.0;
+/// v6 R1: the slant of italic words in the PDF (the font has no italic face; the screen slants them the same way).
+const ITALIC_SLANT: f32 = 0.2;
+/// v6 R1: the watermark across each page: its size and angle (the prototype's .rep-watermark: 86 px, -32 degrees).
+const WATERMARK_PT: f32 = 64.0;
+const WATERMARK_DEG: f32 = 32.0;
+
+/// v6 R1: the width a callout's text loses to its padding (and its bar).
+fn callout_inset_mm(accent: bool) -> f32 {
+    2.0 * CALLOUT_PAD_MM + if accent { CALLOUT_BAR_MM } else { 0.0 }
+}
 const TABLE_TITLE_MM: f32 = 6.5;
 const TABLE_HEAD_MM: f32 = 6.0;
 /// One table row.
@@ -452,7 +491,7 @@ impl<'a> Flow<'a> {
                 let (resolved, mut miss) = resolve_live_text(template, self.live);
                 self.missing.append(&mut miss);
                 // R13: wrapped to the page's width; what does not fit goes on at the top of the next page
-                let lines = wrap_text_mm(&resolved, self.content_w, BODY_PT, FontKind::Regular);
+                let lines: Vec<String> = crate::report_marks::wrap(&resolved, self.content_w, BODY_PT).iter().map(|l| crate::report_marks::to_marked(l)).collect();
                 let mut i = 0usize;
                 while i < lines.len() {
                     let mut fit = ((self.body_h - self.used - PARA_GAP_MM) / BODY_LINE_MM).floor().max(0.0) as usize;
@@ -472,6 +511,24 @@ impl<'a> Flow<'a> {
                         self.flush();
                     }
                 }
+            }
+            ReportBlock::Callout { template, accent } => {
+                let (resolved, mut miss) = resolve_live_text(template, self.live);
+                self.missing.append(&mut miss);
+                let lines = crate::report_marks::wrap(&resolved, (self.content_w - callout_inset_mm(*accent)).max(1.0), BODY_PT).len().max(1);
+                let need = lines as f32 * BODY_LINE_MM + 2.0 * CALLOUT_PAD_MM + PARA_GAP_MM;
+                if self.used + need > self.body_h {
+                    self.flush();
+                }
+                self.cur.push(PlacedElement::Callout { text: resolved, accent: *accent, height_mm: need - PARA_GAP_MM });
+                self.used += need;
+            }
+            ReportBlock::SignOff { prepared_by, approved_by, date } => {
+                if self.used + SIGNOFF_MM > self.body_h {
+                    self.flush();
+                }
+                self.cur.push(PlacedElement::SignOff { prepared_by: prepared_by.clone(), approved_by: approved_by.clone(), date: date.clone() });
+                self.used += SIGNOFF_MM;
             }
             ReportBlock::KpiStrip { items } => {
                 let need = 22.0_f32;
@@ -711,6 +768,12 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
     })
 }
 
+/// `c` laid on white paper at `alpha` (the prototype's tinted fills, such as bg-teal-50).
+fn mix_on_white(c: crate::design::Rgb, alpha: f32) -> crate::design::Rgb {
+    let m = |v: u8| (v as f32 * alpha + 255.0 * (1.0 - alpha)).round().clamp(0.0, 255.0) as u8;
+    crate::design::Rgb { r: m(c.r), g: m(c.g), b: m(c.b) }
+}
+
 fn pdf_rgb(c: crate::design::Rgb) -> Color {
     Color::Rgb(printpdf::Rgb::new(
         c.r as f32 / 255.0,
@@ -774,6 +837,32 @@ impl PdfDraw<'_> {
         self.layer.add_line(Line { points: vec![(Point::new(Mm(x1), self.from_top(top)), false), (Point::new(Mm(x2), self.from_top(top)), false)], is_closed: false });
     }
 
+    /// v6 R1: text with its marks, wrapped to `cw`: bold words in the semibold face, italic words slanted, links in the brand
+    /// colour; moves `y` below it.
+    fn marked(&self, text: &str, x: f32, cw: f32, y: &mut f32) {
+        for line in crate::report_marks::wrap(text, cw, BODY_PT) {
+            let mut lx = x;
+            for run in &line {
+                let font = if run.bold { &self.fonts.semibold } else { &self.fonts.regular };
+                let colour = if run.link.is_some() { self.pal.brand.brand } else { self.pal.text.primary };
+                self.layer.set_fill_color(pdf_rgb(colour));
+                let base = self.from_top(*y + 3.4);
+                if run.italic {
+                    let pt = |mm: f32| mm * 72.0 / 25.4;
+                    self.layer.begin_text_section();
+                    self.layer.set_font(font, BODY_PT);
+                    self.layer.set_text_matrix(TextMatrix::Raw([1.0, 0.0, ITALIC_SLANT, 1.0, pt(lx), pt(base.0)]));
+                    self.layer.write_text(run.text.as_str(), font);
+                    self.layer.end_text_section();
+                } else {
+                    self.layer.use_text(run.text.as_str(), BODY_PT, Mm(lx), base, font);
+                }
+                lx += text_width_mm(&run.text, BODY_PT, if run.bold { FontKind::Bold } else { FontKind::Regular });
+            }
+            *y += BODY_LINE_MM;
+        }
+    }
+
     /// Draws `elem` in the column that starts `x` mm from the page's left edge and is `cw` mm wide, from `y` mm below the
     /// page's top; moves `y` below it.
     fn element(&mut self, elem: &PlacedElement, x: f32, cw: f32, y: &mut f32) -> Result<()> {
@@ -808,12 +897,40 @@ impl PdfDraw<'_> {
                 *y += 2.0;
             }
             PlacedElement::Paragraph { text } => {
-                self.layer.set_fill_color(pdf_rgb(self.pal.text.primary));
-                for line in wrap_text_mm(text, cw, BODY_PT, FontKind::Regular) {
-                    self.layer.use_text(line, BODY_PT, Mm(x), self.from_top(*y + 3.4), &self.fonts.regular);
-                    *y += BODY_LINE_MM;
-                }
+                self.marked(text, x, cw, y);
                 *y += PARA_GAP_MM;
+            }
+            PlacedElement::Callout { text, accent, height_mm } => {
+                let (fill, edge) = if *accent { (mix_on_white(self.pal.brand.brand, 0.08), self.pal.brand.brand) } else { (self.pal.surfaces.surface_sunken, self.pal.lines.border_subtle) };
+                let rect = printpdf::Rect::new(Mm(x), self.from_top(*y + height_mm), Mm(x + cw), self.from_top(*y));
+                self.layer.set_fill_color(pdf_rgb(fill));
+                self.layer.add_rect(rect.with_mode(printpdf::path::PaintMode::Fill));
+                if *accent {
+                    self.layer.set_fill_color(pdf_rgb(edge));
+                    self.layer.add_rect(printpdf::Rect::new(Mm(x), self.from_top(*y + height_mm), Mm(x + CALLOUT_BAR_MM), self.from_top(*y)).with_mode(printpdf::path::PaintMode::Fill));
+                } else {
+                    self.layer.set_outline_color(pdf_rgb(edge));
+                    self.layer.set_outline_thickness(0.5);
+                    self.layer.add_rect(printpdf::Rect::new(Mm(x), self.from_top(*y + height_mm), Mm(x + cw), self.from_top(*y)).with_mode(printpdf::path::PaintMode::Stroke));
+                }
+                let inset = callout_inset_mm(*accent);
+                let mut ty = *y + CALLOUT_PAD_MM;
+                self.marked(text, x + inset - CALLOUT_PAD_MM, cw - inset, &mut ty);
+                *y += height_mm + PARA_GAP_MM;
+            }
+            PlacedElement::SignOff { prepared_by, approved_by, date } => {
+                let top = *y + 2.0;
+                self.hline(x, x + cw, top, self.pal.lines.border_subtle, 0.5);
+                let half = (cw - 8.0) / 2.0;
+                for (k, (name, under)) in [(prepared_by, if date.trim().is_empty() { "Prepared".to_string() } else { format!("Prepared \u{b7} {}", date.trim()) }), (approved_by, "Approved".to_string())].into_iter().enumerate() {
+                    let cx = x + k as f32 * (half + 8.0);
+                    self.hline(cx, cx + half, top + 14.0, self.pal.text.tertiary, 0.5);
+                    self.layer.set_fill_color(pdf_rgb(self.pal.text.primary));
+                    self.layer.use_text(name.as_str(), 8.5, Mm(cx), self.from_top(top + 18.5), &self.fonts.semibold);
+                    self.layer.set_fill_color(pdf_rgb(self.pal.text.secondary));
+                    self.layer.use_text(under, 8.5, Mm(cx), self.from_top(top + 22.5), &self.fonts.regular);
+                }
+                *y += SIGNOFF_MM;
             }
             PlacedElement::KpiRow { items } => {
                 let n = items.len().max(1);
@@ -967,6 +1084,19 @@ pub fn export_report_pdf(
             layer.use_text(&doc.as_of, 8.5, Mm(w_mm - m - text_w(&doc.as_of, 8.5, false)), from_top(m + 6.0), &fonts.regular);
         }
         hline(&layer, m, w_mm - m, m + REPORT_HEADER_MM - 3.5, pal.brand.brand, 0.8);
+        if let Some(word) = doc.watermark.as_ref().filter(|w| !w.trim().is_empty()) {
+            // v6 R1: the word across the middle of the page, faint, turned up from the left
+            let pt = |mm: f32| mm * 72.0 / 25.4;
+            let ww = text_w(word, WATERMARK_PT, true);
+            let (cos, sin) = (WATERMARK_DEG.to_radians().cos(), WATERMARK_DEG.to_radians().sin());
+            let (cx, cy) = (w_mm / 2.0 - ww / 2.0 * cos, h_mm / 2.0 - ww / 2.0 * sin);
+            layer.set_fill_color(pdf_rgb(mix_on_white(pal.text.primary, 0.055)));
+            layer.begin_text_section();
+            layer.set_font(&fonts.semibold, WATERMARK_PT);
+            layer.set_text_matrix(TextMatrix::TranslateRotate(Pt(pt(cx)), Pt(pt(cy)), WATERMARK_DEG));
+            layer.write_text(word.as_str(), &fonts.semibold);
+            layer.end_text_section();
+        }
 
         let mut draw = PdfDraw { layer: layer.clone(), fonts: &fonts, measure: &measure, pal, h_mm, charts, chart_problems: std::mem::take(&mut chart_problems), page_number: page.page_number };
         let mut y = m + REPORT_HEADER_MM;
@@ -1023,6 +1153,12 @@ pub enum DesignBlockKind {
     /// R14: an extended chart form sent from the Visuals library (it names its own table and columns).
     Extended { chart: crate::project::SavedExtendedChart },
     PageBreak,
+    /// v6 R1: a tinted box of text (marks and live tokens as in a text block).
+    Callout { text: String },
+    /// v6 R1: two boxes of text side by side, always the page's full width.
+    Columns { left: String, right: String },
+    /// v6 R1: the signature lines at the end of a pack.
+    SignOff { prepared_by: String, approved_by: String, date: String },
 }
 
 impl Default for DesignBlockKind {
@@ -1042,18 +1178,44 @@ impl DesignBlockKind {
             DesignBlockKind::Chart { .. } => "Chart",
             DesignBlockKind::Extended { .. } => "Chart",
             DesignBlockKind::PageBreak => "Page break",
+            DesignBlockKind::Callout { .. } => "Callout",
+            DesignBlockKind::Columns { .. } => "2 Columns",
+            DesignBlockKind::SignOff { .. } => "Sign-Off",
         }
     }
 
-    /// A new, empty block of each kind, in the order the designer offers them.
-    pub fn starters() -> [DesignBlockKind; 6] {
+    /// v6 R1: the block's slash command, as the insert menu shows it ("/h1").
+    pub fn command(&self) -> &'static str {
+        match self {
+            DesignBlockKind::Heading { .. } => "/h1",
+            DesignBlockKind::Text { .. } => "/text",
+            DesignBlockKind::Callout { .. } => "/callout",
+            DesignBlockKind::KpiStrip { .. } => "/kpi",
+            DesignBlockKind::Columns { .. } => "/columns",
+            DesignBlockKind::Table { .. } => "/table",
+            DesignBlockKind::SignOff { .. } => "/signoff",
+            DesignBlockKind::PageBreak => "/pagebreak",
+            DesignBlockKind::Chart { .. } | DesignBlockKind::Extended { .. } => "/chart",
+        }
+    }
+
+    /// v6 R1: a block that always takes the page's whole width on a line of its own.
+    pub fn full_width_only(&self) -> bool {
+        matches!(self, DesignBlockKind::PageBreak | DesignBlockKind::Columns { .. })
+    }
+
+    /// A new, empty block of each kind, in the order the insert menu offers them (the prototype's slash commands, then Chart).
+    pub fn starters() -> [DesignBlockKind; 9] {
         [
             DesignBlockKind::Heading { text: String::new() },
             DesignBlockKind::Text { template: String::new() },
+            DesignBlockKind::Callout { text: String::new() },
             DesignBlockKind::KpiStrip { measures: Vec::new() },
+            DesignBlockKind::Columns { left: String::new(), right: String::new() },
             DesignBlockKind::Table { tab: String::new() },
-            DesignBlockKind::Chart { tab: String::new() },
+            DesignBlockKind::SignOff { prepared_by: String::new(), approved_by: String::new(), date: String::new() },
             DesignBlockKind::PageBreak,
+            DesignBlockKind::Chart { tab: String::new() },
         ]
     }
 }
@@ -1074,6 +1236,8 @@ pub struct DesignBlock {
     pub height_mm: u16,
     /// The block takes the height of the tallest block on its line (a chart grows to it).
     pub same_height: bool,
+    /// v6 R1: the unit a table block shows its amounts in; `None`: the app's unit (the status bar's Units).
+    pub unit: Option<crate::dashboard::ItemUnit>,
 }
 
 /// Freeform layout: the shortest a fixed block height can be, in mm.
@@ -1089,7 +1253,7 @@ pub const BLOCK_PCT_STEP: u8 = 5;
 impl DesignBlock {
     /// The block's share of the page's width, in percent. A page break is always the full width.
     pub fn width_pct(&self) -> u8 {
-        if self.kind == DesignBlockKind::PageBreak || self.width == 0 || self.width >= 100 {
+        if self.kind.full_width_only() || self.width == 0 || self.width >= 100 {
             100
         } else {
             self.width.max(MIN_BLOCK_PCT)
@@ -1152,6 +1316,46 @@ pub struct ReportDesign {
     pub hide_as_of: bool,
     /// R13: leave "Page n of N" out of the footer.
     pub hide_page_numbers: bool,
+    /// v6 R1: the word written faint across every page.
+    pub watermark: Watermark,
+    /// v6 R1: the token values fixed when the report was frozen; `None`: live (worked out from the data each time).
+    pub frozen: Option<FrozenValues>,
+}
+
+/// v6 R1: the word written large and faint across every page of the report.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Watermark {
+    #[default]
+    None,
+    Draft,
+    Confidential,
+}
+
+impl Watermark {
+    pub const ALL: [Watermark; 3] = [Watermark::None, Watermark::Draft, Watermark::Confidential];
+
+    /// The word on the page; `None` for no watermark.
+    pub fn word(self) -> Option<&'static str> {
+        match self {
+            Watermark::None => None,
+            Watermark::Draft => Some("DRAFT"),
+            Watermark::Confidential => Some("CONFIDENTIAL"),
+        }
+    }
+
+    /// How the watermark list names it ("NONE").
+    pub fn label(self) -> &'static str {
+        self.word().unwrap_or("NONE")
+    }
+}
+
+/// v6 R1: a frozen report: the value of every token when it was frozen, and when that was.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FrozenValues {
+    /// When the values were fixed, as the header shows it ("21 Dec 2026 06:40").
+    pub at: String,
+    pub values: std::collections::BTreeMap<String, String>,
 }
 
 impl ReportDesign {
@@ -1238,8 +1442,8 @@ impl ReportDesign {
         let mut sum = 0u32;
         for (i, b) in self.blocks.iter().enumerate() {
             let w = b.width_pct() as u32;
-            let prev_is_break = i > 0 && self.blocks[i - 1].kind == DesignBlockKind::PageBreak;
-            let join = b.beside && b.kind != DesignBlockKind::PageBreak && i > 0 && !prev_is_break && sum + w <= 100;
+            let prev_is_break = i > 0 && self.blocks[i - 1].kind.full_width_only();
+            let join = b.beside && !b.kind.full_width_only() && i > 0 && !prev_is_break && sum + w <= 100;
             match rows.last_mut() {
                 Some(r) if join => {
                     r.push(i);
@@ -1287,7 +1491,7 @@ impl ReportDesign {
         if beside {
             let line = self.row_with(t);
             let max = (100 / MIN_BLOCK_PCT) as usize;
-            if self.blocks[i].kind == DesignBlockKind::PageBreak || self.blocks[t].kind == DesignBlockKind::PageBreak || (line.len() >= max && !line.contains(&i)) {
+            if self.blocks[i].kind.full_width_only() || self.blocks[t].kind.full_width_only() || (line.len() >= max && !line.contains(&i)) {
                 return false;
             }
         }
@@ -1346,7 +1550,7 @@ impl ReportDesign {
     /// most what the line has left. Returns the width it took.
     pub fn set_width(&mut self, id: &str, pct: f32) -> Option<u8> {
         let i = self.index_of(id)?;
-        if self.blocks[i].kind == DesignBlockKind::PageBreak {
+        if self.blocks[i].kind.full_width_only() {
             return Some(100);
         }
         let line = self.row_with(i);
@@ -1420,6 +1624,46 @@ impl ReportDesign {
         }
     }
 
+    /// v6 R1: the words at the right of the running header: the as-of date ("As of 31 Oct 2026", unless it is left out) and,
+    /// while the report is frozen, when it was frozen.
+    pub fn header_right(&self, as_of: Option<&str>) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(d) = as_of.filter(|d| !self.hide_as_of && !d.trim().is_empty()) {
+            parts.push(format!("As of {}", d.trim()));
+        }
+        if let Some(f) = &self.frozen {
+            parts.push(format!("Frozen snapshot \u{b7} {}", f.at));
+        }
+        parts.join(" \u{b7} ")
+    }
+
+    /// v6 R1: a copy of block `id` right after it, on a line of its own (the hover toolbar's ⧉). Returns the copy's id.
+    pub fn duplicate(&mut self, id: &str) -> Option<String> {
+        let i = self.index_of(id)?;
+        let mut copy = self.blocks[i].clone();
+        let n = self.next_id.max(1);
+        let mut k = n;
+        while self.blocks.iter().any(|b| b.id == format!("b{k}")) {
+            k += 1;
+        }
+        self.next_id = k + 1;
+        copy.id = format!("b{k}");
+        copy.beside = false;
+        let new_id = copy.id.clone();
+        let at = self.row_with(i).last().copied().unwrap_or(i) + 1;
+        self.blocks.insert(at.min(self.blocks.len()), copy);
+        self.settle();
+        Some(new_id)
+    }
+
+    /// v6 R1: the values tokens read: the frozen values while the report is frozen, else `live`.
+    pub fn token_values(&self, live: HashMap<String, String>) -> HashMap<String, String> {
+        match &self.frozen {
+            Some(f) => f.values.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            None => live,
+        }
+    }
+
     /// The blocks of each page, by index. A page break ends its page; a report always has at least one (maybe empty) page,
     /// and a page break at the end opens an empty last page, as it prints.
     pub fn pages(&self) -> Vec<Vec<usize>> {
@@ -1463,18 +1707,23 @@ impl ReportDesign {
             }
         };
         for b in &self.blocks {
-            match &b.kind {
-                DesignBlockKind::Text { template } => {
-                    let mut rest = template.as_str();
-                    while let Some(s) = rest.find("{{") {
-                        let after = &rest[s + 2..];
-                        let Some(e) = after.find("}}") else { break };
-                        push(after[..e].trim());
-                        rest = &after[e + 2..];
-                    }
+            let texts: Vec<&str> = match &b.kind {
+                DesignBlockKind::Text { template } => vec![template.as_str()],
+                DesignBlockKind::Callout { text } => vec![text.as_str()],
+                DesignBlockKind::Columns { left, right } => vec![left.as_str(), right.as_str()],
+                _ => Vec::new(),
+            };
+            for template in texts {
+                let mut rest = template;
+                while let Some(s) = rest.find("{{") {
+                    let after = &rest[s + 2..];
+                    let Some(e) = after.find("}}") else { break };
+                    push(after[..e].trim());
+                    rest = &after[e + 2..];
                 }
-                DesignBlockKind::KpiStrip { measures } => measures.iter().for_each(|m| push(m)),
-                _ => {}
+            }
+            if let DesignBlockKind::KpiStrip { measures } = &b.kind {
+                measures.iter().for_each(|m| push(m));
             }
         }
         out
@@ -1507,13 +1756,18 @@ impl ReportDesign {
                     data(b)?
                 }
                 DesignBlockKind::PageBreak => ReportBlock::PageBreak,
+                DesignBlockKind::Callout { text } => ReportBlock::Callout { template: text.clone(), accent: true },
+                DesignBlockKind::Columns { left, right } => ReportBlock::Row {
+                    cells: vec![RowCell::new(50, ReportBlock::Callout { template: left.clone(), accent: false }), RowCell::new(50, ReportBlock::Callout { template: right.clone(), accent: false })],
+                },
+                DesignBlockKind::SignOff { prepared_by, approved_by, date } => ReportBlock::SignOff { prepared_by: prepared_by.clone(), approved_by: approved_by.clone(), date: date.clone() },
             })
         };
         // freeform layout: a full-width block on a line of its own prints as before; a narrower block, or blocks side by
         // side, print as a row
         let mut blocks = Vec::new();
         for row in self.rows() {
-            let full = row.len() == 1 && self.blocks[row[0]].width_pct() >= 100 && self.blocks[row[0]].height_mm == 0;
+            let full = row.len() == 1 && ((self.blocks[row[0]].width_pct() >= 100 && self.blocks[row[0]].height_mm == 0) || matches!(self.blocks[row[0]].kind, DesignBlockKind::Columns { .. }));
             if full {
                 blocks.push(one(&self.blocks[row[0]])?);
             } else {
@@ -1531,10 +1785,7 @@ impl ReportDesign {
         Ok(ReportDocument {
             title,
             subtitle: String::new(),
-            as_of: match as_of {
-                Some(d) if !self.hide_as_of && !d.trim().is_empty() => format!("As of {}", d.trim()),
-                _ => String::new(),
-            },
+            as_of: self.header_right(as_of),
             confidentiality: Some(self.footer.trim().to_string()).filter(|f| !f.is_empty()),
             paper: self.paper,
             orientation: self.orientation,
@@ -1543,8 +1794,65 @@ impl ReportDesign {
             blocks,
             logo,
             page_numbers: !self.hide_page_numbers,
+            watermark: self.watermark.word().map(str::to_string),
         })
     }
+}
+
+/// v6 R1: the unit a report table follows when its block names none: the app's unit (the status bar's Units). Plain and comma
+/// numbers are whole amounts.
+pub fn item_unit_of(fmt: crate::models::NumberDisplayFormat) -> crate::dashboard::ItemUnit {
+    use crate::dashboard::ItemUnit;
+    use crate::models::NumberDisplayFormat as F;
+    match fmt {
+        F::BdtCrore => ItemUnit::Crore,
+        F::BdtLakh => ItemUnit::Lakh,
+        F::BdtMillion => ItemUnit::Million,
+        F::BdtBillion => ItemUnit::Billion,
+        F::BdtThousand => ItemUnit::Thousand,
+        F::Raw | F::StandardCommas => ItemUnit::Absolute,
+    }
+}
+
+/// A table of the report as the page and the PDF show it: the headers (money columns with their unit, "Balance (Cr)"), the cells
+/// and which columns hold numbers (right-aligned).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableText {
+    pub headers: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+    pub right: Vec<bool>,
+}
+
+/// v6 R1: a pivot's table in `unit`: money columns divided by the unit (2 decimals) and their headers marked with it, counts whole,
+/// shares and plain numbers as they are. The engine's numbers; the screen only lays this out.
+pub fn pivot_table_text(t: &crate::dashboard::TableData, unit: crate::dashboard::ItemUnit) -> TableText {
+    use crate::dashboard::{cell_scale, heading_with_unit};
+    use polars::prelude::AnyValue;
+    let cols = t.df.get_columns();
+    let value_k = |ci: usize| ci.checked_sub(t.label_columns);
+    let headers = cols.iter().enumerate().map(|(ci, c)| match value_k(ci) {
+        Some(k) => heading_with_unit(c.name(), t.kind_of(k), unit),
+        None => c.name().to_string(),
+    }).collect();
+    let rows = (0..t.df.height())
+        .map(|i| {
+            cols.iter()
+                .enumerate()
+                .map(|(ci, c)| {
+                    let (div, dec) = value_k(ci).map(|k| cell_scale(t.kind_of(k), unit)).unwrap_or((1.0, 2));
+                    match c.get(i) {
+                        Ok(AnyValue::Null) | Err(_) => String::new(),
+                        Ok(AnyValue::Float64(v)) => crate::models::format_with_commas(v / div, dec),
+                        Ok(AnyValue::Float32(v)) => crate::models::format_with_commas(v as f64 / div, dec),
+                        Ok(AnyValue::String(v)) => v.to_string(),
+                        Ok(AnyValue::StringOwned(v)) => v.to_string(),
+                        Ok(v) => format!("{v}"),
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    TableText { headers, rows, right: (0..cols.len()).map(|c| c >= t.label_columns).collect() }
 }
 
 #[cfg(test)]

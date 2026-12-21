@@ -841,14 +841,6 @@ impl MicroParquetApp {
         }
     }
 
-    /// R12: a pivot item's headers and rows as the screen shows them (for the report's PDF).
-    pub(crate) fn dash_table_rows(t: &TableData, unit: ItemUnit) -> (Vec<String>, Vec<Vec<String>>) {
-        let cols = t.df.get_columns();
-        let headers = cols.iter().map(|c| c.name().to_string()).collect();
-        let rows = (0..t.df.height()).map(|i| cols.iter().enumerate().map(|(ci, c)| Self::dash_cell_text(t, c, i, ci.checked_sub(t.label_columns), unit)).collect()).collect();
-        (headers, rows)
-    }
-
     pub(crate) fn draw_dash_table(ui: &mut egui::Ui, id: &str, t: &TableData, unit: ItemUnit, rects: &mut Vec<(String, egui::Rect)>) -> (Option<(usize, String)>, Option<(usize, String, Option<Vec<Option<String>>>)>) {
         let text = |s: &polars::prelude::Series, i: usize, k: Option<usize>| -> String { Self::dash_cell_text(t, s, i, k, unit) };
         let mut clicked: Option<(usize, String)> = None;
