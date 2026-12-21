@@ -32,6 +32,9 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::ColumnsTypes => ph::COLUMNS,
         CommandId::TextToNumber => ph::CALCULATOR,
         CommandId::Round => ph::CALCULATOR,
+        CommandId::TrimClean => ph::BROOM,
+        CommandId::Uppercase => ph::TEXT_AA,
+        CommandId::CheckTotal => ph::CHECK_CIRCLE,
         CommandId::CopyTable => ph::CLIPBOARD_TEXT,
         #[cfg(feature = "banking")]
         CommandId::Buckets => ph::CALENDAR,
@@ -240,6 +243,9 @@ impl MicroParquetApp {
                     | CommandId::ColumnsTypes
                     | CommandId::TextToNumber
                     | CommandId::Round
+                    | CommandId::TrimClean
+                    | CommandId::Uppercase
+                    | CommandId::CheckTotal
             );
             if is_mutating {
                 return Some("Viewer mode is read-only. Switch to Author mode to edit or save.".to_string());
@@ -262,7 +268,7 @@ impl MicroParquetApp {
         if id == CommandId::ColumnsTypes && !self.tabs.get(self.active_tab).is_some_and(|t| matches!(t.source, TabSource::SingleFile { .. })) {
             return Some("Columns & types works on a tab read from one CSV or Parquet file.".to_string());
         }
-        if id == CommandId::TextToNumber && self.tabs.get(self.active_tab).is_some() {
+        if matches!(id, CommandId::TextToNumber | CommandId::TrimClean | CommandId::Uppercase | CommandId::CheckTotal) && self.tabs.get(self.active_tab).is_some() {
             if let Some(why) = self.column_step_block(id) {
                 return Some(why);
             }
@@ -358,6 +364,7 @@ impl MicroParquetApp {
             CommandId::ColumnsTypes => self.open_schema_modal_for_active_tab(),
             CommandId::TextToNumber => self.text_to_number_selected(),
             CommandId::Round => self.open_round_menu(),
+            CommandId::TrimClean | CommandId::Uppercase | CommandId::CheckTotal => self.column_step_selected(id),
             CommandId::CopyTable => self.copy_table_to_clipboard(ctx),
             #[cfg(feature = "banking")]
             CommandId::GapLadder => self.open_gap_ladder(),

@@ -192,6 +192,51 @@ Can stop with:
   - A column it names is not in the table at this step: pick it again, or check an earlier rename.
   - The column is not a number column.
 
+Text.Upper(Prev, columns = [])
+Puts the text of the columns in capitals (Data ▸ Transform ▸ UPPERCASE).
+  columns (list of columns; default []): The text columns to change in place; [] means every text column.
+Example: Text.Upper(Prev, ["Counterparty"])
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Uppercase: a column is not text. Pick text columns only.
+
+Text.Lower(Prev, columns = [])
+Puts the text of the columns in small letters.
+  columns (list of columns; default []): The text columns to change in place; [] means every text column.
+Example: Text.Lower(Prev, ["Email"])
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Lowercase: a column is not text. Pick text columns only.
+
+Table.Trim(Prev, columns = [])
+Cuts the spaces at the ends of each value and makes every run of spaces, tabs or line breaks inside it one space (Data ▸ Transform ▸ Trim & Clean).
+  columns (list of columns; default []): The text columns to clean in place; [] means every text column.
+Example: Table.Trim(Prev, ["Counterparty", "Segment"])
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Trim: a column is not text. Pick text columns only.
+
+Table.AddColumn(Prev, new_col, formula)
+Adds a column worked out from a formula on each row.
+  new_col (text; required): The new column's name. The table must not have a column by that name.
+  formula (text: an SQL expression; required): Worked out on each row, e.g. "(Rate_Pct - Cost_Of_Funds) * 100" or "CASE WHEN Balance > 0 THEN 'Asset' ELSE 'Liability' END". A column name with spaces goes in double quotes inside it.
+Example: Table.AddColumn(Prev, "Spread_Bps", "(Rate_Pct - Cost_Of_Funds) * 100")
+Can stop with:
+  - Add column: the table already has a column by that name.
+  - Add column: the formula could not be read.
+  - Add column: the formula uses a column that is not in the table at this step, or mixes text and numbers.
+
+Check.Total(Prev, column, expected, tolerance = 0.005)
+Stops the steps when the column's total is not the expected one; otherwise the table goes on unchanged (Data ▸ Transform ▸ Check total).
+  column (number column; required): The column to add up.
+  expected (number; required): The total it must have, e.g. the control total of the source report.
+  tolerance (number 0 or more; default 0.005): The difference allowed, either way.
+Example: Check.Total(Prev, "Balance", 2099558191.43)
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Check total: the column is not a number column.
+  - Check total stopped the steps: the total is not the expected one.
+
 Bank.MaturityBucket(Prev, mat_col = …, cutoff_date = …, bucket_def = …, null_as_sight = …, new_col = …)
 Adds a column with each row's maturity bucket.
   mat_col (column; required): The maturity date column.
@@ -335,5 +380,114 @@ Example: Bank.ClassifyOverdue(Prev, category_col = "Category", fixed_category = 
 Can stop with:
   - A category code is not mapped: the step names it.
   - A row has an overdue amount but no overdue date.
+
+The Model and Measures pages are written as commands too, Page.Command(…), without Prev: together they are the page as it is now (the step log editor shows them, and Apply changes makes the page match them). Tables are named by their tab name. A change on those pages is the commands between the page before and after it.
+
+Model.Link(data_tab, lookup_tab, keys = …, unmatched_value = none, at = none)
+Links a data table to a lookup table by key columns (Model ▸ + Link).
+  data_tab (table name; required): The data table (many rows per key).
+  lookup_tab (table name; required): The lookup table (one row per key).
+  keys (list of records {data, lookup}; required): The key columns: data is the data table's column, lookup the lookup table's.
+  unmatched_value (column or none; default none): The data table's value column whose total the key check shows for keys with no match.
+  at (whole number or none; default none): Its place in the list of links (1 = first); none: last.
+Example: Model.Link("Deposits", "Branches", keys = [{data = "Branch", lookup = "Branch_Code"}])
+Can stop with:
+  - No open table has that name, or two do.
+  - The two tables are already linked: use Model.EditLink.
+  - A key column is not in its table, or the two key columns hold different types.
+
+Model.EditLink(data_tab, lookup_tab, keys = …, unmatched_value = none)
+Changes the key columns of a link (Model ▸ Edit Relationship).
+  data_tab (table name; required): The data table of the link to change.
+  lookup_tab (table name; required): The lookup table of the link to change.
+  keys (list of records {data, lookup}; required): The key columns from now on.
+  unmatched_value (column or none; default none): The value column the key check totals for unmatched keys.
+Example: Model.EditLink("Deposits", "Branches", keys = [{data = "Branch", lookup = "Code"}], unmatched_value = "Balance")
+Can stop with:
+  - No open table has that name, or two do.
+  - The two tables are not linked: use Model.Link.
+
+Model.RemoveLink(data_tab, lookup_tab)
+Removes a link.
+  data_tab (table name; required): The data table of the link.
+  lookup_tab (table name; required): The lookup table of the link.
+Example: Model.RemoveLink("Deposits", "Branches")
+Can stop with:
+  - No open table has that name, or two do.
+  - The two tables are not linked.
+
+Model.AsOf(date)
+Sets the model's as-of date (Model ▸ As-of date).
+  date (D/M/Y date, or "latest"; required): The date the model's balances are read on; "latest": the latest date in the data.
+Example: Model.AsOf("31/12/2026")
+Can stop with:
+  - The date is not a D/M/Y date.
+
+Model.Calendar(year_starts = none, week_starts = none)
+Sets the calendar's fiscal year start and week start (Model ▸ Fiscal year start). The project must have a calendar.
+  year_starts (month name or none; default none): The first month of the fiscal year, e.g. "July"; none: as it is.
+  week_starts (day name or none; default none): The first day of the week, e.g. "Saturday"; none: as it is.
+Example: Model.Calendar(year_starts = "July", week_starts = "Saturday")
+Can stop with:
+  - The project has no calendar yet: turn it on in Model ▸ Set up ▸ Calendar.
+  - The month or day name is not one the app knows.
+
+Measure.Add(name, formula, at = none, folder = none, kind = "Flow", time_presets = [], target_band = none, date_column = none, across_dates = "Closing", format = "Number", decimals = 2, scale = "None")
+Adds a formula measure with its settings (Measures ▸ + New).
+  name (text; required): The measure's name, as [Name] in other formulas.
+  formula (text: a formula; required): The formula, e.g. "SUM(Deposits[Balance])".
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+  folder (text or none; default none): The folder it is listed in on the Measures page.
+  kind ("Stock", "Flow" or "Ratio"; default "Flow"): Stock: a balance, never added up across dates; Flow: amounts that add up; Ratio: never added up.
+  time_presets (list of "Mtd", "Qtd", "Ytd", "Sply", "Rolling3m", "Rolling12m"; default []): The period versions offered with it.
+  target_band (record {red_threshold, green_threshold, higher_is_better} or none; default none): The red / amber / green target.
+  date_column (column or none; default none): The date column a Stock measure closes on; none: the snapshot date column.
+  across_dates ("Closing" or "Average"; default "Closing"): How a Stock measure reads its dates: the last date, or the average of every date.
+  format ("Currency", "Percent", "Number" or "Integer"; default "Number"): How the value is shown.
+  decimals (whole number; default 2): Decimal places shown.
+  scale ("Auto" or "None"; default "None"): Auto: money in the app's unit (status bar Units); None: the plain number.
+Example: Measure.Add("Closing balance", "SUM(Deposits[Balance])", kind = "Stock", format = "Currency", scale = "Auto")
+Can stop with:
+  - A measure by that name already exists.
+  - The formula has a syntax error, uses a measure that is not there, or uses itself.
+
+Measure.Edit(name, formula, new_name = none, folder = none, kind = "Flow", time_presets = [], target_band = none, date_column = none, across_dates = "Closing", format = "Number", decimals = 2, scale = "None")
+Replaces a formula measure's formula and settings; a setting left out goes back to its default.
+  name (text; required): The measure's name, as [Name] in other formulas.
+  formula (text: a formula; required): The formula, e.g. "SUM(Deposits[Balance])".
+  new_name (text or none; default none): A new name for it; none: the name stays.
+  folder (text or none; default none): The folder it is listed in on the Measures page.
+  kind ("Stock", "Flow" or "Ratio"; default "Flow"): Stock: a balance, never added up across dates; Flow: amounts that add up; Ratio: never added up.
+  time_presets (list of "Mtd", "Qtd", "Ytd", "Sply", "Rolling3m", "Rolling12m"; default []): The period versions offered with it.
+  target_band (record {red_threshold, green_threshold, higher_is_better} or none; default none): The red / amber / green target.
+  date_column (column or none; default none): The date column a Stock measure closes on; none: the snapshot date column.
+  across_dates ("Closing" or "Average"; default "Closing"): How a Stock measure reads its dates: the last date, or the average of every date.
+  format ("Currency", "Percent", "Number" or "Integer"; default "Number"): How the value is shown.
+  decimals (whole number; default 2): Decimal places shown.
+  scale ("Auto" or "None"; default "None"): Auto: money in the app's unit (status bar Units); None: the plain number.
+Example: Measure.Edit("Closing balance", "SUM(Deposits[Balance])", kind = "Stock", folder = "Balances")
+Can stop with:
+  - There is no formula measure by that name.
+
+Measure.Delete(name)
+Deletes a formula measure.
+  name (text; required): The formula measure to delete.
+Example: Measure.Delete("Closing balance")
+Can stop with:
+  - There is no formula measure by that name.
+  - A pivot, KPI card or other measure uses it.
+
+Measure.Meta(name, folder = none, time_presets = [], target_band = none, format = "Number", decimals = 2, scale = "None")
+Sets the folder, target and display of a model measure (not a formula measure); all left out takes them off.
+  name (text; required): A column, ratio or plan measure of the model.
+  folder (text or none; default none): The folder it is listed in.
+  time_presets (list of period names; default []): The period versions offered with it.
+  target_band (record {red_threshold, green_threshold, higher_is_better} or none; default none): The red / amber / green target.
+  format ("Currency", "Percent", "Number" or "Integer"; default "Number"): How the value is shown.
+  decimals (whole number; default 2): Decimal places shown.
+  scale ("Auto" or "None"; default "None"): Auto: money in the app's unit; None: the plain number.
+Example: Measure.Meta("Total balance", folder = "Balances", format = "Currency")
+Can stop with:
+  - The model has no column, ratio or plan measure by that name.
 
 ```

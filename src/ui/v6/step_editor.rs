@@ -11,6 +11,7 @@ use micro_parquet::models::MacroRecipe;
 use micro_parquet::step_replay::{StepLogDone, TableCheck};
 use micro_parquet::steps_lang::complete;
 use micro_parquet::steps_lang::log as slog;
+use super::step_editor_pages::PagesRead;
 
 /// What the right-hand pane shows.
 #[derive(Clone, Debug)]
@@ -186,7 +187,7 @@ impl MicroParquetApp {
 
     fn step_log_text(&self, page: &str) -> String {
         let page = (page != "All").then_some(page);
-        slog::write_log(&self.step_log_tables(), &self.project.step_log, page, false)
+        slog::write_log(&self.step_log_tables(), &self.page_states(), &self.project.step_log, page, false)
     }
 
     /// Opens the editor on every page.
@@ -225,16 +226,30 @@ impl MicroParquetApp {
 
     /// The editor's sections, each with its table, or the first mistake.
     fn step_log_sections(&self, text: &str) -> Result<Vec<(usize, slog::Section)>, String> {
-        let sections = slog::read_sections(text, false).map_err(|e| format!("{e:#}"))?;
-        sections.into_iter().map(|s| self.step_log_tab(&s.recipe.name, s.line).map(|i| (i, s))).collect()
+        Ok(self.step_log_read(text, "All")?.0)
+    }
+
+    /// v6 G3a: the editor's sections, each with its table, and the other pages it shows (`page`: the list's page), read and
+    /// checked; or the first mistake.
+    fn step_log_read(&self, text: &str, page: &str) -> Result<(Vec<(usize, slog::Section)>, PagesRead), String> {
+        let log = slog::read_log(text, false).map_err(|e| format!("{e:#}"))?;
+        let pages = self.read_pages(&log, page)?;
+        let sections = log.sections.into_iter().map(|s| self.step_log_tab(&s.recipe.name, s.line).map(|i| (i, s))).collect::<Result<Vec<_>, String>>()?;
+        Ok((sections, pages))
     }
 
     fn step_editor_check(&mut self, text: &str) {
-        let sections = match self.step_log_sections(text) {
-            Ok(s) if s.is_empty() => return self.step_editor_say(false, w::NO_TABLES),
-            Ok(s) => s,
+        let page = self.shell6.step_editor.as_ref().map_or_else(|| "All".to_string(), |e| e.page.clone());
+        let (sections, pages) = match self.step_log_read(text, &page) {
+            Ok(r) => r,
             Err(e) => return self.step_editor_say(false, e),
         };
+        if sections.is_empty() {
+            return match pages.model.is_some() || pages.measures.is_some() {
+                true => self.step_editor_say(true, super::step_editor_pages::pages_ok_text(&pages)),
+                false => self.step_editor_say(false, w::NO_TABLES),
+            };
+        }
         let jobs: Vec<(TabSource, Option<String>, slog::Section)> = sections.into_iter().filter_map(|(i, s)| self.tabs.get(i).map(|t| (t.source.clone(), t.control_col.clone(), s))).collect();
         let temp = self.paths.temp_dir.clone();
         self.step_editor_pane(Pane::Busy(w::CHECKING));
@@ -249,8 +264,9 @@ impl MicroParquetApp {
     }
 
     fn step_editor_apply(&mut self, text: &str) {
-        let sections = match self.step_log_sections(text) {
-            Ok(s) => s,
+        let page = self.shell6.step_editor.as_ref().map_or_else(|| "All".to_string(), |e| e.page.clone());
+        let (sections, pages) = match self.step_log_read(text, &page) {
+            Ok(r) => r,
             Err(e) => return self.step_editor_say(false, e),
         };
         if let Some(s) = sections.iter().find(|(_, s)| s.has_recipe_fields) {
@@ -271,23 +287,37 @@ impl MicroParquetApp {
                 changed += 1;
             }
         }
+        let pages_changed = self.apply_pages(pages);
         self.shell6.step_editor = None;
-        self.status_message = if changed == 0 { w::NO_CHANGE.to_string() } else { format!("Applied the step log editor's changes to {changed} table(s).") };
+        self.status_message = match (changed, pages_changed) {
+            (0, 0) => w::NO_CHANGE.to_string(),
+            (t, 0) => format!("Applied the step log editor's changes to {t} table(s)."),
+            (t, p) => format!("Applied the step log editor's changes to {t} table(s) and {p} page(s)."),
+        };
     }
 
     fn step_editor_export(&mut self, text: &str) {
-        let sections = match slog::read_sections(text, false) {
-            Ok(s) => s,
-            Err(e) => return self.step_editor_say(false, format!("{e:#}")),
-        };
-        let recipes: Vec<MacroRecipe> = sections.into_iter().map(|s| s.recipe).collect();
-        let body = format!("// {} step log, saved {}\n{}", micro_parquet::edition::APP_NAME, micro_parquet::change::time_now(), slog::write_log(&recipes, &self.project.step_log, None, true));
+        let Some((recipes, states)) = self.step_log_tidy(text) else { return };
+        let body = format!("// {} step log, saved {}\n{}", micro_parquet::edition::APP_NAME, micro_parquet::change::time_now(), slog::write_log(&recipes, &states, &self.project.step_log, None, true));
         let ext = micro_parquet::edition::LOG_EXT;
         let spec = crate::ui::save_dialog::SaveSpec::new(&format!("{} step log (*.{ext})", micro_parquet::edition::APP_NAME), ext, &format!("project_steps.{ext}"));
         if let Some(p) = crate::ui::save_dialog::choose_save_path(&spec) {
             match std::fs::write(&p, body) {
                 Ok(()) => self.step_editor_say(true, format!("Exported the log to {}.", p.display())),
                 Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
+            }
+        }
+    }
+
+    /// The text's tables and pages, written again in the app's own form (Tidy, Export); on a mistake the pane says it.
+    fn step_log_tidy(&mut self, text: &str) -> Option<(Vec<MacroRecipe>, Vec<slog::PageText<'static>>)> {
+        let page = self.shell6.step_editor.as_ref().map_or_else(|| "All".to_string(), |e| e.page.clone());
+        let read = slog::read_log(text, false).map_err(|e| format!("{e:#}")).and_then(|log| self.read_pages(&log, &page).map(|p| (log.sections, p)));
+        match read {
+            Ok((sections, pages)) => Some((sections.into_iter().map(|s| s.recipe).collect(), self.page_states_from(&pages))),
+            Err(e) => {
+                self.step_editor_say(false, e);
+                None
             }
         }
     }
@@ -341,7 +371,7 @@ impl MicroParquetApp {
         }
         let n = sections.len();
         let recipes: Vec<MacroRecipe> = sections.into_iter().map(|s| slog::bare_recipe(&s.recipe.name, s.recipe.steps)).collect();
-        let text = slog::write_log(&recipes, &self.project.step_log, None, false);
+        let text = slog::write_log(&recipes, &self.page_states(), &self.project.step_log, None, false);
         if let Some(e) = self.shell6.step_editor.as_mut() {
             e.page = "All".to_string();
             e.text = text;
@@ -440,17 +470,15 @@ impl MicroParquetApp {
             Act::Export => self.step_editor_export(&ed.text),
             Act::Import => self.step_editor_import(),
             Act::Audit => self.step_editor_audit(),
-            Act::Tidy => match slog::read_sections(&ed.text, false) {
-                Ok(s) => {
-                    let recipes: Vec<MacroRecipe> = s.into_iter().map(|s| s.recipe).collect();
+            Act::Tidy => {
+                if let Some((recipes, states)) = self.step_log_tidy(&ed.text) {
                     let page = (ed.page != "All").then_some(ed.page.as_str());
-                    let text = slog::write_log(&recipes, &self.project.step_log, page, false);
+                    let text = slog::write_log(&recipes, &states, &self.project.step_log, page, false);
                     if let Some(e) = self.shell6.step_editor.as_mut() {
                         e.text = text;
                     }
                 }
-                Err(e) => self.step_editor_say(false, format!("{e:#}")),
-            },
+            }
             Act::Copy => {
                 ctx.copy_text(ed.text.clone());
                 self.status_message = "Copied the step log.".to_string();

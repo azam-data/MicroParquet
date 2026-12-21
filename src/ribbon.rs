@@ -120,6 +120,9 @@ pub const ROUND_CANCEL: &str = "Cancel";
 pub const ROUND_APPLY: &str = "Apply";
 pub const ROUND_NO_COLUMN: &str = "Click the heading of a number column first: Round works on the selected column.";
 pub const TEXT_NUMBER_NO_COLUMN: &str = "Click the heading of a text column first: Text \u{2192} number works on the selected column.";
+/// v6 G3a: Trim & Clean, UPPERCASE and Check total with no column selected.
+pub const TEXT_STEP_NO_COLUMN: &str = "Click the heading of a text column first: Trim & Clean and UPPERCASE work on the selected column.";
+pub const CHECK_TOTAL_NO_COLUMN: &str = "Click the heading of a number column first: Check total works on the selected column.";
 pub const GRID_ZOOM: &str = "Grid Zoom";
 pub const GRID_ZOOM_TIP: &str = "Zoom Data Grid Only (50%\u{2013}150%)";
 pub const GRID_ZOOM_STEPS: [u32; 7] = [50, 65, 75, 85, 100, 125, 150];
@@ -190,12 +193,12 @@ pub fn items(tab: RibbonTab) -> Vec<Item> {
             later("Fill Down"),
             later("Detect Types"),
             Item::Sep,
-            later("Trim & Clean"),
-            later("UPPERCASE"),
+            b("Trim & Clean", I::TrimClean),
+            b("UPPERCASE", I::Uppercase),
             b("Clean line breaks", I::CleanBreaks),
             b("Split date", I::SplitDate),
             b("Text \u{2192} number", I::TextToNumber),
-            later("Check total\u{2026}"),
+            b("Check total\u{2026}", I::CheckTotal),
             later("Split Column"),
             Item::Round,
             b("Normalise names", I::Normaliser),
@@ -445,6 +448,11 @@ pub fn step_kind_command(kind: &str) -> Option<CommandId> {
         "PythonScript" => I::PythonEditor,
         "SplitDate" => I::SplitDate,
         "RoundColumn" => I::Round,
+        "ChangeCase" => I::Uppercase,
+        "TrimText" => I::TrimClean,
+        "CheckTotal" => I::CheckTotal,
+        // a formula column is written in the step log editor
+        "FormulaColumn" => I::StepEditor,
         #[cfg(feature = "banking")]
         "MaturityBucket" => I::Buckets,
         #[cfg(feature = "banking")]
@@ -477,9 +485,9 @@ mod tests {
     fn every_step_kind_is_reached_from_the_ribbon() {
         let reach = reachable_commands();
         let kinds = crate::models::step_kind_names();
-        // 26 kinds in MicroParquet (the plan's count) and 16 in Pivotry, plus the Python step (v6 P2); `Unavailable` (another
-        // edition's step) is made by no one
-        assert_eq!(kinds.len(), if cfg!(feature = "banking") { 27 } else { 17 }, "{kinds:?}");
+        // 26 kinds in MicroParquet (the plan's count) and 16 in Pivotry, plus the Python step (v6 P2) and the case, trim,
+        // formula column and check total steps (v6 G3a); `Unavailable` (another edition's step) is made by no one
+        assert_eq!(kinds.len(), if cfg!(feature = "banking") { 31 } else { 21 }, "{kinds:?}");
         for k in kinds {
             let id = step_kind_command(k).unwrap_or_else(|| panic!("step kind {k} has no way in from the ribbon"));
             assert!(reach.contains(&id), "step kind {k}: {id:?} is not on the ribbon");

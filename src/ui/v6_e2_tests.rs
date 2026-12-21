@@ -62,8 +62,9 @@ fn e2_a_page_shows_only_its_changes_and_check_runs_every_step() {
     r.click(p);
     r.draw(4);
     match &r.app.shell6.step_editor.as_ref().expect("open").pane {
-        crate::ui::v6::step_editor::Pane::Message { ok: false, text } => assert!(text.contains("no Data.Table"), "{text}"),
-        other => panic!("on the Model page there are no steps to check: {other:?}"),
+        // v6 G3a: the Model page's lines are its commands, read back and checked
+        crate::ui::v6::step_editor::Pane::Message { ok: true, text } => assert!(text.contains("Model: 0 link(s)"), "{text}"),
+        other => panic!("on the Model page its own commands are checked: {other:?}"),
     }
     let p = rect_of(&r, "page:All").center();
     r.click(p);

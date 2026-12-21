@@ -155,7 +155,7 @@ fn d1_an_item_not_built_yet_does_nothing() {
     r.draw(2);
     let before = r.app.tabs[r.app.active_tab].steps.len();
     click(&mut r, "Unpivot");
-    click(&mut r, "UPPERCASE");
+    click(&mut r, "Fill Down");
     assert_eq!(r.app.tabs[r.app.active_tab].steps.len(), before, "no step was added");
     assert!(rb::later_labels().contains(&"Unpivot"));
 }

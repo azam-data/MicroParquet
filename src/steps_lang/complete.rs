@@ -87,7 +87,7 @@ pub fn complete(text: &str, cursor: usize, columns: &[String]) -> Option<Complet
     let at_line_start = !quoted && chars[line_start..start].iter().all(|c| c.is_whitespace());
     let by_name = |items_add: &mut dyn FnMut(String)| {
         let after_dot = |n: &str| n.split_once('.').map_or(n.to_lowercase(), |(_, r)| r.to_lowercase());
-        let names = std::iter::once(log::TABLE).chain(commands().map(|c| c.name));
+        let names = std::iter::once(log::TABLE).chain(commands().map(|c| c.name)).chain(super::guide_pages::PAGE_COMMANDS.iter().map(|c| c.name));
         for n in names {
             if n.to_lowercase().starts_with(&low) || after_dot(n).starts_with(&low) {
                 items_add(n.to_string());
@@ -116,13 +116,14 @@ pub fn complete(text: &str, cursor: usize, columns: &[String]) -> Option<Complet
     (!items.is_empty()).then_some(Completion { start, items })
 }
 
-/// The commands the guide lists for a page of the log's list. Only the Data page has commands; the other pages save their
-/// changes as notes (E2), so they have none. "All" shows the Data commands, since those are the log's only commands.
+/// The commands the guide lists for a page of the log's list: the Data steps on Data, the page's own commands on Model and
+/// Measures (v6 G3a), every command on All. The other pages save their changes as notes (until G3b and G3c), so they have none.
 pub fn page_commands(page: &str) -> Vec<&'static CommandGuide> {
+    let own = super::guide_pages::PAGE_COMMANDS.iter().filter(move |c| page == "All" || c.kind == page);
     if page == "All" || page == "Data" {
-        commands().collect()
+        commands().chain(own).collect()
     } else {
-        Vec::new()
+        own.collect()
     }
 }
 

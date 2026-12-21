@@ -46,6 +46,10 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::SortRows { .. }
         | TransformStep::ConvertToNumber { .. }
         | TransformStep::RoundColumn { .. }
+        | TransformStep::ChangeCase { .. }
+        | TransformStep::TrimText { .. }
+        | TransformStep::FormulaColumn { .. }
+        | TransformStep::CheckTotal { .. }
         | TransformStep::SqlQuery { .. }
         | TransformStep::PythonScript { .. }
         | TransformStep::Skipped { .. }

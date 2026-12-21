@@ -302,6 +302,63 @@ pub static COMMANDS: &[CommandGuide] = &[
         example: r#"Table.RoundDown(Prev, "Balance", 0)"#,
         errors: &[NO_COLUMN, "The column is not a number column."],
     },
+    CommandGuide {
+        name: "Text.Upper",
+        kind: "ChangeCase",
+        fixed: &[("case", "\"Upper\"")],
+        by_place: 1,
+        args: &[arg!("columns", "list of columns", = "[]", "The text columns to change in place; [] means every text column.")],
+        about: "Puts the text of the columns in capitals (Data \u{25b8} Transform \u{25b8} UPPERCASE).",
+        example: r#"Text.Upper(Prev, ["Counterparty"])"#,
+        errors: &[NO_COLUMN, "Uppercase: a column is not text. Pick text columns only."],
+    },
+    CommandGuide {
+        name: "Text.Lower",
+        kind: "ChangeCase",
+        fixed: &[("case", "\"Lower\"")],
+        by_place: 1,
+        args: &[arg!("columns", "list of columns", = "[]", "The text columns to change in place; [] means every text column.")],
+        about: "Puts the text of the columns in small letters.",
+        example: r#"Text.Lower(Prev, ["Email"])"#,
+        errors: &[NO_COLUMN, "Lowercase: a column is not text. Pick text columns only."],
+    },
+    CommandGuide {
+        name: "Table.Trim",
+        kind: "TrimText",
+        fixed: &[],
+        by_place: 1,
+        args: &[arg!("columns", "list of columns", = "[]", "The text columns to clean in place; [] means every text column.")],
+        about: "Cuts the spaces at the ends of each value and makes every run of spaces, tabs or line breaks inside it one space (Data \u{25b8} Transform \u{25b8} Trim & Clean).",
+        example: r#"Table.Trim(Prev, ["Counterparty", "Segment"])"#,
+        errors: &[NO_COLUMN, "Trim: a column is not text. Pick text columns only."],
+    },
+    CommandGuide {
+        name: "Table.AddColumn",
+        kind: "FormulaColumn",
+        fixed: &[],
+        by_place: 2,
+        args: &[
+            arg!("new_col", "text", "The new column's name. The table must not have a column by that name."),
+            arg!("formula", "text: an SQL expression", "Worked out on each row, e.g. \"(Rate_Pct - Cost_Of_Funds) * 100\" or \"CASE WHEN Balance > 0 THEN 'Asset' ELSE 'Liability' END\". A column name with spaces goes in double quotes inside it."),
+        ],
+        about: "Adds a column worked out from a formula on each row.",
+        example: r#"Table.AddColumn(Prev, "Spread_Bps", "(Rate_Pct - Cost_Of_Funds) * 100")"#,
+        errors: &["Add column: the table already has a column by that name.", "Add column: the formula could not be read.", "Add column: the formula uses a column that is not in the table at this step, or mixes text and numbers."],
+    },
+    CommandGuide {
+        name: "Check.Total",
+        kind: "CheckTotal",
+        fixed: &[],
+        by_place: 2,
+        args: &[
+            arg!("column", "number column", "The column to add up."),
+            arg!("expected", "number", "The total it must have, e.g. the control total of the source report."),
+            arg!("tolerance", "number 0 or more", = "0.005", "The difference allowed, either way."),
+        ],
+        about: "Stops the steps when the column's total is not the expected one; otherwise the table goes on unchanged (Data \u{25b8} Transform \u{25b8} Check total).",
+        example: r#"Check.Total(Prev, "Balance", 2099558191.43)"#,
+        errors: &[NO_COLUMN, "Check total: the column is not a number column.", "Check total stopped the steps: the total is not the expected one."],
+    },
 ];
 
 /// The rules every command shares, shown at the top of the guide.
@@ -310,9 +367,14 @@ Arguments come by their place first, then as name = value, in any order. Values:
 numbers like 2, -0.5 or 2099558191.43 (no commas), true, false, none, lists [a, b] and records {name = value}. \
 An argument with a default can be left out. off = true writes a step that is turned off. // starts a note.";
 
+/// The rules of the other pages' commands (v6 G3a), shown before them in the guide.
+pub const PAGES_GENERAL: &str = "The Model and Measures pages are written as commands too, Page.Command(…), without Prev: \
+together they are the page as it is now (the step log editor shows them, and Apply changes makes the page match them). \
+Tables are named by their tab name. A change on those pages is the commands between the page before and after it.";
+
 /// The guide of one command, as plain text: syntax, arguments with their kind and default, example, what it does, errors.
 pub fn command_text(c: &CommandGuide) -> String {
-    let mut sig: Vec<String> = vec!["Prev".to_string()];
+    let mut sig: Vec<String> = if super::guide_pages::is_page_command(c) { Vec::new() } else { vec!["Prev".to_string()] };
     for (i, a) in c.args.iter().enumerate() {
         sig.push(match (i < c.by_place, a.default) {
             (true, None) => a.name.to_string(),

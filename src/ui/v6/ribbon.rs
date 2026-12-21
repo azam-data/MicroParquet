@@ -132,12 +132,20 @@ impl MicroParquetApp {
     /// Why Round or Text → number cannot run on the selected column; `None` when they can.
     pub(crate) fn column_step_block(&self, id: CommandId) -> Option<String> {
         let Some((c, dt)) = self.selected_column_type() else {
-            return Some(if id == CommandId::Round { rb::ROUND_NO_COLUMN.to_string() } else { rb::TEXT_NUMBER_NO_COLUMN.to_string() });
+            return Some(match id {
+                CommandId::Round => rb::ROUND_NO_COLUMN,
+                CommandId::TrimClean | CommandId::Uppercase => rb::TEXT_STEP_NO_COLUMN,
+                CommandId::CheckTotal => rb::CHECK_TOTAL_NO_COLUMN,
+                _ => rb::TEXT_NUMBER_NO_COLUMN,
+            }
+            .to_string());
         };
         match id {
             CommandId::Round if !dt.is_numeric() => Some(format!("'{c}' holds {dt}, not numbers. Round works on number columns.")),
             CommandId::Round if dt.is_integer() => Some(format!("'{c}' holds whole numbers: there are no decimals to round.")),
             CommandId::TextToNumber if dt != DataType::String => Some(format!("'{c}' is already {dt}, not text.")),
+            CommandId::TrimClean | CommandId::Uppercase if dt != DataType::String => Some(format!("'{c}' holds {dt}, not text.")),
+            CommandId::CheckTotal if !dt.is_numeric() => Some(format!("'{c}' holds {dt}, not numbers. Check total adds up a number column.")),
             _ => None,
         }
     }
@@ -151,6 +159,32 @@ impl MicroParquetApp {
         if let Some((c, _)) = self.selected_column_type() {
             self.push_step_to_active_tab(TransformStep::ConvertToNumber { columns: vec![c] }, false);
         }
+    }
+
+    /// v6 G3a: Trim & Clean, UPPERCASE or Check total on the selected column, as one step. Check total takes the column's
+    /// total from the engine's column numbers (the Column inspector's), over every row of the result.
+    pub(crate) fn column_step_selected(&mut self, id: CommandId) {
+        if let Some(why) = self.column_step_block(id) {
+            self.status_message = why;
+            return;
+        }
+        let Some((c, _)) = self.selected_column_type() else { return };
+        let step = match id {
+            CommandId::TrimClean => TransformStep::TrimText { columns: vec![c] },
+            CommandId::Uppercase => TransformStep::ChangeCase { columns: vec![c], case: micro_parquet::text_steps::TextCase::Upper },
+            _ => {
+                let Some(tab) = self.tabs.get(self.active_tab) else { return };
+                let key = stats_key(&tab.source, &tab.steps[..tab.exec_steps.min(tab.steps.len())]);
+                let total = tab.column_stats.as_ref().filter(|s| s.column == c && s.key == key).and_then(|s| s.number.as_ref()).map(|n| n.sum);
+                let Some(expected) = total else {
+                    self.submit_column_stats(self.active_tab);
+                    self.status_message = format!("The total of '{c}' is still being worked out. Press Check total again in a moment.");
+                    return;
+                };
+                TransformStep::CheckTotal { column: c, expected, tolerance: micro_parquet::text_steps::DEFAULT_TOLERANCE }
+            }
+        };
+        self.push_step_to_active_tab(step, false);
     }
 
     /// The Round menu: from the ribbon it opens under its button; from Ctrl+K the ribbon switches to Transform first.

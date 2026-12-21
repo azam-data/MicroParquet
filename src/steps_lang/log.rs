@@ -127,11 +127,22 @@ fn read_header(call: &Call) -> anyhow::Result<(MacroRecipe, bool)> {
     Ok((recipe, extra))
 }
 
-/// Reads the sections of a log or recipe text. With `need_format`, every `Data.Table` line must carry this build's format
-/// (a saved file); an older or newer one is refused with the same words as a project. Notes are skipped. A step before any
-/// `Data.Table` line is a mistake: it would not say which table it works on.
-pub fn read_sections(text: &str, need_format: bool) -> anyhow::Result<Vec<Section>> {
-    let mut out: Vec<Section> = Vec::new();
+/// One page's state for the log: the page's name and its commands (v6 G3a).
+pub type PageText<'a> = (&'a str, String);
+
+/// A log as read: the tables' sections, and the commands of each other page (by page, in their order).
+#[derive(Clone, Debug, Default)]
+pub struct Log {
+    pub sections: Vec<Section>,
+    pub pages: std::collections::BTreeMap<&'static str, Vec<Call>>,
+}
+
+/// Reads a log text: the tables' sections, and the other pages' commands (v6 G3a), which may stand anywhere. With
+/// `need_format`, every `Data.Table` line must carry this build's format (a saved file); an older or newer one is refused with
+/// the same words as a project. Notes are skipped. A step before any `Data.Table` line is a mistake: it would not say which
+/// table it works on.
+pub fn read_log(text: &str, need_format: bool) -> anyhow::Result<Log> {
+    let mut out = Log::default();
     for call in syntax::read_calls(text)? {
         if call.command == TABLE {
             if need_format {
@@ -142,17 +153,31 @@ pub fn read_sections(text: &str, need_format: bool) -> anyhow::Result<Vec<Sectio
                 crate::project::check_format(&Value::Object(v), FORMAT).map_err(|e| anyhow::anyhow!("Line {}: {e}", call.line))?;
             }
             let (recipe, has_recipe_fields) = read_header(&call)?;
-            out.push(Section { recipe, line: call.line, step_lines: Vec::new(), has_recipe_fields });
+            out.sections.push(Section { recipe, line: call.line, step_lines: Vec::new(), has_recipe_fields });
+            continue;
+        }
+        if let Some(page) = super::guide_pages::page_of(&call.command) {
+            out.pages.entry(page).or_default().push(call);
             continue;
         }
         let step = super::read_call(&call)?;
-        let Some(s) = out.last_mut() else {
+        let Some(s) = out.sections.last_mut() else {
             anyhow::bail!("Line {}: a step must come after a {TABLE}(\"name\") line that names its table.", call.line);
         };
         s.recipe.steps.push(step);
         s.step_lines.push(call.line);
     }
     Ok(out)
+}
+
+/// Reads the tables' sections of a log or recipe text (see `read_log`); another page's command is refused, since a recipe
+/// holds only a table's steps.
+pub fn read_sections(text: &str, need_format: bool) -> anyhow::Result<Vec<Section>> {
+    let log = read_log(text, need_format)?;
+    if let Some(c) = log.pages.values().flatten().min_by_key(|c| c.line) {
+        anyhow::bail!("Line {}: {} is a command of the {} page; a recipe holds only a table's steps.", c.line, c.command, super::guide_pages::page_of(&c.command).unwrap_or(""));
+    }
+    Ok(log.sections)
 }
 
 /// Reads a recipe file's text: exactly one table, in this build's format.
@@ -185,8 +210,9 @@ pub fn entry_note(n: usize, l: &LogLine) -> String {
 }
 
 /// The log as the editor shows it, for one page (`None`: all pages). The tables' sections come first (on All and Data),
-/// then one note per change on that page, numbered in the whole log. `with_format` writes the format (a saved file).
-pub fn write_log(tables: &[MacroRecipe], lines: &[LogLine], page: Option<&str>, with_format: bool) -> String {
+/// then the other pages' states (`states`: page and its commands, v6 G3a), then one note per change on that page, numbered
+/// in the whole log. `with_format` writes the format (a saved file).
+pub fn write_log(tables: &[MacroRecipe], states: &[PageText<'_>], lines: &[LogLine], page: Option<&str>, with_format: bool) -> String {
     let mut out = String::new();
     if page.is_none_or(|p| p == "Data") {
         if !tables.is_empty() {
@@ -196,6 +222,10 @@ pub fn write_log(tables: &[MacroRecipe], lines: &[LogLine], page: Option<&str>, 
             out.push_str(&write_section(t, with_format));
             out.push('\n');
         }
+    }
+    // v6 G3a: the other pages as they are now, as commands
+    for (p, text) in states.iter().filter(|(p, _)| page.is_none_or(|q| q == *p)) {
+        out.push_str(&format!("// The {p} page as it is now. Apply changes makes the page match these lines.\n{text}"));
     }
     let picked: Vec<(usize, &LogLine)> = lines.iter().enumerate().filter(|(_, l)| page.is_none_or(|p| l.page == p)).collect();
     if !picked.is_empty() {
