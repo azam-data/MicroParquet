@@ -370,7 +370,8 @@ pub mod words {
         pub const HELPER: &str = "? Helper";
         pub const REPLAY: &str = "Replay on another file\u{2026}";
         pub const APPLY: &str = "Apply changes";
-        pub const CLOSE: &str = "\u{2715}";
+        /// The close button's name (it is drawn as the Phosphor X).
+        pub const CLOSE: &str = "Close";
         pub const PAGES: &str = "Pages";
         pub const SIDE_NOTE: &str = "Saved in the project file. Undo and Redo add their own line.";
         pub const REF_TITLE: &str = "Syntax reference and snippets";

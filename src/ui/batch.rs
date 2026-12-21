@@ -134,7 +134,7 @@ impl MicroParquetApp {
                         match &self.batch_modal.recipe {
                             Some((p, r)) => {
                                 ui.label(format!("{} ({} steps): every file is written after these steps", p.display(), r.steps.len()));
-                                if ui.small_button("\u{2715}").on_hover_text("No recipe: convert the files as they are").clicked() {
+                                if ui.small_button(theme::ph::X).on_hover_text("No recipe: convert the files as they are").clicked() {
                                     self.batch_modal.recipe = None;
                                 }
                             }

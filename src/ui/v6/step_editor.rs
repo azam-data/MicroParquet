@@ -467,7 +467,7 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
     ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
     // right: the close button, then the groups
     let mut x = bar.right() - t::SLOG_BAR_PAD_X;
-    let cs = button_size(ui, w::CLOSE, true);
+    let cs = button_size(ui, theme::ph::X, true);
     let close = egui::Rect::from_min_size(egui::pos2(x - cs.x, bar.center().y - cs.y * 0.5), cs);
     let hot = ui.rect_contains_pointer(close);
     let resp = ui.interact(close, ui.id().with("slog_close"), egui::Sense::click());
