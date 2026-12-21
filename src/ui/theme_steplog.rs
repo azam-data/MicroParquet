@@ -102,3 +102,18 @@ pub const SLOG_TOK_KW: (Color32, Color32) = (Color32::from_rgb(0x0F, 0x76, 0x6E)
 pub const SLOG_TOK_STR: (Color32, Color32) = (Color32::from_rgb(0x15, 0x80, 0x3D), Color32::from_rgb(0x86, 0xEF, 0xAC));
 pub const SLOG_TOK_NUM: (Color32, Color32) = (Color32::from_rgb(0xB4, 0x53, 0x09), Color32::from_rgb(0xFC, 0xD3, 0x4D));
 pub const SLOG_TOK_CMT: (Color32, Color32) = (Color32::from_rgb(0x94, 0xA3, 0xB8), Color32::from_rgb(0x64, 0x74, 0x8B));
+
+/// E3, the suggestions pop-up (`#ide-ac`): `absolute left-14 top-10 w-64 pv-surface border rounded-lg shadow-lg p-1`; its
+/// label `px-2 py-0.5 text-[9.5px] uppercase`; a row `px-2 py-1 rounded mono text-[11.5px]`, accent-soft and accent while
+/// pointed at.
+pub const SLOG_AC_W: f32 = 200.0;
+pub const SLOG_AC_AT: egui::Vec2 = egui::vec2(43.75, 31.25);
+pub const SLOG_AC_PAD: f32 = 3.125;
+pub const SLOG_AC_RADIUS: f32 = 7.8125;
+pub const SLOG_AC_LABEL: f32 = 9.5;
+pub const SLOG_AC_LABEL_PAD: egui::Vec2 = egui::vec2(6.25, 1.5625);
+pub const SLOG_AC_ROW_PAD: egui::Vec2 = egui::vec2(6.25, 3.125);
+pub const SLOG_AC_ROW_RADIUS: f32 = 3.125;
+pub const SLOG_AC_TEXT: f32 = 11.5;
+/// The tip over a command in the text: the width of its guide.
+pub const SLOG_TIP_W: f32 = 420.0;

@@ -9,6 +9,7 @@ use crate::ui::v6::model::{button, button_size, caps, colours, galley, line_h, L
 use crate::ui::v6::words::steplog as w;
 use micro_parquet::models::MacroRecipe;
 use micro_parquet::step_replay::{StepLogDone, TableCheck};
+use micro_parquet::steps_lang::complete;
 use micro_parquet::steps_lang::log as slog;
 
 /// What the right-hand pane shows.
@@ -33,6 +34,14 @@ pub(crate) struct StepEditor {
     pub pane: Pane,
     pub res_w: f32,
     pub ref_h: f32,
+    /// E5: the reference panel shows the guide of the page's commands instead of its snippets.
+    pub guide: bool,
+    /// E5: the command whose guide is open.
+    pub guide_cmd: Option<String>,
+    /// E3: what the suggestions offer now, the one chosen, and the word start where they were dismissed.
+    pub ac: Option<complete::Completion>,
+    pub ac_pick: usize,
+    pub ac_off: Option<usize>,
 }
 
 impl StepEditor {
@@ -57,6 +66,8 @@ pub(crate) enum Act {
     Close,
     Page(String),
     Insert(String),
+    Guide(bool),
+    GuideCmd(String),
 }
 
 const KEYWORDS: &[&str] = &["Table", "Text", "Data", "Bank", "Step", "Check", "Model", "Measure", "Pivot", "Visual", "Kpi", "Dashboard", "Report"];
@@ -144,7 +155,7 @@ impl MicroParquetApp {
     /// Opens the editor on every page.
     pub(crate) fn open_step_log_editor(&mut self) {
         let text = self.step_log_text("All");
-        self.shell6.step_editor = Some(StepEditor { page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H });
+        self.shell6.step_editor = Some(StepEditor { page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None });
     }
 
     fn step_editor_pane(&mut self, pane: Pane) {
@@ -381,6 +392,16 @@ impl MicroParquetApp {
                     e.text = text;
                 }
             }
+            Act::Guide(on) => {
+                if let Some(e) = self.shell6.step_editor.as_mut() {
+                    e.guide = on;
+                }
+            }
+            Act::GuideCmd(name) => {
+                if let Some(e) = self.shell6.step_editor.as_mut() {
+                    e.guide_cmd = Some(name);
+                }
+            }
             Act::Insert(s) => {
                 if let Some(e) = self.shell6.step_editor.as_mut() {
                     let id = egui::Id::new("slog_text");
@@ -572,7 +593,13 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
     let ref_h = if ed.helper { ed.ref_h.clamp(t::SLOG_REF_MIN_H, (mid.height() * t::SLOG_REF_MAX_FRAC).max(t::SLOG_REF_MIN_H)) } else { 0.0 };
     ed.ref_h = if ed.helper { ref_h } else { ed.ref_h };
     let code = if ed.helper { egui::Rect::from_min_max(mid.min, egui::pos2(mid.right(), mid.bottom() - ref_h - t::SLOG_SPLIT)) } else { mid };
-    editor(ui, code, ed, m);
+    let names: Vec<String> = columns.iter().flat_map(|(_, c)| c.iter().cloned()).fold(Vec::new(), |mut v, c| {
+        if !v.contains(&c) {
+            v.push(c);
+        }
+        v
+    });
+    editor(ui, code, ed, &names, m);
     rects.push(("editor".to_string(), code));
     if ed.helper {
         let row = egui::Rect::from_min_max(egui::pos2(mid.left(), code.bottom()), egui::pos2(mid.right(), code.bottom() + t::SLOG_SPLIT));
@@ -582,11 +609,11 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
         }
         ui.painter().rect_filled(row, 0.0, if rr.hovered() || rr.dragged() { c.accent } else { c.border });
         let pane = egui::Rect::from_min_max(egui::pos2(mid.left(), row.bottom()), mid.max);
-        helper(ui, pane, columns, m, acts, rects);
+        super::step_editor_helper::helper(ui, pane, ed, columns, m, acts, rects);
     }
 }
 
-fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, m: &Mc) {
+fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String], m: &Mc) {
     let c = &m.c;
     let line = t::SLOG_CODE_TEXT * t::SLOG_CODE_LINE;
     let gutter = egui::Rect::from_min_size(r.min, egui::vec2(t::SLOG_GUTTER_W, r.height()));
@@ -596,6 +623,31 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, m: &Mc) {
     child.set_clip_rect(r);
     let dark = m.dark;
     let ink = c.text;
+    let text_id = egui::Id::new("slog_text");
+    // E3: the keys that choose a suggestion are taken before the text box sees them (Escape closes the suggestions, not the
+    // editor)
+    let mut accept: Option<usize> = None;
+    if let Some(ac) = ed.ac.clone() {
+        let n = ac.items.len();
+        ui.input_mut(|i| {
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+                ed.ac_pick = (ed.ac_pick + 1) % n;
+            }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+                ed.ac_pick = (ed.ac_pick + n - 1) % n;
+            }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::Tab) || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) {
+                accept = Some(ed.ac_pick.min(n - 1));
+            }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                ed.ac_off = Some(ac.start);
+            }
+        });
+    }
+    if let Some(i) = accept {
+        accept_suggestion(ui.ctx(), ed, i);
+    }
+    let mut after: Option<(egui::Rect, Option<usize>, bool)> = None;
     egui::ScrollArea::vertical().id_salt("slog_scroll_v").auto_shrink([false, false]).show(&mut child, |ui| {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
@@ -612,92 +664,101 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, m: &Mc) {
             ui.painter().galley(egui::pos2(gr.right() - t::SLOG_GUTTER_PAD_X, gr.top() + t::SLOG_CODE_PAD.y), g, c.muted);
             egui::ScrollArea::horizontal().id_salt("slog_scroll_h").auto_shrink([false, true]).show(ui, |ui| {
                 let mut layouter = |ui: &egui::Ui, s: &str, _wrap: f32| ui.fonts(|f| f.layout_job(highlight(s, dark, ink)));
-                ui.add(
-                    egui::TextEdit::multiline(&mut ed.text)
-                        .id(egui::Id::new("slog_text"))
+                let out = egui::TextEdit::multiline(&mut ed.text)
+                        .id(text_id)
                         .font(egui::FontId::new(t::SLOG_CODE_TEXT, egui::FontFamily::Monospace))
                         .frame(false)
                         .margin(egui::Margin::symmetric(t::SLOG_CODE_PAD.x, t::SLOG_CODE_PAD.y))
                         .desired_width(f32::INFINITY)
-                        .desired_rows(1)
+                        .desired_rows(((r.height() - 2.0 * t::SLOG_CODE_PAD.y) / line).floor().max(1.0) as usize)
                         .lock_focus(true)
-                        .layouter(&mut layouter),
-                );
+                        .layouter(&mut layouter)
+                        .show(ui);
+                let cursor = out.state.cursor.char_range().map(|r| r.primary.index);
+                // E5: pointing at a command shows its guide (the same text as the reference panel)
+                if let Some(pos) = out.response.hover_pos() {
+                    let at = out.galley.cursor_from_pos(pos - out.galley_pos).ccursor.index;
+                    if let Some(cmd) = complete::word_at(&ed.text, at).as_deref().and_then(micro_parquet::steps_lang::command) {
+                        out.response.clone().on_hover_ui_at_pointer(|ui| {
+                            ui.set_max_width(t::SLOG_TIP_W);
+                            ui.label(egui::RichText::new(micro_parquet::steps_lang::guide::command_text(cmd)).font(egui::FontId::new(t::SLOG_SNIP_CODE, egui::FontFamily::Monospace)));
+                        });
+                    }
+                }
+                after = Some((out.response.rect, cursor, out.response.has_focus()));
+                if out.response.changed() {
+                    ui.ctx().request_repaint();
+                }
             });
         });
     });
+    // E3: what to offer now, from the cursor after this frame's typing
+    let now = match after {
+        Some((_, Some(cur), true)) => complete::complete(&ed.text, cur, names).filter(|c| ed.ac_off != Some(c.start)),
+        _ => None,
+    };
+    if now.as_ref().map(|c| &c.items) != ed.ac.as_ref().map(|c| &c.items) {
+        ed.ac_pick = 0;
+    }
+    ed.ac = now;
+    if let Some(ac) = ed.ac.clone() {
+        let at = r.min + egui::vec2(t::SLOG_GUTTER_W, 0.0) + t::SLOG_AC_AT;
+        let mut clicked = None;
+        egui::Area::new(egui::Id::new("slog_ac")).order(egui::Order::Tooltip).fixed_pos(at).show(ui.ctx(), |ui| {
+            let n = ac.items.len() as f32;
+            let label = caps(ui, w::SUGGESTIONS, t::SLOG_AC_LABEL, c.muted);
+            let row_h = line_h(t::SLOG_AC_TEXT) + 2.0 * t::SLOG_AC_ROW_PAD.y;
+            let label_h = label.size().y + 2.0 * t::SLOG_AC_LABEL_PAD.y;
+            let box_ = egui::Rect::from_min_size(at, egui::vec2(t::SLOG_AC_W, label_h + n * row_h + 2.0 * t::SLOG_AC_PAD + 2.0));
+            ui.painter().add(m.shadow_lg.as_shape(box_, egui::Rounding::same(t::SLOG_AC_RADIUS)));
+            ui.painter().rect(box_, egui::Rounding::same(t::SLOG_AC_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border));
+            ui.allocate_rect(box_, egui::Sense::hover());
+            let inner = box_.shrink(1.0 + t::SLOG_AC_PAD);
+            ui.painter().galley(inner.min + t::SLOG_AC_LABEL_PAD, label, c.muted);
+            let mut y = inner.top() + label_h;
+            for (i, item) in ac.items.iter().enumerate() {
+                let row = egui::Rect::from_min_size(egui::pos2(inner.left(), y), egui::vec2(inner.width(), row_h));
+                let resp = ui.interact(row, egui::Id::new(("slog_ac_row", i)), egui::Sense::click());
+                let on = resp.hovered() || i == ed.ac_pick;
+                if on {
+                    ui.painter().rect_filled(row, egui::Rounding::same(t::SLOG_AC_ROW_RADIUS), c.accent_soft);
+                }
+                let ink = if on { c.accent } else { c.text };
+                let g = galley(ui, item, t::SLOG_AC_TEXT, egui::FontFamily::Monospace, ink, Some(row.width() - 2.0 * t::SLOG_AC_ROW_PAD.x));
+                ui.painter().galley(egui::pos2(row.left() + t::SLOG_AC_ROW_PAD.x, row.center().y - g.size().y * 0.5), g, ink);
+                if resp.clicked() {
+                    clicked = Some(i);
+                }
+                y = row.bottom();
+            }
+        });
+        if let Some(i) = clicked {
+            accept_suggestion(ui.ctx(), ed, i);
+            ui.ctx().memory_mut(|mem| mem.request_focus(text_id));
+        }
+    }
 }
 
-fn helper(ui: &mut egui::Ui, pane: egui::Rect, columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
-    let c = &m.c;
-    let hg = galley(ui, w::REF_TITLE, t::SLOG_PANE_HEAD_TEXT, theme::family_semibold(), c.text, None);
-    let head = egui::Rect::from_min_size(pane.min, egui::vec2(pane.width(), hg.size().y.max(button_size(ui, w::HIDE, true).y) + 2.0 * t::SLOG_PANE_HEAD_PAD.y));
-    ui.painter().hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
-    ui.painter().galley(egui::pos2(head.left() + t::SLOG_PANE_HEAD_PAD.x, head.center().y - hg.size().y * 0.5), hg, c.text);
-    let hs = button_size(ui, w::HIDE, true);
-    let hide = egui::Rect::from_min_size(egui::pos2(head.right() - t::SLOG_PANE_HEAD_PAD.x - hs.x, head.center().y - hs.y * 0.5), hs);
-    let hot = ui.rect_contains_pointer(hide);
-    ui.painter().rect_filled(hide, egui::Rounding::same(theme::XS_BTN_RADIUS), if hot { c.hover } else { egui::Color32::TRANSPARENT });
-    let g = galley(ui, w::HIDE, theme::XS_BTN_TEXT, theme::family_medium(), if hot { c.text } else { c.text2 }, None);
-    ui.painter().galley(hide.center() - g.size() * 0.5, g, c.text);
-    if ui.interact(hide, ui.id().with("slog_hide"), egui::Sense::click()).clicked() {
-        acts.push(Act::Helper);
+/// Puts suggestion `i` in place of the word typed so far and the cursor after it.
+fn accept_suggestion(ctx: &egui::Context, ed: &mut StepEditor, i: usize) {
+    let Some(ac) = ed.ac.clone() else { return };
+    let Some(item) = ac.items.get(i) else { return };
+    let id = egui::Id::new("slog_text");
+    let Some(mut st) = egui::TextEdit::load_state(ctx, id) else { return };
+    let Some(cur) = st.cursor.char_range().map(|r| r.primary.index) else { return };
+    let chars: Vec<char> = ed.text.chars().collect();
+    let (start, cur) = (ac.start.min(chars.len()), cur.min(chars.len()));
+    if start > cur {
+        return;
     }
-    let inner = egui::Rect::from_min_max(head.left_bottom(), pane.max).shrink(t::SLOG_REF_PAD);
-    let col_w = (inner.width() - t::SLOG_REF_GAP) * 0.5;
-    let left = egui::Rect::from_min_size(inner.min, egui::vec2(col_w, inner.height()));
-    let right = egui::Rect::from_min_max(egui::pos2(left.right() + t::SLOG_REF_GAP, inner.top()), inner.max);
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(head.left_bottom(), pane.max)));
-    child.set_clip_rect(egui::Rect::from_min_max(head.left_bottom(), pane.max));
-    let ui = &mut child;
-    // the snippets: a command's example from the guide
-    let hg = caps(ui, w::SNIPPETS, t::SLOG_REF_HEADING, c.muted);
-    ui.painter().galley(left.min, hg.clone(), c.muted);
-    let mut y = left.top() + hg.size().y + t::SLOG_REF_HEADING_MB;
-    for (title, cmd) in w::SNIPPET_LIST {
-        let Some(code) = micro_parquet::steps_lang::command(cmd).map(|g| g.example) else { continue };
-        let tg = galley(ui, title, t::SLOG_REF_TEXT, theme::family_semibold(), c.accent, Some(col_w - 2.0 * t::SLOG_SNIP_PAD));
-        let cg = galley(ui, code, t::SLOG_SNIP_CODE, egui::FontFamily::Monospace, c.muted, Some(col_w - 2.0 * t::SLOG_SNIP_PAD));
-        let r = egui::Rect::from_min_size(egui::pos2(left.left(), y), egui::vec2(col_w, tg.size().y + t::SLOG_SNIP_CODE_MT + cg.size().y + 2.0 * t::SLOG_SNIP_PAD));
-        let resp = ui.interact(r, ui.id().with(("slog_snip", *cmd)), egui::Sense::click());
-        ui.painter().rect(r, egui::Rounding::same(t::SLOG_SNIP_RADIUS), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }));
-        ui.painter().galley(r.min + egui::vec2(t::SLOG_SNIP_PAD, t::SLOG_SNIP_PAD), tg.clone(), c.accent);
-        ui.painter().galley(r.min + egui::vec2(t::SLOG_SNIP_PAD, t::SLOG_SNIP_PAD + tg.size().y + t::SLOG_SNIP_CODE_MT), cg, c.muted);
-        if resp.clicked() {
-            acts.push(Act::Insert(format!("{code}\n")));
-        }
-        rects.push((format!("snippet:{title}"), r));
-        y = r.bottom() + t::SLOG_SNIP_GAP;
-    }
-    // the open tables and their columns: a click puts the name in the text
-    let hg = caps(ui, w::TABLES, t::SLOG_REF_HEADING, c.muted);
-    ui.painter().galley(right.min, hg.clone(), c.muted);
-    let mut y = right.top() + hg.size().y + t::SLOG_REF_HEADING_MB;
-    for (table, cols) in columns {
-        let ng = galley(ui, table, t::SLOG_TABLE_NAME, theme::family_mono_semibold(), c.text, Some(right.width()));
-        ui.painter().galley(egui::pos2(right.left(), y), ng.clone(), c.text);
-        y += ng.size().y + t::SLOG_CHIP_GAP;
-        let mut x = right.left();
-        let mut row_h: f32 = 0.0;
-        for col in cols {
-            let g = galley(ui, col, t::SLOG_CHIP_TEXT, egui::FontFamily::Monospace, c.text, None);
-            let s = g.size() + 2.0 * t::SLOG_CHIP_PAD + egui::vec2(2.0, 2.0);
-            if x + s.x > right.right() && x > right.left() {
-                x = right.left();
-                y += row_h + t::SLOG_CHIP_GAP;
-            }
-            let r = egui::Rect::from_min_size(egui::pos2(x, y), s);
-            let resp = ui.interact(r, ui.id().with(("slog_chip", table.as_str(), col.as_str())), egui::Sense::click());
-            ui.painter().rect(r, egui::Rounding::same(t::SLOG_CHIP_RADIUS), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }));
-            ui.painter().galley(r.center() - g.size() * 0.5, g, c.text);
-            if resp.clicked() {
-                acts.push(Act::Insert(format!("\"{col}\"")));
-            }
-            x = r.right() + t::SLOG_CHIP_GAP;
-            row_h = row_h.max(s.y);
-        }
-        y += row_h + t::SLOG_TABLE_MB;
-    }
+    let mut text: String = chars[..start].iter().collect();
+    text.push_str(item);
+    text.extend(chars[cur..].iter());
+    ed.text = text;
+    st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(start + item.chars().count()))));
+    st.store(ctx, id);
+    ed.ac = None;
+    ctx.request_repaint();
 }
 
 fn result_pane(ui: &mut egui::Ui, res: egui::Rect, ed: &StepEditor, counts: &[(String, usize)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {

@@ -25,6 +25,7 @@ pub mod quick_analytics;
 pub mod rail;
 pub mod settings;
 pub mod step_editor;
+pub mod step_editor_helper;
 pub mod top_bar;
 pub mod viewer_share;
 pub mod visuals;
@@ -379,7 +380,16 @@ pub mod words {
         pub const SNIPPETS: &str = "Snippets (click to insert)";
         pub const TABLES: &str = "Tables and columns";
         /// The snippets: a title and the command whose guide example is inserted.
-        pub const SNIPPET_LIST: &[(&str, &str)] = &[("Keep some columns", "Table.SelectColumns"), ("Rename a column", "Table.RenameColumn"), ("Round a column", "Table.Round")];
+        /// E5: the reference panel's two modes (the prototype has the snippets only), the guide's headings, and what a page
+        /// without commands says.
+        pub const MODE_SNIPPETS: &str = "Snippets";
+        pub const MODE_GUIDE: &str = "Guide";
+        pub const COMMANDS: &str = "Commands";
+        pub const GUIDE_GENERAL: &str = "How every command is written";
+        pub const SUGGESTIONS: &str = "Suggestions";
+        pub fn page_note(page: &str) -> String {
+            format!("The {page} page has no commands yet: what you change on it is saved as a note (what, when, who) and cannot be edited or replayed here. Change it on the page itself; Undo and Redo work as on every page.")
+        }
         pub const RES_TITLE: &str = "Check and audit";
         pub const RES_META: &str = "Press \u{2713} Check";
         pub const INTRO: &str = "This log is saved inside the project file. Every change on every page adds one line: who, when, which page and what changed.\n\nExport it, import it into another project, replay it on next month's file, or hand it to audit as a CSV.";

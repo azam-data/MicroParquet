@@ -321,3 +321,13 @@ Shot: `pivotry/v6-shots/e2/app_microparquet_StepLog.png` (+ dark). Choices and g
 - [ ] Batch folder converter ▸ "Recipe (optional)…": pick a recipe, convert a folder: every Parquet has the recipe's steps applied; batch_log.csv rows are after the steps. A file where a step can't run is an ERROR row naming the step, and no file is written for it.
 - [ ] Headless: `--headless --macro-file x.mplog --input file.csv --export-parquet out.parquet` runs the recipe.
 - [ ] Known gaps: Paste button greyed (use Ctrl+V), replay is one table (not other pages), no Check.Total, no autocomplete.
+
+## E3 + E5: Editor suggestions, Guide and snippets for each page (PR in progress)
+Shot: `pivotry/v6-shots/e3/app_microparquet_Autocomplete.png` (+ dark). Choices and gaps: docs/v6-e3-decisions.md.
+- [ ] Advanced Step Editor: click at the end of a line and type `Table.Ro`: a "Suggestions" box (up to 6) opens at the editor's top left. Down/Up move, Tab or Enter put the chosen one in, a click does the same. Esc closes the box (a second Esc closes the editor).
+- [ ] At the start of a line the box offers commands (`Table.Round`, …); inside an argument (after `Prev, `) it offers column names first, in quotes (`"Balance"`). Inside a "quoted" text it offers column names without quotes. In a `//` note nothing is offered.
+- [ ] Point at a command in the text: a tip shows its guide (syntax, each argument, example, errors), the same words as the Guide.
+- [ ] Reference panel: Snippets | Guide buttons beside Hide. Snippets lists every command of the page (click inserts the example); both columns scroll. Guide: commands on the left, click one: its full guide on the right; none chosen shows "How every command is written".
+- [ ] Pick the Model (or any page except Data) in the left list: the panel says that page has no commands yet and its changes are notes.
+- [ ] Pivotry: the list has only the 16 Pivotry commands (no `Bank.…`).
+- [ ] Known gaps: the box stays at the prototype's fixed place, not at the cursor; other pages have no commands to show.

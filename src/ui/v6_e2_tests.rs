@@ -9,7 +9,7 @@ use crate::ui::v6::step_editor::Pane;
 use micro_parquet::round::RoundMode;
 use polars::prelude::{NamedFrom, Series};
 
-fn rig(name: &str, dark: bool) -> Rig {
+pub(super) fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
     app.use_shell6_rail = true;
     app.dark_mode = dark;
@@ -34,7 +34,7 @@ fn rig(name: &str, dark: bool) -> Rig {
     r
 }
 
-fn rect_of(r: &Rig, name: &str) -> egui::Rect {
+pub(super) fn rect_of(r: &Rig, name: &str) -> egui::Rect {
     r.app.shell6.step_editor_rects.iter().find(|(n, _)| n == name).map(|(_, x)| *x).unwrap_or_else(|| panic!("{name} is drawn: {:?}", r.app.shell6.step_editor_rects.iter().map(|(n, _)| n).collect::<Vec<_>>()))
 }
 
