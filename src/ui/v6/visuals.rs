@@ -113,7 +113,7 @@ impl MicroParquetApp {
     }
 
     /// Puts `spec` on visual `id`: a change of look is drawn at once; a change of the numbers is worked out again from the source.
-    fn visual_put_spec(&mut self, id: u64, spec: ChartSpec) {
+    pub(crate) fn visual_put_spec(&mut self, id: u64, spec: ChartSpec) {
         let src = self.chart_tabs.get(&id).and_then(|i| i.source_tab).and_then(|s| self.tabs.iter().find(|t| t.id == s));
         let scale = self.chart_scale_of(&spec, src);
         let Some(info) = self.chart_tabs.get_mut(&id) else { return };
@@ -598,8 +598,7 @@ impl MicroParquetApp {
             return;
         };
         let Some(tab) = self.tabs.get(idx) else { return };
-        let exec = tab.exec_steps.min(tab.steps.len());
-        let (source, steps, src_id, control) = (tab.source.clone(), tab.steps[..exec].to_vec(), tab.id, tab.control_col.clone());
+        let (source, src_id, control) = (tab.source.clone(), tab.id, tab.control_col.clone());
         let fields = self.visual_fields_of(src_id);
         let roles = micro_parquet::treat_as::Roles::of_source(&source);
         let text = fields.iter().find(|(_, k)| *k == micro_parquet::tab_jobs::FieldKind::Text).or_else(|| fields.iter().find(|(_, k)| *k != micro_parquet::tab_jobs::FieldKind::Number));
@@ -628,23 +627,31 @@ impl MicroParquetApp {
             }
             None => spec.agg = micro_parquet::charts::spec::ChartAgg::Count,
         }
-        let sig = micro_parquet::tab_jobs::source_signature(&source, &steps);
-        let (data, chart_src) = match micro_parquet::project::chart_tab_source(&source, &steps, &spec, &self.paths.temp_dir) {
-            Ok(x) => x,
-            Err(e) => {
-                self.status_message = format!("The visual could not be drawn: {e:#}");
-                return;
+        let title = format!("Visual {}", self.chart_tabs.len() + 1);
+        match self.visual_create(idx, title.clone(), spec) {
+            Ok(_) => {
+                self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Visuals, format!("New visual '{title}'")));
+                self.status_message = format!("Added '{title}'.");
             }
-        };
+            Err(e) => self.status_message = e,
+        }
+    }
+
+    /// Makes the chart tab `title` that draws `spec` from table tab `src_idx` (the chart is worked out, then the tab opens).
+    /// Used by "+ New Visual" and by the step log editor's `Visual.Add`.
+    pub(crate) fn visual_create(&mut self, src_idx: usize, title: String, spec: ChartSpec) -> Result<u64, String> {
+        let Some(tab) = self.tabs.get(src_idx) else { return Err("The visual's table is not open.".to_string()) };
+        let exec = tab.exec_steps.min(tab.steps.len());
+        let (source, steps, src_id) = (tab.source.clone(), tab.steps[..exec].to_vec(), tab.id);
+        let sig = micro_parquet::tab_jobs::source_signature(&source, &steps);
+        let (data, chart_src) = micro_parquet::project::chart_tab_source(&source, &steps, &spec, &self.paths.temp_dir).map_err(|e| format!("The visual could not be drawn: {e:#}"))?;
         let scale = self.chart_scale(&data.spec);
         let info = crate::ui::chart::ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string(), Some(src_id), sig);
-        let title = format!("Visual {}", self.chart_tabs.len() + 1);
         let formats = self.chart_data_formats(&data);
-        let id = self.create_tab_from_source_with(title.clone(), chart_src, Vec::new(), formats, None);
+        let id = self.create_tab_from_source_with(title, chart_src, Vec::new(), formats, None);
         self.chart_tabs.insert(id, info);
         self.project.dirty = true;
-        self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Visuals, format!("New visual '{title}'")));
-        self.status_message = format!("Added '{title}'.");
+        Ok(id)
     }
 
     /// The pop-out window of the visual (a native window; closing it brings the visual back to the page).

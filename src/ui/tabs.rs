@@ -314,8 +314,13 @@ impl MicroParquetApp {
 
     /// Replaces step `idx` of the active tab in place and refreshes the view.
     pub(crate) fn replace_step_in_active_tab(&mut self, idx: usize, step: TransformStep, status: &str) {
+        self.replace_step_in_tab(self.active_tab, idx, step, status, micro_parquet::shell6::Panel6::Data);
+    }
+
+    /// v6 G3b: replaces step `idx` of tab `tab_idx` in place and refreshes it; the change is logged on `page`.
+    pub(crate) fn replace_step_in_tab(&mut self, tab_idx: usize, idx: usize, step: TransformStep, status: &str, page: micro_parquet::shell6::Panel6) {
         let pivot_formats = self.pivot_formats_for(&step);
-        let Some(tab) = self.tabs.get_mut(self.active_tab) else {
+        let Some(tab) = self.tabs.get_mut(tab_idx) else {
             return;
         };
         if idx >= tab.steps.len() {
@@ -336,9 +341,11 @@ impl MicroParquetApp {
         }
         tab.steps[idx] = step;
         tab.viewport_offset = 0;
-        self.apply(crate::ui::change::Change::tab(tab_id, before, label));
+        let mut change = crate::ui::change::Change::tab(tab_id, before, label);
+        change.page = page;
+        self.apply(change);
         self.status_message = status.to_string();
-        self.refresh_tab_at(self.active_tab, false, Some(status.to_string()));
+        self.refresh_tab_at(tab_idx, false, Some(status.to_string()));
     }
 
     pub(crate) fn push_step_to_active_tab(&mut self, step: TransformStep, open_new_tab: bool) {

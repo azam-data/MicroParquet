@@ -22,6 +22,11 @@ pub struct Names {
 /// The stand-in key of a table that has no project key yet: the app gives it one when the change is applied.
 const PENDING: &str = "\u{1}tab";
 
+/// The stand-in key of the table with tab id `id` (it has no project key yet).
+pub fn pending_key(id: u64) -> String {
+    format!("{PENDING}{id}")
+}
+
 /// The tab id behind a stand-in key (`None` for a real project key).
 pub fn pending_id(key: &str) -> Option<u64> {
     key.strip_prefix(PENDING).and_then(|n| n.parse().ok())

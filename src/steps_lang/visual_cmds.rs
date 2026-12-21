@@ -1,0 +1,73 @@
+//! v6 G3b: the Visuals page's commands: `Visual.Add`, `Visual.Edit`, `Visual.Delete`. A visual is a chart tab; its name is the tab's
+//! name and its table is the table the chart reads. Every saved setting of the chart (`ChartSpec`) is an argument. See `record_page.rs`.
+
+use super::record_page::{full, Entry, Kind};
+use crate::charts::spec::ChartSpec;
+use serde_json::{json, Map, Value};
+
+pub const ADD: &str = "Visual.Add";
+pub const EDIT: &str = "Visual.Edit";
+pub const DELETE: &str = "Visual.Delete";
+
+/// The settings of a new chart, as the project writes them (a setting that is left out of the file is added here).
+pub fn defaults() -> Map<String, Value> {
+    let spec: ChartSpec = serde_json::from_value(json!({})).unwrap_or_default();
+    let mut m = match serde_json::to_value(spec) {
+        Ok(Value::Object(m)) => m,
+        _ => Map::new(),
+    };
+    for f in ["time", "category_model", "series_model", "facet_model", "forecast", "target"] {
+        m.entry(f).or_insert(Value::Null);
+    }
+    m.entry("annotations").or_insert(json!([]));
+    for f in ["sort_ascending", "average_line", "trend"] {
+        m.entry(f).or_insert(json!(false));
+    }
+    m
+}
+
+pub static KIND: Kind = Kind {
+    page: "Visuals",
+    add: ADD,
+    edit: EDIT,
+    delete: DELETE,
+    name_arg: "name",
+    group_arg: "table",
+    group_about: "The table the chart reads (its tab name).",
+    group_is_table: true,
+    skip: &[],
+    key_paths: &[],
+    defaults,
+    upsert: false,
+    noun: "a visual (a chart)",
+    notes: &[
+        ("category", "column", "The column on the X axis (the groups)."),
+        ("series", "column or none", "A second column that splits each group into series."),
+        ("value", "column or none", "The column that is added up (none with agg = \"Count\")."),
+        ("weight", "column or none", "The weight column of a weighted average."),
+        ("agg", "\"Sum\", \"Count\", \"Average\", \"WeightedAvg\", \"Min\" or \"Max\"", "How the value is worked out for each group."),
+        ("kind", "chart kind", "\"Bar\", \"Line\", \"Area\", \"Scatter\", \"Bubble\" and the others of the chart gallery."),
+        ("top_n", "whole number", "How many groups are drawn (0: all)."),
+        ("title", "text", "The chart's title; empty: the automatic one."),
+    ],
+    example_add: r#"Visual.Add("Balance by bucket", "Deposits", category = "Bucket", value = "Balance", agg = "Sum")"#,
+    example_edit: r#"Visual.Edit("Balance by bucket", "Deposits", category = "Bucket", value = "Balance", agg = "Sum", horizontal = true)"#,
+    example_delete: r#"Visual.Delete("Balance by bucket")"#,
+    errors: &["No open table has that name, or two do.", "A column is not in the table, or a sum is asked of text.", "There is already a visual by that name (Add), or none (Edit, Delete)."],
+};
+
+/// The item for visual `name` that reads the table whose project key is `table_key`.
+pub fn entry(name: &str, table_key: &str, spec: &ChartSpec) -> anyhow::Result<Entry> {
+    if table_key.is_empty() {
+        anyhow::bail!("The visual '{name}' has no table in the project (its table was closed). Reopen it first.");
+    }
+    match serde_json::to_value(spec)? {
+        Value::Object(m) => Ok(Entry { name: name.to_string(), group: table_key.to_string(), rec: full(&KIND, m) }),
+        other => anyhow::bail!("A chart was saved as {other}, not a record."),
+    }
+}
+
+/// The chart's settings an item stands for.
+pub fn spec(e: &Entry) -> anyhow::Result<ChartSpec> {
+    serde_json::from_value(Value::Object(e.rec.clone())).map_err(|er| anyhow::anyhow!("The visual \"{}\": {er}. The guide lists each setting's values.", e.name))
+}

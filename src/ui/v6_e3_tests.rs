@@ -66,7 +66,7 @@ fn e3_escape_closes_the_suggestions_not_the_editor_and_a_column_comes_quoted() {
 #[test]
 fn e5_snippets_are_the_pages_commands_and_a_page_without_commands_says_so() {
     let mut r = rig("e5_snip", false);
-    // v6 G3a: the Model page has its own commands; Pivots has none yet (G3b)
+    // v6 G3a, G3b: the Model and Pivots pages have their own commands; Dashboard has none yet (G3c)
     let p = rect_of(&r, "page:Model").center();
     r.click(p);
     r.draw(3);
@@ -75,7 +75,11 @@ fn e5_snippets_are_the_pages_commands_and_a_page_without_commands_says_so() {
     let p = rect_of(&r, "page:Pivots").center();
     r.click(p);
     r.draw(3);
-    assert!(!r.app.shell6.step_editor_rects.iter().any(|(n, _)| n.starts_with("snippet:")), "the Pivots page has no commands to insert yet");
+    assert!(r.app.shell6.step_editor_rects.iter().any(|(n, _)| n == "snippet:Add pivot"), "the Pivots page offers its commands");
+    let p = rect_of(&r, "page:Dashboard").center();
+    r.click(p);
+    r.draw(3);
+    assert!(!r.app.shell6.step_editor_rects.iter().any(|(n, _)| n.starts_with("snippet:")), "the Dashboard page has no commands to insert yet");
     let p = rect_of(&r, "page:All").center();
     r.click(p);
     let p = rect_of(&r, "snippet:Select columns").center();

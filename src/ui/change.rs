@@ -16,7 +16,7 @@ use micro_parquet::steps_edit::TabSnapshot;
 pub(crate) type MeasuresState = (Vec<micro_parquet::model::SavedFormulaMeasure>, std::collections::BTreeMap<String, micro_parquet::measures::MeasureMeta>);
 
 /// v6 M1: the model as the Model page changes it: the links, the as-of date and the calendar's settings.
-pub(crate) type ModelUndoState = (Vec<micro_parquet::model::Link>, micro_parquet::model::AsOf, Option<micro_parquet::dates::CalendarSettings>);
+pub(crate) type ModelUndoState = (Vec<micro_parquet::model::Link>, micro_parquet::model::AsOf, Option<micro_parquet::dates::CalendarSettings>, Vec<micro_parquet::model::PlanLink>, Vec<micro_parquet::measures::ColumnKind>);
 
 /// What a change touched, as it was before it.
 #[derive(Debug)]
@@ -203,7 +203,7 @@ impl MicroParquetApp {
     /// v6 M1: the model's links, as-of date and calendar settings as they are now.
     pub(crate) fn model_undo_state(&self) -> ModelUndoState {
         let m = &self.project.model;
-        (m.links.clone(), m.as_of.clone(), m.calendar.as_ref().map(|c| c.settings))
+        (m.links.clone(), m.as_of.clone(), m.calendar.as_ref().map(|c| c.settings), m.plans.clone(), micro_parquet::steps_lang::model_cmds::sorted_kinds(m.column_kinds.clone()))
     }
 
     /// v6 M1: a change to the model's links, as-of date or calendar settings (`before`: as they were).
@@ -216,7 +216,15 @@ impl MicroParquetApp {
 
     /// v6 M1: puts the model back as it was (Undo, Redo). A link that changed is checked again; the calendar is rebuilt when its
     /// settings changed.
-    pub(crate) fn restore_model_undo_state(&mut self, (links, as_of, settings): ModelUndoState) {
+    pub(crate) fn restore_model_undo_state(&mut self, (links, as_of, settings, plans, kinds): ModelUndoState) {
+        if plans != self.project.model.plans {
+            self.project.model.plans = plans;
+            self.project.dirty = true;
+        }
+        if kinds != micro_parquet::steps_lang::model_cmds::sorted_kinds(self.project.model.column_kinds.clone()) {
+            self.project.model.column_kinds = kinds;
+            self.project.dirty = true;
+        }
         if links != self.project.model.links {
             self.project.model.links = links;
             self.project.model_ui.selected = None;

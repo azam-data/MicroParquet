@@ -29,6 +29,7 @@ pub mod sql_editor;
 pub mod step_editor;
 pub mod step_editor_helper;
 pub mod step_editor_pages;
+pub mod step_editor_records;
 pub mod top_bar;
 pub mod viewer_share;
 pub mod visuals;

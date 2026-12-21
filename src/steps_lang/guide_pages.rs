@@ -14,7 +14,7 @@ macro_rules! arg {
 }
 
 /// The pages that have commands besides Data, in the step log's order. A page command's `kind` is its page.
-pub const PAGES: &[&str] = &["Model", "Measures"];
+pub const PAGES: &[&str] = &["Model", "Measures", "Pivots", "Visuals", "KPIs"];
 
 /// The Model page's commands.
 pub const MODEL_LINK: &str = "Model.Link";
@@ -22,6 +22,10 @@ pub const MODEL_EDIT_LINK: &str = "Model.EditLink";
 pub const MODEL_REMOVE_LINK: &str = "Model.RemoveLink";
 pub const MODEL_AS_OF: &str = "Model.AsOf";
 pub const MODEL_CALENDAR: &str = "Model.Calendar";
+pub const MODEL_PLAN: &str = "Model.Plan";
+pub const MODEL_EDIT_PLAN: &str = "Model.EditPlan";
+pub const MODEL_REMOVE_PLAN: &str = "Model.RemovePlan";
+pub const MODEL_COLUMN_KIND: &str = "Model.ColumnKind";
 
 /// The Measures page's commands.
 pub const MEASURE_ADD: &str = "Measure.Add";
@@ -118,6 +122,61 @@ pub static PAGE_COMMANDS: &[CommandGuide] = &[
         errors: &["The project has no calendar yet: turn it on in Model \u{25b8} Set up \u{25b8} Calendar.", "The month or day name is not one the app knows."],
     },
     CommandGuide {
+        name: MODEL_PLAN,
+        kind: "Model",
+        fixed: &[],
+        by_place: 3,
+        args: &[
+            arg!("data_tab", "table name", "The data table the budget or target belongs to."),
+            arg!("plan_tab", "table name", "The plan table (one row per month and key)."),
+            arg!("month_column", "column", "The plan table's month column."),
+            arg!("keys", "list of records {data, lookup}", = "[]", "The key columns: data is the data table's column, lookup the plan table's."),
+            arg!("at", "whole number or none", = "none", "Its place in the list of plans (1 = first); none: last."),
+        ],
+        about: "Links a budget or target table to a data table by month and keys (Model \u{25b8} Set up \u{25b8} Plans).",
+        example: r#"Model.Plan("Deposits", "Budget", "Month", keys = [{data = "Branch", lookup = "Branch"}])"#,
+        errors: &[NO_TABLE, "The plan table is already linked to that data table: use Model.EditPlan."],
+    },
+    CommandGuide {
+        name: MODEL_EDIT_PLAN,
+        kind: "Model",
+        fixed: &[],
+        by_place: 3,
+        args: &[
+            arg!("data_tab", "table name", "The data table of the plan to change."),
+            arg!("plan_tab", "table name", "The plan table of the plan to change."),
+            arg!("month_column", "column", "The plan table's month column from now on."),
+            arg!("keys", "list of records {data, lookup}", = "[]", "The key columns from now on."),
+        ],
+        about: "Changes the month column and keys of a plan.",
+        example: r#"Model.EditPlan("Deposits", "Budget", "Month", keys = [])"#,
+        errors: &[NO_TABLE, "The plan table is not linked to that data table: use Model.Plan."],
+    },
+    CommandGuide {
+        name: MODEL_REMOVE_PLAN,
+        kind: "Model",
+        fixed: &[],
+        by_place: 2,
+        args: &[arg!("data_tab", "table name", "The data table of the plan."), arg!("plan_tab", "table name", "The plan table.")],
+        about: "Removes a plan link.",
+        example: r#"Model.RemovePlan("Deposits", "Budget")"#,
+        errors: &[NO_TABLE, "The plan table is not linked to that data table."],
+    },
+    CommandGuide {
+        name: MODEL_COLUMN_KIND,
+        kind: "Model",
+        fixed: &[],
+        by_place: 3,
+        args: &[
+            arg!("table", "table name", "The data table."),
+            arg!("column", "column", "A number column of it."),
+            arg!("kind", "\"Balance\", \"Flow\", \"YtdBalance\" or none", "What the column is: a balance on a date, an amount in a period, a year-to-date balance; none: untagged."),
+        ],
+        about: "Tags a column as a balance or a flow (Model \u{25b8} Set up \u{25b8} Columns), so time values add it up the right way.",
+        example: r#"Model.ColumnKind("Deposits", "Balance", "Balance")"#,
+        errors: &[NO_TABLE, "The kind is not one the app knows."],
+    },
+    CommandGuide {
         name: MEASURE_ADD,
         kind: "Measures",
         fixed: &[],
@@ -167,9 +226,23 @@ pub static PAGE_COMMANDS: &[CommandGuide] = &[
     },
 ];
 
+/// Every page command: the ones written above, then the Pivots, Visuals and KPIs pages' (v6 G3b), whose arguments are built from
+/// their saved settings (`record_page::guides`).
+pub fn all_commands() -> &'static [CommandGuide] {
+    static ALL: std::sync::OnceLock<Vec<CommandGuide>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        use super::record_page::guides;
+        let mut v: Vec<CommandGuide> = PAGE_COMMANDS.to_vec();
+        for k in [&super::pivot_cmds::KIND, &super::visual_cmds::KIND, &super::kpi_cmds::KIND, &super::model_measure_cmds::COLUMN_KIND, &super::model_measure_cmds::RATIO_KIND, &super::model_measure_cmds::PLAN_KIND] {
+            v.extend(guides(k));
+        }
+        v
+    })
+}
+
 /// The guide entry of page command `name`.
 pub fn page_command(name: &str) -> Option<&'static CommandGuide> {
-    PAGE_COMMANDS.iter().find(|c| c.name == name)
+    all_commands().iter().find(|c| c.name == name)
 }
 
 /// True for a page command's guide entry (it does not start with `Prev`).
@@ -180,5 +253,5 @@ pub fn is_page_command(c: &CommandGuide) -> bool {
 /// The page whose commands start like `command` ("Model.Link" is the Model page's), if it is a page command's prefix.
 pub fn page_of(command: &str) -> Option<&'static str> {
     let prefix = command.split_once('.').map(|(p, _)| p)?;
-    PAGE_COMMANDS.iter().find(|c| c.name.split_once('.').map(|(p, _)| p) == Some(prefix)).map(|c| c.kind)
+    all_commands().iter().find(|c| c.name.split_once('.').map(|(p, _)| p) == Some(prefix)).map(|c| c.kind)
 }

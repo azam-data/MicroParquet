@@ -193,6 +193,8 @@ mod v6_g2_tests;
 #[cfg(test)]
 mod v6_g3a_tests;
 #[cfg(test)]
+mod v6_g3b_tests;
+#[cfg(test)]
 mod v6_d4_tests;
 #[cfg(test)]
 mod v6_d5_tests;

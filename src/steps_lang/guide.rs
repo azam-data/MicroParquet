@@ -18,7 +18,7 @@ pub struct ArgGuide {
 }
 
 /// One command of the step language.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct CommandGuide {
     /// As written: `Page.Command`.
     pub name: &'static str,
@@ -368,7 +368,7 @@ numbers like 2, -0.5 or 2099558191.43 (no commas), true, false, none, lists [a, 
 An argument with a default can be left out. off = true writes a step that is turned off. // starts a note.";
 
 /// The rules of the other pages' commands (v6 G3a), shown before them in the guide.
-pub const PAGES_GENERAL: &str = "The Model and Measures pages are written as commands too, Page.Command(…), without Prev: \
+pub const PAGES_GENERAL: &str = "The Model, Measures, Pivots, Visuals and KPIs pages are written as commands too, Page.Command(…), without Prev: \
 together they are the page as it is now (the step log editor shows them, and Apply changes makes the page match them). \
 Tables are named by their tab name. A change on those pages is the commands between the page before and after it.";
 
