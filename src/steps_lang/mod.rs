@@ -5,6 +5,7 @@
 //! The language is a view of the saved step: an argument is a field of the step as the project file saves it, under the
 //! same name. Values that the language leaves out are filled from the guide's defaults, never guessed.
 
+pub mod complete;
 pub mod guide;
 #[cfg(feature = "banking")]
 pub mod guide_bank;
