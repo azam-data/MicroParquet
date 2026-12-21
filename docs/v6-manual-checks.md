@@ -360,3 +360,9 @@ Shot: `pivotry/v6-shots/p2/PythonEditor.png` (+ dark). Choices and gaps: docs/v6
 - [ ] The old right-panel SQL tab is gone: Data ▸ View has no "SQL panel" button, Settings ▸ Toolbar & panels has no SQL tab, and the side panel has Steps / Column / Chart only. SQL is in Data ▸ View ▸ SQL Editor.
 - [ ] A project saved before this build (version 10) is refused with the plain "older version" message (format is now 11).
 - [ ] Known gaps: a Python step reads only its own table (`pivotry.table()`), the printed-output box is new (not in the prototype), Paste greyed as in the other editors.
+
+## G1: working Paste button (step log, SQL and Python editors)
+- [ ] Copy some text anywhere (Notepad), open an editor (Data ▸ View ▸ SQL Editor, Python Editor, or the step log) and click Paste: the text goes in at the cursor. Click in the middle of a line first to check the position.
+- [ ] Clear the clipboard (or copy a file in Explorer, not text) and press Paste: the editor shows "The clipboard has no text to paste…" and nothing changes.
+- [ ] If Windows or a company policy blocks clipboard access, Paste says so in plain words and Ctrl+V in the editor still works.
+- [ ] Both Pivotry and MicroParquet: Paste is no longer greyed. Copy still copies the whole text.
