@@ -1,0 +1,36 @@
+name: Build Pivotry Python pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      python:
+        description: 'Full Python 3.12 version for the embeddable build'
+        default: '3.12.8'
+  push:
+    paths:
+      - 'tools/python_pack/**'
+      - '.github/workflows/python-pack.yml'
+
+jobs:
+  pack:
+    name: Python pack (Windows 64-bit)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the pack
+        shell: pwsh
+        run: python tools/python_pack/build_pack.py --python "${{ inputs.python || '3.12.8' }}" --out dist/python-pack
+      - name: Unpack and start it (proves the zip works)
+        shell: pwsh
+        run: |
+          Expand-Archive dist/python-pack/Pivotry-Python-Pack-win64.zip -DestinationPath unpacked
+          $py = "unpacked/python/python.exe"
+          & $py -I -c "import numpy, pandas, polars, pyarrow, scipy, statsmodels, sklearn, matplotlib, seaborn, openpyxl, xlsxwriter; print('pack ok')"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pivotry-Python-Pack-win64
+          path: dist/python-pack/Pivotry-Python-Pack-win64.zip
