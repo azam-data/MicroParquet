@@ -92,6 +92,8 @@ pub enum JobKind {
     MeasureValues,
     /// R13: a data tab's rows for a Report studio table.
     ReportTable,
+    /// v6 R2: one PDF of the report per value of a column.
+    ReportBurst,
     /// Extended Chart Studio (Waves A/B/C) full-table aggregation (Group A).
     ChartsAbc,
     /// Auto-Explore's profile of the whole table, after its steps (R2).

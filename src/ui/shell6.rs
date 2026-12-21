@@ -57,6 +57,10 @@ pub struct Shell6Ui {
     pub report_logo_tex: Option<ReportLogoTex>,
     /// R13: "Pick logo…" was pressed: the app opens the file dialog.
     pub report_pick_logo: bool,
+    /// v6 R2: the Preflight or Burst PDF dialog that is open.
+    pub report_dialog: Option<crate::ui::v6::report_pdf::ReportDialog>,
+    /// v6 R2: a Burst PDF is being made.
+    pub report_burst_busy: bool,
     /// Freeform layout: the block being dragged to a new place, by id.
     pub report_drag: Option<String>,
     /// Freeform layout: each block's box on screen last frame, by id (where a dragged block can be dropped; the tests read it).
@@ -120,6 +124,8 @@ impl Default for Shell6Ui {
             report_as_of: None,
             report_logo_tex: None,
             report_pick_logo: false,
+            report_dialog: None,
+            report_burst_busy: false,
             report_drag: None,
             report_block_rects: Vec::new(),
             report_status: None,

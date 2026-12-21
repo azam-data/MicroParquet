@@ -32,7 +32,6 @@ pub mod words {
     pub const EXPORT_PDF: &str = "Export PDF";
     pub const BURST: &str = "Burst PDF";
     pub const BURST_TIP: &str = "One PDF per value of a column, e.g. per branch";
-    pub const LATER: &str = "Not in the app yet: it comes with the PDF exports update (R2).";
     pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to edit the report.";
     pub const LIVE_HEAD: &str = "Live data";
     pub const MENU_TITLE: &str = "Insert Block (/)";
@@ -94,6 +93,8 @@ pub(crate) enum RepAct {
     Height(String, Option<f32>),
     SameHeight(String, bool),
     ExportPdf,
+    Preflight,
+    Burst,
     CopyToken(String),
 }
 
@@ -193,6 +194,7 @@ impl MicroParquetApp {
             self.report_inspector(ui, side, &m, &rc, &mut acts, &mut rects);
         }
         self.report_menu(ui, &m, &mut acts);
+        self.report_pdf_dialogs(ui.ctx(), &m, &mut rects);
         self.ws.hint_rects = rects;
         let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().wants_keyboard_input();
         for a in acts {
@@ -277,11 +279,15 @@ impl MicroParquetApp {
         rects.push(("Burst PDF".into(), rb));
         rects.push(("Export PDF".into(), re));
         rects.push(("Preflight Check".into(), rp));
-        button(ui, rb, &burst, Look::Primary, true, Some(words::LATER), m).on_hover_text(words::BURST_TIP);
+        if button(ui, rb, &burst, Look::Primary, true, None, m).on_hover_text(words::BURST_TIP).clicked() {
+            acts.push(RepAct::Burst);
+        }
         if button(ui, re, words::EXPORT_PDF, Look::Plain, true, None, m).clicked() {
             acts.push(RepAct::ExportPdf);
         }
-        button(ui, rp, words::PREFLIGHT, Look::Plain, true, Some(words::LATER), m);
+        if button(ui, rp, words::PREFLIGHT, Look::Plain, true, None, m).clicked() {
+            acts.push(RepAct::Preflight);
+        }
     }
 
     /// The pages on the canvas.
@@ -356,6 +362,8 @@ impl MicroParquetApp {
         let s = &mut self.shell6;
         match a {
             RepAct::ExportPdf => self.report_export_pdf(),
+            RepAct::Preflight => self.shell6.report_dialog = Some(super::report_pdf::ReportDialog::Preflight),
+            RepAct::Burst => self.open_burst_dialog(),
             RepAct::CopyToken(t) => self.status_message = format!("Copied {{{{{t}}}}}"),
             _ if read_only => s.report_status = Some(words::READ_ONLY.to_string()),
             RepAct::Paper(p) => s.report.paper = p,
