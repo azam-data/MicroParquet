@@ -177,6 +177,8 @@ impl MicroParquetApp {
         let Some(idx) = self.tab_position(r.tab_id) else {
             return;
         };
+        let title = self.tabs.get(idx).map(|t| t.title.clone()).unwrap_or_default();
+        self.sql_editor_checked(r.error.as_deref(), &title, r.new_tab);
         match r.error {
             Some(e) => {
                 if let Some(tab) = self.tabs.get_mut(idx) {

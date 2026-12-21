@@ -331,3 +331,14 @@ Shot: `pivotry/v6-shots/e3/app_microparquet_Autocomplete.png` (+ dark). Choices 
 - [ ] Pick the Model (or any page except Data) in the left list: the panel says that page has no commands yet and its changes are notes.
 - [ ] Pivotry: the list has only the 16 Pivotry commands (no `Bank.…`).
 - [ ] Known gaps: the box stays at the prototype's fixed place, not at the cursor; other pages have no commands to show.
+
+## E4: Full-screen SQL editor (PR in progress)
+Shot: `pivotry/v6-shots/e4/app_microparquet_SqlEditor.png` (+ dark). Choices and gaps: docs/v6-e4-decisions.md.
+- [ ] Data ▸ View ▸ "SQL Editor" (and Ctrl+K "Full-screen SQL editor") opens the full-screen editor with the table's query. ✕ or Esc closes it; the query is still in the right-panel SQL tab (Data ▸ View ▸ "SQL panel", the old panel, kept).
+- [ ] Type `SELECT Branch, SUM(Balance) AS Total FROM self GROUP BY Branch`, ▶ Run Query (or Ctrl+Enter): the right side shows the rows, with commas, and "Executed in N ms · N rows returned". A result over 200 rows says "first 200 shown".
+- [ ] A wrong column name: a red box names it; nothing changes. An empty editor: "Type a query first".
+- [ ] Save as Step: the open table gets a SQL step (look in the Steps panel and the step log); Undo takes it back. Open Result in New Tab: a new tab opens with the query as its last step.
+- [ ] Snippets (bottom left) are made from your table's columns; a click inserts at the cursor. "Tables and columns" shows `self` and its columns; a click inserts "Column".
+- [ ] Tidy / Format: keywords go to capitals, but text in 'quotes' and "column names" is not changed. Import .sql reads a file; Export .sql writes one.
+- [ ] Compare with the prototype's SQL editor (Data ▸ View ▸ SQL Editor): toolbar order, badge, colours, result pane.
+- [ ] Known gaps: only the open table (`self`), no suggestions box, title says Polars (prototype says DuckDB), no "Reconciled" in the result line.

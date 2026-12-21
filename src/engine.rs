@@ -606,7 +606,7 @@ pub struct StepIssue {
 }
 
 /// Polars says `unable to find column "X"; valid columns: [...]`: keep the part that matters.
-fn friendly_step_error(e: &anyhow::Error) -> String {
+pub(crate) fn friendly_step_error(e: &anyhow::Error) -> String {
     let full = format!("{:#}", e);
     if let Some(i) = full.find("unable to find column \"") {
         let rest = &full[i + "unable to find column \"".len()..];
@@ -2691,7 +2691,7 @@ pub fn apply_steps_to(lf: LazyFrame, steps: &[TransformStep]) -> Result<LazyFram
     Ok(lf)
 }
 
-fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
+pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
     match step {
         TransformStep::Skipped { .. } | TransformStep::Unavailable { .. } => Ok(lf),
         TransformStep::SelectAndReorderColumns { cols } => {
