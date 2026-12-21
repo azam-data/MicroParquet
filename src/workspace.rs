@@ -106,7 +106,7 @@ pub fn workflow_of(id: CommandId) -> &'static str {
     use CommandId as I;
     let Some(c) = cmds::command(id) else { return "" };
     match id {
-        I::OpenFile | I::DirectConvert | I::Batch | I::Stack | I::SaveMacro | I::LoadMacro | I::LoadMacroNewTab | I::Undo | I::Redo | I::ToggleSql => "Data",
+        I::OpenFile | I::DirectConvert | I::Batch | I::Stack | I::SaveMacro | I::LoadMacro | I::LoadMacroNewTab | I::StepEditor | I::Undo | I::Redo | I::ToggleSql => "Data",
         I::PythonExport => "Share",
         I::SavedRuns | I::Pivot | I::DqScorecard => "Analyse",
         #[cfg(feature = "banking")]

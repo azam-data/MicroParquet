@@ -731,9 +731,9 @@ fn i15_clean_line_breaks_gives_one_space_per_run_trims_and_replays_from_a_macro(
         name: "clean".into(), description: String::new(), created_at: String::new(), enforce_balance_control: false, control_column: None,
         optional_ingestion_schema: None, steps: vec![step.clone()], summary: Default::default(),
     };
-    let mp = d.join("clean.mpq.json");
-    micro_parquet::macros::save_macro_to_file(&recipe, &mp).expect("save");
-    let back = micro_parquet::macros::load_macro_from_file(&mp).expect("load");
+    let mp = d.join("clean.pivlog");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &mp).expect("save");
+    let back = micro_parquet::steps_lang::log::load_recipe_file(&mp).expect("load");
     assert_eq!(serde_json::to_string(&back.steps).expect("json"), serde_json::to_string(&vec![step.clone()]).expect("json"));
     let replayed = micro_parquet::engine::compile_tab_lazy(&src, &back.steps, &d).expect("compiles").collect().expect("collects");
     assert_eq!(strings(&replayed, "Remarks"), strings(&after, "Remarks"));
@@ -797,9 +797,9 @@ fn i20_a_pivot_filter_removes_the_other_rows_before_the_aggregation_and_the_fiel
     let step = TransformStep::from_pivot_spec(segment_spec(vec![Some("CMSME".into())]));
     let d = dir("i20");
     let recipe = MacroRecipe { name: "p".into(), description: String::new(), created_at: String::new(), enforce_balance_control: false, control_column: None, optional_ingestion_schema: None, steps: vec![step.clone()], summary: Default::default() };
-    let mp = d.join("p.mpq.json");
-    micro_parquet::macros::save_macro_to_file(&recipe, &mp).expect("save");
-    let back = micro_parquet::macros::load_macro_from_file(&mp).expect("load");
+    let mp = d.join("p.pivlog");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &mp).expect("save");
+    let back = micro_parquet::steps_lang::log::load_recipe_file(&mp).expect("load");
     assert_eq!(back.steps[0].as_pivot_spec().map(|s| s.filters), Some(vec![PivotFilter { field: "Segment".into(), values: vec![Some("CMSME".into())] }]));
     let out = run_steps("i20s", &df, &back.steps).expect("replays");
     close(floats(&out, "Sum of Balance")[out.height() - 1], 470.0, 1e-9, "the replayed macro gives CMSME's totals");

@@ -294,6 +294,7 @@ fn u1_a_batch_with_one_saved_schema_writes_the_renamed_columns() {
         ParquetDialect::ArchiveZstd,
         false,
         &d,
+        None,
         &JobCtx::inert(),
     )
     .expect("the batch runs");

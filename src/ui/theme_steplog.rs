@@ -1,0 +1,104 @@
+//! v6 E2: sizes and colours of the step log editor, from the v6 prototype (`openIdeEditor('steps')`, `renderIdeModal`,
+//! `renderStepLogSidebar`, the `.ide-*` and `.tok-*` styles). The prototype's root font is 12.5 px, so a Tailwind unit is
+//! 3.125 px (`px-4` = 12.5).
+
+use eframe::egui::{self, Color32};
+
+/// `#full-dialog`: `w-[96vw] h-[94vh]`, inside the scrim's 16 px padding.
+pub const SLOG_W_FRAC: f32 = 0.96;
+pub const SLOG_H_FRAC: f32 = 0.94;
+pub const SLOG_SCRIM_PAD: f32 = 16.0;
+/// `rounded-xl`.
+pub const SLOG_RADIUS: f32 = 9.375;
+
+/// The toolbar: `h-[46px] px-4 gap-2`, left `gap-2.5`, buttons `gap-1.5`.
+pub const SLOG_BAR_H: f32 = 46.0;
+pub const SLOG_BAR_PAD_X: f32 = 12.5;
+pub const SLOG_BAR_GAP: f32 = 6.25;
+pub const SLOG_TITLE_GAP: f32 = 7.8125;
+pub const SLOG_BTN_GAP: f32 = 4.6875;
+/// The badge: `px-2 py-0.5 rounded pv-bg-accent-soft text-[11px] font-semibold`.
+pub const SLOG_BADGE_TEXT: f32 = 11.0;
+pub const SLOG_BADGE_PAD: egui::Vec2 = egui::vec2(6.25, 1.5625);
+pub const SLOG_BADGE_RADIUS: f32 = 3.125;
+/// The title: `font-semibold text-[13.5px]`.
+pub const SLOG_TITLE_TEXT: f32 = 13.5;
+/// The divider between button groups: `h-4 border-l mx-0.5`.
+pub const SLOG_DIVIDER_H: f32 = 12.5;
+pub const SLOG_DIVIDER_MX: f32 = 1.5625;
+/// The close button: `ml-1`.
+pub const SLOG_CLOSE_ML: f32 = 3.125;
+
+/// The pages list: `w-[150px] py-2 text-[12px]`; the label `px-3 pb-1.5 text-[10px] uppercase`; a row `mx-1.5 px-2 py-1
+/// rounded`, its count `text-[11px]`; the note at the foot `px-3 pt-3 text-[10.5px] leading-snug`.
+pub const SLOG_SIDE_W: f32 = 150.0;
+pub const SLOG_SIDE_PAD_Y: f32 = 6.25;
+pub const SLOG_SIDE_TEXT: f32 = 12.0;
+pub const SLOG_SIDE_LABEL: f32 = 10.0;
+pub const SLOG_SIDE_LABEL_PAD: egui::Vec2 = egui::vec2(9.375, 4.6875);
+pub const SLOG_ROW_MX: f32 = 4.6875;
+pub const SLOG_ROW_PAD: egui::Vec2 = egui::vec2(6.25, 3.125);
+pub const SLOG_ROW_RADIUS: f32 = 3.125;
+pub const SLOG_COUNT_TEXT: f32 = 11.0;
+pub const SLOG_SIDE_NOTE: f32 = 10.5;
+pub const SLOG_SIDE_NOTE_PAD: f32 = 9.375;
+/// `leading-snug`.
+pub const SLOG_SNUG: f32 = 1.375;
+
+/// The line numbers: `w-11 px-2 mono text-[12px] leading-[1.6]`.
+pub const SLOG_GUTTER_W: f32 = 34.375;
+pub const SLOG_GUTTER_PAD_X: f32 = 6.25;
+pub const SLOG_GUTTER_TEXT: f32 = 12.0;
+/// `.ide-editor-wrap`: JetBrains Mono 12.5 px, line height 1.6; `.ide-textarea`: padding 12 px 14 px.
+pub const SLOG_CODE_TEXT: f32 = 12.5;
+pub const SLOG_CODE_LINE: f32 = 1.6;
+pub const SLOG_CODE_PAD: egui::Vec2 = egui::vec2(14.0, 12.0);
+
+/// `.ide-split-col` / `.ide-split-row`: 5 px, the border colour, the accent while pointed at or dragged.
+pub const SLOG_SPLIT: f32 = 5.0;
+/// `IDE_STATE.resW` (440, 260 to 70% of the body) and `refH` (190, 90 to 60%).
+pub const SLOG_RES_W: f32 = 440.0;
+pub const SLOG_RES_MIN_W: f32 = 260.0;
+pub const SLOG_RES_MAX_FRAC: f32 = 0.7;
+pub const SLOG_REF_H: f32 = 190.0;
+pub const SLOG_REF_MIN_H: f32 = 90.0;
+pub const SLOG_REF_MAX_FRAC: f32 = 0.6;
+
+/// The helper's header: `px-3.5 py-1.5 text-[11px]`; its body `grid-cols-2 gap-4 p-3 text-[11.5px]`; a heading
+/// `text-[10px] uppercase mb-1.5`; a snippet `p-2 rounded-lg`, title 11.5 semibold, code `mono text-[10px] mt-0.5`; a table
+/// `mono text-[11px]`, a column chip `mono text-[10px] px-1.5 py-0.5 rounded gap-1 mt-1`, `mb-2` between tables.
+pub const SLOG_PANE_HEAD_PAD: egui::Vec2 = egui::vec2(10.9375, 4.6875);
+pub const SLOG_PANE_HEAD_TEXT: f32 = 11.0;
+pub const SLOG_REF_GAP: f32 = 12.5;
+pub const SLOG_REF_PAD: f32 = 9.375;
+pub const SLOG_REF_TEXT: f32 = 11.5;
+pub const SLOG_REF_HEADING: f32 = 10.0;
+pub const SLOG_REF_HEADING_MB: f32 = 4.6875;
+pub const SLOG_SNIP_PAD: f32 = 6.25;
+pub const SLOG_SNIP_RADIUS: f32 = 7.8125;
+pub const SLOG_SNIP_GAP: f32 = 4.6875;
+pub const SLOG_SNIP_CODE: f32 = 10.0;
+pub const SLOG_SNIP_CODE_MT: f32 = 1.5625;
+pub const SLOG_TABLE_NAME: f32 = 11.0;
+pub const SLOG_CHIP_TEXT: f32 = 10.0;
+pub const SLOG_CHIP_PAD: egui::Vec2 = egui::vec2(4.6875, 1.5625);
+pub const SLOG_CHIP_RADIUS: f32 = 3.125;
+pub const SLOG_CHIP_GAP: f32 = 3.125;
+pub const SLOG_TABLE_MB: f32 = 6.25;
+
+/// The result pane: header `px-3.5 py-2 text-[11px]`; body `p-3 text-[11.5px]`; the green line `p-2.5 rounded-lg mb-3`,
+/// the table `text-[11px]` with rows `py-1`, `leading-relaxed` for the intro.
+pub const SLOG_RES_HEAD_PAD: egui::Vec2 = egui::vec2(10.9375, 6.25);
+pub const SLOG_RES_PAD: f32 = 9.375;
+pub const SLOG_RES_TEXT: f32 = 11.5;
+pub const SLOG_RES_TABLE_TEXT: f32 = 11.0;
+pub const SLOG_RES_ROW_PAD: f32 = 3.125;
+pub const SLOG_OK_PAD: f32 = 7.8125;
+pub const SLOG_OK_MB: f32 = 9.375;
+pub const SLOG_RELAXED: f32 = 1.625;
+
+/// `.tok-kw` (600), `.tok-str`, `.tok-num`, `.tok-cmt` (italic), light then dark.
+pub const SLOG_TOK_KW: (Color32, Color32) = (Color32::from_rgb(0x0F, 0x76, 0x6E), Color32::from_rgb(0x2D, 0xD4, 0xBF));
+pub const SLOG_TOK_STR: (Color32, Color32) = (Color32::from_rgb(0x15, 0x80, 0x3D), Color32::from_rgb(0x86, 0xEF, 0xAC));
+pub const SLOG_TOK_NUM: (Color32, Color32) = (Color32::from_rgb(0xB4, 0x53, 0x09), Color32::from_rgb(0xFC, 0xD3, 0x4D));
+pub const SLOG_TOK_CMT: (Color32, Color32) = (Color32::from_rgb(0x94, 0xA3, 0xB8), Color32::from_rgb(0x64, 0x74, 0x8B));

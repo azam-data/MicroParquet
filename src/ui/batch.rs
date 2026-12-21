@@ -15,6 +15,8 @@ pub struct BatchModalState {
     pub last_report: Option<BatchReport>,
     /// Error of the last run as a whole (bad folders, missing template), or of loading the template.
     pub last_error: Option<String>,
+    /// v6 E2: a recipe whose steps run on every file before it is written, and its file.
+    pub recipe: Option<(PathBuf, micro_parquet::models::MacroRecipe)>,
 }
 
 impl MicroParquetApp {
@@ -112,6 +114,35 @@ impl MicroParquetApp {
                         }
                     }
 
+                    // v6 E2: a recipe file's steps run on every file
+                    ui.horizontal(|ui| {
+                        if ui.button(format!("{} Recipe (optional)\u{2026}", theme::ph::LIST_CHECKS)).clicked() {
+                            let filter = format!("{} recipe", micro_parquet::edition::APP_NAME);
+                            if let Some(p) = rfd::FileDialog::new().set_directory(&self.paths.macros_dir).add_filter(&filter, micro_parquet::edition::ACCEPTED_LOG_EXTS).pick_file() {
+                                match load_recipe_file(&p) {
+                                    Ok(r) => {
+                                        self.batch_modal.recipe = Some((p, r));
+                                        self.batch_modal.last_error = None;
+                                    }
+                                    Err(e) => {
+                                        self.batch_modal.recipe = None;
+                                        self.batch_modal.last_error = Some(format!("{e:#}"));
+                                    }
+                                }
+                            }
+                        }
+                        match &self.batch_modal.recipe {
+                            Some((p, r)) => {
+                                ui.label(format!("{} ({} steps): every file is written after these steps", p.display(), r.steps.len()));
+                                if ui.small_button(theme::ph::X).on_hover_text("No recipe: convert the files as they are").clicked() {
+                                    self.batch_modal.recipe = None;
+                                }
+                            }
+                            None => {
+                                ui.label("No recipe: the files are converted as they are");
+                            }
+                        }
+                    });
 
                     let needs_template = d == BatchDirection::CsvToParquet
                         && s == BatchSchemaStrategy::MasterSchemaTemplate
@@ -207,13 +238,14 @@ impl MicroParquetApp {
                                 let (dialect, mdy) = (self.parquet_dialect, self.batch_modal.mdy_dates_on_csv);
                                 let template = self.batch_modal.loaded_template.clone();
                                 let temp = self.paths.temp_dir.clone();
+                                let recipe = self.batch_modal.recipe.as_ref().map(|(_, r)| r.clone());
                                 self.jobs.submit(
                                     JobKey::unique(JobKind::Batch),
                                     "Batch conversion",
                                     true,
                                     move |ctx| {
                                         micro_parquet::batch::run_folder_mirror_batch_ctx(
-                                            &in_dir, &out_dir, d, s, template.as_ref(), dialect, mdy, &temp, ctx,
+                                            &in_dir, &out_dir, d, s, template.as_ref(), dialect, mdy, &temp, recipe.as_ref(), ctx,
                                         )
                                         .map(|r| JobOutput::Batch(Box::new(r)))
                                     },

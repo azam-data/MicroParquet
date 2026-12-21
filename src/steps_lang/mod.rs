@@ -8,6 +8,7 @@
 pub mod guide;
 #[cfg(feature = "banking")]
 pub mod guide_bank;
+pub mod log;
 pub mod syntax;
 
 use crate::models::TransformStep;
@@ -163,7 +164,7 @@ fn value_of(call: &Call, name: &str, lit: &Lit) -> anyhow::Result<Value> {
     }
 }
 
-fn read_call(call: &Call) -> anyhow::Result<TransformStep> {
+pub(crate) fn read_call(call: &Call) -> anyhow::Result<TransformStep> {
     let (line, name) = (call.line, call.command.as_str());
     match call.args.first() {
         Some(a) if a.name.is_none() && a.value == Lit::Word(PREV.to_string()) => {}

@@ -201,8 +201,8 @@ pub fn fixtures_dir() -> PathBuf {
 
 /// Loads an old macro fixture, replays it and compares it with the CSV the old code wrote.
 pub fn assert_fixture_replays(name: &str, expected_kinds: &[&str]) {
-    let json = fixtures_dir().join(format!("{name}.mpq.json"));
-    let recipe = micro_parquet::macros::load_macro_from_file(&json).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    let json = fixtures_dir().join(format!("{name}.pivlog"));
+    let recipe = micro_parquet::steps_lang::log::load_recipe_file(&json).unwrap_or_else(|e| panic!("{name}: {e:#}"));
     for k in expected_kinds {
         assert!(recipe.steps.iter().any(|s| format!("{s:?}").starts_with(&format!("{k} "))), "{name} has a {k} step");
     }

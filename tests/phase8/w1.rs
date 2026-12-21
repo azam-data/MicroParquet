@@ -134,12 +134,12 @@ fn w1_the_label_json_and_old_macros() {
     let d = dir("w1_macro");
     let mine = split("Open Date", &[DatePart::WeekOfYear], CalendarSettings { fy_start_month: 7, week_start: Weekday::Mon }, "Opened");
     let recipe = MacroRecipe { name: "m".into(), description: String::new(), created_at: String::new(), enforce_balance_control: false, control_column: None, optional_ingestion_schema: None, steps: vec![mine.clone()], summary: Default::default() };
-    micro_parquet::macros::save_macro_to_file(&recipe, &d.join("m.mpq.json")).expect("saves");
-    let back = micro_parquet::macros::load_macro_from_file(&d.join("m.mpq.json")).expect("loads");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &d.join("m.pivlog")).expect("saves");
+    let back = micro_parquet::steps_lang::log::load_recipe_file(&d.join("m.pivlog")).expect("loads");
     assert_eq!(serde_json::to_string(&back.steps[0]).expect("json"), serde_json::to_string(&mine).expect("json"));
     // the Phase 1 and 2 macros (no Split date) still load: their replay is in w0's goal-3 test
-    for f in ["phase1_every_step.mpq.json", "phase2_every_step.mpq.json"] {
-        micro_parquet::macros::load_macro_from_file(&crate::common::fixtures_dir().join(f)).expect("an old macro loads");
+    for f in ["phase1_every_step.pivlog", "phase2_every_step.pivlog"] {
+        micro_parquet::steps_lang::log::load_recipe_file(&crate::common::fixtures_dir().join(f)).expect("an old macro loads");
     }
 }
 

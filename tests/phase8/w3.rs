@@ -114,10 +114,10 @@ fn w3_the_owners_bands_unnumbered_come_out_in_band_order_everywhere() {
 #[test]
 fn w3_the_phase7_macro_with_the_step_gives_the_numbered_labels_byte_for_byte() {
     // the Phase 7 macro (tests/fixtures/phase7_replay), rewritten in the v4 format: its RateBand step is numbered
-    let fx = crate::common::fixtures_dir().join("phase7_replay").join("phase7_rows.mpq.json");
+    let fx = crate::common::fixtures_dir().join("phase7_replay").join("phase7_rows.pivlog");
     let text = std::fs::read_to_string(&fx).expect("the fixture");
-    assert!(text.contains("\"RateBand\"") && text.contains("\"numbered\": true"), "a numbered RateBand step");
-    let r = micro_parquet::macros::load_macro_from_file(&fx).expect("loads");
+    assert!(text.contains("Bank.RateBand(") && text.contains("numbered = true"), "a numbered RateBand step");
+    let r = micro_parquet::steps_lang::log::load_recipe_file(&fx).expect("loads");
     let band = r.steps.iter().find_map(|s| match s {
         TransformStep::RateBand { band_def, .. } => Some(band_def.clone()),
         _ => None,

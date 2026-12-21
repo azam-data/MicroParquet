@@ -280,9 +280,9 @@ fn v4_a_step_without_curve_mode_is_inline_and_the_new_modes_survive_a_macro_file
         steps: vec![step(FtpCurveMode::FixedDate { date: "2026-06-30".into() }), step(FtpCurveMode::OriginationDate { use_earliest_for_older: true })],
         summary: Default::default(),
     };
-    let p = dir.join("m.mpq.json");
-    micro_parquet::macros::save_macro_to_file(&recipe, &p).expect("save");
-    let back = micro_parquet::macros::load_macro_from_file(&p).expect("load");
+    let p = dir.join("m.pivlog");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &p).expect("save");
+    let back = micro_parquet::steps_lang::log::load_recipe_file(&p).expect("load");
     let modes: Vec<FtpCurveMode> = back.steps.iter().filter_map(|s| if let TransformStep::FtpCurveMap { curve_mode, .. } = s { Some(curve_mode.clone()) } else { None }).collect();
     assert_eq!(modes, vec![FtpCurveMode::FixedDate { date: "2026-06-30".into() }, FtpCurveMode::OriginationDate { use_earliest_for_older: true }]);
     // the Phase 1 and 2 fixtures of the old code still replay to what that code gave (the whole-pipeline fixtures are in tests/phase3)

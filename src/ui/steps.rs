@@ -176,7 +176,7 @@ impl MicroParquetApp {
     pub(crate) fn render_save_macro_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
         let mut close_modal = false;
         let step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E248} Save Portable Macro Recipe (.mpq.json)")
+        theme::modal(&format!("\u{E248} Save steps as a macro (recipe file .{})", micro_parquet::edition::LOG_EXT))
             .collapsible(false)
             .show(ctx, |d| {
                 d.body(|ui| {
@@ -199,7 +199,7 @@ impl MicroParquetApp {
                 });
                 d.footer(|ui| {
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("\u{E248} Save .mpq.json File...").clicked() {
+                        if ui.button(format!("\u{E248} Save .{} file\u{2026}", micro_parquet::edition::LOG_EXT)).clicked() {
                             if let Some(tab) = self.tabs.get(self.active_tab) {
                                 let opt_schema = if self.macros.include_schema {
                                     match &tab.source {
@@ -223,11 +223,12 @@ impl MicroParquetApp {
                                     steps: tab.steps.clone(),
                                     summary: tab.summary.clone(),
                                 };
-                                let macro_filter = format!("{} Macro (*.mpq.json)", micro_parquet::edition::APP_NAME);
+                                let ext = micro_parquet::edition::LOG_EXT;
+                                let macro_filter = format!("{} recipe (*.{ext})", micro_parquet::edition::APP_NAME);
                                 if let Some(save_path) = crate::ui::save_dialog::choose_save_path(
-                                    &crate::ui::save_dialog::SaveSpec::new(&macro_filter, "mpq.json", micro_parquet::paths::default_export_file_name(&self.macros.name, "mpq.json")).in_dir(&self.paths.macros_dir),
+                                    &crate::ui::save_dialog::SaveSpec::new(&macro_filter, ext, micro_parquet::paths::default_export_file_name(&self.macros.name, ext)).in_dir(&self.paths.macros_dir),
                                 ) {
-                                    match save_macro_to_file(&recipe, &save_path) {
+                                    match save_recipe_file(&recipe, &save_path) {
                                         Ok(_) => {
                                             self.status_message =
                                                 format!("Saved macro to {:?}", save_path);
@@ -304,16 +305,16 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn load_and_apply_macro_interactive(&mut self, into_new_tab: bool) {
-        let macro_filter = format!("{} Macro (.mpq.json)", micro_parquet::edition::APP_NAME);
+        let macro_filter = format!("{} recipe (.{})", micro_parquet::edition::APP_NAME, micro_parquet::edition::LOG_EXT);
         let Some(path) = rfd::FileDialog::new()
             .set_directory(&self.paths.macros_dir)
-            .add_filter(&macro_filter, &["json"])
+            .add_filter(&macro_filter, micro_parquet::edition::ACCEPTED_LOG_EXTS)
             .pick_file()
         else {
             return;
         };
 
-        match load_macro_from_file(&path) {
+        match load_recipe_file(&path) {
             Ok(recipe) => {
                 let Some(curr) = self.tabs.get(self.active_tab).cloned() else {
                     self.status_message =

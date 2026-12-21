@@ -2124,7 +2124,7 @@ macro_rules! define_transform_step {
             }
         ),* $(,)?
     ) => {
-        /// Serializable transformation step stored in a Tab's Applied Steps & .mpq.json Macros
+        /// Serializable transformation step stored in a Tab's Applied Steps and in recipe files
         #[derive(Clone, Debug)]
         pub enum TransformStep {
             $(

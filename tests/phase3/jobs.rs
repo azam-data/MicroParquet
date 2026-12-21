@@ -389,7 +389,7 @@ mod functions {
         ctx.request_cancel();
         let rep = run_folder_mirror_batch_ctx(
             &input, &output, BatchDirection::CsvToParquet, BatchSchemaStrategy::SmartSafeAutoDetect, None,
-            ParquetDialect::ArchiveZstd, false, &d, &ctx,
+            ParquetDialect::ArchiveZstd, false, &d, None, &ctx,
         )
         .unwrap();
         assert!(rep.cancelled);
@@ -400,7 +400,7 @@ mod functions {
         // And an uncancelled run converts both and leaves no temp files.
         let rep = run_folder_mirror_batch_ctx(
             &input, &output, BatchDirection::CsvToParquet, BatchSchemaStrategy::SmartSafeAutoDetect, None,
-            ParquetDialect::ArchiveZstd, false, &d, &JobCtx::inert(),
+            ParquetDialect::ArchiveZstd, false, &d, None, &JobCtx::inert(),
         )
         .unwrap();
         assert!(!rep.cancelled);

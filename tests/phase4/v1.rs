@@ -312,9 +312,9 @@ fn v1_the_step_is_in_a_pipeline_a_macro_and_old_json_loads_with_defaults() {
         steps: vec![step.clone()],
         summary: Default::default(),
     };
-    let p = d.join("pivot.mpq.json");
-    micro_parquet::macros::save_macro_to_file(&recipe, &p).expect("save");
-    let back = micro_parquet::macros::load_macro_from_file(&p).expect("load");
+    let p = d.join("pivot.pivlog");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &p).expect("save");
+    let back = micro_parquet::steps_lang::log::load_recipe_file(&p).expect("load");
     assert_eq!(back.steps[0].as_pivot_spec(), step.as_pivot_spec());
     let again = {
         let src = parquet(&d, "in", &book());

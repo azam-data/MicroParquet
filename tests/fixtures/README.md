@@ -1,13 +1,16 @@
 # Old-macro fixtures
 
+v6 E2: macros are now recipe files. Each JSON macro below was converted once to a `.pivlog` recipe (the step
+language), checked to read back to exactly the same saved steps; the history below is of the JSON originals.
+
 Made by the code of the Phase 1 merge commit `c6e780d` (PR #2) and the Phase 2 merge commit
 `4278ef5` (PR #4), each checked out in a temporary git worktree, with a throw-away test that
 built a `MacroRecipe` holding one step of every type that version had (15 types), saved it
 with that version's `save_macro_to_file`, replayed it on the synthetic loan book
 (`fixture_frame` in `tests/phase3/fixes.rs`) and wrote the result as CSV:
 
-- `phase1_every_step.mpq.json`, `phase1_every_step.expected.csv`
-- `phase2_every_step.mpq.json`, `phase2_every_step.expected.csv`
+- `phase1_every_step.pivlog`, `phase1_every_step.expected.csv`
+- `phase2_every_step.pivlog`, `phase2_every_step.expected.csv`
 
 `fix13_genuine_old_macros_load_and_replay_to_the_results_their_code_gave` loads each file with
 today's code and checks that it replays to the same CSV. Do not edit these files by hand.
@@ -28,7 +31,7 @@ Do not edit these files by hand.
 
 ## Phase 6 fixture
 
-`phase6_sort_pivot_unset.mpq.json` holds a Sort step and a Pivot table step in the form `main`
+`phase6_sort_pivot_unset.pivlog` holds a Sort step and a Pivot table step in the form `main`
 (9aadb59, Phase 5) saved them, without the Phase 6 `order` and `field_orders` fields. Those fields did
 not exist then, so the file was written by hand in that form (not by a worktree of the old code);
 `phase6_sort_pivot_unset.expected.csv` is the Phase 3 and 4 result worked out from the data: the rows

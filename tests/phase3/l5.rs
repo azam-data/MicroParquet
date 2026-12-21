@@ -25,7 +25,7 @@ fn l5_windows_forbidden_characters_are_replaced() {
     assert_eq!(sanitize_file_name("  . "), "export");
     assert_eq!(default_export_file_name("View of Join(A/B)", "parquet"), "View of Join(A_B).parquet");
     assert_eq!(default_export_file_name("FDR_Sep", ".csv"), "FDR_Sep.csv");
-    assert_eq!(default_export_file_name("Mac ro", "mpq.json"), "Mac ro.mpq.json");
+    assert_eq!(default_export_file_name("Mac ro", "pivlog"), "Mac ro.pivlog");
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn l5_dir_is_writable_checks_by_writing() {
 fn l5_one_version_number_everywhere() {
     assert_eq!(env!("CARGO_PKG_VERSION"), "1.14.0");
     let d = dir("ver");
-    let p = d.join("m.mpq.json");
+    let p = d.join("m.pivlog");
     let recipe = MacroRecipe {
         name: "v".into(),
         description: String::new(),
@@ -119,9 +119,10 @@ fn l5_one_version_number_everywhere() {
         steps: vec![],
         summary: Default::default(),
     };
-    save_macro_to_file(&recipe, &p).unwrap();
-    assert_eq!(macro_file_version(&p).as_deref(), Some(env!("CARGO_PKG_VERSION")));
-    assert_eq!(load_macro_from_file(&p).unwrap().name, "v", "the version key does not stop the file loading");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &p).unwrap();
+    let text = std::fs::read_to_string(&p).unwrap();
+    assert!(text.contains(&format!("format = {}", micro_parquet::project::PROJECT_VERSION)), "{text}");
+    assert_eq!(micro_parquet::steps_lang::log::load_recipe_file(&p).unwrap().name, "v", "the format does not stop the file loading");
     // the Python export header names the same version
     let py = generate_python_polars_code(Path::new("x.csv"), false, &IngestionConfig::default(), &[], None).unwrap();
     assert!(py.contains(&format!("MicroParquet v{}", env!("CARGO_PKG_VERSION"))), "{}", &py[..200.min(py.len())]);
@@ -204,18 +205,28 @@ fn rich_recipe() -> MacroRecipe {
 #[test]
 fn l5_an_older_macro_is_refused_and_a_missing_ftp_interpolation_is_never_guessed() {
     let d = dir("p1");
-    // a macro without the format version (every file saved before v6 F1) is refused with the plain message
+    use micro_parquet::steps_lang::log::{load_recipe_file, write_recipe};
+    // a JSON macro (every macro saved before v6 E2) is refused in plain words
     let mut v = serde_json::to_value(rich_recipe()).unwrap();
-    let p = d.join("phase1.mpq.json");
+    let p = d.join("phase1.pivlog");
     std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap()).unwrap();
-    let e = load_macro_from_file(&p).err().expect("refused");
-    assert_eq!(format!("{e:#}"), micro_parquet::project::older_format_message());
-    // a version 5 macro whose FTP step lacks its interpolation is refused, not read as NextPointUp
-    v.as_object_mut().unwrap().insert("format_version".into(), 10.into());
+    let e = load_recipe_file(&p).err().expect("refused");
+    assert!(format!("{e:#}").contains("macro file of an older version (JSON)"), "{e:#}");
     strip_keys(&mut v, &["interpolation"]);
-    std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap()).unwrap();
-    let e = load_macro_from_file(&p).err().expect("refused");
-    assert!(format!("{e:#}").contains("missing field `interpolation`"), "{e:#}");
+    // a recipe without its format, or with an older one, is refused with the plain message
+    let text = write_recipe(&rich_recipe());
+    let f = format!("format = {}", micro_parquet::project::PROJECT_VERSION);
+    for bad in [text.replace(&format!("{f}, "), ""), text.replace(&f, "format = 4")] {
+        std::fs::write(&p, bad).unwrap();
+        let e = load_recipe_file(&p).err().expect("refused");
+        assert!(format!("{e:#}").contains(&micro_parquet::project::older_format_message()), "{e:#}");
+    }
+    // an FTP step without its interpolation is refused, not read as NextPointUp
+    let cut = text.replace(", interpolation = \"Linear\"", "");
+    assert_ne!(cut, text, "the recipe names the interpolation");
+    std::fs::write(&p, cut).unwrap();
+    let e = load_recipe_file(&p).err().expect("refused");
+    assert!(format!("{e:#}").contains("interpolation"), "{e:#}");
     std::fs::remove_dir_all(&d).ok();
 }
 
@@ -224,17 +235,17 @@ fn l5_a_macro_round_trips_with_its_versions() {
     let d = dir("p2");
     let mut r3 = rich_recipe();
     r3.steps.push(TransformStep::ConvertToNumber { columns: vec!["Amount_Text".into()] });
-    let p3 = d.join("phase3.mpq.json");
-    save_macro_to_file(&r3, &p3).unwrap();
-    let back = load_macro_from_file(&p3).unwrap();
+    let p3 = d.join("phase3.pivlog");
+    micro_parquet::steps_lang::log::save_recipe_file(&r3, &p3).unwrap();
+    let back = micro_parquet::steps_lang::log::load_recipe_file(&p3).unwrap();
+    assert_eq!(serde_json::to_value(&back).unwrap(), serde_json::to_value(&r3).unwrap(), "the recipe reads back exactly");
     assert_eq!(back.steps.len(), 4);
     match &back.steps[2] {
         TransformStep::FtpCurveMap { interpolation, .. } => assert_eq!(*interpolation, FtpInterpolation::Linear),
         s => panic!("{s:?}"),
     }
-    assert_eq!(macro_file_version(&p3).as_deref(), Some(env!("CARGO_PKG_VERSION")));
-    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p3).unwrap()).unwrap();
-    assert_eq!(v["format_version"], 10);
+    let text = std::fs::read_to_string(&p3).unwrap();
+    assert!(text.contains(&format!("format = {}", micro_parquet::project::PROJECT_VERSION)), "{text}");
     std::fs::remove_dir_all(&d).ok();
 }
 

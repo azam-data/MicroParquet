@@ -304,3 +304,20 @@ Shot: `pivotry/v6-shots/e1/app_microparquet_Steps.png`. Full guide: `docs/v6-ste
 - [ ] A filter, a sort, a pivot and an SQL step each show a line that names the columns and values you chose (nothing is lost; only defaults are left out).
 - [ ] Pivotry: open a project with a banking step: it still says "Unavailable step (needs the Banking add-on)".
 - [ ] Read docs/v6-step-guide.md: is the wording and are the command names (Table.Filter, Table.Pivot, Bank.RateShock …) what you want? E2's editor will use these names.
+
+## E2: Step log editor, recipe files, batch with a recipe (PR in progress)
+Shot: `pivotry/v6-shots/e2/app_microparquet_StepLog.png` (+ dark). Choices and gaps: docs/v6-e2-decisions.md.
+- [ ] Data ▸ View ▸ "Advanced Step Editor" (no longer greyed) and Ctrl+K "Advanced step editor" open the full-screen editor. ✕, Esc, or a click outside close it.
+- [ ] Left list: All, Data, Model … Report with counts. All shows each open table's steps under `Data.Table("name")`, then every change as grey notes `// #n · page · time · who`. Model shows only Model's changes.
+- [ ] ✓ Check: green line and a Page/Steps table, then "<table>: <control> total after step #n: X (matches the file / the file has Y)". The total equals the status bar.
+- [ ] Type a wrong column into a step, ✓ Check: red line "Stopped at step N (line L, Table.…): Column '…' does not exist". Nothing is changed.
+- [ ] Change a step (e.g. Round 2 → 0), Apply changes: the editor closes, the table rebuilds, Undo takes it back, the step log has one line.
+- [ ] With unapplied changes, clicking another page or outside the dialog is refused (message / stays open).
+- [ ] Export log → a .mplog (Pivotry .pivlog) file; Import log on another project: its steps land on the open table; Check, then Apply.
+- [ ] Audit CSV opens in Excel: No, Page, When, Who, Step; a change with a comma stays in one cell.
+- [ ] Replay on another file… ▸ Choose file…: next month's CSV with the same columns opens as a new tab with the same steps. A file missing a column: red line naming the step; no tab opens.
+- [ ] Helper: click a snippet inserts it at the cursor; click a column chip inserts "Column". Hide closes it; ? Helper brings it back. Drag both splitters.
+- [ ] Data ▸ Share ▸ Macros: Save steps as a macro writes a .mplog/.pivlog recipe (open it in Notepad: readable steps). Load macro on this tab / into a new tab reads it back (control column and file types too). An old .mpq.json is refused with a plain message.
+- [ ] Batch folder converter ▸ "Recipe (optional)…": pick a recipe, convert a folder: every Parquet has the recipe's steps applied; batch_log.csv rows are after the steps. A file where a step can't run is an ERROR row naming the step, and no file is written for it.
+- [ ] Headless: `--headless --macro-file x.mplog --input file.csv --export-parquet out.parquet` runs the recipe.
+- [ ] Known gaps: Paste button greyed (use Ctrl+V), replay is one table (not other pages), no Check.Total, no autocomplete.

@@ -219,9 +219,9 @@ fn v5_the_step_reads_the_beta_file_says_how_many_products_it_lacked_and_old_step
     assert!(matches!(old, TransformStep::RateShockSim { reprice_col: None, beta_file: None, product_col: None, floor_pct: None, side_col: None, .. }));
     // the new fields survive a macro file
     let recipe = MacroRecipe { name: "n".into(), description: String::new(), created_at: String::new(), enforce_balance_control: true, control_column: None, optional_ingestion_schema: None, steps: vec![step(true, Some("dep"), Some(0.0), -200.0)], summary: Default::default() };
-    let p = d.join("m.mpq.json");
-    micro_parquet::macros::save_macro_to_file(&recipe, &p).expect("save");
-    let back = micro_parquet::macros::load_macro_from_file(&p).expect("load");
+    let p = d.join("m.pivlog");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &p).expect("save");
+    let back = micro_parquet::steps_lang::log::load_recipe_file(&p).expect("load");
     assert!(matches!(&back.steps[0], TransformStep::RateShockSim { reprice_col: Some(r), beta_file: Some(b), floor_pct: Some(f), .. } if r == "Reprice" && b == "dep" && *f == 0.0));
     let _ = std::fs::remove_dir_all(&d);
 }

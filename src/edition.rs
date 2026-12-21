@@ -36,6 +36,13 @@ pub const ACCEPTED_PROJECT_EXTS: &[&str] = &["mpproj"];
 #[cfg(not(feature = "banking"))]
 pub const ACCEPTED_PROJECT_EXTS: &[&str] = &["pvproj", "mpproj"];
 
+/// v6 E2: the step log and recipe file (the step language as text). Both apps read both names.
+#[cfg(feature = "banking")]
+pub const LOG_EXT: &str = "mplog";
+#[cfg(not(feature = "banking"))]
+pub const LOG_EXT: &str = "pivlog";
+pub const ACCEPTED_LOG_EXTS: &[&str] = &["mplog", "pivlog"];
+
 #[cfg(feature = "banking")]
 pub const PORTABLE_DIR_NAME: &str = "portable_data";
 #[cfg(not(feature = "banking"))]

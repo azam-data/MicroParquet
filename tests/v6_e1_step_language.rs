@@ -75,6 +75,10 @@ fn steps_in(v: &Value, out: &mut Vec<Value>) {
 fn e1_every_saved_step_in_the_fixtures_reads_back_exactly() {
     let mut found = Vec::new();
     for entry in walkdir::WalkDir::new("tests/fixtures").into_iter().filter_map(Result::ok) {
+        if entry.path().extension().is_some_and(|e| e == "pivlog") {
+            let r = micro_parquet::steps_lang::log::load_recipe_file(entry.path()).unwrap_or_else(|e| panic!("{e:#}"));
+            found.extend(r.steps.iter().map(|s| serde_json::to_value(s).expect("a step serialises")));
+        }
         if entry.path().extension().is_some_and(|e| e == "json" || e == "mpproj") {
             if let Ok(v) = serde_json::from_str::<Value>(&std::fs::read_to_string(entry.path()).unwrap_or_default()) {
                 steps_in(&v, &mut found);

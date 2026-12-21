@@ -130,14 +130,10 @@ fn t1_a_macro_with_filter_rows_loads_and_gives_the_same_rows() {
     let d = dir("macro");
     let src = source(&d);
     // A FilterRows step, no FilterGroup anywhere.
-    let json = r#"{
-        "format_version": 10, "summary": {}, "name": "old", "description": "", "created_at": "2026-01-01 10:00",
-        "enforce_balance_control": false, "control_column": null, "optional_ingestion_schema": null,
-        "steps": [ { "FilterRows": { "column": "Brancd", "operator": "Eq", "value": "DHK", "keep_matching": true } } ]
-    }"#;
-    let p = d.join("old.mpq.json");
-    std::fs::write(&p, json).unwrap();
-    let recipe = load_macro_from_file(&p).unwrap();
+    let text = format!("Data.Table(\"old\", format = {})\nTable.FilterColumn(Prev, \"Brancd\", \"Eq\", \"DHK\")\n", micro_parquet::project::PROJECT_VERSION);
+    let p = d.join("old.pivlog");
+    std::fs::write(&p, text).unwrap();
+    let recipe = micro_parquet::steps_lang::log::load_recipe_file(&p).unwrap();
     let old_rows = rows(&src, &d, recipe.steps[0].clone());
     assert_eq!(old_rows, vec!["0012", "0034", "0100"]);
     // shown as a one-condition group

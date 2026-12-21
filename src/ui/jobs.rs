@@ -209,6 +209,7 @@ impl MicroParquetApp {
                         self.shell6.report_burst_busy = false;
                         self.status_message = format!("Burst PDF failed: {msg}");
                     }
+                    JobKind::StepLog => self.step_editor_failed(&msg),
                     JobKind::ReportTable => {
                         for v in self.report_tables.values_mut().filter(|v| v.pending) {
                             v.pending = false;
@@ -248,6 +249,9 @@ impl MicroParquetApp {
                     }
                     if kind == JobKind::ReportBurst {
                         self.shell6.report_burst_busy = false;
+                    }
+                    if kind == JobKind::StepLog {
+                        self.step_editor_failed("Stopped.");
                     }
                     if kind == JobKind::ReportTable {
                         // asked again on the next frame
@@ -319,6 +323,7 @@ impl MicroParquetApp {
                 self.shell6.report_errors = r.errors;
                 self.shell6.report_as_of = r.as_of;
             }
+            JobOutput::StepLog(r) => self.step_editor_done(*r),
             JobOutput::ReportBurst(r) => {
                 self.shell6.report_burst_busy = false;
                 self.status_message = r.summary();
