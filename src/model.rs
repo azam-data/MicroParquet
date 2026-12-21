@@ -173,6 +173,29 @@ impl Model {
         self.formula_measures.iter().map(|f| (f.name.clone(), f.meta.clone())).collect()
     }
 
+    /// v6 G2: the project key of every table the model links, each once, in the order the model names them: the data
+    /// and lookup tables of the links, the data and plan tables of the plans, and the calendar.
+    pub fn table_keys(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut add = |k: &str| {
+            if !k.is_empty() && !out.iter().any(|o| o == k) {
+                out.push(k.to_string());
+            }
+        };
+        for l in self.all_links() {
+            add(&l.data_tab);
+            add(&l.lookup_tab);
+        }
+        for p in &self.plans {
+            add(&p.data_tab);
+            add(&p.plan_tab);
+        }
+        if let Some(c) = &self.calendar {
+            add(&c.tab);
+        }
+        out
+    }
+
     pub fn is_empty(&self) -> bool {
         *self == Model::default()
     }
@@ -859,6 +882,9 @@ pub struct ModelContext {
     pub measures: Vec<NamedMeasure>,
     /// The active what-if scenario (Phase 12), when it changes anything.
     pub what_if: Option<crate::whatif::WhatIfScope>,
+    /// v6 G2: every table the model links (`Model::table_keys`), read after its own steps, for SQL and Python steps that
+    /// read another table by its name (`linked_tables`). A tab that is not open is left out.
+    pub tables: Vec<ModelTab>,
 }
 
 /// The model calendar as a worker needs it.

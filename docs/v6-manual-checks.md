@@ -366,3 +366,13 @@ Shot: `pivotry/v6-shots/p2/PythonEditor.png` (+ dark). Choices and gaps: docs/v6
 - [ ] Clear the clipboard (or copy a file in Explorer, not text) and press Paste: the editor shows "The clipboard has no text to paste…" and nothing changes.
 - [ ] If Windows or a company policy blocks clipboard access, Paste says so in plain words and Ctrl+V in the editor still works.
 - [ ] Both Pivotry and MicroParquet: Paste is no longer greyed. Copy still copies the whole text.
+
+## G2: SQL and Python read every table linked in the Model
+Shot: `pivotry/v6-shots/g2/SqlEditor-linked.png` (+ dark). Choices and gaps: docs/v6-g2-decisions.md.
+- [ ] Open a project with two tables linked in Model (for example Accounts → Branch master). Open the SQL editor on Accounts: the ready line says linked tables are read by their tab names; "Tables and columns" lists `self` and `"Branch master"` with its columns; a snippet "Read linked table Branch master" is offered.
+- [ ] Run `SELECT m."Branch Name", SUM(s.Balance) AS Total FROM self s JOIN "Branch master" m ON s.Brcode = m.Brcode GROUP BY 1`: the totals match a pivot of the same numbers. Save as Step: the step line ends "· reads Branch master".
+- [ ] Python editor on Accounts: `m = pivotry.table("Branch master")` then `df = df.join(m, on="Brcode")` runs and Save as Step keeps it. `pivotry.table("Nope")` stops with "There is no table called "Nope" here" and lists the linked names.
+- [ ] Save, close and open the project: the steps run the same (format is now 12; a version 11 file is refused with the "older version" message).
+- [ ] Rename the Branch master tab: Accounts stops with "there is no table called 'Branch master' in this project's model…" (it never reads another table). Rename it back: Accounts works again.
+- [ ] Point Branch master at a file without one of its columns (next month's file with a column dropped): Accounts says the table "has changed since this step was saved" and names the column.
+- [ ] Step log ▸ Replay on another file, with the project open: an SQL step that reads Branch master still reads the project's Branch master (only the open table's file changes). Share ▸ Python export of such a table says it can't follow links between tabs.

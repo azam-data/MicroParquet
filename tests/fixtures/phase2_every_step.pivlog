@@ -1,5 +1,5 @@
 // MicroParquet recipe: the steps of one table. Data ▸ Share ▸ Macros loads it; the step log editor can change it.
-Data.Table("Phase 2", format = 11, description = "Every step type, saved by the Phase 2 code (merge commit 4278ef5).", created_at = "4278ef5", control_column = "Balance", enforce_balance_control = true)
+Data.Table("Phase 2", format = 12, description = "Every step type, saved by the Phase 2 code (merge commit 4278ef5).", created_at = "4278ef5", control_column = "Balance", enforce_balance_control = true)
 Table.FilterColumn(Prev, "Brancd", "NotEq", "XXX")
 Table.AddConditionalColumn(Prev, "Is_Dormant", rules = [{col_name = "Acstat", compare_is_col = false, compare_val = "DMT", op = "Eq", output_val = "Y", values = []}], fallback = "N")
 Table.AddMathColumn(Prev, "Balance_Cr", "Balance", "Div", "10000000")

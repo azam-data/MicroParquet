@@ -575,7 +575,7 @@ fn w6_a_pivot_followed_by_a_rename_of_a_row_field_or_a_new_grouping_has_no_show_
     assert!(off(vec![TransformStep::GroupByPivot { group_cols: vec!["Branch".into()], pivot_col: None, aggs: vec![], sort_by_col: None, top_n: None }]).contains("groups or pivots the table again"));
     // a second pivot is the tab's pivot: the cells on the screen are its cells
     assert!(matches!(read(vec![pivot.clone()]), PivotRows::Readable { at: 1, .. }));
-    assert!(off(vec![TransformStep::SqlQuery { query: "select * from t".into() }]).contains("makes a new table"));
+    assert!(off(vec![TransformStep::SqlQuery { query: "select * from t".into(), tables: vec![] }]).contains("makes a new table"));
     // the steps that keep the row fields leave it on; a rename of another column, a hidden step and a step that is off too
     for later in [
         vec![TransformStep::SortRows { levels: vec![SortLevel { column: "Total".into(), ..Default::default() }] }],

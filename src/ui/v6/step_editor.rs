@@ -523,9 +523,15 @@ impl MicroParquetApp {
         let rect = egui::Rect::from_center_size(screen.center(), size);
         let Some(mut ed) = self.shell6.step_editor.take() else { return };
         let columns: Vec<(String, Vec<String>)> = if ed.kind != Kind::Steps {
-            // the query (or script) sees one table, the open one, called self (or df)
+            // the query (or script) sees the open table, called self (or df), and every table linked in the Model by its
+            // tab name (v6 G2)
             let name = if ed.kind == Kind::Sql { "self" } else { "df" };
-            self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| (name.to_string(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect())).into_iter().collect()
+            let mut v: Vec<(String, Vec<String>)> = self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| (name.to_string(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect())).into_iter().collect();
+            for (title, cols) in self.linked_tables_for_editor() {
+                let shown = if ed.kind == Kind::Sql { super::sql_editor::sql_table_name(&title) } else { format!("pivotry.table(\"{title}\")") };
+                v.push((shown, cols));
+            }
+            v
         } else {
             self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| (t.title.clone(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect())).collect()
         };

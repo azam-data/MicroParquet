@@ -134,16 +134,19 @@ Can stop with:
   - A value is a text column but its total needs numbers.
   - A weighted average has no weight column.
 
-Table.Sql(Prev, query)
+Table.Sql(Prev, query, tables = [])
 Runs an SQL query on the table (Polars SQL).
-  query (text; required): The SQL query. The table before is called self.
+  query (text; required): The SQL query. The table before is called self; a table linked in the Model is read by its tab name, in double quotes when it has a space.
+  tables (list of records {name, columns}; default []): The Model tables the query reads, with the columns each had when the step was saved. A table that is gone or has lost a column stops the step.
 Example: Table.Sql(Prev, "SELECT * FROM self ORDER BY Balance DESC")
 Can stop with:
   - The query has a mistake: the message names it.
+  - A table it reads is not in the Model, is called the same as another, or has lost a column.
 
-Table.Python(Prev, script)
+Table.Python(Prev, script, tables = [])
 Runs a Python script on the table with the Python pack (a separate process, Parquet in and out).
-  script (text; required): The Python script. The table before is df; hand back the result with pivotry.output(...), or leave it in df.
+  script (text; required): The Python script. The table before is df; a table linked in the Model is pivotry.table("tab name"); hand back the result with pivotry.output(...), or leave it in df.
+  tables (list of records {name, columns}; default []): The Model tables the script reads, with the columns each had when the step was saved. A table that is gone or has lost a column stops the step.
 Example: Table.Python(Prev, "df = df.filter(pl.col(\"Balance\") > 0)")
 Can stop with:
   - Python is not installed or cannot start: the message says what to ask IT.

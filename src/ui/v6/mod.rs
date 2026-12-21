@@ -373,7 +373,11 @@ pub mod words {
         pub const NO_TABLE: &str = "Open a table first. The query runs on the open table, which it calls self.";
         pub const EMPTY: &str = "Type a query first. The table is called self, for example SELECT * FROM self LIMIT 100.";
         pub fn ready(table: &str, rows: &str) -> String {
-            format!("Ready. The query runs on the open table \"{table}\" ({rows} rows), which it calls self.")
+            format!("Ready. The query runs on the open table \"{table}\" ({rows} rows), which it calls self. Tables linked in the Model are read by their tab names (see Tables and columns).")
+        }
+        /// v6 G2: the snippet that reads a table linked in the Model.
+        pub fn read_linked(table: &str) -> String {
+            format!("Read linked table {table}")
         }
         pub fn meta(ms: u128, total: usize, shown: usize) -> String {
             if total > shown { format!("Executed in {ms} ms \u{b7} {total} rows returned \u{b7} first {shown} shown") } else { format!("Executed in {ms} ms \u{b7} {total} rows returned") }
@@ -406,7 +410,7 @@ pub mod words {
         pub const CANCELLED: &str = "Cancelled. Python was stopped; nothing was changed.";
         pub const NO_TABLE: &str = "Open a table first. The script runs on the open table, which it gets as df.";
         pub fn ready(table: &str, rows: &str) -> String {
-            format!("Ready. The script runs on the open table \"{table}\" ({rows} rows) as df, in Python from the Python pack. Hand back the result with pivotry.output(df).")
+            format!("Ready. The script runs on the open table \"{table}\" ({rows} rows) as df, in Python from the Python pack. Tables linked in the Model are pivotry.table(\"tab name\"). Hand back the result with pivotry.output(df).")
         }
         pub fn meta(ms: u128, total: usize, shown: usize, reused: bool) -> String {
             let again = if reused { " \u{b7} same as the last run" } else { "" };

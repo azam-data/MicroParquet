@@ -43,7 +43,7 @@ fn p2_a_script_changes_the_table_and_hands_it_back() {
     let Some(py) = real_python() else { return };
     let root = tmp("good");
     let script = "import polars as pl\nprint('rows in:', df.height)\ndf = df.filter(pl.col('Branch') == 'DHK').with_columns((pl.col('Balance') * 2).alias('Double'))\npivotry.output(df)\n";
-    let r = run_with(&py, &root, script, &table(), TIME_LIMIT, &never).unwrap();
+    let r = run_with(&py, &root, script, &table(), &[], TIME_LIMIT, &never).unwrap();
     assert_eq!(r.table.height(), 2);
     assert_eq!(r.table.get_column_names().iter().map(|c| c.as_str()).collect::<Vec<_>>(), ["Branch", "Balance", "Double"]);
     let total: f64 = r.table.column("Double").unwrap().f64().unwrap().sum().unwrap();
@@ -51,14 +51,14 @@ fn p2_a_script_changes_the_table_and_hands_it_back() {
     assert!(r.printed.contains("rows in: 4"), "what the script printed comes back: {:?}", r.printed);
     assert!(!r.reused);
     // the same script on the same table again reuses the result (the pipeline is recomputed often)
-    let again = run_with(&py, &root, script, &table(), TIME_LIMIT, &never).unwrap();
+    let again = run_with(&py, &root, script, &table(), &[], TIME_LIMIT, &never).unwrap();
     assert!(again.reused && again.table.equals(&r.table));
     // with no output() call, df is the result; pandas results and microparquet.output are taken too
-    let r = run_with(&py, &root, "df = df.head(1)", &table(), TIME_LIMIT, &never).unwrap();
+    let r = run_with(&py, &root, "df = df.head(1)", &table(), &[], TIME_LIMIT, &never).unwrap();
     assert_eq!(r.table.height(), 1);
     let pandas_ok = std::process::Command::new(&py).args(["-c", "import pandas, pyarrow"]).output().map(|o| o.status.success()).unwrap_or(false);
     if pandas_ok {
-        let r = run_with(&py, &root, "pdf = df.to_pandas()\npdf['N'] = 1\nmicroparquet.output(pdf)", &table(), TIME_LIMIT, &never).unwrap();
+        let r = run_with(&py, &root, "pdf = df.to_pandas()\npdf['N'] = 1\nmicroparquet.output(pdf)", &table(), &[], TIME_LIMIT, &never).unwrap();
         assert_eq!((r.table.height(), r.table.width()), (4, 3));
     }
 }
@@ -67,18 +67,18 @@ fn p2_a_script_changes_the_table_and_hands_it_back() {
 fn p2_an_error_names_the_line_and_what_was_printed_before_it() {
     let Some(py) = real_python() else { return };
     let root = tmp("bad");
-    let e = run_with(&py, &root, "print('before')\nx = 1\ny = no_such_name + 1\n", &table(), TIME_LIMIT, &never).unwrap_err();
+    let e = run_with(&py, &root, "print('before')\nx = 1\ny = no_such_name + 1\n", &table(), &[], TIME_LIMIT, &never).unwrap_err();
     assert_eq!(e.line, Some(3), "{e:?}");
     assert!(e.message.starts_with("Python stopped at line 3 of the script: NameError:"), "{}", e.message);
     assert!(e.printed.contains("before"), "{:?}", e.printed);
-    let e = run_with(&py, &root, "df = (\n", &table(), TIME_LIMIT, &never).unwrap_err();
+    let e = run_with(&py, &root, "df = (\n", &table(), &[], TIME_LIMIT, &never).unwrap_err();
     assert!(e.message.contains("SyntaxError"), "{}", e.message);
     // only the table the step runs on can be read, and the result must be a table
-    let e = run_with(&py, &root, "t = pivotry.table('alco_deposits')", &table(), TIME_LIMIT, &never).unwrap_err();
+    let e = run_with(&py, &root, "t = pivotry.table('alco_deposits')", &table(), &[], TIME_LIMIT, &never).unwrap_err();
     assert!(e.message.contains("There is no table called \"alco_deposits\" here"), "{}", e.message);
-    let e = run_with(&py, &root, "pivotry.output(42)", &table(), TIME_LIMIT, &never).unwrap_err();
+    let e = run_with(&py, &root, "pivotry.output(42)", &table(), &[], TIME_LIMIT, &never).unwrap_err();
     assert!(e.message.contains("output() needs a table"), "{}", e.message);
-    assert!(run_with(&py, &root, "   ", &table(), TIME_LIMIT, &never).unwrap_err().message.starts_with("Type a script first"));
+    assert!(run_with(&py, &root, "   ", &table(), &[], TIME_LIMIT, &never).unwrap_err().message.starts_with("Type a script first"));
 }
 
 #[cfg(unix)]
@@ -96,13 +96,13 @@ fn p2_a_run_is_stopped_at_the_time_limit_or_on_cancel_and_says_so() {
     let root = tmp("slow");
     let exe = fake_python(&root, "echo started; sleep 30");
     let t = std::time::Instant::now();
-    let e = run_with(&exe, &root.join("w"), "x = 1", &table(), Duration::from_millis(400), &never).unwrap_err();
+    let e = run_with(&exe, &root.join("w"), "x = 1", &table(), &[], Duration::from_millis(400), &never).unwrap_err();
     assert!(t.elapsed() < Duration::from_secs(10), "stopped, not waited out");
     assert!(e.message.starts_with("Python was stopped after 0 seconds, the time limit"), "{}", e.message);
     let t = std::time::Instant::now();
     let start = std::time::Instant::now();
     let cancel = move || start.elapsed() > Duration::from_millis(300);
-    let e = run_with(&exe, &root.join("w2"), "x = 2", &table(), TIME_LIMIT, &cancel).unwrap_err();
+    let e = run_with(&exe, &root.join("w2"), "x = 2", &table(), &[], TIME_LIMIT, &cancel).unwrap_err();
     assert!(t.elapsed() < Duration::from_secs(10));
     assert_eq!(e.message, "Cancelled. Python was stopped; nothing was changed.");
 }
@@ -111,10 +111,10 @@ fn p2_a_run_is_stopped_at_the_time_limit_or_on_cancel_and_says_so() {
 #[test]
 fn p2_a_python_that_cannot_start_or_dies_says_what_to_do() {
     let root = tmp("dead");
-    let e = run_with(Path::new("/no/such/python"), &root, "x = 1", &table(), TIME_LIMIT, &never).unwrap_err();
+    let e = run_with(Path::new("/no/such/python"), &root, "x = 1", &table(), &[], TIME_LIMIT, &never).unwrap_err();
     assert!(e.message.contains("Python could not start") && e.message.contains("Ask IT"), "{}", e.message);
     let exe = fake_python(&root, "echo boom >&2; exit 9");
-    let e = run_with(&exe, &root.join("w"), "x = 1", &table(), TIME_LIMIT, &never).unwrap_err();
+    let e = run_with(&exe, &root.join("w"), "x = 1", &table(), &[], TIME_LIMIT, &never).unwrap_err();
     assert!(e.message.starts_with("Python stopped without saying why"), "{}", e.message);
     assert!(e.printed.contains("boom"), "{:?}", e.printed);
 }
@@ -124,7 +124,7 @@ fn p2_the_python_step_stops_the_pipeline_with_a_plain_message_when_python_is_mis
     let d = tmp("nopack");
     micro_parquet::paths::set_data_dir_override(Some(d.clone()));
     let lf = table().lazy();
-    let r = micro_parquet::engine::apply_steps_to(lf, &[TransformStep::PythonScript { script: "df = df.head(1)".into() }]);
+    let r = micro_parquet::engine::apply_steps_to(lf, &[TransformStep::PythonScript { script: "df = df.head(1)".into(), tables: vec![] }]);
     micro_parquet::paths::set_data_dir_override(None);
     let e = format!("{:#}", r.err().expect("the step stops, it is never skipped"));
     assert!(e.contains("Python") && e.contains("Everything else in the app works without it"), "{e}");
@@ -133,11 +133,11 @@ fn p2_the_python_step_stops_the_pipeline_with_a_plain_message_when_python_is_mis
 #[test]
 fn p2_the_step_is_written_and_read_back_exactly_and_exported_to_python() {
     let script = "import polars as pl\n# a \"quoted\" comment\ndf = df.filter(pl.col('Balance') > 0)\nprint(f\"{df.height} rows\")\n".to_string();
-    let step = TransformStep::PythonScript { script: script.clone() };
+    let step = TransformStep::PythonScript { script: script.clone(), tables: vec![] };
     let text = micro_parquet::steps_lang::write_steps(std::slice::from_ref(&step));
     assert!(text.contains("Table.Python("), "{text}");
     let back = micro_parquet::steps_lang::read_steps(&text).unwrap();
-    assert!(matches!(back.as_slice(), [TransformStep::PythonScript { script: s }] if *s == script), "read back exactly");
+    assert!(matches!(back.as_slice(), [TransformStep::PythonScript { script: s, tables }] if *s == script && tables.is_empty()), "read back exactly");
     assert_eq!(step.short_label(), "Python script: import polars as pl");
     let code = micro_parquet::macros::generate_python_polars_code(Path::new("a.csv"), false, &IngestionConfig::default(), &[step], None).unwrap();
     assert!(code.contains("pivotry = _PythonStep(df)") && code.contains("df = df.filter(pl.col('Balance') > 0)") && code.contains("lf = pivotry.result(df).lazy()"), "{code}");

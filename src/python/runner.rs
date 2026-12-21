@@ -2,7 +2,7 @@
 //!
 //! The table goes to Python as a Parquet file and comes back as one, so a crash in Python never takes the app down and
 //! no Python library is linked into the app. The script sees the table as `df` (a Polars DataFrame) and through the
-//! helper module (`pivotry.table()`, `pivotry.output(...)`; MicroParquet also answers to `microparquet`). What it hands
+//! helper module (`pivotry.table()`, `pivotry.output(...)`; v6 G2: `pivotry.table("name")` for a table linked in the Model; MicroParquet also answers to `microparquet`). What it hands
 //! to `output`, or `df` when it calls nothing, is the result. A run has a time limit and can be cancelled; its printed
 //! output and its error come back for the editor's panel.
 //!
@@ -33,16 +33,23 @@ _output = None
 _done = False
 
 
-def _setup(input_path, output_path):
-    global _input, _output, _done
-    _input, _output, _done = input_path, output_path, False
+_tables = {}
+
+
+def _setup(input_path, output_path, tables):
+    global _input, _output, _done, _tables
+    _input, _output, _done, _tables = input_path, output_path, False, dict(tables)
 
 
 def table(name=None):
-    """The table this step runs on, as a Polars DataFrame. Write table() or table("self")."""
-    if name is not None and name != "self":
-        raise ValueError('There is no table called "%s" here. A Python step reads only the table it runs on: write table() or table("self").' % name)
-    return _pl.read_parquet(_input)
+    """The table this step runs on (table() or table("self")), or a table linked in the project's Model by its tab name,
+    as a Polars DataFrame."""
+    if name is None or name == "self":
+        return _pl.read_parquet(_input)
+    if name in _tables:
+        return _pl.read_parquet(_tables[name])
+    known = ", ".join('"%s"' % n for n in sorted(_tables)) or "none"
+    raise ValueError('There is no table called "%s" here. Write table() for the open table, or the tab name of a table linked in the Model (read with this step: %s). Save the step again after linking a table.' % (name, known))
 
 
 def output(result):
@@ -80,7 +87,7 @@ except BaseException as e:
 sys.modules["microparquet"] = helper
 with open(os.path.join(work, "run.json"), encoding="utf-8") as f:
     cfg = json.load(f)
-helper._setup(cfg["input"], cfg["output"])
+helper._setup(cfg["input"], cfg["output"], cfg["tables"])
 with open(cfg["script"], encoding="utf-8") as f:
     src = f.read()
 ns = {"__name__": "__main__", "pl": pl, "pivotry": helper, "microparquet": helper}
@@ -137,13 +144,14 @@ impl std::fmt::Display for RunError {
 impl std::error::Error for RunError {}
 
 /// Runs `script` on `table` with the pack's Python. `cancelled` is asked while it runs; a true answer stops it.
-pub fn run_script(script: &str, table: &DataFrame, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
+/// `tables` are the model tables the script may read by name (v6 G2).
+pub fn run_script(script: &str, table: &DataFrame, tables: &[(String, DataFrame)], cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
     let plain = |message: String| RunError { line: None, message, printed: String::new() };
     let exe = match pack::check() {
         PackStatus::Ready { exe, .. } => exe,
         other => return Err(plain(pack::message(&other).unwrap_or_default())),
     };
-    run_with(&exe, &work_root(), script, table, TIME_LIMIT, cancelled)
+    run_with(&exe, &work_root(), script, table, tables, TIME_LIMIT, cancelled)
 }
 
 /// Where runs keep their files: one folder per script and table under the system's temporary folder.
@@ -152,17 +160,24 @@ fn work_root() -> PathBuf {
 }
 
 /// The run itself, with the Python, folder and time limit given (tests use a made-up Python).
-pub fn run_with(exe: &Path, root: &Path, script: &str, table: &DataFrame, limit: Duration, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
+pub fn run_with(exe: &Path, root: &Path, script: &str, table: &DataFrame, tables: &[(String, DataFrame)], limit: Duration, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
     let plain = |message: String| RunError { line: None, message, printed: String::new() };
     if script.trim().is_empty() {
         return Err(plain("Type a script first. The table is in df; hand back the result with pivotry.output(df).".to_string()));
     }
     let started = Instant::now();
     let input = parquet_bytes(table).map_err(|e| plain(format!("{e:#}")))?;
+    let others: Vec<(String, Vec<u8>)> = tables.iter().map(|(n, t)| parquet_bytes(t).map(|b| (n.clone(), b))).collect::<Result<_>>().map_err(|e| plain(format!("{e:#}")))?;
     let mut h = blake3::Hasher::new();
     h.update(script.as_bytes());
     h.update(&[0]);
     h.update(&input);
+    for (n, b) in &others {
+        h.update(&[0]);
+        h.update(n.as_bytes());
+        h.update(&[0]);
+        h.update(b);
+    }
     let key = h.finalize().to_hex().to_string();
     let work = root.join(&key[..24]);
     let out = work.join("out.parquet");
@@ -173,7 +188,7 @@ pub fn run_with(exe: &Path, root: &Path, script: &str, table: &DataFrame, limit:
             return Ok(RunResult { table: t, printed, millis: started.elapsed().as_millis(), reused: true });
         }
     }
-    prepare(&work, script, &input).map_err(|e| plain(format!("Python could not be set up in {}: {e:#}", work.display())))?;
+    prepare(&work, script, &input, &others).map_err(|e| plain(format!("Python could not be set up in {}: {e:#}", work.display())))?;
     let (code, printed) = spawn_and_wait(exe, &work, limit, cancelled)?;
     if code != Some(0) {
         if let Ok(text) = std::fs::read_to_string(work.join("error.json")) {
@@ -208,7 +223,7 @@ fn read_parquet(path: &Path) -> Result<DataFrame> {
     ParquetReader::new(f).finish().context("The result is not a table Parquet can read")
 }
 
-fn prepare(work: &Path, script: &str, input: &[u8]) -> Result<()> {
+fn prepare(work: &Path, script: &str, input: &[u8], others: &[(String, Vec<u8>)]) -> Result<()> {
     if work.exists() {
         std::fs::remove_dir_all(work).context("an old run's folder could not be cleared")?;
     }
@@ -217,7 +232,14 @@ fn prepare(work: &Path, script: &str, input: &[u8]) -> Result<()> {
     std::fs::write(work.join("script.py"), script)?;
     std::fs::write(work.join("pivotry.py"), HELPER_PY)?;
     std::fs::write(work.join("run.py"), RUN_PY)?;
+    let mut tables = serde_json::Map::new();
+    for (i, (name, bytes)) in others.iter().enumerate() {
+        let path = work.join(format!("table{i}.parquet"));
+        std::fs::write(&path, bytes)?;
+        tables.insert(name.clone(), serde_json::json!(path));
+    }
     let cfg = serde_json::json!({
+        "tables": tables,
         "input": work.join("in.parquet"),
         "output": work.join("out.parquet"),
         "script": work.join("script.py"),
@@ -298,6 +320,8 @@ fn keep_end(s: &str) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PythonPreview {
     pub table: crate::sql_run::SqlPreview,
+    /// v6 G2: the model tables the script read by name, as the step saves them.
+    pub tables: Vec<crate::linked_tables::StepTable>,
     pub printed: String,
     pub reused: bool,
 }
@@ -306,16 +330,27 @@ pub struct PythonPreview {
 pub fn preview_on_tab(source: &crate::models::TabSource, steps: &[crate::models::TransformStep], script: &str, temp_dir: &Path, cancelled: &dyn Fn() -> bool) -> std::result::Result<PythonPreview, RunError> {
     let plain = |message: String| RunError { line: None, message, printed: String::new() };
     let df = crate::engine::compile_tab_lazy(source, steps, temp_dir).and_then(|lf| lf.collect().map_err(Into::into)).map_err(|e| plain(format!("The table could not be made: {}", crate::engine::friendly_step_error(&e))))?;
-    let r = run_script(script, &df, cancelled)?;
+    let saved = crate::linked_tables::record(&crate::linked_tables::names_in_python(script), "Python").map_err(|e| plain(format!("{e:#}")))?;
+    let others = linked(&saved).map_err(|e| plain(format!("{e:#}")))?;
+    let r = run_script(script, &df, &others, cancelled)?;
     let table = crate::sql_run::preview_of(&r.table, r.table.height(), r.millis).map_err(|e| plain(format!("{e:#}")))?;
-    Ok(PythonPreview { table, printed: r.printed, reused: r.reused })
+    Ok(PythonPreview { table, printed: r.printed, reused: r.reused, tables: saved })
+}
+
+/// The saved model tables of a Python step, read again and made (`linked_tables::resolve` refuses a gone or changed one).
+fn linked(saved: &[crate::linked_tables::StepTable]) -> Result<Vec<(String, DataFrame)>> {
+    crate::linked_tables::resolve(saved, "Python")?
+        .into_iter()
+        .map(|(n, lf)| lf.collect().map(|df| (n.clone(), df)).with_context(|| format!("Python: the table '{n}' could not be made")))
+        .collect()
 }
 
 /// The Python step in the pipeline: runs `script` on the table so far and gives back its result. A step that cannot run
 /// stops the pipeline with the plain message (it is never skipped).
-pub fn run_step(lf: LazyFrame, script: &str) -> Result<LazyFrame> {
+pub fn run_step(lf: LazyFrame, script: &str, tables: &[crate::linked_tables::StepTable]) -> Result<LazyFrame> {
     let df = lf.collect().context("The table before the Python step could not be made")?;
-    match run_script(script, &df, &|| false) {
+    let others = linked(tables)?;
+    match run_script(script, &df, &others, &|| false) {
         Ok(r) => Ok(r.table.lazy()),
         Err(e) => bail!("{}", e.message),
     }

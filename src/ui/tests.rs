@@ -501,7 +501,7 @@ fn every_modal_step_reopens_prefilled_and_saves_back_unchanged() {
     }
     // no modal: not editable in place
     assert!(!step_is_editable(&TransformStep::ConvertToNumber { columns: vec!["A".into()] }));
-    assert!(!step_is_editable(&TransformStep::SqlQuery { query: "SELECT * FROM self".into() }));
+    assert!(!step_is_editable(&TransformStep::SqlQuery { query: "SELECT * FROM self".into(), tables: vec![] }));
     assert!(!step_is_editable(&TransformStep::Skipped { step: Box::new(one_step_per_modal().remove(3)) }));
 }
 

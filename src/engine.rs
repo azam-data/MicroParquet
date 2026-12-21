@@ -16,7 +16,6 @@ use crate::models::{
 use anyhow::{Context, Result};
 use chrono::NaiveDate;
 use polars::prelude::*;
-use polars::sql::SQLContext;
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -3101,12 +3100,8 @@ pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<L
             let exprs: Vec<Expr> = names.iter().map(|(part, name)| part.expr(column, *calendar).alias(name.as_str())).collect();
             Ok(lf.with_columns(exprs))
         }
-        TransformStep::SqlQuery { query } => {
-            let mut ctx = SQLContext::new();
-            ctx.register("self", lf);
-            ctx.execute(query).context("SQL execution failed (use table name 'self')")
-        }
-        TransformStep::PythonScript { script } => crate::python::run_step(lf, script),
+        TransformStep::SqlQuery { query, tables } => crate::sql_run::run_step(lf, query, tables),
+        TransformStep::PythonScript { script, tables } => crate::python::run_step(lf, script, tables),
     }
 }
 

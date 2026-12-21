@@ -1127,7 +1127,7 @@ fn t11_ftp_step_vs_interpolation() {
 fn t11b_next_point_up_ftp_macro_reproduces_step_rates() {
     // A macro whose FTP step reads the curve with the step lookup (Next point up).
     let json = r#"{
-        "format_version": 11,
+        "format_version": 12,
         "summary": {},
         "name": "FTP monthly",
         "description": "v1.1.1 recipe",
@@ -2624,7 +2624,7 @@ fn t26d_excel_date_cell_uses_the_date_style_and_failing_tab_reaches_export_error
 
     // The real tab path: one good tab, one tab whose SQL step names a column that does not exist.
     let src = TabSource::SingleFile { path: write_parquet("t26d.parquet", &df), is_parquet: true, config: IngestionConfig::default() };
-    let bad_steps = vec![TransformStep::SqlQuery { query: "SELECT NoSuchColumn FROM self".into() }];
+    let bad_steps = vec![TransformStep::SqlQuery { query: "SELECT NoSuchColumn FROM self".into(), tables: vec![] }];
     let tabs: Vec<TabToExport> = vec![
         ("Loans".to_string(), &src, &[][..]),
         ("Broken tab".to_string(), &src, &bad_steps[..]),

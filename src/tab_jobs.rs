@@ -680,6 +680,8 @@ pub struct SqlChecked {
     pub new_tab: bool,
     /// What is wrong with the query, in words; `None` when it runs on the tab's columns.
     pub error: Option<String>,
+    /// v6 G2: the model tables the query reads, as the step saves them.
+    pub tables: Vec<crate::linked_tables::StepTable>,
 }
 
 /// Builds the query as the next step of the tab (on the worker) without reading the data. The
@@ -688,11 +690,19 @@ pub fn check_sql_query(req: SqlCheckRequest, ctx: &JobCtx) -> Result<SqlChecked>
     let SqlCheckRequest { tab_id, source, steps, query, new_tab, temp_dir } = req;
     ctx.set_progress("Checking the query…", None);
     let n = steps.len();
+    let step = match crate::sql_run::step_for(&query) {
+        Ok(s) => s,
+        Err(e) => return Ok(SqlChecked { tab_id, query, new_tab, error: Some(format!("{e:#}")), tables: Vec::new() }),
+    };
+    let tables = match &step {
+        TransformStep::SqlQuery { tables, .. } => tables.clone(),
+        _ => Vec::new(),
+    };
     let mut all = steps;
-    all.push(TransformStep::SqlQuery { query: query.clone() });
+    all.push(step);
     let issues = crate::engine::validate_steps(&source, &all, &temp_dir)?;
     let error = issues.into_iter().find(|i| i.index == n).map(|i| i.reason);
-    Ok(SqlChecked { tab_id, query, new_tab, error })
+    Ok(SqlChecked { tab_id, query, new_tab, error, tables })
 }
 
 // ------------------------------------------------------------------------------------ schema

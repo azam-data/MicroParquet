@@ -19,7 +19,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// The one project file format this build writes and reads (v6 F1). Both editions use it. A file with any other version, or
 /// none, is refused with a plain message; there is no loader for older formats.
-pub const PROJECT_VERSION: u32 = 11;
+pub const PROJECT_VERSION: u32 = 12;
 /// The extension of a project file.
 pub const PROJECT_EXT: &str = "mpproj";
 /// How many projects "Open recent project" lists.
@@ -953,7 +953,8 @@ fn headless_scope(project: &Project, opener: &mut Opener, paths: &PortablePaths)
             Err(e) => plans.push(ScopePlan { link: pl.clone(), table: None, refusal: Some(format!("{}", e)) }),
         }
     }
-    Ok(Some(std::sync::Arc::new(ModelContext { links: parts, plans, temp_dir: paths.temp_dir.clone(), calendar, kinds: project.model.column_kinds.clone(), measures: project.model.measures.clone(), what_if: project.model.what_if.scope() })))
+    let tables = project.model.table_keys().iter().map(|k| tab_of(opener, k)).collect::<Result<Vec<_>>>()?;
+    Ok(Some(std::sync::Arc::new(ModelContext { links: parts, plans, temp_dir: paths.temp_dir.clone(), calendar, kinds: project.model.column_kinds.clone(), measures: project.model.measures.clone(), what_if: project.model.what_if.scope(), tables })))
 }
 
 pub fn export_project_headless(project_path: &Path, export_dir: &Path, paths: &PortablePaths) -> Result<Vec<PathBuf>> {
