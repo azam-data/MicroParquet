@@ -14,6 +14,8 @@ pub enum ExportFormat {
     Html,
     Pptx,
     Pdf,
+    Excel,
+    Json,
 }
 
 impl ExportFormat {
@@ -22,6 +24,8 @@ impl ExportFormat {
             ExportFormat::Html => "HTML report",
             ExportFormat::Pptx => "PowerPoint",
             ExportFormat::Pdf => "PDF",
+            ExportFormat::Excel => "Excel",
+            ExportFormat::Json => "JSON blueprint",
         }
     }
     fn extension(self) -> &'static str {
@@ -29,6 +33,8 @@ impl ExportFormat {
             ExportFormat::Html => "html",
             ExportFormat::Pptx => "pptx",
             ExportFormat::Pdf => "pdf",
+            ExportFormat::Excel => "xlsx",
+            ExportFormat::Json => "json",
         }
     }
 }
@@ -183,7 +189,7 @@ impl MicroParquetApp {
             }
         };
         let src = match format {
-            ExportFormat::Html => None,
+            ExportFormat::Html | ExportFormat::Json => None,
             _ => match self.dash_export_src() {
                 Ok(s) => Some(s),
                 Err(e) => {
@@ -194,6 +200,7 @@ impl MicroParquetApp {
                 }
             },
         };
+        let blueprint = self.project.dashboard.clone();
         let label = format!("Writing the {}", format.label());
         self.jobs.submit(JobKey::unique(JobKind::Export), label, true, move |ctx| {
             ctx.check()?;
@@ -202,6 +209,8 @@ impl MicroParquetApp {
                 (ExportFormat::Html, _, None) => anyhow::bail!("Check the size first."),
                 (ExportFormat::Pptx, Some(s), _) => export_pptx(&s, use_design, &path)?,
                 (ExportFormat::Pdf, Some(s), _) => export_pdf(&s, &path)?.0,
+                (ExportFormat::Excel, Some(s), _) => micro_parquet::dash_excel::export_excel(&s, &path)?,
+                (ExportFormat::Json, _, _) => micro_parquet::dash_excel::export_blueprint(&blueprint.ok_or_else(|| anyhow::anyhow!("The project has no dashboard."))?, &path)?,
                 _ => anyhow::bail!("Nothing to export."),
             };
             Ok(JobOutput::Exported(ExportOutcome { message, path_used: None, written: Some(path) }))
@@ -225,7 +234,7 @@ impl MicroParquetApp {
         theme::modal("Export the dashboard").show(ctx, |d| {
             let ui = &mut *d.ui;
             ui.horizontal(|ui| {
-                for f in [ExportFormat::Html, ExportFormat::Pptx, ExportFormat::Pdf] {
+                for f in [ExportFormat::Html, ExportFormat::Pptx, ExportFormat::Pdf, ExportFormat::Excel, ExportFormat::Json] {
                     let r = ui.selectable_label(dlg.format == f, f.label());
                     rects.push((format!("Export format {}", f.label()), r.rect));
                     if r.clicked() && dlg.format != f {
@@ -282,6 +291,12 @@ impl MicroParquetApp {
                         let r = ui.checkbox(&mut dlg.use_design, "Use design as slide background");
                         rects.push(("Export use design".into(), r.rect));
                     }
+                    let r = ui.add_enabled(!dlg.busy, egui::Button::new("Export\u{2026}"));
+                    rects.push(("Export write".into(), r.rect));
+                    write = r.clicked();
+                }
+                ExportFormat::Excel | ExportFormat::Json => {
+                    ui.label(if dlg.format == ExportFormat::Excel { "One sheet per tile, after a Contents sheet. Numbers as they are stored." } else { "The layout of the pages and tiles, no numbers." });
                     let r = ui.add_enabled(!dlg.busy, egui::Button::new("Export\u{2026}"));
                     rects.push(("Export write".into(), r.rect));
                     write = r.clicked();

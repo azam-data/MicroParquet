@@ -9,7 +9,7 @@ use micro_parquet::dashboard::*;
 use micro_parquet::shell6::{AppMode, Panel6};
 
 /// The V3 rig (a deposits table and three KPI cards made from its columns) with the Dashboard studio open on its 12-column page.
-fn rig(name: &str, dark: bool) -> Rig {
+pub(super) fn rig(name: &str, dark: bool) -> Rig {
     let mut r = kpi_rig(name, (1.0, 1536.0, 864.0), dark);
     r.app.activate_panel6(Panel6::DashboardStudio);
     r.app.ws.view = micro_parquet::workspace::View::Dashboard;
@@ -23,16 +23,16 @@ fn page(r: &Rig) -> DashPage {
     r.app.project.dashboard.as_ref().expect("a dashboard").pages[r.app.dashboard_ui.page].clone()
 }
 
-fn rect(r: &Rig, name: &str) -> egui::Rect {
+pub(super) fn rect(r: &Rig, name: &str) -> egui::Rect {
     let rs = &r.app.dashboard_ui.rects;
     rs.iter().find(|(n, _)| n == name).map(|(_, x)| *x).unwrap_or_else(|| panic!("{}: no '{name}' in {:?}", r.what, rs.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>()))
 }
 
-fn has(r: &Rig, name: &str) -> bool {
+pub(super) fn has(r: &Rig, name: &str) -> bool {
     r.app.dashboard_ui.rects.iter().any(|(n, _)| n == name)
 }
 
-fn click(r: &mut Rig, name: &str) {
+pub(super) fn click(r: &mut Rig, name: &str) {
     let at = rect(r, name).center();
     click_at(r, at);
 }

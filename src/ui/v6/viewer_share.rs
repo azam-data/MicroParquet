@@ -5,7 +5,6 @@
 use super::words::viewer as w;
 use crate::ui::dashboard_export::{ExportDlg, ExportFormat};
 use crate::ui::prelude::*;
-use micro_parquet::commands::CommandId;
 use micro_parquet::shell6::Panel6;
 
 /// Where the copy of a project goes: next to it, with "(viewer copy)" in the name. Never over the project itself.
@@ -30,7 +29,7 @@ pub fn viewer_copy_path(project: &std::path::Path) -> Option<std::path::PathBuf>
 
 impl MicroParquetApp {
     /// The entries of the Share menu.
-    pub(crate) fn viewer_share_entries(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    pub(crate) fn viewer_share_entries(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
         ui.label(
             egui::RichText::new(w::MENU_TITLE)
                 .color(shell_muted(self.dark_mode))
@@ -52,7 +51,8 @@ impl MicroParquetApp {
         }
         if ui.button(format!("{}   .xlsx", w::XLSX)).clicked() {
             ui.close_menu();
-            self.run_command(ctx, CommandId::ExportXlsx);
+            self.activate_panel6(Panel6::DashboardStudio);
+            self.dashboard_ui.export = Some(ExportDlg { format: ExportFormat::Excel, ..Default::default() });
         }
         ui.separator();
         if ui
