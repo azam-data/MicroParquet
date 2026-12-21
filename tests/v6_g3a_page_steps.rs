@@ -23,7 +23,7 @@ fn link(d: &str, l: &str, key: &str) -> Link {
 }
 
 fn model(links: Vec<Link>, as_of: AsOf, calendar: Option<CalendarSettings>) -> ModelState {
-    ModelState { links, as_of, calendar }
+    ModelState { links, as_of, calendar, plans: Vec::new(), column_kinds: Vec::new() }
 }
 
 fn run_model(before: &ModelState, lines: &[String]) -> ModelState {
@@ -104,28 +104,28 @@ fn measure(name: &str, formula: &str, meta: MeasureMeta) -> SavedFormulaMeasure 
 }
 
 fn exact_measures(before: &MeasuresState, after: &MeasuresState) {
-    let lines = mc::diff(before, after).expect("written");
+    let lines = mc::diff(before, after, &names()).expect("written");
     let mut s = before.clone();
     for c in syntax::read_calls(&lines.join("\n")).expect("reads") {
-        mc::apply(&mut s, &c).unwrap_or_else(|e| panic!("{e:#}\n{lines:?}"));
+        mc::apply(&mut s, &c, &names()).unwrap_or_else(|e| panic!("{e:#}\n{lines:?}"));
     }
     assert_eq!(&s, after, "the commands {lines:?} do not give the state after");
-    let text = mc::write_state(after).expect("written");
-    assert_eq!(&mc::read_state(&syntax::read_calls(&text).expect("reads")).expect("reads"), after, "{text}");
+    let text = mc::write_state(after, &names()).expect("written");
+    assert_eq!(&mc::read_state(&syntax::read_calls(&text).expect("reads"), &names()).expect("reads"), after, "{text}");
 }
 
 #[test]
 fn g3a_measures_changes_are_written_as_commands_that_give_exactly_the_change() {
     let stock = MeasureMeta { kind: MeasureKind::Stock, format: ValueFormat::Currency, scale: ScaleUnit::Auto, folder: Some("Balances".into()), date_column: Some("Report_Date".into()), ..MeasureMeta::default() };
-    let a = MeasuresState { formulas: vec![measure("Closing balance", "SUM(Deposits[Balance])", stock.clone()), measure("Accounts", "COUNTROWS(Deposits)", MeasureMeta::default())], meta: Default::default() };
-    let text = mc::write_state(&a).expect("written");
+    let a = MeasuresState { model: Vec::new(), formulas: vec![measure("Closing balance", "SUM(Deposits[Balance])", stock.clone()), measure("Accounts", "COUNTROWS(Deposits)", MeasureMeta::default())], meta: Default::default() };
+    let text = mc::write_state(&a, &names()).expect("written");
     assert!(text.starts_with(r#"Measure.Add("Closing balance", "SUM(Deposits[Balance])", folder = "Balances", kind = "Stock", date_column = "Report_Date", format = "Currency", scale = "Auto")"#), "{text}");
     assert!(text.contains("Measure.Add(\"Accounts\", \"COUNTROWS(Deposits)\")\n"), "defaults are left out: {text}");
     exact_measures(&MeasuresState::default(), &a);
     // a rename in place, with a new formula and settings
     let mut b = a.clone();
     b.formulas[0] = measure("Balance (closing)", "SUM(Deposits[Balance]) / 1", MeasureMeta { decimals: 0, target_band: Some(RagBand { red_threshold: 1.0, green_threshold: 2.5, higher_is_better: true }), ..stock.clone() });
-    let lines = mc::diff(&a, &b).expect("written");
+    let lines = mc::diff(&a, &b, &names()).expect("written");
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].starts_with(r#"Measure.Edit("Closing balance", "SUM(Deposits[Balance]) / 1", new_name = "Balance (closing)""#), "{}", lines[0]);
     exact_measures(&a, &b);
@@ -136,36 +136,41 @@ fn g3a_measures_changes_are_written_as_commands_that_give_exactly_the_change() {
     c.meta.insert("Total balance".into(), MeasureMeta { folder: Some("Model".into()), format: ValueFormat::Percent, ..MeasureMeta::default() });
     exact_measures(&a, &c);
     exact_measures(&c, &a);
-    let swapped = MeasuresState { formulas: vec![a.formulas[1].clone(), a.formulas[0].clone()], meta: Default::default() };
+    let swapped = MeasuresState { model: Vec::new(), formulas: vec![a.formulas[1].clone(), a.formulas[0].clone()], meta: Default::default() };
     exact_measures(&a, &swapped);
-    let lines = mc::diff(&c, &a).expect("written");
+    let lines = mc::diff(&c, &a, &names()).expect("written");
     assert!(lines.contains(&r#"Measure.Meta("Total balance")"#.to_string()), "all left out takes the settings off: {lines:?}");
 }
 
 #[test]
 fn g3a_measures_check_names_the_first_mistake() {
-    let ok = MeasuresState { formulas: vec![measure("Total", "SUM(Deposits[Balance])", MeasureMeta::default()), measure("Twice", "[Total] * 2", MeasureMeta::default())], meta: Default::default() };
-    assert_eq!(mc::check(&ok, &[]), Ok(()));
+    let ok = MeasuresState { model: Vec::new(), formulas: vec![measure("Total", "SUM(Deposits[Balance])", MeasureMeta::default()), measure("Twice", "[Total] * 2", MeasureMeta::default())], meta: Default::default() };
+    assert_eq!(mc::check(&ok), Ok(()));
     let mut bad = ok.clone();
     bad.formulas[1].formula = "[Total] *".into();
-    assert!(mc::check(&bad, &[]).expect_err("refused").contains("syntax error"));
+    assert!(mc::check(&bad).expect_err("refused").contains("syntax error"));
     bad.formulas[1].formula = "[Nope] * 2".into();
-    assert!(mc::check(&bad, &[]).expect_err("refused").contains("no measure by that name"));
+    assert!(mc::check(&bad).expect_err("refused").contains("no measure by that name"));
     bad.formulas[1].formula = "[Twice] * 2".into();
-    assert!(mc::check(&bad, &[]).expect_err("refused").contains("uses itself"));
+    assert!(mc::check(&bad).expect_err("refused").contains("uses itself"));
     let mut meta = ok.clone();
     meta.meta.insert("Ghost".into(), MeasureMeta { folder: Some("X".into()), ..MeasureMeta::default() });
-    assert!(mc::check(&meta, &[]).expect_err("refused").contains("Measure.Meta(\"Ghost\")"));
-    assert_eq!(mc::check(&meta, &["Ghost".to_string()]), Ok(()));
+    assert!(mc::check(&meta).expect_err("refused").contains("Measure.Meta(\"Ghost\")"));
+    let mut with_ghost = meta.clone();
+    with_ghost.model.push(micro_parquet::measures::NamedMeasure::Base { name: "Ghost".into(), tab: "t1".into(), column: "Balance".into(), aggregation: micro_parquet::models::TimeAgg::ClosingBalance, filters: Vec::new(), sign: Default::default(), weight: None });
+    assert_eq!(mc::check(&with_ghost), Ok(()));
     let mut twice = ok.clone();
     twice.formulas[1].name = "Total".into();
-    assert!(mc::check(&twice, &[]).is_err(), "a name taken twice");
+    assert!(mc::check(&twice).is_err(), "a name taken twice");
 }
 
 #[test]
 fn g3a_every_page_command_example_reads_and_its_defaults_are_the_saved_defaults() {
     let start = model(vec![link("t1", "t2", "Branch")], AsOf::Latest, Some(CalendarSettings::default()));
     for c in PAGE_COMMANDS {
+        if [gp::MODEL_PLAN, gp::MODEL_EDIT_PLAN, gp::MODEL_REMOVE_PLAN, gp::MODEL_COLUMN_KIND].contains(&c.name) {
+            continue; // G3b: tests/v6_g3b_page_steps.rs
+        }
         let calls = syntax::read_calls(c.example).expect(c.name);
         assert_eq!((calls.len(), calls[0].command.as_str()), (1, c.name), "{}", c.example);
         match c.kind {
@@ -174,11 +179,11 @@ fn g3a_every_page_command_example_reads_and_its_defaults_are_the_saved_defaults(
                 mo::apply(&mut s, &calls[0], &names()).unwrap_or_else(|e| panic!("{}: {e:#}", c.example));
             }
             "Measures" => {
-                let mut s = MeasuresState { formulas: vec![measure("Closing balance", "SUM(X[Y])", MeasureMeta::default())], meta: Default::default() };
+                let mut s = MeasuresState { model: Vec::new(), formulas: vec![measure("Closing balance", "SUM(X[Y])", MeasureMeta::default())], meta: Default::default() };
                 if c.name == gp::MEASURE_ADD {
                     s.formulas.clear();
                 }
-                mc::apply(&mut s, &calls[0]).unwrap_or_else(|e| panic!("{}: {e:#}", c.example));
+                mc::apply(&mut s, &calls[0], &names()).unwrap_or_else(|e| panic!("{}: {e:#}", c.example));
             }
             other => panic!("{other} has no reader"),
         }

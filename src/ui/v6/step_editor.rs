@@ -245,7 +245,7 @@ impl MicroParquetApp {
             Err(e) => return self.step_editor_say(false, e),
         };
         if sections.is_empty() {
-            return match pages.model.is_some() || pages.measures.is_some() {
+            return match pages.any() {
                 true => self.step_editor_say(true, super::step_editor_pages::pages_ok_text(&pages)),
                 false => self.step_editor_say(false, w::NO_TABLES),
             };

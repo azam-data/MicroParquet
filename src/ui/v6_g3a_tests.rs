@@ -11,7 +11,7 @@ use crate::ui::v6_e4_tests::{pane, press, set_text};
 use micro_parquet::commands::CommandId;
 use polars::prelude::{NamedFrom, Series};
 
-fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
+pub(crate) fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
     for _ in 0..600 {
         r.input.time = Some(r.input.time.unwrap_or(0.0) + 1.0);
         r.draw(1);
@@ -25,7 +25,7 @@ fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
 }
 
 /// The step editor's rig (table "Loans") with a "Branch master" table open, no links, and the editor on `page`.
-fn pages_rig(name: &str, dark: bool, page: &str) -> Rig {
+pub(crate) fn pages_rig(name: &str, dark: bool, page: &str) -> Rig {
     let mut r = rig(name, dark);
     r.app.shell6.step_editor = None;
     r.draw(2);

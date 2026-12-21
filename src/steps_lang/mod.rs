@@ -12,9 +12,14 @@ pub mod guide_bank;
 pub mod guide_pages;
 pub mod log;
 pub mod measure_cmds;
+pub mod kpi_cmds;
 pub mod model_cmds;
+pub mod model_measure_cmds;
 pub mod pages;
+pub mod pivot_cmds;
+pub mod record_page;
 pub mod syntax;
+pub mod visual_cmds;
 
 use crate::models::TransformStep;
 use guide::CommandGuide;
@@ -275,7 +280,7 @@ pub fn guide_text() -> String {
     }
     out.push_str(guide::PAGES_GENERAL);
     out.push_str("\n\n");
-    for c in guide_pages::PAGE_COMMANDS {
+    for c in guide_pages::all_commands() {
         out.push_str(&guide::command_text(c));
         out.push('\n');
     }

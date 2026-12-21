@@ -387,3 +387,13 @@ Shot: `pivotry/v6-shots/g3a/StepLog-Model.png` (+ dark). Choices and gaps: docs/
 - [ ] Select Balance, press Check total…: a step "Check total: Balance = … (stops if not)" with the total over every row (matches the status bar control total). Change an earlier step so the total changes: the table stops with "Check total stopped the steps: the total of 'Balance' is …, not … (a difference of …)".
 - [ ] In the step editor, add `Table.AddColumn(Prev, "Spread_Bps", "(Rate_Pct - Cost_Of_Funds) * 100")` under a table and Apply: a new column with the values. A wrong column name stops the step in plain words.
 - [ ] Save, close and reopen a project with these steps: they run the same (format is now 13; a version 12 file is refused with the "older version" message).
+
+## G3b: Pivots, Visuals and KPIs as written steps; budget tables, column kinds, column/ratio/plan measures
+Choices and gaps: docs/v6-g3b-decisions.md.
+- [ ] Open a project with a pivot, a visual and a KPI card. Data ▸ View ▸ Advanced Step Editor ▸ Pivots: one `Pivot.Add("name", "table", rows = […], values = […])` per pivot (only settings that are not the defaults). Visuals shows `Visual.Add(…)`, KPIs shows `Kpi.Add("title", "page", source = {Measure = "…"})`.
+- [ ] On Pivots, add `, column_totals = false` to a line and press ✓ Check, then Apply changes: the pivot loses its Grand total row; the tab history has an entry, and Undo from the Data page takes it back. A field that is not a column ("Nope") is refused with the pivot's name.
+- [ ] On Pivots, type a new `Pivot.Add("By region", "Accounts", rows = ["Region"], values = [{agg = "Sum", field = "Balance", weight_col = none}])` and Apply: a new pivot tab opens. Delete the line and Apply: the tab closes. The step log has "New pivot …" and "Delete pivot …".
+- [ ] On Visuals, add `, horizontal = true` to a visual's line and Apply: the chart turns to bars; one Undo (Visuals page) takes it back. A new `Visual.Add(…)` makes a chart tab; deleting the line closes it.
+- [ ] On KPIs, change `unit = "Crore"` to `"Lakh"` and Apply: the card shows lakh; Undo takes it back. A page that is not on the dashboard ("Page 9") is refused; a measure that is not in the model is refused. Deleting the line removes the card.
+- [ ] Model page with a plan table linked: Model shows `Model.Plan("Deposits", "Budget", "Month", keys = […])` and `Model.ColumnKind("Deposits", "Balance", "Balance")` per tagged column. Change a tag to `"Flow"` and Apply: Model ▸ Set up ▸ Columns shows Flow; one Undo takes it back.
+- [ ] Measures with a column, a ratio and a plan measure: `Measure.Column(…)`, `Measure.Ratio(…)`, `Measure.Plan(…)`. Delete a column measure a ratio uses and Apply: refused, naming the ratio.

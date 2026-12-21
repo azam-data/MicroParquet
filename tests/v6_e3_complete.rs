@@ -55,8 +55,8 @@ fn e3_the_word_under_the_pointer_names_a_command() {
 
 #[test]
 fn e5_each_data_command_is_a_snippet_that_reads_back_and_other_pages_have_none() {
-    // v6 G3a: All lists the Data steps and the Model and Measures commands; those pages list their own
-    let pages = micro_parquet::steps_lang::guide_pages::PAGE_COMMANDS;
+    // v6 G3a, G3b: All lists the Data steps and the commands of the Model, Measures, Pivots, Visuals and KPIs pages; those pages list their own
+    let pages = micro_parquet::steps_lang::guide_pages::all_commands();
     let all = snippets("All");
     assert_eq!(all.len(), commands().count() + pages.len());
     let data = snippets("Data");
@@ -65,10 +65,10 @@ fn e5_each_data_command_is_a_snippet_that_reads_back_and_other_pages_have_none()
         assert!(!title.is_empty());
         read_step(code).unwrap_or_else(|e| panic!("{title}: {code}: {e:#}"));
     }
-    for page in ["Model", "Measures"] {
+    for page in ["Model", "Measures", "Pivots", "Visuals", "KPIs"] {
         assert_eq!(page_commands(page).len(), pages.iter().filter(|c| c.kind == page).count(), "{page}");
     }
-    for page in ["Pivots", "Visuals", "KPIs", "Dashboard", "Report"] {
+    for page in ["Dashboard", "Report"] {
         assert!(page_commands(page).is_empty(), "{page} saves notes, not commands");
     }
     let r = command("Table.RoundUp").expect("command");

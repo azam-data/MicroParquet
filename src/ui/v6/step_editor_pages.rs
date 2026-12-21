@@ -4,18 +4,31 @@
 //! Later sessions add the Pivots, Visuals, KPIs, Dashboard and Report pages here the same way.
 
 use crate::ui::prelude::*;
+use micro_parquet::dashboard::DashItemKind;
 use micro_parquet::model::{AsOf, Link};
 use micro_parquet::steps_lang::guide_pages::PAGES;
 use micro_parquet::steps_lang::log::Log;
 use micro_parquet::steps_lang::measure_cmds::{self as mc, MeasuresState};
 use micro_parquet::steps_lang::model_cmds::{self as mo, ModelState};
 use micro_parquet::steps_lang::pages::{pending_id, Names};
+use micro_parquet::steps_lang::record_page::{self as rp};
+use micro_parquet::steps_lang::{kpi_cmds, pivot_cmds, visual_cmds};
 
 /// The pages read from the editor's text, checked and ready to apply (`None`: the page is not shown, so it is left alone).
 #[derive(Debug, Default)]
 pub(crate) struct PagesRead {
     pub model: Option<ModelState>,
     pub measures: Option<MeasuresState>,
+    pub pivots: Option<rp::ListState>,
+    pub visuals: Option<rp::ListState>,
+    pub kpis: Option<rp::ListState>,
+}
+
+impl PagesRead {
+    /// True when the editor shows at least one page that has commands.
+    pub(crate) fn any(&self) -> bool {
+        self.model.is_some() || self.measures.is_some() || self.pivots.is_some() || self.visuals.is_some() || self.kpis.is_some()
+    }
 }
 
 /// True when the editor's page `shown` shows page `page`'s commands.
@@ -31,21 +44,24 @@ impl MicroParquetApp {
 
     /// The Model page's state as Undo keeps it.
     pub(crate) fn model_page_state(&self) -> ModelState {
-        let (links, as_of, calendar) = self.model_undo_state();
-        ModelState { links, as_of, calendar }
+        let (links, as_of, calendar, plans, column_kinds) = self.model_undo_state();
+        ModelState { links, as_of, calendar, plans, column_kinds }
     }
 
     /// The Measures page's state as Undo keeps it.
     pub(crate) fn measures_page_state(&self) -> MeasuresState {
         let (formulas, meta) = self.measures_state();
-        MeasuresState { formulas, meta }
+        MeasuresState { formulas, model: micro_parquet::steps_lang::model_measure_cmds::sorted(self.project.model.measures.clone()), meta }
     }
 
     /// One page's state as commands, or why it cannot be written.
     fn page_state_text(&self, page: &str) -> anyhow::Result<String> {
         match page {
             "Model" => mo::write_state(&self.model_page_state(), &self.page_names()),
-            "Measures" => mc::write_state(&self.measures_page_state()),
+            "Measures" => mc::write_state(&self.measures_page_state(), &self.page_names()),
+            "Pivots" => rp::write_state(&pivot_cmds::KIND, &self.pivots_page_state()?, &self.page_names()),
+            "Visuals" => rp::write_state(&visual_cmds::KIND, &self.visuals_page_state()?, &self.page_names()),
+            "KPIs" => rp::write_state(&kpi_cmds::KIND, &self.kpis_page_state()?, &self.page_names()),
             other => anyhow::bail!("The {other} page has no commands yet."),
         }
     }
@@ -70,12 +86,27 @@ impl MicroParquetApp {
             let names = self.page_names();
             let s = mo::read_state(&calls("Model"), self.model_page_state().calendar, &names).map_err(|e| format!("{e:#}"))?;
             self.check_model_links(&s.links)?;
+            self.check_model_plans(&s)?;
             out.model = Some(s);
         }
         if shows(shown, "Measures") {
-            let s = mc::read_state(&calls("Measures")).map_err(|e| format!("{e:#}"))?;
-            let model_measures: Vec<String> = self.project.model.measures.iter().map(|m| m.name().to_string()).collect();
-            mc::check(&s, &model_measures)?;
+            let names = self.page_names();
+            let s = mc::read_state(&calls("Measures"), &names).map_err(|e| format!("{e:#}"))?;
+            mc::check(&s)?;
+            for m in &s.model {
+                if self.tab_index_of_key(m.tab()).is_none() {
+                    return Err(format!("[{}]: its table is not open.", m.name()));
+                }
+            }
+            for m in &self.project.model.measures {
+                if s.model.iter().any(|n| n.name() == m.name()) {
+                    continue;
+                }
+                let users = self.model_measure_users(m.name(), &s);
+                if !users.is_empty() {
+                    return Err(format!("[{}] is used by {}. Change those first.", m.name(), users.join(", ")));
+                }
+            }
             for f in &self.project.model.formula_measures {
                 if s.formulas.iter().any(|g| g.name == f.name) {
                     continue;
@@ -86,6 +117,31 @@ impl MicroParquetApp {
                 }
             }
             out.measures = Some(s);
+        }
+        let names = self.page_names();
+        // a page that cannot be written (a pivot made on a file that is not a project table, a closed table) is left alone when
+        // the editor shows All and no line is for it; it is refused when its own page is shown or a line is for it
+        let writable = |page: &str| -> Result<bool, String> {
+            match self.page_state_text(page) {
+                Ok(_) => Ok(true),
+                Err(_) if shown == "All" && calls(page).is_empty() => Ok(false),
+                Err(e) => Err(format!("The {page} page can't be changed here: {e:#}")),
+            }
+        };
+        if shows(shown, "Pivots") && writable("Pivots")? {
+            let s = rp::read_state(&pivot_cmds::KIND, &calls("Pivots"), &names).map_err(|e| format!("{e:#}"))?;
+            self.check_pivots(&s)?;
+            out.pivots = Some(s);
+        }
+        if shows(shown, "Visuals") && writable("Visuals")? {
+            let s = rp::read_state(&visual_cmds::KIND, &calls("Visuals"), &names).map_err(|e| format!("{e:#}"))?;
+            self.check_visuals(&s)?;
+            out.visuals = Some(s);
+        }
+        if shows(shown, "KPIs") && writable("KPIs")? {
+            let s = rp::read_state(&kpi_cmds::KIND, &calls("KPIs"), &names).map_err(|e| format!("{e:#}"))?;
+            self.check_kpis(&s)?;
+            out.kpis = Some(s);
         }
         Ok(out)
     }
@@ -110,13 +166,57 @@ impl MicroParquetApp {
         Ok(())
     }
 
+    /// Checks every plan as the plan dialog does (two different open tables, a date month column, key columns on both sides), and
+    /// every column tag (the column is in its table and holds numbers).
+    fn check_model_plans(&self, s: &ModelState) -> Result<(), String> {
+        let info = |key: &str| pending_id(key).or_else(|| self.model_tab_id(key)).and_then(|id| self.model_tab_info(id));
+        let has = |t: &micro_parquet::model::TabInfo, c: &str| t.columns.iter().find(|(n, _)| n == c).map(|(_, d)| d.clone());
+        for p in &s.plans {
+            let (Some(d), Some(l)) = (info(&p.data_tab), info(&p.plan_tab)) else { return Err("A plan names a table that is not open.".to_string()) };
+            if let Some(why) = micro_parquet::model::tab_refusal(&d).or_else(|| micro_parquet::model::tab_refusal(&l)) {
+                return Err(why);
+            }
+            if p.data_tab == p.plan_tab {
+                return Err("The plan table must be a different table from the data table.".to_string());
+            }
+            match has(&l, &p.month_column) {
+                Some(dt) if matches!(dt, polars::prelude::DataType::Date | polars::prelude::DataType::Datetime(..)) => {}
+                Some(_) => return Err(format!("The plan's month column '{}' of '{}' is not a date.", p.month_column, l.title)),
+                None => return Err(format!("'{}' has no column '{}' (the plan's month column).", l.title, p.month_column)),
+            }
+            if p.keys.is_empty() {
+                return Err(format!("The plan of '{}' has no key columns. Name the columns that identify a line of the plan.", d.title));
+            }
+            for k in &p.keys {
+                if has(&d, &k.data).is_none() {
+                    return Err(format!("'{}' has no column '{}' (a plan key).", d.title, k.data));
+                }
+                if has(&l, &k.lookup).is_none() {
+                    return Err(format!("'{}' has no column '{}' (a plan key).", l.title, k.lookup));
+                }
+            }
+        }
+        for k in &s.column_kinds {
+            let Some(t) = info(&k.tab) else { return Err("A column tag names a table that is not open.".to_string()) };
+            match has(&t, &k.column) {
+                Some(dt) if dt.is_numeric() => {}
+                Some(_) => return Err(format!("'{}' of '{}' is not a number column, so it can't be a balance or a flow.", k.column, t.title)),
+                None => return Err(format!("'{}' has no column '{}'.", t.title, k.column)),
+            }
+        }
+        Ok(())
+    }
+
     /// The pages as the text writes them (shown pages from `read`, the others as they are), for Tidy and Export.
     pub(crate) fn page_states_from(&self, read: &PagesRead) -> Vec<(&'static str, String)> {
         let mut out = self.page_states();
         for (p, text) in out.iter_mut() {
             let written = match *p {
                 "Model" => read.model.as_ref().map(|s| mo::write_state(s, &self.page_names())),
-                "Measures" => read.measures.as_ref().map(mc::write_state),
+                "Measures" => read.measures.as_ref().map(|s| mc::write_state(s, &self.page_names())),
+                "Pivots" => read.pivots.as_ref().map(|s| rp::write_state(&pivot_cmds::KIND, s, &self.page_names())),
+                "Visuals" => read.visuals.as_ref().map(|s| rp::write_state(&visual_cmds::KIND, s, &self.page_names())),
+                "KPIs" => read.kpis.as_ref().map(|s| rp::write_state(&kpi_cmds::KIND, s, &self.page_names())),
                 _ => None,
             };
             if let Some(Ok(t)) = written {
@@ -143,13 +243,39 @@ impl MicroParquetApp {
                     self.project.model_ui.runtime.remove(&(l.data_tab, l.lookup_tab));
                 }
             }
+            for p in s.plans.iter_mut() {
+                for key in [&mut p.data_tab, &mut p.plan_tab] {
+                    if let Some(id) = pending_id(key) {
+                        *key = self.model_ensure_key(id);
+                    }
+                }
+            }
+            for k in s.column_kinds.iter_mut() {
+                if let Some(id) = pending_id(&k.tab) {
+                    k.tab = self.model_ensure_key(id);
+                }
+            }
+            s.column_kinds = micro_parquet::steps_lang::model_cmds::sorted_kinds(std::mem::take(&mut s.column_kinds));
             let calendar = s.calendar;
-            self.restore_model_undo_state((std::mem::take(&mut s.links), std::mem::replace(&mut s.as_of, AsOf::Latest), calendar));
+            self.restore_model_undo_state((std::mem::take(&mut s.links), std::mem::replace(&mut s.as_of, AsOf::Latest), calendar, std::mem::take(&mut s.plans), std::mem::take(&mut s.column_kinds)));
             self.apply_model_change("Change the model in the step log editor", before);
             changed += 1;
         }
-        if let Some(s) = read.measures.filter(|s| *s != self.measures_page_state()) {
+        if let Some(mut s) = read.measures.filter(|s| *s != self.measures_page_state()) {
             let before = self.measures_state();
+            let model_before = self.project.model.measures.clone();
+            for m in s.model.iter_mut() {
+                let key = self.real_key(m.tab());
+                match m {
+                    micro_parquet::measures::NamedMeasure::Base { tab, .. } | micro_parquet::measures::NamedMeasure::Ratio { tab, .. } => *tab = key,
+                    micro_parquet::measures::NamedMeasure::Plan { tab, plan_tab, .. } => {
+                        *tab = key;
+                        *plan_tab = self.real_key(&plan_tab.clone());
+                    }
+                }
+            }
+            let _ = model_before;
+            self.project.model.measures = s.model;
             self.project.model.formula_measures = s.formulas;
             self.project.model.measure_meta = s.meta;
             self.apply_measures_change("Change the measures in the step log editor".to_string(), before);
@@ -157,7 +283,43 @@ impl MicroParquetApp {
             self.project.dirty = true;
             changed += 1;
         }
+        for (read, kind) in [(read.pivots, 0), (read.visuals, 1), (read.kpis, 2)] {
+            let Some(want) = read else { continue };
+            let did = match kind {
+                0 => self.apply_pivots(&want),
+                1 => self.apply_visuals(&want),
+                _ => self.apply_kpis(&want),
+            };
+            changed += usize::from(did);
+        }
         changed
+    }
+
+    /// The measures (in `s`, the state they will be in) and KPI cards that use model measure `name`.
+    pub(crate) fn model_measure_users(&self, name: &str, s: &MeasuresState) -> Vec<String> {
+        use micro_parquet::measures::NamedMeasure;
+        let mut users: Vec<String> = s
+            .model
+            .iter()
+            .filter(|m| match m {
+                NamedMeasure::Ratio { numerator, denominator, .. } => numerator.iter().chain(denominator).any(|t| t.measure == name),
+                NamedMeasure::Plan { actual, .. } => actual == name,
+                NamedMeasure::Base { .. } => false,
+            })
+            .map(|m| format!("[{}]", m.name()))
+            .collect();
+        if let Some(d) = &self.project.dashboard {
+            for p in &d.pages {
+                for it in &p.items {
+                    if let DashItemKind::Kpi(k) = &it.kind {
+                        if matches!(&k.source, micro_parquet::kpi::KpiSource::Measure(m) if m == name) {
+                            users.push(format!("the KPI card '{}' on '{}'", k.title, p.title));
+                        }
+                    }
+                }
+            }
+        }
+        users
     }
 
     /// The pivots, KPI cards and other formula measures that show or use formula measure `name`.
@@ -198,7 +360,12 @@ pub(crate) fn pages_ok_text(read: &PagesRead) -> String {
         parts.push(format!("Model: {} link(s), as-of {as_of}", m.links.len()));
     }
     if let Some(m) = &read.measures {
-        parts.push(format!("Measures: {} formula measure(s)", m.formulas.len()));
+        parts.push(format!("Measures: {} formula measure(s), {} model measure(s)", m.formulas.len(), m.model.len()));
+    }
+    for (label, s) in [("Pivots", &read.pivots), ("Visuals", &read.visuals), ("KPIs", &read.kpis)] {
+        if let Some(s) = s {
+            parts.push(super::step_editor_records::count_text(label, s));
+        }
     }
     format!("{} read back and pass their checks.", parts.join("; "))
 }

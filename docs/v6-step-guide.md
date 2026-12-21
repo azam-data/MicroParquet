@@ -381,7 +381,7 @@ Can stop with:
   - A category code is not mapped: the step names it.
   - A row has an overdue amount but no overdue date.
 
-The Model and Measures pages are written as commands too, Page.Command(…), without Prev: together they are the page as it is now (the step log editor shows them, and Apply changes makes the page match them). Tables are named by their tab name. A change on those pages is the commands between the page before and after it.
+The Model, Measures, Pivots, Visuals and KPIs pages are written as commands too, Page.Command(…), without Prev: together they are the page as it is now (the step log editor shows them, and Apply changes makes the page match them). Tables are named by their tab name. A change on those pages is the commands between the page before and after it.
 
 Model.Link(data_tab, lookup_tab, keys = …, unmatched_value = none, at = none)
 Links a data table to a lookup table by key columns (Model ▸ + Link).
@@ -431,6 +431,48 @@ Example: Model.Calendar(year_starts = "July", week_starts = "Saturday")
 Can stop with:
   - The project has no calendar yet: turn it on in Model ▸ Set up ▸ Calendar.
   - The month or day name is not one the app knows.
+
+Model.Plan(data_tab, plan_tab, month_column, keys = [], at = none)
+Links a budget or target table to a data table by month and keys (Model ▸ Set up ▸ Plans).
+  data_tab (table name; required): The data table the budget or target belongs to.
+  plan_tab (table name; required): The plan table (one row per month and key).
+  month_column (column; required): The plan table's month column.
+  keys (list of records {data, lookup}; default []): The key columns: data is the data table's column, lookup the plan table's.
+  at (whole number or none; default none): Its place in the list of plans (1 = first); none: last.
+Example: Model.Plan("Deposits", "Budget", "Month", keys = [{data = "Branch", lookup = "Branch"}])
+Can stop with:
+  - No open table has that name, or two do.
+  - The plan table is already linked to that data table: use Model.EditPlan.
+
+Model.EditPlan(data_tab, plan_tab, month_column, keys = [])
+Changes the month column and keys of a plan.
+  data_tab (table name; required): The data table of the plan to change.
+  plan_tab (table name; required): The plan table of the plan to change.
+  month_column (column; required): The plan table's month column from now on.
+  keys (list of records {data, lookup}; default []): The key columns from now on.
+Example: Model.EditPlan("Deposits", "Budget", "Month", keys = [])
+Can stop with:
+  - No open table has that name, or two do.
+  - The plan table is not linked to that data table: use Model.Plan.
+
+Model.RemovePlan(data_tab, plan_tab)
+Removes a plan link.
+  data_tab (table name; required): The data table of the plan.
+  plan_tab (table name; required): The plan table.
+Example: Model.RemovePlan("Deposits", "Budget")
+Can stop with:
+  - No open table has that name, or two do.
+  - The plan table is not linked to that data table.
+
+Model.ColumnKind(table, column, kind)
+Tags a column as a balance or a flow (Model ▸ Set up ▸ Columns), so time values add it up the right way.
+  table (table name; required): The data table.
+  column (column; required): A number column of it.
+  kind ("Balance", "Flow", "YtdBalance" or none; required): What the column is: a balance on a date, an amount in a period, a year-to-date balance; none: untagged.
+Example: Model.ColumnKind("Deposits", "Balance", "Balance")
+Can stop with:
+  - No open table has that name, or two do.
+  - The kind is not one the app knows.
 
 Measure.Add(name, formula, at = none, folder = none, kind = "Flow", time_presets = [], target_band = none, date_column = none, across_dates = "Closing", format = "Number", decimals = 2, scale = "None")
 Adds a formula measure with its settings (Measures ▸ + New).
@@ -489,5 +531,317 @@ Sets the folder, target and display of a model measure (not a formula measure); 
 Example: Measure.Meta("Total balance", folder = "Balances", format = "Currency")
 Can stop with:
   - The model has no column, ratio or plan measure by that name.
+
+Pivot.Add(name, table, rows = [], columns = [], values = [], filters = [], row_totals = true, column_totals = true, layout = "SideBySide", date_fields = [], field_orders = [], model_fields = [], scale = "Global", show_as = "NoCalculation", sort_by_value = none, subtotals = false, at = none)
+Adds a pivot table.
+  name (text; required): The name of a pivot table.
+  table (text; required): The data table the pivot is made on (its tab name).
+  rows (list of fields; default []): The fields down the side, outer first.
+  columns (list of fields; default []): The fields across the top.
+  values (list of records {field, agg, weight_col}; default []): What is worked out: agg is "Sum", "Count", "CountDistinct", "Average", "Min", "Max", "WeightedAvg" (needs weight_col) or "Formula" (field is a formula measure).
+  filters (list of records {field, values}; default []): Only rows whose field is one of values are used (none: a blank).
+  row_totals (true or false; default true): The Total column.
+  column_totals (true or false; default true): The Grand total row.
+  layout ("SideBySide" or {Nested = {blank_line_after_group = false}}; default "SideBySide"): How the pivot is shown.
+  date_fields (a saved setting; default []): The setting date_fields of a pivot table; Add takes the new one's value.
+  field_orders (a saved setting; default []): The setting field_orders of a pivot table; Add takes the new one's value.
+  model_fields (a saved setting; default []): The setting model_fields of a pivot table; Add takes the new one's value.
+  scale (a saved setting; default "Global"): The setting scale of a pivot table; Add takes the new one's value.
+  show_as (a saved setting; default "NoCalculation"): The setting show_as of a pivot table; Add takes the new one's value.
+  sort_by_value (a saved setting; default none): The setting sort_by_value of a pivot table; Add takes the new one's value.
+  subtotals (a saved setting; default false): The setting subtotals of a pivot table; Add takes the new one's value.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Pivot.Add("Balance by bucket", "Deposits", rows = ["Bucket"], values = [{field = "Balance", agg = "Sum", weight_col = none}])
+Can stop with:
+  - No open table has that name, or two do.
+  - A field is not a column of the table, or a sum is asked of text.
+  - There is already a pivot by that name (Add), or none (Edit, Delete).
+
+Pivot.Edit(name, table, rows = [], columns = [], values = [], filters = [], row_totals = true, column_totals = true, layout = "SideBySide", date_fields = [], field_orders = [], model_fields = [], scale = "Global", show_as = "NoCalculation", sort_by_value = none, subtotals = false, new_name = none)
+Replaces the group and every setting of a pivot table; a setting left out goes back to its default.
+  name (text; required): The name of a pivot table.
+  table (text; required): The data table the pivot is made on (its tab name).
+  rows (list of fields; default []): The fields down the side, outer first.
+  columns (list of fields; default []): The fields across the top.
+  values (list of records {field, agg, weight_col}; default []): What is worked out: agg is "Sum", "Count", "CountDistinct", "Average", "Min", "Max", "WeightedAvg" (needs weight_col) or "Formula" (field is a formula measure).
+  filters (list of records {field, values}; default []): Only rows whose field is one of values are used (none: a blank).
+  row_totals (true or false; default true): The Total column.
+  column_totals (true or false; default true): The Grand total row.
+  layout ("SideBySide" or {Nested = {blank_line_after_group = false}}; default "SideBySide"): How the pivot is shown.
+  date_fields (a saved setting; default []): The setting date_fields of a pivot table; Add takes the new one's value.
+  field_orders (a saved setting; default []): The setting field_orders of a pivot table; Add takes the new one's value.
+  model_fields (a saved setting; default []): The setting model_fields of a pivot table; Add takes the new one's value.
+  scale (a saved setting; default "Global"): The setting scale of a pivot table; Add takes the new one's value.
+  show_as (a saved setting; default "NoCalculation"): The setting show_as of a pivot table; Add takes the new one's value.
+  sort_by_value (a saved setting; default none): The setting sort_by_value of a pivot table; Add takes the new one's value.
+  subtotals (a saved setting; default false): The setting subtotals of a pivot table; Add takes the new one's value.
+  new_name (text or none; default none): A new name for it; none: the name stays.
+Example: Pivot.Edit("Balance by bucket", "Deposits", rows = ["Bucket", "Branch"], values = [{field = "Balance", agg = "Sum", weight_col = none}], new_name = "Balance by bucket and branch")
+Can stop with:
+  - No open table has that name, or two do.
+  - A field is not a column of the table, or a sum is asked of text.
+  - There is already a pivot by that name (Add), or none (Edit, Delete).
+
+Pivot.Delete(name)
+Deletes a pivot table.
+  name (text; required): The name of a pivot table.
+Example: Pivot.Delete("Balance by bucket")
+Can stop with:
+  - No open table has that name, or two do.
+  - A field is not a column of the table, or a sum is asked of text.
+  - There is already a pivot by that name (Add), or none (Edit, Delete).
+
+Visual.Add(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", top_n = 30, title = "", advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, by_value = false, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, drill = [], drill_path = [], facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, order = "Natural", pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", at = none)
+Adds a visual (a chart).
+  name (text; required): The name of a visual (a chart).
+  table (text; required): The table the chart reads (its tab name).
+  category (column; default ""): The column on the X axis (the groups).
+  series (column or none; default none): A second column that splits each group into series.
+  value (column or none; default none): The column that is added up (none with agg = "Count").
+  weight (column or none; default none): The weight column of a weighted average.
+  agg ("Sum", "Count", "Average", "WeightedAvg", "Min" or "Max"; default "Sum"): How the value is worked out for each group.
+  kind (chart kind; default "Bar"): "Bar", "Line", "Area", "Scatter", "Bubble" and the others of the chart gallery.
+  top_n (whole number; default 30): How many groups are drawn (0: all).
+  title (text; default ""): The chart's title; empty: the automatic one.
+  advanced_json (a saved setting; default ""): The setting advanced_json of a visual (a chart); Add takes the new one's value.
+  annotations (a saved setting; default []): The setting annotations of a visual (a chart); Add takes the new one's value.
+  average_line (a saved setting; default false): The setting average_line of a visual (a chart); Add takes the new one's value.
+  bar_status (a saved setting; default []): The setting bar_status of a visual (a chart); Add takes the new one's value.
+  bins (a saved setting; default none): The setting bins of a visual (a chart); Add takes the new one's value.
+  by_value (a saved setting; default false): The setting by_value of a visual (a chart); Add takes the new one's value.
+  category_model (a saved setting; default none): The setting category_model of a visual (a chart); Add takes the new one's value.
+  category_part (a saved setting; default none): The setting category_part of a visual (a chart); Add takes the new one's value.
+  colour_map (a saved setting; default {slots = []}): The setting colour_map of a visual (a chart); Add takes the new one's value.
+  data_table (a saved setting; default "Off"): The setting data_table of a visual (a chart); Add takes the new one's value.
+  donut_top (a saved setting; default none): The setting donut_top of a visual (a chart); Add takes the new one's value.
+  drill (a saved setting; default []): The setting drill of a visual (a chart); Add takes the new one's value.
+  drill_path (a saved setting; default []): The setting drill_path of a visual (a chart); Add takes the new one's value.
+  facet (a saved setting; default none): The setting facet of a visual (a chart); Add takes the new one's value.
+  facet_model (a saved setting; default none): The setting facet_model of a visual (a chart); Add takes the new one's value.
+  facet_order (a saved setting; default none): The setting facet_order of a visual (a chart); Add takes the new one's value.
+  facet_part (a saved setting; default none): The setting facet_part of a visual (a chart); Add takes the new one's value.
+  filters (a saved setting; default []): The setting filters of a visual (a chart); Add takes the new one's value.
+  footnote (a saved setting; default ""): The setting footnote of a visual (a chart); Add takes the new one's value.
+  forecast (a saved setting; default none): The setting forecast of a visual (a chart); Add takes the new one's value.
+  highlight (a saved setting; default none): The setting highlight of a visual (a chart); Add takes the new one's value.
+  horizontal (a saved setting; default false): The setting horizontal of a visual (a chart); Add takes the new one's value.
+  inside_labels (a saved setting; default false): The setting inside_labels of a visual (a chart); Add takes the new one's value.
+  inside_min_pct (a saved setting; default 5.0): The setting inside_min_pct of a visual (a chart); Add takes the new one's value.
+  labels (a saved setting; default {decimals = none, mode = "Auto", percent = true, unit = "AsView"}): The setting labels of a visual (a chart); Add takes the new one's value.
+  limit_note (a saved setting; default ""): The setting limit_note of a visual (a chart); Add takes the new one's value.
+  limit_ticks (a saved setting; default []): The setting limit_ticks of a visual (a chart); Add takes the new one's value.
+  measures (a saved setting; default []): The setting measures of a visual (a chart); Add takes the new one's value.
+  net_marker (a saved setting; default false): The setting net_marker of a visual (a chart); Add takes the new one's value.
+  order (a saved setting; default "Natural"): The setting order of a visual (a chart); Add takes the new one's value.
+  pad_axis_below (a saved setting; default false): The setting pad_axis_below of a visual (a chart); Add takes the new one's value.
+  panels (a saved setting; default []): The setting panels of a visual (a chart); Add takes the new one's value.
+  ref_bands (a saved setting; default []): The setting ref_bands of a visual (a chart); Add takes the new one's value.
+  ref_lines (a saved setting; default []): The setting ref_lines of a visual (a chart); Add takes the new one's value.
+  scale (a saved setting; default "Follow"): The setting scale of a visual (a chart); Add takes the new one's value.
+  segment_labels (a saved setting; default false): The setting segment_labels of a visual (a chart); Add takes the new one's value.
+  series_model (a saved setting; default none): The setting series_model of a visual (a chart); Add takes the new one's value.
+  series_order (a saved setting; default none): The setting series_order of a visual (a chart); Add takes the new one's value.
+  series_part (a saved setting; default none): The setting series_part of a visual (a chart); Add takes the new one's value.
+  size (a saved setting; default none): The setting size of a visual (a chart); Add takes the new one's value.
+  sort_ascending (a saved setting; default false): The setting sort_ascending of a visual (a chart); Add takes the new one's value.
+  stack (a saved setting; default "Grouped"): The setting stack of a visual (a chart); Add takes the new one's value.
+  stepped (a saved setting; default false): The setting stepped of a visual (a chart); Add takes the new one's value.
+  subtitle (a saved setting; default ""): The setting subtitle of a visual (a chart); Add takes the new one's value.
+  takeaway (a saved setting; default ""): The setting takeaway of a visual (a chart); Add takes the new one's value.
+  target (a saved setting; default none): The setting target of a visual (a chart); Add takes the new one's value.
+  template (a saved setting; default ""): The setting template of a visual (a chart); Add takes the new one's value.
+  text_size (a saved setting; default "Normal"): The setting text_size of a visual (a chart); Add takes the new one's value.
+  time (a saved setting; default none): The setting time of a visual (a chart); Add takes the new one's value.
+  trend (a saved setting; default false): The setting trend of a visual (a chart); Add takes the new one's value.
+  waterfall (a saved setting; default "StartStepsEnd"): The setting waterfall of a visual (a chart); Add takes the new one's value.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Visual.Add("Balance by bucket", "Deposits", category = "Bucket", value = "Balance", agg = "Sum")
+Can stop with:
+  - No open table has that name, or two do.
+  - A column is not in the table, or a sum is asked of text.
+  - There is already a visual by that name (Add), or none (Edit, Delete).
+
+Visual.Edit(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", top_n = 30, title = "", advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, by_value = false, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, drill = [], drill_path = [], facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, order = "Natural", pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", new_name = none)
+Replaces the group and every setting of a visual (a chart); a setting left out goes back to its default.
+  name (text; required): The name of a visual (a chart).
+  table (text; required): The table the chart reads (its tab name).
+  category (column; default ""): The column on the X axis (the groups).
+  series (column or none; default none): A second column that splits each group into series.
+  value (column or none; default none): The column that is added up (none with agg = "Count").
+  weight (column or none; default none): The weight column of a weighted average.
+  agg ("Sum", "Count", "Average", "WeightedAvg", "Min" or "Max"; default "Sum"): How the value is worked out for each group.
+  kind (chart kind; default "Bar"): "Bar", "Line", "Area", "Scatter", "Bubble" and the others of the chart gallery.
+  top_n (whole number; default 30): How many groups are drawn (0: all).
+  title (text; default ""): The chart's title; empty: the automatic one.
+  advanced_json (a saved setting; default ""): The setting advanced_json of a visual (a chart); Add takes the new one's value.
+  annotations (a saved setting; default []): The setting annotations of a visual (a chart); Add takes the new one's value.
+  average_line (a saved setting; default false): The setting average_line of a visual (a chart); Add takes the new one's value.
+  bar_status (a saved setting; default []): The setting bar_status of a visual (a chart); Add takes the new one's value.
+  bins (a saved setting; default none): The setting bins of a visual (a chart); Add takes the new one's value.
+  by_value (a saved setting; default false): The setting by_value of a visual (a chart); Add takes the new one's value.
+  category_model (a saved setting; default none): The setting category_model of a visual (a chart); Add takes the new one's value.
+  category_part (a saved setting; default none): The setting category_part of a visual (a chart); Add takes the new one's value.
+  colour_map (a saved setting; default {slots = []}): The setting colour_map of a visual (a chart); Add takes the new one's value.
+  data_table (a saved setting; default "Off"): The setting data_table of a visual (a chart); Add takes the new one's value.
+  donut_top (a saved setting; default none): The setting donut_top of a visual (a chart); Add takes the new one's value.
+  drill (a saved setting; default []): The setting drill of a visual (a chart); Add takes the new one's value.
+  drill_path (a saved setting; default []): The setting drill_path of a visual (a chart); Add takes the new one's value.
+  facet (a saved setting; default none): The setting facet of a visual (a chart); Add takes the new one's value.
+  facet_model (a saved setting; default none): The setting facet_model of a visual (a chart); Add takes the new one's value.
+  facet_order (a saved setting; default none): The setting facet_order of a visual (a chart); Add takes the new one's value.
+  facet_part (a saved setting; default none): The setting facet_part of a visual (a chart); Add takes the new one's value.
+  filters (a saved setting; default []): The setting filters of a visual (a chart); Add takes the new one's value.
+  footnote (a saved setting; default ""): The setting footnote of a visual (a chart); Add takes the new one's value.
+  forecast (a saved setting; default none): The setting forecast of a visual (a chart); Add takes the new one's value.
+  highlight (a saved setting; default none): The setting highlight of a visual (a chart); Add takes the new one's value.
+  horizontal (a saved setting; default false): The setting horizontal of a visual (a chart); Add takes the new one's value.
+  inside_labels (a saved setting; default false): The setting inside_labels of a visual (a chart); Add takes the new one's value.
+  inside_min_pct (a saved setting; default 5.0): The setting inside_min_pct of a visual (a chart); Add takes the new one's value.
+  labels (a saved setting; default {decimals = none, mode = "Auto", percent = true, unit = "AsView"}): The setting labels of a visual (a chart); Add takes the new one's value.
+  limit_note (a saved setting; default ""): The setting limit_note of a visual (a chart); Add takes the new one's value.
+  limit_ticks (a saved setting; default []): The setting limit_ticks of a visual (a chart); Add takes the new one's value.
+  measures (a saved setting; default []): The setting measures of a visual (a chart); Add takes the new one's value.
+  net_marker (a saved setting; default false): The setting net_marker of a visual (a chart); Add takes the new one's value.
+  order (a saved setting; default "Natural"): The setting order of a visual (a chart); Add takes the new one's value.
+  pad_axis_below (a saved setting; default false): The setting pad_axis_below of a visual (a chart); Add takes the new one's value.
+  panels (a saved setting; default []): The setting panels of a visual (a chart); Add takes the new one's value.
+  ref_bands (a saved setting; default []): The setting ref_bands of a visual (a chart); Add takes the new one's value.
+  ref_lines (a saved setting; default []): The setting ref_lines of a visual (a chart); Add takes the new one's value.
+  scale (a saved setting; default "Follow"): The setting scale of a visual (a chart); Add takes the new one's value.
+  segment_labels (a saved setting; default false): The setting segment_labels of a visual (a chart); Add takes the new one's value.
+  series_model (a saved setting; default none): The setting series_model of a visual (a chart); Add takes the new one's value.
+  series_order (a saved setting; default none): The setting series_order of a visual (a chart); Add takes the new one's value.
+  series_part (a saved setting; default none): The setting series_part of a visual (a chart); Add takes the new one's value.
+  size (a saved setting; default none): The setting size of a visual (a chart); Add takes the new one's value.
+  sort_ascending (a saved setting; default false): The setting sort_ascending of a visual (a chart); Add takes the new one's value.
+  stack (a saved setting; default "Grouped"): The setting stack of a visual (a chart); Add takes the new one's value.
+  stepped (a saved setting; default false): The setting stepped of a visual (a chart); Add takes the new one's value.
+  subtitle (a saved setting; default ""): The setting subtitle of a visual (a chart); Add takes the new one's value.
+  takeaway (a saved setting; default ""): The setting takeaway of a visual (a chart); Add takes the new one's value.
+  target (a saved setting; default none): The setting target of a visual (a chart); Add takes the new one's value.
+  template (a saved setting; default ""): The setting template of a visual (a chart); Add takes the new one's value.
+  text_size (a saved setting; default "Normal"): The setting text_size of a visual (a chart); Add takes the new one's value.
+  time (a saved setting; default none): The setting time of a visual (a chart); Add takes the new one's value.
+  trend (a saved setting; default false): The setting trend of a visual (a chart); Add takes the new one's value.
+  waterfall (a saved setting; default "StartStepsEnd"): The setting waterfall of a visual (a chart); Add takes the new one's value.
+  new_name (text or none; default none): A new name for it; none: the name stays.
+Example: Visual.Edit("Balance by bucket", "Deposits", category = "Bucket", value = "Balance", agg = "Sum", horizontal = true)
+Can stop with:
+  - No open table has that name, or two do.
+  - A column is not in the table, or a sum is asked of text.
+  - There is already a visual by that name (Add), or none (Edit, Delete).
+
+Visual.Delete(name)
+Deletes a visual (a chart).
+  name (text; required): The name of a visual (a chart).
+Example: Visual.Delete("Balance by bucket")
+Can stop with:
+  - No open table has that name, or two do.
+  - A column is not in the table, or a sum is asked of text.
+  - There is already a visual by that name (Add), or none (Edit, Delete).
+
+Kpi.Add(title, page, source = {Measure = ""}, unit = "Auto", decimals = 2, compare = "None", target = none, closing_on = none, good_direction = "Up", smooth = "None", sparkline = false, table_stat = none, thresholds = [], visual = "Number", window = "Period", at = none)
+Adds a KPI card.
+  title (text; required): The name of a KPI card.
+  page (text; required): The dashboard page the card is on (its title). The dashboard and its first page are made when there are none.
+  source ({Measure = "name"} or {Value = {tab, value}}; default {Measure = ""}): What the card shows: a measure of the model, or a time value of a column of a table (tab is its tab name).
+  unit ("Auto", "Crore", "Lakh", "Million", "Absolute", "Percent", "Thousand", "Billion", "Pp" or "AsIs"; default "Auto"): The unit the number is shown in.
+  decimals (whole number; default 2): Decimal places shown.
+  compare ("None" or a comparison; default "None"): What the change line compares with.
+  target (record or none; default none): A target with red / amber / green bands.
+  closing_on (a saved setting; default none): The setting closing_on of a KPI card; Add takes the new one's value.
+  good_direction (a saved setting; default "Up"): The setting good_direction of a KPI card; Add takes the new one's value.
+  smooth (a saved setting; default "None"): The setting smooth of a KPI card; Add takes the new one's value.
+  sparkline (a saved setting; default false): The setting sparkline of a KPI card; Add takes the new one's value.
+  table_stat (a saved setting; default none): The setting table_stat of a KPI card; Add takes the new one's value.
+  thresholds (a saved setting; default []): The setting thresholds of a KPI card; Add takes the new one's value.
+  visual (a saved setting; default "Number"): The setting visual of a KPI card; Add takes the new one's value.
+  window (a saved setting; default "Period"): The setting window of a KPI card; Add takes the new one's value.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Kpi.Add("Total deposits", "Page 1", source = {Measure = "Closing balance"}, unit = "Crore", decimals = 1)
+Can stop with:
+  - The dashboard page has no such title.
+  - The measure is not in the model.
+  - There is already a card by that title (Add), or none (Edit, Delete).
+
+Kpi.Edit(title, page, source = {Measure = ""}, unit = "Auto", decimals = 2, compare = "None", target = none, closing_on = none, good_direction = "Up", smooth = "None", sparkline = false, table_stat = none, thresholds = [], visual = "Number", window = "Period", new_name = none)
+Replaces the group and every setting of a KPI card; a setting left out goes back to its default.
+  title (text; required): The name of a KPI card.
+  page (text; required): The dashboard page the card is on (its title). The dashboard and its first page are made when there are none.
+  source ({Measure = "name"} or {Value = {tab, value}}; default {Measure = ""}): What the card shows: a measure of the model, or a time value of a column of a table (tab is its tab name).
+  unit ("Auto", "Crore", "Lakh", "Million", "Absolute", "Percent", "Thousand", "Billion", "Pp" or "AsIs"; default "Auto"): The unit the number is shown in.
+  decimals (whole number; default 2): Decimal places shown.
+  compare ("None" or a comparison; default "None"): What the change line compares with.
+  target (record or none; default none): A target with red / amber / green bands.
+  closing_on (a saved setting; default none): The setting closing_on of a KPI card; Add takes the new one's value.
+  good_direction (a saved setting; default "Up"): The setting good_direction of a KPI card; Add takes the new one's value.
+  smooth (a saved setting; default "None"): The setting smooth of a KPI card; Add takes the new one's value.
+  sparkline (a saved setting; default false): The setting sparkline of a KPI card; Add takes the new one's value.
+  table_stat (a saved setting; default none): The setting table_stat of a KPI card; Add takes the new one's value.
+  thresholds (a saved setting; default []): The setting thresholds of a KPI card; Add takes the new one's value.
+  visual (a saved setting; default "Number"): The setting visual of a KPI card; Add takes the new one's value.
+  window (a saved setting; default "Period"): The setting window of a KPI card; Add takes the new one's value.
+  new_name (text or none; default none): A new name for it; none: the name stays.
+Example: Kpi.Edit("Total deposits", "Page 1", source = {Measure = "Closing balance"}, unit = "Lakh")
+Can stop with:
+  - The dashboard page has no such title.
+  - The measure is not in the model.
+  - There is already a card by that title (Add), or none (Edit, Delete).
+
+Kpi.Delete(title)
+Deletes a KPI card.
+  title (text; required): The name of a KPI card.
+Example: Kpi.Delete("Total deposits")
+Can stop with:
+  - The dashboard page has no such title.
+  - The measure is not in the model.
+  - There is already a card by that title (Add), or none (Edit, Delete).
+
+Measure.Column(name, table, column = "", aggregation = "ClosingBalance", sign = "Plus", filters = [], weight = none, at = none)
+Sets a column measure (a column of the table, added up over time): adds it, or replaces the one of that name in its place.
+  name (text; required): The name of a column measure (a column of the table, added up over time).
+  table (text; required): The data table the measure belongs to (its tab name).
+  column (column; default ""): The column it works on.
+  aggregation (time aggregation name; default "ClosingBalance"): ClosingBalance, AverageBalance, TotalFlow, PeriodAmount, WAvgAtClosing, Count and the others the Measures dialog lists.
+  sign ("Plus" or "Minus"; default "Plus"): Minus subtracts it in a ratio.
+  filters (a saved setting; default []): The setting filters of a column measure (a column of the table, added up over time); Add takes the new one's value.
+  weight (a saved setting; default none): The setting weight of a column measure (a column of the table, added up over time); Add takes the new one's value.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Measure.Column("Closing balance", "Deposits", column = "Balance", aggregation = "ClosingBalance")
+Can stop with:
+  - No open table has that name, or two do.
+  - A column is not in the table.
+  - The name is taken by another measure.
+
+Measure.Ratio(name, table, numerator = [], denominator = [], annualise = none, format = "Percent", at = none)
+Sets a ratio measure (one measure over others): adds it, or replaces the one of that name in its place.
+  name (text; required): The name of a ratio measure (one measure over others).
+  table (text; required): The data table the measure belongs to (its tab name).
+  numerator (list of records {measure, sign}; default []): The measures added or subtracted on top.
+  denominator (list of records {measure, sign}; default []): The measures added or subtracted below.
+  annualise ("Actual/365", "Actual/360", "Actual/Actual" or none; default none): Annualise a flow ratio with this day count.
+  format (a saved setting; default "Percent"): The setting format of a ratio measure (one measure over others); Add takes the new one's value.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Measure.Ratio("Cost of funds", "Deposits", numerator = [{measure = "Interest paid", sign = "Plus"}], denominator = [{measure = "Closing balance", sign = "Plus"}])
+Can stop with:
+  - No open table has that name, or two do.
+  - A column is not in the table.
+  - The name is taken by another measure.
+
+Measure.Plan(name, table, plan_tab = "", column = "", show = "Plan", actual = "", agg = "Sum", at = none)
+Sets a plan measure (a budget or target of a linked plan table): adds it, or replaces the one of that name in its place.
+  name (text; required): The name of a plan measure (a budget or target of a linked plan table).
+  table (text; required): The data table the measure belongs to (its tab name).
+  plan_tab (table name; default ""): The plan table (its tab name), linked in the Model.
+  column (column; default ""): The plan table's amount column.
+  show ("Plan", "Variance" or "PercentAchieved"; default "Plan"): What it shows.
+  actual (text; default ""): The measure the plan is set against (blank: the plan alone).
+  agg (a saved setting; default "Sum"): The setting agg of a plan measure (a budget or target of a linked plan table); Add takes the new one's value.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Measure.Plan("Budget", "Deposits", plan_tab = "Budget", column = "Amount", show = "Plan")
+Can stop with:
+  - No open table has that name, or two do.
+  - A column is not in the table.
+  - The name is taken by another measure.
 
 ```
