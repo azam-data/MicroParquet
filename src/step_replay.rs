@@ -57,6 +57,8 @@ pub enum StepLogDone {
     Check(Vec<TableCheck>),
     /// Replay of table `table`'s steps on the file at `path`: the new file's source, or the first step that cannot run.
     Replay { table: String, path: PathBuf, steps: Vec<TransformStep>, result: std::result::Result<TabSource, Stop> },
+    /// E4: a SQL query run on the open table: its first rows, or why it cannot run.
+    Sql(std::result::Result<crate::sql_run::SqlPreview, String>),
 }
 
 /// The command a step is written with.

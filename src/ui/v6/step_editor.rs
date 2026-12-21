@@ -20,11 +20,27 @@ pub(crate) enum Pane {
     Message { ok: bool, text: String },
     Check(Vec<TableCheck>),
     Replay,
+    /// E4: plain text before the first run.
+    Ready(String),
+    /// E4: the first rows of a SQL query.
+    Sql(Box<micro_parquet::sql_run::SqlPreview>),
+}
+
+/// Which editor the dialog is: the step log or (E4) the SQL editor. They share the dialog, the editor and the panes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Steps,
+    Sql,
 }
 
 /// The editor while it is open.
 #[derive(Clone, Debug)]
 pub(crate) struct StepEditor {
+    pub kind: Kind,
+    /// E4: Ctrl+Enter was pressed in the SQL editor this frame.
+    pub run_now: bool,
+    /// E4: the SQL editor's snippets (made from the open table).
+    pub snippets: Vec<(String, String)>,
     /// "All" or a page name.
     pub page: String,
     pub text: String,
@@ -45,8 +61,13 @@ pub(crate) struct StepEditor {
 }
 
 impl StepEditor {
+    pub(crate) fn new(kind: Kind, text: String) -> Self {
+        StepEditor { kind, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None }
+    }
+
+    /// Unsaved text matters only in the step log editor; the SQL editor keeps its query for the table when it closes.
     pub(crate) fn dirty(&self) -> bool {
-        self.text != self.shown
+        self.kind == Kind::Steps && self.text != self.shown
     }
 }
 
@@ -68,6 +89,12 @@ pub(crate) enum Act {
     Insert(String),
     Guide(bool),
     GuideCmd(String),
+    /// E4, the SQL editor's buttons.
+    Run,
+    SaveStep,
+    OpenTab,
+    ImportSql,
+    ExportSql,
 }
 
 const KEYWORDS: &[&str] = &["Table", "Text", "Data", "Bank", "Step", "Check", "Model", "Measure", "Pivot", "Visual", "Kpi", "Dashboard", "Report"];
@@ -155,7 +182,15 @@ impl MicroParquetApp {
     /// Opens the editor on every page.
     pub(crate) fn open_step_log_editor(&mut self) {
         let text = self.step_log_text("All");
-        self.shell6.step_editor = Some(StepEditor { page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None });
+        self.shell6.step_editor = Some(StepEditor::new(Kind::Steps, text));
+    }
+
+    pub(crate) fn step_editor_set_pane(&mut self, pane: Pane) {
+        self.step_editor_pane(pane);
+    }
+
+    pub(crate) fn step_editor_busy(&mut self, text: &'static str) {
+        self.step_editor_pane(Pane::Busy(text));
     }
 
     fn step_editor_pane(&mut self, pane: Pane) {
@@ -164,7 +199,7 @@ impl MicroParquetApp {
         }
     }
 
-    fn step_editor_say(&mut self, ok: bool, text: impl Into<String>) {
+    pub(crate) fn step_editor_say(&mut self, ok: bool, text: impl Into<String>) {
         self.step_editor_pane(Pane::Message { ok, text: text.into() });
     }
 
@@ -257,7 +292,7 @@ impl MicroParquetApp {
         }
     }
 
-    fn pick_file(&mut self, filter: &str, exts: &[&str]) -> Option<std::path::PathBuf> {
+    pub(crate) fn pick_file(&mut self, filter: &str, exts: &[&str]) -> Option<std::path::PathBuf> {
         #[cfg(test)]
         {
             let _ = (filter, exts);
@@ -327,6 +362,7 @@ impl MicroParquetApp {
     /// The editor's job finished.
     pub(crate) fn step_editor_done(&mut self, r: StepLogDone) {
         match r {
+            StepLogDone::Sql(r) => self.sql_editor_done(r),
             StepLogDone::Check(v) => self.step_editor_pane(Pane::Check(v)),
             StepLogDone::Replay { table, path, steps, result } => match result {
                 Err(stop) => self.step_editor_say(false, format!("Replay of \"{table}\" on {} stopped. {} No tab was opened.", path.display(), stop.text())),
@@ -352,6 +388,21 @@ impl MicroParquetApp {
 
     fn step_editor_act(&mut self, ctx: &egui::Context, act: Act) {
         let Some(ed) = self.shell6.step_editor.clone() else { return };
+        if ed.kind == Kind::Sql {
+            return match act {
+                Act::Close => {
+                    self.sql_editor_keep(&ed.text);
+                    self.shell6.step_editor = None;
+                }
+                Act::Helper => {
+                    if let Some(e) = self.shell6.step_editor.as_mut() {
+                        e.helper = !e.helper;
+                    }
+                }
+                Act::Insert(s) => self.step_editor_insert(ctx, &s),
+                other => self.sql_editor_act(ctx, &other, &ed.text),
+            };
+        }
         match act {
             Act::Check => self.step_editor_check(&ed.text),
             Act::Export => self.step_editor_export(&ed.text),
@@ -402,14 +453,18 @@ impl MicroParquetApp {
                     e.guide_cmd = Some(name);
                 }
             }
-            Act::Insert(s) => {
-                if let Some(e) = self.shell6.step_editor.as_mut() {
-                    let id = egui::Id::new("slog_text");
-                    let at = egui::TextEdit::load_state(ctx, id).and_then(|st| st.cursor.char_range()).map(|r| r.primary.index).unwrap_or_else(|| e.text.chars().count());
-                    let byte = e.text.char_indices().nth(at).map_or(e.text.len(), |(b, _)| b);
-                    e.text.insert_str(byte, &s);
-                }
-            }
+            Act::Insert(s) => self.step_editor_insert(ctx, &s),
+            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql => {}
+        }
+    }
+
+    /// Puts `s` in the text at the cursor.
+    fn step_editor_insert(&mut self, ctx: &egui::Context, s: &str) {
+        if let Some(e) = self.shell6.step_editor.as_mut() {
+            let id = egui::Id::new("slog_text");
+            let at = egui::TextEdit::load_state(ctx, id).and_then(|st| st.cursor.char_range()).map(|r| r.primary.index).unwrap_or_else(|| e.text.chars().count());
+            let byte = e.text.char_indices().nth(at).map_or(e.text.len(), |(b, _)| b);
+            e.text.insert_str(byte, s);
         }
     }
 
@@ -434,12 +489,12 @@ impl MicroParquetApp {
         let size = egui::vec2((screen.width() * t::SLOG_W_FRAC).min(screen.width() - 2.0 * t::SLOG_SCRIM_PAD), (screen.height() * t::SLOG_H_FRAC).min(screen.height() - 2.0 * t::SLOG_SCRIM_PAD));
         let rect = egui::Rect::from_center_size(screen.center(), size);
         let Some(mut ed) = self.shell6.step_editor.take() else { return };
-        let columns: Vec<(String, Vec<String>)> = self
-            .tabs
-            .iter()
-            .filter(|t| !self.chart_tabs.contains_key(&t.id))
-            .map(|t| (t.title.clone(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect()))
-            .collect();
+        let columns: Vec<(String, Vec<String>)> = if ed.kind == Kind::Sql {
+            // the query sees one table, the open one, called self
+            self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| ("self".to_string(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect())).into_iter().collect()
+        } else {
+            self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| (t.title.clone(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect())).collect()
+        };
         let counts = slog::page_counts(&self.project.step_log);
         let mut rects = Vec::new();
         egui::Area::new(egui::Id::new("slog_dialog")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
@@ -456,6 +511,9 @@ impl MicroParquetApp {
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || (outside && !ed.dirty()) {
             acts.push(Act::Close);
         }
+        if std::mem::take(&mut ed.run_now) {
+            acts.push(Act::Run);
+        }
         self.shell6.step_editor_rects = rects;
         self.shell6.step_editor = Some(ed);
         for a in acts {
@@ -466,7 +524,22 @@ impl MicroParquetApp {
 
 /// The buttons from the right edge leftwards: `None` is a divider.
 fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&'static str>)>> {
-    let _ = ed;
+    if ed.kind == Kind::Sql {
+        use crate::ui::v6::words::sqleditor as q;
+        return vec![
+            Some((q::IMPORT, Look::Plain, Act::ImportSql, None)),
+            Some((q::EXPORT, Look::Plain, Act::ExportSql, None)),
+            None,
+            Some((w::TIDY, Look::Plain, Act::Tidy, None)),
+            Some((w::COPY, Look::Plain, Act::Copy, None)),
+            Some((w::PASTE, Look::Plain, Act::Close, Some(w::PASTE_OFF))),
+            Some((w::HELPER, Look::Plain, Act::Helper, None)),
+            None,
+            Some((q::RUN, Look::Primary, Act::Run, None)),
+            Some((q::SAVE_STEP, Look::Plain, Act::SaveStep, None)),
+            Some((q::OPEN_TAB, Look::Plain, Act::OpenTab, None)),
+        ];
+    }
     vec![
         Some((w::CHECK, Look::Plain, Act::Check, None)),
         Some((w::EXPORT, Look::Plain, Act::Export, None)),
@@ -530,13 +603,14 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
     }
     // left: the badge and the title, cut where the buttons start
     let left = bar.left() + t::SLOG_BAR_PAD_X;
-    let bg = galley(ui, w::BADGE, t::SLOG_BADGE_TEXT, theme::family_semibold(), c.accent, None);
+    let (badge_text, title_text) = if ed.kind == Kind::Sql { (crate::ui::v6::words::sqleditor::BADGE, crate::ui::v6::words::sqleditor::TITLE) } else { (w::BADGE, w::TITLE) };
+    let bg = galley(ui, badge_text, t::SLOG_BADGE_TEXT, theme::family_semibold(), c.accent, None);
     let badge = egui::Rect::from_min_size(egui::pos2(left, bar.center().y - (bg.size().y + 2.0 * t::SLOG_BADGE_PAD.y) * 0.5), bg.size() + 2.0 * t::SLOG_BADGE_PAD);
     ui.painter().rect_filled(badge, egui::Rounding::same(t::SLOG_BADGE_RADIUS), c.accent_soft);
     ui.painter().galley(badge.min + t::SLOG_BADGE_PAD, bg, c.accent);
     let room = x - t::SLOG_BAR_GAP - badge.right() - t::SLOG_TITLE_GAP;
     if room > 0.0 {
-        let tg = galley(ui, w::TITLE, t::SLOG_TITLE_TEXT, theme::family_semibold(), c.text, Some(room));
+        let tg = galley(ui, title_text, t::SLOG_TITLE_TEXT, theme::family_semibold(), c.text, Some(room));
         ui.painter().galley(egui::pos2(badge.right() + t::SLOG_TITLE_GAP, bar.center().y - tg.size().y * 0.5), tg, c.text);
     }
 }
@@ -545,13 +619,18 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
 fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(String, usize)], columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
     let c = &m.c;
     // the pages list
-    let side = egui::Rect::from_min_size(body.min, egui::vec2(t::SLOG_SIDE_W, body.height()));
-    ui.painter().vline(side.right() - 0.5, side.y_range(), egui::Stroke::new(1.0_f32, c.border));
+    let side = egui::Rect::from_min_size(body.min, egui::vec2(if ed.kind == Kind::Sql { 0.0 } else { t::SLOG_SIDE_W }, body.height()));
+    if ed.kind == Kind::Steps {
+        ui.painter().vline(side.right() - 0.5, side.y_range(), egui::Stroke::new(1.0_f32, c.border));
+    }
+    let steps_side = ed.kind == Kind::Steps;
     let mut y = side.top() + t::SLOG_SIDE_PAD_Y;
-    let lg = caps(ui, w::PAGES, t::SLOG_SIDE_LABEL, c.muted);
-    ui.painter().galley(egui::pos2(side.left() + t::SLOG_SIDE_LABEL_PAD.x, y), lg.clone(), c.muted);
-    y += lg.size().y + t::SLOG_SIDE_LABEL_PAD.y;
-    for (page, n) in counts {
+    if steps_side {
+        let lg = caps(ui, w::PAGES, t::SLOG_SIDE_LABEL, c.muted);
+        ui.painter().galley(egui::pos2(side.left() + t::SLOG_SIDE_LABEL_PAD.x, y), lg.clone(), c.muted);
+        y += lg.size().y + t::SLOG_SIDE_LABEL_PAD.y;
+    }
+    for (page, n) in counts.iter().filter(|_| steps_side) {
         let on = *page == ed.page;
         let h = line_h(t::SLOG_SIDE_TEXT) + 2.0 * t::SLOG_ROW_PAD.y;
         let r = egui::Rect::from_min_max(egui::pos2(side.left() + t::SLOG_ROW_MX, y), egui::pos2(side.right() - t::SLOG_ROW_MX, y + h));
@@ -572,9 +651,11 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
         rects.push((format!("page:{page}"), r));
         y = r.bottom();
     }
-    let ng = para(ui, w::SIDE_NOTE, t::SLOG_SIDE_NOTE, egui::FontFamily::Proportional, c.muted, side.width() - 2.0 * t::SLOG_SIDE_NOTE_PAD, t::SLOG_SNUG);
-    let note_y = (side.bottom() - t::SLOG_SIDE_PAD_Y - ng.size().y).max(y + t::SLOG_SIDE_NOTE_PAD);
-    ui.painter().galley(egui::pos2(side.left() + t::SLOG_SIDE_NOTE_PAD, note_y), ng, c.muted);
+    if steps_side {
+        let ng = para(ui, w::SIDE_NOTE, t::SLOG_SIDE_NOTE, egui::FontFamily::Proportional, c.muted, side.width() - 2.0 * t::SLOG_SIDE_NOTE_PAD, t::SLOG_SNUG);
+        let note_y = (side.bottom() - t::SLOG_SIDE_PAD_Y - ng.size().y).max(y + t::SLOG_SIDE_NOTE_PAD);
+        ui.painter().galley(egui::pos2(side.left() + t::SLOG_SIDE_NOTE_PAD, note_y), ng, c.muted);
+    }
 
     // the result pane on the right, and its splitter
     let max_res = (body.width() * t::SLOG_RES_MAX_FRAC).max(t::SLOG_RES_MIN_W);
@@ -627,6 +708,10 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
     // E3: the keys that choose a suggestion are taken before the text box sees them (Escape closes the suggestions, not the
     // editor)
     let mut accept: Option<usize> = None;
+    // E4: Ctrl+Enter runs the query (the prototype's `handleIdeKeydown`)
+    if ed.kind == Kind::Sql && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
+        ed.run_now = true;
+    }
     if let Some(ac) = ed.ac.clone() {
         let n = ac.items.len();
         ui.input_mut(|i| {
@@ -663,7 +748,8 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
             let (gr, _) = ui.allocate_exact_size(egui::vec2(t::SLOG_GUTTER_W, g.size().y + 2.0 * t::SLOG_CODE_PAD.y), egui::Sense::hover());
             ui.painter().galley(egui::pos2(gr.right() - t::SLOG_GUTTER_PAD_X, gr.top() + t::SLOG_CODE_PAD.y), g, c.muted);
             egui::ScrollArea::horizontal().id_salt("slog_scroll_h").auto_shrink([false, true]).show(ui, |ui| {
-                let mut layouter = |ui: &egui::Ui, s: &str, _wrap: f32| ui.fonts(|f| f.layout_job(highlight(s, dark, ink)));
+                let sql = ed.kind == Kind::Sql;
+                let mut layouter = |ui: &egui::Ui, s: &str, _wrap: f32| ui.fonts(|f| f.layout_job(if sql { super::sql_editor::highlight(s, dark, ink) } else { highlight(s, dark, ink) }));
                 let out = egui::TextEdit::multiline(&mut ed.text)
                         .id(text_id)
                         .font(egui::FontId::new(t::SLOG_CODE_TEXT, egui::FontFamily::Monospace))
@@ -694,7 +780,7 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
     });
     // E3: what to offer now, from the cursor after this frame's typing
     let now = match after {
-        Some((_, Some(cur), true)) => complete::complete(&ed.text, cur, names).filter(|c| ed.ac_off != Some(c.start)),
+        Some((_, Some(cur), true)) if ed.kind == Kind::Steps => complete::complete(&ed.text, cur, names).filter(|c| ed.ac_off != Some(c.start)),
         _ => None,
     };
     if now.as_ref().map(|c| &c.items) != ed.ac.as_ref().map(|c| &c.items) {
@@ -764,17 +850,19 @@ fn accept_suggestion(ctx: &egui::Context, ed: &mut StepEditor, i: usize) {
 fn result_pane(ui: &mut egui::Ui, res: egui::Rect, ed: &StepEditor, counts: &[(String, usize)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
     let c = &m.c;
     ui.painter().rect_filled(res, egui::Rounding { se: t::SLOG_RADIUS, ..Default::default() }, m.canvas);
+    let sql = ed.kind == Kind::Sql;
     let meta = match &ed.pane {
+        _ if sql => super::sql_editor::pane_meta(&ed.pane),
         Pane::Check(v) => {
             let steps: usize = v.iter().map(|t| t.steps).sum();
             let errors = v.iter().filter(|t| t.stop.is_some()).count();
             format!("{steps} steps \u{00b7} {errors} errors")
         }
         Pane::Replay => "Replay".to_string(),
-        Pane::Busy(_) => String::new(),
+        Pane::Busy(_) | Pane::Sql(_) | Pane::Ready(_) => String::new(),
         _ => w::RES_META.to_string(),
     };
-    let tg = galley(ui, w::RES_TITLE, t::SLOG_PANE_HEAD_TEXT, theme::family_semibold(), c.text, None);
+    let tg = galley(ui, if sql { crate::ui::v6::words::sqleditor::RES_TITLE } else { w::RES_TITLE }, t::SLOG_PANE_HEAD_TEXT, theme::family_semibold(), c.text, None);
     let head = egui::Rect::from_min_size(res.min, egui::vec2(res.width(), tg.size().y + 2.0 * t::SLOG_RES_HEAD_PAD.y));
     ui.painter().rect_filled(head, 0.0, c.surface);
     ui.painter().hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
@@ -796,6 +884,8 @@ fn result_pane(ui: &mut egui::Ui, res: egui::Rect, ed: &StepEditor, counts: &[(S
     };
     match &ed.pane {
         Pane::Intro => text(w::INTRO, c.muted, &mut y),
+        Pane::Ready(s) => text(s, c.muted, &mut y),
+        Pane::Sql(p) => super::sql_editor::result_table(ui, inner, p, m),
         Pane::Busy(s) => text(s, c.muted, &mut y),
         Pane::Message { ok, text: s } => {
             let (fill, ink) = if *ok { (c.accent_soft, c.accent) } else { (m.bad_soft, m.bad) };

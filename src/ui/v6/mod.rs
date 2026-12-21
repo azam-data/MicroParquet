@@ -24,6 +24,7 @@ pub mod project_name;
 pub mod quick_analytics;
 pub mod rail;
 pub mod settings;
+pub mod sql_editor;
 pub mod step_editor;
 pub mod step_editor_helper;
 pub mod top_bar;
@@ -354,6 +355,41 @@ pub mod words {
         ];
     }
 
+
+    /// v6 E4: the full-screen SQL editor (prototype `renderIdeModal` for 'sql', `runIdeCode`, `saveIdeAsStep`,
+    /// `openSqlResultInNewTab`). The prototype says DuckDB; this app runs Polars SQL, so the title says Polars.
+    pub mod sqleditor {
+        pub const BADGE: &str = "SQL IDE";
+        pub const TITLE: &str = "Polars Local SQL Editor";
+        pub const IMPORT: &str = "Import .sql";
+        pub const EXPORT: &str = "Export .sql";
+        pub const RUN: &str = "\u{25b6} Run Query";
+        pub const SAVE_STEP: &str = "Save as Step";
+        pub const OPEN_TAB: &str = "Open Result in New Tab";
+        pub const RES_TITLE: &str = "Live result";
+        pub const RES_META: &str = "Ctrl+Enter runs";
+        pub const BUSY: &str = "Running the query\u{2026}";
+        pub const NO_TABLE: &str = "Open a table first. The query runs on the open table, which it calls self.";
+        pub const EMPTY: &str = "Type a query first. The table is called self, for example SELECT * FROM self LIMIT 100.";
+        pub fn ready(table: &str, rows: &str) -> String {
+            format!("Ready. The query runs on the open table \"{table}\" ({rows} rows), which it calls self.")
+        }
+        pub fn meta(ms: u128, total: usize, shown: usize) -> String {
+            if total > shown { format!("Executed in {ms} ms \u{b7} {total} rows returned \u{b7} first {shown} shown") } else { format!("Executed in {ms} ms \u{b7} {total} rows returned") }
+        }
+        pub fn exported(path: &str) -> String {
+            format!("Exported the query to {path}.")
+        }
+        pub fn imported(path: &str) -> String {
+            format!("Imported {path}. Press Run Query.")
+        }
+        pub fn step_added(table: &str) -> String {
+            format!("Added the query as the next step of \"{table}\".")
+        }
+        pub fn tab_opened(table: &str) -> String {
+            format!("Opened the result as a new tab made from \"{table}\" with the query as its last step.")
+        }
+    }
 
     /// v6 E2: the step log editor (prototype `renderIdeModal` for 'steps', `renderStepLogSidebar`, `validateStepScript`,
     /// `replayStepLog`).

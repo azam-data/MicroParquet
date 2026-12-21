@@ -23,6 +23,8 @@ pub enum CommandId {
     PythonExport,
     /// v6 E2: the step log editor (every change in the project; check, export, import, audit, replay).
     StepEditor,
+    /// v6 E4: the full-screen SQL editor (Polars SQL on the open table; run, save as a step, open the result as a tab).
+    SqlEditor,
     SavedRuns,
     Quit,
     // Edit
@@ -246,6 +248,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::LoadMacro, "Load and replay a macro on this tab\u{2026}", G::File, "recipe pivlog mplog apply", N::Tab),
     c(I::LoadMacroNewTab, "Load and replay a macro into a new tab\u{2026}", G::File, "recipe pivlog mplog apply", N::Tab),
     c(I::PythonExport, "Export the steps as a Python script\u{2026}", G::File, "py polars code", N::Tab),
+    c(I::SqlEditor, "Full-screen SQL editor\u{2026}", G::View, "sql ide query select polars full screen import export run result save step new tab", N::Tab),
     c(I::StepEditor, "Advanced step editor: the project's step log\u{2026}", G::File, "steps log history audit csv replay recipe export import check pivlog mplog", N::Nothing),
     c(I::DqScorecard, "Data-quality scorecard\u{2026}", G::Edit, "data checks dq completeness unique duplicate blank range consistency control total gl rag green amber red score hygiene", N::Tab),
     c(I::SavedRuns, "Saved tool runs: re-run one\u{2026}", G::File, "repeat again rerun result tab gap ladder irrbb reconcile json inputs", N::Nothing),

@@ -2,7 +2,7 @@
 //! the guide of each page's commands. Both columns scroll. Which commands and snippets a page has comes from
 //! `steps_lang::complete`, so the panel cannot fall behind the language.
 
-use super::step_editor::{Act, StepEditor};
+use super::step_editor::{Act, Kind, StepEditor};
 use crate::ui::prelude::*;
 use crate::ui::theme_steplog as t;
 use crate::ui::v6::model::{button, button_size, caps, galley, Mc};
@@ -50,7 +50,9 @@ pub(super) fn helper(ui: &mut egui::Ui, pane: egui::Rect, ed: &StepEditor, colum
     }
     // E5: Snippets | Guide (the prototype has the snippets only)
     let mut x = hide.left() - t::SLOG_BTN_GAP;
-    for (label, guide) in [(w::MODE_GUIDE, true), (w::MODE_SNIPPETS, false)] {
+    // the guide is the step language's: the SQL editor has the snippets only
+    let modes: &[(&str, bool)] = if ed.kind == Kind::Sql { &[] } else { &[(w::MODE_GUIDE, true), (w::MODE_SNIPPETS, false)] };
+    for &(label, guide) in modes {
         let s = button_size(ui, label, true);
         let r = egui::Rect::from_min_size(egui::pos2(x - s.x, head.center().y - s.y * 0.5), s);
         if mode_button(ui, r, label, ed.guide == guide, m) && ed.guide != guide {
@@ -68,10 +70,10 @@ pub(super) fn helper(ui: &mut egui::Ui, pane: egui::Rect, ed: &StepEditor, colum
     child.set_clip_rect(body.intersect(ui.clip_rect()));
     let ui = &mut child;
     let commands = complete::page_commands(&ed.page);
-    if ed.guide {
+    if ed.guide && ed.kind == Kind::Steps {
         guide_columns(ui, left, right, ed, &commands, m, acts, rects);
     } else {
-        snippet_column(ui, left, &ed.page, m, acts, rects);
+        snippet_column(ui, left, ed, m, acts, rects);
         tables_column(ui, right, columns, m, acts);
     }
 }
@@ -87,13 +89,14 @@ fn note(ui: &mut egui::Ui, rect: egui::Rect, text: &str, m: &Mc) {
 }
 
 /// The snippets of the page: a title and the command's example, a click puts it in the text.
-fn snippet_column(ui: &mut egui::Ui, rect: egui::Rect, page: &str, m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+fn snippet_column(ui: &mut egui::Ui, rect: egui::Rect, ed: &StepEditor, m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+    let page = ed.page.as_str();
     let c = &m.c;
     let heading = caps(ui, w::SNIPPETS, t::SLOG_REF_HEADING, c.muted);
     ui.painter().galley(rect.min, heading.clone(), c.muted);
     let top = rect.top() + heading.size().y + t::SLOG_REF_HEADING_MB;
     let list = egui::Rect::from_min_max(egui::pos2(rect.left(), top), rect.max);
-    let snippets = complete::snippets(page);
+    let snippets = if ed.kind == Kind::Sql { ed.snippets.clone() } else { complete::snippets(page).into_iter().map(|(a, b)| (a, b.to_string())).collect() };
     if snippets.is_empty() {
         note(ui, list, &w::page_note(page), m);
         return;

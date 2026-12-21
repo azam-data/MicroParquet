@@ -80,6 +80,7 @@ pub mod report_marks;
 pub mod report_studio;
 pub mod steps_lang;
 pub mod step_replay;
+pub mod sql_run;
 #[cfg(feature = "banking")]
 pub mod rules;
 pub mod connectors;

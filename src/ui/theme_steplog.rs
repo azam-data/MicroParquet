@@ -97,6 +97,15 @@ pub const SLOG_OK_PAD: f32 = 7.8125;
 pub const SLOG_OK_MB: f32 = 9.375;
 pub const SLOG_RELAXED: f32 = 1.625;
 
+/// E4, the SQL result table: `text-[11.5px]`, cells `p-2` (6.25), header on the elevated colour.
+pub const SQL_TABLE_TEXT: f32 = 11.5;
+pub const SQL_CELL_PAD: f32 = 6.25;
+pub const SQL_CELL_MAX_W: f32 = 360.0;
+pub const SQL_CELL_MIN_W: f32 = 56.0;
+
+/// `.tok-fn`, light then dark.
+pub const SLOG_TOK_FN: (Color32, Color32) = (Color32::from_rgb(0x03, 0x69, 0xA1), Color32::from_rgb(0x7D, 0xD3, 0xFC));
+
 /// `.tok-kw` (600), `.tok-str`, `.tok-num`, `.tok-cmt` (italic), light then dark.
 pub const SLOG_TOK_KW: (Color32, Color32) = (Color32::from_rgb(0x0F, 0x76, 0x6E), Color32::from_rgb(0x2D, 0xD4, 0xBF));
 pub const SLOG_TOK_STR: (Color32, Color32) = (Color32::from_rgb(0x15, 0x80, 0x3D), Color32::from_rgb(0x86, 0xEF, 0xAC));

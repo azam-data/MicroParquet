@@ -265,7 +265,7 @@ fn export_table_lines() -> Vec<Line> {
 /// Send to report (the old Data toolbar's last group, not in the prototype) are kept at the end so nothing is lost.
 fn view_items() -> Vec<Item> {
     let mut v = vec![
-        primary("SQL Editor", I::ToggleSql),
+        primary("SQL Editor", I::SqlEditor),
         Item::Button { label: "Python Editor", act: Act::Later(Later::Python), style: Style::Primary },
         b("Advanced Step Editor", I::StepEditor),
         Item::Sep,
@@ -302,6 +302,7 @@ fn view_items() -> Vec<Item> {
         Item::GridZoom,
         Item::Sep,
         b("Chart panel", I::ToggleChart),
+        b("SQL panel", I::ToggleSql),
     ]);
     if cfg!(feature = "banking") {
         // v6 V1: MicroParquet reached it from the old Visuals toolbar (Pivotry has it under Quick Analytics)
@@ -444,7 +445,7 @@ pub fn step_kind_command(kind: &str) -> Option<CommandId> {
         "CleanLineBreaks" => I::CleanBreaks,
         // Group By makes pivot steps; the old Group/Pivot kind is only edited
         "GroupByPivot" | "PivotTable" => I::Pivot,
-        "SqlQuery" => I::ToggleSql,
+        "SqlQuery" => I::SqlEditor,
         "SplitDate" => I::SplitDate,
         "RoundColumn" => I::Round,
         #[cfg(feature = "banking")]
