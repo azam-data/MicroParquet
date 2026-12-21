@@ -11,11 +11,11 @@ A page is a grid (items in order, one to four to a row, rows sharing the page he
 
 ## 3. How to use it
 
-1. Open **Page settings**. **Layout** shows Grid or Free; **Items per row** applies to Grid.
-2. On a Grid page use **Move earlier / Move later** to order the items.
-3. Choosing Free asks first: the dialog says what moves and **Switch layout** or **Keep layout** decides. Each item keeps its exact cell. Going back to Grid puts the items in order of their place and the page returns to its items-per-row.
-4. On a Free page drag the three-dot bar above an item to move it and a corner to resize it. Arrow keys move the selected item; Shift+arrows resize it by 10. Places snap to 10 units.
-5. **Allow overlap** lets items stack; off, a move onto another item stops at the last free place.
+1. The layout select in the Dashboard bar lists **12-column grid** (new pages), **Grid** with 1 to 4 per row, and **Free**. A switch happens at once; Ctrl+Z undoes it.
+2. On the 12-column grid each card has a width in columns (3 to 12) and a height in pixels (96 to 520): drag its corner (whole columns, 8 px steps) or use the Card Inspector's sliders. Drag a card by its title onto another to swap places in the order.
+3. Going to Free gives each card its exact place on the page. Going back to a grid puts the cards in order of their place.
+4. On a Free page drag a card by its title to move it and a corner to resize it. Arrow keys move the selected card; Shift+arrows resize it by 10. Places snap to 10 units.
+5. **Allow overlap** (in the layout select, on Free pages) lets cards stack; off, a move onto another card stops at the last free place.
 
 ![A Free page with items placed by hand](img/dashboard-free.png)
 ![The same, dark](img/dashboard-free-dark.png)

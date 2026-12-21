@@ -92,7 +92,8 @@ pub fn page_places(page: &DashPage, width: f64) -> Vec<DashRect> {
 pub fn drag_span(start: CardSpan, dx: f64, dy: f64, col_w: f64) -> CardSpan {
     let d_cols = if col_w > 0.0 { (dx / col_w).round() as i32 } else { 0 };
     let cols = (start.cols as i32 + d_cols).clamp(MIN_COLS as i32, COLUMNS as i32) as u8;
-    let h = ((start.height as f64 + dy) / DRAG_SNAP).round() * DRAG_SNAP;
+    // no move up or down keeps the height as it is (a 250 px card is not pulled to 248 by a sideways drag)
+    let h = if dy == 0.0 { start.height as f64 } else { ((start.height as f64 + dy) / DRAG_SNAP).round() * DRAG_SNAP };
     let height = h.clamp(MIN_HEIGHT as f64, MAX_HEIGHT as f64) as u16;
     CardSpan { cols, height }
 }

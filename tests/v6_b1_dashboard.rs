@@ -157,8 +157,8 @@ fn b1_layout_switches_keep_every_card_on_the_page() {
 }
 
 #[test]
-fn b1_the_new_fields_are_saved_and_read_back_and_the_format_is_version_9() {
-    assert_eq!(PROJECT_VERSION, 9);
+fn b1_the_new_fields_are_saved_and_read_back_and_the_format_is_version_10() {
+    assert_eq!(PROJECT_VERSION, 10);
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/phase9_replay/proj/phase9_replay.mpproj");
     let mut p: Project = load_project(&path).expect("the project");
     let mut a = kpi("a");
