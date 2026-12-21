@@ -295,3 +295,12 @@ Shots: `pivotry/v6-shots/r2/compare_Preflight.png`, `app_microparquet_Burst.png`
 - [ ] A column with blank cells, or an account-number column (over 200 values): the job fails with a plain message and writes nothing.
 - [ ] Viewer mode: Preflight and Burst PDF still work (they change nothing in the report).
 - [ ] Known gaps (docs/v6-r2-decisions.md): no pivot or chart in a burst, new Burst dialog (prototype just prints), colours are the edition's.
+
+## E1: Step language (PR in progress)
+Shot: `pivotry/v6-shots/e1/app_microparquet_Steps.png`. Full guide: `docs/v6-step-guide.md` (made from the code).
+- [ ] Data page ▸ side panel ▸ Steps: under each step's name is its written form in small mono text, e.g. `Table.Round(Prev, "Balance", 2)`. A long line ends in "…"; pointing at it shows the whole line.
+- [ ] Round, Round up and Round down (Transform ▸ Round) show `Table.Round`, `Table.RoundUp`, `Table.RoundDown` with the column and places you picked.
+- [ ] Turn a step off (eye button): its line ends with `off = true`. Turn it on: that goes away.
+- [ ] A filter, a sort, a pivot and an SQL step each show a line that names the columns and values you chose (nothing is lost; only defaults are left out).
+- [ ] Pivotry: open a project with a banking step: it still says "Unavailable step (needs the Banking add-on)".
+- [ ] Read docs/v6-step-guide.md: is the wording and are the command names (Table.Filter, Table.Pivot, Bank.RateShock …) what you want? E2's editor will use these names.
