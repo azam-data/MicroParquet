@@ -940,7 +940,7 @@ fn a_60_character_title_and_a_7_digit_count_keep_the_tag_off_the_title_line_and_
                 let out = ctx.run(input.clone(), |c| {
                     egui::CentralPanel::default().show(c, |ui| {
                         ui.allocate_ui(egui::vec2(row_w, 200.0), |ui| {
-                            let spec = StepRowSpec { title, struck: false, title_color: tk.ink, tag, count, detail, detail_color: tk.muted };
+                            let spec = StepRowSpec { title, struck: false, title_color: tk.ink, tag, count, detail, detail_color: tk.muted, code: false };
                             ui.set_width(row_w);
                             rects = Some((ui.min_rect(), step_row_head(ui, &spec)));
                         });

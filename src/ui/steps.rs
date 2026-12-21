@@ -37,6 +37,8 @@ pub(crate) struct StepRowSpec<'a> {
     pub count: &'a str,
     pub detail: &'a str,
     pub detail_color: egui::Color32,
+    /// The detail is the step's written form (v6 E1): mono, at the prototype's code size.
+    pub code: bool,
 }
 
 /// Where the parts of a step row were drawn.
@@ -155,7 +157,7 @@ pub(crate) fn step_row_head(ui: &mut egui::Ui, s: &StepRowSpec) -> StepRowRects 
         });
     });
     if !s.detail.is_empty() || (tag_rt.is_some() && !tag_on_title) {
-        let detail_rt = egui::RichText::new(s.detail).size(theme::TEXT_SMALL).color(s.detail_color);
+        let detail_rt = if s.code { theme::mono(s.detail).size(theme::STEP_CODE_SIZE) } else { egui::RichText::new(s.detail).size(theme::TEXT_SMALL) }.color(s.detail_color);
         ui.horizontal(|ui| {
             if let (false, Some(t)) = (tag_on_title, tag_rt) {
                 rects.tag = Some(ui.label(t).rect);
@@ -920,10 +922,11 @@ impl MicroParquetApp {
                                     None
                                 };
                                 let c = if beyond { None } else { tab.step_counts.get(i + 1).copied() };
-                                let detail = if let TransformStep::Unavailable { kind, .. } = step.inner() {
-                                    format!("Unavailable step (needs the Banking add-on): {}", kind)
+                                // the step's written form, as the prototype's Steps list shows it (v6 E1)
+                                let (detail, code) = if let TransformStep::Unavailable { kind, .. } = step.inner() {
+                                    (format!("Unavailable step (needs the Banking add-on): {}", kind), false)
                                 } else {
-                                    step.short_label()
+                                    (micro_parquet::steps_lang::write_step(step), true)
                                 };
                                 let spec = StepRowSpec {
                                     title: step.title(),
@@ -933,6 +936,7 @@ impl MicroParquetApp {
                                     count: &count_text(c),
                                     detail: &detail,
                                     detail_color: if issue.is_some() { tk.danger } else { tk.muted },
+                                    code,
                                 };
                                 row_rects.push(step_row_head(ui, &spec));
                                 if let Some(x) = issue {
