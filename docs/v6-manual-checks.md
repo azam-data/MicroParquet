@@ -376,3 +376,14 @@ Shot: `pivotry/v6-shots/g2/SqlEditor-linked.png` (+ dark). Choices and gaps: doc
 - [ ] Rename the Branch master tab: Accounts stops with "there is no table called 'Branch master' in this project's model…" (it never reads another table). Rename it back: Accounts works again.
 - [ ] Point Branch master at a file without one of its columns (next month's file with a column dropped): Accounts says the table "has changed since this step was saved" and names the column.
 - [ ] Step log ▸ Replay on another file, with the project open: an SQL step that reads Branch master still reads the project's Branch master (only the open table's file changes). Share ▸ Python export of such a table says it can't follow links between tabs.
+
+## G3a: Model and Measures as written steps; Trim, UPPERCASE, formula column, Check total
+Shot: `pivotry/v6-shots/g3a/StepLog-Model.png` (+ dark). Choices and gaps: docs/v6-g3a-decisions.md.
+- [ ] Open a project with a link and two formula measures. Data ▸ View ▸ Advanced Step Editor ▸ Model: the page shows `Model.Link("…", "…", keys = […])`, `Model.AsOf(…)` and (with a calendar) `Model.Calendar(year_starts = …, week_starts = …)`, then the change notes. Measures shows `Measure.Add(…)` per formula measure.
+- [ ] On Model, change `Model.AsOf("latest")` to a D/M/Y date and press ✓ Check: "Model: n link(s), as-of … read back and pass their checks". Apply changes: the Model page shows that as-of date; one Undo takes it back; the step log has "Change the model in the step log editor".
+- [ ] On Model, type a key column the lookup does not have and press Check: refused with the Edit Relationship dialog's words. Type a `Measure.…` line on the Model page: refused ("Pick Measures or All").
+- [ ] On Measures, edit a measure's formula or folder and Apply: the Measures page shows it. Delete the line of a measure a pivot or KPI card uses and Apply: refused, naming the pivot or card.
+- [ ] Data ▸ Transform: select a text column, press Trim & Clean, then UPPERCASE: two steps (`Table.Trim`, `Text.Upper`), values trimmed and in capitals. On a number column they say it is not text.
+- [ ] Select Balance, press Check total…: a step "Check total: Balance = … (stops if not)" with the total over every row (matches the status bar control total). Change an earlier step so the total changes: the table stops with "Check total stopped the steps: the total of 'Balance' is …, not … (a difference of …)".
+- [ ] In the step editor, add `Table.AddColumn(Prev, "Spread_Bps", "(Rate_Pct - Cost_Of_Funds) * 100")` under a table and Apply: a new column with the values. A wrong column name stops the step in plain words.
+- [ ] Save, close and reopen a project with these steps: they run the same (format is now 13; a version 12 file is refused with the "older version" message).

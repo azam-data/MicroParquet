@@ -2693,12 +2693,10 @@ pub fn apply_steps_to(lf: LazyFrame, steps: &[TransformStep]) -> Result<LazyFram
 pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame> {
     match step {
         TransformStep::Skipped { .. } | TransformStep::Unavailable { .. } => Ok(lf),
-        TransformStep::SelectAndReorderColumns { cols } => {
-            let exprs: Vec<Expr> = cols.iter().map(|c| col(c)).collect();
-            Ok(lf.select(exprs))
-        }
+        TransformStep::SelectAndReorderColumns { cols } => Ok(lf.select(cols.iter().map(|c| col(c)).collect::<Vec<Expr>>())),
         TransformStep::RenameColumn { old_name, new_name } => Ok(lf.rename([old_name.as_str()], [new_name.as_str()])),
         TransformStep::RoundColumn { column, mode, places } => crate::round::apply_round(lf, column, *mode, *places),
+        s @ (TransformStep::ChangeCase { .. } | TransformStep::TrimText { .. } | TransformStep::FormulaColumn { .. } | TransformStep::CheckTotal { .. }) => crate::text_steps::apply(lf, s),
         TransformStep::ConvertToNumber { columns } => {
             let mut lf = lf;
             let schema = lf

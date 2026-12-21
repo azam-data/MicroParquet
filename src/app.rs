@@ -1633,7 +1633,7 @@ impl MicroParquetApp {
                     return Err(format!("The measure '{}' is not in the model any more.", name));
                 }
                 let before = self.measures_state();
-                let keep = micro_parquet::measures::MeasureMeta { kind: Default::default(), date_column: None, across_dates: Default::default(), ..meta };
+                let keep = micro_parquet::steps_lang::measure_cmds::model_meta(meta);
                 if keep == micro_parquet::measures::MeasureMeta::default() {
                     self.project.model.measure_meta.remove(&name);
                 } else {
@@ -1644,29 +1644,7 @@ impl MicroParquetApp {
                 Ok(format!("Saved the folder and target of [{name}]."))
             }
             MeasuresAction::DeleteFormula(name) => {
-                let users: Vec<String> = {
-                    let (engine, _) = self.project.model.formula_engine();
-                    engine.measures.iter().filter(|(n, e)| **n != name && micro_parquet::formula_measures::referenced_measures(&engine, e).contains(&name)).map(|(n, _)| format!("[{n}]")).collect()
-                };
-                // R11: and the pivots and KPI cards that show it
-                let mut users = users;
-                let shows = |v: &micro_parquet::models::PivotValue| v.agg == micro_parquet::models::PivotAgg::Formula && v.field == name;
-                for t in &self.tabs {
-                    if t.steps.iter().any(|st| st.as_pivot_spec().is_some_and(|p| p.values.iter().any(shows))) {
-                        users.push(format!("the pivot in '{}'", t.title));
-                    }
-                }
-                if let Some(d) = &self.project.dashboard {
-                    for p in &d.pages {
-                        for it in &p.items {
-                            if let micro_parquet::dashboard::DashItemKind::Kpi(k) = &it.kind {
-                                if matches!(&k.source, micro_parquet::kpi::KpiSource::Value { value, .. } if shows(value)) {
-                                    users.push(format!("the KPI card '{}' on '{}'", k.title, p.title));
-                                }
-                            }
-                        }
-                    }
-                }
+                let users = self.formula_measure_users(&name);
                 if !users.is_empty() {
                     return Err(format!("[{}] is used by {}. Change those first.", name, users.join(", ")));
                 }

@@ -9,7 +9,11 @@ pub mod complete;
 pub mod guide;
 #[cfg(feature = "banking")]
 pub mod guide_bank;
+pub mod guide_pages;
 pub mod log;
+pub mod measure_cmds;
+pub mod model_cmds;
+pub mod pages;
 pub mod syntax;
 
 use crate::models::TransformStep;
@@ -266,6 +270,12 @@ pub(crate) fn read_call(call: &Call) -> anyhow::Result<TransformStep> {
 pub fn guide_text() -> String {
     let mut out = format!("{}\n\n", guide::GENERAL);
     for c in commands() {
+        out.push_str(&guide::command_text(c));
+        out.push('\n');
+    }
+    out.push_str(guide::PAGES_GENERAL);
+    out.push_str("\n\n");
+    for c in guide_pages::PAGE_COMMANDS {
         out.push_str(&guide::command_text(c));
         out.push('\n');
     }

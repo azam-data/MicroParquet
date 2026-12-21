@@ -17,8 +17,8 @@ const FAIL_LINES: usize = 2_500;
 const GRANDFATHERED: &[(&str, usize)] = &[
     ("src/banking.rs", 2612),
     ("src/charts/layout.rs", 2737),
-    ("src/engine.rs", 4510),
-    ("src/models.rs", 3452),
+    ("src/engine.rs", 4508),
+    ("src/models.rs", 3446),
     ("src/pdf_publications.rs", 3071),
     ("src/ui/render_tests_p6.rs", 2824),
     ("src/ui/render_tests_p8.rs", 3579),

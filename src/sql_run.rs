@@ -234,6 +234,19 @@ pub fn tidy(text: &str) -> String {
     format!("{}\n", joined.trim())
 }
 
+/// The join kinds' names in the join dialog (kept here so `models.rs` stays under its size cap).
+impl crate::models::SqlJoinKind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            crate::models::SqlJoinKind::Left => "LEFT JOIN (All Left + Matching Right)",
+            crate::models::SqlJoinKind::Inner => "INNER JOIN (Matching Rows Only)",
+            crate::models::SqlJoinKind::Full => "FULL OUTER JOIN (All Rows Both Sides)",
+            crate::models::SqlJoinKind::Anti => "ANTI JOIN (Rows in Left MISSING in Right)",
+            crate::models::SqlJoinKind::Semi => "SEMI JOIN (Rows in Left PRESENT in Right)",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,3 +290,4 @@ mod tests {
         assert_eq!(of("Balance"), None);
     }
 }
+

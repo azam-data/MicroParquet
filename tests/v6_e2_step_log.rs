@@ -91,16 +91,16 @@ fn e2_sections_name_their_table_and_mistakes_name_their_line() {
 fn e2_the_log_text_pages_and_audit_csv() {
     let lines = vec![line("Data", "Add step: Filter (table 'A')"), line("Model", "Add link, \"A\" to \"B\""), line("Home", "Set units to Crore")];
     let tables = vec![bare_recipe("A", vec![TransformStep::RenameColumn { old_name: "x".into(), new_name: "y".into() }])];
-    let all = write_log(&tables, &lines, None, false);
+    let all = write_log(&tables, &[], &lines, None, false);
     assert!(all.contains("Data.Table(\"A\")\nTable.RenameColumn(Prev, \"x\", \"y\")\n"), "{all}");
     assert!(all.contains("// #2 · Model · 2026-12-21 10:00:00 · azam\n// Add link"), "{all}");
     // the notes are never run: the text reads back to the tables
     let back = read_sections(&all, false).unwrap();
     assert_eq!(back.len(), 1);
     assert_eq!(serde_json::to_value(&back[0].recipe.steps).unwrap(), serde_json::to_value(&tables[0].steps).unwrap());
-    let model = write_log(&tables, &lines, Some("Model"), false);
+    let model = write_log(&tables, &[], &lines, Some("Model"), false);
     assert!(!model.contains("Data.Table") && model.contains("// #2 · Model") && !model.contains("#1"), "{model}");
-    assert!(write_log(&tables, &lines, None, true).contains("Data.Table(\"A\", format = "));
+    assert!(write_log(&tables, &[], &lines, None, true).contains("Data.Table(\"A\", format = "));
     let counts = page_counts(&lines);
     assert_eq!(counts[0], ("All".to_string(), 3));
     assert_eq!(counts.iter().find(|(p, _)| p == "Model").map(|c| c.1), Some(1));

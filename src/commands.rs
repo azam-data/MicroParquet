@@ -50,6 +50,12 @@ pub enum CommandId {
     TextToNumber,
     /// v6 D1: Data ▸ Transform ▸ Round ▾: the Round menu for the selected column.
     Round,
+    /// v6 G3a: Data ▸ Transform ▸ Trim & Clean: the selected text column's spaces trimmed (Table.Trim).
+    TrimClean,
+    /// v6 G3a: Data ▸ Transform ▸ UPPERCASE: the selected text column in capitals (Text.Upper).
+    Uppercase,
+    /// v6 G3a: Data ▸ Transform ▸ Check total…: a Check.Total step with the selected number column's total now.
+    CheckTotal,
     // Banking
     #[cfg(feature = "banking")]
     Buckets,
@@ -271,6 +277,9 @@ pub const COMMANDS: &[Command] = &[
     c(I::ColumnsTypes, "Columns and types of the file\u{2026}", G::File, "schema import read again header delimiter types re-read", N::Tab),
     c(I::TextToNumber, "Text \u{2192} number (selected column)", G::Transform, "convert set to number amount parse cast", N::Tab),
     c(I::Round, "Round the selected column\u{2026}", G::Transform, "round up down decimals places roundup rounddown excel", N::Tab),
+    c(I::TrimClean, "Trim & Clean the selected column", G::Transform, "trim spaces clean whitespace strip table.trim", N::Tab),
+    c(I::Uppercase, "UPPERCASE the selected column", G::Transform, "upper capitals case text.upper", N::Tab),
+    c(I::CheckTotal, "Check total of the selected column\u{2026}", G::Transform, "control total stop reconcile check.total balance", N::Tab),
     #[cfg(feature = "banking")]
     c(I::Buckets, "Maturity bucketer (SLP / LCR / custom)\u{2026}", G::Banking, "alm gap liquidity tenor", N::Tab),
     #[cfg(feature = "banking")]
@@ -500,7 +509,10 @@ pub fn adds_step_to_active_tab(id: CommandId) -> bool {
         | CommandId::CleanBreaks
         | CommandId::SplitDate
         | CommandId::TextToNumber
-        | CommandId::Round => true,
+        | CommandId::Round
+        | CommandId::TrimClean
+        | CommandId::Uppercase
+        | CommandId::CheckTotal => true,
         #[cfg(feature = "banking")]
         CommandId::Buckets
         | CommandId::RateProfile

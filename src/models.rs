@@ -2098,18 +2098,6 @@ pub enum SqlJoinKind {
     Semi,
 }
 
-impl SqlJoinKind {
-    pub fn label(&self) -> &'static str {
-        match self {
-            SqlJoinKind::Left => "LEFT JOIN (All Left + Matching Right)",
-            SqlJoinKind::Inner => "INNER JOIN (Matching Rows Only)",
-            SqlJoinKind::Full => "FULL OUTER JOIN (All Rows Both Sides)",
-            SqlJoinKind::Anti => "ANTI JOIN (Rows in Left MISSING in Right)",
-            SqlJoinKind::Semi => "SEMI JOIN (Rows in Left PRESENT in Right)",
-        }
-    }
-}
-
 macro_rules! define_transform_step {
     (
         $(
@@ -2539,6 +2527,10 @@ define_transform_step! {
     },
     /// v6 D1: one number column rounded in place (Round, Round up, Round down; 0 to 6 places): see `crate::round`.
     RoundColumn { column: String, mode: crate::round::RoundMode, places: u8 },
+    ChangeCase { columns: Vec<String>, case: crate::text_steps::TextCase },
+    TrimText { columns: Vec<String> },
+    FormulaColumn { new_col: String, formula: String },
+    CheckTotal { column: String, expected: f64, tolerance: f64 },
 }
 
 /// The saved names of the step kinds a person can make (all but `Unavailable`), for the v6 D1 ribbon test.
@@ -2624,6 +2616,7 @@ impl TransformStep {
             TransformStep::PythonScript { .. } => "Python",
             TransformStep::SplitDate { .. } => "Split date",
             TransformStep::RoundColumn { mode, .. } => mode.label(),
+            s @ (TransformStep::ChangeCase { .. } | TransformStep::TrimText { .. } | TransformStep::FormulaColumn { .. } | TransformStep::CheckTotal { .. }) => crate::text_steps::kind_label(s),
             TransformStep::Unavailable { .. } => "Unavailable step",
             TransformStep::Skipped { .. } => "Off",
         }
@@ -2662,6 +2655,7 @@ impl TransformStep {
             TransformStep::SelectAndReorderColumns { cols } => format!("Select/Order {} Cols", cols.len()),
             TransformStep::RenameColumn { old_name, new_name } => format!("Rename {} -> {}", old_name, new_name),
             TransformStep::RoundColumn { column, mode, places } => crate::round::step_label(column, *mode, *places),
+            s @ (TransformStep::ChangeCase { .. } | TransformStep::TrimText { .. } | TransformStep::FormulaColumn { .. } | TransformStep::CheckTotal { .. }) => crate::text_steps::short_label(s),
             TransformStep::ConvertToNumber { columns } => {
                 format!("Set to Number: {}", columns.join(", "))
             }
