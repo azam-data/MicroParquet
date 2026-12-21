@@ -79,6 +79,7 @@ pub mod report_burst;
 pub mod report_marks;
 pub mod report_studio;
 pub mod steps_lang;
+pub mod step_replay;
 #[cfg(feature = "banking")]
 pub mod rules;
 pub mod connectors;

@@ -285,7 +285,7 @@ pub fn replay(fixture: &Path, work: &Path) -> BTreeMap<String, String> {
     // the macros: the rows each gives on the deposits file
     let deposits = csv_source(&work.join("data/Deposits.csv"));
     for (stem, _) in macros() {
-        let r = micro_parquet::macros::load_macro_from_file(&work.join(format!("{stem}.mpq.json"))).unwrap_or_else(|e| panic!("{stem}: {e:#}"));
+        let r = micro_parquet::steps_lang::log::load_recipe_file(&work.join(format!("{stem}.pivlog"))).unwrap_or_else(|e| panic!("{stem}: {e:#}"));
         got.insert(format!("macro:{stem}"), rows_hash(&deposits, &r.steps, &paths.temp_dir));
     }
 
@@ -337,7 +337,7 @@ pub fn generate(out: &Path, scratch: &Path) {
     std::fs::write(out.join("data/Branches.csv"), BRANCHES_CSV).expect("branches");
     for (stem, steps) in macros() {
         let recipe = MacroRecipe { name: stem.to_string(), description: String::new(), created_at: "2026-11-23 10:00:00".into(), enforce_balance_control: false, control_column: None, optional_ingestion_schema: None, steps, summary: Default::default() };
-        micro_parquet::macros::save_macro_to_file(&recipe, &out.join(format!("{stem}.mpq.json"))).expect("saves the macro");
+        micro_parquet::steps_lang::log::save_recipe_file(&recipe, &out.join(format!("{stem}.pivlog"))).expect("saves the macro");
     }
     micro_parquet::charts::library::save_chart(&out.join("charts"), "Deposits drill", &drill_chart()).expect("saves the chart");
     micro_parquet::charts::library::save_chart(&out.join("charts"), "Deposits by month", &month_chart()).expect("saves the chart");

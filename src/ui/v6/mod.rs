@@ -24,6 +24,7 @@ pub mod project_name;
 pub mod quick_analytics;
 pub mod rail;
 pub mod settings;
+pub mod step_editor;
 pub mod top_bar;
 pub mod viewer_share;
 pub mod visuals;
@@ -352,4 +353,49 @@ pub mod words {
         ];
     }
 
+
+    /// v6 E2: the step log editor (prototype `renderIdeModal` for 'steps', `renderStepLogSidebar`, `validateStepScript`,
+    /// `replayStepLog`).
+    pub mod steplog {
+        pub const BADGE: &str = "Project step log";
+        pub const TITLE: &str = "Every change in this project, on every page";
+        pub const CHECK: &str = "\u{2713} Check";
+        pub const EXPORT: &str = "Export log";
+        pub const IMPORT: &str = "Import log";
+        pub const AUDIT: &str = "Audit CSV";
+        pub const TIDY: &str = "Tidy / Format";
+        pub const COPY: &str = "Copy";
+        pub const PASTE: &str = "Paste";
+        pub const PASTE_OFF: &str = "Click in the editor and press Ctrl+V: the app cannot read the clipboard from a button.";
+        pub const HELPER: &str = "? Helper";
+        pub const REPLAY: &str = "Replay on another file\u{2026}";
+        pub const APPLY: &str = "Apply changes";
+        pub const CLOSE: &str = "\u{2715}";
+        pub const PAGES: &str = "Pages";
+        pub const SIDE_NOTE: &str = "Saved in the project file. Undo and Redo add their own line.";
+        pub const REF_TITLE: &str = "Syntax reference and snippets";
+        pub const HIDE: &str = "Hide";
+        pub const SNIPPETS: &str = "Snippets (click to insert)";
+        pub const TABLES: &str = "Tables and columns";
+        /// The snippets: a title and the command whose guide example is inserted.
+        pub const SNIPPET_LIST: &[(&str, &str)] = &[("Keep some columns", "Table.SelectColumns"), ("Rename a column", "Table.RenameColumn"), ("Round a column", "Table.Round")];
+        pub const RES_TITLE: &str = "Check and audit";
+        pub const RES_META: &str = "Press \u{2713} Check";
+        pub const INTRO: &str = "This log is saved inside the project file. Every change on every page adds one line: who, when, which page and what changed.\n\nExport it, import it into another project, replay it on next month's file, or hand it to audit as a CSV.";
+        pub const REPLAY_TITLE: &str = "Replay this log on another file";
+        pub const REPLAY_STEPS: &[&str] = &[
+            "Pick next month's file (same columns).",
+            "The app runs the open table's steps in order.",
+            "It stops at the first step that cannot run (a missing column, a value of the wrong type) and says which one.",
+            "You get a new tab with the same steps. The model, measures, pivots, visuals, KPIs, dashboard and report stay as they are.",
+        ];
+        pub const CHOOSE_FILE: &str = "Choose file\u{2026}";
+        pub const CHECKING: &str = "Checking every step on its table\u{2026}";
+        pub const REPLAYING: &str = "Running the steps on the file\u{2026}";
+        pub const PAGE_HEAD: &str = "Page";
+        pub const STEPS_HEAD: &str = "Steps";
+        pub const DIRTY_PAGE: &str = "You have changes that are not applied. Apply them, or close the editor to drop them, before you pick another page.";
+        pub const NO_TABLES: &str = "There is no Data.Table line, so there are no steps to check. Open a table first.";
+        pub const NO_CHANGE: &str = "No step changed.";
+    }
 }

@@ -21,6 +21,8 @@ pub enum CommandId {
     LoadMacro,
     LoadMacroNewTab,
     PythonExport,
+    /// v6 E2: the step log editor (every change in the project; check, export, import, audit, replay).
+    StepEditor,
     SavedRuns,
     Quit,
     // Edit
@@ -240,10 +242,11 @@ pub const COMMANDS: &[Command] = &[
     c(I::ProjectSave, "Save project", G::File, "workspace session tabs steps pivots charts mpproj", N::Nothing),
     c(I::ProjectSaveAs, "Save project as\u{2026}", G::File, "workspace session copy rename mpproj", N::Nothing),
     c(I::ProjectClose, "Close project", G::File, "workspace session end tabs mpproj", N::Project),
-    c(I::SaveMacro, "Save steps as a macro\u{2026}", G::File, "recipe mpq json", N::Tab),
-    c(I::LoadMacro, "Load and replay a macro on this tab\u{2026}", G::File, "recipe mpq json apply", N::Tab),
-    c(I::LoadMacroNewTab, "Load and replay a macro into a new tab\u{2026}", G::File, "recipe mpq json apply", N::Tab),
+    c(I::SaveMacro, "Save steps as a macro\u{2026}", G::File, "recipe pivlog mplog", N::Tab),
+    c(I::LoadMacro, "Load and replay a macro on this tab\u{2026}", G::File, "recipe pivlog mplog apply", N::Tab),
+    c(I::LoadMacroNewTab, "Load and replay a macro into a new tab\u{2026}", G::File, "recipe pivlog mplog apply", N::Tab),
     c(I::PythonExport, "Export the steps as a Python script\u{2026}", G::File, "py polars code", N::Tab),
+    c(I::StepEditor, "Advanced step editor: the project's step log\u{2026}", G::File, "steps log history audit csv replay recipe export import check pivlog mplog", N::Nothing),
     c(I::DqScorecard, "Data-quality scorecard\u{2026}", G::Edit, "data checks dq completeness unique duplicate blank range consistency control total gl rag green amber red score hygiene", N::Tab),
     c(I::SavedRuns, "Saved tool runs: re-run one\u{2026}", G::File, "repeat again rerun result tab gap ladder irrbb reconcile json inputs", N::Nothing),
     c(I::Quit, "Quit", G::File, "exit close", N::Nothing),

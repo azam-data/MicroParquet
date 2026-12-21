@@ -76,7 +76,7 @@ pub(crate) fn run_headless_cli(args: &crate::CliArgs, paths: &PortablePaths) -> 
         .eq_ignore_ascii_case("parquet");
 
     let (cfg, steps, recipe_control) = if let Some(m_path) = &args.macro_file {
-        let recipe = load_macro_from_file(m_path)?;
+        let recipe = load_recipe_file(m_path)?;
         let control = recipe.control_column.clone();
         let ing = if is_parquet {
             match recipe.optional_ingestion_schema {

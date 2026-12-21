@@ -1,0 +1,815 @@
+//! v6 E2: the step log editor (Data ▸ View ▸ Advanced Step Editor, Ctrl+K). A full-screen dialog as the prototype's
+//! `openIdeEditor('steps')`: the pages list, the log as text (each table's steps, then every change as a note), the helper,
+//! and the Check and audit pane. Check, Export, Import, Audit CSV and Replay call the engine (`steps_lang::log`,
+//! `step_replay`); Apply changes goes through the one change path, one change per table whose steps changed.
+
+use crate::ui::prelude::*;
+use crate::ui::theme_steplog as t;
+use crate::ui::v6::model::{button, button_size, caps, colours, galley, line_h, Look, Mc};
+use crate::ui::v6::words::steplog as w;
+use micro_parquet::models::MacroRecipe;
+use micro_parquet::step_replay::{StepLogDone, TableCheck};
+use micro_parquet::steps_lang::log as slog;
+
+/// What the right-hand pane shows.
+#[derive(Clone, Debug)]
+pub(crate) enum Pane {
+    Intro,
+    Busy(&'static str),
+    Message { ok: bool, text: String },
+    Check(Vec<TableCheck>),
+    Replay,
+}
+
+/// The editor while it is open.
+#[derive(Clone, Debug)]
+pub(crate) struct StepEditor {
+    /// "All" or a page name.
+    pub page: String,
+    pub text: String,
+    /// The text as the app last wrote it: the editor has changes when `text` differs.
+    pub shown: String,
+    pub helper: bool,
+    pub pane: Pane,
+    pub res_w: f32,
+    pub ref_h: f32,
+}
+
+impl StepEditor {
+    pub(crate) fn dirty(&self) -> bool {
+        self.text != self.shown
+    }
+}
+
+/// A button press (or other act) in the editor this frame.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Act {
+    Check,
+    Export,
+    Import,
+    Audit,
+    Tidy,
+    Copy,
+    Helper,
+    Replay,
+    ChooseReplayFile,
+    Apply,
+    Close,
+    Page(String),
+    Insert(String),
+}
+
+const KEYWORDS: &[&str] = &["Table", "Text", "Data", "Bank", "Step", "Check", "Model", "Measure", "Pivot", "Visual", "Kpi", "Dashboard", "Report"];
+
+/// The editor's colours: the prototype's `.tok-*` classes.
+fn highlight(text: &str, dark: bool, ink: egui::Color32) -> egui::text::LayoutJob {
+    let pick = |c: (egui::Color32, egui::Color32)| if dark { c.1 } else { c.0 };
+    let size = t::SLOG_CODE_TEXT;
+    let fmt = |colour: egui::Color32, italic: bool| egui::TextFormat { font_id: egui::FontId::new(size, egui::FontFamily::Monospace), color: colour, italics: italic, line_height: Some(size * t::SLOG_CODE_LINE), ..Default::default() };
+    let mut job = egui::text::LayoutJob::default();
+    let b = text.as_bytes();
+    let mut i = 0;
+    let mut plain_from = 0;
+    let flush = |job: &mut egui::text::LayoutJob, from: usize, to: usize| {
+        if to > from {
+            job.append(&text[from..to], 0.0, fmt(ink, false));
+        }
+    };
+    while i < b.len() {
+        let c = b[i];
+        let prev_word = i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_');
+        let (end, colour, italic) = if c == b'/' && b.get(i + 1) == Some(&b'/') {
+            (text[i..].find('\n').map_or(b.len(), |n| i + n), pick(t::SLOG_TOK_CMT), true)
+        } else if c == b'"' {
+            let mut j = i + 1;
+            while j < b.len() && b[j] != b'"' && b[j] != b'\n' {
+                j += if b[j] == b'\\' { 2 } else { 1 };
+            }
+            ((j + 1).min(b.len()), pick(t::SLOG_TOK_STR), false)
+        } else if c.is_ascii_digit() && !prev_word {
+            let mut j = i;
+            while j < b.len() && (b[j].is_ascii_digit() || b[j] == b'.') {
+                j += 1;
+            }
+            (j, pick(t::SLOG_TOK_NUM), false)
+        } else if c.is_ascii_alphabetic() && !prev_word {
+            let mut j = i;
+            while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
+                j += 1;
+            }
+            if b.get(j) == Some(&b'.') && KEYWORDS.contains(&&text[i..j]) {
+                (j, pick(t::SLOG_TOK_KW), false)
+            } else {
+                i = j;
+                continue;
+            }
+        } else {
+            i += 1;
+            continue;
+        };
+        flush(&mut job, plain_from, i);
+        let mut f = fmt(colour, italic);
+        if colour == pick(t::SLOG_TOK_KW) {
+            f.font_id.family = theme::family_mono_semibold();
+        }
+        job.append(&text[i..end], 0.0, f);
+        i = end;
+        plain_from = end;
+    }
+    flush(&mut job, plain_from, b.len());
+    job.wrap.max_width = f32::INFINITY;
+    job
+}
+
+/// A paragraph that wraps at `width`, with the line height `lead` × size.
+fn para(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egui::Color32, width: f32, lead: f32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple(s.to_string(), egui::FontId::new(size, family), colour, width.max(1.0));
+    for sec in &mut job.sections {
+        sec.format.line_height = Some(size * lead);
+    }
+    ui.fonts(|f| f.layout_job(job))
+}
+
+impl MicroParquetApp {
+    /// The open tables (not chart tabs) as sections with only a name and steps.
+    pub(crate) fn step_log_tables(&self) -> Vec<MacroRecipe> {
+        self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| slog::bare_recipe(&t.title, t.steps.clone())).collect()
+    }
+
+    fn step_log_text(&self, page: &str) -> String {
+        let page = (page != "All").then_some(page);
+        slog::write_log(&self.step_log_tables(), &self.project.step_log, page, false)
+    }
+
+    /// Opens the editor on every page.
+    pub(crate) fn open_step_log_editor(&mut self) {
+        let text = self.step_log_text("All");
+        self.shell6.step_editor = Some(StepEditor { page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H });
+    }
+
+    fn step_editor_pane(&mut self, pane: Pane) {
+        if let Some(e) = self.shell6.step_editor.as_mut() {
+            e.pane = pane;
+        }
+    }
+
+    fn step_editor_say(&mut self, ok: bool, text: impl Into<String>) {
+        self.step_editor_pane(Pane::Message { ok, text: text.into() });
+    }
+
+    /// The index of the open table named `name`; two tables with that name is a mistake (the text could not say which).
+    fn step_log_tab(&self, name: &str, line: usize) -> Result<usize, String> {
+        let found: Vec<usize> = self.tabs.iter().enumerate().filter(|(_, t)| !self.chart_tabs.contains_key(&t.id) && t.title == name).map(|(i, _)| i).collect();
+        match found.as_slice() {
+            [i] => Ok(*i),
+            [] => Err(format!("Line {line}: no open table is named \"{name}\". Open it, or change the name on the Data.Table line.")),
+            _ => Err(format!("Line {line}: {} open tables are named \"{name}\". Rename one so the steps say which table they are for.", found.len())),
+        }
+    }
+
+    /// The editor's sections, each with its table, or the first mistake.
+    fn step_log_sections(&self, text: &str) -> Result<Vec<(usize, slog::Section)>, String> {
+        let sections = slog::read_sections(text, false).map_err(|e| format!("{e:#}"))?;
+        sections.into_iter().map(|s| self.step_log_tab(&s.recipe.name, s.line).map(|i| (i, s))).collect()
+    }
+
+    fn step_editor_check(&mut self, text: &str) {
+        let sections = match self.step_log_sections(text) {
+            Ok(s) if s.is_empty() => return self.step_editor_say(false, w::NO_TABLES),
+            Ok(s) => s,
+            Err(e) => return self.step_editor_say(false, e),
+        };
+        let jobs: Vec<(TabSource, Option<String>, slog::Section)> = sections.into_iter().filter_map(|(i, s)| self.tabs.get(i).map(|t| (t.source.clone(), t.control_col.clone(), s))).collect();
+        let temp = self.paths.temp_dir.clone();
+        self.step_editor_pane(Pane::Busy(w::CHECKING));
+        self.jobs.submit(micro_parquet::jobs::JobKey::unique(micro_parquet::jobs::JobKind::StepLog), "Checking the steps", true, move |ctx| {
+            let mut out = Vec::new();
+            for (source, control, section) in &jobs {
+                ctx.check()?;
+                out.push(micro_parquet::step_replay::check_table(source, control.as_deref(), section, &temp)?);
+            }
+            Ok(micro_parquet::tab_jobs::JobOutput::StepLog(Box::new(StepLogDone::Check(out))))
+        });
+    }
+
+    fn step_editor_apply(&mut self, text: &str) {
+        let sections = match self.step_log_sections(text) {
+            Ok(s) => s,
+            Err(e) => return self.step_editor_say(false, e),
+        };
+        if let Some(s) = sections.iter().find(|(_, s)| s.has_recipe_fields) {
+            return self.step_editor_say(false, format!("Line {}: Apply changes takes steps only. A recipe's settings (control column, file types) are loaded with Data \u{25b8} Share \u{25b8} Macros \u{25b8} Load macro.", s.1.line));
+        }
+        let mut changed = 0;
+        for (idx, s) in sections {
+            let steps = s.recipe.steps;
+            let same = self.tabs.get(idx).is_some_and(|t| serde_json::to_value(&t.steps).ok() == serde_json::to_value(&steps).ok());
+            if same {
+                continue;
+            }
+            if self.edit_tab(idx, "Change the steps in the step log editor", |t| {
+                t.steps = steps;
+                true
+            }) {
+                self.refresh_tab_at(idx, true, None);
+                changed += 1;
+            }
+        }
+        self.shell6.step_editor = None;
+        self.status_message = if changed == 0 { w::NO_CHANGE.to_string() } else { format!("Applied the step log editor's changes to {changed} table(s).") };
+    }
+
+    fn step_editor_export(&mut self, text: &str) {
+        let sections = match slog::read_sections(text, false) {
+            Ok(s) => s,
+            Err(e) => return self.step_editor_say(false, format!("{e:#}")),
+        };
+        let recipes: Vec<MacroRecipe> = sections.into_iter().map(|s| s.recipe).collect();
+        let body = format!("// {} step log, saved {}\n{}", micro_parquet::edition::APP_NAME, micro_parquet::change::time_now(), slog::write_log(&recipes, &self.project.step_log, None, true));
+        let ext = micro_parquet::edition::LOG_EXT;
+        let spec = crate::ui::save_dialog::SaveSpec::new(&format!("{} step log (*.{ext})", micro_parquet::edition::APP_NAME), ext, &format!("project_steps.{ext}"));
+        if let Some(p) = crate::ui::save_dialog::choose_save_path(&spec) {
+            match std::fs::write(&p, body) {
+                Ok(()) => self.step_editor_say(true, format!("Exported the log to {}.", p.display())),
+                Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
+            }
+        }
+    }
+
+    fn step_editor_audit(&mut self) {
+        let spec = crate::ui::save_dialog::SaveSpec::new("CSV (*.csv)", "csv", "project_audit_trail.csv");
+        if let Some(p) = crate::ui::save_dialog::choose_save_path(&spec) {
+            match std::fs::write(&p, slog::audit_csv(&self.project.step_log)) {
+                Ok(()) => self.step_editor_say(true, format!("Exported {} changes to {}.", self.project.step_log.len(), p.display())),
+                Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
+            }
+        }
+    }
+
+    fn pick_file(&mut self, filter: &str, exts: &[&str]) -> Option<std::path::PathBuf> {
+        #[cfg(test)]
+        {
+            let _ = (filter, exts);
+            self.test_pick.take()
+        }
+        #[cfg(not(test))]
+        {
+            rfd::FileDialog::new().add_filter(filter, exts).pick_file()
+        }
+    }
+
+    fn step_editor_import(&mut self) {
+        let filter = format!("{} step log or recipe", micro_parquet::edition::APP_NAME);
+        let Some(path) = self.pick_file(&filter, micro_parquet::edition::ACCEPTED_LOG_EXTS) else { return };
+        let read = std::fs::read_to_string(&path).map_err(|e| format!("Could not read {}: {e}", path.display())).and_then(|text| {
+            if text.trim_start().starts_with('{') {
+                return Err(format!("{} is a macro file of an older version (JSON); it cannot be imported.", path.display()));
+            }
+            slog::read_sections(&text, true).map_err(|e| format!("{}: {e:#}", path.display()))
+        });
+        let mut sections = match read {
+            Ok(s) if s.is_empty() => return self.step_editor_say(false, w::NO_TABLES),
+            Ok(s) => s,
+            Err(e) => return self.step_editor_say(false, e),
+        };
+        let mut note = String::new();
+        // one table whose name is not open: its steps are for the open table
+        if let ([s], Some(tab)) = (sections.as_mut_slice(), self.tabs.get(self.active_tab)) {
+            if self.step_log_tab(&s.recipe.name, s.line).is_err() {
+                note = format!(" Its table \"{}\" is not open, so its steps are put on \"{}\".", s.recipe.name, tab.title);
+                s.recipe.name = tab.title.clone();
+            }
+        }
+        if sections.iter().any(|s| s.has_recipe_fields) {
+            note.push_str(" The recipe's settings (control column, file types) are left out: load them with Data \u{25b8} Share \u{25b8} Macros.");
+        }
+        let n = sections.len();
+        let recipes: Vec<MacroRecipe> = sections.into_iter().map(|s| slog::bare_recipe(&s.recipe.name, s.recipe.steps)).collect();
+        let text = slog::write_log(&recipes, &self.project.step_log, None, false);
+        if let Some(e) = self.shell6.step_editor.as_mut() {
+            e.page = "All".to_string();
+            e.text = text;
+        }
+        self.step_editor_say(true, format!("Imported the steps of {n} table(s) from {}.{note} Press \u{2713} Check, then Apply changes.", path.display()));
+    }
+
+    fn step_editor_replay(&mut self, text: &str) {
+        let sections = match self.step_log_sections(text) {
+            Ok(s) => s,
+            Err(e) => return self.step_editor_say(false, e),
+        };
+        // the open table's steps, else the first table's
+        let Some((idx, section)) = sections.iter().find(|(i, _)| *i == self.active_tab).or(sections.first()).cloned() else {
+            return self.step_editor_say(false, w::NO_TABLES);
+        };
+        let Some(path) = self.pick_file("CSV or Parquet", &["csv", "txt", "parquet"]) else { return };
+        let like = self.tabs.get(idx).map(|t| t.source.clone());
+        let temp = self.paths.temp_dir.clone();
+        self.step_editor_pane(Pane::Busy(w::REPLAYING));
+        self.jobs.submit(micro_parquet::jobs::JobKey::unique(micro_parquet::jobs::JobKind::StepLog), "Replaying the steps", true, move |_ctx| {
+            let steps = section.recipe.steps;
+            let result = micro_parquet::step_replay::check_replay(&path, like.as_ref(), &steps, &section.step_lines, &temp)?;
+            Ok(micro_parquet::tab_jobs::JobOutput::StepLog(Box::new(StepLogDone::Replay { table: section.recipe.name, path, steps, result })))
+        });
+    }
+
+    /// The editor's job finished.
+    pub(crate) fn step_editor_done(&mut self, r: StepLogDone) {
+        match r {
+            StepLogDone::Check(v) => self.step_editor_pane(Pane::Check(v)),
+            StepLogDone::Replay { table, path, steps, result } => match result {
+                Err(stop) => self.step_editor_say(false, format!("Replay of \"{table}\" on {} stopped. {} No tab was opened.", path.display(), stop.text())),
+                Ok(source) => {
+                    let like = self.tabs.iter().find(|t| t.title == table);
+                    let (formats, summary) = like.map(|t| (t.col_formats.clone(), t.summary.clone())).unwrap_or_default();
+                    let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| table.clone());
+                    let n = steps.len();
+                    let id = self.create_tab_from_source_with(name.clone(), source, steps, formats, None);
+                    if !summary.is_empty() {
+                        self.pending_summary.insert(id, summary);
+                    }
+                    self.step_editor_say(true, format!("Every step of \"{table}\" runs on {}. It is open as the new tab \"{name}\" with the same {n} steps.", path.display()));
+                }
+            },
+        }
+    }
+
+    /// The editor's job failed or was stopped.
+    pub(crate) fn step_editor_failed(&mut self, msg: &str) {
+        self.step_editor_say(false, msg.to_string());
+    }
+
+    fn step_editor_act(&mut self, ctx: &egui::Context, act: Act) {
+        let Some(ed) = self.shell6.step_editor.clone() else { return };
+        match act {
+            Act::Check => self.step_editor_check(&ed.text),
+            Act::Export => self.step_editor_export(&ed.text),
+            Act::Import => self.step_editor_import(),
+            Act::Audit => self.step_editor_audit(),
+            Act::Tidy => match slog::read_sections(&ed.text, false) {
+                Ok(s) => {
+                    let recipes: Vec<MacroRecipe> = s.into_iter().map(|s| s.recipe).collect();
+                    let page = (ed.page != "All").then_some(ed.page.as_str());
+                    let text = slog::write_log(&recipes, &self.project.step_log, page, false);
+                    if let Some(e) = self.shell6.step_editor.as_mut() {
+                        e.text = text;
+                    }
+                }
+                Err(e) => self.step_editor_say(false, format!("{e:#}")),
+            },
+            Act::Copy => {
+                ctx.copy_text(ed.text.clone());
+                self.status_message = "Copied the step log.".to_string();
+            }
+            Act::Helper => {
+                if let Some(e) = self.shell6.step_editor.as_mut() {
+                    e.helper = !e.helper;
+                }
+            }
+            Act::Replay => self.step_editor_pane(Pane::Replay),
+            Act::ChooseReplayFile => self.step_editor_replay(&ed.text),
+            Act::Apply => self.step_editor_apply(&ed.text),
+            Act::Close => self.shell6.step_editor = None,
+            Act::Page(p) => {
+                if ed.dirty() {
+                    return self.step_editor_say(false, w::DIRTY_PAGE);
+                }
+                let text = self.step_log_text(&p);
+                if let Some(e) = self.shell6.step_editor.as_mut() {
+                    e.page = p;
+                    e.shown = text.clone();
+                    e.text = text;
+                }
+            }
+            Act::Insert(s) => {
+                if let Some(e) = self.shell6.step_editor.as_mut() {
+                    let id = egui::Id::new("slog_text");
+                    let at = egui::TextEdit::load_state(ctx, id).and_then(|st| st.cursor.char_range()).map(|r| r.primary.index).unwrap_or_else(|| e.text.chars().count());
+                    let byte = e.text.char_indices().nth(at).map_or(e.text.len(), |(b, _)| b);
+                    e.text.insert_str(byte, &s);
+                }
+            }
+        }
+    }
+
+    /// Draws the editor when it is open.
+    pub(crate) fn render_step_editor(&mut self, ctx: &egui::Context) {
+        if self.shell6.step_editor.is_none() {
+            return;
+        }
+        let m = colours(self.dark_mode);
+        let screen = ctx.screen_rect();
+        let mut acts: Vec<Act> = Vec::new();
+        // the scrim: a plain tint that takes the clicks outside the dialog (a click there closes it, as in the prototype,
+        // unless there are changes that are not applied)
+        let outside = egui::Area::new(egui::Id::new("slog_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                ui.painter().rect_filled(screen, 0.0, theme::search_scrim(self.dark_mode));
+                ui.allocate_rect(screen, egui::Sense::click()).clicked()
+            })
+            .inner;
+        let size = egui::vec2((screen.width() * t::SLOG_W_FRAC).min(screen.width() - 2.0 * t::SLOG_SCRIM_PAD), (screen.height() * t::SLOG_H_FRAC).min(screen.height() - 2.0 * t::SLOG_SCRIM_PAD));
+        let rect = egui::Rect::from_center_size(screen.center(), size);
+        let Some(mut ed) = self.shell6.step_editor.take() else { return };
+        let columns: Vec<(String, Vec<String>)> = self
+            .tabs
+            .iter()
+            .filter(|t| !self.chart_tabs.contains_key(&t.id))
+            .map(|t| (t.title.clone(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect()))
+            .collect();
+        let counts = slog::page_counts(&self.project.step_log);
+        let mut rects = Vec::new();
+        egui::Area::new(egui::Id::new("slog_dialog")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
+            ui.set_clip_rect(rect.expand(m.shadow_lg.blur + m.shadow_lg.offset.y));
+            let p = ui.painter();
+            p.add(m.shadow_lg.as_shape(rect, egui::Rounding::same(t::SLOG_RADIUS)));
+            p.rect(rect, egui::Rounding::same(t::SLOG_RADIUS), m.c.surface, egui::Stroke::new(1.0_f32, m.c.border));
+            ui.allocate_rect(rect, egui::Sense::hover());
+            let bar = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), t::SLOG_BAR_H));
+            toolbar(ui, bar, &ed, &m, &mut acts, &mut rects);
+            let body = egui::Rect::from_min_max(egui::pos2(rect.left(), bar.bottom()), rect.max);
+            body_ui(ui, body, &mut ed, &counts, &columns, &m, &mut acts, &mut rects);
+        });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || (outside && !ed.dirty()) {
+            acts.push(Act::Close);
+        }
+        self.shell6.step_editor_rects = rects;
+        self.shell6.step_editor = Some(ed);
+        for a in acts {
+            self.step_editor_act(ctx, a);
+        }
+    }
+}
+
+/// The buttons from the right edge leftwards: `None` is a divider.
+fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&'static str>)>> {
+    let _ = ed;
+    vec![
+        Some((w::CHECK, Look::Plain, Act::Check, None)),
+        Some((w::EXPORT, Look::Plain, Act::Export, None)),
+        Some((w::IMPORT, Look::Plain, Act::Import, None)),
+        Some((w::AUDIT, Look::Plain, Act::Audit, None)),
+        None,
+        Some((w::TIDY, Look::Plain, Act::Tidy, None)),
+        Some((w::COPY, Look::Plain, Act::Copy, None)),
+        Some((w::PASTE, Look::Plain, Act::Close, Some(w::PASTE_OFF))),
+        Some((w::HELPER, Look::Plain, Act::Helper, None)),
+        None,
+        Some((w::REPLAY, Look::Plain, Act::Replay, None)),
+        Some((w::APPLY, Look::Primary, Act::Apply, None)),
+    ]
+}
+
+fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+    let c = &m.c;
+    ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
+    // right: the close button, then the groups
+    let mut x = bar.right() - t::SLOG_BAR_PAD_X;
+    let cs = button_size(ui, w::CLOSE, true);
+    let close = egui::Rect::from_min_size(egui::pos2(x - cs.x, bar.center().y - cs.y * 0.5), cs);
+    let hot = ui.rect_contains_pointer(close);
+    let resp = ui.interact(close, ui.id().with("slog_close"), egui::Sense::click());
+    ui.painter().rect_filled(close, egui::Rounding::same(theme::XS_BTN_RADIUS), if hot { c.hover } else { egui::Color32::TRANSPARENT });
+    // the prototype's "✕" in the Phosphor X (the text fonts have no ✕)
+    let g = galley(ui, theme::ph::X, theme::XS_BTN_TEXT, egui::FontFamily::Proportional, if hot { c.text } else { c.text2 }, None);
+    ui.painter().galley(close.center() - g.size() * 0.5, g, c.text);
+    if resp.clicked() {
+        acts.push(Act::Close);
+    }
+    rects.push((w::CLOSE.to_string(), close));
+    x = close.left() - t::SLOG_CLOSE_ML - t::SLOG_BTN_GAP;
+    for item in bar_buttons(ed).into_iter().rev() {
+        match item {
+            None => {
+                x -= t::SLOG_DIVIDER_MX;
+                ui.painter().vline(x, egui::Rangef::new(bar.center().y - t::SLOG_DIVIDER_H * 0.5, bar.center().y + t::SLOG_DIVIDER_H * 0.5), egui::Stroke::new(1.0_f32, c.border));
+                x -= t::SLOG_DIVIDER_MX + 1.0 + t::SLOG_BTN_GAP;
+            }
+            Some((label, look, act, off)) => {
+                let s = button_size(ui, label, true);
+                let r = egui::Rect::from_min_size(egui::pos2(x - s.x, bar.center().y - s.y * 0.5), s);
+                let on = act == Act::Helper && ed.helper;
+                if on {
+                    // the helper button while the helper shows: `pv-bg-accent-soft border-[var(--accent)]`
+                    ui.painter().rect(r, egui::Rounding::same(theme::XS_BTN_RADIUS), c.accent_soft, egui::Stroke::new(1.0_f32, c.accent));
+                    let g = galley(ui, label, theme::XS_BTN_TEXT, theme::family_medium(), c.accent, None);
+                    ui.painter().galley(r.center() - g.size() * 0.5, g, c.accent);
+                    if ui.interact(r, ui.id().with("slog_helper_on"), egui::Sense::click()).clicked() {
+                        acts.push(act.clone());
+                    }
+                } else if button(ui, r, label, look, true, off, m).clicked() {
+                    acts.push(act.clone());
+                }
+                rects.push((label.to_string(), r));
+                x = r.left() - t::SLOG_BTN_GAP;
+            }
+        }
+    }
+    // left: the badge and the title, cut where the buttons start
+    let left = bar.left() + t::SLOG_BAR_PAD_X;
+    let bg = galley(ui, w::BADGE, t::SLOG_BADGE_TEXT, theme::family_semibold(), c.accent, None);
+    let badge = egui::Rect::from_min_size(egui::pos2(left, bar.center().y - (bg.size().y + 2.0 * t::SLOG_BADGE_PAD.y) * 0.5), bg.size() + 2.0 * t::SLOG_BADGE_PAD);
+    ui.painter().rect_filled(badge, egui::Rounding::same(t::SLOG_BADGE_RADIUS), c.accent_soft);
+    ui.painter().galley(badge.min + t::SLOG_BADGE_PAD, bg, c.accent);
+    let room = x - t::SLOG_BAR_GAP - badge.right() - t::SLOG_TITLE_GAP;
+    if room > 0.0 {
+        let tg = galley(ui, w::TITLE, t::SLOG_TITLE_TEXT, theme::family_semibold(), c.text, Some(room));
+        ui.painter().galley(egui::pos2(badge.right() + t::SLOG_TITLE_GAP, bar.center().y - tg.size().y * 0.5), tg, c.text);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(String, usize)], columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+    let c = &m.c;
+    // the pages list
+    let side = egui::Rect::from_min_size(body.min, egui::vec2(t::SLOG_SIDE_W, body.height()));
+    ui.painter().vline(side.right() - 0.5, side.y_range(), egui::Stroke::new(1.0_f32, c.border));
+    let mut y = side.top() + t::SLOG_SIDE_PAD_Y;
+    let lg = caps(ui, w::PAGES, t::SLOG_SIDE_LABEL, c.muted);
+    ui.painter().galley(egui::pos2(side.left() + t::SLOG_SIDE_LABEL_PAD.x, y), lg.clone(), c.muted);
+    y += lg.size().y + t::SLOG_SIDE_LABEL_PAD.y;
+    for (page, n) in counts {
+        let on = *page == ed.page;
+        let h = line_h(t::SLOG_SIDE_TEXT) + 2.0 * t::SLOG_ROW_PAD.y;
+        let r = egui::Rect::from_min_max(egui::pos2(side.left() + t::SLOG_ROW_MX, y), egui::pos2(side.right() - t::SLOG_ROW_MX, y + h));
+        let resp = ui.interact(r, ui.id().with(("slog_page", page.as_str())), egui::Sense::click());
+        if on {
+            ui.painter().rect_filled(r, egui::Rounding::same(t::SLOG_ROW_RADIUS), c.accent_soft);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(r, egui::Rounding::same(t::SLOG_ROW_RADIUS), c.elevated);
+        }
+        let ink = if on { c.accent } else { c.text };
+        let ng = galley(ui, page, t::SLOG_SIDE_TEXT, if on { theme::family_semibold() } else { egui::FontFamily::Proportional }, ink, None);
+        ui.painter().galley(egui::pos2(r.left() + t::SLOG_ROW_PAD.x, r.center().y - ng.size().y * 0.5), ng, ink);
+        let cg = galley(ui, &n.to_string(), t::SLOG_COUNT_TEXT, egui::FontFamily::Proportional, c.muted, None);
+        ui.painter().galley(egui::pos2(r.right() - t::SLOG_ROW_PAD.x - cg.size().x, r.center().y - cg.size().y * 0.5), cg, c.muted);
+        if resp.clicked() && !on {
+            acts.push(Act::Page(page.clone()));
+        }
+        rects.push((format!("page:{page}"), r));
+        y = r.bottom();
+    }
+    let ng = para(ui, w::SIDE_NOTE, t::SLOG_SIDE_NOTE, egui::FontFamily::Proportional, c.muted, side.width() - 2.0 * t::SLOG_SIDE_NOTE_PAD, t::SLOG_SNUG);
+    let note_y = (side.bottom() - t::SLOG_SIDE_PAD_Y - ng.size().y).max(y + t::SLOG_SIDE_NOTE_PAD);
+    ui.painter().galley(egui::pos2(side.left() + t::SLOG_SIDE_NOTE_PAD, note_y), ng, c.muted);
+
+    // the result pane on the right, and its splitter
+    let max_res = (body.width() * t::SLOG_RES_MAX_FRAC).max(t::SLOG_RES_MIN_W);
+    ed.res_w = ed.res_w.clamp(t::SLOG_RES_MIN_W, max_res);
+    let res = egui::Rect::from_min_max(egui::pos2(body.right() - ed.res_w, body.top()), body.max);
+    let split = egui::Rect::from_min_max(egui::pos2(res.left() - t::SLOG_SPLIT, body.top()), egui::pos2(res.left(), body.bottom()));
+    let sr = ui.interact(split, ui.id().with("slog_split_col"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeColumn);
+    if sr.dragged() {
+        ed.res_w -= sr.drag_delta().x;
+    }
+    ui.painter().rect_filled(split, 0.0, if sr.hovered() || sr.dragged() { c.accent } else { c.border });
+    result_pane(ui, res, ed, counts, m, acts, rects);
+
+    // the editor and, under it, the helper
+    let mid = egui::Rect::from_min_max(egui::pos2(side.right(), body.top()), egui::pos2(split.left(), body.bottom()));
+    let ref_h = if ed.helper { ed.ref_h.clamp(t::SLOG_REF_MIN_H, (mid.height() * t::SLOG_REF_MAX_FRAC).max(t::SLOG_REF_MIN_H)) } else { 0.0 };
+    ed.ref_h = if ed.helper { ref_h } else { ed.ref_h };
+    let code = if ed.helper { egui::Rect::from_min_max(mid.min, egui::pos2(mid.right(), mid.bottom() - ref_h - t::SLOG_SPLIT)) } else { mid };
+    editor(ui, code, ed, m);
+    rects.push(("editor".to_string(), code));
+    if ed.helper {
+        let row = egui::Rect::from_min_max(egui::pos2(mid.left(), code.bottom()), egui::pos2(mid.right(), code.bottom() + t::SLOG_SPLIT));
+        let rr = ui.interact(row, ui.id().with("slog_split_row"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeRow);
+        if rr.dragged() {
+            ed.ref_h -= rr.drag_delta().y;
+        }
+        ui.painter().rect_filled(row, 0.0, if rr.hovered() || rr.dragged() { c.accent } else { c.border });
+        let pane = egui::Rect::from_min_max(egui::pos2(mid.left(), row.bottom()), mid.max);
+        helper(ui, pane, columns, m, acts, rects);
+    }
+}
+
+fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, m: &Mc) {
+    let c = &m.c;
+    let line = t::SLOG_CODE_TEXT * t::SLOG_CODE_LINE;
+    let gutter = egui::Rect::from_min_size(r.min, egui::vec2(t::SLOG_GUTTER_W, r.height()));
+    ui.painter().rect_filled(gutter, 0.0, c.elevated);
+    ui.painter().vline(gutter.right() - 0.5, gutter.y_range(), egui::Stroke::new(1.0_f32, c.border));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
+    child.set_clip_rect(r);
+    let dark = m.dark;
+    let ink = c.text;
+    egui::ScrollArea::vertical().id_salt("slog_scroll_v").auto_shrink([false, false]).show(&mut child, |ui| {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            // the line numbers, level with the lines (the prototype's py-3 would sit 2.6 px above them)
+            let n = ed.text.split('\n').count();
+            let nums: String = (1..=n).map(|i| i.to_string()).collect::<Vec<_>>().join("\n");
+            let mut job = egui::text::LayoutJob::simple(nums, egui::FontId::new(t::SLOG_GUTTER_TEXT, egui::FontFamily::Monospace), c.muted, f32::INFINITY);
+            job.halign = egui::Align::RIGHT;
+            for s in &mut job.sections {
+                s.format.line_height = Some(line);
+            }
+            let g = ui.fonts(|f| f.layout_job(job));
+            let (gr, _) = ui.allocate_exact_size(egui::vec2(t::SLOG_GUTTER_W, g.size().y + 2.0 * t::SLOG_CODE_PAD.y), egui::Sense::hover());
+            ui.painter().galley(egui::pos2(gr.right() - t::SLOG_GUTTER_PAD_X, gr.top() + t::SLOG_CODE_PAD.y), g, c.muted);
+            egui::ScrollArea::horizontal().id_salt("slog_scroll_h").auto_shrink([false, true]).show(ui, |ui| {
+                let mut layouter = |ui: &egui::Ui, s: &str, _wrap: f32| ui.fonts(|f| f.layout_job(highlight(s, dark, ink)));
+                ui.add(
+                    egui::TextEdit::multiline(&mut ed.text)
+                        .id(egui::Id::new("slog_text"))
+                        .font(egui::FontId::new(t::SLOG_CODE_TEXT, egui::FontFamily::Monospace))
+                        .frame(false)
+                        .margin(egui::Margin::symmetric(t::SLOG_CODE_PAD.x, t::SLOG_CODE_PAD.y))
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(1)
+                        .lock_focus(true)
+                        .layouter(&mut layouter),
+                );
+            });
+        });
+    });
+}
+
+fn helper(ui: &mut egui::Ui, pane: egui::Rect, columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+    let c = &m.c;
+    let hg = galley(ui, w::REF_TITLE, t::SLOG_PANE_HEAD_TEXT, theme::family_semibold(), c.text, None);
+    let head = egui::Rect::from_min_size(pane.min, egui::vec2(pane.width(), hg.size().y.max(button_size(ui, w::HIDE, true).y) + 2.0 * t::SLOG_PANE_HEAD_PAD.y));
+    ui.painter().hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
+    ui.painter().galley(egui::pos2(head.left() + t::SLOG_PANE_HEAD_PAD.x, head.center().y - hg.size().y * 0.5), hg, c.text);
+    let hs = button_size(ui, w::HIDE, true);
+    let hide = egui::Rect::from_min_size(egui::pos2(head.right() - t::SLOG_PANE_HEAD_PAD.x - hs.x, head.center().y - hs.y * 0.5), hs);
+    let hot = ui.rect_contains_pointer(hide);
+    ui.painter().rect_filled(hide, egui::Rounding::same(theme::XS_BTN_RADIUS), if hot { c.hover } else { egui::Color32::TRANSPARENT });
+    let g = galley(ui, w::HIDE, theme::XS_BTN_TEXT, theme::family_medium(), if hot { c.text } else { c.text2 }, None);
+    ui.painter().galley(hide.center() - g.size() * 0.5, g, c.text);
+    if ui.interact(hide, ui.id().with("slog_hide"), egui::Sense::click()).clicked() {
+        acts.push(Act::Helper);
+    }
+    let inner = egui::Rect::from_min_max(head.left_bottom(), pane.max).shrink(t::SLOG_REF_PAD);
+    let col_w = (inner.width() - t::SLOG_REF_GAP) * 0.5;
+    let left = egui::Rect::from_min_size(inner.min, egui::vec2(col_w, inner.height()));
+    let right = egui::Rect::from_min_max(egui::pos2(left.right() + t::SLOG_REF_GAP, inner.top()), inner.max);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(head.left_bottom(), pane.max)));
+    child.set_clip_rect(egui::Rect::from_min_max(head.left_bottom(), pane.max));
+    let ui = &mut child;
+    // the snippets: a command's example from the guide
+    let hg = caps(ui, w::SNIPPETS, t::SLOG_REF_HEADING, c.muted);
+    ui.painter().galley(left.min, hg.clone(), c.muted);
+    let mut y = left.top() + hg.size().y + t::SLOG_REF_HEADING_MB;
+    for (title, cmd) in w::SNIPPET_LIST {
+        let Some(code) = micro_parquet::steps_lang::command(cmd).map(|g| g.example) else { continue };
+        let tg = galley(ui, title, t::SLOG_REF_TEXT, theme::family_semibold(), c.accent, Some(col_w - 2.0 * t::SLOG_SNIP_PAD));
+        let cg = galley(ui, code, t::SLOG_SNIP_CODE, egui::FontFamily::Monospace, c.muted, Some(col_w - 2.0 * t::SLOG_SNIP_PAD));
+        let r = egui::Rect::from_min_size(egui::pos2(left.left(), y), egui::vec2(col_w, tg.size().y + t::SLOG_SNIP_CODE_MT + cg.size().y + 2.0 * t::SLOG_SNIP_PAD));
+        let resp = ui.interact(r, ui.id().with(("slog_snip", *cmd)), egui::Sense::click());
+        ui.painter().rect(r, egui::Rounding::same(t::SLOG_SNIP_RADIUS), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }));
+        ui.painter().galley(r.min + egui::vec2(t::SLOG_SNIP_PAD, t::SLOG_SNIP_PAD), tg.clone(), c.accent);
+        ui.painter().galley(r.min + egui::vec2(t::SLOG_SNIP_PAD, t::SLOG_SNIP_PAD + tg.size().y + t::SLOG_SNIP_CODE_MT), cg, c.muted);
+        if resp.clicked() {
+            acts.push(Act::Insert(format!("{code}\n")));
+        }
+        rects.push((format!("snippet:{title}"), r));
+        y = r.bottom() + t::SLOG_SNIP_GAP;
+    }
+    // the open tables and their columns: a click puts the name in the text
+    let hg = caps(ui, w::TABLES, t::SLOG_REF_HEADING, c.muted);
+    ui.painter().galley(right.min, hg.clone(), c.muted);
+    let mut y = right.top() + hg.size().y + t::SLOG_REF_HEADING_MB;
+    for (table, cols) in columns {
+        let ng = galley(ui, table, t::SLOG_TABLE_NAME, theme::family_mono_semibold(), c.text, Some(right.width()));
+        ui.painter().galley(egui::pos2(right.left(), y), ng.clone(), c.text);
+        y += ng.size().y + t::SLOG_CHIP_GAP;
+        let mut x = right.left();
+        let mut row_h: f32 = 0.0;
+        for col in cols {
+            let g = galley(ui, col, t::SLOG_CHIP_TEXT, egui::FontFamily::Monospace, c.text, None);
+            let s = g.size() + 2.0 * t::SLOG_CHIP_PAD + egui::vec2(2.0, 2.0);
+            if x + s.x > right.right() && x > right.left() {
+                x = right.left();
+                y += row_h + t::SLOG_CHIP_GAP;
+            }
+            let r = egui::Rect::from_min_size(egui::pos2(x, y), s);
+            let resp = ui.interact(r, ui.id().with(("slog_chip", table.as_str(), col.as_str())), egui::Sense::click());
+            ui.painter().rect(r, egui::Rounding::same(t::SLOG_CHIP_RADIUS), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }));
+            ui.painter().galley(r.center() - g.size() * 0.5, g, c.text);
+            if resp.clicked() {
+                acts.push(Act::Insert(format!("\"{col}\"")));
+            }
+            x = r.right() + t::SLOG_CHIP_GAP;
+            row_h = row_h.max(s.y);
+        }
+        y += row_h + t::SLOG_TABLE_MB;
+    }
+}
+
+fn result_pane(ui: &mut egui::Ui, res: egui::Rect, ed: &StepEditor, counts: &[(String, usize)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+    let c = &m.c;
+    ui.painter().rect_filled(res, egui::Rounding { se: t::SLOG_RADIUS, ..Default::default() }, m.canvas);
+    let meta = match &ed.pane {
+        Pane::Check(v) => {
+            let steps: usize = v.iter().map(|t| t.steps).sum();
+            let errors = v.iter().filter(|t| t.stop.is_some()).count();
+            format!("{steps} steps \u{00b7} {errors} errors")
+        }
+        Pane::Replay => "Replay".to_string(),
+        Pane::Busy(_) => String::new(),
+        _ => w::RES_META.to_string(),
+    };
+    let tg = galley(ui, w::RES_TITLE, t::SLOG_PANE_HEAD_TEXT, theme::family_semibold(), c.text, None);
+    let head = egui::Rect::from_min_size(res.min, egui::vec2(res.width(), tg.size().y + 2.0 * t::SLOG_RES_HEAD_PAD.y));
+    ui.painter().rect_filled(head, 0.0, c.surface);
+    ui.painter().hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
+    ui.painter().galley(egui::pos2(head.left() + t::SLOG_RES_HEAD_PAD.x, head.center().y - tg.size().y * 0.5), tg.clone(), c.text);
+    let room = head.width() - 2.0 * t::SLOG_RES_HEAD_PAD.x - tg.size().x - t::SLOG_BAR_GAP;
+    if room > 0.0 && !meta.is_empty() {
+        let mg = galley(ui, &meta, t::SLOG_PANE_HEAD_TEXT, egui::FontFamily::Proportional, c.muted, Some(room));
+        ui.painter().galley(egui::pos2(head.right() - t::SLOG_RES_HEAD_PAD.x - mg.size().x, head.center().y - mg.size().y * 0.5), mg, c.muted);
+    }
+    let inner = egui::Rect::from_min_max(head.left_bottom(), res.max).shrink(t::SLOG_RES_PAD);
+    let wd = inner.width();
+    let mut y = inner.top();
+    let p = ui.painter().clone();
+    let text = |s: &str, colour: egui::Color32, y: &mut f32| {
+        let g = para(ui, s, t::SLOG_RES_TEXT, egui::FontFamily::Proportional, colour, wd, t::SLOG_RELAXED);
+        let h = g.size().y;
+        p.galley(egui::pos2(inner.left(), *y), g, colour);
+        *y += h;
+    };
+    match &ed.pane {
+        Pane::Intro => text(w::INTRO, c.muted, &mut y),
+        Pane::Busy(s) => text(s, c.muted, &mut y),
+        Pane::Message { ok, text: s } => {
+            let (fill, ink) = if *ok { (c.accent_soft, c.accent) } else { (m.bad_soft, m.bad) };
+            boxed(ui, inner, &mut y, s, fill, ink);
+        }
+        Pane::Check(v) => {
+            let steps: usize = v.iter().map(|t| t.steps).sum();
+            match v.iter().find_map(|t| t.stop.as_ref().map(|s| (t.name.as_str(), s))) {
+                None => boxed(ui, inner, &mut y, &format!("\u{2713} All {steps} steps read back cleanly and run on their tables. Replaying them rebuilds these tables exactly."), c.accent_soft, c.accent),
+                Some((name, stop)) => boxed(ui, inner, &mut y, &format!("\"{name}\": {}", stop.text()), m.bad_soft, m.bad),
+            }
+            // the changes on each page
+            let row_h = line_h(t::SLOG_RES_TABLE_TEXT) + 2.0 * t::SLOG_RES_ROW_PAD;
+            let cell = |s: &str, x: f32, y: f32, right: bool, colour: egui::Color32| {
+                let g = galley(ui, s, t::SLOG_RES_TABLE_TEXT, egui::FontFamily::Proportional, colour, None);
+                let px = if right { x - g.size().x } else { x };
+                ui.painter().galley(egui::pos2(px, y + t::SLOG_RES_ROW_PAD), g, colour);
+            };
+            cell(w::PAGE_HEAD, inner.left(), y, false, c.muted);
+            cell(w::STEPS_HEAD, inner.right(), y, true, c.muted);
+            y += row_h;
+            for (page, n) in counts.iter().skip(1).filter(|(_, n)| *n > 0) {
+                ui.painter().hline(inner.x_range(), y, egui::Stroke::new(1.0_f32, c.border));
+                cell(page, inner.left(), y, false, c.text);
+                cell(&n.to_string(), inner.right(), y, true, c.text);
+                y += row_h;
+            }
+            y += t::SLOG_OK_MB;
+            for tc in v {
+                let line = match (&tc.before, &tc.after) {
+                    (Some(b), Some(a)) => {
+                        let rows = format!("{} rows (file {})", a.rows, b.rows);
+                        match (&tc.control, a.sum, b.sum) {
+                            (Some(col), Some(after), Some(before)) => {
+                                let same = (after - before).abs() < 0.005;
+                                format!(
+                                    "\"{}\": {col} total after step #{}: {} ({}). {rows}.",
+                                    tc.name,
+                                    tc.steps,
+                                    format_with_commas(after, 2),
+                                    if same { "matches the file".to_string() } else { format!("the file has {}", format_with_commas(before, 2)) }
+                                )
+                            }
+                            _ => format!("\"{}\": {rows} after step #{}. No control column to total.", tc.name, tc.steps),
+                        }
+                    }
+                    _ => continue,
+                };
+                text(&line, c.muted, &mut y);
+            }
+        }
+        Pane::Replay => {
+            let g = galley(ui, w::REPLAY_TITLE, t::SLOG_RES_TEXT, theme::family_semibold(), c.text, Some(wd));
+            let h = g.size().y;
+            ui.painter().galley(egui::pos2(inner.left(), y), g, c.text);
+            y += h + t::SLOG_RES_ROW_PAD * 2.0;
+            for (i, s) in w::REPLAY_STEPS.iter().enumerate() {
+                text(&format!("{}. {s}", i + 1), c.muted, &mut y);
+            }
+            y += t::SLOG_OK_MB;
+            let s = button_size(ui, w::CHOOSE_FILE, true);
+            let r = egui::Rect::from_min_size(egui::pos2(inner.left(), y), s);
+            if button(ui, r, w::CHOOSE_FILE, Look::Primary, true, None, m).clicked() {
+                acts.push(Act::ChooseReplayFile);
+            }
+            rects.push((w::CHOOSE_FILE.to_string(), r));
+        }
+    }
+}
+
+/// The coloured box of a result (`p-2.5 rounded-lg mb-3 font-medium`).
+fn boxed(ui: &egui::Ui, inner: egui::Rect, y: &mut f32, s: &str, fill: egui::Color32, ink: egui::Color32) {
+    let g = para(ui, s, t::SLOG_RES_TEXT, theme::family_medium(), ink, inner.width() - 2.0 * t::SLOG_OK_PAD, t::SLOG_RELAXED);
+    let r = egui::Rect::from_min_size(egui::pos2(inner.left(), *y), egui::vec2(inner.width(), g.size().y + 2.0 * t::SLOG_OK_PAD));
+    ui.painter().rect_filled(r, egui::Rounding::same(t::SLOG_SNIP_RADIUS), fill);
+    ui.painter().galley(r.min + egui::vec2(t::SLOG_OK_PAD, t::SLOG_OK_PAD), g, ink);
+    *y = r.bottom() + t::SLOG_OK_MB;
+}

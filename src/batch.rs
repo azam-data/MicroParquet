@@ -5,7 +5,7 @@
 };
 use crate::jobs::{write_atomic, Cancelled, JobCtx};
 use crate::models::{
-    BatchDirection, BatchSchemaStrategy, IngestionConfig, ParquetDialect, RowCountCheck, TabSource,
+    BatchDirection, BatchSchemaStrategy, IngestionConfig, MacroRecipe, ParquetDialect, RowCountCheck, TabSource,
 };
 use anyhow::{Context, Result};
 use polars::prelude::*;
@@ -162,13 +162,24 @@ pub fn run_folder_mirror_batch(
         parquet_dialect,
         mdy_dates_on_csv_export,
         temp_dir,
+        None,
         &JobCtx::inert(),
     )
 }
 
+/// v6 E2: a file's table after a recipe's steps. Stops at the first step that cannot run on this file and names it, so a
+/// file is never written half-done.
+fn recipe_pipeline(source: &TabSource, recipe: &MacroRecipe, temp_dir: &Path) -> Result<LazyFrame> {
+    if let Some(stop) = crate::step_replay::first_stop(source, &recipe.steps, &[], temp_dir)? {
+        anyhow::bail!("Recipe '{}': {}", recipe.name, stop.text());
+    }
+    crate::engine::compile_tab_lazy(source, &recipe.steps, temp_dir)
+}
+
 /// As `run_folder_mirror_batch`, with progress and cancel. A cancel stops before the next file;
 /// every output file is written through a temporary name, so no half-written file is left, and
-/// the log lists what was done plus a CANCELLED line.
+/// the log lists what was done plus a CANCELLED line. v6 E2: with a `recipe`, its steps run on every file before it is
+/// written (its file types are used when no template is chosen).
 #[allow(clippy::too_many_arguments)]
 pub fn run_folder_mirror_batch_ctx(
     input_root: &Path,
@@ -179,6 +190,7 @@ pub fn run_folder_mirror_batch_ctx(
     parquet_dialect: ParquetDialect,
     mdy_dates_on_csv_export: bool,
     temp_dir: &Path,
+    recipe: Option<&MacroRecipe>,
     ctx: &JobCtx,
 ) -> Result<BatchReport> {
     check_batch_folders(input_root, output_root)?;
@@ -274,8 +286,9 @@ pub fn run_folder_mirror_batch_ctx(
                 let out_parquet = target_base_path.with_extension("parquet");
                 let src_size = src_path.metadata().map(|m| m.len()).unwrap_or(0);
 
-                let config_res = match (schema_strategy, master_template) {
-                    (BatchSchemaStrategy::MasterSchemaTemplate, Some(tpl)) => Ok(tpl.clone()),
+                let config_res = match (schema_strategy, master_template, recipe.and_then(|r| r.optional_ingestion_schema.as_ref())) {
+                    (BatchSchemaStrategy::MasterSchemaTemplate, Some(tpl), _) => Ok(tpl.clone()),
+                    (_, _, Some(saved)) => Ok(saved.clone()),
                     _ => auto_detect_smart_schema(src_path),
                 };
 
@@ -298,7 +311,10 @@ pub fn run_folder_mirror_batch_ctx(
                             error: NEW_KEY_LOG_MESSAGE.to_string(),
                         });
                     }
-                    let lf = build_lazy_pipeline(src_path, false, &cfg, temp_dir)?;
+                    let lf = match recipe {
+                        Some(r) => recipe_pipeline(&masked_source, r, temp_dir)?,
+                        None => build_lazy_pipeline(src_path, false, &cfg, temp_dir)?,
+                    };
                     write_atomic(&out_parquet, ctx, |t| export_to_parquet_stream(lf, t, parquet_dialect))?;
                     let fails: usize = compute_parse_failures(src_path, false, &cfg, temp_dir)?
                         .iter()
@@ -306,10 +322,15 @@ pub fn run_folder_mirror_batch_ctx(
                         .sum();
                     let written = LazyFrame::scan_parquet(&out_parquet, ScanArgsParquet::default())?;
                     let (rows, sum) = totals_of(written)?;
+                    // the lines of the file are compared with the rows read from it, before a recipe's steps
+                    let parsed_rows = match recipe {
+                        Some(_) => totals_of(build_lazy_pipeline(src_path, false, &cfg, temp_dir)?)?.0,
+                        None => rows,
+                    };
                     let check = RowCountCheck {
                         nonempty_lines: count_nonempty_lines(src_path)?,
                         skip_rows: cfg.skip_rows,
-                        parsed_rows: rows,
+                        parsed_rows,
                         ..Default::default()
                     };
                     Ok((rows, sum, Some(fails), Some(check)))
@@ -326,7 +347,11 @@ pub fn run_folder_mirror_batch_ctx(
                 let src_size = src_path.metadata().map(|m| m.len()).unwrap_or(0);
                 let dummy_cfg = IngestionConfig::default();
 
-                let res = build_lazy_pipeline(src_path, true, &dummy_cfg, temp_dir).and_then(|lf| {
+                let piped = match recipe {
+                    Some(r) => recipe_pipeline(&TabSource::SingleFile { path: src_path.to_path_buf(), is_parquet: true, config: dummy_cfg.clone() }, r, temp_dir),
+                    None => build_lazy_pipeline(src_path, true, &dummy_cfg, temp_dir),
+                };
+                let res = piped.and_then(|lf| {
                     write_atomic(&out_csv, ctx, |t| export_to_csv_stream(lf.clone(), t, mdy_dates_on_csv_export))?;
                     let (rows, sum) = totals_of(lf)?;
                     Ok((rows, sum, None, None))

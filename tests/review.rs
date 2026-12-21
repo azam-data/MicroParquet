@@ -379,8 +379,8 @@ fn t22b_headless_stops_on_control_column_failures() {
         steps: vec![],
         summary: Default::default(),
     };
-    let m = tmpdir().join("pf_headless.mpq.json");
-    micro_parquet::macros::save_macro_to_file(&recipe, &m).unwrap();
+    let m = tmpdir().join("pf_headless.pivlog");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &m).unwrap();
     let out = tmpdir().join("pf_headless_out.csv");
     let _ = std::fs::remove_file(&out);
     let run = |extra: &[&str]| {
@@ -597,8 +597,8 @@ fn t24b_headless_parquet_applies_macro_schema() {
         steps: vec![],
         summary: Default::default(),
     };
-    let m = tmpdir().join("p5_headless.mpq.json");
-    micro_parquet::macros::save_macro_to_file(&recipe, &m).unwrap();
+    let m = tmpdir().join("p5_headless.pivlog");
+    micro_parquet::steps_lang::log::save_recipe_file(&recipe, &m).unwrap();
     let out = tmpdir().join("p5_headless_out.parquet");
     let _ = std::fs::remove_file(&out);
     let r = std::process::Command::new(env!("CARGO_BIN_EXE_MicroParquet"))
@@ -1142,9 +1142,7 @@ fn t11b_next_point_up_ftp_macro_reproduces_step_rates() {
                                        {"tenor_days": 182, "ftp_rate": 10.1}]}}
         ]
     }"#;
-    let path = tmpdir().join("t11b_ftp.mpq.json");
-    std::fs::write(&path, json).unwrap();
-    let recipe = micro_parquet::macros::load_macro_from_file(&path).expect("the FTP macro loads");
+    let recipe = micro_parquet::steps_lang::log::read_recipe(&micro_parquet::steps_lang::log::write_recipe(&serde_json::from_str::<MacroRecipe>(json).expect("json"))).expect("the FTP recipe loads");
     assert!(matches!(recipe.steps[0], TransformStep::FtpCurveMap { interpolation: FtpInterpolation::NextPointUp, .. }));
     // Running it gives the past (step) rates: 100 days -> 10.10, 31 days -> 9.50.
     let o = days(2026, 1, 1);
@@ -1719,8 +1717,10 @@ fn t20_a_v111_macro_is_refused_with_a_plain_message() {
         "enforce_balance_control": true, "control_column": "Balance", "optional_ingestion_schema": null,
         "steps": [{"RateShockSim": {"bal_col": "Balance", "rate_col": "Rate", "mat_col": "Matdat", "cutoff_date": "2026-10-31", "shock_bps": 200.0}}]
     }"#;
-    let e = micro_parquet::macros::macro_from_json(json, "old.mpq.json").err().expect("refused");
-    assert_eq!(format!("{e:#}"), micro_parquet::project::older_format_message());
+    let p = tmpdir().join("t20_old.pivlog");
+    std::fs::write(&p, json).unwrap();
+    let e = micro_parquet::steps_lang::log::load_recipe_file(&p).err().expect("refused");
+    assert!(format!("{e:#}").contains("older version (JSON)"), "{e:#}");
 }
 
 #[test]

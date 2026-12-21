@@ -94,6 +94,8 @@ pub enum JobKind {
     ReportTable,
     /// v6 R2: one PDF of the report per value of a column.
     ReportBurst,
+    /// v6 E2: the step log editor's Check, and a replay on another file.
+    StepLog,
     /// Extended Chart Studio (Waves A/B/C) full-table aggregation (Group A).
     ChartsAbc,
     /// Auto-Explore's profile of the whole table, after its steps (R2).

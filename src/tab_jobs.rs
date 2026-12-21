@@ -82,6 +82,8 @@ pub enum JobOutput {
     ReportTable(Box<ReportTableResult>),
     /// v6 R2: the PDFs of a Burst PDF.
     ReportBurst(Box<crate::report_burst::BurstResult>),
+    /// v6 E2: the step log editor's Check or replay.
+    StepLog(Box<crate::step_replay::StepLogDone>),
     /// Full-table Extended Chart Studio aggregated DataFrame (Group A).
     ChartsAbc(Box<ChartsAbcJobResult>),
     /// Auto-Explore's plan, from the whole table (R2).

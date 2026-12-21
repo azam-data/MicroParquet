@@ -13,6 +13,7 @@ pub use crate::ui::theme;
 pub struct CliArgs {
     #[arg(long)]
     pub(crate) headless: bool,
+    /// v6 E2: a recipe file (.mplog / .pivlog) to run on the input.
     #[arg(long)]
     pub(crate) macro_file: Option<PathBuf>,
     #[arg(long)]
@@ -592,9 +593,7 @@ impl MicroParquetApp {
             file_dialog_requests: 0,
             batch_modal: BatchModalState::default(),
             active_tool: ActiveToolModal::None,
-            status_message:
-                "Ready. Open a CSV/Parquet file, load a .mpq.json macro, or run a Batch conversion."
-                    .to_string(),
+            status_message: format!("Ready. Open a CSV/Parquet file, load a .{} recipe, or run a Batch conversion.", micro_parquet::edition::LOG_EXT),
 
             filter: FilterState::default(),
             sort: SortState::default(),
@@ -870,6 +869,7 @@ impl MicroParquetApp {
         self.render_text_number_guard(ctx);
         self.render_pdf_options(ctx);
         self.render_batch_modal(ctx);
+        self.render_step_editor(ctx);
         crate::ui::v6::home::render_whats_new(ctx, &mut self.shell6.whats_new_open);
         self.render_active_tool_modal(ctx);
         self.render_about(ctx);

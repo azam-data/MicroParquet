@@ -54,8 +54,6 @@ pub enum Later {
     NotBuilt,
     /// The Python editor (Phase 7).
     Python,
-    /// The step log editor (session E2).
-    StepEditor,
 }
 
 impl Later {
@@ -63,7 +61,6 @@ impl Later {
         match self {
             Later::NotBuilt => "Not in the app yet: this is in the v6 design and still to be built.",
             Later::Python => "Not in the app yet: the Python editor comes with Python inside the app.",
-            Later::StepEditor => "Not in the app yet: the step editor comes with the step log editor.",
         }
     }
 }
@@ -270,7 +267,7 @@ fn view_items() -> Vec<Item> {
     let mut v = vec![
         primary("SQL Editor", I::ToggleSql),
         Item::Button { label: "Python Editor", act: Act::Later(Later::Python), style: Style::Primary },
-        Item::Button { label: "Advanced Step Editor", act: Act::Later(Later::StepEditor), style: Style::Plain },
+        b("Advanced Step Editor", I::StepEditor),
         Item::Sep,
     ];
     if cfg!(feature = "banking") {

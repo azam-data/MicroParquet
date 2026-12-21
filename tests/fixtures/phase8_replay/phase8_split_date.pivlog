@@ -1,0 +1,3 @@
+// MicroParquet recipe: the steps of one table. Data ▸ Share ▸ Macros loads it; the step log editor can change it.
+Data.Table("phase8_split_date", format = 10, created_at = "2026-11-23 10:00:00")
+Table.SplitDate(Prev, "Open Date", ["Year", "MonthYear", "DayName", "FiscalYear"], calendar = {fy_start_month = 7, week_start = "Mon"}, prefix = "Opened")

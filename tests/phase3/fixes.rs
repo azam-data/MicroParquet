@@ -455,8 +455,8 @@ fn fix12_excel_thousands_and_millions_by_format_lakh_and_crore_divided_and_sums_
 /// every step type, and the result that code gave on the fixture frame (see tests/fixtures).
 #[cfg(feature = "banking")]
 const OLD_MACROS: [(&str, &str); 2] = [
-    ("phase1_every_step.mpq.json", "phase1_every_step.expected.csv"),
-    ("phase2_every_step.mpq.json", "phase2_every_step.expected.csv"),
+    ("phase1_every_step.pivlog", "phase1_every_step.expected.csv"),
+    ("phase2_every_step.pivlog", "phase2_every_step.expected.csv"),
 ];
 
 #[cfg(feature = "banking")]
@@ -469,7 +469,7 @@ fn fix13_genuine_old_macros_load_and_replay_to_the_results_their_code_gave() {
         "DurationAnalysis", "LoanClassificationProvision", "LoanLimitUtilization", "GroupByPivot", "SqlQuery",
     ];
     for (json, expected) in OLD_MACROS {
-        let recipe = micro_parquet::macros::load_macro_from_file(&fixtures.join(json)).unwrap_or_else(|e| panic!("{json}: {e:#}"));
+        let recipe = micro_parquet::steps_lang::log::load_recipe_file(&fixtures.join(json)).unwrap_or_else(|e| panic!("{json}: {e:#}"));
         assert_eq!(recipe.steps.len(), kinds.len(), "{json}");
         for k in kinds {
             assert!(recipe.steps.iter().any(|s| format!("{:?}", s).starts_with(&format!("{k} "))), "{json} has a {k} step");

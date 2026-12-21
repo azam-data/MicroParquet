@@ -15,10 +15,8 @@ pub use micro_parquet::engine::{
 pub use micro_parquet::exporters::{
     copy_table_text, PdfOptions, export_tabs_to_pdf, export_tabs_to_xlsx, CopyKind,
 };
-pub use micro_parquet::macros::{
-    generate_python_polars_code, load_macro_from_file, python_pii_refusal,
-    python_untranslated_steps, save_macro_to_file,
-};
+pub use micro_parquet::macros::{generate_python_polars_code, python_pii_refusal, python_untranslated_steps};
+pub use micro_parquet::steps_lang::log::{load_recipe_file, save_recipe_file};
 pub use micro_parquet::models::{
     PivotAgg, PivotFilter, PivotLayout, PivotScale, PivotShowAs, PivotSortByValue, PivotSpec, PivotValue, format_metric_value, format_with_commas, sort_marks, parquet_native_type,
     AggFunc, AggSpec, BatchDirection, BlankRule, BatchSchemaStrategy, ColDataType, ColumnFormatSpec, CondRule,

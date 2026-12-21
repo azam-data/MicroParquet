@@ -326,8 +326,8 @@ fn w0_the_phase7_samples_replay_to_the_hashes_the_phase7_code_gave() {
     let mut got: BTreeMap<String, String> = BTreeMap::new();
     for key in want.keys().filter(|k| k.starts_with("macro:")) {
         let stem = &key["macro:".len()..];
-        let file = if base.join(format!("{stem}.mpq.json")).exists() { base.join(format!("{stem}.mpq.json")) } else { fx.join(format!("{stem}.mpq.json")) };
-        let r = micro_parquet::macros::load_macro_from_file(&file).unwrap_or_else(|e| panic!("{stem}: {e:#}"));
+        let file = if base.join(format!("{stem}.pivlog")).exists() { base.join(format!("{stem}.pivlog")) } else { fx.join(format!("{stem}.pivlog")) };
+        let r = micro_parquet::steps_lang::log::load_recipe_file(&file).unwrap_or_else(|e| panic!("{stem}: {e:#}"));
         got.insert(key.clone(), p7_baseline::hash(&replay_to_csv(&r.steps, &d)));
     }
     let pack = micro_parquet::packs::load_pack(&base, "p7replay").expect("the Phase 7 pack loads");
