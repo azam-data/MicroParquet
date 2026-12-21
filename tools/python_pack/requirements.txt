@@ -1,0 +1,13 @@
+# Libraries in the Pivotry Python pack (Python 3.12, Windows 64-bit wheels only).
+# Plotly is not here on purpose: it needs the 80 MB kaleido engine; add it with the packages dialog.
+numpy>=2.0,<3
+pandas>=2.2,<3
+polars>=1.0,<2
+pyarrow>=17
+scipy>=1.14,<2
+statsmodels>=0.14,<1
+scikit-learn>=1.5,<2
+matplotlib>=3.9,<4
+seaborn>=0.13,<1
+openpyxl>=3.1,<4
+xlsxwriter>=3.2,<4

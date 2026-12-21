@@ -342,3 +342,9 @@ Shot: `pivotry/v6-shots/e4/app_microparquet_SqlEditor.png` (+ dark). Choices and
 - [ ] Tidy / Format: keywords go to capitals, but text in 'quotes' and "column names" is not changed. Import .sql reads a file; Export .sql writes one.
 - [ ] Compare with the prototype's SQL editor (Data ▸ View ▸ SQL Editor): toolbar order, badge, colours, result pane.
 - [ ] Known gaps: only the open table (`self`), no suggestions box, title says Polars (prototype says DuckDB), no "Reconciled" in the result line.
+
+## P1: Python pack (PR in progress)
+No screen yet (the Python editor comes in P2). Choices and gaps: docs/v6-p1-decisions.md.
+- [ ] GitHub ▸ Actions ▸ "Build Pivotry Python pack" ▸ Run workflow: it ends green and gives the artifact `Pivotry-Python-Pack-win64`. Note the zip size (plan: about 120 MB) and the "embeddable zip sha256" line in the log; put that hash in the workflow so the build checks it.
+- [ ] On the office laptop: unpack the zip next to `Pivotry.exe` so that `pivotry_data\python\python.exe` exists. Double-click `python.exe` (or run `pivotry_data\python\python.exe -I -c "import numpy, pandas; print('ok')"` in a terminal): it must start without SmartScreen blocking it. Tell the owner/IT result: this decides the rest of Phase 7.
+- [ ] Time that command: Python start with 2 libraries imported (plan: about 1 to 2 seconds).

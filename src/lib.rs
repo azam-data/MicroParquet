@@ -61,6 +61,7 @@ pub mod overdue;
 pub mod packs;
 pub mod problems;
 pub mod project;
+pub mod python;
 pub mod paths;
 pub mod pdf_checks;
 pub mod pdf_layout;
