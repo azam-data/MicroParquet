@@ -86,6 +86,8 @@ pub(crate) enum Act {
     Audit,
     Tidy,
     Copy,
+    /// G1: insert the clipboard's text at the cursor.
+    Paste,
     Helper,
     Replay,
     ChooseReplayFile,
@@ -400,6 +402,12 @@ impl MicroParquetApp {
 
     fn step_editor_act(&mut self, ctx: &egui::Context, act: Act) {
         let Some(ed) = self.shell6.step_editor.clone() else { return };
+        if act == Act::Paste {
+            return match read_clipboard_text() {
+                Ok(text) => self.step_editor_insert(ctx, &text),
+                Err(msg) => self.step_editor_say(false, msg),
+            };
+        }
         if ed.kind != Kind::Steps {
             return match act {
                 Act::Close => {
@@ -478,6 +486,7 @@ impl MicroParquetApp {
                 }
             }
             Act::Insert(s) => self.step_editor_insert(ctx, &s),
+            Act::Paste => {}
             Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel => {}
         }
     }
@@ -547,6 +556,16 @@ impl MicroParquetApp {
     }
 }
 
+/// G1: the clipboard's text, read directly (egui has no read call). A plain message when it cannot be read.
+fn read_clipboard_text() -> Result<String, &'static str> {
+    let mut cb = arboard::Clipboard::new().map_err(|_| w::PASTE_BLOCKED)?;
+    match cb.get_text() {
+        Ok(t) if !t.is_empty() => Ok(t),
+        Ok(_) | Err(arboard::Error::ContentNotAvailable) => Err(w::PASTE_EMPTY),
+        Err(_) => Err(w::PASTE_BLOCKED),
+    }
+}
+
 /// The buttons from the right edge leftwards: `None` is a divider.
 fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&'static str>)>> {
     if ed.kind == Kind::Python {
@@ -558,7 +577,7 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
             None,
             Some((w::TIDY, Look::Plain, Act::Tidy, None)),
             Some((w::COPY, Look::Plain, Act::Copy, None)),
-            Some((w::PASTE, Look::Plain, Act::Close, Some(w::PASTE_OFF))),
+            Some((w::PASTE, Look::Plain, Act::Paste, None)),
             Some((w::HELPER, Look::Plain, Act::Helper, None)),
             None,
             run,
@@ -573,7 +592,7 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
             None,
             Some((w::TIDY, Look::Plain, Act::Tidy, None)),
             Some((w::COPY, Look::Plain, Act::Copy, None)),
-            Some((w::PASTE, Look::Plain, Act::Close, Some(w::PASTE_OFF))),
+            Some((w::PASTE, Look::Plain, Act::Paste, None)),
             Some((w::HELPER, Look::Plain, Act::Helper, None)),
             None,
             Some((q::RUN, Look::Primary, Act::Run, None)),
@@ -589,7 +608,7 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
         None,
         Some((w::TIDY, Look::Plain, Act::Tidy, None)),
         Some((w::COPY, Look::Plain, Act::Copy, None)),
-        Some((w::PASTE, Look::Plain, Act::Close, Some(w::PASTE_OFF))),
+        Some((w::PASTE, Look::Plain, Act::Paste, None)),
         Some((w::HELPER, Look::Plain, Act::Helper, None)),
         None,
         Some((w::REPLAY, Look::Plain, Act::Replay, None)),

@@ -435,7 +435,8 @@ pub mod words {
         pub const TIDY: &str = "Tidy / Format";
         pub const COPY: &str = "Copy";
         pub const PASTE: &str = "Paste";
-        pub const PASTE_OFF: &str = "Click in the editor and press Ctrl+V: the app cannot read the clipboard from a button.";
+        pub const PASTE_EMPTY: &str = "The clipboard has no text to paste. Copy some text first.";
+        pub const PASTE_BLOCKED: &str = "Windows would not let the app read the clipboard. Click in the editor and press Ctrl+V instead, or ask IT if clipboard access is blocked.";
         pub const HELPER: &str = "? Helper";
         pub const REPLAY: &str = "Replay on another file\u{2026}";
         pub const APPLY: &str = "Apply changes";
