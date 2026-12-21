@@ -22,6 +22,7 @@ pub mod commands;
 pub mod curves;
 pub mod dashboard;
 pub mod dash_columns;
+pub mod dash_excel;
 pub mod dash_export;
 pub mod dashboard_pdf;
 pub mod dates;

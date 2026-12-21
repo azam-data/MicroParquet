@@ -112,7 +112,7 @@ pub fn write_html(path: &Path, p: &HtmlPrepared) -> Result<String> {
 
 // ------------------------------------------------------------------------------------------------ PowerPoint and PDF
 
-fn calculated(src: &ExportSrc) -> Result<Vec<Vec<ItemData>>> {
+pub(crate) fn calculated(src: &ExportSrc) -> Result<Vec<Vec<ItemData>>> {
     let mut out = Vec::new();
     for p in &src.pages {
         let mut items = Vec::new();

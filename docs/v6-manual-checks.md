@@ -271,4 +271,14 @@ Compare with `pivotry/v6-shots/b1/compare_*.png` (prototype above, app below); d
 - [ ] "+ Bookmark" saves the view (name "Custom ALCO View 1"); pick it again after changing filters: the filters come back.
 - [ ] Present: no inspector, no bar; Esc leaves. Viewer mode: nothing can be moved or resized.
 - [ ] Save, close, reopen: widths, heights, Immune and the grid layout are kept. A project from before this build is refused with the usual message (format is now 10).
-- [ ] Known gaps (see docs/v6-b1-decisions.md): Phosphor icons, mono SemiBold, KPI second line, KPI number shrinks on narrow cards, card buttons appear only on hover, narrative {{tokens}} not worked out, Excel/JSON export dimmed until B2.
+- [ ] Known gaps (see docs/v6-b1-decisions.md): Phosphor icons, mono SemiBold, KPI second line, KPI number shrinks on narrow cards, card buttons appear only on hover, narrative {{tokens}} not worked out.
+
+## B2: Dashboard exports (PR in progress)
+Shot: `pivotry/v6-shots/b2/app_microparquet_Export-menu.png` (menu wording was matched in B1).
+- [ ] Dashboard ▸ Export ▾: Excel (one sheet per tile) and Export JSON blueprint are live. Import JSON blueprint is still dimmed.
+- [ ] Excel: save, open in Excel. First sheet "Contents" lists every tile; each chart, pivot and KPI card has its own sheet. Numbers are numbers (not text) in stored units (BDT, not Crore); a missing value is an empty cell, never 0. The Contents sheet says the as-of date.
+- [ ] Two tiles with the same title get sheets "Name" and "Name (2)". A picture tile is listed on Contents as "Picture: no numbers".
+- [ ] Filters you picked on the page are in force in the Excel numbers.
+- [ ] JSON: opens in a text editor; has "kind": "pivotry-dashboard-blueprint", pages, tiles, places. No numbers and no design pictures.
+- [ ] Viewer mode ▸ Share ▾ ▸ "Export the numbers to Excel" opens the same dashboard Excel dialog (it no longer exports data tabs).
+- [ ] Known gaps (docs/v6-b2-decisions.md): no JSON import, no display unit or number format in Excel.

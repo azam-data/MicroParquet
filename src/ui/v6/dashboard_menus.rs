@@ -147,12 +147,14 @@ impl MicroParquetApp {
             }
             Menu::Export => {
                 use crate::ui::dashboard_export::ExportFormat as F;
-                let lines = vec![line(words::HTML), line(words::PPTX), line(words::PDF), Line { off: Some(words::LATER), ..line(words::EXCEL) }, sep(), Line { off: Some(words::LATER), ..line(words::JSON_OUT) }, Line { off: Some(words::LATER), ..line(words::JSON_IN) }];
+                let lines = vec![line(words::HTML), line(words::PPTX), line(words::PDF), line(words::EXCEL), sep(), line(words::JSON_OUT), Line { off: Some(words::LATER), ..line(words::JSON_IN) }];
                 if let Some(i) = self.dash_pop(ctx, "Export", anchor, theme::DASH_MENU_W_EXPORT, Some(words::EXPORT_TITLE), &lines, m) {
                     acts.push(Act::Export(match i {
                         0 => F::Html,
                         1 => F::Pptx,
-                        _ => F::Pdf,
+                        2 => F::Pdf,
+                        3 => F::Excel,
+                        _ => F::Json,
                     }));
                 }
             }
