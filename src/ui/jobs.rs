@@ -205,6 +205,10 @@ impl MicroParquetApp {
                             self.status_message = l;
                         }
                     }
+                    JobKind::ReportBurst => {
+                        self.shell6.report_burst_busy = false;
+                        self.status_message = format!("Burst PDF failed: {msg}");
+                    }
                     JobKind::ReportTable => {
                         for v in self.report_tables.values_mut().filter(|v| v.pending) {
                             v.pending = false;
@@ -241,6 +245,9 @@ impl MicroParquetApp {
                     }
                     if kind == JobKind::ReportMeasures {
                         self.shell6.report_live_loading = false;
+                    }
+                    if kind == JobKind::ReportBurst {
+                        self.shell6.report_burst_busy = false;
                     }
                     if kind == JobKind::ReportTable {
                         // asked again on the next frame
@@ -311,6 +318,10 @@ impl MicroParquetApp {
                 self.shell6.report_live_values = r.values;
                 self.shell6.report_errors = r.errors;
                 self.shell6.report_as_of = r.as_of;
+            }
+            JobOutput::ReportBurst(r) => {
+                self.shell6.report_burst_busy = false;
+                self.status_message = r.summary();
             }
             JobOutput::ReportTable(r) => {
                 // a result for a table the block has moved on from is dropped

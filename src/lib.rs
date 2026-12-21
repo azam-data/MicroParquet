@@ -75,6 +75,7 @@ pub mod pptx;
 pub mod ribbon;
 pub mod round;
 pub mod report_html;
+pub mod report_burst;
 pub mod report_marks;
 pub mod report_studio;
 #[cfg(feature = "banking")]

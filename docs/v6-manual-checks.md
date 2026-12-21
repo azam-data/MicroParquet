@@ -282,3 +282,16 @@ Shot: `pivotry/v6-shots/b2/app_microparquet_Export-menu.png` (menu wording was m
 - [ ] JSON: opens in a text editor; has "kind": "pivotry-dashboard-blueprint", pages, tiles, places. No numbers and no design pictures.
 - [ ] Viewer mode ▸ Share ▾ ▸ "Export the numbers to Excel" opens the same dashboard Excel dialog (it no longer exports data tabs).
 - [ ] Known gaps (docs/v6-b2-decisions.md): no JSON import, no display unit or number format in Excel.
+
+## R2: Report Preflight Check and Burst PDF (PR in progress)
+Shots: `pivotry/v6-shots/r2/compare_Preflight.png`, `app_microparquet_Burst.png` (+ dark).
+- [ ] Report page: "Preflight Check" and "Burst PDF" are no longer greyed. Preflight opens "Preflight Audit Check" with 6 lines; Close and ✕ and Esc close it.
+- [ ] Preflight on a report with a sign-off block: "Executive Sign-Off Block: Present". Delete the sign-off: it says "Missing". Type {{nothing}} in a text block: the tokens line names it.
+- [ ] Control line equals the status bar: change the table with a step so the control total moves (no filter): CHECK with the change; with a filter on: "differs by design".
+- [ ] "Proceed to Burst PDF" opens the Burst dialog. Pick a column (branch) and a folder, "Make PDFs": a status line "Burst PDF: N file(s) written", one PDF per branch named "<title> - <branch>.pdf".
+- [ ] Open two PDFs: the header says the branch; the numbers (tokens, table rows) are that branch only. Add the totals by hand: they equal the whole table.
+- [ ] Run Burst PDF again into the same folder: nothing is replaced; the status line lists each file as already there.
+- [ ] A report with a pivot table or a chart: Burst PDF says why it can't (status line), nothing is written. A Frozen report: same.
+- [ ] A column with blank cells, or an account-number column (over 200 values): the job fails with a plain message and writes nothing.
+- [ ] Viewer mode: Preflight and Burst PDF still work (they change nothing in the report).
+- [ ] Known gaps (docs/v6-r2-decisions.md): no pivot or chart in a burst, new Burst dialog (prototype just prints), colours are the edition's.
