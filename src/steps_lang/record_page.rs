@@ -66,6 +66,7 @@ fn leak(s: String) -> &'static str {
 /// The three guide entries of a page (Add, Edit, Delete), built from its default settings.
 pub fn guides(k: &Kind) -> Vec<CommandGuide> {
     let defaults = (k.defaults)();
+    let has_group = !k.group_arg.is_empty();
     let mut fields: Vec<ArgGuide> = Vec::new();
     // the settings the notes name come first, in the notes' order; the rest follow in their saved (alphabetical) order
     let mut order: Vec<&String> = k.notes.iter().filter_map(|(n, _, _)| defaults.keys().find(|f| f.as_str() == *n)).collect();
@@ -84,13 +85,15 @@ pub fn guides(k: &Kind) -> Vec<CommandGuide> {
             ArgGuide { name: k.name_arg, kind: "text", default: None, about: leak(format!("The name of {}.", k.noun)) },
         ];
         if !only_head {
-            args.push(ArgGuide { name: k.group_arg, kind: "text", default: None, about: k.group_about });
+            if has_group {
+                args.push(ArgGuide { name: k.group_arg, kind: "text", default: None, about: k.group_about });
+            }
             for f in &fields {
                 args.push(ArgGuide { name: f.name, kind: f.kind, default: f.default, about: f.about });
             }
             args.extend(tail);
         }
-        let by_place = if only_head { 1 } else { 2 };
+        let by_place = if only_head || !has_group { 1 } else { 2 };
         CommandGuide { name, kind: k.page, fixed: &[], by_place, args: Box::leak(args.into_boxed_slice()), about: leak(about), example, errors: k.errors }
     };
     let at = ArgGuide { name: "at", kind: "whole number or none", default: Some("none"), about: "Its place in the list (1 = first); none: last." };
@@ -109,17 +112,28 @@ fn find_guide(name: &str) -> anyhow::Result<&'static CommandGuide> {
     super::guide_pages::page_command(name).ok_or_else(|| anyhow::anyhow!("The guide has no command {name}."))
 }
 
-fn get_path<'a>(v: &'a mut Value, path: &[&str]) -> Option<&'a mut Value> {
-    path.iter().try_fold(v, |v, p| v.get_mut(*p))
+/// Runs `f` on the text at `path` in `v`; a `"*"` step goes through every item of a list.
+pub fn walk_path(v: &mut Value, path: &[&str], f: &mut dyn FnMut(&str) -> anyhow::Result<String>) -> anyhow::Result<()> {
+    let Some((first, rest)) = path.split_first() else {
+        if let Value::String(s) = v {
+            if !s.is_empty() {
+                *s = f(s)?;
+            }
+        }
+        return Ok(());
+    };
+    match (*first, v) {
+        ("*", Value::Array(items)) => items.iter_mut().try_for_each(|i| walk_path(i, rest, f)),
+        (key, Value::Object(m)) => m.get_mut(key).map_or(Ok(()), |c| walk_path(c, rest, f)),
+        _ => Ok(()),
+    }
 }
 
-/// Runs `f` on every table key the settings hold (at the kind's key paths).
+/// Runs `f` on every table key the settings hold (at the kind's key paths; an empty key is left as it is).
 fn map_keys(k: &Kind, rec: &mut Map<String, Value>, mut f: impl FnMut(&str) -> anyhow::Result<String>) -> anyhow::Result<()> {
     let mut v = Value::Object(std::mem::take(rec));
     for p in k.key_paths {
-        if let Some(Value::String(s)) = get_path(&mut v, p) {
-            *s = f(s)?;
-        }
+        walk_path(&mut v, p, &mut f)?;
     }
     if let Value::Object(m) = v {
         *rec = m;
@@ -140,8 +154,10 @@ fn fields_of(k: &Kind, e: &Entry, names: &Names) -> anyhow::Result<Map<String, V
     let mut m = e.rec.clone();
     map_keys(k, &mut m, |key| names.name(key))?;
     m.insert(k.name_arg.into(), Value::String(e.name.clone()));
-    let group = if k.group_is_table { names.name(&e.group)? } else { e.group.clone() };
-    m.insert(k.group_arg.into(), Value::String(group));
+    if !k.group_arg.is_empty() {
+        let group = if k.group_is_table { names.name(&e.group)? } else { e.group.clone() };
+        m.insert(k.group_arg.into(), Value::String(group));
+    }
     Ok(m)
 }
 
@@ -225,7 +241,7 @@ pub fn apply(k: &Kind, s: &mut ListState, call: &Call, names: &Names) -> anyhow:
     if name.trim().is_empty() {
         anyhow::bail!("Line {line}: {}: {} must not be empty.", call.command, k.name_arg);
     }
-    let group_text = pages::text(call, &f, k.group_arg)?;
+    let group_text = if k.group_arg.is_empty() { String::new() } else { pages::text(call, &f, k.group_arg)? };
     let group = if k.group_is_table { names.key(&group_text, line)? } else { group_text };
     let place = if call.command == k.add { Some(pages::at_index(call, &f, s.items.len())?) } else { None };
     let new_name = pages::opt_text(call, &f, "new_name")?;

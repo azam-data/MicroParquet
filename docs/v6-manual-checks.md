@@ -397,3 +397,12 @@ Choices and gaps: docs/v6-g3b-decisions.md.
 - [ ] On KPIs, change `unit = "Crore"` to `"Lakh"` and Apply: the card shows lakh; Undo takes it back. A page that is not on the dashboard ("Page 9") is refused; a measure that is not in the model is refused. Deleting the line removes the card.
 - [ ] Model page with a plan table linked: Model shows `Model.Plan("Deposits", "Budget", "Month", keys = […])` and `Model.ColumnKind("Deposits", "Balance", "Balance")` per tagged column. Change a tag to `"Flow"` and Apply: Model ▸ Set up ▸ Columns shows Flow; one Undo takes it back.
 - [ ] Measures with a column, a ratio and a plan measure: `Measure.Column(…)`, `Measure.Ratio(…)`, `Measure.Plan(…)`. Delete a column measure a ratio uses and Apply: refused, naming the ratio.
+
+## G3c: Dashboard and Report as written steps
+Choices and gaps: docs/v6-g3c-decisions.md.
+- [ ] Open a project with a dashboard (a chart, a pivot, a text box, a KPI card) and a report. Data ▸ View ▸ Advanced Step Editor ▸ Dashboard: `Dashboard.Settings(…)`, one `Dashboard.AddPage(…)` per page, one `Dashboard.AddCard(…)` per card that is not a KPI card. The KPI card is on KPIs.
+- [ ] On Dashboard, add `, immune = true` to a card line and Apply: the card shows as immune; one Undo takes it back. Change `span = {cols = 6, height = 250}` to `cols = 2`: Check refuses it in words.
+- [ ] Add a `Dashboard.AddCard("Notes", "Page 1", kind = "Text", content = {text = "Read me"})` line and Apply: a text card appears; delete the line and Apply: it goes. A card on a tab that is not open is refused with the card's name.
+- [ ] Delete a page's line while it has a KPI card: refused ("Delete the KPI cards first").
+- [ ] On Report: `Report.Settings("title", watermark = "Draft")` and one `Report.AddBlock(…)` per block. Change a heading's text and Apply: the Report page shows it, the block keeps its place; Undo takes it back. A Table block on a tab that is not a pivot is refused.
+- [ ] Save, close and reopen: the same lines are written (nothing new is saved; format stays 13).

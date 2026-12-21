@@ -6,6 +6,7 @@
 //! same name. Values that the language leaves out are filled from the guide's defaults, never guessed.
 
 pub mod complete;
+pub mod dashboard_cmds;
 pub mod guide;
 #[cfg(feature = "banking")]
 pub mod guide_bank;
@@ -17,6 +18,7 @@ pub mod model_cmds;
 pub mod model_measure_cmds;
 pub mod pages;
 pub mod pivot_cmds;
+pub mod report_cmds;
 pub mod record_page;
 pub mod syntax;
 pub mod visual_cmds;
