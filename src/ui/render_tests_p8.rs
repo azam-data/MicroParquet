@@ -1432,7 +1432,8 @@ pub(crate) fn show_studio_chart(rig: &mut Rig) {
         // (the side panel has a thin row for its hide button, so its scrolling part starts lower)
         let (lo, hi) = (screen.top() + 169.0, screen.bottom() - 70.0); // (v6 S1: a point of slack, the 30 px bar puts a top chart at 170)
         let (min, max) = (ys.iter().cloned().fold(f32::MAX, f32::min), ys.iter().cloned().fold(f32::MIN, f32::max));
-        if min >= lo && max <= hi {
+        // (v6 P2: a wheel step lands a mark on `lo` give or take a float rounding, so a hair under it counts)
+        if min >= lo - 0.01 && max <= hi + 0.01 {
             return;
         }
         let pos = egui::pos2(s.rect.center().x, screen.center().y);
@@ -1506,7 +1507,10 @@ fn w6_a_click_drills_the_breadcrumb_and_the_back_key_go_up_and_the_right_click_m
         pump_until(&mut rig, "the Band level", &|r| !r.app.chart.busy && r.app.chart.data.as_ref().is_some_and(|d| d.spec.category == "Band"));
         assert_studio_equals_new_chart(&rig, &what);
         let p = rig.draw(3);
-        assert!(has_text(&p, "Filtered: Branch = Dhaka, Month = Jan"), "{what}");
+        // (v6 P2: before, the old SQL tab made the panel's content wider than the panel and the chart ran 11 px past the window
+        // edge; now it fits the panel, so at 1600 px the subtitle may be cut with "…" after the path's start)
+        let path_shown = has_text(&p, "Filtered: Branch = Dhaka, Month = Jan") || p.boxes.iter().any(|(t, _)| t.contains("Filtered: Branch = Dhaka, Month =") && t.ends_with('\u{2026}'));
+        assert!(path_shown, "{what}: {:?}", p.boxes.iter().filter(|(t, _)| t.contains("Filtered")).collect::<Vec<_>>());
         // the breadcrumb is whole, inside the window, and its texts do not run into each other or into the subtitle
         let crumbs: Vec<egui::Rect> = breadcrumb(&rig).iter().map(|(_, r)| *r).collect();
         assert_eq!(crumbs.len(), 3, "{what}: All, Dhaka, Jan");
