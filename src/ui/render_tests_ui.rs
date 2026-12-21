@@ -398,7 +398,7 @@ fn dash_rects(rig: &Rig) -> Vec<(String, egui::Rect)> {
 }
 
 #[test]
-fn ui12_the_dashboard_has_a_toolbar_one_export_button_and_clear_under_a_menu_at_three_sizes() {
+fn ui12_the_dashboard_bar_holds_the_prototypes_controls_in_one_row_and_export_opens_each_format_at_three_sizes() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig_ui("ui12_dash", ppp, w, h);
         let what = rig.what.clone();
@@ -406,18 +406,15 @@ fn ui12_the_dashboard_has_a_toolbar_one_export_button_and_clear_under_a_menu_at_
         open_dashboard(&mut rig);
         assert_eq!(rig.app.view(), View::Dashboard, "{what}: the dashboard is a view of its own");
         let list = dash_rects(&rig);
-        for n in ["Add chart", "Add table", "Add KPI card", "Add text", "Add image", "Add filter", "Export", "More"] {
-            assert!(list.iter().any(|(x, _)| x == n), "{what}: '{n}' in the toolbar: {:?}", list.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>());
-        }
-        assert!(!list.iter().any(|(n, _)| n == "Clear"), "{what}: Clear is inside a menu");
-        // the toolbar is one row inside the window
-        let row = ["Add chart", "Add table", "Add KPI card", "Add text", "Add image", "Add filter", "Export"].map(|n| rect_in(&list, n, &what));
+        let names = ["Bookmarks", "Bookmark", "Aspect", "Layout", "Templates", "Auto-Explore", "Export", "Present", "Add filter"];
+        let row = names.map(|n| rect_in(&list, n, &what));
         for r in row {
             assert!(r.right() <= rig.ctx.screen_rect().right() + 0.5 && r.left() >= theme::RAIL_W - 0.5, "{what}: {r:?}");
         }
         assert!(row.windows(2).all(|p| (p[0].center().y - p[1].center().y).abs() < 2.0), "{what}: one row");
+        assert!(row.windows(2).all(|p| !p[0].intersects(p[1].shrink(0.5))), "{what}: nothing overlaps");
         // Export opens a menu with the three files, each opening the export dialog on that format
-        for (item, format) in [("Export HTML", crate::ui::dashboard_export::ExportFormat::Html), ("Export PowerPoint", crate::ui::dashboard_export::ExportFormat::Pptx), ("Export PDF", crate::ui::dashboard_export::ExportFormat::Pdf)] {
+        for (item, format) in [("HTML (offline, interactive)", crate::ui::dashboard_export::ExportFormat::Html), ("PowerPoint (.pptx)", crate::ui::dashboard_export::ExportFormat::Pptx), ("PDF", crate::ui::dashboard_export::ExportFormat::Pdf)] {
             let r = rect_in(&dash_rects(&rig), "Export", &what);
             rig.click_later(r.center());
             let list = dash_rects(&rig);
@@ -428,16 +425,11 @@ fn ui12_the_dashboard_has_a_toolbar_one_export_button_and_clear_under_a_menu_at_
             rig.app.dashboard_ui.export = None;
             rig.draw(2);
         }
-        // ⋯ then Clear
-        let r = rect_in(&dash_rects(&rig), "More", &what);
-        rig.click_later(r.center());
-        let list = dash_rects(&rig);
-        assert!(list.iter().any(|(n, _)| n == "Clear"), "{what}: the menu has Clear");
     }
 }
 
 #[test]
-fn ui13_an_empty_page_offers_cards_and_a_tile_has_a_floating_panel_that_closes_on_a_click_elsewhere() {
+fn ui13_an_empty_page_offers_cards_and_the_card_inspector_sits_right_of_the_page_and_lets_go_on_a_click_elsewhere() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig_ui("ui13_tile", ppp, w, h);
         let what = rig.what.clone();
@@ -453,27 +445,23 @@ fn ui13_an_empty_page_offers_cards_and_a_tile_has_a_floating_panel_that_closes_o
         let d = rig.app.project.dashboard.clone().expect("a dashboard");
         assert_eq!(d.pages[0].items.len(), 1, "{what}");
         assert!(matches!(d.pages[0].items[0].kind, DashItemKind::Kpi(_)), "{what}");
-        // the new tile is selected: its panel floats next to it, inside the window, and the canvas keeps its width
+        // the new card is selected; the Card Inspector is the right column, inside the window, beside the page
         let list = dash_rects(&rig);
-        let panel = rect_in(&list, "Tile panel", &what);
-        let tile = rect_in(&list, &format!("Item {}", d.pages[0].items[0].id), &what);
-        let screen = rig.ctx.screen_rect();
-        assert!(panel.left() >= screen.left() && panel.right() <= screen.right() + 0.5 && panel.top() >= theme::TOP_BAR_H, "{what}: the panel {panel:?} is inside the window");
-        assert!(!panel.intersects(tile.shrink(1.0)) || panel.width() <= theme::TILE_PANEL_W + 2.0 * theme::SPACE_M, "{what}: the panel does not sit on its tile ({panel:?} {tile:?})");
+        let panel = rect_in(&list, "Card inspector", &what);
         let area = rect_in(&list, "Page area", &what);
-        assert!(list.iter().any(|(n, _)| n == "Item title"), "{what}: the panel has the title box");
-        // the page's settings are on the left, always
-        assert!(list.iter().any(|(n, _)| n == "Page title") && list.iter().any(|(n, _)| n == "Layout Grid"), "{what}: page settings stay in the left column");
-        let left = rect_in(&list, "Page title", &what);
-        assert!(left.right() < area.left(), "{what}: the page settings are left of the page: {left:?} {area:?}");
-        // a click on the page, away from the tile, closes the panel
+        let screen = rig.ctx.screen_rect();
+        assert!(panel.right() <= screen.right() + 0.5 && panel.left() >= area.right() - 0.5, "{what}: the inspector {panel:?} is right of the page {area:?}");
+        assert!(list.iter().any(|(n, _)| n == "Item title"), "{what}: the inspector has the title box");
+        // the pages column is on the left
+        assert!(rect_in(&list, "Page 1", &what).right() <= area.left() + 0.5, "{what}: the pages are left of the page");
+        // a click on the canvas, away from the card, lets it go
+        let tile = rect_in(&list, &format!("Item {}", d.pages[0].items[0].id), &what);
         let away = egui::pos2(area.right() - theme::SPACE_L, area.bottom() - theme::SPACE_L);
-        assert!(!tile.contains(away) && !panel.contains(away), "{what}: the click is away from the tile and the panel");
+        assert!(!tile.contains(away), "{what}: the click is away from the card");
         rig.click_later(away);
+        assert!(rig.app.dashboard_ui.selected.is_none(), "{what}: the card is let go");
         let area2 = rect_in(&dash_rects(&rig), "Page area", &what);
-        assert!((area2.width() - area.width()).abs() < 1.0, "{what}: the page keeps its width with the panel open or closed: {area:?} {area2:?}");
-        assert!(rig.app.dashboard_ui.selected.is_none(), "{what}: the tile is let go");
-        assert!(!dash_rects(&rig).iter().any(|(n, _)| n == "Tile panel"), "{what}: the panel is gone");
+        assert!((area2.width() - area.width()).abs() < 1.0, "{what}: the page keeps its width: {area:?} {area2:?}");
     }
 }
 
@@ -482,11 +470,11 @@ fn ui14_a_chart_item_and_a_pivot_item_side_by_side_show_money_in_the_same_unit()
     let mut rig = rig_ui("ui14_units", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     let what = rig.what.clone();
     open_dashboard(&mut rig);
-    for (menu, title) in [("Add chart", "Chart: "), ("Add table", "Other by region")] {
-        let r = rect_in(&dash_rects(&rig), menu, &what);
+    for title in ["Chart: ", "Other by region"] {
+        let r = rect_in(&dash_rects(&rig), "+ Bar Chart Card", &what);
         rig.click_later(r.center());
         let p = rig.draw(3);
-        let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.contains(title)).cloned().unwrap_or_else(|| panic!("{what}: '{title}' in the {menu} menu"));
+        let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.contains(title)).cloned().unwrap_or_else(|| panic!("{what}: '{title}' in the list"));
         rig.click_later(b.center());
         rig.draw(8);
     }
@@ -500,35 +488,25 @@ fn ui14_a_chart_item_and_a_pivot_item_side_by_side_show_money_in_the_same_unit()
 }
 
 #[test]
-fn ui13_a_tiles_panel_also_closes_on_esc_and_in_present_mode_and_on_a_click_on_the_toolbar() {
+fn ui13_esc_lets_a_card_go_and_present_hides_the_studio() {
     let (ppp, w, h) = SIZES3[0];
     let mut rig = rig_ui("ui13_panel_close", ppp, w, h);
     let what = rig.what.clone();
     open_dashboard(&mut rig);
-    let open_panel = |rig: &mut Rig| {
-        let list = dash_rects(rig);
-        let b = rect_in(&list, "Hint Add KPI", &rig.what.clone());
-        rig.click_later(b.center());
-        rig.draw(4);
-        assert!(rig.app.dashboard_ui.selected.is_some(), "{}: the new tile is selected", rig.what);
-        assert!(dash_rects(rig).iter().any(|(n, _)| n == "Tile panel"), "{}: its panel is open", rig.what);
-    };
-    // 1. Esc
-    open_panel(&mut rig);
+    let b = rect_in(&dash_rects(&rig), "Hint Add KPI", &what);
+    rig.click_later(b.center());
+    rig.draw(4);
+    assert!(rig.app.dashboard_ui.selected.is_some(), "{what}: the new card is selected");
     rig.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
     rig.draw(3);
-    assert!(rig.app.dashboard_ui.selected.is_none(), "{what}: Esc lets the tile go");
-    assert!(!dash_rects(&rig).iter().any(|(n, _)| n == "Tile panel"), "{what}: the panel is gone after Esc");
-    // 2. a click on the toolbar (Present) closes it, and it does not come back over the presentation
-    let d = rig.app.project.dashboard.as_mut().expect("d");
-    d.pages[0].items.clear();
-    rig.draw(3);
-    open_panel(&mut rig);
-    let list2 = dash_rects(&rig);
-    let present = rect_in(&list2, "Present", &what);
+    assert!(rig.app.dashboard_ui.selected.is_none(), "{what}: Esc lets the card go");
+    // Present: the page alone over the window, no inspector; Esc ends it
+    let present = rect_in(&dash_rects(&rig), "Present", &what);
     rig.click_later(present.center());
     rig.draw(4);
     assert!(rig.app.dashboard_ui.presentation_mode, "{what}");
-    assert!(rig.app.dashboard_ui.selected.is_none(), "{what}: a click on the toolbar lets the tile go");
-    assert!(!dash_rects(&rig).iter().any(|(n, _)| n == "Tile panel"), "{what}: no panel over the presentation");
+    assert!(!dash_rects(&rig).iter().any(|(n, _)| n == "Card inspector"), "{what}: no inspector over the presentation");
+    rig.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
+    rig.draw(3);
+    assert!(!rig.app.dashboard_ui.presentation_mode, "{what}: Esc ends Present");
 }

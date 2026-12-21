@@ -107,6 +107,9 @@ pub enum PageLayout {
     Grid { per_row: usize },
     /// Each item holds its own rect.
     Free,
+    /// v6 B1: the prototype's 12-column grid. Items flow in order; each takes its own number of columns and its own height
+    /// (`DashItem::span`), and the page grows downwards (`dash_columns`).
+    Columns,
 }
 
 impl Default for PageLayout {
@@ -313,6 +316,12 @@ pub struct DashItem {
     /// The unit a pivot item shows money in; `None` is Crore. Old projects have none and look the same as before the setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<ItemUnit>,
+    /// v6 B1: the columns and height the item takes on a 12-column page; `None` is the default of its kind (`dash_columns::span_of`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub span: Option<crate::dash_columns::CardSpan>,
+    /// v6 B1: a click on another item of the page (the cross-filter) does not filter this one. The page's filters still do.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub immune: bool,
 }
 
 /// The unit a pivot item's money columns are shown in (Phase 10): Crore unless the item says otherwise. Counts and shares are not money
@@ -737,6 +746,7 @@ pub fn item_rects(page: &DashPage) -> Result<Vec<DashRect>> {
     match page.layout {
         PageLayout::Grid { per_row } => grid_rects_min_rows(per_row, page.items.len(), page.grid_rows.unwrap_or(0), PAGE_W, page.height()),
         PageLayout::Free => page.items.iter().map(|i| i.rect.ok_or_else(|| anyhow::anyhow!("The item '{}' on the page '{}' has no place yet. Drag it onto the page.", i.id, page.title))).collect(),
+        PageLayout::Columns => Ok(crate::dash_columns::page_places(page, PAGE_W)),
     }
 }
 
@@ -920,6 +930,8 @@ impl DashPage {
             }
             self.grid_per_row = Some(per_row);
             self.layout = PageLayout::Free;
+        } else if self.layout == PageLayout::Columns {
+            self.columns_to_free();
         }
         Ok(())
     }
@@ -937,7 +949,7 @@ impl DashPage {
 
     /// Free to Grid: the items go to the cells of their order, with the items per row the page had before it was Free.
     pub fn to_grid(&mut self) {
-        if self.layout == PageLayout::Free {
+        if matches!(self.layout, PageLayout::Free | PageLayout::Columns) {
             for i in &mut self.items {
                 i.rect = None;
             }
@@ -956,7 +968,7 @@ impl DashPage {
     /// What the switch dialog says before the layout changes.
     pub fn switch_message(&self) -> String {
         match self.layout {
-            PageLayout::Grid { .. } => "Every item keeps the place its cell gives it now, and you can then drag and resize them. Switching back puts each item in the cell of its order; an item you have moved goes back to its cell.".to_string(),
+            PageLayout::Grid { .. } | PageLayout::Columns => "Every item keeps the place its cell gives it now, and you can then drag and resize them. Switching back puts each item in the cell of its order; an item you have moved goes back to its cell.".to_string(),
             PageLayout::Free => {
                 let off = self.off_grid_items();
                 if off.is_empty() {
@@ -1178,7 +1190,11 @@ impl DashPage {
     }
 
     /// The page's cross-filter as it reaches `item_id`: every item but the one that was clicked (it keeps all its marks).
+    /// An item marked immune (v6 B1) is not reached either.
     pub fn cross_for(&self, item_id: &str) -> Option<(PageFilter, Vec<String>)> {
+        if self.items.iter().any(|i| i.id == item_id && i.immune) {
+            return None;
+        }
         self.state.cross.as_ref().filter(|c| c.item != item_id).map(|c| (c.as_filter(), vec![c.value.clone()]))
     }
 

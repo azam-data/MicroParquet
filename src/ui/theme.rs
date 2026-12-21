@@ -986,8 +986,6 @@ pub const MARGIN_SEGMENTED_OUTER: egui::Margin = egui::Margin { left: 14.0, righ
 pub const SEGMENT_BTN_H: f32 = 30.0;
 /// The thin row above the side panel's tabs that holds the hide button.
 pub const PANEL_HEAD_H: f32 = 22.0;
-/// Two page heights this close are the same shape.
-pub const PAGE_SHAPE_EPS: f64 = 0.01;
 /// The arrow that brings a hidden side panel back, at the page's right edge.
 pub const SHOW_ARROW_W: f32 = 24.0;
 pub const SHOW_ARROW_H: f32 = 44.0;
@@ -2161,7 +2159,6 @@ pub const DASH_LEFT_W: f32 = 120.0;
 pub const DASH_RIGHT_W: f32 = 216.0;
 /// What a text box in the properties keeps clear of the panel's edge.
 pub const DASH_PROPS_PAD: f32 = 24.0;
-pub const DASH_LABEL_EDIT_W: f32 = 110.0;
 pub const DASH_PER_ROW_W: f32 = 48.0;
 /// The side of a drag handle of an item on a Free page.
 pub const DASH_HANDLE: f32 = 10.0;
@@ -2175,15 +2172,7 @@ pub const DASH_MIN_SCALE: f32 = 0.1;
 // ---- KPI cards (Phase 10 D2)
 pub const TEXT_KPI: f32 = 28.0;
 pub const KPI_SPARK_W: f32 = 160.0;
-pub const KPI_SPARK_H: f32 = 28.0;
-pub const KPI_SPARK_DOT: f32 = 2.5;
-/// Phase 12: the bullet bar and the gauge of a card with a target.
-pub const KPI_BULLET_W: f32 = 200.0;
-pub const KPI_BULLET_H: f32 = 18.0;
-pub const KPI_GAUGE_W: f32 = 150.0;
 pub const KPI_BAND_ALPHA: u8 = 70;
-/// The width the KPI settings keep for their labels.
-pub const KPI_LABEL_W: f32 = 78.0;
 
 // ---- the workspace: rail, hints, model page, settings dialog (UI revamp)
 /// The rail on the left that switches between Report, Data and Model.
@@ -2228,8 +2217,6 @@ pub const SET_CARD_PAD: f32 = 6.25;
 pub const SET_CARD_RADIUS: f32 = 6.25;
 /// The floating panel next to a selected dashboard tile.
 pub const TILE_PANEL_W: f32 = 236.0;
-pub const TILE_PANEL_GAP: f32 = 8.0;
-pub const TILE_PANEL_MAX_H: f32 = 420.0;
 /// The tinted search box: its width, and the rows of the empty search.
 pub const SEARCH_BIG_MIN_W: f32 = 260.0;
 pub const MARGIN_RAIL: egui::Margin = egui::Margin { left: 6.0, right: 6.0, top: 10.0, bottom: 8.0 };
@@ -2357,24 +2344,10 @@ pub const SHADOW_LG_DARK: (f32, f32, u8) = (20.0, 54.0, 140);
 
 /// Phase 12: the top of a percentage input.
 pub const PCT_MAX: f64 = 100.0;
-/// Phase 12: room under a gauge's half ring for the needle hub and the figure.
-pub const KPI_GAUGE_PAD: f32 = 6.0;
 /// Phase 12: a status colour as the tint behind a bullet or gauge band.
 pub fn band_tint(c: egui::Color32) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), KPI_BAND_ALPHA)
 }
-/// Phase 12: gauge geometry: the hub sits this far above the bottom, the ring is this far inside the width, and its inner radius is this share of the outer.
-pub const KPI_GAUGE_HUB: f32 = 4.0;
-pub const KPI_GAUGE_MARGIN: f32 = 3.0;
-pub const KPI_GAUGE_INNER: f64 = 0.62;
-/// Phase 12: the gauge's tick and needle: tick runs from this share of the inner radius to this share of the outer; the needle's length and weight.
-pub const KPI_GAUGE_TICK_IN: f64 = 0.92;
-pub const KPI_GAUGE_TICK_OUT: f64 = 1.04;
-pub const KPI_GAUGE_NEEDLE_LEN: f64 = 0.96;
-pub const KPI_GAUGE_NEEDLE_W: f32 = 2.5;
-pub const KPI_GAUGE_HUB_R: f32 = 3.5;
-/// Phase 12: the bullet's value bar is this share of the strip's height, either side of the centre line.
-pub const KPI_BULLET_BAR: f32 = 0.2;
 /// Phase 12: Analytics card inputs: the unit box, a short text box, and the what-if slider ranges.
 pub const ANALYTICS_UNIT_W: f32 = 72.0;
 pub const ANALYTICS_TEXT_W: f32 = 120.0;
@@ -2410,3 +2383,5 @@ pub use crate::ui::theme_visuals::*;
 pub use crate::ui::theme_kpis::*;
 /// v6 R1: the Report page sizes and paper colours (`REP_*`).
 pub use crate::ui::theme_report::*;
+/// v6 B1: the Dashboard page sizes (`DASH_*`).
+pub use crate::ui::theme_dashboard::*;

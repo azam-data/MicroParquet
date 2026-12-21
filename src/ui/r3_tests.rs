@@ -94,14 +94,21 @@ fn explored(name: &str, ppp: f32, w: f32, h: f32, zoom: f32) -> Rig {
     let mut rig = Rig { app, ctx, input, what: format!("ppp {ppp} {w}x{h} zoom {zoom}") };
     rig.draw(3);
     rig.app.explore_tab(0);
-    wait(&mut rig, |r| r.app.project.dashboard.is_some());
+    // (v6 B1: Auto-Explore shows a preview first; "Add as a dashboard page" puts its pages on the dashboard)
+    wait(&mut rig, |r| r.app.dashboard_ui.v6.explore.is_some() && r.app.dashboard_ui.rects.iter().any(|(n, _)| n == "Add as a dashboard page"));
+    let at = rig.app.dashboard_ui.rects.iter().find(|(n, _)| n == "Add as a dashboard page").map(|(_, r)| r.center()).expect("the button");
+    rig.step(vec![egui::Event::PointerMoved(at)]);
+    rig.draw(2);
+    rig.click_later(at);
+    wait(&mut rig, |r| r.app.dashboard_ui.v6.explore.is_none());
+    rig.app.dashboard_ui.page = 0;
     rig
 }
 
 fn wait(rig: &mut Rig, done: impl Fn(&Rig) -> bool) {
     let start = std::time::Instant::now();
     while !done(rig) {
-        assert!(start.elapsed() < std::time::Duration::from_secs(60), "{}: timed out", rig.what);
+        assert!(start.elapsed() < std::time::Duration::from_secs(60), "{}: timed out (preview {}, view {:?}, rects {:?}, status {})", rig.what, rig.app.dashboard_ui.v6.explore.is_some(), rig.app.ws.view, rig.app.dashboard_ui.rects.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>(), rig.app.status_message);
         rig.draw(1);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -126,7 +133,7 @@ fn r3_explore_charts_draw_at_125_percent_scaling_and_100_percent_zoom() {
         wait(&mut rig, page_done);
         let p = rig.draw(3);
         for item in &d.pages[1].items {
-            let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", item.id.clone()))).unwrap_or_else(|| panic!("{what}: '{}' is drawn", item.id));
+            let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", "", item.id.clone()))).unwrap_or_else(|| panic!("{what}: '{}' is drawn", item.id));
             assert_eq!(shown.layout.message, None, "{what}: '{:?}' at {:?}", item.title_override, shown.rect);
         }
         assert!(!p.boxes.iter().any(|(t, _)| t.contains("too small")), "{what}: a tile says it is too small");

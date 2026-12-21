@@ -11,11 +11,11 @@ A design is a picture (for example the bank's slide master drawn in PowerPoint a
 
 ## 3. How to use it
 
-1. In the page settings press **Import design**, choose a PNG or JPEG, and give it a **Design name**. A picture over 2,000 pixels wide is made smaller; a JPEG is kept as a PNG.
+1. **Templates ▸ Page from a design picture…**, choose a PNG or JPEG, and give it a **Design name**. A picture over 2,000 pixels wide is made smaller; a JPEG is kept as a PNG.
 2. **Drag on the picture to draw a slot.** Name it and choose its kind (chart, pivot or KPI card). A slot is at least 60 × 40 units, inside the page, and has a name of its own.
 3. **Save design.** The page is now a Free page and the design is behind it.
 4. Click an empty slot. It lists only the items its kind takes; **Fill with KPI card** makes a new card in it. Removing the item makes the slot empty again.
-5. **Design ▸ None** takes the picture and slots away and leaves the items where they are.
+5. **Templates ▸ No design picture on this page** takes the picture and slots away and leaves the items where they are.
 
 ![A page on a design with four slots filled](img/dashboard-design.png)
 ![The same, dark](img/dashboard-design-dark.png)

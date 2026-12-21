@@ -424,7 +424,7 @@ impl MicroParquetApp {
         edit
     }
 
-    fn import_powerbi_theme(&mut self, ctx: &egui::Context) {
+    pub(crate) fn import_powerbi_theme(&mut self, ctx: &egui::Context) {
         #[cfg(not(test))]
         if let Some(p) = rfd::FileDialog::new()
             .add_filter("Power BI Theme JSON", &["json"])

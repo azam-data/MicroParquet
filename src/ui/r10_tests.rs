@@ -293,11 +293,9 @@ fn r10_a_kpi_card_can_be_a_quick_measure_of_a_column_on_a_plain_file() {
     let (ctx, input) = screen(1.25, 1536.0, 864.0);
     let mut rig = Rig { app, ctx, input, what: "r10 quick".into() };
     rig.app.use_shell6_rail = true;
-    rig.app.dashboard_ui.quick.tab = Some(rig.app.tabs[0].id);
-    rig.app.dashboard_ui.quick.column = "Balance".into();
-    rig.app.dashboard_ui.quick.how = Some(quick_default("Balance", true, &numeric, &Default::default()));
+    let how = quick_default("Balance", true, &numeric, &Default::default());
     let mut spec = KpiSpec { title: "New KPI".into(), ..Default::default() };
-    let applied = quick_measure(rig.app.dashboard_ui.quick.how.clone().unwrap(), &dates, &Default::default()).expect("quick");
+    let applied = quick_measure(how, &dates, &Default::default()).expect("quick");
     let key = rig.app.model_ensure_key(rig.app.tabs[0].id);
     spec.source = KpiSource::Value { tab: key, value: applied.value };
     spec.table_stat = Some(TableStat::Value);

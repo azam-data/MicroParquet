@@ -31,14 +31,6 @@ fn ds2_template_gallery_has_seven_valid_non_overlapping_layouts() {
 }
 
 #[test]
-fn ds2_tile_borders_are_drawn_only_through_ui_tile() {
-    let dash_src = include_str!("../../src/ui/dashboard.rs");
-    assert!(dash_src.contains("crate::ui::tile::tile_frame("), "render_dash_page must route tile borders through ui::tile::tile_frame");
-    assert!(dash_src.contains("crate::ui::tile::page_canvas("), "render_dash_page must paint grey canvas through ui::tile::page_canvas");
-    assert!(!dash_src.contains("ui.painter().rect(rect, theme::RADIUS_CONTROL"), "ad-hoc tile border rect must not remain in ui/dashboard.rs");
-}
-
-#[test]
 fn ds2_chart_has_no_vertical_gridlines_and_folds_nine_series_into_other() {
     // 10 series across 3 categories -> folds smallest into "Other" (at most 8 series total).
     let mut cats = Vec::new();

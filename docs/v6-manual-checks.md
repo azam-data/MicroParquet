@@ -259,3 +259,16 @@ Compare with `pivotry/v6-shots/r1/compare_Report.png` (prototype above, app belo
 - [ ] A table block ▸ Unit ▸ Millions: the page and the PDF show the same cells in Millions with the unit in the heading.
 - [ ] Viewer mode: no inspector, no grip or toolbar, nothing can be changed.
 - [ ] Known gaps (see docs/v6-r1-decisions.md): Phosphor icons, brand-tinted callout, slanted italic, links not clickable in the PDF, Burst PDF and Preflight wait for R2, header right wording, KPI strip values not in the app unit.
+
+## B1: Dashboard studio (PR in progress)
+Compare with `pivotry/v6-shots/b1/compare_*.png` (prototype above, app below); dark ones are yours.
+- [ ] Dashboard page: bar with "+ Filter", bookmarks, "+ Bookmark", 16:9 / 16:10 / 4:3, layout select, Templates, Auto-Explore, Export, Present. A new dashboard starts on the 12-column grid.
+- [ ] Drag a card's bottom-right corner: it grows in whole columns and 8 px steps; the Card Inspector's "7/12 · 250px" and its two sliders follow. Ctrl+Z undoes the drag in one step.
+- [ ] Drag a card by its title onto another: they swap places in the order. Point to a card: Immune, Focus and ✕ appear. Make one Immune, pick a filter value: that card keeps its number. Focus shows the card alone; Esc goes back.
+- [ ] Layout select ▸ Free: cards keep their places; "Allow overlap" appears in the same select. Back to 12-column grid: cards in order of their place.
+- [ ] Templates ▸ Executive (and Scorecard, Trend, Blank): a new page is added, the other pages stay.
+- [ ] Auto-Explore on an open table: the preview shows 4 numbers and the bar strips; "Add as a dashboard page" adds pages and does not wipe the dashboard.
+- [ ] "+ Bookmark" saves the view (name "Custom ALCO View 1"); pick it again after changing filters: the filters come back.
+- [ ] Present: no inspector, no bar; Esc leaves. Viewer mode: nothing can be moved or resized.
+- [ ] Save, close, reopen: widths, heights, Immune and the grid layout are kept. A project from before this build is refused with the usual message (format is now 10).
+- [ ] Known gaps (see docs/v6-b1-decisions.md): Phosphor icons, mono SemiBold, KPI second line, KPI number shrinks on narrow cards, card buttons appear only on hover, narrative {{tokens}} not worked out, Excel/JSON export dimmed until B2.

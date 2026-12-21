@@ -89,11 +89,18 @@ fn key_of(rig: &Rig, title: &str) -> String {
 }
 
 /// Opens the dashboard and puts the chart tab and the pivot tab on its first page, by clicks.
+fn right_click_named(rig: &mut Rig, name: &str) {
+    let pos = rect_of(rig, name).center();
+    rig.step(vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+    rig.step(vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+    rig.draw(2);
+}
+
 fn dashboard_with_two_items(rig: &mut Rig) {
     rig.app.run_command(&rig.ctx.clone(), CommandId::Dashboard);
     assert!(rig.app.dashboard_ui.open, "{}: the Dashboard command opens the view", rig.what);
     rig.draw(5);
-    for (menu, title) in [("Add chart", "Chart: "), ("Add table", "Other by region")] {
+    for (menu, title) in [("+ Bar Chart Card", "Chart: "), ("+ Bar Chart Card", "Other by region")] {
         click_named(rig, menu);
         let p = rig.draw(3);
         let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.ends_with(title) || t.contains(title)).cloned().unwrap_or_else(|| panic!("{}: '{title}' in the {menu} menu: {:?}", rig.what, p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>()));
@@ -132,7 +139,7 @@ fn d1_items_are_added_by_clicks_draw_the_tabs_own_numbers_and_fit_at_three_sizes
         let ItemData::Table(t) = rig.app.dashboard_ui.items[&page.items[1].id].data.as_ref().unwrap_or_else(|| panic!("{what}: the pivot item has its table")) else { panic!("{what}: a table") };
         assert_eq!(t.df.height(), 3, "{what}: Sylhet, Khulna and the grand total");
         // everything fits: the chart's own rules, no overlap of two labels, nothing cut
-        let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", page.items[0].id.clone()))).unwrap_or_else(|| panic!("{what}: the chart is drawn"));
+        let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", "", page.items[0].id.clone()))).unwrap_or_else(|| panic!("{what}: the chart is drawn"));
         assert_rules(&shown, rig.ctx.screen_rect(), &what);
         let area = rect_of(&rig, "Page area");
         for key in ["Item i1", "Item i2"] {
@@ -159,7 +166,6 @@ fn d1_a_filter_on_a_data_field_filters_the_linked_item_and_the_other_item_says_i
         // Add filter: the data tab "Book", the field "Risk"
         click_named(&mut rig, "Add filter");
         rig.draw(3);
-        assert!(rig.app.dashboard_ui.add_filter.is_some(), "{what}: the add-filter row is open");
         for (combo, text) in [("Filter data tab", "Book"), ("Filter field", "Risk")] {
             click_named(&mut rig, combo);
             let p = rig.draw(3);
@@ -167,7 +173,7 @@ fn d1_a_filter_on_a_data_field_filters_the_linked_item_and_the_other_item_says_i
             rig.click_later(b.center());
             rig.draw(3);
         }
-        click_named(&mut rig, "Filter Add");
+        click_named(&mut rig, "Add slicer");
         rig.draw(8);
         let f = rig.app.project.dashboard.as_ref().expect("d").pages[0].filters[0].clone();
         assert_eq!((f.field.as_str(), f.label.as_str(), f.tab.as_str()), ("Risk", "Risk", key_of(&rig, "Book").as_str()), "{what}");
@@ -185,10 +191,8 @@ fn d1_a_filter_on_a_data_field_filters_the_linked_item_and_the_other_item_says_i
         assert_eq!(t.df.height(), 3, "{what}: the pivot item is not filtered");
         assert!(p.boxes.iter().any(|(t, _)| t.contains("Filter 'Risk' doesn't apply to this item")), "{what}: the unlinked item says so: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
         assert_not_clipped(&p, rig.ctx.screen_rect(), &what);
-        // Clear: all values again
-        click_named(&mut rig, "More");
-        rig.draw(3);
-        click_named(&mut rig, "Clear");
+        // Clear (the pill's x): all values again
+        click_named(&mut rig, "Clear filter Risk");
         rig.draw(8);
         assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].state.filter_picks[0], None, "{what}");
         let ItemData::Chart(c) = rig.app.dashboard_ui.items["i1"].data.as_ref().expect("numbers") else { panic!("chart") };
@@ -199,12 +203,16 @@ fn d1_a_filter_on_a_data_field_filters_the_linked_item_and_the_other_item_says_i
             d.pages[0].filters.push(PageFilter { id: format!("x{i}"), label: format!("X{i}"), tab: f.tab.clone(), field: "Region".into(), ..Default::default() });
         }
         rig.draw(5);
-        click_named(&mut rig, "Add filter");
-        let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t == "A page can have 4 filters. Remove one first."), "{what}: the fifth filter is refused in words");
-        assert!(rig.app.dashboard_ui.add_filter.is_none(), "{what}");
+        // (a narrow bar drops "+ Filter" when the pills fill it)
+        if rig.app.dashboard_ui.rects.iter().any(|(n, _)| n == "Add filter") {
+            click_named(&mut rig, "Add filter");
+            rig.draw(3);
+        }
+        assert!(rig.app.dashboard_ui.v6.menu.is_none(), "{what}: the fifth filter is refused (the button is off and says why on hover)");
         // the cross removes a filter
-        click_named(&mut rig, "Remove filter X2");
+        click_named(&mut rig, "Filter X2");
+        rig.draw(3);
+        click_named(&mut rig, "Remove this slicer");
         rig.draw(3);
         assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].filters.len(), 3, "{what}");
     }
@@ -219,37 +227,46 @@ fn d1_pages_are_added_renamed_reordered_and_deleted_after_a_confirm_and_items_mo
     rig.draw(3);
     assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages.len(), 2, "{what}");
     assert_eq!(rig.app.dashboard_ui.page, 1, "{what}: the new page is shown");
-    // rename: the page's title box
-    let r = rect_of(&rig, "Page title");
+    // rename: the page's right-click menu, then its name box
+    right_click_named(&mut rig, "Page 2");
+    click_named(&mut rig, "Rename\u{2026}");
+    rig.draw(3);
+    let r = rect_of(&rig, "Page name");
     rig.click_later(r.center());
     rig.step(vec![egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
     rig.step(vec![egui::Event::Text("Liquidity".into())]);
     rig.draw(3);
+    click_named(&mut rig, "Save");
+    rig.draw(3);
     assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[1].title, "Liquidity", "{what}");
     // move it up: it becomes the first page
-    click_named(&mut rig, "Page earlier");
+    right_click_named(&mut rig, "Page 2");
+    click_named(&mut rig, "Move up");
     rig.draw(3);
     let d = rig.app.project.dashboard.clone().expect("d");
     assert_eq!((d.pages[0].title.as_str(), d.pages[1].items.len()), ("Liquidity", 2), "{what}: the page moved with its items");
     // delete asks first
-    click_named(&mut rig, "Delete page");
+    right_click_named(&mut rig, "Page 1");
+    click_named(&mut rig, "Delete");
     rig.draw(3);
     assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages.len(), 2, "{what}: nothing is deleted before the confirm");
-    click_named(&mut rig, "Keep page");
+    click_named(&mut rig, "Keep");
     rig.draw(3);
     assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages.len(), 2, "{what}: Keep keeps it");
-    click_named(&mut rig, "Delete page");
+    right_click_named(&mut rig, "Page 1");
+    click_named(&mut rig, "Delete");
     rig.draw(3);
-    click_named(&mut rig, "Confirm delete page");
+    click_named(&mut rig, "Delete");
     rig.draw(3);
     assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages.len(), 1, "{what}");
-    // items per row, and moving and removing an item
-    rig.app.dashboard_ui.selected = Some("i1".into());
-    rig.draw(3);
-    click_named(&mut rig, "Item later");
-    rig.draw(3);
+    // a card dragged onto another takes its place; the card's x removes it
+    let (from, to) = (rect_of(&rig, "Title i1").center(), rect_of(&rig, "Item i2").center());
+    drag_pointer(&mut rig, from, to);
     assert!(matches!(rig.app.project.dashboard.as_ref().expect("d").pages[0].items[1].kind, DashItemKind::Chart(_)), "{what}: the chart moved after the pivot");
-    click_named(&mut rig, "Remove item");
+    let at = rect_of(&rig, "Item i1").center();
+    rig.step(vec![egui::Event::PointerMoved(at)]);
+    rig.draw(2);
+    click_named(&mut rig, "Card delete i1");
     rig.draw(3);
     assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].items.len(), 1, "{what}");
     // the dashboard is part of the project: it is unsaved now
@@ -269,8 +286,10 @@ fn d1_renaming_a_source_tab_keeps_the_item_and_a_closed_one_says_source_tab_remo
     assert_eq!(res.title, "Regional balances", "{what}");
     let p = rig.draw(4);
     assert!(p.boxes.iter().any(|(t, _)| t == "Regional balances"), "{what}: the item shows the new name");
-    // clicking the item's title opens its source tab and leaves the dashboard
-    click_named(&mut rig, "Title i2");
+    // the card's right-click menu opens its source tab and leaves the dashboard
+    right_click_named(&mut rig, "Title i2");
+    rig.draw(3);
+    click_named(&mut rig, "Open source");
     rig.draw(3);
     assert!(!rig.app.dashboard_ui.open && rig.app.tabs[rig.app.active_tab].title == "Regional balances", "{what}: the title opens the tab");
     // a deleted tab: the item stays and says so
@@ -331,76 +350,50 @@ fn pick_in(rig: &mut Rig, combo: &str, text: &str) {
     rig.draw(3);
 }
 
-fn spec_of(rig: &Rig, id: &str) -> KpiSpec {
-    match &rig.app.project.dashboard.as_ref().expect("d").pages[0].items.iter().find(|i| i.id == id).expect("item").kind {
-        DashItemKind::Kpi(k) => k.clone(),
-        _ => panic!("a KPI card"),
+/// What the KPIs page does when a measure is picked for the card (v6 B1: a card's settings live there).
+fn set_measure(rig: &mut Rig, id: &str, name: &str, compare: KpiCompare) {
+    let d = rig.app.project.dashboard.as_mut().expect("d");
+    for it in &mut d.pages[0].items {
+        if let (true, DashItemKind::Kpi(k)) = (it.id == id, &mut it.kind) {
+            k.source = KpiSource::Measure(name.into());
+            k.title = name.into();
+            k.compare = compare;
+        }
     }
+    rig.app.dashboard_ui.last_tick_fp = None;
+}
+
+fn add_deposits(rig: &mut Rig) {
+    let book_key = key_of(rig, "Book");
+    rig.app.project.model.measures.push(micro_parquet::measures::NamedMeasure::Base { name: "Deposits".into(), tab: book_key, column: "Balance".into(), aggregation: TimeAgg::ClosingBalance, filters: vec![], sign: micro_parquet::measures::Sign::Plus, weight: None });
 }
 
 #[test]
-fn d2_a_kpi_card_is_made_by_clicks_shows_number_arrow_and_words_and_its_settings_work_at_three_sizes() {
+fn d2_a_kpi_card_is_made_by_clicks_and_shows_the_engines_number_and_change_at_three_sizes() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig10("p10d2_card", ppp, w, h);
         let what = rig.what.clone();
-        let book_key = key_of(&rig, "Book");
-        rig.app.project.model.measures.push(micro_parquet::measures::NamedMeasure::Base { name: "Deposits".into(), tab: book_key, column: "Balance".into(), aggregation: TimeAgg::ClosingBalance, filters: vec![], sign: micro_parquet::measures::Sign::Plus, weight: None });
+        add_deposits(&mut rig);
         rig.app.run_command(&rig.ctx.clone(), CommandId::Dashboard);
         rig.draw(5);
-        // Add item > KPI card
-        click_named(&mut rig, "Add KPI card");
+        // Card Inspector > + KPI Metric Card
+        click_named(&mut rig, "+ KPI Metric Card");
         rig.draw(5);
         let id = rig.app.project.dashboard.as_ref().expect("d").pages[0].items[0].id.clone();
-        assert!(rig.app.dashboard_ui.selected.as_deref() == Some(id.as_str()), "{what}: the new card is selected, so its settings show");
+        assert!(rig.app.dashboard_ui.selected.as_deref() == Some(id.as_str()), "{what}: the new card is selected");
         assert!(rig.app.dashboard_ui.items.get(&id).map_or(true, |v| v.data.is_none()), "{what}: no measure yet: nothing is invented");
-        assert!(rig.draw(2).boxes.iter().any(|(t, _)| t == "Pick a measure in the card's settings."), "{what}: the card says what to do");
-        // the settings, by real clicks
-        pick_in(&mut rig, "KPI measure", "Deposits");
-        assert_eq!(spec_of(&rig, &id).source, KpiSource::Measure("Deposits".into()), "{what}");
-        assert_eq!(spec_of(&rig, &id).title, "Deposits", "{what}: the title follows the measure");
-        pick_in(&mut rig, "KPI compare", "Prior period");
-        assert_eq!(spec_of(&rig, &id).compare, KpiCompare::PriorPeriod, "{what}");
+        assert!(rig.draw(2).boxes.iter().any(|(t, _)| t == "Pick a measure for this card on the KPIs page."), "{what}: the card says what to do");
+        assert!(rig.app.dashboard_ui.rects.iter().any(|(n, _)| n == "Edit KPI"), "{what}: the inspector leads to the KPIs page");
+        set_measure(&mut rig, &id, "Deposits", KpiCompare::PriorPeriod);
         // the numbers the worker would give (the model has no calendar in this rig): 4,825.00 Cr against 4,700.00 Cr
         inject_kpi(&mut rig, &id, KpiValue { current: Some(48_250_000_000.0), earlier: Some(47_000_000_000.0), period: "Oct 2026".into(), ..Default::default() }); // money in BDT, not a size
         let p = rig.draw(4);
         let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
-        // the edition's unit: Crore in MicroParquet, whole amounts in Pivotry
-        let (number, change) = if micro_parquet::edition::HAS_BANKING {
-            ("4,825.00 Cr", "\u{25b2} +125.00 Cr \u{b7} +2.66%")
-        } else {
-            ("48,250,000,000.00", "\u{25b2} +1,250,000,000.00 \u{b7} +2.66%")
-        };
+        let (number, change) = if micro_parquet::edition::HAS_BANKING { ("4,825.00 Cr", "+125.00 Cr") } else { ("48,250,000,000.00", "+1,250,000,000.00") };
         assert!(texts.iter().any(|t| t == number), "{what}: the number: {texts:?}");
-        assert!(texts.iter().any(|t| t == change), "{what}: the arrow and the change: {texts:?}");
-        assert_eq!(rig.app.dashboard_ui.rects.iter().filter(|(n, _)| n.starts_with("KPI value")).count(), 1, "{what}");
-        // the direction: Down is good turns the same change bad, and the arrow is the same
-        pick_in(&mut rig, "KPI direction", "Down is good");
-        assert_eq!(spec_of(&rig, &id).good_direction, GoodDirection::Down, "{what}");
-        assert!(rig.draw(3).boxes.iter().any(|(t, _)| t == change), "{what}: the arrow does not depend on the colour");
-        // the unit switch changes what is shown and not what is stored
-        pick_in(&mut rig, "KPI unit", "Absolute");
-        let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t == "48,250,000,000.00"), "{what}: Absolute: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-        let ItemData::Kpi(k) = rig.app.dashboard_ui.items[&id].data.as_ref().expect("numbers") else { panic!("a card") };
-        assert_eq!(k.current, Some(48_250_000_000.0), "{what}: the stored number did not change"); // money in BDT, not a size
-        // a limit: add it, and the number is coloured by it (the value text is still there)
-        click_named(&mut rig, "KPI add limit");
-        rig.draw(3);
-        assert_eq!(spec_of(&rig, &id).thresholds.len(), 1, "{what}");
-        // the sparkline: with twelve numbers and a gap the card draws it
-        click_named(&mut rig, "KPI sparkline");
-        rig.draw(3);
-        assert!(spec_of(&rig, &id).sparkline, "{what}");
-        let mut spark: Vec<Option<f64>> = (0..12).map(|i| Some(1_000_000_000.0 * (i + 1) as f64)).collect(); // money in BDT, not a size
-        spark[4] = None;
-        inject_kpi(&mut rig, &id, KpiValue { current: Some(48_250_000_000.0), earlier: Some(47_000_000_000.0), period: "Oct 2026".into(), spark, ..Default::default() }); // money in BDT, not a size
-        let p = rig.draw(4);
-        let spark_rect = rect_of(&rig, &format!("KPI spark {id}"));
+        assert!(texts.iter().any(|t| t.starts_with('\u{25b2}') && t.contains(change)), "{what}: the arrow and the change: {texts:?}");
         let item_rect = rect_of(&rig, &format!("Item {id}"));
-        assert!(item_rect.contains_rect(spark_rect), "{what}: the sparkline {spark_rect:?} is inside its card {item_rect:?}");
-        for key in [format!("KPI value {id}"), format!("KPI change {id}")] {
-            assert!(item_rect.contains_rect(rect_of(&rig, &key)), "{what}: {key} is inside its card");
-        }
+        assert!(item_rect.contains_rect(rect_of(&rig, &format!("KPI value {id}"))), "{what}: the number is inside its card");
         assert_not_clipped(&p, rig.ctx.screen_rect(), &what);
         let card: Vec<(String, egui::Rect)> = p.boxes.iter().filter(|(_, b)| item_rect.contains_rect(*b)).cloned().collect();
         assert_no_overlap(&card, &what);
@@ -412,19 +405,18 @@ fn d2_a_card_that_cannot_be_worked_out_says_why_and_a_picture_is_written_in_both
     use crate::ui::render_tests_p8::{can_shoot, shoot, styled, SHOT_H, SHOT_PPP, SHOT_W};
     let first = SIZES3[0];
     let mut rig = rig10("p10d2_blank", first.0, first.1, first.2);
-    let book_key = key_of(&rig, "Book");
-    rig.app.project.model.measures.push(micro_parquet::measures::NamedMeasure::Base { name: "Deposits".into(), tab: book_key, column: "Balance".into(), aggregation: TimeAgg::ClosingBalance, filters: vec![], sign: micro_parquet::measures::Sign::Plus, weight: None });
+    add_deposits(&mut rig);
     rig.app.run_command(&rig.ctx.clone(), CommandId::Dashboard);
     rig.draw(4);
-    click_named(&mut rig, "Add KPI card");
+    click_named(&mut rig, "+ KPI Metric Card");
     rig.draw(4);
-    pick_in(&mut rig, "KPI measure", "Deposits");
+    let id = rig.app.project.dashboard.as_ref().expect("d").pages[0].items[0].id.clone();
+    set_measure(&mut rig, &id, "Deposits", KpiCompare::None);
     // the rig has no model calendar: the worker's refusal is shown in plain words, in the card, never a zero
     rig.draw(6);
     let p = rig.draw(2);
     assert!(p.boxes.iter().any(|(t, _)| t.starts_with("Could not be calculated: ")), "the refusal is in the card: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
     // a number that is blank shows a dash and its reason
-    let id = rig.app.project.dashboard.as_ref().expect("d").pages[0].items[0].id.clone();
     inject_kpi(&mut rig, &id, KpiValue { current: None, reason: Some("No balance in Nov 2026 for 'Book' (last date 31 Oct 2026)".into()), period: "Nov 2026".into(), ..Default::default() });
     let p = rig.draw(4);
     let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
@@ -434,22 +426,15 @@ fn d2_a_card_that_cannot_be_worked_out_says_why_and_a_picture_is_written_in_both
     }
     for dark in [false, true] {
         let mut rig = rig10("p10d2_shot", SHOT_PPP, SHOT_W, SHOT_H);
-        let book_key = key_of(&rig, "Book");
-        rig.app.project.model.measures.push(micro_parquet::measures::NamedMeasure::Base { name: "Deposits".into(), tab: book_key, column: "Balance".into(), aggregation: TimeAgg::ClosingBalance, filters: vec![], sign: micro_parquet::measures::Sign::Plus, weight: None });
+        add_deposits(&mut rig);
         styled(&mut rig, dark);
         rig.app.run_command(&rig.ctx.clone(), CommandId::Dashboard);
         rig.draw(4);
-        click_named(&mut rig, "Add KPI card");
+        click_named(&mut rig, "+ KPI Metric Card");
         rig.draw(4);
-        pick_in(&mut rig, "KPI measure", "Deposits");
-        pick_in(&mut rig, "KPI compare", "Prior period");
-        click_named(&mut rig, "KPI add limit");
-        rig.draw(4);
-        click_named(&mut rig, "KPI sparkline");
         let id = rig.app.project.dashboard.as_ref().expect("d").pages[0].items[0].id.clone();
-        let mut spark: Vec<Option<f64>> = (0..12).map(|i| Some(40_000_000_000.0 + 1_000_000_000.0 * i as f64)).collect(); // money in BDT, not a size
-        spark[4] = None;
-        inject_kpi(&mut rig, &id, KpiValue { current: Some(48_250_000_000.0), earlier: Some(47_000_000_000.0), period: "Oct 2026".into(), spark, ..Default::default() }); // money in BDT, not a size
+        set_measure(&mut rig, &id, "Deposits", KpiCompare::PriorPeriod);
+        inject_kpi(&mut rig, &id, KpiValue { current: Some(48_250_000_000.0), earlier: Some(47_000_000_000.0), period: "Oct 2026".into(), ..Default::default() }); // money in BDT, not a size
         rig.draw(4);
         shoot(&mut rig, "dashboard-kpi", dark, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(SHOT_W, SHOT_H)));
     }
@@ -472,7 +457,7 @@ fn rig_cross(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     rig.app.model_ensure_key(id);
     rig.draw(4);
     dashboard_with_two_items(&mut rig);
-    click_named(&mut rig, "Add table");
+    click_named(&mut rig, "+ Bar Chart Card");
     let p = rig.draw(3);
     let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.contains("Book by risk")).cloned().unwrap_or_else(|| panic!("{}: 'Book by risk' in the Add item menu", rig.what));
     rig.click_later(b.center());
@@ -519,14 +504,14 @@ fn d3_a_click_on_a_bar_filters_the_linked_pivot_and_says_so_on_the_other_data_ta
         assert!(cats.len() >= 2, "{what}: {cats:?}");
         assert_eq!(hand_risk_rows(|_| true).len(), 3, "{what}");
         // click the first bar with the real pointer
-        let r = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", "i1")), 0);
+        let r = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", "", "i1")), 0);
         rig.click_later(r.center());
         let p = rig.draw(8);
         let st = rig.app.project.dashboard.as_ref().expect("d").pages[0].state.clone();
         let c = st.cross.clone().unwrap_or_else(|| panic!("{what}: the click set the cross-filter"));
         assert_eq!((c.dimension.as_str(), c.value.as_str(), c.item.as_str()), (dim.as_str(), cats[0].as_str(), "i1"), "{what}");
         let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
-        assert!(texts.iter().any(|t| *t == format!("{} = {} \u{d7}", dim, cats[0])), "{what}: the chip: {texts:?}");
+        assert!(texts.iter().any(|t| *t == format!("Cross-Filter: {} = {}", dim, cats[0])), "{what}: the chip: {texts:?}");
         // the clicked chart keeps all its bars
         assert_eq!(chart_data(&rig, "i1").categories, cats, "{what}: the clicked item keeps all its marks");
         // the pivot on the same data tab shows the hand-filtered rows
@@ -539,7 +524,7 @@ fn d3_a_click_on_a_bar_filters_the_linked_pivot_and_says_so_on_the_other_data_ta
         assert_eq!(t.df.height(), 3, "{what}: the other data tab is not filtered");
         assert!(p.boxes.iter().all(|(_, b)| rig.ctx.screen_rect().expand(1.0).contains_rect(*b) || b.width() == 0.0), "{what}: nothing is drawn outside the window");
         // the same bar again clears it
-        let r = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", "i1")), 0);
+        let r = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", "", "i1")), 0);
         rig.click_later(r.center());
         rig.draw(8);
         assert!(rig.app.project.dashboard.as_ref().expect("d").pages[0].state.cross.is_none(), "{what}: clicking the same bar again clears");
@@ -557,13 +542,18 @@ fn d3_a_click_on_a_bar_filters_the_linked_pivot_and_says_so_on_the_other_data_ta
         click_named(&mut rig, "Cross chip");
         rig.draw(8);
         assert_eq!(chart_data(&rig, "i1").total_rows, 60, "{what}");
-        // Clear clears it too
-        click_named(&mut rig, "Row i3 Low");
-        rig.draw(6);
-        assert!(rig.app.project.dashboard.as_ref().expect("d").pages[0].state.cross.is_some(), "{what}");
-        click_named(&mut rig, "More");
+        // an immune card (the card's Filters button) is not filtered by a click on another card
+        let at = rect_of(&rig, "Item i1").center();
+        rig.step(vec![egui::Event::PointerMoved(at)]);
+        rig.draw(2);
+        click_named(&mut rig, "Card immune i1");
         rig.draw(3);
-        click_named(&mut rig, "Clear");
+        assert!(rig.app.project.dashboard.as_ref().expect("d").pages[0].items[0].immune, "{what}");
+        click_named(&mut rig, "Row i3 Low");
+        rig.draw(8);
+        assert!(rig.app.project.dashboard.as_ref().expect("d").pages[0].state.cross.is_some(), "{what}");
+        assert_eq!(chart_data(&rig, "i1").total_rows, 60, "{what}: the immune chart keeps every row");
+        click_named(&mut rig, "Cross chip");
         rig.draw(6);
         assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].state, PageState::default(), "{what}");
     }
@@ -595,7 +585,7 @@ fn d3_the_right_click_menu_of_an_item_drills_down_and_back_restores_the_level_pe
             let top = chart_data(&rig, "i1");
             assert_eq!(top.categories, vec!["High".to_string(), "Low".to_string(), "Medium".to_string()], "{what}");
             // right-click the first bar: the page menu has the two items and none of the tab's
-            let r = mark_rect(&rig, egui::Id::new(("dash_chart", "i1")), 0);
+            let r = mark_rect(&rig, egui::Id::new(("dash_chart", "", "i1")), 0);
             let p = right_click(&mut rig, r.center());
             let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
             assert!(texts.iter().any(|t| t == "Filter the page by this") && texts.iter().any(|t| t == "Drill down"), "{what}: {texts:?}");
@@ -618,7 +608,7 @@ fn d3_the_right_click_menu_of_an_item_drills_down_and_back_restores_the_level_pe
             assert!(p.boxes.iter().all(|(_, b)| rig.ctx.screen_rect().expand(1.0).contains_rect(*b) || b.width() == 0.0), "{what}: nothing is drawn outside the window");
             if shot {
                 // a click on a bar of the drilled chart filters the page: Region = Ctg
-                let r = mark_rect(&rig, egui::Id::new(("dash_chart", "i1")), 0);
+                let r = mark_rect(&rig, egui::Id::new(("dash_chart", "", "i1")), 0);
                 rig.click_later(r.center());
                 rig.draw(8);
                 shoot(&mut rig, "dashboard-cross", dark, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(SHOT_W, SHOT_H)));
@@ -666,12 +656,18 @@ fn page_scale(rig: &Rig) -> f32 {
     rect_of(rig, "Page area").width() / PAGE_W as f32
 }
 
+/// Picks `word` in the bar's Layout select (v6 B1: the switch applies at once, one undo step).
+fn set_layout(rig: &mut Rig, word: &str) {
+    click_named(rig, "Layout");
+    rig.draw(2);
+    click_named(rig, word);
+    rig.draw(5);
+}
+
 fn free_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     let mut rig = rig10(name, ppp, w, h);
     dashboard_with_two_items(&mut rig);
-    // the page's own settings, not the last item's
-    click_named(&mut rig, "Page settings");
-    rig.draw(3);
+    set_layout(&mut rig, "Grid: 2 per row");
     rig
 }
 
@@ -693,27 +689,18 @@ fn all_items_fit(rig: &Rig) {
 }
 
 #[test]
-fn d4_the_layout_switch_says_what_changes_and_a_free_page_moves_resizes_snaps_and_clamps_by_real_drags_at_three_sizes() {
+fn d4_the_layout_switch_keeps_places_and_a_free_page_moves_resizes_snaps_and_clamps_by_real_drags_at_three_sizes() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = free_rig("p10d4_free", ppp, w, h);
         let what = rig.what.clone();
         let grid = item_rects(&rig.app.project.dashboard.as_ref().expect("d").pages[0]).expect("grid rects");
-        // Grid -> Free: the dialog says what changes, Keep layout leaves it, Switch layout does it
-        click_named(&mut rig, "Layout Free");
-        let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t.starts_with("Switch to Free? Every item keeps the place its cell gives it now")), "{what}: the dialog speaks first: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-        assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].layout, PageLayout::Grid { per_row: 2 }, "{what}: nothing changed yet");
-        click_named(&mut rig, "Cancel layout");
-        rig.draw(3);
-        assert!(rig.app.dashboard_ui.pending_layout.is_none(), "{what}");
-        click_named(&mut rig, "Layout Free");
-        rig.draw(3);
-        click_named(&mut rig, "Confirm layout");
-        rig.draw(6);
+        // Grid -> Free: every item keeps the place its cell gave it
+        assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].layout, PageLayout::Grid { per_row: 2 }, "{what}");
+        set_layout(&mut rig, "Free (drag anywhere)");
         assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].layout, PageLayout::Free, "{what}");
         assert_eq!((rect_in_page(&rig, "i1"), rect_in_page(&rig, "i2")), (grid[0], grid[1]), "{what}: every item keeps its place");
         // the two items fill the page: a new one has no room, in words
-        click_named(&mut rig, "Add KPI card");
+        click_named(&mut rig, "+ KPI Metric Card");
         let p = rig.draw(4);
         assert!(p.boxes.iter().any(|(t, _)| t == "The page 'Page 1' has no room for another item. Remove or shrink one, or turn on Allow overlap."), "{what}: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
         assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].items.len(), 2, "{what}");
@@ -733,17 +720,17 @@ fn d4_the_layout_switch_says_what_changes_and_a_free_page_moves_resizes_snaps_an
         assert_eq!(rect_in_page(&rig, "i1"), drag_rect(start, Handle::SE, (-30.0 / s) as f64, (-120.0 / s) as f64, PAGE_H), "{what}: the corner"); // pointer travel, not a size
         // move i2 by its body into the space i1 left: the pointer travels 60 pt left, 40 pt down
         let start = rect_in_page(&rig, "i2");
-        let c = rect_of(&rig, "Move i2").center();
+        let c = rect_of(&rig, "Title i2").center();
         drag_pointer(&mut rig, c, c + egui::vec2(-60.0, 40.0)); // pointer travel, not a size
         assert_eq!(rect_in_page(&rig, "i2"), drag_rect(start, Handle::Move, (-60.0 / s) as f64, (40.0 / s) as f64, PAGE_H), "{what}: the body moved i2 by the pointer's travel, snapped"); // pointer travel, not a size
         assert_eq!(rect_in_page(&rig, "i2").w, start.w, "{what}: a move keeps the size");
         // a drag onto i1 is refused: i2 stops at the last place that did not overlap
-        let c = rect_of(&rig, "Move i2").center();
+        let c = rect_of(&rig, "Title i2").center();
         drag_pointer(&mut rig, c, c + egui::vec2(-400.0, 0.0)); // pointer travel, not a size
         let (a, b) = (rect_in_page(&rig, "i1"), rect_in_page(&rig, "i2"));
         assert!(!a.overlaps(&b), "{what}: no overlap by default: {a:?} {b:?}");
         // far off the page: clamped, never lost
-        let c = rect_of(&rig, "Move i2").center();
+        let c = rect_of(&rig, "Title i2").center();
         drag_pointer(&mut rig, c, c + egui::vec2(900.0, 900.0)); // pointer travel, not a size
         let b = rect_in_page(&rig, "i2");
         assert!(b.right() <= PAGE_W && b.bottom() <= PAGE_H && b.w >= MIN_ITEM_W, "{what}: i2 is still on the page: {b:?}");
@@ -756,25 +743,16 @@ fn d4_the_layout_switch_says_what_changes_and_a_free_page_moves_resizes_snaps_an
         let before = rect_in_page(&rig, "i1");
         press_arrow(&mut rig, egui::Key::ArrowRight, true);
         assert_eq!(rect_in_page(&rig, "i1"), DashRect { w: before.w + SNAP, ..before }, "{what}: Shift+Right makes it 10 units wider");
-        // Overlap turned on: the same drag onto i1 is taken
-        click_named(&mut rig, "Page settings");
-        rig.draw(3);
-        click_named(&mut rig, "Allow overlap");
-        rig.draw(3);
+        // Overlap turned on (the Layout select's last line on a Free page): the same drag onto i1 is taken
+        set_layout(&mut rig, "Allow overlap");
         assert!(rig.app.project.dashboard.as_ref().expect("d").pages[0].allow_overlap, "{what}");
         select_item(&mut rig, "i2");
-        let c = rect_of(&rig, "Move i2").center();
+        let c = rect_of(&rig, "Title i2").center();
         let target = rect_of(&rig, "Item i1").center();
         drag_pointer(&mut rig, c, target);
         assert!(rect_in_page(&rig, "i1").overlaps(&rect_in_page(&rig, "i2")), "{what}: overlap is allowed now");
-        // Free -> Grid: the dialog names the items that left the grid and the cells come back
-        click_named(&mut rig, "Page settings");
-        rig.draw(3);
-        click_named(&mut rig, "Layout Grid");
-        let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("2 of 2 items are not on the grid") && t.contains("i1, i2")), "{what}: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-        click_named(&mut rig, "Confirm layout");
-        rig.draw(6);
+        // Free -> Grid: the cells come back
+        set_layout(&mut rig, "Grid: 2 per row");
         let d = rig.app.project.dashboard.as_ref().expect("d");
         assert_eq!(d.pages[0].layout, PageLayout::Grid { per_row: 2 }, "{what}");
         assert_eq!(item_rects(&d.pages[0]).expect("grid"), grid, "{what}: the cells are back");
@@ -782,20 +760,13 @@ fn d4_the_layout_switch_says_what_changes_and_a_free_page_moves_resizes_snaps_an
 }
 
 #[test]
-fn d4_grid_to_free_to_grid_by_clicks_returns_the_same_positions_and_the_dialog_says_nothing_moves() {
+fn d4_grid_to_free_to_grid_by_clicks_returns_the_same_positions() {
     let first = SIZES3[0];
     let mut rig = free_rig("p10d4_round", first.0, first.1, first.2);
     let grid = item_rects(&rig.app.project.dashboard.as_ref().expect("d").pages[0]).expect("grid");
     for _ in 0..2 {
-        click_named(&mut rig, "Layout Free");
-        rig.draw(3);
-        click_named(&mut rig, "Confirm layout");
-        rig.draw(5);
-        click_named(&mut rig, "Layout Grid");
-        let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("Every item sits on the grid, so nothing moves.")), "{:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-        click_named(&mut rig, "Confirm layout");
-        rig.draw(5);
+        set_layout(&mut rig, "Free (drag anywhere)");
+        set_layout(&mut rig, "Grid: 2 per row");
         let d = rig.app.project.dashboard.as_ref().expect("d");
         assert_eq!((d.pages[0].layout, item_rects(&d.pages[0]).expect("rects")), (PageLayout::Grid { per_row: 2 }, grid.clone()));
     }
@@ -811,12 +782,8 @@ fn d4_a_free_page_is_drawn_as_a_picture_in_both_themes() {
         let mut rig = rig10("p10d4_shot", SHOT_PPP, SHOT_W, SHOT_H);
         styled(&mut rig, dark);
         dashboard_with_two_items(&mut rig);
-        click_named(&mut rig, "Page settings");
-        rig.draw(3);
-        click_named(&mut rig, "Layout Free");
-        rig.draw(3);
-        click_named(&mut rig, "Confirm layout");
-        rig.draw(5);
+        set_layout(&mut rig, "Grid: 2 per row");
+        set_layout(&mut rig, "Free (drag anywhere)");
         // i1 smaller from its south-east corner, i2 moved under the pointer; i1 stays selected so its handles show
         select_item(&mut rig, "i2");
         let h = rect_of(&rig, "Handle i2 NW");
@@ -852,7 +819,7 @@ fn type_into(rig: &mut Rig, name: &str, text: &str) {
 
 /// The fills of the rectangles a chart drew (its bars and its surface).
 fn chart_fills(rig: &Rig, item: &str) -> Vec<String> {
-    let s = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", item))).unwrap_or_else(|| panic!("{}: {item} is drawn", rig.what));
+    let s = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", "", item))).unwrap_or_else(|| panic!("{}: {item} is drawn", rig.what));
     let mut v: Vec<String> = s.layout.prims.iter().filter_map(|p| if let micro_parquet::charts::layout::Prim::Rect { fill, .. } = p { Some(format!("{fill:?}")) } else { None }).collect();
     v.sort();
     v.dedup();
@@ -911,7 +878,10 @@ fn d5_a_design_is_imported_slots_are_drawn_named_saved_applied_and_filled_by_cli
         assert_eq!((d.templates.len(), d.template_library.len()), (1, 1), "{what}: the project keeps a copy");
         assert_eq!(d.templates[0].slots.iter().map(|s| (s.name.clone(), s.kind)).collect::<Vec<_>>(), want.iter().map(|w| (w.0.to_string(), w.1)).collect::<Vec<_>>(), "{what}");
         // use it on the page: it becomes Free, the picture is the background, four empty slots show
-        pick_in(&mut rig, "Page design", "Bank blue");
+        // (v6 B1: designs are lines of the Templates menu)
+        click_named(&mut rig, "Templates");
+        rig.draw(2);
+        click_named(&mut rig, "Bank blue");
         rig.draw(6);
         let page = rig.app.project.dashboard.as_ref().expect("d").pages[0].clone();
         assert_eq!((page.layout, page.slots.len(), page.items.len()), (PageLayout::Free, 4, 0), "{what}");
@@ -949,10 +919,9 @@ fn d5_a_design_is_imported_slots_are_drawn_named_saved_applied_and_filled_by_cli
         assert!(!with.is_empty(), "{what}");
         rig.app.dashboard_ui.selected = None;
         rig.draw(2);
-        click_named(&mut rig, "Page design");
-        let p = rig.draw(3);
-        let (_, none) = p.boxes.iter().rev().find(|(t, _)| t == "None").cloned().expect("None in the design list");
-        rig.click_later(none.center());
+        click_named(&mut rig, "Templates");
+        rig.draw(2);
+        click_named(&mut rig, "No design picture on this page");
         rig.draw(8);
         assert!(rig.app.project.dashboard.as_ref().expect("d").pages[0].background.is_none(), "{what}");
         assert_eq!(chart_fills(&rig, &chart_item.id), with, "{what}: a design never recolours a chart");
@@ -1061,9 +1030,9 @@ fn x3_the_export_dialog_asks_the_email_question_checks_the_size_and_writes_the_t
     // the dialog opens from the header
     click_named(&mut rig, "Export");
     rig.draw(3);
-    click_named(&mut rig, "Export HTML");
+    click_named(&mut rig, "HTML (offline, interactive)");
     rig.draw(3);
-    assert!(rig.app.dashboard_ui.export.is_some(), "{what}: Export HTML opens the dialog");
+    assert!(rig.app.dashboard_ui.export.is_some(), "{what}: the Export menu's HTML line opens the dialog");
     // HTML: nothing can be checked before the email question is answered
     click_named(&mut rig, "Export check size");
     rig.draw(3);
@@ -1096,25 +1065,26 @@ fn x3_the_export_dialog_asks_the_email_question_checks_the_size_and_writes_the_t
 }
 
 #[test]
-fn a_dashboard_template_adds_a_free_page_with_its_slots_and_keeps_it() {
+fn a_starter_template_adds_a_12_column_page_and_keeps_the_others() {
     let mut rig = rig10("p10_template_page", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     let what = rig.what.clone();
     dashboard_with_two_items(&mut rig);
-    // (the menu button and its entries are plain egui widgets: found by their painted text)
-    let first = micro_parquet::design::templates::builtin_templates().remove(0);
-    let p = rig.draw(2);
-    let b = p.boxes.iter().find(|(t, _)| t.trim().ends_with("Templates")).map(|(_, r)| *r).expect("Templates button");
-    crate::ui::render_tests_p8::click_rect(&mut rig, b);
-    let p = rig.draw(3);
-    let e = p.boxes.iter().find(|(t, _)| t.as_str() == first.name).map(|(_, r)| *r).expect("template entry");
-    crate::ui::render_tests_p8::click_rect(&mut rig, e);
+    click_named(&mut rig, "Templates");
+    rig.draw(2);
+    click_named(&mut rig, micro_parquet::dash_columns::Starter::Executive.label());
     rig.draw(4);
     let d = rig.app.project.dashboard.as_ref().expect("d");
-    assert_eq!(d.pages.len(), 2, "{what}: the template page is kept, not overwritten");
+    assert_eq!(d.pages.len(), 2, "{what}: the template page is added, nothing is overwritten");
     let pg = &d.pages[1];
-    assert_eq!((pg.items.len(), pg.layout.clone()), (first.slots.len(), micro_parquet::dashboard::PageLayout::Free), "{what}");
+    assert_eq!((pg.items.len(), pg.layout), (6, PageLayout::Columns), "{what}");
     assert!(!pg.id.is_empty() && d.pages[0].id != pg.id, "{what}: the page has its own id");
+    let ids: std::collections::BTreeSet<&str> = d.pages.iter().flat_map(|p| p.items.iter().map(|i| i.id.as_str())).collect();
+    assert_eq!(ids.len(), 8, "{what}: every card on the dashboard has its own id");
     assert_eq!(rig.app.dashboard_ui.page, 1, "{what}: the new page is shown");
+    // one undo takes the page away again
+    rig.app.undo_across_panels();
+    rig.draw(3);
+    assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages.len(), 1, "{what}: undone");
 }
 
 #[test]

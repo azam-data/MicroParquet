@@ -19,7 +19,7 @@ Desktop Parquet/CSV viewer, converter and editor (Rust, eframe/egui 0.29, Polars
 
 ## Rules
 - Don't upgrade or add dependencies unless the task says so.
-- One file format: projects and macro files are version 9 (`project::PROJECT_VERSION`; v6 F2 added the step log, v6 S3 the viewer-copy flag, v6 M2 the measure display and across-dates settings, v6 V1 the chart sort direction, average line and trend, v6 R1 the report watermark, frozen values, callout, 2-column and sign-off blocks and the table unit). Refuse anything else with a plain message (`project::check_format`); never add a loader, alias or `#[serde(default)]` just so an older file opens. A format change bumps the version and regenerates the test fixtures.
+- One file format: projects and macro files are version 10 (`project::PROJECT_VERSION`; v6 F2 added the step log, v6 S3 the viewer-copy flag, v6 M2 the measure display and across-dates settings, v6 V1 the chart sort direction, average line and trend, v6 R1 the report watermark, frozen values, callout, 2-column and sign-off blocks and the table unit, v6 B1 the 12-column dashboard layout, card sizes and immune cards). Refuse anything else with a plain message (`project::check_format`); never add a loader, alias or `#[serde(default)]` just so an older file opens. A format change bumps the version and regenerates the test fixtures.
 - No `unwrap()`/`expect()`/index-panics on user-data paths. Return `anyhow::Result` with a plain message a banker can act on.
 - Fail loudly on bad input (wrong type, unmapped code) instead of defaulting a value.
 - Change only what the task needs. Don't reformat untouched files.
