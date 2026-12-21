@@ -404,7 +404,7 @@ impl MicroParquetApp {
         self.active_tool = ActiveToolModal::PythonCodePreview;
     }
 
-    /// The right panel: "Steps . N", "Column" and "SQL". It is as wide as its left edge was dragged
+    /// The right panel: "Steps . N", "Column" and "Chart". It is as wide as its left edge was dragged
     /// to (from today's width up to half the window), and each tab scrolls when its content is
     /// taller than the panel (Phase 6 U2).
     pub(crate) fn render_right_panel(&mut self, ctx: &egui::Context) {
@@ -503,7 +503,6 @@ impl MicroParquetApp {
                     .show(ui, |ui| match tab {
                         RightTab::Steps => self.render_steps_tab(ui, panel_h),
                         RightTab::Column => self.render_column_tab(ui),
-                        RightTab::Sql => self.render_sql_tab(ui, panel_h),
                         // U3: the studio is drawn once: while the chart dialog is open this tab points to it
                         RightTab::Chart if self.active_tool == ActiveToolModal::ChartBuilder => {
                             ui.add(egui::Label::new(egui::RichText::new("The chart is open in the Chart dialog.").color(theme::tokens(self.dark_mode).muted)).wrap());
@@ -1174,20 +1173,18 @@ impl MicroParquetApp {
 pub enum RightTab {
     Steps,
     Column,
-    Sql,
     Chart,
     /// The placeholder pane of the Report view.
     Analytics,
 }
 
 impl RightTab {
-    pub const ALL: [RightTab; 5] = [RightTab::Steps, RightTab::Column, RightTab::Sql, RightTab::Chart, RightTab::Analytics];
+    pub const ALL: [RightTab; 4] = [RightTab::Steps, RightTab::Column, RightTab::Chart, RightTab::Analytics];
 
-    /// The tabs a view lists (SQL belongs to the Data view, Analytics to the Report view).
+    /// The tabs a view lists (Analytics belongs to the Report view).
     pub fn in_view(self, view: micro_parquet::workspace::View) -> bool {
         use micro_parquet::workspace::View;
         match self {
-            RightTab::Sql => view != View::Report,
             RightTab::Analytics => view == View::Report,
             _ => true,
         }
@@ -1198,7 +1195,6 @@ impl RightTab {
         match self {
             RightTab::Steps => "Steps",
             RightTab::Column => "Column",
-            RightTab::Sql => "SQL",
             RightTab::Chart => "Chart",
             RightTab::Analytics => "Analytics",
         }

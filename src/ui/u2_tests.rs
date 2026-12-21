@@ -125,11 +125,11 @@ fn u2_the_data_side_panel_starts_folded_and_opens_on_a_step_or_a_column() {
             s.app.push_step_to_active_tab(step.clone(), false);
             s.draw(3);
             assert!(s.app.side_panel_shown() && s.app.right_tab == RightTab::Steps, "{what}: a new step opens the panel on Steps");
-            // an open panel keeps its tab (the SQL tab stays on SQL when its query adds a step)
-            s.app.right_tab = RightTab::Sql;
+            // an open panel keeps its tab (the Chart tab stays on Chart when a step is added)
+            s.app.right_tab = RightTab::Chart;
             s.app.push_step_to_active_tab(step, false);
             s.draw(2);
-            assert_eq!(s.app.right_tab, RightTab::Sql, "{what}: an open panel keeps its tab");
+            assert_eq!(s.app.right_tab, RightTab::Chart, "{what}: an open panel keeps its tab");
         }
     }
 }

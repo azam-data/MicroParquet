@@ -38,7 +38,7 @@ pub use micro_parquet::tab_jobs::{
     compute_tab_summary, export_tabs_pdf_with, ColumnStatsRequest, stats_key, convert_csv_to_parquet, export_split, export_tab_csv, export_tab_parquet, export_tabs_xlsx, load_tab, refresh_tab, ExportTab, JobOutput, LoadRequest,
     LoadedTab, RefreshRequest, SchemaApplied, SchemaRequest, TabTextFindings, TextCheckRequest,
     TextCheckResult, StepCountsRequest, SummaryRequest, compute_pivot_preview, compute_pivot_values, FieldKind,
-    PivotPreviewRequest, PivotValuesRequest, SqlCheckRequest, ChartRequest, PickerRequest,
+    PivotPreviewRequest, PivotValuesRequest, ChartRequest, PickerRequest,
 };
 pub use polars::datatypes::AnyValue;
 pub use polars::prelude::DataFrame;

@@ -36,6 +36,12 @@ pub fn run_sql_preview(source: &TabSource, steps: &[TransformStep], query: &str,
     let total = result.clone().select([len().alias("n")]).collect().map_err(|e| anyhow!("{}", friendly_step_error(&e.into())))?;
     let total_rows = total.column("n").ok().and_then(|c| c.get(0).ok()).and_then(|v| v.try_extract::<u64>().ok()).ok_or_else(|| anyhow!("The number of rows could not be counted."))? as usize;
     let df = result.limit(PREVIEW_ROWS as u32).collect().map_err(|e| anyhow!("{}", friendly_step_error(&e.into())))?;
+    preview_of(&df, total_rows, started.elapsed().as_millis())
+}
+
+/// The first `PREVIEW_ROWS` rows of `df` as text for the result pane (v6 P2: the Python editor uses it too).
+pub fn preview_of(df: &DataFrame, total_rows: usize, millis: u128) -> Result<SqlPreview> {
+    let df = df.head(Some(PREVIEW_ROWS));
     let columns: Vec<String> = df.get_column_names().iter().map(|c| c.to_string()).collect();
     let numeric: Vec<bool> = df.get_columns().iter().map(|c| c.dtype().is_numeric()).collect();
     let mut rows = Vec::with_capacity(df.height());
@@ -46,7 +52,7 @@ pub fn run_sql_preview(source: &TabSource, steps: &[TransformStep], query: &str,
         }
         rows.push(row);
     }
-    Ok(SqlPreview { columns, numeric, rows, total_rows, millis: started.elapsed().as_millis() })
+    Ok(SqlPreview { columns, numeric, rows, total_rows, millis })
 }
 
 /// Row `i` of a column as the result pane shows it: whole numbers and amounts with thousands commas (never a silent 0.00

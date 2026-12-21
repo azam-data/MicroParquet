@@ -100,9 +100,9 @@ fn nothing_overlaps_at_1280_by_720_and_105_percent() {
 
 /// The toolbar buttons by the names `bar_rects_at` gives their rectangles.
 #[cfg(feature = "banking")]
-const ITEM_NAMES: &[&str] = &["OpenFile", "Stack", "Batch", "Prepare", "Analyse", "Share", "Filter", "Sort", "Columns", "CalcColumn", "Pivot", "RateProfile", "ToggleChart", "ToggleSql", "SendToReport"];
+const ITEM_NAMES: &[&str] = &["OpenFile", "Stack", "Batch", "Prepare", "Analyse", "Share", "Filter", "Sort", "Columns", "CalcColumn", "Pivot", "RateProfile", "ToggleChart", "SendToReport"];
 #[cfg(not(feature = "banking"))]
-const ITEM_NAMES: &[&str] = &["OpenFile", "Stack", "Batch", "Prepare", "Analyse", "Share", "Filter", "Sort", "Columns", "CalcColumn", "Pivot", "ToggleChart", "ToggleSql", "SendToReport"];
+const ITEM_NAMES: &[&str] = &["OpenFile", "Stack", "Batch", "Prepare", "Analyse", "Share", "Filter", "Sort", "Columns", "CalcColumn", "Pivot", "ToggleChart", "SendToReport"];
 
 #[test]
 fn nothing_overlaps_at_any_window_width_the_menus_and_search_never_go_and_buttons_fold_from_the_right() {
@@ -150,7 +150,7 @@ fn the_bar_items_are_the_toolbar_commands() {
     let old: Vec<CommandId> = micro_parquet::commands::toolbar_buttons();
     let in_bar: Vec<CommandId> = view_bar(View::Data).iter().filter_map(|(i, _)| if let BarItem::Cmd(id) = i { Some(*id) } else { None }).filter(|id| old.contains(id)).collect();
     assert_eq!(in_bar, old, "the Data view keeps the buttons it had, in the same order");
-    assert_eq!(in_bar.len(), if cfg!(feature = "banking") { 11 } else { 10 });
+    assert_eq!(in_bar.len(), if cfg!(feature = "banking") { 10 } else { 9 }, "v6 P2: the SQL button is gone");
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn buttons_keep_their_labels_at_every_width_and_a_disabled_one_says_why() {
     for w in [800.0, 1000.0, 1280.0, 1600.0, 2400.0] {
         let texts = bar_texts_at(w);
         let (_, rects) = bar_rects_at(w);
-        for (name, label) in [("OpenFile", "Open"), ("Stack", "Stack"), ("Batch", "Batch"), ("Filter", "Filter"), ("Sort", "Sort"), ("Columns", "Columns"), ("CalcColumn", "Calc column"), ("Pivot", "Pivot"), ("RateProfile", "Rate profile"), ("ToggleChart", "Chart"), ("ToggleSql", "SQL")] {
+        for (name, label) in [("OpenFile", "Open"), ("Stack", "Stack"), ("Batch", "Batch"), ("Filter", "Filter"), ("Sort", "Sort"), ("Columns", "Columns"), ("CalcColumn", "Calc column"), ("Pivot", "Pivot"), ("RateProfile", "Rate profile"), ("ToggleChart", "Chart")] {
             let drawn = rects.iter().any(|(n, _)| n == name);
             let labelled = texts.iter().any(|t| t.trim_start_matches(|c: char| !c.is_alphanumeric()).trim() == label);
             assert_eq!(drawn, labelled, "{w} px: '{name}' is drawn exactly when its label is painted (no icon-only button)");

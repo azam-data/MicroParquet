@@ -358,8 +358,6 @@ pub struct MicroParquetApp {
     /// that gives the panel a new identity (so it starts at the width asked for).
     pub right_panel_w: f32,
     pub right_panel_dragging: bool,
-    /// What the SQL tab drew (for the render tests).
-    pub sql_rects: ui::sql::SqlRects,
     /// The title the window has now ("MicroParquet v1.6.0 — loans.csv"), and what About drew.
     pub window_title: String,
     pub about_rects: AboutRects,
@@ -583,7 +581,6 @@ impl MicroParquetApp {
             settings: settings.clone(),
             right_panel_w: settings.right_panel_width.unwrap_or(ui::theme::RIGHT_PANEL_W).max(ui::theme::RIGHT_PANEL_W),
             right_panel_dragging: false,
-            sql_rects: ui::sql::SqlRects::default(),
             window_title: ui::tabs::window_title(None),
             about_rects: AboutRects::default(),
             opened_folder: None,

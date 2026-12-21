@@ -233,6 +233,16 @@ pub static COMMANDS: &[CommandGuide] = &[
         errors: &["The query has a mistake: the message names it."],
     },
     CommandGuide {
+        name: "Table.Python",
+        kind: "PythonScript",
+        fixed: &[],
+        by_place: 1,
+        args: &[arg!("script", "text", "The Python script. The table before is df; hand back the result with pivotry.output(...), or leave it in df.")],
+        about: "Runs a Python script on the table with the Python pack (a separate process, Parquet in and out).",
+        example: r#"Table.Python(Prev, "df = df.filter(pl.col(\"Balance\") > 0)")"#,
+        errors: &["Python is not installed or cannot start: the message says what to ask IT.", "The script stops: the message names the line and the error.", "The script runs longer than the time limit."],
+    },
+    CommandGuide {
         name: "Table.SplitDate",
         kind: "SplitDate",
         fixed: &[],

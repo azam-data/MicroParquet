@@ -2521,6 +2521,11 @@ define_transform_step! {
     SqlQuery {
         query: String,
     },
+    /// v6 P2: a Python script run on the table with the Python pack, in a separate process. The table is `df`; the result
+    /// is what the script hands to `pivotry.output(...)`, or `df` when it calls nothing.
+    PythonScript {
+        script: String,
+    },
     /// Split date (Phase 8 W1): adds one column per date part ("Open Date Year", "Open Date Month" …) from a
     /// Date or Datetime column, with the calendar the step was made with (a later change in View ▸ Calendar…
     /// does not change it). A blank date gives blank parts.
@@ -2619,6 +2624,7 @@ impl TransformStep {
             TransformStep::IfrsEcl { .. } => "IFRS 9 ECL",
             TransformStep::GroupByPivot { .. } | TransformStep::PivotTable { .. } => "Pivot",
             TransformStep::SqlQuery { .. } => "SQL",
+            TransformStep::PythonScript { .. } => "Python",
             TransformStep::SplitDate { .. } => "Split date",
             TransformStep::RoundColumn { mode, .. } => mode.label(),
             TransformStep::Unavailable { .. } => "Unavailable step",
@@ -2773,6 +2779,7 @@ impl TransformStep {
                 t
             }
             TransformStep::SqlQuery { .. } => "SQL Query Transform".to_string(),
+            TransformStep::PythonScript { script } => format!("Python script: {}", crate::python::runner::first_line(script)),
             TransformStep::SplitDate { column, parts, .. } => {
                 format!("Split date: {} \u{2192} {} column{}", column, parts.len(), if parts.len() == 1 { "" } else { "s" })
             }
@@ -3098,10 +3105,6 @@ pub struct TabState {
     pub viewport_limit: usize,
     pub cached_slice: DataFrame,
     pub sql_scratchpad: String,
-    /// The tab's last 10 SQL queries run from the SQL tab, oldest first (Phase 6 U2).
-    pub sql_history: Vec<String>,
-    /// The last error of a query run from the SQL tab (shown under the editor).
-    pub sql_error: Option<String>,
     /// Values of the tab's source that could not be converted to their column type.
     pub parse_failures: Vec<ParseFailure>,
     /// For a joined tab: rows and control sum against the left table, and dropped duplicates.
@@ -3301,8 +3304,6 @@ impl TabState {
             viewport_limit: 100,
             cached_slice: DataFrame::empty(),
             sql_scratchpad: "SELECT * FROM self LIMIT 100".to_string(),
-            sql_history: Vec::new(),
-            sql_error: None,
             parse_failures: Vec::new(),
             join_status: None,
             totals: Default::default(),

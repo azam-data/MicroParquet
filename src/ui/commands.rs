@@ -89,7 +89,8 @@ pub fn command_icon(id: CommandId) -> &'static str {
         | CommandId::ScaleRaw => ph::HASH,
         CommandId::DecimalsUp | CommandId::DecimalsDown => ph::PERCENT,
         CommandId::TogglePanel => ph::SIDEBAR_SIMPLE,
-        CommandId::ToggleSql | CommandId::SqlEditor => ph::TERMINAL_WINDOW,
+        CommandId::SqlEditor => ph::TERMINAL_WINDOW,
+        CommandId::PythonEditor => ph::CODE,
         CommandId::ToggleChart => ph::CHART_BAR,
         CommandId::ChartNew | CommandId::ChartThis => ph::CHART_BAR,
         CommandId::ChartOpenSaved => ph::FOLDER_OPEN,
@@ -152,7 +153,6 @@ pub fn toolbar_label(id: CommandId) -> &'static str {
         #[cfg(feature = "banking")]
         CommandId::RateProfile => "Rate profile",
         CommandId::ToggleChart => "Chart",
-        CommandId::ToggleSql => "SQL",
         CommandId::SendToReport => "Send to report",
         CommandId::ToggleAnalytics => "Analytics",
         CommandId::QuickAnalytics => "Quick Analytics",
@@ -325,6 +325,7 @@ impl MicroParquetApp {
             CommandId::PythonExport => self.prepare_python_preview_for_active_tab(),
             CommandId::StepEditor => self.open_step_log_editor(),
             CommandId::SqlEditor => self.open_sql_editor(),
+            CommandId::PythonEditor => self.open_python_editor(),
             CommandId::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             CommandId::ProjectNew | CommandId::ProjectOpen | CommandId::ProjectRecent | CommandId::ProjectSave | CommandId::ProjectSaveAs | CommandId::ProjectClose => self.run_project_command(id),
             CommandId::Undo => self.undo_or_redo(false),
@@ -445,10 +446,6 @@ impl MicroParquetApp {
             CommandId::DecimalsUp => self.global_decimals = (self.global_decimals + 1).min(6),
             CommandId::DecimalsDown => self.global_decimals = self.global_decimals.saturating_sub(1),
             CommandId::TogglePanel => self.show_steps_sidebar = !self.show_steps_sidebar,
-            CommandId::ToggleSql => {
-                // the SQL tab of the right panel (Phase 6 U2); switched on again if View ▸ Side panel had it off
-                self.set_side_tab_visible(crate::ui::steps::RightTab::Sql, true);
-            }
             // U3: the Chart button opens the chart dialog (closes it when it is open); it no longer goes to the Data side panel
             CommandId::ToggleChart => self.toggle_chart_builder(),
             CommandId::ToggleSummary => self.show_summary_row = !self.show_summary_row,

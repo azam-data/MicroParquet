@@ -95,7 +95,6 @@ pub mod model_flow;
 pub mod sort;
 pub mod sort_lists;
 pub mod split_date;
-pub mod sql;
 pub mod stack;
 pub mod status;
 pub mod step_edit;
@@ -187,6 +186,8 @@ mod v6_e2_tests;
 mod v6_e3_tests;
 #[cfg(test)]
 mod v6_e4_tests;
+#[cfg(test)]
+mod v6_p2_tests;
 #[cfg(test)]
 mod v6_d4_tests;
 #[cfg(test)]

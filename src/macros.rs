@@ -6,6 +6,9 @@ use crate::models::{
 use anyhow::Result;
 use std::path::Path;
 
+/// v6 P2: what a Python step's script calls as `pivotry` when it runs outside the app.
+const PY_STEP_HELPER: &str = "class _PythonStep:\n    def __init__(self, df):\n        self._df, self._out = df, None\n    def table(self, name=None):\n        return self._df\n    def output(self, result):\n        self._out = result.collect() if isinstance(result, pl.LazyFrame) else (result if isinstance(result, pl.DataFrame) else pl.from_pandas(result))\n    def result(self, df):\n        return self._out if self._out is not None else df\n";
+
 /// True when the Python generator has a translation for this step.
 fn has_python_translation(step: &TransformStep) -> bool {
     match step {
@@ -1246,6 +1249,14 @@ pub fn generate_python_polars_code(
                     "ctx = pl.SQLContext(self=lf)\nlf = ctx.execute(\"\"\"{}\"\"\")\n\n",
                     query
                 ));
+            }
+            TransformStep::PythonScript { script } => {
+                // v6 P2: the step's own script, with a stand-in for the app's helper (the table is df, the result is what
+                // goes to pivotry.output, or df)
+                py.push_str(PY_STEP_HELPER);
+                py.push_str("df = lf.collect()\npivotry = _PythonStep(df)\nmicroparquet = pivotry\n");
+                py.push_str(script.trim_end());
+                py.push_str("\nlf = pivotry.result(df).lazy()\n\n");
             }
             #[cfg(feature = "banking")]
             TransformStep::RateShockSim { .. }

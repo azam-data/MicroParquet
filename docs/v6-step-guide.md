@@ -141,6 +141,15 @@ Example: Table.Sql(Prev, "SELECT * FROM self ORDER BY Balance DESC")
 Can stop with:
   - The query has a mistake: the message names it.
 
+Table.Python(Prev, script)
+Runs a Python script on the table with the Python pack (a separate process, Parquet in and out).
+  script (text; required): The Python script. The table before is df; hand back the result with pivotry.output(...), or leave it in df.
+Example: Table.Python(Prev, "df = df.filter(pl.col(\"Balance\") > 0)")
+Can stop with:
+  - Python is not installed or cannot start: the message says what to ask IT.
+  - The script stops: the message names the line and the error.
+  - The script runs longer than the time limit.
+
 Table.SplitDate(Prev, column, parts, calendar = …, prefix = "")
 Adds one column per date part (year, month, fiscal quarter …). A blank date gives blank parts.
   column (column; required): The date column.

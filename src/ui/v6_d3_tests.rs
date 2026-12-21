@@ -221,10 +221,11 @@ fn d3_the_side_panel_is_290_wide_and_names_its_tab_steps_in_brackets() {
     let p = r.draw(6);
     assert_eq!(r.app.right_panel_w, 290.0, "the Column tab is the prototype's 290 px");
     assert!(!p.boxes.iter().any(|(t, _)| t == "SQL" || t == "Analytics"), "SQL and Analytics are not in the switch until opened");
-    r.app.set_side_tab_visible(crate::ui::steps::RightTab::Sql, true);
+    // (v6 P2: the SQL tab is gone; the Analytics tab shows the same rule)
+    r.app.set_side_tab_visible(crate::ui::steps::RightTab::Analytics, true);
     let p = r.draw(6);
-    assert_eq!(r.app.right_panel_w, 316.0, "an open SQL tab keeps today's width");
-    assert!(p.boxes.iter().any(|(t, _)| t == "SQL"), "the open tab joins the switch");
+    assert_eq!(r.app.right_panel_w, 316.0, "an open Analytics tab keeps today's width");
+    assert!(p.boxes.iter().any(|(t, _)| t == "Analytics"), "the open tab joins the switch");
     r.app.select_column("Balance");
     let p = r.draw(6);
     assert!(p.boxes.iter().any(|(t, _)| t.starts_with("Steps (")), "Steps (n)");

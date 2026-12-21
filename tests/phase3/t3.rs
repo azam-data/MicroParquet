@@ -179,7 +179,7 @@ fn t3_summary_choices_are_saved_in_macros_and_a_macro_without_them_is_refused() 
     assert_eq!(micro_parquet::steps_lang::log::load_recipe_file(&p).unwrap().summary, over);
     // the summary is written in the recipe text; a JSON macro of an older version is refused
     assert!(std::fs::read_to_string(&p).unwrap().contains("summary = {\"Int Rate\""));
-    let missing = r#"{"format_version":10,"name":"o","description":"","created_at":"","enforce_balance_control":false,"control_column":null,"optional_ingestion_schema":null,"steps":[]}"#;
+    let missing = r#"{"format_version":11,"name":"o","description":"","created_at":"","enforce_balance_control":false,"control_column":null,"optional_ingestion_schema":null,"steps":[]}"#;
     std::fs::write(&p, missing).unwrap();
     assert!(format!("{:#}", micro_parquet::steps_lang::log::load_recipe_file(&p).err().expect("refused")).contains("older version (JSON)"));
     std::fs::remove_dir_all(&dir).ok();

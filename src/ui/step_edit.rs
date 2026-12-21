@@ -47,6 +47,7 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::ConvertToNumber { .. }
         | TransformStep::RoundColumn { .. }
         | TransformStep::SqlQuery { .. }
+        | TransformStep::PythonScript { .. }
         | TransformStep::Skipped { .. }
         | TransformStep::Unavailable { .. } => return None,
     })

@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-A tab of the right panel ("SQL", next to "Steps" and "Column") where you write a query on the table of the active tab. The table is called `self`. A good query becomes a step ("SQL Query Transform") of the tab, or opens its result in a new tab. The editor has several lines in a monospace font, the last error under it, and a list of the tab's last 10 queries.
+A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on the table of the active tab. The table is called `self`. "Run Query" shows the first rows on the right; a good query becomes a step ("SQL Query Transform") of the tab, or opens its result in a new tab. (The old SQL tab of the right panel was removed in v6 P2.)
 
 ## 2. When to use it
 
@@ -25,12 +25,11 @@ A tab of the right panel ("SQL", next to "Steps" and "Column") where you write a
 
 ## 5. Step by step
 
-1. Click the "SQL" tab of the side panel (or the SQL button of the toolbar, or Ctrl+K: "SQL editor"; if the tab is off, tick View ▸ Side panel ▸ "SQL"). The right panel opens on the "SQL" tab. The editor starts with the tab's last query; "Table name: self" is the reminder.
-2. Type or paste the query. It can have many lines.
-3. Click "Apply here" (Ctrl+Enter in the editor) to add it as the next step of this tab, or "New tab" (Ctrl+Shift+Enter) to open the result in a new tab.
-4. If the query is wrong, the box under the editor shows the message and no step is added.
-5. "History" lists this tab's last 10 queries, newest first; click one to put it back in the editor.
-6. The panel can be made wider by dragging its left edge (double-click the edge to go back); the width is kept for next time.
+1. Data ▸ View ▸ "SQL Editor" (or Ctrl+K: "Full-screen SQL editor"). The editor starts with the tab's last query.
+2. Type or paste the query. It can have many lines. Snippets and the table's columns are under the editor (? Helper).
+3. "▶ Run Query" (Ctrl+Enter) shows the result on the right, with the row count and the time.
+4. "Save as Step" adds it as the next step of this tab; "Open Result in New Tab" opens the result in a new tab.
+5. If the query is wrong, a red box on the right shows the message and no step is added.
 
 ## 6. What you get
 
@@ -78,7 +77,7 @@ Test: `guide_sql_editor`
 
 - "The query was not added: …" with the message in the box: read it for the column or word that is wrong; a column that is not in the table is the usual cause.
 - "Type a query first." The editor is empty.
-- "Open a file first." The SQL tab needs a tab to query.
+- "Open a table first." The editor needs a tab to query.
 - A name with spaces needs double quotes ("Term Period"), not single quotes.
 
 ## 10. Limits and assumptions

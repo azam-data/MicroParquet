@@ -51,7 +51,7 @@ pub(super) fn helper(ui: &mut egui::Ui, pane: egui::Rect, ed: &StepEditor, colum
     // E5: Snippets | Guide (the prototype has the snippets only)
     let mut x = hide.left() - t::SLOG_BTN_GAP;
     // the guide is the step language's: the SQL editor has the snippets only
-    let modes: &[(&str, bool)] = if ed.kind == Kind::Sql { &[] } else { &[(w::MODE_GUIDE, true), (w::MODE_SNIPPETS, false)] };
+    let modes: &[(&str, bool)] = if ed.kind != Kind::Steps { &[] } else { &[(w::MODE_GUIDE, true), (w::MODE_SNIPPETS, false)] };
     for &(label, guide) in modes {
         let s = button_size(ui, label, true);
         let r = egui::Rect::from_min_size(egui::pos2(x - s.x, head.center().y - s.y * 0.5), s);
@@ -96,7 +96,7 @@ fn snippet_column(ui: &mut egui::Ui, rect: egui::Rect, ed: &StepEditor, m: &Mc, 
     ui.painter().galley(rect.min, heading.clone(), c.muted);
     let top = rect.top() + heading.size().y + t::SLOG_REF_HEADING_MB;
     let list = egui::Rect::from_min_max(egui::pos2(rect.left(), top), rect.max);
-    let snippets = if ed.kind == Kind::Sql { ed.snippets.clone() } else { complete::snippets(page).into_iter().map(|(a, b)| (a, b.to_string())).collect() };
+    let snippets = if ed.kind != Kind::Steps { ed.snippets.clone() } else { complete::snippets(page).into_iter().map(|(a, b)| (a, b.to_string())).collect() };
     if snippets.is_empty() {
         note(ui, list, &w::page_note(page), m);
         return;
