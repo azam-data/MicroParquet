@@ -1,9 +1,12 @@
 //! v6 E4: runs a SQL query of the SQL editor on a tab's table (Polars SQL, the table is called `self`) and gives back the
 //! first rows as text for the result pane, with the count of all rows and the time it took. The same query, added as a
-//! step, is `TransformStep::SqlQuery`, so what the pane shows is what the step will make.
+//! step, is `TransformStep::SqlQuery`, so what the pane shows is what the step will make. v6 G2: the query also reads every
+//! table linked in the project's Model by its tab name (`linked_tables`).
 
 use crate::engine::{apply_single_step, compile_tab_lazy, friendly_step_error};
+use crate::linked_tables::{self, StepTable, SELF_NAME};
 use crate::models::{TabSource, TransformStep};
+use polars::sql::SQLContext;
 use anyhow::{anyhow, Result};
 use polars::prelude::*;
 use std::path::Path;
@@ -24,6 +27,31 @@ pub struct SqlPreview {
     pub millis: u128,
 }
 
+/// The SQL step in the pipeline: `query` on the table so far (`self`) and on each model table the step saved, by its name
+/// (v6 G2, `linked_tables::resolve`, which refuses a table that is gone or has changed).
+pub fn run_step(lf: LazyFrame, query: &str, tables: &[StepTable]) -> Result<LazyFrame> {
+    let mut ctx = SQLContext::new();
+    ctx.register(SELF_NAME, lf);
+    for (name, t) in linked_tables::resolve(tables, "SQL")? {
+        ctx.register(&name, t);
+    }
+    ctx.execute(query).map_err(|e| {
+        let text = e.to_string();
+        if text.contains("relation") && text.contains("not found") {
+            anyhow!("SQL: {text}. The open table is self; another table of the model is read by its tab name in double quotes, for example \"Branch master\".")
+        } else {
+            anyhow!("SQL execution failed (use table name 'self'): {text}")
+        }
+    })
+}
+
+/// The step the SQL editor makes of `query`: the query with the model tables it reads, and their columns now. Runs on the
+/// worker, which sees the open project's model.
+pub fn step_for(query: &str) -> Result<TransformStep> {
+    let names = linked_tables::names_in_sql(query, &linked_tables::model_tables());
+    Ok(TransformStep::SqlQuery { query: query.to_string(), tables: linked_tables::record(&names, "SQL")? })
+}
+
 /// Runs `query` on the table made by `steps` of `source`. A query that cannot run says why, in one plain line.
 pub fn run_sql_preview(source: &TabSource, steps: &[TransformStep], query: &str, temp_dir: &Path) -> Result<SqlPreview> {
     let query = query.trim();
@@ -32,7 +60,7 @@ pub fn run_sql_preview(source: &TabSource, steps: &[TransformStep], query: &str,
     }
     let started = Instant::now();
     let base = compile_tab_lazy(source, steps, temp_dir)?;
-    let result = apply_single_step(base, &TransformStep::SqlQuery { query: query.to_string() }).map_err(|e| anyhow!("{}", friendly_step_error(&e)))?;
+    let result = apply_single_step(base, &step_for(query)?).map_err(|e| anyhow!("{}", friendly_step_error(&e)))?;
     let total = result.clone().select([len().alias("n")]).collect().map_err(|e| anyhow!("{}", friendly_step_error(&e.into())))?;
     let total_rows = total.column("n").ok().and_then(|c| c.get(0).ok()).and_then(|v| v.try_extract::<u64>().ok()).ok_or_else(|| anyhow!("The number of rows could not be counted."))? as usize;
     let df = result.limit(PREVIEW_ROWS as u32).collect().map_err(|e| anyhow!("{}", friendly_step_error(&e.into())))?;

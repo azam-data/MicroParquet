@@ -202,7 +202,7 @@ fn k5_steps_that_keep_the_label_column_and_the_rows_keep_the_total_rows_recognis
 #[test]
 fn k5_steps_that_reshape_the_rows_stop_the_recognition_and_say_so() {
     let pv = pivot_step(&["Term Period"], false, true);
-    let sql = TransformStep::SqlQuery { query: "SELECT * FROM self".into() };
+    let sql = TransformStep::SqlQuery { query: "SELECT * FROM self".into(), tables: vec![] };
     let group = TransformStep::GroupByPivot { group_cols: vec!["Term Period".into()], pivot_col: None, aggs: vec![], sort_by_col: None, top_n: None };
     let to_number_label = TransformStep::ConvertToNumber { columns: vec!["Term Period".into()] };
     let drop_label = TransformStep::SelectAndReorderColumns { cols: vec!["Sum of Balance".into()] };
@@ -213,10 +213,10 @@ fn k5_steps_that_reshape_the_rows_stop_the_recognition_and_say_so() {
         assert!(total_rows_expr(&steps).is_none(), "{what}: no guess");
     }
     // a skipped step does nothing; a later pivot starts afresh
-    let skipped = TransformStep::Skipped { step: Box::new(TransformStep::SqlQuery { query: "SELECT * FROM self".into() }) };
+    let skipped = TransformStep::Skipped { step: Box::new(TransformStep::SqlQuery { query: "SELECT * FROM self".into(), tables: vec![] }) };
     assert!(!pivot_totals_lost(&[pv.clone(), skipped]));
-    let again = vec![pv.clone(), TransformStep::SqlQuery { query: "SELECT * FROM self".into() }, pivot_step(&["Term Period"], false, true)];
+    let again = vec![pv.clone(), TransformStep::SqlQuery { query: "SELECT * FROM self".into(), tables: vec![] }, pivot_step(&["Term Period"], false, true)];
     assert!(!pivot_totals_lost(&again) && total_rows_expr(&again).is_some());
     // a table that never had a pivot has nothing to warn about
-    assert!(!pivot_totals_lost(&[TransformStep::SqlQuery { query: "SELECT * FROM self".into() }]));
+    assert!(!pivot_totals_lost(&[TransformStep::SqlQuery { query: "SELECT * FROM self".into(), tables: vec![] }]));
 }

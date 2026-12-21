@@ -1932,7 +1932,7 @@ fn k5_the_summary_row_and_the_status_bar_warn_when_a_step_hides_a_pivots_total_r
             Rig { app, ctx, input, what: format!("ppp {ppp} {w}x{h}") }
         };
         // SQL after the pivot: the warning in the status bar and above the summary row
-        let mut rig = make("pr6k5a", TransformStep::SqlQuery { query: "SELECT * FROM self".into() });
+        let mut rig = make("pr6k5a", TransformStep::SqlQuery { query: "SELECT * FROM self".into(), tables: vec![] });
         let what = rig.what.clone();
         rig.app.show_summary_row = true;
         let p = rig.draw(8);

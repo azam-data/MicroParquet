@@ -1,3 +1,3 @@
 // MicroParquet recipe: the steps of one table. Data ▸ Share ▸ Macros loads it; the step log editor can change it.
-Data.Table("phase6_filter_inlist_old", format = 11, description = "A filter with a comma-separated In list in the form main (9aadb59, Phase 5) saved it: no values field.", created_at = "9aadb59", control_column = "Balance", enforce_balance_control = true)
+Data.Table("phase6_filter_inlist_old", format = 12, description = "A filter with a comma-separated In list in the form main (9aadb59, Phase 5) saved it: no values field.", created_at = "9aadb59", control_column = "Balance", enforce_balance_control = true)
 Table.Filter(Prev, [{column = "Brancd", op = "InList", or_blank = false, part = none, value = "DHK, SYL", value2 = "", values = []}])

@@ -624,7 +624,7 @@ fn u2_a_12_line_query_is_saved_as_a_step_and_opens_as_a_new_tab_from_the_sql_edi
         assert_eq!(query.lines().count(), 12);
         sql_press(&mut rig, &query, w::SAVE_STEP);
         assert_eq!(rig.app.tabs[0].steps.len(), 1, "{what}: the query was added as a step: {}", rig.app.status_message);
-        assert!(matches!(&rig.app.tabs[0].steps[0], TransformStep::SqlQuery { query: q } if q.lines().count() == 12), "{what}");
+        assert!(matches!(&rig.app.tabs[0].steps[0], TransformStep::SqlQuery { query: q, .. } if q.lines().count() == 12), "{what}");
         assert_eq!(rig.app.tabs[0].cached_slice.height(), 4, "{what}: balances 20, 30, 40 and 60 (50 is 'abc', 10 is not above 10): {}", rig.app.tabs[0].cached_slice.height());
         assert_eq!(rig.app.tabs[0].sql_scratchpad, query, "{what}: the editor keeps the table's query");
         // Open Result in New Tab: a new tab, the first one as it was

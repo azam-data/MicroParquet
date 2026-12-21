@@ -49,6 +49,7 @@ pub mod llm;
 pub mod macros;
 pub mod measures;
 pub mod model;
+pub mod linked_tables;
 pub mod model_calendar;
 pub mod models;
 pub mod numfmt;

@@ -1244,13 +1244,16 @@ pub fn generate_python_polars_code(
                     .collect();
                 py.push_str(&format!("lf = lf.with_columns([\n    {},\n])\n\n", exprs.join(",\n    ")));
             }
-            TransformStep::SqlQuery { query } => {
+            TransformStep::SqlQuery { tables, .. } | TransformStep::PythonScript { tables, .. } if !tables.is_empty() => {
+                anyhow::bail!("{}", crate::model::PYTHON_REFUSAL);
+            }
+            TransformStep::SqlQuery { query, .. } => {
                 py.push_str(&format!(
                     "ctx = pl.SQLContext(self=lf)\nlf = ctx.execute(\"\"\"{}\"\"\")\n\n",
                     query
                 ));
             }
-            TransformStep::PythonScript { script } => {
+            TransformStep::PythonScript { script, .. } => {
                 // v6 P2: the step's own script, with a stand-in for the app's helper (the table is df, the result is what
                 // goes to pivotry.output, or df)
                 py.push_str(PY_STEP_HELPER);

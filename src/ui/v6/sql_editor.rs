@@ -1,6 +1,7 @@
 //! v6 E4: the full-screen SQL editor (Data ▸ View ▸ SQL Editor, Ctrl+K). It is the step editor's dialog with the SQL
 //! pieces: no pages list, the SQL toolbar, SQL colours, snippets made from the open table, and a live result pane. The
-//! query runs on Polars SQL on the open table, which it calls `self` (`sql_run`); the engine builds the rows, this file only
+//! query runs on Polars SQL on the open table, which it calls `self`, and on every table linked in the Model by its tab
+//! name (v6 G2, `sql_run`); the engine builds the rows, this file only
 //! lays them out. Save as Step and Open Result in New Tab use the same check and the same change path as the old SQL tab.
 
 use super::step_editor::{Act, Kind, Pane, StepEditor};
@@ -57,7 +58,32 @@ pub(crate) fn snippets(cols: &[(String, bool, bool)]) -> Vec<(String, String)> {
     v
 }
 
+/// v6 G2: a model table's name as a query writes it: bare when it is one plain word, else in double quotes.
+pub(crate) fn sql_table_name(title: &str) -> String {
+    if !title.is_empty() && title.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !title.starts_with(|c: char| c.is_ascii_digit()) {
+        title.to_string()
+    } else {
+        quoted(title)
+    }
+}
+
 impl MicroParquetApp {
+    /// v6 G2: the other tables linked in the project's Model (not the open one), by tab name, with their columns: what a
+    /// query or script can read besides `self` / `df`.
+    pub(crate) fn linked_tables_for_editor(&self) -> Vec<(String, Vec<String>)> {
+        let open = self.tabs.get(self.active_tab).map(|t| t.id);
+        let Some(scope) = &self.project.model_ui.scope else { return Vec::new() };
+        scope
+            .tables
+            .iter()
+            .filter_map(|t| {
+                let id = self.model_tab_id(&t.key).filter(|id| Some(*id) != open)?;
+                let tab = self.tabs.iter().find(|x| x.id == id)?;
+                Some((t.title.clone(), tab.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect()))
+            })
+            .collect()
+    }
+
     /// The open table's columns as `(name, is a number, is a date)`.
     fn sql_columns(&self) -> Vec<(String, bool, bool)> {
         let Some(tab) = self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)) else { return Vec::new() };
@@ -73,7 +99,10 @@ impl MicroParquetApp {
         let text = tab.sql_scratchpad.clone();
         let rows = format_with_commas(tab.cached_slice.height() as f64, 0);
         let pane = Pane::Ready(w::ready(&tab.title, &rows));
-        let snippets = snippets(&self.sql_columns());
+        let mut snippets = snippets(&self.sql_columns());
+        if let Some((name, _)) = self.linked_tables_for_editor().first() {
+            snippets.push((w::read_linked(name), format!("SELECT * FROM {} LIMIT 100;", sql_table_name(name))));
+        }
         let mut ed = StepEditor::new(Kind::Sql, text);
         ed.pane = pane;
         ed.snippets = snippets;
@@ -198,7 +227,7 @@ impl MicroParquetApp {
             Some(e) => self.status_message = format!("The query was not added: {}", e),
             None => {
                 self.active_tab = idx;
-                self.push_step_to_active_tab(micro_parquet::models::TransformStep::SqlQuery { query: r.query }, r.new_tab);
+                self.push_step_to_active_tab(micro_parquet::models::TransformStep::SqlQuery { query: r.query, tables: r.tables }, r.new_tab);
             }
         }
     }

@@ -1,5 +1,5 @@
 // MicroParquet recipe: the steps of one table. Data ▸ Share ▸ Macros loads it; the step log editor can change it.
-Data.Table("phase7_rows", format = 11, description = "Phase 7 baseline (goal 3)", created_at = "2026-11-23 10:00:00")
+Data.Table("phase7_rows", format = 12, description = "Phase 7 baseline (goal 3)", created_at = "2026-11-23 10:00:00")
 Table.Filter(Prev, [{column = "Brancd", op = "InList", or_blank = false, part = none, value = "DHK, CTG, SYL", value2 = "", values = ["DHK", "CTG", "SYL"]}])
 Table.AddConditionalColumn(Prev, "Tenor", rules = [{col_name = "Int Rate", compare_is_col = false, compare_val = "10", op = "Gt", output_val = "1Y", values = []}, {col_name = "Int Rate", compare_is_col = false, compare_val = "9", op = "Gt", output_val = "6M", values = []}], fallback = "3M")
 Table.Sort(Prev, [{column = "Tenor", descending = false, order = "Tenor"}, {column = "Brancd", descending = false, order = {List = {case_insensitive = true, name = "Branches", values = ["SYL", "DHK", "CTG"]}}}, {column = "Balance", descending = true, order = "Natural"}])

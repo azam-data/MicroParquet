@@ -131,7 +131,7 @@ fn p2_without_python_it_says_what_failed_then_with_python_run_and_save_as_step_w
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::PythonScript { script }) if script.contains("hello from python")));
+    assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::PythonScript { script, .. }) if script.contains("hello from python")));
     assert_eq!(r.app.tabs[0].cached_slice.height(), 2, "the step ran in the pipeline: {}", r.app.status_message);
     assert!(r.app.project.step_log.iter().any(|l| l.change.contains("Python")), "the step log has the line: {:?}", r.app.project.step_log.iter().map(|l| l.change.clone()).collect::<Vec<_>>());
     // an error names the line, and nothing is added

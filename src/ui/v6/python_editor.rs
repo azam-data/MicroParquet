@@ -74,6 +74,9 @@ impl MicroParquetApp {
             Some(why) => Pane::Message { ok: false, text: why },
         };
         ed.snippets = snippets(&self.py_columns());
+        if let Some((name, _)) = self.linked_tables_for_editor().first() {
+            ed.snippets.push((super::words::sqleditor::read_linked(name), format!("other = pivotry.table({})\nprint(other.head())", quoted(name))));
+        }
         self.shell6.step_editor = Some(ed);
     }
 
@@ -132,6 +135,7 @@ impl MicroParquetApp {
             e.job = None;
         }
         let good = result.is_ok();
+        let tables = result.as_ref().map(|r| r.tables.clone()).unwrap_or_default();
         self.step_editor_set_pane(Pane::Python(Box::new(PyPane { result })));
         if !(save && good) {
             return;
@@ -139,7 +143,7 @@ impl MicroParquetApp {
         let Some(idx) = self.tab_position(tab_id) else { return };
         let title = self.tabs.get(idx).map(|t| t.title.clone()).unwrap_or_default();
         self.active_tab = idx;
-        self.push_step_to_active_tab(micro_parquet::models::TransformStep::PythonScript { script }, false);
+        self.push_step_to_active_tab(micro_parquet::models::TransformStep::PythonScript { script, tables }, false);
         self.status_message = w::step_added(&title);
     }
 

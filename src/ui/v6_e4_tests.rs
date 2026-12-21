@@ -17,13 +17,13 @@ fn sql_rig(name: &str, dark: bool) -> crate::ui::render_tests_p4::Rig {
     r
 }
 
-fn set_text(r: &mut crate::ui::render_tests_p4::Rig, text: &str) {
+pub(super) fn set_text(r: &mut crate::ui::render_tests_p4::Rig, text: &str) {
     r.app.shell6.step_editor.as_mut().expect("open").text = text.to_string();
     r.draw(2);
 }
 
 /// Presses the named button and draws until the answer is in.
-fn press(r: &mut crate::ui::render_tests_p4::Rig, label: &str) {
+pub(super) fn press(r: &mut crate::ui::render_tests_p4::Rig, label: &str) {
     let p = rect_of(r, label).center();
     r.click(p);
     for _ in 0..40 {
@@ -35,7 +35,7 @@ fn press(r: &mut crate::ui::render_tests_p4::Rig, label: &str) {
     }
 }
 
-fn pane(r: &crate::ui::render_tests_p4::Rig) -> Pane {
+pub(super) fn pane(r: &crate::ui::render_tests_p4::Rig) -> Pane {
     r.app.shell6.step_editor.as_ref().expect("open").pane.clone()
 }
 
@@ -121,7 +121,7 @@ fn e4_save_as_step_adds_the_query_and_open_result_in_new_tab_opens_a_tab() {
     press(&mut r, w::SAVE_STEP);
     assert!(matches!(pane(&r), Pane::Message { ok: true, ref text } if text.contains("next step")), "{:?}", pane(&r));
     assert_eq!(r.app.tabs[0].steps.len(), steps + 1);
-    assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::SqlQuery { query }) if query == "SELECT Branch FROM self"));
+    assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::SqlQuery { query, .. }) if query == "SELECT Branch FROM self"));
     let tabs = r.app.tabs.len();
     set_text(&mut r, "SELECT * FROM self");
     press(&mut r, w::OPEN_TAB);

@@ -2518,14 +2518,11 @@ define_transform_step! {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         data_tab: String,
     },
-    SqlQuery {
-        query: String,
-    },
+    /// `tables` (v6 G2): the model tables the query reads by name, with their columns when it was saved (`linked_tables`).
+    SqlQuery { query: String, tables: Vec<crate::linked_tables::StepTable> },
     /// v6 P2: a Python script run on the table with the Python pack, in a separate process. The table is `df`; the result
-    /// is what the script hands to `pivotry.output(...)`, or `df` when it calls nothing.
-    PythonScript {
-        script: String,
-    },
+    /// is what the script hands to `pivotry.output(...)`, or `df` when it calls nothing. `tables` as for `SqlQuery`.
+    PythonScript { script: String, tables: Vec<crate::linked_tables::StepTable> },
     /// Split date (Phase 8 W1): adds one column per date part ("Open Date Year", "Open Date Month" …) from a
     /// Date or Datetime column, with the calendar the step was made with (a later change in View ▸ Calendar…
     /// does not change it). A blank date gives blank parts.
@@ -2778,8 +2775,8 @@ impl TransformStep {
                 }
                 t
             }
-            TransformStep::SqlQuery { .. } => "SQL Query Transform".to_string(),
-            TransformStep::PythonScript { script } => format!("Python script: {}", crate::python::runner::first_line(script)),
+            TransformStep::SqlQuery { tables, .. } => format!("SQL Query Transform{}", crate::linked_tables::summary(tables)),
+            TransformStep::PythonScript { script, tables } => format!("Python script: {}{}", crate::python::runner::first_line(script), crate::linked_tables::summary(tables)),
             TransformStep::SplitDate { column, parts, .. } => {
                 format!("Split date: {} \u{2192} {} column{}", column, parts.len(), if parts.len() == 1 { "" } else { "s" })
             }
