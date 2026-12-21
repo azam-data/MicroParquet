@@ -782,7 +782,7 @@ pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec
                 None => DashItemKind::Text(TextSpec { text: format!("{}\n{}", tile.title, tile.why), size: TextSize::Small, ..Default::default() }),
             },
         };
-        let item = DashItem { id: tile.id.clone(), title_override: Some(tile.title.clone()), kind, rect: None, slot: None, unit: None };
+        let item = DashItem { id: tile.id.clone(), title_override: Some(tile.title.clone()), kind, rect: None, slot: None, unit: None, span: None, immune: false };
         if matches!(item.kind, DashItemKind::TableChart(_)) {
             charts.push(item);
         } else {

@@ -171,19 +171,25 @@ fn r17_a_click_through_data_analyse_opens_the_gap_ladder_in_data() {
 
 #[test]
 fn r17_auto_explore_is_one_step_of_the_shared_undo() {
-    // (it had its own one-step undo that nothing called; now Ctrl+Z, or Undo in Visuals, puts the old dashboard back)
+    // (v6 B1: Auto-Explore shows its plan first; "Add as a dashboard page" adds it, and Ctrl+Z, or Undo, takes it away again)
     let mut rig = rig("r17_explore_undo");
     assert!(rig.app.project.dashboard.is_none());
     rig.app.explore_tab(0);
     let start = std::time::Instant::now();
-    while rig.app.project.dashboard.is_none() {
+    while !rig.app.dashboard_ui.rects.iter().any(|(n, _)| n == "Add as a dashboard page") {
         assert!(start.elapsed() < std::time::Duration::from_secs(60), "Auto-Explore timed out");
         rig.draw(1);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    let at = rig.app.dashboard_ui.rects.iter().find(|(n, _)| n == "Add as a dashboard page").map(|(_, r)| r.center()).expect("the button");
+    rig.step(vec![egui::Event::PointerMoved(at)]);
+    rig.draw(2);
+    rig.click_later(at);
+    rig.draw(3);
+    let pages = |r: &Rig| r.app.project.dashboard.as_ref().map(|d| d.pages.iter().map(|p| p.items.len()).sum::<usize>()).unwrap_or(0);
+    assert!(pages(&rig) > 0, "the plan's cards are on the dashboard");
     rig.app.undo_across_panels();
-    assert!(rig.app.project.dashboard.is_none(), "undo takes the explored dashboard away: {}", rig.app.status_message);
-    assert_eq!(rig.app.status_message, "Undid: Auto-Explore.");
+    assert_eq!(pages(&rig), 0, "undo takes the explored page away: {}", rig.app.status_message);
     rig.app.redo_across_panels();
-    assert!(rig.app.project.dashboard.as_ref().is_some_and(|d| d.title.starts_with("Explore: ")), "redo brings it back");
+    assert!(pages(&rig) > 0, "redo brings it back");
 }

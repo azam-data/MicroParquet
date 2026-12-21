@@ -124,6 +124,8 @@ pub(crate) fn build_12_tile_dashboard(app: &mut MicroParquetApp, src: &TabSource
             rect: None,
             slot: None,
             unit: None,
+            span: None,
+            immune: false,
         });
     }
     for i in 0..6 {
@@ -134,6 +136,8 @@ pub(crate) fn build_12_tile_dashboard(app: &mut MicroParquetApp, src: &TabSource
             rect: None,
             slot: None,
             unit: None,
+            span: None,
+            immune: false,
         });
     }
     for i in 0..2 {
@@ -144,6 +148,8 @@ pub(crate) fn build_12_tile_dashboard(app: &mut MicroParquetApp, src: &TabSource
             rect: None,
             slot: None,
             unit: None,
+            span: None,
+            immune: false,
         });
     }
 

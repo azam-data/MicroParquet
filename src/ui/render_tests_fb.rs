@@ -171,59 +171,23 @@ fn fb4_the_dashboard_is_the_fourth_view_with_no_tab_strip_and_it_returns_to_the_
 
 // ------------------------------------------------------------------------------------------------ 5: wide grid, text, picture, right click
 
-fn add_text_items(rig: &mut Rig, n: usize) {
-    for _ in 0..n {
-        click_name(rig, "Add text");
-        rig.app.dashboard_ui.selected = None;
-        rig.draw(2);
-    }
-}
-
-#[test]
-fn fb5_the_wide_preset_shows_twelve_places_four_across_and_three_down_on_a_16_9_page() {
-    for (ppp, w, h) in SIZES3 {
-        let mut rig = rig_ui("fb5_wide", ppp, w, h);
-        let what = rig.what.clone();
-        click_rail(&mut rig, View::Dashboard);
-        let area = named(&rig, "Page area");
-        assert!((area.width() / area.height() - PAGE_W as f32 / PAGE_H as f32).abs() < theme::PAGE_SHAPE_EPS as f32, "{what}: a new page is 16:10 as before");
-        click_name(&mut rig, "Wide grid");
-        let page = rig.app.project.dashboard.as_ref().expect("d").pages[0].clone();
-        assert_eq!((page.height(), page.layout, page.grid_rows), (PAGE_H_WIDE, PageLayout::Grid { per_row: 4 }, Some(3)), "{what}");
-        let area = named(&rig, "Page area");
-        assert!((area.width() / area.height() - PAGE_W as f32 / PAGE_H_WIDE as f32).abs() < theme::PAGE_SHAPE_EPS as f32, "{what}: drawn 16:9: {area:?}");
-        add_text_items(&mut rig, 12);
-        let page = rig.app.project.dashboard.as_ref().expect("d").pages[0].clone();
-        assert_eq!(page.items.len(), 12, "{what}");
-        let cells: Vec<egui::Rect> = page.items.iter().map(|i| named(&rig, &format!("Item {}", i.id))).collect();
-        let xs: std::collections::BTreeSet<i32> = cells.iter().map(|c| c.left().round() as i32).collect();
-        let ys: std::collections::BTreeSet<i32> = cells.iter().map(|c| c.top().round() as i32).collect();
-        assert_eq!((xs.len(), ys.len()), (4, 3), "{what}: four columns and three rows on one view");
-        let area = named(&rig, "Page area");
-        assert!(cells.iter().all(|c| area.expand(0.5).contains_rect(*c)), "{what}: every place is on the page");
-        // the whole page fits the window: nothing needs scrolling to see all twelve
-        assert!(area.bottom() <= rig.ctx.screen_rect().bottom() + 0.5 && area.right() <= rig.ctx.screen_rect().right() + 0.5, "{what}: {area:?}");
-        // the old shape is one click away, and the grid's rows can be set
-        click_name(&mut rig, "Shape 16:10");
-        assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].height(), PAGE_H, "{what}");
-    }
-}
-
 #[test]
 fn fb5_a_text_box_is_edited_in_the_tile_panel_and_a_picture_is_picked_from_a_file_and_both_are_drawn() {
     let mut rig = rig_ui("fb5_static", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     let what = rig.what.clone();
     let dd = rig.app.paths.root_dir.clone();
     click_rail(&mut rig, View::Dashboard);
-    click_name(&mut rig, "Add text");
+    click_name(&mut rig, "+ Dynamic Narrative Card");
     let id = rig.app.project.dashboard.as_ref().expect("d").pages[0].items[0].id.clone();
-    // the tile panel has the text, its size, bold and alignment, and no title
-    for n in ["Text content", "Text size", "Text bold", "Text centre"] {
+    // the Card Inspector has the text, its size, bold and alignment
+    for n in ["Text content", "Text size", "Text bold", "Text align"] {
         named(&rig, n);
     }
-    assert!(!rig.app.dashboard_ui.rects.iter().any(|(n, _)| n == "Item title"), "{what}: a text box has no title");
     click_name(&mut rig, "Text bold");
-    click_name(&mut rig, "Text centre");
+    let p = rig.draw(2);
+    let (_, b) = p.boxes.iter().find(|(t, _)| t == "Centre").cloned().unwrap_or_else(|| panic!("{what}: the Centre button"));
+    rig.click_later(b.center());
+    rig.draw(3);
     let r = named(&rig, "Text content");
     rig.click_later(r.center());
     rig.step(vec![egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
@@ -238,7 +202,7 @@ fn fb5_a_text_box_is_edited_in_the_tile_panel_and_a_picture_is_picked_from_a_fil
     let path = dd.join("logo.png");
     ::image::DynamicImage::new_rgb8(60, 30).save(&path).expect("png");
     rig.app.dashboard_ui.image_override = Some(path);
-    click_name(&mut rig, "Add image");
+    click_name(&mut rig, "+ Picture");
     rig.draw(4);
     let page = rig.app.project.dashboard.as_ref().expect("d").pages[0].clone();
     let DashItemKind::Image(im) = &page.items[1].kind else { panic!("{what}: a picture item: {:?}", page.items[1].kind) };
@@ -248,7 +212,7 @@ fn fb5_a_text_box_is_edited_in_the_tile_panel_and_a_picture_is_picked_from_a_fil
     let bad = dd.join("notes.png");
     std::fs::write(&bad, b"not a picture").expect("file");
     rig.app.dashboard_ui.image_override = Some(bad);
-    click_name(&mut rig, "Add image");
+    click_name(&mut rig, "+ Picture");
     rig.draw(3);
     assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].items.len(), 2, "{what}");
     assert!(rig.app.dashboard_ui.notice.contains("not a PNG or JPEG"), "{what}: {}", rig.app.dashboard_ui.notice);
@@ -261,7 +225,7 @@ fn fb5_a_text_box_is_edited_in_the_tile_panel_and_a_picture_is_picked_from_a_fil
 
 fn two_items(rig: &mut Rig) {
     click_rail(rig, View::Dashboard);
-    for (menu, title) in [("Add chart", "Chart: "), ("Add table", "Other by region")] {
+    for (menu, title) in [("+ Bar Chart Card", "Chart: "), ("+ Bar Chart Card", "Other by region")] {
         click_name(rig, menu);
         let p = rig.draw(3);
         let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.contains(title)).cloned().unwrap_or_else(|| panic!("{}: '{title}' in {menu}", rig.what));
@@ -314,7 +278,7 @@ fn fb5_a_right_click_on_a_visual_opens_its_source_tab_in_the_main_view_and_a_tex
         rig.draw(3);
         assert_eq!(rig.app.project.dashboard.as_ref().expect("d").pages[0].items.len(), 1, "{what}");
         // a text box has no source: the entry is there but greyed, and clicking it goes nowhere
-        click_name(&mut rig, "Add text");
+        click_name(&mut rig, "+ Dynamic Narrative Card");
         let id = rig.app.project.dashboard.as_ref().expect("d").pages[0].items[1].id.clone();
         rig.app.dashboard_ui.selected = None;
         rig.draw(3);
@@ -333,7 +297,7 @@ fn fb5_the_right_click_menu_of_a_chart_mark_has_open_in_the_main_view_too() {
     let what = rig.what.clone();
     two_items(&mut rig);
     let chart = rig.app.project.dashboard.as_ref().expect("d").pages[0].items[0].id.clone();
-    let m = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", chart.clone())), 0);
+    let m = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", "", chart.clone())), 0);
     let p = right_click(&mut rig, m.center());
     let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
     assert!(texts.iter().any(|t| t == "Open in the main view") && texts.iter().any(|t| t == "Filter the page by this"), "{what}: {texts:?}");
@@ -344,29 +308,3 @@ fn fb5_the_right_click_menu_of_a_chart_mark_has_open_in_the_main_view_too() {
     assert!(rig.app.view() == View::Report && rig.app.active_is_chart_tab(), "{what}");
 }
 
-/// The picture of the wide grid (light, then dark): `docs/guide/img/dashboard-wide-grid[-dark].png`.
-#[test]
-fn fb5_the_wide_grid_is_drawn_as_a_picture_in_both_themes() {
-    use crate::ui::render_tests_p8::{can_shoot, shoot, styled, SHOT_H, SHOT_PPP, SHOT_W};
-    if !can_shoot() {
-        return;
-    }
-    for dark in [false, true] {
-        let mut rig = rig_ui("fb5_shot", SHOT_PPP, SHOT_W, SHOT_H);
-        styled(&mut rig, dark);
-        click_rail(&mut rig, View::Dashboard);
-        click_name(&mut rig, "Wide grid");
-        for (menu, title) in [("Add chart", "Chart: "), ("Add table", "Other by region")] {
-            click_name(&mut rig, menu);
-            let p = rig.draw(3);
-            if let Some((_, b)) = p.boxes.iter().rev().find(|(t, _)| t.contains(title)).cloned() {
-                rig.click_later(b.center());
-                rig.draw(8);
-            }
-        }
-        click_name(&mut rig, "Add text");
-        rig.app.dashboard_ui.selected = None;
-        rig.draw(6);
-        shoot(&mut rig, "dashboard-wide-grid", dark, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(SHOT_W, SHOT_H)));
-    }
-}

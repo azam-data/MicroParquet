@@ -323,7 +323,8 @@ fn r8_the_rail_and_dashboard_column_have_a_divider_that_stands_out_in_both_theme
     for dark in [false, true] {
         let mut s = shot(Panel6::DashboardStudio, SIZES[0], dark);
         let out = s.draw(1);
-        let div = theme::panel_divider(dark);
+        // (v6 B1: the pages column ends in the prototype's plain border, `border-r pv-border`)
+        let div = crate::ui::v6::shell_colours(dark).border;
         let lines = out
             .shapes
             .iter()

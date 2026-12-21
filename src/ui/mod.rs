@@ -190,6 +190,8 @@ mod v6_m2_tests;
 #[cfg(test)]
 mod v6_m3_tests;
 #[cfg(test)]
+mod v6_b1_tests;
+#[cfg(test)]
 mod v6_v1_tests;
 #[cfg(test)]
 mod v6_v2_tests;
@@ -236,6 +238,7 @@ mod r20_tests;
 #[cfg(test)]
 mod tests;
 pub mod theme;
+pub mod theme_dashboard;
 pub mod theme_kpis;
 pub mod theme_measures;
 pub mod theme_pdf;

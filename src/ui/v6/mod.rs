@@ -1,6 +1,10 @@
 //! v6 screens: one file per page, plus the shell's top bar. Screen code here only lays out and calls the app and the engine.
 
 pub mod column_inspector;
+pub mod dashboard;
+pub mod dashboard_canvas;
+pub mod dashboard_inspector;
+pub mod dashboard_menus;
 pub mod home;
 pub mod kpis;
 pub mod kpis_inspector;

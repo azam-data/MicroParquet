@@ -116,46 +116,6 @@ impl MicroParquetApp {
         }
     }
 
-    /// The "Design" part of the page's settings: the design the page uses, Import, and what is left to fill.
-    pub(crate) fn design_settings(&mut self, ui: &mut egui::Ui, dash: &mut Dashboard, pi: usize, rects: &mut Vec<(String, egui::Rect)>) {
-        let tk = *theme::tokens(self.dark_mode);
-        ui.label(theme::semibold("Design"));
-        let mut names: Vec<String> = dash.template_library.iter().map(|t| t.name.clone()).collect();
-        for n in templates::list_folder(&micro_parquet::paths::data_dir()) {
-            if !names.contains(&n) {
-                names.push(n);
-            }
-        }
-        let current = dash.pages[pi].background.as_ref().map(|b| b.name.clone());
-        let mut pick: Option<Option<String>> = None;
-        let r = egui::ComboBox::from_id_salt("dash_design").selected_text(current.clone().unwrap_or_else(|| "None".to_string())).width((ui.available_width() - 2.0 * theme::DASH_PROPS_PAD).max(theme::DASH_PER_ROW_W)).show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_none(), "None").clicked() {
-                pick = Some(None);
-            }
-            for n in &names {
-                if ui.selectable_label(current.as_deref() == Some(n.as_str()), n).clicked() {
-                    pick = Some(Some(n.clone()));
-                }
-            }
-        });
-        rects.push(("Page design".into(), r.response.rect));
-        if let Some(p) = pick {
-            self.dash_apply_design(dash, pi, p.as_deref());
-        }
-        if button(ui, "Import design", "Import design\u{2026}", rects) {
-            if let Some(p) = rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() {
-                self.dashboard_ui.import_path = Some(p);
-            }
-        }
-        if let Some(n) = self.dash_design_note(&dash.pages[pi]) {
-            ui.label(egui::RichText::new(n).color(tk.warning));
-        }
-        let page = &dash.pages[pi];
-        if !page.slots.is_empty() {
-            ui.label(egui::RichText::new(format!("{} of {} slots are empty. Click an empty slot on the page to fill it.", page.empty_slots().len(), page.slots.len())).color(tk.muted));
-        }
-    }
-
     /// The choices of the slot being filled, under the header.
     pub(crate) fn fill_row(&mut self, ui: &mut egui::Ui, dash: &mut Dashboard, pi: usize, choices: &[(String, String, bool)], rects: &mut Vec<(String, egui::Rect)>) {
         let Some(name) = self.dashboard_ui.fill_slot.clone() else { return };

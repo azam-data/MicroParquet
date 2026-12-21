@@ -367,7 +367,7 @@ fn w4_a_newer_project_is_refused_and_the_recent_list_keeps_eight() {
     let e = Project::from_json(newer, "x.mpproj").err().expect("refused");
     assert!(format!("{e:#}").starts_with("This file was made by a newer version of"), "{e:#}");
     // a version 6 file with a part missing is refused, never filled in with a guess
-    let e = Project::from_json(r#"{"project_version": 8, "tabs": [{"key": "t1", "title": "T", "recipe": {"kind": "file", "source": {"file": {"name": "a.csv"}}}}]}"#, "x.mpproj").err().expect("refused");
+    let e = Project::from_json(r#"{"project_version": 9, "tabs": [{"key": "t1", "title": "T", "recipe": {"kind": "file", "source": {"file": {"name": "a.csv"}}}}]}"#, "x.mpproj").err().expect("refused");
     assert!(format!("{e:#}").starts_with("The project file x.mpproj is not valid: missing field"), "{e:#}");
     assert!(Project::from_json("{ not json", "x.mpproj").is_err());
     let mut recent: Vec<String> = Vec::new();
