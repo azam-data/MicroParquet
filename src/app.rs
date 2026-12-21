@@ -835,7 +835,7 @@ impl MicroParquetApp {
                             return;
                         }
                         micro_parquet::shell6::Panel6::ReportStudio => {
-                            self.render_report_studio_live(ui);
+                            self.render_report_page6(ui);
                             return;
                         }
                         // R6: the Dashboard panel before a project is open says so, instead of showing the data tab
@@ -1952,7 +1952,7 @@ impl MicroParquetApp {
     }
 
     /// R13: "Pick logo…" in the report's header settings: the picture goes in the project (made small, as a dashboard picture).
-    fn report_pick_logo(&mut self) {
+    pub(crate) fn report_pick_logo(&mut self) {
         if !std::mem::take(&mut self.shell6.report_pick_logo) || self.shell6.mode.is_read_only() {
             return;
         }
@@ -2013,41 +2013,6 @@ impl MicroParquetApp {
         }
     }
 
-    pub(crate) fn render_report_studio_live(&mut self, ui: &mut egui::Ui) {
-        self.report_tick();
-        let rc = self.report_ctx();
-        let fallback = format!("{} Executive Report", micro_parquet::edition::APP_NAME);
-        let data_ids: std::collections::HashSet<String> = self
-            .shell6
-            .report
-            .blocks
-            .iter()
-            .filter(|b| matches!(&b.kind, micro_parquet::report_studio::DesignBlockKind::Table { tab } if self.report_data_table_index(tab).is_some()))
-            .map(|b| b.id.clone())
-            .collect();
-        self.report_pick_logo();
-        let items = &self.dashboard_ui.items;
-        let tables = &self.report_tables;
-        let action = crate::ui::shell6::render_report_studio_panel_live(ui, &mut self.shell6, &fallback, &rc, &mut |ui, block, w| {
-            if data_ids.contains(&block.id) {
-                draw_report_data_table(ui, tables.get(&block.id), block, w)
-            } else {
-                draw_report_data(ui, items, block, w)
-            }
-        });
-        if action == Some(crate::ui::shell6::ReportStudioAction::ExportPdf) {
-            #[cfg(not(test))]
-            if let Some(dest) = rfd::FileDialog::new().add_filter("PDF Document", &["pdf"]).set_file_name("report.pdf").save_file() {
-                let msg = match self.export_report_design(&dest) {
-                    Ok(m) => m,
-                    Err(e) => format!("PDF export failed: {e:#}"),
-                };
-                self.shell6.report_status = Some(msg.clone());
-                self.status_message = msg;
-            }
-        }
-    }
-
     /// R12/R13: the report as a PDF. Every number comes from the engine: tokens from the measures worked out on the whole table,
     /// pivot tables and charts from the dashboard's engine path (as the screen shows them), data tables from every row of the
     /// data tab in the column number format. Anything still being worked out stops the export.
@@ -2073,10 +2038,10 @@ impl MicroParquetApp {
         use micro_parquet::dashboard::ItemData;
         use micro_parquet::report_studio::{DesignBlockKind, ReportBlock};
         let rc = self.report_ctx();
-        if self.shell6.report_live_loading {
+        if self.shell6.report_live_loading && self.shell6.report.frozen.is_none() {
             anyhow::bail!("The report's measures are still being worked out. Export again in a moment.");
         }
-        let live = self.shell6.report_live_with(rc.active_info.as_ref().map(|(_, r, c)| (*r, *c)));
+        let live = self.shell6.report.token_values(self.shell6.report_live_with(rc.active_info.as_ref().map(|(_, r, c)| (*r, *c))));
         let fallback = format!("{} Executive Report", micro_parquet::edition::APP_NAME);
         let items = &self.dashboard_ui.items;
         let tables = &self.report_tables;
@@ -2086,6 +2051,7 @@ impl MicroParquetApp {
             _ => None,
         }).collect();
         let as_of = rc.as_of.clone();
+        let app_unit = micro_parquet::report_studio::item_unit_of(self.num_format);
         let doc = self.shell6.report.to_document(&fallback, as_of.as_ref().ok().map(String::as_str), |b| {
             if let DesignBlockKind::Extended { chart } = &b.kind {
                 return match items.get(&report_item_id(&b.id)) {
@@ -2114,10 +2080,10 @@ impl MicroParquetApp {
                 Some(v) if v.error.is_some() => anyhow::bail!("'{}' could not be worked out: {}", title, v.error.clone().unwrap_or_default()),
                 Some(v) if v.pending.is_some() => anyhow::bail!("'{}' is still being worked out. Export again in a moment.", title),
                 Some(crate::ui::dashboard::ItemView { data: Some(ItemData::Table(t)), .. }) if !chart => {
-                    let (h, r) = crate::app::MicroParquetApp::dash_table_rows(t, Default::default());
-                    let right = (0..h.len()).map(|c| c >= t.label_columns).collect();
+                    // v6 R1: in the block's unit, else the app's (as the page shows it)
+                    let text = micro_parquet::report_studio::pivot_table_text(t, b.unit.unwrap_or(app_unit));
                     let note = Some(t.notes.join(" ")).filter(|n| !n.trim().is_empty());
-                    Ok(ReportBlock::FlowTable { title, headers: h, rows: r, right, label_cols: t.label_columns, note })
+                    Ok(ReportBlock::FlowTable { title, headers: text.headers, rows: text.rows, right: text.right, label_cols: t.label_columns, note })
                 }
                 Some(v @ crate::ui::dashboard::ItemView { data: Some(ItemData::Chart(c)), .. }) if chart => {
                     let (divisor, decimals, unit) = v.scale.clone().unwrap_or((1.0, 2, String::new()));
@@ -2146,106 +2112,6 @@ pub(crate) struct ReportTableView {
 /// R12: a report block's id in the dashboard's item cache.
 pub(crate) fn report_item_id(block: &str) -> String {
     format!("report_{block}")
-}
-
-/// The rows of a data table the designer shows; the PDF prints them all.
-const REPORT_PREVIEW_ROWS: usize = 12;
-
-/// R13: a table block on a data tab: its first rows as the PDF prints them (same words, numbers on the right), and how many
-/// rows the PDF prints.
-fn draw_report_data_table(ui: &mut egui::Ui, view: Option<&ReportTableView>, block: &micro_parquet::report_studio::DesignBlock, w: f32) {
-    let light = micro_parquet::design::active_palette(false);
-    let muted = crate::ui::theme::rgb(light.text.tertiary);
-    let ink = crate::ui::theme::rgb(light.text.primary);
-    let bad = crate::ui::theme::rgb(light.status.bad.fg);
-    match view.and_then(|v| v.table.as_ref()) {
-        None => {
-            ui.label(egui::RichText::new("Reading every row\u{2026}").color(muted));
-        }
-        Some(Err(e)) => {
-            ui.add(egui::Label::new(egui::RichText::new(format!("Can't be printed: {e}")).color(bad)).wrap());
-        }
-        Some(Ok(t)) => {
-            egui::ScrollArea::horizontal().id_salt(("report_data_table", block.id.as_str())).max_width(w).show(ui, |ui| {
-                egui::Grid::new(("report_data_grid", block.id.as_str())).striped(true).spacing(egui::vec2(12.0, 2.0)).show(ui, |ui| {
-                    let cell = |ui: &mut egui::Ui, text: egui::RichText, right: bool| {
-                        let layout = if right { egui::Layout::right_to_left(egui::Align::Center) } else { egui::Layout::left_to_right(egui::Align::Center) };
-                        ui.with_layout(layout, |ui| ui.label(text));
-                    };
-                    for (c, h) in t.headers.iter().enumerate() {
-                        cell(ui, crate::ui::theme::semibold(h).color(ink), t.right.get(c).copied().unwrap_or(false));
-                    }
-                    ui.end_row();
-                    for r in t.rows.iter().take(REPORT_PREVIEW_ROWS) {
-                        for (c, v) in r.iter().enumerate() {
-                            cell(ui, egui::RichText::new(v).color(ink), t.right.get(c).copied().unwrap_or(false));
-                        }
-                        ui.end_row();
-                    }
-                });
-            });
-            let n = t.rows.len();
-            let more = if n > REPORT_PREVIEW_ROWS { format!("The first {} of {} rows. The PDF prints all of them, with the header on every page.", REPORT_PREVIEW_ROWS, micro_parquet::models::format_with_commas(n as f64, 0)) } else { format!("{n} rows.") };
-            ui.label(egui::RichText::new(more).size(crate::ui::theme::TEXT_LABEL).color(muted));
-        }
-    }
-}
-
-/// Freeform layout: the height (points) the designer gives a chart block, from its Height or "Same height as the line".
-fn report_block_chart_h(ui: &egui::Ui, block_id: &str) -> Option<f32> {
-    ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new(("report_chart_h", block_id))))
-}
-
-/// R12: a table or chart block of the report, from the numbers the engine worked out (drawn on white paper).
-fn draw_report_data(ui: &mut egui::Ui, items: &std::collections::HashMap<String, crate::ui::dashboard::ItemView>, block: &micro_parquet::report_studio::DesignBlock, w: f32) {
-    use micro_parquet::dashboard::ItemData;
-    let light = micro_parquet::design::active_palette(false);
-    let muted = crate::ui::theme::rgb(light.text.tertiary);
-    let bad = crate::ui::theme::rgb(light.status.bad.fg);
-    let Some(view) = items.get(&report_item_id(&block.id)) else {
-        ui.label(egui::RichText::new("Calculating\u{2026}").color(muted));
-        return;
-    };
-    match (&view.data, &view.error) {
-        (_, Some(e)) => {
-            ui.add(egui::Label::new(egui::RichText::new(format!("Could not be calculated: {e}")).color(bad)).wrap());
-        }
-        (None, None) => {
-            ui.label(egui::RichText::new("Calculating\u{2026}").color(muted));
-        }
-        (Some(ItemData::Problem(p)), _) => {
-            ui.add(egui::Label::new(egui::RichText::new(p.clone()).color(bad)).wrap());
-        }
-        (Some(ItemData::Table(t)), _) => {
-            let mut rects = Vec::new();
-            egui::ScrollArea::horizontal().id_salt(("report_table", block.id.as_str())).max_width(w).show(ui, |ui| {
-                let _ = crate::app::MicroParquetApp::draw_dash_table(ui, &report_item_id(&block.id), t, Default::default(), &mut rects);
-            });
-        }
-        (Some(ItemData::Chart(data)), _) => {
-            let (divisor, decimals, unit) = view.scale.clone().unwrap_or((1.0, 2, String::new()));
-            // R13: the whole chart (title, unit, legend, footnote), as the PDF prints it, at the PDF's shape
-            let opts = micro_parquet::charts::layout::LayoutOpts { dark: false, divisor, decimals, unit, bare: false, colours: None };
-            let h = report_block_chart_h(ui, &block.id).unwrap_or_else(|| (w * 0.55).clamp(180.0, 420.0));
-            ui.allocate_ui(egui::vec2(w, h), |ui| {
-                let _ = crate::ui::chart_render::show_chart_with(ui, egui::Id::new(("report_chart", block.id.clone())), data, &opts, Some(h), None);
-            });
-        }
-        (Some(ItemData::Extended(e)), _) => {
-            // R14: the layout of the dashboard tile, at the PDF's shape
-            let h = report_block_chart_h(ui, &block.id).unwrap_or_else(|| (w * 0.55).clamp(180.0, 420.0));
-            let rect = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover()).0;
-            match micro_parquet::charts::extended::extended_layout(e, &e.chart.title, egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), false) {
-                Ok(layout) => crate::ui::chart_render::paint_layout(&ui.painter_at(rect), &crate::ui::chart_render::layout_moved(layout, rect.min.to_vec2())),
-                Err(m) => {
-                    ui.label(egui::RichText::new(m).color(bad));
-                }
-            }
-        }
-        (Some(_), _) => {
-            ui.label(egui::RichText::new("This block shows pivot tabs and chart tabs only.").color(bad));
-        }
-    }
 }
 
 impl MicroParquetApp {

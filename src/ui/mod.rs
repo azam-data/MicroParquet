@@ -198,6 +198,8 @@ mod v6_v3_tests;
 #[cfg(test)]
 mod v6_v4_tests;
 #[cfg(test)]
+mod v6_r1_tests;
+#[cfg(test)]
 mod u2_tests;
 #[cfg(test)]
 mod u3_tests;
@@ -240,6 +242,7 @@ pub mod theme_kpis;
 pub mod theme_measures;
 pub mod theme_pdf;
 pub mod theme_pivots;
+pub mod theme_report;
 pub mod theme_visuals;
 
 use crate::ui::prelude::*;

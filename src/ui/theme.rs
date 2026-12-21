@@ -2408,3 +2408,5 @@ pub use crate::ui::theme_pivots::*;
 pub use crate::ui::theme_visuals::*;
 /// v6 V3: the KPIs page sizes (`KPIS_*`).
 pub use crate::ui::theme_kpis::*;
+/// v6 R1: the Report page sizes and paper colours (`REP_*`).
+pub use crate::ui::theme_report::*;

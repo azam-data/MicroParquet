@@ -4,7 +4,7 @@
   "created_at": "2026-11-23 10:00:00",
   "description": "Phase 7 baseline (goal 3)",
   "enforce_balance_control": false,
-  "format_version": 8,
+  "format_version": 9,
   "name": "phase7_rows",
   "optional_ingestion_schema": null,
   "steps": [

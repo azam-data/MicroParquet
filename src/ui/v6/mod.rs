@@ -12,6 +12,8 @@ pub mod model_link;
 pub mod pdf_import;
 pub mod pivots;
 pub mod pivots_inspector;
+pub mod report;
+pub mod report_inspector;
 pub mod ribbon;
 pub mod project_name;
 pub mod quick_analytics;

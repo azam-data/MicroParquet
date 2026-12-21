@@ -36,7 +36,8 @@ fn rect_of(rig: &Rig, id: &str) -> egui::Rect {
 
 /// Where a block's grip is: the first thing on its toolbar.
 fn grip(r: egui::Rect) -> egui::Pos2 {
-    r.left_top() + egui::vec2(micro_parquet::design::spacing::SM + 4.0, micro_parquet::design::spacing::SM + 7.0)
+    use crate::ui::theme;
+    r.left_top() + egui::vec2(theme::REP_GRIP_X + theme::REP_GRIP_W * 0.5, theme::REP_GRIP_Y + theme::REP_GRIP_TEXT * 0.5)
 }
 
 fn lines(d: &ReportDesign) -> Vec<Vec<String>> {
