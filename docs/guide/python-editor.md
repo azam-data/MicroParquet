@@ -1,0 +1,44 @@
+# Python editor, Python charts and Python packages
+
+## 1. What it does
+
+Runs a Python script on a table, as a step or as a chart. Python is the pack kept in the program's data folder (`python`), not something you install. It is looked for only when you open a Python feature; if it is missing or blocked, only Python features stop, with one plain message saying what to ask IT. Everything else works as usual.
+
+## 2. When to use it
+
+- A calculation the steps, the pivot and SQL do not do.
+- A chart type the program does not draw (matplotlib, seaborn).
+
+## 3. How to use it
+
+1. Data ▸ View ▸ "Python Editor". In the script, `df` is the open table. Other tables linked in the Model are read with `pivotry.table("name")`. Finish with `pivotry.output(frame)` (or leave `df` as it is).
+2. "Run Script" shows the result and anything the script printed; "Cancel" stops a run (limit 120 seconds). "Save as Step" adds it to the table.
+3. Chart: call `pivotry.show(fig)` with a matplotlib figure. "Save as Chart" keeps it as a chart on Visuals, dashboards and in reports. A filter change runs it again.
+4. Help: the "Python help" button lists the helpers, snippets and how to add libraries offline.
+5. Settings ▸ "Python packages…": the pack's libraries are listed (no Remove). On a PC with internet run `pip download <package> --only-binary=:all: --platform win_amd64 --python-version 3.12 -d wheels`, copy the folder across, and use "Add from folder…".
+
+## 4. Example
+
+```python
+import polars as pl
+out = df.group_by("Branch").agg(pl.col("Balance").sum())
+pivotry.output(out)
+```
+
+## 5. What it refuses and why
+
+- A project from someone else with Python in it asks first: Allow Python, Keep Python off or Cancel. Off, the Python step says so and a Python chart shows its last picture with "Python not available, showing the last result".
+- A wheel for another Python or system, or one that needs a wheel you did not add: refused, naming what is missing.
+- A package another package needs cannot be removed.
+
+## 6. Python export
+
+A Python step is written into the exported script as it is.
+
+## 7. Saved in
+
+The step (or chart) script, the Model tables it reads and a chart's last picture are saved in the project (format 15). Packages you add are kept in the data folder.
+
+## 8. Related tools
+
+[Step editor](step-editor.md) · [SQL editor](sql-editor.md) · [Chart](chart.md) · [Projects](projects.md)
