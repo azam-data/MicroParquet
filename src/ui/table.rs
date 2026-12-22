@@ -39,10 +39,11 @@ impl micro_parquet::table_layout::FontMetrics for EguiMetrics<'_> {
 }
 
 /// What a column's type badge shows (the prototype's `badge`): 1.2 for decimals, 123 for whole numbers, the calendar for dates,
-/// T/F for yes/no, otherwise ABC.
+/// the clock for Time and Duration, T/F for yes/no, otherwise ABC.
 enum TypeBadge {
     Words(&'static str),
     Calendar,
+    Clock,
 }
 
 fn type_badge(dt: &polars::prelude::DataType) -> TypeBadge {
@@ -51,6 +52,7 @@ fn type_badge(dt: &polars::prelude::DataType) -> TypeBadge {
         D::Float32 | D::Float64 | D::Decimal(..) => TypeBadge::Words("1.2"),
         d if d.is_integer() => TypeBadge::Words("123"),
         D::Date | D::Datetime(..) => TypeBadge::Calendar,
+        D::Time | D::Duration(..) => TypeBadge::Clock,
         D::Boolean => TypeBadge::Words("T/F"),
         _ => TypeBadge::Words("ABC"),
     }
@@ -61,7 +63,7 @@ fn type_badge(dt: &polars::prelude::DataType) -> TypeBadge {
 pub(crate) fn type_badge_for_test(dt: &polars::prelude::DataType) -> Option<&'static str> {
     match type_badge(dt) {
         TypeBadge::Words(w) => Some(w),
-        TypeBadge::Calendar => None,
+        TypeBadge::Calendar | TypeBadge::Clock => None,
     }
 }
 
@@ -70,7 +72,7 @@ fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &them
     let size = theme::TYPE_BADGE_TEXT;
     let (inner_w, words) = match type_badge(dt) {
         TypeBadge::Words(w) => (ui.fonts(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), tk.muted).size().x), Some(w)),
-        TypeBadge::Calendar => (crate::ui::emoji::width(size), None),
+        TypeBadge::Calendar | TypeBadge::Clock => (crate::ui::emoji::width(size), None),
     };
     let h = size * theme::TYPE_BADGE_LINE + 2.0;
     let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w + 2.0 * theme::TYPE_BADGE_PAD_X + 2.0, h), egui::Sense::hover());
@@ -79,7 +81,10 @@ fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &them
         Some(w) => {
             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, w, egui::FontId::monospace(size), tk.muted);
         }
-        None => crate::ui::emoji::paint(ui, crate::ui::emoji::CALENDAR, r.shrink2(egui::vec2(theme::TYPE_BADGE_PAD_X + 1.0, 1.0))),
+        None => {
+            let ch = if matches!(type_badge(dt), TypeBadge::Clock) { crate::ui::emoji::CLOCK } else { crate::ui::emoji::CALENDAR };
+            crate::ui::emoji::paint(ui, ch, r.shrink2(egui::vec2(theme::TYPE_BADGE_PAD_X + 1.0, 1.0)));
+        }
     }
     ui.add_space(theme::TYPE_BADGE_GAP);
 }

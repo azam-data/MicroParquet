@@ -419,4 +419,4 @@ Choices and gaps: docs/v6-g5-decisions.md.
 - [ ] Top bar: Save has the floppy disk in colour. Report: Burst PDF has the printer, the Live/Frozen switch shows the snowflake; Python/SQL/step editors: Tidy / Format has the sparkles.
 - [ ] Model: a key column shows the colour key. Visuals: Column, Combo, Donut, Waterfall type buttons show bar chart, line chart, doughnut, ladder. Dashboard: the Bookmarks box starts with the bookmark.
 - [ ] Dark mode: the pictures look fine on the dark surface. Nothing shows a square box instead of a picture.
-- [ ] Data grid: each column name has a small badge before it: 1.2 (decimal), 123 (whole number), a calendar picture (date), T/F, ABC (text). Number columns keep the name right-aligned with the badge to its left; widths still fit the names.
+- [ ] Data grid: each column name has a small badge before it: 1.2 (decimal), 123 (whole number), a calendar picture (date), a clock picture (time or duration), T/F, ABC (text). Number columns keep the name right-aligned with the badge to its left; widths still fit the names.

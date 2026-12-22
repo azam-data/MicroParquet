@@ -71,4 +71,5 @@ fn g5_a_column_name_starts_with_its_type_badge() {
         }
     }
     assert_eq!(crate::ui::table::type_badge_for_test(&D::Date), None, "a date shows the calendar picture");
+    assert_eq!(crate::ui::table::type_badge_for_test(&D::Time), None, "a time shows the clock picture");
 }

@@ -34,6 +34,7 @@ emojis! {
     (BOLT, '\u{26A1}', "26a1"),
     (SNOWFLAKE, '\u{2744}', "2744"),
     (WARNING, '\u{26A0}', "26a0"),
+    (CLOCK, '\u{1F550}', "1f550"),
 }
 
 /// True for a character that is one of the app's emojis.
