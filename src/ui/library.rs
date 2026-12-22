@@ -82,6 +82,15 @@ impl MicroParquetApp {
         }
     }
 
+    /// "Send to Dashboard" / "Send to Report" from the Visuals or Pivots page: chart or pivot tab `id`, named by its project key
+    /// (the key the Dashboard and Report look tabs up by, and the one a saved project keeps), never by its file name.
+    pub(crate) fn send_tab(&mut self, id: u64, to_dashboard: bool) {
+        let Some(title) = self.tabs.iter().find(|t| t.id == id).map(|t| t.title.clone()) else { return };
+        let key = self.model_ensure_key(id);
+        let v = if self.chart_tabs.contains_key(&id) { VisualRef::Chart { key, title } } else { VisualRef::Pivot { key, title } };
+        self.send_visual(&v, to_dashboard);
+    }
+
     /// "Send to ▸ Report": a new block after the selected one (else at the end). A saved extended chart must name its table and
     /// columns (it does once it was saved or added to a dashboard with the table open); a form the PDF can't draw is refused here.
     pub(crate) fn send_visual_to_report(&mut self, v: &VisualRef) -> Result<String, String> {

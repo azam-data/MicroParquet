@@ -100,7 +100,7 @@ fn dashboard_with_two_items(rig: &mut Rig) {
     rig.app.run_command(&rig.ctx.clone(), CommandId::Dashboard);
     assert!(rig.app.dashboard_ui.open, "{}: the Dashboard command opens the view", rig.what);
     rig.draw(5);
-    for (menu, title) in [("+ Bar Chart Card", "Chart: "), ("+ Bar Chart Card", "Other by region")] {
+    for (menu, title) in [("+ Bar Chart Card", "Chart: "), ("+ Pivot Table Card", "Other by region")] {
         click_named(rig, menu);
         let p = rig.draw(3);
         let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.ends_with(title) || t.contains(title)).cloned().unwrap_or_else(|| panic!("{}: '{title}' in the {menu} menu: {:?}", rig.what, p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>()));
@@ -457,7 +457,7 @@ fn rig_cross(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     rig.app.model_ensure_key(id);
     rig.draw(4);
     dashboard_with_two_items(&mut rig);
-    click_named(&mut rig, "+ Bar Chart Card");
+    click_named(&mut rig, "+ Pivot Table Card");
     let p = rig.draw(3);
     let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.contains("Book by risk")).cloned().unwrap_or_else(|| panic!("{}: 'Book by risk' in the Add item menu", rig.what));
     rig.click_later(b.center());
