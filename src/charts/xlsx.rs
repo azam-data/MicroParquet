@@ -14,7 +14,7 @@ use super::axis::{decimals_for_step, nice_ticks, ValueKind};
 use super::colours::ColourMap;
 use super::data::{heatmap, waterfall_from_data, waterfall_stack, ChartData, StepKind};
 use super::layout::{chart_title, scaled, value_kind, LayoutOpts};
-use super::spec::{ChartKind, ChartSpec, Stack, Transform};
+use super::spec::{ChartKind, Stack, Transform};
 use super::tokens as t;
 use anyhow::{bail, Result};
 use rust_xlsxwriter::{
@@ -1102,10 +1102,6 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
     Ok(1)
 }
 
-/// The spec's order of the chart kinds Excel can draw natively (for the menu text and tests).
-pub fn is_native(spec: &ChartSpec) -> bool {
-    !matches!(spec.kind, ChartKind::Sankey | ChartKind::Treemap | ChartKind::Heatmap)
-}
 
 // ------------------------------------------------------------------------------- extended chart forms (R15)
 

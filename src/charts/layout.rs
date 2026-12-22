@@ -8,7 +8,7 @@
 use super::axis::{padded_floor, fit_text, nice_ticks, value_text, wrap_text, ValueKind, MINUS};
 use super::colours::{single_colour, Colour, ColourMap};
 use super::data::{collapse_series, heatmap, waterfall_from_data, ChartData, HeatFill, StepKind, WaterfallStep};
-use super::spec::{ChartAgg, ChartKind, ChartSpec, LabelMode, Stack, Status, Transform};
+use super::spec::{ChartAgg, ChartKind, ChartSpec, LabelMode, Stack, Transform};
 use super::tokens as t;
 use egui::{pos2, vec2, Color32, Pos2, Rect, Vec2};
 
@@ -2690,10 +2690,6 @@ pub fn tooltip_rect(pos: Pos2, size: Vec2, bounds: Rect) -> Rect {
 /// The padding inside the tooltip box.
 pub const TOOLTIP_PADDING: f32 = TOOLTIP_PAD;
 
-/// The status colour of a reference line, for the Table view and tests.
-pub fn status_hex(s: Status) -> u32 {
-    s.hex()
-}
 
 /// The minus sign used on the value axis.
 pub const AXIS_MINUS: char = MINUS;

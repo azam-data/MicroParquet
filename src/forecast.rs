@@ -55,10 +55,6 @@ impl Monthly {
         let (y, m) = self.ym(i);
         format!("{} {}", MONTHS[(m - 1) as usize], y)
     }
-    /// The calendar month (1 to 12) of position `i`.
-    pub fn month_at(&self, i: usize) -> u32 {
-        self.ym(i).1
-    }
     /// Position of a (year, month) in this series (may be past the end), or `None` before the start.
     pub fn position_of(&self, year: i32, month: u32) -> Option<usize> {
         let d = (year * 12 + month as i32) - (self.year * 12 + self.month as i32);

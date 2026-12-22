@@ -486,3 +486,7 @@ Choices and gaps: docs/v6-sources-decisions.md.
 - [ ] Point one file at a CSV with a column removed and press Update all: nothing runs; the file says which column is missing. Put it back.
 - [ ] Update all: the app works out every table again; the confirmation lists the files changed, what was worked out again, and each table's rows and total before and now. Pivots, measures, KPI cards, visuals, dashboard and report show December's numbers.
 - [ ] Save as… with a new name: the November project file still opens on November's files; the new one opens on December's.
+
+## C1: removal of old code
+Decisions: docs/v6-c1-decisions.md. Nothing visible should change.
+- [ ] Open each of the nine pages in both apps: no empty strip under the tab bar on Visuals or Model, no missing button.

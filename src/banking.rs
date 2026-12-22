@@ -275,10 +275,6 @@ pub fn single_betas(betas: &[(String, f64)]) -> Vec<crate::betas::BetaRow> {
     betas.iter().map(|(k, b)| crate::betas::BetaRow { product: k.clone(), base: *b, up: *b, down: *b }).collect()
 }
 
-/// The (product, beta) pairs of beta rows, for counting the products a file does not list.
-pub fn beta_pairs(rows: &[crate::betas::BetaRow]) -> Vec<(String, f64)> {
-    rows.iter().map(|r| (r.product.clone(), r.base)).collect()
-}
 
 /// How many rows have a product the beta file does not list (a blank product is one of them).
 pub fn count_unmapped_products(lf: LazyFrame, product_col: &str, betas: &[(String, f64)]) -> Result<usize> {

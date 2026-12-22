@@ -480,8 +480,6 @@ pub const TEXT_HOME_SAMPLE_NAME: f32 = 12.5;
 pub const HOME_BP_SM: f32 = 640.0;
 pub const HOME_BP_MD: f32 = 768.0;
 pub const HOME_BP_LG: f32 = 1024.0;
-/// R6: the height of a panel's toolbar row (the commands the old menu bar held for that panel).
-pub const PANEL_TOOLBAR_H: f32 = 40.0;
 /// R6: the padding at each side of a side-panel tab's name in the new shell (five tabs share the panel).
 pub const SIDE_TAB_PAD_X: f32 = 4.0;
 pub const TAB_STRIP_H: f32 = 40.0;
@@ -2357,10 +2355,6 @@ pub const SHADOW_LG_DARK: (f32, f32, u8) = (20.0, 54.0, 140);
 
 /// Phase 12: the top of a percentage input.
 pub const PCT_MAX: f64 = 100.0;
-/// Phase 12: a status colour as the tint behind a bullet or gauge band.
-pub fn band_tint(c: egui::Color32) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), KPI_BAND_ALPHA)
-}
 /// Phase 12: Analytics card inputs: the unit box, a short text box, and the what-if slider ranges.
 pub const ANALYTICS_UNIT_W: f32 = 72.0;
 pub const ANALYTICS_TEXT_W: f32 = 120.0;

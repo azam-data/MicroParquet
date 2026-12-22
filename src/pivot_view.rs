@@ -91,11 +91,6 @@ impl NestedView {
         }
     }
 
-    /// The value column named `name`, or `None`.
-    pub fn column_keys(&self, name: &str) -> Option<&Vec<Option<String>>> {
-        let at = self.values.get_column_names().iter().position(|n| n.as_str() == name)?;
-        self.col_keys.get(at)
-    }
 }
 
 /// The pivot of the tab's last step that is on, when it is a pivot in the Nested layout: `Some((index, settings))`. A pivot with no Rows field has nothing to nest.

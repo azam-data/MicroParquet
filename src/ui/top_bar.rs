@@ -3,7 +3,7 @@
 //! not fit fold (from the right) into a "»" menu, so nothing overlaps at any window width.
 
 use crate::ui::prelude::*;
-use micro_parquet::workspace::{self as ws, BarEntry, BarItem, MenuEntry, MenuKind, View};
+use micro_parquet::workspace::{self as ws, BarEntry, BarItem, MenuEntry, MenuKind};
 
 /// The menus that are always there, left to right: the rest of the bar is the toolbar of the view. They never fold.
 pub const MENUS: [&str; 3] = ["File", "Settings", "Help"];
@@ -303,74 +303,4 @@ impl MicroParquetApp {
 fn bar_separator(ui: &mut egui::Ui, color: egui::Color32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(theme::BAR_SEPARATOR_W, theme::BAR_SEPARATOR_H), egui::Sense::hover());
     ui.painter().vline(rect.center().x, rect.y_range(), theme::line(color));
-}
-
-// ------------------------------------------------------------------------------------------------- R6: the new shell
-
-/// R6: the fewest toolbar items folded into "»" so that a panel toolbar `avail` wide holds the rest.
-pub fn plan_panel_toolbar(avail: f32, w: &BarWidths) -> BarPlan {
-    let states = ladder(w.label.len());
-    let mut chosen = states[states.len() - 1];
-    for folded in &states {
-        // (the first group has no line before it in the panel toolbar)
-        if left_width(0.0, &w.label, &w.groups, w.overflow, w.gap, w.item_gap, *folded) - w.gap <= avail {
-            chosen = *folded;
-            break;
-        }
-    }
-    BarPlan { folded: chosen, search_w: 0.0 }
-}
-
-impl MicroParquetApp {
-    /// R6: the panel the new shell shows a toolbar row for (Visuals and Model: the commands the old menu bar held for them;
-    /// v6 D1: Data has the ribbon); `None` for the others.
-    pub(crate) fn panel_toolbar_items(&self) -> Option<Vec<BarEntry>> {
-        use micro_parquet::commands::CommandId as I;
-        use micro_parquet::shell6::Panel6;
-        if !matches!(self.shell6.active_panel, Panel6::Visuals | Panel6::Model) {
-            return None;
-        }
-        // the toolbar items switched on in Settings (v6 S1: the Projects menu is in the top bar)
-        let mut v: Vec<BarEntry> = ws::shell_panel_bar(self.shell6.active_panel)?;
-        v.retain(|(item, _)| match item {
-            BarItem::Cmd(id) => !self.settings.toolbar_hidden.iter().any(|n| n == crate::ui::commands::toolbar_label(*id)),
-            BarItem::Menu(_) => true,
-        });
-        // the side panel (Chart, Analytics) is in Data only: its buttons are on the ribbon (v6 D1)
-        if self.ws.view == View::Report {
-            v.retain(|(item, _)| !matches!(item, BarItem::Cmd(I::ToggleChart | I::ToggleAnalytics)));
-        }
-        if v.is_empty() {
-            None
-        } else {
-            Some(v)
-        }
-    }
-
-    /// R6: the toolbar row of the Visuals or Model panel, under the tab strip. Buttons that do not fit fold into "»".
-    pub(crate) fn render_panel_toolbar(&mut self, ctx: &egui::Context) -> BarRects {
-        let mut rects: BarRects = Vec::new();
-        let Some(visible) = self.panel_toolbar_items() else {
-            return rects;
-        };
-        let tk = theme::active_tokens(self.dark_mode);
-        egui::TopBottomPanel::top("panel_toolbar")
-            .exact_height(theme::PANEL_TOOLBAR_H)
-            .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::symmetric(theme::SPACE_M, 0.0)))
-            .show(ctx, |ui| {
-                theme::bottom_border(ui, tk.border);
-                ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
-                ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
-                ui.spacing_mut().item_spacing.x = theme::BAR_ITEM_GAP;
-                ui.spacing_mut().button_padding.x = theme::BAR_BUTTON_PAD_X;
-                let full = ui.max_rect();
-                let w = measure(ui, &visible);
-                let plan = plan_panel_toolbar(full.width(), &w);
-                ui.allocate_new_ui(
-                    egui::UiBuilder::new().max_rect(full).layout(egui::Layout::left_to_right(egui::Align::Center)),
-                    |ui| self.draw_bar_items(ui, ctx, &plan, &visible, &mut rects, false),
-                );
-            });
-        rects
-    }
 }

@@ -75,9 +75,6 @@ impl<T> UndoStack<T> {
         self.undo.back().map(|(l, _)| l.as_str())
     }
 
-    pub fn next_redo_label(&self) -> Option<&str> {
-        self.redo.last().map(|(l, _)| l.as_str())
-    }
 }
 
 /// What a log line says for an undo of `label`.

@@ -590,13 +590,6 @@ pub fn run_df(df: &DataFrame, spec: &LiqSpec, map: &LiqMap, map_file: &str) -> R
     evaluate(&rows, map, map_file, spec.sign, spec.maturity_col.as_deref().is_some_and(|c| !c.trim().is_empty()))
 }
 
-/// The unmapped GL codes as a table (code, balance) for the "Export unmapped" button.
-pub fn unmapped_frame(codes: &[(String, f64)]) -> Result<DataFrame> {
-    Ok(DataFrame::new(vec![
-        Series::new("GL code".into(), codes.iter().map(|c| c.0.clone()).collect::<Vec<_>>()),
-        Series::new("Balance".into(), codes.iter().map(|c| c.1).collect::<Vec<_>>()),
-    ])?)
-}
 
 /// Writes the unmapped codes to a CSV file (GL code, balance), for the owner to add to the map.
 pub fn export_unmapped_csv(codes: &[(String, f64)], path: &Path) -> Result<()> {

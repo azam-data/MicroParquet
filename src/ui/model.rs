@@ -432,15 +432,6 @@ impl MicroParquetApp {
 
     // ---------------------------------------------------------------------------- the menu
 
-    #[allow(dead_code)]
-    fn open_model_dialog(&mut self, which: ActiveToolModal) {
-        if !self.project.active {
-            self.active_tool = ActiveToolModal::ModelNoProject;
-            return;
-        }
-        self.project.model_ui.draft = None;
-        self.active_tool = which;
-    }
 
     /// The dialog that says the model needs a project.
     pub(crate) fn render_model_no_project_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {

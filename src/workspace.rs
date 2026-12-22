@@ -287,15 +287,6 @@ pub fn view_bar(view: View) -> Vec<BarEntry> {
     }
 }
 
-/// The toolbar of a page in the new shell: the view's own bar (v6 S1: the Projects menu moved to the top bar).
-/// `None` for the pages that have no toolbar row (Home, Measures, Pivots, KPIs, Dashboard, Report) and for Data, which has
-/// the ribbon instead (v6 D1, `crate::ribbon`).
-pub fn shell_panel_bar(_panel: crate::shell6::Panel6) -> Option<Vec<BarEntry>> {
-    // v6 M1: the Model page has its own header and inspector (MODEL_PAGE_COMMANDS); v6 V1: the Visuals page has its own
-    // toolbar (VISUALS_PAGE_COMMANDS)
-    None
-}
-
 /// v6 S1: the commands of the top bar: the Projects menu, Save, Undo and Redo, the theme and the settings menu.
 pub fn shell_top_bar_commands() -> Vec<CommandId> {
     let mut v: Vec<CommandId> = menu_entries(MenuKind::Project)
@@ -331,7 +322,6 @@ pub const GO_COMMANDS: [CommandId; 9] = [
 /// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar and
 /// settings menu, the rail, and the Settings dialog (the units, zoom and display commands that never had a button).
 pub fn shell_reachable_commands() -> Vec<CommandId> {
-    use crate::shell6::Panel6;
     let mut v: Vec<CommandId> = shell_top_bar_commands();
     v.extend(GO_COMMANDS);
     // "Dashboard…" opens the Dashboard page, as the rail's Dashboard does (v6 V1: it was in the old Visuals Share menu)
@@ -341,22 +331,6 @@ pub fn shell_reachable_commands() -> Vec<CommandId> {
     v.extend(crate::ribbon::reachable_commands());
     v.extend(MODEL_PAGE_COMMANDS);
     v.extend(VISUALS_PAGE_COMMANDS);
-    for panel in [Panel6::Visuals] {
-        for (item, _) in shell_panel_bar(panel).unwrap_or_default() {
-            match item {
-                BarItem::Cmd(id) => v.push(id),
-                BarItem::Menu(m) => {
-                    for e in menu_entries(m) {
-                        match e {
-                            MenuEntry::Cmd(id) => v.push(id),
-                            MenuEntry::Sub(_, ids) => v.extend(ids),
-                            MenuEntry::Separator => {}
-                        }
-                    }
-                }
-            }
-        }
-    }
     v
 }
 

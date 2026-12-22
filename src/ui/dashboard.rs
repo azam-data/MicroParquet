@@ -942,5 +942,3 @@ impl MicroParquetApp {
     }
 }
 
-#[allow(dead_code)]
-fn _kpi_is_next(_: &KpiSpec) {}
