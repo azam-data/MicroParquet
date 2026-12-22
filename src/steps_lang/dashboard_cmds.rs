@@ -4,8 +4,9 @@
 //!  - `Dashboard.AddPage/EditPage/DeletePage`: its pages (layout, filters, background, slots, saved views and the rest of the
 //!    page's saved settings, each an argument under its saved name);
 //!  - `Dashboard.AddCard/EditCard/DeleteCard`: the cards that are not KPI cards (chart, pivot, text, chart of a table, extended
-//!    chart) with their columns and height (`span`), place (`rect`), unit, slot and `immune`.
-//! KPI cards are the KPIs page's (`Kpi.*`); a picture is not a command (it stays as it is). What a reader picked on a page
+//!    chart, picture) with their columns and height (`span`), place (`rect`), unit, slot and `immune`.
+//! KPI cards are the KPIs page's (`Kpi.*`). A picture card (v6 G3f) is written by the location of its file; Apply reads the file
+//! only when the card is new or its location changed, so an unchanged card keeps its picture. What a reader picked on a page
 //! (`state`) is not a setting and is never written or changed.
 //!
 //! Like the other pages: `write_state`, `diff` and `apply` (`apply(before, diff(before, after)) == after`), and `build`, which
@@ -93,7 +94,7 @@ pub static PAGE_KIND: Kind = Kind {
     example_add: r#"Dashboard.AddPage("Page 1", layout = "Columns")"#,
     example_edit: r#"Dashboard.EditPage("Page 1", layout = "Free")"#,
     example_delete: r#"Dashboard.DeletePage("Page 1")"#,
-    errors: &["There is already a page by that title (Add), or none (Edit, Delete).", "A page that still has KPI cards or pictures cannot be deleted: delete the cards first.", "A filter's table is not open."],
+    errors: &["There is already a page by that title (Add), or none (Edit, Delete).", "A page that still has KPI cards cannot be deleted: delete them first (Kpi.Delete).", "A filter's table is not open."],
 };
 
 pub static CARD_KIND: Kind = Kind {
@@ -111,8 +112,8 @@ pub static CARD_KIND: Kind = Kind {
     upsert: false,
     noun: "a dashboard card (not a KPI card)",
     notes: &[
-        ("kind", "\"Chart\", \"Pivot\", \"Text\", \"TableChart\" or \"Extended\"", "Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form."),
-        ("content", "tab name, or a record", "Chart and Pivot: the tab's name. Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name."),
+        ("kind", "\"Chart\", \"Pivot\", \"Text\", \"TableChart\", \"Extended\" or \"Picture\"", "Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Picture: a PNG or JPEG file."),
+        ("content", "tab name, file location, or a record", "Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name."),
         ("span", "record {cols, height} or none", "Columns (3 to 12) and height of the card on a 12-column page; none: the card kind's own size."),
         ("immune", "true or false", "A click on another card does not filter this one."),
         ("unit", "\"Crore\", \"Lakh\", \"Million\", \"Billion\", \"Thousand\", \"Absolute\" or none", "The unit a pivot card shows money in; none: the app's unit."),
@@ -122,7 +123,7 @@ pub static CARD_KIND: Kind = Kind {
     example_add: r#"Dashboard.AddCard("Branch balances", "Page 1", kind = "Chart", content = "Balance by branch", span = {cols = 6, height = 250})"#,
     example_edit: r#"Dashboard.EditCard("Branch balances", "Page 1", kind = "Chart", content = "Balance by branch", immune = true)"#,
     example_delete: r#"Dashboard.DeleteCard("Branch balances")"#,
-    errors: &["The dashboard has no page by that title.", "The tab is not open, or two tabs have its name.", "There is already a card by that title (Add), or none (Edit, Delete)."],
+    errors: &["The dashboard has no page by that title.", "The tab is not open, or two tabs have its name.", "There is already a card by that title (Add), or none (Edit, Delete).", "A picture's file is missing, too big, or not a PNG or JPEG."],
 };
 
 /// The dashboard as the commands read and write it. `settings` is `None` when the project has no dashboard.
@@ -182,7 +183,7 @@ pub fn guides() -> Vec<CommandGuide> {
 /// "Chart 2" and so on, counted over the whole dashboard.
 fn auto_names(d: &Dashboard, names: &Names, lenient: bool) -> anyhow::Result<Vec<Vec<Option<String>>>> {
     let tab = |k: &str| if lenient { Ok(names.name(k).unwrap_or_else(|_| k.to_string())) } else { names.name(k) };
-    let (mut texts, mut charts, mut extended) = (0, 0, 0);
+    let (mut texts, mut charts, mut extended, mut pictures) = (0, 0, 0, 0);
     let mut out = Vec::new();
     for p in &d.pages {
         let mut row = Vec::new();
@@ -201,7 +202,11 @@ fn auto_names(d: &Dashboard, names: &Names, lenient: bool) -> anyhow::Result<Vec
                     extended += 1;
                     Some(format!("Extended chart {extended}"))
                 }
-                DashItemKind::Kpi(_) | DashItemKind::Image(_) => None,
+                DashItemKind::Image(_) => {
+                    pictures += 1;
+                    Some(format!("Picture {pictures}"))
+                }
+                DashItemKind::Kpi(_) => None,
             });
         }
         out.push(row);
@@ -209,9 +214,9 @@ fn auto_names(d: &Dashboard, names: &Names, lenient: bool) -> anyhow::Result<Vec
     Ok(out)
 }
 
-/// True for a card the Dashboard commands carry (not a KPI card, not a picture).
+/// True for a card the Dashboard commands carry (every card but a KPI card).
 pub fn is_card(k: &DashItemKind) -> bool {
-    !matches!(k, DashItemKind::Kpi(_) | DashItemKind::Image(_))
+    !matches!(k, DashItemKind::Kpi(_))
 }
 
 fn card_rec(it: &DashItem) -> anyhow::Result<Map<String, Value>> {
@@ -221,7 +226,8 @@ fn card_rec(it: &DashItem) -> anyhow::Result<Map<String, Value>> {
         DashItemKind::Text(t) => ("Text", serde_json::to_value(t)?),
         DashItemKind::TableChart(t) => ("TableChart", serde_json::to_value(t)?),
         DashItemKind::Extended(c) => ("Extended", serde_json::to_value(c)?),
-        DashItemKind::Kpi(_) | DashItemKind::Image(_) => anyhow::bail!("A KPI card or a picture is not a Dashboard card."),
+        DashItemKind::Image(p) => ("Picture", json!({ "file": p.file })),
+        DashItemKind::Kpi(_) => anyhow::bail!("A KPI card is not a Dashboard card."),
     };
     let mut m = defaults_of_card();
     m.insert("kind".into(), json!(kind));
@@ -263,7 +269,8 @@ pub fn state_of(d: Option<&Dashboard>, names: &Names) -> anyhow::Result<Dashboar
     Ok(s)
 }
 
-/// The kind of item a card's settings stand for, or what is wrong with them.
+/// The kind of item a card's settings stand for, or what is wrong with them. A picture comes back with only its file's location:
+/// `build` reads the file (or keeps the picture it has).
 pub fn card_item_kind(e: &Entry) -> anyhow::Result<DashItemKind> {
     let kind = e.rec.get("kind").and_then(Value::as_str).unwrap_or("");
     let content = e.rec.get("content").cloned().unwrap_or(Value::Null);
@@ -278,7 +285,12 @@ pub fn card_item_kind(e: &Entry) -> anyhow::Result<DashItemKind> {
         "Text" => DashItemKind::Text(serde_json::from_value(content).map_err(bad)?),
         "TableChart" => DashItemKind::TableChart(serde_json::from_value(content).map_err(bad)?),
         "Extended" => DashItemKind::Extended(serde_json::from_value(content).map_err(bad)?),
-        other => anyhow::bail!("The card \"{}\": kind \"{other}\" is not one the app knows. It takes \"Chart\", \"Pivot\", \"Text\", \"TableChart\" or \"Extended\".", e.name),
+        "Picture" => {
+            let file = content.get("file").and_then(Value::as_str).filter(|f| !f.trim().is_empty()).map(str::to_string);
+            let file = file.ok_or_else(|| anyhow::anyhow!("The card \"{}\": a Picture card's content is {{file = \"location\"}}, the location of a PNG or JPEG file.", e.name))?;
+            DashItemKind::Image(crate::dashboard::ImageSpec { file, ..Default::default() })
+        }
+        other => anyhow::bail!("The card \"{}\": kind \"{other}\" is not one the app knows. It takes \"Chart\", \"Pivot\", \"Text\", \"TableChart\", \"Extended\" or \"Picture\".", e.name),
     })
 }
 
@@ -344,9 +356,8 @@ pub fn build(old: Option<&Dashboard>, want: &DashboardState, names: &Names, key:
     }
     for p in &before {
         if !pages.iter().any(|q| q.title == p.title) {
-            if let Some(it) = p.items.iter().find(|i| !is_card(&i.kind)) {
-                let what = if matches!(it.kind, DashItemKind::Kpi(_)) { "KPI cards" } else { "a picture" };
-                anyhow::bail!("The page \"{}\" has {what} on it, so it cannot be deleted here. Delete the KPI cards (Kpi.Delete) and take the picture off on the Dashboard page first.", p.title);
+            if p.items.iter().any(|i| !is_card(&i.kind)) {
+                anyhow::bail!("The page \"{}\" has KPI cards on it, so it cannot be deleted here. Delete them first (Kpi.Delete).", p.title);
             }
         }
     }
@@ -378,8 +389,11 @@ pub fn build(old: Option<&Dashboard>, want: &DashboardState, names: &Names, key:
             }
             let Value::Object(m) = rec else { anyhow::bail!("unreachable") };
             let e2 = Entry { name: e.name.clone(), group: e.group.clone(), rec: m };
-            let kind = card_item_kind(&e2)?;
             let old_it = old_items.iter().find(|(n, _)| *n == e.name).map(|(_, i)| i.clone());
+            let kind = match card_item_kind(&e2)? {
+                DashItemKind::Image(want) => DashItemKind::Image(picture(&e.name, &want.file, old_it.as_ref())?),
+                k => k,
+            };
             let id = match &old_it {
                 Some(i) => i.id.clone(),
                 None => {
@@ -409,6 +423,16 @@ pub fn build(old: Option<&Dashboard>, want: &DashboardState, names: &Names, key:
     }
     tidy_overrides(&mut d, names, key)?;
     Ok(d)
+}
+
+/// The picture of a Picture card: the one it has while its file's location is unchanged, else read from the file.
+fn picture(card: &str, file: &str, old: Option<&DashItem>) -> anyhow::Result<crate::dashboard::ImageSpec> {
+    if let Some(DashItem { kind: DashItemKind::Image(p), .. }) = old {
+        if p.file == file {
+            return Ok(p.clone());
+        }
+    }
+    crate::dashboard::ImageSpec::from_file(std::path::Path::new(file)).map_err(|e| anyhow::anyhow!("The card \"{card}\": {e:#}"))
 }
 
 /// A card whose title is what it would show anyway has no title of its own saved.

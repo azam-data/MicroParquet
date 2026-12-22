@@ -259,12 +259,7 @@ impl MicroParquetApp {
     /// A picture picked for a new picture card (or to replace one): read, checked for size, and put on the page.
     fn dash_take_picture(&mut self, dash: &mut Dashboard, pi: usize, acts: &mut Vec<Act>) {
         let Some((replace, path)) = self.dashboard_ui.image_job.take() else { return };
-        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Picture".into());
-        let made = std::fs::metadata(&path)
-            .map_err(|e| anyhow::anyhow!("The picture {} could not be read: {}. Check the file and try again.", path.display(), e))
-            .and_then(|md| if md.len() > MAX_IMAGE_FILE_BYTES { Err(anyhow::anyhow!("The picture {} is larger than {} MB. Make it smaller and pick it again.", name, MAX_IMAGE_FILE_BYTES / 1_000_000)) } else { Ok(()) })
-            .and_then(|_| std::fs::read(&path).map_err(|e| anyhow::anyhow!("The picture {} could not be read: {}. Check the file and try again.", path.display(), e)))
-            .and_then(|bytes| ImageSpec::from_bytes(&name, &bytes));
+        let made = ImageSpec::from_file(&path);
         match made {
             Ok(spec) => {
                 self.dashboard_ui.notice.clear();

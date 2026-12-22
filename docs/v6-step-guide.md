@@ -893,7 +893,7 @@ Adds a dashboard page.
 Example: Dashboard.AddPage("Page 1", layout = "Columns")
 Can stop with:
   - There is already a page by that title (Add), or none (Edit, Delete).
-  - A page that still has KPI cards or pictures cannot be deleted: delete the cards first.
+  - A page that still has KPI cards cannot be deleted: delete them first (Kpi.Delete).
   - A filter's table is not open.
 
 Dashboard.EditPage(title, layout = {Grid = {per_row = 2}}, filters = [], background = none, slots = [], views = [], allow_overlap = false, grid_per_row = none, grid_rows = none, page_h = none, new_name = none)
@@ -912,7 +912,7 @@ Replaces the group and every setting of a dashboard page; a setting left out goe
 Example: Dashboard.EditPage("Page 1", layout = "Free")
 Can stop with:
   - There is already a page by that title (Add), or none (Edit, Delete).
-  - A page that still has KPI cards or pictures cannot be deleted: delete the cards first.
+  - A page that still has KPI cards cannot be deleted: delete them first (Kpi.Delete).
   - A filter's table is not open.
 
 Dashboard.DeletePage(title)
@@ -921,15 +921,15 @@ Deletes a dashboard page.
 Example: Dashboard.DeletePage("Page 1")
 Can stop with:
   - There is already a page by that title (Add), or none (Edit, Delete).
-  - A page that still has KPI cards or pictures cannot be deleted: delete the cards first.
+  - A page that still has KPI cards cannot be deleted: delete them first (Kpi.Delete).
   - A filter's table is not open.
 
 Dashboard.AddCard(title, page, kind = "Chart", content = "", span = none, immune = false, unit = none, slot = none, rect = none, at = none)
 Adds a dashboard card (not a KPI card).
   title (text; required): The name of a dashboard card (not a KPI card).
   page (text; required): The dashboard page the card is on (its title).
-  kind ("Chart", "Pivot", "Text", "TableChart" or "Extended"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form.
-  content (tab name, or a record; default ""): Chart and Pivot: the tab's name. Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name.
+  kind ("Chart", "Pivot", "Text", "TableChart", "Extended" or "Picture"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Picture: a PNG or JPEG file.
+  content (tab name, file location, or a record; default ""): Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name.
   span (record {cols, height} or none; default none): Columns (3 to 12) and height of the card on a 12-column page; none: the card kind's own size.
   immune (true or false; default false): A click on another card does not filter this one.
   unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a pivot card shows money in; none: the app's unit.
@@ -941,13 +941,14 @@ Can stop with:
   - The dashboard has no page by that title.
   - The tab is not open, or two tabs have its name.
   - There is already a card by that title (Add), or none (Edit, Delete).
+  - A picture's file is missing, too big, or not a PNG or JPEG.
 
 Dashboard.EditCard(title, page, kind = "Chart", content = "", span = none, immune = false, unit = none, slot = none, rect = none, new_name = none)
 Replaces the group and every setting of a dashboard card (not a KPI card); a setting left out goes back to its default.
   title (text; required): The name of a dashboard card (not a KPI card).
   page (text; required): The dashboard page the card is on (its title).
-  kind ("Chart", "Pivot", "Text", "TableChart" or "Extended"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form.
-  content (tab name, or a record; default ""): Chart and Pivot: the tab's name. Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name.
+  kind ("Chart", "Pivot", "Text", "TableChart", "Extended" or "Picture"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form; Picture: a PNG or JPEG file.
+  content (tab name, file location, or a record; default ""): Chart and Pivot: the tab's name. Picture: {file}, the file's location (a backslash written twice). Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name.
   span (record {cols, height} or none; default none): Columns (3 to 12) and height of the card on a 12-column page; none: the card kind's own size.
   immune (true or false; default false): A click on another card does not filter this one.
   unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a pivot card shows money in; none: the app's unit.
@@ -959,6 +960,7 @@ Can stop with:
   - The dashboard has no page by that title.
   - The tab is not open, or two tabs have its name.
   - There is already a card by that title (Add), or none (Edit, Delete).
+  - A picture's file is missing, too big, or not a PNG or JPEG.
 
 Dashboard.DeleteCard(title)
 Deletes a dashboard card (not a KPI card).
@@ -968,8 +970,9 @@ Can stop with:
   - The dashboard has no page by that title.
   - The tab is not open, or two tabs have its name.
   - There is already a card by that title (Add), or none (Edit, Delete).
+  - A picture's file is missing, too big, or not a PNG or JPEG.
 
-Report.Settings(title = "", paper = "A4", orientation = "Portrait", data_tab = "", footer = "", hide_as_of = false, hide_page_numbers = false, watermark = "None", frozen = none)
+Report.Settings(title = "", paper = "A4", orientation = "Portrait", data_tab = "", footer = "", hide_as_of = false, hide_page_numbers = false, watermark = "None", frozen = none, logo = none)
 Sets the report's page setup, footer, watermark and frozen values. The line stands for "the report is not blank".
   title (text; default ""): The report's title; empty: the app's own.
   paper ("A4" or "Letter"; default "A4"): The paper size.
@@ -980,10 +983,12 @@ Sets the report's page setup, footer, watermark and frozen values. The line stan
   hide_page_numbers (true or false; default false): Leave "Page n of N" out of the footer.
   watermark ("None", "Draft" or "Confidential"; default "None"): The word written faint across every page.
   frozen (record {at, values} or none; default none): The token values fixed when the report was frozen (values: a record of token to text); none: live.
+  logo (file location or none; default none): The picture (PNG or JPEG) in the report's header, read from this file; a backslash is written twice. None: no logo.
 Example: Report.Settings("Board pack", orientation = "Landscape", watermark = "Draft")
 Can stop with:
   - The table is not open.
   - A paper, orientation or watermark that the app does not know.
+  - The logo's file is missing, too big, or not a PNG or JPEG.
 
 Report.AddBlock(kind, content = none, width = 0, beside = false, height_mm = 0, same_height = false, unit = none, at = none)
 Adds a block to the report.

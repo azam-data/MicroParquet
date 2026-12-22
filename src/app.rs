@@ -1939,8 +1939,7 @@ impl MicroParquetApp {
         #[cfg(test)]
         let picked: Option<std::path::PathBuf> = None;
         if let Some(path) = picked {
-            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Logo".into());
-            match std::fs::read(&path).map_err(|e| anyhow::anyhow!("The logo {} could not be read: {}. Check the file and try again.", path.display(), e)).and_then(|b| micro_parquet::dashboard::ImageSpec::from_bytes(&name, &b)) {
+            match micro_parquet::dashboard::ImageSpec::from_file(&path) {
                 Ok(spec) => self.set_report_logo(Some(spec)),
                 Err(e) => self.shell6.report_status = Some(format!("{e:#}")),
             }

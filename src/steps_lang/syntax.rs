@@ -109,7 +109,7 @@ impl<'a> Reader<'a> {
                 b'"' => {
                     let raw = &self.text[start..=i];
                     self.pos = i + 1;
-                    return serde_json::from_str::<String>(raw).or_else(|e| self.fail(format!("the text {raw} has a wrong escape ({e}).")));
+                    return serde_json::from_str::<String>(raw).or_else(|e| self.fail(format!("the text {raw} has a wrong escape ({e}). A backslash is written twice, so a file's location is \"C:\\\\Reports\\\\logo.png\" (or \"C:/Reports/logo.png\").")));
                 }
                 b'\n' => break,
                 _ => i += 1,

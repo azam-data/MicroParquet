@@ -357,7 +357,7 @@ fn m2_the_calendar_tab_is_saved_as_a_recipe_not_rows_and_the_calendar_the_links_
     write_project(&pfile, &saved.project).expect("writes");
     let text = std::fs::read_to_string(&pfile).expect("text");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 13);
+    assert_eq!(v["project_version"], 14);
     assert_eq!(v["model"]["calendar"]["tab"], "t2");
     assert_eq!(v["model"]["calendar"]["settings"]["fy_start_month"], 7);
     assert_eq!(v["model"]["as_of"]["Date"], "2026-10-31");
