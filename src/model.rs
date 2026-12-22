@@ -1052,7 +1052,7 @@ fn join_lookup(lf: LazyFrame, schema: &Schema, sl: &ScopeLink, lookup: &ModelTab
     let repeated = first_count(&repeated);
     if repeated > 0 {
         let status = LinkStatus::Broken(vec![plural(repeated, "duplicate key", "duplicate keys")]);
-        note_broken_at_join(&link.data_tab, &link.lookup_tab, status.clone());
+        note_broken_at_join(&ctx.temp_dir, &link.data_tab, &link.lookup_tab, status.clone());
         bail!("{}", broken_message(&lookup.title, &status));
     }
     let mut args = JoinArgs::new(JoinType::Left);
@@ -1092,18 +1092,23 @@ fn join_lookup(lf: LazyFrame, schema: &Schema, sl: &ScopeLink, lookup: &ModelTab
     Ok(joined.with_columns(exprs).drop(temps.iter().map(|t| t.as_str()).collect::<Vec<_>>()))
 }
 
-static BROKEN_AT_JOIN: std::sync::Mutex<Vec<(String, String, LinkStatus)>> = std::sync::Mutex::new(Vec::new());
+/// (the temp folder of the app whose join found it, data tab key, lookup tab key, status). The folder keeps one app from taking
+/// another app's notes (two apps in one process, as in the screen tests, once marked each other's links Broken).
+static BROKEN_AT_JOIN: std::sync::Mutex<Vec<(std::path::PathBuf, String, String, LinkStatus)>> = std::sync::Mutex::new(Vec::new());
 
 /// A join found repeated lookup keys: the link is to be marked Broken at once and checked again (taken by the app each frame).
-fn note_broken_at_join(data_tab: &str, lookup_tab: &str, status: LinkStatus) {
+fn note_broken_at_join(owner: &std::path::Path, data_tab: &str, lookup_tab: &str, status: LinkStatus) {
     if let Ok(mut q) = BROKEN_AT_JOIN.lock() {
-        q.push((data_tab.to_string(), lookup_tab.to_string(), status));
+        q.push((owner.to_path_buf(), data_tab.to_string(), lookup_tab.to_string(), status));
     }
 }
 
-/// The links joins found broken since the last call: (data tab key, lookup tab key, status).
-pub fn take_broken_at_join() -> Vec<(String, String, LinkStatus)> {
-    BROKEN_AT_JOIN.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
+/// The links joins found broken since the last call, for the app whose temp folder is `owner`: (data tab key, lookup tab key, status).
+pub fn take_broken_at_join(owner: &std::path::Path) -> Vec<(String, String, LinkStatus)> {
+    let Ok(mut q) = BROKEN_AT_JOIN.lock() else { return Vec::new() };
+    let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut *q).into_iter().partition(|e| e.0 == owner);
+    *q = rest;
+    mine.into_iter().map(|(_, d, l, st)| (d, l, st)).collect()
 }
 
 /// The links a step needs when it reads a lookup field ("Accounts → Branch master"); empty for every other step.
