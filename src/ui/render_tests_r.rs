@@ -433,10 +433,23 @@ pub(crate) fn dump_output(ctx: &egui::Context, out: egui::FullOutput, path: &std
     let ppp = out.pixels_per_point;
     let prims = ctx.tessellate(out.shapes, ppp);
     let mut meshes = Vec::new();
+    let mut images = serde_json::Map::new();
     for p in prims {
         let egui::epaint::Primitive::Mesh(m) = p.primitive else { continue };
         let tex = match m.texture_id {
-            egui::TextureId::Managed(n) => n as i64,
+            egui::TextureId::Managed(n) => {
+                // v6 G5: an emoji's picture goes into the file too, so the rasteriser can draw it
+                if n != 0 && !images.contains_key(&n.to_string()) {
+                    let name = ctx.tex_manager().read().meta(m.texture_id).map(|t| t.name.clone()).unwrap_or_default();
+                    if let Some(ch) = name.strip_prefix("emoji-").and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) {
+                        if let Some((_, bytes)) = crate::ui::emoji::ALL.iter().find(|(c, _)| *c == ch) {
+                            let img = image::load_from_memory(bytes).expect("emoji").to_rgba8();
+                            images.insert(n.to_string(), serde_json::json!({"size": [img.width(), img.height()], "rgba": img.as_raw()}));
+                        }
+                    }
+                }
+                n as i64
+            }
             egui::TextureId::User(_) => -1,
         };
         meshes.push(serde_json::json!({
@@ -458,7 +471,7 @@ pub(crate) fn dump_output(ctx: &egui::Context, out: egui::FullOutput, path: &std
     let s = ctx.screen_rect().size();
     let tk = *crate::theme::tokens(dark);
     let bg = tk.bg;
-    let doc = serde_json::json!({"ppp": ppp, "size": [s.x, s.y], "background": [bg.r(), bg.g(), bg.b()], "atlas": {"size": size, "rgba": rgba}, "meshes": meshes});
+    let doc = serde_json::json!({"ppp": ppp, "size": [s.x, s.y], "background": [bg.r(), bg.g(), bg.b()], "atlas": {"size": size, "rgba": rgba}, "images": images, "meshes": meshes});
     std::fs::write(path, serde_json::to_string(&doc).expect("json")).expect("write the frame");
 }
 

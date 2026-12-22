@@ -34,9 +34,9 @@ fn s(v: &[&str]) -> Vec<String> {
 #[test]
 fn l2_the_widest_of_the_four_sources_wins() {
     let pad = 2.0 * CELL_PADDING;
-    // header: 10 chars * 8 + sort mark = 110; selector 3 chars; summary 4; samples 5 chars = 40
+    // header: 10 chars * 8 + sort mark + type badge; selector 3 chars; summary 4; samples 5 chars = 40
     let w = column_min_width("Outstandg_", "Sum", "1,23", &s(&["12345", "1"]), &M);
-    assert_eq!(w, 10.0 * 8.0 + SORT_MARK_WIDTH + pad, "header widest");
+    assert_eq!(w, 10.0 * 8.0 + SORT_MARK_WIDTH + TYPE_BADGE_WIDTH + pad, "header widest");
     // selector widest: 30 chars * 6 + chip = 208
     let w = column_min_width("Bal", &"S".repeat(30), "1", &s(&["1"]), &M);
     assert_eq!(w, 30.0 * 6.0 + SELECTOR_CHIP_EXTRA + pad, "selector widest");
@@ -55,7 +55,9 @@ fn l2_width_is_capped_at_420_and_floored() {
     assert_eq!(w, MAX_COLUMN_WIDTH);
     assert_eq!(MAX_COLUMN_WIDTH, 420.0);
     let tiny = column_min_width("", "", "", &[], &M);
-    assert_eq!(tiny, MIN_COLUMN_WIDTH);
+    // an empty name still has its sort mark and type badge, which are wider than the floor
+    assert_eq!(tiny, SORT_MARK_WIDTH + TYPE_BADGE_WIDTH + 2.0 * CELL_PADDING);
+    assert!(tiny >= MIN_COLUMN_WIDTH);
 }
 
 #[test]
@@ -63,7 +65,7 @@ fn l2_only_the_first_100_samples_count() {
     let mut v: Vec<String> = (0..100).map(|_| "1".to_string()).collect();
     v.push("9".repeat(40)); // row 101: not measured
     let w = column_min_width("H", "", "", &v, &M);
-    assert_eq!(w, (8.0 + SORT_MARK_WIDTH + 2.0 * CELL_PADDING).max(MIN_COLUMN_WIDTH));
+    assert_eq!(w, (8.0 + SORT_MARK_WIDTH + TYPE_BADGE_WIDTH + 2.0 * CELL_PADDING).max(MIN_COLUMN_WIDTH));
 }
 
 #[test]

@@ -412,3 +412,11 @@ Choices and gaps: docs/v6-g4-decisions.md.
 - [ ] SQL Editor: type `SELECT Bal` — a box opens right under the word with `Balance`; Tab or Enter puts it in, Up/Down move, Esc closes the box only. After `FROM `/`JOIN ` type two letters: the open table (`self`) and Model-linked tables come first; a table name with spaces comes with quotes. `self.` + a letter lists that table's columns. Nothing in a `--` note or a 'text'.
 - [ ] Python editor: type `impo`, `group_b`, `pl.col("Ba` (columns without quotes inside a string), `pivotry.table("Br` (linked table names). A bare column name comes quoted.
 - [ ] Step editor: type `Data.Table("` and two letters: open tables' names are offered. Box opens under the word, not at the top left, also on a line far down. Near the bottom edge it opens above the line.
+
+## G5: full-colour emojis
+Choices and gaps: docs/v6-g5-decisions.md.
+- [ ] Home: the pills CSV/Parquet, Excel, HTML table, PDF publication, Paste clipboard, Append folder and CSV → Parquet (direct) each start with a colour picture (page, bar chart, globe, tabs, clipboard, dividers, bolt).
+- [ ] Top bar: Save has the floppy disk in colour. Report: Burst PDF has the printer, the Live/Frozen switch shows the snowflake; Python/SQL/step editors: Tidy / Format has the sparkles.
+- [ ] Model: a key column shows the colour key. Visuals: Column, Combo, Donut, Waterfall type buttons show bar chart, line chart, doughnut, ladder. Dashboard: the Bookmarks box starts with the bookmark.
+- [ ] Dark mode: the pictures look fine on the dark surface. Nothing shows a square box instead of a picture.
+- [ ] Data grid: each column name has a small badge before it: 1.2 (decimal), 123 (whole number), a calendar picture (date), a clock picture (time or duration), T/F, ABC (text). Number columns keep the name right-aligned with the badge to its left; widths still fit the names.

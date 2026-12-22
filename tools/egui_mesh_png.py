@@ -21,10 +21,14 @@ def main():
     dst = np.zeros((H, W, 4), dtype=np.float32)
     dst[..., 0], dst[..., 1], dst[..., 2], dst[..., 3] = bg[0] / 255.0, bg[1] / 255.0, bg[2] / 255.0, 1.0
     aw, ah = d["atlas"]["size"]
-    atlas = np.array(d["atlas"]["rgba"], dtype=np.float32).reshape(ah, aw, 4) / 255.0
+    atlas0 = np.array(d["atlas"]["rgba"], dtype=np.float32).reshape(ah, aw, 4) / 255.0
+    images = {}
+    for k, im in d.get("images", {}).items():  # the emoji pictures (textures other than the font atlas)
+        images[int(k)] = np.array(im["rgba"], dtype=np.float32).reshape(im["size"][1], im["size"][0], 4) / 255.0
     for m in d["meshes"]:
-        if m["texture"] != 0:
+        if m["texture"] != 0 and m["texture"] not in images:
             continue
+        atlas, (ah, aw) = (images[m["texture"]], images[m["texture"]].shape[:2]) if m["texture"] != 0 else (atlas0, atlas0.shape[:2])
         cx0, cy0, cx1, cy1 = [v * ppp for v in m["clip"]]
         vx = np.array(m["pos"], dtype=np.float32).reshape(-1, 2) * ppp
         uv = np.array(m["uv"], dtype=np.float32).reshape(-1, 2) * np.array([aw, ah], dtype=np.float32)

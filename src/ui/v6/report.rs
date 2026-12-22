@@ -10,6 +10,7 @@
 
 use super::model::{button, button_size, colours, galley, line_h, Look, Mc};
 use super::top_bar::{seg, seg_height, seg_width};
+use crate::ui::emoji;
 use crate::ui::prelude::*;
 use micro_parquet::report_studio::{DesignBlock, DesignBlockKind, DropSide, FrozenValues, Orientation, PaperSize, TableText, Watermark};
 use std::collections::HashMap;
@@ -265,7 +266,7 @@ impl MicroParquetApp {
             acts.push(RepAct::OpenMenu { after: self.shell6.report.blocks.last().map(|b| b.id.clone()), at: egui::pos2(r.left(), r.bottom()) });
         }
         // the right group: Preflight Check, Export PDF, Burst PDF
-        let burst = format!("{} {}", theme::ph::PRINTER, words::BURST);
+        let burst = format!("{} {}", emoji::PRINTER, words::BURST);
         let mut rx = bar.right() - theme::REP_BAR_PAD_X;
         let mut right = |ui: &egui::Ui, label: &str| -> egui::Rect {
             let s = button_size(ui, label, true);

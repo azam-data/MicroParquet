@@ -5,6 +5,7 @@ Both **Pivotry** and **MicroParquet** bundle the following third-party assets an
 | Component | Used for | Licence | Where |
 |---|---|---|---|
 | JetBrains Mono (Regular, SemiBold) | Numbers, dates and number-like codes in cells, totals, counts | SIL Open Font License 1.1 | Compiled into the program (`include_bytes!`) from `assets/fonts/JetBrainsMono-*.ttf`; licence text `assets/fonts/OFL-JetBrainsMono.txt` |
+| Noto Emoji pictures (19 emojis, 64 px PNG) | The prototype's emojis (home pills, Save, Burst PDF, Frozen, Tidy, key, chart types, bookmark) | Apache License 2.0 | Compiled into the program (`include_bytes!`) from `assets/emoji/*.png`, drawn from the Noto Emoji SVGs of Google (googlefonts/noto-emoji, via the iconify-json/noto package). No picture is read from disk or the network at run time. |
 | Source Sans 3 (Regular, Medium, SemiBold, Bold) | UI text and table headings | SIL Open Font License 1.1 | Compiled into the program (`include_bytes!`) from `assets/fonts/SourceSans3-*.ttf`; licence text `assets/fonts/OFL-SourceSans3.md` (the one copy; Copyright 2010-2024 Adobe, Reserved Font Name "Source"). No font file is read from disk at run time. |
 | Phosphor Icons (Regular) via the `egui-phosphor` crate 0.7 | Toolbar, button and status icons | MIT (icons) / MIT or Apache-2.0 (crate) | Compiled into the program |
 | egui, eframe, egui_extras, egui_plot 0.29 | User interface | MIT or Apache-2.0 | Compiled into the program |

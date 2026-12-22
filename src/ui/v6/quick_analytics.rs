@@ -14,7 +14,6 @@ use micro_parquet::tab_jobs::{compute_tab_quick_stats, QuickStatsRequest, QuickS
 /// The drawer's wording (one place).
 pub mod words {
     pub const TITLE: &str = "Quick Analytics Diagnostics";
-    pub const BOLT: &str = "\u{26a1}";
     pub const NULLS_DUPES: &str = "Nulls / Dupes";
     pub const OUTLIERS: &str = "Outliers (>2\u{3c3})";
     pub const CHECKS: &str = "Data checks";
@@ -185,8 +184,11 @@ impl MicroParquetApp {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, h), egui::Sense::hover());
         let p = ui.painter();
         let font = egui::FontId::new(th::QA_TITLE, th::family_semibold());
-        let bolt = p.text(egui::pos2(rect.left() + th::QA_HEAD_PAD_X, rect.center().y), egui::Align2::LEFT_CENTER, words::BOLT, font.clone(), c.accent);
-        p.text(egui::pos2(bolt.right() + th::QA_TILE_GAP, rect.center().y), egui::Align2::LEFT_CENTER, words::TITLE, font, c.text);
+        // the prototype's bolt emoji, a colour picture
+        let side = crate::ui::emoji::width(th::QA_TITLE);
+        let bolt = egui::Rect::from_min_size(egui::pos2(rect.left() + th::QA_HEAD_PAD_X, rect.center().y - side * 0.5), egui::vec2(side, side));
+        crate::ui::emoji::paint(ui, crate::ui::emoji::BOLT, bolt);
+        ui.painter().text(egui::pos2(bolt.right() + th::QA_TILE_GAP, rect.center().y), egui::Align2::LEFT_CENTER, words::TITLE, font, c.text);
         p.hline(rect.x_range(), rect.bottom() - 0.5, th::line(c.border));
         let x = egui::Rect::from_center_size(egui::pos2(rect.right() - th::QA_HEAD_PAD_X - th::QA_CLOSE.x / 2.0, rect.center().y), th::QA_CLOSE);
         let r = ui.interact(x, egui::Id::new("qa_close"), egui::Sense::click());

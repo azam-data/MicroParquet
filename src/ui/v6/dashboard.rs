@@ -430,7 +430,7 @@ impl MicroParquetApp {
     fn dash_view_label(&self, page: &DashPage) -> String {
         let value_of = |id: &str| -> Vec<String> { self.dashboard_ui.values.get(id).map(|v| v.values.clone()).unwrap_or_default() };
         let on = page.views.iter().find(|v| page.view_is_on(v, &value_of)).or(page.views.first());
-        format!("{} {}", theme::ph::BOOKMARK_SIMPLE, on.map(|v| v.name.as_str()).unwrap_or(words::NO_BOOKMARKS))
+        format!("{} {}", crate::ui::emoji::BOOKMARK, on.map(|v| v.name.as_str()).unwrap_or(words::NO_BOOKMARKS))
     }
 
     /// The pages column.

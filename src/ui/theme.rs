@@ -1091,6 +1091,19 @@ pub fn muted(ui: &egui::Ui) -> Color32 {
 /// Phosphor icon names used by the UI (the glyph strings).
 pub use egui_phosphor::regular as ph;
 
+/// v6 Data grid: the type badge before a column name (the prototype's `mono text-[9.5px] px-1 rounded border`).
+pub const TYPE_BADGE_TEXT: f32 = 9.5;
+pub const TYPE_BADGE_PAD_X: f32 = 4.0;
+pub const TYPE_BADGE_RADIUS: f32 = 4.0;
+pub const TYPE_BADGE_GAP: f32 = 6.0;
+/// The badge text's line height as a multiple of its size (the prototype's 1.5).
+pub const TYPE_BADGE_LINE: f32 = 1.5;
+
+/// v6 G5: the space between an emoji picture and its words (a Source Sans space at the button size).
+pub const EMOJI_GAP: f32 = 3.0;
+/// v6 G5: an emoji picture's side as a multiple of the text size (browsers draw emoji a little larger than the letters).
+pub const EMOJI_SCALE: f32 = 1.1;
+
 /// Symbols that lower layers put in messages, shown as icon-font glyphs so none renders as a box.
 pub fn icons_in_text(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -2108,7 +2121,7 @@ mod tests {
             .collect();
         files.push("src/main.rs".into());
         for f in files {
-            if f.ends_with("theme.rs") {
+            if f.ends_with("theme.rs") || f.ends_with("emoji.rs") {
                 continue; // holds the symbol table itself
             }
             let text = std::fs::read_to_string(&f).expect("read source");

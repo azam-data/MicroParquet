@@ -5,6 +5,7 @@
 //! Screen code only: the key check runs in the engine (`micro_parquet::model`), its result comes from the app's link runtime, and
 //! every change (a link, the as-of date, the fiscal year) goes through the one change path as an undoable step.
 
+use crate::ui::emoji;
 use crate::ui::prelude::*;
 use crate::ui::v6::words::model as w;
 use crate::ui::v6::{shell_colours, ShellColours};
@@ -263,11 +264,21 @@ pub(crate) fn colours(dark: bool) -> Mc {
     }
 }
 
+/// The emoji a label starts with and the words after it.
+pub(crate) fn split_emoji(label: &str) -> (Option<char>, &str) {
+    match emoji::lead(label) {
+        Some((ch, rest)) => (Some(ch), rest),
+        None => (None, label),
+    }
+}
+
 /// The size of a button with this label: `xs` is `pv-btn-xs` (11 px, 2 × 7 padding), otherwise `pv-btn` (11.5 px, 4 × 10).
 pub(crate) fn button_size(ui: &egui::Ui, label: &str, xs: bool) -> egui::Vec2 {
     let (size, pad) = if xs { (theme::XS_BTN_TEXT, theme::XS_BTN_PAD) } else { (theme::BTN_TEXT, theme::BTN_PAD) };
-    let g = galley(ui, label, size, theme::family_medium(), egui::Color32::WHITE, None);
-    egui::vec2((g.size().x + 2.0 * pad.x + 2.0).ceil(), line_h(size) + 2.0 * pad.y + 2.0)
+    let (lead, rest) = split_emoji(label);
+    let g = galley(ui, rest, size, theme::family_medium(), egui::Color32::WHITE, None);
+    let ew = if lead.is_some() { emoji::width(size) + theme::EMOJI_GAP } else { 0.0 };
+    egui::vec2((g.size().x + ew + 2.0 * pad.x + 2.0).ceil(), line_h(size) + 2.0 * pad.y + 2.0)
 }
 
 /// Draws a `pv-btn` in `rect` and returns the click. `off`: why it can't be used now (greyed, said on hover).
@@ -286,8 +297,16 @@ pub(crate) fn button(ui: &mut egui::Ui, rect: egui::Rect, label: &str, look: Loo
     ui.painter().rect(rect, egui::Rounding::same(radius), fill, egui::Stroke::new(1.0_f32, stroke));
     // dark mode's primary button is semibold (`html.dark .pv-btn-primary`)
     let family = if look == Look::Primary && m.dark { theme::family_semibold() } else { theme::family_medium() };
-    let g = galley(ui, label, size, family, ink, Some(rect.width() - 2.0));
-    ui.painter().galley(rect.center() - g.size() * 0.5, g, ink);
+    // v6 G5: a label that starts with one of the prototype's emojis shows it as a colour picture before the words
+    let (lead, rest) = split_emoji(label);
+    let ew = if lead.is_some() { emoji::width(size) + theme::EMOJI_GAP } else { 0.0 };
+    let g = galley(ui, rest, size, family, ink, Some(rect.width() - 2.0 - ew));
+    let x0 = rect.center().x - (g.size().x + ew) * 0.5;
+    if let Some(ch) = lead {
+        let side = emoji::width(size);
+        emoji::paint(ui, ch, egui::Rect::from_min_size(egui::pos2(x0, rect.center().y - side * 0.5), egui::vec2(side, side)));
+    }
+    ui.painter().galley(egui::pos2(x0 + ew, rect.center().y - g.size().y * 0.5), g, ink);
     match off {
         Some(why) => resp.on_hover_text(why),
         None => resp.on_hover_cursor(egui::CursorIcon::PointingHand),
@@ -301,8 +320,16 @@ pub(crate) fn field_box(ui: &egui::Ui, rect: egui::Rect, text: &str, family: egu
     p.rect(rect, egui::Rounding::same(theme::MODEL_FIELD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, if focused { c.accent } else { c.border }));
     let ink = if enabled { c.text } else { c.muted };
     let caret_w = if caret { theme::MODEL_FIELD_TEXT + theme::MODEL_FIELD_PAD.x } else { 0.0 };
-    let g = galley(ui, text, theme::MODEL_FIELD_TEXT, family, ink, Some(rect.width() - 2.0 * theme::MODEL_FIELD_PAD.x - caret_w));
-    p.galley(egui::pos2(rect.left() + theme::MODEL_FIELD_PAD.x + 1.0, rect.center().y - g.size().y * 0.5), g, ink);
+    // v6 G5: a value that starts with one of the prototype's emojis (the bookmark) shows it as a colour picture
+    let (lead, text) = split_emoji(text);
+    let ew = if lead.is_some() { emoji::width(theme::MODEL_FIELD_TEXT) + theme::EMOJI_GAP } else { 0.0 };
+    let g = galley(ui, text, theme::MODEL_FIELD_TEXT, family, ink, Some(rect.width() - 2.0 * theme::MODEL_FIELD_PAD.x - caret_w - ew));
+    let x0 = rect.left() + theme::MODEL_FIELD_PAD.x + 1.0;
+    if let Some(ch) = lead {
+        let side = emoji::width(theme::MODEL_FIELD_TEXT);
+        emoji::paint(ui, ch, egui::Rect::from_min_size(egui::pos2(x0, rect.center().y - side * 0.5), egui::vec2(side, side)));
+    }
+    p.galley(egui::pos2(x0 + ew, rect.center().y - g.size().y * 0.5), g, ink);
     if caret {
         p.text(egui::pos2(rect.right() - theme::MODEL_FIELD_PAD.x, rect.center().y), egui::Align2::RIGHT_CENTER, theme::ph::CARET_DOWN, egui::FontId::proportional(theme::MODEL_FIELD_TEXT), ink);
     }
@@ -947,9 +974,14 @@ fn draw_card(ui: &mut egui::Ui, r: egui::Rect, k: &CardTable, m: &Mc) -> Option<
             let tg = galley(ui, kind, theme::MODEL_TYPE_TEXT, if key { theme::family_mono_semibold() } else { mono() }, c.muted, None);
             let tw = tg.size().x;
             ui.painter().galley(egui::pos2(row.right() - theme::MODEL_ROW_PAD.x - tw, row.center().y - tg.size().y * 0.5), tg, c.muted);
-            let label = if key { format!("{} {}", theme::ph::KEY, col) } else { col.clone() };
-            let ng = galley(ui, &label, theme::MODEL_ROW_TEXT, fam, ink, Some((row.width() - 3.0 * theme::MODEL_ROW_PAD.x - tw).max(1.0)));
-            ui.painter().galley(egui::pos2(row.left() + theme::MODEL_ROW_PAD.x, row.center().y - ng.size().y * 0.5), ng, ink);
+            // v6 G5: the key marker is the prototype's key emoji
+            let kw = if key { emoji::width(theme::MODEL_ROW_TEXT) + theme::EMOJI_GAP } else { 0.0 };
+            let ng = galley(ui, col, theme::MODEL_ROW_TEXT, fam, ink, Some((row.width() - 3.0 * theme::MODEL_ROW_PAD.x - tw - kw).max(1.0)));
+            if key {
+                let side = emoji::width(theme::MODEL_ROW_TEXT);
+                emoji::paint(ui, emoji::KEY, egui::Rect::from_min_size(egui::pos2(row.left() + theme::MODEL_ROW_PAD.x, row.center().y - side * 0.5), egui::vec2(side, side)));
+            }
+            ui.painter().galley(egui::pos2(row.left() + theme::MODEL_ROW_PAD.x + kw, row.center().y - ng.size().y * 0.5), ng, ink);
         }
     });
     // the border on top of the head and the rows

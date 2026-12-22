@@ -12,6 +12,8 @@ pub const MAX_COLUMN_WIDTH: f32 = 420.0;
 pub const MIN_COLUMN_WIDTH: f32 = 56.0;
 /// Room kept in the header for the sort mark ("1 ↑").
 pub const SORT_MARK_WIDTH: f32 = 30.0;
+/// Room for the column type badge before the name (v6: 123, 1.2, ABC, T/F or the calendar picture: 4 px padding each side, a border and a gap).
+pub const TYPE_BADGE_WIDTH: f32 = 34.0;
 /// The aggregation selector is a chip: its padding and the dropdown arrow.
 pub const SELECTOR_CHIP_EXTRA: f32 = 28.0;
 /// The summary band's colours (RGB hex); the UI's `summary_bg` / `summary_fg` tokens and the
@@ -70,7 +72,7 @@ pub fn column_min_width(
     samples: &[String],
     metrics: &dyn FontMetrics,
 ) -> f32 {
-    let mut widest = metrics.header(header) + SORT_MARK_WIDTH;
+    let mut widest = metrics.header(header) + SORT_MARK_WIDTH + TYPE_BADGE_WIDTH;
     if !selector_label.is_empty() {
         widest = widest.max(metrics.selector(selector_label) + SELECTOR_CHIP_EXTRA);
     }

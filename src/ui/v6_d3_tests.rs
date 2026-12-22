@@ -24,7 +24,7 @@ fn deposits() -> DataFrame {
     .expect("frame")
 }
 
-fn rig(name: &str, dark: bool) -> Rig {
+pub(crate) fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
     app.use_shell6_rail = true;
     app.dark_mode = dark;
