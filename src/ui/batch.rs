@@ -120,6 +120,10 @@ impl MicroParquetApp {
                             let filter = format!("{} recipe", micro_parquet::edition::APP_NAME);
                             if let Some(p) = rfd::FileDialog::new().set_directory(&self.paths.macros_dir).add_filter(&filter, micro_parquet::edition::ACCEPTED_LOG_EXTS).pick_file() {
                                 match load_recipe_file(&p) {
+                                    Ok(r) if !self.recipe_python_allowed(&r.name, &r.steps) => {
+                                        self.batch_modal.recipe = None;
+                                        self.batch_modal.last_error = Some(micro_parquet::python::gate::refused_text(&r.name));
+                                    }
                                     Ok(r) => {
                                         self.batch_modal.recipe = Some((p, r));
                                         self.batch_modal.last_error = None;

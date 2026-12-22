@@ -66,6 +66,8 @@ pub struct Shell6Ui {
     pub python_script: String,
     /// v6 P4: the Python packages dialog, while it is open.
     pub python_packages: Option<crate::ui::v6::python_packages::PackagesDialog>,
+    /// v6 P6: the Python help dialog is open.
+    pub python_help: bool,
     /// v6 R2: a Burst PDF is being made.
     pub report_burst_busy: bool,
     /// Freeform layout: the block being dragged to a new place, by id.
@@ -136,6 +138,7 @@ impl Default for Shell6Ui {
             step_editor_rects: Vec::new(),
             python_script: micro_parquet::python::syntax::STARTER.to_string(),
             python_packages: None,
+            python_help: false,
             report_burst_busy: false,
             report_drag: None,
             report_block_rects: Vec::new(),

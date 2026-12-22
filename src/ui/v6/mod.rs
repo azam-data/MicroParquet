@@ -25,6 +25,8 @@ pub mod quick_analytics;
 pub mod rail;
 pub mod settings;
 pub mod python_editor;
+pub mod python_ask;
+pub mod python_help;
 pub mod python_packages;
 pub mod sql_editor;
 pub mod step_editor;
@@ -407,6 +409,7 @@ pub mod words {
         pub const TITLE: &str = "Polars / Pandas Script Editor";
         pub const IMPORT: &str = "Import .py";
         pub const EXPORT: &str = "Export .py";
+        pub const HELP: &str = "Python help";
         pub const RUN: &str = "\u{25b6} Run Script";
         pub const CANCEL: &str = "\u{25a0} Cancel";
         pub const SAVE_STEP: &str = "Save as Step";
@@ -414,6 +417,11 @@ pub mod words {
         pub const BUSY: &str = "Running the script in Python\u{2026}";
         pub const CANCELLED: &str = "Cancelled. Python was stopped; nothing was changed.";
         pub const NO_TABLE: &str = "Open a table first. The script runs on the open table, which it gets as df.";
+        pub fn ran_line(script: &str) -> String {
+            let first = micro_parquet::python::runner::first_line(script);
+            let first: String = first.chars().take(60).collect();
+            format!("Ran Python script: {first}")
+        }
         pub fn ready(table: &str, rows: &str) -> String {
             format!("Ready. The script runs on the open table \"{table}\" ({rows} rows) as df, in Python from the Python pack. Tables linked in the Model are pivotry.table(\"tab name\"). Hand back the result with pivotry.output(df).")
         }

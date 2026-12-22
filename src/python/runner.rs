@@ -479,6 +479,9 @@ pub(crate) fn linked(saved: &[crate::linked_tables::StepTable]) -> Result<Vec<(S
 /// The Python step in the pipeline: runs `script` on the table so far and gives back its result. A step that cannot run
 /// stops the pipeline with the plain message (it is never skipped).
 pub fn run_step(lf: LazyFrame, script: &str, tables: &[crate::linked_tables::StepTable]) -> Result<LazyFrame> {
+    if let Some(why) = super::gate::held_back() {
+        bail!("{why}");
+    }
     let df = lf.collect().context("The table before the Python step could not be made")?;
     let others = linked(tables)?;
     match run_script(script, &df, &others, &|| false) {

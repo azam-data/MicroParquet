@@ -9,6 +9,7 @@
 //! a Python feature is opened. A missing or blocked Python never raises anything but a message.
 
 pub mod chart;
+pub mod gate;
 pub mod pack;
 pub mod packages;
 pub mod runner;

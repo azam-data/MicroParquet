@@ -316,6 +316,9 @@ impl MicroParquetApp {
 
         match load_recipe_file(&path) {
             Ok(recipe) => {
+                if !self.recipe_python_allowed(&recipe.name, &recipe.steps) {
+                    return;
+                }
                 let Some(curr) = self.tabs.get(self.active_tab).cloned() else {
                     self.status_message =
                         "Open a source file first before replaying a macro.".to_string();

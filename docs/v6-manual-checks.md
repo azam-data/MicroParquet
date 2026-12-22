@@ -468,3 +468,12 @@ Choices and gaps: docs/v6-p4-decisions.md. Needs the Python pack.
 - [ ] Add only plotly's own wheel when its helper wheel is missing: the message names the missing wheel and nothing is installed.
 - [ ] Add a Linux or Python 3.11 wheel: refused, saying it is not for Python 3.12 on Windows 64-bit.
 - [ ] Remove a package another added package needs: refused, naming that package. Remove in the right order: gone from the list and from Lib\site-packages.
+
+## P5 + P6: Python asks first, Python help
+Choices and gaps: docs/v6-p5-decisions.md. Needs the Python pack for the run parts.
+- [ ] Open a project that has a Python step or chart (made on another PC, or delete python_trusted.txt from the data folder): "This project runs Python" asks before anything closes. Cancel: your open tabs are untouched.
+- [ ] Allow Python: the project opens, the Python step runs, the step log has "Python allowed for this project". Open it again: no question. Change one script, save, delete python_trusted.txt: asks again.
+- [ ] Keep Python off: the Python step's table says "Python is switched off for this project…" (not skipped); a Python chart shows its last picture with "Python not available, showing the last result"; every other page works. Open the project again and Allow: all of it runs.
+- [ ] Open a viewer copy with Python: same question; after Allow, a dashboard filter change redraws the Python chart.
+- [ ] A recipe file with a Python step (from another PC): Macros ▸ Load, Step editor ▸ Import, and Batch ▸ Recipe each ask Yes/No first; No uses nothing; Yes runs it and does not ask again.
+- [ ] Python editor ▸ Run: the step log gets "Ran Python script: <first line>". Python help button: helpers, snippets and the pip download steps show; "Python packages…" opens the packages dialog.

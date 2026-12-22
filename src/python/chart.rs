@@ -42,6 +42,9 @@ impl ChartError {
 
 /// Runs a chart script on `df` (the rows the chart reads, after its filters) with the model tables it reads by name.
 pub fn run_chart(df: &DataFrame, script: &str, tables: &[StepTable], cancelled: &dyn Fn() -> bool) -> Result<ChartRun, ChartError> {
+    if let Some(m) = super::gate::held_back() {
+        return Err(ChartError::Unavailable(m.to_string()));
+    }
     if let Some(m) = pack::message(&pack::check()) {
         return Err(ChartError::Unavailable(m));
     }
