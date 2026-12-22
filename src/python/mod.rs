@@ -10,6 +10,7 @@
 
 pub mod chart;
 pub mod pack;
+pub mod packages;
 pub mod runner;
 pub mod syntax;
 

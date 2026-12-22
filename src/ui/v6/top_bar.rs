@@ -599,6 +599,10 @@ impl MicroParquetApp {
             ui.close_menu();
             self.toggle_assistant();
         }
+        if ui.button("Python packages\u{2026}").clicked() {
+            ui.close_menu();
+            self.open_python_packages();
+        }
         if ui.button(format!("{}  Design kit", theme::ph::PALETTE)).clicked() {
             ui.close_menu();
             self.kit_gallery.open = true;

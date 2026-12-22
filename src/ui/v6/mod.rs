@@ -25,6 +25,7 @@ pub mod quick_analytics;
 pub mod rail;
 pub mod settings;
 pub mod python_editor;
+pub mod python_packages;
 pub mod sql_editor;
 pub mod step_editor;
 pub mod step_editor_dash;
