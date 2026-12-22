@@ -420,3 +420,8 @@ Choices and gaps: docs/v6-g5-decisions.md.
 - [ ] Model: a key column shows the colour key. Visuals: Column, Combo, Donut, Waterfall type buttons show bar chart, line chart, doughnut, ladder. Dashboard: the Bookmarks box starts with the bookmark.
 - [ ] Dark mode: the pictures look fine on the dark surface. Nothing shows a square box instead of a picture.
 - [ ] Data grid: each column name has a small badge before it: 1.2 (decimal), 123 (whole number), a calendar picture (date), a clock picture (time or duration), T/F, ABC (text). Number columns keep the name right-aligned with the badge to its left; widths still fit the names.
+
+## G4b: SQL aliases and real Python methods
+Choices and gaps: docs/v6-g4b-decisions.md.
+- [ ] SQL Editor: type `SELECT b.Ba FROM self AS b` (put the cursor after `b.Ba`, or type the FROM first): the box offers `Balance`. Also with `FROM self b` and `JOIN "Linked" AS c` then `c.`. Give two tables the same alias: nothing is offered.
+- [ ] Python editor: `df.` + `gro` offers `group_by`; `pl.` + `read_` offers `read_csv`, `read_parquet`; `pl.col("Balance").` + `su` offers real Expr methods (`sum`, `sub`); `df.alia` offers nothing (not a DataFrame method). `x.` + letters offers nothing.
