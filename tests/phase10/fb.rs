@@ -72,7 +72,7 @@ fn fb_a_picture_is_made_smaller_and_a_file_that_is_not_a_picture_says_so() {
     assert_eq!(::image::load_from_memory(&big.png().expect("png")).expect("decodes").width(), MAX_IMAGE_SIDE);
     let e = ImageSpec::from_bytes("notes.txt", b"not a picture").expect_err("a text file");
     assert!(e.to_string().contains("not a PNG or JPEG"), "{e}");
-    let broken = ImageSpec { name: "x".into(), png_b64: "!!".into(), w: 1, h: 1 };
+    let broken = ImageSpec { name: "x".into(), png_b64: "!!".into(), w: 1, h: 1, file: String::new() };
     assert!(broken.png().expect_err("damaged").to_string().contains("damaged"));
 }
 

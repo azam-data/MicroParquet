@@ -220,9 +220,12 @@ fn g3c_report_changes_give_exactly_the_change() {
     f.settings.as_mut().expect("settings").insert("orientation".into(), "Landscape".into());
     f.settings.as_mut().expect("settings").insert("frozen".into(), serde_json::json!({"at": "21 Dec 2026", "values": {"Total": "12"}}));
     assert_eq!(rexact(&a, &f).len(), 1);
-    // build: a block that keeps its place and kind keeps its id; a new one gets the next id; the logo is kept
+    // build: a block that keeps its place and kind keeps its id; a new one gets the next id; the logo (v6 G3f: named by its file)
+    // is kept while the line names the same file
     let mut keep = r.clone();
-    keep.logo = Some(micro_parquet::dashboard::ImageSpec { name: "logo".into(), ..Default::default() });
+    keep.logo = Some(micro_parquet::dashboard::ImageSpec { name: "logo".into(), file: "logo.png".into(), ..Default::default() });
+    let mut d = d;
+    d.settings.as_mut().expect("settings").insert("logo".into(), "logo.png".into());
     let built = rc::build(Some(&keep), &d, &mut |k| k.to_string()).expect("built");
     assert_eq!(built.blocks[0].kind, DesignBlockKind::PageBreak);
     assert_eq!(built.blocks[0].id, "b5");

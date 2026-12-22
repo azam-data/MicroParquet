@@ -245,6 +245,8 @@ pub struct ImageSpec {
     pub png_b64: String,
     pub w: u32,
     pub h: u32,
+    /// v6 G3f: the file the picture was read from, as it was given (empty: not known). The written steps name the picture by it.
+    pub file: String,
 }
 
 // the picture's bytes are left out of the debug text (it is hashed and compared every frame): its name, shape and size stand for it
@@ -269,7 +271,24 @@ impl ImageSpec {
         let img = if img.width().max(img.height()) > MAX_IMAGE_SIDE { img.resize(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE, ::image::imageops::FilterType::Lanczos3) } else { img };
         let mut png = Vec::new();
         img.write_to(&mut std::io::Cursor::new(&mut png), ::image::ImageFormat::Png).context("The picture could not be prepared. Pick another file.")?;
-        Ok(ImageSpec { name: name.to_string(), png_b64: crate::templates::base64_encode(&png), w: img.width(), h: img.height() })
+        Ok(ImageSpec { name: name.to_string(), png_b64: crate::templates::base64_encode(&png), w: img.width(), h: img.height(), file: String::new() })
+    }
+
+    /// v6 G3f: reads a picture from its file (PNG or JPEG) and keeps where it came from. A missing file, one too big, or one that is
+    /// not a picture says so in plain words.
+    pub fn from_file(path: &std::path::Path) -> Result<ImageSpec> {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Picture".into());
+        let md = std::fs::metadata(path).map_err(|e| anyhow::anyhow!("The picture {} could not be read: {}. Check the file's location and try again.", path.display(), e))?;
+        if !md.is_file() {
+            bail!("{} is a folder, not a picture. Give the location of a PNG or JPEG file.", path.display());
+        }
+        if md.len() > MAX_IMAGE_FILE_BYTES {
+            bail!("The picture {} is larger than {} MB. Make it smaller and try again.", name, MAX_IMAGE_FILE_BYTES / 1_000_000);
+        }
+        let bytes = std::fs::read(path).map_err(|e| anyhow::anyhow!("The picture {} could not be read: {}. Check the file and try again.", path.display(), e))?;
+        let mut spec = ImageSpec::from_bytes(&name, &bytes)?;
+        spec.file = path.to_string_lossy().to_string();
+        Ok(spec)
     }
 
     /// The PNG bytes, or why they can't be read.

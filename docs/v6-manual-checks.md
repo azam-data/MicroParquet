@@ -431,7 +431,7 @@ Choices and gaps: docs/v6-g3d-decisions.md.
 - [ ] Step editor, All: add `Pivot.Add(...)` for a table, `Dashboard.AddPage("Overview")` and `Dashboard.AddCard("Branches", "Overview", kind = "Pivot", content = "<the pivot's name>")` in one text. Check passes; Apply makes the pivot, then the card shows it on the Dashboard page. Same with a visual and a Chart card, and a Report table/chart block.
 - [ ] Same text with kind = "Chart" on the pivot's name: Check says the tab is a pivot made by this text.
 - [ ] A page with a KPI card: delete the `Dashboard.AddPage` line and the card's `Kpi.Add` line, Apply: the page and its card go; Undo brings both back. Delete only the page line: Check says the KPIs lines still list the card. Editor on Dashboard only: Check says to pick All.
-- [ ] A page with a picture: deleting its line is refused with a plain message.
+- [ ] A page with a picture: deleting its line is refused with a plain message. (Superseded by G3f: the picture now goes with its page.)
 
 ## G3e: pivot and visual renames and order from the step text
 Choices and gaps: docs/v6-g3e-decisions.md.
@@ -440,3 +440,13 @@ Choices and gaps: docs/v6-g3e-decisions.md.
 - [ ] Swap two `Pivot.Add` lines and Apply: the tab strip and the Pivots list show the new order; the data tables keep their places. Same with two `Visual.Add` lines (Visuals list and tab strip).
 - [ ] Put a new `Pivot.Add` line first and Apply: the new pivot opens, then moves in front of the others.
 - [ ] Ctrl+Z after a reorder does NOT move the tabs back (only the step log records it).
+
+## G3f: dashboard pictures and the report logo from their files
+Choices and gaps: docs/v6-g3f-decisions.md.
+- [ ] Dashboard: add a picture with the picker. Step editor, Dashboard: its line reads `Dashboard.AddCard("Picture 1", "<page>", kind = "Picture", content = {file = "C:\\…\\x.png"})` with the real location.
+- [ ] Copy that line, change the title and the file to another PNG or JPEG, Apply: a second picture appears. Undo takes it off.
+- [ ] Change the file to one that does not exist: Check says the picture could not be read and names the card. A .txt renamed .png: "not a PNG or JPEG picture".
+- [ ] Type a location with single backslashes (`"C:\Reports\x.png"`): the message says a backslash is written twice (or use `/`).
+- [ ] Move or delete a picture's file, then change only its `span` and Apply: the picture stays.
+- [ ] A page with a picture (and no KPI cards): delete its `Dashboard.AddPage` line and its card lines, Apply: page and picture go; Undo brings both back.
+- [ ] Report: pick a logo. Step editor, Report: the Settings line shows `logo = "…"`. Change it to another picture and Apply: the header shows the new logo. Remove `logo = …` and Apply: no logo.

@@ -1,8 +1,8 @@
 //! v6 G3c: the Dashboard and Report pages in the step log editor, like G3a's and G3b's pages. The editor shows each page as
 //! commands (`steps_lang::dashboard_cmds`, `report_cmds`); Check reads them back and checks what the pages check (tabs that are
 //! open and of the right kind, slots, sizes); Apply makes the page match through the one change path, as one undoable change.
-//! Pictures (a dashboard picture, the report's logo), KPI cards (the KPIs page's) and what a reader picked on a page are not
-//! commands and stay as they are.
+//! Pictures and the report's logo are named by their file's location (v6 G3f); Check reads a new or moved file. KPI cards (the
+//! KPIs page's) and what a reader picked on a page are not commands and stay as they are.
 
 use crate::ui::change::Change;
 use crate::ui::prelude::*;
@@ -81,6 +81,7 @@ impl MicroParquetApp {
                 DashItemKind::Pivot(k) => self.tab_refusal(names, &what, k, TabWant::Pivot),
                 DashItemKind::TableChart(t) => self.tab_refusal(names, &what, &t.tab, TabWant::Table),
                 DashItemKind::Extended(c) => self.tab_refusal(names, &what, &c.tab, TabWant::Table),
+                DashItemKind::Image(p) => picture_refusal(&p.file, self.dashboard_picture_files(&e.name).as_slice()).map(|why| format!("{what}: {why}")),
                 _ => None,
             };
             if let Some(why) = refusal {
@@ -107,8 +108,21 @@ impl MicroParquetApp {
         Ok(())
     }
 
+    /// The file locations of the pictures the dashboard has now under card name `card` (none, or one).
+    fn dashboard_picture_files(&self, card: &str) -> Vec<String> {
+        let Ok(now) = self.dashboard_page_state() else { return Vec::new() };
+        now.cards.items.iter().filter(|e| e.name == card && e.rec.get("kind").and_then(Value::as_str) == Some("Picture")).filter_map(|e| e.rec.get("content").and_then(|c| c.get("file")).and_then(Value::as_str).map(str::to_string)).collect()
+    }
+
     /// Why the Report commands (as written) cannot be made, or `None`.
     pub(crate) fn check_report(&self, s: &ReportState, names: &Names) -> Result<(), String> {
+        if let Some(logo) = s.settings.as_ref().and_then(|m| m.get("logo")).filter(|v| !v.is_null()) {
+            let Some(file) = logo.as_str() else { return Err("The report's logo is the location of a PNG or JPEG file, in double quotes, or none.".into()) };
+            let now: Vec<String> = self.shell6.report.logo.iter().map(|l| l.file.clone()).collect();
+            if let Some(why) = picture_refusal(file, &now) {
+                return Err(format!("The report's logo: {why}"));
+            }
+        }
         if let Some(tab) = s.settings.as_ref().and_then(|m| m.get("data_tab")).and_then(Value::as_str).filter(|t| !t.is_empty()) {
             if let Some(why) = self.tab_refusal(names, "The report's data_tab", tab, TabWant::Table) {
                 return Err(why);
@@ -248,13 +262,10 @@ impl MicroParquetApp {
         out
     }
 
-    /// Why the dashboard lines cannot delete a page that has KPI cards the KPIs lines still list, or a picture; `None` when fine.
+    /// Why the dashboard lines cannot delete a page that has KPI cards the KPIs lines still list; `None` when fine.
     pub(crate) fn deleted_page_refusal(&self, want: &DashboardState, kpis: Option<&micro_parquet::steps_lang::record_page::ListState>) -> Option<String> {
         let d = self.project.dashboard.as_ref()?;
         for p in d.pages.iter().filter(|p| !want.pages.items.iter().any(|w| w.name == p.title)) {
-            if p.items.iter().any(|it| matches!(it.kind, DashItemKind::Image(_))) {
-                return Some(format!("The page \"{}\" has a picture on it, so a line cannot delete it yet (pictures get their own command later). Take the picture off on the Dashboard page first.", p.title));
-            }
             for it in p.items.iter().filter(|it| matches!(it.kind, DashItemKind::Kpi(_))) {
                 if kpis.is_none() {
                     return Some(format!("The page \"{}\" has KPI cards on it. Pick All in the list, so the KPIs lines can say they go too, or delete the cards first.", p.title));
@@ -266,6 +277,17 @@ impl MicroParquetApp {
         }
         None
     }
+}
+
+/// Why the picture at `file` cannot be read, or `None`; a location in `known` (a picture the page has now) is not read again.
+fn picture_refusal(file: &str, known: &[String]) -> Option<String> {
+    if known.iter().any(|k| k == file) {
+        return None;
+    }
+    if file.trim().is_empty() {
+        return Some("give the location of a PNG or JPEG file.".into());
+    }
+    micro_parquet::dashboard::ImageSpec::from_file(std::path::Path::new(file)).err().map(|e| format!("{e:#}"))
 }
 
 /// Whether the KPIs lines `k` still list item `it` (a KPI card) on page `page`.

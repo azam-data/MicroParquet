@@ -3,7 +3,8 @@
 //!    the watermark and the frozen values (a line only when the report is not blank);
 //!  - `Report.AddBlock/EditBlock/DeleteBlock`: its blocks, by their place (1 = first). A block is a `kind` and its `content` (the
 //!    saved settings of that kind), with its width, `beside`, height, `same_height` and unit.
-//! The logo (a picture) is not a command: it stays as it is. Block ids are the app's own and are kept for a block that keeps its
+//! The logo (v6 G3f) is the Settings line's `logo`, the location of its file; Apply reads the file only when the location is new or
+//! changed, so an unchanged logo keeps its picture. Block ids are the app's own and are kept for a block that keeps its
 //! place and kind. Same shape as the other pages: `write_state`, `diff`, `apply`, and `build` to make the saved design match.
 
 use super::guide::{ArgGuide, CommandGuide};
@@ -35,10 +36,11 @@ fn settings_defaults() -> Map<String, Value> {
         Ok(Value::Object(m)) => m,
         _ => Map::new(),
     };
-    for k in ["blocks", "next_id", "logo"] {
+    for k in ["blocks", "next_id"] {
         m.remove(k);
     }
     m.entry("frozen").or_insert(Value::Null);
+    m.insert("logo".into(), Value::Null);
     m
 }
 
@@ -100,13 +102,14 @@ pub fn state_of(r: Option<&ReportDesign>) -> anyhow::Result<ReportState> {
             *v = x;
         }
     }
+    s.insert("logo".into(), r.logo.as_ref().map_or(Value::Null, |l| Value::String(l.file.clone())));
     Ok(ReportState { settings: Some(s), blocks: r.blocks.iter().map(block_rec).collect::<anyhow::Result<_>>()? })
 }
 
 /// The guide entries: Settings, AddBlock, EditBlock and DeleteBlock, built from the saved defaults.
 pub fn guides() -> Vec<CommandGuide> {
     let d = settings_defaults();
-    let kinds: [(&str, &str, &str); 9] = [
+    let kinds: [(&str, &str, &str); 10] = [
         ("title", "text", "The report's title; empty: the app's own."),
         ("paper", "\"A4\" or \"Letter\"", "The paper size."),
         ("orientation", "\"Portrait\" or \"Landscape\"", "The page's direction."),
@@ -116,6 +119,7 @@ pub fn guides() -> Vec<CommandGuide> {
         ("hide_page_numbers", "true or false", "Leave \"Page n of N\" out of the footer."),
         ("watermark", "\"None\", \"Draft\" or \"Confidential\"", "The word written faint across every page."),
         ("frozen", "record {at, values} or none", "The token values fixed when the report was frozen (values: a record of token to text); none: live."),
+        ("logo", "file location or none", "The picture (PNG or JPEG) in the report's header, read from this file; a backslash is written twice. None: no logo."),
     ];
     let settings_args: Vec<ArgGuide> = kinds.iter().map(|(n, k, a)| ArgGuide { name: n, kind: k, default: Some(leak(syntax::write_value(&d[*n]))), about: a }).collect();
     let b = block_defaults();
@@ -141,7 +145,7 @@ pub fn guides() -> Vec<CommandGuide> {
         args: Box::leak(settings_args.into_boxed_slice()),
         about: "Sets the report's page setup, footer, watermark and frozen values. The line stands for \"the report is not blank\".",
         example: r#"Report.Settings("Board pack", orientation = "Landscape", watermark = "Draft")"#,
-        errors: &["The table is not open.", "A paper, orientation or watermark that the app does not know."],
+        errors: &["The table is not open.", "A paper, orientation or watermark that the app does not know.", "The logo's file is missing, too big, or not a PNG or JPEG."],
     };
     let mut add_args = vec![kind_arg.clone_arg()];
     add_args.extend(rest());
@@ -321,13 +325,31 @@ pub fn read_state(calls: &[Call], names: &Names) -> anyhow::Result<ReportState> 
     Ok(s)
 }
 
+/// The logo a Settings line's `logo` stands for: none, the logo the report has while its file's location is unchanged, or the
+/// picture read from the file.
+fn logo_of(v: Value, old: Option<&crate::dashboard::ImageSpec>) -> anyhow::Result<Option<crate::dashboard::ImageSpec>> {
+    let file = match v {
+        Value::Null => return Ok(None),
+        Value::String(f) => f,
+        other => anyhow::bail!("The report's logo is the location of a PNG or JPEG file, in double quotes, or none (not {other})."),
+    };
+    if let Some(l) = old.filter(|l| l.file == file) {
+        return Ok(Some(l.clone()));
+    }
+    if file.trim().is_empty() {
+        anyhow::bail!("The report's logo needs the location of a PNG or JPEG file; none takes the logo off.");
+    }
+    crate::dashboard::ImageSpec::from_file(std::path::Path::new(&file)).map(Some).map_err(|e| anyhow::anyhow!("The report's logo: {e:#}"))
+}
+
 /// Makes the saved design match `want`. `old` is the design now (`None`: none yet); `key` turns a table stand-in into its project
-/// key. The logo, a block's id (while it keeps its place and kind) and the id counter are the design's own.
+/// key. A block's id (while it keeps its place and kind) and the id counter are the design's own.
 pub fn build(old: Option<&ReportDesign>, want: &ReportState, key: &mut dyn FnMut(&str) -> String) -> anyhow::Result<ReportDesign> {
     let mut d = old.cloned().unwrap_or_default();
     if let Some(s) = &want.settings {
         let mut m = s.clone();
         map_keys(&mut m, &[&["data_tab"]], &mut |k| Ok(key(k)))?;
+        let logo = logo_of(m.remove("logo").unwrap_or(Value::Null), d.logo.as_ref())?;
         let mut cur = match serde_json::to_value(&d)? {
             Value::Object(c) => c,
             _ => Map::new(),
@@ -336,6 +358,7 @@ pub fn build(old: Option<&ReportDesign>, want: &ReportState, key: &mut dyn FnMut
             cur.insert(k, v);
         }
         d = serde_json::from_value(Value::Object(cur)).map_err(|e| anyhow::anyhow!("The report's settings are not what the app reads ({e}). The guide lists each setting's values."))?;
+        d.logo = logo;
     } else if want.blocks.is_empty() && old.is_some() {
         // no line for the settings: they stay as they are
     }
