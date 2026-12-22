@@ -490,3 +490,9 @@ Choices and gaps: docs/v6-sources-decisions.md.
 ## C1: removal of old code
 Decisions: docs/v6-c1-decisions.md. Nothing visible should change.
 - [ ] Open each of the nine pages in both apps: no empty strip under the tab bar on Visuals or Model, no missing button.
+
+## C2: guide and release notes
+Choices and gaps: docs/v6-c2-decisions.md.
+- [ ] Ask the assistant (F1) "how do I move to next month's files" in Pivotry and MicroParquet: it answers from "Sources and next month".
+- [ ] Read docs/release-notes/pivotry-v0.2.0.md and v1.15.0.md: the format-15 warning is first; the version numbers are right for the tag you will push.
+- [ ] Open three guide pictures (dark and light) from the Guide folder: they show the current look.

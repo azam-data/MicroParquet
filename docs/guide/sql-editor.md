@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on the table of the active tab. The table is called `self`. "Run Query" shows the first rows on the right; a good query becomes a step ("SQL Query Transform") of the tab, or opens its result in a new tab. (The old SQL tab of the right panel was removed in v6 P2.)
+A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on the table of the active tab. The table is called `self`. Inside a project, every table linked in the Model can be read by its tab name too, for example `FROM "Branch master"` (double quotes when the name has spaces); a table that is not linked is not offered, and a missing one is refused in plain words. While you type, a box suggests keywords, table names and columns. "Run Query" shows the first rows on the right; a good query becomes a step ("SQL Query Transform") of the tab, or opens its result in a new tab. (The old SQL tab of the right panel was removed in v6 P2.)
 
 ## 2. When to use it
 
