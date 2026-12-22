@@ -258,7 +258,7 @@ impl MicroParquetApp {
         let mut rects: BarRects = Vec::new();
         let margin = egui::Margin { left: theme::SHELL_PAD_X + MAC_LIGHTS_W, right: if WINDOW_BUTTONS { 0.0 } else { theme::SHELL_PAD_X }, top: 0.0, bottom: 0.0 };
         egui::TopBottomPanel::top("top_bar")
-            .exact_height(theme::SHELL_TOP_BAR_H)
+            .exact_height(theme::snap_px(ctx, theme::SHELL_TOP_BAR_H))
             .frame(egui::Frame::none().fill(c.surface).inner_margin(margin))
             .show(ctx, |ui| {
                 theme::bottom_border(ui, c.border);

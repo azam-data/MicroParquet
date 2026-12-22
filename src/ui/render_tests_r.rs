@@ -473,8 +473,8 @@ pub(crate) fn dump_output(ctx: &egui::Context, out: egui::FullOutput, path: &std
         (img.size, rgba)
     });
     let s = ctx.screen_rect().size();
-    let tk = *crate::theme::tokens(dark);
-    let bg = tk.bg;
+    // the colour the real window is cleared with, so a pixel the app leaves bare shows in the picture as it does on Windows
+    let bg = crate::theme::window_clear(dark);
     let doc = serde_json::json!({"ppp": ppp, "size": [s.x, s.y], "background": [bg.r(), bg.g(), bg.b()], "atlas": {"size": size, "rgba": rgba}, "images": images, "meshes": meshes});
     std::fs::write(path, serde_json::to_string(&doc).expect("json")).expect("write the frame");
 }

@@ -436,7 +436,7 @@ impl MicroParquetApp {
         let mut grab: Option<egui::Response> = None;
         let mut hide_panel = false;
         let out = egui::SidePanel::right("right_panel")
-            .exact_width(width)
+            .exact_width(theme::snap_px(ctx, width))
             .resizable(false)
             .frame(egui::Frame::none().fill(tk.surface))
             .show(ctx, |ui| {
@@ -575,7 +575,7 @@ impl MicroParquetApp {
         let width_id = egui::Id::new("panel_show_arrow_w");
         let strip_w = ctx.data(|d| d.get_temp::<f32>(width_id)).unwrap_or(size.x).max(size.x);
         let pos = egui::pos2(area.right() - strip_w, area.top() + theme::SPACE_L);
-        egui::SidePanel::right("panel_show_strip").exact_width(strip_w).resizable(false).show_separator_line(false).frame(egui::Frame::none()).show(ctx, |_| {});
+        egui::SidePanel::right("panel_show_strip").exact_width(theme::snap_px(ctx, strip_w)).resizable(false).show_separator_line(false).frame(egui::Frame::none().fill(theme::active_tokens(self.dark_mode).bg)).show(ctx, |_| {});
         let mut show = false;
         let mut rect = None;
         egui::Area::new(egui::Id::new("panel_show_arrow")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {

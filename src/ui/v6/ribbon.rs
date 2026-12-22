@@ -210,7 +210,7 @@ impl MicroParquetApp {
         let c = super::shell_colours(self.dark_mode);
         let mut rects: BarRects = Vec::new();
         egui::TopBottomPanel::top("ribbon_tabs")
-            .exact_height(theme::RIBBON_TABS_H)
+            .exact_height(theme::snap_px(ctx, theme::RIBBON_TABS_H))
             .frame(egui::Frame::none().fill(c.surface))
             .show_separator_line(false)
             .show(ctx, |ui| {
@@ -218,7 +218,7 @@ impl MicroParquetApp {
                 self.ribbon_tab_row(ui, ctx, &c, &mut rects);
             });
         egui::TopBottomPanel::top("ribbon_actions")
-            .exact_height(theme::RIBBON_ACTIONS_H)
+            .exact_height(theme::snap_px(ctx, theme::RIBBON_ACTIONS_H))
             .frame(egui::Frame::none().fill(c.elevated))
             .show_separator_line(false)
             .show(ctx, |ui| {

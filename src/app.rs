@@ -713,6 +713,11 @@ impl eframe::App for MicroParquetApp {
         self.frame_ui(ctx);
     }
 
+    /// v6: the window is cleared with the page colour, not eframe's near-black (see `theme::window_clear`).
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        theme::window_clear(self.dark_mode).to_normalized_gamma_f32()
+    }
+
     /// The chart studio's temporary files (previews, chart-data tables) go when the app closes.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         // the pivot builder's own window: where it was when the app closed

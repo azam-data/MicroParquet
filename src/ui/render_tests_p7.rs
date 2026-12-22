@@ -474,7 +474,8 @@ fn scroll_clear_of_header(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&Rig) 
         rig.draw(2);
         let mut dir = -120.0;
         if let Some(r) = rect_of(rig) {
-            if r.top() >= min_top && r.bottom() <= screen.bottom() - theme::STATUS_BAR_H && r.is_positive() {
+            // the status bar ends on a whole pixel (v6 PX), so its height in points is the snapped one
+            if r.top() >= min_top && r.bottom() <= screen.bottom() - theme::snap_px(&rig.ctx, theme::STATUS_BAR_H) + 0.01 && r.is_positive() {
                 return r;
             }
             if r.top() < min_top {

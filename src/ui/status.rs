@@ -106,7 +106,7 @@ impl MicroParquetApp {
         let mut cancel_job: Option<u64> = None;
         let mut pick_control: Option<Option<String>> = None;
         egui::TopBottomPanel::bottom("status_bar")
-            .exact_height(theme::STATUS_BAR_H)
+            .exact_height(theme::snap_px(ctx, theme::STATUS_BAR_H))
             .frame(egui::Frame::none().fill(c.surface).inner_margin(theme::MARGIN_STATUS_BAR))
             .show(ctx, |ui| {
                 theme::top_border(ui, c.border);

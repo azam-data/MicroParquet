@@ -218,6 +218,10 @@ mod v6_d5_tests;
 #[cfg(test)]
 mod v6_d6_tests;
 #[cfg(test)]
+mod pixel_cover_tests;
+#[cfg(test)]
+mod v6_px_tests;
+#[cfg(test)]
 mod v6_m1_tests;
 #[cfg(test)]
 mod v6_m2_tests;

@@ -180,7 +180,7 @@ impl MicroParquetApp {
         let mut clicked: Option<Panel6> = None;
         let mut ask = false;
         egui::SidePanel::left("view_rail")
-            .exact_width(rail_w)
+            .exact_width(theme::snap_px(ctx, rail_w))
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::none().fill(c.surface).inner_margin(egui::Margin { left: 0.0, right: 1.0, top: theme::RAIL6_PAD_Y, bottom: theme::RAIL6_PAD_Y }))
