@@ -43,6 +43,11 @@ pub fn word_at(text: &str, at: usize) -> Option<String> {
 /// "quoted" text only the open tables' column names are (without quotes); elsewhere the commands, `Prev` and the column
 /// names (with quotes).
 pub fn complete(text: &str, cursor: usize, columns: &[String]) -> Option<Completion> {
+    complete_with_tables(text, cursor, columns, &[])
+}
+
+/// Like `complete`, and inside a "quoted" text the open tables' names are offered too (first after `Table(`, v6 G4).
+pub fn complete_with_tables(text: &str, cursor: usize, columns: &[String], tables: &[String]) -> Option<Completion> {
     let chars: Vec<char> = text.chars().collect();
     let cursor = cursor.min(chars.len());
     let line_start = chars[..cursor].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
@@ -105,7 +110,21 @@ pub fn complete(text: &str, cursor: usize, columns: &[String]) -> Option<Complet
         }
     };
     if quoted {
-        by_column(&mut add);
+        let after_table = chars[line_start..start.saturating_sub(1)].iter().collect::<String>().trim_end().ends_with("Table(");
+        let by_table = |items_add: &mut dyn FnMut(String)| {
+            for n in tables {
+                if n.to_lowercase().starts_with(&low) {
+                    items_add(n.clone());
+                }
+            }
+        };
+        if after_table {
+            by_table(&mut add);
+            by_column(&mut add);
+        } else {
+            by_column(&mut add);
+            by_table(&mut add);
+        }
     } else if at_line_start {
         by_name(&mut add);
         by_column(&mut add);

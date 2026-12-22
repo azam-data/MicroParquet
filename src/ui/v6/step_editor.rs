@@ -778,7 +778,7 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
         }
         v
     });
-    editor(ui, code, ed, &names, m);
+    editor(ui, code, ed, &names, columns, m);
     rects.push(("editor".to_string(), code));
     if ed.helper {
         let row = egui::Rect::from_min_max(egui::pos2(mid.left(), code.bottom()), egui::pos2(mid.right(), code.bottom() + t::SLOG_SPLIT));
@@ -792,7 +792,7 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
     }
 }
 
-fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String], m: &Mc) {
+fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String], tables: &[(String, Vec<String>)], m: &Mc) {
     let c = &m.c;
     let line = t::SLOG_CODE_TEXT * t::SLOG_CODE_LINE;
     let gutter = egui::Rect::from_min_size(r.min, egui::vec2(t::SLOG_GUTTER_W, r.height()));
@@ -831,6 +831,7 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
         accept_suggestion(ui.ctx(), ed, i);
     }
     let mut after: Option<(egui::Rect, Option<usize>, bool)> = None;
+    let mut galley_at: Option<(std::sync::Arc<egui::Galley>, egui::Pos2)> = None;
     egui::ScrollArea::vertical().id_salt("slog_scroll_v").auto_shrink([false, false]).show(&mut child, |ui| {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
@@ -878,6 +879,7 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
                     }
                 }
                 after = Some((out.response.rect, cursor, out.response.has_focus()));
+                galley_at = Some((out.galley.clone(), out.galley_pos));
                 if out.response.changed() {
                     ui.ctx().request_repaint();
                 }
@@ -886,7 +888,15 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
     });
     // E3: what to offer now, from the cursor after this frame's typing
     let now = match after {
-        Some((_, Some(cur), true)) if ed.kind == Kind::Steps => complete::complete(&ed.text, cur, names).filter(|c| ed.ac_off != Some(c.start)),
+        Some((_, Some(cur), true)) => match ed.kind {
+            Kind::Steps => {
+                let open: Vec<String> = tables.iter().map(|(n, _)| n.clone()).collect();
+                complete::complete_with_tables(&ed.text, cur, names, &open)
+            }
+            Kind::Sql => micro_parquet::steps_lang::complete_code::complete_code(micro_parquet::steps_lang::complete_code::Lang::Sql, &ed.text, cur, tables),
+            Kind::Python => micro_parquet::steps_lang::complete_code::complete_code(micro_parquet::steps_lang::complete_code::Lang::Python, &ed.text, cur, tables),
+        }
+        .filter(|c| ed.ac_off != Some(c.start)),
         _ => None,
     };
     if now.as_ref().map(|c| &c.items) != ed.ac.as_ref().map(|c| &c.items) {
@@ -894,7 +904,18 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
     }
     ed.ac = now;
     if let Some(ac) = ed.ac.clone() {
-        let at = r.min + egui::vec2(t::SLOG_GUTTER_W, 0.0) + t::SLOG_AC_AT;
+        // G4: the box opens under the word being typed, and stays inside the editor (above the line when there is no room below)
+        let row_h = line_h(t::SLOG_AC_TEXT) + 2.0 * t::SLOG_AC_ROW_PAD.y;
+        let box_h = 2.0 * t::SLOG_AC_PAD + 2.0 + line_h(t::SLOG_AC_LABEL) + 2.0 * t::SLOG_AC_LABEL_PAD.y + ac.items.len() as f32 * row_h;
+        let at = match &galley_at {
+            Some((g, pos)) => {
+                let cur = g.pos_from_cursor(&g.from_ccursor(egui::text::CCursor::new(ac.start)));
+                let (x, below, top) = (pos.x + cur.left(), pos.y + cur.bottom() + t::SLOG_AC_GAP, pos.y + cur.top() - t::SLOG_AC_GAP);
+                let y = if below + box_h > r.bottom() && top - box_h >= r.top() { top - box_h } else { below };
+                egui::pos2(x.min(r.right() - t::SLOG_AC_W - t::SLOG_AC_GAP).max(r.left()), y.min(r.bottom() - box_h).max(r.top()))
+            }
+            None => r.min + egui::vec2(t::SLOG_GUTTER_W, 0.0),
+        };
         let mut clicked = None;
         egui::Area::new(egui::Id::new("slog_ac")).order(egui::Order::Tooltip).fixed_pos(at).show(ui.ctx(), |ui| {
             let n = ac.items.len() as f32;

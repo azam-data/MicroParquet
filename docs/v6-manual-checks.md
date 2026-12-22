@@ -406,3 +406,9 @@ Choices and gaps: docs/v6-g3c-decisions.md.
 - [ ] Delete a page's line while it has a KPI card: refused ("Delete the KPI cards first").
 - [ ] On Report: `Report.Settings("title", watermark = "Draft")` and one `Report.AddBlock(…)` per block. Change a heading's text and Apply: the Report page shows it, the block keeps its place; Undo takes it back. A Table block on a tab that is not a pivot is refused.
 - [ ] Save, close and reopen: the same lines are written (nothing new is saved; format stays 13).
+
+## G4: suggestions in the step, SQL and Python editors
+Choices and gaps: docs/v6-g4-decisions.md.
+- [ ] SQL Editor: type `SELECT Bal` — a box opens right under the word with `Balance`; Tab or Enter puts it in, Up/Down move, Esc closes the box only. After `FROM `/`JOIN ` type two letters: the open table (`self`) and Model-linked tables come first; a table name with spaces comes with quotes. `self.` + a letter lists that table's columns. Nothing in a `--` note or a 'text'.
+- [ ] Python editor: type `impo`, `group_b`, `pl.col("Ba` (columns without quotes inside a string), `pivotry.table("Br` (linked table names). A bare column name comes quoted.
+- [ ] Step editor: type `Data.Table("` and two letters: open tables' names are offered. Box opens under the word, not at the top left, also on a line far down. Near the bottom edge it opens above the line.
