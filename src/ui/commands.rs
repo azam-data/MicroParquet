@@ -112,6 +112,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::ProjectRecent => ph::CLOCK_COUNTER_CLOCKWISE,
         CommandId::ProjectSave | CommandId::ProjectSaveAs => ph::FLOPPY_DISK,
         CommandId::ProjectClose => ph::X_CIRCLE,
+        CommandId::ProjectNextMonth => ph::FOLDER_OPEN,
         CommandId::Packs => ph::TABLE,
         #[cfg(feature = "banking")]
         CommandId::Mudaraba => ph::SCALES,
@@ -219,6 +220,7 @@ impl MicroParquetApp {
                 id,
                 CommandId::ProjectSave
                     | CommandId::ProjectSaveAs
+                    | CommandId::ProjectNextMonth
                     | CommandId::Undo
                     | CommandId::Redo
                     | CommandId::Filter
@@ -333,7 +335,7 @@ impl MicroParquetApp {
             CommandId::SqlEditor => self.open_sql_editor(),
             CommandId::PythonEditor => self.open_python_editor(),
             CommandId::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            CommandId::ProjectNew | CommandId::ProjectOpen | CommandId::ProjectRecent | CommandId::ProjectSave | CommandId::ProjectSaveAs | CommandId::ProjectClose => self.run_project_command(id),
+            CommandId::ProjectNew | CommandId::ProjectOpen | CommandId::ProjectRecent | CommandId::ProjectSave | CommandId::ProjectSaveAs | CommandId::ProjectClose | CommandId::ProjectNextMonth => self.run_project_command(id),
             CommandId::Undo => self.undo_or_redo(false),
             CommandId::Redo => self.undo_or_redo(true),
             CommandId::Filter => self.open_filter_editor_default(),

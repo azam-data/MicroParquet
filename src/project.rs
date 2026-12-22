@@ -625,6 +625,32 @@ pub fn locate(file: &FileRef, project_dir: &Path, relinks: &BTreeMap<String, Pat
     (saved, false)
 }
 
+/// Reads the column names of `path` the way the tab reads it and checks that every column the project saved for it is
+/// there (more columns are fine). Gives how many columns the file has, or a plain reason. Opening a project and the Sources
+/// and next month page use the same check.
+pub fn read_check(path: &Path, name: &str, columns: &[String], is_parquet: bool, config: &IngestionConfig) -> std::result::Result<usize, String> {
+    let have = file_columns(path, is_parquet, config).map_err(|e| format!("the file {} could not be read: {:#}", name, e))?;
+    let missing: Vec<&String> = columns.iter().filter(|c| !have.contains(c)).collect();
+    if missing.is_empty() {
+        Ok(have.len())
+    } else {
+        let list = missing.iter().map(|c| format!("'{}'", c)).collect::<Vec<_>>().join(", ");
+        Err(format!("the file has no {} {}. Columns in the file: {}", list, if missing.len() == 1 { "column" } else { "columns" }, have.join(", ")))
+    }
+}
+
+/// Every data file a tab reads, with how it is read (Parquet or not, the CSV settings).
+pub fn file_uses(tab: &ProjectTab) -> Vec<(&SourceFile, bool, &IngestionConfig)> {
+    match &tab.recipe {
+        Recipe::File(f) => vec![(&f.source, f.is_parquet, &f.config)],
+        Recipe::Run(r) => match &r.run {
+            ToolRun::Stack(s) => r.stack_files.iter().zip(&s.files).map(|(sf, f)| (sf, f.is_parquet, &f.config)).collect(),
+            _ => Vec::new(),
+        },
+        Recipe::Chart(_) => Vec::new(),
+    }
+}
+
 /// One row per file of the project, in the order the tabs first read them.
 pub fn source_rows(project: &Project, project_dir: &Path, relinks: &BTreeMap<String, PathBuf>) -> Vec<SourceRow> {
     let mut rows: Vec<SourceRow> = Vec::new();
@@ -772,14 +798,7 @@ impl Opener {
                 if !path.is_file() {
                     return Err(format!("the file {} is missing ({}). Relink it in the Sources dialog", name, sf.file.path));
                 }
-                let have = file_columns(&path, is_parquet, config).map_err(|e| format!("the file {} could not be read: {:#}", name, e))?;
-                let missing: Vec<&String> = sf.columns.iter().filter(|c| !have.contains(c)).collect();
-                if missing.is_empty() {
-                    Ok(())
-                } else {
-                    let list = missing.iter().map(|c| format!("'{}'", c)).collect::<Vec<_>>().join(", ");
-                    Err(format!("the file has no {} {}. Columns in the file: {}", list, if missing.len() == 1 { "column" } else { "columns" }, have.join(", ")))
-                }
+                read_check(&path, &name, &sf.columns, is_parquet, config).map(|_| ())
             })
             .clone();
         res.map(|_| path)

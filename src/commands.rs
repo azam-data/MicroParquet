@@ -17,6 +17,8 @@ pub enum CommandId {
     ProjectSave,
     ProjectSaveAs,
     ProjectClose,
+    /// The Sources and next month page: every outside file of the project, next month's places, update all.
+    ProjectNextMonth,
     SaveMacro,
     LoadMacro,
     LoadMacroNewTab,
@@ -251,6 +253,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::ProjectSave, "Save project", G::File, "workspace session tabs steps pivots charts mpproj", N::Nothing),
     c(I::ProjectSaveAs, "Save project as\u{2026}", G::File, "workspace session copy rename mpproj", N::Nothing),
     c(I::ProjectClose, "Close project", G::File, "workspace session end tabs mpproj", N::Project),
+    c(I::ProjectNextMonth, "Sources and next month\u{2026}", G::File, "files locations relink month end next month update refresh recalculate path folder rename", N::Project),
     c(I::SaveMacro, "Save steps as a macro\u{2026}", G::File, "recipe pivlog mplog", N::Tab),
     c(I::LoadMacro, "Load and replay a macro on this tab\u{2026}", G::File, "recipe pivlog mplog apply", N::Tab),
     c(I::LoadMacroNewTab, "Load and replay a macro into a new tab\u{2026}", G::File, "recipe pivlog mplog apply", N::Tab),

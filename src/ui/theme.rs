@@ -2398,5 +2398,7 @@ pub use crate::ui::theme_kpis::*;
 pub use crate::ui::theme_report::*;
 /// v6 B1: the Dashboard page sizes (`DASH_*`).
 pub use crate::ui::theme_dashboard::*;
+/// The Sources and next month page sizes (`SRC_*`).
+pub use crate::ui::theme_sources::*;
 /// v6 E1: the Steps list sizes (`STEP_CODE_SIZE`).
 pub use crate::ui::theme_steps::*;

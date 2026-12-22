@@ -278,6 +278,7 @@ impl MicroParquetApp {
             CommandId::ProjectSave => self.project_save(None),
             CommandId::ProjectSaveAs => self.project_save_as(None),
             CommandId::ProjectClose => self.project_request(AfterPrompt::CloseProject),
+            CommandId::ProjectNextMonth => self.open_next_month(),
             _ => {}
         }
     }
@@ -328,7 +329,7 @@ impl MicroParquetApp {
         }
     }
 
-    fn project_pick_folder(&mut self) -> Option<PathBuf> {
+    pub(crate) fn project_pick_folder(&mut self) -> Option<PathBuf> {
         #[cfg(test)]
         {
             self.project.dialog_requests += 1;
@@ -722,6 +723,7 @@ impl MicroParquetApp {
         // the files are compared with the hashes the project saved, on the worker, once the tabs are open
         let project = op.opener.project.clone();
         let (dir, relinks) = (project_dir_of(&op.path), op.relinks.clone());
+        self.next_month_opened(&op.failures);
         self.jobs.submit(JobKey::unique(JobKind::ProjectCheck), "Checking the project's files", false, move |ctx| {
             let (warnings, hashes) = changed_since_saved(&project, &dir, &relinks, &|| ctx.check().is_err());
             Ok(JobOutput::ProjectCheck(Box::new(ProjectChecked { warnings, hashes })))
@@ -842,7 +844,7 @@ impl MicroParquetApp {
     }
 
     /// A data file to relink to.
-    fn project_pick_file_any(&mut self) -> Option<PathBuf> {
+    pub(crate) fn project_pick_file_any(&mut self) -> Option<PathBuf> {
         #[cfg(test)]
         {
             self.project.dialog_requests += 1;

@@ -874,6 +874,7 @@ impl MicroParquetApp {
         self.render_active_tool_modal(ctx);
         self.render_about(ctx);
         self.render_python_packages(ctx);
+        self.render_next_month(ctx);
         self.render_python_ask(ctx);
         self.render_python_help(ctx);
         self.render_row_details(ctx);
