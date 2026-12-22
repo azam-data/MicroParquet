@@ -36,16 +36,8 @@ impl MicroParquetApp {
     /// (loaded, replayed, imported or run by Batch). No: the recipe is not used. In tests the answer is no.
     pub(crate) fn recipe_python_allowed(&mut self, recipe_name: &str, steps: &[micro_parquet::models::TransformStep]) -> bool {
         let Some((count, fp)) = gate::needs_asking_steps(steps) else { return true };
-        #[cfg(test)]
-        let yes = false;
-        #[cfg(not(test))]
-        let yes = rfd::MessageDialog::new()
-            .set_level(rfd::MessageLevel::Warning)
-            .set_title(words::TITLE)
-            .set_description(format!("The recipe \"{recipe_name}\": {} {}", words::lead_recipe(count), words::NOTE))
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .show()
-            == rfd::MessageDialogResult::Yes;
+        let question = format!("The recipe \"{recipe_name}\" {} {}", words::lead_recipe(count), words::NOTE);
+        let yes = !cfg!(test) && rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(words::TITLE).set_description(question).set_buttons(rfd::MessageButtons::YesNo).show() == rfd::MessageDialogResult::Yes;
         if yes {
             gate::remember(&fp);
         } else {
