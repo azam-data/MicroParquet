@@ -425,3 +425,10 @@ Choices and gaps: docs/v6-g5-decisions.md.
 Choices and gaps: docs/v6-g4b-decisions.md.
 - [ ] SQL Editor: type `SELECT b.Ba FROM self AS b` (put the cursor after `b.Ba`, or type the FROM first): the box offers `Balance`. Also with `FROM self b` and `JOIN "Linked" AS c` then `c.`. Give two tables the same alias: nothing is offered.
 - [ ] Python editor: `df.` + `gro` offers `group_by`; `pl.` + `read_` offers `read_csv`, `read_parquet`; `pl.col("Balance").` + `su` offers real Expr methods (`sum`, `sub`); `df.alia` offers nothing (not a DataFrame method). `x.` + letters offers nothing.
+
+## G3d: cards on new pivots, DeletePage with KPI cards
+Choices and gaps: docs/v6-g3d-decisions.md.
+- [ ] Step editor, All: add `Pivot.Add(...)` for a table, `Dashboard.AddPage("Overview")` and `Dashboard.AddCard("Branches", "Overview", kind = "Pivot", content = "<the pivot's name>")` in one text. Check passes; Apply makes the pivot, then the card shows it on the Dashboard page. Same with a visual and a Chart card, and a Report table/chart block.
+- [ ] Same text with kind = "Chart" on the pivot's name: Check says the tab is a pivot made by this text.
+- [ ] A page with a KPI card: delete the `Dashboard.AddPage` line and the card's `Kpi.Add` line, Apply: the page and its card go; Undo brings both back. Delete only the page line: Check says the KPIs lines still list the card. Editor on Dashboard only: Check says to pick All.
+- [ ] A page with a picture: deleting its line is refused with a plain message.

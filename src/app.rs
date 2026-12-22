@@ -263,6 +263,8 @@ pub struct MicroParquetApp {
     pub(crate) pending_summary: HashMap<u64, HashMap<String, SummarySpec>>,
     /// R2: tabs being opened that Auto-Explore runs on as soon as they are open (a Home sample with Auto-Explore on).
     pub(crate) pending_explore: std::collections::HashSet<u64>,
+    /// G3d: Dashboard/KPIs/Report lines that wait for a pivot or visual made by the same text to open.
+    pub(crate) late_pages: Option<crate::ui::v6::step_editor_pages::LatePages>,
     pub(crate) paths: PortablePaths,
     pub(crate) tabs: Vec<TabState>,
     pub(crate) active_tab: usize,
@@ -523,6 +525,7 @@ impl MicroParquetApp {
             pending_refresh: HashMap::new(),
             pending_summary: HashMap::new(),
             pending_explore: Default::default(),
+            late_pages: None,
             paths,
             tabs: Vec::new(),
             active_tab: 0,

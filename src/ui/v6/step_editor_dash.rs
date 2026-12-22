@@ -38,7 +38,16 @@ impl MicroParquetApp {
     }
 
     /// What is wrong with a tab named for `what` (a card or block), or `None`: it is open and of the kind the card or block shows.
-    fn tab_refusal(&self, what: &str, key: &str, want: TabWant) -> Option<String> {
+    fn tab_refusal(&self, names: &Names, what: &str, key: &str, want: TabWant) -> Option<String> {
+        if let Some(visual) = names.planned_is_visual(key) {
+            // a tab the same text makes: it is open by the time the card is made
+            return match want {
+                TabWant::Chart if !visual => Some(format!("{what}: its tab is a pivot made by this text. A chart card shows a chart tab (made on the Visuals page).")),
+                TabWant::Pivot if visual => Some(format!("{what}: its tab is a visual made by this text. A pivot card shows a pivot tab (made on the Pivots page).")),
+                TabWant::Table if visual => Some(format!("{what}: its table is a chart. Name a table.")),
+                _ => None,
+            };
+        }
         let Some((id, chart)) = self.tab_kind_of(key) else { return Some(format!("{what}: its tab is not open. Open it, or apply the line that makes it first.")) };
         match want {
             TabWant::Chart if !chart => Some(format!("{what}: its tab is not a chart. A chart card shows a chart tab (made on the Visuals page).")),
@@ -50,11 +59,11 @@ impl MicroParquetApp {
 
     /// Why the Dashboard commands (as written) cannot be made, or `None`: every card is one the app reads, its tab is open and of
     /// the right kind, its slot is one of its page's, and a chart or pivot card's page is on the dashboard.
-    pub(crate) fn check_dashboard(&self, s: &DashboardState) -> Result<(), String> {
+    pub(crate) fn check_dashboard(&self, s: &DashboardState, names: &Names) -> Result<(), String> {
         for e in &s.pages.items {
             for f in e.rec.get("filters").and_then(Value::as_array).into_iter().flatten() {
                 let tab = f.get("tab").and_then(Value::as_str).unwrap_or("");
-                if let Some(why) = self.tab_refusal(&format!("The page \"{}\"'s filter", e.name), tab, TabWant::Table) {
+                if let Some(why) = self.tab_refusal(names, &format!("The page \"{}\"'s filter", e.name), tab, TabWant::Table) {
                     return Err(why);
                 }
             }
@@ -68,10 +77,10 @@ impl MicroParquetApp {
             let kind = dc::card_item_kind(e).map_err(|er| format!("{er:#}"))?;
             let what = format!("The card \"{}\"", e.name);
             let refusal = match &kind {
-                DashItemKind::Chart(k) => self.tab_refusal(&what, k, TabWant::Chart),
-                DashItemKind::Pivot(k) => self.tab_refusal(&what, k, TabWant::Pivot),
-                DashItemKind::TableChart(t) => self.tab_refusal(&what, &t.tab, TabWant::Table),
-                DashItemKind::Extended(c) => self.tab_refusal(&what, &c.tab, TabWant::Table),
+                DashItemKind::Chart(k) => self.tab_refusal(names, &what, k, TabWant::Chart),
+                DashItemKind::Pivot(k) => self.tab_refusal(names, &what, k, TabWant::Pivot),
+                DashItemKind::TableChart(t) => self.tab_refusal(names, &what, &t.tab, TabWant::Table),
+                DashItemKind::Extended(c) => self.tab_refusal(names, &what, &c.tab, TabWant::Table),
                 _ => None,
             };
             if let Some(why) = refusal {
@@ -99,9 +108,9 @@ impl MicroParquetApp {
     }
 
     /// Why the Report commands (as written) cannot be made, or `None`.
-    pub(crate) fn check_report(&self, s: &ReportState) -> Result<(), String> {
+    pub(crate) fn check_report(&self, s: &ReportState, names: &Names) -> Result<(), String> {
         if let Some(tab) = s.settings.as_ref().and_then(|m| m.get("data_tab")).and_then(Value::as_str).filter(|t| !t.is_empty()) {
-            if let Some(why) = self.tab_refusal("The report's data_tab", tab, TabWant::Table) {
+            if let Some(why) = self.tab_refusal(names, "The report's data_tab", tab, TabWant::Table) {
                 return Err(why);
             }
         }
@@ -109,9 +118,9 @@ impl MicroParquetApp {
             let what = format!("Block {}", i + 1);
             let tab = b.get("content").and_then(|c| c.get("tab")).and_then(Value::as_str).unwrap_or("");
             let refusal = match b.get("kind").and_then(Value::as_str).unwrap_or("") {
-                "Table" => self.tab_refusal(&what, tab, TabWant::Pivot),
-                "Chart" => self.tab_refusal(&what, tab, TabWant::Chart),
-                "Extended" => self.tab_refusal(&what, tab, TabWant::Table),
+                "Table" => self.tab_refusal(names, &what, tab, TabWant::Pivot),
+                "Chart" => self.tab_refusal(names, &what, tab, TabWant::Chart),
+                "Extended" => self.tab_refusal(names, &what, tab, TabWant::Table),
                 _ => None,
             };
             if let Some(why) = refusal {
@@ -131,7 +140,7 @@ impl MicroParquetApp {
     }
 
     /// Makes the dashboard match `want`; one undoable change. Returns whether anything changed.
-    pub(crate) fn apply_dashboard_state(&mut self, want: &DashboardState) -> bool {
+    pub(crate) fn apply_dashboard_state(&mut self, want: &DashboardState, kpis: Option<&micro_parquet::steps_lang::record_page::ListState>) -> bool {
         let Ok(now) = self.dashboard_page_state() else { return false };
         let mut want = want.clone();
         if want.settings.is_none() {
@@ -164,7 +173,17 @@ impl MicroParquetApp {
                 made.push((stand_in.clone(), self.model_ensure_key(*id)));
             }
         }
-        let built = dc::build(self.project.dashboard.as_ref(), &want, &names, &mut |k| made.iter().find(|(s, _)| s == k).map_or(k.to_string(), |(_, r)| r.clone()), &mut new_id);
+        // tabs the same text made (their stand-ins in the lines) now have keys
+        made.extend(self.planned_keys(&format!("{want:?}")));
+        // KPI cards on a page the lines delete go with it when the KPIs lines no longer list them
+        let mut old = self.project.dashboard.clone();
+        if let Some(d) = old.as_mut() {
+            for p in d.pages.iter_mut().filter(|p| !want.pages.items.iter().any(|w| w.name == p.title)) {
+                let title = p.title.clone();
+                p.items.retain(|it| !matches!(&it.kind, DashItemKind::Kpi(_)) || kpis.is_some_and(|k| kpi_listed(k, &title, it)));
+            }
+        }
+        let built = dc::build(old.as_ref(), &want, &names, &mut |k| made.iter().find(|(s, _)| s == k).map_or(k.to_string(), |(_, r)| r.clone()), &mut new_id);
         self.dashboard_ui.next_id = counter;
         match built {
             Ok(dash) => {
@@ -197,6 +216,7 @@ impl MicroParquetApp {
                 made.push((stand_in, self.model_ensure_key(id)));
             }
         }
+        made.extend(self.planned_keys(&format!("{want:?}")));
         let built = rc::build(Some(&self.shell6.report), &want, &mut |k| made.iter().find(|(s, _)| s == k).map_or(k.to_string(), |(_, r)| r.clone()));
         match built {
             Ok(design) => {
@@ -212,6 +232,47 @@ impl MicroParquetApp {
             }
         }
     }
+}
+
+impl MicroParquetApp {
+    /// For each open tab whose planned stand-in (`pages::planned_key`) is in `text`: the stand-in and the tab's project key.
+    fn planned_keys(&mut self, text: &str) -> Vec<(String, String)> {
+        let tabs: Vec<(u64, String)> = self.tabs.iter().map(|t| (t.id, t.title.clone())).collect();
+        let mut out = Vec::new();
+        for (id, title) in tabs {
+            let stand_in = micro_parquet::steps_lang::pages::planned_key(&title);
+            if text.contains(&stand_in.escape_debug().to_string()) {
+                out.push((stand_in, self.model_ensure_key(id)));
+            }
+        }
+        out
+    }
+
+    /// Why the dashboard lines cannot delete a page that has KPI cards the KPIs lines still list, or a picture; `None` when fine.
+    pub(crate) fn deleted_page_refusal(&self, want: &DashboardState, kpis: Option<&micro_parquet::steps_lang::record_page::ListState>) -> Option<String> {
+        let d = self.project.dashboard.as_ref()?;
+        for p in d.pages.iter().filter(|p| !want.pages.items.iter().any(|w| w.name == p.title)) {
+            if p.items.iter().any(|it| matches!(it.kind, DashItemKind::Image(_))) {
+                return Some(format!("The page \"{}\" has a picture on it, so a line cannot delete it yet (pictures get their own command later). Take the picture off on the Dashboard page first.", p.title));
+            }
+            for it in p.items.iter().filter(|it| matches!(it.kind, DashItemKind::Kpi(_))) {
+                if kpis.is_none() {
+                    return Some(format!("The page \"{}\" has KPI cards on it. Pick All in the list, so the KPIs lines can say they go too, or delete the cards first.", p.title));
+                }
+                if kpis.is_some_and(|k| kpi_listed(k, &p.title, it)) {
+                    return Some(format!("The page \"{}\" has KPI cards the KPIs lines still list. Delete those lines too, or keep the page.", p.title));
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Whether the KPIs lines `k` still list item `it` (a KPI card) on page `page`.
+fn kpi_listed(k: &micro_parquet::steps_lang::record_page::ListState, page: &str, it: &micro_parquet::dashboard::DashItem) -> bool {
+    let DashItemKind::Kpi(spec) = &it.kind else { return false };
+    let name = it.title_override.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| spec.title.clone());
+    k.items.iter().any(|e| e.group == page && e.name == name)
 }
 
 #[derive(Clone, Copy)]
