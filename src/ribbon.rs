@@ -370,7 +370,7 @@ fn analyse_items() -> Vec<Item> {
 }
 
 /// The buttons at the right end of the tab row: the filter bar, the sources pane and the Steps & Column panel.
-pub const SIDE_TOGGLES: [(&str, Act); 3] = [("Filter Bar", Act::Later(Later::NotBuilt)), ("Sources", Act::Later(Later::NotBuilt)), ("Steps & Column", Act::Cmd(I::TogglePanel))];
+pub const SIDE_TOGGLES: [(&str, Act); 3] = [("Filter Bar", Act::Cmd(I::ToggleFilterBar)), ("Sources", Act::Cmd(I::ToggleSources)), ("Steps & Column", Act::Cmd(I::TogglePanel))];
 
 fn acts_of(item: &Item) -> Vec<Act> {
     match item {

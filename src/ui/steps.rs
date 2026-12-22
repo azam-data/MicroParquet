@@ -441,56 +441,66 @@ impl MicroParquetApp {
             .frame(egui::Frame::none().fill(tk.surface))
             .show(ctx, |ui| {
                 theme::left_border(ui, tk.border);
-                // a thin row with the button that hides the panel, so the tabs below keep their whole width
-                let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::PANEL_HEAD_H), egui::Sense::hover());
-                let hide_rect = egui::Rect::from_min_size(egui::pos2(row.right() - theme::PANEL_HEAD_H - theme::SPACE_S, row.top()), egui::Vec2::splat(theme::PANEL_HEAD_H));
-                let hide = ui.interact(hide_rect, egui::Id::new("side_panel_hide"), egui::Sense::click()).on_hover_text("Hide the side panel. The page widens to the right edge.");
-                if hide.hovered() {
-                    ui.painter().rect_filled(hide_rect, theme::RADIUS_CONTROL, tk.grid);
-                }
-                ui.painter().text(hide_rect.center(), egui::Align2::CENTER_CENTER, theme::ph::CARET_DOUBLE_RIGHT, egui::FontId::proportional(theme::TEXT_BASE), tk.ink2);
-                self.ws.panel_toggle_rect = Some(hide_rect);
-                if hide.clicked() {
-                    hide_panel = true;
-                }
-                egui::Frame::none()
-                    .fill(tk.grid)
-                    .rounding(egui::Rounding::same(theme::RADIUS_PANEL))
-                    .inner_margin(theme::MARGIN_SEGMENTED)
-                    .outer_margin(theme::MARGIN_SEGMENTED_OUTER)
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-                            // v6 D3: the prototype's switch has Steps and Column only; SQL, Chart and Analytics join it while one of them is open
-                            let shown_tabs: Vec<RightTab> = visible.iter().copied().filter(|t| !self.use_shell6_rail || matches!(t, RightTab::Steps | RightTab::Column) || *t == self.right_tab).collect();
-                            let labels: Vec<(RightTab, String)> = shown_tabs.iter().map(|t| (*t, if *t == RightTab::Steps { if self.use_shell6_rail { format!("Steps ({})", n_steps) } else { format!("Steps \u{b7} {}", n_steps) } } else { t.name().to_string() })).collect();
-                            let room = ui.available_width() - (shown_tabs.len() as f32 - 1.0) * theme::SPACE_XS;
-                            let even = room / shown_tabs.len() as f32;
-                            // R6: the new shell's panel has five tabs (Analytics too): each is as wide as its name, and the room
-                            // left is shared; the Classic layout keeps equal tabs
-                            let text_w: Vec<f32> = labels
-                                .iter()
-                                .map(|(_, l)| egui::WidgetText::from(theme::semibold(l.clone())).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x + 2.0 * theme::SIDE_TAB_PAD_X)
-                                .collect();
-                            let spare = (room - text_w.iter().sum::<f32>()).max(0.0) / shown_tabs.len() as f32;
-                            let widths: Vec<f32> = if self.use_shell6_rail { text_w.iter().map(|w| w + spare).collect() } else { vec![even; shown_tabs.len()] };
-                            if self.use_shell6_rail {
-                                ui.spacing_mut().button_padding.x = theme::SIDE_TAB_PAD_X;
-                            }
-                            for (i, (tab, label)) in labels.into_iter().enumerate() {
-                                let w = widths.get(i).copied().unwrap_or(even);
-                                let on = self.right_tab == tab;
-                                let text = theme::semibold(label).color(if on { tk.ink } else { tk.muted });
-                                let btn = egui::Button::new(text)
-                                    .fill(if on { tk.surface } else { egui::Color32::TRANSPARENT })
-                                    .stroke(egui::Stroke::NONE)
-                                    .rounding(egui::Rounding::same(theme::RADIUS_CONTROL));
-                                if ui.add_sized([w, theme::SEGMENT_BTN_H], btn).clicked() {
-                                    self.right_tab = tab;
+                if self.use_shell6_rail {
+                    // v6 D6: the prototype's switch (`p-2 border-b`, `.pv-seg`), no hide button (the ribbon's Steps & Column hides it)
+                    let head_top = ui.cursor().top();
+                    if let Some(t) = self.side_switch6(ui, &visible, n_steps + 1) {
+                        self.right_tab = t;
+                    }
+                    // the panel is on screen (read by the tests and the hint layout; the ribbon's Steps & Column hides it)
+                    self.ws.panel_toggle_rect = Some(egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), head_top), egui::pos2(ui.max_rect().right(), ui.cursor().top())));
+                } else {
+                    // a thin row with the button that hides the panel, so the tabs below keep their whole width
+                    let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::PANEL_HEAD_H), egui::Sense::hover());
+                    let hide_rect = egui::Rect::from_min_size(egui::pos2(row.right() - theme::PANEL_HEAD_H - theme::SPACE_S, row.top()), egui::Vec2::splat(theme::PANEL_HEAD_H));
+                    let hide = ui.interact(hide_rect, egui::Id::new("side_panel_hide"), egui::Sense::click()).on_hover_text("Hide the side panel. The page widens to the right edge.");
+                    if hide.hovered() {
+                        ui.painter().rect_filled(hide_rect, theme::RADIUS_CONTROL, tk.grid);
+                    }
+                    ui.painter().text(hide_rect.center(), egui::Align2::CENTER_CENTER, theme::ph::CARET_DOUBLE_RIGHT, egui::FontId::proportional(theme::TEXT_BASE), tk.ink2);
+                    self.ws.panel_toggle_rect = Some(hide_rect);
+                    if hide.clicked() {
+                        hide_panel = true;
+                    }
+                    egui::Frame::none()
+                        .fill(tk.grid)
+                        .rounding(egui::Rounding::same(theme::RADIUS_PANEL))
+                        .inner_margin(theme::MARGIN_SEGMENTED)
+                        .outer_margin(theme::MARGIN_SEGMENTED_OUTER)
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
+                                // v6 D3: the prototype's switch has Steps and Column only; SQL, Chart and Analytics join it while one of them is open
+                                let shown_tabs: Vec<RightTab> = visible.iter().copied().filter(|t| !self.use_shell6_rail || matches!(t, RightTab::Steps | RightTab::Column) || *t == self.right_tab).collect();
+                                let labels: Vec<(RightTab, String)> = shown_tabs.iter().map(|t| (*t, if *t == RightTab::Steps { if self.use_shell6_rail { format!("Steps ({})", n_steps) } else { format!("Steps \u{b7} {}", n_steps) } } else { t.name().to_string() })).collect();
+                                let room = ui.available_width() - (shown_tabs.len() as f32 - 1.0) * theme::SPACE_XS;
+                                let even = room / shown_tabs.len() as f32;
+                                // R6: the new shell's panel has five tabs (Analytics too): each is as wide as its name, and the room
+                                // left is shared; the Classic layout keeps equal tabs
+                                let text_w: Vec<f32> = labels
+                                    .iter()
+                                    .map(|(_, l)| egui::WidgetText::from(theme::semibold(l.clone())).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x + 2.0 * theme::SIDE_TAB_PAD_X)
+                                    .collect();
+                                let spare = (room - text_w.iter().sum::<f32>()).max(0.0) / shown_tabs.len() as f32;
+                                let widths: Vec<f32> = if self.use_shell6_rail { text_w.iter().map(|w| w + spare).collect() } else { vec![even; shown_tabs.len()] };
+                                if self.use_shell6_rail {
+                                    ui.spacing_mut().button_padding.x = theme::SIDE_TAB_PAD_X;
                                 }
-                            }
+                                for (i, (tab, label)) in labels.into_iter().enumerate() {
+                                    let w = widths.get(i).copied().unwrap_or(even);
+                                    let on = self.right_tab == tab;
+                                    let text = theme::semibold(label).color(if on { tk.ink } else { tk.muted });
+                                    let btn = egui::Button::new(text)
+                                        .fill(if on { tk.surface } else { egui::Color32::TRANSPARENT })
+                                        .stroke(egui::Stroke::NONE)
+                                        .rounding(egui::Rounding::same(theme::RADIUS_CONTROL));
+                                    if ui.add_sized([w, theme::SEGMENT_BTN_H], btn).clicked() {
+                                        self.right_tab = tab;
+                                    }
+                                }
+                            });
                         });
-                    });
+                }
                 // the tab under the switch: it scrolls when it is taller than what is left
                 let panel_h = ui.available_height();
                 let tab = self.right_tab;
@@ -635,7 +645,7 @@ impl MicroParquetApp {
 
     /// Applies a change to the active tab's steps (recorded for undo) and refreshes the view.
     /// `f` returns `None` when it changed nothing, or the step to select afterwards.
-    fn edit_steps(&mut self, status: &str, f: impl FnOnce(&mut Vec<TransformStep>) -> Option<Option<usize>>) {
+    pub(crate) fn edit_steps(&mut self, status: &str, f: impl FnOnce(&mut Vec<TransformStep>) -> Option<Option<usize>>) {
         let idx = self.active_tab;
         let Some(tab) = self.tabs.get_mut(idx) else {
             return;
@@ -821,7 +831,7 @@ impl MicroParquetApp {
     }
 
     /// Opens the editor for step `i`, prefilled (its tool modal, the filter or the sort editor).
-    fn edit_step_dialog(&mut self, i: usize) {
+    pub(crate) fn edit_step_dialog(&mut self, i: usize) {
         if !self.open_step_editor(i) {
             self.status_message = "This step has no editor (Set to Number, SQL): delete it and add it again.".to_string();
         }
@@ -843,6 +853,12 @@ impl MicroParquetApp {
                 ui.label(theme::bold("Calendar").color(tk.ink));
                 ui.add(egui::Label::new(egui::RichText::new(note).color(tk.muted)).wrap());
             });
+            return;
+        }
+        // v6 D6: the new shell draws the prototype's numbered cards
+        if self.use_shell6_rail {
+            let ctx = ui.ctx().clone();
+            self.render_step_cards6(ui, panel_h, &ctx);
             return;
         }
         let mut open_schema = false;

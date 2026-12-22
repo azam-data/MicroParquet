@@ -508,3 +508,14 @@ Report: docs/v6-c3-decisions.md. Use `synthetic_2000_rows.csv` and the two PDFs 
 - [ ] Import `31Jul2026.pdf` and `25_october_2026.pdf` with their saved recipes: each table comes in, totals equal the PDF.
 - [ ] Save the project, then Projects ▸ Sources and next month… and Check files: time it; nothing is changed until you press Update all.
 - [ ] Python step: only if the Python pack is next to the app; first open must not delay start-up.
+
+## D6: the Data page body and the app's size
+Choices and gaps: docs/v6-d6-decisions.md. Pictures: pivotry/v6-shots/d6/.
+- [ ] First start on the 1920 x 1040 screen (Windows at 100%), with no zoom saved: the app opens at App 125%. On the office laptop (Windows at 125%) it opens at 105%. A zoom you set yourself stays.
+- [ ] Open a CSV: the Data page shows Queries & Sources on the left, a ruled grid with one light summary row (Σ, "Count · 36 ▾"), and numbered step cards with their code line on the right.
+- [ ] Click a table in Queries & Sources: it opens. Right-click it: rename, duplicate, close. The ribbon's Sources button hides the pane.
+- [ ] Click a heading's ▾: sort and copy. Click a summary cell: Sum, Average, Weighted average, Min, Max, Count, Distinct, None.
+- [ ] Filter Bar (ribbon): pick a column, type a word, press Enter: one filter step is added; Undo takes it back.
+- [ ] Hover a step card: ✕ deletes it (Undo brings it back). Right-click: edit, move, turn off, duplicate. Edit Full Pipeline Script opens the step log editor.
+- [ ] Status bar: click "Control [Balance]" to pick another number column or none; that column is tinted in the grid.
+- [ ] A file with more than 100 rows: a slim "Rows 1–100 of …" row with arrows under the grid.

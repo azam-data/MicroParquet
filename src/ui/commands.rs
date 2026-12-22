@@ -92,6 +92,8 @@ pub fn command_icon(id: CommandId) -> &'static str {
         | CommandId::ScaleRaw => ph::HASH,
         CommandId::DecimalsUp | CommandId::DecimalsDown => ph::PERCENT,
         CommandId::TogglePanel => ph::SIDEBAR_SIMPLE,
+        CommandId::ToggleFilterBar => ph::FUNNEL,
+        CommandId::ToggleSources => ph::LIST,
         CommandId::SqlEditor => ph::TERMINAL_WINDOW,
         CommandId::PythonEditor => ph::CODE,
         CommandId::ToggleChart => ph::CHART_BAR,
@@ -455,6 +457,8 @@ impl MicroParquetApp {
             CommandId::DecimalsUp => self.global_decimals = (self.global_decimals + 1).min(6),
             CommandId::DecimalsDown => self.global_decimals = self.global_decimals.saturating_sub(1),
             CommandId::TogglePanel => self.show_steps_sidebar = !self.show_steps_sidebar,
+            CommandId::ToggleFilterBar => self.shell6.data.filter_bar = !self.shell6.data.filter_bar,
+            CommandId::ToggleSources => self.shell6.data.sources = !self.shell6.data.sources,
             // U3: the Chart button opens the chart dialog (closes it when it is open); it no longer goes to the Data side panel
             CommandId::ToggleChart => self.toggle_chart_builder(),
             CommandId::ToggleSummary => self.show_summary_row = !self.show_summary_row,

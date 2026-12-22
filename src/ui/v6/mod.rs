@@ -5,6 +5,9 @@ pub mod dashboard;
 pub mod dashboard_canvas;
 pub mod dashboard_inspector;
 pub mod dashboard_menus;
+pub mod data_grid;
+pub mod data_page;
+pub mod data_steps;
 pub mod home;
 pub mod kpis;
 pub mod kpis_inspector;
@@ -117,6 +120,8 @@ pub mod words {
     pub const THEME_TIP: &str = "Toggle Light / Dark Mode";
     pub const SETTINGS_TIP: &str = "Workspace Settings";
     pub const NAME_TIP: &str = "The project's name. Click to rename it (the project file is renamed too)";
+    /// The name box of a project that has no name yet (Auto-Explore on a plain file starts one).
+    pub const UNTITLED_PROJECT: &str = "Untitled project";
     pub const NAME_NO_PROJECT_TIP: &str = "Not a project yet. Save keeps this work as a project, with a name of your own";
     pub const NAME_EMPTY: &str = "Type a name for the project.";
     pub const NAME_BAD_CHARS: &str = "A project name can't hold any of \\ / : * ? \" < > |";

@@ -104,6 +104,7 @@ impl MicroParquetApp {
         let mut pick_units: Option<NumberDisplayFormat> = None;
         self.log_status_message();
         let mut cancel_job: Option<u64> = None;
+        let mut pick_control: Option<Option<String>> = None;
         egui::TopBottomPanel::bottom("status_bar")
             .exact_height(theme::STATUS_BAR_H)
             .frame(egui::Frame::none().fill(c.surface).inner_margin(theme::MARGIN_STATUS_BAR))
@@ -181,6 +182,10 @@ impl MicroParquetApp {
                             theme::clipped_label(ui, egui::RichText::new(format!("{}  {}", theme::ph::WARNING, msg)).color(tk.warning), w)
                                 .on_hover_text(format!("{msg}: a step after the pivot (SQL, another group or pivot, a banking tool) changed its rows, so the pivot's subtotal and Grand total rows can no longer be told apart. The Rows count, the control total and the summary row may count them twice."));
                         }
+                        if tab.control_col.is_none() && self.use_shell6_rail && room_for(ui, status_text_w(ui, crate::ui::v6::data_page::words::CONTROL_NONE)) {
+                            let r = ui.add(egui::Label::new(crate::ui::v6::data_page::words::CONTROL_NONE).sense(egui::Sense::click())).on_hover_text(crate::ui::v6::data_page::words::CONTROL_TIP);
+                            pick_control = crate::ui::v6::data_page::control_menu(ui, &r, tab);
+                        }
                         if let (Some(col_name), None) = (&tab.control_col, tab.control_sum) {
                             let w = warn_w(ui);
                             let msg = format!("Control [{}]: \u{2014}", col_name);
@@ -192,8 +197,13 @@ impl MicroParquetApp {
                         }
                         if let (Some(col_name), Some(sum_val)) = (&tab.control_col, tab.control_sum) {
                             ui.spacing_mut().item_spacing.x = theme::STATUS_CONTROL_GAP;
-                            theme::clipped_label(ui, egui::RichText::new(format!("Control [{}]:", col_name)), bar_w * theme::STATUS_LABEL_SHARE)
+                            let ctl = theme::clipped_label(ui, egui::RichText::new(format!("Control [{}]:", col_name)), bar_w * theme::STATUS_LABEL_SHARE)
                                 .on_hover_text(col_name.clone());
+                            // v6 D6: the control column is chosen here (the Classic layout keeps its box above the grid)
+                            if self.use_shell6_rail {
+                                let ctl = ui.interact(ctl.rect, egui::Id::new("status_control"), egui::Sense::click()).on_hover_text(crate::ui::v6::data_page::words::CONTROL_TIP);
+                                pick_control = crate::ui::v6::data_page::control_menu(ui, &ctl, tab);
+                            }
                             // in the column's own display format, with thousands separators ("44,940.64 Cr")
                             let spec = tab.col_formats.get(col_name.as_str());
                             let scale = micro_parquet::models::resolved_scale(col_name, spec, self.num_format);
@@ -470,6 +480,11 @@ impl MicroParquetApp {
         }
         if replace_breaks {
             self.replace_line_breaks_with_spaces();
+        }
+        if let Some(p) = pick_control {
+            if self.set_control_column(p) {
+                self.refresh_active_tab(true);
+            }
         }
         if reset_baseline_clicked {
             if let Some(tab) = self.tabs.get_mut(self.active_tab) {

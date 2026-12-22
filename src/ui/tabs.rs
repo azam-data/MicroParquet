@@ -643,6 +643,8 @@ impl MicroParquetApp {
         if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Data {
             let rects = self.render_data_ribbon(ctx);
             self.ws.bar_rects.extend(rects);
+            // v6 D6: the tables are listed in the Queries & Sources pane, as in the prototype (no tab strip)
+            return;
         }
         // the tabs of the view (the Model and Dashboard views have none)
         let view = self.ws.view;
@@ -651,13 +653,8 @@ impl MicroParquetApp {
             return;
         }
         let tk = theme::active_tokens(self.dark_mode);
-        let mut remove_from_report: Option<usize> = None;
-        let mut send_to_report_tab: Option<usize> = None;
+        let mut pick: Option<TabPick> = None;
         let mut tab_to_close: Option<usize> = None;
-        let mut duplicate_tab: Option<usize> = None;
-        let mut explore_tab_idx: Option<usize> = None;
-        let mut rerun_tab: Option<usize> = None;
-        let mut save_run_tab: Option<usize> = None;
         let mut select: Option<usize> = None;
         let mut new_tab = false;
         let mut fresh_shelves = false;
@@ -759,43 +756,8 @@ impl MicroParquetApp {
                                 }
                                 let resp = if shown != title { resp.on_hover_text(title.clone()) } else { resp };
                                 resp.context_menu(|ui| {
-                                    if ui.button("Rename").clicked() {
-                                        start_rename = Some(idx);
-                                        ui.close_menu();
-                                    }
-                                    if ui.button("Duplicate view").clicked() {
-                                        duplicate_tab = Some(idx);
-                                        ui.close_menu();
-                                    }
-                                    if self.project.report_ids.contains(&tab_id) {
-                                        if ui.button("Remove from report").on_hover_text("The table stays in the Data view").clicked() {
-                                            remove_from_report = Some(idx);
-                                            ui.close_menu();
-                                        }
-                                    } else if !self.chart_tabs.contains_key(&tab_id) && !self.tab_is_pivot(idx) {
-                                        if ui.button("Explore this table").on_hover_text("Build a reconciled starter dashboard from this table offline").clicked() {
-                                            explore_tab_idx = Some(idx);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Send to report").on_hover_text("Show this table in the Report view too").clicked() {
-                                            send_to_report_tab = Some(idx);
-                                            ui.close_menu();
-                                        }
-                                    }
-                                    if self.tabs.get(idx).is_some_and(crate::ui::runs::tab_can_be_saved) {
-                                        ui.separator();
-                                        if ui.button("Re-run with changes").on_hover_text("Open the tool's dialog with the inputs of this result").clicked() {
-                                            rerun_tab = Some(idx);
-                                            ui.close_menu();
-                                        }
-                                        if ui.button("Save run\u{2026}").on_hover_text("Save the inputs of this result in portable_data/runs").clicked() {
-                                            save_run_tab = Some(idx);
-                                            ui.close_menu();
-                                        }
-                                    }
-                                    if ui.button("Close tab").clicked() {
-                                        tab_to_close = Some(idx);
-                                        ui.close_menu();
+                                    if let Some(p) = self.tab_menu(ui, idx, tab_id) {
+                                        pick = Some(p);
                                     }
                                 });
                                 report.cells.push(TabCell { index: idx, tab: rect, label: label_rect, close: close_rect, shown, full: title });
@@ -847,35 +809,96 @@ impl MicroParquetApp {
         if new_tab {
             self.initiate_file_open(false);
         }
-        if let Some(idx) = remove_from_report {
-            self.remove_from_report(idx);
-        }
-        if let Some(idx) = send_to_report_tab {
-            if idx != self.active_tab {
-                self.active_tab = idx;
-            }
-            self.send_to_report();
-        }
-        if let Some(idx) = rerun_tab {
-            self.rerun_tab_with_changes(idx);
-        }
-        if let Some(idx) = save_run_tab {
-            self.open_save_run(idx);
-        }
-        if let Some(idx) = duplicate_tab {
-            if let Some(orig) = self.tabs.get(idx).cloned() {
-                let mut cloned = orig;
-                cloned.title = unique_tab_title(&self.tabs, &format!("View of {}", cloned.title));
-                cloned.id = self.next_tab_id();
-                self.tabs.push(cloned);
-                self.active_tab = self.tabs.len() - 1;
-            }
-        }
-        if let Some(idx) = explore_tab_idx {
-            self.explore_tab(idx);
+        if let Some(p) = pick {
+            self.apply_tab_pick(p);
         }
         if let Some(idx) = tab_to_close {
             self.close_tab_by_user(idx);
+        }
+    }
+}
+
+/// v6 D6: what a table's right-click menu asked for (the tab strip and the Queries & Sources pane share it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TabPick {
+    Rename(usize),
+    Duplicate(usize),
+    RemoveFromReport(usize),
+    Explore(usize),
+    SendToReport(usize),
+    Rerun(usize),
+    SaveRun(usize),
+    Close(usize),
+}
+
+impl MicroParquetApp {
+    /// The menu of the table at `idx`: rename, duplicate, report, explore, re-run, close.
+    pub(crate) fn tab_menu(&self, ui: &mut egui::Ui, idx: usize, tab_id: u64) -> Option<TabPick> {
+        let mut pick = None;
+        if ui.button("Rename").clicked() {
+            pick = Some(TabPick::Rename(idx));
+        }
+        if ui.button("Duplicate view").clicked() {
+            pick = Some(TabPick::Duplicate(idx));
+        }
+        if self.project.report_ids.contains(&tab_id) {
+            if ui.button("Remove from report").on_hover_text("The table stays in the Data view").clicked() {
+                pick = Some(TabPick::RemoveFromReport(idx));
+            }
+        } else if !self.chart_tabs.contains_key(&tab_id) && !self.tab_is_pivot(idx) {
+            if ui.button("Explore this table").on_hover_text("Build a reconciled starter dashboard from this table offline").clicked() {
+                pick = Some(TabPick::Explore(idx));
+            }
+            if ui.button("Send to report").on_hover_text("Show this table in the Report view too").clicked() {
+                pick = Some(TabPick::SendToReport(idx));
+            }
+        }
+        if self.tabs.get(idx).is_some_and(crate::ui::runs::tab_can_be_saved) {
+            ui.separator();
+            if ui.button("Re-run with changes").on_hover_text("Open the tool's dialog with the inputs of this result").clicked() {
+                pick = Some(TabPick::Rerun(idx));
+            }
+            if ui.button("Save run\u{2026}").on_hover_text("Save the inputs of this result in portable_data/runs").clicked() {
+                pick = Some(TabPick::SaveRun(idx));
+            }
+        }
+        if ui.button("Close tab").clicked() {
+            pick = Some(TabPick::Close(idx));
+        }
+        if pick.is_some() {
+            ui.close_menu();
+        }
+        pick
+    }
+
+    /// Does what the table's menu asked for.
+    pub(crate) fn apply_tab_pick(&mut self, pick: TabPick) {
+        match pick {
+            TabPick::Rename(idx) => {
+                if let Some(t) = self.tabs.get(idx) {
+                    self.tab_rename = Some(TabRename { tab_id: t.id, text: t.title.clone(), focused: false });
+                }
+            }
+            TabPick::Duplicate(idx) => {
+                if let Some(orig) = self.tabs.get(idx).cloned() {
+                    let mut cloned = orig;
+                    cloned.title = unique_tab_title(&self.tabs, &format!("View of {}", cloned.title));
+                    cloned.id = self.next_tab_id();
+                    self.tabs.push(cloned);
+                    self.active_tab = self.tabs.len() - 1;
+                }
+            }
+            TabPick::RemoveFromReport(idx) => self.remove_from_report(idx),
+            TabPick::Explore(idx) => self.explore_tab(idx),
+            TabPick::SendToReport(idx) => {
+                if idx != self.active_tab {
+                    self.active_tab = idx;
+                }
+                self.send_to_report();
+            }
+            TabPick::Rerun(idx) => self.rerun_tab_with_changes(idx),
+            TabPick::SaveRun(idx) => self.open_save_run(idx),
+            TabPick::Close(idx) => self.close_tab_by_user(idx),
         }
     }
 }

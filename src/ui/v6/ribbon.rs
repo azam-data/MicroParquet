@@ -262,7 +262,12 @@ impl MicroParquetApp {
             let w = xs_w(ui, label);
             let r = egui::Rect::from_min_size(egui::pos2(right - w, cy - h * theme::HALF), egui::vec2(w, h));
             right = r.left() - theme::RIBBON_TOGGLE_GAP;
-            let on = matches!(act, Act::Cmd(CommandId::TogglePanel)) && self.show_steps_sidebar;
+            let on = match act {
+                Act::Cmd(CommandId::TogglePanel) => self.show_steps_sidebar,
+                Act::Cmd(CommandId::ToggleFilterBar) => self.shell6.data.filter_bar,
+                Act::Cmd(CommandId::ToggleSources) => self.shell6.data.sources,
+                _ => false,
+            };
             self.ribbon_button(ui, ctx, r, label, *act, Style::Plain, on, c, rects);
         }
     }
