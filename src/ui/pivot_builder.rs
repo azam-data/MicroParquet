@@ -242,6 +242,9 @@ fn fingerprint<T: std::fmt::Debug>(x: &T) -> u64 {
 /// What the pivot's input is: which tab, the steps it sees, and a title for the dialog.
 struct PivotInput {
     tab_id: u64,
+    /// The tab whose model links, date link, measures and "Treat as" the pivot uses: the data tab a pivot tab was made from
+    /// (found by its source and steps), else the tab itself.
+    ctx_tab: u64,
     source: TabSource,
     steps: Vec<TransformStep>,
     tab_title: String,
@@ -295,14 +298,15 @@ impl MicroParquetApp {
         if let Some(ed) = &self.editing {
             let tab = self.tabs.iter().find(|t| t.id == ed.tab_id)?;
             let n = ed.index.min(tab.steps.len());
-            return Some(PivotInput { tab_id: tab.id, source: tab.source.clone(), steps: tab.steps[..n].to_vec(), tab_title: tab.title.clone(), after_step: n });
+            let ctx_tab = self.pivot_origin_tab(tab.id).unwrap_or(tab.id);
+            return Some(PivotInput { tab_id: tab.id, ctx_tab, source: tab.source.clone(), steps: tab.steps[..n].to_vec(), tab_title: tab.title.clone(), after_step: n });
         }
         let tab = self.tabs.get(self.active_tab)?;
         let n = match self.insert_after {
             Some(i) => (i + 1).min(tab.steps.len()),
             None => tab.exec_steps.min(tab.steps.len()),
         };
-        Some(PivotInput { tab_id: tab.id, source: tab.source.clone(), steps: tab.steps[..n].to_vec(), tab_title: tab.title.clone(), after_step: n })
+        Some(PivotInput { tab_id: tab.id, ctx_tab: self.pivot_origin_tab(tab.id).unwrap_or(tab.id), source: tab.source.clone(), steps: tab.steps[..n].to_vec(), tab_title: tab.title.clone(), after_step: n })
     }
 
     /// Sends the settings to the worker when they changed since the last preview.
@@ -311,7 +315,11 @@ impl MicroParquetApp {
             return;
         };
         let rows = self.pivot_preview_rows_wanted();
-        self.pivot_builder.spec.data_tab = self.pivot_data_tab(input.tab_id);
+        // a pivot edited where its data tab can't be found keeps the key it was made with
+        let data_tab = self.pivot_data_tab(input.ctx_tab);
+        if !(data_tab.is_empty() && self.editing.is_some()) {
+            self.pivot_builder.spec.data_tab = data_tab;
+        }
         let token = fingerprint(&(&self.pivot_builder.spec, micro_parquet::steps_edit::pipeline_hash(&input.source, &input.steps), rows));
         if self.pivot_builder.submitted == Some(token) {
             return;
@@ -396,7 +404,7 @@ impl MicroParquetApp {
             return *k;
         }
         // a lookup field (Phase 9 M1) is the kind its lookup column is
-        let tab = self.pivot_input().map(|i| i.tab_id);
+        let tab = self.pivot_input().map(|i| i.ctx_tab);
         tab.and_then(|t| self.model_field_named(t, field)).map(|(_, dt, _)| FieldKind::of(&dt)).unwrap_or(FieldKind::Other)
     }
 
@@ -421,14 +429,14 @@ impl MicroParquetApp {
 
     /// True when the builder's tab is a date-linked data tab, so a value can have a time aggregation.
     fn pivot_has_time_choices(&self) -> bool {
-        self.pivot_input().is_some_and(|i| !self.pivot_data_tab(i.tab_id).is_empty())
+        self.pivot_input().is_some_and(|i| !self.pivot_data_tab(i.ctx_tab).is_empty())
     }
 
     /// The named measures of the builder's tab (Phase 9 M5), in the order the model has them.
     /// R11: then the formula measures of the project (they read any table, so they are listed for every tab).
     pub(crate) fn pivot_measures(&self) -> Vec<String> {
         let Some(input) = self.pivot_input() else { return Vec::new() };
-        let key = self.pivot_data_tab(input.tab_id);
+        let key = self.pivot_data_tab(input.ctx_tab);
         let column = |n: &str| self.pivot_builder.fields.iter().any(|(c, _)| c == n);
         let mut out: Vec<String> = if key.is_empty() { Vec::new() } else { self.project.model.measures.iter().filter(|m| m.tab() == key && !column(m.name())).map(|m| m.name().to_string()).collect() };
         for f in &self.project.model.formula_measures {
@@ -455,7 +463,7 @@ impl MicroParquetApp {
         // a column tagged as a balance, a flow or a YTD balance gets the aggregation its tag sets (Phase 9 M3)
         if kind == FieldKind::Number {
             if let Some(input) = self.pivot_input() {
-                let key = self.pivot_data_tab(input.tab_id);
+                let key = self.pivot_data_tab(input.ctx_tab);
                 if let Some(tag) = (!key.is_empty()).then(|| self.column_tag(&key, field)).flatten() {
                     let agg = tag.default_agg();
                     if !self.pivot_builder.spec.values.iter().any(|v| v.field == field && v.time.is_some_and(|t| t.agg == agg)) {
@@ -467,7 +475,7 @@ impl MicroParquetApp {
         let numbers: Vec<String> = self.pivot_builder.fields.iter().filter(|(_, k)| *k == FieldKind::Number).map(|(n, _)| n.clone()).collect();
         // M2: a rate is what "Treat as" says on the pivot's own table, else what the name says; it is weighted by the control
         // column, else by the table's balance column (as the shelves weigh it), and a plain average only when there is neither
-        let source = self.pivot_input().and_then(|i| self.tabs.iter().find(|t| t.id == i.tab_id)).or(self.tabs.get(self.active_tab));
+        let source = self.pivot_input().and_then(|i| self.tabs.iter().find(|t| t.id == i.ctx_tab)).or(self.tabs.get(self.active_tab));
         let roles = source.map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
         let control = self.tabs.get(self.active_tab).and_then(|t| t.control_col.clone());
         let (mut agg, mut weight) = match kind {
@@ -517,7 +525,7 @@ impl MicroParquetApp {
         }
         // a lookup field (Phase 9 M1) is registered in the spec when it is first put in an area; a broken link's field is refused
         if !self.pivot_builder.fields.iter().any(|(n, _)| n == field) && !self.pivot_builder.spec.model_fields.iter().any(|m| m.name == field) {
-            if let Some((r, _, refusal)) = self.pivot_input().and_then(|i| self.model_field_named(i.tab_id, field)) {
+            if let Some((r, _, refusal)) = self.pivot_input().and_then(|i| self.model_field_named(i.ctx_tab, field)) {
                 if let Some(why) = refusal {
                     self.pivot_builder.preview = Some(Err(why));
                     return;
@@ -1033,7 +1041,7 @@ impl MicroParquetApp {
                 }
             }
             // Phase 9 M1: the links of the tab, under its own columns: "Branch master ›" expands to the lookup's columns
-            let tab_id = self.pivot_input().map(|i| i.tab_id);
+            let tab_id = self.pivot_input().map(|i| i.ctx_tab);
             let groups = tab_id.map(|t| self.model_groups_for(t)).unwrap_or_default();
             let mut shown_any = !list.is_empty();
             for g in &groups {
@@ -1452,39 +1460,9 @@ impl MicroParquetApp {
             // the list opens under the box and must end inside the window: it scrolls when the room is short
             let list_h = (ui.ctx().screen_rect().bottom() - ui.cursor().top() - theme::PIVOT_AGG_LIST_MARGIN).clamp(theme::PIVOT_AGG_LIST_MIN_H, theme::PIVOT_AGG_LIST_H);
             let box_w = if time.is_some() { theme::PIVOT_COMBO_TIME_W } else { theme::PIVOT_COMBO_AGG_W };
-            let is_formula = time.is_none() && agg == PivotAgg::Formula;
-            let is_measure = is_formula || time.is_some_and(|t| t.agg == TimeAgg::Measure);
-            let shown = match time {
-                Some(_t) if is_measure => "Measure",
-                Some(t) => t.agg.label(),
-                None => agg.label(),
-            };
+            let shown = crate::ui::pivot_value_ui::agg_shown(agg, time);
             let combo = egui::ComboBox::from_id_salt(("pivot_agg", i)).width(box_w - ui.spacing().interact_size.y).height(list_h).selected_text(shown).show_ui(ui, |ui| {
-                if is_formula {
-                    ui.label(egui::RichText::new("A formula measure: edit it in Measures").color(tk.muted));
-                    return;
-                }
-                if is_measure {
-                    ui.label(egui::RichText::new("A named measure: edit it in Model \u{25b8} Measures\u{2026}").color(tk.muted));
-                    return;
-                }
-                for a in PivotAgg::all() {
-                    if numeric || matches!(a, PivotAgg::Count | PivotAgg::CountDistinct) {
-                        if ui.selectable_label(time.is_none() && agg == *a, a.label()).clicked() {
-                            agg = *a;
-                            time = None;
-                        }
-                    }
-                }
-                // on a date-linked data tab: the aggregations over time (Phase 9 M3)
-                if time_choices {
-                    ui.separator();
-                    for t in TimeAgg::all() {
-                        if (numeric || !t.needs_number()) && ui.selectable_label(time.map(|x| x.agg) == Some(*t), t.label()).clicked() {
-                            time = Some(TimeValue { agg: *t, ..time.unwrap_or_default() });
-                        }
-                    }
-                }
+                let _ = crate::ui::pivot_value_ui::agg_choices(ui, numeric, time_choices, &mut agg, &mut time, tk.muted);
             });
             agg_rect = combo.response.rect;
             if let Some(mut t) = time {
@@ -1498,72 +1476,8 @@ impl MicroParquetApp {
                 }
                 let mut choices: Vec<(String, egui::Rect)> = Vec::new();
                 egui::popup::popup_below_widget(ui, pid, &btn, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-                    use micro_parquet::models::{Smooth, TimePartial, TimeShift, TimeShow, TimeWindow};
                     ui.set_min_width(theme::PIVOT_TIME_POPUP_W);
-                    let pick = |ui: &mut egui::Ui, group: &str, label: &str, on: bool, enabled: bool, choices: &mut Vec<(String, egui::Rect)>| -> bool {
-                        let r = ui.add_enabled(enabled, egui::SelectableLabel::new(on, label));
-                        choices.push((format!("{group}:{label}"), r.rect));
-                        r.clicked()
-                    };
-                    egui::Grid::new(("pivot_time_grid", i)).num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-                        for (heading, rolling) in [("Window", false), ("Rolling", true)] {
-                            ui.label(egui::RichText::new(heading).color(tk.muted));
-                            ui.horizontal(|ui| {
-                                for w in TimeWindow::all().iter().filter(|w| w.rolling_months().is_some() == rolling) {
-                                    if pick(ui, "window", w.label(), t.window == *w, true, &mut choices) {
-                                        t.window = *w;
-                                        if *w != TimeWindow::Period {
-                                            t.smooth = Smooth::None;
-                                        }
-                                    }
-                                }
-                            });
-                            ui.end_row();
-                        }
-                        ui.label(egui::RichText::new("Average").color(tk.muted));
-                        ui.horizontal(|ui| {
-                            for x in Smooth::all() {
-                                if pick(ui, "average", if *x == Smooth::None { "None" } else { x.label().trim_start_matches("Moving average of ") }, t.smooth == *x, *x == Smooth::None || (t.window == TimeWindow::Period && t.shift == TimeShift::None), &mut choices) {
-                                    t.smooth = *x;
-                                }
-                            }
-                        });
-                        ui.end_row();
-                        ui.label(egui::RichText::new("Shift").color(tk.muted));
-                        ui.horizontal(|ui| {
-                            for x in TimeShift::all() {
-                                if pick(ui, "shift", x.label(), t.shift == *x, true, &mut choices) {
-                                    t.shift = *x;
-                                    if *x == TimeShift::None {
-                                        t.show = TimeShow::Value;
-                                    } else {
-                                        t.smooth = Smooth::None;
-                                    }
-                                }
-                            }
-                        });
-                        ui.end_row();
-                        ui.label(egui::RichText::new("Show").color(tk.muted));
-                        ui.horizontal(|ui| {
-                            for x in TimeShow::all() {
-                                if pick(ui, "show", x.label(), t.show == *x, *x == TimeShow::Value || t.shift != TimeShift::None, &mut choices) {
-                                    t.show = *x;
-                                }
-                            }
-                        });
-                        ui.end_row();
-                        ui.label(egui::RichText::new("Partial period").color(tk.muted));
-                        ui.horizontal(|ui| {
-                            for x in TimePartial::all() {
-                                if pick(ui, "partial", x.label(), t.partial == *x, t.shift != TimeShift::None, &mut choices) {
-                                    t.partial = *x;
-                                }
-                            }
-                        });
-                        ui.end_row();
-                    });
-                    ui.label(egui::RichText::new("YTD is the running total that starts again each fiscal year; Rolling 3M and 12M read the calendar months ending with the row; Average 3, 6 or 12 is a moving average of the periods.").size(theme::TEXT_LABEL).color(tk.muted));
-                    ui.label(egui::RichText::new(if t.shift == TimeShift::None { "A difference or % change needs a shift." } else { "Same days: the shifted window has the same day numbers; Full period: all of it." }).size(theme::TEXT_LABEL).color(tk.muted));
+                    crate::ui::pivot_value_ui::time_options(ui, i, &mut t, tk.muted, &mut choices);
                 });
                 let open = ui.memory(|m| m.is_popup_open(pid));
                 ui.ctx().data_mut(|d| {
@@ -1575,8 +1489,7 @@ impl MicroParquetApp {
                 });
                 time = Some(t);
             }
-            let wavg = time.map(|t| t.agg == TimeAgg::WAvgAtClosing).unwrap_or(agg == PivotAgg::WeightedAvg);
-            if wavg {
+            if crate::ui::pivot_value_ui::is_wavg(agg, time) {
                 ui.label(egui::RichText::new("by").color(tk.muted));
                 let shown = weight.clone().unwrap_or_else(|| "choose".to_string());
                 crate::ui::colpick::SearchCombo::from_id_salt(("pivot_weight", i)).width(theme::PIVOT_COMBO_WEIGHT_W - ui.spacing().interact_size.y).selected_text(shown).show_ui(ui, numbers.len(), |ui, q| {
@@ -1595,13 +1508,7 @@ impl MicroParquetApp {
         });
         if agg != v.agg || weight != v.weight_col || time != v.time {
             if let Some(slot) = self.pivot_builder.spec.values.get_mut(i) {
-                slot.agg = agg;
-                slot.time = time;
-                let wavg = time.map(|t| t.agg == TimeAgg::WAvgAtClosing).unwrap_or(agg == PivotAgg::WeightedAvg);
-                if wavg && weight.is_none() {
-                    weight = numbers.iter().find(|n| **n != slot.field).cloned();
-                }
-                slot.weight_col = if wavg { weight } else { None };
+                crate::ui::pivot_value_ui::settle_value(slot, agg, time, weight, &numbers);
             }
         }
         (rect, removed, agg_rect)

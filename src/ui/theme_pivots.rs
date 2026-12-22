@@ -68,3 +68,28 @@ pub const PIV_CHIP_X: f32 = 10.0;
 /// The Export menu's least width and the longest tab title (the prototype lets a tab grow; a tab here is cut with "\u{2026}").
 pub const PIV_EXPORT_MENU_W: f32 = 190.0;
 pub const PIV_TAB_MAX_TEXT_W: f32 = 220.0;
+/// The least width of a tab's name while it is renamed (the prototype has no rename; a box narrower than this is hard to type in).
+pub const PIV_TAB_RENAME_W: f32 = 120.0;
+/// The boxes from the wells (`openPivotValuePopover`, `openPivotFilterPopover`): `w-[255px]` / `w-[248px]`, `rounded-xl p-3 space-y-2.5
+/// text-[11.5px]`, shadow-lg; labels `text-[10.5px] mb-1`; the title `pb-1.5 border-b`; the checklist `max-h-[175px]`. Placed
+/// `rect.left - 120`, `rect.top - 220`, at least 12 from the left and 48 from the top, at most 290 above the bottom.
+pub const PIV_POP_W: f32 = 255.0;
+pub const PIV_POP_FILTER_W: f32 = 248.0;
+pub const PIV_POP_RADIUS: f32 = 9.375;
+pub const PIV_POP_PAD: f32 = 9.375;
+pub const PIV_POP_GAP: f32 = 7.8125;
+pub const PIV_POP_TEXT: f32 = 11.5;
+pub const PIV_POP_LABEL: f32 = 10.5;
+pub const PIV_POP_TITLE_PAD: f32 = 4.6875;
+pub const PIV_POP_LIST_H: f32 = 175.0;
+pub const PIV_POP_LEFT: f32 = 120.0;
+pub const PIV_POP_UP: f32 = 220.0;
+pub const PIV_POP_EDGE: f32 = 12.0;
+pub const PIV_POP_TOP: f32 = 48.0;
+pub const PIV_POP_BOTTOM: f32 = 290.0;
+/// A checklist longer than this gets a search box (the prototype has none; long lists need one).
+pub const PIV_POP_SEARCH_FROM: usize = 12;
+/// The Options well's lines (`text-[11px]`, the prototype's checkbox) and the "Date parts" line under a date field (`text-[10px]`).
+pub const PIV_OPT_TEXT: f32 = 11.0;
+pub const PIV_OPT_GAP: f32 = 4.6875;
+pub const PIV_PARTS_TEXT: f32 = 10.0;

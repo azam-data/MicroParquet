@@ -526,3 +526,14 @@ Choices and gaps: docs/v6-q1-decisions.md.
 - [ ] Dashboard: in Add Dashboard Card, press + Pivot Table Card: your pivots are listed; pick one and it is placed. + Bar Chart Card lists only visuals.
 - [ ] A Python chart on Visuals: Pop out, Copy JSON, Send to Dashboard and Send to Report work. Export ▾ PNG picture saves its picture; PowerPoint works; HTML, Excel and Chart book are greyed with the reason.
 - [ ] + Python Chart on a table with a rate column (e.g. Int_Rate) and Balance: the starter charts Balance. The snippet "Average Int_Rate (weighted by Balance)…" divides by the Balance total; nothing adds up the rate.
+
+## Q2: pivots built in the side panel, rename
+Choices and gaps: docs/v6-q2-decisions.md.
+- [ ] Open a CSV, go to Pivots, press + New Pivot: "Pivot 1" opens on the page with one label in Rows and one number in Values, and the side panel on the right. No pivot dialog opens. Data ▸ Group By and Ctrl+K "Pivot table" do the same.
+- [ ] Go to Data: the pivot is not in Queries & Sources. Back on Pivots, its ✕ deletes it (also when it is the only pivot).
+- [ ] Click a Values chip: the Value Settings box opens beside it (Calculation, Weighted by for a rate, Show Values As, Scale Unit). Change Calculation: the pivot changes at once; Undo takes it back. Esc or a click outside closes it.
+- [ ] Press F on a field: the filter is added and its checklist opens; untick a value and the pivot drops it. Click a Rows chip: pick an order (A to Z, a sort list, by value high to low) or Move to Columns.
+- [ ] Options well: Row totals, Column totals, Subtotals, and (Compact layout) Blank line after each group.
+- [ ] A date column has "▸ Date parts" under it (Year, Quarter, Month …, with R C F). In a project with Model links, the linked table is listed under the table with its columns.
+- [ ] Double-click a pivot's tab (or right-click ▸ Rename), type a name, Enter. Send it to the Dashboard first: after the rename and after Save, close, open, the card still shows it.
+- [ ] Pivots ▸ Promote to Chart: a visual "Pivot 1 Chart" opens on Visuals with the pivot's rows and values. Double-click a value cell of a pivot: its rows open as a table on the Data page.

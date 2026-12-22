@@ -54,6 +54,10 @@ impl MicroParquetApp {
         if view == View::Data && self.project.visual_only_ids.contains(&t.id) {
             return false;
         }
+        // v6: a pivot lives on the Pivots page only (closing it there deletes it); the Data page lists the tables
+        if view == View::Data && self.use_shell6_rail && self.tab_is_pivot(idx) {
+            return false;
+        }
         ws::tab_in_view(view, self.chart_tabs.contains_key(&t.id), self.tab_is_pivot(idx), self.project.report_ids.contains(&t.id))
     }
 

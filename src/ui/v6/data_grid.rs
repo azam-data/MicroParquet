@@ -319,10 +319,10 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                                     let rows_here = show_rows.as_ref().is_some_and(|p| !p.labels.iter().any(|l| l == s.name().as_str()));
                                     let blank_why = if is_null { blank_notes.iter().find(|n| n.row == g.row_offset + r_idx && n.column == s.name().as_str()).map(|n| n.text.clone()) } else { None };
                                     let rows_off = if rows_here { show_rows.as_ref().and_then(|p| p.reason_for(s.name().as_str())).or(blank_why.clone()) } else { None };
+                                    // a double-click's second press is also a click: it must not pick the column instead
                                     if rows_here && lr.double_clicked() && blank_why.is_none() {
                                         action = Some(GridAction::ShowRows(g.row_offset + r_idx, s.name().to_string()));
-                                    }
-                                    if lr.clicked() {
+                                    } else if lr.clicked() {
                                         action = Some(GridAction::Select(s.name().to_string()));
                                     }
                                     if let Some(n) = &blank_why {

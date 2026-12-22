@@ -329,6 +329,10 @@ impl MicroParquetApp {
             temp_dir: self.paths.temp_dir.clone(),
         };
         let tab_id = tab.id;
+        // v6: from the Pivots page the rows are shown on the Data page once they are open
+        if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Pivots {
+            self.shell6.pivots_page.rows_pending = Some((tab_id, self.tabs.len()));
+        }
         match nested_key {
             Some(row_key) => {
                 let req = micro_parquet::tab_jobs::NestedShowRowsRequest { request: req, row_key };
