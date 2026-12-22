@@ -2,7 +2,7 @@
 # Plotly is not here on purpose: it needs the 80 MB kaleido engine; add it with the packages dialog.
 numpy>=2.0,<3
 pandas>=2.2,<3
-polars>=1.0,<2
+polars==1.44.2
 pyarrow>=17
 scipy>=1.14,<2
 statsmodels>=0.14,<1

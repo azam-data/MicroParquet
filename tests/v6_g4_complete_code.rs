@@ -41,7 +41,7 @@ fn g4_sql_and_python_notes_and_text_get_nothing() {
 #[test]
 fn g4_python_offers_words_columns_and_table_names() {
     assert!(at_end(Lang::Python, "impo").expect("keyword").contains(&"import".to_string()));
-    assert_eq!(at_end(Lang::Python, "df.group_b").expect("method"), vec!["group_by".to_string()]);
+    assert!(at_end(Lang::Python, "df.group_b").expect("method").contains(&"group_by".to_string()));
     assert_eq!(at_end(Lang::Python, "pl.col(\"Int").expect("column in quotes")[0], "Int Rate");
     assert_eq!(at_end(Lang::Python, "x = pivotry.table(\"Br").expect("table"), vec!["Branch List".to_string()]);
     assert!(at_end(Lang::Python, "x = Bal").expect("bare column").contains(&"\"Balance\"".to_string()));

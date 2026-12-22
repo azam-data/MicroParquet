@@ -7,6 +7,7 @@
 
 pub mod complete;
 pub mod complete_code;
+pub mod polars_names;
 pub mod dashboard_cmds;
 pub mod guide;
 #[cfg(feature = "banking")]
