@@ -802,7 +802,10 @@ fn preview_table(ui: &mut egui::Ui, t: &PreviewTable, width: f32, m: &Mc, tk: &t
     let pad = theme::PDF_CELL_PAD;
     let size = theme::PDF_CELL_TEXT;
     let font = |numeric: bool, head: bool| if head { theme::family_semibold() } else if numeric { mono() } else { egui::FontFamily::Proportional };
-    let cell_text = |r: usize, col: usize, s: &str| if t.flagged.iter().any(|(fr, fc, _)| *fr == r && *fc == col) { format!("\u{26A0} {s}") } else { s.to_string() };
+    // a flagged cell is marked with the warning emoji (a picture before its text, `ew` wide)
+    let ew = crate::ui::emoji::width(size) + theme::EMOJI_GAP;
+    let cell_text = |_r: usize, _col: usize, s: &str| s.to_string();
+    let flagged_at = |r: usize, col: usize| t.flagged.iter().any(|(fr, fc, _)| *fr == r && *fc == col);
     // each column as wide as its widest cell; the spare width shared out (the prototype's w-full table)
     let mut widths: Vec<f32> = t
         .headings
@@ -813,7 +816,7 @@ fn preview_table(ui: &mut egui::Ui, t: &PreviewTable, width: f32, m: &Mc, tk: &t
             let mut w = galley(ui, h, size, font(n, true), c.text, None).size().x;
             for (r, row) in t.rows.iter().enumerate().take(theme::PDF_PAGE_PREVIEW_ROWS) {
                 let s = cell_text(r, col, row.get(col).map(String::as_str).unwrap_or(""));
-                w = w.max(galley(ui, &s, size, font(n, false), c.text, None).size().x);
+                w = w.max(galley(ui, &s, size, font(n, false), c.text, None).size().x + if flagged_at(r, col) { ew } else { 0.0 });
             }
             w + 2.0 * pad
         })
@@ -860,9 +863,14 @@ fn preview_table(ui: &mut egui::Ui, t: &PreviewTable, width: f32, m: &Mc, tk: &t
                     None => (raw.to_string(), None),
                 };
                 let ink = if flag.is_some() { tk.warning } else { c.text };
-                let g = galley(ui, &s, size, font(n, r.is_none()), ink, Some(w - 2.0 * pad));
+                let mark_w = if flag.is_some() { ew } else { 0.0 };
+                let g = galley(ui, &s, size, font(n, r.is_none()), ink, Some(w - 2.0 * pad - mark_w));
                 let cell = egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(*w, row_h));
-                let gx = if n { cell.right() - pad - g.size().x } else { cell.left() + pad };
+                let gx = if n { cell.right() - pad - g.size().x } else { cell.left() + pad + mark_w };
+                if flag.is_some() {
+                    let side = crate::ui::emoji::width(size);
+                    crate::ui::emoji::paint(ui, crate::ui::emoji::WARNING, egui::Rect::from_min_size(egui::pos2(gx - ew, cell.center().y - side * 0.5), egui::vec2(side, side)));
+                }
                 ui.painter().galley(egui::pos2(gx, cell.center().y - g.size().y * theme::HALF), g, ink);
                 if let Some((_, _, why)) = flag {
                     ui.interact(cell, egui::Id::new(("pdf_import_flag", r, col)), egui::Sense::hover()).on_hover_text(why.as_str());
@@ -892,13 +900,15 @@ fn checks_card(ui: &mut egui::Ui, checks: &[Check], width: f32, m: &Mc, tk: &the
             ui.add_space(theme::PDF_CHECKS_LINE_GAP);
             let (mark, ink) = match ch.mark {
                 Mark::Ok => ("\u{2713} ", c.text),
-                Mark::Warn => ("\u{26A0} ", tk.warning),
+                Mark::Warn => ("", tk.warning),
                 Mark::Fail => ("\u{E4F6} ", tk.danger),
                 Mark::Note => ("\u{2022} ", c.text2),
             };
             let mut job = egui::text::LayoutJob::default();
             let fmt = |family: egui::FontFamily, colour: egui::Color32| egui::TextFormat { font_id: egui::FontId::new(theme::PDF_CELL_TEXT, family), color: colour, line_height: Some(line_h(theme::PDF_CELL_TEXT)), ..Default::default() };
-            job.append(&format!("{mark}{}", ch.text), 0.0, fmt(egui::FontFamily::Proportional, ink));
+            // the warning line starts with the warning emoji, a picture; the text is indented past it
+            let warn_w = if ch.mark == Mark::Warn { crate::ui::emoji::width(theme::PDF_CELL_TEXT) + theme::EMOJI_GAP } else { 0.0 };
+            job.append(&format!("{mark}{}", ch.text), warn_w, fmt(egui::FontFamily::Proportional, ink));
             if !ch.mono.is_empty() {
                 job.append(&ch.mono, 0.0, fmt(mono(), ink));
             }
@@ -907,6 +917,10 @@ fn checks_card(ui: &mut egui::Ui, checks: &[Check], width: f32, m: &Mc, tk: &the
             let g = ui.fonts(|f| f.layout_job(job));
             let (r, resp) = ui.allocate_exact_size(egui::vec2(inner, g.size().y), egui::Sense::hover());
             ui.painter().galley(r.min, g, ink);
+            if ch.mark == Mark::Warn {
+                let side = crate::ui::emoji::width(theme::PDF_CELL_TEXT);
+                crate::ui::emoji::paint(ui, crate::ui::emoji::WARNING, egui::Rect::from_min_size(egui::pos2(r.left(), r.top() + (line_h(theme::PDF_CELL_TEXT) - side) * 0.5), egui::vec2(side, side)));
+            }
             if !ch.tip.is_empty() {
                 resp.on_hover_text(ch.tip.as_str());
             }

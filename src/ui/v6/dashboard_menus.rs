@@ -177,7 +177,7 @@ impl MicroParquetApp {
             Menu::Bookmarks => {
                 let value_of = |id: &str| -> Vec<String> { self.dashboard_ui.values.get(id).map(|v| v.values.clone()).unwrap_or_default() };
                 let on: Option<String> = page.views.iter().find(|v| page.view_is_on(v, &value_of)).map(|v| v.name.clone());
-                let mut lines: Vec<Line> = page.views.iter().map(|v| Line { on: on.as_deref() == Some(v.name.as_str()), hint: if v.latest.is_empty() { String::new() } else { "latest period".into() }, ..line(format!("{} {}", theme::ph::BOOKMARK_SIMPLE, v.name)) }).collect();
+                let mut lines: Vec<Line> = page.views.iter().map(|v| Line { on: on.as_deref() == Some(v.name.as_str()), hint: if v.latest.is_empty() { String::new() } else { "latest period".into() }, ..line(format!("{} {}", crate::ui::emoji::BOOKMARK, v.name)) }).collect();
                 if lines.is_empty() {
                     lines.push(Line { off: Some(dw::NO_BOOKMARKS), ..line(dw::NO_BOOKMARKS) });
                 }
@@ -340,7 +340,13 @@ impl MicroParquetApp {
                         }
                         let text_w = inner_w - 2.0 * theme::RIBBON_MENU_ITEM_PAD.x;
                         let ink = if l.off.is_some() { c.muted } else { c.text };
-                        let mut job = egui::text::LayoutJob::simple(l.label.clone(), egui::FontId::proportional(theme::TEXT_RIBBON_MENU), ink, text_w);
+                        // a line that starts with one of the prototype's emojis (the bookmark) shows it as a colour picture
+                        let (lead, label) = match crate::ui::emoji::lead(&l.label) {
+                            Some((ch, rest)) => (Some(ch), rest.to_string()),
+                            None => (None, l.label.clone()),
+                        };
+                        let ew = if lead.is_some() { crate::ui::emoji::width(theme::TEXT_RIBBON_MENU) + theme::EMOJI_GAP } else { 0.0 };
+                        let mut job = egui::text::LayoutJob::simple(label, egui::FontId::proportional(theme::TEXT_RIBBON_MENU), ink, text_w - ew);
                         for s in &mut job.sections {
                             s.format.line_height = Some(theme::TEXT_RIBBON_MENU * theme::SHELL_LINE);
                             if l.on {
@@ -355,7 +361,11 @@ impl MicroParquetApp {
                         } else if resp.hovered() && l.off.is_none() {
                             ui.painter().rect_filled(r, theme::RIBBON_MENU_ITEM_RADIUS, c.hover);
                         }
-                        ui.painter().galley(egui::pos2(r.left() + theme::RIBBON_MENU_ITEM_PAD.x, r.top() + theme::RIBBON_MENU_ITEM_PAD.y), g, ink);
+                        ui.painter().galley(egui::pos2(r.left() + theme::RIBBON_MENU_ITEM_PAD.x + ew, r.top() + theme::RIBBON_MENU_ITEM_PAD.y), g, ink);
+                        if let Some(ch) = lead {
+                            let side = crate::ui::emoji::width(theme::TEXT_RIBBON_MENU);
+                            crate::ui::emoji::paint(ui, ch, egui::Rect::from_min_size(egui::pos2(r.left() + theme::RIBBON_MENU_ITEM_PAD.x, r.top() + theme::RIBBON_MENU_ITEM_PAD.y + (theme::TEXT_RIBBON_MENU * theme::SHELL_LINE - side) * 0.5), egui::vec2(side, side)));
+                        }
                         if !l.hint.is_empty() {
                             let hg = galley(ui, &l.hint, theme::TEXT_RIBBON_MENU, egui::FontFamily::Proportional, c.muted, None);
                             ui.painter().galley(egui::pos2(r.right() - theme::RIBBON_MENU_ITEM_PAD.x - hg.size().x, r.top() + theme::RIBBON_MENU_ITEM_PAD.y), hg, c.muted);

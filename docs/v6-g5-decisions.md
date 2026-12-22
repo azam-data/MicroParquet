@@ -10,10 +10,12 @@ A label that starts with the emoji character is drawn as picture + words (`model
 select boxes, Home pills).
 
 **Put in:** Home pills (CSV/Parquet, Excel, HTML table, PDF publication, Paste clipboard, Append folder, direct convert), Save,
-Burst PDF, Frozen, Tidy / Format, key in Model cards, Visuals types Column / Combo / Donut / Waterfall, the Bookmarks select.
+Burst PDF, Frozen, Tidy / Format, key in Model cards, Visuals types Column / Combo / Donut / Waterfall, the Bookmarks select and
+its menu list, the bolt in the Quick Analytics drawer title, the warning mark in the PDF import's check lines and flagged cells.
 
 **Not matched (told to the owner):**
-- Pop-up menu lines and list rows still use Phosphor icons (the Bookmarks menu list, Auto-Explore sparkle, Quick Analytics bolt in menus, ribbon buttons); egui menus take text only.
-- Date type badge (calendar), warning marks in text ("Unique ✓ / Duplicates ⚠") and the sun/moon switch stay as they were.
-- The pictures are Noto's, so they look like Android's, not the owner's Windows Segoe emoji the prototype shows on Windows.
+- The menu and list helper is not the limit: the Dashboard menu lines are painted by the app, so they take the picture. Other lists that use egui's own menu widgets (ribbon menus) use Phosphor icons, but the prototype has no emoji in them, so nothing is missing there.
+- Date badge (calendar): the app has no type badge like the prototype's schema badge (123 / ABC / T/F), so there is nothing to put the calendar on. The emoji is built in for it.
+- Sun / moon switch: the prototype's ☀ and ☾ are plain text symbols, not colour emojis (no emoji form is drawn there), so they stay Phosphor sun and moon.
+- The pictures are Noto's, so they look like Android's, not Windows Segoe emoji.
 - Emoji typed by the user in cell values are not drawn as pictures.
