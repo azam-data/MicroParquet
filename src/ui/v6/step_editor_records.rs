@@ -1,7 +1,8 @@
 //! v6 G3b: the Pivots, Visuals and KPIs pages in the step log editor. Each page is its items written as `Add` commands (a pivot
 //! or visual is a tab, a card is a KPI item of the dashboard); Check reads them back and checks what the pages check; Apply
-//! makes the page match: items that are gone are deleted, ones that differ are changed, new ones are made. Order is not
-//! applied (tabs open at the end; a card goes where the dashboard puts a new card).
+//! makes the page match: items that are gone are deleted, ones that differ are changed, new ones are made. A pivot or visual that
+//! is renamed (G3e) keeps its tab, so its undo history stays; the pivots' and visuals' order is applied to their tabs once every new
+//! tab is open. The cards' order is not applied (a card goes where the dashboard puts a new card).
 //!
 //! Changes keep Undo where the page does: a pivot's edit is one undoable change of its tab, the visuals' charts and the dashboard
 //! (cards) one undoable change each; a pivot or visual made or deleted is only written to the step log, as on the page itself.
@@ -176,8 +177,17 @@ impl MicroParquetApp {
     }
 
     /// Makes the pivots match `want`. Returns whether anything changed.
-    pub(crate) fn apply_pivots(&mut self, want: &ListState) -> bool {
+    pub(crate) fn apply_pivots(&mut self, want: &ListState, renames: &[(String, String)]) -> bool {
+        for (old, new) in renames {
+            if let Some(id) = self.tabs.iter().enumerate().find(|(i, t)| t.title == *old && self.tab_is_pivot(*i) && !self.project.visual_only_ids.contains(&t.id)).map(|(_, t)| t.id) {
+                self.rename_tab(id, new);
+            }
+        }
         let Ok(now) = self.pivots_page_state() else { return false };
+        if !renames.is_empty() && same_items(&now, want) {
+            self.project.dirty = true;
+            return true;
+        }
         if same_items(&now, want) {
             return false;
         }
@@ -235,8 +245,17 @@ impl MicroParquetApp {
     }
 
     /// Makes the visuals match `want`. Returns whether anything changed.
-    pub(crate) fn apply_visuals(&mut self, want: &ListState) -> bool {
+    pub(crate) fn apply_visuals(&mut self, want: &ListState, renames: &[(String, String)]) -> bool {
+        for (old, new) in renames {
+            if let Some(id) = self.tabs.iter().find(|t| t.title == *old && self.chart_tabs.contains_key(&t.id)).map(|t| t.id) {
+                self.rename_tab(id, new);
+            }
+        }
         let Ok(now) = self.visuals_page_state() else { return false };
+        if !renames.is_empty() && same_items(&now, want) {
+            self.project.dirty = true;
+            return true;
+        }
         if same_items(&now, want) {
             return false;
         }
@@ -276,6 +295,49 @@ impl MicroParquetApp {
             Ok(_) => self.apply(Change::no_undo(Panel6::Visuals, format!("New visual '{}'", e.name))),
             Err(err) => self.status_message = err,
         }
+    }
+
+    /// v6 G3e: puts the pivot tabs, then the visual tabs, in the order of the names (each page keeps the places its tabs have in the
+    /// tab strip; a tab the list does not name stays after the named ones). Returns whether each order changed. Written to the step
+    /// log; Undo does not move tabs back (tab order is not part of an undoable change).
+    pub(crate) fn apply_tab_order(&mut self, pivots: Option<&[String]>, visuals: Option<&[String]>) -> (bool, bool) {
+        let pivot_slots: Vec<usize> = (0..self.tabs.len()).filter(|i| self.tab_is_pivot(*i) && self.tabs.get(*i).is_some_and(|t| !self.project.visual_only_ids.contains(&t.id))).collect();
+        let p = pivots.is_some_and(|names| self.order_tabs(&pivot_slots, names, Panel6::Pivots, "pivots"));
+        let visual_slots: Vec<usize> = (0..self.tabs.len()).filter(|i| self.tabs.get(*i).is_some_and(|t| self.chart_tabs.contains_key(&t.id))).collect();
+        let v = visuals.is_some_and(|names| self.order_tabs(&visual_slots, names, Panel6::Visuals, "visuals"));
+        (p, v)
+    }
+
+    /// Puts the tabs at `slots` (ascending places in the tab strip) in the order of `names`, in those same places.
+    fn order_tabs(&mut self, slots: &[usize], names: &[String], page: Panel6, noun: &str) -> bool {
+        let rank = |title: &str| names.iter().position(|n| n == title).unwrap_or(names.len());
+        let mut sorted: Vec<usize> = slots.to_vec();
+        sorted.sort_by_key(|i| self.tabs.get(*i).map_or(names.len(), |t| rank(&t.title)));
+        if sorted == slots {
+            return false;
+        }
+        let ids: Vec<u64> = self.tabs.iter().map(|t| t.id).collect();
+        let mut moved: Vec<Option<TabState>> = self.tabs.drain(..).map(Some).collect();
+        let picked: Vec<TabState> = sorted.iter().filter_map(|i| moved.get_mut(*i).and_then(Option::take)).collect();
+        for (slot, tab) in slots.iter().zip(picked) {
+            if let Some(m) = moved.get_mut(*slot) {
+                *m = Some(tab);
+            }
+        }
+        self.tabs = moved.into_iter().flatten().collect();
+        // every stored tab place follows its tab
+        let place = |old: usize, tabs: &[TabState]| ids.get(old).and_then(|id| tabs.iter().position(|t| t.id == *id)).unwrap_or(old);
+        for sel in [&mut self.active_tab, &mut self.join.left_tab, &mut self.join.right_tab] {
+            *sel = place(*sel, &self.tabs);
+        }
+        #[cfg(feature = "banking")]
+        for sel in [&mut self.recon.prev_tab, &mut self.recon.curr_tab] {
+            *sel = place(*sel, &self.tabs);
+        }
+        let order: Vec<String> = slots.iter().filter_map(|i| self.tabs.get(*i).map(|t| format!("'{}'", t.title))).collect();
+        self.apply(Change::no_undo(page, format!("Order the {noun}: {}", order.join(", "))));
+        self.project.dirty = true;
+        true
     }
 
     /// Makes the KPI cards match `want`. Returns whether anything changed.

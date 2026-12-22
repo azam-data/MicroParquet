@@ -21,6 +21,9 @@ pub(crate) struct LatePages {
     pub dashboard: Option<micro_parquet::steps_lang::dashboard_cmds::DashboardState>,
     pub kpis: Option<rp::ListState>,
     pub report: Option<micro_parquet::steps_lang::report_cmds::ReportState>,
+    /// v6 G3e: the pivots' and the visuals' order as written, applied to the tabs once the new ones are open.
+    pub pivot_order: Option<Vec<String>>,
+    pub visual_order: Option<Vec<String>>,
 }
 
 /// The pages read from the editor's text, checked and ready to apply (`None`: the page is not shown, so it is left alone).
@@ -33,6 +36,9 @@ pub(crate) struct PagesRead {
     pub kpis: Option<rp::ListState>,
     pub dashboard: Option<micro_parquet::steps_lang::dashboard_cmds::DashboardState>,
     pub report: Option<micro_parquet::steps_lang::report_cmds::ReportState>,
+    /// v6 G3e: the renames `Edit` lines with `new_name` make, (first name, last name), for the pivots and the visuals.
+    pub pivot_renames: Vec<(String, String)>,
+    pub visual_renames: Vec<(String, String)>,
 }
 
 impl PagesRead {
@@ -144,11 +150,13 @@ impl MicroParquetApp {
         if shows(shown, "Pivots") && writable("Pivots")? {
             let s = rp::read_state(&pivot_cmds::KIND, &calls("Pivots"), &names).map_err(|e| format!("{e:#}"))?;
             self.check_pivots(&s)?;
+            out.pivot_renames = rp::renames(&pivot_cmds::KIND, &calls("Pivots"));
             out.pivots = Some(s);
         }
         if shows(shown, "Visuals") && writable("Visuals")? {
             let s = rp::read_state(&visual_cmds::KIND, &calls("Visuals"), &names).map_err(|e| format!("{e:#}"))?;
             self.check_visuals(&s)?;
+            out.visual_renames = rp::renames(&visual_cmds::KIND, &calls("Visuals"));
             out.visuals = Some(s);
         }
         // cards and blocks may name a pivot or visual that the same text makes
@@ -266,7 +274,17 @@ impl MicroParquetApp {
     /// Makes the pages match what was read; one undoable change per page that differs. Returns how many pages changed.
     pub(crate) fn apply_pages(&mut self, read: PagesRead) -> usize {
         let mut changed = 0;
-        let made_now: Vec<String> = read.pivots.iter().chain(read.visuals.iter()).flat_map(|s| s.items.iter().map(|e| e.name.clone())).filter(|n| !self.tabs.iter().any(|t| t.title == *n)).collect();
+        // a pivot or visual renamed keeps its tab (and its undo history); it is renamed before anything else is applied
+        let pivot_renames = match (&read.pivots, self.pivots_page_state()) {
+            (Some(want), Ok(now)) => rp::pair_renames(&now, want, &read.pivot_renames),
+            _ => Vec::new(),
+        };
+        let visual_renames = match (&read.visuals, self.visuals_page_state()) {
+            (Some(want), Ok(now)) => rp::pair_renames(&now, want, &read.visual_renames),
+            _ => Vec::new(),
+        };
+        let renamed: Vec<&String> = pivot_renames.iter().chain(&visual_renames).map(|(_, new)| new).collect();
+        let made_now: Vec<String> = read.pivots.iter().chain(read.visuals.iter()).flat_map(|s| s.items.iter().map(|e| e.name.clone())).filter(|n| !self.tabs.iter().any(|t| t.title == *n) && !renamed.contains(&n)).collect();
         if let Some(mut s) = read.model.filter(|s| *s != self.model_page_state()) {
             let before = self.model_undo_state();
             for l in s.links.iter_mut() {
@@ -322,22 +340,25 @@ impl MicroParquetApp {
             changed += 1;
         }
         // the dashboard comes after the pivots and visuals its cards show, and before the KPI cards, which are put on its pages
-        for (read, kind) in [(read.pivots, 0), (read.visuals, 1)] {
-            let Some(want) = read else { continue };
-            let did = match kind {
-                0 => self.apply_pivots(&want),
-                _ => self.apply_visuals(&want),
-            };
-            changed += usize::from(did);
-        }
+        let pivot_order = read.pivots.as_ref().map(|s| s.items.iter().map(|e| e.name.clone()).collect::<Vec<_>>());
+        let visual_order = read.visuals.as_ref().map(|s| s.items.iter().map(|e| e.name.clone()).collect::<Vec<_>>());
+        let did_pivots = read.pivots.is_some_and(|want| self.apply_pivots(&want, &pivot_renames));
+        let did_visuals = read.visuals.is_some_and(|want| self.apply_visuals(&want, &visual_renames));
+        changed += usize::from(did_pivots) + usize::from(did_visuals);
         // a pivot or visual made just now opens in the background: what shows it waits until its tab is open (second pass)
         let text = format!("{:?}{:?}", read.dashboard, read.report);
+        let opening = !made_now.is_empty();
         let waiting: Vec<String> = made_now.into_iter().filter(|n| text.contains(&micro_parquet::steps_lang::pages::planned_key(n).escape_debug().to_string())).collect();
-        let late = LatePages { names: waiting, dashboard: read.dashboard, kpis: read.kpis, report: read.report };
+        let mut late = LatePages { names: waiting, dashboard: read.dashboard, kpis: read.kpis, report: read.report, pivot_order, visual_order };
         if late.names.is_empty() {
-            changed += self.apply_late_pages(late);
-        } else {
+            changed += self.apply_late_pages(LatePages { dashboard: late.dashboard.take(), kpis: late.kpis.take(), report: late.report.take(), ..Default::default() });
+        }
+        // the order is applied once every new tab is open (at once when none is new)
+        if opening {
             self.late_pages = Some(late);
+        } else {
+            let (p, v) = self.apply_tab_order(late.pivot_order.as_deref(), late.visual_order.as_deref());
+            changed += usize::from(p && !did_pivots) + usize::from(v && !did_visuals);
         }
         changed
     }
@@ -361,11 +382,15 @@ impl MicroParquetApp {
     /// Called after the finished jobs are applied.
     pub(crate) fn run_late_pages(&mut self) {
         let Some(late) = self.late_pages.as_ref() else { return };
-        let missing: Vec<String> = late.names.iter().filter(|n| !self.tabs.iter().any(|t| t.title == **n)).cloned().collect();
+        let open = |n: &String| self.tabs.iter().any(|t| t.title == *n);
+        let missing: Vec<String> = late.names.iter().filter(|n| !open(n)).cloned().collect();
+        let ordered = late.pivot_order.iter().chain(&late.visual_order).flatten().all(open);
+        if (!missing.is_empty() || !ordered) && self.jobs.kind_busy(micro_parquet::jobs::JobKind::Load) {
+            return;
+        }
+        let (pivot_order, visual_order) = (late.pivot_order.clone(), late.visual_order.clone());
+        self.apply_tab_order(pivot_order.as_deref(), visual_order.as_deref());
         if !missing.is_empty() {
-            if self.jobs.kind_busy(micro_parquet::jobs::JobKind::Load) {
-                return;
-            }
             self.late_pages = None;
             self.status_message = format!("'{}' did not open, so the Dashboard, KPIs and Report lines that show it were not applied.", missing.join("', '"));
             return;

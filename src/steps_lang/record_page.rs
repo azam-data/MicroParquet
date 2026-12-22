@@ -278,3 +278,51 @@ pub fn read_state(k: &Kind, calls: &[Call], names: &Names) -> anyhow::Result<Lis
     }
     Ok(s)
 }
+
+/// v6 G3e: the renames an `Edit` line with `new_name` makes in `calls`, as (name it was added under, name it ends with). An item
+/// renamed back to its first name, or deleted, is not a rename.
+pub fn renames(k: &Kind, calls: &[Call]) -> Vec<(String, String)> {
+    // (name now, name it was added under)
+    let mut names: Vec<(String, String)> = Vec::new();
+    for c in calls {
+        let Ok(g) = find_guide(&c.command) else { continue };
+        let Ok(f) = pages::read_args(c, g) else { continue };
+        let Ok(name) = pages::text(c, &f, k.name_arg) else { continue };
+        if c.command == k.add {
+            if !names.iter().any(|(now, _)| *now == name) {
+                names.push((name.clone(), name));
+            }
+        } else if c.command == k.delete {
+            names.retain(|(now, _)| *now != name);
+        } else if c.command == k.edit {
+            if let (Ok(Some(new)), Some(n)) = (pages::opt_text(c, &f, "new_name"), names.iter_mut().find(|(now, _)| *now == name)) {
+                n.0 = new;
+            }
+        }
+    }
+    names.into_iter().filter(|(now, first)| now != first).map(|(now, first)| (first, now)).collect()
+}
+
+/// v6 G3e: which items of `now` are renamed (not deleted and made again) to reach `want`, as (old name, new name). An item is
+/// renamed when an `Edit` line says so (`said`, from [`renames`]), or when it is gone and exactly one new item has its group and
+/// every setting (and no other gone item has them). Each name is in at most one pair.
+pub fn pair_renames(now: &ListState, want: &ListState, said: &[(String, String)]) -> Vec<(String, String)> {
+    let gone: Vec<&Entry> = now.items.iter().filter(|e| !want.items.iter().any(|w| w.name == e.name)).collect();
+    let added: Vec<&Entry> = want.items.iter().filter(|w| !now.items.iter().any(|e| e.name == w.name)).collect();
+    let mut out: Vec<(String, String)> = Vec::new();
+    let free = |out: &[(String, String)], old: &str, new: &str| !out.iter().any(|(o, n)| o == old || n == new);
+    for (old, new) in said {
+        if gone.iter().any(|e| e.name == *old) && added.iter().any(|e| e.name == *new) && free(&out, old, new) {
+            out.push((old.clone(), new.clone()));
+        }
+    }
+    let same = |a: &Entry, b: &Entry| a.group == b.group && a.rec == b.rec;
+    for g in &gone {
+        let like: Vec<&&Entry> = added.iter().filter(|a| same(g, a)).collect();
+        let [a] = like.as_slice() else { continue };
+        if gone.iter().filter(|o| same(o, a)).count() == 1 && free(&out, &g.name, &a.name) {
+            out.push((g.name.clone(), a.name.clone()));
+        }
+    }
+    out
+}

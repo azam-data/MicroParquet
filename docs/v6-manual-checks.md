@@ -432,3 +432,11 @@ Choices and gaps: docs/v6-g3d-decisions.md.
 - [ ] Same text with kind = "Chart" on the pivot's name: Check says the tab is a pivot made by this text.
 - [ ] A page with a KPI card: delete the `Dashboard.AddPage` line and the card's `Kpi.Add` line, Apply: the page and its card go; Undo brings both back. Delete only the page line: Check says the KPIs lines still list the card. Editor on Dashboard only: Check says to pick All.
 - [ ] A page with a picture: deleting its line is refused with a plain message.
+
+## G3e: pivot and visual renames and order from the step text
+Choices and gaps: docs/v6-g3e-decisions.md.
+- [ ] Step editor, Pivots: change a setting of a pivot and Apply. Then change only its name in its `Pivot.Add` line and Apply: the same tab is renamed (it does not close and reopen), the Pivots list shows the new name. Undo (on that pivot) takes the name back, Undo again takes the setting back.
+- [ ] Add a `Pivot.Edit("<name>", "<table>", …, new_name = "New")` line under the Add lines and Apply: renamed and changed at once, still the same tab.
+- [ ] Swap two `Pivot.Add` lines and Apply: the tab strip and the Pivots list show the new order; the data tables keep their places. Same with two `Visual.Add` lines (Visuals list and tab strip).
+- [ ] Put a new `Pivot.Add` line first and Apply: the new pivot opens, then moves in front of the others.
+- [ ] Ctrl+Z after a reorder does NOT move the tabs back (only the step log records it).
