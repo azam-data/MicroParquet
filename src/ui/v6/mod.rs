@@ -36,6 +36,7 @@ pub mod viewer_share;
 pub mod visuals;
 pub mod visuals_inspector;
 pub mod visuals_more;
+pub mod visuals_python;
 
 /// v6 S1: the prototype's colour roles (Pivotry-v6.html, :root and html.dark), read from the one palette.
 #[derive(Clone, Copy, Debug)]
@@ -427,6 +428,23 @@ pub mod words {
         }
         pub fn step_added(table: &str) -> String {
             format!("Added the script as the next step of \"{table}\". It runs again whenever the steps before it change.")
+        }
+        // v6 P3: Python charts
+        pub const SAVE_AS_CHART: &str = "Save as Chart";
+        pub const SAVE_CHART: &str = "Save Chart";
+        pub const CHART_SNIPPET: &str = "Chart (pivotry.show)";
+        pub const CHART_NO_TABLE: &str = "The chart's table is not open. Reopen it on the Visuals page first.";
+        pub const SHOW_IN_STEP: &str = "This script draws a chart (pivotry.show), so it can't be a step. Press Save as Chart instead, or take pivotry.show out.";
+        pub const NOT_A_PYTHON_CHART: &str = "This visual is not a Python chart any more.";
+        pub const CHART_SAVED: &str = "Saved the chart's script. The chart is drawn again with it.";
+        pub fn chart_ready(table: &str, rows: &str) -> String {
+            format!("Ready. The chart's script runs on \"{table}\" ({rows} rows) as df, in Python from the Python pack. Draw with matplotlib or seaborn and end with pivotry.show(fig); press Run Script to see it, then Save Chart.")
+        }
+        pub fn chart_title(n: usize) -> String {
+            format!("Python chart {n}")
+        }
+        pub fn chart_added(title: &str) -> String {
+            format!("Added the Python chart \"{title}\" on the Visuals page. It runs again when its table or a dashboard filter changes.")
         }
     }
 

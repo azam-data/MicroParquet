@@ -327,6 +327,7 @@ fn drawn(d: &ChartData, dark: bool) -> Vec<u32> {
         .flat_map(|p| match p {
             Prim::Rect { fill, .. } | Prim::Tris { fill, .. } | Prim::Circle { fill, .. } => vec![rgb(*fill)],
             Prim::Line { col, .. } | Prim::Outline { col, .. } => vec![rgb(*col)],
+            Prim::Image { .. } => vec![],
         })
         .collect()
 }

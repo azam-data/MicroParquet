@@ -281,12 +281,47 @@ pub fn layout_moved(mut l: ChartLayout, delta: egui::Vec2) -> ChartLayout {
                 }
             }
             Prim::Circle { c, .. } | Prim::Outline { c, .. } => *c += delta,
+            Prim::Image { rect, .. } => *rect = rect.translate(delta),
         }
     }
     for t in &mut l.texts {
         t.rect = t.rect.translate(delta);
     }
     l
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The pictures made into textures, by texture name, so the screenshot tool can draw them.
+    static TEST_PICTURES: std::cell::RefCell<std::collections::HashMap<String, ::image::RgbaImage>> = Default::default();
+}
+
+#[cfg(test)]
+pub(crate) fn picture_for_test(name: &str) -> Option<::image::RgbaImage> {
+    TEST_PICTURES.with(|m| m.borrow().get(name).cloned())
+}
+
+/// v6 P3: a Python chart's picture as a texture, decoded once per picture (kept by the hash of its bytes).
+fn picture_texture(ctx: &egui::Context, pic: &micro_parquet::dashboard::ImageSpec) -> Option<egui::TextureId> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    pic.png_b64.hash(&mut h);
+    let id = egui::Id::new(("python_chart_picture", h.finish()));
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(t.id());
+    }
+    let img = pic.png().ok().and_then(|b| ::image::load_from_memory(&b).ok())?;
+    // a picture larger than the screen's biggest texture is made to fit it (the drawn size is the layout's, not the picture's)
+    let max = ctx.input(|i| i.max_texture_side).max(1) as u32;
+    let img = if img.width().max(img.height()) > max { img.resize(max, max, ::image::imageops::FilterType::Triangle) } else { img }.to_rgba8();
+    let colour = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
+    let name = format!("python-chart-{}", h.finish());
+    #[cfg(test)]
+    TEST_PICTURES.with(|m| m.borrow_mut().insert(name.clone(), img.clone()));
+    let tex = ctx.load_texture(name, colour, egui::TextureOptions::LINEAR);
+    let tid = tex.id();
+    ctx.data_mut(|d| d.insert_temp(id, tex));
+    Some(tid)
 }
 
 /// Paints a finished layout.
@@ -373,6 +408,12 @@ pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
             }
             Prim::Outline { c, r, w, col } => {
                 painter.circle_stroke(*c, *r, egui::Stroke::new(*w, *col));
+                i += 1;
+            }
+            Prim::Image { rect, pic } => {
+                if let Some(tex) = picture_texture(painter.ctx(), pic) {
+                    painter.image(tex, *rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                }
                 i += 1;
             }
         }

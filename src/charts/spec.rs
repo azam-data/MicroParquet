@@ -667,6 +667,22 @@ pub struct ChartSpec {
     /// Analytics: a straight trend line (least squares) through the first series, drawn over the marks.
     #[serde(skip_serializing_if = "is_false")]
     pub trend: bool,
+
+    // ---- v6 P3 (format 15) ----
+    /// A Python chart: its script draws the chart and hands it back with `pivotry.show(fig)`; the settings above are not used.
+    /// `None` = a chart the app draws.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub python: Option<PythonChart>,
+}
+
+/// A Python chart (v6 P3): the script, the model tables it reads by name, and the last picture it drew (shown, with a note,
+/// where Python can't run).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PythonChart {
+    pub script: String,
+    pub tables: Vec<crate::linked_tables::StepTable>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last: Option<crate::dashboard::ImageSpec>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -777,6 +793,7 @@ impl Default for ChartSpec {
             sort_ascending: false,
             average_line: false,
             trend: false,
+            python: None,
         }
     }
 }
@@ -905,7 +922,7 @@ impl ChartSpec {
             // Phase 11: a forecast, and the form it is drawn on (it needs a line)
             self.forecast.as_ref().map(|f| (f, self.kind as u8)),
             // Phase 12: a target draws a line and bands only; the numbers do not change, but the data carries them
-            &self.target
+            (&self.target, self.python.as_ref().map(|p| (&p.script, &p.tables)))
         )
     }
 }

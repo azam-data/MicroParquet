@@ -450,3 +450,13 @@ Choices and gaps: docs/v6-g3f-decisions.md.
 - [ ] Move or delete a picture's file, then change only its `span` and Apply: the picture stays.
 - [ ] A page with a picture (and no KPI cards): delete its `Dashboard.AddPage` line and its card lines, Apply: page and picture go; Undo brings both back.
 - [ ] Report: pick a logo. Step editor, Report: the Settings line shows `logo = "…"`. Change it to another picture and Apply: the header shows the new logo. Remove `logo = …` and Apply: no logo.
+
+## P3: Python charts
+Choices and gaps: docs/v6-p3-decisions.md. Needs the Python pack (with matplotlib).
+- [ ] Visuals: press "+ Python Chart". The Python editor opens on a column chart of the first table; buttons are Run Script and Save Chart. Run Script: the chart's picture shows above its numbers. Save Chart: "Python chart 1" appears on the Visuals page as that picture; the inspector shows the script and Edit Python Script.
+- [ ] Edit Python Script, change the title text in the script, Save Chart: the card redraws. Ctrl+Z puts the old script back.
+- [ ] Send to Dashboard; add a page filter on a column the chart groups by and pick one value: the picture is drawn again for those rows only.
+- [ ] Send to Report; Export PDF: the chart is the same picture, sharp. Dashboard Export PowerPoint: the slide has the picture.
+- [ ] Save the project, rename the Python pack folder, reopen the project: the chart shows its last picture with "Python not available, showing the last result" under it; every other page works. Put the folder back.
+- [ ] Data page Python editor: a script with pivotry.show(fig) and Save as Step says to use Save as Chart; Save as Chart adds a Python chart.
+- [ ] Step editor, Visuals: the chart's line has python = {script = "…", tables = []} and no picture text.

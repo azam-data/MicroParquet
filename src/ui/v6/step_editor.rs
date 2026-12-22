@@ -65,11 +65,13 @@ pub(crate) struct StepEditor {
     pub ac_off: Option<usize>,
     /// P2: the Python run in progress (Run Script turns into Cancel).
     pub job: Option<micro_parquet::jobs::JobId>,
+    /// v6 P3: the Python editor is open on a Python chart.
+    pub py_chart: Option<super::python_editor::PyChart>,
 }
 
 impl StepEditor {
     pub(crate) fn new(kind: Kind, text: String) -> Self {
-        StepEditor { kind, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None }
+        StepEditor { kind, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None }
     }
 
     /// Unsaved text matters only in the step log editor; the SQL editor keeps its query for the table when it closes.
@@ -106,6 +108,8 @@ pub(crate) enum Act {
     ExportSql,
     /// P2: stop the Python run.
     Cancel,
+    /// v6 P3: keep the script as a Python chart (Save as Chart / Save Chart).
+    SaveChart,
 }
 
 const KEYWORDS: &[&str] = &["Table", "Text", "Data", "Bank", "Step", "Check", "Model", "Measure", "Pivot", "Visual", "Kpi", "Dashboard", "Report"];
@@ -447,7 +451,10 @@ impl MicroParquetApp {
                         if let Some(id) = ed.job {
                             self.jobs.cancel(id);
                         }
-                        self.python_editor_keep(&ed.text);
+                        // a Python chart's script is kept by Save Chart, not as the editor's own script
+                        if ed.py_chart.is_none() {
+                            self.python_editor_keep(&ed.text);
+                        }
                     }
                     self.shell6.step_editor = None;
                 }
@@ -515,7 +522,7 @@ impl MicroParquetApp {
             }
             Act::Insert(s) => self.step_editor_insert(ctx, &s),
             Act::Paste => {}
-            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel => {}
+            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart => {}
         }
     }
 
@@ -605,7 +612,9 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
     if ed.kind == Kind::Python {
         use crate::ui::v6::words::pyeditor as y;
         let run = if ed.job.is_some() { Some((y::CANCEL, Look::Primary, Act::Cancel, None)) } else { Some((y::RUN, Look::Primary, Act::Run, None)) };
-        return vec![
+        // v6 P3: on a Python chart, Save Chart keeps the script; elsewhere the script is kept as a step or as a new chart
+        let keep = if ed.py_chart.is_some() { vec![Some((y::SAVE_CHART, Look::Plain, Act::SaveChart, None))] } else { vec![Some((y::SAVE_STEP, Look::Plain, Act::SaveStep, None)), Some((y::SAVE_AS_CHART, Look::Plain, Act::SaveChart, None))] };
+        let mut v = vec![
             Some((y::IMPORT, Look::Plain, Act::ImportSql, None)),
             Some((y::EXPORT, Look::Plain, Act::ExportSql, None)),
             None,
@@ -615,8 +624,9 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
             Some((w::HELPER, Look::Plain, Act::Helper, None)),
             None,
             run,
-            Some((y::SAVE_STEP, Look::Plain, Act::SaveStep, None)),
         ];
+        v.extend(keep);
+        return v;
     }
     if ed.kind == Kind::Sql {
         use crate::ui::v6::words::sqleditor as q;

@@ -83,6 +83,9 @@ pub(crate) enum VisAct {
     ToReport,
     Chart(ChartAction),
     Inspector(crate::ui::v6::visuals_inspector::InsAct),
+    /// v6 P3: "+ Python Chart", and Edit Python Script in a Python chart's inspector.
+    NewPythonChart,
+    EditPython,
 }
 
 impl MicroParquetApp {
@@ -113,7 +116,13 @@ impl MicroParquetApp {
     }
 
     /// Puts `spec` on visual `id`: a change of look is drawn at once; a change of the numbers is worked out again from the source.
-    pub(crate) fn visual_put_spec(&mut self, id: u64, spec: ChartSpec) {
+    pub(crate) fn visual_put_spec(&mut self, id: u64, mut spec: ChartSpec) {
+        // v6 P3: the step text does not carry a Python chart's last picture: the one the visual has is kept
+        if let (Some(p), Some(old)) = (spec.python.as_mut(), self.visual_spec(id).and_then(|s| s.python)) {
+            if p.last.is_none() {
+                p.last = old.last;
+            }
+        }
         let src = self.chart_tabs.get(&id).and_then(|i| i.source_tab).and_then(|s| self.tabs.iter().find(|t| t.id == s));
         let scale = self.chart_scale_of(&spec, src);
         let Some(info) = self.chart_tabs.get_mut(&id) else { return };
@@ -206,7 +215,7 @@ impl MicroParquetApp {
         ui.painter().rect_filled(bar, 0.0, c.surface);
         ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, theme::line(c.border));
         let cy = bar.center().y;
-        let none = if spec.is_none() { Some(words::NEED_TABLE) } else { None };
+        let none = if spec.is_none() { Some(words::NEED_TABLE) } else if spec.is_some_and(|s| s.python.is_some()) { Some(crate::ui::v6::visuals_python::words::NOT_HERE) } else { None };
         let edit_off = none.or(if read_only { Some(words::READ_ONLY) } else { None });
         let mut x = bar.left() + theme::VIS_TOOLBAR_PAD_X;
 
@@ -404,6 +413,9 @@ impl MicroParquetApp {
 
     /// "Combo · X: Region · Left Y: Balance · Right Y: Rate (WAVG)", and the drill hint while a click drills.
     fn visual_subtitle(&self, spec: &ChartSpec) -> String {
+        if spec.python.is_some() {
+            return crate::ui::v6::visuals_python::words::SUBTITLE.to_string();
+        }
         let mut s = format!("{} \u{b7} X: {}", vis::type_word(spec), vis::level_text(spec));
         let left = vis::value_of(spec, 0).map(|m| m.column.unwrap_or_else(|| "Rows".to_string())).unwrap_or_default();
         s.push_str(&format!(" \u{b7} Left Y: {left}"));
@@ -500,6 +512,7 @@ impl MicroParquetApp {
         if resp.clicked() && off.is_none() {
             acts.push(VisAct::NewVisual);
         }
+        self.visual_python_link(ui, nr.right() + theme::PIV_TABS_GAP, cy, off, m, acts, rects);
     }
 
     pub(crate) fn apply_visual_act(&mut self, ctx: &egui::Context, active: Option<u64>, act: VisAct) {
@@ -513,6 +526,12 @@ impl MicroParquetApp {
             }
             VisAct::CloseTab(i) => self.close_tab_by_user(i),
             VisAct::NewVisual => self.new_visual(),
+            VisAct::NewPythonChart => self.open_python_chart_editor(None),
+            VisAct::EditPython => {
+                if active.is_some_and(|id| self.visual_spec(id).is_some_and(|s| s.python.is_some())) {
+                    self.open_python_chart_editor(active);
+                }
+            }
             VisAct::ToggleClickDrill => self.shell6.visuals_page.click_drill = !self.shell6.visuals_page.click_drill,
             VisAct::PopOut => self.shell6.visuals_page.popped = active,
             VisAct::ToggleTable => {

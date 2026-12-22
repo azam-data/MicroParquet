@@ -11,12 +11,21 @@ use crate::ui::v6::model::{galley, Mc};
 use crate::ui::v6::words::pyeditor as w;
 use micro_parquet::python::runner::PythonPreview;
 use micro_parquet::python::{self, syntax, RunError};
-use micro_parquet::step_replay::StepLogDone;
+use micro_parquet::step_replay::{PySave, StepLogDone};
+
+/// v6 P3: the editor is open on a Python chart: a new one of table tab `New(id)`, or the visual `Visual(id)` (a chart tab).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PyChart {
+    New(u64),
+    Visual(u64),
+}
 
 /// What the result pane holds after a run: the result, or why the script stopped, and what it printed.
 #[derive(Clone, Debug)]
 pub(crate) struct PyPane {
     pub result: Result<PythonPreview, RunError>,
+    /// v6 P3: a chart run's picture, kept as the chart keeps it.
+    pub picture: Option<micro_parquet::dashboard::ImageSpec>,
 }
 
 /// A text as a Python string (JSON's quoting is valid Python).
@@ -48,6 +57,29 @@ pub(crate) fn snippets(cols: &[(String, bool, bool)]) -> Vec<(String, String)> {
     v
 }
 
+/// v6 P3: a chart script made from the table's own columns: the ten largest totals of the first number column by the first
+/// text column, as columns, handed back with the numbers behind them.
+pub(crate) fn chart_starter(cols: &[(String, bool, bool)]) -> String {
+    let group = cols.iter().find(|c| !c.1 && !c.2).map(|c| c.0.clone());
+    let number = cols.iter().find(|c| c.1).map(|c| c.0.clone());
+    let colour = format!("#{:06x}", micro_parquet::charts::colours::Colour::Slot(0).hex(false));
+    let head = "# A Python chart: draw with matplotlib or seaborn, then hand the figure back with pivotry.show(fig).\n# df is the table (after its steps and the page's filters); the chart runs again when they change.\nimport matplotlib.pyplot as plt\n\n";
+    match (group, number) {
+        (Some(g), Some(n)) => {
+            let (gq, nq) = (quoted(&g), quoted(&n));
+            format!(
+                "{head}totals = df.group_by({gq}).agg(pl.col({nq}).sum()).sort({nq}, descending=True).head(10)\n\nfig, ax = plt.subplots(figsize=(8, 4.5))\nax.bar(totals[{gq}].cast(pl.String).to_list(), totals[{nq}].to_list(), color=\"{colour}\")\nax.set_title({})\nax.tick_params(axis=\"x\", labelrotation=30)\nfig.tight_layout()\npivotry.show(fig, data=totals)\n",
+                quoted(&format!("{n} by {g} (top 10)"))
+            )
+        }
+        (_, Some(n)) => {
+            let nq = quoted(&n);
+            format!("{head}fig, ax = plt.subplots(figsize=(8, 4.5))\nax.hist(df[{nq}].drop_nulls().to_list(), bins=20, color=\"{colour}\")\nax.set_title({})\nfig.tight_layout()\npivotry.show(fig)\n", quoted(&format!("Spread of {n}")))
+        }
+        _ => format!("{head}fig, ax = plt.subplots(figsize=(8, 4.5))\nax.bar([\"Rows\"], [df.height], color=\"{colour}\")\nfig.tight_layout()\npivotry.show(fig)\n"),
+    }
+}
+
 /// The editor's colours (`.tok-*`), from the Python tokens.
 pub(super) fn highlight(text: &str, dark: bool, ink: egui::Color32) -> egui::text::LayoutJob {
     super::sql_editor::highlight_tokens(text, &syntax::tokens(text), dark, ink)
@@ -68,16 +100,64 @@ impl MicroParquetApp {
         };
         let rows = format_with_commas(tab.cached_slice.height() as f64, 0);
         let ready = w::ready(&tab.title, &rows);
-        let mut ed = StepEditor::new(Kind::Python, self.shell6.python_script.clone());
+        let ed = StepEditor::new(Kind::Python, self.shell6.python_script.clone());
+        self.python_editor_show(ed, ready, &self.py_columns());
+    }
+
+    /// Opens the editor with its pane (Python is looked for now, files only) and snippets made from `cols`.
+    fn python_editor_show(&mut self, mut ed: StepEditor, ready: String, cols: &[(String, bool, bool)]) {
         ed.pane = match python::message(&python::check()) {
             None => Pane::Ready(ready),
             Some(why) => Pane::Message { ok: false, text: why },
         };
-        ed.snippets = snippets(&self.py_columns());
+        ed.snippets = snippets(cols);
+        ed.snippets.insert(0, (w::CHART_SNIPPET.to_string(), chart_starter(cols)));
         if let Some((name, _)) = self.linked_tables_for_editor().first() {
             ed.snippets.push((super::words::sqleditor::read_linked(name), format!("other = pivotry.table({})\nprint(other.head())", quoted(name))));
         }
         self.shell6.step_editor = Some(ed);
+    }
+
+    /// v6 P3: the editor on a Python chart: the script of visual `visual`, or (with `None`) a new chart of the first table,
+    /// started from a chart made from its columns. Save Chart keeps it.
+    pub(crate) fn open_python_chart_editor(&mut self, visual: Option<u64>) {
+        let (table_id, text, target) = match visual {
+            Some(v) => {
+                let Some(script) = self.visual_spec(v).and_then(|s| s.python.map(|p| p.script)) else { return };
+                let Some(src) = self.chart_tabs.get(&v).and_then(|i| i.source_tab) else {
+                    self.status_message = w::CHART_NO_TABLE.to_string();
+                    return;
+                };
+                (src, script, PyChart::Visual(v))
+            }
+            None => {
+                let Some(i) = self.first_plain_table() else {
+                    self.status_message = w::NO_TABLE.to_string();
+                    return;
+                };
+                let id = self.tabs[i].id;
+                (id, String::new(), PyChart::New(id))
+            }
+        };
+        let Some(tab) = self.tabs.iter().find(|t| t.id == table_id) else {
+            self.status_message = w::CHART_NO_TABLE.to_string();
+            return;
+        };
+        let cols: Vec<(String, bool, bool)> = tab.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().is_numeric(), c.dtype().is_temporal())).collect();
+        let ready = w::chart_ready(&tab.title, &format_with_commas(tab.cached_slice.height() as f64, 0));
+        let text = if text.is_empty() { chart_starter(&cols) } else { text };
+        let mut ed = StepEditor::new(Kind::Python, text);
+        ed.py_chart = Some(target);
+        self.python_editor_show(ed, ready, &cols);
+    }
+
+    /// The table tab a run reads: the chart's table for a Python chart, else the open table.
+    fn python_table_tab(&self) -> Option<u64> {
+        match self.shell6.step_editor.as_ref().and_then(|e| e.py_chart) {
+            Some(PyChart::New(t)) => Some(t),
+            Some(PyChart::Visual(v)) => self.chart_tabs.get(&v).and_then(|i| i.source_tab),
+            None => self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| t.id),
+        }
     }
 
     /// The script is kept when the editor closes, so nothing typed is lost.
@@ -86,9 +166,17 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn python_editor_act(&mut self, ctx: &egui::Context, act: &Act, text: &str) {
+        let chart = self.shell6.step_editor.as_ref().and_then(|e| e.py_chart);
         match act {
-            Act::Run => self.python_run(text, false),
-            Act::SaveStep => self.python_run(text, true),
+            Act::Run => self.python_run(text, PySave::No),
+            Act::SaveStep => self.python_run(text, PySave::Step),
+            Act::SaveChart => self.python_run(
+                text,
+                match chart {
+                    Some(PyChart::Visual(v)) => PySave::Chart(v),
+                    _ => PySave::NewChart,
+                },
+            ),
             Act::Cancel => {
                 if let Some(id) = self.shell6.step_editor.as_mut().and_then(|e| e.job.take()) {
                     self.jobs.cancel(id);
@@ -109,19 +197,29 @@ impl MicroParquetApp {
         }
     }
 
-    /// Run Script, or Save as Step (which runs it first, so a script that stops is never added).
-    fn python_run(&mut self, text: &str, save: bool) {
-        let Some(tab) = self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)) else {
+    /// Run Script, Save as Step or (v6 P3) Save Chart: each runs the script first, so a script that stops is never kept. A script
+    /// that calls `pivotry.show` (and every run of a Python chart) runs as a chart.
+    fn python_run(&mut self, text: &str, save: PySave) {
+        let Some(tab) = self.python_table_tab().and_then(|id| self.tabs.iter().find(|t| t.id == id)) else {
             return self.step_editor_say(false, w::NO_TABLE);
         };
         if self.shell6.step_editor.as_ref().is_some_and(|e| e.job.is_some()) {
             return;
         }
-        let (tab_id, source, steps, script, temp) = (tab.id, tab.source.clone(), tab.steps.clone(), text.to_string(), self.paths.temp_dir.clone());
-        self.python_editor_keep(text);
+        let in_chart = self.shell6.step_editor.as_ref().is_some_and(|e| e.py_chart.is_some());
+        if save == PySave::Step && python::chart::calls_show(text) {
+            return self.step_editor_say(false, w::SHOW_IN_STEP);
+        }
+        let chart = in_chart || matches!(save, PySave::NewChart | PySave::Chart(_)) || python::chart::calls_show(text);
+        let exec = tab.exec_steps.min(tab.steps.len());
+        let steps = if chart { tab.steps[..exec].to_vec() } else { tab.steps.clone() };
+        let (tab_id, source, script, temp) = (tab.id, tab.source.clone(), text.to_string(), self.paths.temp_dir.clone());
+        if !in_chart {
+            self.python_editor_keep(text);
+        }
         self.step_editor_busy(w::BUSY);
         let id = self.jobs.submit(micro_parquet::jobs::JobKey::unique(micro_parquet::jobs::JobKind::StepLog), "Running the Python script", true, move |ctx| {
-            let result = python::runner::preview_on_tab(&source, &steps, &script, &temp, &|| ctx.is_cancelled());
+            let result = python::runner::preview_on_tab(&source, &steps, &script, &temp, chart, &|| ctx.is_cancelled());
             Ok(micro_parquet::tab_jobs::JobOutput::StepLog(Box::new(StepLogDone::Python { tab_id, script, save, result })))
         });
         if let Some(e) = self.shell6.step_editor.as_mut() {
@@ -129,22 +227,59 @@ impl MicroParquetApp {
         }
     }
 
-    /// The run came back: show it, and for Save as Step add the step to the table it ran on.
-    pub(crate) fn python_editor_done(&mut self, tab_id: u64, script: String, save: bool, result: Result<PythonPreview, RunError>) {
+    /// The run came back: show it, and keep a good run as Save asked: the next step of the table it ran on, a new Python chart
+    /// of that table, or the script of the Python chart.
+    pub(crate) fn python_editor_done(&mut self, tab_id: u64, script: String, save: PySave, result: Result<PythonPreview, RunError>) {
         if let Some(e) = self.shell6.step_editor.as_mut() {
             e.job = None;
         }
-        let good = result.is_ok();
-        let tables = result.as_ref().map(|r| r.tables.clone()).unwrap_or_default();
-        self.step_editor_set_pane(Pane::Python(Box::new(PyPane { result })));
-        if !(save && good) {
-            return;
+        let picture = result.as_ref().ok().and_then(|r| r.picture.as_ref()).map(micro_parquet::charts::picture::image_of);
+        let tables = result.as_ref().ok().map(|r| r.tables.clone());
+        self.step_editor_set_pane(Pane::Python(Box::new(PyPane { result, picture: picture.clone() })));
+        let Some(tables) = tables else { return };
+        let last = picture;
+        match save {
+            PySave::No => {}
+            PySave::Step => {
+                let Some(idx) = self.tab_position(tab_id) else { return };
+                let title = self.tabs.get(idx).map(|t| t.title.clone()).unwrap_or_default();
+                self.active_tab = idx;
+                self.push_step_to_active_tab(micro_parquet::models::TransformStep::PythonScript { script, tables }, false);
+                self.status_message = w::step_added(&title);
+            }
+            PySave::NewChart => {
+                let Some(idx) = self.tab_position(tab_id) else { return };
+                if self.shell6.mode.is_read_only() {
+                    return self.step_editor_say(false, crate::ui::v6::visuals::words::READ_ONLY);
+                }
+                let title = w::chart_title(self.chart_tabs.len() + 1);
+                let spec = micro_parquet::charts::spec::ChartSpec { python: Some(micro_parquet::charts::spec::PythonChart { script, tables, last }), ..Default::default() };
+                match self.visual_create(idx, title.clone(), spec) {
+                    Ok(id) => {
+                        self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Visuals, format!("New Python chart '{title}'")));
+                        if let Some(e) = self.shell6.step_editor.as_mut() {
+                            e.py_chart = Some(PyChart::Visual(id));
+                        }
+                        self.status_message = w::chart_added(&title);
+                        self.step_editor_say(true, w::chart_added(&title));
+                    }
+                    Err(e) => self.step_editor_say(false, e),
+                }
+            }
+            PySave::Chart(id) => {
+                self.visual_edit(id, "Change the Python chart's script", |s| {
+                    let Some(p) = s.python.as_mut() else { return Err(w::NOT_A_PYTHON_CHART.to_string()) };
+                    let changed = p.script != script || p.tables != tables;
+                    p.script = script;
+                    p.tables = tables;
+                    if last.is_some() {
+                        p.last = last;
+                    }
+                    Ok(changed)
+                });
+                self.step_editor_say(true, w::CHART_SAVED);
+            }
         }
-        let Some(idx) = self.tab_position(tab_id) else { return };
-        let title = self.tabs.get(idx).map(|t| t.title.clone()).unwrap_or_default();
-        self.active_tab = idx;
-        self.push_step_to_active_tab(micro_parquet::models::TransformStep::PythonScript { script, tables }, false);
-        self.status_message = w::step_added(&title);
     }
 
     fn python_import(&mut self) {
@@ -198,6 +333,17 @@ pub(super) fn result(ui: &mut egui::Ui, inner: egui::Rect, p: &PyPane, m: &Mc, s
     let out_h = if printed.trim().is_empty() { 0.0 } else if p.result.is_ok() { (inner.height() * t::PY_OUT_FRAC).max(t::PY_OUT_MIN_H) } else { (inner.bottom() - y).max(0.0) };
     if let Ok(r) = &p.result {
         let table = egui::Rect::from_min_max(egui::pos2(inner.left(), y), egui::pos2(inner.right(), (inner.bottom() - out_h - if out_h > 0.0 { t::PY_OUT_GAP } else { 0.0 }).max(y)));
+        // v6 P3: a chart's picture on top, the numbers behind it under it
+        let table = match &p.picture {
+            Some(spec) => {
+                let pic_h = (table.height() * t::PY_CHART_FRAC).floor();
+                let area = egui::Rect::from_min_size(table.min, egui::vec2(table.width(), pic_h));
+                let l = micro_parquet::charts::picture::place(micro_parquet::charts::layout::ChartLayout::blank(area, c.surface), spec, area);
+                crate::ui::chart_render::paint_layout(ui.painter(), &l);
+                egui::Rect::from_min_max(egui::pos2(table.left(), area.bottom() + t::PY_OUT_GAP), table.max)
+            }
+            None => table,
+        };
         super::sql_editor::result_table(ui, table, &r.table, m);
     }
     if out_h <= 0.0 {

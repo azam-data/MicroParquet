@@ -94,6 +94,8 @@ pub struct ChartData {
     pub hist: Option<Histogram>,
     /// Box plot: one box per category.
     pub boxes: Vec<BoxStat>,
+    /// v6 P3: a Python chart's picture; the categories, series and values are then the numbers behind it.
+    pub picture: Option<crate::dashboard::ImageSpec>,
 }
 
 /// A measure that is the same in every series (the panel is `single`): one value per category, the first the

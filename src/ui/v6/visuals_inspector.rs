@@ -153,6 +153,9 @@ impl MicroParquetApp {
 
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn visual_inspector(&mut self, ui: &mut egui::Ui, side: egui::Rect, m: &Mc, id: u64, spec: &ChartSpec, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
+        if spec.python.is_some() {
+            return self.visual_python_inspector(ui, side, m, id, spec, acts, rects);
+        }
         let c = &m.c;
         ui.painter().rect_filled(side, 0.0, c.surface);
         ui.painter().vline(side.left() + 0.5, side.y_range(), theme::line(c.border));

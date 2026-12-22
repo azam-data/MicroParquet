@@ -196,6 +196,13 @@ fn table_of_chart(c: &ChartData, scale: &(f64, usize, String), why: &str) -> Bod
 }
 
 fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
+    // v6 P3: a Python chart goes on the slide as its picture (the same one the app and the PDF show)
+    if let Some(p) = &c.picture {
+        return match p.png() {
+            Ok(png) => Body::Image { png, w: p.w, h: p.h, alt: crate::charts::layout::chart_title(c) },
+            Err(e) => Body::Note(format!("{:#}", e)),
+        };
+    }
     let spec = &c.spec;
     match spec.kind {
         ChartKind::Bar | ChartKind::Line | ChartKind::Area => {

@@ -63,6 +63,9 @@ fn finite_or_stop(values: &[Vec<Option<f64>>], categories: &[String], series: &[
 
 /// Calculates the whole chart over all rows of `lf`: every measure, the size and the facets.
 pub fn compute(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
+    if spec.python.is_some() {
+        return super::picture::compute(lf, spec);
+    }
     // Phase 12: a forecast is fitted to the actual numbers, never to a scenario. When the chart's measure is marked for the active
     // what-if scenario, the base data is worked out with the scenario switched off, and the scenario is then applied to the as-of month
     // and the forecast months together.
