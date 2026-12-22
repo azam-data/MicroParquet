@@ -632,7 +632,7 @@ fn m1_repeated_keys_at_the_time_of_a_join_are_refused_in_the_key_checks_words_an
     let r = field(&f, "Region");
     let spec = pivot_of(&[&r]);
     assert!(in_scope(&f, || build_pivot(lazy(&f), &spec)).is_ok(), "fine before the file changes");
-    let _ = take_broken_at_join();
+    let _ = take_broken_at_join(&f.d);
     // the lookup file changes after the check: B1 now appears twice and B2 twice
     let d2 = DataFrame::new(vec![
         strs("Code", &["B1", "B1", "B2", "B2", "B3"]),
@@ -649,7 +649,8 @@ fn m1_repeated_keys_at_the_time_of_a_join_are_refused_in_the_key_checks_words_an
     ParquetWriter::new(std::fs::File::create(&path).expect("file")).finish(&mut d2).expect("write");
     let e = in_scope(&f, || build_pivot(lazy(&f), &spec)).err().expect("refused");
     assert_eq!(format!("{:#}", e), "'Branch master' has 2 duplicate keys. Open Model \u{25b8} Key check to see them.");
-    let broken = take_broken_at_join();
+    assert!(take_broken_at_join(std::path::Path::new("/another/apps/temp")).is_empty(), "another app does not take this app's note");
+    let broken = take_broken_at_join(&f.d);
     assert_eq!(broken.len(), 1);
     assert_eq!((broken[0].0.as_str(), broken[0].1.as_str()), ("t1", "t2"));
     assert_eq!(broken[0].2, LinkStatus::Broken(vec!["2 duplicate keys".to_string()]));

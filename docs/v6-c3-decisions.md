@@ -15,3 +15,8 @@
 - The release notes carry no pictures. The guide pictures for Sources and the step editor were drawn in the MicroParquet edition (name and Crore shown); Pivotry has no own copy.
 - SmartScreen on the office laptop was not solved (no signing in place); Unblock-before-unzip is the plan in the checks list.
 - Version numbers and tags: left to the owner (Cargo.toml says 1.14.0; notes propose Pivotry 0.2.0 and MicroParquet 1.15.0).
+
+## Follow-up: the rare `m1_filters…` failure (cause found)
+- Cause: the note a join leaves when it finds repeated lookup keys (`model::BROKEN_AT_JOIN`) was one list for the whole process. Another app in the same process (the screen tests run in parallel, links are all called t1 and t2) could take it and mark its own t1→t2 link Broken. A chart calculated in that moment kept the error, and its key did not change, so it was never calculated again: the test waited until its limit.
+- Fix: each note carries the temp folder of the app whose join made it, and an app takes only its own (`take_broken_at_join(&temp_dir)`). One app, as users run it, behaves as before.
+- Checked: the m1 tests pass in both test binaries; the race itself cannot be made to repeat on demand, so only the rule is tested (another app takes nothing).
