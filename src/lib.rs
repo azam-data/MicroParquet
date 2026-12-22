@@ -76,6 +76,7 @@ pub mod pdf_table_maker;
 pub mod pptx;
 pub mod ribbon;
 pub mod round;
+pub mod next_month;
 pub mod report_html;
 pub mod report_burst;
 pub mod report_marks;

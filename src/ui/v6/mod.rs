@@ -28,6 +28,7 @@ pub mod python_editor;
 pub mod python_ask;
 pub mod python_help;
 pub mod python_packages;
+pub mod sources;
 pub mod sql_editor;
 pub mod step_editor;
 pub mod step_editor_dash;

@@ -238,6 +238,7 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuEntry> {
             Cmd(I::ProjectSave),
             Cmd(I::ProjectSaveAs),
             Cmd(I::ProjectClose),
+            Cmd(I::ProjectNextMonth),
             Separator,
             Cmd(I::DirectConvert),
             Separator,

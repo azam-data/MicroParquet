@@ -477,3 +477,12 @@ Choices and gaps: docs/v6-p5-decisions.md. Needs the Python pack for the run par
 - [ ] Open a viewer copy with Python: same question; after Allow, a dashboard filter change redraws the Python chart.
 - [ ] A recipe file with a Python step (from another PC): Macros ▸ Load, Step editor ▸ Import, and Batch ▸ Recipe each ask Yes/No first; No uses nothing; Yes runs it and does not ask again.
 - [ ] Python editor ▸ Run: the step log gets "Ran Python script: <first line>". Python help button: helpers, snippets and the pip download steps show; "Python packages…" opens the packages dialog.
+
+## Sources and next month
+Choices and gaps: docs/v6-sources-decisions.md.
+- [ ] Open a saved project made on November's files (a few tables, a pivot, a visual, KPI cards, a dashboard, a report). Projects ▸ Sources and next month…: every data file is listed with "Now", a "Next month" box, and "Used by"; a dashboard picture or report logo read from a file is listed too.
+- [ ] Make a change without saving, then open the page: it asks you to save first; press Save project and the files appear.
+- [ ] Copy the files into a December folder with the month changed in the names. Type Nov-2026 and Dec-2026 in "Change in every path", press Change: every next-month path changes and each says "All N columns the project uses are there".
+- [ ] Point one file at a CSV with a column removed and press Update all: nothing runs; the file says which column is missing. Put it back.
+- [ ] Update all: the app works out every table again; the confirmation lists the files changed, what was worked out again, and each table's rows and total before and now. Pivots, measures, KPI cards, visuals, dashboard and report show December's numbers.
+- [ ] Save as… with a new name: the November project file still opens on November's files; the new one opens on December's.

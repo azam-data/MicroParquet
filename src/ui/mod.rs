@@ -200,6 +200,8 @@ mod v6_p5_tests;
 #[cfg(test)]
 mod v6_g2_tests;
 #[cfg(test)]
+mod v6_sources_tests;
+#[cfg(test)]
 mod v6_g3a_tests;
 #[cfg(test)]
 mod v6_g3b_tests;
@@ -280,6 +282,7 @@ pub mod theme_measures;
 pub mod theme_pdf;
 pub mod theme_pivots;
 pub mod theme_report;
+pub mod theme_sources;
 pub mod theme_steps;
 pub mod theme_steplog;
 pub mod theme_visuals;

@@ -68,6 +68,11 @@ pub struct Shell6Ui {
     pub python_packages: Option<crate::ui::v6::python_packages::PackagesDialog>,
     /// v6 P6: the Python help dialog is open.
     pub python_help: bool,
+    /// The Sources and next month page, while it is open, and the confirmation after "Update all".
+    pub next_month: Option<crate::ui::v6::sources::NextMonth>,
+    pub next_month_done: Option<crate::ui::v6::sources::NextMonthDone>,
+    /// Where the page's buttons and rows were drawn (for the tests).
+    pub next_month_rects: Vec<(String, egui::Rect)>,
     /// v6 R2: a Burst PDF is being made.
     pub report_burst_busy: bool,
     /// Freeform layout: the block being dragged to a new place, by id.
@@ -139,6 +144,9 @@ impl Default for Shell6Ui {
             python_script: micro_parquet::python::syntax::STARTER.to_string(),
             python_packages: None,
             python_help: false,
+            next_month: None,
+            next_month_done: None,
+            next_month_rects: Vec::new(),
             report_burst_busy: false,
             report_drag: None,
             report_block_rects: Vec::new(),
