@@ -340,6 +340,10 @@ pub struct MicroParquetApp {
     pub recent_commands: Vec<micro_parquet::commands::CommandId>,
     pub(crate) dark_mode: bool,
     pub(crate) ui_zoom: f32,
+    /// v6 D6: no zoom is saved, so the first frame that knows the system's scale picks one (`theme::screen_zoom`).
+    pub(crate) zoom_from_screen: bool,
+    /// The zoom picked that way: the default Ctrl+0 goes back to while none is saved.
+    pub(crate) screen_zoom: Option<f32>,
     /// The window should open maximised; cleared once it is (or after a few seconds, so a manual restore is never undone).
     pub(crate) maximize_wanted: bool,
     /// Frames spent asking the system to maximise the window.
@@ -574,6 +578,8 @@ impl MicroParquetApp {
             recent_commands,
             dark_mode: false,
             ui_zoom: start_zoom,
+            zoom_from_screen: settings.default_zoom.is_none(),
+            screen_zoom: None,
             maximize_wanted: false,
             maximise_guard: MaximiseGuard::default(),
             window_maximized_now: None,
@@ -754,6 +760,7 @@ impl MicroParquetApp {
         if let Some(note) = take_pii_key_created_note() {
             self.status_message = note;
         }
+        self.pick_screen_zoom(ctx);
         self.keep_maximised(ctx);
         self.poll_jobs(ctx);
         self.project_tick(ctx);
@@ -790,6 +797,7 @@ impl MicroParquetApp {
         if !self.use_shell6_rail || matches!(self.shell6.active_panel, micro_parquet::shell6::Panel6::Data) {
             self.render_tab_strip_panel(ctx);
         }
+        self.render_sources_pane(ctx);
         // Modal dialogs may cover the right panel: their area is the window less the top bar, the
         // tab strip and the status bar. (The central panel takes the rest, so egui cannot be
         // asked for it later.) Only the non-modal panels keep clear of the right panel.
@@ -2108,6 +2116,10 @@ impl MicroParquetApp {
         }
         if self.active_is_chart_tab() {
             self.render_chart_main(ui);
+            return;
+        }
+        if self.data_page6() {
+            self.render_data_body6(ui);
             return;
         }
         self.render_pivot_bar(ui);

@@ -273,12 +273,14 @@ pub const SHELL_BTN_RADIUS: f32 = 5.0;
 pub const SHELL_UNDO: egui::Vec2 = egui::vec2(28.0, 24.0);
 pub const SHELL_UNDO_GAP: f32 = 2.0;
 pub const SHELL_UNDO_LEAD: f32 = 4.0;
-pub const TEXT_SHELL_UNDO: f32 = 14.0;
+/// Phosphor's arrow drawn as wide as the prototype's ↶ (9.6 px of ink at 12.5 px).
+pub const TEXT_SHELL_UNDO: f32 = 12.0;
 /// The search button (210 x 25 px, round ends, px-2.5, 11.5 px text, a 14 px glass, a 10 px mono Ctrl+K key with px-1.5).
 pub const SHELL_SEARCH: egui::Vec2 = egui::vec2(210.0, 25.0);
 pub const SHELL_SEARCH_PAD_X: f32 = 10.0;
 pub const TEXT_SHELL_SEARCH: f32 = 11.5;
-pub const SHELL_SEARCH_ICON: f32 = 14.0;
+/// The glass as large as the prototype's `w-3.5` icon (7.8 px of ink).
+pub const SHELL_SEARCH_ICON: f32 = 10.0;
 pub const TEXT_SHELL_KBD: f32 = 10.0;
 pub const SHELL_KBD_PAD_X: f32 = 6.0;
 /// The narrowest the search gets in a small window (the glass alone).
@@ -291,7 +293,8 @@ pub const SHELL_SEG_BTN_PAD: egui::Vec2 = egui::vec2(8.0, 2.0);
 pub const SHELL_SEG_BTN_RADIUS: f32 = 5.0;
 /// The settings button (w-7 h-7, rounded-md) and its 16 px gear.
 pub const SHELL_GEAR: f32 = 28.0;
-pub const SHELL_GEAR_ICON: f32 = 16.0;
+/// The gear as large as the prototype's `w-4` (12.5 px) icon.
+pub const SHELL_GEAR_ICON: f32 = 12.5;
 pub const SHELL_GEAR_RADIUS: f32 = 6.0;
 /// The line height the prototype's text has (1.5 times its size).
 pub const SHELL_LINE: f32 = 1.5;
@@ -380,12 +383,12 @@ pub const ROUND_SELECT_W: f32 = 40.5;
 /// The rail's padding above and below (py-2), and the gap between its items (gap-0.5).
 pub const RAIL6_PAD_Y: f32 = 8.0;
 pub const RAIL6_GAP: f32 = 2.0;
-/// An item: 32 px high, 1 px / 6 px margin, 11 px padding, 7 px corners, a 16 px icon 10 px before the 12 px label.
+/// An item: 32 px high, 1 px / 6 px margin, 11 px padding, 7 px corners, a 12.5 px icon (`w-4`, 12.5 px root) 10 px before the 12 px label.
 pub const RAIL6_ITEM_H: f32 = 32.0;
 pub const RAIL6_ITEM_MARGIN: egui::Vec2 = egui::vec2(6.0, 1.0);
 pub const RAIL6_ITEM_PAD_X: f32 = 11.0;
 pub const RAIL6_ITEM_RADIUS: f32 = 7.0;
-pub const RAIL6_ICON: f32 = 16.0;
+pub const RAIL6_ICON: f32 = 12.5;
 pub const RAIL6_ICON_GAP: f32 = 10.0;
 pub const TEXT_RAIL6: f32 = 12.0;
 /// The open page's bar: 3 px wide, 6 px in from the item's top and bottom.
@@ -670,6 +673,20 @@ pub const SEARCH_LONG_HINT_W: f32 = 260.0;
 pub const WINDOW_SIZE: [f32; 2] = [1320.0, 740.0];
 pub const WINDOW_MIN_SIZE: [f32; 2] = [800.0, 560.0];
 pub const UI_ZOOM_DEFAULT: f32 = 1.05;
+/// v6 D6: the first-start zoom on a screen Windows draws at 100%: the size of the approved v6 pictures (taken at 125%, the
+/// office laptop's scaling). A screen already at 125% or more keeps `UI_ZOOM_DEFAULT`.
+pub const UI_ZOOM_SCREEN_100: f32 = 1.25;
+/// Below this system scale a screen counts as "100%" (110% and 115% are between the two Windows steps).
+pub const UI_ZOOM_SCREEN_100_BELOW: f32 = 1.125;
+
+/// The zoom to start at when the user has not chosen one, for the system's scale (`native_pixels_per_point`).
+pub fn screen_zoom(native_ppp: f32) -> f32 {
+    if native_ppp < UI_ZOOM_SCREEN_100_BELOW {
+        UI_ZOOM_SCREEN_100
+    } else {
+        UI_ZOOM_DEFAULT
+    }
+}
 pub const UI_ZOOM_MIN: f32 = 0.50;
 pub const UI_ZOOM_MAX: f32 = 2.00;
 pub const UI_ZOOM_STEP: f32 = 0.10;
@@ -2394,5 +2411,7 @@ pub use crate::ui::theme_report::*;
 pub use crate::ui::theme_dashboard::*;
 /// The Sources and next month page sizes (`SRC_*`).
 pub use crate::ui::theme_sources::*;
+/// v6 D6: the Data page body sizes (`DP_*`).
+pub use crate::ui::theme_datapage::*;
 /// v6 E1: the Steps list sizes (`STEP_CODE_SIZE`).
 pub use crate::ui::theme_steps::*;

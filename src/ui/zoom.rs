@@ -11,7 +11,24 @@ pub fn percent_text(z: f32) -> String {
 impl MicroParquetApp {
     /// The zoom the app starts at and goes back to: the saved default (held to 50%–200%), else 105%.
     pub(crate) fn default_zoom(&self) -> f32 {
-        self.settings.start_zoom(theme::UI_ZOOM_DEFAULT).0
+        self.settings.start_zoom(self.screen_zoom.unwrap_or(theme::UI_ZOOM_DEFAULT)).0
+    }
+
+    /// v6 D6: with no saved zoom, the first frame that knows the system's scale starts the app at the approved size
+    /// (125% on a 100% screen; 105% as before on the office laptop's 125%). A saved zoom is never changed.
+    pub(crate) fn pick_screen_zoom(&mut self, ctx: &egui::Context) {
+        if !self.zoom_from_screen {
+            return;
+        }
+        let Some(native) = ctx.native_pixels_per_point() else {
+            return;
+        };
+        self.zoom_from_screen = false;
+        let z = theme::screen_zoom(native);
+        self.screen_zoom = Some(z);
+        if (z - self.ui_zoom).abs() > 1e-3 {
+            self.set_zoom(ctx, z);
+        }
     }
 
     pub(crate) fn set_zoom(&mut self, ctx: &egui::Context, z: f32) {

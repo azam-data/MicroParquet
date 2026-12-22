@@ -225,7 +225,11 @@ impl MicroParquetApp {
     /// The name the top bar shows next to the app's: the project, else the open file, else a plain line.
     pub(crate) fn shell_project_label(&self) -> String {
         if self.project.active {
-            self.project.name.clone()
+            if self.project.name.trim().is_empty() {
+                w::UNTITLED_PROJECT.to_string()
+            } else {
+                self.project.name.clone()
+            }
         } else if self.active_is_chart_tab() {
             // R19: a chart tab reads a scratch file ("chart_tab_<n>_<id>.parquet"); its own title is what the user knows
             self.tabs.get(self.active_tab).map(|t| t.title.clone()).unwrap_or_default()

@@ -109,6 +109,18 @@ fn head_height() -> f32 {
 /// fourth column. Each kind stacks downwards with a gap. Positions are on the canvas, from its top left corner.
 pub fn star_layout(cards: &[(String, CardKind, f32)]) -> HashMap<String, egui::Pos2> {
     let mut out = HashMap::new();
+    // no links yet: the tables go side by side across the canvas (the star's columns), not stacked in its last column
+    if cards.iter().all(|c| c.1 == CardKind::Table) {
+        let xs = [theme::MODEL_AUTO_LEFT_X, theme::MODEL_AUTO_MID_X, theme::MODEL_AUTO_RIGHT_X, theme::MODEL_AUTO_OTHER_X];
+        let mut y = theme::MODEL_AUTO_LOOKUP_Y;
+        for row in cards.chunks(xs.len()) {
+            for ((key, _, _), x) in row.iter().zip(xs) {
+                out.insert(key.clone(), egui::pos2(x, y));
+            }
+            y += row.iter().fold(0.0_f32, |m, c| m.max(c.2)) + theme::MODEL_AUTO_GAP;
+        }
+        return out;
+    }
     let (mut left_y, mut right_y, mut other_y) = (theme::MODEL_AUTO_LOOKUP_Y, theme::MODEL_AUTO_LOOKUP_Y, theme::MODEL_AUTO_CAL_Y);
     // the fact tables start under the calendar (the app's calendar has more columns than the prototype's, so it can be taller)
     let cal_bottom = cards.iter().filter(|c| c.1 == CardKind::Date).fold(theme::MODEL_AUTO_CAL_Y, |y, c| y + c.2 + theme::MODEL_AUTO_GAP) - theme::MODEL_AUTO_GAP;

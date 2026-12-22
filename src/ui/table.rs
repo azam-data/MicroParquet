@@ -67,15 +67,30 @@ pub(crate) fn type_badge_for_test(dt: &polars::prelude::DataType) -> Option<&'st
     }
 }
 
+/// The badge's width with its own side padding and the gap after it (the v6 grid uses the prototype's `px-1` and `gap-1.5`).
+pub(crate) fn type_badge_width_sized(ctx: &egui::Context, dt: &polars::prelude::DataType, pad_x: f32, gap: f32) -> f32 {
+    let size = theme::TYPE_BADGE_TEXT;
+    let inner_w = match type_badge(dt) {
+        TypeBadge::Words(w) => ctx.fonts(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), egui::Color32::WHITE).size().x),
+        TypeBadge::Calendar | TypeBadge::Clock => crate::ui::emoji::width(size),
+    };
+    inner_w + 2.0 * pad_x + 2.0 + gap
+}
+
 /// Draws the badge at the cell's current position (a 1 px border, 4 px corners, 9.5 px mono text) and takes its room.
-fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens) {
+pub(crate) fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens) {
+    paint_type_badge_sized(ui, dt, tk, theme::TYPE_BADGE_PAD_X, theme::TYPE_BADGE_GAP);
+}
+
+/// [`paint_type_badge`] with its own side padding and the gap after it.
+pub(crate) fn paint_type_badge_sized(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens, pad_x: f32, gap: f32) {
     let size = theme::TYPE_BADGE_TEXT;
     let (inner_w, words) = match type_badge(dt) {
         TypeBadge::Words(w) => (ui.fonts(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), tk.muted).size().x), Some(w)),
         TypeBadge::Calendar | TypeBadge::Clock => (crate::ui::emoji::width(size), None),
     };
     let h = size * theme::TYPE_BADGE_LINE + 2.0;
-    let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w + 2.0 * theme::TYPE_BADGE_PAD_X + 2.0, h), egui::Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w + 2.0 * pad_x + 2.0, h), egui::Sense::hover());
     ui.painter().rect(r, egui::Rounding::same(theme::TYPE_BADGE_RADIUS), tk.surface, theme::line(tk.border));
     match words {
         Some(w) => {
@@ -83,10 +98,10 @@ fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &them
         }
         None => {
             let ch = if matches!(type_badge(dt), TypeBadge::Clock) { crate::ui::emoji::CLOCK } else { crate::ui::emoji::CALENDAR };
-            crate::ui::emoji::paint(ui, ch, r.shrink2(egui::vec2(theme::TYPE_BADGE_PAD_X + 1.0, 1.0)));
+            crate::ui::emoji::paint(ui, ch, r.shrink2(egui::vec2(pad_x + 1.0, 1.0)));
         }
     }
-    ui.add_space(theme::TYPE_BADGE_GAP);
+    ui.add_space(gap);
 }
 
 /// Where one cell of the grid's heading block was laid out and what it may paint (tests check that
@@ -181,7 +196,7 @@ pub enum GridAction {
 }
 
 /// The copy entries of the grid's right-click menus (header and cells).
-fn copy_menu_items(ui: &mut egui::Ui, action: &mut Option<GridAction>) {
+pub(crate) fn copy_menu_items(ui: &mut egui::Ui, action: &mut Option<GridAction>) {
     use micro_parquet::exporters::CopyKind;
     for (label, kind, tip) in [
         ("Copy", CopyKind::Plain, "Plain numbers in the unit shown, the unit in the header, tab-separated (Ctrl+C)"),
@@ -228,7 +243,7 @@ pub(crate) fn cell_kind(c: &polars::prelude::Series) -> CellKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CellVisual {
+pub(crate) enum CellVisual {
     Value,
     Null,
     Blank,
@@ -253,7 +268,7 @@ fn cell_text_and_state(
 }
 
 /// DS3.2 / DS5.1: Visible-window cell string cache so scrolling/idle table frames avoid re-formatting every visible cell.
-fn cached_cell_text(
+pub(crate) fn cached_cell_text(
     c: &polars::prelude::Series,
     r_idx: usize,
     col_formats: &HashMap<String, ColumnFormatSpec>,
@@ -310,7 +325,7 @@ fn cell_text(
 }
 
 /// The summary choice shown for a column: the user's, else the default for its type.
-fn effective_spec(c: &polars::prelude::Series, sv: &SummaryView) -> SummarySpec {
+pub(crate) fn effective_spec(c: &polars::prelude::Series, sv: &SummaryView) -> SummarySpec {
     sv.overrides
         .get(c.name().as_str())
         .cloned()
@@ -882,6 +897,24 @@ impl MicroParquetApp {
                 }
                 action = match nested {
                     Some((nv, _)) => nested_grid::render_nested_grid(ui, nv, &tab.col_formats, self.num_format, self.global_decimals, tab.id, rows_ui.as_ref()),
+                    // v6 D6: the new shell draws the prototype's ruled grid
+                    None if self.use_shell6_rail => crate::ui::v6::data_grid::render_grid6(
+                        ui,
+                        &crate::ui::v6::data_grid::Grid6 {
+                            // slice-ok: the grid draws the page on screen
+                            df: &tab.cached_slice,
+                            col_formats: &tab.col_formats,
+                            row_offset: tab.slice_offset,
+                            num_format: self.num_format,
+                            decimals: self.global_decimals,
+                            tab_id: tab.id,
+                            // with no column picked, the control column is the one tinted (the prototype opens on Balance)
+                            selected: self.selected_column.as_deref().or(tab.control_col.as_deref()),
+                            sort_marks: &marks,
+                            summary: if self.show_summary_row { Some(&view) } else { None },
+                        },
+                        self.dark_mode,
+                    ),
                     None => Self::render_data_grid(
                         ui,
                         // slice-ok: the grid draws the page on screen
