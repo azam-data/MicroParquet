@@ -28,6 +28,11 @@ pub fn held_back() -> Option<&'static str> {
     is_off().then_some(OFF_MESSAGE)
 }
 
+/// The plain text for a recipe that was not used because its Python was not allowed.
+pub fn refused_text(name: &str) -> String {
+    format!("The recipe \"{name}\" was not used: its Python scripts were not allowed.")
+}
+
 /// Every Python script in a project, found in its JSON (steps and chart scripts are fields named `script`).
 pub fn scripts_in(project: &serde_json::Value) -> Vec<String> {
     fn walk(v: &serde_json::Value, out: &mut Vec<String>) {
@@ -81,6 +86,16 @@ pub fn remember(fingerprint: &str) {
     text.push_str(fingerprint);
     text.push('\n');
     let _ = std::fs::write(&path, text);
+}
+
+/// The same for the steps of a recipe file: the scripts of its Python steps and their fingerprint, when not allowed before.
+pub fn needs_asking_steps(steps: &[crate::models::TransformStep]) -> Option<(usize, String)> {
+    let scripts: Vec<String> = steps.iter().filter_map(|s| if let crate::models::TransformStep::PythonScript { script, .. } = s.inner() { Some(script.clone()) } else { None }).collect();
+    if scripts.is_empty() {
+        return None;
+    }
+    let fp = fingerprint(&scripts);
+    (!is_trusted(&fp)).then_some((scripts.len(), fp))
 }
 
 /// What opening a project needs to ask: the scripts it holds and their fingerprint, or `None` when it holds none or they

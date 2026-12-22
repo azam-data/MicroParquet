@@ -364,6 +364,11 @@ impl MicroParquetApp {
             Ok(s) => s,
             Err(e) => return self.step_editor_say(false, e),
         };
+        for s in &sections {
+            if !self.recipe_python_allowed(&s.recipe.name, &s.recipe.steps) {
+                return;
+            }
+        }
         let mut note = String::new();
         // one table whose name is not open: its steps are for the open table
         if let ([s], Some(tab)) = (sections.as_mut_slice(), self.tabs.get(self.active_tab)) {

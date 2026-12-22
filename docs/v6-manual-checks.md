@@ -475,4 +475,5 @@ Choices and gaps: docs/v6-p5-decisions.md. Needs the Python pack for the run par
 - [ ] Allow Python: the project opens, the Python step runs, the step log has "Python allowed for this project". Open it again: no question. Change one script, save, delete python_trusted.txt: asks again.
 - [ ] Keep Python off: the Python step's table says "Python is switched off for this project…" (not skipped); a Python chart shows its last picture with "Python not available, showing the last result"; every other page works. Open the project again and Allow: all of it runs.
 - [ ] Open a viewer copy with Python: same question; after Allow, a dashboard filter change redraws the Python chart.
+- [ ] A recipe file with a Python step (from another PC): Macros ▸ Load, Step editor ▸ Import, and Batch ▸ Recipe each ask Yes/No first; No uses nothing; Yes runs it and does not ask again.
 - [ ] Python editor ▸ Run: the step log gets "Ran Python script: <first line>". Python help button: helpers, snippets and the pip download steps show; "Python packages…" opens the packages dialog.

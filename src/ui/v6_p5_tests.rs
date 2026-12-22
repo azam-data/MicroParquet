@@ -53,3 +53,20 @@ fn p6_the_help_names_every_helper_and_the_offline_steps() {
     }
     assert!(h::LIBS.iter().any(|l| l.contains("pip download")) && h::LIBS.iter().any(|l| l.contains("Add from folder")));
 }
+
+#[test]
+fn p5_a_recipe_with_unknown_python_is_not_used_and_an_allowed_or_python_free_one_is() {
+    let dir = std::env::temp_dir().join(format!("p5-rec-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    micro_parquet::paths::set_data_dir_override(Some(dir));
+    let mut app = test_app("p5_recipe");
+    let py = vec![TransformStep::PythonScript { script: "pivotry.output(df)".into(), tables: vec![] }];
+    assert!(!app.recipe_python_allowed("Month end", &py), "unknown Python: not used");
+    assert!(app.status_message.contains("Month end") && app.status_message.contains("not allowed"));
+    let (_, fp) = gate::needs_asking_steps(&py).expect("asks");
+    gate::remember(&fp);
+    assert!(app.recipe_python_allowed("Month end", &py), "allowed before: used");
+    assert!(app.recipe_python_allowed("Plain", &[]), "no Python: never asked");
+    micro_parquet::paths::set_data_dir_override(None);
+}

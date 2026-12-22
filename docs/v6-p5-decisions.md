@@ -10,6 +10,8 @@ Plan lines: P5 "Ask before running Python in a project from someone else; Viewer
 - **Viewer mode**: the same question and the same switch. A viewer copy with Python asks once (managers can allow, nothing in Viewer mode edits). No separate Viewer rule.
 - **Step log**: "Python allowed for this project (N scripts)" or "Python kept off for this project (N scripts not run)" when a project opens; "Ran Python script: <first line>" for each good run in the editor (Run, Save as Step, Save Chart). Automatic chart reruns are not logged, so a filter change does not fill the log.
 
+- **Recipe files (.mplog / .pivlog)**: the same rule. A recipe with Python steps not allowed on this PC before asks (Yes / No box) when it is loaded and replayed (Data ▸ Share ▸ Macros), imported into the step editor (which also feeds Replay on another file), or picked as the Batch recipe. No: it is not used and the status says so. Yes remembers the scripts' fingerprint, same list as projects.
+
 ## Chosen (P6)
 - Button **Python help** in the Python editor's bar opens a dialog: what a script can use (`df`, `pivotry.table()`, `pivotry.table("tab name")`, `pivotry.output`, `pivotry.show`, `pl`, pandas), three snippets, and the three offline steps (`pip download … --python-version 3.12 --platform win_amd64 --only-binary=:all:`, copy the folder, Add from folder). Its **Python packages…** button opens the P4 dialog, so the editor now has a way in.
 
@@ -17,5 +19,4 @@ Plan lines: P5 "Ask before running Python in a project from someone else; Viewer
 - Neither dialog exists in the prototype; wording and layout are new, built from the About dialog's sizes.
 
 ## Left out
-- Macro files (.mpmacro) carrying a Python step are not asked about; a macro applied by the person is their own action.
 - The question has no "always allow this person"; only these exact scripts.

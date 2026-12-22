@@ -20,6 +20,9 @@ pub mod words {
             format!("This project has {count} Python scripts (steps or charts). They have not been allowed on this PC before.")
         }
     }
+    pub fn lead_recipe(count: usize) -> String {
+        format!("has {count} Python script{} that {} not been allowed on this PC before. Allow and use the recipe?", if count == 1 { "" } else { "s" }, if count == 1 { "has" } else { "have" })
+    }
     pub fn allowed_line(count: usize) -> String {
         format!("Python allowed for this project ({count} script{})", if count == 1 { "" } else { "s" })
     }
@@ -29,6 +32,28 @@ pub mod words {
 }
 
 impl MicroParquetApp {
+    /// v6 P5: a recipe file (.mplog / .pivlog) with Python steps not allowed on this PC before is asked about before it is used
+    /// (loaded, replayed, imported or run by Batch). No: the recipe is not used. In tests the answer is no.
+    pub(crate) fn recipe_python_allowed(&mut self, recipe_name: &str, steps: &[micro_parquet::models::TransformStep]) -> bool {
+        let Some((count, fp)) = gate::needs_asking_steps(steps) else { return true };
+        #[cfg(test)]
+        let yes = false;
+        #[cfg(not(test))]
+        let yes = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title(words::TITLE)
+            .set_description(format!("The recipe \"{recipe_name}\": {} {}", words::lead_recipe(count), words::NOTE))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes;
+        if yes {
+            gate::remember(&fp);
+        } else {
+            self.status_message = gate::refused_text(recipe_name);
+        }
+        yes
+    }
+
     pub(crate) fn render_python_ask(&mut self, ctx: &egui::Context) {
         let Some((draft, count, fp)) = self.project.python_ask.take() else { return };
         let tk = *theme::tokens(self.dark_mode);
