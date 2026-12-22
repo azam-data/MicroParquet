@@ -11,4 +11,5 @@
 - The older notes for banking tools were not rewritten; they still describe their own tools.
 
 ## Not done
-- No new pictures of the Sources, step editor or Python pages: no test draws them for the guide. The notes describe them in words.
+- Pictures of the Sources page and the step editor come from the v6 screenshot tests (SRC_WRITE_SHOTS, E2_WRITE_SHOTS), drawn in the MicroParquet edition (the Pivotry notes use the same two pictures).
+- No picture of the Python editor or a Python chart: the Python shots need Polars and matplotlib in a Python on this machine, which it does not have.

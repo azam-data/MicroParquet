@@ -18,6 +18,9 @@ Lists every outside file a saved project reads (data files, and a dashboard pict
 5. Press "Update all". Nothing is run unless every file passes. Then the confirmation lists the files changed, what was worked out again, and each table's rows and total before and now.
 6. Save as… keeps last month's project as it was; Save project replaces it.
 
+![The Sources and next month page](img/sources-next-month.png)
+![The same, dark](img/sources-next-month-dark.png)
+
 ## 4. Example
 
 A project of three tables (Accounts, Branches, Rates) read from `Nov-2026\Accounts.csv` and so on. Change `Nov-2026` to `Dec-2026`: three next-month paths change, each says all columns are there. Update all: the confirmation says "3 files changed", lists each table's rows and total for November and for December.

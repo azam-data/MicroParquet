@@ -18,6 +18,9 @@ Every step of a table, and every change you make on the Model, Measures, Pivots,
 4. "Check" reads every line and says plainly which line is wrong and why; "Apply changes" replaces the steps; "Replay on another file…" runs the same steps on another file.
 5. "Export log" and "Import log" save and read the log as a file.
 
+![The step editor](img/step-editor.png)
+![The same, dark](img/step-editor-dark.png)
+
 ## 4. Example
 
 `Table.SelectColumns(Prev, ["Branch", "Balance"])` keeps two columns. `Table.Python(Prev, "…")` runs a Python script as a step (see [Python editor](python-editor.md)). Upper, Lower, Trim, a formula column and Check total are steps too.
