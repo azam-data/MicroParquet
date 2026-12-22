@@ -17,6 +17,19 @@ use serde_json::{Map, Value};
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     tables: Vec<(String, Option<String>, u64)>,
+    /// Pivot (false) and visual (true) tabs the same text makes: named by cards and blocks before the tabs exist.
+    planned: Vec<(String, bool)>,
+}
+
+/// The stand-in key of a tab the same text makes (a pivot or visual named `name`); the app swaps it for the real key once the
+/// tab exists.
+pub fn planned_key(name: &str) -> String {
+    format!("\u{1}plan:{name}")
+}
+
+/// The tab name behind a stand-in from `planned_key`.
+pub fn planned_name(key: &str) -> Option<&str> {
+    key.strip_prefix("\u{1}plan:")
 }
 
 /// The stand-in key of a table that has no project key yet: the app gives it one when the change is applied.
@@ -35,11 +48,26 @@ pub fn pending_id(key: &str) -> Option<u64> {
 impl Names {
     /// `tables`: (tab name, project key if any, tab id) of every open table.
     pub fn new(tables: Vec<(String, Option<String>, u64)>) -> Self {
-        Self { tables }
+        Self { tables, planned: Vec::new() }
+    }
+
+    /// The same names plus tabs that the text being read makes (name, true for a visual). A name already open is not planned twice.
+    pub fn with_planned(mut self, planned: Vec<(String, bool)>) -> Self {
+        self.planned = planned.into_iter().filter(|(n, _)| !self.tables.iter().any(|(t, _, _)| t == n)).collect();
+        self
+    }
+
+    /// Whether the planned tab with stand-in `key` is a visual (`Some(true)`) or a pivot, or `None` when it is not planned.
+    pub fn planned_is_visual(&self, key: &str) -> Option<bool> {
+        let name = planned_name(key)?;
+        self.planned.iter().find(|(n, _)| n == name).map(|(_, v)| *v)
     }
 
     /// The table name of project key `key`, for writing.
     pub fn name(&self, key: &str) -> anyhow::Result<String> {
+        if let Some(n) = planned_name(key) {
+            return Ok(n.to_string());
+        }
         let Some((name, _, _)) = self.tables.iter().find(|(_, k, id)| k.as_deref() == Some(key) || pending_id(key) == Some(*id)) else {
             anyhow::bail!("The model names a table that is not open (project key {key}). Open the project's tables first.");
         };
@@ -55,6 +83,8 @@ impl Names {
         match found.as_slice() {
             [(_, Some(k), _)] => Ok(k.clone()),
             [(_, None, id)] => Ok(format!("{PENDING}{id}")),
+            [] if self.planned.iter().filter(|(n, _)| n == name).count() == 1 => Ok(planned_key(name)),
+            [] if self.planned.iter().any(|(n, _)| n == name) => anyhow::bail!("Line {line}: the text makes two pivots or visuals named \"{name}\". Rename one so the line says which it means."),
             [] => anyhow::bail!("Line {line}: no open table is named \"{name}\". Open it, or change the name on the line."),
             many => anyhow::bail!("Line {line}: {} open tables are named \"{name}\". Rename one so the line says which table it means.", many.len()),
         }

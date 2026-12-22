@@ -14,6 +14,15 @@ use micro_parquet::steps_lang::pages::{pending_id, Names};
 use micro_parquet::steps_lang::record_page::{self as rp};
 use micro_parquet::steps_lang::{kpi_cmds, pivot_cmds, visual_cmds};
 
+/// The lines that wait for the pivots and visuals the same text makes (their tabs open in the background).
+#[derive(Debug, Default)]
+pub(crate) struct LatePages {
+    pub names: Vec<String>,
+    pub dashboard: Option<micro_parquet::steps_lang::dashboard_cmds::DashboardState>,
+    pub kpis: Option<rp::ListState>,
+    pub report: Option<micro_parquet::steps_lang::report_cmds::ReportState>,
+}
+
 /// The pages read from the editor's text, checked and ready to apply (`None`: the page is not shown, so it is left alone).
 #[derive(Debug, Default)]
 pub(crate) struct PagesRead {
@@ -142,9 +151,12 @@ impl MicroParquetApp {
             self.check_visuals(&s)?;
             out.visuals = Some(s);
         }
+        // cards and blocks may name a pivot or visual that the same text makes
+        let planned: Vec<(String, bool)> = out.pivots.iter().flat_map(|s| s.items.iter().map(|e| (e.name.clone(), false))).chain(out.visuals.iter().flat_map(|s| s.items.iter().map(|e| (e.name.clone(), true)))).collect();
+        let all = self.all_names().with_planned(planned);
         if shows(shown, "Dashboard") && writable("Dashboard")? {
-            let s = micro_parquet::steps_lang::dashboard_cmds::read_state(&calls("Dashboard"), &self.all_names()).map_err(|e| format!("{e:#}"))?;
-            self.check_dashboard(&s)?;
+            let s = micro_parquet::steps_lang::dashboard_cmds::read_state(&calls("Dashboard"), &all).map_err(|e| format!("{e:#}"))?;
+            self.check_dashboard(&s, &all)?;
             out.dashboard = Some(s);
         }
         if shows(shown, "KPIs") && writable("KPIs")? {
@@ -156,9 +168,14 @@ impl MicroParquetApp {
             self.check_kpis(&s, &pages)?;
             out.kpis = Some(s);
         }
+        if let Some(d) = &out.dashboard {
+            if let Some(why) = self.deleted_page_refusal(d, out.kpis.as_ref()) {
+                return Err(why);
+            }
+        }
         if shows(shown, "Report") && writable("Report")? {
-            let s = micro_parquet::steps_lang::report_cmds::read_state(&calls("Report"), &self.all_names()).map_err(|e| format!("{e:#}"))?;
-            self.check_report(&s)?;
+            let s = micro_parquet::steps_lang::report_cmds::read_state(&calls("Report"), &all).map_err(|e| format!("{e:#}"))?;
+            self.check_report(&s, &all)?;
             out.report = Some(s);
         }
         Ok(out)
@@ -249,6 +266,7 @@ impl MicroParquetApp {
     /// Makes the pages match what was read; one undoable change per page that differs. Returns how many pages changed.
     pub(crate) fn apply_pages(&mut self, read: PagesRead) -> usize {
         let mut changed = 0;
+        let made_now: Vec<String> = read.pivots.iter().chain(read.visuals.iter()).flat_map(|s| s.items.iter().map(|e| e.name.clone())).filter(|n| !self.tabs.iter().any(|t| t.title == *n)).collect();
         if let Some(mut s) = read.model.filter(|s| *s != self.model_page_state()) {
             let before = self.model_undo_state();
             for l in s.links.iter_mut() {
@@ -312,16 +330,51 @@ impl MicroParquetApp {
             };
             changed += usize::from(did);
         }
-        if let Some(want) = read.dashboard {
-            changed += usize::from(self.apply_dashboard_state(&want));
-        }
-        if let Some(want) = read.kpis {
-            changed += usize::from(self.apply_kpis(&want));
-        }
-        if let Some(want) = read.report {
-            changed += usize::from(self.apply_report_state(&want));
+        // a pivot or visual made just now opens in the background: what shows it waits until its tab is open (second pass)
+        let text = format!("{:?}{:?}", read.dashboard, read.report);
+        let waiting: Vec<String> = made_now.into_iter().filter(|n| text.contains(&micro_parquet::steps_lang::pages::planned_key(n).escape_debug().to_string())).collect();
+        let late = LatePages { names: waiting, dashboard: read.dashboard, kpis: read.kpis, report: read.report };
+        if late.names.is_empty() {
+            changed += self.apply_late_pages(late);
+        } else {
+            self.late_pages = Some(late);
         }
         changed
+    }
+
+    /// The Dashboard, KPIs and Report lines, once the tabs they show are open. Returns how many pages changed.
+    pub(crate) fn apply_late_pages(&mut self, late: LatePages) -> usize {
+        let mut changed = 0;
+        if let Some(want) = &late.dashboard {
+            changed += usize::from(self.apply_dashboard_state(want, late.kpis.as_ref()));
+        }
+        if let Some(want) = &late.kpis {
+            changed += usize::from(self.apply_kpis(want));
+        }
+        if let Some(want) = &late.report {
+            changed += usize::from(self.apply_report_state(want));
+        }
+        changed
+    }
+
+    /// Second pass of Apply: runs the waiting Dashboard, KPIs and Report lines when the pivots and visuals they show have opened.
+    /// Called after the finished jobs are applied.
+    pub(crate) fn run_late_pages(&mut self) {
+        let Some(late) = self.late_pages.as_ref() else { return };
+        let missing: Vec<String> = late.names.iter().filter(|n| !self.tabs.iter().any(|t| t.title == **n)).cloned().collect();
+        if !missing.is_empty() {
+            if self.jobs.kind_busy(micro_parquet::jobs::JobKind::Load) {
+                return;
+            }
+            self.late_pages = None;
+            self.status_message = format!("'{}' did not open, so the Dashboard, KPIs and Report lines that show it were not applied.", missing.join("', '"));
+            return;
+        }
+        let Some(late) = self.late_pages.take() else { return };
+        let changed = self.apply_late_pages(late);
+        if changed > 0 && !self.status_message.starts_with("The ") {
+            self.status_message = format!("Applied the Dashboard, KPIs and Report lines that show the new pivots and visuals ({changed} page(s)).");
+        }
     }
 
     /// The measures (in `s`, the state they will be in) and KPI cards that use model measure `name`.

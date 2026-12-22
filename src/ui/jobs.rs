@@ -270,6 +270,7 @@ impl MicroParquetApp {
                 }
             }
         }
+        self.run_late_pages();
         ctx.request_repaint();
     }
 
