@@ -22,12 +22,14 @@ pub(crate) struct PagesRead {
     pub pivots: Option<rp::ListState>,
     pub visuals: Option<rp::ListState>,
     pub kpis: Option<rp::ListState>,
+    pub dashboard: Option<micro_parquet::steps_lang::dashboard_cmds::DashboardState>,
+    pub report: Option<micro_parquet::steps_lang::report_cmds::ReportState>,
 }
 
 impl PagesRead {
     /// True when the editor shows at least one page that has commands.
     pub(crate) fn any(&self) -> bool {
-        self.model.is_some() || self.measures.is_some() || self.pivots.is_some() || self.visuals.is_some() || self.kpis.is_some()
+        self.model.is_some() || self.measures.is_some() || self.pivots.is_some() || self.visuals.is_some() || self.kpis.is_some() || self.dashboard.is_some() || self.report.is_some()
     }
 }
 
@@ -62,6 +64,8 @@ impl MicroParquetApp {
             "Pivots" => rp::write_state(&pivot_cmds::KIND, &self.pivots_page_state()?, &self.page_names()),
             "Visuals" => rp::write_state(&visual_cmds::KIND, &self.visuals_page_state()?, &self.page_names()),
             "KPIs" => rp::write_state(&kpi_cmds::KIND, &self.kpis_page_state()?, &self.page_names()),
+            "Dashboard" => micro_parquet::steps_lang::dashboard_cmds::write_state(&self.dashboard_page_state()?, &self.all_names()),
+            "Report" => micro_parquet::steps_lang::report_cmds::write_state(&self.report_page_state()?, &self.all_names()),
             other => anyhow::bail!("The {other} page has no commands yet."),
         }
     }
@@ -138,10 +142,24 @@ impl MicroParquetApp {
             self.check_visuals(&s)?;
             out.visuals = Some(s);
         }
+        if shows(shown, "Dashboard") && writable("Dashboard")? {
+            let s = micro_parquet::steps_lang::dashboard_cmds::read_state(&calls("Dashboard"), &self.all_names()).map_err(|e| format!("{e:#}"))?;
+            self.check_dashboard(&s)?;
+            out.dashboard = Some(s);
+        }
         if shows(shown, "KPIs") && writable("KPIs")? {
             let s = rp::read_state(&kpi_cmds::KIND, &calls("KPIs"), &names).map_err(|e| format!("{e:#}"))?;
-            self.check_kpis(&s)?;
+            let pages: Vec<String> = match &out.dashboard {
+                Some(d) => d.pages.items.iter().map(|p| p.name.clone()).collect(),
+                None => self.project.dashboard.iter().flat_map(|d| d.pages.iter().map(|p| p.title.clone())).collect(),
+            };
+            self.check_kpis(&s, &pages)?;
             out.kpis = Some(s);
+        }
+        if shows(shown, "Report") && writable("Report")? {
+            let s = micro_parquet::steps_lang::report_cmds::read_state(&calls("Report"), &self.all_names()).map_err(|e| format!("{e:#}"))?;
+            self.check_report(&s)?;
+            out.report = Some(s);
         }
         Ok(out)
     }
@@ -217,6 +235,8 @@ impl MicroParquetApp {
                 "Pivots" => read.pivots.as_ref().map(|s| rp::write_state(&pivot_cmds::KIND, s, &self.page_names())),
                 "Visuals" => read.visuals.as_ref().map(|s| rp::write_state(&visual_cmds::KIND, s, &self.page_names())),
                 "KPIs" => read.kpis.as_ref().map(|s| rp::write_state(&kpi_cmds::KIND, s, &self.page_names())),
+                "Dashboard" => read.dashboard.as_ref().map(|s| micro_parquet::steps_lang::dashboard_cmds::write_state(s, &self.all_names())),
+                "Report" => read.report.as_ref().map(|s| micro_parquet::steps_lang::report_cmds::write_state(s, &self.all_names())),
                 _ => None,
             };
             if let Some(Ok(t)) = written {
@@ -283,14 +303,23 @@ impl MicroParquetApp {
             self.project.dirty = true;
             changed += 1;
         }
-        for (read, kind) in [(read.pivots, 0), (read.visuals, 1), (read.kpis, 2)] {
+        // the dashboard comes after the pivots and visuals its cards show, and before the KPI cards, which are put on its pages
+        for (read, kind) in [(read.pivots, 0), (read.visuals, 1)] {
             let Some(want) = read else { continue };
             let did = match kind {
                 0 => self.apply_pivots(&want),
-                1 => self.apply_visuals(&want),
-                _ => self.apply_kpis(&want),
+                _ => self.apply_visuals(&want),
             };
             changed += usize::from(did);
+        }
+        if let Some(want) = read.dashboard {
+            changed += usize::from(self.apply_dashboard_state(&want));
+        }
+        if let Some(want) = read.kpis {
+            changed += usize::from(self.apply_kpis(&want));
+        }
+        if let Some(want) = read.report {
+            changed += usize::from(self.apply_report_state(&want));
         }
         changed
     }
@@ -366,6 +395,12 @@ pub(crate) fn pages_ok_text(read: &PagesRead) -> String {
         if let Some(s) = s {
             parts.push(super::step_editor_records::count_text(label, s));
         }
+    }
+    if let Some(s) = &read.dashboard {
+        parts.push(super::step_editor_dash::dashboard_count_text(s));
+    }
+    if let Some(s) = &read.report {
+        parts.push(super::step_editor_dash::report_count_text(s));
     }
     format!("{} read back and pass their checks.", parts.join("; "))
 }

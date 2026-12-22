@@ -381,7 +381,7 @@ Can stop with:
   - A category code is not mapped: the step names it.
   - A row has an overdue amount but no overdue date.
 
-The Model, Measures, Pivots, Visuals and KPIs pages are written as commands too, Page.Command(…), without Prev: together they are the page as it is now (the step log editor shows them, and Apply changes makes the page match them). Tables are named by their tab name. A change on those pages is the commands between the page before and after it.
+The Model, Measures, Pivots, Visuals, KPIs, Dashboard and Report pages are written as commands too, Page.Command(…), without Prev: together they are the page as it is now (the step log editor shows them, and Apply changes makes the page match them). Tables are named by their tab name. A change on those pages is the commands between the page before and after it.
 
 Model.Link(data_tab, lookup_tab, keys = …, unmatched_value = none, at = none)
 Links a data table to a lookup table by key columns (Model ▸ + Link).
@@ -843,5 +843,183 @@ Can stop with:
   - No open table has that name, or two do.
   - A column is not in the table.
   - The name is taken by another measure.
+
+Dashboard.Settings(title = "", default_kpi_unit = "Auto")
+Sets the dashboard's own settings. The line stands for "the project has a dashboard"; the first page and KPI cards are made when there are none.
+  title (text; default ""): The dashboard's title.
+  default_kpi_unit ("Auto", "Crore", "Lakh", "Million", "Absolute", "Percent", "Thousand", "Billion", "Pp" or "AsIs"; default "Auto"): The unit a KPI card shows money in when the card says Auto.
+Example: Dashboard.Settings("Board dashboard", default_kpi_unit = "Crore")
+Can stop with:
+  - The unit is not one the app knows.
+
+Dashboard.AddTemplate(name, blake3 = "", at = none)
+Adds a design in the dashboard's library.
+  name (text; required): The name of a design in the dashboard's library.
+  blake3 (text; default ""): The fingerprint of the design's picture, as the project saves it.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Dashboard.AddTemplate("Board pack", blake3 = "9f2c")
+Can stop with:
+  - There is already a design by that name (Add), or none (Edit, Delete).
+
+Dashboard.EditTemplate(name, blake3 = "", new_name = none)
+Replaces the group and every setting of a design in the dashboard's library; a setting left out goes back to its default.
+  name (text; required): The name of a design in the dashboard's library.
+  blake3 (text; default ""): The fingerprint of the design's picture, as the project saves it.
+  new_name (text or none; default none): A new name for it; none: the name stays.
+Example: Dashboard.EditTemplate("Board pack", blake3 = "9f2d")
+Can stop with:
+  - There is already a design by that name (Add), or none (Edit, Delete).
+
+Dashboard.DeleteTemplate(name)
+Deletes a design in the dashboard's library.
+  name (text; required): The name of a design in the dashboard's library.
+Example: Dashboard.DeleteTemplate("Board pack")
+Can stop with:
+  - There is already a design by that name (Add), or none (Edit, Delete).
+
+Dashboard.AddPage(title, layout = {Grid = {per_row = 2}}, filters = [], background = none, slots = [], views = [], allow_overlap = false, grid_per_row = none, grid_rows = none, page_h = none, at = none)
+Adds a dashboard page.
+  title (text; required): The name of a dashboard page.
+  layout ("Columns", "Free" or {Grid = {per_row = 2}}; default {Grid = {per_row = 2}}): How the cards are laid out: the 12-column grid, free places, or a grid of 1 to 4 per row.
+  filters (list of records {id, label, tab, field, model, multi}; default []): The page's filters (at most 4); tab is the table's tab name.
+  background (record {name, blake3} or none; default none): The design behind the page (one of the dashboard's library).
+  slots (list of records {name, kind, rect}; default []): The empty places of the page's design.
+  views (list of records; default []): The page's saved views (named filter picks).
+  allow_overlap (a saved setting; default false): The setting allow_overlap of a dashboard page; Add takes the new one's value.
+  grid_per_row (a saved setting; default none): The setting grid_per_row of a dashboard page; Add takes the new one's value.
+  grid_rows (a saved setting; default none): The setting grid_rows of a dashboard page; Add takes the new one's value.
+  page_h (a saved setting; default none): The setting page_h of a dashboard page; Add takes the new one's value.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Dashboard.AddPage("Page 1", layout = "Columns")
+Can stop with:
+  - There is already a page by that title (Add), or none (Edit, Delete).
+  - A page that still has KPI cards or pictures cannot be deleted: delete the cards first.
+  - A filter's table is not open.
+
+Dashboard.EditPage(title, layout = {Grid = {per_row = 2}}, filters = [], background = none, slots = [], views = [], allow_overlap = false, grid_per_row = none, grid_rows = none, page_h = none, new_name = none)
+Replaces the group and every setting of a dashboard page; a setting left out goes back to its default.
+  title (text; required): The name of a dashboard page.
+  layout ("Columns", "Free" or {Grid = {per_row = 2}}; default {Grid = {per_row = 2}}): How the cards are laid out: the 12-column grid, free places, or a grid of 1 to 4 per row.
+  filters (list of records {id, label, tab, field, model, multi}; default []): The page's filters (at most 4); tab is the table's tab name.
+  background (record {name, blake3} or none; default none): The design behind the page (one of the dashboard's library).
+  slots (list of records {name, kind, rect}; default []): The empty places of the page's design.
+  views (list of records; default []): The page's saved views (named filter picks).
+  allow_overlap (a saved setting; default false): The setting allow_overlap of a dashboard page; Add takes the new one's value.
+  grid_per_row (a saved setting; default none): The setting grid_per_row of a dashboard page; Add takes the new one's value.
+  grid_rows (a saved setting; default none): The setting grid_rows of a dashboard page; Add takes the new one's value.
+  page_h (a saved setting; default none): The setting page_h of a dashboard page; Add takes the new one's value.
+  new_name (text or none; default none): A new name for it; none: the name stays.
+Example: Dashboard.EditPage("Page 1", layout = "Free")
+Can stop with:
+  - There is already a page by that title (Add), or none (Edit, Delete).
+  - A page that still has KPI cards or pictures cannot be deleted: delete the cards first.
+  - A filter's table is not open.
+
+Dashboard.DeletePage(title)
+Deletes a dashboard page.
+  title (text; required): The name of a dashboard page.
+Example: Dashboard.DeletePage("Page 1")
+Can stop with:
+  - There is already a page by that title (Add), or none (Edit, Delete).
+  - A page that still has KPI cards or pictures cannot be deleted: delete the cards first.
+  - A filter's table is not open.
+
+Dashboard.AddCard(title, page, kind = "Chart", content = "", span = none, immune = false, unit = none, slot = none, rect = none, at = none)
+Adds a dashboard card (not a KPI card).
+  title (text; required): The name of a dashboard card (not a KPI card).
+  page (text; required): The dashboard page the card is on (its title).
+  kind ("Chart", "Pivot", "Text", "TableChart" or "Extended"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form.
+  content (tab name, or a record; default ""): Chart and Pivot: the tab's name. Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name.
+  span (record {cols, height} or none; default none): Columns (3 to 12) and height of the card on a 12-column page; none: the card kind's own size.
+  immune (true or false; default false): A click on another card does not filter this one.
+  unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a pivot card shows money in; none: the app's unit.
+  slot (text or none; default none): The empty place of the page's design the card fills.
+  rect (record {x, y, w, h} or none; default none): The card's place on a Free page, in page units.
+  at (whole number or none; default none): Its place in the list (1 = first); none: last.
+Example: Dashboard.AddCard("Branch balances", "Page 1", kind = "Chart", content = "Balance by branch", span = {cols = 6, height = 250})
+Can stop with:
+  - The dashboard has no page by that title.
+  - The tab is not open, or two tabs have its name.
+  - There is already a card by that title (Add), or none (Edit, Delete).
+
+Dashboard.EditCard(title, page, kind = "Chart", content = "", span = none, immune = false, unit = none, slot = none, rect = none, new_name = none)
+Replaces the group and every setting of a dashboard card (not a KPI card); a setting left out goes back to its default.
+  title (text; required): The name of a dashboard card (not a KPI card).
+  page (text; required): The dashboard page the card is on (its title).
+  kind ("Chart", "Pivot", "Text", "TableChart" or "Extended"; default "Chart"): Chart: a chart tab; Pivot: a pivot tab; Text: a text box; TableChart: a chart drawn from a table; Extended: an extended chart form.
+  content (tab name, or a record; default ""): Chart and Pivot: the tab's name. Text: {text, size, bold, align}. TableChart: {tab, chart}. Extended: the saved chart, tab is a tab name.
+  span (record {cols, height} or none; default none): Columns (3 to 12) and height of the card on a 12-column page; none: the card kind's own size.
+  immune (true or false; default false): A click on another card does not filter this one.
+  unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a pivot card shows money in; none: the app's unit.
+  slot (text or none; default none): The empty place of the page's design the card fills.
+  rect (record {x, y, w, h} or none; default none): The card's place on a Free page, in page units.
+  new_name (text or none; default none): A new name for it; none: the name stays.
+Example: Dashboard.EditCard("Branch balances", "Page 1", kind = "Chart", content = "Balance by branch", immune = true)
+Can stop with:
+  - The dashboard has no page by that title.
+  - The tab is not open, or two tabs have its name.
+  - There is already a card by that title (Add), or none (Edit, Delete).
+
+Dashboard.DeleteCard(title)
+Deletes a dashboard card (not a KPI card).
+  title (text; required): The name of a dashboard card (not a KPI card).
+Example: Dashboard.DeleteCard("Branch balances")
+Can stop with:
+  - The dashboard has no page by that title.
+  - The tab is not open, or two tabs have its name.
+  - There is already a card by that title (Add), or none (Edit, Delete).
+
+Report.Settings(title = "", paper = "A4", orientation = "Portrait", data_tab = "", footer = "", hide_as_of = false, hide_page_numbers = false, watermark = "None", frozen = none)
+Sets the report's page setup, footer, watermark and frozen values. The line stands for "the report is not blank".
+  title (text; default ""): The report's title; empty: the app's own.
+  paper ("A4" or "Letter"; default "A4"): The paper size.
+  orientation ("Portrait" or "Landscape"; default "Portrait"): The page's direction.
+  data_tab (table name or empty; default ""): The table the report's measures are worked out on; empty: the table that is open.
+  footer (text; default ""): The words at the left of the footer; empty: none.
+  hide_as_of (true or false; default false): Leave the as-of date out of the running header.
+  hide_page_numbers (true or false; default false): Leave "Page n of N" out of the footer.
+  watermark ("None", "Draft" or "Confidential"; default "None"): The word written faint across every page.
+  frozen (record {at, values} or none; default none): The token values fixed when the report was frozen (values: a record of token to text); none: live.
+Example: Report.Settings("Board pack", orientation = "Landscape", watermark = "Draft")
+Can stop with:
+  - The table is not open.
+  - A paper, orientation or watermark that the app does not know.
+
+Report.AddBlock(kind, content = none, width = 0, beside = false, height_mm = 0, same_height = false, unit = none, at = none)
+Adds a block to the report.
+  kind ("Heading", "Text", "KpiStrip", "Table", "Chart", "Extended", "PageBreak", "Callout", "Columns" or "SignOff"; required): What the block is.
+  content (record, or none; default none): The block's settings: Heading {text}, Text {template}, KpiStrip {measures}, Table or Chart {tab} (tab name), Extended {the saved chart}, Callout {text}, Columns {left, right}, SignOff {prepared_by, approved_by, date}; PageBreak: none.
+  width (whole number; default 0): Percent of the page's width (20 to 100); 0: the full width.
+  beside (true or false; default false): The block sits to the right of the block before it, on the same line.
+  height_mm (whole number; default 0): Height in mm; 0: as tall as its content.
+  same_height (true or false; default false): The block takes the height of the tallest block on its line.
+  unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a table block shows its amounts in; none: the app's unit.
+  at (whole number or none; default none): Its place in the report (1 = first); none: last.
+Example: Report.AddBlock("Heading", content = {text = "Deposits"})
+Can stop with:
+  - The block's content is not what its kind reads.
+  - A table or chart block's tab is not open.
+  - The place is past the end of the report.
+
+Report.EditBlock(at, kind, content = none, width = 0, beside = false, height_mm = 0, same_height = false, unit = none)
+Replaces the block at a place: its kind and every setting; a setting left out goes back to its default.
+  at (whole number; required): The block's place in the report (1 = first).
+  kind ("Heading", "Text", "KpiStrip", "Table", "Chart", "Extended", "PageBreak", "Callout", "Columns" or "SignOff"; required): What the block is.
+  content (record, or none; default none): The block's settings: Heading {text}, Text {template}, KpiStrip {measures}, Table or Chart {tab} (tab name), Extended {the saved chart}, Callout {text}, Columns {left, right}, SignOff {prepared_by, approved_by, date}; PageBreak: none.
+  width (whole number; default 0): Percent of the page's width (20 to 100); 0: the full width.
+  beside (true or false; default false): The block sits to the right of the block before it, on the same line.
+  height_mm (whole number; default 0): Height in mm; 0: as tall as its content.
+  same_height (true or false; default false): The block takes the height of the tallest block on its line.
+  unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a table block shows its amounts in; none: the app's unit.
+Example: Report.EditBlock(1, "Heading", content = {text = "Deposits by branch"})
+Can stop with:
+  - The report has no block at that place.
+
+Report.DeleteBlock(at)
+Deletes the block at a place.
+  at (whole number; required): The block's place in the report (1 = first).
+Example: Report.DeleteBlock(1)
+Can stop with:
+  - The report has no block at that place.
 
 ```

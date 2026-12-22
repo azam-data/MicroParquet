@@ -150,12 +150,11 @@ impl MicroParquetApp {
 
     /// Why the cards (as written) cannot be made, or `None`: the page is on the dashboard (or the dashboard has no pages yet),
     /// the measure is in the model, the table of a column card is open.
-    pub(crate) fn check_kpis(&self, s: &ListState) -> Result<(), String> {
+    pub(crate) fn check_kpis(&self, s: &ListState, pages: &[String]) -> Result<(), String> {
         let measures = self.kpi_measure_names();
-        let pages: Vec<&str> = self.project.dashboard.iter().flat_map(|d| d.pages.iter().map(|p| p.title.as_str())).collect();
         for e in &s.items {
             let spec = kpi_cmds::spec(e).map_err(|er| format!("{er:#}"))?;
-            if !pages.is_empty() && !pages.contains(&e.group.as_str()) {
+            if !pages.is_empty() && !pages.contains(&e.group) {
                 return Err(format!("The card \"{}\": the dashboard has no page called \"{}\". Its pages are {}.", e.name, e.group, pages.iter().map(|p| format!("\"{p}\"")).collect::<Vec<_>>().join(", ")));
             }
             match &spec.source {

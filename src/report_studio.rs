@@ -1426,7 +1426,7 @@ impl ReportDesign {
 
     /// Freeform layout: makes every block that starts a line say so (a block that no longer fits beside the one before it,
     /// or that follows a page break, starts its own line), so the lines stay as they are drawn.
-    fn settle(&mut self) {
+    pub(crate) fn settle(&mut self) {
         let starts: Vec<usize> = self.rows().iter().filter_map(|r| r.first().copied()).collect();
         for i in starts {
             if let Some(b) = self.blocks.get_mut(i) {

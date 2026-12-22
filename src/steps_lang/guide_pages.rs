@@ -14,7 +14,7 @@ macro_rules! arg {
 }
 
 /// The pages that have commands besides Data, in the step log's order. A page command's `kind` is its page.
-pub const PAGES: &[&str] = &["Model", "Measures", "Pivots", "Visuals", "KPIs"];
+pub const PAGES: &[&str] = &["Model", "Measures", "Pivots", "Visuals", "KPIs", "Dashboard", "Report"];
 
 /// The Model page's commands.
 pub const MODEL_LINK: &str = "Model.Link";
@@ -236,6 +236,8 @@ pub fn all_commands() -> &'static [CommandGuide] {
         for k in [&super::pivot_cmds::KIND, &super::visual_cmds::KIND, &super::kpi_cmds::KIND, &super::model_measure_cmds::COLUMN_KIND, &super::model_measure_cmds::RATIO_KIND, &super::model_measure_cmds::PLAN_KIND] {
             v.extend(guides(k));
         }
+        v.extend(super::dashboard_cmds::guides());
+        v.extend(super::report_cmds::guides());
         v
     })
 }
