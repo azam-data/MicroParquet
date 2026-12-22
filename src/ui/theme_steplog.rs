@@ -116,7 +116,8 @@ pub const SLOG_TOK_CMT: (Color32, Color32) = (Color32::from_rgb(0x94, 0xA3, 0xB8
 /// label `px-2 py-0.5 text-[9.5px] uppercase`; a row `px-2 py-1 rounded mono text-[11.5px]`, accent-soft and accent while
 /// pointed at.
 pub const SLOG_AC_W: f32 = 200.0;
-pub const SLOG_AC_AT: egui::Vec2 = egui::vec2(43.75, 31.25);
+/// Gap between the typed word and the suggestions box (the prototype puts the box right under the line).
+pub const SLOG_AC_GAP: f32 = 2.0;
 pub const SLOG_AC_PAD: f32 = 3.125;
 pub const SLOG_AC_RADIUS: f32 = 7.8125;
 pub const SLOG_AC_LABEL: f32 = 9.5;

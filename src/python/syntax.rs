@@ -3,7 +3,7 @@
 pub use crate::sql_run::Tok;
 
 /// The prototype's keyword list (`highlightCode` for 'python') with the rest of Python's own words.
-const KEYWORDS: &[&str] = &[
+pub(crate) const KEYWORDS: &[&str] = &[
     "import", "as", "def", "return", "for", "in", "if", "elif", "else", "from", "with", "True", "False", "None", "and", "or", "not", "is", "while", "try", "except",
     "finally", "raise", "lambda", "class", "pass", "break", "continue", "yield", "global", "assert", "del",
 ];

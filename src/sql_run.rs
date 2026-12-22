@@ -139,11 +139,11 @@ pub enum Tok {
     Comment,
 }
 
-const KEYWORDS: &[&str] = &[
+pub(crate) const KEYWORDS: &[&str] = &[
     "SELECT", "FROM", "LEFT", "RIGHT", "INNER", "FULL", "OUTER", "CROSS", "JOIN", "ON", "WHERE", "GROUP", "BY", "ORDER", "HAVING", "DESC", "ASC", "AS", "LIMIT", "OFFSET", "CASE", "WHEN", "THEN", "ELSE",
     "END", "AND", "OR", "NOT", "IN", "IS", "NULL", "LIKE", "BETWEEN", "DISTINCT", "UNION", "ALL", "WITH", "OVER", "PARTITION", "USING",
 ];
-const FUNCTIONS: &[&str] = &["SUM", "COUNT", "AVG", "ROUND", "MIN", "MAX", "COALESCE", "ABS", "CAST", "LOWER", "UPPER", "LENGTH", "SUBSTR", "TRIM", "CONCAT", "FLOOR", "CEIL"];
+pub(crate) const FUNCTIONS: &[&str] = &["SUM", "COUNT", "AVG", "ROUND", "MIN", "MAX", "COALESCE", "ABS", "CAST", "LOWER", "UPPER", "LENGTH", "SUBSTR", "TRIM", "CONCAT", "FLOOR", "CEIL"];
 /// The keywords the Tidy button writes in capitals (the prototype's list; "LEFT JOIN" and the like come out of the words).
 const TIDY_WORDS: &[&str] = &["SELECT", "FROM", "LEFT", "INNER", "JOIN", "WHERE", "GROUP", "BY", "ORDER", "LIMIT"];
 

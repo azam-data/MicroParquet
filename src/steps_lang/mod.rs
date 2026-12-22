@@ -6,6 +6,7 @@
 //! same name. Values that the language leaves out are filled from the guide's defaults, never guessed.
 
 pub mod complete;
+pub mod complete_code;
 pub mod dashboard_cmds;
 pub mod guide;
 #[cfg(feature = "banking")]

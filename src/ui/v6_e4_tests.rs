@@ -8,7 +8,7 @@ use crate::ui::v6_e2_tests::{rect_of, rig};
 use micro_parquet::commands::CommandId;
 
 /// The step editor's rig with the SQL editor open instead.
-fn sql_rig(name: &str, dark: bool) -> crate::ui::render_tests_p4::Rig {
+pub(super) fn sql_rig(name: &str, dark: bool) -> crate::ui::render_tests_p4::Rig {
     let mut r = rig(name, dark);
     r.app.shell6.step_editor = None;
     r.draw(2);
