@@ -90,6 +90,8 @@ pub struct ProjectState {
     pub fp_checked_at: f64,
     pub hash_cache: HashCache,
     pub sources: Option<SourcesDraft>,
+    /// v6 P5: a project that holds Python scripts not allowed on this PC before, waiting for the person's answer: the project to open, how many scripts, their fingerprint.
+    pub python_ask: Option<(SourcesDraft, usize, String)>,
     pub save: Option<SaveDraft>,
     pub opening: Option<Opening>,
     pub prompt: Option<AfterPrompt>,
@@ -356,6 +358,7 @@ impl MicroParquetApp {
         self.shell6.undo_stack = Default::default();
         self.shell6.proposed.clear();
         self.project.step_log.clear();
+        micro_parquet::python::gate::set_off(false);
         self.project.viewer_only = false;
         self.project.report_ids.clear();
         self.project.report_pending.clear();
@@ -520,6 +523,18 @@ impl MicroParquetApp {
                 let rows = source_rows(&project, &dir, &relinks);
                 self.project.sources = Some(SourcesDraft { project, path, relinks, rows, note: String::new() });
                 self.active_tool = ActiveToolModal::ProjectSources;
+            }
+        }
+    }
+
+    /// v6 P5: opens the project, but first asks when it holds Python scripts that were not allowed on this PC before. Nothing
+    /// of the current work is closed until the person has answered.
+    pub(crate) fn project_open_or_ask(&mut self, draft: SourcesDraft) {
+        match serde_json::to_value(&draft.project).ok().and_then(|v| micro_parquet::python::gate::needs_asking(&v)) {
+            Some((count, fp)) => self.project.python_ask = Some((draft, count, fp)),
+            None => {
+                micro_parquet::python::gate::set_off(false);
+                self.project_start_opening(draft);
             }
         }
     }
@@ -817,7 +832,7 @@ impl MicroParquetApp {
         }
         if open {
             self.active_tool = ActiveToolModal::None;
-            self.project_start_opening(draft);
+            self.project_open_or_ask(draft);
         } else if cancel {
             self.active_tool = ActiveToolModal::None;
         } else {

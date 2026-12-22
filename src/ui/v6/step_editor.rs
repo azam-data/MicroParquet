@@ -110,6 +110,8 @@ pub(crate) enum Act {
     Cancel,
     /// v6 P3: keep the script as a Python chart (Save as Chart / Save Chart).
     SaveChart,
+    /// v6 P6: open the Python help.
+    PythonHelp,
 }
 
 const KEYWORDS: &[&str] = &["Table", "Text", "Data", "Bank", "Step", "Check", "Model", "Measure", "Pivot", "Visual", "Kpi", "Dashboard", "Report"];
@@ -522,7 +524,7 @@ impl MicroParquetApp {
             }
             Act::Insert(s) => self.step_editor_insert(ctx, &s),
             Act::Paste => {}
-            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart => {}
+            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart | Act::PythonHelp => {}
         }
     }
 
@@ -622,6 +624,7 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
             Some((w::COPY, Look::Plain, Act::Copy, None)),
             Some((w::PASTE, Look::Plain, Act::Paste, None)),
             Some((w::HELPER, Look::Plain, Act::Helper, None)),
+            Some((y::HELP, Look::Plain, Act::PythonHelp, None)),
             None,
             run,
         ];

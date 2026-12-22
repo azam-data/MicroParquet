@@ -182,6 +182,7 @@ impl MicroParquetApp {
                     self.jobs.cancel(id);
                 }
             }
+            Act::PythonHelp => self.shell6.python_help = true,
             Act::ImportSql => self.python_import(),
             Act::ExportSql => self.python_export(text),
             Act::Tidy => {
@@ -237,6 +238,7 @@ impl MicroParquetApp {
         let tables = result.as_ref().ok().map(|r| r.tables.clone());
         self.step_editor_set_pane(Pane::Python(Box::new(PyPane { result, picture: picture.clone() })));
         let Some(tables) = tables else { return };
+        self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Data, w::ran_line(&script)));
         let last = picture;
         match save {
             PySave::No => {}
