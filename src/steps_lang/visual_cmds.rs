@@ -16,7 +16,7 @@ pub fn defaults() -> Map<String, Value> {
         Ok(Value::Object(m)) => m,
         _ => Map::new(),
     };
-    for f in ["time", "category_model", "series_model", "facet_model", "forecast", "target"] {
+    for f in ["time", "category_model", "series_model", "facet_model", "forecast", "target", "python"] {
         m.entry(f).or_insert(Value::Null);
     }
     m.entry("annotations").or_insert(json!([]));
@@ -49,6 +49,7 @@ pub static KIND: Kind = Kind {
         ("kind", "chart kind", "\"Bar\", \"Line\", \"Area\", \"Scatter\", \"Bubble\" and the others of the chart gallery."),
         ("top_n", "whole number", "How many groups are drawn (0: all)."),
         ("title", "text", "The chart's title; empty: the automatic one."),
+        ("python", "record or none", "v6 P3: a Python chart: {script = \"...\", tables = []}. The script draws with matplotlib or seaborn and ends with pivotry.show(fig); the settings above are then not used. Its last picture is kept in the project, not written here."),
     ],
     example_add: r#"Visual.Add("Balance by bucket", "Deposits", category = "Bucket", value = "Balance", agg = "Sum")"#,
     example_edit: r#"Visual.Edit("Balance by bucket", "Deposits", category = "Bucket", value = "Balance", agg = "Sum", horizontal = true)"#,
@@ -62,7 +63,13 @@ pub fn entry(name: &str, table_key: &str, spec: &ChartSpec) -> anyhow::Result<En
         anyhow::bail!("The visual '{name}' has no table in the project (its table was closed). Reopen it first.");
     }
     match serde_json::to_value(spec)? {
-        Value::Object(m) => Ok(Entry { name: name.to_string(), group: table_key.to_string(), rec: full(&KIND, m) }),
+        Value::Object(mut m) => {
+            // v6 P3: a Python chart's last picture is the project's copy of what Python drew, not a setting
+            if let Some(Value::Object(p)) = m.get_mut("python") {
+                p.remove("last");
+            }
+            Ok(Entry { name: name.to_string(), group: table_key.to_string(), rec: full(&KIND, m) })
+        }
         other => anyhow::bail!("A chart was saved as {other}, not a record."),
     }
 }

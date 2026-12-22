@@ -87,6 +87,29 @@ pub fn draw_chart(layer: &PdfLayerReference, fonts: &ChartPdfFonts, data: &Chart
     Ok(l)
 }
 
+/// v6 P3: a Python chart's picture on the page, its bottom-left corner at `at`, `w_mm` × `h_mm`. The picture is put on white
+/// (a chart is printed on paper) and kept sharp: it is drawn at its own pixel size, scaled to the box. A damaged picture is left out.
+fn draw_picture(layer: &PdfLayerReference, pic: &crate::dashboard::ImageSpec, at: Point, w_mm: f32, h_mm: f32) {
+    let Some(img) = pic.png().ok().and_then(|b| ::image::load_from_memory(&b).ok()) else { return };
+    let rgba = img.to_rgba8();
+    let mut rgb_px = ::image::RgbImage::new(rgba.width(), rgba.height());
+    for (x, y, p) in rgba.enumerate_pixels() {
+        let a = p[3] as u32;
+        let mix = |c: u8| ((c as u32 * a + 255 * (255 - a)) / 255) as u8;
+        rgb_px.put_pixel(x, y, ::image::Rgb([mix(p[0]), mix(p[1]), mix(p[2])]));
+    }
+    let (pw, ph) = (rgb_px.width(), rgb_px.height());
+    let mut jpg = Vec::new();
+    if ::image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 92).encode_image(&rgb_px).is_err() {
+        return;
+    }
+    let x = ImageXObject { width: Px(pw as usize), height: Px(ph as usize), color_space: ColorSpace::Rgb, bits_per_component: ColorBits::Bit8, interpolate: true, image_data: jpg, image_filter: Some(ImageFilter::DCT), clipping_bbox: None, smask: None };
+    let dpi = 300.0f32;
+    let natural_w = pw as f32 / dpi * 25.4;
+    let natural_h = ph as f32 / dpi * 25.4;
+    Image::from(x).add_to_layer(layer.clone(), ImageTransform { translate_x: Some(at.x.into()), translate_y: Some(at.y.into()), scale_x: Some(w_mm / natural_w), scale_y: Some(h_mm / natural_h), dpi: Some(dpi), ..Default::default() });
+}
+
 /// Renders any precomputed `ChartLayout` (standard, Wave A, Wave B, or Wave C Map) onto a PDF vector layer.
 pub fn draw_layout(layer: &PdfLayerReference, fonts: &ChartPdfFonts, l: &ChartLayout, area: ChartArea) {
     let measure = PdfMeasure::new();
@@ -150,6 +173,7 @@ pub fn draw_layout(layer: &PdfLayerReference, fonts: &ChartPdfFonts, l: &ChartLa
                 layer.set_outline_thickness(*w);
                 layer.add_line(Line { points: circle(*c, *r).into_iter().map(|p| (at(p), false)).collect(), is_closed: true });
             }
+            Prim::Image { rect, pic } => draw_picture(layer, pic, at(rect.left_bottom()), rect.width() * MM_PER_PT, rect.height() * MM_PER_PT),
         }
     }
     // texts: the baseline is a little under the middle of the line box

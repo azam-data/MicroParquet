@@ -380,6 +380,11 @@ fn answer_json(a: &Answer, item: &ReportItem, kpi_unit: crate::kpi::KpiUnit) -> 
 fn answer_core(a: &Answer, scale: &(f64, usize, String), source: &ItemSource, kpi_unit: crate::kpi::KpiUnit) -> String {
     let picks: Vec<String> = a.picks.iter().map(|p| p.as_ref().map(|s| serde_json::to_string(s).unwrap_or_default()).unwrap_or_else(|| "null".to_string())).collect();
     match &a.data {
+        // v6 P3: a Python chart is its picture on the web page too
+        ItemData::Chart(c) if c.picture.is_some() => {
+            let (src, alt) = c.picture.as_ref().map(|p| (p.png_b64.as_str(), crate::charts::layout::chart_title(c))).unwrap_or_default();
+            format!("{{\"p\":[{}],\"d\":[],\"im\":{{\"src\":\"data:image/png;base64,{}\",\"alt\":{}}}}}", picks.join(","), src, serde_json::to_string(&alt).unwrap_or_default())
+        }
         ItemData::Chart(c) => {
             let units: Vec<String> = (0..c.measure_names.len().max(1)).map(|m| measure_unit(&c.spec, m, scale)).collect();
             let mut extra = String::new();

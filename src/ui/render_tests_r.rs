@@ -447,6 +447,10 @@ pub(crate) fn dump_output(ctx: &egui::Context, out: egui::FullOutput, path: &std
                             images.insert(n.to_string(), serde_json::json!({"size": [img.width(), img.height()], "rgba": img.as_raw()}));
                         }
                     }
+                    // v6 P3: a Python chart's picture too
+                    if let Some(img) = crate::ui::chart_render::picture_for_test(&name) {
+                        images.insert(n.to_string(), serde_json::json!({"size": [img.width(), img.height()], "rgba": img.as_raw()}));
+                    }
                 }
                 n as i64
             }

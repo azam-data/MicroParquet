@@ -139,3 +139,7 @@ pub const PY_OUT_GAP: f32 = 9.375;
 pub const PY_OUT_LABEL_GAP: f32 = 3.125;
 /// `p-2`.
 pub const PY_OUT_PAD: f32 = 6.25;
+
+// v6 P3: a Python chart's picture in the Python editor's result pane (not in the prototype, which has no Python charts)
+/// Share of the result (above the printed output) the picture takes; the numbers behind it are under it.
+pub const PY_CHART_FRAC: f32 = 0.6;

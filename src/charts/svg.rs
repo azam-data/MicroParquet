@@ -62,6 +62,9 @@ pub fn layout_svg(l: &ChartLayout, alt: &str) -> String {
             Prim::Outline { c, r, w, col } => {
                 let _ = write!(o, "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"/>", n(c.x), n(c.y), n(*r), paint(*col), n(*w));
             }
+            Prim::Image { rect, pic } => {
+                let _ = write!(o, "<image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" href=\"data:image/png;base64,{}\"/>", n(rect.min.x), n(rect.min.y), n(rect.width()), n(rect.height()), pic.png_b64);
+            }
         }
     }
     for t in &l.texts {

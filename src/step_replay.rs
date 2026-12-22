@@ -59,8 +59,21 @@ pub enum StepLogDone {
     Replay { table: String, path: PathBuf, steps: Vec<TransformStep>, result: std::result::Result<TabSource, Stop> },
     /// E4: a SQL query run on the open table: its first rows, or why it cannot run.
     Sql(std::result::Result<crate::sql_run::SqlPreview, String>),
-    /// v6 P2: a Python script run on table `tab_id`: its result, or why it stopped. `save` adds it as the next step.
-    Python { tab_id: u64, script: String, save: bool, result: std::result::Result<crate::python::runner::PythonPreview, crate::python::RunError> },
+    /// v6 P2: a Python script run on table `tab_id`: its result, or why it stopped. `save` says what a good run is kept as.
+    Python { tab_id: u64, script: String, save: PySave, result: std::result::Result<crate::python::runner::PythonPreview, crate::python::RunError> },
+}
+
+/// What the Python editor keeps a good run as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PySave {
+    /// Run Script: nothing is kept.
+    No,
+    /// Save as Step: the next step of the table.
+    Step,
+    /// v6 P3, Save as Chart: a new Python chart (a visual) of the table.
+    NewChart,
+    /// v6 P3, Save Chart: the script of the Python chart (visual) with this tab id.
+    Chart(u64),
 }
 
 /// The command a step is written with.

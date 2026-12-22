@@ -117,6 +117,8 @@ pub enum Prim {
     Circle { c: Pos2, r: f32, fill: Color32, ring: Option<(f32, Color32)> },
     /// A circle outline (a breach ring).
     Outline { c: Pos2, r: f32, w: f32, col: Color32 },
+    /// v6 P3: a Python chart's picture, drawn in `rect`.
+    Image { rect: Rect, pic: Box<crate::dashboard::ImageSpec> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,6 +229,11 @@ pub struct ChartLayout {
 }
 
 impl ChartLayout {
+    /// A layout with nothing on it yet (v6 P3: the Python editor puts a chart's picture on one).
+    pub fn blank(rect: Rect, surface: Color32) -> ChartLayout {
+        Self::empty(rect, surface, false)
+    }
+
     fn empty(rect: Rect, surface: Color32, dark: bool) -> ChartLayout {
         ChartLayout {
             rect,
@@ -286,6 +293,9 @@ pub fn shows_unit(data: &ChartData, opts: &LayoutOpts) -> bool {
 /// The subtitle with what the chart is filtered by: the drill path and its own filters ("Filtered: Deposit Type = FDR"),
 /// so every renderer and every export says which rows the numbers are of (Phase 8 W6).
 pub fn subtitle_text(data: &ChartData, opts: &LayoutOpts) -> String {
+    if data.picture.is_some() {
+        return data.spec.subtitle.trim().to_string();
+    }
     let base = subtitle_base(data, opts);
     let filtered = data.spec.filtered_text();
     match (base.is_empty(), filtered.is_empty()) {
@@ -560,6 +570,9 @@ pub(crate) fn scaled(v: f64, vk: ValueKind, opts: &LayoutOpts) -> f64 {
 /// The title when none is typed: descriptive ("Sum of Balance by Term Period").
 pub fn auto_title(d: &ChartData) -> String {
     let s = &d.spec;
+    if s.python.is_some() {
+        return super::picture::PICTURE_NAME.to_string();
+    }
     let name = d.measure_names.first().cloned().unwrap_or_default();
     match s.kind {
         ChartKind::Histogram => format!("Distribution of {}", s.measure_list().first().and_then(|m| m.column.clone()).unwrap_or_else(|| s.category.clone())),
@@ -606,6 +619,7 @@ impl ChartLayout {
                 Prim::Tris { tris, fill } => json!({"k": "tris", "tris": tris.iter().map(|t| json!([pt(t[0]), pt(t[1]), pt(t[2])])).collect::<Vec<_>>(), "fill": col(*fill)}),
                 Prim::Circle { c, r, fill, ring } => json!({"k": "circle", "c": pt(*c), "r": r, "fill": col(*fill), "ring": ring.map(|(w, rc_)| json!({"w": w, "col": col(rc_)}))}),
                 Prim::Outline { c, r, w, col: cl } => json!({"k": "outline", "c": pt(*c), "r": r, "w": w, "col": col(*cl)}),
+                Prim::Image { rect, pic } => json!({"k": "image", "r": rc(*rect), "png": pic.png_b64}),
             })
             .collect();
         let texts: Vec<serde_json::Value> = self
@@ -621,6 +635,10 @@ impl ChartLayout {
 
 /// Lays the chart out in `rect`.
 pub fn layout_chart(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) -> ChartLayout {
+    if data.picture.is_some() {
+        // v6 P3: a Python chart is its picture, under the typed title, with the notes (no analytics, labels or unit notes)
+        return t::with_text_scale(t::view_box_factor(rect.width()), || layout_chart_inner(data, rect, opts, m, &[]));
+    }
     let data = &super::visual::with_average_line(data); // v6 V1: the average line and the trend (Analytics)
     t::with_text_scale(data.spec.text_size.factor() * t::view_box_factor(rect.width()), || super::visual::trend_overlay(layout_chart_scaled(data, rect, opts, m), data, opts, m))
 }
@@ -672,9 +690,10 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
     let ink2_c = rgb(ink.ink2);
     let muted_c = rgb(ink.muted);
     let mut y = outer.top();
-    let title = if opts.bare { String::new() } else { chart_title(data) };
+    // a Python chart's picture carries its own title: only a typed one is written over it
+    let title = if opts.bare || (data.picture.is_some() && data.spec.title.trim().is_empty() && data.spec.takeaway.trim().is_empty()) { String::new() } else { chart_title(data) };
     let tw = b.width_fn(t::TITLE_PT, Face::Semibold);
-    let lines = if opts.bare { Vec::new() } else { wrap_text(&title, outer.width(), &tw) };
+    let lines = if opts.bare || title.is_empty() { Vec::new() } else { wrap_text(&title, outer.width(), &tw) };
     let mut tr: Option<Rect> = None;
     for l in lines.iter().take(2) {
         let shown = if lines.len() > 2 || b.size(l, t::TITLE_PT, Face::Semibold).x > outer.width() { fit_text(l, outer.width(), &b.width_fn(t::TITLE_PT, Face::Semibold)) } else { l.clone() };
@@ -729,6 +748,9 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
     }
     let body_bottom = if b.out.footnote.is_some() { foot_top - SECTION_GAP } else { outer.bottom() };
 
+    if let Some(pic) = &data.picture {
+        return super::picture::place(b.out, pic, Rect::from_min_max(pos2(outer.left(), y), pos2(outer.right(), body_bottom)));
+    }
     // the reasons there is nothing to draw
     if data.spec.kind.html_only() {
         b.out.message = Some(format!("{} charts are drawn in a web page: click \"Preview in browser\" in the Chart tab, or use Export \u{25b8} Chart to HTML. Choose another form to see this chart here.", data.spec.kind.label()));

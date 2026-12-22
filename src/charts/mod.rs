@@ -16,6 +16,7 @@ pub mod layout;
 pub mod library;
 pub mod pdf;
 pub mod pack;
+pub mod picture;
 pub mod python;
 #[cfg(feature = "banking")]
 pub mod samples;

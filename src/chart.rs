@@ -294,6 +294,9 @@ pub fn chart_value_name(data: &ChartData) -> String {
 
 /// The chart as a table, for "Open chart data as tab": one row per category and series.
 pub fn chart_table(data: &ChartData) -> Result<DataFrame> {
+    if data.picture.is_some() {
+        return crate::charts::picture::numbers_table(data);
+    }
     let s = &data.spec;
     let value_name = chart_value_name(data);
     let mut cats: Vec<String> = Vec::new();

@@ -123,3 +123,11 @@ pub const VIS_LABELS_TEXT: f32 = 11.5;
 /// v6 V2: the prototype draws the Visuals chart as `renderChartSvg(vis, items, 780, 380)`, an SVG scaled to its card, so the
 /// chart's text grows with the card; the app sizes the chart's text for a drawing this wide (see `tokens::with_view_box`).
 pub const VIS_CHART_VIEW_BOX_W: f32 = 780.0;
+
+// v6 P3: the inspector of a Python chart (not in the prototype, which has no Python chart; made from the inspector's own sizes:
+// labels `text-[10px]` caps, text `text-xs`, the code box as the editor's `rounded-lg` with `p-2`)
+pub const VIS_PY_GAP: f32 = 6.25;
+pub const VIS_PY_TEXT: f32 = 11.5;
+pub const VIS_PY_CODE: f32 = 10.5;
+pub const VIS_PY_RADIUS: f32 = 6.25;
+pub const VIS_PY_PAD: f32 = 6.25;

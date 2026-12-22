@@ -80,7 +80,7 @@ fn p2_the_command_and_the_ribbon_open_the_python_editor_with_the_prototypes_butt
     assert!(!r.app.shell6.step_editor_rects.iter().any(|(n, _)| n.starts_with("page:") || n == crate::ui::v6::words::sqleditor::OPEN_TAB), "no pages list, no Open Result in New Tab");
     assert!(rect_of(&r, w::SAVE_STEP).right() > rect_of(&r, w::RUN).right() && rect_of(&r, w::RUN).right() > rect_of(&r, sw::HELPER).right(), "the prototype's order");
     let titles: Vec<String> = ed.snippets.iter().map(|s| s.0.clone()).collect();
-    assert_eq!(titles, ["New column from Balance", "Total Balance by Branch", "Top-5 share of Balance", "Work in pandas"]);
+    assert_eq!(titles, [w::CHART_SNIPPET, "New column from Balance", "Total Balance by Branch", "Top-5 share of Balance", "Work in pandas"]);
     // the ribbon's Python Editor is live (it was dimmed until P2), and the old SQL panel button is gone
     let items = micro_parquet::ribbon::items(micro_parquet::ribbon::RibbonTab::View);
     assert!(items.iter().any(|i| matches!(i, micro_parquet::ribbon::Item::Button { label: "Python Editor", act: micro_parquet::ribbon::Act::Cmd(CommandId::PythonEditor), .. })), "{items:?}");
