@@ -38,6 +38,52 @@ impl micro_parquet::table_layout::FontMetrics for EguiMetrics<'_> {
     }
 }
 
+/// What a column's type badge shows (the prototype's `badge`): 1.2 for decimals, 123 for whole numbers, the calendar for dates,
+/// T/F for yes/no, otherwise ABC.
+enum TypeBadge {
+    Words(&'static str),
+    Calendar,
+}
+
+fn type_badge(dt: &polars::prelude::DataType) -> TypeBadge {
+    use polars::prelude::DataType as D;
+    match dt {
+        D::Float32 | D::Float64 | D::Decimal(..) => TypeBadge::Words("1.2"),
+        d if d.is_integer() => TypeBadge::Words("123"),
+        D::Date | D::Datetime(..) => TypeBadge::Calendar,
+        D::Boolean => TypeBadge::Words("T/F"),
+        _ => TypeBadge::Words("ABC"),
+    }
+}
+
+/// The badge's words, or None for the calendar picture (read by the tests).
+#[cfg(test)]
+pub(crate) fn type_badge_for_test(dt: &polars::prelude::DataType) -> Option<&'static str> {
+    match type_badge(dt) {
+        TypeBadge::Words(w) => Some(w),
+        TypeBadge::Calendar => None,
+    }
+}
+
+/// Draws the badge at the cell's current position (a 1 px border, 4 px corners, 9.5 px mono text) and takes its room.
+fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens) {
+    let size = theme::TYPE_BADGE_TEXT;
+    let (inner_w, words) = match type_badge(dt) {
+        TypeBadge::Words(w) => (ui.fonts(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), tk.muted).size().x), Some(w)),
+        TypeBadge::Calendar => (crate::ui::emoji::width(size), None),
+    };
+    let h = size * theme::TYPE_BADGE_LINE + 2.0;
+    let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w + 2.0 * theme::TYPE_BADGE_PAD_X + 2.0, h), egui::Sense::hover());
+    ui.painter().rect(r, egui::Rounding::same(theme::TYPE_BADGE_RADIUS), tk.surface, theme::line(tk.border));
+    match words {
+        Some(w) => {
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, w, egui::FontId::monospace(size), tk.muted);
+        }
+        None => crate::ui::emoji::paint(ui, crate::ui::emoji::CALENDAR, r.shrink2(egui::vec2(theme::TYPE_BADGE_PAD_X + 1.0, 1.0))),
+    }
+    ui.add_space(theme::TYPE_BADGE_GAP);
+}
+
 /// Where one cell of the grid's heading block was laid out and what it may paint (tests check that
 /// neither leaves the table's frame).
 /// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
@@ -496,7 +542,14 @@ impl MicroParquetApp {
                                                 .color(tk.accent),
                                             );
                                         }
-                                        ui.add(egui::Label::new(theme::bold(name.clone()).color(tk.ink)).truncate());
+                                        // right-to-left (numbers) draws the name first, so the badge goes after it to sit on its left
+                                        if *kind == CellKind::Number {
+                                            ui.add(egui::Label::new(theme::bold(name.clone()).color(tk.ink)).truncate());
+                                            paint_type_badge(ui, c.dtype(), &tk);
+                                        } else {
+                                            paint_type_badge(ui, c.dtype(), &tk);
+                                            ui.add(egui::Label::new(theme::bold(name.clone()).color(tk.ink)).truncate());
+                                        }
                                     });
                                     resp.clone().on_hover_text(format!("{}  \u{b7}  {:?}", name, c.dtype()));
                                     if resp.clicked() {

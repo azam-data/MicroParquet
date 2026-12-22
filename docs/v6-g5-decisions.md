@@ -11,11 +11,11 @@ select boxes, Home pills).
 
 **Put in:** Home pills (CSV/Parquet, Excel, HTML table, PDF publication, Paste clipboard, Append folder, direct convert), Save,
 Burst PDF, Frozen, Tidy / Format, key in Model cards, Visuals types Column / Combo / Donut / Waterfall, the Bookmarks select and
-its menu list, the bolt in the Quick Analytics drawer title, the warning mark in the PDF import's check lines and flagged cells.
+its menu list, the bolt in the Quick Analytics drawer title, the type badge of grid columns, the warning mark in the PDF import's check lines and flagged cells.
 
 **Not matched (told to the owner):**
 - The menu and list helper is not the limit: the Dashboard menu lines are painted by the app, so they take the picture. Other lists that use egui's own menu widgets (ribbon menus) use Phosphor icons, but the prototype has no emoji in them, so nothing is missing there.
-- Date badge (calendar): the app has no type badge like the prototype's schema badge (123 / ABC / T/F), so there is nothing to put the calendar on. The emoji is built in for it.
+- Type badges: added to the Data grid column headings (prototype `badge`: 1.2 decimals, 123 whole numbers, calendar picture for Date/Datetime, T/F, else ABC). Time and Duration columns show ABC (the prototype has no badge for them). Columns are wider by 34 px (`table_layout::TYPE_BADGE_WIDTH`).
 - Sun / moon switch: the prototype's ☀ and ☾ are plain text symbols, not colour emojis (no emoji form is drawn there), so they stay Phosphor sun and moon.
 - The pictures are Noto's, so they look like Android's, not Windows Segoe emoji.
 - Emoji typed by the user in cell values are not drawn as pictures.

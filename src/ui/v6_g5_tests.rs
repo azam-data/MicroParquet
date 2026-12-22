@@ -50,4 +50,25 @@ fn g5_write_shots() {
     let res = std::process::Command::new(py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
     let _ = std::fs::remove_file(&json);
     assert!(res.status.success(), "{}", String::from_utf8_lossy(&res.stderr));
+    // the Data grid with the type badges
+    let mut r = crate::ui::v6_d3_tests::rig("g5_data", false);
+    r.draw(6);
+    crate::ui::render_tests_r::dump_frame(&mut r, &json, false);
+    let png = out_dir.join("Data-badges.png");
+    let res = std::process::Command::new(py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
+    let _ = std::fs::remove_file(&json);
+    assert!(res.status.success(), "{}", String::from_utf8_lossy(&res.stderr));
+}
+
+#[test]
+fn g5_a_column_name_starts_with_its_type_badge() {
+    use polars::prelude::DataType as D;
+    let kinds = [(D::Float64, "1.2"), (D::Int64, "123"), (D::String, "ABC"), (D::Boolean, "T/F")];
+    for (dt, want) in kinds {
+        match crate::ui::table::type_badge_for_test(&dt) {
+            Some(w) => assert_eq!(w, want, "{dt:?}"),
+            None => panic!("{dt:?} has words"),
+        }
+    }
+    assert_eq!(crate::ui::table::type_badge_for_test(&D::Date), None, "a date shows the calendar picture");
 }
