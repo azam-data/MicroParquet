@@ -439,7 +439,7 @@ pub mod words {
         pub const EXPORT: &str = "Export log";
         pub const IMPORT: &str = "Import log";
         pub const AUDIT: &str = "Audit CSV";
-        pub const TIDY: &str = "Tidy / Format";
+        pub const TIDY: &str = "\u{2728} Tidy / Format";
         pub const COPY: &str = "Copy";
         pub const PASTE: &str = "Paste";
         pub const PASTE_EMPTY: &str = "The clipboard has no text to paste. Copy some text first.";

@@ -6,6 +6,7 @@
 //! the name box, then the app's name goes.
 
 use super::words as w;
+use crate::ui::emoji;
 use crate::ui::prelude::*;
 use micro_parquet::commands::CommandId;
 use micro_parquet::shell6::AppMode;
@@ -85,12 +86,27 @@ fn name_box_h() -> f32 {
 }
 
 /// A pv-btn-xs (Projects ▾, Save): 11 px medium on the surface, a 1 px border, 5 px corners; the border darkens on hover.
-fn xs_button<'a>(label: &str, c: &super::ShellColours) -> egui::Button<'a> {
-    egui::Button::new(egui::RichText::new(label).size(theme::TEXT_SHELL_BTN).family(theme::family_medium()).color(c.text)).fill(c.surface).stroke(theme::line(c.border)).rounding(theme::SHELL_BTN_RADIUS)
+fn xs_button<'a>(ctx: &egui::Context, label: &str, c: &super::ShellColours) -> egui::Button<'a> {
+    // v6 G5: a label that starts with one of the prototype's emojis shows it as a colour picture
+    let (lead, rest) = match emoji::lead(label) {
+        Some((ch, rest)) => (Some(ch), rest),
+        None => (None, label),
+    };
+    let words = egui::RichText::new(rest).size(theme::TEXT_SHELL_BTN).family(theme::family_medium()).color(c.text);
+    let button = match lead.and_then(|ch| emoji::image(ctx, ch, emoji::width(theme::TEXT_SHELL_BTN))) {
+        Some(img) => egui::Button::image_and_text(img, words),
+        None => egui::Button::new(words),
+    };
+    button.fill(c.surface).stroke(theme::line(c.border)).rounding(theme::SHELL_BTN_RADIUS)
 }
 
 fn xs_button_w(ui: &egui::Ui, label: &str) -> f32 {
-    text(ui, label, theme::TEXT_SHELL_BTN, theme::family_medium(), egui::Color32::WHITE).size().x + 2.0 * theme::SHELL_BTN_PAD.x + 2.0
+    let (lead, rest) = match emoji::lead(label) {
+        Some((ch, rest)) => (Some(ch), rest),
+        None => (None, label),
+    };
+    let ew = if lead.is_some() { emoji::width(theme::TEXT_SHELL_BTN) + ui.spacing().icon_spacing } else { 0.0 };
+    text(ui, rest, theme::TEXT_SHELL_BTN, theme::family_medium(), egui::Color32::WHITE).size().x + ew + 2.0 * theme::SHELL_BTN_PAD.x + 2.0
 }
 
 fn xs_button_rect(x: f32, cy: f32, w: f32) -> egui::Rect {
@@ -104,7 +120,12 @@ pub(crate) fn seg_height() -> f32 {
 }
 
 fn seg_button_w(ui: &egui::Ui, label: &str) -> f32 {
-    text(ui, label, theme::TEXT_SHELL_BTN, theme::family_medium(), egui::Color32::WHITE).size().x + 2.0 * theme::SHELL_SEG_BTN_PAD.x
+    let (lead, label) = match emoji::lead(label) {
+        Some((ch, rest)) => (Some(ch), rest),
+        None => (None, label),
+    };
+    let ew = if lead.is_some() { emoji::width(theme::TEXT_SHELL_BTN) + theme::EMOJI_GAP } else { 0.0 };
+    ew + text(ui, label, theme::TEXT_SHELL_BTN, theme::family_medium(), egui::Color32::WHITE).size().x + 2.0 * theme::SHELL_SEG_BTN_PAD.x
 }
 
 pub(crate) fn seg_width(ui: &egui::Ui, labels: &[&str]) -> f32 {
@@ -133,7 +154,18 @@ pub(crate) fn seg_with(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(
             ui.painter().rect_filled(r, theme::SHELL_SEG_BTN_RADIUS, c.surface);
         }
         let colour = if *on || resp.hovered() { c.text } else { c.text2 };
-        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *label, egui::FontId::new(theme::TEXT_SHELL_BTN, theme::family_medium()), colour);
+        match emoji::lead(label) {
+            Some((ch, rest)) => {
+                let side = emoji::width(theme::TEXT_SHELL_BTN);
+                let g = text(ui, rest, theme::TEXT_SHELL_BTN, theme::family_medium(), colour);
+                let x0 = r.center().x - (side + theme::EMOJI_GAP + g.size().x) * 0.5;
+                emoji::paint(ui, ch, egui::Rect::from_min_size(egui::pos2(x0, r.center().y - side * 0.5), egui::vec2(side, side)));
+                ui.painter().galley(egui::pos2(x0 + side + theme::EMOJI_GAP, r.center().y - g.size().y * 0.5), g, colour);
+            }
+            None => {
+                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *label, egui::FontId::new(theme::TEXT_SHELL_BTN, theme::family_medium()), colour);
+            }
+        }
         if resp.clicked() && (on_too || !*on) {
             picked = Some(i);
         }
@@ -264,7 +296,7 @@ impl MicroParquetApp {
                 let save_g = save.map(|s| text(ui, s.label(), theme::TEXT_SHELL_SAVE, theme::family_medium(), c.muted));
                 let pill_w = save_g.as_ref().map_or(0.0, |g| theme::SHELL_SAVE_DOT + theme::SHELL_SAVE_DOT_GAP + g.size().x);
                 let projects_text = format!("{} \u{25be}", MenuKind::Project.label());
-                let save_text = format!("{} {}", theme::ph::FLOPPY_DISK, w::SAVE);
+                let save_text = format!("{} {}", emoji::SAVE, w::SAVE);
                 let projects_w = if author { xs_button_w(ui, &projects_text) } else { 0.0 };
                 let save_w = if author { xs_button_w(ui, &save_text) } else { 0.0 };
                 let share_w = if author { 0.0 } else { xs_button_w(ui, w::viewer::BUTTON) };
@@ -328,7 +360,7 @@ impl MicroParquetApp {
                         .allocate_new_ui(egui::UiBuilder::new().max_rect(r), |ui| {
                             ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
                             ui.spacing_mut().interact_size.y = 0.0;
-                            egui::menu::menu_custom_button(ui, xs_button(&projects_text, &c).min_size(r.size()), |ui| self.draw_menu_entries(ui, ctx, MenuKind::Project)).response.on_hover_text(w::PROJECTS_TIP)
+                            egui::menu::menu_custom_button(ui, xs_button(ctx, &projects_text, &c).min_size(r.size()), |ui| self.draw_menu_entries(ui, ctx, MenuKind::Project)).response.on_hover_text(w::PROJECTS_TIP)
                         })
                         .inner;
                     rects.push(("Projects".to_string(), resp.rect));
@@ -338,7 +370,7 @@ impl MicroParquetApp {
                         .allocate_new_ui(egui::UiBuilder::new().max_rect(r), |ui| {
                             ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
                             ui.spacing_mut().interact_size.y = 0.0;
-                            ui.add(xs_button(&save_text, &c).min_size(r.size())).on_hover_text(w::SAVE_TIP)
+                            ui.add(xs_button(ctx, &save_text, &c).min_size(r.size())).on_hover_text(w::SAVE_TIP)
                         })
                         .inner;
                     rects.push(("Save".to_string(), resp.rect));

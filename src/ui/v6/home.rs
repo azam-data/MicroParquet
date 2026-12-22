@@ -6,7 +6,7 @@
 use super::words::home as w;
 use super::{shell_colours, ShellColours};
 use crate::ui::prelude::*;
-use crate::ui::theme;
+use crate::ui::{emoji, theme};
 use micro_parquet::design::active_palette;
 use micro_parquet::samples::SampleDataset;
 use micro_parquet::shell6::Panel6;
@@ -139,6 +139,13 @@ fn line_h(size: f32) -> f32 {
     size * theme::SHELL_LINE
 }
 
+/// A pill's icon: an icon-font glyph or one of the prototype's emojis.
+#[derive(Clone, Copy)]
+enum Ic {
+    P(&'static str),
+    E(char),
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
     Plain,
@@ -151,6 +158,8 @@ enum Look {
 struct Btn<'a> {
     label: &'a str,
     icon: Option<&'a str>,
+    /// v6 G5: a full-colour emoji in place of the icon-font glyph (the prototype's own emoji).
+    emoji: Option<char>,
     look: Look,
     pad: egui::Vec2,
     pill: bool,
@@ -160,10 +169,14 @@ struct Btn<'a> {
 
 impl<'a> Btn<'a> {
     fn new(label: &'a str, look: Look, pad: egui::Vec2) -> Self {
-        Self { label, icon: None, look, pad, pill: false, off: None }
+        Self { label, icon: None, emoji: None, look, pad, pill: false, off: None }
     }
     fn icon(mut self, g: &'a str) -> Self {
         self.icon = Some(g);
+        self
+    }
+    fn emoji(mut self, ch: char) -> Self {
+        self.emoji = Some(ch);
         self
     }
     fn pill(mut self) -> Self {
@@ -182,6 +195,8 @@ impl<'a> Btn<'a> {
         let mut w = plain(ui, self.label, s, self.family(), egui::Color32::WHITE).size().x;
         if let Some(g) = self.icon {
             w += plain(ui, g, s, egui::FontFamily::Proportional, egui::Color32::WHITE).size().x + theme::HOME_BTN_ICON_GAP;
+        } else if self.emoji.is_some() {
+            w += emoji::width(s) + theme::HOME_BTN_ICON_GAP;
         }
         egui::vec2((w + 2.0 * self.pad.x + 2.0).ceil(), line_h(s) + 2.0 * self.pad.y + 2.0)
     }
@@ -202,8 +217,13 @@ impl<'a> Btn<'a> {
         let s = theme::TEXT_HOME_BTN;
         let label = plain(ui, self.label, s, self.family(), ink);
         let icon = self.icon.map(|g| plain(ui, g, s, egui::FontFamily::Proportional, ink));
-        let total = label.size().x + icon.as_ref().map_or(0.0, |i| i.size().x + theme::HOME_BTN_ICON_GAP);
+        let ew = if self.emoji.is_some() { emoji::width(s) } else { 0.0 };
+        let total = label.size().x + icon.as_ref().map_or(0.0, |i| i.size().x + theme::HOME_BTN_ICON_GAP) + if ew > 0.0 { ew + theme::HOME_BTN_ICON_GAP } else { 0.0 };
         let mut x = rect.center().x - total / 2.0;
+        if let Some(ch) = self.emoji {
+            emoji::paint(ui, ch, egui::Rect::from_min_size(egui::pos2(x, rect.center().y - ew / 2.0), egui::vec2(ew, ew)));
+            x += ew + theme::HOME_BTN_ICON_GAP;
+        }
         if let Some(i) = icon {
             let wi = i.size().x;
             ui.painter().galley(egui::pos2(x, rect.center().y - i.size().y / 2.0), i, ink);
@@ -387,22 +407,26 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         ui.painter().galley(egui::pos2(left, y), lg, c.muted);
         y += lh + theme::HOME_LABEL_GAP;
         let pad = theme::HOME_BTN_PAD_PILL;
-        let pills: [(&str, &str, HomeAction, Look, &str); 10] = [
-            (theme::ph::FILE_CSV, w::PILL_CSV, HomeAction::OpenFile, Look::Plain, w::PILL_CSV_TIP),
-            (theme::ph::FILE_XLS, w::PILL_EXCEL, HomeAction::OpenExcel, Look::Plain, w::PILL_EXCEL_TIP),
-            (theme::ph::BRACKETS_CURLY, w::PILL_JSON, HomeAction::OpenJson, Look::Plain, w::PILL_JSON_TIP),
-            (theme::ph::GLOBE, w::PILL_HTML, HomeAction::OpenHtml, Look::Plain, w::PILL_HTML_TIP),
-            (theme::ph::FILE_PDF, w::PILL_PDF, HomeAction::OpenPdf, Look::Accent, w::PILL_PDF_TIP),
-            (theme::ph::CLIPBOARD, w::PILL_PASTE, HomeAction::PasteClipboard, Look::Plain, w::PILL_PASTE_TIP),
-            (theme::ph::FOLDERS, w::PILL_APPEND, HomeAction::AppendFolder, Look::Plain, w::PILL_APPEND_TIP),
-            (theme::ph::STACK, w::PILL_STACK, HomeAction::Stack, Look::Plain, w::PILL_STACK_TIP),
-            (theme::ph::ARROWS_LEFT_RIGHT, w::PILL_BATCH, HomeAction::Batch, Look::Plain, w::PILL_BATCH_TIP),
-            (theme::ph::LIGHTNING, w::PILL_DIRECT, HomeAction::DirectConvert, Look::Plain, w::PILL_DIRECT_TIP),
+        let pills: [(Ic, &str, HomeAction, Look, &str); 10] = [
+            (Ic::E(emoji::PAGE), w::PILL_CSV, HomeAction::OpenFile, Look::Plain, w::PILL_CSV_TIP),
+            (Ic::E(emoji::BAR_CHART), w::PILL_EXCEL, HomeAction::OpenExcel, Look::Plain, w::PILL_EXCEL_TIP),
+            (Ic::P(theme::ph::BRACKETS_CURLY), w::PILL_JSON, HomeAction::OpenJson, Look::Plain, w::PILL_JSON_TIP),
+            (Ic::E(emoji::GLOBE), w::PILL_HTML, HomeAction::OpenHtml, Look::Plain, w::PILL_HTML_TIP),
+            (Ic::E(emoji::TABS), w::PILL_PDF, HomeAction::OpenPdf, Look::Accent, w::PILL_PDF_TIP),
+            (Ic::E(emoji::CLIPBOARD), w::PILL_PASTE, HomeAction::PasteClipboard, Look::Plain, w::PILL_PASTE_TIP),
+            (Ic::E(emoji::DIVIDERS), w::PILL_APPEND, HomeAction::AppendFolder, Look::Plain, w::PILL_APPEND_TIP),
+            (Ic::P(theme::ph::STACK), w::PILL_STACK, HomeAction::Stack, Look::Plain, w::PILL_STACK_TIP),
+            (Ic::P(theme::ph::ARROWS_LEFT_RIGHT), w::PILL_BATCH, HomeAction::Batch, Look::Plain, w::PILL_BATCH_TIP),
+            (Ic::E(emoji::BOLT), w::PILL_DIRECT, HomeAction::DirectConvert, Look::Plain, w::PILL_DIRECT_TIP),
         ];
         let mut x = left;
         let mut row_h = 0.0_f32;
         for (icon, label, act, look, tip) in pills {
-            let b = Btn::new(label, look, pad).icon(icon).pill();
+            let b = Btn::new(label, look, pad).pill();
+            let b = match icon {
+                Ic::P(g) => b.icon(g),
+                Ic::E(ch) => b.emoji(ch),
+            };
             let sz = b.size_of(ui);
             if x > left && x + sz.x > right + 0.5 {
                 x = left;

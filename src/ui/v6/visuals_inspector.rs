@@ -6,6 +6,7 @@
 
 use super::model::{caps, galley, line_h, mono, Mc};
 use super::visuals::{select, VisAct};
+use crate::ui::emoji;
 use crate::ui::prelude::*;
 use micro_parquet::charts::spec::{ChartAgg, ChartScale, ChartSpec, ChartTarget, DrillLevel, LabelMode};
 use micro_parquet::charts::visual::{self as vis, VisualType};
@@ -99,7 +100,18 @@ mod words {
     pub const ONLY_COMBO: &str = "Set a Right Y field with Y2 on a number field (the chart becomes a combo).";
 }
 
-/// The Phosphor icon of each type (the prototype's emoji are not in the app's fonts).
+/// The prototype's emoji of the types that have one (Column, Combo, Donut, Waterfall); the others use the Phosphor icon below.
+fn type_emoji(t: VisualType) -> Option<char> {
+    match t {
+        VisualType::Column => Some(emoji::BAR_CHART),
+        VisualType::Combo => Some(emoji::LINE_CHART),
+        VisualType::Donut => Some(emoji::DONUT),
+        VisualType::Waterfall => Some(emoji::LADDER),
+        _ => None,
+    }
+}
+
+/// The Phosphor icon of the types the prototype draws with a plain symbol.
 fn type_icon(t: VisualType) -> &'static str {
     match t {
         VisualType::Column => theme::ph::CHART_BAR,
@@ -213,7 +225,13 @@ impl MicroParquetApp {
                     ui.painter().rect(b, egui::Rounding::same(theme::VIS_TYPE_RADIUS), fill, theme::line(stroke));
                     let ink = if why.is_some() { c.muted } else { c.text };
                     let iy = b.top() + 1.0 + theme::VIS_TYPE_PAD_Y;
-                    ui.painter().text(egui::pos2(b.center().x, iy + line_h(theme::VIS_TYPE_ICON) * 0.5), egui::Align2::CENTER_CENTER, type_icon(*t), egui::FontId::proportional(theme::VIS_TYPE_ICON), if on { c.accent } else { ink });
+                    let icon_centre = egui::pos2(b.center().x, iy + line_h(theme::VIS_TYPE_ICON) * 0.5);
+                    match type_emoji(*t) {
+                        Some(ch) => emoji::paint(ui, ch, egui::Rect::from_center_size(icon_centre, egui::Vec2::splat(emoji::width(theme::VIS_TYPE_ICON)))),
+                        None => {
+                            ui.painter().text(icon_centre, egui::Align2::CENTER_CENTER, type_icon(*t), egui::FontId::proportional(theme::VIS_TYPE_ICON), if on { c.accent } else { ink });
+                        }
+                    }
                     let g = galley(ui, t.label(), theme::VIS_TYPE_TEXT, if on { theme::family_semibold() } else { theme::family_medium() }, ink, None);
                     ui.painter().galley(egui::pos2(b.center().x - g.size().x * 0.5, iy + line_h(theme::VIS_TYPE_ICON) + theme::VIS_TYPE_ICON_GAP), g, ink);
                     rects.push((format!("Type {}", t.label()), b));

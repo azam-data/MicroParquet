@@ -29,6 +29,7 @@ pub mod dashboard;
 pub mod dashboard_design;
 pub mod dashboard_export;
 pub mod dq;
+pub mod emoji;
 #[cfg(feature = "banking")]
 pub mod duration;
 pub mod export;
@@ -188,6 +189,8 @@ mod v6_e3_tests;
 mod v6_e4_tests;
 #[cfg(test)]
 mod v6_g4_tests;
+#[cfg(test)]
+mod v6_g5_tests;
 #[cfg(test)]
 mod v6_p2_tests;
 #[cfg(test)]
