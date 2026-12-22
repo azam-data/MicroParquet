@@ -91,7 +91,6 @@ pub enum Menu {
     Page(usize),
     Rename(usize),
     AddFilter(FilterDraft),
-    /// "+ Bar Chart Card": the visuals and pivots that can be placed.
     /// "+ Bar Chart Card" (`pivots` false: the visuals) or "+ Pivot Table Card" (`pivots` true: the pivot tables).
     AddVisual { pivots: bool },
 }

@@ -225,7 +225,7 @@ fn fb5_a_text_box_is_edited_in_the_tile_panel_and_a_picture_is_picked_from_a_fil
 
 fn two_items(rig: &mut Rig) {
     click_rail(rig, View::Dashboard);
-    for (menu, title) in [("+ Bar Chart Card", "Chart: "), ("+ Bar Chart Card", "Other by region")] {
+    for (menu, title) in [("+ Bar Chart Card", "Chart: "), ("+ Pivot Table Card", "Other by region")] {
         click_name(rig, menu);
         let p = rig.draw(3);
         let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.contains(title)).cloned().unwrap_or_else(|| panic!("{}: '{title}' in {menu}", rig.what));
