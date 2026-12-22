@@ -7,7 +7,6 @@
 //! - Present: Dashboard, Report
 
 use crate::dashboard::DashItemKind;
-use crate::workspace::View;
 use serde::{Deserialize, Serialize};
 
 /// v6 S1: the rail is 172 px with labels and folds to 48 px icons, as the v6 prototype (R7's 148 / 39 px gave way to the owner's
@@ -110,25 +109,7 @@ impl Panel6 {
         }
     }
 
-    /// Maps each 6-panel destination to its underlying legacy `View` so existing tabs and
-    /// commands stay 100% compatible.
-    pub fn to_legacy_view(self) -> View {
-        match self {
-            Panel6::Home | Panel6::Data | Panel6::Pivots => View::Data,
-            Panel6::Model | Panel6::Measures => View::Model,
-            Panel6::Visuals => View::Report,
-            Panel6::DashboardStudio | Panel6::Kpis | Panel6::ReportStudio => View::Dashboard,
-        }
-    }
 
-    pub fn from_legacy_view(v: View) -> Panel6 {
-        match v {
-            View::Data => Panel6::Data,
-            View::Model => Panel6::Model,
-            View::Report => Panel6::Visuals,
-            View::Dashboard => Panel6::DashboardStudio,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]

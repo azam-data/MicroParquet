@@ -790,10 +790,6 @@ impl MicroParquetApp {
         if !self.use_shell6_rail || matches!(self.shell6.active_panel, micro_parquet::shell6::Panel6::Data) {
             self.render_tab_strip_panel(ctx);
         }
-        if self.use_shell6_rail {
-            let tool_rects = self.render_panel_toolbar(ctx);
-            self.ws.bar_rects.extend(tool_rects);
-        }
         // Modal dialogs may cover the right panel: their area is the window less the top bar, the
         // tab strip and the status bar. (The central panel takes the rest, so egui cannot be
         // asked for it later.) Only the non-modal panels keep clear of the right panel.

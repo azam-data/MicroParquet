@@ -44,10 +44,6 @@ impl Rgb {
         format!("{:02X}{:02X}{:02X}", self.r, self.g, self.b)
     }
 
-    /// `FFRRGGBB` uppercase (Excel `rust_xlsxwriter` / OOXML ARGB).
-    pub fn xlsx_argb(self) -> String {
-        format!("FF{:02X}{:02X}{:02X}", self.r, self.g, self.b)
-    }
 
     /// `0xRRGGBB` u32 for `rust_xlsxwriter::Color::RGB`.
     pub const fn u32_rgb(self) -> u32 {
@@ -85,9 +81,6 @@ impl Rgba {
         Rgb { r: self.r, g: self.g, b: self.b }
     }
 
-    pub fn css_rgba(self) -> String {
-        format!("rgba({},{},{},{:.3})", self.r, self.g, self.b, self.a as f32 / 255.0)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

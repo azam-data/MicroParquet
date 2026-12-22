@@ -5,7 +5,7 @@
 //! Signs: assets and inflows are positive, liabilities and outflows negative. Time in years is the
 //! days from the cutoff date divided by 365. Amounts are BDT or BDT-equivalent (no currency conversion).
 
-use crate::behaviour::{normalise_product, BehaviourFile, BehaviourProduct};
+use crate::behaviour::{BehaviourFile, BehaviourProduct};
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::{Datelike, Months, NaiveDate};
 use polars::prelude::*;
@@ -1065,7 +1065,3 @@ pub fn ladder_frame(res: &LadderResult) -> Result<DataFrame> {
     ])?)
 }
 
-/// `normalise_product` re-exported for callers that match product codes.
-pub fn product_key(code: &str) -> String {
-    normalise_product(code)
-}

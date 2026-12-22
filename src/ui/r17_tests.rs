@@ -9,7 +9,7 @@ use crate::ui::tests::{open_tab, parquet_source, test_app};
 use crate::ui::theme;
 use micro_parquet::commands::{self as cmds, CommandGroup, CommandId};
 use micro_parquet::shell6::Panel6;
-use micro_parquet::workspace::{menu_entries, shell_panel_bar, BarItem, MenuEntry, MenuKind};
+use micro_parquet::workspace::{menu_entries, MenuEntry, MenuKind};
 
 fn rig(name: &str) -> Rig {
     let mut app = test_app(name);
@@ -20,26 +20,6 @@ fn rig(name: &str) -> Rig {
     let mut rig = Rig { app, ctx, input, what: name.to_string() };
     rig.draw(2);
     rig
-}
-
-/// The commands a panel's toolbar reaches: its buttons and everything in its menus.
-fn panel_commands(panel: Panel6) -> Vec<CommandId> {
-    let mut v = Vec::new();
-    for (item, _) in shell_panel_bar(panel).unwrap_or_default() {
-        match item {
-            BarItem::Cmd(id) => v.push(id),
-            BarItem::Menu(m) => {
-                for e in menu_entries(m) {
-                    match e {
-                        MenuEntry::Cmd(id) => v.push(id),
-                        MenuEntry::Sub(_, ids) => v.extend(ids),
-                        MenuEntry::Separator => {}
-                    }
-                }
-            }
-        }
-    }
-    v
 }
 
 fn analyse_commands() -> Vec<CommandId> {
@@ -77,15 +57,10 @@ fn ribbon_tab_commands(tab: micro_parquet::ribbon::RibbonTab) -> Vec<CommandId> 
 fn r17_the_analyse_menu_is_in_the_data_toolbar_only_and_holds_every_banking_tool() {
     use micro_parquet::ribbon::RibbonTab;
     assert_eq!(RibbonTab::all().contains(&RibbonTab::Analyse), micro_parquet::edition::HAS_BANKING, "Analyse is a Data ribbon tab in MicroParquet only");
-    assert!(shell_panel_bar(Panel6::Visuals).unwrap_or_default().iter().all(|(i, _)| *i != BarItem::Menu(MenuKind::Analyse)));
-    assert!(shell_panel_bar(Panel6::Model).unwrap_or_default().iter().all(|(i, _)| *i != BarItem::Menu(MenuKind::Analyse)));
     // (Pivotry's general tools of the group sit in View ▸ Quick Analytics)
     let analyse = ribbon_tab_commands(if micro_parquet::edition::HAS_BANKING { RibbonTab::Analyse } else { RibbonTab::View });
     for c in cmds::in_group(CommandGroup::Banking) {
         assert!(analyse.contains(&c.id), "{:?} ({}) is in Data ▸ Analyse (Pivotry: View ▸ Quick Analytics)", c.id, c.title);
-        for panel in [Panel6::Visuals, Panel6::Model] {
-            assert!(!panel_commands(panel).contains(&c.id), "{:?} is not in the {panel:?} toolbar", c.id);
-        }
         assert_eq!(micro_parquet::workspace::home_view(c.id), Some(micro_parquet::workspace::View::Data), "{:?} works in Data", c.id);
     }
     // the headings: the banking sections (MicroParquet), or the general tools in View ▸ Quick Analytics (Pivotry)

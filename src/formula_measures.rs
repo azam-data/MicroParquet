@@ -535,17 +535,6 @@ impl FormulaEngine {
         self.eval(df, &expr, ctx)
     }
 
-    /// Collect a full `LazyFrame` (streaming) and evaluate `formula` under `ctx`.
-    pub fn eval_lazy_str(
-        &mut self,
-        lf: LazyFrame,
-        formula: &str,
-        ctx: &FilterContext,
-    ) -> Result<EvalValue> {
-        let expr = parse_formula(formula)?;
-        let df = lf.with_streaming(true).collect()?;
-        self.eval(&df, &expr, ctx)
-    }
 
     fn eval_agg_cached(
         &mut self,
@@ -1684,11 +1673,6 @@ pub fn with_any_case(mut df: DataFrame, columns: &[String]) -> Result<DataFrame>
     Ok(df)
 }
 
-/// R11: `df` with the linked columns that any measure of `engine` reads.
-pub fn frame_for_all(df: DataFrame, data_tab: &str, engine: &FormulaEngine) -> Result<DataFrame> {
-    let exprs: Vec<FormulaExpr> = engine.measures.values().cloned().collect();
-    frame_for_measure(df, data_tab, engine, &exprs.iter().collect::<Vec<_>>())
-}
 
 /// A measure that is not a Stock and uses a Stock measure would add balances across dates: refused when the table holds more than
 /// one date (a one-date table has nothing to add up).

@@ -96,10 +96,6 @@ pub fn kinds() -> [&'static Kind; 3] {
     [&COLUMN_KIND, &RATIO_KIND, &PLAN_KIND]
 }
 
-/// The kind of a model measure's command, if `command` is one.
-pub fn kind_of_command(command: &str) -> Option<&'static Kind> {
-    kinds().into_iter().find(|k| k.add == command)
-}
 
 fn variant(m: &NamedMeasure) -> usize {
     match m {

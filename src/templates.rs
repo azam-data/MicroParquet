@@ -162,12 +162,6 @@ fn dims(png: &[u8]) -> (u32, u32) {
     image::ImageReader::new(std::io::Cursor::new(png)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()).unwrap_or((0, 0))
 }
 
-/// The names of the templates in the data folder, in order.
-pub fn list_folder(data_dir: &Path) -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(data_dir.join(FOLDER)).map(|d| d.flatten().filter(|e| e.path().join("design.png").exists()).filter_map(|e| e.file_name().into_string().ok()).collect()).unwrap_or_default();
-    v.sort();
-    v
-}
 
 // ------------------------------------------------------------------------------------------------ base64 (no new crate)
 

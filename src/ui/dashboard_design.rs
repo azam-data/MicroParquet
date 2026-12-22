@@ -4,7 +4,7 @@
 use crate::ui::dashboard::TplEdit;
 use crate::ui::prelude::*;
 use micro_parquet::dashboard::*;
-use micro_parquet::templates::{self, Design};
+use micro_parquet::templates::{self};
 
 /// The picture as a texture.
 pub(crate) fn texture_of(ctx: &egui::Context, name: &str, png: &[u8]) -> anyhow::Result<egui::TextureHandle> {
@@ -286,5 +286,3 @@ impl MicroParquetApp {
     }
 }
 
-#[allow(dead_code)]
-fn _design_is_used(_: &Design) {}

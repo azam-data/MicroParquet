@@ -200,10 +200,6 @@ impl Model {
         *self == Model::default()
     }
 
-    /// The link between these two tabs.
-    pub fn link_between(&self, data_tab: &str, lookup_tab: &str) -> Option<usize> {
-        self.links.iter().position(|l| l.data_tab == data_tab && l.lookup_tab == lookup_tab)
-    }
 
     pub fn is_lookup(&self, tab: &str) -> bool {
         self.links.iter().any(|l| l.lookup_tab == tab)

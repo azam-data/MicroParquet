@@ -8,7 +8,7 @@
 
 use crate::behaviour::BehaviourFile;
 use crate::betas::BetaRow;
-use crate::cashflow::{build_rows_for_irrbb, ladder_from_rows, BucketAmounts, CashFlowMode, CfInputSpec, CfRow, CfSettings, LadderResult, Scenario, Side, IRRBB_BUCKETS};
+use crate::cashflow::{build_rows_for_irrbb, ladder_from_rows, CashFlowMode, CfInputSpec, CfRow, CfSettings, LadderResult, Scenario, IRRBB_BUCKETS};
 use crate::curves::{curve_file_name, YieldCurve};
 use crate::rules::{CurrencyShock, RuleFile, RuleMeta, ShockFile};
 use anyhow::{anyhow, bail, Result};
@@ -469,15 +469,4 @@ pub fn cashflows_frame(o: &IrrbbOutput) -> Result<DataFrame> {
     ])?)
 }
 
-/// `BucketAmounts` of a ladder for a currency (a convenience for callers and tests).
-pub fn amounts_of<'a>(l: &'a LadderResult, currency: &str) -> Option<&'a BucketAmounts> {
-    l.for_currency(currency)
-}
 
-/// A rule's side, for messages.
-pub fn side_label(s: Side) -> &'static str {
-    match s {
-        Side::Asset => "asset",
-        Side::Liability => "liability",
-    }
-}

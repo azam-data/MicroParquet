@@ -107,10 +107,6 @@ impl ColourMap {
         }
     }
 
-    /// Whether the name has one of the greys (an older curve: no markers).
-    pub fn is_grey(&self, name: &str) -> bool {
-        matches!(self.get(name), Some(Colour::Grey(_)))
-    }
 
     /// The colour of a name; a new name takes the next free slot (and is stored), or "Other" once the eight are taken.
     pub fn assign(&mut self, name: &str) -> Colour {

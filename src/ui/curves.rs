@@ -123,13 +123,6 @@ impl CurvesState {
         self.store.curves.iter().find(|c| c.date == d)
     }
 
-    /// True when "Save curve" would replace a stored curve with different content.
-    pub fn would_change_stored_curve(&self) -> bool {
-        match (self.typed_curve(), self.opened_curve()) {
-            (Ok(typed), Some(old)) => typed.date == old.date && typed != *old,
-            _ => false,
-        }
-    }
 
     /// "Save curve" in the dialog: a new date is saved at once; a change to a stored curve first
     /// asks (`confirm_overwrite`), and no change writes nothing.

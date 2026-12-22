@@ -243,13 +243,6 @@ fn d1_round_step_runs_in_the_engine_and_in_the_python_export() {
 }
 
 #[test]
-fn d1_the_data_page_has_no_old_toolbar_row() {
-    let r = rig("d1_old", 1229.0, 820.0, false);
-    assert!(r.app.panel_toolbar_items().is_none(), "the ribbon replaces the Data toolbar row");
-    assert!(micro_parquet::workspace::shell_panel_bar(Panel6::Data).is_none());
-}
-
-#[test]
 fn d1_write_shots() {
     if std::env::var("D1_WRITE_SHOTS").is_err() {
         return;
