@@ -162,7 +162,7 @@ impl MicroParquetApp {
         crate::ui::v6::top_bar::sync_window_frame(ctx, false);
         let margin = egui::Margin { left: theme::SPACE_M + crate::ui::v6::top_bar::MAC_LIGHTS_W, right: theme::SPACE_M, top: 0.0, bottom: 0.0 };
         egui::TopBottomPanel::top("top_bar")
-            .exact_height(theme::TOP_BAR_H)
+            .exact_height(theme::snap_px(ctx, theme::TOP_BAR_H))
             .frame(egui::Frame::none().fill(tk.surface).inner_margin(margin))
             .show(ctx, |ui| {
                 theme::bottom_border(ui, tk.border);

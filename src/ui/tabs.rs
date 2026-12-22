@@ -675,7 +675,7 @@ impl MicroParquetApp {
             d.insert_temp(scroll_id, scroll_frames.saturating_sub(1));
         });
         egui::TopBottomPanel::top("tab_strip")
-            .exact_height(theme::TAB_STRIP_H)
+            .exact_height(theme::snap_px(ctx, theme::TAB_STRIP_H))
             .frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_TAB_STRIP))
             .show(ctx, |ui| {
                 theme::bottom_border(ui, tk.border);

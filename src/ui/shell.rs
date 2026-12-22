@@ -187,7 +187,7 @@ impl MicroParquetApp {
 
         let mut rects: Vec<(View, egui::Rect)> = Vec::new();
         let mut go: Option<View> = None;
-        egui::SidePanel::left("view_rail").exact_width(theme::RAIL_W).resizable(false).frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_RAIL)).show(ctx, |ui| {
+        egui::SidePanel::left("view_rail").exact_width(theme::snap_px(ctx, theme::RAIL_W)).resizable(false).frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_RAIL)).show(ctx, |ui| {
             theme::right_border(ui, tk.border);
             ui.spacing_mut().item_spacing.y = theme::SPACE_XS;
             for v in View::ALL {

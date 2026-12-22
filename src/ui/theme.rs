@@ -139,6 +139,18 @@ pub fn active_tokens(dark: bool) -> Tokens {
     from_design(&micro_parquet::design::active_palette(dark))
 }
 
+/// The colour the window is cleared with before the app paints: the page colour, so a pixel the panels leave bare can
+/// never show eframe's near-black default (owner's Windows screenshot, 22 Dec).
+pub fn window_clear(dark: bool) -> egui::Color32 {
+    active_tokens(dark).bg
+}
+
+/// A length in points that ends on a whole pixel, so two panels meet without a part-covered row between them.
+pub fn snap_px(ctx: &egui::Context, points: f32) -> f32 {
+    let ppp = ctx.pixels_per_point();
+    (points * ppp).round() / ppp
+}
+
 /// The token set for the current theme.
 pub fn tokens(dark: bool) -> &'static Tokens {
     if dark {

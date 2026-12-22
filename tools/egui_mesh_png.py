@@ -2,6 +2,10 @@
 """Rasterises one egui frame (JSON written by the render tests: tessellated meshes and the font atlas) as a PNG, for the
 screenshots of the app's own controls (panels, drop-downs) that the chart layout tool cannot draw.
 
+The picture starts from the colour the real window is cleared with ("background" in the JSON, written from
+theme::window_clear), not from a colour of its own: any pixel the app leaves bare shows here as it does on Windows.
+(Until 22 Dec it started from the page colour, which hid the black strip and grey lines the owner saw.)
+
 usage: egui_mesh_png.py frame.json out.png [x0 y0 x1 y1]   (the optional crop is in points)
 Needs numpy and Pillow.
 """

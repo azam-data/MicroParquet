@@ -65,7 +65,7 @@ impl MicroParquetApp {
         let mut open_file = false;
         let mut rects: Vec<(usize, egui::Rect)> = Vec::new();
         egui::SidePanel::left("data_sources6")
-            .exact_width(theme::DP_SRC_W)
+            .exact_width(theme::snap_px(ctx, theme::DP_SRC_W))
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::none().fill(c.surface))
