@@ -496,3 +496,15 @@ Choices and gaps: docs/v6-c2-decisions.md.
 - [ ] Ask the assistant (F1) "how do I move to next month's files" in Pivotry and MicroParquet: it answers from "Sources and next month".
 - [ ] Read docs/release-notes/pivotry-v0.2.0.md and v1.15.0.md: the format-15 warning is first; the version numbers are right for the tag you will push.
 - [ ] Open three guide pictures (dark and light) from the Guide folder: they show the current look.
+
+## C3: release check on the office laptop
+Report: docs/v6-c3-decisions.md. Use `synthetic_2000_rows.csv` and the two PDFs from the project folder; do not put them on GitHub. Time each step with a phone stopwatch. Target on this laptop: each under 3 seconds unless noted.
+- [ ] Start the app (Pivotry, then MicroParquet) from the unzipped folder: time to the Home page. If Windows SmartScreen blocks it, tell the owner: right-click the zip before unzipping, Properties, tick Unblock, then unzip.
+- [ ] Open `synthetic_2000_rows.csv`: time until rows show. Total Balance must read 2,099,558,191.43 (Pivotry; MicroParquet shows 209.96 Cr).
+- [ ] Auto-Explore: time until the cards show. Crirte weighted by Balance must read 8.00 (blank rates are left out); Total rows 2,000.
+- [ ] Pivot Zone by Balance, then a bar chart of it: time each. Pivot total must equal Total Balance.
+- [ ] Switch pages Data, Visuals, Dashboard, Report: each opens at once, no freeze.
+- [ ] Export the dashboard to PDF and Excel: time each; open both; the numbers equal the screen.
+- [ ] Import `31Jul2026.pdf` and `25_october_2026.pdf` with their saved recipes: each table comes in, totals equal the PDF.
+- [ ] Save the project, then Projects ▸ Sources and next month… and Check files: time it; nothing is changed until you press Update all.
+- [ ] Python step: only if the Python pack is next to the app; first open must not delay start-up.

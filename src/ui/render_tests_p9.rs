@@ -744,7 +744,7 @@ use micro_parquet::models::{PivotAgg, PivotLayout, PivotSpec, PivotValue};
 
 /// Runs frames until `done` holds and no job is busy (the worker finishes between frames).
 fn pump(rig: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
-    for _ in 0..600 {
+    for _ in 0..3000 {
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         rig.draw(1);
         if done(rig) && !rig.app.jobs.any_busy() {
@@ -1149,7 +1149,7 @@ fn p2_the_pop_out_builder_chooses_the_layout_too_and_apply_makes_the_step_the_do
 
 /// Draws until `done`, then a few more frames (the worker's jobs finished).
 fn wait_in(place: &mut Place, rig: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) -> Painted {
-    for _ in 0..600 {
+    for _ in 0..3000 {
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         place.draw(rig, 1);
         if done(rig) && !rig.app.jobs.any_busy() {

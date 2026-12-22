@@ -68,11 +68,11 @@ fn r19_real_csv_auto_explore_cards_equal_polars() {
         assert!(v.current.is_some(), "{}: a number, not an error", spec.title);
     }
     assert!(cards >= 2, "Auto-Explore made {cards} cards");
-    // the balance closes on the last Process Date; the rate is weighted by the balance of that date
+    // the balance closes on the last Process Date; the rate is weighted by the balance of the rows that have a rate (blank rates are left out of both sums)
     let date = plan.as_of_col.clone().expect("a snapshot date column");
     let last = df.clone().lazy().filter(col(&date).eq(col(&date).max())).collect().expect("last date");
     let bal = f64_col(&last, "Balance").sum().unwrap_or(0.0);
-    let w = last.clone().lazy().select([((col("Crirte").cast(DataType::Float64) * col("Balance")).sum() / col("Balance").sum()).alias("w")]).collect().expect("wavg");
+    let w = last.clone().lazy().filter(col("Crirte").is_not_null()).select([((col("Crirte").cast(DataType::Float64) * col("Balance")).sum() / col("Balance").sum()).alias("w")]).collect().expect("wavg");
     let wavg = f64_col(&w, "w").get(0).unwrap_or(f64::NAN);
     println!("R19 polars closing Balance={bal:.4} rows_on_last_date={} wavg Crirte={wavg:.6}", last.height());
     for it in pages.iter().flat_map(|p| p.items.iter()) {
