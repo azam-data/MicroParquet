@@ -145,3 +145,28 @@ fn p3_write_shots() {
         assert!(res.status.success(), "{}", String::from_utf8_lossy(&res.stderr));
     }
 }
+
+/// The owner's rule (7 Dec): a rate column is never added up. The chart starter and the snippets total the balance; a rate is
+/// averaged with the balance as weight, or a plain average (said so) when there is no balance column.
+#[test]
+fn p3_the_starter_never_sums_a_rate() {
+    use crate::ui::v6::python_editor::{chart_starter, snippets, PyCols};
+    use micro_parquet::treat_as::{script_rate, script_value, Roles};
+    let of = |cols: &[(&str, bool)]| {
+        let cols: Vec<(String, bool, bool)> = cols.iter().map(|(n, num)| (n.to_string(), *num, false)).collect();
+        let numeric: Vec<String> = cols.iter().filter(|c| c.1).map(|c| c.0.clone()).collect();
+        let roles = Roles::from_pairs([]);
+        PyCols { value: script_value(&numeric, None, &roles), rate: script_rate(&numeric, None, &roles), cols }
+    };
+    // the user's table: the rate comes first, the balance later
+    let pc = of(&[("Branch", false), ("Int_Rate", true), ("Account_No", true), ("Balance", true)]);
+    let s = chart_starter(&pc);
+    assert!(s.contains("pl.col(\"Balance\").sum()") && !s.contains("pl.col(\"Int_Rate\").sum()"), "{s}");
+    let sn = snippets(&pc);
+    let all: String = sn.iter().map(|(n, c)| format!("{n}\n{c}\n")).collect();
+    assert!(!all.contains("pl.col(\"Int_Rate\").sum()") && !all.contains("Account_No"), "{all}");
+    assert!(all.contains("((pl.col(\"Int_Rate\") * pl.col(\"Balance\")).sum() / pl.col(\"Balance\").sum())"), "the rate weighted by the balance: {all}");
+    // only a rate: a plain average, and the title says why
+    let s = chart_starter(&of(&[("Branch", false), ("Int_Rate", true)]));
+    assert!(s.contains("pl.col(\"Int_Rate\").mean()") && s.contains("plain average: no balance column"), "{s}");
+}

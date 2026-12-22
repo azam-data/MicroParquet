@@ -47,6 +47,19 @@ pub mod words {
         (Export::Book, "Chart book (all charts, one HTML)"),
     ];
     pub const PNG_LATER: &str = "A PNG picture of a chart is not in the app yet: use HTML (it saves pictures) or PowerPoint.";
+    pub const PY_PICTURE_ONLY: &str = "A Python chart is a picture: export it as a PNG picture or to PowerPoint.";
+    pub const PY_NO_PICTURE: &str = "This Python chart has no picture yet. Open Edit Python Script, run it, then Save Chart.";
+
+    /// Whether an Export line can be used, and why not: a Python chart is a picture (PNG and PowerPoint); a drawn chart has
+    /// everything but PNG.
+    pub fn export_allowed(w: Export, python: bool) -> (bool, Option<&'static str>) {
+        match (w, python) {
+            (Export::Pptx, _) | (Export::Png, true) => (true, None),
+            (Export::Png, false) => (false, Some(PNG_LATER)),
+            (_, true) => (false, Some(PY_PICTURE_ONLY)),
+            (_, false) => (true, None),
+        }
+    }
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Export {
         Html,
@@ -305,9 +318,11 @@ impl MicroParquetApp {
                 VisAct::ToDashboard | VisAct::ToReport if read_only => Some(words::READ_ONLY),
                 VisAct::PopOut if !can_pop => Some(words::CANT_POP),
                 VisAct::PopOut if popped => Some(words::POPPED),
-                _ => none,
+                // a Python chart is drawn by its script, but it pops out, exports, copies and is sent like any visual
+                _ => spec.is_none().then_some(words::NEED_TABLE),
             }
         };
+        let python = spec.is_some_and(|s| s.python.is_some());
         let mut rx = bar.right() - theme::VIS_TOOLBAR_PAD_X;
         let items: [(&str, Look, VisAct); 5] = [
             (words::TO_REPORT, Look::Plain, VisAct::ToReport),
@@ -333,8 +348,12 @@ impl MicroParquetApp {
                         if i == 4 {
                             ui.separator();
                         }
-                        let b = ui.add_enabled(*w != words::Export::Png, egui::Button::new(*text).frame(false));
-                        let b = if *w == words::Export::Png { b.on_disabled_hover_text(words::PNG_LATER) } else { b };
+                        let (on, why) = words::export_allowed(*w, python);
+                        let b = ui.add_enabled(on, egui::Button::new(*text).frame(false));
+                        let b = match why {
+                            Some(why) => b.on_disabled_hover_text(why),
+                            None => b,
+                        };
                         if b.clicked() {
                             acts.push(VisAct::Export(*w));
                         }
@@ -565,14 +584,10 @@ impl MicroParquetApp {
                         Some(Err(e)) => self.status_message = format!("The visual could not be written as JSON: {e}"),
                         None => {}
                     },
-                    VisAct::ToDashboard | VisAct::ToReport => {
-                        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return };
-                        let v = crate::ui::library::VisualRef::Chart { key: crate::ui::chart::tab_key(tab), title: tab.title.clone() };
-                        self.send_visual(&v, act == VisAct::ToDashboard);
-                    }
+                    VisAct::ToDashboard | VisAct::ToReport => self.send_tab(id, act == VisAct::ToDashboard),
                     VisAct::Export(E::Book) => self.run_command(ctx, CommandId::ChartBook),
                     VisAct::Export(E::Pptx) => self.run_command(ctx, CommandId::ExportTabPptx),
-                    VisAct::Export(E::Png) => self.status_message = words::PNG_LATER.to_string(),
+                    VisAct::Export(E::Png) => self.visual_export_png(id),
                     VisAct::Export(e) => {
                         if self.visual_into_studio(id) {
                             if e == E::Html {

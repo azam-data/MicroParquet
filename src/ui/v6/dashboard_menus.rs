@@ -53,6 +53,8 @@ pub mod words {
     pub const AE_ADD: &str = "Add as a dashboard page";
     pub const VISUALS_TITLE: &str = "Place a visual";
     pub const NO_VISUALS: &str = "No visual yet. Make one on the Visuals page.";
+    pub const PIVOTS_TITLE: &str = "Place a pivot table";
+    pub const NO_PIVOTS: &str = "No pivot table yet. Make one on the Pivots page.";
 
     /// "Rule-based, offline. Every number comes from all 36 rows, not the rows on screen."
     pub fn ae_note(rows: &str) -> String {
@@ -90,7 +92,8 @@ pub enum Menu {
     Rename(usize),
     AddFilter(FilterDraft),
     /// "+ Bar Chart Card": the visuals and pivots that can be placed.
-    AddVisual,
+    /// "+ Bar Chart Card" (`pivots` false: the visuals) or "+ Pivot Table Card" (`pivots` true: the pivot tables).
+    AddVisual { pivots: bool },
 }
 
 /// One line of a menu.
@@ -286,13 +289,14 @@ impl MicroParquetApp {
                     _ => {}
                 }
             }
-            Menu::AddVisual => {
-                let choices = self.dash_source_choices();
+            Menu::AddVisual { pivots } => {
+                let choices: Vec<(String, String, bool)> = self.dash_source_choices().into_iter().filter(|(_, _, chart)| *chart != pivots).collect();
                 let mut lines: Vec<Line> = choices.iter().map(|(_, title, chart)| line(format!("{}  {}", if *chart { theme::ph::CHART_BAR } else { theme::ph::TABLE }, title))).collect();
+                let (title, none) = if pivots { (words::PIVOTS_TITLE, words::NO_PIVOTS) } else { (words::VISUALS_TITLE, words::NO_VISUALS) };
                 if lines.is_empty() {
-                    lines.push(Line { off: Some(words::NO_VISUALS), ..line(words::NO_VISUALS) });
+                    lines.push(Line { off: Some(none), ..line(none) });
                 }
-                if let Some(i) = self.dash_pop(ctx, "Add visual", anchor, theme::DASH_MENU_W_ADD, Some(words::VISUALS_TITLE), &lines, m) {
+                if let Some(i) = self.dash_pop(ctx, if pivots { "Add pivot" } else { "Add visual" }, anchor, theme::DASH_MENU_W_ADD, Some(title), &lines, m) {
                     if let Some((key, _, chart)) = choices.get(i) {
                         acts.push(Act::Add(if *chart { DashItemKind::Chart(key.clone()) } else { DashItemKind::Pivot(key.clone()) }));
                     }

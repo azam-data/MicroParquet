@@ -12,6 +12,7 @@ use crate::ui::v6::words::pyeditor as w;
 use micro_parquet::python::runner::PythonPreview;
 use micro_parquet::python::{self, syntax, RunError};
 use micro_parquet::step_replay::{PySave, StepLogDone};
+use micro_parquet::treat_as::{self, ScriptValue};
 
 /// v6 P3: the editor is open on a Python chart: a new one of table tab `New(id)`, or the visual `Visual(id)` (a chart tab).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,23 +34,68 @@ fn quoted(name: &str) -> String {
     serde_json::to_string(name).unwrap_or_else(|_| format!("\"{name}\""))
 }
 
-/// The snippets: the prototype's three (a new column, a total by group, a top-5 share) made from the open table's own
-/// columns, and the pandas way in and out.
-pub(crate) fn snippets(cols: &[(String, bool, bool)]) -> Vec<(String, String)> {
-    let mut v = Vec::new();
-    let group = cols.iter().find(|c| !c.1 && !c.2).map(|c| c.0.clone());
-    let number = cols.iter().find(|c| c.1).map(|c| c.0.clone());
-    if let Some(n) = &number {
-        let new = quoted(&format!("{n}_x100"));
-        v.push((format!("New column from {n}"), format!("df = df.with_columns((pl.col({}) * 100).alias({new}))", quoted(n))));
+/// The open table's columns as the written scripts need them: (name, number, date) in order, and the number column a script
+/// totals first and the rate column, each with how it is totalled (`treat_as::script_value`: a rate is never added up).
+pub(crate) struct PyCols {
+    pub cols: Vec<(String, bool, bool)>,
+    pub value: Option<ScriptValue>,
+    pub rate: Option<ScriptValue>,
+}
+
+impl PyCols {
+    pub(crate) fn of(tab: &TabState) -> PyCols {
+        let cols: Vec<(String, bool, bool)> = tab.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().is_numeric(), c.dtype().is_temporal())).collect();
+        let numeric: Vec<String> = cols.iter().filter(|c| c.1).map(|c| c.0.clone()).collect();
+        let roles = micro_parquet::treat_as::Roles::of_source(&tab.source);
+        let control = tab.control_col.as_deref();
+        PyCols { value: treat_as::script_value(&numeric, control, &roles), rate: treat_as::script_rate(&numeric, control, &roles), cols }
     }
-    if let (Some(g), Some(n)) = (&group, &number) {
+
+    fn group(&self) -> Option<String> {
+        self.cols.iter().find(|c| !c.1 && !c.2).map(|c| c.0.clone())
+    }
+}
+
+/// A group-by aggregation that gives `v` under its own column name: a sum, a balance-weighted average, or a plain average.
+fn agg_of(v: &ScriptValue) -> String {
+    match v {
+        ScriptValue::Total(n) => format!("pl.col({}).sum()", quoted(n)),
+        ScriptValue::WeightedRate { rate, weight } => {
+            let (r, w) = (quoted(rate), quoted(weight));
+            format!("((pl.col({r}) * pl.col({w})).sum() / pl.col({w}).sum()).alias({r})")
+        }
+        ScriptValue::PlainRate(r) => format!("pl.col({}).mean()", quoted(r)),
+    }
+}
+
+/// How the chart title and the snippet name say what `v` is: "Balance", "Int_Rate (weighted by Balance)".
+fn value_words(v: &ScriptValue) -> String {
+    match v {
+        ScriptValue::Total(n) => n.clone(),
+        ScriptValue::WeightedRate { rate, weight } => format!("{rate} (weighted by {weight})"),
+        ScriptValue::PlainRate(r) => format!("{r} (plain average: no balance column)"),
+    }
+}
+
+/// The snippets: the prototype's three (a new column, a total by group, a top-5 share) made from the open table's own
+/// columns, a balance-weighted average when the table has a rate, and the pandas way in and out. A rate is never added up.
+pub(crate) fn snippets(pc: &PyCols) -> Vec<(String, String)> {
+    let mut v = Vec::new();
+    let group = pc.group();
+    if let Some(n) = pc.value.as_ref().map(|x| x.column().to_string()) {
+        let new = quoted(&format!("{n}_x100"));
+        v.push((format!("New column from {n}"), format!("df = df.with_columns((pl.col({}) * 100).alias({new}))", quoted(&n))));
+    }
+    if let (Some(g), Some(ScriptValue::Total(n))) = (&group, &pc.value) {
         v.push((
             format!("Total {n} by {g}"),
             format!("df = (\n    df.group_by({})\n    .agg(pl.len().alias(\"Rows\"), pl.col({}).sum().alias(\"Total\"))\n    .sort(\"Total\", descending=True)\n)", quoted(g), quoted(n)),
         ));
     }
-    if let Some(n) = &number {
+    if let (Some(g), Some(r @ (ScriptValue::WeightedRate { .. } | ScriptValue::PlainRate(_)))) = (&group, &pc.rate) {
+        v.push((format!("Average {} by {g}", value_words(r)), format!("df = df.group_by({}).agg({}).sort({}, descending=True)", quoted(g), agg_of(r), quoted(r.column()))));
+    }
+    if let Some(ScriptValue::Total(n)) = &pc.value {
         let q = quoted(n);
         v.push((format!("Top-5 share of {n}"), format!("top5_pct = df.sort({q}, descending=True).head(5)[{q}].sum() / df[{q}].sum() * 100\nprint(f\"Top 5 share: {{top5_pct:.2f}}%\")")));
     }
@@ -57,24 +103,24 @@ pub(crate) fn snippets(cols: &[(String, bool, bool)]) -> Vec<(String, String)> {
     v
 }
 
-/// v6 P3: a chart script made from the table's own columns: the ten largest totals of the first number column by the first
-/// text column, as columns, handed back with the numbers behind them.
-pub(crate) fn chart_starter(cols: &[(String, bool, bool)]) -> String {
-    let group = cols.iter().find(|c| !c.1 && !c.2).map(|c| c.0.clone());
-    let number = cols.iter().find(|c| c.1).map(|c| c.0.clone());
+/// v6 P3: a chart script made from the table's own columns: the ten largest values of the table's main number column by the
+/// first text column, as columns, handed back with the numbers behind them. A balance is added up; a rate (only when the table
+/// has no other number) is averaged with the balance as weight, never added (`treat_as::script_value`).
+pub(crate) fn chart_starter(pc: &PyCols) -> String {
     let colour = format!("#{:06x}", micro_parquet::charts::colours::Colour::Slot(0).hex(false));
     let head = "# A Python chart: draw with matplotlib or seaborn, then hand the figure back with pivotry.show(fig).\n# df is the table (after its steps and the page's filters); the chart runs again when they change.\nimport matplotlib.pyplot as plt\n\n";
-    match (group, number) {
-        (Some(g), Some(n)) => {
-            let (gq, nq) = (quoted(&g), quoted(&n));
+    match (pc.group(), &pc.value) {
+        (Some(g), Some(v)) => {
+            let (gq, nq) = (quoted(&g), quoted(v.column()));
             format!(
-                "{head}totals = df.group_by({gq}).agg(pl.col({nq}).sum()).sort({nq}, descending=True).head(10)\n\nfig, ax = plt.subplots(figsize=(8, 4.5))\nax.bar(totals[{gq}].cast(pl.String).to_list(), totals[{nq}].to_list(), color=\"{colour}\")\nax.set_title({})\nax.tick_params(axis=\"x\", labelrotation=30)\nfig.tight_layout()\npivotry.show(fig, data=totals)\n",
-                quoted(&format!("{n} by {g} (top 10)"))
+                "{head}totals = df.group_by({gq}).agg({}).sort({nq}, descending=True).head(10)\n\nfig, ax = plt.subplots(figsize=(8, 4.5))\nax.bar(totals[{gq}].cast(pl.String).to_list(), totals[{nq}].to_list(), color=\"{colour}\")\nax.set_title({})\nax.tick_params(axis=\"x\", labelrotation=30)\nfig.tight_layout()\npivotry.show(fig, data=totals)\n",
+                agg_of(v),
+                quoted(&format!("{} by {g} (top 10)", value_words(v)))
             )
         }
-        (_, Some(n)) => {
-            let nq = quoted(&n);
-            format!("{head}fig, ax = plt.subplots(figsize=(8, 4.5))\nax.hist(df[{nq}].drop_nulls().to_list(), bins=20, color=\"{colour}\")\nax.set_title({})\nfig.tight_layout()\npivotry.show(fig)\n", quoted(&format!("Spread of {n}")))
+        (_, Some(v)) => {
+            let nq = quoted(v.column());
+            format!("{head}fig, ax = plt.subplots(figsize=(8, 4.5))\nax.hist(df[{nq}].drop_nulls().to_list(), bins=20, color=\"{colour}\")\nax.set_title({})\nfig.tight_layout()\npivotry.show(fig)\n", quoted(&format!("Spread of {}", v.column())))
         }
         _ => format!("{head}fig, ax = plt.subplots(figsize=(8, 4.5))\nax.bar([\"Rows\"], [df.height], color=\"{colour}\")\nfig.tight_layout()\npivotry.show(fig)\n"),
     }
@@ -86,10 +132,6 @@ pub(super) fn highlight(text: &str, dark: bool, ink: egui::Color32) -> egui::tex
 }
 
 impl MicroParquetApp {
-    fn py_columns(&self) -> Vec<(String, bool, bool)> {
-        let Some(tab) = self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)) else { return Vec::new() };
-        tab.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().is_numeric(), c.dtype().is_temporal())).collect()
-    }
 
     /// Opens the editor on the script kept from last time. Python is looked for now (files only, nothing is started);
     /// when it cannot be used the pane says what failed and what to ask IT, and the rest of the app carries on.
@@ -101,17 +143,18 @@ impl MicroParquetApp {
         let rows = format_with_commas(tab.cached_slice.height() as f64, 0);
         let ready = w::ready(&tab.title, &rows);
         let ed = StepEditor::new(Kind::Python, self.shell6.python_script.clone());
-        self.python_editor_show(ed, ready, &self.py_columns());
+        let pc = PyCols::of(tab);
+        self.python_editor_show(ed, ready, &pc);
     }
 
     /// Opens the editor with its pane (Python is looked for now, files only) and snippets made from `cols`.
-    fn python_editor_show(&mut self, mut ed: StepEditor, ready: String, cols: &[(String, bool, bool)]) {
+    fn python_editor_show(&mut self, mut ed: StepEditor, ready: String, pc: &PyCols) {
         ed.pane = match python::message(&python::check()) {
             None => Pane::Ready(ready),
             Some(why) => Pane::Message { ok: false, text: why },
         };
-        ed.snippets = snippets(cols);
-        ed.snippets.insert(0, (w::CHART_SNIPPET.to_string(), chart_starter(cols)));
+        ed.snippets = snippets(pc);
+        ed.snippets.insert(0, (w::CHART_SNIPPET.to_string(), chart_starter(pc)));
         if let Some((name, _)) = self.linked_tables_for_editor().first() {
             ed.snippets.push((super::words::sqleditor::read_linked(name), format!("other = pivotry.table({})\nprint(other.head())", quoted(name))));
         }
@@ -143,12 +186,12 @@ impl MicroParquetApp {
             self.status_message = w::CHART_NO_TABLE.to_string();
             return;
         };
-        let cols: Vec<(String, bool, bool)> = tab.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().is_numeric(), c.dtype().is_temporal())).collect();
+        let pc = PyCols::of(tab);
         let ready = w::chart_ready(&tab.title, &format_with_commas(tab.cached_slice.height() as f64, 0));
-        let text = if text.is_empty() { chart_starter(&cols) } else { text };
+        let text = if text.is_empty() { chart_starter(&pc) } else { text };
         let mut ed = StepEditor::new(Kind::Python, text);
         ed.py_chart = Some(target);
-        self.python_editor_show(ed, ready, &cols);
+        self.python_editor_show(ed, ready, &pc);
     }
 
     /// The table tab a run reads: the chart's table for a Python chart, else the open table.

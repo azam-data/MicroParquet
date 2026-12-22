@@ -23,6 +23,8 @@ pub mod words {
     pub const ADD_QUICK: &str = "+ KPI from a column\u{2026}";
     pub const ADD_PICTURE: &str = "+ Picture";
     pub const ADD_BAR: &str = "+ Bar Chart Card";
+    /// Not in the prototype (it has no pivot card): the owner asked for a way to place a pivot from the Dashboard (22 Dec).
+    pub const ADD_PIVOT: &str = "+ Pivot Table Card";
     pub const ADD_NOTE: &str = "+ Dynamic Narrative Card";
     pub const NOTE: &str = "Narrative";
     pub const BOLD: &str = "Bold";
@@ -85,7 +87,8 @@ impl MicroParquetApp {
                 (words::ADD_KPI, Act::Add(DashItemKind::Kpi(KpiSpec { title: dw::NEW_KPI.into(), ..Default::default() }))),
                 (words::ADD_QUICK, Act::QuickKpi),
                 (words::ADD_PICTURE, Act::Picture(None)),
-                (words::ADD_BAR, Act::OpenMenu(Menu::AddVisual, egui::Rect::NOTHING)),
+                (words::ADD_BAR, Act::OpenMenu(Menu::AddVisual { pivots: false }, egui::Rect::NOTHING)),
+                (words::ADD_PIVOT, Act::OpenMenu(Menu::AddVisual { pivots: true }, egui::Rect::NOTHING)),
                 (words::ADD_NOTE, Act::Add(DashItemKind::Text(TextSpec { text: dw::NEW_NOTE.into(), size: TextSize::Small, ..Default::default() }))),
             ] {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(w, bh), egui::Sense::hover());
