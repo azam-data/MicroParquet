@@ -460,3 +460,11 @@ Choices and gaps: docs/v6-p3-decisions.md. Needs the Python pack (with matplotli
 - [ ] Save the project, rename the Python pack folder, reopen the project: the chart shows its last picture with "Python not available, showing the last result" under it; every other page works. Put the folder back.
 - [ ] Data page Python editor: a script with pivotry.show(fig) and Save as Step says to use Save as Chart; Save as Chart adds a Python chart.
 - [ ] Step editor, Visuals: the chart's line has python = {script = "…", tables = []} and no picture text.
+
+## P4: Python packages
+Choices and gaps: docs/v6-p4-decisions.md. Needs the Python pack.
+- [ ] Settings (gear) ▸ Python packages…: the list shows the pack's libraries ("in the pack", no Remove). With the pack folder renamed it shows the plain Python message instead.
+- [ ] On a PC with internet: `pip download plotly --only-binary=:all: --platform win_amd64 --python-version 3.12 -d wheels`. Add from folder… on that folder (no internet on the laptop): plotly is added and has Remove. In the Python editor, `import plotly` works.
+- [ ] Add only plotly's own wheel when its helper wheel is missing: the message names the missing wheel and nothing is installed.
+- [ ] Add a Linux or Python 3.11 wheel: refused, saying it is not for Python 3.12 on Windows 64-bit.
+- [ ] Remove a package another added package needs: refused, naming that package. Remove in the right order: gone from the list and from Lib\site-packages.

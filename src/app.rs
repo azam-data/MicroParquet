@@ -873,6 +873,7 @@ impl MicroParquetApp {
         crate::ui::v6::home::render_whats_new(ctx, &mut self.shell6.whats_new_open);
         self.render_active_tool_modal(ctx);
         self.render_about(ctx);
+        self.render_python_packages(ctx);
         self.render_row_details(ctx);
         self.render_messages(ctx);
         self.render_command_palette(ctx);
