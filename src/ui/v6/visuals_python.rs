@@ -72,6 +72,39 @@ impl MicroParquetApp {
         rects.push((words::SCRIPT.to_string(), code));
     }
 
+    /// Export ▸ "PNG picture" on a Python chart: its last picture, as the script drew it, to a file the owner picks. A drawn
+    /// chart has no PNG yet (the line is greyed), so this is never reached for one.
+    pub(crate) fn visual_export_png(&mut self, id: u64) {
+        use super::visuals::words as vw;
+        let Some(spec) = self.visual_spec(id) else { return };
+        let Some(py) = spec.python else {
+            self.status_message = vw::PNG_LATER.to_string();
+            return;
+        };
+        let Some(pic) = py.last.filter(|p| !p.png_b64.is_empty()) else {
+            self.status_message = vw::PY_NO_PICTURE.to_string();
+            return;
+        };
+        let bytes = match pic.png() {
+            Ok(b) => b,
+            Err(e) => {
+                self.status_message = format!("{e:#}");
+                return;
+            }
+        };
+        let title = self.tabs.iter().find(|t| t.id == id).map(|t| t.title.clone()).unwrap_or_default();
+        let name = format!("{}.png", micro_parquet::charts::echarts::file_stem(&title));
+        let picked = match self.chart.export_path_override.clone() {
+            Some(p) => Some(p),
+            None => rfd::FileDialog::new().add_filter("PNG picture", &["png"]).set_file_name(&name).set_title("Save the chart as a picture").save_file(),
+        };
+        let Some(path) = picked else { return };
+        self.status_message = match std::fs::write(&path, bytes) {
+            Ok(()) => format!("Saved the chart picture to {}.", path.display()),
+            Err(e) => format!("The picture could not be saved to {}: {e}. Pick another folder and try again.", path.display()),
+        };
+    }
+
     /// "+ Python Chart" in the tab bar, at `x`; gives the next free x.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn visual_python_link(&self, ui: &mut egui::Ui, x: f32, cy: f32, off: Option<&str>, m: &Mc, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) -> f32 {

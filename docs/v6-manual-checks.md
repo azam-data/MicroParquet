@@ -519,3 +519,10 @@ Choices and gaps: docs/v6-d6-decisions.md. Pictures: pivotry/v6-shots/d6/.
 - [ ] Hover a step card: ✕ deletes it (Undo brings it back). Right-click: edit, move, turn off, duplicate. Edit Full Pipeline Script opens the step log editor.
 - [ ] Status bar: click "Control [Balance]" to pick another number column or none; that column is tinted in the grid.
 - [ ] A file with more than 100 rows: a slim "Rows 1–100 of …" row with arrows under the grid.
+
+## Q1: sending charts and pivots, Python chart buttons
+Choices and gaps: docs/v6-q1-decisions.md.
+- [ ] Open a CSV, save the project, make a visual (+ New Visual) and a pivot. Press Send to Dashboard and Send to Report on each: the tile and the block show the chart or table, never "Source tab removed". Save, close, open again: they still show.
+- [ ] Dashboard: in Add Dashboard Card, press + Pivot Table Card: your pivots are listed; pick one and it is placed. + Bar Chart Card lists only visuals.
+- [ ] A Python chart on Visuals: Pop out, Copy JSON, Send to Dashboard and Send to Report work. Export ▾ PNG picture saves its picture; PowerPoint works; HTML, Excel and Chart book are greyed with the reason.
+- [ ] + Python Chart on a table with a rate column (e.g. Int_Rate) and Balance: the starter charts Balance. The snippet "Average Int_Rate (weighted by Balance)…" divides by the Balance total; nothing adds up the rate.

@@ -136,3 +136,44 @@ pub fn is_balance(chosen: Option<TreatAs>, col: &str) -> bool {
         None => crate::measures::suggest(col) == Some(crate::measures::ColumnTag::Balance),
     }
 }
+
+/// How a script the app writes for the owner (the Python chart starter, the Python snippets) totals a number column by group.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScriptValue {
+    /// A balance or another plain number: added up.
+    Total(String),
+    /// A rate: averaged with the balance as the weight (the owner's rule, 7 Dec 2026), never added.
+    WeightedRate { rate: String, weight: String },
+    /// A rate with no balance column to weigh it by: a plain average, and the script says so.
+    PlainRate(String),
+}
+
+impl ScriptValue {
+    /// The column the value is shown under.
+    pub fn column(&self) -> &str {
+        match self {
+            ScriptValue::Total(c) | ScriptValue::PlainRate(c) => c,
+            ScriptValue::WeightedRate { rate, .. } => rate,
+        }
+    }
+}
+
+/// The number column a written script should show first, and how it is totalled: a balance first, then another plain number
+/// (never an ID / key), and only when there is neither, a rate (weighted by the balance column as `measures::rate_weight_column`
+/// picks it, else a plain average). `None` when the table has no number column a script can use.
+pub fn script_value(numeric: &[String], control: Option<&str>, roles: &Roles) -> Option<ScriptValue> {
+    let shown = |c: &str| TreatAs::shown(roles.chosen(c), c);
+    if let Some(c) = numeric.iter().find(|c| shown(c) == TreatAs::Balance).or_else(|| numeric.iter().find(|c| shown(c) == TreatAs::Plain)) {
+        return Some(ScriptValue::Total(c.clone()));
+    }
+    script_rate(numeric, control, roles)
+}
+
+/// The first rate column, weighted by the balance when there is one, else a plain average; `None` when no column is a rate.
+pub fn script_rate(numeric: &[String], control: Option<&str>, roles: &Roles) -> Option<ScriptValue> {
+    let rate = numeric.iter().find(|c| roles.is_rate(c))?;
+    Some(match crate::measures::rate_weight_column(numeric, control, rate, roles) {
+        Some(weight) => ScriptValue::WeightedRate { rate: rate.clone(), weight },
+        None => ScriptValue::PlainRate(rate.clone()),
+    })
+}

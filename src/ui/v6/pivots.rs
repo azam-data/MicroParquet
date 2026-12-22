@@ -359,9 +359,8 @@ impl MicroParquetApp {
 
     /// "Send to Dashboard" / "Send to Report": the pivot tab itself goes there, so the tile has the numbers the tab has.
     fn send_active_pivot(&mut self, dashboard: bool) {
-        let Some(tab) = self.tabs.get(self.active_tab) else { return };
-        let v = crate::ui::library::VisualRef::Pivot { key: crate::ui::chart::tab_key(tab), title: tab.title.clone() };
-        self.send_visual(&v, dashboard);
+        let Some(id) = self.tabs.get(self.active_tab).map(|t| t.id) else { return };
+        self.send_tab(id, dashboard);
     }
 }
 

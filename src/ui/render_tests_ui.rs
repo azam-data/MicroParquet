@@ -470,8 +470,8 @@ fn ui14_a_chart_item_and_a_pivot_item_side_by_side_show_money_in_the_same_unit()
     let mut rig = rig_ui("ui14_units", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     let what = rig.what.clone();
     open_dashboard(&mut rig);
-    for title in ["Chart: ", "Other by region"] {
-        let r = rect_in(&dash_rects(&rig), "+ Bar Chart Card", &what);
+    for (menu, title) in [("+ Bar Chart Card", "Chart: "), ("+ Pivot Table Card", "Other by region")] {
+        let r = rect_in(&dash_rects(&rig), menu, &what);
         rig.click_later(r.center());
         let p = rig.draw(3);
         let (_, b) = p.boxes.iter().rev().find(|(t, _)| t.contains(title)).cloned().unwrap_or_else(|| panic!("{what}: '{title}' in the list"));
