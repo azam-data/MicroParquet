@@ -872,8 +872,14 @@ pub fn opened_summary(opened: usize, failures: &[(String, String)]) -> String {
 /// The numbers of a chart over a tab's table, and the table of them as a tab's source (a Parquet file in `temp_dir`).
 pub fn chart_tab_source(base: &TabSource, steps: &[TransformStep], spec: &ChartSpec, temp_dir: &Path) -> Result<(crate::chart::ChartData, TabSource)> {
     let lf = crate::engine::compile_tab_lazy(base, steps, temp_dir)?;
-    let data = crate::charts::calc::compute(crate::pivot_table::without_total_rows(lf, steps), spec)?;
-    let mut df = crate::chart::chart_table(&data)?;
+    // U2: a visual that still waits for a field has no numbers: an empty chart and an empty table, not an error
+    let (data, mut df) = if crate::charts::visual::missing(spec).is_some() {
+        (crate::chart::ChartData { spec: spec.clone(), ..Default::default() }, polars::prelude::DataFrame::new(vec![polars::prelude::Series::new_empty("Chart".into(), &polars::prelude::DataType::String)])?)
+    } else {
+        let data = crate::charts::calc::compute(crate::pivot_table::without_total_rows(lf, steps), spec)?;
+        let df = crate::chart::chart_table(&data)?;
+        (data, df)
+    };
     std::fs::create_dir_all(temp_dir)?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let path = temp_dir.join(format!("chart_tab_{}_{}.parquet", std::process::id(), stamp));

@@ -591,7 +591,8 @@ impl MicroParquetApp {
     pub(crate) fn open_chart_book(&mut self) {
         let mut snaps: Vec<BookSnap> = Vec::new();
         for t in &self.tabs {
-            if let Some(info) = self.chart_tabs.get(&t.id) {
+            // a visual that still waits for a field has nothing to print
+            if let Some(info) = self.chart_tabs.get(&t.id).filter(|i| micro_parquet::charts::visual::missing(&i.data.spec).is_none()) {
                 let data = info.data.clone();
                 let opts = micro_parquet::charts::layout::LayoutOpts { dark: false, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: false, colours: Some(info.data.spec.colour_map.clone()) };
                 snaps.push(BookSnap { name: t.title.clone(), data, opts, checked: true });

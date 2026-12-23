@@ -61,6 +61,9 @@ fn summary_menu(ui: &mut egui::Ui, s: &polars::prelude::Series, spec: &SummarySp
     }
 }
 
+/// How many of the longest labels past the sampled rows are measured (characters differ in width, so not just one).
+const LONGEST: usize = 8;
+
 /// What the grid needs besides the page of rows.
 pub(crate) struct Grid6<'a> {
     pub df: &'a DataFrame,
@@ -72,6 +75,8 @@ pub(crate) struct Grid6<'a> {
     pub selected: Option<&'a str>,
     pub sort_marks: &'a HashMap<String, (usize, bool)>,
     pub summary: Option<&'a SummaryView<'a>>,
+    /// U2: a pivot's columns are as wide as what they hold; a table's share out the room left on the canvas.
+    pub fit: bool,
 }
 
 /// Draws the grid on the canvas. Returns what the user did, if anything.
@@ -126,7 +131,15 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
             } else {
                 0.0
             };
-            let cells = (0..num_rows.min(SAMPLE_ROWS)).map(|r| text_w(&ctx, &cached_cell_text(s, r, g.col_formats, g.num_format, g.decimals).0, cell_font(*kind))).fold(0.0f32, f32::max);
+            let mut cells = (0..num_rows.min(SAMPLE_ROWS)).map(|r| text_w(&ctx, &cached_cell_text(s, r, g.col_formats, g.num_format, g.decimals).0, cell_font(*kind))).fold(0.0f32, f32::max);
+            if g.fit {
+                // the longest labels further down the page too
+                if let Ok(text) = s.str() {
+                    let mut long: Vec<&str> = text.into_iter().skip(SAMPLE_ROWS).flatten().collect();
+                    long.sort_by_key(|t| std::cmp::Reverse(t.len()));
+                    cells = long.iter().take(LONGEST).map(|t| text_w(&ctx, t, cell_font(*kind))).fold(cells, f32::max);
+                }
+            }
             (head.max(sum).max(cells) + 2.0 * pad + 1.0).clamp(theme::DP_COL_MIN_W, MAX_COLUMN_WIDTH)
         })
         .collect();
@@ -134,12 +147,14 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
     // the table is as wide as the canvas when its columns are narrower (`table.w-full`): the room left is shared out
     let avail = ui.available_width() - 2.0;
     let total: f32 = widths.iter().sum::<f32>() + rowno_w;
-    let grow = if total < avail && total > 0.0 { (avail - rowno_w) / (total - rowno_w) } else { 1.0 };
+    let grow = if !g.fit && total < avail && total > 0.0 { (avail - rowno_w) / (total - rowno_w) } else { 1.0 };
+    // egui keeps a table's widths; a pivot whose columns changed is measured again
+    let widths_key = if g.fit { widths.iter().map(|w| w.round() as i64).collect::<Vec<_>>() } else { Vec::new() };
     let head_h = theme::DP_HEAD_H + if g.summary.is_some() { theme::DP_SUM_H } else { 0.0 };
 
     let framed = egui::Frame::NONE.fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).show(ui, |ui| {
         let frame_inner = ui.max_rect();
-        let mut area = egui::ScrollArea::horizontal().id_salt(("grid6_x", tab_id)).auto_shrink([false, true]);
+        let mut area = egui::ScrollArea::horizontal().id_salt(("grid6_x", tab_id)).auto_shrink([g.fit, true]);
         if let Some(x) = want_x {
             area = area.horizontal_scroll_offset(x);
         }
@@ -147,7 +162,7 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
             let limit = ui.clip_rect().intersect(frame_inner);
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             let mut builder = TableBuilder::new(ui)
-                .id_salt(("data_grid6", tab_id))
+                .id_salt(("data_grid6", tab_id, &widths_key))
                 .striped(false)
                 .resizable(true)
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))

@@ -28,6 +28,11 @@ pub mod words {
     pub const HINT: &str = "Double-click any cell for Underlying Source Rows";
     pub const NEED_TABLE: &str = "Open a table first: a pivot is built from one.";
     pub const NO_PIVOTS: &str = "No pivots yet. Press + New Pivot to build one from the open table.";
+    /// U2: a blank pivot (a new one, or one with every field taken out).
+    pub const BLANK_HEAD: &str = "Blank pivot";
+    pub const BLANK: &str = "Drag a field from the list on the right into Rows, Columns or Values, or point at it and press R, C or V.";
+    pub const BLANK_VIEWER: &str = "This pivot has no fields yet.";
+    pub const BLANK_OFF: &str = "This pivot is blank. Add a field to it first.";
     pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to change a pivot.";
     pub const EXPORTS: [(CommandIdWord, &str); 5] = [
         (CommandIdWord::Xlsx, "Excel workbook (.xlsx)\u{2026}"),
@@ -155,6 +160,8 @@ impl MicroParquetApp {
         ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, theme::line(c.border));
         let cy = bar.center().y;
         let has_spec = spec.is_some();
+        // sending, charting, copying and exporting need something in the pivot
+        let empty_why = if !has_spec { Some(words::NEED_TABLE) } else if spec.is_some_and(|s| s.is_blank()) { Some(words::BLANK_OFF) } else { None };
         let off = if !has_spec { Some(words::NEED_TABLE) } else if read_only { Some(words::READ_ONLY) } else { None };
         let mut x = bar.left() + theme::PIV_TOOLBAR_PAD_X;
         // the layout switch: Compact is the Nested layout, Tabular the Side by side one
@@ -182,12 +189,12 @@ impl MicroParquetApp {
         // the right group, from the right edge
         let mut rx = bar.right() - theme::PIV_TOOLBAR_PAD_X;
         let items: [(&str, Look, PivotAct, Option<&str>); 6] = [
-            (words::EXPORT, Look::Plain, PivotAct::Export(words::CommandIdWord::Xlsx), if has_spec { None } else { Some(words::NEED_TABLE) }),
+            (words::EXPORT, Look::Plain, PivotAct::Export(words::CommandIdWord::Xlsx), empty_why),
             (words::SORT_LISTS, Look::Plain, PivotAct::SortLists, None),
-            (words::COPY, Look::Plain, PivotAct::Copy, if has_spec { None } else { Some(words::NEED_TABLE) }),
-            (words::TO_REPORT, Look::Plain, PivotAct::ToReport, if has_spec { None } else { Some(words::NEED_TABLE) }),
-            (words::TO_DASHBOARD, Look::Plain, PivotAct::ToDashboard, if has_spec { None } else { Some(words::NEED_TABLE) }),
-            (words::PROMOTE, Look::Primary, PivotAct::Promote, if has_spec { None } else { Some(words::NEED_TABLE) }),
+            (words::COPY, Look::Plain, PivotAct::Copy, empty_why),
+            (words::TO_REPORT, Look::Plain, PivotAct::ToReport, empty_why),
+            (words::TO_DASHBOARD, Look::Plain, PivotAct::ToDashboard, empty_why),
+            (words::PROMOTE, Look::Primary, PivotAct::Promote, empty_why),
         ];
         for (label, look, act, why) in items {
             let size = button_size(ui, label, true);
@@ -240,13 +247,20 @@ impl MicroParquetApp {
         let nw = name.size().x;
         ui.painter().galley(egui::pos2(head.left() + theme::PIV_CARD_HEAD_PAD.x, ny), name, c.text);
         let hint_w = card.width() - nw - 3.0 * theme::PIV_CARD_HEAD_PAD.x;
-        if hint_w > 40.0 {
+        // a blank pivot has no cell to double-click
+        if hint_w > 40.0 && !self.active_pivot().is_some_and(|(_, s)| s.is_blank()) {
             let hint = galley(ui, words::HINT, theme::PIV_CARD_HINT, theme::family_medium(), c.muted, Some(hint_w));
             ui.painter().galley(egui::pos2(head.right() - theme::PIV_CARD_HEAD_PAD.x - hint.size().x, head.center().y - hint.size().y * 0.5), hint, c.muted);
         }
         rects.push(("Pivot matrix".to_string(), card));
         // the matrix: the tab's own grid, under the head
         let body = egui::Rect::from_min_max(egui::pos2(card.left() + 1.0, head.bottom() + 1.0), card.max - egui::vec2(1.0, 1.0));
+        if self.active_pivot().is_some_and(|(_, s)| s.is_blank()) {
+            let (head, text) = if self.shell6.mode.is_read_only() { (words::BLANK_VIEWER, "") } else { (words::BLANK_HEAD, words::BLANK) };
+            blank_note(ui, m, body, head, text);
+            rects.push((words::BLANK_HEAD.to_string(), body));
+            return;
+        }
         let mut grid = ui.new_child(egui::UiBuilder::new().max_rect(body).layout(egui::Layout::top_down(egui::Align::Min)));
         grid.set_clip_rect(body.intersect(ui.clip_rect()));
         // the summary row's controls belong to a data table: a pivot's totals are its own rows
@@ -401,6 +415,19 @@ impl MicroParquetApp {
     fn send_active_pivot(&mut self, dashboard: bool) {
         let Some(id) = self.tabs.get(self.active_tab).map(|t| t.id) else { return };
         self.send_tab(id, dashboard);
+    }
+}
+
+/// The words in the middle of a blank pivot's or visual's card.
+pub(crate) fn blank_note(ui: &egui::Ui, m: &Mc, area: egui::Rect, head: &str, text: &str) {
+    let h = galley(ui, head, theme::PIV_CARD_NAME, theme::family_semibold(), m.c.text2, None);
+    let mut job = egui::text::LayoutJob::simple(text.to_string(), egui::FontId::new(theme::PIV_CARD_HINT, theme::family_medium()), m.c.muted, theme::BLANK_WRAP.min(area.width() - 2.0 * theme::BLANK_GAP).max(1.0));
+    job.halign = egui::Align::Center;
+    let t = ui.fonts_mut(|f| f.layout_job(job));
+    let top = area.center().y - (h.size().y + theme::BLANK_GAP + t.size().y) * 0.5;
+    ui.painter().galley(egui::pos2(area.center().x - h.size().x * 0.5, top), h.clone(), m.c.text2);
+    if !text.is_empty() {
+        ui.painter().galley(egui::pos2(area.center().x, top + h.size().y + theme::BLANK_GAP), t, m.c.muted);
     }
 }
 

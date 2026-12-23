@@ -934,6 +934,7 @@ impl MicroParquetApp {
                             selected: self.selected_column.as_deref().or(tab.control_col.as_deref()),
                             sort_marks: &marks,
                             summary: if self.show_summary_row { Some(&view) } else { None },
+                            fit: tab.steps.iter().any(|s| s.is_pivot()),
                         },
                         self.dark_mode,
                     ),

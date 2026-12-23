@@ -16,6 +16,31 @@ use polars::prelude::*;
 use std::collections::HashMap;
 use std::path::Path;
 
+impl PivotSpec {
+    /// True when the pivot has nothing to show yet: no field in Rows, Columns or Values (a new pivot, or one with every chip taken
+    /// out). Its filters don't count.
+    pub fn is_blank(&self) -> bool {
+        self.rows.is_empty() && self.columns.is_empty() && self.values.is_empty()
+    }
+}
+
+impl PivotValue {
+    /// What the value's chip says: "Balance (Sum)", "Balance (Closing balance)"; a measure is its own name.
+    pub fn chip(&self) -> String {
+        match &self.time {
+            Some(t) if t.agg == TimeAgg::Measure => self.label(),
+            Some(t) => {
+                // the window, shift and show of the heading, without repeating the field
+                let plain = t.agg.heading(&self.field, self.weight_col.as_deref().map(str::trim).filter(|w| !w.is_empty()), false);
+                let more = self.label().strip_prefix(plain.as_str()).unwrap_or_default().to_string();
+                format!("{} ({}{})", self.field, t.agg.label(), more)
+            }
+            None if self.agg == PivotAgg::Formula => self.field.clone(),
+            None => format!("{} ({})", self.field, self.agg.label()),
+        }
+    }
+}
+
 /// The heading of the shared label column.
 pub const ROW_LABELS: &str = "Row Labels";
 

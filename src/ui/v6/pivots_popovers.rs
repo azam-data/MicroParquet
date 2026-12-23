@@ -56,7 +56,7 @@ impl MicroParquetApp {
         self.shell6.pivots_page.popover = Some(p);
     }
 
-    /// Writes a changed pivot to its tab: one change, with undo and the step log. A pivot with no label or no value is refused.
+    /// Writes a changed pivot to its tab: one change, with undo and the step log.
     pub(crate) fn set_active_pivot_spec(&mut self, new: PivotSpec, what: &str) {
         if self.shell6.mode.is_read_only() {
             self.status_message = super::pivots::words::READ_ONLY.to_string();
@@ -64,10 +64,6 @@ impl MicroParquetApp {
         }
         let Some((i, old)) = self.active_pivot() else { return };
         if new == old {
-            return;
-        }
-        if new.values.is_empty() || (new.rows.is_empty() && new.columns.is_empty()) {
-            self.status_message = "A pivot needs at least one field in Rows or Columns and one in Values.".to_string();
             return;
         }
         self.replace_step_in_active_tab(i, TransformStep::from_pivot_spec(new), what);

@@ -157,6 +157,7 @@ fn q3_write_the_dashboard_cards_picture() {
         r.draw(3);
         let donut = r.app.visual_entries().last().map(|e| e.id).expect("a second visual");
         assert_ne!(donut, id, "a new visual");
+        super::v6_u2_tests::fill_visual(&mut r.app, donut, "Region", "Balance");
         ins(&mut r, donut, InsAct::Type(VisualType::Donut));
         pump(&mut r, "the numbers", &ready);
         act(&mut r, donut, crate::ui::v6::visuals::VisAct::ToDashboard);

@@ -9,6 +9,7 @@ pub mod dashboard_menus;
 pub mod data_grid;
 pub mod data_page;
 pub mod data_steps;
+pub mod field_list;
 pub mod home;
 pub mod kpis;
 pub mod kpis_inspector;

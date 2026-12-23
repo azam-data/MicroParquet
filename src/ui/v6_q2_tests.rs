@@ -65,12 +65,14 @@ fn spec(r: &Rig) -> PivotSpec {
     r.app.active_pivot().expect("a pivot").1
 }
 
-/// Presses "+ New Pivot" and waits for the pivot to open on the page.
+/// Presses "+ New Pivot", waits for the (blank) pivot, and puts Segment in Rows and Balance in Values.
 fn new_pivot(r: &mut Rig) {
     let n = r.app.pivot_entries().len();
     let b = rect(r, crate::ui::v6::pivots::words::NEW_PIVOT);
     r.click_later(b.center());
     pump(r, "the new pivot", &|r| r.app.pivot_entries().len() == n + 1 && r.app.tab_is_pivot(r.app.active_tab) && r.app.tabs[r.app.active_tab].cached_slice.height() > 0);
+    super::v6_u2_tests::fill_pivot(&mut r.app, "Segment", "Balance");
+    pump(r, "its numbers", &|r| r.app.tabs[r.app.active_tab].cached_slice.height() > 1);
     r.draw(3);
 }
 
@@ -94,7 +96,7 @@ fn q2_new_pivot_makes_a_pivot_on_the_page_not_the_old_dialog() {
     let t = &r.app.tabs[r.app.active_tab];
     assert_eq!(t.title, "Pivot 1", "the prototype's name");
     let s = spec(&r);
-    assert_eq!(s.rows, vec!["Segment"], "the label with the fewest values, like the prototype's Segment");
+    assert_eq!(s.rows, vec!["Segment"], "the field that was added");
     assert_eq!((s.values.len(), s.values[0].field.as_str(), s.values[0].agg), (1, "Balance", PivotAgg::Sum), "a number that is not a rate");
     assert!(r.app.project.step_log.iter().any(|l| l.change.starts_with("New pivot 'Pivot 1' from 'Deposits'")), "{:?}", r.app.project.step_log);
     // the inspector is the place to build it: the field list is drawn

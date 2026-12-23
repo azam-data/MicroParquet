@@ -149,6 +149,8 @@ mod pivot_card {
         let b = hint(&r, crate::ui::v6::pivots::words::NEW_PIVOT);
         r.click_later(b.center());
         pump(&mut r, "the new pivot", &|r| r.app.tab_is_pivot(r.app.active_tab) && r.app.tabs[r.app.active_tab].cached_slice.height() > 0);
+        crate::ui::v6_u2_tests::fill_pivot(&mut r.app, "Region", "Balance");
+        r.draw(3);
         let send = hint(&r, crate::ui::v6::pivots::words::TO_DASHBOARD);
         r.click_later(send.center());
         r.draw(3);

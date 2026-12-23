@@ -298,6 +298,9 @@ impl MicroParquetApp {
                 let src = self.tabs.iter().find(|t| t.id == sid).ok_or_else(|| format!("The source of '{}' is closed. Open it again from the chart tab.", tab.title))?;
                 let n = src.exec_steps.min(src.steps.len());
                 let spec = info.next_spec.clone().unwrap_or_else(|| info.data.spec.clone());
+                if micro_parquet::charts::visual::missing(&spec).is_some() {
+                    return Err(format!("'{}' has no chart yet. Add its fields on the Visuals page.", tab.title));
+                }
                 Ok(Resolved {
                     source: ItemSource::Chart { base: src.source.clone(), steps: src.steps[..n].to_vec(), spec },
                     data_tab: self.project.keys.get(&sid).cloned(),
@@ -334,6 +337,9 @@ impl MicroParquetApp {
                 let n = tab.exec_steps.min(tab.steps.len());
                 let at = tab.steps[..n].iter().rposition(|s| s.as_pivot_spec().is_some()).ok_or_else(|| format!("'{}' is not a pivot tab.", tab.title))?;
                 let spec = tab.steps[at].as_pivot_spec().ok_or_else(|| format!("'{}' is not a pivot tab.", tab.title))?;
+                if spec.is_blank() {
+                    return Err(format!("'{}' is a blank pivot. Add its fields on the Pivots page.", tab.title));
+                }
                 let before = tab.steps[..at].to_vec();
                 // the data tab: the pivot's own (a model pivot), else the tab whose table the pivot reads
                 let data_tab = if !spec.data_tab.is_empty() {

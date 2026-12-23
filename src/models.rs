@@ -2777,7 +2777,7 @@ impl TransformStep {
                 format!("Group/Pivot by {:?}", group_cols)
             }
             TransformStep::PivotTable { rows, columns, values, .. } => {
-                let mut t = format!("Pivot: {}", values.iter().map(|v| v.label()).collect::<Vec<_>>().join(", "));
+                let mut t = format!("Pivot: {}", if values.is_empty() { "no values yet".to_string() } else { values.iter().map(|v| v.label()).collect::<Vec<_>>().join(", ") });
                 if !rows.is_empty() {
                     t.push_str(&format!(" by {}", rows.join(" / ")));
                 }

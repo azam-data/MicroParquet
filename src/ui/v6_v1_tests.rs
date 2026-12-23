@@ -66,6 +66,8 @@ pub(super) fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> (Rig, u64) {
     r.app.new_visual();
     pump(&mut r, "the visual's tab", &|r| !r.app.visual_entries().is_empty());
     let id = r.app.visual_entries().first().map(|e| e.id).unwrap_or_else(|| panic!("a visual: {}", r.app.status_message));
+    // a new visual is blank (U2): these tests look at Balance by Region
+    super::v6_u2_tests::fill_visual(&mut r.app, id, "Region", "Balance");
     pump(&mut r, "the visual's numbers", &ready);
     r.draw(3);
     (r, id)
