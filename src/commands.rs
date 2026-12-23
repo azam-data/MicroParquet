@@ -58,6 +58,22 @@ pub enum CommandId {
     Uppercase,
     /// v6 G3a: Data ▸ Transform ▸ Check total…: a Check.Total step with the selected number column's total now.
     CheckTotal,
+    /// v6 T1: the Data page's row and column tools.
+    AppendTabs,
+    RemoveBlankRows,
+    RemoveDuplicates,
+    KeepTopRows,
+    KeepBottomRows,
+    KeepRowRange,
+    PromoteHeaders,
+    Unpivot,
+    FillDown,
+    DetectTypes,
+    SplitColumn,
+    BinColumn,
+    IndexColumn,
+    DuplicateColumn,
+    WindowColumn,
     // Banking
     #[cfg(feature = "banking")]
     Buckets,
@@ -285,6 +301,21 @@ pub const COMMANDS: &[Command] = &[
     c(I::TrimClean, "Trim & Clean the selected column", G::Transform, "trim spaces clean whitespace strip table.trim", N::Tab),
     c(I::Uppercase, "UPPERCASE the selected column", G::Transform, "upper capitals case text.upper", N::Tab),
     c(I::CheckTotal, "Check total of the selected column\u{2026}", G::Transform, "control total stop reconcile check.total balance", N::Tab),
+    c(I::AppendTabs, "Append another tab\u{2026}", G::Transform, "union stack rows under", N::TwoTabs),
+    c(I::RemoveBlankRows, "Remove blank rows", G::Transform, "empty", N::Tab),
+    c(I::RemoveDuplicates, "Remove duplicate rows", G::Transform, "distinct unique repeat", N::Tab),
+    c(I::KeepTopRows, "Keep top N rows\u{2026}", G::Transform, "first head limit", N::Tab),
+    c(I::KeepBottomRows, "Keep bottom N rows\u{2026}", G::Transform, "last tail", N::Tab),
+    c(I::KeepRowRange, "Keep a range of rows\u{2026}", G::Transform, "slice from to", N::Tab),
+    c(I::PromoteHeaders, "Use first row as headers", G::Transform, "promote header names", N::Tab),
+    c(I::Unpivot, "Unpivot columns\u{2026}", G::Transform, "melt attribute value columns to rows", N::Tab),
+    c(I::FillDown, "Fill Down the selected column", G::Transform, "forward fill blanks above", N::Tab),
+    c(I::DetectTypes, "Detect column types", G::Transform, "number date convert text", N::Tab),
+    c(I::SplitColumn, "Split Column\u{2026}", G::Transform, "delimiter parts separate", N::Tab),
+    c(I::BinColumn, "Bin / Bucket\u{2026}", G::Transform, "tiers bands groups range", N::Tab),
+    c(I::IndexColumn, "Index Column\u{2026}", G::Transform, "row number sequence", N::Tab),
+    c(I::DuplicateColumn, "Duplicate Column\u{2026}", G::Transform, "copy", N::Tab),
+    c(I::WindowColumn, "Window / Rank\u{2026}", G::Transform, "running total percent rank partition", N::Tab),
     #[cfg(feature = "banking")]
     c(I::Buckets, "Maturity bucketer (SLP / LCR / custom)\u{2026}", G::Banking, "alm gap liquidity tenor", N::Tab),
     #[cfg(feature = "banking")]
@@ -519,7 +550,21 @@ pub fn adds_step_to_active_tab(id: CommandId) -> bool {
         | CommandId::Round
         | CommandId::TrimClean
         | CommandId::Uppercase
-        | CommandId::CheckTotal => true,
+        | CommandId::CheckTotal
+        | CommandId::RemoveBlankRows
+        | CommandId::RemoveDuplicates
+        | CommandId::KeepTopRows
+        | CommandId::KeepBottomRows
+        | CommandId::KeepRowRange
+        | CommandId::PromoteHeaders
+        | CommandId::Unpivot
+        | CommandId::FillDown
+        | CommandId::DetectTypes
+        | CommandId::SplitColumn
+        | CommandId::BinColumn
+        | CommandId::IndexColumn
+        | CommandId::DuplicateColumn
+        | CommandId::WindowColumn => true,
         #[cfg(feature = "banking")]
         CommandId::Buckets
         | CommandId::RateProfile

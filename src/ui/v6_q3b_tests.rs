@@ -7,7 +7,7 @@ use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::Rig;
 use crate::ui::shell6::MeasuresAction;
 use crate::ui::tests::{open_tab, parquet_source, settle, test_app};
-use crate::ui::v6::column_menu::{self, words as cm, ColPick};
+use crate::ui::v6::column_menu::{self, ColPick};
 use micro_parquet::commands::CommandId;
 use micro_parquet::kpi::{KpiSource, KpiSpec};
 use micro_parquet::model::SavedFormulaMeasure;
@@ -86,16 +86,14 @@ fn q3b_heading_menu_has_the_prototypes_lines_and_they_run() {
     column_menu::open(&r.ctx, tab_id, "Balance", egui::pos2(300.0, 200.0));
     r.draw(2);
     assert!(column_menu::current(&r.ctx).is_some_and(|m| m.column == "Balance"), "open");
-    // Fill Down and Unpivot are dimmed with a hint; Remove refuses nothing here (no control column)
-    assert_eq!(r.app.column_pick_block("Balance", ColPick::FillDown).as_deref(), Some(cm::NOT_BUILT));
-    assert_eq!(r.app.column_pick_block("Balance", ColPick::Unpivot).as_deref(), Some(cm::NOT_BUILT));
+    // v6 T1: Fill Down and Unpivot Other Columns run; Remove refuses nothing here (no control column)
+    assert_eq!(r.app.column_pick_block("Balance", ColPick::FillDown), None);
+    assert_eq!(r.app.column_pick_block("Balance", ColPick::Unpivot), None);
     assert!(r.app.column_pick_block("Balance", ColPick::ToNumber).is_some_and(|m| m.contains("not text")));
     assert!(r.app.column_pick_block("Amount_Text", ColPick::ToNumber).is_none());
-    // a dimmed line only says why
     let ctx = r.ctx.clone();
     r.app.run_column_pick(&ctx, "Balance", ColPick::FillDown);
-    assert_eq!(r.app.status_message, cm::NOT_BUILT);
-    assert!(r.app.tabs[0].steps.is_empty());
+    assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::FillDown { column }) if column == "Balance"));
     // Sort Descending, Change Type ▸ Number, Remove Column: one step each
     r.app.run_column_pick(&ctx, "Balance", ColPick::SortDesc);
     assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::SortRows { levels }) if levels.len() == 1 && levels[0].column == "Balance"), "{:?}", r.app.tabs[0].steps);

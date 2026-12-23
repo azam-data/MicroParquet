@@ -19,6 +19,8 @@ use polars::prelude::*;
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use crate::stack::stack_lazy;
+pub use crate::stack::column_orders;
 
 /// First rows of a CSV as text, read with the separator, title-line skip and encoding that
 /// auto-detection picks for the file.
@@ -150,7 +152,7 @@ pub fn auto_detect_smart_schema_with(path: &Path, base: &IngestionConfig) -> Res
     })
 }
 
-fn infer_safe_column_type(col_name: &str, series: &Series) -> ColDataType {
+pub(crate) fn infer_safe_column_type(col_name: &str, series: &Series) -> ColDataType {
     if TabState::is_likely_id_column(col_name) {
         return ColDataType::Utf8;
     }
@@ -2118,76 +2120,6 @@ fn parquet_conversion_plan<'a>(
     Ok((lf, plan))
 }
 
-/// Stacks files on top of each other. A column missing from a file is null for that file's rows
-/// (diagonal concatenation). A column whose type differs between files is an error.
-fn stack_lazy(
-    files: &[(PathBuf, bool, IngestionConfig)],
-    include_source_col: bool,
-    temp_dir: &Path,
-) -> Result<LazyFrame> {
-    if files.is_empty() {
-        anyhow::bail!("Stack: no files to stack. Add at least one file.");
-    }
-    let mut parts = Vec::with_capacity(files.len());
-    for (path, is_parq, cfg) in files {
-        let fname = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-        let mut sub_lf = build_lazy_pipeline(path, *is_parq, cfg, temp_dir)
-            .with_context(|| format!("Stack: could not read {}", fname))?;
-        let schema = sub_lf
-            .collect_schema()
-            .with_context(|| format!("Stack: could not read the columns of {}", fname))?;
-        parts.push((fname, sub_lf, schema));
-    }
-
-    // Union of columns in order of first appearance, with the type each column has.
-    let mut order: Vec<(PlSmallStr, DataType, String)> = Vec::new();
-    for (fname, _, schema) in &parts {
-        for (name, dt) in schema.iter() {
-            match order.iter_mut().find(|(n, _, _)| n == name) {
-                None => order.push((name.clone(), dt.clone(), fname.clone())),
-                Some((_, seen, seen_file)) => {
-                    if *seen == DataType::Null {
-                        *seen = dt.clone();
-                        *seen_file = fname.clone();
-                    } else if dt != seen && *dt != DataType::Null {
-                        anyhow::bail!(
-                            "Stack: column '{}' is {:?} in {} but {:?} in {}. Use 'Apply one schema to every file' in the Stack dialog (first file's schema or a saved .schema.json), or fix the files.",
-                            name,
-                            seen,
-                            seen_file,
-                            dt,
-                            fname
-                        );
-                    }
-                }
-            }
-        }
-    }
-    let source_col = PlSmallStr::from("Source_File");
-    let mut lfs = Vec::with_capacity(parts.len());
-    for (fname, sub_lf, schema) in parts {
-        let mut exprs: Vec<Expr> = Vec::with_capacity(order.len() + 1);
-        for (name, dt, _) in &order {
-            if include_source_col && *name == source_col {
-                continue;
-            }
-            match schema.get(name) {
-                Some(own) if own == dt => exprs.push(col(name.clone())),
-                Some(_) => exprs.push(col(name.clone()).cast(dt.clone())),
-                None => exprs.push(lit(NULL).cast(dt.clone()).alias(name.clone())),
-            }
-        }
-        if include_source_col {
-            exprs.push(lit(fname).alias(source_col.clone()));
-        }
-        lfs.push(sub_lf.select(exprs));
-    }
-    concat(&lfs, UnionArgs::default()).context("Failed to stack files vertically")
-}
 
 /// Applies one schema to a file of a stack. CSV: the file's own separator, title lines and
 /// encoding are detected; a column the schema names takes the schema's settings, other columns
@@ -2359,6 +2291,10 @@ pub fn join_status(
     else {
         return Ok(None);
     };
+    // an append has more rows than its first table by design: there is no fan-out to report
+    if *join_kind == SqlJoinKind::Append {
+        return Ok(None);
+    }
     let left_lf = compile_tab_lazy(left_source, left_steps, temp_dir)?;
     let left_has_ctrl = control_col
         .map(|c| {
@@ -2405,46 +2341,6 @@ pub fn dq_type_stats(source: &TabSource, rules: &crate::dq::DqRuleSet, temp_dir:
     Ok(crate::dq::TypeStats::from_source(&df, &failures))
 }
 
-/// The text order each step-made label column declares (Phase 8 W0): Split date's text parts are in the
-/// Calendar order of the step's own calendar, an unnumbered rate band column is in band order. Derived from
-/// the steps, so no tab state is needed; a column renamed later keeps its order, one dropped by a column
-/// choice loses it. Steps that are turned off declare nothing.
-pub fn column_orders(steps: &[TransformStep]) -> std::collections::HashMap<String, crate::sort_lists::SortOrder> {
-    let mut out: std::collections::HashMap<String, crate::sort_lists::SortOrder> = std::collections::HashMap::new();
-    for step in steps {
-        match step {
-            TransformStep::RenameColumn { old_name, new_name } => {
-                if let Some(o) = out.remove(old_name) {
-                    out.insert(new_name.clone(), o);
-                } else {
-                    out.remove(new_name);
-                }
-            }
-            TransformStep::SelectAndReorderColumns { cols } => out.retain(|k, _| cols.contains(k)),
-            other => {
-                for (name, order) in declared_orders(other) {
-                    out.insert(name, order);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// The orders one step declares (none for most steps).
-fn declared_orders(step: &TransformStep) -> Vec<(String, crate::sort_lists::SortOrder)> {
-    match step {
-        // Split date: its text parts are in the Calendar order of the step's own week start
-        TransformStep::SplitDate { calendar, .. } => step.split_date_names().into_iter().filter_map(|(part, name)| part.sort_order(calendar).map(|o| (name, o))).collect(),
-        // an unnumbered rate band column (W3): its labels in band order (a numbered one sorts as text)
-        #[cfg(feature = "banking")]
-        TransformStep::RateBand { band_def, new_col, .. } if !band_def.numbered => match band_def.band_order() {
-            Ok(values) => vec![(new_col.clone(), crate::sort_lists::SortOrder::List { name: "Rate bands".to_string(), values, case_insensitive: false })],
-            Err(_) => Vec::new(),
-        },
-        _ => Vec::new(),
-    }
-}
 
 pub fn compile_tab_lazy(
     source: &TabSource,
@@ -2462,6 +2358,10 @@ pub fn compile_tab_lazy(
             files,
             include_source_col,
         } => stack_lazy(files, *include_source_col, temp_dir)?,
+
+        TabSource::JoinedTabs { left_source, left_steps, right_source, right_steps, join_kind: SqlJoinKind::Append, .. } => {
+            crate::stack::append_lazy(compile_tab_lazy(left_source, left_steps, temp_dir)?, compile_tab_lazy(right_source, right_steps, temp_dir)?)?
+        }
 
         TabSource::JoinedTabs {
             left_source,
@@ -2509,6 +2409,7 @@ pub fn compile_tab_lazy(
                 SqlJoinKind::Full => JoinType::Full,
                 SqlJoinKind::Anti => JoinType::Anti,
                 SqlJoinKind::Semi => JoinType::Semi,
+                SqlJoinKind::Append => anyhow::bail!("Append has no join keys."),
             };
 
             left_lf.join(
@@ -2697,6 +2598,7 @@ pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<L
         TransformStep::RenameColumn { old_name, new_name } => Ok(lf.rename([old_name.as_str()], [new_name.as_str()])),
         TransformStep::RoundColumn { column, mode, places } => crate::round::apply_round(lf, column, *mode, *places),
         s @ (TransformStep::ChangeCase { .. } | TransformStep::TrimText { .. } | TransformStep::FormulaColumn { .. } | TransformStep::CheckTotal { .. }) => crate::text_steps::apply(lf, s),
+        s @ (crate::table_steps::table_step!()) => crate::table_steps::apply(lf, s),
         TransformStep::ConvertToNumber { columns } => crate::to_number::apply(lf, columns),
         TransformStep::SortRows { levels } => {
             if levels.is_empty() {

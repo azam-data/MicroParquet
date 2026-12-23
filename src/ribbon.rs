@@ -52,12 +52,15 @@ impl RibbonTab {
 pub enum Later {
     /// In the prototype, not built in the app yet.
     NotBuilt,
+    /// The prototype has it, but the app has no error cells to remove.
+    NoErrorCells,
 }
 
 impl Later {
     pub fn note(self) -> &'static str {
         match self {
             Later::NotBuilt => "Not in the app yet: this is in the v6 design and still to be built.",
+            Later::NoErrorCells => "This app has no error cells: a value that cannot be read is left blank and listed in the load problems. Use Filter rows to remove blanks.",
         }
     }
 }
@@ -123,6 +126,7 @@ pub const TEXT_NUMBER_NO_COLUMN: &str = "Click the heading of a text column firs
 /// v6 G3a: Trim & Clean, UPPERCASE and Check total with no column selected.
 pub const TEXT_STEP_NO_COLUMN: &str = "Click the heading of a text column first: Trim & Clean and UPPERCASE work on the selected column.";
 pub const CHECK_TOTAL_NO_COLUMN: &str = "Click the heading of a number column first: Check total works on the selected column.";
+pub const FILL_DOWN_NO_COLUMN: &str = "Click a column heading first: Fill Down works on the selected column.";
 pub const GRID_ZOOM: &str = "Grid Zoom";
 pub const GRID_ZOOM_TIP: &str = "Zoom Data Grid Only (50%\u{2013}150%)";
 pub const GRID_ZOOM_STEPS: [u32; 7] = [50, 65, 75, 85, 100, 125, 150];
@@ -148,9 +152,6 @@ fn cmd(label: &'static str, id: CommandId) -> Line {
     Line::Item(label, Act::Cmd(id))
 }
 
-fn not_built(label: &'static str) -> Line {
-    Line::Item(label, Act::Later(Later::NotBuilt))
-}
 
 /// The items of a tab, in drawing order, with the prototype's wording.
 pub fn items(tab: RibbonTab) -> Vec<Item> {
@@ -162,7 +163,7 @@ pub fn items(tab: RibbonTab) -> Vec<Item> {
             later("Parameters"),
             Item::Sep,
             b("Merge (Join)", I::JoinTabs),
-            later("Append (Stack)"),
+            b("Append (Stack)", I::AppendTabs),
             b("Stack files\u{2026}", I::Stack),
             b("Batch\u{2026}", I::Batch),
         ],
@@ -176,22 +177,22 @@ pub fn items(tab: RibbonTab) -> Vec<Item> {
                 "Keep / remove rows",
                 MenuSize::Standard,
                 vec![
-                    not_built("Remove blank rows"),
-                    not_built("Remove duplicate rows"),
-                    not_built("Remove rows with errors"),
+                    cmd("Remove blank rows", I::RemoveBlankRows),
+                    cmd("Remove duplicate rows", I::RemoveDuplicates),
+                    Line::Item("Remove rows with errors", Act::Later(Later::NoErrorCells)),
                     Line::Sep,
-                    not_built("Keep top N rows\u{2026}"),
-                    not_built("Keep bottom N rows\u{2026}"),
-                    not_built("Keep a range of rows\u{2026}"),
+                    cmd("Keep top N rows\u{2026}", I::KeepTopRows),
+                    cmd("Keep bottom N rows\u{2026}", I::KeepBottomRows),
+                    cmd("Keep a range of rows\u{2026}", I::KeepRowRange),
                 ],
             ),
-            later("Use first row as headers"),
+            b("Use first row as headers", I::PromoteHeaders),
         ],
         RibbonTab::Transform => vec![
             b("Group By", I::Pivot),
-            later("Unpivot"),
-            later("Fill Down"),
-            later("Detect Types"),
+            b("Unpivot", I::Unpivot),
+            b("Fill Down", I::FillDown),
+            b("Detect Types", I::DetectTypes),
             Item::Sep,
             b("Trim & Clean", I::TrimClean),
             b("UPPERCASE", I::Uppercase),
@@ -199,7 +200,7 @@ pub fn items(tab: RibbonTab) -> Vec<Item> {
             b("Split date", I::SplitDate),
             b("Text \u{2192} number", I::TextToNumber),
             b("Check total\u{2026}", I::CheckTotal),
-            later("Split Column"),
+            b("Split Column", I::SplitColumn),
             Item::Round,
             b("Normalise names", I::Normaliser),
         ],
@@ -207,11 +208,11 @@ pub fn items(tab: RibbonTab) -> Vec<Item> {
             primary("fx Calculated Column", I::CalcColumn),
             b("IF/ELSE Conditional", I::Conditional),
             later("Column from Examples"),
-            later("Bin / Bucket"),
-            later("Index Column"),
-            later("Duplicate Column"),
+            b("Bin / Bucket", I::BinColumn),
+            b("Index Column", I::IndexColumn),
+            b("Duplicate Column", I::DuplicateColumn),
             b("Date Parts", I::SplitDate),
-            later("Window / Rank"),
+            b("Window / Rank", I::WindowColumn),
         ],
         RibbonTab::Analyse => analyse_items(),
         RibbonTab::View => view_items(),
@@ -453,6 +454,18 @@ pub fn step_kind_command(kind: &str) -> Option<CommandId> {
         "CheckTotal" => I::CheckTotal,
         // a formula column is written in the step log editor
         "FormulaColumn" => I::StepEditor,
+        "RemoveBlankRows" => I::RemoveBlankRows,
+        "RemoveDuplicateRows" => I::RemoveDuplicates,
+        "KeepRows" => I::KeepTopRows,
+        "PromoteHeaders" => I::PromoteHeaders,
+        "Unpivot" => I::Unpivot,
+        "FillDown" => I::FillDown,
+        "ConvertToDate" => I::DetectTypes,
+        "SplitColumn" => I::SplitColumn,
+        "BinColumn" => I::BinColumn,
+        "IndexColumn" => I::IndexColumn,
+        "DuplicateColumn" => I::DuplicateColumn,
+        "WindowColumn" => I::WindowColumn,
         #[cfg(feature = "banking")]
         "MaturityBucket" => I::Buckets,
         #[cfg(feature = "banking")]
@@ -487,7 +500,7 @@ mod tests {
         let kinds = crate::models::step_kind_names();
         // 26 kinds in MicroParquet (the plan's count) and 16 in Pivotry, plus the Python step (v6 P2) and the case, trim,
         // formula column and check total steps (v6 G3a); `Unavailable` (another edition's step) is made by no one
-        assert_eq!(kinds.len(), if cfg!(feature = "banking") { 31 } else { 21 }, "{kinds:?}");
+        assert_eq!(kinds.len(), if cfg!(feature = "banking") { 43 } else { 33 }, "{kinds:?}");
         for k in kinds {
             let id = step_kind_command(k).unwrap_or_else(|| panic!("step kind {k} has no way in from the ribbon"));
             assert!(reach.contains(&id), "step kind {k}: {id:?} is not on the ribbon");

@@ -28,6 +28,7 @@ pub mod page_tabs;
 pub mod report;
 pub mod report_inspector;
 pub mod report_pdf;
+pub mod data_tools;
 pub mod ribbon;
 pub mod project_name;
 pub mod quick_analytics;

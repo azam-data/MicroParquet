@@ -136,6 +136,7 @@ impl MicroParquetApp {
                 CommandId::Round => rb::ROUND_NO_COLUMN,
                 CommandId::TrimClean | CommandId::Uppercase => rb::TEXT_STEP_NO_COLUMN,
                 CommandId::CheckTotal => rb::CHECK_TOTAL_NO_COLUMN,
+                CommandId::FillDown => rb::FILL_DOWN_NO_COLUMN,
                 _ => rb::TEXT_NUMBER_NO_COLUMN,
             }
             .to_string());

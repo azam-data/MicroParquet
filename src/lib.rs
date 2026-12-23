@@ -103,4 +103,7 @@ pub mod table_layout;
 pub mod templates;
 pub mod tab_jobs;
 pub mod text_steps;
+pub mod stack;
+pub mod tab_source;
+pub mod table_steps;
 pub mod value_picker;

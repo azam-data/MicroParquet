@@ -1,7 +1,7 @@
 //! Q3b: the menu of a Data heading (its ▾, or a right-click on the heading), as the v6 prototype's `openColContextMenu` draws it:
 //! a 198 px card at the pointer with the column's name, Filter Column…, Sort Ascending ▲ / Descending ▼, Change Type ▸, Fill Down,
 //! Unpivot Other Columns and, under a line, Remove Column in red. The app's own extras (more sort levels, copy) follow under a
-//! second line, as the owner asked to keep them. Fill Down and Unpivot are not built yet: they are dimmed and say so.
+//! second line, as the owner asked to keep them. Fill Down and Unpivot Other Columns add a step.
 //!
 //! The menu is drawn by the app (not by the grid) because its lines run app actions; the grid only says where it was opened.
 
@@ -26,7 +26,6 @@ pub mod words {
     pub const COPY_RAW: &str = "Copy raw (BDT)";
     pub const TO_NUMBER: &str = "Number (read the text as numbers)";
     pub const COLUMNS_TYPES: &str = "Columns and types\u{2026}";
-    pub const NOT_BUILT: &str = "Not in the app yet: this is in the v6 design and comes with the Data tools still to be built.";
     pub const TYPES_ONE_FILE: &str = "Columns and types works on a table read from one CSV or Parquet file.";
 }
 
@@ -174,7 +173,6 @@ impl MicroParquetApp {
             return Some("Viewer mode is read-only. Switch to Author mode to edit.".to_string());
         }
         match pick {
-            ColPick::FillDown | ColPick::Unpivot => Some(words::NOT_BUILT.to_string()),
             ColPick::ToNumber => match tab.cached_slice.column(column).map(|s| s.dtype().clone()) {
                 Ok(polars::prelude::DataType::String) => None,
                 Ok(dt) => Some(format!("'{column}' is already {dt}, not text.")),
@@ -206,7 +204,8 @@ impl MicroParquetApp {
                 self.text_to_number_selected();
             }
             ColPick::ColumnsTypes => self.open_schema_modal_for_active_tab(),
-            ColPick::FillDown | ColPick::Unpivot => {}
+            ColPick::FillDown => self.push_step_to_active_tab(TransformStep::FillDown { column: column.to_string() }, false),
+            ColPick::Unpivot => self.push_step_to_active_tab(TransformStep::Unpivot { columns: vec![column.to_string()], others: true }, false),
         }
     }
 

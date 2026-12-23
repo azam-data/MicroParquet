@@ -243,6 +243,7 @@ impl crate::models::SqlJoinKind {
             crate::models::SqlJoinKind::Full => "FULL OUTER JOIN (All Rows Both Sides)",
             crate::models::SqlJoinKind::Anti => "ANTI JOIN (Rows in Left MISSING in Right)",
             crate::models::SqlJoinKind::Semi => "SEMI JOIN (Rows in Left PRESENT in Right)",
+            crate::models::SqlJoinKind::Append => "APPEND (Second Tab's Rows Under the First's)",
         }
     }
 }

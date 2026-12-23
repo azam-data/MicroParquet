@@ -580,3 +580,11 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 - [ ] Dashboard: a card made from an old chart tab looks like the Visuals charts. A long pivot card shows a thin scroll bar and scrolls with the wheel.
 - [ ] Column side panel: the extra buttons are all there; its dropdowns are the compact size.
 - [ ] Open a file with a rate column whose name has no "rate" in it (e.g. Cost_Of_Funds). In "Columns and types" (or the Column panel) set Treat as: Rate %. The grid, the summary row and the status bar show it as 8.10%, not Cr; a pivot of it shows %. Set it back to Plain: it shows as money again.
+
+## T1: Data page tools
+- [ ] Transform ▸ Fill Down and Detect Types on a column with blanks and a text number column.
+- [ ] Rows & Columns ▸ Keep / remove rows: blank, duplicate, top N.
+- [ ] Add Column ▸ Bin / Bucket, Index, Duplicate, Window / Rank: preview, apply, undo.
+- [ ] Transform ▸ Split Column and Unpivot; the column ▾ menu ▸ Unpivot Other Columns.
+- [ ] Open two files, Home ▸ Append (Stack): rows = both added together.
+- [ ] Save the project, reopen: the steps are still there.

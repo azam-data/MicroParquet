@@ -50,6 +50,18 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::TrimText { .. }
         | TransformStep::FormulaColumn { .. }
         | TransformStep::CheckTotal { .. }
+        | TransformStep::RemoveBlankRows {}
+        | TransformStep::RemoveDuplicateRows { .. }
+        | TransformStep::KeepRows { .. }
+        | TransformStep::PromoteHeaders {}
+        | TransformStep::Unpivot { .. }
+        | TransformStep::FillDown { .. }
+        | TransformStep::ConvertToDate { .. }
+        | TransformStep::SplitColumn { .. }
+        | TransformStep::BinColumn { .. }
+        | TransformStep::IndexColumn { .. }
+        | TransformStep::DuplicateColumn { .. }
+        | TransformStep::WindowColumn { .. }
         | TransformStep::SqlQuery { .. }
         | TransformStep::PythonScript { .. }
         | TransformStep::Skipped { .. }
