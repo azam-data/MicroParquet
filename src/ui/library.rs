@@ -10,7 +10,7 @@ use micro_parquet::shell6::Panel6;
 /// One entry of the library.
 #[derive(Clone, Debug, PartialEq)]
 pub enum VisualRef {
-    /// A pivot tab, by project key.
+    /// A pivot tab, by project key (Q3b: "Send to report" also sends a data table this way: both are a Table block).
     Pivot { key: String, title: String },
     /// A chart tab, by project key.
     Chart { key: String, title: String },

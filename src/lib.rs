@@ -55,6 +55,7 @@ pub mod models;
 pub mod numfmt;
 pub mod quick_analytics;
 pub mod treat_as;
+pub mod to_number;
 pub mod mom;
 pub mod movers;
 #[cfg(feature = "banking")]

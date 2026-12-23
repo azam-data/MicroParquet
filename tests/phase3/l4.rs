@@ -78,7 +78,9 @@ fn l4_python_export_mirrors_the_apostrophe_rule() {
     )
     .unwrap();
     assert!(py.contains("if s.startswith(\"'\"):"), "{py}");
-    assert!(py.contains("pl.col(\"Remarks\").cast(pl.Utf8).map_elements(lambda v: _mp_amount(v, \"Remarks\", \"Unset\", True), return_dtype=pl.Float64)"), "{py}");
+    // Q3b: Set to Number reads with the same rules and stops on a value that is not a number, as the app does
+    assert!(py.contains("pl.col(\"Remarks\").cast(pl.Utf8).map_elements(lambda v: _mp_to_number(v, \"Remarks\"), return_dtype=pl.Float64)"), "{py}");
+    assert!(py.contains("r = _mp_amount(v, col, \"Unset\", True)") && py.contains("which is not a number"), "{py}");
 }
 
 fn text_frame(name: &str, values: Vec<Option<String>>) -> LazyFrame {

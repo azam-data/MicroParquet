@@ -282,9 +282,15 @@ impl MicroParquetApp {
             Some(why) => resp.on_hover_text(why.as_str()),
             None => resp,
         };
-        if resp.clicked() && block.is_none() {
-            self.ws.ribbon.open = None;
-            self.ribbon_run(ctx, act);
+        if resp.clicked() {
+            match &block {
+                // Q3b: a click on an item that cannot run says why (a hover alone was easy to miss)
+                Some(why) => self.status_message = why.clone(),
+                None => {
+                    self.ws.ribbon.open = None;
+                    self.ribbon_run(ctx, act);
+                }
+            }
         }
         rects.push((label.to_string(), r));
         resp
@@ -484,6 +490,9 @@ impl MicroParquetApp {
                     rects.push((label.to_string(), r));
                     match block {
                         Some(why) => {
+                            if resp.clicked() {
+                                self.status_message = why.clone();
+                            }
                             resp.on_hover_text(why);
                         }
                         None => {

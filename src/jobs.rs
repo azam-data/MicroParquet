@@ -476,7 +476,11 @@ impl<T: Send + 'static> JobQueue<T> {
         let model = crate::model::scope();
         // R11: and the formula measures it has now (a pivot or a KPI card can show one)
         let measures = crate::formula_measures::measures_scope();
-        let work = move |c: &JobCtx| crate::model::with_scope(model, || crate::formula_measures::with_measures_scope(measures, || work(c)));
+        // Q3b: and the tables' titles (a formula may name its own table)
+        let titles = crate::formula_measures::table_titles_scope();
+        let work = move |c: &JobCtx| {
+            crate::model::with_scope(model, || crate::formula_measures::with_measures_scope(measures, || crate::formula_measures::with_table_titles_scope(titles, || work(c))))
+        };
         let job = Queued { id, key, label: label.into(), long, ctx, work: Box::new(work) };
         {
             let mut st = lock(&self.shared.state);

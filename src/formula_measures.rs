@@ -1437,6 +1437,7 @@ pub fn referenced_columns(engine: &FormulaEngine, expr: &FormulaExpr) -> Vec<Str
 /// words (the join never multiplies rows). A name that is not a lookup field is left alone (the engine then says the column is
 /// not in the table).
 pub fn with_linked_columns(df: DataFrame, data_tab: &str, columns: &[String]) -> Result<DataFrame> {
+    let df = with_own_table_columns(df, data_tab, columns)?;
     let wanted: Vec<&String> = columns.iter().filter(|c| df.column(c.as_str()).is_err() && c.contains(" \u{b7} ")).collect();
     if wanted.is_empty() {
         return Ok(df);
@@ -1477,6 +1478,79 @@ pub fn with_linked_columns(df: DataFrame, data_tab: &str, columns: &[String]) ->
     }
     let lf = crate::model::with_lookup_columns(df.lazy(), &wants, "Measure")?;
     lf.collect().context("Measure: the linked table could not be joined")
+}
+
+/// Q3b: true when `table` (as typed in `Table[Column]`) names the data tab `data_tab` itself: its project key, its title, or its
+/// title without a file extension ("alco_deposits" for "alco_deposits.csv"). Case is ignored. Never true for an unknown name.
+pub fn names_own_table(table: &str, data_tab: &str) -> bool {
+    let t = table.trim();
+    if data_tab.is_empty() || t.is_empty() {
+        return false;
+    }
+    if t.eq_ignore_ascii_case(data_tab) {
+        return true;
+    }
+    table_titles_scope().is_some_and(|l| {
+        l.iter().filter(|(k, _)| k == data_tab).any(|(_, title)| {
+            let title = title.trim();
+            let stem = std::path::Path::new(title).file_stem().and_then(|x| x.to_str()).unwrap_or(title);
+            t.eq_ignore_ascii_case(title) || t.eq_ignore_ascii_case(stem.trim())
+        })
+    })
+}
+
+/// Q3b: a formula may name the measure's own table, as the prototype writes measures (`SUM(alco_deposits[Balance])` worked out
+/// on alco_deposits). Such a column ("alco_deposits · Balance") is the table's own column (any case, one match only), added
+/// under that name; it is never joined as a lookup. A name of another table is left for `with_linked_columns`.
+fn with_own_table_columns(mut df: DataFrame, data_tab: &str, columns: &[String]) -> Result<DataFrame> {
+    for c in columns {
+        if df.column(c.as_str()).is_ok() {
+            continue;
+        }
+        let Some((table, column)) = c.split_once(" \u{b7} ") else { continue };
+        if !names_own_table(table, data_tab) {
+            continue;
+        }
+        let matches: Vec<String> = df.get_column_names().iter().filter(|n| n.as_str().eq_ignore_ascii_case(column.trim())).map(|n| n.to_string()).collect();
+        let found = match matches.as_slice() {
+            [one] => one.clone(),
+            [] => bail!("The formula reads {}, but '{}' has no column '{}'. Check the column's name.", linked_text(c), table.trim(), column.trim()),
+            many => bail!("The formula reads {}, and '{}' has {} columns that differ only in case ({}). Rename one of them first.", linked_text(c), table.trim(), many.len(), many.join(", ")),
+        };
+        let mut own = df.column(found.as_str())?.clone();
+        own.rename(c.as_str().into());
+        df.with_column(own)?;
+    }
+    Ok(df)
+}
+
+// ---------------------------------------------------------------------------
+// Q3b: the project's tables by key and title as a worker sees them (a formula may name its own table)
+// ---------------------------------------------------------------------------
+
+type TableTitles = Option<std::sync::Arc<Vec<(String, String)>>>;
+
+thread_local! {
+    static TABLE_TITLES: std::cell::RefCell<TableTitles> = const { std::cell::RefCell::new(None) };
+}
+
+/// The open project's tables as (project key, title), as this thread sees them (the app sets them each frame; a job takes the
+/// ones current when it is submitted).
+pub fn table_titles_scope() -> TableTitles {
+    TABLE_TITLES.with(|m| m.borrow().clone())
+}
+
+pub fn set_table_titles_scope(list: TableTitles) {
+    TABLE_TITLES.with(|m| *m.borrow_mut() = list);
+}
+
+/// Runs `f` with `list` as this thread's table titles, and puts the old ones back.
+pub fn with_table_titles_scope<R>(list: TableTitles, f: impl FnOnce() -> R) -> R {
+    let old = table_titles_scope();
+    set_table_titles_scope(list);
+    let r = f();
+    set_table_titles_scope(old);
+    r
 }
 
 // ---------------------------------------------------------------------------

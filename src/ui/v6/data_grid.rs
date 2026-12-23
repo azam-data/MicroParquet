@@ -40,27 +40,6 @@ fn rule(ui: &egui::Ui, r: egui::Rect, c: &ShellColours) {
     ui.painter().vline(r.right() - 0.5, r.y_range(), s);
 }
 
-/// The column's menu (the ▾ in its heading, or a right-click): sorting and copying.
-fn column_menu(ui: &mut egui::Ui, name: &str, sorted: bool, action: &mut Option<GridAction>) {
-    for (label, desc, add) in [
-        ("Sort lowest first", false, false),
-        ("Sort highest first", true, false),
-        ("Add as next sort level (lowest first)", false, true),
-        ("Add as next sort level (highest first)", true, true),
-    ] {
-        if ui.button(label).clicked() {
-            *action = Some(GridAction::Sort(name.to_string(), desc, add));
-            ui.close_menu();
-        }
-    }
-    if sorted && ui.button("Remove sort").clicked() {
-        *action = Some(GridAction::ClearSort);
-        ui.close_menu();
-    }
-    ui.separator();
-    copy_menu_items(ui, action);
-}
-
 /// The summary's choices (a click on the summary cell): every aggregation the app has; the weighted average takes the first
 /// balance-like column as its weight.
 fn summary_menu(ui: &mut egui::Ui, s: &polars::prelude::Series, spec: &SummarySpec, weight_guess: Option<&str>, action: &mut Option<GridAction>) {
@@ -220,26 +199,16 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                                 }
                                 ui.add(egui::Label::new(egui::RichText::new(title).font(egui::FontId::new(theme::DP_TEXT, theme::family_semibold())).color(if is_sel { c.accent } else { c.text })).truncate().selectable(false));
                             });
-                            let resp = resp.on_hover_text(format!("{}  \u{b7}  {:?}\nClick to inspect \u{b7} \u{25be} or right-click for column actions", name, s.dtype()));
+                            let resp = resp.on_hover_text(format!("{}  \u{b7}  {:?}\nClick to inspect \u{b7} \u{25be} or right-click for the column's menu", name, s.dtype()));
                             if resp.clicked() {
                                 action = Some(GridAction::Select(name.clone()));
                             }
-                            let sorted = !g.sort_marks.is_empty();
-                            resp.context_menu(|ui| column_menu(ui, &name, sorted, &mut action));
-                            let menu_id = ui.id().with(("hdr6_menu", name.as_str()));
+                            // Q3b: the ▾ and a right-click open the prototype's column menu (drawn by the app: `column_menu`)
                             if caret.clicked() {
-                                ui.memory_mut(|m| m.toggle_popup(menu_id));
-                            }
-                            egui::popup_below_widget(ui, menu_id, &caret, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
-                                ui.set_min_width(theme::RIBBON_MENU_W);
-                                column_menu(ui, &name, sorted, &mut action);
-                            });
-                            if action.is_some() {
-                                ui.memory_mut(|m| {
-                                    if m.is_popup_open(menu_id) {
-                                        m.close_popup()
-                                    }
-                                });
+                                super::column_menu::open(&ctx, tab_id, &name, egui::pos2(caret.rect.left(), caret.rect.bottom() + theme::RIBBON_MENU_DROP));
+                            } else if resp.secondary_clicked() {
+                                let at = ctx.input(|i| i.pointer.interact_pos()).unwrap_or(resp.rect.left_bottom());
+                                super::column_menu::open(&ctx, tab_id, &name, at);
                             }
 
                             // the summary row: "Count · 36 ▾", a click opens the choices

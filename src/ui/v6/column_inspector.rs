@@ -208,7 +208,9 @@ impl MicroParquetApp {
                         Some(sp) if sp.agg == SummaryAgg::Count => TreatAs::Id,
                         _ => TreatAs::guess(&name),
                     });
-                    let weight = current.as_ref().and_then(|sp| sp.weight_col.clone()).or_else(|| tab.control_col.clone().filter(|w| *w != name));
+                    // Q3b: with no control column, the balance-like column is offered (the prototype opens on Balance), shown in the picker
+                    // slice-ok: picks a column by name and type only
+                    let weight = current.as_ref().and_then(|sp| sp.weight_col.clone()).or_else(|| tab.control_col.clone().filter(|w| *w != name)).or_else(|| micro_parquet::tab_jobs::guess_balance_column(&tab.cached_slice).filter(|w| *w != name));
                     card(ui, &c, |ui| {
                         caption(ui, words::TREAT, &c);
                         ui.add_space(th::INSP_CARD_GAP);

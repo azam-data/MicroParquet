@@ -222,6 +222,11 @@ impl MicroParquetApp {
     /// R11: makes the project's formula measures the ones this thread's jobs read (a pivot or a KPI card can show one). When they
     /// change, a pivot that shows one is worked out again.
     pub(crate) fn formula_scope_refresh(&mut self) {
+        // Q3b: the tables' keys and titles, so a formula can name its own table (`alco_deposits[Balance]`)
+        let titles: Vec<(String, String)> = self.tabs.iter().filter_map(|t| self.project.keys.get(&t.id).map(|k| (k.clone(), t.title.clone()))).collect();
+        if micro_parquet::formula_measures::table_titles_scope().as_deref() != Some(&titles) {
+            micro_parquet::formula_measures::set_table_titles_scope(Some(std::sync::Arc::new(titles)));
+        }
         let now = micro_parquet::formula_measures::measures_scope();
         if now.as_deref().map(|l| l.as_slice()) == Some(self.project.model.formula_measures.as_slice()) {
             return;

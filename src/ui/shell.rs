@@ -143,6 +143,19 @@ impl MicroParquetApp {
     /// "Send to report": the active table shows in the Report view too.
     pub(crate) fn send_to_report(&mut self) {
         let Some((id, title)) = self.tabs.get(self.active_tab).map(|t| (t.id, t.title.clone())) else { return };
+        // Q3b: the new shell's Report page is the report studio: the tab goes there as a block (a table prints every row, a
+        // pivot its matrix, a visual its chart), and the Report page opens with it selected. It used to open the Visuals page.
+        if self.use_shell6_rail {
+            if self.chart_tabs.contains_key(&id) || self.tab_is_pivot(self.active_tab) {
+                self.send_tab(id, false);
+            } else if self.data_tab_behind_index(self.active_tab) == Some(self.active_tab) {
+                let key = self.model_ensure_key(id);
+                self.send_visual(&crate::ui::library::VisualRef::Pivot { key, title }, false);
+            } else {
+                self.status_message = format!("'{title}' could not be opened, so it can't go to the report.");
+            }
+            return;
+        }
         if self.chart_tabs.contains_key(&id) || self.tab_is_pivot(self.active_tab) {
             self.status_message = format!("'{}' is already in the Report view.", title);
         } else if self.project.report_ids.insert(id) {
