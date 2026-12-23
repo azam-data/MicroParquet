@@ -111,7 +111,7 @@ fn pivot_for_export(scale: PivotScale) -> (DataFrame, std::collections::HashMap<
     };
     let out = build_pivot(df.lazy(), &spec).expect("pivot").df;
     let cols: Vec<String> = out.get_column_names().iter().map(|s| s.to_string()).collect();
-    let formats = pivot_column_formats(&spec, &cols, 2).into_iter().collect();
+    let formats = pivot_column_formats(&spec, &cols, 2, &|_| false).into_iter().collect();
     (out, formats)
 }
 
@@ -830,7 +830,7 @@ fn pivot_for_pdf(banks: usize, scale: PivotScale) -> (DataFrame, std::collection
     };
     let out = build_pivot(df.lazy(), &spec).expect("pivot").df;
     let cols: Vec<String> = out.get_column_names().iter().map(|s| s.to_string()).collect();
-    let formats = pivot_column_formats(&spec, &cols, 2).into_iter().collect();
+    let formats = pivot_column_formats(&spec, &cols, 2, &|_| false).into_iter().collect();
     (out, formats)
 }
 

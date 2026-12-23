@@ -1414,7 +1414,7 @@ pub fn distinct_field_values(lf: LazyFrame, field: &str, limit: usize) -> Result
 /// which say nothing about money or rates, so each one gets an explicit format: a share as a
 /// percentage, a count as a whole number, a rate as it is (never divided into Crore), and money
 /// in the pivot's scale (or the global one).
-pub fn pivot_value_format(v: &PivotValue, spec: &PivotSpec, decimals: usize) -> ColumnFormatSpec {
+pub fn pivot_value_format(v: &PivotValue, spec: &PivotSpec, decimals: usize, marked_rate: &dyn Fn(&str) -> bool) -> ColumnFormatSpec {
     if spec.show_as != PivotShowAs::NoCalculation {
         return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 2 };
     }
@@ -1461,6 +1461,10 @@ pub fn pivot_value_format(v: &PivotValue, spec: &PivotSpec, decimals: usize) -> 
     if matches!(v.agg, PivotAgg::Count | PivotAgg::CountDistinct) && v.time.is_none() || v.time.is_some_and(|t| t.agg.is_count()) {
         return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 0 };
     }
+    // RS: a column the owner marked Rate % is a percent, whatever its name says
+    if marked_rate(&v.field) && v.time.is_none() && !matches!(v.agg, PivotAgg::Formula) {
+        return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals };
+    }
     match classify_column_auto_format(&v.field) {
         MetricFormatType::Auto => ColumnFormatSpec { fmt_type: spec.scale.format_type().unwrap_or(MetricFormatType::Auto), decimals },
         other => ColumnFormatSpec { fmt_type: other, decimals },
@@ -1469,7 +1473,7 @@ pub fn pivot_value_format(v: &PivotValue, spec: &PivotSpec, decimals: usize) -> 
 
 /// The formats of the value columns of a pivot result with these `columns` (all columns of the
 /// result: the label columns come first).
-pub fn pivot_column_formats(spec: &PivotSpec, columns: &[String], decimals: usize) -> Vec<(String, ColumnFormatSpec)> {
+pub fn pivot_column_formats(spec: &PivotSpec, columns: &[String], decimals: usize, marked_rate: &dyn Fn(&str) -> bool) -> Vec<(String, ColumnFormatSpec)> {
     let label_n = spec.rows.len().max(1);
     if spec.values.is_empty() {
         return Vec::new();
@@ -1478,7 +1482,7 @@ pub fn pivot_column_formats(spec: &PivotSpec, columns: &[String], decimals: usiz
         .iter()
         .skip(label_n)
         .enumerate()
-        .map(|(p, name)| (name.clone(), pivot_value_format(&spec.values[p % spec.values.len()], spec, decimals)))
+        .map(|(p, name)| (name.clone(), pivot_value_format(&spec.values[p % spec.values.len()], spec, decimals, marked_rate)))
         .collect()
 }
 

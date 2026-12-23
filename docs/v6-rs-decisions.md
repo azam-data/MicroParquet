@@ -47,9 +47,14 @@ prototype's name), the dialog frame in `src/ui/theme_dialog.rs` (moved out of `t
 - PDF charts draw Bold as SemiBold (the PDF font set has no Bold).
 - Old dialog titles keep their icon and wording ("Add Mathematical Calculated Column"); only the frame changed.
 
-## Left for the next PR
+## Rate columns that don't say "rate" (second PR)
 
-- Rate columns whose name doesn't say rate (e.g. Cost_Of_Funds) still show as money. The schema window's "Treat as"
-  (Rate %) changes how such a column is totalled but not how it is displayed: number display still reads the name only
-  (`models::classify_column_auto_format`). Making display honour "Treat as" everywhere (grid, pivots, charts, exports,
-  status bar) fixes it once the owner marks the column; it is a separate engine change.
+- Number display read the column name only (`models::classify_column_auto_format`), so a rate named e.g. Cost_Of_Funds
+  showed in Crore even after the owner marked it "Treat as: Rate %" (which only changed how it is totalled).
+- Chosen: the mark now decides the display too. A column marked Rate % gets the Percent (as-is) format in the tab's
+  formats when it is opened, refreshed or marked (`treat_as::Roles::apply_formats`), so the grid, the summary row, the
+  status bar, copies, exports, PDF and the tab's chart show 8.10%, not 0.00 Cr. A pivot's value of it is a percent
+  (`pivot_value_format` takes the marks), and a Dashboard pivot card shows its average as a percent.
+- A number format the owner picked for the column wins over the mark. Unmarking it (Plain or Balance) puts the
+  percent back to Auto. The mark is the owner's, never guessed: a name-only guess stays as before.
+- No file format change: the marks were already saved in the schema, the formats in the project.

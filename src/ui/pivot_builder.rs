@@ -1574,7 +1574,10 @@ impl MicroParquetApp {
         let spec = &self.pivot_builder.spec;
         let names: Vec<String> = df.get_column_names().iter().map(|n| n.to_string()).collect();
         let label_n = spec.rows.len().max(1);
-        let formats: HashMap<String, ColumnFormatSpec> = pivot_column_formats(spec, &names, self.global_decimals).into_iter().collect();
+        let formats: HashMap<String, ColumnFormatSpec> = {
+            let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
+            pivot_column_formats(spec, &names, self.global_decimals, &|c| roles.marked_rate(c)).into_iter().collect()
+        };
         // the cells as shown, and the width of each column: its heading or its widest cell
         let cells: Vec<Vec<String>> = (0..df.height())
             .map(|r| names.iter().enumerate().map(|(c, n)| df.get_columns().get(c).and_then(|s| s.get(r).ok()).map(|v| self.pivot_cell_text(n, v, formats.get(n))).unwrap_or_default()).collect())
@@ -1640,7 +1643,10 @@ impl MicroParquetApp {
     fn pivot_preview_nested_grid(&self, ui: &mut egui::Ui, view: &micro_parquet::pivot_view::NestedView, tk: &theme::Tokens) {
         let spec = &self.pivot_builder.spec;
         let names: Vec<String> = view.values.get_column_names().iter().map(|n| n.to_string()).collect();
-        let formats: HashMap<String, ColumnFormatSpec> = pivot_column_formats(spec, &names, self.global_decimals).into_iter().collect();
+        let formats: HashMap<String, ColumnFormatSpec> = {
+            let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
+            pivot_column_formats(spec, &names, self.global_decimals, &|c| roles.marked_rate(c)).into_iter().collect()
+        };
         let cells: Vec<Vec<String>> = (0..view.rows.len())
             .map(|r| {
                 if view.rows[r].is_blank() {
@@ -1821,7 +1827,8 @@ impl MicroParquetApp {
             return;
         };
         let columns = tab.available_columns();
-        for (name, f) in pivot_column_formats(&spec, &columns, decimals) {
+        let roles = micro_parquet::treat_as::Roles::of_source(&tab.source);
+        for (name, f) in pivot_column_formats(&spec, &columns, decimals, &|c| roles.marked_rate(c)) {
             tab.col_formats.insert(name, f);
         }
     }
@@ -1829,7 +1836,10 @@ impl MicroParquetApp {
     /// Makes the formats of the pivot step being added or edited.
     pub(crate) fn pivot_formats_for(&self, step: &TransformStep) -> Vec<(String, ColumnFormatSpec)> {
         match step.as_pivot_spec() {
-            Some(spec) => pivot_column_formats(&spec, &self.pivot_builder.value_columns, self.global_decimals),
+            Some(spec) => {
+                let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
+                pivot_column_formats(&spec, &self.pivot_builder.value_columns, self.global_decimals, &|c| roles.marked_rate(c))
+            }
             None => Vec::new(),
         }
     }

@@ -356,6 +356,8 @@ impl MicroParquetApp {
                     tab.import_sheet_name = sheet_name;
                 }
                 tab.title = crate::ui::tabs::unique_tab_title(&self.tabs, &tab.title);
+                // RS: a column marked Rate % shows as a percent
+                micro_parquet::treat_as::Roles::of_source(&tab.source).apply_formats(&mut tab.col_formats);
                 let explore_now = self.pending_explore.remove(&tab.id);
                 self.tabs.push(tab);
                 self.active_tab = self.tabs.len() - 1;
@@ -415,6 +417,10 @@ impl MicroParquetApp {
                 }
                 if idx == self.active_tab {
                     self.init_tool_defaults_from_active_tab();
+                }
+                // RS: a column marked Rate % shows as a percent (a pivot's own formats come after and win)
+                if let Some(tab) = self.tabs.get_mut(idx) {
+                    micro_parquet::treat_as::Roles::of_source(&tab.source).apply_formats(&mut tab.col_formats);
                 }
                 self.apply_pivot_formats(idx);
                 // The summary row is of the whole result, so it follows every refresh.

@@ -514,9 +514,17 @@ impl MicroParquetApp {
         self.edit_tab(self.active_tab, format!("Treat {column} as {}", how.label()), |tab| {
             if let TabSource::SingleFile { config, .. } = &mut tab.source {
                 if let Some(k) = config.columns.iter_mut().find(|k| k.final_name() == column) {
+                    let was_rate = k.treat_as == Some(TreatAs::Rate);
                     k.treat_as = TreatAs::to_store(how, column);
+                    // RS: a column marked Rate % shows as a percent; unmarked, the percent it was given goes back to Auto
+                    if was_rate && how != TreatAs::Rate {
+                        if let Some(f) = tab.col_formats.get_mut(column).filter(|f| f.fmt_type == micro_parquet::models::MetricFormatType::PercentAsIs) {
+                            f.fmt_type = micro_parquet::models::MetricFormatType::Auto;
+                        }
+                    }
                 }
             }
+            micro_parquet::treat_as::Roles::of_source(&tab.source).apply_formats(&mut tab.col_formats);
             tab.summary.insert(column.to_string(), spec);
             tab.summary_cells.retain(|k| k.column != column);
             true
