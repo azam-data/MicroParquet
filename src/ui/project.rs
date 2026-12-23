@@ -297,9 +297,9 @@ impl MicroParquetApp {
     fn project_do(&mut self, action: AfterPrompt) {
         match action {
             AfterPrompt::Quit => self.project.quit_now = true,
-            AfterPrompt::NewProject => self.project_new(),
+            AfterPrompt::NewProject => self.project_new_named(),
             AfterPrompt::OpenProject => {
-                if let Some(p) = self.project_pick_file(false) {
+                if let Some(p) = self.project_pick_file(None) {
                     self.project_open_path(p);
                 }
             }
@@ -308,8 +308,8 @@ impl MicroParquetApp {
         }
     }
 
-    /// The file dialog (or, in tests, the file the test picked). `save`: a name to write.
-    fn project_pick_file(&mut self, save: bool) -> Option<PathBuf> {
+    /// The file dialog (or, in tests, the file the test picked). `save`: the name suggested for a file to write; `None` opens one.
+    fn project_pick_file(&mut self, save: Option<&str>) -> Option<PathBuf> {
         #[cfg(test)]
         {
             self.project.dialog_requests += 1;
@@ -320,8 +320,8 @@ impl MicroParquetApp {
         {
             let dir = micro_parquet::project::projects_dir();
             let mut d = rfd::FileDialog::new().add_filter(micro_parquet::edition::PROJECT_FILTER_LABEL, micro_parquet::edition::ACCEPTED_PROJECT_EXTS).set_directory(if dir.is_dir() { dir } else { self.paths.root_dir.clone() });
-            if save {
-                d = d.set_file_name(format!("{}.{}", if self.project.name.is_empty() { "Project" } else { &self.project.name }, PROJECT_EXT));
+            if let Some(name) = save {
+                d = d.set_file_name(format!("{name}.{PROJECT_EXT}"));
                 d.save_file()
             } else {
                 d.pick_file()
@@ -368,6 +368,43 @@ impl MicroParquetApp {
         self.project.model_ui = crate::ui::model::ModelState::default();
     }
 
+    /// New Project: the file window names the new project and saves it before the open one is closed, so Cancel (or a
+    /// file that cannot be written) leaves everything as it was. In Viewer mode nothing can be saved, so no file is asked for.
+    fn project_new_named(&mut self) {
+        if self.shell6.mode.is_read_only() {
+            self.project_new();
+            return;
+        }
+        if self.project.saving {
+            self.status_message = "The project is being saved. Wait for it to finish, then press New Project again.".to_string();
+            return;
+        }
+        let Some(mut path) = self.project_pick_file(Some("Untitled")) else {
+            self.status_message = "No new project was started.".to_string();
+            return;
+        };
+        if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case(PROJECT_EXT)) {
+            path.set_extension(PROJECT_EXT);
+        }
+        if self.project.path.as_ref() == Some(&path) {
+            self.status_message = "That file is the project you have open. Press New Project again and type another name.".to_string();
+            return;
+        }
+        let empty = build_project_progress(&[], None, &project_dir_of(&path), &self.paths, &mut HashCache::default(), &|_: &str, _, _| false)
+            .and_then(|built| write_project(&path, &built.project));
+        if let Err(e) = empty {
+            self.status_message = format!("No new project was started: {e:#}");
+            return;
+        }
+        self.project_new();
+        self.project.name = project_name(&path);
+        self.project.saved_fp = self.project_fingerprint();
+        push_recent(&mut self.settings.recent_projects, &path);
+        self.status_message = format!("New project {} saved to {}.", self.project.name, path.display());
+        self.project.path = Some(path);
+        self.save_settings();
+    }
+
     fn project_new(&mut self) {
         self.close_all_tabs();
         self.project.active = true;
@@ -406,7 +443,8 @@ impl MicroParquetApp {
             self.status_message = "Viewer mode is read-only. Switch to Author mode to save the project.".to_string();
             return;
         }
-        let Some(mut path) = self.project_pick_file(true) else {
+        let suggested = if self.project.name.is_empty() { "Project".to_string() } else { self.project.name.clone() };
+        let Some(mut path) = self.project_pick_file(Some(&suggested)) else {
             return;
         };
         if path.extension().is_none_or(|e| !e.eq_ignore_ascii_case(PROJECT_EXT)) {

@@ -127,6 +127,16 @@ pub fn apply_template(detected: &IngestionConfig, template: &IngestionConfig) ->
     }
 }
 
+/// Why `sep` cannot separate columns, in words for the person; `None` when it can.
+pub fn separator_problem(sep: char) -> Option<String> {
+    match sep {
+        '\0' => Some("Type the separator character in the box next to Separator.".to_string()),
+        '"' => Some("The double quote cannot be the separator: it is used to wrap text. Type another character.".to_string()),
+        '\t' | ' '..='~' => None,
+        other => Some(format!("Separator {other:?} is not supported. Type one plain keyboard character, such as ^ or ~.")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

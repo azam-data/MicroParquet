@@ -1152,15 +1152,9 @@ fn count_unquoted(s: &str, sep: char) -> usize {
     count
 }
 
-/// The separator as a byte; only , | ; and tab are accepted.
+/// The separator as a byte: tab, or one plain keyboard character that is not the double quote.
 fn separator_byte(sep: char) -> Result<u8> {
-    match sep {
-        ',' | '|' | ';' | '\t' => Ok(sep as u8),
-        other => anyhow::bail!(
-            "Separator {:?} is not supported. Choose comma, pipe, semicolon or tab in Schema & Ingestion.",
-            other
-        ),
-    }
+    crate::schema_templates::separator_problem(sep).map_or(Ok(sep as u8), |why| Err(anyhow::anyhow!(why)))
 }
 
 /// Up to `n` raw lines from the start of a file (line endings removed).

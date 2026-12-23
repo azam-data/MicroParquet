@@ -882,11 +882,11 @@ fn w4_unsaved_changes_ask_save_dont_save_or_cancel_on_a_real_close_request_and_o
         assert_eq!(rig.app.active_tool, ActiveToolModal::ProjectPrompt, "{what}");
         rig.draw(3);
         assert_dialog_fits(&rig.ctx, PROMPT_TITLE, &what);
+        rig.app.project.test_pick = Some(root.join("proj").join("Fresh.mpproj"));
         click_button(&mut rig, "Don't save");
-        assert!(rig.app.tabs.is_empty() && rig.app.project.active && rig.app.project.name == "Untitled" && rig.app.project.path.is_none(), "{what}");
+        assert!(rig.app.tabs.is_empty() && rig.app.project.active && rig.app.project.name == "Fresh" && rig.app.project.path.is_some(), "{what}");
         tick(&mut rig);
-        assert!(rig.app.window_title.contains("Untitled") && !rig.app.window_title.contains('\u{2022}'), "{what}: {}", rig.app.window_title);
-
+        assert!(rig.app.window_title.contains("Fresh") && !rig.app.window_title.contains('\u{2022}'), "{what}: {}", rig.app.window_title);
         let _ = SAVE_TITLE;
     }
 }

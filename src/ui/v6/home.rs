@@ -163,13 +163,15 @@ struct Btn<'a> {
     look: Look,
     pad: egui::Vec2,
     pill: bool,
+    /// The text, icon and emoji size.
+    text: f32,
     /// Why the button can't be used now; it is greyed out and says so on hover.
     off: Option<&'a str>,
 }
 
 impl<'a> Btn<'a> {
     fn new(label: &'a str, look: Look, pad: egui::Vec2) -> Self {
-        Self { label, icon: None, emoji: None, look, pad, pill: false, off: None }
+        Self { label, icon: None, emoji: None, look, pad, pill: false, text: theme::TEXT_HOME_BTN, off: None }
     }
     fn icon(mut self, g: &'a str) -> Self {
         self.icon = Some(g);
@@ -183,6 +185,11 @@ impl<'a> Btn<'a> {
         self.pill = true;
         self
     }
+    /// The "Bring data in" buttons are larger than the prototype's pills (the owner's choice).
+    fn large(mut self) -> Self {
+        self.text = theme::TEXT_HOME_BRING;
+        self
+    }
     fn off(mut self, why: Option<&'a str>) -> Self {
         self.off = why;
         self
@@ -191,7 +198,7 @@ impl<'a> Btn<'a> {
         if self.look == Look::Plain { theme::family_medium() } else { theme::family_semibold() }
     }
     fn size_of(&self, ui: &egui::Ui) -> egui::Vec2 {
-        let s = theme::TEXT_HOME_BTN;
+        let s = self.text;
         let mut w = plain(ui, self.label, s, self.family(), egui::Color32::WHITE).size().x;
         if let Some(g) = self.icon {
             w += plain(ui, g, s, egui::FontFamily::Proportional, egui::Color32::WHITE).size().x + theme::HOME_BTN_ICON_GAP;
@@ -214,7 +221,7 @@ impl<'a> Btn<'a> {
         };
         let r = if self.pill { rect.height() / 2.0 } else { theme::HOME_BTN_RADIUS };
         ui.painter().rect(rect, egui::epaint::CornerRadiusF32::same(r), fill, egui::Stroke::new(1.0_f32, stroke), egui::StrokeKind::Middle);
-        let s = theme::TEXT_HOME_BTN;
+        let s = self.text;
         let label = plain(ui, self.label, s, self.family(), ink);
         let icon = self.icon.map(|g| plain(ui, g, s, egui::FontFamily::Proportional, ink));
         let ew = if self.emoji.is_some() { emoji::width(s) } else { 0.0 };
@@ -352,8 +359,12 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         let left = ui.cursor().min.x + (full - box_w) / 2.0 + theme::HOME_PAD_X;
         let w_page = (box_w - 2.0 * theme::HOME_PAD_X).max(200.0);
         let right = left + w_page;
+        // the block sits in the middle of the screen: its height in the last frame says how much room is above it
+        let height_id = egui::Id::unique("home_block_h");
+        let block_h = ui.data(|d| d.get_temp::<f32>(height_id)).unwrap_or(f32::INFINITY);
         let top = ui.cursor().min.y;
-        let mut y = top + theme::HOME_PAD_Y;
+        let above = ((avail.height() - block_h) * theme::HALF).max(0.0).floor();
+        let mut y = top + above + theme::HOME_PAD_Y;
         let gap = theme::HOME_GAP_BTN;
 
         // ---- the head: eyebrow, title, sub line; New Project and Open Project at the right, level with the sub line's foot
@@ -422,7 +433,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         let mut x = left;
         let mut row_h = 0.0_f32;
         for (icon, label, act, look, tip) in pills {
-            let b = Btn::new(label, look, pad).pill();
+            let b = Btn::new(label, look, pad).pill().large();
             let b = match icon {
                 Ic::P(g) => b.icon(g),
                 Ic::E(ch) => b.emoji(ch),
@@ -439,7 +450,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
             x += sz.x + gap;
         }
         y += row_h + theme::HOME_ROW_GAP;
-        let explore = Btn::new(w::AUTO_EXPLORE, Look::Primary, pad).icon(theme::ph::SPARKLE).off((!has_tables).then_some(w::AUTO_EXPLORE_OFF));
+        let explore = Btn::new(w::AUTO_EXPLORE, Look::Primary, pad).icon(theme::ph::SPARKLE).large().off((!has_tables).then_some(w::AUTO_EXPLORE_OFF));
         let ex = explore.size_of(ui);
         let link = plain(ui, w::WHATS_NEW_LINK, theme::TEXT_HOME_BTN, theme::family_medium(), c.accent);
         let hint_nat = plain(ui, w::AUTO_EXPLORE_HINT, theme::TEXT_HOME_BTN, egui::FontFamily::Proportional, c.text2);
@@ -665,6 +676,11 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
             y += th;
         }
         y += theme::HOME_PAD_Y;
+        let drawn_h = y - top - above;
+        if (drawn_h - block_h).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(height_id, drawn_h));
+            ui.ctx().request_repaint();
+        }
         ui.allocate_rect(egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, y)), egui::Sense::hover());
     });
 
