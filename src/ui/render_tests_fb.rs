@@ -45,7 +45,7 @@ fn fb1_the_report_strip_has_a_plus_that_adds_visuals_and_the_data_strip_keeps_it
         let plus = rig.app.ws.plus_rect.unwrap_or_else(|| panic!("{what}: the Report strip has a plus"));
         let strip = crate::ui::tabs::tab_strip_report(&rig.ctx).expect("the strip");
         let last = strip.cells.iter().map(|c| c.tab.right()).fold(f32::MIN, f32::max);
-        assert!(plus.left() >= last - 0.5 && plus.right() <= rig.ctx.screen_rect().right() && (plus.center().y - strip.cells[0].tab.center().y).abs() < theme::TAB_STRIP_H, "{what}: the plus is beside the last tab: {plus:?} after {last}");
+        assert!(plus.left() >= last - 0.5 && plus.right() <= rig.ctx.content_rect().right() && (plus.center().y - strip.cells[0].tab.center().y).abs() < theme::TAB_STRIP_H, "{what}: the plus is beside the last tab: {plus:?} after {last}");
         rig.click_later(plus.center());
         let p = rig.draw(3);
         let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.to_lowercase()).collect();
@@ -76,20 +76,20 @@ fn fb2_the_side_panel_hides_with_a_button_and_comes_back_with_an_arrow_and_the_p
         rig.draw(5);
         assert!(rig.app.show_steps_sidebar, "{what}");
         let hide = rig.app.ws.panel_toggle_rect.unwrap_or_else(|| panic!("{what}: the panel has a hide button"));
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         assert!(hide.right() <= screen.right() + 0.5 && hide.left() >= screen.center().x, "{what}: the button is in the panel: {hide:?}");
-        let before = rig.ctx.available_rect().width();
+        let before = theme::central_area(&rig.ctx).width();
         rig.click_later(hide.center());
         rig.draw(5);
         assert!(!rig.app.show_steps_sidebar, "{what}: the button hides the panel");
-        let wide = rig.ctx.available_rect().width();
+        let wide = theme::central_area(&rig.ctx).width();
         assert!(wide > before + theme::RIGHT_PANEL_W / 2.0, "{what}: the page grows to the right margin: {before} -> {wide}");
         let arrow = rig.app.ws.panel_toggle_rect.unwrap_or_else(|| panic!("{what}: a hidden panel leaves an arrow"));
         assert!(arrow.right() >= screen.right() - theme::SPACE_L && arrow.left() > screen.center().x, "{what}: the arrow sits at the right edge: {arrow:?}");
         rig.click_later(arrow.center());
         rig.draw(5);
         assert!(rig.app.show_steps_sidebar, "{what}: the arrow brings the panel back");
-        assert!((rig.ctx.available_rect().width() - before).abs() < theme::SPACE_XS, "{what}: the page is as wide as before");
+        assert!((theme::central_area(&rig.ctx).width() - before).abs() < theme::SPACE_XS, "{what}: the page is as wide as before");
         // the Dashboard and Model views have no side panel, so no arrow either
         for v in [View::Dashboard, View::Model] {
             rig.app.show_steps_sidebar = false;
@@ -155,11 +155,11 @@ fn fb4_the_dashboard_is_the_fourth_view_with_no_tab_strip_and_it_returns_to_the_
         assert!(rig.app.dashboard_ui.rects.iter().any(|(n, _)| n == "Page area"), "{what}: the page is drawn");
         // the Report strip's old Dashboard entry is gone and the strip is not drawn here
         assert!(rig.app.ws.plus_rect.is_none() || rig.app.view() != View::Report, "{what}");
-        let strip_h = rig.ctx.available_rect().top();
+        let strip_h = theme::central_area(&rig.ctx).top();
         click_rail(&mut rig, View::Report);
         assert_eq!(rig.app.view(), View::Report, "{what}");
         assert!(!rig.app.dashboard_ui.open, "{what}: leaving closes it");
-        assert!(rig.ctx.available_rect().top() > strip_h, "{what}: the Report view has its strip, the Dashboard view does not");
+        assert!(theme::central_area(&rig.ctx).top() > strip_h, "{what}: the Report view has its strip, the Dashboard view does not");
         // the Dashboard command and Ctrl+K go to the view too, and the Dashboard view is remembered across a restart by its name
         rig.app.run_command(&rig.ctx.clone(), CommandId::Dashboard);
         rig.draw(4);
@@ -297,7 +297,7 @@ fn fb5_the_right_click_menu_of_a_chart_mark_has_open_in_the_main_view_too() {
     let what = rig.what.clone();
     two_items(&mut rig);
     let chart = rig.app.project.dashboard.as_ref().expect("d").pages[0].items[0].id.clone();
-    let m = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", "", chart.clone())), 0);
+    let m = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::unique(("dash_chart", "", chart.clone())), 0);
     let p = right_click(&mut rig, m.center());
     let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
     assert!(texts.iter().any(|t| t == "Open in the main view") && texts.iter().any(|t| t == "Filter the page by this"), "{what}: {texts:?}");

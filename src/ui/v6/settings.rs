@@ -39,7 +39,7 @@ impl MicroParquetApp {
         let mut leave: Option<SettingsSection> = None;
         let section = self.ws.settings_section;
         // the prototype's semi dialog: 78vw at most 1180, 76vh at most 820
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let width = (screen.width() * theme::SET_DIALOG_VW).min(theme::SET_DIALOG_MAX_W);
         let height = (screen.height() * theme::SET_DIALOG_VH).min(theme::SET_DIALOG_MAX_H);
         theme::modal(SETTINGS_TITLE).open(&mut open).show_prototype(
@@ -75,8 +75,8 @@ impl MicroParquetApp {
                         .max_height(inner.y)
                         .show(ui, |ui| {
                             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                                egui::Frame::none()
-                                    .inner_margin(egui::Margin::same(theme::SET_BODY_PAD))
+                                egui::Frame::NONE
+                                    .inner_margin(egui::epaint::MarginF32::same(theme::SET_BODY_PAD))
                                     .show(ui, |ui| {
                                         // (a narrow window gives the body what is left of the list and the scroll bar)
                                         ui.set_max_width(theme::SET_BODY_MAX_W.min(
@@ -355,7 +355,7 @@ impl MicroParquetApp {
                 let hex = h.pick.colour().hex(dark);
                 let col = egui::Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8);
                 ui.painter()
-                    .rect(r, theme::SET_SWATCH_RADIUS, col, theme::line(c.border));
+                    .rect(r, theme::SET_SWATCH_RADIUS, col, theme::line(c.border), egui::StrokeKind::Middle);
                 resp.on_hover_text(&h.name);
             }
         });
@@ -402,15 +402,15 @@ impl MicroParquetApp {
         let p = ui.painter();
         p.rect_filled(
             prev_rect,
-            egui::Rounding::same(micro_parquet::design::radius::CONTROL),
+            egui::epaint::CornerRadiusF32::same(micro_parquet::design::radius::CONTROL),
             theme::rgb(pal.surfaces.canvas),
         );
         let card = prev_rect.shrink(5.0);
         p.rect(
             card,
-            egui::Rounding::same(micro_parquet::design::radius::CHIP),
+            egui::epaint::CornerRadiusF32::same(micro_parquet::design::radius::CHIP),
             theme::rgb(pal.surfaces.surface),
-            egui::Stroke::new(1.0_f32, theme::rgb(pal.lines.border_subtle)),
+            egui::Stroke::new(1.0_f32, theme::rgb(pal.lines.border_subtle)), egui::StrokeKind::Middle,
         );
         for (i, col) in pal.data.series.iter().take(5).enumerate() {
             let h = 8.0 + (i as f32 * 3.0).min(16.0);
@@ -419,7 +419,7 @@ impl MicroParquetApp {
                 egui::pos2(x, card.bottom() - 4.0 - h),
                 egui::pos2(x + 18.0, card.bottom() - 4.0),
             );
-            p.rect_filled(r, egui::Rounding::same(2.0), theme::rgb(*col));
+            p.rect_filled(r, egui::epaint::CornerRadiusF32::same(2.0), theme::rgb(*col));
         }
         edit
     }
@@ -469,10 +469,10 @@ impl MicroParquetApp {
         }
         for l in &self.sort_lists.lists {
             let shown: Vec<&str> = l.values.iter().map(|s| s.as_str()).collect();
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(c.elevated)
                 .stroke(theme::line(c.border))
-                .rounding(theme::SET_CARD_RADIUS)
+                .corner_radius(theme::SET_CARD_RADIUS)
                 .inner_margin(theme::SET_CARD_PAD)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -666,7 +666,7 @@ fn seg_button(ui: &mut egui::Ui, label: &str, on: bool, c: &ShellColours) -> egu
     } else {
         egui::Stroke::NONE
     })
-    .rounding(theme::SHELL_SEG_BTN_RADIUS);
+    .corner_radius(theme::SHELL_SEG_BTN_RADIUS);
     ui.add(b)
 }
 
@@ -681,7 +681,7 @@ pub(super) fn pv_button(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> egu
         )
         .fill(c.surface)
         .stroke(theme::line(c.border))
-        .rounding(theme::HOME_BTN_RADIUS),
+        .corner_radius(theme::HOME_BTN_RADIUS),
     )
 }
 
@@ -696,6 +696,6 @@ pub(super) fn pv_button_xs(ui: &mut egui::Ui, label: &str, c: &ShellColours) -> 
         )
         .fill(c.surface)
         .stroke(theme::line(c.border))
-        .rounding(theme::SHELL_BTN_RADIUS),
+        .corner_radius(theme::SHELL_BTN_RADIUS),
     )
 }

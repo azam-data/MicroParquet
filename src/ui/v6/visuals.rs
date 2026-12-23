@@ -248,18 +248,18 @@ impl MicroParquetApp {
         let gw = 4.0 * bw + 3.0 * theme::VIS_DRILL_GAP + 2.0 * theme::VIS_DRILL_PAD + 2.0;
         let gh = bh + 2.0 * theme::VIS_DRILL_PAD + 2.0;
         let group = egui::Rect::from_min_size(egui::pos2(x, cy - gh * 0.5), egui::vec2(gw, gh));
-        ui.painter().rect(group, egui::Rounding::same(theme::VIS_DRILL_RADIUS), c.elevated, theme::line(c.border));
+        ui.painter().rect(group, egui::epaint::CornerRadiusF32::same(theme::VIS_DRILL_RADIUS), c.elevated, theme::line(c.border), egui::StrokeKind::Middle);
         rects.push(("Drill buttons".to_string(), group));
         let mut bx = group.left() + 1.0 + theme::VIS_DRILL_PAD;
         for (i, (icon, tip, on, dim, act)) in icons.into_iter().enumerate() {
             let r = egui::Rect::from_min_size(egui::pos2(bx, group.top() + 1.0 + theme::VIS_DRILL_PAD), egui::vec2(bw, bh));
             bx = r.right() + theme::VIS_DRILL_GAP;
             let usable = edit_off.is_none() || (i == 0 && none.is_none());
-            let resp = ui.interact(r, ui.id().with(("vis_drill", i)), egui::Sense::click()).on_hover_text(tip);
+            let resp = ui.interact(r, ui.scope_id().with(("vis_drill", i)), egui::Sense::click()).on_hover_text(tip);
             if on {
-                ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_CHIP_RADIUS), c.accent);
+                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.accent);
             } else if resp.hovered() && !dim {
-                ui.painter().rect_filled(r, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.hover);
             }
             let ink = if on { m.on_brand } else { c.text };
             let ink = if dim || !usable { ink.gamma_multiply(0.4) } else { ink };
@@ -278,7 +278,7 @@ impl MicroParquetApp {
         let fmt = |family: egui::FontFamily, col: egui::Color32| egui::TextFormat { font_id: egui::FontId::new(theme::VIS_LEVEL_TEXT, family), color: col, line_height: Some(line_h(theme::VIS_LEVEL_TEXT)), ..Default::default() };
         job.append(words::LEVEL, 0.0, fmt(egui::FontFamily::Proportional, c.muted));
         job.append(&level, 0.0, fmt(theme::family_bold(), c.text));
-        let g = ui.fonts(|f| f.layout_job(job));
+        let g = ui.fonts_mut(|f| f.layout_job(job));
         ui.painter().galley(egui::pos2(x, cy - g.size().y * 0.5), g.clone(), c.text);
         x += g.size().x + theme::VIS_TOOLBAR_GAP;
         ui.painter().vline(x, egui::Rangef::new(cy - theme::VIS_DIVIDER_H * 0.5, cy + theme::VIS_DIVIDER_H * 0.5), theme::line(c.border));
@@ -340,11 +340,11 @@ impl MicroParquetApp {
             let resp = button(ui, r, label, look, true, other_off(&act), m);
             rects.push((label.to_string(), r));
             if label == words::EXPORT {
-                let id = ui.id().with("vis_export_menu");
+                let id = ui.scope_id().with("vis_export_menu");
                 if resp.clicked() {
-                    ui.memory_mut(|mem| mem.toggle_popup(id));
+                    egui::Popup::toggle_id(ui, id);
                 }
-                egui::popup::popup_below_widget(ui, id, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+                crate::ui::kit::overlays::popup_beside(id, &resp, false, egui::PopupCloseBehavior::CloseOnClick, |ui| {
                     ui.set_min_width(theme::VIS_EXPORT_MENU_W);
                     for (i, (w, text)) in words::EXPORTS.iter().enumerate() {
                         if i == 4 {
@@ -383,8 +383,8 @@ impl MicroParquetApp {
         let error = info.error.clone();
         let card_bottom = if show_table { inner.bottom() - theme::VIS_TABLE_H - theme::VIS_TABLE_TOP } else { inner.bottom() };
         let card = egui::Rect::from_min_max(inner.min, egui::pos2(inner.right(), card_bottom));
-        ui.painter().add(egui::epaint::Shadow { offset: egui::vec2(0.0, 1.0), blur: 2.0, spread: 0.0, color: c.shadow }.as_shape(card, theme::VIS_CARD_RADIUS));
-        ui.painter().rect(card, egui::Rounding::same(theme::VIS_CARD_RADIUS), c.surface, theme::line(c.border));
+        ui.painter().add(egui::epaint::Shadow { offset: [0, 1], blur: 2, spread: 0, color: c.shadow }.as_shape(card, theme::VIS_CARD_RADIUS));
+        ui.painter().rect(card, egui::epaint::CornerRadiusF32::same(theme::VIS_CARD_RADIUS), c.surface, theme::line(c.border), egui::StrokeKind::Middle);
         rects.push(("Visual card".to_string(), card));
         let body = card.shrink(theme::VIS_CARD_PAD + 1.0);
         let spec = self.visual_spec(entry.id).unwrap_or_default();
@@ -399,7 +399,7 @@ impl MicroParquetApp {
         } else {
             ui.painter().galley(title_r.min, title.clone(), c.text);
             if !self.shell6.mode.is_read_only() {
-                let resp = ui.interact(title_r, ui.id().with(("vis_title", entry.id)), egui::Sense::click()).on_hover_text("Click to rename").on_hover_cursor(egui::CursorIcon::Text);
+                let resp = ui.interact(title_r, ui.scope_id().with(("vis_title", entry.id)), egui::Sense::click()).on_hover_text("Click to rename").on_hover_cursor(egui::CursorIcon::Text);
                 if resp.clicked() {
                     acts.push(VisAct::Rename(entry.id));
                 }
@@ -435,7 +435,7 @@ impl MicroParquetApp {
         rects.push(("Visual chart".to_string(), chart_rect));
         if show_table {
             let t = egui::Rect::from_min_max(egui::pos2(inner.left(), card.bottom() + theme::VIS_TABLE_TOP), inner.max);
-            ui.painter().rect(t, egui::Rounding::same(theme::VIS_CARD_RADIUS), c.surface, theme::line(c.border));
+            ui.painter().rect(t, egui::epaint::CornerRadiusF32::same(theme::VIS_CARD_RADIUS), c.surface, theme::line(c.border), egui::StrokeKind::Middle);
             rects.push(("Data table".to_string(), t));
             let Some(info) = self.chart_tabs.get(&entry.id) else { return };
             let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: true, colours: None };
@@ -480,7 +480,7 @@ impl MicroParquetApp {
             sub.set_opacity(theme::CHART_TAB_DIMMED_OPACITY);
         }
         // v6 V2: the chart's text grows with the card, as the prototype's 780-wide drawing does
-        micro_parquet::charts::tokens::with_view_box(theme::VIS_CHART_VIEW_BOX_W, || crate::ui::chart_render::show_chart_with(&mut sub, egui::Id::new(("visual", id)), &data, &opts, Some(rect.height()), Some(&drill)).action)
+        micro_parquet::charts::tokens::with_view_box(theme::VIS_CHART_VIEW_BOX_W, || crate::ui::chart_render::show_chart_with(&mut sub, egui::Id::unique(("visual", id)), &data, &opts, Some(rect.height()), Some(&drill)).action)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -505,12 +505,12 @@ impl MicroParquetApp {
             if x > bar.right() {
                 break;
             }
-            let resp = ui.interact(r, ui.id().with(("vis_tab", e.id)), egui::Sense::click());
+            let resp = ui.interact(r, ui.scope_id().with(("vis_tab", e.id)), egui::Sense::click());
             if on {
                 let border = egui::Color32::from_rgba_unmultiplied(c.accent.r(), c.accent.g(), c.accent.b(), (theme::PIV_TAB_ACTIVE_BORDER_ALPHA * 255.0) as u8);
-                ui.painter().rect(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.accent_soft, theme::line(border));
+                ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::PIV_TAB_RADIUS), c.accent_soft, theme::line(border), egui::StrokeKind::Middle);
             } else if resp.hovered() {
-                ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.hover);
+                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_TAB_RADIUS), c.hover);
             }
             rects.push((format!("Visual {}", e.title), r));
             // v6 Q3: renamed in place, as a pivot (double-click, or right-click > Rename)
@@ -522,7 +522,7 @@ impl MicroParquetApp {
             ui.painter().galley(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), g, ink);
             if close_w > 0.0 {
                 let cr = egui::Rect::from_center_size(egui::pos2(r.right() - theme::PIV_TAB_PAD_X - theme::PIV_TAB_CLOSE * 0.5 - 1.0, cy), egui::Vec2::splat(theme::PIV_TAB_CLOSE + 4.0));
-                let cresp = ui.interact(cr, ui.id().with(("vis_tab_x", e.id)), egui::Sense::click());
+                let cresp = ui.interact(cr, ui.scope_id().with(("vis_tab_x", e.id)), egui::Sense::click());
                 let alpha = if cresp.hovered() { 1.0 } else { 0.6 };
                 ui.painter().text(cr.center(), egui::Align2::CENTER_CENTER, theme::ph::X, egui::FontId::proportional(theme::PIV_TAB_CLOSE), ink.gamma_multiply(alpha));
                 if cresp.clicked() {
@@ -551,9 +551,9 @@ impl MicroParquetApp {
         } else {
             None
         };
-        let resp = ui.interact(nr, ui.id().with("vis_new"), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
+        let resp = ui.interact(nr, ui.scope_id().with("vis_new"), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
         if off.is_none() && resp.hovered() {
-            ui.painter().rect_filled(nr, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+            ui.painter().rect_filled(nr, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.hover);
         }
         let ink = if off.is_none() { c.accent } else { c.muted };
         let g = galley(ui, words::NEW_VISUAL, theme::XS_BTN_TEXT, theme::family_semibold(), ink, None);
@@ -773,19 +773,19 @@ impl MicroParquetApp {
             .with_inner_size(theme::VIS_POPOUT_SIZE)
             .with_min_inner_size(theme::VIS_POPOUT_MIN)
             .with_resizable(true);
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("visual_popout"), builder, |ctx, class| {
-            if class == egui::ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested()) {
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("visual_popout"), builder, |ui, class| {
+            if class == egui::ViewportClass::EmbeddedWindow || ui.input(|i| i.viewport().close_requested()) {
                 self.shell6.visuals_page.popped = None;
                 return;
             }
-            self.visual_popout_ui(ctx, id);
+            self.visual_popout_ui(ui, id);
         });
     }
 
     /// What fills the visual's own window (tests draw it in a window of its size).
-    pub(crate) fn visual_popout_ui(&mut self, ctx: &egui::Context, id: u64) {
+    pub(crate) fn visual_popout_ui(&mut self, ui: &mut egui::Ui, id: u64) {
         let m = colours(self.dark_mode);
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(m.c.surface).inner_margin(theme::VIS_CARD_PAD)).show(ctx, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(m.c.surface).inner_margin(theme::VIS_CARD_PAD)).show(ui, |ui| {
             let rect = ui.available_rect_before_wrap();
             if let Some(a) = self.draw_visual_chart(ui, rect, id) {
                 self.chart_tab_chart_action(id, a);
@@ -800,8 +800,8 @@ fn toggle_button(ui: &mut egui::Ui, rect: egui::Rect, label: &str, on: bool, off
         return button(ui, rect, label, Look::Plain, true, off, m);
     }
     let c = &m.c;
-    let resp = ui.interact(rect, ui.id().with(("vis_toggle", label)), egui::Sense::click());
-    ui.painter().rect(rect, egui::Rounding::same(theme::XS_BTN_RADIUS), c.accent_soft, theme::line(c.accent));
+    let resp = ui.interact(rect, ui.scope_id().with(("vis_toggle", label)), egui::Sense::click());
+    ui.painter().rect(rect, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.accent_soft, theme::line(c.accent), egui::StrokeKind::Middle);
     let g = galley(ui, label, theme::XS_BTN_TEXT, theme::family_medium(), c.text, None);
     ui.painter().galley(rect.center() - g.size() * 0.5, g, c.text);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -811,9 +811,9 @@ fn toggle_button(ui: &mut egui::Ui, rect: egui::Rect, label: &str, on: bool, off
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn select<T: Clone + PartialEq>(ui: &mut egui::Ui, id: &str, rect: egui::Rect, shown: &str, items: &[(T, String)], current: &T, size: f32, pad: egui::Vec2, off: Option<&str>, m: &Mc) -> Option<T> {
     let c = &m.c;
-    let resp = ui.interact(rect, ui.id().with(("vis_select", id)), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
-    let open = ui.memory(|mem| mem.is_popup_open(ui.id().with(("vis_select_list", id))));
-    ui.painter().rect(rect, egui::Rounding::same(theme::VIS_SELECT_RADIUS), c.surface, theme::line(if open { c.accent } else { c.border }));
+    let resp = ui.interact(rect, ui.scope_id().with(("vis_select", id)), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
+    let open = egui::Popup::is_id_open(ui, ui.scope_id().with(("vis_select_list", id)));
+    ui.painter().rect(rect, egui::epaint::CornerRadiusF32::same(theme::VIS_SELECT_RADIUS), c.surface, theme::line(if open { c.accent } else { c.border }), egui::StrokeKind::Middle);
     let ink = if off.is_none() { c.text } else { c.muted };
     let g = galley(ui, shown, size, egui::FontFamily::Proportional, ink, Some(rect.width() - 2.0 * pad.x - theme::VIS_SELECT_ARROW_W));
     ui.painter().galley(egui::pos2(rect.left() + pad.x + 1.0, rect.center().y - g.size().y * 0.5), g, ink);
@@ -822,6 +822,6 @@ pub(crate) fn select<T: Clone + PartialEq>(ui: &mut egui::Ui, id: &str, rect: eg
         resp.on_hover_text(why);
         return None;
     }
-    let list = ui.id().with(("vis_select_list", id));
+    let list = ui.scope_id().with(("vis_select_list", id));
     super::model::select_popup(ui, &resp, list, items, current)
 }

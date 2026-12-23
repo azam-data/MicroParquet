@@ -244,7 +244,7 @@ impl MicroParquetApp {
         for a in acts {
             self.dash_apply(&ctx, &mut dash, a);
         }
-        let busy = ctx.input(|i| i.pointer.any_down()) || ctx.wants_keyboard_input();
+        let busy = ctx.input(|i| i.pointer.any_down()) || ctx.egui_wants_keyboard_input();
         self.settle_dashboard_edit(before, dash, busy);
         if let Some(key) = self.dashboard_ui.open_source.take() {
             self.dash_open_source(&key);
@@ -368,7 +368,7 @@ impl MicroParquetApp {
             }
             let r = egui::Rect::from_min_size(egui::pos2(x, cy - ph * theme::HALF), egui::vec2(w, ph));
             x = r.right() + theme::DASH_BAR_GAP;
-            ui.painter().rect(r, r.height() * theme::HALF, c.surface, theme::line(c.border));
+            ui.painter().rect(r, r.height() * theme::HALF, c.surface, theme::line(c.border), egui::StrokeKind::Middle);
             let mut tx = r.left() + 1.0 + theme::DASH_PILL_PAD.x;
             ui.painter().galley(egui::pos2(tx, r.center().y - lg.size().y * theme::HALF), lg.clone(), c.muted);
             tx += lg.size().x + theme::DASH_PILL_GAP;
@@ -376,7 +376,7 @@ impl MicroParquetApp {
             let vg = galley(ui, &value, theme::DASH_PILL_TEXT, theme::family_semibold(), c.text, Some(widest + 1.0));
             ui.painter().galley(egui::pos2(tx, r.center().y - vg.size().y * theme::HALF), vg, c.text);
             chevron(ui.painter(), egui::pos2(sel.right() - theme::DASH_CHEVRON_W * theme::HALF, r.center().y), c.text);
-            let resp = ui.interact(sel, egui::Id::new(("dash6_slicer", &f.id)), egui::Sense::click());
+            let resp = ui.interact(sel, egui::Id::unique(("dash6_slicer", &f.id)), egui::Sense::click());
             self.dashboard_ui.rects.push((format!("Filter {}", f.label), sel));
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 acts.push(Act::OpenMenu(Menu::Slicer(i), r));
@@ -385,7 +385,7 @@ impl MicroParquetApp {
                 let xr = egui::Rect::from_min_size(egui::pos2(sel.right() + theme::DASH_PILL_GAP, r.center().y - cg.size().y * theme::HALF), cg.size());
                 ui.painter().galley(xr.min, cg, c.accent);
                 self.dashboard_ui.rects.push((format!("Clear filter {}", f.label), xr));
-                if ui.interact(xr.expand(2.0), egui::Id::new(("dash6_slicer_x", &f.id)), egui::Sense::click()).on_hover_text("Clear slicer").clicked() {
+                if ui.interact(xr.expand(2.0), egui::Id::unique(("dash6_slicer_x", &f.id)), egui::Sense::click()).on_hover_text("Clear slicer").clicked() {
                     acts.push(Act::SetPick(i, None));
                 }
             }
@@ -403,7 +403,7 @@ impl MicroParquetApp {
                 let xr = egui::Rect::from_min_size(egui::pos2(r.right() - theme::DASH_PILL_PAD.x - cg.size().x, r.center().y - cg.size().y * theme::HALF), cg.size());
                 ui.painter().galley(xr.min, cg, c.text);
                 self.dashboard_ui.rects.push(("Cross chip".into(), r));
-                if ui.interact(r, egui::Id::new("dash6_cross"), egui::Sense::click()).clicked() {
+                if ui.interact(r, egui::Id::unique("dash6_cross"), egui::Sense::click()).clicked() {
                     acts.push(Act::ClearCross);
                 }
             }
@@ -443,7 +443,7 @@ impl MicroParquetApp {
         for (i, p) in dash.pages.iter().enumerate() {
             let r = egui::Rect::from_min_size(egui::pos2(inner.left(), y), egui::vec2(inner.width(), row_h));
             y = r.bottom() + theme::DASH_PAGES_GAP;
-            let resp = ui.interact(r, egui::Id::new(("dash6_page", i)), egui::Sense::click());
+            let resp = ui.interact(r, egui::Id::unique(("dash6_page", i)), egui::Sense::click());
             let on = i == pi;
             if on {
                 ui.painter().rect_filled(r, theme::DASH_PAGE_ROW_RADIUS, c.accent_soft);
@@ -477,7 +477,7 @@ impl MicroParquetApp {
             for s in &mut job.sections {
                 s.format.line_height = Some(theme::DASH_PAGES_HINT * theme::SHELL_LINE);
             }
-            let g = ui.fonts(|f| f.layout_job(job));
+            let g = ui.fonts_mut(|f| f.layout_job(job));
             ui.painter().galley(egui::pos2(inner.left(), top + 1.0 + theme::DASH_PAGES_HINT_GAP), g, c.muted);
         }
     }
@@ -809,8 +809,8 @@ pub(crate) fn chevron(p: &egui::Painter, centre: egui::Pos2, ink: egui::Color32)
 /// A closed select: the box, the words, the chevron. Its list is the menu the caller opens.
 pub(crate) fn select_box(ui: &mut egui::Ui, id: &str, rect: egui::Rect, text: &str, m: &Mc) -> egui::Response {
     let c = &m.c;
-    let resp = ui.interact(rect, egui::Id::new(id), egui::Sense::click());
-    ui.painter().rect(rect, theme::DASH_SELECT_RADIUS, c.surface, theme::line(c.border));
+    let resp = ui.interact(rect, egui::Id::unique(id), egui::Sense::click());
+    ui.painter().rect(rect, theme::DASH_SELECT_RADIUS, c.surface, theme::line(c.border), egui::StrokeKind::Middle);
     let g = galley(ui, text, theme::DASH_SELECT_TEXT, egui::FontFamily::Proportional, c.text, Some(rect.width() - 2.0 * theme::DASH_SELECT_PAD.x - theme::DASH_CHEVRON_W));
     ui.painter().galley(egui::pos2(rect.left() + 1.0 + theme::DASH_SELECT_PAD.x, rect.center().y - g.size().y * theme::HALF), g, c.text);
     chevron(ui.painter(), egui::pos2(rect.right() - 1.0 - theme::DASH_SELECT_PAD.x - theme::DASH_CHEVRON_W * theme::HALF + theme::DASH_CHEVRON.x * theme::HALF, rect.center().y), c.text);

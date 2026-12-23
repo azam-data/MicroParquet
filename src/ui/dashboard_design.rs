@@ -172,7 +172,7 @@ impl MicroParquetApp {
         if !ed.error.is_empty() {
             ui.colored_label(tk.danger, ed.error.clone());
         }
-        egui::SidePanel::right("dash_design_props").exact_width(theme::DASH_RIGHT_W).resizable(false).frame(egui::Frame::none()).show_inside(ui, |ui| {
+        egui::Panel::right("dash_design_props").exact_size(theme::DASH_RIGHT_W).resizable(false).frame(egui::Frame::NONE).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("dash_design_scroll").auto_shrink([false, false]).show(ui, |ui| {
                 ui.label(theme::semibold("Design name"));
                 let r = ui.add(egui::TextEdit::singleline(&mut ed.name).desired_width(theme::DASH_RIGHT_W - theme::DASH_PROPS_PAD));
@@ -206,13 +206,13 @@ impl MicroParquetApp {
                 });
             });
         });
-        egui::CentralPanel::default().frame(egui::Frame::none()).show_inside(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             let page_h = ed.design.page_h();
             let (area, scale) = fit_area(ui, page_h);
             ui.painter().image(ed.texture.id(), area, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
-            ui.painter().rect_stroke(area, theme::RADIUS_PANEL, theme::line(tk.border));
+            ui.painter().rect_stroke(area, theme::RADIUS_PANEL, theme::line(tk.border), egui::StrokeKind::Middle);
             rects.push(("Design area".into(), area));
-            let resp = ui.interact(area, ui.id().with("design_area"), egui::Sense::drag());
+            let resp = ui.interact(area, ui.scope_id().with("design_area"), egui::Sense::drag());
             if resp.drag_started() {
                 if let Some(p) = resp.interact_pointer_pos() {
                     ed.drawing = Some((p, p));
@@ -245,12 +245,12 @@ impl MicroParquetApp {
             let to_screen = |r: &DashRect| egui::Rect::from_min_size(area.min + egui::vec2(r.x as f32 * scale, r.y as f32 * scale), egui::vec2(r.w as f32 * scale, r.h as f32 * scale));
             for (i, s) in ed.slots.iter().enumerate() {
                 let sr = to_screen(&s.rect);
-                ui.painter().rect(sr, 0.0, tk.accent.gamma_multiply(theme::DASH_SLOT_FILL), theme::line_thick(tk.accent));
+                ui.painter().rect(sr, 0.0, tk.accent.gamma_multiply(theme::DASH_SLOT_FILL), theme::line_thick(tk.accent), egui::StrokeKind::Middle);
                 ui.painter().text(sr.left_top() + egui::vec2(theme::SPACE_XS, theme::SPACE_XS), egui::Align2::LEFT_TOP, format!("{} \u{b7} {}", s.name, s.kind.label()), egui::FontId::proportional(theme::TEXT_LABEL), tk.ink);
                 rects.push((format!("Slot {} rect", i + 1), sr));
             }
             if let Some((a, b)) = ed.drawing {
-                ui.painter().rect_stroke(egui::Rect::from_two_pos(a, b), 0.0, theme::line_thick(tk.accent));
+                ui.painter().rect_stroke(egui::Rect::from_two_pos(a, b), 0.0, theme::line_thick(tk.accent), egui::StrokeKind::Middle);
             }
         });
         let mut keep = true;

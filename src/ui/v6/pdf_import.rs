@@ -117,9 +117,9 @@ impl MicroParquetApp {
                 act = Some(Act::Close);
             }
         }
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         // the scrim (--scrim) over the app; it holds the clicks so nothing under the page is reached
-        egui::Area::new(egui::Id::new("pdf_import_scrim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("pdf_import_scrim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
             ui.painter().rect_filled(rect, 0.0, theme::search_scrim(self.dark_mode));
         });
@@ -127,10 +127,10 @@ impl MicroParquetApp {
         let dialog = egui::Rect::from_center_size(screen.center(), size);
         let w = &mut self.pdf_wizard;
         refresh_preview(w);
-        egui::Area::new(egui::Id::new("pdf_import_page")).order(egui::Order::Foreground).fixed_pos(dialog.min).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("pdf_import_page")).order(egui::Order::Foreground).fixed_pos(dialog.min).show(ctx, |ui| {
             ui.set_clip_rect(dialog.expand(theme::PDF_PANE_PAD));
             ui.painter().add(m.shadow_lg.as_shape(dialog, theme::PDF_DIALOG_RADIUS));
-            ui.painter().rect(dialog, theme::PDF_DIALOG_RADIUS, m.c.surface, theme::line(m.c.border));
+            ui.painter().rect(dialog, theme::PDF_DIALOG_RADIUS, m.c.surface, theme::line(m.c.border), egui::StrokeKind::Middle);
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             let inner = dialog.shrink(1.0);
             let head = egui::Rect::from_min_size(inner.min, egui::vec2(inner.width(), theme::PDF_HEAD_H));
@@ -224,14 +224,14 @@ impl MicroParquetApp {
 
     /// "Edit recipes…": the saved recipes (open one in the editor, rename it, delete it) in the prototype's small dialog.
     fn recipes_dialog(&mut self, ctx: &egui::Context, m: &Mc, tk: &theme::Tokens) {
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let size = egui::vec2(theme::PDF_RECIPES_DIALOG.x.min(screen.width()), theme::PDF_RECIPES_DIALOG.y.min(screen.height() * theme::PDF_PAGE_VH));
         let rect = egui::Rect::from_center_size(screen.center(), size);
         let dir = self.paths.root_dir.join("pdf_recipes");
         let w = &mut self.pdf_wizard;
-        let area = egui::Area::new(egui::Id::new("pdf_import_recipes")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
+        let area = egui::Area::new(egui::Id::unique("pdf_import_recipes")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
             ui.painter().add(m.shadow_lg.as_shape(rect, theme::PDF_DIALOG_RADIUS));
-            ui.painter().rect(rect, theme::PDF_DIALOG_RADIUS, m.c.surface, theme::line(m.c.border));
+            ui.painter().rect(rect, theme::PDF_DIALOG_RADIUS, m.c.surface, theme::line(m.c.border), egui::StrokeKind::Middle);
             let head = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), theme::PDF_HEAD_H));
             let t = galley(ui, words::RECIPES_DIALOG, theme::PDF_FILE_TEXT, theme::family_semibold(), m.c.text, None);
             ui.painter().galley(egui::pos2(head.left() + theme::PDF_HEAD_PAD_X, head.center().y - t.size().y * theme::HALF), t, m.c.text);
@@ -242,7 +242,7 @@ impl MicroParquetApp {
                 w.recipes_open = false;
             }
             let body = egui::Rect::from_min_max(egui::pos2(rect.left(), head.bottom()), rect.max).shrink(theme::PDF_HEAD_PAD_X);
-            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body), |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                 egui::ScrollArea::vertical().id_salt("pdf_import_recipes_list").auto_shrink([false, false]).show(ui, |ui| {
                     w.recipes_ui(ui, &dir, tk);
                 });
@@ -254,7 +254,7 @@ impl MicroParquetApp {
 
 /// A pane of the body: a child ui over `rect`, clipped to it.
 fn pane(ui: &mut egui::Ui, rect: egui::Rect, id: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect).id_salt(id), |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).id_salt(id), |ui| {
         ui.set_clip_rect(rect);
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
         add(ui);
@@ -273,7 +273,7 @@ fn ghost(ui: &mut egui::Ui, rect: egui::Rect, label: &str, tip: &str, m: &Mc) ->
 }
 
 fn ghost_sized(ui: &mut egui::Ui, rect: egui::Rect, label: &str, tip: &str, size: f32, enabled: bool, m: &Mc) -> egui::Response {
-    let resp = ui.interact(rect, ui.id().with(("pdf_ghost", label, rect.min.x as i32)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let resp = ui.interact(rect, ui.scope_id().with(("pdf_ghost", label, rect.min.x as i32)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     if enabled && resp.hovered() {
         ui.painter().rect_filled(rect, theme::XS_BTN_RADIUS, m.c.hover);
     }
@@ -366,7 +366,7 @@ fn header(ui: &mut egui::Ui, rect: egui::Rect, w: &mut PdfWizard, m: &Mc, act: &
     let group_w = 2.0 * b.x + theme::PDF_ZOOM_LABEL_W + 2.0 * theme::PDF_ZOOM_GAP + 2.0 * theme::PDF_ZOOM_PAD.x + 2.0;
     let group_h = b.y + 2.0 * theme::PDF_ZOOM_PAD.y + 2.0;
     let group = egui::Rect::from_min_size(egui::pos2(x - group_w, cy - group_h * theme::HALF), egui::vec2(group_w, group_h));
-    ui.painter().rect(group, theme::PDF_ZOOM_RADIUS, c.elevated, theme::line(c.border));
+    ui.painter().rect(group, theme::PDF_ZOOM_RADIUS, c.elevated, theme::line(c.border), egui::StrokeKind::Middle);
     let minus = egui::Rect::from_min_size(egui::pos2(group.left() + 1.0 + theme::PDF_ZOOM_PAD.x, cy - b.y * theme::HALF), b);
     let label = egui::Rect::from_min_size(egui::pos2(minus.right() + theme::PDF_ZOOM_GAP, minus.top()), egui::vec2(theme::PDF_ZOOM_LABEL_W, b.y));
     let plus = egui::Rect::from_min_size(egui::pos2(label.right() + theme::PDF_ZOOM_GAP, minus.top()), b);
@@ -400,7 +400,7 @@ fn header(ui: &mut egui::Ui, rect: egui::Rect, w: &mut PdfWizard, m: &Mc, act: &
         ui.painter().with_clip_rect(egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(name_room, rect.height()))).galley(egui::pos2(x, cy - ng.size().y * theme::HALF), ng, c.text);
         x += nw + theme::PDF_HEAD_GAP_L;
     }
-    ui.interact(br, egui::Id::new("pdf_import_file_tip"), egui::Sense::hover()).on_hover_text(&name);
+    ui.interact(br, egui::Id::unique("pdf_import_file_tip"), egui::Sense::hover()).on_hover_text(&name);
     if let Some(g) = pg {
         let gw = g.size().x;
         ui.painter().galley(egui::pos2(x, cy - g.size().y * theme::HALF), g, c.muted);
@@ -440,7 +440,7 @@ fn sidebar(ui: &mut egui::Ui, w: &mut PdfWizard, m: &Mc, act: &mut Option<Act>) 
         let active_pub = active_publication(w);
         if groups.is_empty() {
             let job = egui::text::LayoutJob::simple(words::NO_RECIPES.to_string(), egui::FontId::new(theme::PDF_RECIPE_SUB_TEXT, egui::FontFamily::Proportional), c.muted, inner_w - 2.0 * theme::PDF_RECIPE_PAD);
-            let wrapped = ui.fonts(|f| f.layout_job(job));
+            let wrapped = ui.fonts_mut(|f| f.layout_job(job));
             let r = row(ui, wrapped.size().y + 2.0 * theme::PDF_RECIPE_PAD);
             ui.painter().galley(r.min + egui::vec2(theme::PDF_RECIPE_PAD, theme::PDF_RECIPE_PAD), wrapped, c.muted);
             ui.add_space(theme::PDF_SIDE_GAP);
@@ -448,7 +448,7 @@ fn sidebar(ui: &mut egui::Ui, w: &mut PdfWizard, m: &Mc, act: &mut Option<Act>) 
         for (publication, first, title, sub) in &groups {
             let h = line_h(theme::PDF_RECIPE_TEXT) + line_h(theme::PDF_RECIPE_SUB_TEXT) + 2.0 * theme::PDF_RECIPE_PAD;
             let r = row(ui, h);
-            let resp = ui.interact(r, egui::Id::new(("pdf_recipe", publication.as_str())), if w.scan.is_some() { egui::Sense::click() } else { egui::Sense::hover() });
+            let resp = ui.interact(r, egui::Id::unique(("pdf_recipe", publication.as_str())), if w.scan.is_some() { egui::Sense::click() } else { egui::Sense::hover() });
             let on = active_pub.as_deref() == Some(publication.as_str());
             if on {
                 ui.painter().rect_filled(r, theme::PDF_RECIPE_RADIUS, c.accent_soft);
@@ -597,7 +597,7 @@ fn makes_card(ui: &mut egui::Ui, w: &mut PdfWizard, m: &Mc, left: f32, width: f3
     ui.add_space(pad);
     let card = egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(left + width, ui.cursor().top()));
     ui.painter().set(shape_idx, egui::Shape::rect_filled(card, theme::PDF_RECIPE_RADIUS, c.elevated));
-    ui.painter().rect_stroke(card, theme::PDF_RECIPE_RADIUS, theme::line(c.border));
+    ui.painter().rect_stroke(card, theme::PDF_RECIPE_RADIUS, theme::line(c.border), egui::StrokeKind::Middle);
 }
 
 /// "Table 1: Sector deposits", or the table's own name when it starts with "Table" already.
@@ -620,7 +620,7 @@ fn page_pane(ui: &mut egui::Ui, w: &mut PdfWizard, m: &Mc, tk: &theme::Tokens, a
         if mk.sentence_mode || (mk.mode == PdfMode::PickedValues && mk.pick_view && matches!(mk.preview, Some(Ok(_)))) || mk.popped {
             // sentences, the table to pick from and the popped-out note sit on the canvas with its padding
             let inner = rect.shrink(theme::PDF_PANE_PAD);
-            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
                 compact(ui);
                 mk.page_pane(ui, &scan, tk, inner.height());
             });
@@ -656,7 +656,7 @@ fn pager(ui: &mut egui::Ui, pane: egui::Rect, w: &PdfWizard, scan: &Arc<PdfScan>
     let b = button_size(ui, "\u{2039}", true);
     let size = egui::vec2(2.0 * b.x + 2.0 * theme::PDF_ZOOM_GAP + 2.0 * theme::PDF_ZOOM_PAD.x, b.y + 2.0 * theme::PDF_ZOOM_PAD.y);
     let r = egui::Rect::from_min_size(egui::pos2(pane.center().x - size.x * theme::HALF, pane.bottom() - theme::PDF_PANE_PAD - size.y), size);
-    ui.painter().rect(r, theme::PDF_ZOOM_RADIUS, m.c.surface, theme::line(m.c.border));
+    ui.painter().rect(r, theme::PDF_ZOOM_RADIUS, m.c.surface, theme::line(m.c.border), egui::StrokeKind::Middle);
     let prev = egui::Rect::from_min_size(egui::pos2(r.left() + theme::PDF_ZOOM_PAD.x, r.top() + theme::PDF_ZOOM_PAD.y), b);
     let next = egui::Rect::from_min_size(egui::pos2(prev.right() + 2.0 * theme::PDF_ZOOM_GAP, prev.top()), b);
     if ghost_sized(ui, prev, "\u{2039}", "Previous page", theme::XS_BTN_TEXT, page > 1, m).clicked() {
@@ -671,7 +671,7 @@ fn pager(ui: &mut egui::Ui, pane: egui::Rect, w: &PdfWizard, scan: &Arc<PdfScan>
 fn choose_file(ui: &mut egui::Ui, w: &PdfWizard, m: &Mc, act: &mut Option<Act>) {
     let c = &m.c;
     let rect = ui.max_rect().shrink(theme::PDF_PANE_PAD * 2.0);
-    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_S, theme::SPACE_S);
         ui.label(egui::RichText::new(words::CHOOSE_TITLE).size(theme::PDF_PREV_TITLE).family(theme::family_semibold()).color(c.text));
         ui.add(egui::Label::new(egui::RichText::new(words::CHOOSE_TEXT).size(theme::PDF_CELL_TEXT).color(c.text2)).wrap());
@@ -702,7 +702,7 @@ fn read_page(ui: &mut egui::Ui, scan: &PdfScan, page: usize, table: Option<(&Pdf
     ui.painter().add(theme::pdf_page_shadow().as_shape(rect, 0.0));
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     painter.rect_filled(rect, 0.0, paper.surface);
-    painter.rect_stroke(rect, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, theme::pdf_page_border()));
+    painter.rect_stroke(rect, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, theme::pdf_page_border()), egui::StrokeKind::Middle);
     let to_screen = |x: f64, y: f64| egui::pos2(rect.left() + x as f32 * scale, rect.top() + (ph - y as f32) * scale);
     if let Some((recipe, res)) = table {
         for region in res.regions.iter().filter(|r| r.page == page) {
@@ -711,7 +711,7 @@ fn read_page(ui: &mut egui::Ui, scan: &PdfScan, page: usize, table: Option<(&Pdf
             let right = recipe.columns.last().map(|c| c.x_max).or(marked.map(|m| m.1)).unwrap_or(0.0);
             let band = egui::Rect::from_two_pos(to_screen(left, region.y_top + theme::PDF_ROW_ABOVE_PT), to_screen(right, region.y_bottom - theme::PDF_ROW_BELOW_PT));
             painter.rect_filled(band, theme::PDF_BOX_RADIUS, tk.accent_soft);
-            painter.rect_stroke(band, theme::PDF_BOX_RADIUS, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.accent.gamma_multiply(theme::PDF_BOX_BORDER_ALPHA)));
+            painter.rect_stroke(band, theme::PDF_BOX_RADIUS, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.accent.gamma_multiply(theme::PDF_BOX_BORDER_ALPHA)), egui::StrokeKind::Middle);
             let xs: Vec<f64> = match (&recipe.box_table, &res.grid) {
                 (Some(bt), Some(g)) => bands(&MarkedArea { x_min: g.area.x_min, x_max: g.area.x_max, ..bt.area }, &bt.dividers).iter().skip(1).map(|(x, _)| *x).collect(),
                 _ => recipe.columns.iter().skip(1).map(|c| c.x_min).collect(),
@@ -752,7 +752,7 @@ fn table_pane(ui: &mut egui::Ui, w: &mut PdfWizard, m: &Mc, tk: &theme::Tokens) 
         ui.painter().galley(r.min + theme::PDF_PILL_PAD, g, c.accent);
     }
     let body = egui::Rect::from_min_max(egui::pos2(rect.left(), head.bottom()), rect.max);
-    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body), |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
         egui::ScrollArea::vertical().id_salt("pdf_import_table_scroll").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             let pad = theme::PDF_PREV_BODY_PAD;
@@ -873,7 +873,7 @@ fn preview_table(ui: &mut egui::Ui, t: &PreviewTable, width: f32, m: &Mc, tk: &t
                 }
                 ui.painter().galley(egui::pos2(gx, cell.center().y - g.size().y * theme::HALF), g, ink);
                 if let Some((_, _, why)) = flag {
-                    ui.interact(cell, egui::Id::new(("pdf_import_flag", r, col)), egui::Sense::hover()).on_hover_text(why.as_str());
+                    ui.interact(cell, egui::Id::unique(("pdf_import_flag", r, col)), egui::Sense::hover()).on_hover_text(why.as_str());
                 }
                 x += w;
             }
@@ -914,7 +914,7 @@ fn checks_card(ui: &mut egui::Ui, checks: &[Check], width: f32, m: &Mc, tk: &the
             }
             job.append(&ch.after, 0.0, fmt(egui::FontFamily::Proportional, ink));
             job.wrap.max_width = inner;
-            let g = ui.fonts(|f| f.layout_job(job));
+            let g = ui.fonts_mut(|f| f.layout_job(job));
             let (r, resp) = ui.allocate_exact_size(egui::vec2(inner, g.size().y), egui::Sense::hover());
             ui.painter().galley(r.min, g, ink);
             if ch.mark == Mark::Warn {
@@ -973,7 +973,7 @@ fn card(ui: &mut egui::Ui, width: f32, m: &Mc, add: impl FnOnce(&mut egui::Ui, f
     ui.add_space(pad);
     let r = egui::Rect::from_min_size(top, egui::vec2(width, ui.cursor().top() - top.y));
     ui.painter().set(bg, egui::Shape::rect_filled(r, theme::PDF_RECIPE_RADIUS, c.elevated));
-    ui.painter().rect_stroke(r, theme::PDF_RECIPE_RADIUS, theme::line(c.border));
+    ui.painter().rect_stroke(r, theme::PDF_RECIPE_RADIUS, theme::line(c.border), egui::StrokeKind::Middle);
 }
 
 /// Works out the table and checks beside the page when what is shown changed.

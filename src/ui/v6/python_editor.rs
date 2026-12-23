@@ -398,7 +398,7 @@ pub(super) fn result(ui: &mut egui::Ui, inner: egui::Rect, p: &PyPane, m: &Mc, s
     let lg = galley(ui, w::PRINTED, t::SLOG_RES_TABLE_TEXT, theme::family_semibold(), c.muted, None);
     ui.painter().galley(area.min, lg.clone(), c.muted);
     let body = egui::Rect::from_min_max(egui::pos2(area.left(), area.top() + lg.size().y + t::PY_OUT_LABEL_GAP), area.max);
-    ui.painter().rect(body, egui::Rounding::same(t::SLOG_SNIP_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border));
+    ui.painter().rect(body, egui::epaint::CornerRadiusF32::same(t::SLOG_SNIP_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(t::PY_OUT_PAD)));
     child.set_clip_rect(body.shrink(t::PY_OUT_PAD).intersect(ui.clip_rect()));
     egui::ScrollArea::both().id_salt("py_printed").auto_shrink([false, false]).stick_to_bottom(true).show(&mut child, |ui| {

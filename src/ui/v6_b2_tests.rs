@@ -28,7 +28,7 @@ fn b2_write_the_picture() {
     let mut r = rig("b2_shot", false);
     click(&mut r, "Export");
     r.draw(4);
-    let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+    let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
     let json = std::env::temp_dir().join(format!("b2_{}.json", std::process::id()));
     crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, false);
     let res = std::process::Command::new(py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(out_dir.join("Export-menu.png")).output().expect("rasteriser");

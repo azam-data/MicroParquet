@@ -257,7 +257,7 @@ fn u1_rig(name: &str, ppp: f32, w: f32, h: f32, auto_apply: bool, second_templat
 /// A dialog drawn before any tab is open (there is no tab strip yet): inside the window, footer inside the dialog.
 fn dialog_in_window(rig: &Rig, title: &str) -> theme::DialogReport {
     let r = theme::dialog_report(&rig.ctx, title).unwrap_or_else(|| panic!("{}: the dialog '{title}' was not drawn", rig.what));
-    let screen = rig.ctx.screen_rect();
+    let screen = rig.ctx.content_rect();
     assert!(inside(r.window, screen), "{}: the dialog {:?} is inside the window {screen:?}", rig.what, r.window);
     assert!(inside(r.footer, r.window) && r.footer.top() >= r.body.bottom() - 0.5, "{}: the footer {:?} is in the dialog {:?}, below its middle", rig.what, r.footer, r.window);
     r
@@ -457,8 +457,8 @@ use crate::ui::steps::{right_panel_report, steps_report, RightTab};
 use micro_parquet::settings::Settings;
 
 fn panel_edge(rig: &Rig) -> egui::Pos2 {
-    let right = rig.ctx.screen_rect().right();
-    egui::pos2(right - rig.app.right_panel_w + 2.0, rig.ctx.screen_rect().center().y) // just inside the left edge
+    let right = rig.ctx.content_rect().right();
+    egui::pos2(right - rig.app.right_panel_w + 2.0, rig.ctx.content_rect().center().y) // just inside the left edge
 }
 
 fn drag(rig: &mut Rig, from: egui::Pos2, to: egui::Pos2) {
@@ -481,8 +481,8 @@ fn u2_the_right_panel_is_dragged_to_a_width_clamped_saved_and_reset_by_a_double_
         rig.draw(6);
         assert!((rig.app.right_panel_w - theme::RIGHT_PANEL_W).abs() < 1.0, "{what}: starts at today's width: {}", rig.app.right_panel_w);
         // dragging the left edge to 500 pt gives 500
-        let right = rig.ctx.screen_rect().right();
-        let y = rig.ctx.screen_rect().center().y;
+        let right = rig.ctx.content_rect().right();
+        let y = rig.ctx.content_rect().center().y;
         let edge = panel_edge(&rig);
         drag(&mut rig, edge, egui::pos2(right - 500.0, y));
         assert!((rig.app.right_panel_w - 500.0).abs() < 1.5, "{what}: dragged to 500, is {}", rig.app.right_panel_w);
@@ -494,7 +494,7 @@ fn u2_the_right_panel_is_dragged_to_a_width_clamped_saved_and_reset_by_a_double_
         // a drag past half the window is clamped to half the window
         let edge = panel_edge(&rig);
         drag(&mut rig, edge, egui::pos2(40.0, y));
-        let half = rig.ctx.screen_rect().width() / 2.0;
+        let half = rig.ctx.content_rect().width() / 2.0;
         assert!((rig.app.right_panel_w - half).abs() < 1.5, "{what}: clamped to half the window ({half}), is {}", rig.app.right_panel_w);
         // and a drag below today's width is clamped to it
         let edge = panel_edge(&rig);
@@ -541,7 +541,7 @@ fn u2_a_new_app_state_built_from_the_settings_file_starts_at_the_saved_width() {
         rig2.app.settings = s;
         rig2.app.right_panel_w = 5000.0;
         rig2.draw(6);
-        assert!((rig2.app.right_panel_w - rig2.ctx.screen_rect().width() / 2.0).abs() < 1.5, "{what}: {}", rig2.app.right_panel_w);
+        assert!((rig2.app.right_panel_w - rig2.ctx.content_rect().width() / 2.0).abs() < 1.5, "{what}: {}", rig2.app.right_panel_w);
     }
 }
 
@@ -561,17 +561,17 @@ fn u2_the_tabs_fit_one_row_and_a_tab_with_30_steps_scrolls_to_the_last_step_whic
             let what = format!("{} panel {}", rig.what, if width == 0.0 { "widest" } else { "narrowest" });
             thirty_steps(&mut rig);
             if width == 0.0 {
-                rig.app.set_right_panel_width(Some(rig.ctx.screen_rect().width()));
+                rig.app.set_right_panel_width(Some(rig.ctx.content_rect().width()));
             }
             let p = rig.draw(8);
-            let panel_left = rig.ctx.screen_rect().right() - rig.app.right_panel_w;
+            let panel_left = rig.ctx.content_rect().right() - rig.app.right_panel_w;
             if width == 0.0 {
-                assert!((rig.app.right_panel_w - rig.ctx.screen_rect().width() / 2.0).abs() < 1.5, "{what}: {}", rig.app.right_panel_w);
+                assert!((rig.app.right_panel_w - rig.ctx.content_rect().width() / 2.0).abs() < 1.5, "{what}: {}", rig.app.right_panel_w);
             }
             // "Steps · 30", "Column" and "Chart" in one row, inside the panel, not overlapping (v6 P2: the SQL tab is gone)
             let boxes: Vec<(String, egui::Rect)> = ["Steps \u{b7} 30", "Column", "Chart"].iter().map(|t| (t.to_string(), p.boxes.iter().find(|(x, bx)| x == t && bx.left() >= panel_left).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab '{t}' is shown")))).collect();
             for (n, b) in &boxes {
-                assert!(b.left() >= panel_left - 0.5 && b.right() <= rig.ctx.screen_rect().right() + 0.5, "{what}: '{n}' {b:?} is inside the panel");
+                assert!(b.left() >= panel_left - 0.5 && b.right() <= rig.ctx.content_rect().right() + 0.5, "{what}: '{n}' {b:?} is inside the panel");
             }
             assert!(boxes.iter().all(|(_, b)| (b.center().y - boxes[0].1.center().y).abs() < 1.0), "{what}: one row: {boxes:?}");
             assert!(boxes[0].1.right() <= boxes[1].1.left() && boxes[1].1.right() <= boxes[2].1.left(), "{what}: no overlap: {boxes:?}");
@@ -580,9 +580,9 @@ fn u2_the_tabs_fit_one_row_and_a_tab_with_30_steps_scrolls_to_the_last_step_whic
             assert_eq!(rep.tab, RightTab::Steps, "{what}");
             let steps = steps_report(&rig.ctx).expect("steps report");
             let last = steps.rows.last().map(|r| r.title).expect("rows");
-            let pos = rig.ctx.screen_rect().center() + egui::vec2(rig.ctx.screen_rect().width() / 2.0 - rig.app.right_panel_w / 2.0, 0.0);
+            let pos = rig.ctx.content_rect().center() + egui::vec2(rig.ctx.content_rect().width() / 2.0 - rig.app.right_panel_w / 2.0, 0.0);
             for _ in 0..60 {
-                rig.step(vec![egui::Event::PointerMoved(pos), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, -6.0), modifiers: egui::Modifiers::NONE }]);
+                rig.step(vec![egui::Event::PointerMoved(pos), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, -6.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
             }
             rig.draw(4);
             let steps = steps_report(&rig.ctx).expect("steps report");
@@ -697,7 +697,7 @@ fn restarted(old: &MicroParquetApp) -> MicroParquetApp {
 #[test]
 fn u6_a_90_percent_default_is_written_as_0_90_and_a_new_app_state_starts_at_it() {
     let app = test_app("p6u6a");
-    assert!((app.ui_zoom - 1.05).abs() < 1e-6, "no setting: 105%: {}", app.ui_zoom);
+    assert!((restarted(&app).ui_zoom - 1.0).abs() < 1e-6, "no setting: 100%");
     let mut app = app;
     app.zoom_set_default(0.9);
     let text = std::fs::read_to_string(app.paths.root_dir.join("settings.json")).expect("settings.json was written");
@@ -709,7 +709,7 @@ fn u6_a_90_percent_default_is_written_as_0_90_and_a_new_app_state_starts_at_it()
 }
 
 #[test]
-fn u6_a_file_value_of_5_is_held_to_2_with_a_message_and_no_file_gives_105_percent() {
+fn u6_a_file_value_of_5_is_held_to_2_with_a_message_and_no_file_gives_100_percent() {
     let app = test_app("p6u6b");
     std::fs::write(app.paths.root_dir.join("settings.json"), r#"{"default_zoom": 5.0}"#).expect("write");
     let again = restarted(&app);
@@ -718,11 +718,11 @@ fn u6_a_file_value_of_5_is_held_to_2_with_a_message_and_no_file_gives_105_percen
     // a damaged file: the defaults and a message
     std::fs::write(app.paths.root_dir.join("settings.json"), "{ nope").expect("write");
     let damaged = restarted(&app);
-    assert!((damaged.ui_zoom - 1.05).abs() < 1e-6 && damaged.status_message.contains("damaged"), "{}", damaged.status_message);
+    assert!((damaged.ui_zoom - 1.0).abs() < 1e-6 && damaged.status_message.contains("damaged"), "{}", damaged.status_message);
     // no file at all
     let _ = std::fs::remove_file(app.paths.root_dir.join("settings.json"));
     let none = restarted(&app);
-    assert!((none.ui_zoom - 1.05).abs() < 1e-6, "{}", none.ui_zoom);
+    assert!((none.ui_zoom - 1.0).abs() < 1e-6, "{}", none.ui_zoom);
 }
 
 #[test]
@@ -773,7 +773,7 @@ fn u6_the_zoom_label_at_the_right_end_of_the_status_bar_opens_the_menu_and_its_i
         for t in ["Zoom: 105%", "Zoom in  (Ctrl+=)", "Zoom out  (Ctrl+-)", "Set current zoom as default"] {
             assert!(p.boxes.iter().any(|(x, _)| x == t), "{what}: the menu has '{t}': {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.contains("oom")).collect::<Vec<_>>());
         }
-        assert!(p.boxes.iter().any(|(x, _)| x.starts_with("Reset to default  (105%)")), "{what}");
+        assert!(p.boxes.iter().any(|(x, _)| x.starts_with("Reset to default  (100%)")), "{what}: with nothing saved the default is 100%");
         // Zoom in by a real click: 105% -> 115%
         let zin = p.boxes.iter().find(|(x, _)| x == "Zoom in  (Ctrl+=)").map(|(_, b)| *b).expect("item");
         rig.click(zin.center());
@@ -844,7 +844,7 @@ fn u4_the_window_title_is_the_version_and_the_active_file() {
         let title_cmd = |out: &egui::FullOutput| {
             out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.iter().filter_map(|c| if let egui::ViewportCommand::Title(t) = c { Some(t.clone()) } else { None }).collect::<Vec<_>>()).unwrap_or_default()
         };
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert_eq!(app.window_title, base, "no tab: version only");
         let _ = title_cmd(&out);
         // open a file: the title says which
@@ -853,15 +853,15 @@ fn u4_the_window_title_is_the_version_and_the_active_file() {
         let src = TabSource::SingleFile { path: p, is_parquet: false, config: micro_parquet::engine::auto_detect_smart_schema(&app.paths.root_dir.join("loans_2026-11.csv")).expect("schema") };
         app.create_tab_from_source("Loans".into(), src, vec![], HashMap::new());
         settle(&mut app);
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert_eq!(app.window_title, with_loans, "an open tab: the file name");
         assert_eq!(title_cmd(&out), vec![with_loans.clone()], "the title was sent to the window");
         // the same title is not sent again
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert!(title_cmd(&out).is_empty());
         // closing the tab goes back to the version only
         app.close_tab(0);
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert_eq!(title_cmd(&out), vec![base.clone()]);
     }
 }
@@ -876,16 +876,16 @@ fn u4_the_landing_page_has_three_buttons_in_the_middle_and_no_heading_or_tagline
         for gone in ["Portable CSV/Parquet", "Out-of-Core Polars Engine", "Multi-Tab Views", "Per-Metric Formats", "Analytics Workstation"] {
             assert!(!all.contains(gone), "{what}: the text '{gone}' is gone from the landing page: {all}");
         }
-        let rects: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::new("empty_state_rects"))).expect("the landing page drew its buttons");
+        let rects: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::unique("empty_state_rects"))).expect("the landing page drew its buttons");
         assert_eq!(rects.len(), 3, "{what}");
         for (n, r) in &rects {
-            assert!(inside(*r, rig.ctx.screen_rect()), "{what}: '{n}' {r:?} is in the window");
+            assert!(inside(*r, rig.ctx.content_rect()), "{what}: '{n}' {r:?} is in the window");
         }
         // centred vertically in the area between the top bar and the status bar
         let top = rects.first().map(|(_, r)| r.top()).expect("rect");
         let bottom = rects.last().map(|(_, r)| r.bottom()).expect("rect");
         let area_top = theme::TOP_BAR_H;
-        let area_bottom = rig.ctx.screen_rect().bottom() - theme::STATUS_BAR_H;
+        let area_bottom = rig.ctx.content_rect().bottom() - theme::STATUS_BAR_H;
         let (mid_buttons, mid_area) = ((top + bottom) / 2.0, (area_top + area_bottom) / 2.0);
         assert!((mid_buttons - mid_area).abs() < 0.12 * (area_bottom - area_top), "{what}: the buttons ({mid_buttons}) are in the middle of the area ({mid_area})");
         // every button works by a click on its real rectangle
@@ -895,7 +895,7 @@ fn u4_the_landing_page_has_three_buttons_in_the_middle_and_no_heading_or_tagline
         rig.click(rects[1].1.center());
         assert_eq!(rig.app.active_tool, ActiveToolModal::StackFiles, "{what}: Stack / Merge");
         rig.app.active_tool = ActiveToolModal::None;
-        let rects: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::new("empty_state_rects"))).expect("rects");
+        let rects: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::unique("empty_state_rects"))).expect("rects");
         rig.draw(2);
         rig.click(rects[2].1.center());
         assert!(rig.app.batch_modal.open, "{what}: the batch converter opens");
@@ -1007,7 +1007,7 @@ fn u5_the_chart_shows_the_whole_tab_with_category_names_on_the_x_axis_and_the_ti
         let title = p.boxes.iter().find(|(t, _)| t.starts_with("Sum of Balance by Term Period: all")).map(|(t, b)| (t.clone(), *b)).unwrap_or_else(|| panic!("{what}: the title"));
         assert_eq!(title.0, "Sum of Balance by Term Period: all 250 rows (Crore)", "{what}");
         // the controls and the title are inside the window and the central area
-        let screen_rect = rig.ctx.screen_rect();
+        let screen_rect = rig.ctx.content_rect();
         for (n, f) in &r.fields {
             // (the studio sections of Phase 7 are under the chart, reached by scrolling the panel)
             if f.top() > plot.bottom() {
@@ -1511,7 +1511,7 @@ fn p1_a_result_tab_menu_offers_re_run_and_save_run_and_a_plain_tab_does_not() {
     for (ppp, w, h) in SCREENS {
         let mut rig = p1_rig("p6p1a", ppp, w, h);
         let what = rig.what.clone();
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         // the file's own tab has neither
         let loans = tab_rect(&rig, 0);
         let p = right_click(&mut rig, loans.center());
@@ -1557,7 +1557,7 @@ fn p1_a_result_tab_menu_offers_re_run_and_save_run_and_a_plain_tab_does_not() {
         assert!(rig.app.runs.draft.as_ref().is_some_and(|d| d.confirm_replace && d.error.contains("exists")), "{what}");
         let replace = runs_button(&rig, "Replace");
         let msg = rig.app.runs.rects.message.expect("the message is drawn");
-        assert!(inside(msg, rig.ctx.screen_rect()) && inside(replace, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(msg, rig.ctx.content_rect()) && inside(replace, rig.ctx.content_rect()), "{what}");
         rig.click(replace.center());
         assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: replaced and closed");
         // Cancel closes without writing
@@ -1794,7 +1794,7 @@ fn p2_the_pack_builder_fits_builds_a_pack_by_clicks_saves_it_and_runs_it() {
         rig.draw(8);
         let sb = pack_btn(&rig, "Save pack");
         pclick(&mut rig, sb);
-        assert_eq!(list_packs(&packs_dir()), vec!["monthly".to_string()], "{what}: {:?} button {sb:?} window {:?}", rig.app.packs.message, rig.ctx.screen_rect());
+        assert_eq!(list_packs(&packs_dir()), vec!["monthly".to_string()], "{what}: {:?} button {sb:?} window {:?}", rig.app.packs.message, rig.ctx.content_rect());
         pclick_btn(&mut rig, "New pack");
         assert!(rig.app.packs.pack.inputs.is_empty(), "{what}");
         rig.app.packs.pack.name = "monthly".into();
@@ -1834,7 +1834,7 @@ fn p2_the_pack_builder_fits_builds_a_pack_by_clicks_saves_it_and_runs_it() {
 
 /// Scrolls the pack dialog with the wheel until the named field or button is inside its body.
 fn pack_scroll_to(rig: &mut Rig, name: &str) -> egui::Rect {
-    rig.ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    rig.ctx.global_style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
     for _ in 0..40 {
         rig.draw(3);
         let body = assert_dialog_fits(&rig.ctx, &packs_title(), &rig.what).body;
@@ -1846,7 +1846,7 @@ fn pack_scroll_to(rig: &mut Rig, name: &str) -> egui::Rect {
         }
         let now = rig.ctx.input(|i| i.time);
         rig.input.time = Some(now + 0.2);
-        rig.step(vec![egui::Event::PointerMoved(body.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(body.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     }
     let body = assert_dialog_fits(&rig.ctx, &packs_title(), &rig.what).body;
     let found = rig.app.packs.rects.fields.iter().chain(rig.app.packs.rects.buttons.iter()).find(|(n, _)| n == name).map(|(_, r)| *r);
@@ -1880,7 +1880,7 @@ fn c6_an_items_chart_is_chosen_from_its_drop_down_the_chart_book_is_ticked_and_t
         pclick(&mut rig, combo);
         let p = rig.draw(8);
         let entry = p.boxes.iter().find(|(t, _)| t == "Template: Gap ladder").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the entry 'Template: Gap ladder' is in the list"));
-        assert!(entry.is_positive() && rig.ctx.screen_rect().contains_rect(entry), "{what}: the entry {entry:?} is in the window");
+        assert!(entry.is_positive() && rig.ctx.content_rect().contains_rect(entry), "{what}: the entry {entry:?} is in the window");
         pclick(&mut rig, entry);
         rig.draw(8);
         assert_eq!(rig.app.packs.pack.items[0].chart, Some(PackChart::Template { template: "gap-ladder".into() }), "{what}");
@@ -2003,7 +2003,7 @@ fn p3_the_mom_dialog_fits_builds_the_variance_and_the_commentary_tabs_by_clicks_
         assert_eq!((shown, total), (3, 3), "{what}");
         assert!(text.starts_with("TD rose by 100.00 Cr (10.00%) to 1,100.00 Cr; rate up 50 bp to 8.50%.\nSB fell by 50.00 Cr (10.00%) to 450.00 Cr; rate unchanged at 3.00%."), "{what}: {text}");
         let (bx, copy) = (rig.app.mom.rects.text_box.expect("box"), rig.app.mom.rects.copy.expect("copy"));
-        assert!(inside(bx, rig.ctx.screen_rect()) && inside(copy, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(bx, rig.ctx.content_rect()) && inside(copy, rig.ctx.content_rect()), "{what}");
         assert!(bx.width() > 300.0, "{what}: the box is wide enough to read: {bx:?}");
         pclick(&mut rig, copy);
         assert_eq!(rig.app.status_message, "Copied the commentary.", "{what}");
@@ -2046,7 +2046,7 @@ fn dq_btn(rig: &Rig, name: &str) -> egui::Rect {
 
 /// Scrolls the dialog's body with the mouse wheel until the button is inside the window, then clicks it.
 fn dq_scroll_click(rig: &mut Rig, name: &str) {
-    let _screen = rig.ctx.screen_rect();
+    let _screen = rig.ctx.content_rect();
     let title = format!("{}  Data-quality scorecard", theme::ph::SCALES);
     for _ in 0..40 {
         let b = dq_btn(rig, name);
@@ -2058,7 +2058,7 @@ fn dq_scroll_click(rig: &mut Rig, name: &str) {
         let dy = if b.top() <= body.top() + 4.0 { 60.0 } else { -60.0 };
         // scrolling is smoothed over time: let the clock run
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.3);
-        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         for _ in 0..3 {
             rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
             rig.draw(1);
@@ -2086,7 +2086,7 @@ fn p4_the_scorecard_dialog_fits_runs_the_sample_rules_and_opens_the_tabs_by_clic
         settle(&mut rig.app);
         rig.draw(8);
         let r_after = assert_dialog_fits(&rig.ctx, &title, &what);
-        assert!(r_after.window.height() <= rig.ctx.screen_rect().height(), "{what}: the dialog is not taller than the window");
+        assert!(r_after.window.height() <= rig.ctx.content_rect().height(), "{what}: the dialog is not taller than the window");
         let (_, shown) = rig.app.dq.shown.clone().map(|(a, b)| (a, b)).unwrap_or_else(|| panic!("{what}: {:?}", rig.app.dq.message));
         let p: Vec<String> = shown.result.rules.iter().map(|r| format!("{:.2}", r.pass_pct.expect("pct"))).collect();
         assert_eq!(p, vec!["90.00", "77.78", "80.00", "87.50", "90.00"], "{what}");
@@ -2333,7 +2333,7 @@ pub(super) fn mud_scroll_click(rig: &mut Rig, name: &str) {
         let at = body.center();
         let dy = if b.top() <= body.top() + 4.0 { 60.0 } else { -60.0 };
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.3);
-        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         for _ in 0..3 {
             rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
             rig.draw(1);
@@ -2412,7 +2412,7 @@ fn f2_four_tab_labels_fit_one_row_at_the_panels_minimum_width_at_both_scales() {
         rig.app.right_tab = RightTab::Steps;
         let p = rig.draw(6);
         assert_eq!(rig.app.right_panel_w, theme::RIGHT_PANEL_W, "{what}: the minimum width");
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let mut labels = tab_label_boxes(&p);
         assert_eq!(labels.len(), 3, "{what}: all three tab labels are drawn (v6 P2: no SQL tab): {labels:?}");
         labels.sort_by(|a, b| a.1.left().partial_cmp(&b.1.left()).unwrap_or(std::cmp::Ordering::Equal));
@@ -2496,7 +2496,7 @@ fn f2_the_chart_tab_has_a_pop_out_button_only_where_windows_work_and_the_window_
         rig.ctx.set_embed_viewports(false);
         let p = rig.draw(4);
         let pop = p.boxes.iter().find(|(t, _)| t.contains("Pop out")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Pop out"));
-        assert!(pop.left() >= rig.ctx.screen_rect().right() - theme::RIGHT_PANEL_W, "{what}: in the panel");
+        assert!(pop.left() >= rig.ctx.content_rect().right() - theme::RIGHT_PANEL_W, "{what}: in the panel");
         pclick(&mut rig, pop);
         // this backend has no second window: the chart is told "embedded" and docks back at once; a real one keeps it out
         assert_eq!(rig.app.chart_pop_requests, 1, "{what}: the click asked for the chart's own window");
@@ -2517,11 +2517,11 @@ fn f2_the_chart_tab_has_a_pop_out_button_only_where_windows_work_and_the_window_
         let mut last = None;
         for _ in 0..6 {
             settle(&mut rig.app);
-            let out = ctx2.run(input2.clone(), |c| rig.app.chart_popout_ui(c));
+            let out = ctx2.run_ui(input2.clone(), |c| rig.app.chart_popout_ui(c));
             last = Some(crate::ui::layout_tests::collect_painted(&out.shapes));
         }
         let q = last.expect("frames");
-        let screen2 = ctx2.screen_rect();
+        let screen2 = ctx2.content_rect();
         let plot = rig.app.chart.rects.plot.unwrap_or_else(|| panic!("{what}: the chart in its window"));
         assert!(inside(plot, screen2), "{what}: the plot {plot:?} is inside the window {screen2:?}");
         // the Phase 6 controls are all in the window; the studio sections of Phase 7 (they scroll) are not required to be

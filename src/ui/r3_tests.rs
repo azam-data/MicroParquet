@@ -133,7 +133,7 @@ fn r3_explore_charts_draw_at_125_percent_scaling_and_100_percent_zoom() {
         wait(&mut rig, page_done);
         let p = rig.draw(3);
         for item in &d.pages[1].items {
-            let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", "", item.id.clone()))).unwrap_or_else(|| panic!("{what}: '{}' is drawn", item.id));
+            let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::unique(("dash_chart", "", item.id.clone()))).unwrap_or_else(|| panic!("{what}: '{}' is drawn", item.id));
             assert_eq!(shown.layout.message, None, "{what}: '{:?}' at {:?}", item.title_override, shown.rect);
         }
         assert!(!p.boxes.iter().any(|(t, _)| t.contains("too small")), "{what}: a tile says it is too small");

@@ -216,11 +216,11 @@ fn q3b_write_shots() {
         if let Some(mut m) = column_menu::current(&r.ctx) {
             m.sub = true;
             m.frame = u64::MAX;
-            r.ctx.data_mut(|d| d.insert_temp(egui::Id::new("v6_column_menu"), m));
+            r.ctx.data_mut(|d| d.insert_temp(egui::Id::unique("v6_column_menu"), m));
         }
         r.draw(3);
         settle(&mut r.app);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("q3b_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("column-menu{}.png", if dark { "-dark" } else { "" }));

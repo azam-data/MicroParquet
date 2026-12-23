@@ -229,7 +229,7 @@ impl MicroParquetApp {
                     ui.label(format!("{}:", label));
                     ui.label(egui::RichText::new(&key.name).color(tk.muted));
                     let on = open.as_ref() == Some(key);
-                    let b = ui.add(egui::SelectableLabel::new(on, format!("{}  \u{25be}", summary)));
+                    let b = ui.add(egui::Button::selectable(on, format!("{}  \u{25be}", summary)));
                     rects.fields.push((format!("Values: {}", label), b.rect));
                     if b.clicked() {
                         toggle = Some(key.clone());
@@ -257,7 +257,7 @@ impl MicroParquetApp {
                     // a list of values of a column the chart does not use as a field has its own tick list here
                     if c.op == CondOp::InList && !hosts_by_field(&key) {
                         let on = open.as_ref() == Some(&key);
-                        let b = ui.add(egui::SelectableLabel::new(on, "Values  \u{25be}"));
+                        let b = ui.add(egui::Button::selectable(on, "Values  \u{25be}"));
                         rects.fields.push((format!("Filter {} values", i + 1), b.rect));
                         if b.clicked() {
                             toggle = Some(key.clone());
@@ -353,7 +353,7 @@ impl MicroParquetApp {
                             rects.fields.push((format!("Add value {}", slot + 1), e.rect));
                             if part.is_some() {
                                 let on = add_list == Some(slot);
-                                let b = ui.add(egui::SelectableLabel::new(on, "\u{25be}")).on_hover_text("Choose from the values in the table");
+                                let b = ui.add(egui::Button::selectable(on, "\u{25be}")).on_hover_text("Choose from the values in the table");
                                 rects.fields.push((format!("Add list {}", slot + 1), b.rect));
                                 if b.clicked() {
                                     add_list = if on { None } else { Some(slot) };

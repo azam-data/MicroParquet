@@ -136,7 +136,7 @@ fn p3_write_shots() {
             r.app.active_tab = i;
         }
         r.draw(6);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("p3_{}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("Visuals-PythonChart{}.png", if dark { "-dark" } else { "" }));

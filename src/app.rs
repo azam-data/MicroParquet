@@ -340,10 +340,6 @@ pub struct MicroParquetApp {
     pub recent_commands: Vec<micro_parquet::commands::CommandId>,
     pub(crate) dark_mode: bool,
     pub(crate) ui_zoom: f32,
-    /// v6 D6: no zoom is saved, so the first frame that knows the system's scale picks one (`theme::screen_zoom`).
-    pub(crate) zoom_from_screen: bool,
-    /// The zoom picked that way: the default Ctrl+0 goes back to while none is saved.
-    pub(crate) screen_zoom: Option<f32>,
     /// The window should open maximised; cleared once it is (or after a few seconds, so a manual restore is never undone).
     pub(crate) maximize_wanted: bool,
     /// Frames spent asking the system to maximise the window.
@@ -578,8 +574,6 @@ impl MicroParquetApp {
             recent_commands,
             dark_mode: false,
             ui_zoom: start_zoom,
-            zoom_from_screen: settings.default_zoom.is_none(),
-            screen_zoom: None,
             maximize_wanted: false,
             maximise_guard: MaximiseGuard::default(),
             window_maximized_now: None,
@@ -709,8 +703,8 @@ impl MicroParquetApp {
 }
 
 impl eframe::App for MicroParquetApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.frame_ui(ctx);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame_ui(ui);
     }
 
     /// v6: the window is cleared with the page colour, not eframe's near-black (see `theme::window_clear`).
@@ -760,12 +754,12 @@ impl MicroParquetApp {
 
     /// One frame of the whole window: panels, central table, dialogs. (Tests draw it in a
     /// headless egui context at a given window size and scale.)
-    pub(crate) fn frame_ui(&mut self, ctx: &egui::Context) {
+    pub(crate) fn frame_ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         // A PII key created by a pipeline nobody announced it for is never silent.
         if let Some(note) = take_pii_key_created_note() {
             self.status_message = note;
         }
-        self.pick_screen_zoom(ctx);
         self.keep_maximised(ctx);
         self.poll_jobs(ctx);
         self.project_tick(ctx);
@@ -790,36 +784,36 @@ impl MicroParquetApp {
         // R6: the new shell has the prototype's top bar and a toolbar row in the Data, Visuals and Model panels; the
         // Classic layout (MicroParquet only, for one release) keeps the menu bar.
         let bar_h = if self.use_shell6_rail {
-            self.ws.bar_rects = self.render_shell_top_bar(ctx);
+            self.ws.bar_rects = self.render_shell_top_bar(ui);
             theme::SHELL_TOP_BAR_H
         } else {
-            self.ws.bar_rects = self.render_top_bar(ctx);
+            self.ws.bar_rects = self.render_top_bar(ui);
             theme::TOP_BAR_H
         };
-        self.render_status_bar(ctx);
-        self.render_rail(ctx);
+        self.render_status_bar(ui);
+        self.render_rail(ui);
         // the tabs belong to the Data page (v6 V1: Visuals has its own tab bar under the visual)
         if !self.use_shell6_rail || matches!(self.shell6.active_panel, micro_parquet::shell6::Panel6::Data) {
-            self.render_tab_strip_panel(ctx);
+            self.render_tab_strip_panel(ui);
         }
-        self.render_sources_pane(ctx);
+        self.render_sources_pane(ui);
         // Modal dialogs may cover the right panel: their area is the window less the top bar, the
         // tab strip and the status bar. (The central panel takes the rest, so egui cannot be
         // asked for it later.) Only the non-modal panels keep clear of the right panel.
         // (a dialog may cover the rail, and in the Model view, which has no tab strip, it still stays clear of that strip's place)
-        let mut area = ctx.available_rect();
-        area.set_left(ctx.screen_rect().left());
+        let mut area = ui.available_rect_before_wrap();
+        area.set_left(ctx.content_rect().left());
         area.set_top(area.top().max(bar_h + theme::TAB_STRIP_H));
         theme::set_dialog_area(ctx, area);
-        self.render_assistant_panel(ctx);
-        self.render_right_panel(ctx);
-        theme::set_central_area(ctx, ctx.available_rect());
+        self.render_assistant_panel(ui);
+        self.render_right_panel(ui);
+        theme::set_central_area(ctx, ui.available_rect_before_wrap());
 
         // Central workspace: the shell's nine pages (Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report).
         let tk = theme::active_tokens(self.dark_mode);
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_CENTRAL))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_CENTRAL))
+            .show(ui, |ui| {
                 if self.use_shell6_rail {
                     match self.shell6.active_panel {
                         micro_parquet::shell6::Panel6::Home => {
@@ -901,7 +895,7 @@ impl MicroParquetApp {
 impl MicroParquetApp {
     pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> egui::Response {
         use micro_parquet::commands::{CommandGroup, CommandId};
-        ui.menu_button("File", |ui| {
+        crate::ui::kit::overlays::menu_button(ui, "File", |ui| {
             for c in micro_parquet::commands::in_group(CommandGroup::File) {
                 if matches!(c.id, CommandId::ProjectNew | CommandId::SaveMacro | CommandId::Quit) {
                     ui.separator();
@@ -909,14 +903,14 @@ impl MicroParquetApp {
                 if c.id == CommandId::ProjectRecent {
                     // the last projects, newest first (the same list is in Ctrl+K as "Open recent project…")
                     let recent = self.settings.recent_projects.clone();
-                    ui.menu_button(format!("{}  Open recent project", ui::commands::command_icon(c.id)), |ui| {
+                    crate::ui::kit::overlays::menu_button(ui, format!("{}  Open recent project", ui::commands::command_icon(c.id)), |ui| {
                         if recent.is_empty() {
                             ui.add_enabled(false, egui::Button::new("No recent projects"));
                         }
                         for p in &recent {
                             let path = PathBuf::from(p);
                             if ui.button(micro_parquet::project::project_name(&path)).on_hover_text(p).clicked() {
-                                ui.close_menu();
+                                ui.close();
                                 self.project_request(ui::project::AfterPrompt::OpenPath(path));
                             }
                         }
@@ -931,7 +925,7 @@ impl MicroParquetApp {
 
     /// The Settings menu: the dialog, the theme and the zoom. Everything else is a section of the dialog.
     pub(crate) fn settings_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> egui::Response {
-        ui.menu_button("Settings", |ui| {
+        crate::ui::kit::overlays::menu_button(ui, "Settings", |ui| {
             self.command_menu_item(ui, ctx, micro_parquet::commands::CommandId::Settings);
             ui.separator();
             let theme_label = if self.dark_mode { "Switch to Light Theme" } else { "Switch to Dark Theme" };
@@ -940,7 +934,7 @@ impl MicroParquetApp {
                 theme::apply_ui_theme(ctx, self.dark_mode, self.ui_zoom);
             }
             let zoom_title = format!("Zoom  {}", ui::zoom::percent_text(self.ui_zoom));
-            ui.menu_button(zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
+            crate::ui::kit::overlays::menu_button(ui, zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
             #[cfg(feature = "banking")]
             {
                 ui.separator();
@@ -960,7 +954,7 @@ impl MicroParquetApp {
                     } else {
                         "Switched to Classic layout.".to_string()
                     };
-                    ui.close_menu();
+                    ui.close();
                 }
             }
         })
@@ -993,7 +987,7 @@ impl MicroParquetApp {
 
     /// Ctrl+C copies the table, unless a text box (or a dialog's text) has the keyboard.
     pub(crate) fn handle_copy_shortcut(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() || self.tabs.is_empty() || self.active_tool != ActiveToolModal::None || self.command_open {
+        if ctx.egui_wants_keyboard_input() || self.tabs.is_empty() || self.active_tool != ActiveToolModal::None || self.command_open {
             return;
         }
         if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
@@ -1020,10 +1014,10 @@ impl MicroParquetApp {
     /// The search box on the right of the toolbar ("Search actions and columns", Ctrl K).
     pub(crate) fn command_box(&mut self, ui: &mut egui::Ui, width: f32) -> egui::Response {
         let tk = *theme::tokens(self.dark_mode);
-        let resp = egui::Frame::none()
+        let resp = egui::Frame::NONE
             .fill(tk.accent_soft)
             .stroke(theme::line(tk.accent_soft_border))
-            .rounding(egui::Rounding::same(theme::RADIUS_PANEL))
+            .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
             .inner_margin(theme::MARGIN_SEARCH_BOX)
             .show(ui, |ui| {
                 ui.set_width((width - theme::SEARCH_FRAME_PAD).max(0.0));
@@ -1034,10 +1028,10 @@ impl MicroParquetApp {
                     // a very narrow box keeps the icon and "Search…"; the Ctrl K badge needs room
                     if width >= theme::SEARCH_BADGE_MIN_W {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            egui::Frame::none()
+                            egui::Frame::NONE
                                 .fill(tk.surface)
                                 .stroke(theme::line(tk.border))
-                                .rounding(egui::Rounding::same(theme::RADIUS_SMALL))
+                                .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_SMALL))
                                 .inner_margin(theme::MARGIN_KEYCAP)
                                 .show(ui, |ui| {
                                     ui.label(theme::mono("Ctrl K").size(theme::TEXT_KEYCAP).color(tk.muted));
@@ -1391,7 +1385,7 @@ impl MicroParquetApp {
         egui::Window::new("Import Warnings")
             .collapsible(false)
             .resizable(true)
-            .default_width(480.0)
+            .default_width(480.0 + 2.0 * theme::SPACE_M + 2.0 * theme::LINE_W)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.label(
@@ -1429,7 +1423,7 @@ impl MicroParquetApp {
         egui::Window::new("Paste Table from Clipboard")
             .collapsible(false)
             .resizable(true)
-            .default_width(520.0)
+            .default_width(520.0 + 2.0 * theme::SPACE_M + 2.0 * theme::LINE_W)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.label("Paste tab-, comma-, semicolon-, or pipe-separated rows below (Ctrl+V):");

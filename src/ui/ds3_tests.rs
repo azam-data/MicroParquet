@@ -36,8 +36,14 @@ fn ds3_idle_12_tile_dashboard_has_zero_layout_calls_and_zero_idle_repaints() {
     app.ws.view = View::Dashboard;
 
     // Warm up 4 frames so layout and caches settle.
+    // (the clock runs, as it does in the app: egui 0.38 fades scroll bars in over time)
+    let mut t = 0.0;
+    let mut tick = |input: &egui::RawInput| {
+        t += 0.5;
+        egui::RawInput { time: Some(t), ..input.clone() }
+    };
     for _ in 0..4 {
-        let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let _ = ctx.run_ui(tick(&input), |c| app.frame_ui(c));
     }
 
     reset_chart_layout_call_count();
@@ -45,7 +51,7 @@ fn ds3_idle_12_tile_dashboard_has_zero_layout_calls_and_zero_idle_repaints() {
     let runs_before = app.dashboard_ui.tick_runs;
 
     for _ in 0..5 {
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(tick(&input), |c| app.frame_ui(c));
         assert!(!out.shapes.is_empty());
     }
 
@@ -96,10 +102,10 @@ fn ds3_chart_layout_cache_misses_on_each_input_change() {
     let run_once = |ctx: &egui::Context, d: &ChartData, o: &LayoutOpts, w: f32, h: f32| {
         let mut inp = input.clone();
         inp.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w + 40.0, h + 40.0)));
-        let _ = ctx.run(inp, |c| {
+        let _ = ctx.run_ui(inp, |c| {
             egui::CentralPanel::default().show(c, |ui| {
                 ui.allocate_ui(egui::vec2(w, h), |ui| {
-                    let _ = show_chart(ui, egui::Id::new("ds3_cache_test"), d, o, Some(h));
+                    let _ = show_chart(ui, egui::Id::unique("ds3_cache_test"), d, o, Some(h));
                 });
             });
         });
@@ -169,9 +175,9 @@ fn ds3_dense_5000_point_line_chart_downsamples_and_batches_shapes() {
     theme::apply_ui_theme(&ctx, false, 1.0);
 
     let mut crosshair_count = 0usize;
-    let out = ctx.run(input, |c| {
+    let out = ctx.run_ui(input, |c| {
         egui::CentralPanel::default().show(c, |ui| {
-            let shown = show_chart(ui, egui::Id::new("ds3_5k_line"), &data, &opts, Some(500.0));
+            let shown = show_chart(ui, egui::Id::unique("ds3_5k_line"), &data, &opts, Some(500.0));
             crosshair_count = shown.layout.crosshairs.len();
         });
     });
@@ -193,8 +199,8 @@ fn ds3_reduce_motion_and_skeleton_tile_behaviour() {
     theme::apply_ui_theme(&ctx, false, 1.0);
 
     let mut prog_reduced = 0.0;
-    let out = ctx.run(input, |c| {
-        prog_reduced = motion::progress(c, egui::Id::new("ds3_anim"), true, 240, true);
+    let out = ctx.run_ui(input, |c| {
+        prog_reduced = motion::progress(c, egui::Id::unique("ds3_anim"), true, 240, true);
         egui::CentralPanel::default().show(c, |ui| {
             motion::draw_skeleton_tile(ui, true);
         });

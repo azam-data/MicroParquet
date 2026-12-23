@@ -25,7 +25,7 @@ pub(crate) fn screen(ppp: f32, w: f32, h: f32) -> (egui::Context, egui::RawInput
 /// Runs `n` whole frames of the app.
 pub(crate) fn frames(app: &mut MicroParquetApp, ctx: &egui::Context, input: &egui::RawInput, n: usize) {
     for _ in 0..n {
-        let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let _ = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
     }
 }
 
@@ -42,7 +42,7 @@ pub(crate) fn assert_dialog_fits(ctx: &egui::Context, title: &str, what: &str) -
 
 fn check_report(ctx: &egui::Context, r: theme::DialogReport, what: &str) {
     let area = theme::dialog_area(ctx);
-    let screen = ctx.screen_rect();
+    let screen = ctx.content_rect();
     assert!(inside(area, screen), "{what}: the area {area:?} is inside the window {screen:?}");
     // the area is the window less the top bar, the tab strip and the status bar: it covers the right panel
     assert!((area.width() - screen.width()).abs() < 0.5, "{what}: the area spans the window's width (the right panel too): {area:?}");
@@ -67,7 +67,7 @@ fn schema_dialog_with_40_columns_keeps_its_header_and_cards_inside_the_window_at
         let (ctx, input) = screen(ppp, w, h);
         app.pending_csv_modal = Some(schema_modal(5, 40, false));
         for frame in 0..8 {
-            let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
+            let _ = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
             // from the first visible frame on (the first is the invisible sizing pass)
             if frame >= 2 {
                 assert_dialog_fits(&ctx, crate::ui::schema::SCHEMA_TITLE_CSV, &format!("{what}, frame {frame}"));
@@ -140,7 +140,7 @@ fn a_modal_dialog_may_cover_the_right_panel_and_the_schema_dialog_is_not_squeeze
     assert!(r.window.right() > central.right(), "it covers the right panel: dialog {:?}, central area {central:?}", r.window);
     assert!(inside(r.footer, area.shrink(theme::DIALOG_EDGE)), "the footer {:?} is inside the area {area:?}", r.footer);
     // on screen
-    assert!(r.footer.right() <= ctx.screen_rect().right() && r.footer.bottom() <= ctx.screen_rect().bottom() - theme::STATUS_BAR_H);
+    assert!(r.footer.right() <= ctx.content_rect().right() && r.footer.bottom() <= ctx.content_rect().bottom() - theme::STATUS_BAR_H);
 }
 
 #[test]
@@ -291,7 +291,7 @@ fn the_main_tables_heading_block_stays_inside_its_frame_and_clear_of_the_right_p
         let (ctx, input) = screen(ppp, w, h);
         frames(&mut app, &ctx, &input, 6);
         let area = theme::central_area(&ctx);
-        let screen_rect = ctx.screen_rect();
+        let screen_rect = ctx.content_rect();
         // the right panel is what lies between the central area and the window's right edge
         let right_panel = egui::Rect::from_min_max(egui::pos2(area.right(), area.top()), egui::pos2(screen_rect.right(), screen_rect.bottom()));
         assert!(right_panel.width() >= theme::RIGHT_PANEL_W - 1.0, "ppp {ppp} {w}x{h}: right panel {right_panel:?}");
@@ -330,7 +330,7 @@ fn the_heading_block_stays_put_while_the_rows_scroll_up_and_down() {
         let (ctx, input) = screen(ppp, w, h);
         frames(&mut app, &ctx, &input, 6);
         let painted = |app: &mut MicroParquetApp| {
-            let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+            let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
             collect_painted(&out.shapes)
         };
         let before = crate::ui::table::grid_report(&ctx, id).expect("table");
@@ -385,7 +385,7 @@ fn the_row_count_note_is_grey_when_quotes_explain_it_and_a_warning_when_not_with
         let paint = |app: &mut MicroParquetApp| {
             let mut p = None;
             for _ in 0..4 {
-                let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+                let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
                 p = Some(collect_painted(&out.shapes));
             }
             p.expect("frames")
@@ -455,12 +455,12 @@ fn the_status_bar_never_passes_the_window_width_and_cuts_a_long_message_with_dot
         let (ctx, input) = screen(ppp, w, h);
         let mut painted = None;
         for _ in 0..5 {
-            let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+            let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
             painted = Some(collect_painted(&out.shapes));
         }
         let p = painted.expect("frames");
         let rep = status_report(&ctx).expect("status bar");
-        let screen_rect = ctx.screen_rect();
+        let screen_rect = ctx.content_rect();
         assert!(inside(rep.bar, screen_rect), "{what}: bar {:?} in window {screen_rect:?}", rep.bar);
         assert!(inside(rep.messages, rep.bar) && rep.messages.left() >= rep.left.right() - 0.5, "{what}: the Messages button {:?} sits right of {:?}", rep.messages, rep.left);
         assert!(rep.content.right() <= rep.left.right() + 0.5, "{what}: the items {:?} stay left of the button, inside {:?}: {:?}", rep.content, rep.left, p.texts.iter().filter(|(_, pos, _)| pos.y >= rep.bar.top()).map(|(t, pos, _)| (t.clone(), pos.x)).collect::<Vec<_>>());
@@ -492,14 +492,14 @@ fn a_short_message_is_whole_and_the_full_text_shows_on_hover_when_it_is_cut() {
     open_wide_tab(&mut app);
     app.status_message = "Copied formatted table to clipboard.".into();
     frames(&mut app, &ctx, &input, 4);
-    let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+    let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
     let p = collect_painted(&out.shapes);
     assert!(p.texts.iter().any(|(t, _, _)| t == "Copied formatted table to clipboard."), "a short message is shown whole");
     // a long one is cut; hovering it shows all of it
     let long = "x".repeat(400) + " THE END";
     app.status_message = long.clone();
     frames(&mut app, &ctx, &input, 4);
-    let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+    let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
     let p = collect_painted(&out.shapes);
     let (cut, pos) = p.shown.iter().find(|(t, _)| t.starts_with("xxxx") && t.ends_with('\u{2026}')).expect("the cut message").clone();
     assert!(cut.len() < long.len());
@@ -509,7 +509,7 @@ fn a_short_message_is_whole_and_the_full_text_shows_on_hover_when_it_is_cut() {
         inp.time = Some(10.0 + i as f64 * 0.05);
         inp.predicted_dt = 0.05;
         inp.events = vec![egui::Event::PointerMoved(pos + egui::vec2(20.0, 6.0))];
-        let out = ctx.run(inp, |c| app.frame_ui(c));
+        let out = ctx.run_ui(inp, |c| app.frame_ui(c));
         shown = collect_painted(&out.shapes).texts.iter().any(|(t, _, _)| *t == long);
     }
     assert!(shown, "the whole text is the tooltip of the cut message");
@@ -536,7 +536,7 @@ fn messages_keeps_the_last_fifty_newest_first() {
         frames(&mut app, &ctx, &input, 6);
         let r = theme::dialog_report(&ctx, "Messages").unwrap_or_else(|| panic!("ppp {ppp}: Messages not drawn"));
         check_report(&ctx, r, &format!("ppp {ppp} Messages"));
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         let p = collect_painted(&out.shapes);
         // newest first
         let bar_top = crate::ui::status::status_report(&ctx).expect("status bar").bar.top();
@@ -568,7 +568,7 @@ fn blank_cells_show_a_muted_dash_never_the_word_null() {
         open_tab(&mut app, src, vec![]);
         let (ctx, input) = screen(ppp, w, h);
         frames(&mut app, &ctx, &input, 5);
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         let p = collect_painted(&out.shapes);
         let area = theme::central_area(&ctx);
         let in_table = |pos: &egui::Pos2| area.contains(*pos);
@@ -604,7 +604,7 @@ fn delta_vs_source_is_grey_after_filters_and_a_warning_only_without_one() {
         let paint = |app: &mut MicroParquetApp| {
             let mut p = None;
             for _ in 0..4 {
-                let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+                let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
                 p = Some(collect_painted(&out.shapes));
             }
             p.expect("frames")
@@ -672,7 +672,7 @@ fn schema_dialog_buttons_are_in_the_header_right_aligned_and_the_cards_come_in_o
         ctx.set_embed_viewports(false); // as eframe's windows: the Pop out button is offered
         let mut p = None;
         for _ in 0..8 {
-            let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+            let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
             p = Some(collect_painted(&out.shapes));
         }
         let p = p.expect("frames");
@@ -723,7 +723,7 @@ fn enter_locks_the_schema_and_esc_cancels_it() {
         assert!(app.pending_csv_modal.is_some());
         let mut with_key = input.clone();
         with_key.events = key(key_pressed);
-        let _ = ctx.run(with_key, |c| app.frame_ui(c));
+        let _ = ctx.run_ui(with_key, |c| app.frame_ui(c));
         assert!(app.pending_csv_modal.is_none(), "{key_pressed:?} closes the dialog");
         // Enter starts opening the file in a tab (the job says "Loading…"), Esc starts nothing
         assert_eq!(app.status_message.starts_with("Loading"), opens, "{key_pressed:?}: status '{}'", app.status_message);
@@ -756,18 +756,18 @@ fn keys_decide_only_when_no_button_was_clicked_and_convert_only_dialogs_convert(
 fn enter_in_a_text_field_or_with_a_list_open_does_not_close_the_dialog() {
     let (ctx, input) = screen(1.05, 1219.05, 685.71);
     // a focused widget (a button reached with Tab, a field being edited) takes Enter itself
-    let id = egui::Id::new("some_field");
+    let id = egui::Id::unique("some_field");
     let mut with_key = input.clone();
     with_key.events = key(egui::Key::Enter);
     let mut keys = None;
-    let _ = ctx.run(input.clone(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    let _ = ctx.run_ui(input.clone(), |root| {
+        egui::CentralPanel::default().show(root, |ui| {
             let mut s = String::new();
             let r = ui.add(egui::TextEdit::singleline(&mut s).id(id));
             r.request_focus();
         });
     });
-    let _ = ctx.run(with_key, |ctx| {
+    let _ = ctx.run_pass(with_key, |ctx| {
         keys = Some(SchemaKeys::read(ctx));
     });
     let k = keys.expect("read");
@@ -783,7 +783,7 @@ fn pop_out_shows_a_button_only_where_native_windows_work_and_docks_back_where_th
     assert!(ctx.embed_viewports());
     let mut p = None;
     for _ in 0..4 {
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         p = Some(collect_painted(&out.shapes));
     }
     assert!(!p.expect("p").texts.iter().any(|(t, _, _)| t.contains("Pop out")), "no Pop out when windows cannot be opened");
@@ -791,7 +791,7 @@ fn pop_out_shows_a_button_only_where_native_windows_work_and_docks_back_where_th
     ctx.set_embed_viewports(false);
     let mut p = None;
     for _ in 0..3 {
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         p = Some(collect_painted(&out.shapes));
     }
     let b = box_of(&p.expect("p"), "Pop out");
@@ -799,7 +799,7 @@ fn pop_out_shows_a_button_only_where_native_windows_work_and_docks_back_where_th
     let run = |events: Vec<egui::Event>, app: &mut MicroParquetApp| {
         let mut i = input.clone();
         i.events = events;
-        let _ = ctx.run(i, |c| app.frame_ui(c));
+        let _ = ctx.run_ui(i, |c| app.frame_ui(c));
     };
     run(vec![egui::Event::PointerMoved(b.center())], &mut app);
     run(vec![click(true)], &mut app);
@@ -825,11 +825,11 @@ fn the_pop_out_window_has_the_same_header_and_cards_at_its_default_and_maximised
         let mut p = None;
         for _ in 0..6 {
             let mut out = SchemaOutcome::default();
-            let o = ctx.run(input.clone(), |c| rects = Some(app.schema_viewport_ui(c, &mut modal, &mut out)));
+            let o = ctx.run_ui(input.clone(), |c| rects = Some(app.schema_viewport_ui(c, &mut modal, &mut out)));
             p = Some(collect_painted(&o.shapes));
         }
         let (r, p) = (rects.expect("rects"), p.expect("p"));
-        let win = ctx.screen_rect();
+        let win = ctx.content_rect();
         let (dock, lock, cancel) = (box_of(&p, "Dock"), box_of(&p, "Lock Schema & Open"), box_of(&p, "Cancel"));
         eprintln!("{what}: reading {:?}\n  columns {:?}\n  preview {:?}\n  Dock {dock:?} Lock {lock:?} Cancel {cancel:?}", r.reading, r.columns, r.preview);
         assert!(inside(dock, win) && inside(lock, win) && inside(cancel, win), "{what}: header buttons are in the window {win:?}");
@@ -878,7 +878,7 @@ fn nothing_in_the_steps_panel_passes_its_inner_width_at_both_scales() {
                 app.confirm_delete_step = if confirm { sel } else { None };
                 let mut p = None;
                 for _ in 0..3 {
-                    let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+                    let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
                     p = Some(collect_painted(&out.shapes));
                 }
                 let what = format!("ppp {ppp} {w}x{h}, selected {sel:?}, confirm {confirm}");
@@ -937,7 +937,7 @@ fn a_60_character_title_and_a_7_digit_count_keep_the_tag_off_the_title_line_and_
             let mut rects = None;
             let mut p = None;
             for _ in 0..3 {
-                let out = ctx.run(input.clone(), |c| {
+                let out = ctx.run_ui(input.clone(), |c| {
                     egui::CentralPanel::default().show(c, |ui| {
                         ui.allocate_ui(egui::vec2(row_w, 200.0), |ui| {
                             let spec = StepRowSpec { title, struck: false, title_color: tk.ink, tag, count, detail, detail_color: tk.muted, code: false };
@@ -997,7 +997,7 @@ fn the_conditional_column_dialog_offers_a_column_on_the_right_and_a_blank_result
         let (ctx, input) = screen(ppp, w, h);
         let mut p = None;
         for _ in 0..8 {
-            let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+            let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
             p = Some(collect_painted(&out.shapes));
         }
         let p = p.expect("frames");
@@ -1029,13 +1029,13 @@ fn the_search_overlay_closes_on_a_click_outside_on_esc_and_when_the_window_loses
         let src = parquet_source(&app.paths.root_dir.clone(), "loans", loans_frame());
         open_tab(&mut app, src, vec![]);
         let (ctx, input) = screen(ppp, w, h);
-        let id = egui::Id::new("command_palette");
+        let id = egui::Id::unique("command_palette");
         let area = |ctx: &egui::Context| ctx.memory(|m| m.area_rect(id));
         let step = |app: &mut MicroParquetApp, events: Vec<egui::Event>, focused: bool| {
             let mut i = input.clone();
             i.events = events;
             i.focused = focused;
-            let _ = ctx.run(i, |c| app.frame_ui(c));
+            let _ = ctx.run_ui(i, |c| app.frame_ui(c));
         };
         let press = |pos: egui::Pos2| vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }];
         let release = |pos: egui::Pos2| vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }];
@@ -1109,7 +1109,7 @@ fn the_rate_profile_dialog_shows_its_settings_and_the_labels_and_makes_the_step(
         assert_eq!(app.active_tool, ActiveToolModal::RateBand, "{what}: Ctrl+K / the Banking menu opens it");
         let mut p = None;
         for _ in 0..8 {
-            let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+            let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
             p = Some(collect_painted(&out.shapes));
         }
         let p = p.expect("frames");
@@ -1133,7 +1133,7 @@ fn the_rate_profile_dialog_shows_its_settings_and_the_labels_and_makes_the_step(
         // a bad setting: the step cannot be made and the dialog says why
         app.rate_band.step = 4.0;
         assert!(app.tool_step(&ActiveToolModal::RateBand).is_none());
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         let p = collect_painted(&out.shapes);
         assert!(p.boxes.iter().any(|(t, _)| t.contains("whole number of steps")), "{what}: the error is shown");
         eprintln!("{what}: dialog {:?} body {:?}", r.window, r.body);
@@ -1144,8 +1144,8 @@ fn the_rate_profile_dialog_shows_its_settings_and_the_labels_and_makes_the_step(
 fn the_en_dash_and_the_at_least_sign_of_the_rate_labels_exist_in_every_font_the_table_uses() {
     let ctx = egui::Context::default();
     theme::load_fonts(&ctx);
-    let _ = ctx.run(Default::default(), |_| {});
-    let missing: Vec<String> = ctx.fonts(|f| {
+    let _ = ctx.run_pass(Default::default(), |_| {});
+    let missing: Vec<String> = ctx.fonts_mut(|f| {
         let mut m = Vec::new();
         for fam in [egui::FontFamily::Proportional, theme::family_semibold(), theme::family_bold(), egui::FontFamily::Monospace] {
             let id = egui::FontId::new(14.0, fam.clone());

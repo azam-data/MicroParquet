@@ -21,15 +21,15 @@ pub fn tab_item(ui: &mut egui::Ui, title: &str, selected: bool, closable: bool) 
     };
     let mut clicked = false;
     let mut closed = false;
-    let resp = egui::Frame::none()
+    let resp = egui::Frame::NONE
         .fill(fill)
         .stroke(if selected {
             egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.lines.border_subtle))
         } else {
             egui::Stroke::NONE
         })
-        .rounding(egui::Rounding { nw: radius::CONTROL, ne: radius::CONTROL, sw: 0.0, se: 0.0 })
-        .inner_margin(egui::Margin::symmetric(spacing::SM, 5.0))
+        .corner_radius(egui::epaint::CornerRadiusF32 { nw: radius::CONTROL, ne: radius::CONTROL, sw: 0.0, se: 0.0 })
+        .inner_margin(egui::epaint::MarginF32::symmetric(spacing::SM, 5.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = spacing::XS;
@@ -99,7 +99,7 @@ pub fn rail_item_sized(ui: &mut egui::Ui, glyph: &str, label: &str, selected: bo
     } else {
         fill
     };
-    ui.painter().rect_filled(rect, egui::Rounding::same(radius::CONTROL), fill);
+    ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(radius::CONTROL), fill);
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(18.0), fg);
     if selected {
         ui.painter().line_segment(
@@ -155,9 +155,9 @@ pub fn breadcrumb(ui: &mut egui::Ui, segments: &[&str]) -> Option<usize> {
 /// Single-row toolbar container with bottom hairline divider.
 pub fn toolbar_row(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     let pal = active_palette(ui.visuals().dark_mode);
-    let resp = egui::Frame::none()
+    let resp = egui::Frame::NONE
         .fill(theme::rgb(pal.surfaces.surface))
-        .inner_margin(egui::Margin::symmetric(spacing::MD, spacing::XS))
+        .inner_margin(egui::epaint::MarginF32::symmetric(spacing::MD, spacing::XS))
         .show(ui, |ui| {
             // R6: a toolbar wraps in a narrow panel instead of running past its edge
             ui.horizontal_wrapped(|ui| {

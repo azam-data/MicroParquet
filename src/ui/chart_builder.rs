@@ -59,7 +59,7 @@ impl MicroParquetApp {
         }
         let tk = *theme::tokens(self.dark_mode);
         // Esc closes the dialog, unless a text box or a drop-down list has it (they close first)
-        let esc_busy = ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open());
+        let esc_busy = ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx);
         let mut close = !self.command_open && !esc_busy && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let can_pop = !ctx.embed_viewports();
         let tab_title = self.tabs.iter().find(|t| Some(t.id) == self.chart.tab_id).or_else(|| self.tabs.get(self.active_tab)).map(|t| t.title.clone()).unwrap_or_default();

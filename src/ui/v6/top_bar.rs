@@ -61,7 +61,7 @@ pub fn sync_window_frame(ctx: &egui::Context, own_bar: bool) {
     if !WINDOW_BUTTONS {
         return;
     }
-    let id = egui::Id::new("shell_own_title_bar");
+    let id = egui::Id::unique("shell_own_title_bar");
     // the window starts with its frame off (`own_title_bar`)
     let now = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
     if now != own_bar {
@@ -97,7 +97,7 @@ fn xs_button<'a>(ctx: &egui::Context, label: &str, c: &super::ShellColours) -> e
         Some(img) => egui::Button::image_and_text(img, words),
         None => egui::Button::new(words),
     };
-    button.fill(c.surface).stroke(theme::line(c.border)).rounding(theme::SHELL_BTN_RADIUS)
+    button.fill(c.surface).stroke(theme::line(c.border)).corner_radius(theme::SHELL_BTN_RADIUS)
 }
 
 fn xs_button_w(ui: &egui::Ui, label: &str) -> f32 {
@@ -140,17 +140,17 @@ pub(crate) fn seg(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str,
 
 /// `seg`, where `on_too` also reports a click on the chosen item (the PDF page starts marking from it).
 pub(crate) fn seg_with(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], tip: &str, c: &super::ShellColours, on_too: bool) -> Option<usize> {
-    ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, c.elevated, theme::line(c.border));
+    ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, c.elevated, theme::line(c.border), egui::StrokeKind::Middle);
     let inner = rect.shrink(1.0 + theme::SHELL_SEG_PAD);
     let mut x = inner.left();
     let mut picked = None;
-    ui.interact(rect, egui::Id::new(id), egui::Sense::hover()).on_hover_text(tip);
+    ui.interact(rect, egui::Id::unique(id), egui::Sense::hover()).on_hover_text(tip);
     for (i, (label, on)) in items.iter().enumerate() {
         let r = egui::Rect::from_min_size(egui::pos2(x, inner.top()), egui::vec2(seg_button_w(ui, label), inner.height()));
         x = r.right() + theme::SHELL_SEG_GAP;
-        let resp = ui.interact(r, egui::Id::new((id, i)), egui::Sense::click());
+        let resp = ui.interact(r, egui::Id::unique((id, i)), egui::Sense::click());
         if *on {
-            ui.painter().add(egui::epaint::Shadow { offset: egui::vec2(0.0, 1.0), blur: 2.0, spread: 0.0, color: c.shadow }.as_shape(r, theme::SHELL_SEG_BTN_RADIUS));
+            ui.painter().add(egui::epaint::Shadow { offset: [0, 1], blur: 2, spread: 0, color: c.shadow }.as_shape(r, theme::SHELL_SEG_BTN_RADIUS));
             ui.painter().rect_filled(r, theme::SHELL_SEG_BTN_RADIUS, c.surface);
         }
         let colour = if *on || resp.hovered() { c.text } else { c.text2 };
@@ -182,8 +182,8 @@ pub fn paint_shell_logo(p: &egui::Painter, r: egui::Rect, accent: egui::Color32)
     p.rect_filled(egui::Rect::from_min_max(at(2.0, 2.0), at(22.0, 22.0)), 5.5 * s, accent);
     // the stem, the bowl (round on its right) and the bowl's hole
     p.rect_filled(egui::Rect::from_min_max(at(7.5, 7.5), at(10.2, 16.5)), 0.0, white);
-    p.rect_filled(egui::Rect::from_min_max(at(10.0, 7.5), at(16.2, 13.5)), egui::Rounding { nw: 0.0, sw: 0.0, ne: 3.0 * s, se: 3.0 * s }, white);
-    p.rect_filled(egui::Rect::from_min_max(at(10.2, 9.7), at(13.8, 11.3)), egui::Rounding { nw: 0.0, sw: 0.0, ne: 0.8 * s, se: 0.8 * s }, accent);
+    p.rect_filled(egui::Rect::from_min_max(at(10.0, 7.5), at(16.2, 13.5)), egui::epaint::CornerRadiusF32 { nw: 0.0, sw: 0.0, ne: 3.0 * s, se: 3.0 * s }, white);
+    p.rect_filled(egui::Rect::from_min_max(at(10.2, 9.7), at(13.8, 11.3)), egui::epaint::CornerRadiusF32 { nw: 0.0, sw: 0.0, ne: 0.8 * s, se: 0.8 * s }, accent);
 }
 
 /// A window with no system frame is resized from a thin band along its edges (not when maximised).
@@ -191,7 +191,7 @@ fn window_edges(ctx: &egui::Context) {
     if !WINDOW_BUTTONS || ctx.input(|i| i.viewport().maximized).unwrap_or(false) {
         return;
     }
-    let screen = ctx.screen_rect();
+    let screen = ctx.content_rect();
     let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else {
         return;
     };
@@ -251,21 +251,23 @@ impl MicroParquetApp {
         }
     }
 
-    pub(crate) fn render_shell_top_bar(&mut self, ctx: &egui::Context) -> BarRects {
+    pub(crate) fn render_shell_top_bar(&mut self, ui: &mut egui::Ui) -> BarRects {
+        let ctx = &ui.ctx().clone();
         sync_window_frame(ctx, true);
         window_edges(ctx);
         let c = super::shell_colours(self.dark_mode);
         let mut rects: BarRects = Vec::new();
-        let margin = egui::Margin { left: theme::SHELL_PAD_X + MAC_LIGHTS_W, right: if WINDOW_BUTTONS { 0.0 } else { theme::SHELL_PAD_X }, top: 0.0, bottom: 0.0 };
-        egui::TopBottomPanel::top("top_bar")
-            .exact_height(theme::snap_px(ctx, theme::SHELL_TOP_BAR_H))
-            .frame(egui::Frame::none().fill(c.surface).inner_margin(margin))
-            .show(ctx, |ui| {
+        let margin = egui::epaint::MarginF32 { left: theme::SHELL_PAD_X + MAC_LIGHTS_W, right: if WINDOW_BUTTONS { 0.0 } else { theme::SHELL_PAD_X }, top: 0.0, bottom: 0.0 };
+        egui::Panel::top("top_bar")
+            .show_separator_line(false)
+            .exact_size(theme::snap_px(ctx, theme::SHELL_TOP_BAR_H))
+            .frame(egui::Frame::NONE.fill(c.surface).inner_margin(margin))
+            .show(ui, |ui| {
                 theme::bottom_border(ui, c.border);
                 let full = ui.max_rect();
                 // the bar is the window's title bar: drag it to move the window, double-click it to maximise or restore
                 // (registered first, so every item on it takes its own clicks)
-                let bar = ui.interact(ui.max_rect().expand2(egui::vec2(margin.left, 0.0)), egui::Id::new("shell_bar_drag"), egui::Sense::click_and_drag());
+                let bar = ui.interact(ui.max_rect().expand2(egui::vec2(margin.left, 0.0)), egui::Id::unique("shell_bar_drag"), egui::Sense::click_and_drag());
                 if bar.drag_started_by(egui::PointerButton::Primary) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                 }
@@ -324,7 +326,7 @@ impl MicroParquetApp {
 
                 // the logo button: logo and app name, a click goes Home
                 let logo_btn = egui::Rect::from_min_size(egui::pos2(x0, cy - (theme::SHELL_LOGO + 2.0 * theme::SHELL_LOGO_PAD.y) * theme::HALF), egui::vec2(logo_w + if show_brand { brand_w } else { 0.0 }, theme::SHELL_LOGO + 2.0 * theme::SHELL_LOGO_PAD.y));
-                let resp = ui.interact(logo_btn, egui::Id::new("shell_home"), egui::Sense::click()).on_hover_text(w::HOME_TIP);
+                let resp = ui.interact(logo_btn, egui::Id::unique("shell_home"), egui::Sense::click()).on_hover_text(w::HOME_TIP);
                 if resp.hovered() {
                     ui.painter().rect_filled(logo_btn, theme::SHELL_LOGO_RADIUS, c.hover);
                 }
@@ -353,7 +355,7 @@ impl MicroParquetApp {
                     let dot = if s == SaveState::Saved { theme::SHELL_DOT_SAVED } else { theme::SHELL_DOT_UNSAVED };
                     ui.painter().circle_filled(egui::pos2(r.left() + theme::SHELL_SAVE_DOT * theme::HALF, cy), theme::SHELL_SAVE_DOT * theme::HALF, dot);
                     ui.painter().galley(egui::pos2(r.left() + theme::SHELL_SAVE_DOT + theme::SHELL_SAVE_DOT_GAP, r.top()), g, c.muted);
-                    ui.interact(r, egui::Id::new("shell_save_state"), egui::Sense::hover()).on_hover_text(s.tip());
+                    ui.interact(r, egui::Id::unique("shell_save_state"), egui::Sense::hover()).on_hover_text(s.tip());
                     rects.push(("Saved".to_string(), r));
                     x = r.right() + gap;
                 }
@@ -361,17 +363,17 @@ impl MicroParquetApp {
                 if author {
                     let r = xs_button_rect(x, cy, projects_w);
                     let resp = ui
-                        .allocate_new_ui(egui::UiBuilder::new().max_rect(r), |ui| {
+                        .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                             ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
                             ui.spacing_mut().interact_size.y = 0.0;
-                            egui::menu::menu_custom_button(ui, xs_button(ctx, &projects_text, &c).min_size(r.size()), |ui| self.draw_menu_entries(ui, ctx, MenuKind::Project)).response.on_hover_text(w::PROJECTS_TIP)
+                            egui::containers::menu::MenuButton::from_button(xs_button(ctx, &projects_text, &c).min_size(r.size())).config(crate::ui::kit::overlays::menu_config()).ui(ui, |ui| self.draw_menu_entries(ui, ctx, MenuKind::Project)).0.on_hover_text(w::PROJECTS_TIP)
                         })
                         .inner;
                     rects.push(("Projects".to_string(), resp.rect));
                     x = r.right() + gap;
                     let r = xs_button_rect(x, cy, save_w);
                     let resp = ui
-                        .allocate_new_ui(egui::UiBuilder::new().max_rect(r), |ui| {
+                        .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                             ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
                             ui.spacing_mut().interact_size.y = 0.0;
                             ui.add(xs_button(ctx, &save_text, &c).min_size(r.size())).on_hover_text(w::SAVE_TIP)
@@ -385,7 +387,7 @@ impl MicroParquetApp {
                     for (redo, glyph, tip, off, name) in [(false, theme::ph::ARROW_U_UP_LEFT, w::UNDO_TIP, w::NOTHING_TO_UNDO, "Undo"), (true, theme::ph::ARROW_U_UP_RIGHT, w::REDO_TIP, w::NOTHING_TO_REDO, "Redo")] {
                         let r = egui::Rect::from_min_size(egui::pos2(x, cy - theme::SHELL_UNDO.y * theme::HALF), theme::SHELL_UNDO);
                         let can = self.can_undo_or_redo(redo);
-                        let resp = ui.interact(r, egui::Id::new(("shell_undo", redo)), if can { egui::Sense::click() } else { egui::Sense::hover() });
+                        let resp = ui.interact(r, egui::Id::unique(("shell_undo", redo)), if can { egui::Sense::click() } else { egui::Sense::hover() });
                         if can && resp.hovered() {
                             ui.painter().rect_filled(r, theme::SHELL_LOGO_RADIUS, c.hover);
                         }
@@ -401,15 +403,15 @@ impl MicroParquetApp {
                     // Viewer mode: Share ▾ takes the place of the author's buttons (the prototype's #viewer-share-btn, primary)
                     let r = xs_button_rect(x, cy, share_w);
                     let resp = ui
-                        .allocate_new_ui(egui::UiBuilder::new().max_rect(r), |ui| {
+                        .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                             ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
                             ui.spacing_mut().interact_size.y = 0.0;
                             let b = egui::Button::new(egui::RichText::new(w::viewer::BUTTON).size(theme::TEXT_SHELL_BTN).family(theme::family_medium()).color(egui::Color32::WHITE))
                                 .fill(c.accent)
                                 .stroke(theme::line(c.accent))
-                                .rounding(theme::SHELL_BTN_RADIUS)
+                                .corner_radius(theme::SHELL_BTN_RADIUS)
                                 .min_size(r.size());
-                            egui::menu::menu_custom_button(ui, b, |ui| self.viewer_share_entries(ui, ctx)).response
+                            egui::containers::menu::MenuButton::from_button(b).config(crate::ui::kit::overlays::menu_config()).ui(ui, |ui| self.viewer_share_entries(ui, ctx)).0
                         })
                         .inner;
                     rects.push(("Viewer share".to_string(), resp.rect));
@@ -435,7 +437,7 @@ impl MicroParquetApp {
 
                 // settings: a menu with the dialog, the zoom, help and about
                 let r = ui
-                    .allocate_new_ui(egui::UiBuilder::new().max_rect(gear_rect), |ui| {
+                    .scope_builder(egui::UiBuilder::new().max_rect(gear_rect), |ui| {
                         let v = ui.visuals_mut();
                         v.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
                         v.widgets.inactive.bg_stroke = egui::Stroke::NONE;
@@ -444,8 +446,8 @@ impl MicroParquetApp {
                         v.widgets.active.bg_stroke = egui::Stroke::NONE;
                         ui.spacing_mut().button_padding = egui::Vec2::ZERO;
                         ui.spacing_mut().interact_size.y = 0.0;
-                        let btn = egui::Button::new(egui::RichText::new(theme::ph::GEAR_SIX).size(theme::SHELL_GEAR_ICON).color(c.text2)).min_size(gear_rect.size()).rounding(theme::SHELL_GEAR_RADIUS);
-                        egui::menu::menu_custom_button(ui, btn, |ui| self.shell_settings_menu(ui, ctx)).response.on_hover_text(w::SETTINGS_TIP)
+                        let btn = egui::Button::new(egui::RichText::new(theme::ph::GEAR_SIX).size(theme::SHELL_GEAR_ICON).color(c.text2)).min_size(gear_rect.size()).corner_radius(theme::SHELL_GEAR_RADIUS);
+                        egui::containers::menu::MenuButton::from_button(btn).config(crate::ui::kit::overlays::menu_config()).ui(ui, |ui| self.shell_settings_menu(ui, ctx)).0.on_hover_text(w::SETTINGS_TIP)
                     })
                     .inner;
                 rects.push(("Settings".to_string(), r.rect));
@@ -456,14 +458,14 @@ impl MicroParquetApp {
     /// The project's name box ("/ ALCO_Deposits_FY26_Q4"): 12 px medium, a border on hover, editable in Author mode while a
     /// project is open. Enter or a click elsewhere renames the project; Esc keeps the old name.
     fn shell_name_box(&mut self, ui: &mut egui::Ui, rect: egui::Rect, c: &super::ShellColours) -> egui::Rect {
-        let id = egui::Id::new("shell_name_box");
+        let id = egui::Id::unique("shell_name_box");
         let buf_id = id.with("buf");
         let editable = self.project.active && !self.shell6.mode.is_read_only();
         let font = egui::FontId::new(theme::TEXT_SHELL_NAME, theme::family_medium());
         let mut buf: Option<String> = ui.data(|d| d.get_temp::<String>(buf_id)).filter(|_| editable);
         if let Some(text) = buf.as_mut() {
-            ui.painter().rect(rect, theme::SHELL_NAME_RADIUS, c.surface, theme::line(c.accent));
-            let te = egui::TextEdit::singleline(text).id(id).font(font).text_color(c.text).frame(false).margin(theme::SHELL_NAME_PAD).desired_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
+            ui.painter().rect(rect, theme::SHELL_NAME_RADIUS, c.surface, theme::line(c.accent), egui::StrokeKind::Middle);
+            let te = egui::TextEdit::singleline(text).id(id).font(font).text_color(c.text).frame(egui::Frame::NONE).margin(theme::SHELL_NAME_PAD).desired_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
             let resp = ui.put(rect, te);
             if !resp.has_focus() && !resp.lost_focus() {
                 resp.request_focus();
@@ -485,10 +487,10 @@ impl MicroParquetApp {
         let label = self.shell_project_label();
         let resp = ui.interact(rect, id.with("show"), if editable { egui::Sense::click() } else { egui::Sense::hover() });
         // the prototype's input: a 1 px border, 6 px corners, darker on hover
-        ui.painter().rect_stroke(rect, theme::SHELL_NAME_RADIUS, theme::line(if editable && resp.hovered() { c.border_strong } else { c.border }));
+        ui.painter().rect_stroke(rect, theme::SHELL_NAME_RADIUS, theme::line(if editable && resp.hovered() { c.border_strong } else { c.border }), egui::StrokeKind::Middle);
         let mut job = egui::text::LayoutJob::single_section(label.clone(), egui::TextFormat::simple(font, c.text));
         job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
-        let g = ui.fonts(|f| f.layout_job(job));
+        let g = ui.fonts_mut(|f| f.layout_job(job));
         ui.painter().galley(egui::pos2(rect.left() + theme::SHELL_NAME_PAD.x, rect.center().y - g.size().y * theme::HALF), g, c.text);
         let tip = if editable { format!("{label}\n{}", w::NAME_TIP) } else if self.project.active { label } else { format!("{label}\n{}", w::NAME_NO_PROJECT_TIP) };
         if resp.on_hover_text(tip).clicked() {
@@ -499,8 +501,8 @@ impl MicroParquetApp {
 
     /// The search button (Ctrl+K): round ends, the glass, "Search…" and the Ctrl+K key, as much as its width holds.
     fn shell_search_box(&mut self, ui: &mut egui::Ui, rect: egui::Rect, c: &super::ShellColours) -> egui::Rect {
-        let resp = ui.interact(rect, egui::Id::new("shell_search"), egui::Sense::click()).on_hover_text(w::SEARCH_TIP);
-        ui.painter().rect(rect, rect.height() * theme::HALF, c.elevated, theme::line(if resp.hovered() { c.border_strong } else { c.border }));
+        let resp = ui.interact(rect, egui::Id::unique("shell_search"), egui::Sense::click()).on_hover_text(w::SEARCH_TIP);
+        ui.painter().rect(rect, rect.height() * theme::HALF, c.elevated, theme::line(if resp.hovered() { c.border_strong } else { c.border }), egui::StrokeKind::Middle);
         let p = ui.painter_at(rect);
         let glass_x = rect.left() + theme::SHELL_SEARCH_PAD_X;
         p.text(egui::pos2(glass_x, rect.center().y), egui::Align2::LEFT_CENTER, theme::ph::MAGNIFYING_GLASS, egui::FontId::proportional(theme::SHELL_SEARCH_ICON), c.muted);
@@ -511,7 +513,7 @@ impl MicroParquetApp {
         let key_w = key.size().x + 2.0 * theme::SHELL_KBD_PAD_X;
         if hint_right - hint_x >= hint.size().x + theme::SHELL_GAP + key_w {
             let k = egui::Rect::from_min_max(egui::pos2(hint_right - key_w, rect.center().y - key.size().y * theme::HALF - 1.0), egui::pos2(hint_right, rect.center().y + key.size().y * theme::HALF + 1.0));
-            p.rect(k, theme::RADIUS_SMALL, c.surface, theme::line(c.border));
+            p.rect(k, theme::RADIUS_SMALL, c.surface, theme::line(c.border), egui::StrokeKind::Middle);
             p.galley(k.center() - key.size() * theme::HALF, key, c.muted);
             hint_right = k.left() - theme::SHELL_GAP;
         }
@@ -544,7 +546,7 @@ impl MicroParquetApp {
         let left = full.right() - bw * buttons.len() as f32;
         for (i, (name, glyph, tip)) in buttons.iter().enumerate() {
             let r = egui::Rect::from_min_max(egui::pos2(left + bw * i as f32, full.top()), egui::pos2(left + bw * (i + 1) as f32, full.bottom()));
-            let resp = ui.interact(r, egui::Id::new(("shell_window", *name)), egui::Sense::click()).on_hover_text(*tip);
+            let resp = ui.interact(r, egui::Id::unique(("shell_window", *name)), egui::Sense::click()).on_hover_text(*tip);
             let close = *name == "Close";
             let fg = if resp.hovered() {
                 if close {
@@ -587,12 +589,12 @@ impl MicroParquetApp {
         ui.spacing_mut().interact_size.y = theme::MENU_ROW_H;
         self.command_menu_item(ui, ctx, CommandId::Settings);
         let zoom_title = format!("Zoom  {}", crate::ui::zoom::percent_text(self.ui_zoom));
-        ui.menu_button(zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
+        crate::ui::kit::overlays::menu_button(ui, zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
         #[cfg(feature = "banking")]
         {
             ui.separator();
             if ui.button("Switch to Classic layout").on_hover_text("The menu bar and side panel of earlier versions").clicked() {
-                ui.close_menu();
+                ui.close();
                 self.use_shell6_rail = false;
                 self.show_steps_sidebar = true;
                 self.status_message = "Switched to Classic layout. Settings \u{25b8} Switch to 6-panel layout brings this one back.".to_string();
@@ -600,15 +602,15 @@ impl MicroParquetApp {
         }
         ui.separator();
         if ui.button(format!("{}  Assistant (F1)", theme::ph::CHAT_CIRCLE_TEXT)).clicked() {
-            ui.close_menu();
+            ui.close();
             self.toggle_assistant();
         }
         if ui.button("Python packages\u{2026}").clicked() {
-            ui.close_menu();
+            ui.close();
             self.open_python_packages();
         }
         if ui.button(format!("{}  Design kit", theme::ph::PALETTE)).clicked() {
-            ui.close_menu();
+            ui.close();
             self.kit_gallery.open = true;
         }
         self.command_menu_item(ui, ctx, CommandId::About);

@@ -49,7 +49,7 @@ pub(crate) fn canonical_frame() -> DataFrame {
             Series::new("Region".into(), &["North", "South", "East", "West", "North", "South"]).into(),
             Series::new("Category".into(), &["Hardware", "Software", "Services", "Hardware", "Services", "Software"]).into(),
             Series::new("Revenue".into(), &[145_000.0, 230_000.0, 98_500.0, 176_200.0, 310_400.0, 128_900.0]).into(),
-            Series::new("Margin".into(), &[24.5, 62.0, 41.2, 26.8, 43.5, 59.4]).into(),
+            Series::new("MarginF32".into(), &[24.5, 62.0, 41.2, 26.8, 43.5, 59.4]).into(),
             Series::new("OrderDate".into(), &["2026-01-15", "2026-02-18", "2026-03-10", "2026-04-22", "2026-05-09", "2026-06-27"]).into(),
         ])
         .expect("canonical sales frame")
@@ -354,7 +354,7 @@ fn ds0_capture_16_canonical_screens() {
             // Warm up 4 frames so layout and dialogs settle.
             let mut last_out = None;
             for _ in 0..4 {
-                last_out = Some(ctx.run(input.clone(), |c| app.frame_ui(c)));
+                last_out = Some(ctx.run_ui(input.clone(), |c| app.frame_ui(c)));
             }
             let out = last_out.expect("frame output");
             assert!(!out.shapes.is_empty(), "{stem} (dark={dark}): produced no egui shapes");

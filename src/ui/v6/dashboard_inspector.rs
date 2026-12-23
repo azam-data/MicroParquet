@@ -120,7 +120,7 @@ impl MicroParquetApp {
         let before = title.clone();
         let fh = line_h(theme::DASH_INSP_TEXT) + 2.0 * theme::DASH_INSP_INPUT_PAD.y + 2.0;
         let (r, _) = ui.allocate_exact_size(egui::vec2(w, fh), egui::Sense::hover());
-        text_box(ui, r, egui::Id::new(("dash6_title", &it.id)), &mut title, theme::DASH_INSP_TEXT, theme::DASH_INSP_INPUT_PAD, egui::FontFamily::Proportional, "", true, m);
+        text_box(ui, r, egui::Id::unique(("dash6_title", &it.id)), &mut title, theme::DASH_INSP_TEXT, theme::DASH_INSP_INPUT_PAD, egui::FontFamily::Proportional, "", true, m);
         self.dashboard_ui.rects.push(("Item title".into(), r));
         if title != before {
             acts.push(Act::Title(it.id.clone(), title));
@@ -151,14 +151,14 @@ impl MicroParquetApp {
         let g = galley(ui, words::IMMUNE, theme::DASH_IMMUNE_TEXT, theme::family_medium(), c.text, None);
         let bh = g.size().y.max(theme::DASH_CHECK) + 2.0 * theme::DASH_IMMUNE_PAD + 2.0;
         let (br, _) = ui.allocate_exact_size(egui::vec2(w, bh), egui::Sense::hover());
-        ui.painter().rect(br, theme::DASH_IMMUNE_RADIUS, c.elevated, theme::line(c.border));
+        ui.painter().rect(br, theme::DASH_IMMUNE_RADIUS, c.elevated, theme::line(c.border), egui::StrokeKind::Middle);
         let cb = egui::Rect::from_min_size(egui::pos2(br.left() + 1.0 + theme::DASH_IMMUNE_PAD, br.center().y - theme::DASH_CHECK * theme::HALF), egui::Vec2::splat(theme::DASH_CHECK));
         check(ui, cb, it.immune, m);
         let tr = egui::Rect::from_min_size(egui::pos2(cb.right() + theme::DASH_IMMUNE_GAP, br.center().y - g.size().y * theme::HALF), g.size());
         ui.painter().galley(tr.min, g, c.text);
         let hit = cb.union(tr);
         self.dashboard_ui.rects.push(("Immune".into(), hit));
-        if ui.interact(hit, egui::Id::new(("dash6_immune", &it.id)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        if ui.interact(hit, egui::Id::unique(("dash6_immune", &it.id)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             acts.push(Act::ToggleImmune(it.id.clone()));
         }
         ui.add_space(theme::DASH_INSP_GAP);
@@ -169,8 +169,8 @@ impl MicroParquetApp {
                 let mut spec = t.clone();
                 let rows_h = theme::DASH_TEXTAREA_ROWS as f32 * line_h(theme::DASH_TEXTAREA_TEXT) + 2.0 * theme::DASH_TEXTAREA_PAD + 2.0;
                 let (r, _) = ui.allocate_exact_size(egui::vec2(w, rows_h), egui::Sense::hover());
-                ui.painter().rect(r, theme::DASH_INSP_INPUT_RADIUS, c.surface, theme::line(c.border));
-                let te = egui::TextEdit::multiline(&mut spec.text).id(egui::Id::new(("dash6_text", &it.id))).font(egui::FontId::new(theme::DASH_TEXTAREA_TEXT, super::model::mono())).text_color(c.text).frame(false).margin(egui::Margin::same(theme::DASH_TEXTAREA_PAD)).desired_width(r.width() - 2.0 * theme::DASH_TEXTAREA_PAD - 2.0);
+                ui.painter().rect(r, theme::DASH_INSP_INPUT_RADIUS, c.surface, theme::line(c.border), egui::StrokeKind::Middle);
+                let te = egui::TextEdit::multiline(&mut spec.text).id(egui::Id::unique(("dash6_text", &it.id))).font(egui::FontId::new(theme::DASH_TEXTAREA_TEXT, super::model::mono())).text_color(c.text).frame(egui::Frame::NONE).margin(egui::epaint::MarginF32::same(theme::DASH_TEXTAREA_PAD)).desired_width(r.width() - 2.0 * theme::DASH_TEXTAREA_PAD - 2.0);
                 ui.put(r.shrink(1.0), te);
                 self.dashboard_ui.rects.push(("Text content".into(), r));
                 ui.add_space(theme::DASH_INSP_LABEL_GAP * 2.0);
@@ -251,9 +251,9 @@ impl MicroParquetApp {
 /// A `pv-btn-xs w-full justify-start`: the words on the left.
 fn left_button(ui: &mut egui::Ui, r: egui::Rect, label: &str, m: &Mc) -> egui::Response {
     let c = &m.c;
-    let resp = ui.interact(r, egui::Id::new(("dash6_left_btn", label, r.min.y as i32)), egui::Sense::click());
+    let resp = ui.interact(r, egui::Id::unique(("dash6_left_btn", label, r.min.y as i32)), egui::Sense::click());
     let hot = resp.hovered();
-    ui.painter().rect(r, theme::XS_BTN_RADIUS, if hot { c.hover } else { c.surface }, theme::line(if hot { c.border_strong } else { c.border }));
+    ui.painter().rect(r, theme::XS_BTN_RADIUS, if hot { c.hover } else { c.surface }, theme::line(if hot { c.border_strong } else { c.border }), egui::StrokeKind::Middle);
     let g = galley(ui, label, theme::XS_BTN_TEXT, theme::family_medium(), c.text, Some(r.width() - 2.0 * theme::XS_BTN_PAD.x - 2.0));
     ui.painter().galley(egui::pos2(r.left() + 1.0 + theme::XS_BTN_PAD.x, r.center().y - g.size().y * theme::HALF), g, c.text);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -269,7 +269,7 @@ fn check(ui: &egui::Ui, r: egui::Rect, on: bool, m: &Mc) {
         ui.painter().line_segment([at(0.25, 0.52), at(0.43, 0.7)], s);
         ui.painter().line_segment([at(0.43, 0.7), at(0.77, 0.32)], s);
     } else {
-        ui.painter().rect(r, theme::DASH_CHECK_RADIUS, c.surface, theme::line(c.border_strong));
+        ui.painter().rect(r, theme::DASH_CHECK_RADIUS, c.surface, theme::line(c.border_strong), egui::StrokeKind::Middle);
     }
 }
 
@@ -292,7 +292,7 @@ fn slider(ui: &mut egui::Ui, w: f32, id: &str, label: &str, value_text: &str, va
     let t = if max > min { ((value - min) / (max - min)).clamp(0.0, 1.0) } else { 0.0 };
     let tx = x0 + t * (x1 - x0);
     let track = egui::Rect::from_min_max(egui::pos2(sr.left(), sr.center().y - theme::DASH_SLIDER_TRACK * theme::HALF), egui::pos2(sr.right(), sr.center().y + theme::DASH_SLIDER_TRACK * theme::HALF));
-    ui.painter().rect(track, theme::DASH_SLIDER_TRACK * theme::HALF, c.elevated, theme::line(c.border_strong));
+    ui.painter().rect(track, theme::DASH_SLIDER_TRACK * theme::HALF, c.elevated, theme::line(c.border_strong), egui::StrokeKind::Middle);
     let filled = egui::Rect::from_min_max(track.min, egui::pos2(tx, track.bottom()));
     ui.painter().rect_filled(filled, theme::DASH_SLIDER_TRACK * theme::HALF, c.accent);
     ui.painter().circle_filled(egui::pos2(tx, sr.center().y), half, c.accent);

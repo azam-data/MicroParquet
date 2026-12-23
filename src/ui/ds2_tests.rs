@@ -25,14 +25,14 @@ fn ds2_twelve_tile_dashboard_fits_at_800x560_and_presentation_mode_exits_on_esc(
 
     let mut last_out = None;
     for _ in 0..3 {
-        last_out = Some(ctx.run(input.clone(), |c| app.frame_ui(c)));
+        last_out = Some(ctx.run_ui(input.clone(), |c| app.frame_ui(c)));
     }
     assert!(!last_out.expect("frame").shapes.is_empty(), "12-tile dashboard produced no shapes at 800x560");
     assert_eq!(app.project.dashboard.as_ref().expect("dashboard").pages[0].items.len(), 12);
 
     // Toggle presentation mode on, render one frame, then press Escape and verify exit.
     app.dashboard_ui.presentation_mode = true;
-    let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
+    let _ = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
     assert!(app.dashboard_ui.presentation_mode, "presentation mode should remain active before Esc");
 
     let mut esc_input = input;
@@ -43,6 +43,6 @@ fn ds2_twelve_tile_dashboard_fits_at_800x560_and_presentation_mode_exits_on_esc(
         repeat: false,
         modifiers: egui::Modifiers::NONE,
     });
-    let _ = ctx.run(esc_input, |c| app.frame_ui(c));
+    let _ = ctx.run_ui(esc_input, |c| app.frame_ui(c));
     assert!(!app.dashboard_ui.presentation_mode, "Esc should exit presentation mode");
 }

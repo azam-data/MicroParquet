@@ -42,7 +42,7 @@ impl MicroParquetApp {
         let top = ui.min_rect().top();
         let Some(tab) = self.tabs.get(self.active_tab) else { return };
         let selected = self.selected_step;
-        egui::Frame::none().inner_margin(egui::Margin::same(theme::DP_STEPS_PAD)).show(ui, |ui| {
+        egui::Frame::NONE.inner_margin(egui::epaint::MarginF32::same(theme::DP_STEPS_PAD)).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = theme::DP_STEPS_GAP;
             let w = ui.available_width();
             // the source, as the step language names its table
@@ -54,10 +54,10 @@ impl MicroParquetApp {
             let src = card(ui, w, &c, 1, &format!("{} ({})", words::SOURCE, source_name), &header, None, false, false, false);
             card_rects.push(src.rect);
             let src = src.on_hover_text(words::SOURCE_TIP);
-            src.context_menu(|ui| {
+            crate::ui::kit::overlays::context_menu_keep_open(&src, |ui| {
                 if ui.button("Columns & types\u{2026}").clicked() {
                     act = Some(CardAct::Schema);
-                    ui.close_menu();
+                    ui.close();
                 }
             });
             for (i, step) in tab.steps.iter().enumerate() {
@@ -79,7 +79,7 @@ impl MicroParquetApp {
                 // ✕ on the hovered card
                 if resp.hovered() || ui.rect_contains_pointer(resp.rect) {
                     let x_rect = egui::Rect::from_min_size(egui::pos2(resp.rect.right() - theme::DP_CARD_PAD - theme::DP_CARD_X, resp.rect.top() + theme::DP_CARD_PAD), egui::vec2(theme::DP_CARD_X, theme::DP_CARD_X * theme::DP_LINE));
-                    let x = ui.interact(x_rect, ui.id().with(("step6_x", i)), egui::Sense::click());
+                    let x = ui.interact(x_rect, ui.scope_id().with(("step6_x", i)), egui::Sense::click());
                     ui.painter().text(x_rect.center(), egui::Align2::CENTER_CENTER, theme::ph::X, egui::FontId::proportional(theme::DP_CARD_X), if x.hovered() { theme::tokens(self.dark_mode).danger } else { c.muted });
                     named.push((format!("delete {i}"), x_rect));
                     if x.on_hover_text(words::DELETE_TIP).clicked() {
@@ -94,12 +94,12 @@ impl MicroParquetApp {
                     }
                 }
                 let n = tab.steps.len();
-                resp.context_menu(|ui| {
+                crate::ui::kit::overlays::context_menu_keep_open(&resp, |ui| {
                     let editable = !skipped && !unavailable && crate::ui::step_edit::step_is_editable(step);
                     let mut item = |ui: &mut egui::Ui, on: bool, label: &str, a: CardAct| {
                         if ui.add_enabled(on, egui::Button::new(label)).clicked() {
                             act = Some(a);
-                            ui.close_menu();
+                            ui.close();
                         }
                     };
                     item(ui, editable, "Edit\u{2026}", CardAct::Edit(i));
@@ -124,14 +124,14 @@ impl MicroParquetApp {
             ui.painter().hline((full.left() - theme::DP_STEPS_PAD)..=(full.right() + theme::DP_STEPS_PAD), line_y, egui::Stroke::new(1.0_f32, c.border));
             ui.add_space(theme::DP_FOOT_PAD - theme::DP_STEPS_GAP);
             let (r, resp) = ui.allocate_exact_size(egui::vec2(w, theme::DP_FOOT_BTN_H), egui::Sense::click());
-            ui.painter().rect(r, theme::DP_CARD_RADIUS * 0.8, if resp.hovered() { c.hover } else { c.surface }, egui::Stroke::new(1.0_f32, if resp.hovered() { c.border_strong } else { c.border }));
+            ui.painter().rect(r, theme::DP_CARD_RADIUS * 0.8, if resp.hovered() { c.hover } else { c.surface }, egui::Stroke::new(1.0_f32, if resp.hovered() { c.border_strong } else { c.border }), egui::StrokeKind::Middle);
             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, words::EDIT_PIPELINE, egui::FontId::new(theme::TEXT_RIBBON_BTN, theme::family_medium()), c.text);
             named.push(("pipeline".to_string(), r));
             if resp.on_hover_text(words::EDIT_PIPELINE_TIP).clicked() {
                 act = Some(CardAct::Pipeline);
             }
         });
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("steps_report"), crate::ui::steps::StepsReport { inner: egui::Rect::NOTHING, rows: Vec::new(), cards: card_rects, buttons: Vec::new(), named_buttons: named }));
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("steps_report"), crate::ui::steps::StepsReport { inner: egui::Rect::NOTHING, rows: Vec::new(), cards: card_rects, buttons: Vec::new(), named_buttons: named }));
         match act {
             Some(CardAct::Select(i)) => {
                 self.selected_step = if self.selected_step == Some(i) { None } else { Some(i) };
@@ -167,7 +167,7 @@ fn card(ui: &mut egui::Ui, w: f32, c: &super::ShellColours, n: usize, title: &st
     let h = 2.0 + 2.0 * pad + title_h + theme::DP_CARD_CODE_GAP + code_h + note_g.as_ref().map_or(0.0, |g| g.size().y + theme::DP_CARD_CODE_GAP);
     let (r, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
     let border = if error { danger } else if selected { c.accent } else { c.border };
-    ui.painter().rect(r, theme::DP_CARD_RADIUS, c.elevated, egui::Stroke::new(1.0_f32, border));
+    ui.painter().rect(r, theme::DP_CARD_RADIUS, c.elevated, egui::Stroke::new(1.0_f32, border), egui::StrokeKind::Middle);
     let p = ui.painter().with_clip_rect(r.shrink(1.0));
     let x0 = r.left() + pad;
     let mut y = r.top() + 1.0 + pad;
@@ -193,7 +193,7 @@ fn card(ui: &mut egui::Ui, w: f32, c: &super::ShellColours, n: usize, title: &st
 fn elided(ui: &egui::Ui, text: &str, font: egui::FontId, color: egui::Color32, max_w: f32) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(max_w.max(1.0));
-    ui.fonts(|f| f.layout_job(job))
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 impl MicroParquetApp {
@@ -208,7 +208,7 @@ impl MicroParquetApp {
         let (head, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), seg_h + 2.0 * theme::DP_SEG_HEAD_PAD + 1.0), egui::Sense::hover());
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
         let seg = egui::Rect::from_min_size(head.min + egui::vec2(theme::DP_SEG_HEAD_PAD, theme::DP_SEG_HEAD_PAD), egui::vec2(head.width() - 2.0 * theme::DP_SEG_HEAD_PAD, seg_h));
-        ui.painter().rect(seg, theme::DP_SEG_RADIUS, c.elevated, egui::Stroke::new(1.0_f32, c.border));
+        ui.painter().rect(seg, theme::DP_SEG_RADIUS, c.elevated, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle);
         let n = shown.len().max(1) as f32;
         let inner = seg.shrink(1.0 + theme::DP_SEG_PAD);
         let bw = (inner.width() - (n - 1.0) * theme::DP_SEG_PAD) / n;
@@ -216,7 +216,7 @@ impl MicroParquetApp {
         for (i, t) in shown.iter().enumerate() {
             let r = egui::Rect::from_min_size(egui::pos2(inner.left() + i as f32 * (bw + theme::DP_SEG_PAD), inner.top()), egui::vec2(bw, inner.height()));
             let on = *t == self.right_tab;
-            let resp = ui.interact(r, egui::Id::new(("side_switch6", i)), egui::Sense::click());
+            let resp = ui.interact(r, egui::Id::unique(("side_switch6", i)), egui::Sense::click());
             if on {
                 ui.painter().rect_filled(r.translate(egui::vec2(0.0, 1.0)), theme::DP_SEG_BTN_RADIUS, c.shadow);
                 ui.painter().rect_filled(r, theme::DP_SEG_BTN_RADIUS, c.surface);

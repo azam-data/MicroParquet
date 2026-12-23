@@ -164,7 +164,7 @@ fn m1_the_page_has_the_prototypes_header_canvas_and_inspector_at_two_sizes() {
     for size in SIZES {
         let r = rig("m1_layout", size, false);
         let what = r.what.clone();
-        let screen = r.ctx.screen_rect();
+        let screen = r.ctx.content_rect();
         let (new, auto) = (rect(&r, "New Connection"), rect(&r, "Auto-Layout"));
         assert!((auto.right() - (screen.right() - theme::MODEL_HEAD_PAD_X)).abs() < 1.0, "{what}: Auto-Layout ends 12.5 px from the edge: {auto:?}");
         assert!((auto.left() - new.right() - theme::MODEL_BTN_GAP).abs() < 1.0, "{what}: the two buttons are 6.25 px apart");
@@ -337,7 +337,7 @@ fn m1_write_the_pictures() {
     std::fs::create_dir_all(&out_dir).expect("dir");
     let write = |r: &mut Rig, name: &str, dark: bool| {
         settle(&mut r.app);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("m1_{}_{name}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));

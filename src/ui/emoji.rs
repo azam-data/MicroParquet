@@ -50,7 +50,7 @@ pub fn lead(s: &str) -> Option<(char, &str)> {
 
 /// The picture of an emoji as a texture (made once per window, then reused).
 pub fn texture(ctx: &egui::Context, ch: char) -> Option<egui::TextureHandle> {
-    let id = egui::Id::new("g5_emoji_textures");
+    let id = egui::Id::unique("g5_emoji_textures");
     let mut map: HashMap<char, egui::TextureHandle> = ctx.data_mut(|d| d.get_temp(id)).unwrap_or_default();
     if let Some(t) = map.get(&ch) {
         return Some(t.clone());

@@ -353,7 +353,7 @@ impl MicroParquetApp {
         // closes that first, the next Esc the dialog), and not for the two dialogs that read Esc themselves. Read before the
         // dialog is drawn, because egui lets go of a text box's keyboard when Esc arrives.
         let own_esc = matches!(self.active_tool, ActiveToolModal::ChartBuilder | ActiveToolModal::PivotBuilder);
-        let esc_busy = own_esc || self.command_open || ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open());
+        let esc_busy = own_esc || self.command_open || ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx);
         let esc_close = !esc_busy && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut outcome = match self.active_tool {
             ActiveToolModal::FilterRows => self.render_filter_modal(ctx, cols),

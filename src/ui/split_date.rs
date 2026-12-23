@@ -146,7 +146,7 @@ impl MicroParquetApp {
                     }
                     None => {
                         let preview = split_date_preview(&slice, &self.split_date_step());
-                        let r = egui::Frame::none().show(ui, |ui| match preview {
+                        let r = egui::Frame::NONE.show(ui, |ui| match preview {
                             Ok(df) => preview_grid(ui, &tk, &df),
                             Err(e) => {
                                 theme::error_label(ui, &e);

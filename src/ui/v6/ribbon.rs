@@ -42,7 +42,7 @@ impl Default for RibbonUi {
 }
 
 fn galley(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egui::Color32) -> std::sync::Arc<egui::Galley> {
-    ui.fonts(|f| f.layout_no_wrap(s.to_owned(), egui::FontId::new(size, family), colour))
+    ui.fonts_mut(|f| f.layout_no_wrap(s.to_owned(), egui::FontId::new(size, family), colour))
 }
 
 /// The height of a pv-btn-xs: 11 px text at line-height 1.5, 2 px padding above and below, a 1 px border.
@@ -90,14 +90,14 @@ fn paint_xs(ui: &egui::Ui, rect: egui::Rect, label: &str, style: Style, on: bool
             stroke = fill;
         }
     }
-    ui.painter().rect(rect, theme::SHELL_BTN_RADIUS, fill, theme::line(stroke));
+    ui.painter().rect(rect, theme::SHELL_BTN_RADIUS, fill, theme::line(stroke), egui::StrokeKind::Middle);
     let g = galley(ui, label, theme::TEXT_RIBBON_BTN, family, text);
     ui.painter().galley(egui::pos2(rect.center().x - g.size().x * theme::HALF, rect.center().y - g.size().y * theme::HALF), g, text);
 }
 
 /// A <select>: the surface with a 1 px border and 6 px corners, the value at px-2, a small chevron at the right.
 fn paint_select(ui: &egui::Ui, r: egui::Rect, value: &str, hovered: bool, c: &ShellColours) {
-    ui.painter().rect(r, theme::ROUND_SELECT_RADIUS, c.surface, theme::line(if hovered { c.border_strong } else { c.border }));
+    ui.painter().rect(r, theme::ROUND_SELECT_RADIUS, c.surface, theme::line(if hovered { c.border_strong } else { c.border }), egui::StrokeKind::Middle);
     let g = galley(ui, value, theme::TEXT_RIBBON_MENU, egui::FontFamily::Proportional, c.text);
     ui.painter().galley(egui::pos2(r.left() + theme::ROUND_SELECT_PAD.x, r.center().y - g.size().y * theme::HALF), g, c.text);
     let chev = galley(ui, theme::ph::CARET_DOWN, theme::TEXT_ROUND_HINT, egui::FontFamily::Proportional, c.text);
@@ -206,22 +206,23 @@ impl MicroParquetApp {
     }
 
     /// Draws the ribbon above the Data page's tab strip. Returns every item drawn.
-    pub(crate) fn render_data_ribbon(&mut self, ctx: &egui::Context) -> BarRects {
+    pub(crate) fn render_data_ribbon(&mut self, ui: &mut egui::Ui) -> BarRects {
+        let ctx = &ui.ctx().clone();
         let c = super::shell_colours(self.dark_mode);
         let mut rects: BarRects = Vec::new();
-        egui::TopBottomPanel::top("ribbon_tabs")
-            .exact_height(theme::snap_px(ctx, theme::RIBBON_TABS_H))
-            .frame(egui::Frame::none().fill(c.surface))
+        egui::Panel::top("ribbon_tabs")
+            .exact_size(theme::snap_px(ctx, theme::RIBBON_TABS_H))
+            .frame(egui::Frame::NONE.fill(c.surface))
             .show_separator_line(false)
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 theme::bottom_border(ui, c.border);
                 self.ribbon_tab_row(ui, ctx, &c, &mut rects);
             });
-        egui::TopBottomPanel::top("ribbon_actions")
-            .exact_height(theme::snap_px(ctx, theme::RIBBON_ACTIONS_H))
-            .frame(egui::Frame::none().fill(c.elevated))
+        egui::Panel::top("ribbon_actions")
+            .exact_size(theme::snap_px(ctx, theme::RIBBON_ACTIONS_H))
+            .frame(egui::Frame::NONE.fill(c.elevated))
             .show_separator_line(false)
-            .show(ctx, |ui| {
+            .show(ui, |ui| {
                 theme::bottom_border(ui, c.border);
                 self.ribbon_action_row(ui, ctx, &c, &mut rects);
             });
@@ -240,7 +241,7 @@ impl MicroParquetApp {
             let w = galley(ui, tab.label(), theme::TEXT_RIBBON_TAB, family.clone(), egui::Color32::WHITE).size().x + 2.0 * theme::RIBBON_TAB_PAD_X;
             let r = egui::Rect::from_min_size(egui::pos2(x, full.top() + content_h - theme::RIBBON_TAB_H), egui::vec2(w, theme::RIBBON_TAB_H));
             x = r.right() + theme::RIBBON_TAB_GAP;
-            let resp = ui.interact(r, egui::Id::new(("ribbon_tab", tab.label())), egui::Sense::click());
+            let resp = ui.interact(r, egui::Id::unique(("ribbon_tab", tab.label())), egui::Sense::click());
             let colour = if active { c.accent } else if resp.hovered() { c.text } else { c.text2 };
             let g = galley(ui, tab.label(), theme::TEXT_RIBBON_TAB, family, colour);
             let text_mid = r.top() + (theme::RIBBON_TAB_H - theme::RIBBON_TAB_LINE) * theme::HALF;
@@ -276,7 +277,7 @@ impl MicroParquetApp {
     #[allow(clippy::too_many_arguments)]
     fn ribbon_button(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, r: egui::Rect, label: &str, act: Act, style: Style, on: bool, c: &ShellColours, rects: &mut BarRects) -> egui::Response {
         let block = self.ribbon_block(act);
-        let resp = ui.interact(r, egui::Id::new(("ribbon_btn", label)), egui::Sense::click());
+        let resp = ui.interact(r, egui::Id::unique(("ribbon_btn", label)), egui::Sense::click());
         paint_xs(ui, r, label, style, on, block.is_none(), resp.hovered(), c, self.dark_mode);
         let resp = match &block {
             Some(why) => resp.on_hover_text(why.as_str()),
@@ -318,7 +319,7 @@ impl MicroParquetApp {
                         let all_later = lines.iter().all(|l| matches!(l, Line::Item(_, Act::Later(_)) | Line::Sep));
                         let open = self.ws.ribbon.open == Some(Popup::Menu(i));
                         // the menu opens even when every line waits for later, so its lines can be read
-                        let resp = ui.interact(r, egui::Id::new(("ribbon_menu", *label)), egui::Sense::click());
+                        let resp = ui.interact(r, egui::Id::unique(("ribbon_menu", *label)), egui::Sense::click());
                         paint_xs(ui, r, label, *style, false, true, resp.hovered() || open, c, self.dark_mode);
                         if all_later {
                             resp.clone().on_hover_text(rb::Later::NotBuilt.note());
@@ -334,7 +335,7 @@ impl MicroParquetApp {
                     Item::Round => {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(xs_w(ui, rb::ROUND_LABEL), h), egui::Sense::hover());
                         let open = self.ws.ribbon.open == Some(Popup::Round);
-                        let resp = ui.interact(r, egui::Id::new("ribbon_round"), egui::Sense::click());
+                        let resp = ui.interact(r, egui::Id::unique("ribbon_round"), egui::Sense::click());
                         paint_xs(ui, r, rb::ROUND_LABEL, Style::Plain, false, true, resp.hovered() || open, c, self.dark_mode);
                         if resp.clicked() {
                             self.ws.ribbon.open = if open { None } else { Some(Popup::Round) };
@@ -362,10 +363,10 @@ impl MicroParquetApp {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
                         let block = self.ribbon_block(*act);
                         let enabled = block.is_none();
-                        let resp = ui.interact(r, egui::Id::new(("ribbon_check", *label)), egui::Sense::click());
+                        let resp = ui.interact(r, egui::Id::unique(("ribbon_check", *label)), egui::Sense::click());
                         let bx = egui::Rect::from_min_size(egui::pos2(r.left() + theme::RIBBON_CHECK_PAD_X, cy - theme::RIBBON_CHECK_BOX * theme::HALF), egui::vec2(theme::RIBBON_CHECK_BOX, theme::RIBBON_CHECK_BOX));
                         let stroke = if enabled { c.border_strong } else { dim(c.border_strong) };
-                        ui.painter().rect(bx.shrink(theme::RIBBON_CHECK_STROKE * theme::HALF), theme::RIBBON_CHECK_RADIUS, c.surface, egui::Stroke::new(theme::RIBBON_CHECK_STROKE, stroke));
+                        ui.painter().rect(bx.shrink(theme::RIBBON_CHECK_STROKE * theme::HALF), theme::RIBBON_CHECK_RADIUS, c.surface, egui::Stroke::new(theme::RIBBON_CHECK_STROKE, stroke), egui::StrokeKind::Middle);
                         let tc = if enabled { c.text } else { dim(c.text) };
                         let g = galley(ui, label, theme::TEXT_RIBBON_CHECK, egui::FontFamily::Proportional, tc);
                         ui.painter().galley(egui::pos2(bx.right() + theme::RIBBON_CHECK_GAP, cy - g.size().y * theme::HALF), g, tc);
@@ -395,14 +396,14 @@ impl MicroParquetApp {
         let slots: Vec<f32> = parts.iter().zip(pads).map(|(g, p)| g.size().x + 2.0 * p).collect();
         let inner_w = slots.iter().sum::<f32>() + gap * (slots.len() - 1) as f32;
         let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w + 2.0 * theme::RIBBON_ZOOM_PAD.x + 2.0, xs_h() + 2.0 * theme::RIBBON_ZOOM_PAD.y + 2.0), egui::Sense::hover());
-        ui.painter().rect(r, theme::RIBBON_ZOOM_RADIUS, c.surface, theme::line(c.border));
+        ui.painter().rect(r, theme::RIBBON_ZOOM_RADIUS, c.surface, theme::line(c.border), egui::StrokeKind::Middle);
         let mut x = r.left() + 1.0 + theme::RIBBON_ZOOM_PAD.x;
         for (g, w) in parts.into_iter().zip(slots) {
             let colour = g.job.sections.first().map(|s| s.format.color).unwrap_or(c.text);
             ui.painter().galley(egui::pos2(x + (w - g.size().x) * theme::HALF, r.center().y - g.size().y * theme::HALF), g, colour);
             x += w + gap;
         }
-        ui.interact(r, egui::Id::new("ribbon_grid_zoom"), egui::Sense::hover()).on_hover_text(format!("{}\n{}", rb::GRID_ZOOM_TIP, rb::Later::NotBuilt.note()));
+        ui.interact(r, egui::Id::unique("ribbon_grid_zoom"), egui::Sense::hover()).on_hover_text(format!("{}\n{}", rb::GRID_ZOOM_TIP, rb::Later::NotBuilt.note()));
         rects.push((rb::GRID_ZOOM.to_string(), r));
     }
 
@@ -412,7 +413,7 @@ impl MicroParquetApp {
             return;
         };
         // a click in the places list (its own popup) is not a click outside
-        let list_open = ctx.memory(|m| m.any_popup_open());
+        let list_open = egui::Popup::is_any_open(ctx);
         let items = rb::items(self.ws.ribbon.tab);
         // the button it hangs from (from Ctrl+K the Round button is found once the row is drawn)
         let anchor = self.ws.ribbon.anchor.or_else(|| rects.iter().find(|(n, _)| n == rb::ROUND_LABEL && open == Popup::Round).map(|(_, r)| *r));
@@ -429,19 +430,19 @@ impl MicroParquetApp {
                 }
             },
         };
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let x = anchor.left().min(screen.right() - w - theme::RIBBON_MENU_SCREEN_PAD);
         let pos = egui::pos2(x, anchor.bottom() + theme::RIBBON_MENU_DROP);
         let pad = if open == Popup::Round { theme::ROUND_MENU_PAD } else { theme::RIBBON_MENU_PAD };
-        let area = egui::Area::new(egui::Id::new("ribbon_popup")).order(egui::Order::Foreground).fade_in(false).fixed_pos(pos).show(ctx, |ui| {
-            egui::Frame::none()
+        let area = egui::Area::new(egui::Id::unique("ribbon_popup")).order(egui::Order::Foreground).fade_in(false).fixed_pos(pos).show(ctx, |ui| {
+            egui::Frame::NONE
                 .fill(c.surface)
                 .stroke(theme::line(c.border))
-                .rounding(theme::RIBBON_MENU_RADIUS)
+                .corner_radius(theme::RIBBON_MENU_RADIUS)
                 .shadow(theme::palette_shadow())
                 .inner_margin(pad)
                 .show(ui, |ui| {
-                    ui.set_width(w - 2.0 * pad);
+                    ui.set_width(theme::framed_inner_w(w, pad));
                     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                     match open {
                         Popup::Round => self.round_menu_body(ui, ctx, c, rects),
@@ -548,14 +549,14 @@ impl MicroParquetApp {
         let body = egui::Rect::from_min_max(egui::pos2(r.left() + theme::ROUND_ROW_PAD, r.top() + theme::ROUND_SECTION_GAP), egui::pos2(r.right() - theme::ROUND_ROW_PAD, r.bottom()));
         ui.painter().galley(egui::pos2(body.left(), body.center().y - label.size().y * theme::HALF), label, c.text);
         let sel = egui::Rect::from_min_size(egui::pos2(body.right() - theme::ROUND_SELECT_W, body.top()), egui::vec2(theme::ROUND_SELECT_W, sel_h));
-        let resp = ui.interact(sel, egui::Id::new("round_places"), egui::Sense::click());
+        let resp = ui.interact(sel, egui::Id::unique("round_places"), egui::Sense::click());
         paint_select(ui, sel, &self.ws.ribbon.round_places.to_string(), resp.hovered(), c);
-        let list = egui::Id::new("round_places_list");
+        let list = egui::Id::unique("round_places_list");
         if resp.clicked() {
-            ui.memory_mut(|m| m.toggle_popup(list));
+            egui::Popup::toggle_id(ui, list);
         }
         let mut places = self.ws.ribbon.round_places;
-        egui::popup::popup_below_widget(ui, list, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+        crate::ui::kit::overlays::popup_beside(list, &resp, false, egui::PopupCloseBehavior::CloseOnClick, |ui| {
             ui.set_min_width(theme::ROUND_SELECT_W);
             for d in 0..=MAX_PLACES {
                 ui.selectable_value(&mut places, d, egui::RichText::new(d.to_string()).size(theme::TEXT_RIBBON_MENU));
@@ -570,14 +571,14 @@ impl MicroParquetApp {
         let cancel_w = xs_w(ui, rb::ROUND_CANCEL);
         let apply = egui::Rect::from_min_size(egui::pos2(r.right() - apply_w, r.bottom() - h), egui::vec2(apply_w, h));
         let cancel = egui::Rect::from_min_size(egui::pos2(apply.left() - theme::RIBBON_ITEM_GAP - cancel_w, apply.top()), egui::vec2(cancel_w, h));
-        let resp = ui.interact(cancel, egui::Id::new("round_cancel"), egui::Sense::click());
+        let resp = ui.interact(cancel, egui::Id::unique("round_cancel"), egui::Sense::click());
         paint_xs(ui, cancel, rb::ROUND_CANCEL, Style::Plain, false, true, resp.hovered(), c, self.dark_mode);
         if resp.clicked() {
             self.ws.ribbon.open = None;
         }
         rects.push((rb::ROUND_CANCEL.to_string(), cancel));
         let block = self.column_step_block(CommandId::Round).or_else(|| self.command_unavailable(CommandId::Round));
-        let resp = ui.interact(apply, egui::Id::new("round_apply"), egui::Sense::click());
+        let resp = ui.interact(apply, egui::Id::unique("round_apply"), egui::Sense::click());
         paint_xs(ui, apply, rb::ROUND_APPLY, Style::Primary, false, block.is_none(), resp.hovered(), c, self.dark_mode);
         rects.push((rb::ROUND_APPLY.to_string(), apply));
         match block {

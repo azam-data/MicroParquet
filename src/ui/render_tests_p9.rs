@@ -52,7 +52,7 @@ impl Pop {
         settle(&mut rig.app);
         let mut i = self.input.clone();
         i.events = events;
-        let out = self.ctx.run(i, |c| rig.app.pivot_popout_frame(c));
+        let out = self.ctx.run_ui(i, |c| rig.app.pivot_popout_frame(c));
         self.last = collect_painted(&out.shapes);
         self.input.time = Some(self.input.time.unwrap_or(0.0) + 0.05);
         std::mem::take(&mut self.last)
@@ -636,8 +636,8 @@ impl Place {
     /// A text box has the keyboard (in the app window, or in the builder's window).
     fn wants_keyboard(&self, rig: &Rig) -> bool {
         match self {
-            Place::Docked => rig.ctx.wants_keyboard_input(),
-            Place::Window(p) => p.ctx.wants_keyboard_input(),
+            Place::Docked => rig.ctx.egui_wants_keyboard_input(),
+            Place::Window(p) => p.ctx.egui_wants_keyboard_input(),
         }
     }
 }
@@ -860,7 +860,7 @@ fn p2_the_dialog_chooses_the_layout_and_the_blank_line_and_the_tab_draws_bold_pa
             let p = rig.draw(4);
             let rep = report_of(&rig, at).unwrap_or_else(|| panic!("{what}: the Nested grid was drawn"));
             let frame = rep.frame.expect("the frame");
-            assert!(inside(frame, rig.ctx.screen_rect()), "{what}: the grid {frame:?} is on the screen");
+            assert!(inside(frame, rig.ctx.content_rect()), "{what}: the grid {frame:?} is on the screen");
             assert_eq!(rep.header.first().map(|h| h.0.as_str()), Some("Row Labels"), "{what}: one label column");
             assert!(!rep.header.iter().any(|h| h.0 == "Product" || h.0 == "Branch"), "{what}: the Rows fields are not columns of their own: {:?}", rep.header);
             // the first line: a parent (Classic), bold, with its subtotal on the line, bold too; its first child indented one level, not bold
@@ -880,7 +880,7 @@ fn p2_the_dialog_chooses_the_layout_and_the_blank_line_and_the_tab_draws_bold_pa
             assert_no_overlap(&area(frame), &what);
             assert_not_clipped(&p, frame, &what);
             // the end of the table: a blank line, then the Grand total, bold, at level 0
-            rig.ctx.data_mut(|d| d.insert_temp(egui::Id::new(("grid_scroll_y", rig.app.tabs[at].id)), 1.0e6f32));
+            rig.ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("grid_scroll_y", rig.app.tabs[at].id)), 1.0e6f32));
             rig.draw(4);
             let p = rig.draw(2);
             let rep = report_of(&rig, at).expect("the grid");
@@ -992,7 +992,7 @@ fn p2_show_rows_on_a_parent_line_gives_every_row_of_its_group_a_leaf_and_the_gra
         // Classic's parent line: its 50 branches and their sum, which is the subtotal on the line
         let subtotal = view_value(&rig, at, 0);
         let cell = rep.lines[0].cells[0].1;
-        assert!(inside(cell, rig.ctx.screen_rect()), "{what}: the cell {cell:?}");
+        assert!(inside(cell, rig.ctx.content_rect()), "{what}: the cell {cell:?}");
         dbl(&mut rig, cell.center());
         pump(&mut rig, "the rows of Classic", &|r| r.app.tabs.len() == n + 1);
         assert_eq!(rig.app.tabs[n].title, "Rows: Product = Classic", "{what}");
@@ -1012,7 +1012,7 @@ fn p2_show_rows_on_a_parent_line_gives_every_row_of_its_group_a_leaf_and_the_gra
         // the Grand total by the cell's menu: every row
         rig.app.active_tab = at;
         rig.draw(3);
-        rig.ctx.data_mut(|d| d.insert_temp(egui::Id::new(("grid_scroll_y", rig.app.tabs[at].id)), 1.0e6f32));
+        rig.ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("grid_scroll_y", rig.app.tabs[at].id)), 1.0e6f32));
         rig.draw(5);
         let rep = report_of(&rig, at).expect("the grid");
         let last = rep.lines.last().expect("lines");
@@ -1024,7 +1024,7 @@ fn p2_show_rows_on_a_parent_line_gives_every_row_of_its_group_a_leaf_and_the_gra
         rig.step(vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed: false, modifiers: egui::Modifiers::NONE }]);
         let p = rig.draw(3);
         let item = p.boxes.iter().rev().find(|(t, _)| t.trim() == "Show rows").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Show rows in the cell's menu"));
-        assert!(inside(item, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(item, rig.ctx.content_rect()), "{what}");
         click_rect(&mut rig, item);
         pump(&mut rig, "the rows of the Grand total", &|r| r.app.tabs.len() == n + 3);
         assert_eq!(rig.app.tabs[n + 2].title, "Rows: all rows of the pivot", "{what}");
@@ -1058,7 +1058,7 @@ fn p2_with_steps_after_the_pivot_the_tab_shows_the_flat_table_and_says_so_at_thr
         assert!(report_of(&rig, at).is_none() && rig.app.nested_views.is_empty(), "{what}: no Nested view when a step follows the pivot");
         assert!(crate::ui::table::grid_report(&rig.ctx, rig.app.tabs[at].id).is_some(), "{what}: the flat grid is drawn");
         let note = p.boxes.iter().find(|(t, _)| t == "Nested layout shows when the pivot is the tab's last step").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the note is on the screen"));
-        assert!(inside(note, rig.ctx.screen_rect()), "{what}: {note:?}");
+        assert!(inside(note, rig.ctx.content_rect()), "{what}: {note:?}");
         // the flat table is the pivot's own: Product, Branch and the value, then the Grand total
         let t = &rig.app.tabs[at];
         assert_eq!(t.cached_slice.get_column_names().iter().map(|n| n.to_string()).collect::<Vec<_>>(), vec!["Product", "Branch", "Sum of Balance"], "{what}");
@@ -1414,7 +1414,7 @@ fn model_pick(rig: &mut Rig, name: &str, item: &str) {
             break;
         }
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
-        p = rig.step(vec![egui::Event::PointerMoved(egui::pos2(c.center().x, c.bottom() + 20.0)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), modifiers: egui::Modifiers::NONE }]);
+        p = rig.step(vec![egui::Event::PointerMoved(egui::pos2(c.center().x, c.bottom() + 20.0)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     }
     let it = it.unwrap_or_else(|| panic!("{}: '{item}' in the list of '{name}'", rig.what));
     click_rect(rig, it);
@@ -1433,7 +1433,7 @@ fn reveal(rig: &mut Rig, title: &str, find: &dyn Fn(&Rig) -> egui::Rect) -> egui
         let dy = if r.top() < body.top() { 600.0 } else { -600.0 };
         // (the clock moves: egui scrolls smoothly, over time)
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
-        rig.step(vec![egui::Event::PointerMoved(body.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(body.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     }
     let body = theme::dialog_report(&rig.ctx, title).map(|r| r.body);
     panic!("{}: {title}: the box {:?} was not scrolled into view of {body:?}", rig.what, find(rig));
@@ -2019,7 +2019,7 @@ fn studio_pick(rig: &mut Rig, name: &str, item: &str, what: &str) {
     let b = rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the '{name}' box in {:?}", rig.app.chart.rects.fields.iter().map(|f| f.0.clone()).collect::<Vec<_>>()));
     let p = click_rect(rig, b);
     let at = last_box(&p, item, 0.0).unwrap_or_else(|| panic!("{what}: '{item}' in the list of '{name}': {:?}", p.boxes.iter().rev().take(40).map(|b| b.0.clone()).collect::<Vec<_>>()));
-    assert!(inside(at, rig.ctx.screen_rect()), "{what}: '{item}' {at:?} is in the window");
+    assert!(inside(at, rig.ctx.content_rect()), "{what}: '{item}' {at:?} is in the window");
     click_rect(rig, at);
     rig.draw(4);
 }
@@ -2041,7 +2041,7 @@ fn m1_the_chart_pickers_list_the_lookup_fields_and_the_chart_equals_the_pivots_t
             let p = click_rect(&mut rig, cat);
             for item in ["Branch master \u{203a} Code", "Branch master \u{203a} Region"] {
                 let at = last_box(&p, item, 0.0).unwrap_or_else(|| panic!("{what}: '{item}' in the picker: {:?}", p.boxes.iter().rev().take(40).map(|b| b.0.clone()).collect::<Vec<_>>()));
-                assert!(at.left() >= rig.ctx.screen_rect().left() && at.right() <= rig.ctx.screen_rect().right() + 0.5, "{what}: '{item}' {at:?} is in the window");
+                assert!(at.left() >= rig.ctx.content_rect().left() && at.right() <= rig.ctx.content_rect().right() + 0.5, "{what}: '{item}' {at:?} is in the window");
             }
             let own_last = last_box(&p, "Balance", 0.0).expect("Balance");
             let region = last_box(&p, "Branch master \u{203a} Region", 0.0).expect("Region");
@@ -2074,7 +2074,7 @@ fn m1_the_chart_pickers_list_the_lookup_fields_and_the_chart_equals_the_pivots_t
             let total: f64 = d.values.iter().flatten().flatten().sum();
             assert_eq!(total, 261750.0, "{what}: every row is in a series");
             let p = rig.draw(3);
-            let r = rig.ctx.screen_rect();
+            let r = rig.ctx.content_rect();
             assert!(p.boxes.iter().all(|(_, b)| b.left() >= r.left() - 0.5 && b.right() <= r.right() + 0.5), "{what}: nothing is cut at the window's edge");
         }
     }
@@ -2098,7 +2098,7 @@ fn m1_filter_on(rig: &mut Rig, what: &str, column: &str) -> String {
         assert!(last_box(&p, &item, 0.0).is_some(), "{what}: the column list has '{item}': {:?}", p.boxes.iter().rev().take(30).map(|b| b.0.clone()).collect::<Vec<_>>());
     }
     let region = last_box(&p, &format!("Branch master \u{203a} {column}"), 0.0).expect("the column");
-    assert!(inside(region, rig.ctx.screen_rect()), "{what}: the item {region:?} is in the window");
+    assert!(inside(region, rig.ctx.content_rect()), "{what}: the item {region:?} is in the window");
     click_rect(rig, region);
     rig.draw(4);
     title
@@ -2274,7 +2274,7 @@ fn m1_show_rows_from_a_pivot_cell_and_a_chart_mark_grouped_by_a_lookup_field_giv
         for (label, rows, sum) in [("Dhaka", 70usize, M1_DHAKA), ("(no match)", 10, M1_NO_MATCH), ("Ctg", 70, M1_CTG)] {
             let p = rig.draw(4);
             let cell = value_cell_of_row(&p, label, &what);
-            assert!(inside(cell, rig.ctx.screen_rect()), "{what}: the cell of {label}");
+            assert!(inside(cell, rig.ctx.content_rect()), "{what}: the cell of {label}");
             double_click(&mut rig, cell.center());
             pump_until(&mut rig, &format!("the rows of {label}"), &|r| r.app.tabs.len() == n + 1 && !r.app.jobs.any_busy());
             assert_eq!(rig.app.tabs[n].title, format!("Rows: Branch master \u{b7} Region = {label}"), "{what}");
@@ -2290,7 +2290,7 @@ fn m1_show_rows_from_a_pivot_cell_and_a_chart_mark_grouped_by_a_lookup_field_giv
         rig.app.active_tab = 0;
         rig.draw(3);
         m1_region_chart(&mut rig, "the chart by Region");
-        let plot = egui::Id::new(PLOT_ID);
+        let plot = egui::Id::unique(PLOT_ID);
         for (label, rows, sum) in [("Dhaka", 70usize, M1_DHAKA), ("(no match)", 10, M1_NO_MATCH)] {
             // (the chart follows the active tab: back on the book's tab it is made again)
             if rig.app.chart.spec.category_model.is_none() {
@@ -2469,7 +2469,7 @@ fn m1_pictures_of_the_pivot_field_list_the_chart_picker_and_the_filter_value_pic
         let first = last_box(&p, "Branch master \u{203a} Code", 0.0).expect("the lookup's first column");
         let last = last_box(&p, "Branch master \u{203a} Region", 0.0).expect("the lookup's last column");
         let list = p.boxes.iter().filter(|(_, b)| b.top() >= cat.top() && b.left() >= cat.left() - 4.0 && b.right() <= cat.right() + 40.0).fold(cat, |a, (_, b)| a.union(*b));
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "chart-picker-lookup-fields", dark, list.union(first).union(last).expand(14.0).intersect(screen));
 
         // 3. the filter dialog's value picker on "Branch master › Region", (no match) last and ticked
@@ -3074,7 +3074,7 @@ fn m2_pictures_of_the_calendar_dialog_the_calendar_tab_and_the_as_of_dialog() {
         rig.app.active_tab = calendar_tab_at(&rig);
         rig.app.set_side_tab_visible(crate::ui::steps::RightTab::Steps, true);
         rig.draw(6);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "model-calendar-tab", dark, screen);
         // Model > As-of date...: the last date of each tab and the note that they differ
         rig.app.active_tab = 1;
@@ -3126,7 +3126,7 @@ fn m3_the_measures_dialog_tags_columns_and_applies_a_suggestion_by_a_click_light
             assert_dialog_fits(&rig.ctx, &measures_title(), &what);
             for id in ["Accounts \u{b7} Balance", "GL TB \u{b7} Balance"] {
                 let b = reveal(&mut rig, &measures_title(), &|r| measure_rect(r, "suggestion", id));
-                assert!(inside(b, rig.ctx.screen_rect()), "{what}: {id}");
+                assert!(inside(b, rig.ctx.content_rect()), "{what}: {id}");
             }
             assert!(rig.app.project.model.column_kinds.is_empty(), "{what}: a suggestion is not applied by itself");
             // a click on the suggestion tags the column
@@ -3158,7 +3158,7 @@ fn pick_agg(rig: &mut Rig, combo: egui::Rect, item: &str, what: &str) {
     let mut p = click_rect(rig, combo);
     for n in 0..16 {
         let dy = if n < 8 { -300.0 } else { 300.0 };
-        if let Some(b) = last_box(&p, item, combo.bottom()).filter(|b| inside(*b, rig.ctx.screen_rect())) {
+        if let Some(b) = last_box(&p, item, combo.bottom()).filter(|b| inside(*b, rig.ctx.content_rect())) {
             click_rect(rig, b);
             rig.draw(3);
             return;
@@ -3166,7 +3166,7 @@ fn pick_agg(rig: &mut Rig, combo: egui::Rect, item: &str, what: &str) {
         let at = ["Max", "Closing balance", "W.Avg at closing", "Count"].iter().find_map(|t| last_box(&p, t, combo.top())).map(|b| b.center()).unwrap_or(combo.center());
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         rig.step(vec![egui::Event::PointerMoved(at)]);
-        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         // (egui scrolls smoothly, over time)
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         p = rig.draw(3);
@@ -3223,7 +3223,7 @@ fn m3_the_aggregation_choice_in_values_lists_the_time_aggregations_on_a_date_lin
                 rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
                 rig.step(vec![egui::Event::PointerMoved(at)]);
         rig.step(vec![egui::Event::PointerMoved(at)]);
-                rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -300.0), modifiers: egui::Modifiers::NONE }]);
+                rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -300.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
                 p = rig.draw(3);
             }
             for item in ["Closing balance","Opening balance","Average balance","Total (flow)","Period amount (YTD balance)","Count at closing","Distinct count at closing","W.Avg at closing"] {
@@ -3296,11 +3296,11 @@ fn m3_pivot_tab(rig: &mut Rig, as_of: Option<&str>) -> usize {
 }
 
 fn banner_rects(rig: &Rig, at: usize) -> Vec<egui::Rect> {
-    rig.ctx.data(|d| d.get_temp(egui::Id::new(("pivot_banner", rig.app.tabs[at].id)))).unwrap_or_default()
+    rig.ctx.data(|d| d.get_temp(egui::Id::unique(("pivot_banner", rig.app.tabs[at].id)))).unwrap_or_default()
 }
 
 fn noted_cells(rig: &Rig, at: usize) -> Vec<(String, egui::Rect)> {
-    rig.ctx.data(|d| d.get_temp(egui::Id::new(("grid_notes_drawn", rig.app.tabs[at].id)))).unwrap_or_default()
+    rig.ctx.data(|d| d.get_temp(egui::Id::unique(("grid_notes_drawn", rig.app.tabs[at].id)))).unwrap_or_default()
 }
 
 #[test]
@@ -3314,7 +3314,7 @@ fn m3_a_pivot_tab_shows_the_stock_warning_and_a_blank_measure_cell_says_why_on_h
             let banner = banner_rects(&rig, at);
             assert_eq!(banner.len(), 1, "{what}: one warning");
             assert!(painted_has(&p, "Sum of Balance adds 25 dates of balances. Use Closing balance or Average balance."), "{what}: the banner text");
-            assert!(banner.iter().all(|b| inside(*b, rig.ctx.screen_rect())), "{what}: inside the window");
+            assert!(banner.iter().all(|b| inside(*b, rig.ctx.content_rect())), "{what}: inside the window");
             let cells = noted_cells(&rig, at);
             assert!(!cells.is_empty(), "{what}: a blank cell with a reason is drawn: report {:?}, columns {:?}, slice {:?}", rig.app.pivot_report_for(&rig.app.tabs[at]).map(|r| r.notes.clone()), rig.app.tabs[at].cached_slice.get_column_names(), rig.app.tabs[at].cached_slice.head(Some(3)));
             let (text, rect) = cells[0].clone();
@@ -3356,7 +3356,7 @@ fn m3_pictures_of_the_columns_tags_the_aggregation_choice_the_stock_warning_and_
         rig.draw(4);
         let combo = rig.app.pivot_builder.rects.agg_combos[0].1;
         click_rect(&mut rig, combo);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "pivot-time-aggregations", dark, screen);
         rig.app.pivot_builder.open = false;
         rig.app.active_tool = ActiveToolModal::None;
@@ -3364,12 +3364,12 @@ fn m3_pictures_of_the_columns_tags_the_aggregation_choice_the_stock_warning_and_
         // the pivot tab: the warning banner, and a blank cell with its reason
         let at = m3_pivot_tab(&mut rig, Some("2026-10-31"));
         rig.draw(4);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "pivot-stock-warning", dark, screen);
         let rect = noted_cells(&rig, at).first().map(|c| c.1).expect("a blank cell");
         let p = crate::ui::render_tests_p8::hover_at(&mut rig, rect.center());
         assert!(painted_has(&p, "No balance in Nov 2026 for"), "{what}: the tooltip is in the picture");
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot_held(&mut rig, "pivot-blank-measure-reason", dark, screen);
     }
 }
@@ -3416,11 +3416,11 @@ fn m3_a_blank_time_cell_has_no_show_rows_and_its_menu_item_gives_the_reason_at_t
 // ------------------------------------------------------------------------------------------------ M4: time intelligence
 
 fn time_choices(rig: &Rig) -> Vec<(String, egui::Rect)> {
-    rig.ctx.data(|d| d.get_temp(egui::Id::new("pivot_time_choices"))).unwrap_or_default()
+    rig.ctx.data(|d| d.get_temp(egui::Id::unique("pivot_time_choices"))).unwrap_or_default()
 }
 
 fn time_button(rig: &Rig, chip: usize) -> egui::Rect {
-    rig.ctx.data(|d| d.get_temp(egui::Id::new(("pivot_time_btn", chip)))).expect("the Time button of the value")
+    rig.ctx.data(|d| d.get_temp(egui::Id::unique(("pivot_time_btn", chip)))).expect("the Time button of the value")
 }
 
 fn click_choice(rig: &mut Rig, id: &str, what: &str) {
@@ -3460,7 +3460,7 @@ fn m4_the_time_button_opens_the_window_shift_show_and_partial_choices_and_each_c
             ],
             "{what}"
         );
-        assert!(choices.iter().all(|(_, b)| inside(*b, rig.ctx.screen_rect())), "{what}: every choice is inside the window");
+        assert!(choices.iter().all(|(_, b)| inside(*b, rig.ctx.content_rect())), "{what}: every choice is inside the window");
         crate::ui::render_tests_p8::assert_no_overlap(&choices, &what);
         let value = |rig: &Rig| rig.app.pivot_builder.spec.values[0].time.expect("a time value");
         // a difference needs a shift: the click does nothing while the shift is None
@@ -3499,7 +3499,7 @@ fn m4_a_shift_without_a_period_field_shows_the_refusal_in_the_preview_and_a_fiel
         let p = rig.draw(4);
         assert!(painted_has(&p, "Add a Calendar field that names a period"), "{what}: the message is drawn: {:?}", p.boxes.iter().filter(|(t, _)| t.len() > 20).map(|(t, _)| t.chars().take(50).collect::<String>()).collect::<Vec<_>>());
         let msg = p.boxes.iter().filter(|(t, _)| t.contains("names a period") || t.contains("Add a Calendar")).map(|(_, b)| *b).collect::<Vec<_>>();
-        assert!(msg.iter().all(|b| inside(*b, rig.ctx.screen_rect())), "{what}: the message is inside the window");
+        assert!(msg.iter().all(|b| inside(*b, rig.ctx.content_rect())), "{what}: the message is inside the window");
         // MTD needs no period field: the preview is a table again
         click_choice(&mut rig, "window:MTD", &what);
         pump_until(&mut rig, "the table", &|r| matches!(r.app.pivot_builder.preview, Some(Ok(_))));
@@ -3558,7 +3558,7 @@ fn m4_a_pivot_by_month_year_of_closing_vs_prior_period_percent_has_its_heading_a
         assert!(aug > 0.0 && sep > 0.0 && oct > 0.0 && aug < 20.0, "{what}: small positive growth in percent: {vals:?}");
         // the headings of the grid: whole, inside the window and apart from each other
         let heads: Vec<(String, egui::Rect)> = p.boxes.iter().filter(|(t, b)| b.top() > theme::TOP_BAR_H && (t.contains("Closing balance") || t.contains("Calendar"))).cloned().collect();
-        assert!(!heads.is_empty() && heads.iter().all(|(_, b)| inside(*b, rig.ctx.screen_rect())), "{what}: {heads:?}");
+        assert!(!heads.is_empty() && heads.iter().all(|(_, b)| inside(*b, rig.ctx.content_rect())), "{what}: {heads:?}");
         crate::ui::render_tests_p8::assert_no_overlap(&heads, &what);
     }
 }
@@ -3681,14 +3681,14 @@ fn m4_pictures_of_the_time_choices_the_refusal_a_pivot_of_closing_vs_prior_perio
         click_choice(&mut rig, "window:YTD", &what);
         click_choice(&mut rig, "shift:Same period last year", &what);
         click_choice(&mut rig, "show:% change", &what);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "pivot-time-choices", dark, screen);
         // the refusal: a shift with no period field
         click_choice(&mut rig, "window:Period", &what);
         pump_until(&mut rig, "the refusal", &|r| matches!(&r.app.pivot_builder.preview, Some(Err(e)) if e.contains("names a period")));
-        rig.ctx.memory_mut(|m| m.close_popup());
+        egui::Popup::close_all(&rig.ctx);
         rig.draw(4);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "pivot-time-needs-period", dark, screen);
         rig.app.pivot_builder.open = false;
         rig.app.active_tool = ActiveToolModal::None;
@@ -3696,14 +3696,14 @@ fn m4_pictures_of_the_time_choices_the_refusal_a_pivot_of_closing_vs_prior_perio
         // a pivot by Month-Year of Closing balance vs Prior period %
         let value = TimeValue { agg: TimeAgg::ClosingBalance, shift: TimeShift::PriorPeriod, show: TimeShow::PercentChange, ..Default::default() };
         let _ = m4_pivot_tab(&mut rig, None, value, &["Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026"]);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "pivot-time-prior-period", dark, screen);
         // a chart of Closing balance vs SPLY %
         m4_sply_chart(&mut rig);
         rig.app.chart_open_as_chart_tab();
         pump_until(&mut rig, "the chart tab", &|r| r.app.chart_tabs.len() == 1);
         rig.draw(6);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "chart-time-sply", dark, screen);
     }
 }
@@ -3938,7 +3938,7 @@ fn m5_pictures_of_the_measures_dialog_the_values_list_and_a_nim_pivot_by_month_y
         place.draw(&mut rig, 4);
         add_to(&mut place, &mut rig, "NIM", "Values", &what);
         place.draw(&mut rig, 4);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "pivot-values-measures", dark, screen);
         rig.app.pivot_builder.open = false;
         rig.app.active_tool = ActiveToolModal::None;
@@ -3970,7 +3970,7 @@ fn m5_pictures_of_the_measures_dialog_the_values_list_and_a_nim_pivot_by_month_y
         rig.app.active_tab = at;
         pump(&mut rig, "the NIM pivot", &|r| r.app.tabs[at].total_rows > 0 && r.app.tabs[at].cached_slice.column("NIM").is_ok());
         rig.draw(6);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         shoot(&mut rig, "pivot-nim-month-year", dark, screen);
     }
 }
@@ -4162,7 +4162,7 @@ fn p1_picture_of_the_pop_out_window_with_a_pivot_built_in_it() {
         // the window's last frame, written as a picture
         let Place::Window(mut pop) = place else { unreachable!("a window") };
         pop.input.time = Some(pop.input.time.unwrap_or(0.0) + 1.0);
-        let out = pop.ctx.run(pop.input.clone(), |c| rig.app.pivot_popout_frame(c));
+        let out = pop.ctx.run_ui(pop.input.clone(), |c| rig.app.pivot_popout_frame(c));
         let tmp = std::env::temp_dir().join(format!("mp_p9shot_{}_{}.json", std::process::id(), dark));
         crate::ui::render_tests_r::dump_output(&pop.ctx, out, &tmp, dark);
         let dir = std::path::Path::new("docs/guide/img");

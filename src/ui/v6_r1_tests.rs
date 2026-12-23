@@ -193,7 +193,7 @@ fn r1_write_shots() {
         rig.app.report_act_for_test(RepAct::Watermark(Watermark::Draft));
         rig.app.shell6.report_selected = Some("b3".into());
         rig.draw(4);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+        let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("r1_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
         let png = out_dir.join(format!("Report{}.png", if dark { "-dark" } else { "" }));

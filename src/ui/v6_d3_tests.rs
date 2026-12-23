@@ -74,7 +74,7 @@ fn d3_the_drawer_closes_with_escape_the_cross_and_a_click_on_the_scrim() {
     r.draw(4);
     let mut i = r.input.clone();
     i.events = vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
-    let _ = r.ctx.run(i, |c| r.app.frame_ui(c));
+    let _ = r.ctx.run_ui(i, |c| r.app.frame_ui(c));
     assert!(!r.app.shell6.quick.open, "Esc closes it");
     // the cross
     let mut r = rig("d3_x", false);
@@ -249,7 +249,7 @@ fn d3_write_shots() {
                 r.app.run_command(&r.ctx, CommandId::QuickAnalytics);
             }
             r.draw(6);
-            let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+            let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
             let json = std::env::temp_dir().join(format!("d3_{}.json", std::process::id()));
             crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
             let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));

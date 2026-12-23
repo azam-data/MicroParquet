@@ -19,7 +19,7 @@ impl MicroParquetApp {
         }
         self.chart_attach_tab_pub();
         self.chart_tick();
-        egui::Frame::none().fill(tk.surface).stroke(theme::line(tk.border)).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::same(theme::SPACE_S)).show(ui, |ui| {
+        egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(egui::epaint::MarginF32::same(theme::SPACE_S)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(theme::semibold("Forecast"));
             ui.add(egui::Label::new(egui::RichText::new("Extends the line chart in the Chart tab by 3 to 12 months, with 80% and 95% bands. It is an estimate, never a result.").color(tk.muted)).wrap());
@@ -119,7 +119,7 @@ impl MicroParquetApp {
         if self.tabs.is_empty() {
             return;
         }
-        egui::Frame::none().fill(tk.surface).stroke(theme::line(tk.border)).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::same(theme::SPACE_S)).show(ui, |ui| {
+        egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(egui::epaint::MarginF32::same(theme::SPACE_S)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(theme::semibold("Target and bands"));
             ui.add(egui::Label::new(egui::RichText::new("Draws a target line on a column, bar, line or area chart, with red, amber and green zones behind it.").color(tk.muted)).wrap());
@@ -180,7 +180,7 @@ impl MicroParquetApp {
         let as_of = self.model_as_of().map(|(d, _)| d);
         let measures: Vec<(String, Result<(), String>, Result<(), String>)> = self.project.model.measures.iter().map(|m| (m.name().to_string(), check_role(m, Role::Volume), check_role(m, Role::Rate))).collect();
         let mut note = String::new();
-        egui::Frame::none().fill(tk.surface).stroke(theme::line(tk.border)).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::same(theme::SPACE_S)).show(ui, |ui| {
+        egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(egui::epaint::MarginF32::same(theme::SPACE_S)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(theme::semibold("What-if"));
             ui.add(egui::Label::new(egui::RichText::new("A rate shift and a growth % change the measures you mark, from the as-of month on. Past months stay actual. Every changed number is labelled as a scenario.").color(tk.muted)).wrap());

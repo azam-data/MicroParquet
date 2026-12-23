@@ -301,7 +301,7 @@ fn q2_write_the_pictures() {
         r.click_later(chip.center());
         r.draw(4);
         crate::ui::tests::settle(&mut r.app);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("q2_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("Pivots-value-settings{}.png", if dark { "-dark" } else { "" }));

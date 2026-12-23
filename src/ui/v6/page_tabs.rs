@@ -24,14 +24,14 @@ pub(crate) fn tab_menu(resp: &egui::Response, can_edit: bool) -> Option<TabMenuP
     if !can_edit {
         return None;
     }
-    resp.context_menu(|ui| {
+    crate::ui::kit::overlays::context_menu_keep_open(&resp, |ui| {
         if ui.button(words::RENAME).clicked() {
             pick = Some(TabMenuPick::Rename);
-            ui.close_menu();
+            ui.close();
         }
         if ui.button(words::DELETE).clicked() {
             pick = Some(TabMenuPick::Delete);
-            ui.close_menu();
+            ui.close();
         }
     });
     pick
@@ -54,7 +54,7 @@ impl MicroParquetApp {
     /// old one. Returns true once the box has closed.
     pub(crate) fn tab_rename_box(&mut self, ui: &mut egui::Ui, rect: egui::Rect, id: u64, font: egui::FontId, ink: egui::Color32) -> bool {
         let Some(mut buf) = self.tab_rename.as_ref().filter(|r| r.tab_id == id).map(|r| r.text.clone()) else { return false };
-        let edit = ui.put(rect, egui::TextEdit::singleline(&mut buf).font(font).text_color(ink).frame(false).margin(egui::Margin::ZERO));
+        let edit = ui.put(rect, egui::TextEdit::singleline(&mut buf).font(font).text_color(ink).frame(egui::Frame::NONE).margin(egui::epaint::MarginF32::ZERO));
         if let Some(r) = self.tab_rename.as_mut() {
             r.text = buf.clone();
             if !r.focused {

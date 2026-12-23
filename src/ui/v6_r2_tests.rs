@@ -100,7 +100,7 @@ fn r2_write_shots() {
                 rig.app.shell6.report_dialog = Some(ReportDialog::Preflight);
             }
             rig.draw(4);
-            let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+            let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
             let json = std::env::temp_dir().join(format!("r2_{}_{dark}_{name}.json", std::process::id()));
             crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
             let png = out_dir.join(format!("Report-{name}{}.png", if dark { "-dark" } else { "" }));

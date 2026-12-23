@@ -182,7 +182,7 @@ fn para(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egu
     for sec in &mut job.sections {
         sec.format.line_height = Some(size * lead);
     }
-    ui.fonts(|f| f.layout_job(job))
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 impl MicroParquetApp {
@@ -536,8 +536,8 @@ impl MicroParquetApp {
     /// Puts `s` in the text at the cursor.
     fn step_editor_insert(&mut self, ctx: &egui::Context, s: &str) {
         if let Some(e) = self.shell6.step_editor.as_mut() {
-            let id = egui::Id::new("slog_text");
-            let at = egui::TextEdit::load_state(ctx, id).and_then(|st| st.cursor.char_range()).map(|r| r.primary.index).unwrap_or_else(|| e.text.chars().count());
+            let id = egui::Id::unique("slog_text");
+            let at = egui::TextEdit::load_state(ctx, id).and_then(|st| st.cursor.char_range()).map(|r| r.primary.index.0).unwrap_or_else(|| e.text.chars().count());
             let byte = e.text.char_indices().nth(at).map_or(e.text.len(), |(b, _)| b);
             e.text.insert_str(byte, s);
         }
@@ -549,11 +549,11 @@ impl MicroParquetApp {
             return;
         }
         let m = colours(self.dark_mode);
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let mut acts: Vec<Act> = Vec::new();
         // the scrim: a plain tint that takes the clicks outside the dialog (a click there closes it, as in the prototype,
         // unless there are changes that are not applied)
-        let outside = egui::Area::new(egui::Id::new("slog_scrim"))
+        let outside = egui::Area::new(egui::Id::unique("slog_scrim"))
             .order(egui::Order::Middle)
             .fixed_pos(screen.min)
             .show(ctx, |ui| {
@@ -579,11 +579,11 @@ impl MicroParquetApp {
         };
         let counts = slog::page_counts(&self.project.step_log);
         let mut rects = Vec::new();
-        egui::Area::new(egui::Id::new("slog_dialog")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
-            ui.set_clip_rect(rect.expand(m.shadow_lg.blur + m.shadow_lg.offset.y));
+        egui::Area::new(egui::Id::unique("slog_dialog")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
+            ui.set_clip_rect(rect.expand(f32::from(m.shadow_lg.blur) + f32::from(m.shadow_lg.offset[1])));
             let p = ui.painter();
-            p.add(m.shadow_lg.as_shape(rect, egui::Rounding::same(t::SLOG_RADIUS)));
-            p.rect(rect, egui::Rounding::same(t::SLOG_RADIUS), m.c.surface, egui::Stroke::new(1.0_f32, m.c.border));
+            p.add(m.shadow_lg.as_shape(rect, egui::epaint::CornerRadiusF32::same(t::SLOG_RADIUS)));
+            p.rect(rect, egui::epaint::CornerRadiusF32::same(t::SLOG_RADIUS), m.c.surface, egui::Stroke::new(1.0_f32, m.c.border), egui::StrokeKind::Middle);
             ui.allocate_rect(rect, egui::Sense::hover());
             let bar = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), t::SLOG_BAR_H));
             toolbar(ui, bar, &ed, &m, &mut acts, &mut rects);
@@ -676,8 +676,8 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
     let cs = button_size(ui, theme::ph::X, true);
     let close = egui::Rect::from_min_size(egui::pos2(x - cs.x, bar.center().y - cs.y * 0.5), cs);
     let hot = ui.rect_contains_pointer(close);
-    let resp = ui.interact(close, ui.id().with("slog_close"), egui::Sense::click());
-    ui.painter().rect_filled(close, egui::Rounding::same(theme::XS_BTN_RADIUS), if hot { c.hover } else { egui::Color32::TRANSPARENT });
+    let resp = ui.interact(close, ui.scope_id().with("slog_close"), egui::Sense::click());
+    ui.painter().rect_filled(close, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), if hot { c.hover } else { egui::Color32::TRANSPARENT });
     // the prototype's "✕" in the Phosphor X (the text fonts have no ✕)
     let g = galley(ui, theme::ph::X, theme::XS_BTN_TEXT, egui::FontFamily::Proportional, if hot { c.text } else { c.text2 }, None);
     ui.painter().galley(close.center() - g.size() * 0.5, g, c.text);
@@ -699,10 +699,10 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
                 let on = act == Act::Helper && ed.helper;
                 if on {
                     // the helper button while the helper shows: `pv-bg-accent-soft border-[var(--accent)]`
-                    ui.painter().rect(r, egui::Rounding::same(theme::XS_BTN_RADIUS), c.accent_soft, egui::Stroke::new(1.0_f32, c.accent));
+                    ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.accent_soft, egui::Stroke::new(1.0_f32, c.accent), egui::StrokeKind::Middle);
                     let g = galley(ui, label, theme::XS_BTN_TEXT, theme::family_medium(), c.accent, None);
                     ui.painter().galley(r.center() - g.size() * 0.5, g, c.accent);
-                    if ui.interact(r, ui.id().with("slog_helper_on"), egui::Sense::click()).clicked() {
+                    if ui.interact(r, ui.scope_id().with("slog_helper_on"), egui::Sense::click()).clicked() {
                         acts.push(act.clone());
                     }
                 } else if button(ui, r, label, look, true, off, m).clicked() {
@@ -722,7 +722,7 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
     };
     let bg = galley(ui, badge_text, t::SLOG_BADGE_TEXT, theme::family_semibold(), c.accent, None);
     let badge = egui::Rect::from_min_size(egui::pos2(left, bar.center().y - (bg.size().y + 2.0 * t::SLOG_BADGE_PAD.y) * 0.5), bg.size() + 2.0 * t::SLOG_BADGE_PAD);
-    ui.painter().rect_filled(badge, egui::Rounding::same(t::SLOG_BADGE_RADIUS), c.accent_soft);
+    ui.painter().rect_filled(badge, egui::epaint::CornerRadiusF32::same(t::SLOG_BADGE_RADIUS), c.accent_soft);
     ui.painter().galley(badge.min + t::SLOG_BADGE_PAD, bg, c.accent);
     let room = x - t::SLOG_BAR_GAP - badge.right() - t::SLOG_TITLE_GAP;
     if room > 0.0 {
@@ -750,11 +750,11 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
         let on = *page == ed.page;
         let h = line_h(t::SLOG_SIDE_TEXT) + 2.0 * t::SLOG_ROW_PAD.y;
         let r = egui::Rect::from_min_max(egui::pos2(side.left() + t::SLOG_ROW_MX, y), egui::pos2(side.right() - t::SLOG_ROW_MX, y + h));
-        let resp = ui.interact(r, ui.id().with(("slog_page", page.as_str())), egui::Sense::click());
+        let resp = ui.interact(r, ui.scope_id().with(("slog_page", page.as_str())), egui::Sense::click());
         if on {
-            ui.painter().rect_filled(r, egui::Rounding::same(t::SLOG_ROW_RADIUS), c.accent_soft);
+            ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(t::SLOG_ROW_RADIUS), c.accent_soft);
         } else if resp.hovered() {
-            ui.painter().rect_filled(r, egui::Rounding::same(t::SLOG_ROW_RADIUS), c.elevated);
+            ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(t::SLOG_ROW_RADIUS), c.elevated);
         }
         let ink = if on { c.accent } else { c.text };
         let ng = galley(ui, page, t::SLOG_SIDE_TEXT, if on { theme::family_semibold() } else { egui::FontFamily::Proportional }, ink, None);
@@ -778,7 +778,7 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
     ed.res_w = ed.res_w.clamp(t::SLOG_RES_MIN_W, max_res);
     let res = egui::Rect::from_min_max(egui::pos2(body.right() - ed.res_w, body.top()), body.max);
     let split = egui::Rect::from_min_max(egui::pos2(res.left() - t::SLOG_SPLIT, body.top()), egui::pos2(res.left(), body.bottom()));
-    let sr = ui.interact(split, ui.id().with("slog_split_col"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeColumn);
+    let sr = ui.interact(split, ui.scope_id().with("slog_split_col"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeColumn);
     if sr.dragged() {
         ed.res_w -= sr.drag_delta().x;
     }
@@ -800,7 +800,7 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
     rects.push(("editor".to_string(), code));
     if ed.helper {
         let row = egui::Rect::from_min_max(egui::pos2(mid.left(), code.bottom()), egui::pos2(mid.right(), code.bottom() + t::SLOG_SPLIT));
-        let rr = ui.interact(row, ui.id().with("slog_split_row"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeRow);
+        let rr = ui.interact(row, ui.scope_id().with("slog_split_row"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeRow);
         if rr.dragged() {
             ed.ref_h -= rr.drag_delta().y;
         }
@@ -820,7 +820,7 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
     child.set_clip_rect(r);
     let dark = m.dark;
     let ink = c.text;
-    let text_id = egui::Id::new("slog_text");
+    let text_id = egui::Id::unique("slog_text");
     // E3: the keys that choose a suggestion are taken before the text box sees them (Escape closes the suggestions, not the
     // editor)
     let mut accept: Option<usize> = None;
@@ -861,13 +861,14 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
             for s in &mut job.sections {
                 s.format.line_height = Some(line);
             }
-            let g = ui.fonts(|f| f.layout_job(job));
+            let g = ui.fonts_mut(|f| f.layout_job(job));
             let (gr, _) = ui.allocate_exact_size(egui::vec2(t::SLOG_GUTTER_W, g.size().y + 2.0 * t::SLOG_CODE_PAD.y), egui::Sense::hover());
             ui.painter().galley(egui::pos2(gr.right() - t::SLOG_GUTTER_PAD_X, gr.top() + t::SLOG_CODE_PAD.y), g, c.muted);
             egui::ScrollArea::horizontal().id_salt("slog_scroll_h").auto_shrink([false, true]).show(ui, |ui| {
                 let kind = ed.kind;
-                let mut layouter = |ui: &egui::Ui, s: &str, _wrap: f32| {
-                    ui.fonts(|f| {
+                let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, _wrap: f32| {
+                    let s = s.as_str();
+                    ui.fonts_mut(|f| {
                         f.layout_job(match kind {
                             Kind::Sql => super::sql_editor::highlight(s, dark, ink),
                             Kind::Python => super::python_editor::highlight(s, dark, ink),
@@ -878,19 +879,19 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
                 let out = egui::TextEdit::multiline(&mut ed.text)
                         .id(text_id)
                         .font(egui::FontId::new(t::SLOG_CODE_TEXT, egui::FontFamily::Monospace))
-                        .frame(false)
-                        .margin(egui::Margin::symmetric(t::SLOG_CODE_PAD.x, t::SLOG_CODE_PAD.y))
+                        .frame(egui::Frame::NONE)
+                        .margin(egui::epaint::MarginF32::symmetric(t::SLOG_CODE_PAD.x, t::SLOG_CODE_PAD.y))
                         .desired_width(f32::INFINITY)
                         .desired_rows(((r.height() - 2.0 * t::SLOG_CODE_PAD.y) / line).floor().max(1.0) as usize)
                         .lock_focus(true)
                         .layouter(&mut layouter)
                         .show(ui);
-                let cursor = out.state.cursor.char_range().map(|r| r.primary.index);
+                let cursor = out.state.cursor.char_range().map(|r| r.primary.index.0);
                 // E5: pointing at a command shows its guide (the same text as the reference panel)
                 if let Some(pos) = out.response.hover_pos() {
-                    let at = out.galley.cursor_from_pos(pos - out.galley_pos).ccursor.index;
+                    let at = out.galley.cursor_from_pos(pos - out.galley_pos).index.0;
                     if let Some(cmd) = complete::word_at(&ed.text, at).as_deref().and_then(micro_parquet::steps_lang::command) {
-                        out.response.clone().on_hover_ui_at_pointer(|ui| {
+                        out.response.response.clone().on_hover_ui_at_pointer(|ui| {
                             ui.set_max_width(t::SLOG_TIP_W);
                             ui.label(egui::RichText::new(micro_parquet::steps_lang::guide::command_text(cmd)).font(egui::FontId::new(t::SLOG_SNIP_CODE, egui::FontFamily::Monospace)));
                         });
@@ -927,7 +928,7 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
         let box_h = 2.0 * t::SLOG_AC_PAD + 2.0 + line_h(t::SLOG_AC_LABEL) + 2.0 * t::SLOG_AC_LABEL_PAD.y + ac.items.len() as f32 * row_h;
         let at = match &galley_at {
             Some((g, pos)) => {
-                let cur = g.pos_from_cursor(&g.from_ccursor(egui::text::CCursor::new(ac.start)));
+                let cur = g.pos_from_cursor(egui::text::CCursor::new(ac.start));
                 let (x, below, top) = (pos.x + cur.left(), pos.y + cur.bottom() + t::SLOG_AC_GAP, pos.y + cur.top() - t::SLOG_AC_GAP);
                 let y = if below + box_h > r.bottom() && top - box_h >= r.top() { top - box_h } else { below };
                 egui::pos2(x.min(r.right() - t::SLOG_AC_W - t::SLOG_AC_GAP).max(r.left()), y.min(r.bottom() - box_h).max(r.top()))
@@ -935,24 +936,24 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
             None => r.min + egui::vec2(t::SLOG_GUTTER_W, 0.0),
         };
         let mut clicked = None;
-        egui::Area::new(egui::Id::new("slog_ac")).order(egui::Order::Tooltip).fixed_pos(at).show(ui.ctx(), |ui| {
+        egui::Area::new(egui::Id::unique("slog_ac")).order(egui::Order::Tooltip).fixed_pos(at).show(ui.ctx(), |ui| {
             let n = ac.items.len() as f32;
             let label = caps(ui, w::SUGGESTIONS, t::SLOG_AC_LABEL, c.muted);
             let row_h = line_h(t::SLOG_AC_TEXT) + 2.0 * t::SLOG_AC_ROW_PAD.y;
             let label_h = label.size().y + 2.0 * t::SLOG_AC_LABEL_PAD.y;
             let box_ = egui::Rect::from_min_size(at, egui::vec2(t::SLOG_AC_W, label_h + n * row_h + 2.0 * t::SLOG_AC_PAD + 2.0));
-            ui.painter().add(m.shadow_lg.as_shape(box_, egui::Rounding::same(t::SLOG_AC_RADIUS)));
-            ui.painter().rect(box_, egui::Rounding::same(t::SLOG_AC_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border));
+            ui.painter().add(m.shadow_lg.as_shape(box_, egui::epaint::CornerRadiusF32::same(t::SLOG_AC_RADIUS)));
+            ui.painter().rect(box_, egui::epaint::CornerRadiusF32::same(t::SLOG_AC_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle);
             ui.allocate_rect(box_, egui::Sense::hover());
             let inner = box_.shrink(1.0 + t::SLOG_AC_PAD);
             ui.painter().galley(inner.min + t::SLOG_AC_LABEL_PAD, label, c.muted);
             let mut y = inner.top() + label_h;
             for (i, item) in ac.items.iter().enumerate() {
                 let row = egui::Rect::from_min_size(egui::pos2(inner.left(), y), egui::vec2(inner.width(), row_h));
-                let resp = ui.interact(row, egui::Id::new(("slog_ac_row", i)), egui::Sense::click());
+                let resp = ui.interact(row, egui::Id::unique(("slog_ac_row", i)), egui::Sense::click());
                 let on = resp.hovered() || i == ed.ac_pick;
                 if on {
-                    ui.painter().rect_filled(row, egui::Rounding::same(t::SLOG_AC_ROW_RADIUS), c.accent_soft);
+                    ui.painter().rect_filled(row, egui::epaint::CornerRadiusF32::same(t::SLOG_AC_ROW_RADIUS), c.accent_soft);
                 }
                 let ink = if on { c.accent } else { c.text };
                 let g = galley(ui, item, t::SLOG_AC_TEXT, egui::FontFamily::Monospace, ink, Some(row.width() - 2.0 * t::SLOG_AC_ROW_PAD.x));
@@ -974,9 +975,9 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
 fn accept_suggestion(ctx: &egui::Context, ed: &mut StepEditor, i: usize) {
     let Some(ac) = ed.ac.clone() else { return };
     let Some(item) = ac.items.get(i) else { return };
-    let id = egui::Id::new("slog_text");
+    let id = egui::Id::unique("slog_text");
     let Some(mut st) = egui::TextEdit::load_state(ctx, id) else { return };
-    let Some(cur) = st.cursor.char_range().map(|r| r.primary.index) else { return };
+    let Some(cur) = st.cursor.char_range().map(|r| r.primary.index.0) else { return };
     let chars: Vec<char> = ed.text.chars().collect();
     let (start, cur) = (ac.start.min(chars.len()), cur.min(chars.len()));
     if start > cur {
@@ -994,7 +995,7 @@ fn accept_suggestion(ctx: &egui::Context, ed: &mut StepEditor, i: usize) {
 
 fn result_pane(ui: &mut egui::Ui, res: egui::Rect, ed: &StepEditor, counts: &[(String, usize)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
     let c = &m.c;
-    ui.painter().rect_filled(res, egui::Rounding { se: t::SLOG_RADIUS, ..Default::default() }, m.canvas);
+    ui.painter().rect_filled(res, egui::epaint::CornerRadiusF32 { se: t::SLOG_RADIUS, ..Default::default() }, m.canvas);
     let sql = ed.kind != Kind::Steps;
     let meta = match &ed.pane {
         _ if ed.kind == Kind::Python => super::python_editor::pane_meta(&ed.pane),
@@ -1107,7 +1108,7 @@ fn result_pane(ui: &mut egui::Ui, res: egui::Rect, ed: &StepEditor, counts: &[(S
 fn boxed(ui: &egui::Ui, inner: egui::Rect, y: &mut f32, s: &str, fill: egui::Color32, ink: egui::Color32) {
     let g = para(ui, s, t::SLOG_RES_TEXT, theme::family_medium(), ink, inner.width() - 2.0 * t::SLOG_OK_PAD, t::SLOG_RELAXED);
     let r = egui::Rect::from_min_size(egui::pos2(inner.left(), *y), egui::vec2(inner.width(), g.size().y + 2.0 * t::SLOG_OK_PAD));
-    ui.painter().rect_filled(r, egui::Rounding::same(t::SLOG_SNIP_RADIUS), fill);
+    ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(t::SLOG_SNIP_RADIUS), fill);
     ui.painter().galley(r.min + egui::vec2(t::SLOG_OK_PAD, t::SLOG_OK_PAD), g, ink);
     *y = r.bottom() + t::SLOG_OK_MB;
 }

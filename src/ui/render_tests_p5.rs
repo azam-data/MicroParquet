@@ -1259,7 +1259,7 @@ fn press_step_button(rig: &mut Rig, name: &str) {
     let rep = crate::ui::steps::steps_report(&rig.ctx).expect("steps report");
     let b = rep.named_buttons.iter().find(|(n, _)| n == name).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: no '{name}' button", rig.what));
     // the pointer arrives first (a list that is longer than the panel is scrolled up to the button) and the layout settles
-    rig.step(vec![egui::Event::PointerMoved(b.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -150.0), modifiers: egui::Modifiers::NONE }]);
+    rig.step(vec![egui::Event::PointerMoved(b.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -150.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     rig.draw(4);
     let rep = crate::ui::steps::steps_report(&rig.ctx).expect("steps report");
     let b = rep.named_buttons.iter().find(|(n, _)| n == name).map(|(_, r)| *r).unwrap_or(b);
@@ -1463,9 +1463,9 @@ fn insp_rig(name: &str, ppp: f32, w: f32, h: f32, df: DataFrame, column: &str) -
 
 /// Scrolls the right panel down by turning the mouse wheel over it.
 fn scroll_panel_down(rig: &mut Rig, points: f32) -> Painted {
-    let pos = egui::pos2(rig.ctx.screen_rect().right() - theme::RIGHT_PANEL_W / 2.0, rig.ctx.screen_rect().center().y);
+    let pos = egui::pos2(rig.ctx.content_rect().right() - theme::RIGHT_PANEL_W / 2.0, rig.ctx.content_rect().center().y);
     rig.step(vec![egui::Event::PointerMoved(pos)]);
-    rig.step(vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -points), modifiers: egui::Modifiers::NONE }]);
+    rig.step(vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -points), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     // the scroll is animated: let it finish
     let mut last = rig.draw(1);
     for _ in 0..8 {
@@ -1477,10 +1477,11 @@ fn scroll_panel_down(rig: &mut Rig, points: f32) -> Painted {
 
 fn hover(rig: &mut Rig, pos: egui::Pos2) -> Painted {
     rig.step(vec![egui::Event::PointerMoved(pos)]);
+    // egui 0.38 counts every pointer event as movement: the pointer rests (no events) past the tooltip delay
     rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
-    rig.step(vec![egui::Event::PointerMoved(pos)]);
+    rig.step(vec![]);
     rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
-    rig.step(vec![egui::Event::PointerMoved(pos)])
+    rig.step(vec![])
 }
 
 #[test]

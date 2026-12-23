@@ -29,7 +29,7 @@ fn to_mark(name: &str, w: f32, h: f32) -> Rig {
 fn s1_the_page_fills_the_free_room_of_the_dialog_and_grows_with_the_window() {
     // v6 D4: the page pane is the page's height (94 % of the window) under the 44 px header
     let small = to_mark("s1_fill_small", 1536.0, 864.0);
-    let screen_h = small.ctx.screen_rect().height();
+    let screen_h = small.ctx.content_rect().height();
     let h_small = small.app.pdf_wizard.maker.as_ref().unwrap().view_h;
     let want = screen_h * theme::PDF_PAGE_VH - theme::PDF_HEAD_H - 2.0;
     assert!((h_small - want).abs() < 1.5, "the page pane fills the page under its header at 1536 x 864 @125%: {h_small} vs {want}");
@@ -54,11 +54,11 @@ fn s1_the_page_opens_in_its_own_window_and_marking_works_there() {
     let tk = *theme::tokens(false);
     let mut last = None;
     for _ in 0..4 {
-        let out = ctx2.run(input2.clone(), |c| rig.app.pdf_wizard.maker.as_mut().unwrap().popout_ui(c, &scan, &tk));
+        let out = ctx2.run_ui(input2.clone(), |c| rig.app.pdf_wizard.maker.as_mut().unwrap().popout_ui(c, &scan, &tk));
         last = Some(crate::ui::layout_tests::collect_painted(&out.shapes));
     }
     let q = last.unwrap();
-    let win = ctx2.screen_rect();
+    let win = ctx2.content_rect();
     assert!(q.boxes.iter().any(|(t, _)| t == "26.42 (BPM6)"), "the page is drawn in its window");
     assert!(q.boxes.iter().all(|(_, b)| b.left() >= -1.0 && b.right() <= win.right() + 1.0), "nothing runs outside the window");
     let page_bottom = q.boxes.iter().filter(|(t, _)| t == "26.42 (BPM6)").map(|(_, b)| b.bottom()).fold(0.0, f32::max);
@@ -67,7 +67,7 @@ fn s1_the_page_opens_in_its_own_window_and_marking_works_there() {
     rig.app.pdf_wizard.maker.as_mut().unwrap().set_area(&scan, MarkedArea::from_corners(1, (30.0, 506.0), (685.0, 473.0)));
     let mut last = None;
     for _ in 0..4 {
-        let out = ctx2.run(input2.clone(), |c| rig.app.pdf_wizard.maker.as_mut().unwrap().popout_ui(c, &scan, &tk));
+        let out = ctx2.run_ui(input2.clone(), |c| rig.app.pdf_wizard.maker.as_mut().unwrap().popout_ui(c, &scan, &tk));
         last = Some(crate::ui::layout_tests::collect_painted(&out.shapes));
     }
     assert!(rig.app.pdf_wizard.maker.as_ref().unwrap().preview.as_ref().is_some_and(|p| p.is_ok()), "the marked table is read");

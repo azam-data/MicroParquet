@@ -24,8 +24,8 @@ pub fn paint_focus_ring(ui: &egui::Ui, resp: &egui::Response, rounding: f32) {
         let pal = active_palette(ui.visuals().dark_mode);
         ui.painter().rect_stroke(
             resp.rect.expand(1.5),
-            egui::Rounding::same(rounding + 1.5),
-            egui::Stroke::new(stroke::FOCUS, theme::rgb(pal.lines.focus_ring)),
+            egui::epaint::CornerRadiusF32::same(rounding + 1.5),
+            egui::Stroke::new(stroke::FOCUS, theme::rgb(pal.lines.focus_ring)), egui::StrokeKind::Middle,
         );
     }
 }

@@ -49,7 +49,7 @@ fn ui14_a_the_rail_button_opens_the_panel_in_every_view_and_nothing_overlaps_at_
             rig.click_later(ask_btn.center());
             rig.draw(4);
             assert!(rig.app.assistant.open, "{what} {v:?}: a click on Ask opens the assistant");
-            let screen = rig.ctx.screen_rect();
+            let screen = rig.ctx.content_rect();
             for n in ["Close", "Input", "Ask", "Setup header"] {
                 let r = rect_of(&rig, n);
                 assert!(r.left() >= theme::RAIL_W - 0.5 && r.right() <= screen.right() + 0.5 && r.bottom() <= screen.bottom() + 0.5, "{what} {v:?}: '{n}' {r:?} is inside the window and right of the rail");

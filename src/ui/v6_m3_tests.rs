@@ -211,7 +211,7 @@ fn m3_write_the_pictures() {
             }
             r.draw(3);
             settle(&mut r.app);
-            let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+            let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
             let json = std::env::temp_dir().join(format!("m3_{}_{name}.json", std::process::id()));
             crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
             let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));

@@ -158,5 +158,5 @@ pub fn pdf_page_border() -> Color32 {
 
 /// shadow-lg under the page (0 10px 15px -3px rgb(0 0 0 / 0.1)).
 pub fn pdf_page_shadow() -> egui::epaint::Shadow {
-    egui::epaint::Shadow { offset: egui::vec2(0.0, 10.0), blur: 15.0, spread: 0.0, color: Color32::from_black_alpha(26) }
+    egui::epaint::Shadow { offset: [0, 10], blur: 15, spread: 0, color: Color32::from_black_alpha(26) }
 }

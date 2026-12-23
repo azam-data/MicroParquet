@@ -189,7 +189,7 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         let mut update = false;
         let mut new_tab = false;
-        egui::Frame::none().fill(tk.accent_soft).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(theme::MARGIN_STEP_ROW).show(ui, |ui| {
+        egui::Frame::NONE.fill(tk.accent_soft).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(theme::MARGIN_STEP_ROW).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.add(egui::Label::new(egui::RichText::new(format!("Editing chart tab '{}'", title)).color(tk.ink)).wrap());
             if !linked {

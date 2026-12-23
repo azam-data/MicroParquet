@@ -198,7 +198,8 @@ impl MicroParquetApp {
     }
 
     /// The panel at the right edge. Drawn before the Steps panel, so it is the outermost one.
-    pub(crate) fn render_assistant_panel(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_assistant_panel(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         self.assistant_poll(ctx);
         self.assistant.rects.clear();
         if !self.assistant.open {
@@ -211,13 +212,13 @@ impl MicroParquetApp {
         let mut close = false;
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let mut ask: Option<String> = None;
-        egui::SidePanel::right("assistant_panel")
-            .default_width(theme::RIGHT_PANEL_W + theme::ASSISTANT_EXTRA_W)
-            .min_width(theme::RIGHT_PANEL_W)
-            .max_width((ctx.screen_rect().width() * theme::RIGHT_PANEL_MAX_SHARE).max(theme::RIGHT_PANEL_W))
+        egui::Panel::right("assistant_panel")
+            .default_size(theme::RIGHT_PANEL_W + theme::ASSISTANT_EXTRA_W)
+            .min_size(theme::RIGHT_PANEL_W)
+            .max_size((ctx.content_rect().width() * theme::RIGHT_PANEL_MAX_SHARE).max(theme::RIGHT_PANEL_W))
             .resizable(true)
-            .frame(egui::Frame::none().fill(tk.surface).inner_margin(egui::Margin::symmetric(theme::SPACE_M, theme::SPACE_S)))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(tk.surface).inner_margin(egui::epaint::MarginF32::symmetric(theme::SPACE_M, theme::SPACE_S)))
+            .show(ui, |ui| {
                 theme::left_border(ui, tk.border);
                 // head: title, model state, close
                 ui.horizontal(|ui| {
@@ -242,7 +243,7 @@ impl MicroParquetApp {
                 });
                 ui.add_space(theme::SPACE_XS);
                 // the question box sits at the bottom; the conversation takes the room above it
-                egui::TopBottomPanel::bottom("assistant_input").frame(egui::Frame::none()).show_separator_line(false).show_inside(ui, |ui| {
+                egui::Panel::bottom("assistant_input").frame(egui::Frame::NONE).show_separator_line(false).show(ui, |ui| {
                     ui.add_space(theme::SPACE_XS);
                     let busy = self.assistant.pending.is_some();
                     ui.horizontal(|ui| {
@@ -298,7 +299,7 @@ impl MicroParquetApp {
         let mut find_tool: Option<String> = None;
         for (mi, m) in self.assistant.messages.iter().enumerate() {
             ui.add_space(theme::SPACE_S);
-            egui::Frame::none().fill(tk.accent_soft).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::symmetric(theme::SPACE_S, theme::SPACE_XS)).show(ui, |ui| {
+            egui::Frame::NONE.fill(tk.accent_soft).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(egui::epaint::MarginF32::symmetric(theme::SPACE_S, theme::SPACE_XS)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(egui::RichText::new(&m.question).color(tk.ink));
             });
@@ -342,7 +343,7 @@ impl MicroParquetApp {
                     }
                     if on {
                         if let Some(sec) = guide.section(s.section) {
-                            egui::Frame::none().fill(tk.bg).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::same(theme::SPACE_S)).show(ui, |ui| {
+                            egui::Frame::NONE.fill(tk.bg).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(egui::epaint::MarginF32::same(theme::SPACE_S)).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 let whole = reading.is_some_and(|r| r.whole_note);
                                 ui.horizontal(|ui| {

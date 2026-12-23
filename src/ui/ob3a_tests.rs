@@ -18,11 +18,11 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
 
             for panel in Panel6::ALL {
                 state.active_panel = panel;
-                let out = ctx.run(input.clone(), |c| {
+                let out = ctx.run_ui(input.clone(), |c| {
                     egui::CentralPanel::default().show(c, |ui| match state.active_panel {
                         Panel6::Measures => {
                             let mut model = micro_parquet::model::Model::default();
-                            for (n, f) in [("Total Revenue", "SUM(Revenue)"), ("Net Margin %", "DIVIDE(SUM(Margin), SUM(Revenue))")] {
+                            for (n, f) in [("Total Revenue", "SUM(Revenue)"), ("Net MarginF32 %", "DIVIDE(SUM(MarginF32), SUM(Revenue))")] {
                                 model.formula_measures.push(micro_parquet::model::SavedFormulaMeasure { name: n.into(), formula: f.into(), meta: Default::default() });
                             }
                             let list = model.measure_list();
@@ -55,7 +55,7 @@ fn live_app_six_panel_shell_is_wired_into_frame_ui_for_all_panels() {
 
     for panel in Panel6::ALL {
         app.activate_panel6(panel);
-        let out = ctx.run(input.clone(), |c| {
+        let out = ctx.run_ui(input.clone(), |c| {
             app.frame_ui(c);
         });
         assert!(
@@ -92,7 +92,7 @@ fn live_charts_abc_studio_renders_all_13_forms_and_exports_html_and_pdf() {
 
     for kind in all_kinds {
         app.shell6.charts_abc.selected = kind;
-        let out = ctx.run(input.clone(), |c| {
+        let out = ctx.run_ui(input.clone(), |c| {
             app.frame_ui(c);
         });
         assert!(
@@ -107,7 +107,7 @@ fn live_charts_abc_studio_renders_all_13_forms_and_exports_html_and_pdf() {
     let sample_df = polars::prelude::DataFrame::new(vec![
         polars::prelude::Series::new("Region".into(), vec!["Dhaka", "Chattogram", "Sylhet"]),
         polars::prelude::Series::new("Revenue".into(), vec![640.0_f64, 430.0, 210.0]),
-        polars::prelude::Series::new("Margin".into(), vec![14.2_f64, 11.8, 9.5]),
+        polars::prelude::Series::new("MarginF32".into(), vec![14.2_f64, 11.8, 9.5]),
     ])
     .expect("sample df");
     app.shell6.charts_abc.selected = ExtendedChartKind::ChoroplethMap;
@@ -182,7 +182,7 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
                 ..Default::default()
             };
-            let _ = ctx.run(input, |c| app.frame_ui(c));
+            let _ = ctx.run_ui(input, |c| app.frame_ui(c));
             if done(app) {
                 return;
             }
@@ -485,7 +485,7 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
                 ..Default::default()
             };
-            let _ = ctx.run(input, |c| app.frame_ui(c));
+            let _ = ctx.run_ui(input, |c| app.frame_ui(c));
             if done(app) {
                 return;
             }
@@ -499,7 +499,7 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
     write_xlsx(&multi, &[("Summary", "Dhaka"), ("Detail", "Chattogram")], true);
     app.open_data_file(multi.clone(), false);
     // Render one frame with the sheet picker modal open to verify zero UI panics
-    let _ = ctx.run(
+    let _ = ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
             ..Default::default()
@@ -588,7 +588,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
             ..Default::default()
         };
-        let _ = ctx.run(input, |c| app.frame_ui(c));
+        let _ = ctx.run_ui(input, |c| app.frame_ui(c));
         if !app.tabs.is_empty() {
             break;
         }
@@ -609,11 +609,10 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
         repeat: false,
         modifiers: egui::Modifiers::COMMAND,
     };
-    let _ = ctx.run(
+    let _ = ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
-            modifiers: egui::Modifiers::COMMAND,
-            events: vec![undo_evt],
+            events: vec![egui::Event::ModifiersChanged(egui::Modifiers::COMMAND), undo_evt],
             ..Default::default()
         },
         |c| app.frame_ui(c),
@@ -632,11 +631,10 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
         repeat: false,
         modifiers: egui::Modifiers::COMMAND,
     };
-    let _ = ctx.run(
+    let _ = ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
-            modifiers: egui::Modifiers::COMMAND,
-            events: vec![redo_evt],
+            events: vec![egui::Event::ModifiersChanged(egui::Modifiers::COMMAND), redo_evt],
             ..Default::default()
         },
         |c| app.frame_ui(c),
@@ -682,7 +680,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
                     )),
                     ..Default::default()
                 };
-                let out = ctx.run(input, |c| app.frame_ui(c));
+                let out = ctx.run_ui(input, |c| app.frame_ui(c));
                 assert!(
                     !out.shapes.is_empty(),
                     "panel {panel:?} (dark={dark}, ppp={ppp}) produced empty paint output"
@@ -694,7 +692,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
     // 4. Classic layout switch works cleanly
     app.use_shell6_rail = false;
     ctx.set_pixels_per_point(1.0);
-    let out = ctx.run(
+    let out = ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
             ..Default::default()
@@ -714,8 +712,8 @@ fn group_g_about_box_matches_edition() {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
         ..Default::default()
     };
-    let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
-    let out = ctx.run(input, |c| app.frame_ui(c));
+    let _ = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
+    let out = ctx.run_ui(input, |c| app.frame_ui(c));
 
     let mut texts = Vec::new();
     fn collect_texts(shape: &egui::Shape, out: &mut Vec<String>) {
@@ -775,7 +773,7 @@ fn a_pdf_table_shows_its_numbers_plain_not_in_the_global_crore_scale() {
     let df = df!("Bank" => &["A", "B"], "June, 2026" => &[1234.5, 20.25]).expect("df");
     app.open_in_memory_df_plain("31Jul2026 page 1", df).expect("open");
     for _ in 0..400 {
-        let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let _ = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         if !app.tabs.is_empty() {
             break;
         }

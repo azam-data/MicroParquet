@@ -196,7 +196,7 @@ pub fn chart_font(pt: f32, face: Face) -> egui::FontId {
 impl Measure for EguiMeasure<'_> {
     fn size(&self, text: &str, pt: f32, semibold: bool) -> egui::Vec2 {
         let font = chart_font(pt, if semibold { Face::Semibold } else { Face::Regular });
-        self.0.fonts(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE).size())
+        self.0.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE).size())
     }
 }
 
@@ -258,8 +258,8 @@ pub fn last_shown(ctx: &egui::Context, id: egui::Id) -> Option<ChartShown> {
     ctx.data(|d| d.get_temp::<ChartShown>(id))
 }
 
-fn round(r: [f32; 4]) -> egui::Rounding {
-    egui::Rounding { nw: r[0], ne: r[1], sw: r[2], se: r[3] }
+fn round(r: [f32; 4]) -> egui::epaint::CornerRadiusF32 {
+    egui::epaint::CornerRadiusF32 { nw: r[0], ne: r[1], sw: r[2], se: r[3] }
 }
 
 /// A layout laid out at the origin, moved by `delta` onto the screen (the extended chart forms are laid out from (0, 0)).
@@ -306,7 +306,7 @@ fn picture_texture(ctx: &egui::Context, pic: &micro_parquet::dashboard::ImageSpe
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     pic.png_b64.hash(&mut h);
-    let id = egui::Id::new(("python_chart_picture", h.finish()));
+    let id = egui::Id::unique(("python_chart_picture", h.finish()));
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return Some(t.id());
     }
@@ -443,16 +443,16 @@ fn paint_hover(ctx: &egui::Context, id: egui::Id, l: &ChartLayout, h: &Hover, po
     let rgb = theme::hex;
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, id.with("hover")));
     if let Some(r) = h.rect {
-        painter.rect_stroke(r.expand(ct::GRID_PX), egui::Rounding::same(ct::BAR_RADIUS_PX), egui::Stroke::new(ct::LINE_PX, rgb(ink.ink)));
+        painter.rect_stroke(r.expand(ct::GRID_PX), egui::epaint::CornerRadiusF32::same(ct::BAR_RADIUS_PX), egui::Stroke::new(ct::LINE_PX, rgb(ink.ink)), egui::StrokeKind::Middle);
     }
     if let Some((x, y0, y1)) = h.cross {
         painter.line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(ct::GRID_PX, rgb(ink.muted)));
     }
-    let galley = ctx.fonts(|f| f.layout(h.tip.clone(), chart_font(ct::LABEL_PT, Face::Regular), rgb(ink.ink), theme::CHART_TOOLTIP_W));
+    let galley = ctx.fonts_mut(|f| f.layout(h.tip.clone(), chart_font(ct::LABEL_PT, Face::Regular), rgb(ink.ink), theme::CHART_TOOLTIP_W));
     let size = galley.size() + egui::vec2(TOOLTIP_PADDING * 2.0, TOOLTIP_PADDING * 2.0);
     let bounds = egui::Rect::from_min_max(l.rect.min, egui::pos2(l.rect.right(), l.rect.top() + l.needed_height.max(l.rect.height())));
     let box_rect = tooltip_rect(pos, size, bounds.union(egui::Rect::from_min_size(pos, egui::Vec2::ZERO)));
-    painter.rect(box_rect, egui::Rounding::same(ct::BAR_RADIUS_PX), rgb(ink.surface), egui::Stroke::new(ct::GRID_PX, rgb(ink.baseline)));
+    painter.rect(box_rect, egui::epaint::CornerRadiusF32::same(ct::BAR_RADIUS_PX), rgb(ink.surface), egui::Stroke::new(ct::GRID_PX, rgb(ink.baseline)), egui::StrokeKind::Middle);
     painter.galley(box_rect.min + egui::vec2(TOOLTIP_PADDING, TOOLTIP_PADDING), galley, rgb(ink.ink));
     box_rect
 }
@@ -470,7 +470,9 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
     let ctx = ui.ctx().clone();
     let m = EguiMeasure(&ctx);
     let width = ui.available_width().max(theme::CHART_MIN_W);
-    let avail_h = height.unwrap_or_else(|| ui.available_height().clamp(theme::CHART_MIN_H, theme::CHART_MAX_H));
+    // linked panels each need the least height of one chart (a scrolling panel then scrolls to the rest)
+    let floor = (theme::CHART_MIN_H * data.spec.panels.len().max(1) as f32).min(theme::CHART_MAX_H);
+    let avail_h = height.unwrap_or_else(|| ui.available_height().clamp(floor, theme::CHART_MAX_H));
 
     let data_hash = hash_chart_data(data);
     let opts_hash = hash_layout_opts(opts);
@@ -534,7 +536,7 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
     paint_layout(&ui.painter_at(rect), &layout);
     // DS8.3: Expose structured text summary of painted chart for screen readers / accessibility.
     let a11y_summary = chart_accessible_summary(data);
-    resp.widget_info(move || egui::WidgetInfo::labeled(egui::WidgetType::Other, true, a11y_summary.clone()));
+    resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Unknown, true, a11y_summary.clone()));
     let mut hover = None;
     let mut tooltip = None;
     let mut action: Option<ChartAction> = None;
@@ -570,9 +572,9 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
             let at = resp.interact_pointer_pos().and_then(&target_at);
             ui.ctx().data_mut(|d| d.insert_temp(menu_id, at));
         }
-        resp.context_menu(|ui| {
+        crate::ui::kit::overlays::context_menu_keep_open(&resp, |ui| {
             let Some(mark) = ui.ctx().data(|d| d.get_temp::<Option<MarkRef>>(menu_id)).flatten() else {
-                ui.close_menu();
+                ui.close();
                 return;
             };
             let (down_ok, down_why) = if dc.can_down {
@@ -592,7 +594,7 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
                 let b = if enabled { b } else { b.on_disabled_hover_text(why) };
                 if b.clicked() {
                     action = Some(what);
-                    ui.close_menu();
+                    ui.close();
                 }
             };
             if dc.page {
@@ -611,7 +613,7 @@ pub fn show_chart_with(ui: &mut egui::Ui, id: egui::Id, data: &ChartData, opts: 
             // the colour of an item does not change the numbers, so it is not held back by a chart that cannot be calculated again
             if ui.button("Colour\u{2026}").on_hover_text("Pick the colour of this item (a series, or a part of a donut)").clicked() {
                 action = Some(ChartAction::Colour(mark.clone()));
-                ui.close_menu();
+                ui.close();
             }
         });
     }
@@ -634,7 +636,7 @@ pub fn show_table(ui: &mut egui::Ui, data: &ChartData, opts: &LayoutOpts) {
         None => String::new(),
     };
     egui::ScrollArea::both().auto_shrink([false, true]).show(ui, |ui| {
-        egui::Grid::new(ui.id().with("chart_table")).striped(true).num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
+        egui::Grid::new(ui.scope_id().with("chart_table")).striped(true).num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
             ui.label(theme::semibold(if data.spec.category.is_empty() { "Category" } else { &data.spec.category }));
             let mut heads: Vec<(usize, usize)> = Vec::new();
             for m in 0..data.measure_count() {

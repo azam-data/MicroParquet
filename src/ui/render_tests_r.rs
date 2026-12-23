@@ -237,10 +237,10 @@ fn r25_the_data_labels_controls_work_by_real_clicks_at_the_three_sizes() {
             s.kind = ChartKind::Bar;
         });
         rig.draw(6);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let at = egui::pos2(screen.right() - 120.0, screen.center().y);
         let field = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
-        let value_labels = |rig: &Rig| last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart").layout.texts.iter().filter(|t| t.role == Role::Label).count();
+        let value_labels = |rig: &Rig| last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart").layout.texts.iter().filter(|t| t.role == Role::Label).count();
         let r = scroll_into_view(&mut rig, at, &field("Titles and look"), "Titles and look");
         pclick(&mut rig, r);
         rig.draw(3);
@@ -307,10 +307,10 @@ fn s7_labels_that_do_not_fit_offer_horizontal_bars_in_one_click_and_the_donut_ge
             s.top_n = 60;
         });
         rig.draw(6);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let at = egui::pos2(screen.right() - 120.0, screen.center().y);
         let field = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
-        let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
+        let shown = last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart");
         assert!(shown.layout.labels_dont_fit, "{what}: 40 long names in a side panel run into each other, and the chart knows it");
         // v6 V2: only every n-th name is written (cut with "…"), so none touch, or the chart says it is too small: never a blank plot
         let cats = shown.layout.texts.iter().filter(|t| t.role == Role::Category).count();
@@ -338,7 +338,7 @@ fn s7_labels_that_do_not_fit_offer_horizontal_bars_in_one_click_and_the_donut_ge
         rig.draw(6);
         assert_eq!(rig.app.chart.data.as_ref().map(|d| d.categories.len()), Some(9), "{what}: all 9 parts");
         assert!(rig.app.chart.rects.fields.iter().any(|(n, _)| n == "Many parts"), "{what}: the advice line for more than 6 parts");
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let at = egui::pos2(screen.right() - 120.0, screen.center().y);
         let field = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         let r = scroll_into_view(&mut rig, at, &field("Group small parts"), "Group small parts");
@@ -378,7 +378,7 @@ fn s8_reset_colours_and_text_size_work_by_real_clicks_and_the_pdf_dialog_offers_
         rig.app.chart.spec.colour_map = cm;
         rig.draw(4);
         let names = rig.app.chart.data.as_ref().expect("data").categories.clone();
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let at = egui::pos2(screen.right() - 120.0, screen.center().y);
         let field = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         let r = scroll_into_view(&mut rig, at, &field("Titles and look"), "Titles and look");
@@ -398,7 +398,7 @@ fn s8_reset_colours_and_text_size_work_by_real_clicks_and_the_pdf_dialog_offers_
         pclick(&mut rig, item);
         rig.draw(6);
         assert_eq!(rig.app.chart.spec.text_size, micro_parquet::charts::spec::TextSize::Larger, "{what}");
-        let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
+        let shown = last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart");
         let legend_pt: Vec<f32> = shown.layout.texts.iter().filter(|t| t.role == Role::Legend).map(|t| t.pt).collect();
         assert!(!legend_pt.is_empty() && legend_pt.iter().all(|p| (*p - micro_parquet::charts::tokens::LABEL_PT * 1.3).abs() < 1e-3), "{what}: the legend is 1.3 times larger: {legend_pt:?}");
         let title_pt = shown.layout.texts.iter().filter(|t| t.role == Role::Title).map(|t| t.pt).next().expect("title");
@@ -424,7 +424,7 @@ fn s8_reset_colours_and_text_size_work_by_real_clicks_and_the_pdf_dialog_offers_
 
 /// Runs one frame and writes it (meshes and font atlas) for `tools/egui_mesh_png.py`.
 pub(crate) fn dump_frame(rig: &mut Rig, path: &std::path::Path, dark: bool) {
-    let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+    let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
     dump_output(&rig.ctx, out, path, dark);
 }
 
@@ -466,13 +466,11 @@ pub(crate) fn dump_output(ctx: &egui::Context, out: egui::FullOutput, path: &std
         }));
     }
     let (size, rgba) = ctx.fonts(|f| {
-        let atlas = f.texture_atlas();
-        let a = atlas.lock();
-        let img = a.image();
-        let rgba: Vec<u8> = img.srgba_pixels(None).flat_map(|c| [c.r(), c.g(), c.b(), c.a()]).collect();
-        (img.size, rgba)
+        let img = f.image();
+        let rgba: Vec<u8> = img.pixels().iter().flat_map(|c| [c.r(), c.g(), c.b(), c.a()]).collect();
+        (img.resolution(), rgba)
     });
-    let s = ctx.screen_rect().size();
+    let s = ctx.content_rect().size();
     // the colour the real window is cleared with, so a pixel the app leaves bare shows in the picture as it does on Windows
     let bg = crate::theme::window_clear(dark);
     let doc = serde_json::json!({"ppp": ppp, "size": [s.x, s.y], "background": [bg.r(), bg.g(), bg.b()], "atlas": {"size": size, "rgba": rgba}, "images": images, "meshes": meshes});
@@ -505,7 +503,7 @@ fn r26_the_screenshots_of_the_label_and_text_size_controls_are_written() {
             s.value = Some("Balance".into());
             s.kind = ChartKind::Bar;
         });
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let at = egui::pos2(screen.right() - 120.0, screen.center().y);
         let field = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         let r = scroll_into_view(&mut rig, at, &field("Titles and look"), "Titles and look");
@@ -550,7 +548,7 @@ fn chart_names(rig: &Rig) -> Vec<String> {
 /// One real click on "Reset colours" (the "Titles and look" section opened, the button scrolled into view).
 fn click_reset_colours(rig: &mut Rig) {
     use crate::ui::render_tests_p7::scroll_into_view;
-    let screen = rig.ctx.screen_rect();
+    let screen = rig.ctx.content_rect();
     let at = egui::pos2(screen.right() - 120.0, screen.center().y);
     let field = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
     if field("Reset colours")(rig).is_none() {
@@ -574,7 +572,7 @@ fn assert_slots(rig: &mut Rig, what: &str) {
         assert_eq!(rig.app.chart.spec.colour_map.get(n), Some(Colour::Slot(i)), "{what}: '{n}' takes slot {} (the spec's map is {:?})", i + 1, rig.app.chart.spec.colour_map);
     }
     if rig.app.chart.spec.series.is_some() {
-        let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
+        let shown = last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart");
         assert_eq!(shown.layout.legend.len(), names.len(), "{what}: the legend names every series");
         for (i, item) in shown.layout.legend.iter().enumerate() {
             let want = micro_parquet::charts::tokens::series_colour(i, false).unwrap_or(micro_parquet::charts::tokens::ink(false).deemph);
@@ -737,7 +735,7 @@ fn r27_on_a_chart_tab_the_reset_recolours_the_chart_that_is_shown() {
     rig.draw(6);
     let id = *rig.app.chart_tabs.keys().next().expect("the chart tab");
     let shown = |rig: &Rig| -> Vec<(String, u32)> {
-        last_shown(&rig.ctx, egui::Id::new(("chart_tab", id))).expect("the chart tab is drawn").layout.legend.iter().map(|l| (l.name.clone(), ((l.colour.r() as u32) << 16) | ((l.colour.g() as u32) << 8) | l.colour.b() as u32)).collect()
+        last_shown(&rig.ctx, egui::Id::unique(("chart_tab", id))).expect("the chart tab is drawn").layout.legend.iter().map(|l| (l.name.clone(), ((l.colour.r() as u32) << 16) | ((l.colour.g() as u32) << 8) | l.colour.b() as u32)).collect()
     };
     let slot = |i: usize| micro_parquet::charts::tokens::series_colour(i, false).expect("slot");
     // the shown chart has the order the studio chart left it in; each reset gives its names 1, 2, 3 in their order

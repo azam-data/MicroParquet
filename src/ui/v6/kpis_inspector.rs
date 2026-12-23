@@ -290,7 +290,7 @@ impl MicroParquetApp {
         // a text box is 16.8 + 2 × 3.125 + 2 = 25.05 high in the prototype, a select 26.25 (the select's own line is taller)
         let field_h = input_h(theme::MODEL_FIELD_TEXT, theme::MODEL_FIELD_PAD);
         let box_h = text_h + 2.0 * theme::MODEL_FIELD_PAD.y + 2.0;
-        let id_of = |name: &str| egui::Id::new(("kpis_inspector", card.id.as_str(), name.to_string()));
+        let id_of = |name: &str| egui::Id::unique(("kpis_inspector", card.id.as_str(), name.to_string()));
         let read_only = self.shell6.mode.is_read_only();
         let g = caps(ui, words::HEAD, theme::KPIS_INSP_HEAD, c.muted);
         ui.painter().galley(egui::pos2(x, y - 0.05 * theme::KPIS_INSP_HEAD), g, c.muted);
@@ -445,7 +445,7 @@ impl MicroParquetApp {
         let pad = theme::KPIS_INSP_NOTE_PAD;
         let g = galley_wrapped(ui, words::NOTE, theme::KPIS_INSP_SMALL, c.text2, w - 2.0 - 2.0 * pad);
         let nr = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, g.size().y + 2.0 * pad + 2.0));
-        ui.painter().rect(nr, egui::Rounding::same(theme::MEAS_RADIUS_LG), c.elevated, egui::Stroke::new(1.0_f32, c.border));
+        ui.painter().rect(nr, egui::epaint::CornerRadiusF32::same(theme::MEAS_RADIUS_LG), c.elevated, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle);
         ui.painter().galley(nr.min + egui::vec2(1.0 + pad, 1.0 + pad), g, c.text2);
         y = nr.bottom() + gap;
 
@@ -470,7 +470,7 @@ pub(crate) fn galley_wrapped(ui: &egui::Ui, s: &str, size: f32, colour: egui::Co
     for sec in &mut job.sections {
         sec.format.line_height = Some(lh(size));
     }
-    ui.fonts(|f| f.layout_job(job))
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 /// 2000 as "2000", 2.5 as "2.5": a number as it is typed.

@@ -195,16 +195,17 @@ impl MicroParquetApp {
 
     // ------------------------------------------------------------------------------------------ the rail
 
-    pub(crate) fn render_rail(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_rail(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         let tk = theme::active_tokens(self.dark_mode);
         if self.use_shell6_rail {
-            self.render_v6_rail(ctx);
+            self.render_v6_rail(ui);
             return;
         }
 
         let mut rects: Vec<(View, egui::Rect)> = Vec::new();
         let mut go: Option<View> = None;
-        egui::SidePanel::left("view_rail").exact_width(theme::snap_px(ctx, theme::RAIL_W)).resizable(false).frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_RAIL)).show(ctx, |ui| {
+        egui::Panel::left("view_rail").exact_size(theme::snap_px(ctx, theme::RAIL_W)).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_RAIL)).show(ui, |ui| {
             theme::right_border(ui, tk.border);
             ui.spacing_mut().item_spacing.y = theme::SPACE_XS;
             for v in View::ALL {
@@ -276,7 +277,7 @@ impl MicroParquetApp {
                 ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
                 for (i, c) in row.iter().copied() {
                     crate::ui::tile::card_frame(dark)
-                        .inner_margin(egui::Margin::same(micro_parquet::design::spacing::LG))
+                        .inner_margin(egui::epaint::MarginF32::same(micro_parquet::design::spacing::LG))
                         .show(ui, |ui| {
                             ui.set_width(theme::HINT_CARD_W);
                             ui.vertical(|ui| {
@@ -304,7 +305,7 @@ impl MicroParquetApp {
         // (the Data view's start screen keeps the names the first screen has always had)
         if self.ws.view == View::Data && self.tabs.is_empty() {
             let named: Vec<(String, egui::Rect)> = rects.iter().zip(["open", "stack", "batch"]).map(|((_, r), n)| (n.to_string(), *r)).collect();
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("empty_state_rects"), named));
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("empty_state_rects"), named));
         }
         self.ws.hint_rects = rects;
         if let Some(a) = act {
@@ -328,7 +329,7 @@ impl MicroParquetApp {
         ui.add_space(theme::SPACE_S);
         ui.label(theme::semibold("Analytics").size(theme::TEXT_HEADING));
         for (name, what) in ANALYTICS_PLACEHOLDERS {
-            egui::Frame::none().fill(tk.surface).stroke(theme::line(tk.border)).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::same(theme::SPACE_S)).show(ui, |ui| {
+            egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(egui::epaint::MarginF32::same(theme::SPACE_S)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(theme::semibold(*name).color(tk.muted));
                 ui.add(egui::Label::new(egui::RichText::new(*what).color(tk.muted)).wrap());

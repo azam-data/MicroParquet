@@ -57,7 +57,7 @@ impl MicroParquetApp {
         if code.height() <= line_h(theme::VIS_PY_CODE) {
             return;
         }
-        ui.painter().rect(code, egui::Rounding::same(theme::VIS_PY_RADIUS), m.canvas, theme::line(c.border));
+        ui.painter().rect(code, egui::epaint::CornerRadiusF32::same(theme::VIS_PY_RADIUS), m.canvas, theme::line(c.border), egui::StrokeKind::Middle);
         let script = spec.python.as_ref().map(|p| p.script.as_str()).unwrap_or("");
         let job = super::python_editor::highlight(script, self.dark_mode, c.text);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(code.shrink(theme::VIS_PY_PAD)));
@@ -111,9 +111,9 @@ impl MicroParquetApp {
         let c = &m.c;
         let size = button_size(ui, words::NEW_PYTHON, true);
         let nr = egui::Rect::from_min_size(egui::pos2(x, cy - size.y * 0.5), size);
-        let resp = ui.interact(nr, ui.id().with("vis_new_python"), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
+        let resp = ui.interact(nr, ui.scope_id().with("vis_new_python"), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
         if off.is_none() && resp.hovered() {
-            ui.painter().rect_filled(nr, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+            ui.painter().rect_filled(nr, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.hover);
         }
         let ink = if off.is_none() { c.accent } else { c.muted };
         let g = galley(ui, words::NEW_PYTHON, theme::XS_BTN_TEXT, theme::family_semibold(), ink, None);

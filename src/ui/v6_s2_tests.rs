@@ -70,7 +70,7 @@ fn s2_recent_cards_are_the_prototype_s_four_across_with_the_126_px_height() {
     let head = rect_of(&rig, "Head");
     assert!(head.width() <= 1140.5, "max-w-[1140px]: {head:?}");
     // the page is centred between the rail (48 px folded) and the window's edge, never narrower than the room less 2 x 32 px
-    let screen = rig.ctx.screen_rect();
+    let screen = rig.ctx.content_rect();
     assert!(((head.left() - 48.0) - (screen.right() - head.right())).abs() < 1.0, "centred: {head:?} in {screen:?}");
     assert!(head.left() - 48.0 >= 25.0 - 0.5, "at least px-8 = 25 px each side: {head:?}");
     // from the files: the open project's card is first when it is the open one; the others say how old they are
@@ -156,7 +156,7 @@ fn s2_write_the_pictures() {
         rig.app.shell6.home_samples_open = true;
         rig.draw(3);
         settle(&mut rig.app);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+        let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("s2_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
         let png = out_dir.join(format!("Home{}{}.png", if with_table { "-table" } else { "" }, if dark { "-dark" } else { "" }));

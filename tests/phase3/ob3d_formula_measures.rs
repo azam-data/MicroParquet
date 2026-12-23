@@ -22,8 +22,8 @@ fn ob3d_arithmetic_fixed_filter_all_share_and_memoization_match_hand_worked_numb
     let mut eng = FormulaEngine::new();
     eng.define("Revenue", "SUM(revenue)").unwrap();
     eng.define("Cost", "SUM(cost)").unwrap();
-    eng.define("Margin", "[Revenue] - [Cost]").unwrap();
-    eng.define("MarginPct", "DIVIDE([Margin], [Revenue])").unwrap();
+    eng.define("MarginF32", "[Revenue] - [Cost]").unwrap();
+    eng.define("MarginPct", "DIVIDE([MarginF32], [Revenue])").unwrap();
     eng.define("DhakaRev", "CALCULATE([Revenue], Region = \"Dhaka\")").unwrap();
     eng.define("AllRegionRev", "CALCULATE([Revenue], ALL(Region))").unwrap();
     eng.define("RevShare", "DIVIDE([Revenue], CALCULATE([Revenue], ALL(Region)))").unwrap();
@@ -44,7 +44,7 @@ fn ob3d_arithmetic_fixed_filter_all_share_and_memoization_match_hand_worked_numb
         ctx.insert("Region".into(), region.into());
 
         let rev = eng.eval_str(&df, "[Revenue]", &ctx).unwrap().as_number().unwrap();
-        let margin = eng.eval_str(&df, "[Margin]", &ctx).unwrap().as_number().unwrap();
+        let margin = eng.eval_str(&df, "[MarginF32]", &ctx).unwrap().as_number().unwrap();
         let dhaka_fixed = eng.eval_str(&df, "[DhakaRev]", &ctx).unwrap().as_number().unwrap();
         let all_rev = eng.eval_str(&df, "[AllRegionRev]", &ctx).unwrap().as_number().unwrap();
         let share = eng.eval_str(&df, "[RevShare]", &ctx).unwrap().as_number().unwrap();
@@ -73,7 +73,7 @@ fn ob3d_arithmetic_fixed_filter_all_share_and_memoization_match_hand_worked_numb
     );
     // Explicit fallback in DIVIDE(num, den, -1)
     let fallback = eng
-        .eval_str(&df, "DIVIDE([Margin], [Revenue], -1)", &zctx)
+        .eval_str(&df, "DIVIDE([MarginF32], [Revenue], -1)", &zctx)
         .unwrap()
         .as_number()
         .unwrap();

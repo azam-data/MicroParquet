@@ -155,7 +155,8 @@ fn c8_every_screenshot_has_the_size_of_its_kind() {
             assert!(w >= 800 && h >= 300, "{name}: {w}x{h}");
         } else {
             app += 1;
-            assert_eq!(w, 2406, "{name}: an in-app render is 2406 px wide (1203 pt at 2x), it is {w}: was it overwritten by another tool?");
+            // (egui 0.38 gives the chart 1203.5 pt of the 1219 pt window, 0.29 gave it 1203)
+            assert_eq!(w, 2407, "{name}: an in-app render is 2407 px wide (1203.5 pt at 2x), it is {w}: was it overwritten by another tool?");
             assert!(h >= 600 && h <= 2800, "{name}: height {h}");
         }
         // every picture has a dark twin

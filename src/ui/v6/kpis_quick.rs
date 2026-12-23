@@ -126,10 +126,10 @@ impl MicroParquetApp {
         let numeric: Vec<String> = cols.iter().filter(|(_, n)| *n).map(|(c, _)| c.clone()).collect();
         let roles = self.tabs.iter().find(|t| Some(t.id) == d.tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
         let has_dates = self.tabs.iter().find(|t| Some(t.id) == d.tab).is_some_and(|t| !crate::ui::visuals_shelf::date_columns(t).is_empty());
-        let screen = ctx.screen_rect();
-        let width = theme::KPIS_DLG_W.min(screen.width() - 2.0 * theme::LINK_DLG_SCREEN_PAD);
+        let screen = ctx.content_rect();
+        let width = theme::framed_inner_w(theme::KPIS_DLG_W.min(screen.width() - 2.0 * theme::LINK_DLG_SCREEN_PAD), 0.0);
         let mut close = false;
-        egui::Area::new(egui::Id::new("v3_quick_scrim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("v3_quick_scrim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
             let (r, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
             ui.painter().rect_filled(r, 0.0, theme::search_scrim(m.dark));
             close |= resp.clicked();
@@ -139,17 +139,17 @@ impl MicroParquetApp {
         let head_h = line_h(theme::KPIS_DLG_TITLE) + 2.0 * theme::KPIS_DLG_HEAD_PAD_Y + 1.0;
         let label_h = line_h(theme::KPIS_INSP_TEXT);
         let field_h = line_h(theme::MODEL_FIELD_TEXT) + 2.0 * theme::KPIS_DLG_FIELD_PAD_Y + 2.0;
-        let frame = egui::Frame::none().fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).rounding(egui::Rounding::same(theme::PROTO_DIALOG_RADIUS)).shadow(m.shadow_lg);
+        let frame = egui::Frame::NONE.fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::PROTO_DIALOG_RADIUS)).shadow(m.shadow_lg);
         let win = egui::Window::new("v3_quick_kpi")
-            .id(egui::Id::new("v3_quick_kpi"))
+            .id(egui::Id::unique("v3_quick_kpi"))
             .title_bar(false)
             .collapsible(false)
             .resizable(false)
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_CENTER)
             .fixed_pos(screen.center())
-            .min_width(width)
-            .max_width(width)
+            .min_width(width + 2.0 * theme::LINE_W)
+            .max_width(width + 2.0 * theme::LINE_W)
             .frame(frame)
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
@@ -158,7 +158,7 @@ impl MicroParquetApp {
                 let g = galley(ui, words::TITLE, theme::KPIS_DLG_TITLE, theme::family_semibold(), c.text, None);
                 ui.painter().galley(egui::pos2(hr.left() + 1.0 + theme::KPIS_DLG_PAD, hr.center().y - g.size().y * 0.5), g, c.text);
                 let x = egui::Rect::from_center_size(egui::pos2(hr.right() - 1.0 - theme::KPIS_DLG_PAD - theme::PROTO_CLOSE.x * 0.5, hr.center().y), theme::PROTO_CLOSE);
-                let xr = ui.interact(x, ui.id().with("v3_quick_x"), egui::Sense::click());
+                let xr = ui.interact(x, ui.scope_id().with("v3_quick_x"), egui::Sense::click());
                 if xr.hovered() {
                     ui.painter().rect_filled(x, theme::XS_BTN_RADIUS, c.hover);
                 }
@@ -190,8 +190,8 @@ impl MicroParquetApp {
                     ui.add_space(theme::KPIS_DLG_GAP);
                     let rw = row(ui, label_h + field_h);
                 let sel = field(ui, rw, words::TABLE);
-                    let id = ui.id().with("v3_quick_table");
-                    let open = ui.memory(|mem| mem.is_popup_open(id));
+                    let id = ui.scope_id().with("v3_quick_table");
+                    let open = egui::Popup::is_id_open(ui, id);
                     let shown = tables.iter().find(|(t, _)| Some(*t) == d.tab).map(|(_, n)| n.clone()).unwrap_or_default();
                     field_box(ui, sel, &shown, egui::FontFamily::Proportional, true, open, true, m);
                     let resp = ui.interact(sel, id.with("box"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -206,8 +206,8 @@ impl MicroParquetApp {
                 ui.add_space(theme::KPIS_DLG_GAP);
                 let rw = row(ui, label_h + field_h);
                 let sel = field(ui, rw, words::COLUMN);
-                let id = ui.id().with("v3_quick_column");
-                let open = ui.memory(|mem| mem.is_popup_open(id));
+                let id = ui.scope_id().with("v3_quick_column");
+                let open = egui::Popup::is_id_open(ui, id);
                 field_box(ui, sel, &d.column, egui::FontFamily::Proportional, true, open, true, m);
                 let resp = ui.interact(sel, id.with("box"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 let col_items: Vec<(String, String)> = cols.iter().map(|(c, _)| (c.clone(), c.clone())).collect();
@@ -220,8 +220,8 @@ impl MicroParquetApp {
                 ui.add_space(theme::KPIS_DLG_GAP);
                 let rw = row(ui, label_h + field_h);
                 let sel = field(ui, rw, words::HOW);
-                let id = ui.id().with("v3_quick_how");
-                let open = ui.memory(|mem| mem.is_popup_open(id));
+                let id = ui.scope_id().with("v3_quick_how");
+                let open = egui::Popup::is_id_open(ui, id);
                 let is_number = cols.iter().find(|(c, _)| *c == d.column).map(|(_, n)| *n).unwrap_or(false);
                 let choices = if d.column.is_empty() { Vec::new() } else { quick_choices(&d.column, is_number, &numeric, &roles) };
                 field_box(ui, sel, &d.how.as_ref().map(|h| how_label(h, &roles, has_dates)).unwrap_or_default(), egui::FontFamily::Proportional, true, open, !choices.is_empty(), m);
@@ -238,7 +238,7 @@ impl MicroParquetApp {
                 let rw = row(ui, label_h + field_h);
                 let tr = field(ui, rw, words::NAME);
                 let before = d.title.clone();
-                text_box(ui, tr, egui::Id::new("v3_quick_title"), &mut d.title, theme::MODEL_FIELD_TEXT, egui::vec2(theme::MODEL_FIELD_PAD.x, theme::KPIS_DLG_FIELD_PAD_Y), egui::FontFamily::Proportional, "", true, m);
+                text_box(ui, tr, egui::Id::unique("v3_quick_title"), &mut d.title, theme::MODEL_FIELD_TEXT, egui::vec2(theme::MODEL_FIELD_PAD.x, theme::KPIS_DLG_FIELD_PAD_Y), egui::FontFamily::Proportional, "", true, m);
                 if d.title != before {
                     d.title_typed = true;
                 }
@@ -283,7 +283,7 @@ impl MicroParquetApp {
                 self.quick_retitle(&mut d);
             }
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.memory(|mem| mem.any_popup_open()) {
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !egui::Popup::is_any_open(ctx) {
             close = true;
         }
         if add {

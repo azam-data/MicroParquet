@@ -14,7 +14,7 @@ fn typing(name: &str, text: &str) -> crate::ui::render_tests_p4::Rig {
     r.app.shell6.step_editor.as_mut().expect("open").text = text.to_string();
     let p = rect_of(&r, "editor").center();
     r.click(p);
-    let id = egui::Id::new("slog_text");
+    let id = egui::Id::unique("slog_text");
     let mut st = egui::TextEdit::load_state(&r.ctx, id).unwrap_or_default();
     st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(text.chars().count()))));
     st.store(&r.ctx, id);
@@ -23,7 +23,7 @@ fn typing(name: &str, text: &str) -> crate::ui::render_tests_p4::Rig {
 }
 
 fn box_top(r: &crate::ui::render_tests_p4::Rig) -> f32 {
-    r.ctx.memory(|m| m.area_rect(egui::Id::new("slog_ac"))).expect("the suggestions box is showing").top()
+    r.ctx.memory(|m| m.area_rect(egui::Id::unique("slog_ac"))).expect("the suggestions box is showing").top()
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn g4_write_shots() {
     let mut r = typing("g4_shot", "SELECT \"Branch\", SUM(Ba");
     r.step(vec![egui::Event::Text("l".into())]);
     r.draw(4);
-    let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+    let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
     let json = std::env::temp_dir().join(format!("g4_{}.json", std::process::id()));
     crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, false);
     let png = out_dir.join("Autocomplete-SQL.png");

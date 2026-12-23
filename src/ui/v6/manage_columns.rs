@@ -61,17 +61,19 @@ impl MicroParquetApp {
     pub(crate) fn draw_manage_columns(&mut self, ctx: &egui::Context, can_rename: bool) -> Reply {
         let c = shell_colours(self.dark_mode);
         let mut reply = Reply::default();
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let size = egui::vec2(
             (screen.width() * th::SET_DIALOG_VW).min(th::SET_DIALOG_MAX_W),
             (screen.height() * th::SET_DIALOG_VH).min(th::SET_DIALOG_MAX_H),
         );
         let bounds = th::dialog_bounds(th::dialog_area(ctx));
         let size = egui::vec2(size.x.min(bounds.width()), size.y.min(bounds.height()));
-        let frame = egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::ZERO).rounding(th::PROTO_DIALOG_RADIUS);
+        let frame = egui::Frame::window(&ctx.global_style()).inner_margin(egui::epaint::MarginF32::ZERO).corner_radius(th::PROTO_DIALOG_RADIUS);
+        // egui 0.38: a window's size is its outer size, so the content is the size less the frame's line on each side
+        let inner = size - egui::Vec2::splat(2.0 * th::LINE_W);
         let problem = rename_problem(&self.columns.list, &self.columns.renames);
         let out = egui::Window::new(words::TITLE)
-            .id(egui::Id::new(("proto_dialog", words::TITLE)))
+            .id(egui::Id::unique(("proto_dialog", words::TITLE)))
             .title_bar(false)
             .collapsible(false)
             .resizable(false)
@@ -80,6 +82,7 @@ impl MicroParquetApp {
             .fixed_size(size)
             .frame(frame)
             .show(ctx, |ui| {
+                let size = inner;
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                 self.mc_header(ui, size.x, &c, problem.as_deref(), &mut reply);
                 self.mc_toolbar(ui, size.x, &c);
@@ -129,7 +132,7 @@ impl MicroParquetApp {
                 egui::Button::new(egui::RichText::new(words::APPLY).size(th::TEXT_HOME_BTN).family(th::family_semibold()).color(egui::Color32::WHITE))
                     .fill(c.accent)
                     .stroke(th::line(c.accent))
-                    .rounding(th::HOME_BTN_RADIUS),
+                    .corner_radius(th::HOME_BTN_RADIUS),
             )
             .on_disabled_hover_text(problem.unwrap_or_default());
         if apply.clicked() {

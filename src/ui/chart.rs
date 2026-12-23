@@ -489,11 +489,11 @@ impl MicroParquetApp {
                 crate::ui::tile::page_canvas(ui, avail, dark);
                 let pad = micro_parquet::design::spacing::XS;
                 crate::ui::tile::card_frame(dark)
-                    .outer_margin(egui::Margin::same(pad))
-                    .inner_margin(egui::Margin::same(pad))
+                    .outer_margin(egui::epaint::MarginF32::same(pad))
+                    .inner_margin(egui::epaint::MarginF32::same(pad))
                     .show(ui, |ui| {
                         let h = ui.available_height().max(theme::CHART_MIN_H);
-                        chart_action = crate::ui::chart_render::show_chart_with(ui, egui::Id::new(("chart_tab", id)), &data, &opts, Some(h), Some(&drill_ctx)).action;
+                        chart_action = crate::ui::chart_render::show_chart_with(ui, egui::Id::unique(("chart_tab", id)), &data, &opts, Some(h), Some(&drill_ctx)).action;
                     });
             });
         }
@@ -552,20 +552,20 @@ impl MicroParquetApp {
             .with_resizable(true)
             .with_maximize_button(true)
             .with_minimize_button(true);
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("chart_popout"), builder, |ctx, class| {
-            if class == egui::ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested()) {
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("chart_popout"), builder, |ui, class| {
+            if class == egui::ViewportClass::EmbeddedWindow || ui.input(|i| i.viewport().close_requested()) {
                 self.chart_popped = false;
                 // U3: closing the window docks the chart back into the chart dialog, as the pivot builder docks back
                 self.open_chart_builder();
                 return;
             }
-            self.chart_popout_ui(ctx);
+            self.chart_popout_ui(ui);
         });
     }
 
     /// What fills the chart's own window (tests draw it in a headless window of its size).
-    pub(crate) fn chart_popout_ui(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    pub(crate) fn chart_popout_ui(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
             self.render_chart_studio(ui, true);
         });
     }
@@ -787,7 +787,7 @@ impl MicroParquetApp {
                 let r = egui::ComboBox::from_id_salt("chart_t_show").width(theme::CHART_COMBO_NARROW_W).selected_text(t.show.label()).show_ui(ui, |ui| {
                     for x in TimeShow::all() {
                         // a difference or a % change is against the shifted window
-                        if ui.add_enabled(*x == TimeShow::Value || t.shift != TimeShift::None, egui::SelectableLabel::new(t.show == *x, x.label())).clicked() {
+                        if ui.add_enabled(*x == TimeShow::Value || t.shift != TimeShift::None, egui::Button::selectable(t.show == *x, x.label())).clicked() {
                             t.show = *x;
                         }
                     }
@@ -1394,7 +1394,7 @@ impl MicroParquetApp {
             &shown
         };
         let drill = self.studio_drill_ctx();
-        let out = crate::ui::chart_render::show_chart_with(ui, egui::Id::new("chart_plot"), data, &opts, None, Some(&drill));
+        let out = crate::ui::chart_render::show_chart_with(ui, egui::Id::unique("chart_plot"), data, &opts, None, Some(&drill));
         let plot = out.layout.panels.first().map(|p| p.plot).unwrap_or(out.rect);
         (plot, out.layout.colour_map.clone(), out.layout.labels_dont_fit, out.action)
     }
@@ -1435,7 +1435,7 @@ pub(crate) fn model_items(ui: &mut egui::Ui, groups: &[crate::ui::model::LookupG
             let on = current == Some(r.name.as_str());
             match &g.refusal {
                 Some(why) => {
-                    ui.add_enabled(false, egui::SelectableLabel::new(on, r.picker())).on_disabled_hover_text(why);
+                    ui.add_enabled(false, egui::Button::selectable(on, r.picker())).on_disabled_hover_text(why);
                 }
                 None => {
                     if ui.selectable_label(on, r.picker()).clicked() {

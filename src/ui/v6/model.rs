@@ -217,14 +217,14 @@ pub(crate) fn galley(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily
         job.wrap.break_anywhere = true;
         job.wrap.overflow_character = Some('\u{2026}');
     }
-    ui.fonts(|f| f.layout_job(job))
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 /// "11px, semibold, uppercase, tracking-wider": a section label.
 pub(crate) fn caps(ui: &egui::Ui, s: &str, size: f32, colour: egui::Color32) -> Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::default();
     job.append(&s.to_uppercase(), 0.0, egui::TextFormat { font_id: egui::FontId::new(size, theme::family_semibold()), color: colour, extra_letter_spacing: size * theme::HOME_TRACKING_EM, line_height: Some(line_h(size)), ..Default::default() });
-    ui.fonts(|f| f.layout_job(job))
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 pub(crate) fn mono() -> egui::FontFamily {
@@ -258,7 +258,7 @@ pub(crate) struct Mc {
 pub(crate) fn colours(dark: bool) -> Mc {
     let p = micro_parquet::design::active_palette(dark);
     let c = shell_colours(dark);
-    let shadow = |(y, blur, a): (f32, f32, u8)| egui::epaint::Shadow { offset: egui::vec2(0.0, y), blur, spread: 0.0, color: if dark { egui::Color32::from_black_alpha(a) } else { egui::Color32::from_rgba_unmultiplied(15, 23, 42, a) } };
+    let shadow = |(y, blur, a): (f32, f32, u8)| egui::epaint::Shadow { offset: [0, (y) as i8], blur: blur as u8, spread: 0, color: if dark { egui::Color32::from_black_alpha(a) } else { egui::Color32::from_rgba_unmultiplied(15, 23, 42, a) } };
     let bad = theme::rgb(p.status.bad.fg);
     Mc {
         canvas: theme::rgb(p.surfaces.canvas),
@@ -296,7 +296,7 @@ pub(crate) fn button_size(ui: &egui::Ui, label: &str, xs: bool) -> egui::Vec2 {
 /// Draws a `pv-btn` in `rect` and returns the click. `off`: why it can't be used now (greyed, said on hover).
 pub(crate) fn button(ui: &mut egui::Ui, rect: egui::Rect, label: &str, look: Look, xs: bool, off: Option<&str>, m: &Mc) -> egui::Response {
     let enabled = off.is_none();
-    let resp = ui.interact(rect, ui.id().with(("m1_btn", label, rect.min.x as i32, rect.min.y as i32)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let resp = ui.interact(rect, ui.scope_id().with(("m1_btn", label, rect.min.x as i32, rect.min.y as i32)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     let hot = enabled && resp.hovered();
     let c = &m.c;
     let (fill, stroke, ink) = match (look, enabled) {
@@ -306,7 +306,7 @@ pub(crate) fn button(ui: &mut egui::Ui, rect: egui::Rect, label: &str, look: Loo
         (Look::Danger, _) => (if hot { m.bad_soft } else { c.surface }, m.bad_border, m.bad),
     };
     let (size, radius) = if xs { (theme::XS_BTN_TEXT, theme::XS_BTN_RADIUS) } else { (theme::BTN_TEXT, theme::BTN_RADIUS) };
-    ui.painter().rect(rect, egui::Rounding::same(radius), fill, egui::Stroke::new(1.0_f32, stroke));
+    ui.painter().rect(rect, egui::epaint::CornerRadiusF32::same(radius), fill, egui::Stroke::new(1.0_f32, stroke), egui::StrokeKind::Middle);
     // dark mode's primary button is semibold (`html.dark .pv-btn-primary`)
     let family = if look == Look::Primary && m.dark { theme::family_semibold() } else { theme::family_medium() };
     // v6 G5: a label that starts with one of the prototype's emojis shows it as a colour picture before the words
@@ -329,7 +329,7 @@ pub(crate) fn button(ui: &mut egui::Ui, rect: egui::Rect, label: &str, look: Loo
 pub(crate) fn field_box(ui: &egui::Ui, rect: egui::Rect, text: &str, family: egui::FontFamily, caret: bool, focused: bool, enabled: bool, m: &Mc) {
     let c = &m.c;
     let p = ui.painter();
-    p.rect(rect, egui::Rounding::same(theme::MODEL_FIELD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, if focused { c.accent } else { c.border }));
+    p.rect(rect, egui::epaint::CornerRadiusF32::same(theme::MODEL_FIELD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, if focused { c.accent } else { c.border }), egui::StrokeKind::Middle);
     let ink = if enabled { c.text } else { c.muted };
     let caret_w = if caret { theme::MODEL_FIELD_TEXT + theme::MODEL_FIELD_PAD.x } else { 0.0 };
     // v6 G5: a value that starts with one of the prototype's emojis (the bookmark) shows it as a colour picture
@@ -350,15 +350,15 @@ pub(crate) fn field_box(ui: &egui::Ui, rect: egui::Rect, text: &str, family: egu
 /// A drop-down list under `resp` (a select box): picks one of `items` (value, label). Returns the value picked this frame.
 pub(crate) fn select_popup<T: Clone + PartialEq>(ui: &egui::Ui, resp: &egui::Response, id: egui::Id, items: &[(T, String)], current: &T) -> Option<T> {
     if resp.clicked() {
-        ui.memory_mut(|mem| mem.toggle_popup(id));
+        egui::Popup::toggle_id(ui, id);
     }
     let mut picked = None;
     // v6 Q3: the list is as wide as its longest item (egui makes it as wide as the box, so "Sum" wrapped letter by letter)
     let font = egui::FontId::proportional(theme::MODEL_FIELD_TEXT);
-    let longest = ui.fonts(|f| items.iter().map(|(_, l)| f.layout_no_wrap(l.clone(), font.clone(), egui::Color32::WHITE).size().x).fold(0.0, f32::max));
+    let longest = ui.fonts_mut(|f| items.iter().map(|(_, l)| f.layout_no_wrap(l.clone(), font.clone(), egui::Color32::WHITE).size().x).fold(0.0, f32::max));
     let need = longest + 2.0 * ui.spacing().button_padding.x + ui.spacing().scroll.bar_width + 2.0;
-    egui::popup::popup_below_widget(ui, id, resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
-        ui.set_min_width((resp.rect.width() - 2.0 * ui.spacing().window_margin.left).max(need));
+    crate::ui::kit::overlays::popup_beside(id, resp, false, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+        ui.set_min_width((resp.rect.width() - 2.0 * f32::from(ui.spacing().window_margin.left)).max(need));
         egui::ScrollArea::vertical().max_height(theme::PICK_MENU_LIST_H).show(ui, |ui| {
             for (v, label) in items {
                 if ui.selectable_label(v == current, egui::RichText::new(label).size(theme::MODEL_FIELD_TEXT)).clicked() {
@@ -573,7 +573,7 @@ impl MicroParquetApp {
         let extent = cards.iter().fold(egui::Rect::from_min_size(egui::Pos2::ZERO, theme::MODEL_CANVAS_MIN), |r, k| r.union(place(page, k).expand(theme::MODEL_AUTO_GAP)));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(canvas).layout(egui::Layout::top_down(egui::Align::Min)));
         child.set_clip_rect(canvas.intersect(ui.clip_rect()));
-        egui::ScrollArea::both().id_salt("m1_canvas").drag_to_scroll(false).auto_shrink([false, false]).show(&mut child, |ui| {
+        egui::ScrollArea::both().id_salt("m1_canvas").scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() }).auto_shrink([false, false]).show(&mut child, |ui| {
             let (area, _) = ui.allocate_exact_size(egui::vec2(extent.max.x.max(canvas.width()), extent.max.y.max(canvas.height())), egui::Sense::hover());
             let origin = area.min.to_vec2();
             let page = &self.project.model_ui.page;
@@ -583,7 +583,7 @@ impl MicroParquetApp {
             let over_card = pointer.is_some_and(|q| card_rects.iter().any(|(_, r)| r.contains(q)));
             let painter = ui.painter().clone();
             // one click target for the whole canvas: a click near a connector edits it (cards, drawn later, take their own clicks)
-            let canvas_click = ui.interact(area, ui.id().with("m1_canvas_click"), egui::Sense::click());
+            let canvas_click = ui.interact(area, ui.scope_id().with("m1_canvas_click"), egui::Sense::click());
             let mut nearest: Option<(f32, Option<usize>)> = None;
             // the connectors, under the cards
             let mut pills: Vec<(egui::Rect, &Connector)> = Vec::new();
@@ -621,12 +621,12 @@ impl MicroParquetApp {
                 }
             }
             for (pill, _) in &pills {
-                painter.rect(*pill, egui::Rounding::same(theme::MODEL_PILL.y * 0.5), c.surface, egui::Stroke::new(theme::MODEL_PILL_STROKE, c.accent));
+                painter.rect(*pill, egui::epaint::CornerRadiusF32::same(theme::MODEL_PILL.y * 0.5), c.surface, egui::Stroke::new(theme::MODEL_PILL_STROKE, c.accent), egui::StrokeKind::Middle);
                 let g = galley(ui, w::PILL, theme::MODEL_PILL_TEXT, theme::family_mono_semibold(), c.accent, None);
                 painter.galley(pill.center() - g.size() * 0.5, g, c.accent);
             }
             // the cards: the one being dragged on top
-            let dragging = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::new("m1_dragging")));
+            let dragging = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::unique("m1_dragging")));
             let mut order: Vec<usize> = (0..cards.len()).collect();
             if let Some(dk) = &dragging {
                 order.sort_by_key(|i| cards[*i].key == *dk);
@@ -641,11 +641,11 @@ impl MicroParquetApp {
                     if let Some(at) = page.pos.get_mut(&k.key) {
                         *at = egui::pos2((at.x + d.x).max(theme::MODEL_CARD_MIN_POS), (at.y + d.y).max(theme::MODEL_CARD_MIN_POS));
                     }
-                    ui.ctx().data_mut(|dd| dd.insert_temp(egui::Id::new("m1_dragging"), k.key.clone()));
+                    ui.ctx().data_mut(|dd| dd.insert_temp(egui::Id::unique("m1_dragging"), k.key.clone()));
                 }
             }
             if !ui.ctx().input(|i| i.pointer.any_down()) {
-                ui.ctx().data_mut(|dd| dd.remove::<String>(egui::Id::new("m1_dragging")));
+                ui.ctx().data_mut(|dd| dd.remove::<String>(egui::Id::unique("m1_dragging")));
             }
         });
     }
@@ -685,7 +685,7 @@ impl MicroParquetApp {
         ui.painter().galley(egui::pos2(head.left(), head.center().y - label.size().y * 0.5), label, c.muted);
         let add = galley(ui, w::ADD, theme::MODEL_ADD_TEXT, theme::family_semibold(), c.accent, None);
         let add_r = egui::Rect::from_min_size(egui::pos2(head.right() - add.size().x, head.top()), egui::vec2(add.size().x, head.height()));
-        let resp = ui.interact(add_r, ui.id().with("m1_add"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let resp = ui.interact(add_r, ui.scope_id().with("m1_add"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.hovered() {
             ui.painter().hline(add_r.x_range(), add_r.bottom() - 1.0, egui::Stroke::new(1.0_f32, c.accent));
         }
@@ -708,13 +708,13 @@ impl MicroParquetApp {
                 ui.add_space(theme::MODEL_LINK_CARD_GAP);
             }
             let r = block(ui, card_h);
-            let resp = ui.interact(r, ui.id().with(("m1_link_card", n)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            ui.painter().rect(r, egui::Rounding::same(theme::MODEL_RADIUS_LG), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }));
+            let resp = ui.interact(r, ui.scope_id().with(("m1_link_card", n)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::MODEL_RADIUS_LG), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }), egui::StrokeKind::Middle);
             let inner = r.shrink(1.0 + theme::MODEL_LINK_CARD_PAD);
             // "1:*" on the right
             let pill_g = galley(ui, w::CARDINALITY, theme::MODEL_LINK_CARD_PILL, theme::family_mono_semibold(), c.accent, None);
             let pill = egui::Rect::from_min_size(egui::pos2(inner.right() - pill_g.size().x - 2.0 * theme::MODEL_LINK_CARD_PILL_PAD, inner.top() + (line_h(theme::MODEL_LINK_CARD_TEXT) - pill_g.size().y) * 0.5), egui::vec2(pill_g.size().x + 2.0 * theme::MODEL_LINK_CARD_PILL_PAD, pill_g.size().y));
-            ui.painter().rect_filled(pill, egui::Rounding::same(theme::MODEL_BADGE_RADIUS), c.accent_soft);
+            ui.painter().rect_filled(pill, egui::epaint::CornerRadiusF32::same(theme::MODEL_BADGE_RADIUS), c.accent_soft);
             ui.painter().galley(pill.min + egui::vec2(theme::MODEL_LINK_CARD_PILL_PAD, 0.0), pill_g, c.accent);
             let title = format!("{} \u{2192} {}", self.model_tab_title(&con.from), self.model_tab_title(&con.to));
             let t = galley(ui, &title, theme::MODEL_LINK_CARD_TEXT, theme::family_semibold(), c.text, Some(pill.left() - inner.left() - theme::MODEL_LINK_CARD_PILL_PAD));
@@ -752,7 +752,7 @@ impl MicroParquetApp {
         let l = galley(ui, left, theme::MODEL_BOX_TEXT, egui::FontFamily::Proportional, m.c.text, Some((r.width() - vw - theme::MODEL_BOX_GAP).max(1.0)));
         ui.painter().galley(r.min, l, m.c.text);
         if let Some(t) = tip {
-            ui.interact(r, ui.id().with(("m1_tip", left, r.top() as i32)), egui::Sense::hover()).on_hover_text(t);
+            ui.interact(r, ui.scope_id().with(("m1_tip", left, r.top() as i32)), egui::Sense::hover()).on_hover_text(t);
         }
         r
     }
@@ -810,8 +810,8 @@ impl MicroParquetApp {
         }
         let bottom = block(ui, theme::MODEL_BOX_PAD + 1.0).bottom();
         let r = egui::Rect::from_min_max(egui::pos2(x, top.top()), egui::pos2(x + width, bottom));
-        ui.painter().set(slot, egui::Shape::rect_filled(r, egui::Rounding::same(theme::MODEL_RADIUS_LG), c.elevated));
-        ui.painter().set(slot2, egui::Shape::rect_stroke(r, egui::Rounding::same(theme::MODEL_RADIUS_LG), egui::Stroke::new(1.0_f32, c.border)));
+        ui.painter().set(slot, egui::Shape::rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::MODEL_RADIUS_LG), c.elevated));
+        ui.painter().set(slot2, egui::Shape::rect_stroke(r, egui::epaint::CornerRadiusF32::same(theme::MODEL_RADIUS_LG), egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle));
         rects.push(("Key check box".into(), r));
     }
 
@@ -843,16 +843,16 @@ impl MicroParquetApp {
         let in_force = self.model_as_of().map(|(d, _)| d.format("%d/%m/%Y").to_string());
         if !has_cal {
             field_box(ui, fr, w::AS_OF_NEEDS_CALENDAR, mono(), false, false, false, m);
-            ui.interact(fr, ui.id().with("m1_asof_off"), egui::Sense::hover()).on_hover_text(w::NEEDS_CALENDAR_TIP);
+            ui.interact(fr, ui.scope_id().with("m1_asof_off"), egui::Sense::hover()).on_hover_text(w::NEEDS_CALENDAR_TIP);
         } else {
-            let id = ui.id().with("m1_asof");
+            let id = ui.scope_id().with("m1_asof");
             let focused = ui.memory(|mem| mem.has_focus(id));
             let page = &mut self.project.model_ui.page;
             let mut text = page.as_of_edit.clone().unwrap_or_else(|| in_force.clone().unwrap_or_default());
             field_box(ui, fr, "", mono(), false, focused, true, m);
             let inner = fr.shrink2(egui::vec2(theme::MODEL_FIELD_PAD.x + 1.0, 1.0));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
-            let resp = child.add(egui::TextEdit::singleline(&mut text).id(id).frame(false).font(egui::FontId::new(theme::MODEL_FIELD_TEXT, mono())).text_color(c.text).desired_width(inner.width()).margin(egui::Margin::ZERO).vertical_align(egui::Align::Center));
+            let resp = child.add(egui::TextEdit::singleline(&mut text).id(id).frame(egui::Frame::NONE).font(egui::FontId::new(theme::MODEL_FIELD_TEXT, mono())).text_color(c.text).desired_width(inner.width()).margin(egui::epaint::MarginF32::ZERO).align(egui::Align2::LEFT_CENTER));
             let resp = if self.project.model.as_of == AsOf::Latest { resp.on_hover_text(w::AS_OF_LATEST_TIP) } else { resp };
             if resp.changed() {
                 page.as_of_edit = Some(text.clone());
@@ -865,7 +865,7 @@ impl MicroParquetApp {
             }
             if !page.as_of_error.is_empty() {
                 let e = page.as_of_error.clone();
-                let g = ui.fonts(|f| f.layout(e, egui::FontId::proportional(theme::MODEL_FIELD_LABEL), c.warn, fr.width()));
+                let g = ui.fonts_mut(|f| f.layout(e, egui::FontId::proportional(theme::MODEL_FIELD_LABEL), c.warn, fr.width()));
                 ui.add_space(theme::MODEL_FIELD_LABEL_GAP);
                 let er = block(ui, g.size().y);
                 ui.painter().galley(er.min, g, c.warn);
@@ -893,11 +893,11 @@ impl MicroParquetApp {
         match current {
             None => {
                 field_box(ui, sr, &name(self.settings.calendar.fy_start_month), egui::FontFamily::Proportional, true, false, false, m);
-                ui.interact(sr, ui.id().with("m1_fy_off"), egui::Sense::hover()).on_hover_text(w::NEEDS_CALENDAR_TIP);
+                ui.interact(sr, ui.scope_id().with("m1_fy_off"), egui::Sense::hover()).on_hover_text(w::NEEDS_CALENDAR_TIP);
             }
             Some(cur) => {
-                let id = ui.id().with("m1_fy");
-                let open = ui.memory(|mem| mem.is_popup_open(id));
+                let id = ui.scope_id().with("m1_fy");
+                let open = egui::Popup::is_id_open(ui, id);
                 field_box(ui, sr, &name(cur), egui::FontFamily::Proportional, true, open, true, m);
                 let resp = ui.interact(sr, id.with("box"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 // the prototype's four quarter starts, and the project's own month when it is another
@@ -928,7 +928,7 @@ impl MicroParquetApp {
                 StepState::Optional => (w::OPTIONAL, None, c.muted),
             };
             let r = Self::box_line(ui, block, &format!("{}. {}", i + 1, info.step.label()), right, icon, colour, Some(&info.note), m);
-            let resp = ui.interact(r, ui.id().with(("m1_step", i)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            let resp = ui.interact(r, ui.scope_id().with(("m1_step", i)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             if resp.clicked() {
                 acts.push(ModelAct::Step(Some(info.step)));
             }
@@ -943,8 +943,8 @@ impl MicroParquetApp {
         rects.push(("Step-by-step set-up".into(), br));
         let bottom = block(ui, theme::MODEL_BOX_PAD + 1.0).bottom();
         let r = egui::Rect::from_min_max(egui::pos2(top.left(), top.top()), egui::pos2(top.right(), bottom));
-        ui.painter().set(slot, egui::Shape::rect_filled(r, egui::Rounding::same(theme::MODEL_RADIUS_LG), c.elevated));
-        ui.painter().set(slot2, egui::Shape::rect_stroke(r, egui::Rounding::same(theme::MODEL_RADIUS_LG), egui::Stroke::new(1.0_f32, c.border)));
+        ui.painter().set(slot, egui::Shape::rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::MODEL_RADIUS_LG), c.elevated));
+        ui.painter().set(slot2, egui::Shape::rect_stroke(r, egui::epaint::CornerRadiusF32::same(theme::MODEL_RADIUS_LG), egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle));
         rects.push(("Steps box".into(), r));
     }
 }
@@ -953,37 +953,37 @@ impl MicroParquetApp {
 fn draw_card(ui: &mut egui::Ui, r: egui::Rect, k: &CardTable, m: &Mc) -> Option<egui::Vec2> {
     let c = &m.c;
     let fact = k.kind == CardKind::Fact;
-    let rounding = egui::Rounding::same(theme::MODEL_CARD_RADIUS);
+    let rounding = egui::epaint::CornerRadiusF32::same(theme::MODEL_CARD_RADIUS);
     let p = ui.painter().clone();
     p.add(m.shadow_md.as_shape(r, rounding));
     p.rect_filled(r, rounding, c.surface);
     // the head: accent-soft for the fact table, elevated for the others
     let head = egui::Rect::from_min_size(r.min + egui::vec2(1.0, 1.0), egui::vec2(r.width() - 2.0, head_height()));
     let inner_r = theme::MODEL_CARD_RADIUS - 1.0;
-    p.rect_filled(head, egui::Rounding { nw: inner_r, ne: inner_r, sw: 0.0, se: 0.0 }, if fact { c.accent_soft } else { c.elevated });
+    p.rect_filled(head, egui::epaint::CornerRadiusF32 { nw: inner_r, ne: inner_r, sw: 0.0, se: 0.0 }, if fact { c.accent_soft } else { c.elevated });
     p.hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(1.0_f32, c.border));
     let pad = theme::MODEL_CARD_HEAD_PAD;
     let badge_g = galley(ui, &k.kind.word().to_uppercase(), theme::MODEL_BADGE_TEXT, theme::family_semibold(), c.muted, None);
     let badge = egui::Rect::from_min_size(egui::pos2(head.right() - pad.x - badge_g.size().x - 2.0 * theme::MODEL_BADGE_PAD.x - 2.0, head.center().y - (badge_g.size().y + 2.0 * theme::MODEL_BADGE_PAD.y + 2.0) * 0.5), egui::vec2(badge_g.size().x + 2.0 * theme::MODEL_BADGE_PAD.x + 2.0, badge_g.size().y + 2.0 * theme::MODEL_BADGE_PAD.y + 2.0));
-    p.rect(badge, egui::Rounding::same(theme::MODEL_BADGE_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border));
+    p.rect(badge, egui::epaint::CornerRadiusF32::same(theme::MODEL_BADGE_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle);
     p.galley(badge.center() - badge_g.size() * 0.5, badge_g, c.muted);
     let name_c = if fact { c.accent } else { c.text };
     let name = galley(ui, &k.title, theme::MODEL_CARD_NAME, theme::family_semibold(), name_c, Some(badge.left() - head.left() - 2.0 * pad.x));
     p.galley(egui::pos2(head.left() + pad.x, head.center().y - name.size().y * 0.5), name, name_c);
-    let drag = ui.interact(head, ui.id().with(("m1_card", &k.key)), egui::Sense::drag());
+    let drag = ui.interact(head, ui.scope_id().with(("m1_card", &k.key)), egui::Sense::drag());
     let drag = if drag.dragged() { drag.on_hover_cursor(egui::CursorIcon::Grabbing) } else { drag.on_hover_cursor(egui::CursorIcon::Grab) };
     // the columns, scrolling inside the card past 210 px
     let body = egui::Rect::from_min_max(egui::pos2(r.left() + 1.0, head.bottom()), egui::pos2(r.right() - 1.0, r.bottom() - 1.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink(theme::MODEL_CARD_BODY_PAD)).layout(egui::Layout::top_down(egui::Align::Min)));
     child.set_clip_rect(body.intersect(ui.clip_rect()));
-    egui::ScrollArea::vertical().id_salt(("m1_card_body", &k.key)).drag_to_scroll(false).auto_shrink([false, false]).show(&mut child, |ui| {
+    egui::ScrollArea::vertical().id_salt(("m1_card_body", &k.key)).scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() }).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(0.0, theme::MODEL_ROW_GAP);
         let rw = ui.available_width();
         for (col, kind) in &k.columns {
             let (row, _) = ui.allocate_exact_size(egui::vec2(rw, row_height()), egui::Sense::hover());
             let key = k.keys.contains(col);
             if key {
-                ui.painter().rect_filled(row, egui::Rounding::same(theme::MODEL_ROW_RADIUS), c.accent_soft);
+                ui.painter().rect_filled(row, egui::epaint::CornerRadiusF32::same(theme::MODEL_ROW_RADIUS), c.accent_soft);
             }
             let ink = if key { c.accent } else { c.text2 };
             let fam = if key { theme::family_semibold() } else { egui::FontFamily::Proportional };
@@ -1001,6 +1001,6 @@ fn draw_card(ui: &mut egui::Ui, r: egui::Rect, k: &CardTable, m: &Mc) -> Option<
         }
     });
     // the border on top of the head and the rows
-    p.rect_stroke(r, rounding, egui::Stroke::new(1.0_f32, if fact { c.accent } else { c.border }));
+    p.rect_stroke(r, rounding, egui::Stroke::new(1.0_f32, if fact { c.accent } else { c.border }), egui::StrokeKind::Middle);
     drag.dragged().then(|| drag.drag_delta())
 }

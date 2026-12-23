@@ -161,7 +161,7 @@ impl MicroParquetApp {
         let mut edit = false;
         let mut open_field: Option<String> = None;
         let mut new_layout: Option<PivotLayout> = None;
-        let bar = egui::Frame::none().fill(tk.surface).stroke(theme::line(tk.border)).rounding(theme::RADIUS_PANEL).inner_margin(theme::SPACE_S).show(ui, |ui| {
+        let bar = egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(theme::RADIUS_PANEL).inner_margin(theme::SPACE_S).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 let b = ui.button(format!("{}  Edit pivot", theme::ph::PENCIL_SIMPLE)).on_hover_text("Reopens the pivot dialog with these settings; Save changes updates this tab");
@@ -238,8 +238,8 @@ impl MicroParquetApp {
         let pos = egui::pos2(anchor.left(), anchor.bottom() + theme::SPACE_XS);
         let mut apply: Option<Vec<Option<String>>> = None;
         let mut close = false;
-        let area = egui::Area::new(egui::Id::new("pivot_bar_popup")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
-            egui::Frame::none().fill(tk.surface).stroke(theme::line(tk.border)).rounding(theme::RADIUS_PANEL).inner_margin(theme::SPACE_M).show(ui, |ui| {
+        let area = egui::Area::new(egui::Id::unique("pivot_bar_popup")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+            egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(theme::RADIUS_PANEL).inner_margin(theme::SPACE_M).show(ui, |ui| {
                 ui.set_width(theme::PIVOT_POPUP_W);
                 ui.label(egui::RichText::new(format!("Values of {}", popup.field)).color(tk.ink).strong());
                 ui.add(egui::TextEdit::singleline(&mut popup.search).hint_text("Search values\u{2026}").desired_width(ui.available_width()));

@@ -162,11 +162,11 @@ pub(crate) fn draw_chart(ctx: &egui::Context, input: &egui::RawInput, data: &Cha
     let mut i = input.clone();
     i.events = events;
     let mut shown = None;
-    let out = ctx.run(i, |c| {
-        egui::CentralPanel::default().frame(egui::Frame::none().inner_margin(egui::Margin::same(ct::MIN_SPACE_PX))).show(c, |ui| {
+    let out = ctx.run_ui(i, |c| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(egui::epaint::MarginF32::same(ct::MIN_SPACE_PX))).show(c, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let h = (ui.available_height() - ct::MIN_SPACE_PX * 2.0).max(ct::MIN_SPACE_PX);
-                shown = Some(show_chart(ui, egui::Id::new("p7_chart"), data, &opts(dark), Some(h)));
+                shown = Some(show_chart(ui, egui::Id::unique("p7_chart"), data, &opts(dark), Some(h)));
             });
         });
     });
@@ -212,7 +212,7 @@ fn c1_every_form_renders_in_light_and_dark_at_the_three_window_sizes_by_the_desi
                 let _ = draw_chart(&ctx, &input, &data, dark, vec![]);
                 let (shown, painted) = draw_chart(&ctx, &input, &data, dark, vec![]);
                 assert!(shown.layout.message.is_none(), "{what}: {:?}", shown.layout.message);
-                assert_rules(&shown, ctx.screen_rect(), &what);
+                assert_rules(&shown, ctx.content_rect(), &what);
                 // the title and the surface really were painted
                 assert!(painted.boxes.iter().any(|(t, _)| *t == shown.layout.texts.iter().find(|x| x.role == Role::Title).map(|x| x.text.clone()).unwrap_or_default()), "{what}: the title was painted");
                 let full = egui::Rect::from_min_size(shown.layout.rect.min, egui::vec2(shown.layout.rect.width(), shown.layout.needed_height.max(shown.layout.rect.height())));
@@ -243,7 +243,7 @@ fn c1_hovering_a_bar_cell_or_slice_by_its_real_rect_shows_its_tooltip_and_a_line
             assert!(hv.tip.lines().count() >= 2, "{what}: {}", hv.tip);
             assert!(painted.boxes.iter().any(|(t, _)| *t == hv.tip), "{what}: the tooltip text was painted: {:?}", hv.tip);
             let tb = s2.tooltip.unwrap_or_else(|| panic!("{what}: a tooltip box"));
-            assert!(tb.left() >= ctx.screen_rect().left() - 0.5 && tb.right() <= ctx.screen_rect().right() + 0.5, "{what}: the tooltip {tb:?} is inside the window");
+            assert!(tb.left() >= ctx.content_rect().left() - 0.5 && tb.right() <= ctx.content_rect().right() + 0.5, "{what}: the tooltip {tb:?} is inside the window");
             let _ = tip;
         }
     }
@@ -408,8 +408,8 @@ fn c1_the_table_toggle_and_open_as_chart_tab_work_when_their_real_rects_are_clic
         let id = rig.app.tabs[rig.app.active_tab].id;
         let p = rig.draw(3);
         assert!(p.boxes.iter().any(|(t, _)| t.starts_with("Chart: ")), "{what}: the tab is listed in the tab strip");
-        let shown = last_shown(&rig.ctx, egui::Id::new(("chart_tab", id))).unwrap_or_else(|| panic!("{what}: the chart fills the main area"));
-        assert_rules(&shown, rig.ctx.screen_rect(), &what);
+        let shown = last_shown(&rig.ctx, egui::Id::unique(("chart_tab", id))).unwrap_or_else(|| panic!("{what}: the chart fills the main area"));
+        assert_rules(&shown, rig.ctx.content_rect(), &what);
         assert!(shown.rect.width() > 500.0 || w < 1000.0, "{what}: the chart tab is full size, not the side panel's: {:?}", shown.rect);
         assert!(shown.layout.texts.iter().any(|t| t.role == Role::Title && t.text.starts_with("Sum of Balance by Term Period")), "{what}");
         // its Table toggle (a real click on the button's text)
@@ -449,8 +449,8 @@ pub(crate) fn pclick(rig: &mut Rig, r: egui::Rect) {
 
 /// Scrolls with the wheel over `at` until `rect_of` is inside the window (no animation: one step at a time).
 pub(crate) fn scroll_into_view(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&Rig) -> Option<egui::Rect>, what: &str) -> egui::Rect {
-    rig.ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
-    let screen = rig.ctx.screen_rect();
+    rig.ctx.global_style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    let screen = rig.ctx.content_rect();
     for _ in 0..60 {
         rig.draw(2);
         if let Some(r) = rect_of(rig) {
@@ -460,7 +460,7 @@ pub(crate) fn scroll_into_view(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&
             }
         }
         bump(rig, 0.2);
-        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -120.0), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -120.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     }
     panic!("{}: {what} could not be scrolled into view", rig.what);
 }
@@ -468,14 +468,15 @@ pub(crate) fn scroll_into_view(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&
 /// Like `scroll_into_view`, but the control must also be clear of the panel's own header (a control
 /// scrolled under it is on screen but cannot be clicked): `min_top` is the lowest y it may have.
 fn scroll_clear_of_header(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&Rig) -> Option<egui::Rect>, what: &str, min_top: f32) -> egui::Rect {
-    rig.ctx.style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
-    let screen = rig.ctx.screen_rect();
+    rig.ctx.global_style_mut(|s| s.scroll_animation = egui::style::ScrollAnimation::none());
+    let screen = rig.ctx.content_rect();
     for _ in 0..80 {
         rig.draw(2);
         let mut dir = -120.0;
         if let Some(r) = rect_of(rig) {
             // the status bar ends on a whole pixel (v6 PX), so its height in points is the snapped one
-            if r.top() >= min_top && r.bottom() <= screen.bottom() - theme::snap_px(&rig.ctx, theme::STATUS_BAR_H) + 0.01 && r.is_positive() {
+            // (egui 0.38 places the panel's last row up to 0.1 pt lower: a fifth of a pixel is allowed)
+            if r.top() >= min_top && r.bottom() <= screen.bottom() - theme::snap_px(&rig.ctx, theme::STATUS_BAR_H) + 0.2 && r.is_positive() {
                 return r;
             }
             if r.top() < min_top {
@@ -483,7 +484,7 @@ fn scroll_clear_of_header(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&Rig) 
             }
         }
         bump(rig, 0.2);
-        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dir), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dir), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     }
     panic!("{}: {what} could not be scrolled clear of the header", rig.what);
 }
@@ -497,7 +498,7 @@ fn c2_the_charts_menu_sits_between_banking_and_export_is_clickable_and_its_items
         rig.draw(4);
         rig.app.switch_view(micro_parquet::workspace::View::Report);
         rig.draw(6);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let bar = rig.app.ws.bar_rects.clone();
         let boxes: Vec<egui::Rect> = ["File", "Settings", "Help", "Visualise"].iter().map(|n| bar.iter().find(|(x, _)| x == n).map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the menu '{n}' is in the bar: {:?}", bar.iter().map(|b| b.0.clone()).collect::<Vec<_>>()))).collect();
         for pair in boxes.windows(2) {
@@ -592,7 +593,9 @@ fn c2_the_gallery_shows_every_card_with_its_use_and_avoid_lines_and_a_click_take
             rig.draw(4);
             let dlg = theme::dialog_report(&rig.ctx, &gallery_title()).expect("the dialog");
             let at = dlg.body.center();
-            let r = scroll_into_view(&mut rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.cards.iter().find(|(n, _)| n == id).map(|(_, r)| *r), &format!("the card {id}"));
+            // (only a card wholly inside the dialog counts: one cut by the dialog's foot is on screen but not all shown)
+            let win = dlg.window;
+            let r = scroll_into_view(&mut rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.cards.iter().find(|(n, _)| n == id).map(|(_, r)| *r).filter(|r| inside(*r, win)), &format!("the card {id}"));
             assert!(inside(r, dlg.window), "{what}: the card {id} {r:?} is in the dialog {:?}", dlg.window);
             pclick(&mut rig, r);
             rig.draw(4);
@@ -609,7 +612,7 @@ fn c2_the_studio_controls_work_by_real_clicks_titles_reference_lines_and_measure
         let mut rig = chart_rig("p7c2studio", ppp, w, h);
         let what = rig.what.clone();
         rig.draw(10);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let at = egui::pos2(screen.right() - 120.0, screen.center().y);
         let field_rect = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         // Titles and look: open the section, type a takeaway
@@ -621,7 +624,7 @@ fn c2_the_studio_controls_work_by_real_clicks_titles_reference_lines_and_measure
         rig.step(vec![egui::Event::Text("Term deposits drove growth".into())]);
         rig.draw(6);
         assert_eq!(rig.app.chart.spec.takeaway, "Term deposits drove growth", "{what}: typed into the Takeaway field");
-        let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
+        let shown = last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart");
         assert!(shown.layout.texts.iter().any(|t| t.role == Role::Title && t.text == "Term deposits drove growth"), "{what}: the takeaway is the title of the chart");
         let r = scroll_into_view(&mut rig, at, &field_rect("Footnote"), "Footnote");
         pclick(&mut rig, r);
@@ -637,7 +640,7 @@ fn c2_the_studio_controls_work_by_real_clicks_titles_reference_lines_and_measure
         pclick(&mut rig, r);
         rig.draw(4);
         assert_eq!(rig.app.chart.spec.ref_lines.len(), 1, "{what}: a reference line was added");
-        let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
+        let shown = last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart");
         assert!(shown.layout.texts.iter().any(|t| t.role == Role::Reference && t.text.contains("Critical")), "{what}: the line is labelled with its status");
         let r = scroll_into_view(&mut rig, at, &field_rect("Line 0 remove"), "Remove");
         pclick(&mut rig, r);
@@ -651,7 +654,7 @@ fn c2_the_studio_controls_work_by_real_clicks_titles_reference_lines_and_measure
         pclick(&mut rig, r);
         rig.draw(12);
         assert_eq!(rig.app.chart.spec.measures.len(), 2, "{what}: a measure was added");
-        let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
+        let shown = last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart");
         assert_eq!(shown.layout.panels.len(), 2, "{what}: two measures are two linked panels, never a second axis: {:?} {:?} {:?}", shown.layout.message, rig.app.chart.error, rig.app.chart.data.as_ref().map(|d| (d.measure_count(), d.categories.len())));
         assert_eq!(rig.app.chart.data.as_ref().map(|d| d.measure_count()), Some(2), "{what}");
     }
@@ -667,7 +670,7 @@ fn c2_a_chart_is_saved_by_name_and_opened_again_identically_by_real_clicks() {
         rig.app.chart.spec.takeaway = "Saved takeaway".into();
         rig.app.chart.spec.horizontal = true;
         rig.draw(6);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let at = egui::pos2(screen.right() - 120.0, screen.center().y);
         let field_rect = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         let r = scroll_into_view(&mut rig, at, &field_rect("Save chart"), "Save chart");
@@ -728,7 +731,7 @@ fn c3_export_preview_advanced_options_and_the_chart_book_work_by_real_clicks() {
         let page = dir.join("chart.html");
         rig.app.chart.export_path_override = Some(page.clone());
         rig.app.chart.no_browser = true;
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let at = egui::pos2(screen.right() - 120.0, screen.center().y);
         let field_rect = |name: &'static str| move |rig: &Rig| rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         // Export to HTML: the file is written, offline, and the studio says where
@@ -789,7 +792,7 @@ fn c3_export_preview_advanced_options_and_the_chart_book_work_by_real_clicks() {
         assert!(rig.app.chart.spec.advanced_json.is_empty(), "{what}: Reset");
         rig.app.chart.spec.advanced_json = "{ \"legend\": { \"show\": false } }".into();
         rig.draw(6);
-        let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
+        let shown = last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart");
         assert!(shown.layout.message.is_none(), "{what}: the chart in the app ignores the advanced options");
         let r = scroll_clear_of_header(&mut rig, at, &field_rect("Export to HTML"), "Export to HTML", 190.0);
         pclick(&mut rig, r);
@@ -892,13 +895,13 @@ fn c5_the_gallery_lists_the_banking_templates_and_a_click_on_the_gap_ladder_char
         assert_eq!(rig.app.tabs[rig.app.active_tab].title, "Chart: gap ladder", "{what}");
         assert_eq!(rig.app.chart.spec.title, "Cumulative gap turns positive after 1\u{2013}3 months", "{what}: the finding is the title");
         assert_eq!(rig.app.chart.spec.panels.len(), 2, "{what}: linked panels");
-        let shown = last_shown(&rig.ctx, egui::Id::new("chart_plot")).expect("the chart");
+        let shown = last_shown(&rig.ctx, egui::Id::unique("chart_plot")).expect("the chart");
         assert!(shown.layout.message.is_none(), "{what}: {:?} {:?}", shown.layout.message, rig.app.chart.error);
         assert!(shown.layout.texts.iter().any(|t| t.role == Role::Title && t.text.starts_with("Cumulative gap turns positive")), "{what}: the finding is drawn as the title");
         assert!(shown.layout.texts.iter().any(|t| t.role == Role::Reference && t.text == "Breach: \u{2212}16.7% vs \u{2212}10% limit"), "{what}: the breach is labelled");
         assert_eq!(shown.layout.prims.iter().filter(|p| matches!(p, Prim::Outline { .. })).count(), 1, "{what}: and ringed");
         // (the side panel's right edge can round up by a pixel at a fractional scale)
-        assert_rules(&shown, rig.ctx.screen_rect().expand(2.0), &what);
+        assert_rules(&shown, rig.ctx.content_rect().expand(2.0), &what);
     }
     micro_parquet::paths::set_data_dir_override(None);
 }

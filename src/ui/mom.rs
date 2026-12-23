@@ -263,7 +263,7 @@ impl MicroParquetApp {
         };
         let tk = *theme::tokens(self.dark_mode);
         let mut rects = MomRects::default();
-        egui::Frame::none().stroke(theme::line(tk.border)).rounding(theme::RADIUS_CONTROL).inner_margin(theme::SPACE_S).show(ui, |ui| {
+        egui::Frame::NONE.stroke(theme::line(tk.border)).corner_radius(theme::RADIUS_CONTROL).inner_margin(theme::SPACE_S).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(theme::semibold("Commentary"));

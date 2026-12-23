@@ -81,7 +81,7 @@ pub(crate) fn data_rig(name: &str, ppp: f32, w: f32, h: f32, dark: bool) -> Rig 
 pub(crate) fn write_png(r: &mut Rig, out: &std::path::Path) {
     let py = crate::ui::ds0_harness::python_bin().expect("shots need python3 with numpy and Pillow");
     crate::ui::tests::settle(&mut r.app);
-    let frame = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+    let frame = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
     let json = std::env::temp_dir().join(format!("d6_{}_{}.json", std::process::id(), out.file_stem().and_then(|s| s.to_str()).unwrap_or("x")));
     crate::ui::render_tests_r::dump_output(&r.ctx, frame, &json, r.app.dark_mode);
     let res = std::process::Command::new(py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(out).output().expect("rasteriser");
@@ -234,32 +234,31 @@ fn frame_with_native(app: &mut MicroParquetApp, ctx: &egui::Context, native: f32
     if let Some(v) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
         v.native_pixels_per_point = Some(native);
     }
-    let _ = ctx.run(input, |c| app.frame_ui(c));
+    let _ = ctx.run_ui(input, |c| app.frame_ui(c));
 }
 
 #[test]
-fn first_start_zoom_follows_the_screens_scale_and_never_a_saved_choice() {
-    assert_eq!(theme::screen_zoom(1.0), 1.25, "a 100% screen starts at the approved pictures' 125%");
-    assert_eq!(theme::screen_zoom(1.25), theme::UI_ZOOM_DEFAULT, "the office laptop's 125% keeps 105%");
-    assert_eq!(theme::screen_zoom(1.5), theme::UI_ZOOM_DEFAULT);
-    for (native, want) in [(1.0f32, 1.25f32), (1.25, theme::UI_ZOOM_DEFAULT)] {
+fn first_start_zoom_is_100_percent_on_every_screen_and_a_saved_choice_stays() {
+    // the owner's side-by-side shots (22 Dec): at App 100% the app is the size of the prototype in the browser, at any
+    // Windows scaling, so the app starts there (egui 0.38 upgrade; it was 125% on a 100% screen, 105% at 125%)
+    assert_eq!(theme::UI_ZOOM_DEFAULT, 1.0);
+    for native in [1.0f32, 1.25, 1.5] {
         let mut app = test_app("d6_zoom");
-        app.zoom_from_screen = true;
-        app.ui_zoom = theme::UI_ZOOM_DEFAULT;
+        assert_eq!(app.default_zoom(), 1.0, "with nothing saved, Ctrl+0 goes to 100%");
+        app.ui_zoom = app.default_zoom();
         let ctx = screen(1.0, 1920.0, 1040.0).0;
         frame_with_native(&mut app, &ctx, native);
-        assert!((app.ui_zoom - want).abs() < 1e-4, "native {native}: zoom {}", app.ui_zoom);
-        assert!((app.default_zoom() - want).abs() < 1e-4, "Ctrl+0 goes back to the picked zoom");
+        assert!((app.ui_zoom - 1.0).abs() < 1e-4, "native {native}: zoom {}", app.ui_zoom);
         assert!(app.settings.default_zoom.is_none(), "nothing is saved");
     }
     // a zoom the user saved stays as it is
     let mut app = test_app("d6_zoom_saved");
-    app.settings.default_zoom = Some(1.0);
-    app.ui_zoom = 1.0;
-    app.zoom_from_screen = app.settings.default_zoom.is_none();
+    app.settings.default_zoom = Some(1.1);
+    app.ui_zoom = 1.1;
     let ctx = screen(1.0, 1920.0, 1040.0).0;
     frame_with_native(&mut app, &ctx, 1.0);
-    assert_eq!(app.ui_zoom, 1.0);
+    assert_eq!(app.ui_zoom, 1.1);
+    assert!((app.default_zoom() - 1.1).abs() < 1e-4);
 }
 
 /// Every page at the owner's window, with a plain file and after Auto-Explore (a project with KPIs, visuals and a dashboard),
@@ -282,9 +281,9 @@ fn d6_write_pages() {
         ("dashboard", Panel6::DashboardStudio),
         ("report", Panel6::ReportStudio),
     ];
-    for explored in [false, true] {
+    for (explored, dark) in [(false, false), (true, false), (false, true), (true, true)] {
         for (name, panel) in pages {
-            let mut r = data_rig("d6_pages", 1.0, 1920.0, 1040.0, false);
+            let mut r = data_rig("d6_pages", 1.0, 1920.0, 1040.0, dark);
             if explored {
                 link_branches(&mut r);
                 let at = r.app.active_tab;
@@ -297,7 +296,7 @@ fn d6_write_pages() {
             for _ in 0..3 {
                 r.draw(2);
             }
-            write_png(&mut r, &dir.join(format!("{}{}.png", name, if explored { "-project" } else { "-plain" })));
+            write_png(&mut r, &dir.join(format!("{}{}{}.png", name, if explored { "-project" } else { "-plain" }, if dark { "-dark" } else { "" })));
         }
     }
 }

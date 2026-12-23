@@ -16,7 +16,7 @@ fn r20_the_search_combo_stays_open_while_typing_and_filters() {
     let frame = |events: Vec<egui::Event>, value: &mut String, shown: &mut Vec<String>| {
         let mut input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), ..Default::default() };
         input.events = events;
-        let _ = ctx.run(input, |c| {
+        let _ = ctx.run_ui(input, |c| {
             egui::CentralPanel::default().show(c, |ui| {
                 shown.clear();
                 crate::ui::colpick::SearchCombo::from_id_salt("r20_combo").width(theme::CF_COMBO_W).selected_text(value.clone()).show_ui(ui, cols.len(), |ui, q| {

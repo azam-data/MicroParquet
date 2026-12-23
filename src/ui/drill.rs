@@ -198,12 +198,12 @@ impl MicroParquetApp {
     /// Where the Back key (Backspace, or Alt+Left) goes up a level: the active chart tab, or the studio's chart when the
     /// pointer is over it. Never while a text box, a dialog or the search has the keyboard.
     pub(crate) fn handle_drill_back_key(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() || self.tabs.is_empty() || self.command_open || self.active_tool != ActiveToolModal::None {
+        if ctx.egui_wants_keyboard_input() || self.tabs.is_empty() || self.command_open || self.active_tool != ActiveToolModal::None {
             return;
         }
         let tab_id = self.tabs.get(self.active_tab).map(|t| t.id);
         let on_chart_tab = tab_id.filter(|id| self.chart_tabs.get(id).is_some_and(|i| i.closed.is_none() && i.source_tab.is_some() && i.next_spec.as_ref().unwrap_or(&i.data.spec).depth() > 0));
-        let over_studio = crate::ui::chart_render::last_shown(ctx, egui::Id::new("chart_plot")).zip(ctx.input(|i| i.pointer.hover_pos())).is_some_and(|(s, p)| s.rect.contains(p)) && self.chart.spec.depth() > 0 && self.tab_is_not_chart_tab();
+        let over_studio = crate::ui::chart_render::last_shown(ctx, egui::Id::unique("chart_plot")).zip(ctx.input(|i| i.pointer.hover_pos())).is_some_and(|(s, p)| s.rect.contains(p)) && self.chart.spec.depth() > 0 && self.tab_is_not_chart_tab();
         if on_chart_tab.is_none() && !over_studio {
             return;
         }

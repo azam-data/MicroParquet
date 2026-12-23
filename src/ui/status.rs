@@ -29,7 +29,7 @@ pub fn units_button_text(f: NumberDisplayFormat) -> String {
 /// The status bar's last frame.
 #[cfg(test)]
 pub fn status_report(ctx: &egui::Context) -> Option<StatusReport> {
-    ctx.data(|d| d.get_temp::<StatusReport>(egui::Id::new("status_report")))
+    ctx.data(|d| d.get_temp::<StatusReport>(egui::Id::unique("status_report")))
 }
 
 /// How many messages "Messages" keeps.
@@ -86,7 +86,8 @@ impl MicroParquetApp {
 impl MicroParquetApp {
     /// Status bar (32 px): rows, control total, change against the source file, parse failures,
     /// scale, and the job progress or last message.
-    pub(crate) fn render_status_bar(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_status_bar(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         let tk = theme::active_tokens(self.dark_mode);
         // v6 S1: the prototype's status bar (Pivotry-v6.html, footer): 11 px text in the secondary colour
         let c = crate::ui::v6::shell_colours(self.dark_mode);
@@ -106,10 +107,11 @@ impl MicroParquetApp {
         let mut cancel_job: Option<u64> = None;
         let mut pick_control: Option<Option<String>> = None;
         let mut open_model = false;
-        egui::TopBottomPanel::bottom("status_bar")
-            .exact_height(theme::snap_px(ctx, theme::STATUS_BAR_H))
-            .frame(egui::Frame::none().fill(c.surface).inner_margin(theme::MARGIN_STATUS_BAR))
-            .show(ctx, |ui| {
+        egui::Panel::bottom("status_bar")
+            .show_separator_line(false)
+            .exact_size(theme::snap_px(ctx, theme::STATUS_BAR_H))
+            .frame(egui::Frame::NONE.fill(c.surface).inner_margin(theme::MARGIN_STATUS_BAR))
+            .show(ui, |ui| {
                 theme::top_border(ui, c.border);
                 ui.style_mut().override_text_style = None;
                 ui.style_mut().override_font_id = Some(egui::FontId::proportional(theme::TEXT_STATUS));
@@ -134,7 +136,7 @@ impl MicroParquetApp {
                 let right_rect = egui::Rect::from_min_max(egui::pos2(full.right() - btn_w - zoom_w - units_w, full.top()), full.max);
                 let left_rect = egui::Rect::from_min_max(full.min, egui::pos2(right_rect.left() - theme::STATUS_ITEM_GAP, full.bottom()));
                 let bar_w = left_rect.width();
-                ui.allocate_new_ui(
+                ui.scope_builder(
                     egui::UiBuilder::new().max_rect(left_rect).layout(egui::Layout::left_to_right(egui::Align::Center)),
                     |ui| {
                     ui.set_clip_rect(left_rect.intersect(ui.clip_rect()));
@@ -202,7 +204,7 @@ impl MicroParquetApp {
                                 .on_hover_text(col_name.clone());
                             // v6 D6: the control column is chosen here (the Classic layout keeps its box above the grid)
                             if self.use_shell6_rail {
-                                let ctl = ui.interact(ctl.rect, egui::Id::new("status_control"), egui::Sense::click()).on_hover_text(crate::ui::v6::data_page::words::CONTROL_TIP);
+                                let ctl = ui.interact(ctl.rect, egui::Id::unique("status_control"), egui::Sense::click()).on_hover_text(crate::ui::v6::data_page::words::CONTROL_TIP);
                                 pick_control = crate::ui::v6::data_page::control_menu(ui, &ctl, tab);
                             }
                             // in the column's own display format, with thousands separators ("44,940.64 Cr")
@@ -244,9 +246,9 @@ impl MicroParquetApp {
                         // inside it. It is drawn after the optional items (which left its room) and before
                         // the last message, which is the only thing that gives way.
                         if let Some(chip) = &line_chip {
-                            egui::Frame::none()
+                            egui::Frame::NONE
                                 .fill(if chip.warn { tk.warning.gamma_multiply(theme::SHADE_AMBER_STRENGTH) } else { tk.surface })
-                                .rounding(egui::Rounding::same(theme::RADIUS_PILL))
+                                .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PILL))
                                 .inner_margin(theme::MARGIN_CHIP_PILL)
                                 .show(ui, |ui| {
                                     ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
@@ -357,7 +359,7 @@ impl MicroParquetApp {
                             let pal = micro_parquet::design::active_palette(self.dark_mode);
                             let mut bar = egui::ProgressBar::new(f.clamp(0.0, 1.0))
                                 .fill(theme::rgb(pal.brand.brand))
-                                .rounding(egui::Rounding::same(micro_parquet::design::radius::PILL))
+                                .corner_radius(egui::epaint::CornerRadiusF32::same(micro_parquet::design::radius::PILL))
                                 .desired_width(theme::PROGRESS_BAR_W);
                             // a number is written only for bytes really read
                             if let (Some(pct), Some((read, total))) = (job.percent(), job.progress.bytes) {
@@ -393,13 +395,13 @@ impl MicroParquetApp {
                     status_content = ui.min_rect();
                     },
                 );
-                ui.allocate_new_ui(
+                ui.scope_builder(
                     egui::UiBuilder::new().max_rect(right_rect).layout(egui::Layout::right_to_left(egui::Align::Center)),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = theme::STATUS_ITEM_GAP;
                         // right to left: Messages with its dot, a short line, the app's zoom (− App 100% +), the units
                         let (b, _) = ui.allocate_exact_size(egui::vec2(status_text_w(ui, &messages_text) + theme::STATUS_DOT + theme::STATUS_DOT_GAP, ui.available_height()), egui::Sense::hover());
-                        let resp = ui.interact(b, egui::Id::new("status_messages"), egui::Sense::click()).on_hover_text(crate::ui::v6::words::MESSAGES_TIP);
+                        let resp = ui.interact(b, egui::Id::unique("status_messages"), egui::Sense::click()).on_hover_text(crate::ui::v6::words::MESSAGES_TIP);
                         ui.painter().circle_filled(egui::pos2(b.left() + theme::STATUS_DOT * theme::HALF, b.center().y), theme::STATUS_DOT * theme::HALF, c.accent);
                         ui.painter().text(egui::pos2(b.left() + theme::STATUS_DOT + theme::STATUS_DOT_GAP, b.center().y), egui::Align2::LEFT_CENTER, &messages_text, egui::FontId::proportional(theme::TEXT_STATUS), if resp.hovered() { c.text } else { c.text2 });
                         status_button = b;
@@ -420,7 +422,7 @@ impl MicroParquetApp {
                                     ui.spacing_mut().interact_size.y = 0.0;
                                     ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
                                     ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
-                                    ui.menu_button(label, |ui| self.zoom_menu_contents(ui, ctx))
+                                    crate::ui::kit::overlays::menu_button(ui, label, |ui| self.zoom_menu_contents(ui, ctx))
                                 })
                                 .inner;
                             status_zoom = z.response.rect;
@@ -441,13 +443,13 @@ impl MicroParquetApp {
                                     v.widgets.inactive.bg_stroke = theme::line(c.border);
                                     v.widgets.hovered.weak_bg_fill = c.elevated;
                                     v.widgets.hovered.bg_stroke = theme::line(c.border);
-                                    v.widgets.inactive.rounding = egui::Rounding::same(theme::RADIUS_SMALL);
-                                    v.widgets.hovered.rounding = egui::Rounding::same(theme::RADIUS_SMALL);
-                                    ui.menu_button(egui::RichText::new(&units_text).size(theme::TEXT_STATUS).color(c.text2), |ui| {
+                                    v.widgets.inactive.corner_radius = egui::epaint::CornerRadiusF32::same(theme::RADIUS_SMALL).into();
+                                    v.widgets.hovered.corner_radius = egui::epaint::CornerRadiusF32::same(theme::RADIUS_SMALL).into();
+                                    crate::ui::kit::overlays::menu_button(ui, egui::RichText::new(&units_text).size(theme::TEXT_STATUS).color(c.text2), |ui| {
                                         for fmt in NumberDisplayFormat::all() {
                                             if ui.selectable_label(self.num_format == *fmt, fmt.label()).clicked() {
                                                 pick_units = Some(*fmt);
-                                                ui.close_menu();
+                                                ui.close();
                                             }
                                         }
                                     })
@@ -461,7 +463,7 @@ impl MicroParquetApp {
                 status_bar = full;
                 status_left = left_rect;
             });
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("status_report"), StatusReport { bar: status_bar, left: status_left, content: status_content, messages: status_button, zoom: status_zoom, units: status_units }));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("status_report"), StatusReport { bar: status_bar, left: status_left, content: status_content, messages: status_button, zoom: status_zoom, units: status_units }));
         match zoom_step {
             Some(true) => self.zoom_in(ctx),
             Some(false) => self.zoom_out(ctx),
@@ -635,10 +637,10 @@ fn status_link(ui: &mut egui::Ui, text: &str, c: &crate::ui::v6::ShellColours) -
 
 /// The Δ vs source pill: 10.5 px semibold, round ends, 6 px each side.
 fn delta_pill(ui: &mut egui::Ui, text: &str, fill: egui::Color32, ink: egui::Color32) -> egui::Response {
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(fill)
-        .rounding(egui::Rounding::same(theme::RADIUS_PILL))
-        .inner_margin(egui::Margin::symmetric(theme::STATUS_PILL_PAD_X, 0.0))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PILL))
+        .inner_margin(egui::epaint::MarginF32::symmetric(theme::STATUS_PILL_PAD_X, 0.0))
         .show(ui, |ui| ui.label(theme::semibold(text).size(theme::TEXT_STATUS_PILL).color(ink)))
         .inner
 }

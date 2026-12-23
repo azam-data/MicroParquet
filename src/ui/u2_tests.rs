@@ -52,7 +52,7 @@ impl Shot {
         let mut last = None;
         for _ in 0..n {
             settle(&mut self.app);
-            last = Some(self.ctx.run(self.input.clone(), |c| self.app.frame_ui(c)));
+            last = Some(self.ctx.run_ui(self.input.clone(), |c| self.app.frame_ui(c)));
         }
         settle(&mut self.app);
         last.expect("a frame")
@@ -70,7 +70,7 @@ impl Shot {
             let mut input = self.input.clone();
             input.events = events;
             settle(&mut self.app);
-            let _ = self.ctx.run(input, |c| self.app.frame_ui(c));
+            let _ = self.ctx.run_ui(input, |c| self.app.frame_ui(c));
         }
         self.draw(3)
     }
@@ -148,7 +148,7 @@ fn u2_the_pivot_builder_gives_the_preview_the_dialogs_width_and_bigger_preview_g
             s.app.add_pivot_field(value_col(), Area::Values);
             s.draw(8);
             let r = s.app.pivot_builder.rects.clone();
-            let screen = s.ctx.screen_rect();
+            let screen = s.ctx.content_rect();
             let laptop = size.3 == "1536x864-125";
             // the dialog is as wide as the window allows: the preview is most of it
             assert!(r.preview.width() > screen.width() * theme::PIVOT_PREVIEW_MIN_SHARE, "{what}: the preview {:?} is most of the window {screen:?}", r.preview);

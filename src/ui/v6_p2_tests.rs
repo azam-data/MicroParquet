@@ -155,7 +155,7 @@ fn p2_write_shots() {
             set_text(&mut r, "# Total balance by branch, weighted rate\nimport polars as pl\n\nsummary = (\n    df.group_by(\"Branch\")\n    .agg(\n        pl.col(\"Balance\").sum().round(2).alias(\"Total_Balance\"),\n        ((pl.col(\"Balance\") * pl.col(\"Rate_Pct\")).sum() / pl.col(\"Balance\").sum()).round(2).alias(\"WAVG_Rate\"),\n    )\n    .sort(\"Total_Balance\", descending=True)\n)\nprint(summary)\npivotry.output(summary)\n");
             press(&mut r, w::RUN);
         }
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("p2_{}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("PythonEditor{}.png", if dark { "-dark" } else { "" }));

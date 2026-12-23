@@ -125,9 +125,9 @@ pub(crate) fn input_h(size: f32, pad: egui::Vec2) -> f32 {
 pub(crate) fn text_box(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, text: &mut String, size: f32, pad: egui::Vec2, family: egui::FontFamily, hint: &str, enabled: bool, m: &Mc) -> egui::Response {
     let focused = ui.memory(|mem| mem.has_focus(id));
     let c = &m.c;
-    ui.painter().rect(rect, egui::Rounding::same(theme::MODEL_FIELD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, if focused { c.accent } else { c.border }));
+    ui.painter().rect(rect, egui::epaint::CornerRadiusF32::same(theme::MODEL_FIELD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, if focused { c.accent } else { c.border }), egui::StrokeKind::Middle);
     if focused {
-        ui.painter().rect_stroke(rect.expand(1.5), egui::Rounding::same(theme::MODEL_FIELD_RADIUS + 1.5), egui::Stroke::new(2.0_f32, soft(c.accent, 0.28)));
+        ui.painter().rect_stroke(rect.expand(1.5), egui::epaint::CornerRadiusF32::same(theme::MODEL_FIELD_RADIUS + 1.5), egui::Stroke::new(2.0_f32, soft(c.accent, 0.28)), egui::StrokeKind::Middle);
     }
     let inner = rect.shrink2(egui::vec2(pad.x + 1.0, 1.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -135,13 +135,13 @@ pub(crate) fn text_box(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, text: 
         ui.add(
             egui::TextEdit::singleline(text)
                 .id(id)
-                .frame(false)
+                .frame(egui::Frame::NONE)
                 .font(egui::FontId::new(size, family))
                 .text_color(if enabled { c.text } else { c.muted })
                 .hint_text(egui::RichText::new(hint).size(size).color(c.muted))
                 .desired_width(inner.width())
-                .margin(egui::Margin::ZERO)
-                .vertical_align(egui::Align::Center),
+                .margin(egui::epaint::MarginF32::ZERO)
+                .align(egui::Align2::LEFT_CENTER),
         )
     })
     .inner
@@ -151,7 +151,7 @@ pub(crate) fn text_box(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, text: 
 pub(crate) fn select<T: Clone + PartialEq>(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, items: &[(T, String)], current: &T, enabled: bool, off_tip: Option<&str>, m: &Mc) -> Option<T> {
     let shown = items.iter().find(|(v, _)| v == current).map(|(_, l)| l.clone()).unwrap_or_default();
     let resp = ui.interact(rect, id.with("box"), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
-    let open = ui.memory(|mem| mem.is_popup_open(id));
+    let open = egui::Popup::is_id_open(ui, id);
     field_box(ui, rect, &shown, egui::FontFamily::Proportional, true, open, enabled, m);
     if !enabled {
         if let Some(t) = off_tip {
@@ -173,7 +173,7 @@ fn tick(ui: &egui::Ui, r: egui::Rect, on: bool, round: bool, enabled: bool, m: &
         _ => (c.surface, c.border_strong),
     };
     let fade = |x: egui::Color32| if enabled { x } else { x.gamma_multiply(0.5) };
-    p.rect(r.shrink(theme::MEAS_TICK_STROKE / 2.0), egui::Rounding::same(radius), fade(fill), egui::Stroke::new(theme::MEAS_TICK_STROKE, fade(stroke)));
+    p.rect(r.shrink(theme::MEAS_TICK_STROKE / 2.0), egui::epaint::CornerRadiusF32::same(radius), fade(fill), egui::Stroke::new(theme::MEAS_TICK_STROKE, fade(stroke)), egui::StrokeKind::Middle);
     if on && round {
         p.circle_filled(r.center(), theme::MEAS_TICK_DOT / 2.0, fade(c.accent));
     } else if on {
@@ -205,7 +205,7 @@ fn boxed(ui: &mut egui::Ui, top: f32, left: f32, width: f32, pad: f32, m: &Mc, b
     let inner = egui::Rect::from_min_size(egui::pos2(left + 1.0 + pad, top + 1.0 + pad), egui::vec2(width - 2.0 - 2.0 * pad, 0.0));
     let h = body(ui, inner);
     let r = egui::Rect::from_min_size(egui::pos2(left, top), egui::vec2(width, h + 2.0 * pad + 2.0));
-    ui.painter().set(bg, egui::epaint::RectShape::new(r, egui::Rounding::same(theme::MEAS_RADIUS_LG), m.c.elevated, egui::Stroke::new(1.0_f32, m.c.border)));
+    ui.painter().set(bg, egui::epaint::RectShape::new(r, egui::epaint::CornerRadiusF32::same(theme::MEAS_RADIUS_LG), m.c.elevated, egui::Stroke::new(1.0_f32, m.c.border), egui::StrokeKind::Middle));
     r.bottom()
 }
 
@@ -258,7 +258,7 @@ pub fn render_measures_page(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &Meas
     }
     let search_r = egui::Rect::from_min_size(egui::pos2(x0, row_top + row_h + theme::MEAS_HEAD_GAP), egui::vec2(x1 - x0, input_h(theme::MEAS_SEARCH_TEXT, theme::MEAS_SEARCH_PAD)));
     state.measures_page.rects.push(("Search".into(), search_r));
-    text_box(ui, search_r, ui.id().with("m2_search"), &mut state.measures_page.search, theme::MEAS_SEARCH_TEXT, theme::MEAS_SEARCH_PAD, egui::FontFamily::Proportional, words::SEARCH, true, &m);
+    text_box(ui, search_r, ui.scope_id().with("m2_search"), &mut state.measures_page.search, theme::MEAS_SEARCH_TEXT, theme::MEAS_SEARCH_PAD, egui::FontFamily::Proportional, words::SEARCH, true, &m);
     let head_bottom = search_r.bottom() + pad;
     ui.painter().hline(aside.left()..=aside.right() - 1.0, head_bottom + 0.5, egui::Stroke::new(1.0_f32, m.c.border));
     let list_r = egui::Rect::from_min_max(egui::pos2(aside.left(), head_bottom + 1.0), egui::pos2(aside.right() - 1.0, aside.bottom()));
@@ -273,13 +273,13 @@ pub fn render_measures_page(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &Meas
         let top = ui.cursor().top() + lp;
         if shown.is_empty() {
             let msg = if view.list.is_empty() { words::NO_MEASURES } else { words::NO_HITS };
-            let g = ui.fonts(|f| f.layout(msg.to_string(), egui::FontId::proportional(theme::MEAS_ITEM_SUB), m.c.muted, w));
+            let g = ui.fonts_mut(|f| f.layout(msg.to_string(), egui::FontId::proportional(theme::MEAS_ITEM_SUB), m.c.muted, w));
             ui.painter().galley(egui::pos2(list_r.left() + lp, top), g, m.c.muted);
         }
         for (i, e) in shown.iter().enumerate() {
             let r = egui::Rect::from_min_size(egui::pos2(list_r.left() + lp, top + i as f32 * (item_h + theme::MEAS_ITEM_GAP)), egui::vec2(w, item_h));
             let on = state.measure_selected.as_deref() == Some(e.name.as_str());
-            let resp = ui.interact(r, ui.id().with(("m2_item", i)), egui::Sense::click());
+            let resp = ui.interact(r, ui.scope_id().with(("m2_item", i)), egui::Sense::click());
             let (fill, stroke) = if on {
                 (m.c.accent_soft, soft(m.c.accent, theme::MEAS_PICKED_BORDER_ALPHA))
             } else if resp.hovered() {
@@ -287,7 +287,7 @@ pub fn render_measures_page(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &Meas
             } else {
                 (egui::Color32::TRANSPARENT, egui::Color32::TRANSPARENT)
             };
-            ui.painter().rect(r, egui::Rounding::same(theme::MEAS_RADIUS_LG), fill, egui::Stroke::new(1.0_f32, stroke));
+            ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::MEAS_RADIUS_LG), fill, egui::Stroke::new(1.0_f32, stroke), egui::StrokeKind::Middle);
             let inner = r.shrink(1.0 + ip);
             let (value, tip) = item_value(e, &state.measures_page, view);
             let vg = galley(ui, &value, theme::MEAS_ITEM_VALUE, theme::family_mono_semibold(), m.c.text, None);
@@ -359,7 +359,7 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
     let x1 = x0 + iw;
     let mut y = top + 1.0 + pad;
     let gap = theme::MEAS_SECTION_GAP;
-    let id = ui.id().with("m2");
+    let id = ui.scope_id().with("m2");
     let editable = !read_only;
 
     // ---- name, folder, live value
@@ -410,29 +410,30 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
     state.measures_page.rects.push(("Formula".into(), formula_r));
     let fid = id.with("formula");
     let focused = ui.memory(|mem| mem.has_focus(fid));
-    ui.painter().rect(formula_r, egui::Rounding::same(theme::MODEL_FIELD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, if focused { c.accent } else { c.border }));
+    ui.painter().rect(formula_r, egui::epaint::CornerRadiusF32::same(theme::MODEL_FIELD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, if focused { c.accent } else { c.border }), egui::StrokeKind::Middle);
     let inner = formula_r.shrink(1.0 + theme::MEAS_FORMULA_PAD);
     let mut fchild = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
     let font = egui::FontId::new(theme::MEAS_INPUT_TEXT, mono());
     if let Some(e) = model {
         // a column, ratio or plan measure: what it is, read-only (its calculation is in Model ▸ Measures)
         let text = e.summary.replace("; ", "\n");
-        let g = fchild.fonts(|f| f.layout(text, font.clone(), c.text2, inner.width()));
+        let g = fchild.fonts_mut(|f| f.layout(text, font.clone(), c.text2, inner.width()));
         fchild.painter().galley(inner.min, g, c.text2);
     } else {
-        let mut layouter = |ui: &egui::Ui, s: &str, wrap: f32| {
+        let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap: f32| {
+            let s = s.as_str();
             let mut job = egui::text::LayoutJob::simple(s.to_string(), font.clone(), c.text, wrap);
             for sec in &mut job.sections {
                 sec.format.line_height = Some(theme::MEAS_INPUT_TEXT * theme::MEAS_FORMULA_LEADING);
             }
-            ui.fonts(|f| f.layout_job(job))
+            ui.fonts_mut(|f| f.layout_job(job))
         };
         fchild.add_enabled(
             editable,
             egui::TextEdit::multiline(&mut state.formula_input)
                 .id(fid)
-                .frame(false)
-                .margin(egui::Margin::ZERO)
+                .frame(egui::Frame::NONE)
+                .margin(egui::epaint::MarginF32::ZERO)
                 .desired_width(inner.width())
                 .desired_rows(theme::MEAS_FORMULA_ROWS as usize)
                 .hint_text(egui::RichText::new(words::FORMULA_HINT).font(font.clone()).color(c.muted))
@@ -543,7 +544,7 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
         }
         yy += row_h + theme::MEAS_NOTE_GAP;
         let note = if model.is_some() { format!("{} {}", words::KIND_NOTE, words::KIND_FOLLOWS) } else { words::KIND_NOTE.to_string() };
-        let g = ui.fonts(|f| f.layout(note, egui::FontId::proportional(theme::MEAS_NOTE), c.muted, r.width()));
+        let g = ui.fonts_mut(|f| f.layout(note, egui::FontId::proportional(theme::MEAS_NOTE), c.muted, r.width()));
         let gh = g.size().y.max(line_h(theme::MEAS_NOTE));
         ui.painter().galley(egui::pos2(r.left(), yy), g, c.muted);
         yy + gh - r.top()
@@ -565,7 +566,7 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
         }
         let r = egui::Rect::from_min_size(egui::pos2(x, cy_top), egui::vec2(cw, chip_h));
         state.measures_page.rects.push((format!("Preset {}", preset.label()), r));
-        ui.painter().rect(r, egui::Rounding::same(theme::MEAS_RADIUS_LG), c.elevated, egui::Stroke::new(1.0_f32, c.border));
+        ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::MEAS_RADIUS_LG), c.elevated, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle);
         let on = state.draft_measure.time_presets.contains(&preset);
         let t = egui::Rect::from_center_size(egui::pos2(r.left() + 1.0 + theme::MEAS_CHIP_PAD.x + theme::MEAS_TICK / 2.0, r.center().y), egui::vec2(theme::MEAS_TICK, theme::MEAS_TICK));
         tick(ui, t, on, false, editable, m);
@@ -613,9 +614,9 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
     // ---- the app's own row: save, delete, explain, send (the prototype edits live and has none)
     y = footer(ui, state, view, selected, model, x0, x1, y, m, action);
     let card = egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(left + w, y + pad + 1.0));
-    let shadow = egui::epaint::Shadow { offset: egui::vec2(0.0, theme::MEAS_SHADOW_SM.0), blur: theme::MEAS_SHADOW_SM.1, spread: 0.0, color: if m.dark { egui::Color32::from_black_alpha(theme::MEAS_SHADOW_SM.2 * 3) } else { egui::Color32::from_rgba_unmultiplied(15, 23, 42, theme::MEAS_SHADOW_SM.2) } };
-    let rounding = egui::Rounding::same(theme::MEAS_CARD_RADIUS);
-    ui.painter().set(card_bg, egui::Shape::Vec(vec![shadow.as_shape(card, rounding).into(), egui::epaint::RectShape::new(card, rounding, c.surface, egui::Stroke::new(1.0_f32, c.border)).into()]));
+    let shadow = egui::epaint::Shadow { offset: [0, (theme::MEAS_SHADOW_SM.0) as i8], blur: (theme::MEAS_SHADOW_SM.1) as u8, spread: 0, color: if m.dark { egui::Color32::from_black_alpha(theme::MEAS_SHADOW_SM.2 * 3) } else { egui::Color32::from_rgba_unmultiplied(15, 23, 42, theme::MEAS_SHADOW_SM.2) } };
+    let rounding = egui::epaint::CornerRadiusF32::same(theme::MEAS_CARD_RADIUS);
+    ui.painter().set(card_bg, egui::Shape::Vec(vec![shadow.as_shape(card, rounding).into(), egui::epaint::RectShape::new(card, rounding, c.surface, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle).into()]));
     state.measures_page.rects.push(("Card".into(), card));
     let mut bottom = card.bottom();
     if state.measures_page.show_explain && !state.explain_for.is_empty() {
@@ -714,12 +715,12 @@ fn footer(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
     }
     if let (Some(e), None) = (selected, model) {
         let (clicked, r) = put(ui, words::SEND, Look::Plain, ro, &mut rects);
-        let pid = ui.id().with("m2_send");
+        let pid = ui.scope_id().with("m2_send");
         if clicked {
-            ui.memory_mut(|mem| mem.toggle_popup(pid));
+            egui::Popup::toggle_id(ui, pid);
         }
-        let resp = ui.interact(r, ui.id().with("m2_send_anchor"), egui::Sense::hover());
-        egui::popup::popup_below_widget(ui, pid, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+        let resp = ui.interact(r, ui.scope_id().with("m2_send_anchor"), egui::Sense::hover());
+        crate::ui::kit::overlays::popup_beside(pid, &resp, false, egui::PopupCloseBehavior::CloseOnClick, |ui| {
             ui.set_min_width(r.width() * 1.6);
             let card = ui.add_enabled(view.has_active_table, egui::Button::new(words::SEND_KPI)).on_disabled_hover_text(words::NEEDS_TABLE);
             if card.clicked() {
@@ -739,7 +740,7 @@ fn footer(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
     if let Some(msg) = msg {
         let bad = msg.starts_with("Error");
         let ink = if bad { m.bad } else { m.c.text2 };
-        let g = ui.fonts(|f| f.layout(msg, egui::FontId::proportional(theme::MEAS_NOTE), ink, x1 - x0));
+        let g = ui.fonts_mut(|f| f.layout(msg, egui::FontId::proportional(theme::MEAS_NOTE), ink, x1 - x0));
         y += theme::MEAS_NOTE_GAP;
         let r = egui::Rect::from_min_size(egui::pos2(x0, y), g.size());
         state.measures_page.rects.push(("Message".into(), r));
@@ -783,7 +784,7 @@ fn explain_card(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, le
     }
     let h = child.min_rect().height();
     let card = egui::Rect::from_min_size(egui::pos2(left, top), egui::vec2(w, h + 2.0 * pad + 2.0));
-    ui.painter().set(bg, egui::epaint::RectShape::new(card, egui::Rounding::same(theme::MEAS_CARD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border)));
+    ui.painter().set(bg, egui::epaint::RectShape::new(card, egui::epaint::CornerRadiusF32::same(theme::MEAS_CARD_RADIUS), c.surface, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle));
     state.measures_page.rects.push(("Explanation".into(), card));
     card.bottom()
 }

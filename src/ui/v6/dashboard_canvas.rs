@@ -50,7 +50,7 @@ pub(crate) fn card_title(item: &DashItem, resolved: Option<&Resolved>) -> String
 }
 
 fn shadow_sm(m: &Mc) -> egui::epaint::Shadow {
-    egui::epaint::Shadow { offset: egui::vec2(0.0, theme::KPIS_SHADOW_Y), blur: theme::KPIS_SHADOW_BLUR, spread: 0.0, color: if m.dark { egui::Color32::from_black_alpha(theme::KPIS_SHADOW_DARK) } else { egui::Color32::from_rgba_unmultiplied(15, 23, 42, theme::KPIS_SHADOW_LIGHT) } }
+    egui::epaint::Shadow { offset: [0, (theme::KPIS_SHADOW_Y) as i8], blur: (theme::KPIS_SHADOW_BLUR) as u8, spread: 0, color: if m.dark { egui::Color32::from_black_alpha(theme::KPIS_SHADOW_DARK) } else { egui::Color32::from_rgba_unmultiplied(15, 23, 42, theme::KPIS_SHADOW_LIGHT) } }
 }
 
 /// `--accent-ring`: the accent at 28 % (light) or 32 % (dark).
@@ -78,7 +78,7 @@ impl MicroParquetApp {
                 self.dashboard_ui.rects.push(("Page area".into(), area));
             }
             // a click on the canvas, not on a card, lets the card go
-            if child.interact(area, egui::Id::new("dash6_canvas_bg"), egui::Sense::click()).clicked() {
+            if child.interact(area, egui::Id::unique("dash6_canvas_bg"), egui::Sense::click()).clicked() {
                 acts.push(Act::Select(None));
             }
         }
@@ -146,8 +146,8 @@ impl MicroParquetApp {
         }
         for s in page.empty_slots() {
             let sr = egui::Rect::from_min_size(area.min + egui::vec2(s.rect.x as f32 * scale, s.rect.y as f32 * scale), egui::vec2(s.rect.w as f32 * scale, s.rect.h as f32 * scale));
-            let resp = ui.interact(sr, ui.id().with(("dash_slot", s.name.clone())), egui::Sense::click());
-            ui.painter().rect(sr, theme::DASH_CARD_RADIUS, m.c.accent_soft, egui::Stroke::new(theme::DASH_HANDLE_STROKE, m.c.accent));
+            let resp = ui.interact(sr, ui.scope_id().with(("dash_slot", s.name.clone())), egui::Sense::click());
+            ui.painter().rect(sr, theme::DASH_CARD_RADIUS, m.c.accent_soft, egui::Stroke::new(theme::DASH_HANDLE_STROKE, m.c.accent), egui::StrokeKind::Middle);
             ui.painter().text(sr.center(), egui::Align2::CENTER_CENTER, format!("{} \u{b7} {}", s.name, s.kind.label()), egui::FontId::proportional(theme::DASH_CARD_TITLE), m.c.text);
             if tag.is_empty() {
                 self.dashboard_ui.rects.push((format!("Slot {}", s.name), sr));
@@ -193,7 +193,7 @@ impl MicroParquetApp {
         let free = page.layout == PageLayout::Free;
         let columns = page.layout == PageLayout::Columns;
         let can_drag = look.author && look.tag.is_empty() && page.slots.is_empty();
-        let id = egui::Id::new(("dash6_card", look.tag, &item.id));
+        let id = egui::Id::unique(("dash6_card", look.tag, &item.id));
         let resp = ui.interact(rect, id, if can_drag { egui::Sense::click_and_drag() } else { egui::Sense::click() });
         let hovered = ui.rect_contains_pointer(rect) && ui.ctx().layer_id_at(ui.ctx().pointer_hover_pos().unwrap_or_default()).is_none_or(|l| l == ui.layer_id());
         let dragging = self.dashboard_ui.v6.drag.as_ref().is_some_and(|d| d.id == item.id);
@@ -211,12 +211,12 @@ impl MicroParquetApp {
         let p = ui.painter();
         p.add(shadow_sm(m).as_shape(rect, theme::DASH_CARD_RADIUS));
         let border = if (look.selected && look.author) || drop_target { c.accent } else { c.border };
-        p.rect(rect, theme::DASH_CARD_RADIUS, c.surface, theme::line(border));
+        p.rect(rect, theme::DASH_CARD_RADIUS, c.surface, theme::line(border), egui::StrokeKind::Middle);
         if look.selected && look.author {
-            p.rect_stroke(rect.expand(1.0), theme::DASH_CARD_RADIUS + 1.0, egui::Stroke::new(theme::DASH_RING_W, accent_ring(m)));
+            p.rect_stroke(rect.expand(1.0), theme::DASH_CARD_RADIUS + 1.0, egui::Stroke::new(theme::DASH_RING_W, accent_ring(m)), egui::StrokeKind::Middle);
         }
         if drop_target {
-            p.rect_stroke(rect.expand(theme::DASH_DRAG_RING * theme::HALF), theme::DASH_CARD_RADIUS, egui::Stroke::new(theme::DASH_DRAG_RING, accent_ring(m)));
+            p.rect_stroke(rect.expand(theme::DASH_DRAG_RING * theme::HALF), theme::DASH_CARD_RADIUS, egui::Stroke::new(theme::DASH_DRAG_RING, accent_ring(m)), egui::StrokeKind::Middle);
         }
         if look.tag.is_empty() {
             self.dashboard_ui.rects.push((format!("Item {}", item.id), rect));
@@ -327,7 +327,7 @@ impl MicroParquetApp {
                 };
                 let hr = egui::Rect::from_center_size(cpt, egui::Vec2::splat(theme::DASH_HANDLE));
                 let hresp = ui.interact(hr, id.with(("handle", hnd)), egui::Sense::drag());
-                ui.painter().rect(hr, 0.0, c.accent, theme::line(c.surface));
+                ui.painter().rect(hr, 0.0, c.accent, theme::line(c.surface), egui::StrokeKind::Middle);
                 self.dashboard_ui.rects.push((format!("Handle {} {}", item.id, hnd.name()), hr));
                 let hresp = hresp.on_hover_cursor(match hnd {
                     Handle::N | Handle::S => egui::CursorIcon::ResizeVertical,
@@ -381,7 +381,7 @@ impl MicroParquetApp {
                 for s in &mut job.sections {
                     s.format.line_height = Some(size * theme::DASH_TEXT_LEADING);
                 }
-                let g = child.fonts(|f| f.layout_job(job));
+                let g = child.fonts_mut(|f| f.layout_job(job));
                 let x = match t.align {
                     TextAlign::Left => body.left(),
                     TextAlign::Centre => body.center().x,
@@ -444,7 +444,7 @@ impl MicroParquetApp {
                 }
                 let h = (child.available_height() - theme::SPACE_XS).max(theme::SPACE_L);
                 let ctx = crate::ui::chart_render::DrillCtx { kind_ok: data.spec.kind.drill_reason().is_none(), has_drill: data.spec.has_drill(), can_down: data.spec.has_drill() && !data.spec.at_last_level(), next_level: data.spec.drill.get(data.spec.depth() + 1).map(|l| l.name.clone()).unwrap_or_default(), rows_unavailable: None, blocked: None, page: true, click_off: !open_rows };
-                let shown = crate::ui::chart_render::show_chart_with(child, egui::Id::new(("dash_chart", tag, item.id.clone())), data, &opts, Some(h), Some(&ctx));
+                let shown = crate::ui::chart_render::show_chart_with(child, egui::Id::unique(("dash_chart", tag, item.id.clone())), data, &opts, Some(h), Some(&ctx));
                 match shown.action {
                     Some(crate::ui::chart_render::ChartAction::CrossFilter(mk)) => match CrossPick::from_chart(&data.spec, &mk.category, &item.id, res.data_tab.as_deref()) {
                         Ok(p) => acts.push(PageAct::Cross(p)),
@@ -544,7 +544,7 @@ impl MicroParquetApp {
             ui.painter().galley(egui::pos2(cr.left() + theme::DASH_KPI_CHIP_PAD_X, cr.top()), cg, c.text);
         }
         let card = egui::Rect::from_min_max(vr.min, egui::pos2(body.right(), ly + lh));
-        ui.interact(card, egui::Id::new(("kpi_rows_hint", tag, &item.id)), egui::Sense::hover()).on_hover_text(if kv.alt.is_empty() { words::KPI_ROWS_TIP.to_string() } else { format!("{}\n{}", kv.alt, words::KPI_ROWS_TIP) });
+        ui.interact(card, egui::Id::unique(("kpi_rows_hint", tag, &item.id)), egui::Sense::hover()).on_hover_text(if kv.alt.is_empty() { words::KPI_ROWS_TIP.to_string() } else { format!("{}\n{}", kv.alt, words::KPI_ROWS_TIP) });
     }
 
     /// Focus mode: the one card, large, with "← Back to Dashboard".
@@ -561,7 +561,7 @@ impl MicroParquetApp {
         let h = 2.0 * theme::DASH_FOCUS_PAD + head_h + theme::DASH_FOCUS_HEAD_PAD + 1.0 + theme::DASH_FOCUS_HEAD_GAP + theme::DASH_FOCUS_BODY_H;
         let card = egui::Rect::from_min_size(egui::pos2(area.center().x - w * theme::HALF, area.top() + pad), egui::vec2(w, h));
         ui.painter().add(m.shadow_md.as_shape(card, theme::DASH_CARD_RADIUS));
-        ui.painter().rect(card, theme::DASH_CARD_RADIUS, c.surface, theme::line(c.border));
+        ui.painter().rect(card, theme::DASH_CARD_RADIUS, c.surface, theme::line(c.border), egui::StrokeKind::Middle);
         let inner = card.shrink(theme::DASH_FOCUS_PAD);
         let head = egui::Rect::from_min_size(inner.min, egui::vec2(inner.width(), head_h));
         let tw = tg.size().x;
@@ -587,8 +587,8 @@ impl MicroParquetApp {
     /// Present mode (`openPresentMode`): the page over the whole window, under a 42 px bar with the title and "Exit Present (ESC)".
     pub(crate) fn dash_present(&mut self, ctx: &egui::Context, page: &DashPage, default_unit: KpiUnit, acts: &mut Vec<Act>) {
         let m = colours(self.dark_mode);
-        let screen = ctx.screen_rect();
-        egui::Area::new(egui::Id::new("dash6_present")).order(egui::Order::Foreground).fade_in(false).fixed_pos(screen.min).show(ctx, |ui| {
+        let screen = ctx.content_rect();
+        egui::Area::new(egui::Id::unique("dash6_present")).order(egui::Order::Foreground).fade_in(false).fixed_pos(screen.min).show(ctx, |ui| {
             ui.set_min_size(screen.size());
             let c = &m.c;
             ui.painter().rect_filled(screen, 0.0, m.canvas);

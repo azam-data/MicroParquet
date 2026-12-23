@@ -9,26 +9,9 @@ pub fn percent_text(z: f32) -> String {
 }
 
 impl MicroParquetApp {
-    /// The zoom the app starts at and goes back to: the saved default (held to 50%–200%), else 105%.
+    /// The zoom the app starts at and goes back to: the saved default (held to 50%–200%), else 100%.
     pub(crate) fn default_zoom(&self) -> f32 {
-        self.settings.start_zoom(self.screen_zoom.unwrap_or(theme::UI_ZOOM_DEFAULT)).0
-    }
-
-    /// v6 D6: with no saved zoom, the first frame that knows the system's scale starts the app at the approved size
-    /// (125% on a 100% screen; 105% as before on the office laptop's 125%). A saved zoom is never changed.
-    pub(crate) fn pick_screen_zoom(&mut self, ctx: &egui::Context) {
-        if !self.zoom_from_screen {
-            return;
-        }
-        let Some(native) = ctx.native_pixels_per_point() else {
-            return;
-        };
-        self.zoom_from_screen = false;
-        let z = theme::screen_zoom(native);
-        self.screen_zoom = Some(z);
-        if (z - self.ui_zoom).abs() > 1e-3 {
-            self.set_zoom(ctx, z);
-        }
+        self.settings.start_zoom(theme::UI_ZOOM_DEFAULT).0
     }
 
     pub(crate) fn set_zoom(&mut self, ctx: &egui::Context, z: f32) {
@@ -91,20 +74,20 @@ impl MicroParquetApp {
         }
         if ui.button(format!("Reset to default  ({})  (Ctrl+0)", percent_text(self.default_zoom()))).clicked() {
             self.zoom_reset(ctx);
-            ui.close_menu();
+            ui.close();
         }
         if ui.button("Set current zoom as default").clicked() {
             let z = self.ui_zoom;
             self.zoom_set_default(z);
-            ui.close_menu();
+            ui.close();
         }
-        ui.menu_button(format!("Default zoom: {}", percent_text(self.default_zoom())), |ui| {
+        crate::ui::kit::overlays::menu_button(ui, format!("Default zoom: {}", percent_text(self.default_zoom())), |ui| {
             egui::ScrollArea::vertical().max_height(theme::ZOOM_LIST_H).show(ui, |ui| {
                 for z in theme::zoom_choices() {
                     let on = (z - self.default_zoom()).abs() < 0.001; // not a size: two zooms that are the same
                     if ui.selectable_label(on, percent_text(z)).clicked() {
                         self.zoom_set_default(z);
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
             });

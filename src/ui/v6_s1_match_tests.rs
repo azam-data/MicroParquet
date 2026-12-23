@@ -16,7 +16,7 @@ fn rig(name: &str, folded: bool) -> (MicroParquetApp, egui::Context, egui::RawIn
     theme::apply_ui_theme(&ctx, false, 1.0);
     for _ in 0..3 {
         settle(&mut app);
-        let _ = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let _ = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
     }
     (app, ctx, input)
 }

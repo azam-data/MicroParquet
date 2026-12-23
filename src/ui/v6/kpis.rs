@@ -298,7 +298,7 @@ impl MicroParquetApp {
             let side = egui::Rect::from_min_max(egui::pos2(body.right() - side_w, body.top()), body.max);
             self.kpi_inspector(ui, side, &m, card, &measures, &mut acts);
         }
-        let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().wants_keyboard_input();
+        let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().egui_wants_keyboard_input();
         let ctx = ui.ctx().clone();
         self.render_quick_kpi_dialog(&ctx, &m);
         for a in acts {
@@ -369,7 +369,7 @@ impl MicroParquetApp {
             for (ri, row) in cards.chunks(cols).enumerate() {
                 for (ci, k) in row.iter().enumerate() {
                     let r = egui::Rect::from_min_size(egui::pos2(x0 + ci as f32 * (card_w + gap), y), egui::vec2(card_w, rows[ri]));
-                    let resp = ui.interact(r, egui::Id::new(("kpis_card", &k.id)), egui::Sense::click());
+                    let resp = ui.interact(r, egui::Id::unique(("kpis_card", &k.id)), egui::Sense::click());
                     let is_sel = author && selected == Some(k.id.as_str());
                     paint_card(ui, r, k, is_sel, m);
                     self.shell6.kpis_page.rects.push((format!("KPI {}", k.title), r));
@@ -537,7 +537,7 @@ fn wrapped(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: 
     for sec in &mut job.sections {
         sec.format.line_height = Some(size * leading);
     }
-    ui.fonts(|f| f.layout_job(job))
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 /// The number's size: 26 px, smaller only when the number would not fit the card (it is never cut).
@@ -562,17 +562,17 @@ fn card_height(ui: &egui::Ui, k: &KpiCard, inner_w: f32) -> f32 {
 /// Draws one card in `r` (a `pv-surface border rounded-xl p-4 shadow-sm` box).
 fn paint_card(ui: &mut egui::Ui, r: egui::Rect, k: &KpiCard, selected: bool, m: &Mc) {
     let c = &m.c;
-    let rounding = egui::Rounding::same(theme::KPIS_CARD_RADIUS);
-    let shadow = egui::epaint::Shadow { offset: egui::vec2(0.0, theme::KPIS_SHADOW_Y), blur: theme::KPIS_SHADOW_BLUR, spread: 0.0, color: if m.dark { egui::Color32::from_black_alpha(theme::KPIS_SHADOW_DARK) } else { egui::Color32::from_rgba_unmultiplied(15, 23, 42, theme::KPIS_SHADOW_LIGHT) } };
+    let rounding = egui::epaint::CornerRadiusF32::same(theme::KPIS_CARD_RADIUS);
+    let shadow = egui::epaint::Shadow { offset: [0, (theme::KPIS_SHADOW_Y) as i8], blur: (theme::KPIS_SHADOW_BLUR) as u8, spread: 0, color: if m.dark { egui::Color32::from_black_alpha(theme::KPIS_SHADOW_DARK) } else { egui::Color32::from_rgba_unmultiplied(15, 23, 42, theme::KPIS_SHADOW_LIGHT) } };
     if !selected {
         // a selected card has the ring in place of the shadow (`ring-1` replaces `shadow-sm`)
         ui.painter().add(shadow.as_shape(r, rounding));
     }
-    ui.painter().rect(r, rounding, c.surface, egui::Stroke::new(1.0_f32, if selected { c.accent } else { c.border }));
+    ui.painter().rect(r, rounding, c.surface, egui::Stroke::new(1.0_f32, if selected { c.accent } else { c.border }), egui::StrokeKind::Middle);
     if selected {
         // `ring-1 ring-[var(--accent-ring)]`: a 1 px ring just outside the border
         let ring = egui::Color32::from_rgba_unmultiplied(c.accent.r(), c.accent.g(), c.accent.b(), 71);
-        ui.painter().rect_stroke(r.expand(theme::KPIS_CARD_RING / 2.0), egui::Rounding::same(theme::KPIS_CARD_RADIUS + theme::KPIS_CARD_RING / 2.0), egui::Stroke::new(theme::KPIS_CARD_RING, ring));
+        ui.painter().rect_stroke(r.expand(theme::KPIS_CARD_RING / 2.0), egui::epaint::CornerRadiusF32::same(theme::KPIS_CARD_RADIUS + theme::KPIS_CARD_RING / 2.0), egui::Stroke::new(theme::KPIS_CARD_RING, ring), egui::StrokeKind::Middle);
     }
     let inner = r.shrink(1.0 + theme::KPIS_CARD_PAD);
     let mut y = inner.top();
@@ -584,7 +584,7 @@ fn paint_card(ui: &mut egui::Ui, r: egui::Rect, k: &KpiCard, selected: bool, m: 
     if let Some(band) = k.band {
         let centre = egui::pos2(inner.right() - theme::KPIS_DOT / 2.0, y + theme::KPIS_DOT_TOP + theme::KPIS_DOT / 2.0);
         ui.painter().circle_filled(centre, theme::KPIS_DOT / 2.0, band_colour(band));
-        ui.interact(egui::Rect::from_center_size(centre, egui::Vec2::splat(theme::KPIS_DOT)), ui.id().with(("kpis_dot", &k.id)), egui::Sense::hover()).on_hover_text(match band {
+        ui.interact(egui::Rect::from_center_size(centre, egui::Vec2::splat(theme::KPIS_DOT)), ui.scope_id().with(("kpis_dot", &k.id)), egui::Sense::hover()).on_hover_text(match band {
             ThresholdColour::Green => "green",
             ThresholdColour::Amber => "amber",
             ThresholdColour::Red => "red",

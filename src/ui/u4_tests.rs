@@ -155,7 +155,7 @@ fn u4_write_shots() {
         rig.app.activate_panel6(Panel6::ReportStudio);
         pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
         rig.draw(3);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+        let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("u4_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
         let png = out_dir.join(format!("report-freeform{}.png", if dark { "-dark" } else { "" }));
@@ -267,7 +267,7 @@ fn u5_write_shots() {
         rig.app.activate_panel6(Panel6::ReportStudio);
         pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
         rig.draw(4);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+        let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("u5_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
         let png = out_dir.join(format!("report-height{}.png", if dark { "-dark" } else { "" }));

@@ -50,7 +50,7 @@ pub fn show_gallery(ctx: &egui::Context, state: &mut KitGalleryState, reduce_mot
     let mut close = false;
     let out = dialogs::show_dialog(
         ctx,
-        egui::Id::new("ds4_kit_gallery"),
+        egui::Id::unique("ds4_kit_gallery"),
         "Design Kit Gallery",
         dialogs::DialogSize::Large,
         |ui| {

@@ -15,7 +15,7 @@ struct EguiMetrics<'a> {
 
 impl EguiMetrics<'_> {
     fn width(&self, text: &str, font: egui::FontId) -> f32 {
-        self.ctx.fonts(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE).size().x)
+        self.ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE).size().x)
     }
 }
 
@@ -71,7 +71,7 @@ pub(crate) fn type_badge_for_test(dt: &polars::prelude::DataType) -> Option<&'st
 pub(crate) fn type_badge_width_sized(ctx: &egui::Context, dt: &polars::prelude::DataType, pad_x: f32, gap: f32) -> f32 {
     let size = theme::TYPE_BADGE_TEXT;
     let inner_w = match type_badge(dt) {
-        TypeBadge::Words(w) => ctx.fonts(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), egui::Color32::WHITE).size().x),
+        TypeBadge::Words(w) => ctx.fonts_mut(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), egui::Color32::WHITE).size().x),
         TypeBadge::Calendar | TypeBadge::Clock => crate::ui::emoji::width(size),
     };
     inner_w + 2.0 * pad_x + 2.0 + gap
@@ -86,12 +86,12 @@ pub(crate) fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType
 pub(crate) fn paint_type_badge_sized(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens, pad_x: f32, gap: f32) {
     let size = theme::TYPE_BADGE_TEXT;
     let (inner_w, words) = match type_badge(dt) {
-        TypeBadge::Words(w) => (ui.fonts(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), tk.muted).size().x), Some(w)),
+        TypeBadge::Words(w) => (ui.fonts_mut(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), tk.muted).size().x), Some(w)),
         TypeBadge::Calendar | TypeBadge::Clock => (crate::ui::emoji::width(size), None),
     };
     let h = size * theme::TYPE_BADGE_LINE + 2.0;
     let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w + 2.0 * pad_x + 2.0, h), egui::Sense::hover());
-    ui.painter().rect(r, egui::Rounding::same(theme::TYPE_BADGE_RADIUS), tk.surface, theme::line(tk.border));
+    ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::TYPE_BADGE_RADIUS), tk.surface, theme::line(tk.border), egui::StrokeKind::Middle);
     match words {
         Some(w) => {
             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, w, egui::FontId::monospace(size), tk.muted);
@@ -127,19 +127,19 @@ pub struct GridReport {
 /// The report of the grid drawn for `tab_id` in the last frame.
 #[cfg(test)]
 pub fn grid_report(ctx: &egui::Context, tab_id: u64) -> Option<GridReport> {
-    ctx.data(|d| d.get_temp::<GridReport>(egui::Id::new(("grid_report", tab_id))))
+    ctx.data(|d| d.get_temp::<GridReport>(egui::Id::unique(("grid_report", tab_id))))
 }
 
 /// Asks the grid of `tab_id` to scroll sideways to `x` in its next frame.
 #[cfg(test)]
 pub fn request_grid_scroll(ctx: &egui::Context, tab_id: u64, x: f32) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new(("grid_scroll_x", tab_id)), x));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("grid_scroll_x", tab_id)), x));
 }
 
 /// Asks the grid of `tab_id` to scroll its rows to `y` in its next frame (the heading block stays).
 #[cfg(test)]
 pub fn request_grid_scroll_y(ctx: &egui::Context, tab_id: u64, y: f32) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new(("grid_scroll_y", tab_id)), y));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("grid_scroll_y", tab_id)), y));
 }
 
 /// The summary row's data for the grid: the computed cells and the user's choices.
@@ -205,7 +205,7 @@ pub(crate) fn copy_menu_items(ui: &mut egui::Ui, action: &mut Option<GridAction>
     ] {
         if ui.button(label).on_hover_text(tip).clicked() {
             *action = Some(GridAction::Copy(kind));
-            ui.close_menu();
+            ui.close();
         }
     }
 }
@@ -365,18 +365,18 @@ fn draw_summary_cell(
     } else {
         egui::Layout::left_to_right(egui::Align::Center)
     };
-    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner).layout(layout), |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(layout), |ui| {
         ui.spacing_mut().button_padding = theme::SELECTOR_BTN_PAD;
         ui.visuals_mut().widgets.inactive.weak_bg_fill = bg;
         ui.visuals_mut().widgets.inactive.bg_stroke = theme::line(stroke);
-        ui.visuals_mut().widgets.inactive.rounding = egui::Rounding::same(theme::RADIUS_SMALL);
+        ui.visuals_mut().widgets.inactive.corner_radius = egui::epaint::CornerRadiusF32::same(theme::RADIUS_SMALL).into();
         let label = format!("{} {}", spec.agg.label(), theme::ph::CARET_DOWN);
-        ui.menu_button(theme::semibold(label).size(theme::TEXT_LABEL).color(fg), |ui| {
+        crate::ui::kit::overlays::menu_button(ui, theme::semibold(label).size(theme::TEXT_LABEL).color(fg), |ui| {
             let numeric = c.dtype().is_numeric();
             for agg in SummaryAgg::all() {
                 let needs_numbers = matches!(agg, SummaryAgg::Sum | SummaryAgg::Average | SummaryAgg::WeightedAvg);
                 let enabled = !needs_numbers || numeric;
-                let resp = ui.add_enabled(enabled, egui::SelectableLabel::new(spec.agg == *agg, agg.label()));
+                let resp = ui.add_enabled(enabled, egui::Button::selectable(spec.agg == *agg, agg.label()));
                 let resp = if enabled { resp } else { resp.on_disabled_hover_text(format!("{} needs a number column.", agg.label())) };
                 if resp.clicked() {
                     let mut next = SummarySpec { agg: *agg, weight_col: spec.weight_col.clone() };
@@ -385,7 +385,7 @@ fn draw_summary_cell(
                         next.weight_col = weight_guess.filter(|w| *w != name).map(str::to_string);
                     }
                     *action = Some(GridAction::SetSummary(name.clone(), next));
-                    ui.close_menu();
+                    ui.close();
                 }
             }
         });
@@ -401,7 +401,7 @@ fn draw_summary_cell(
         egui::Layout::left_to_right(egui::Align::Center)
     };
     let inner = band_rect.shrink2(theme::BAND_INSET);
-    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner).layout(layout), |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(layout), |ui| {
         let r = ui.add(
             egui::Label::new(theme::mono_semibold(text).color(tk.summary_fg)).truncate(),
         );
@@ -434,14 +434,14 @@ impl MicroParquetApp {
         let mut action: Option<GridAction> = None;
         let weight_guess = micro_parquet::tab_jobs::guess_balance_column(df);
         // a pivot tab: its value cells (every column but the row fields) can show their rows, or say why they cannot (set by the caller)
-        let show_rows: Option<crate::ui::drill::PivotRowsUi> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_show_rows", tab_id))));
-        let shading: Option<Vec<Vec<micro_parquet::models::Shade>>> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_shading", tab_id))));
+        let show_rows: Option<crate::ui::drill::PivotRowsUi> = ui.ctx().data(|d| d.get_temp(egui::Id::unique(("grid_show_rows", tab_id))));
+        let shading: Option<Vec<Vec<micro_parquet::models::Shade>>> = ui.ctx().data(|d| d.get_temp(egui::Id::unique(("grid_shading", tab_id))));
         // why a cell of a time aggregation is blank (Phase 9 M3), set by the caller; the cells drawn with a reason are noted for the tests
-        let blank_notes: Vec<micro_parquet::pivot_table::CellNote> = ui.ctx().data(|d| d.get_temp(egui::Id::new(("grid_notes", tab_id)))).unwrap_or_default();
+        let blank_notes: Vec<micro_parquet::pivot_table::CellNote> = ui.ctx().data(|d| d.get_temp(egui::Id::unique(("grid_notes", tab_id)))).unwrap_or_default();
         let mut noted_cells: Vec<(String, egui::Rect)> = Vec::new();
         let mut report = GridReport::default();
-        let want_x = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::new(("grid_scroll_x", tab_id))));
-        let want_y = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::new(("grid_scroll_y", tab_id))));
+        let want_x = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_x", tab_id))));
+        let want_y = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_y", tab_id))));
 
         // Minimum widths: header, selector, summary and the first 100 rows' texts.
         let kinds: Vec<CellKind> = cols.iter().map(cell_kind).collect();
@@ -483,10 +483,10 @@ impl MicroParquetApp {
             theme::HEADER_ROW_H
         };
 
-        let framed = egui::Frame::none()
+        let framed = egui::Frame::NONE
             .fill(tk.surface)
             .stroke(theme::line(tk.border))
-            .rounding(egui::Rounding::same(theme::RADIUS_PANEL))
+            .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
             .show(ui, |ui| {
                 // The frame is as wide as the space it is given; what is wider than it scrolls
                 // sideways inside it, heading block and rows together, and is clipped to it.
@@ -537,7 +537,7 @@ impl MicroParquetApp {
                                         egui::vec2(cell_rect.width(), theme::HEADER_ROW_H),
                                     );
                                     let is_sel = selected == Some(name.as_str());
-                                    let resp = ui.interact(rect, ui.id().with(("hdr", name.as_str())), egui::Sense::click());
+                                    let resp = ui.interact(rect, ui.scope_id().with(("hdr", name.as_str())), egui::Sense::click());
                                     // the heading row's background; the selected column's is accent_soft
                                     theme::paint_header_bg(ui, rect, if is_sel { tk.accent_soft } else { tk.header_bg }, limit);
                                     report.header.push((name.clone(), CellRect { layout: rect, clip: ui.clip_rect() }));
@@ -549,7 +549,7 @@ impl MicroParquetApp {
                                     } else {
                                         egui::Layout::left_to_right(egui::Align::Center)
                                     };
-                                    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect).layout(layout), |ui| {
+                                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), |ui| {
                                         // The sort mark ("1 up-arrow") sits at the cell's edge.
                                         if let Some((level, desc)) = sort_marks.get(&name) {
                                             ui.label(
@@ -575,26 +575,26 @@ impl MicroParquetApp {
                                     if resp.clicked() {
                                         action = Some(GridAction::Select(name.clone()));
                                     }
-                                    resp.context_menu(|ui| {
+                                    crate::ui::kit::overlays::context_menu_keep_open(&resp, |ui| {
                                         if ui.button("Sort lowest first").clicked() {
                                             action = Some(GridAction::Sort(name.clone(), false, false));
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                         if ui.button("Sort highest first").clicked() {
                                             action = Some(GridAction::Sort(name.clone(), true, false));
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                         if ui.button("Add as next sort level (lowest first)").clicked() {
                                             action = Some(GridAction::Sort(name.clone(), false, true));
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                         if ui.button("Add as next sort level (highest first)").clicked() {
                                             action = Some(GridAction::Sort(name.clone(), true, true));
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                         if !sort_marks.is_empty() && ui.button("Remove sort").clicked() {
                                             action = Some(GridAction::ClearSort);
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                         ui.separator();
                                         copy_menu_items(ui, &mut action);
@@ -656,7 +656,7 @@ impl MicroParquetApp {
                                                     noted_cells.push((n.text.clone(), r.rect));
                                                 }
                                             }
-                                            r.context_menu(|ui| {
+                                            crate::ui::kit::overlays::context_menu_keep_open(&r, |ui| {
                                                 if rows_here {
                                                     let item = ui.add_enabled(rows_off.is_none(), egui::Button::new("Show rows"));
                                                     let item = match &rows_off {
@@ -665,7 +665,7 @@ impl MicroParquetApp {
                                                     };
                                                     if item.clicked() {
                                                         action = Some(GridAction::ShowRows(row_offset + r_idx, c.name().to_string()));
-                                                        ui.close_menu();
+                                                        ui.close();
                                                     }
                                                     ui.separator();
                                                 }
@@ -686,8 +686,8 @@ impl MicroParquetApp {
             });
         report.frame = Some(framed.response.rect);
         ui.ctx().data_mut(|d| {
-            d.insert_temp(egui::Id::new(("grid_report", tab_id)), report);
-            d.insert_temp(egui::Id::new(("grid_notes_drawn", tab_id)), noted_cells);
+            d.insert_temp(egui::Id::unique(("grid_report", tab_id)), report);
+            d.insert_temp(egui::Id::unique(("grid_notes_drawn", tab_id)), noted_cells);
         });
         action
     }
@@ -729,7 +729,7 @@ impl MicroParquetApp {
                         egui::Button::new(egui::RichText::new("+ Add condition").size(theme::TEXT_SMALL).color(tk.ink2))
                             .fill(egui::Color32::TRANSPARENT)
                             .stroke(theme::line(tk.border))
-                            .rounding(egui::Rounding::same(theme::RADIUS_CHIP)),
+                            .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_CHIP)),
                     )
                     .clicked()
                 {
@@ -738,7 +738,7 @@ impl MicroParquetApp {
 
                 // R6: the paging and the control column go to a row of their own when they do not fit beside the filters
                 // (their width is the one the last frame drew), so nothing is drawn over "Filters" in a narrow panel
-                let right_id = egui::Id::new("filter_bar_right_w");
+                let right_id = egui::Id::unique("filter_bar_right_w");
                 let right_w: f32 = ui.ctx().data(|d| d.get_temp(right_id)).unwrap_or(0.0);
                 if right_w > 0.0 && ui.available_size_before_wrap().x < right_w {
                     ui.end_row();
@@ -859,7 +859,7 @@ impl MicroParquetApp {
             migration_shading_for(ui.ctx(), tab);
             // M3: the warnings of a pivot made on a data tab, and why its blank cells are blank
             let report = self.pivot_report_for(tab).cloned();
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("grid_notes", tab.id)), report.as_ref().map(|r| r.notes.clone()).unwrap_or_default()));
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("grid_notes", tab.id)), report.as_ref().map(|r| r.notes.clone()).unwrap_or_default()));
             let mut banner_rects: Vec<egui::Rect> = Vec::new();
             if let Some(r) = &report {
                 for w in &r.warnings {
@@ -867,15 +867,17 @@ impl MicroParquetApp {
                     banner_rects.push(resp.rect);
                 }
             }
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("pivot_banner", tab.id)), banner_rects));
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("pivot_banner", tab.id)), banner_rects));
             // the rows of an average say so under the tab's title
             if let Some(n) = self.tab_notes.get(&tab.id) {
                 ui.add(egui::Label::new(egui::RichText::new(n.as_str()).size(theme::TEXT_LABEL).color(theme::tokens(self.dark_mode).muted)).wrap());
             }
             // W6: a pivot tab's value cells can show their rows
-            let rows_key = egui::Id::new(("grid_show_rows", tab.id));
+            let rows_key = egui::Id::unique(("grid_show_rows", tab.id));
             match self.pivot_rows_ui(tab) {
-                Some(p) => ui.ctx().data_mut(|d| d.insert_temp(rows_key, p)),
+                Some(p) => {
+                    ui.ctx().data_mut(|d| d.insert_temp(rows_key, p));
+                }
                 None => {
                     ui.ctx().data_mut(|d| d.remove_temp::<crate::ui::drill::PivotRowsUi>(rows_key));
                 }
@@ -888,7 +890,7 @@ impl MicroParquetApp {
             }
             if nested.is_none() {
                 // the flat grid is drawn: what the Nested grid drew earlier is out of date
-                ui.ctx().data_mut(|d| d.remove_temp::<nested_grid::NestedGridReport>(egui::Id::new(("nested_grid_report", tab.id))));
+                ui.ctx().data_mut(|d| d.remove_temp::<nested_grid::NestedGridReport>(egui::Id::unique(("nested_grid_report", tab.id))));
             }
             let rows_ui = self.pivot_rows_ui(tab);
             ui.scope(|ui| {
@@ -957,7 +959,7 @@ pub(crate) fn migration_shading_for(ctx: &egui::Context, tab: &TabState) {
     #[cfg(feature = "banking")]
     {
         use micro_parquet::banking::*;
-        let id = egui::Id::new(("grid_shading", tab.id));
+        let id = egui::Id::unique(("grid_shading", tab.id));
         // slice-ok: the grid draws the page on screen
         let df = &tab.cached_slice;
         let mut shades: Vec<Vec<Shade>> = Vec::with_capacity(df.height());

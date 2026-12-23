@@ -24,10 +24,10 @@ fn scroll_col(ui: &mut egui::Ui, rect: egui::Rect, id: &str, body: impl FnOnce(&
 fn mode_button(ui: &mut egui::Ui, r: egui::Rect, label: &str, on: bool, m: &Mc) -> bool {
     let c = &m.c;
     if on {
-        ui.painter().rect(r, egui::Rounding::same(theme::XS_BTN_RADIUS), c.accent_soft, egui::Stroke::new(1.0_f32, c.accent));
+        ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.accent_soft, egui::Stroke::new(1.0_f32, c.accent), egui::StrokeKind::Middle);
         let g = galley(ui, label, theme::XS_BTN_TEXT, theme::family_medium(), c.accent, None);
         ui.painter().galley(r.center() - g.size() * 0.5, g, c.accent);
-        ui.interact(r, ui.id().with(("slog_mode_on", label)), egui::Sense::click()).clicked()
+        ui.interact(r, ui.scope_id().with(("slog_mode_on", label)), egui::Sense::click()).clicked()
     } else {
         button(ui, r, label, crate::ui::v6::model::Look::Plain, true, None, m).clicked()
     }
@@ -42,10 +42,10 @@ pub(super) fn helper(ui: &mut egui::Ui, pane: egui::Rect, ed: &StepEditor, colum
     ui.painter().galley(egui::pos2(head.left() + t::SLOG_PANE_HEAD_PAD.x, head.center().y - hg.size().y * 0.5), hg, c.text);
     let hide = egui::Rect::from_min_size(egui::pos2(head.right() - t::SLOG_PANE_HEAD_PAD.x - hs.x, head.center().y - hs.y * 0.5), hs);
     let hot = ui.rect_contains_pointer(hide);
-    ui.painter().rect_filled(hide, egui::Rounding::same(theme::XS_BTN_RADIUS), if hot { c.hover } else { egui::Color32::TRANSPARENT });
+    ui.painter().rect_filled(hide, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), if hot { c.hover } else { egui::Color32::TRANSPARENT });
     let g = galley(ui, w::HIDE, theme::XS_BTN_TEXT, theme::family_medium(), if hot { c.text } else { c.text2 }, None);
     ui.painter().galley(hide.center() - g.size() * 0.5, g, c.text);
-    if ui.interact(hide, ui.id().with("slog_hide"), egui::Sense::click()).clicked() {
+    if ui.interact(hide, ui.scope_id().with("slog_hide"), egui::Sense::click()).clicked() {
         acts.push(Act::Helper);
     }
     // E5: Snippets | Guide (the prototype has the snippets only)
@@ -84,7 +84,7 @@ fn note(ui: &mut egui::Ui, rect: egui::Rect, text: &str, m: &Mc) {
     for s in &mut job.sections {
         s.format.line_height = Some(t::SLOG_REF_TEXT * t::SLOG_RELAXED);
     }
-    let g = ui.fonts(|f| f.layout_job(job));
+    let g = ui.fonts_mut(|f| f.layout_job(job));
     ui.painter().galley(rect.min, g, m.c.muted);
 }
 
@@ -107,8 +107,8 @@ fn snippet_column(ui: &mut egui::Ui, rect: egui::Rect, ed: &StepEditor, m: &Mc, 
             let tg = galley(ui, title, t::SLOG_REF_TEXT, theme::family_semibold(), c.accent, Some(list.width() - 2.0 * t::SLOG_SNIP_PAD));
             let cg = galley(ui, code, t::SLOG_SNIP_CODE, egui::FontFamily::Monospace, c.muted, Some(list.width() - 2.0 * t::SLOG_SNIP_PAD));
             let r = egui::Rect::from_min_size(egui::pos2(o.x, y), egui::vec2(list.width(), tg.size().y + t::SLOG_SNIP_CODE_MT + cg.size().y + 2.0 * t::SLOG_SNIP_PAD));
-            let resp = ui.interact(r, ui.id().with(("slog_snip", title.as_str())), egui::Sense::click());
-            ui.painter().rect(r, egui::Rounding::same(t::SLOG_SNIP_RADIUS), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }));
+            let resp = ui.interact(r, ui.scope_id().with(("slog_snip", title.as_str())), egui::Sense::click());
+            ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(t::SLOG_SNIP_RADIUS), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }), egui::StrokeKind::Middle);
             ui.painter().galley(r.min + egui::vec2(t::SLOG_SNIP_PAD, t::SLOG_SNIP_PAD), tg.clone(), c.accent);
             ui.painter().galley(r.min + egui::vec2(t::SLOG_SNIP_PAD, t::SLOG_SNIP_PAD + tg.size().y + t::SLOG_SNIP_CODE_MT), cg, c.muted);
             if resp.clicked() {
@@ -143,8 +143,8 @@ fn tables_column(ui: &mut egui::Ui, rect: egui::Rect, columns: &[(String, Vec<St
                     y += row_h + t::SLOG_CHIP_GAP;
                 }
                 let r = egui::Rect::from_min_size(egui::pos2(x, y), s);
-                let resp = ui.interact(r, ui.id().with(("slog_chip", table.as_str(), col.as_str())), egui::Sense::click());
-                ui.painter().rect(r, egui::Rounding::same(t::SLOG_CHIP_RADIUS), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }));
+                let resp = ui.interact(r, ui.scope_id().with(("slog_chip", table.as_str(), col.as_str())), egui::Sense::click());
+                ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(t::SLOG_CHIP_RADIUS), c.elevated, egui::Stroke::new(1.0_f32, if resp.hovered() { c.accent } else { c.border }), egui::StrokeKind::Middle);
                 ui.painter().galley(r.center() - g.size() * 0.5, g, c.text);
                 if resp.clicked() {
                     acts.push(Act::Insert(format!("\"{col}\"")));
@@ -175,11 +175,11 @@ fn guide_columns(ui: &mut egui::Ui, left: egui::Rect, right: egui::Rect, ed: &St
             let on = ed.guide_cmd.as_deref() == Some(cmd.name);
             let g = galley(ui, cmd.name, t::SLOG_TABLE_NAME, if on { theme::family_mono_semibold() } else { egui::FontFamily::Monospace }, if on { c.accent } else { c.text }, Some(list.width() - 2.0 * t::SLOG_ROW_PAD.x));
             let r = egui::Rect::from_min_size(egui::pos2(o.x, y), egui::vec2(list.width(), g.size().y + 2.0 * t::SLOG_CHIP_PAD.y));
-            let resp = ui.interact(r, ui.id().with(("slog_cmd", cmd.name)), egui::Sense::click());
+            let resp = ui.interact(r, ui.scope_id().with(("slog_cmd", cmd.name)), egui::Sense::click());
             if on {
-                ui.painter().rect_filled(r, egui::Rounding::same(t::SLOG_ROW_RADIUS), c.accent_soft);
+                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(t::SLOG_ROW_RADIUS), c.accent_soft);
             } else if resp.hovered() {
-                ui.painter().rect_filled(r, egui::Rounding::same(t::SLOG_ROW_RADIUS), c.elevated);
+                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(t::SLOG_ROW_RADIUS), c.elevated);
             }
             ui.painter().galley(egui::pos2(r.left() + t::SLOG_ROW_PAD.x, r.center().y - g.size().y * 0.5), g, if on { c.accent } else { c.text });
             if resp.clicked() {
@@ -203,7 +203,7 @@ fn guide_columns(ui: &mut egui::Ui, left: egui::Rect, right: egui::Rect, ed: &St
         for s in &mut job.sections {
             s.format.line_height = Some(s.format.font_id.size * t::SLOG_RELAXED);
         }
-        let g = ui.fonts(|f| f.layout_job(job));
+        let g = ui.fonts_mut(|f| f.layout_job(job));
         let h = g.size().y;
         ui.painter().galley(o, g, c.text);
         h

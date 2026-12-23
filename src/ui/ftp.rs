@@ -202,7 +202,7 @@ impl MicroParquetApp {
                 });
                 d.footer(|ui| {
                     ui.horizontal_wrapped(|ui| {
-                        let go = ui.add_enabled_ui(curve_problem.is_none(), |ui| theme::primary_button(ui, "\u{E182} Map FTP Rates & Compute Margin")).inner;
+                        let go = ui.add_enabled_ui(curve_problem.is_none(), |ui| theme::primary_button(ui, "\u{E182} Map FTP Rates & Compute MarginF32")).inner;
                         if go.clicked() {
                             step_to_apply = self.tool_step(&ActiveToolModal::FtpCurveMap).map(|s| (s, false));
                             close_modal = true;

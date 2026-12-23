@@ -568,14 +568,14 @@ impl MicroParquetApp {
             .and_then(|t| t.steps.get(ed.index))
             .map(|s| s.short_label())
             .unwrap_or_default();
-        egui::Area::new(egui::Id::new("edit_step_banner"))
+        egui::Area::new(egui::Id::unique("edit_step_banner"))
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, theme::TOP_BAR_H + theme::EDIT_BANNER_GAP))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(tk.accent_soft)
                     .stroke(theme::line(tk.accent))
-                    .rounding(egui::Rounding::same(theme::RADIUS_PANEL))
+                    .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
                     .inner_margin(theme::MARGIN_EDIT_BANNER)
                     .show(ui, |ui| {
                         ui.label(theme::semibold(format!(

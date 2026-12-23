@@ -57,9 +57,9 @@ pub(crate) fn agg_shown(agg: PivotAgg, time: Option<TimeValue>) -> &'static str 
 
 /// The window, average, shift, show and partial-period choices of a time aggregation. `choices` gets each choice's rectangle
 /// ("window:MTD"), for the screen tests.
-pub(crate) fn time_options(ui: &mut egui::Ui, salt: impl std::hash::Hash, t: &mut TimeValue, muted: egui::Color32, choices: &mut Vec<(String, egui::Rect)>) {
+pub(crate) fn time_options(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, t: &mut TimeValue, muted: egui::Color32, choices: &mut Vec<(String, egui::Rect)>) {
     let pick = |ui: &mut egui::Ui, group: &str, label: &str, on: bool, enabled: bool, choices: &mut Vec<(String, egui::Rect)>| -> bool {
-        let r = ui.add_enabled(enabled, egui::SelectableLabel::new(on, label));
+        let r = ui.add_enabled(enabled, egui::Button::selectable(on, label));
         choices.push((format!("{group}:{label}"), r.rect));
         r.clicked()
     };

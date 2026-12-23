@@ -22,7 +22,7 @@ fn paint_caret(p: &egui::Painter, centre: egui::Pos2, font: f32, colour: egui::C
 }
 
 fn text_w(ctx: &egui::Context, text: &str, font: egui::FontId) -> f32 {
-    ctx.fonts(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE).size().x)
+    ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE).size().x)
 }
 
 /// Numbers are mono (`td.text-right mono`); dates, codes and words are Source Sans, as the prototype draws them.
@@ -48,7 +48,7 @@ fn summary_menu(ui: &mut egui::Ui, s: &polars::prelude::Series, spec: &SummarySp
     for agg in SummaryAgg::all() {
         let needs_numbers = matches!(agg, SummaryAgg::Sum | SummaryAgg::Average | SummaryAgg::WeightedAvg);
         let enabled = !needs_numbers || numeric;
-        let resp = ui.add_enabled(enabled, egui::SelectableLabel::new(spec.agg == *agg, agg.label()));
+        let resp = ui.add_enabled(enabled, egui::Button::selectable(spec.agg == *agg, agg.label()));
         let resp = if enabled { resp } else { resp.on_disabled_hover_text(format!("{} needs a number column.", agg.label())) };
         if resp.clicked() {
             let mut next = SummarySpec { agg: *agg, weight_col: spec.weight_col.clone() };
@@ -56,7 +56,7 @@ fn summary_menu(ui: &mut egui::Ui, s: &polars::prelude::Series, spec: &SummarySp
                 next.weight_col = weight_guess.filter(|w| *w != name).map(str::to_string);
             }
             *action = Some(GridAction::SetSummary(name.clone(), next));
-            ui.close_menu();
+            ui.close();
         }
     }
 }
@@ -86,13 +86,13 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
     let tab_id = g.tab_id;
     let mut action: Option<GridAction> = None;
     let weight_guess = micro_parquet::tab_jobs::guess_balance_column(df);
-    let show_rows: Option<crate::ui::drill::PivotRowsUi> = ctx.data(|d| d.get_temp(egui::Id::new(("grid_show_rows", tab_id))));
-    let shading: Option<Vec<Vec<micro_parquet::models::Shade>>> = ctx.data(|d| d.get_temp(egui::Id::new(("grid_shading", tab_id))));
-    let blank_notes: Vec<micro_parquet::pivot_table::CellNote> = ctx.data(|d| d.get_temp(egui::Id::new(("grid_notes", tab_id)))).unwrap_or_default();
+    let show_rows: Option<crate::ui::drill::PivotRowsUi> = ctx.data(|d| d.get_temp(egui::Id::unique(("grid_show_rows", tab_id))));
+    let shading: Option<Vec<Vec<micro_parquet::models::Shade>>> = ctx.data(|d| d.get_temp(egui::Id::unique(("grid_shading", tab_id))));
+    let blank_notes: Vec<micro_parquet::pivot_table::CellNote> = ctx.data(|d| d.get_temp(egui::Id::unique(("grid_notes", tab_id)))).unwrap_or_default();
     let mut noted_cells: Vec<(String, egui::Rect)> = Vec::new();
     let mut report = GridReport::default();
-    let want_x = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::new(("grid_scroll_x", tab_id))));
-    let want_y = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::new(("grid_scroll_y", tab_id))));
+    let want_x = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_x", tab_id))));
+    let want_y = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_y", tab_id))));
     let pad = theme::DP_CELL_PAD_X;
     let sum_font = egui::FontId::proportional(theme::DP_SUM_TEXT);
     let sum_value_font = egui::FontId::new(theme::DP_SUM_TEXT, theme::family_mono_semibold());
@@ -137,7 +137,7 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
     let grow = if total < avail && total > 0.0 { (avail - rowno_w) / (total - rowno_w) } else { 1.0 };
     let head_h = theme::DP_HEAD_H + if g.summary.is_some() { theme::DP_SUM_H } else { 0.0 };
 
-    let framed = egui::Frame::none().fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).show(ui, |ui| {
+    let framed = egui::Frame::NONE.fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).show(ui, |ui| {
         let frame_inner = ui.max_rect();
         let mut area = egui::ScrollArea::horizontal().id_salt(("grid6_x", tab_id)).auto_shrink([false, true]);
         if let Some(x) = want_x {
@@ -179,17 +179,17 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                             let name = s.name().to_string();
                             let is_sel = g.selected == Some(name.as_str());
                             let head = egui::Rect::from_min_size(cell.min, egui::vec2(cell.width(), theme::DP_HEAD_H));
-                            let resp = ui.interact(head, ui.id().with(("hdr6", name.as_str())), egui::Sense::click());
+                            let resp = ui.interact(head, ui.scope_id().with(("hdr6", name.as_str())), egui::Sense::click());
                             ui.painter().with_clip_rect(limit).rect_filled(head, 0.0, if is_sel { c.accent_soft } else if resp.hovered() { c.hover } else { c.elevated });
                             rule(ui, head, &c);
                             report.header.push((name.clone(), CellRect { layout: head, clip: ui.clip_rect() }));
                             // ▾ at the right end opens the column's menu
                             let caret_w = caret_size(theme::DP_HEAD_CARET).x;
                             let caret_rect = egui::Rect::from_center_size(egui::pos2(head.right() - pad - caret_w * 0.5, head.center().y), egui::vec2(caret_w + theme::DP_HEAD_GAP, theme::DP_HEAD_H - 2.0 * theme::DP_HEAD_GAP));
-                            let caret = ui.interact(caret_rect, ui.id().with(("hdr6_caret", name.as_str())), egui::Sense::click());
+                            let caret = ui.interact(caret_rect, ui.scope_id().with(("hdr6_caret", name.as_str())), egui::Sense::click());
                             paint_caret(&ui.painter().with_clip_rect(limit), caret_rect.center(), theme::DP_HEAD_CARET, if caret.hovered() { c.text } else { c.muted });
                             let inner = egui::Rect::from_min_max(egui::pos2(head.left() + pad, head.top()), egui::pos2(caret_rect.left() - theme::DP_HEAD_CARET_GAP, head.bottom()));
-                            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                            ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                                 ui.set_clip_rect(inner.intersect(limit));
                                 ui.spacing_mut().item_spacing.x = 0.0;
                                 paint_type_badge_sized(ui, s.dtype(), theme::tokens(dark), theme::DP_BADGE_PAD_X, theme::DP_HEAD_GAP);
@@ -214,14 +214,14 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                             // the summary row: "Count · 36 ▾", a click opens the choices
                             if let Some(sv) = g.summary {
                                 let sum = egui::Rect::from_min_size(egui::pos2(cell.left(), head.bottom()), egui::vec2(cell.width(), theme::DP_SUM_H));
-                                let sresp = ui.interact(sum, ui.id().with(("sum6", name.as_str())), egui::Sense::click());
+                                let sresp = ui.interact(sum, ui.scope_id().with(("sum6", name.as_str())), egui::Sense::click());
                                 ui.painter().with_clip_rect(limit).rect_filled(sum, 0.0, if sresp.hovered() { c.accent_soft } else { subtle });
                                 rule(ui, sum, &c);
                                 let spec = effective_spec(s, sv);
                                 let on = spec.agg != SummaryAgg::None;
                                 let (value, note) = summary_band_text(sv, &name, on, g.col_formats.get(&name), g.num_format, g.decimals);
                                 let inner = sum.shrink2(egui::vec2(pad, 0.0));
-                                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                                ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                                     ui.set_clip_rect(inner.intersect(limit));
                                     ui.add(egui::Label::new(egui::RichText::new(format!("{word} \u{b7}")).font(sum_font.clone()).color(c.muted)).selectable(false));
                                     ui.add_space(theme::DP_SUM_GAP);
@@ -235,17 +235,17 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                                     None => "Click to choose Sum, Average, Min, Max, Count\u{2026}".to_string(),
                                 };
                                 let sresp = sresp.on_hover_text(tip);
-                                let sum_id = ui.id().with(("sum6_menu", name.as_str()));
+                                let sum_id = ui.scope_id().with(("sum6_menu", name.as_str()));
                                 if sresp.clicked() {
-                                    ui.memory_mut(|m| m.toggle_popup(sum_id));
+                                    egui::Popup::toggle_id(ui, sum_id);
                                 }
                                 let mut picked = None;
-                                egui::popup_below_widget(ui, sum_id, &sresp, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+                                crate::ui::kit::overlays::popup_beside(sum_id, &sresp, false, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                                     ui.set_min_width(theme::RIBBON_MENU_W);
                                     summary_menu(ui, s, &spec, weight_guess.as_deref(), &mut picked);
                                 });
                                 if picked.is_some() {
-                                    ui.memory_mut(|m| m.close_popup());
+                                    egui::Popup::close_all(ui);
                                     action = picked;
                                 }
                                 report.summary.push((name.clone(), CellRect { layout: sum, clip: ui.clip_rect() }));
@@ -283,7 +283,7 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                                 };
                                 let layout = if *kind == CellKind::Number { egui::Layout::right_to_left(egui::Align::Center) } else { egui::Layout::left_to_right(egui::Align::Center) };
                                 let inner = r.shrink2(egui::vec2(pad, 0.0));
-                                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner).layout(layout), |ui| {
+                                ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(layout), |ui| {
                                     let lr = ui.add(egui::Label::new(rich).truncate().selectable(false).sense(egui::Sense::click()));
                                     let rows_here = show_rows.as_ref().is_some_and(|p| !p.labels.iter().any(|l| l == s.name().as_str()));
                                     let blank_why = if is_null { blank_notes.iter().find(|n| n.row == g.row_offset + r_idx && n.column == s.name().as_str()).map(|n| n.text.clone()) } else { None };
@@ -298,7 +298,7 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                                         lr.clone().on_hover_text(n.as_str());
                                         noted_cells.push((n.clone(), lr.rect));
                                     }
-                                    lr.context_menu(|ui| {
+                                    crate::ui::kit::overlays::context_menu_keep_open(&lr, |ui| {
                                         if rows_here {
                                             let item = ui.add_enabled(rows_off.is_none(), egui::Button::new("Show rows"));
                                             let item = match &rows_off {
@@ -307,7 +307,7 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                                             };
                                             if item.clicked() {
                                                 action = Some(GridAction::ShowRows(g.row_offset + r_idx, s.name().to_string()));
-                                                ui.close_menu();
+                                                ui.close();
                                             }
                                             ui.separator();
                                         }
@@ -326,8 +326,8 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
     });
     report.frame = Some(framed.response.rect);
     ctx.data_mut(|d| {
-        d.insert_temp(egui::Id::new(("grid_report", tab_id)), report);
-        d.insert_temp(egui::Id::new(("grid_notes_drawn", tab_id)), noted_cells);
+        d.insert_temp(egui::Id::unique(("grid_report", tab_id)), report);
+        d.insert_temp(egui::Id::unique(("grid_notes_drawn", tab_id)), noted_cells);
     });
     action
 }
@@ -344,7 +344,7 @@ pub(crate) fn pager(ui: &mut egui::Ui, from: usize, to: usize, total: usize, can
     let c = super::shell_colours(dark);
     let mut act = PagerAct { first: false, prev: false, next: false };
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::DP_PAGER_H), egui::Sense::hover());
-    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = theme::DP_HEAD_GAP;
         let font = egui::FontId::proportional(theme::DP_PAGER_TEXT);
         let btn = |ui: &mut egui::Ui, icon: &str, on: bool, tip: &str| ui.add_enabled(on, egui::Button::new(egui::RichText::new(icon).font(font.clone())).small()).on_hover_text(tip).clicked();
