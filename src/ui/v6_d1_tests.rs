@@ -151,13 +151,13 @@ fn d1_clicking_a_tab_switches_and_a_menu_opens_under_its_button_then_closes_on_a
 #[test]
 fn d1_an_item_not_built_yet_does_nothing() {
     let mut r = rig("d1_later", 1229.0, 820.0, false);
-    r.app.ws.ribbon.tab = RibbonTab::Transform;
+    r.app.ws.ribbon.tab = RibbonTab::Home;
     r.draw(2);
     let before = r.app.tabs[r.app.active_tab].steps.len();
-    click(&mut r, "Unpivot");
-    click(&mut r, "Fill Down");
+    click(&mut r, "\u{21bb} Refresh");
+    click(&mut r, "Parameters");
     assert_eq!(r.app.tabs[r.app.active_tab].steps.len(), before, "no step was added");
-    assert!(rb::later_labels().contains(&"Unpivot"));
+    assert!(rb::later_labels().contains(&"Parameters") && !rb::later_labels().contains(&"Unpivot"));
 }
 
 #[test]

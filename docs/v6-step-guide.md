@@ -237,6 +237,107 @@ Can stop with:
   - Check total: the column is not a number column.
   - Check total stopped the steps: the total is not the expected one.
 
+Table.RemoveBlankRows(Prev)
+Drops the rows where every cell is blank.
+Example: Table.RemoveBlankRows(Prev)
+Can stop with:
+  - The table could not be read.
+
+Table.Distinct(Prev, columns)
+Keeps the first of each set of repeated rows.
+  columns (list of columns; required): The columns that must all match for a row to be a repeat; [] compares whole rows.
+Example: Table.Distinct(Prev, ["Account_ID"])
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+
+Table.KeepRows(Prev, keep, first, count)
+Keeps the top rows, the bottom rows or a range of rows.
+  keep (Top, Bottom or Range; required): Which rows to keep.
+  first (whole number; required): For Range, the first row kept (the first row of the table is 1).
+  count (whole number 1 or more; required): How many rows to keep.
+Example: Table.KeepRows(Prev, "Top", 0, 100)
+Can stop with:
+  - Keep rows: the number of rows must be 1 or more.
+
+Table.PromoteHeaders(Prev)
+Uses the first row as the column names and drops it. A blank name becomes Column N; a repeated one gets a number.
+Example: Table.PromoteHeaders(Prev)
+Can stop with:
+  - Use first row as headers: the table has no rows.
+
+Table.Unpivot(Prev, columns, others)
+Turns columns into Attribute and Value rows. Columns of different types become decimal numbers when all are numbers, else text.
+  columns (list of columns; required): The columns to unpivot, or with others = true the columns to keep.
+  others (true or false; required): true: unpivot every column except the listed ones.
+Example: Table.Unpivot(Prev, ["Region"], true)
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Unpivot: the table already has an Attribute or Value column.
+
+Table.FillDown(Prev, column)
+Fills each blank cell of a column with the value above it.
+  column (column; required): The column whose blanks take the value above.
+Example: Table.FillDown(Prev, "Branch")
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+
+Table.SetToDate(Prev, columns, order)
+Reads text columns as dates. A value that is not a date stops the step.
+  columns (list of text columns; required): The columns to read as dates.
+  order (Dmy, Mdy or Iso; required): How the dates are written.
+Example: Table.SetToDate(Prev, ["Open Date"], "Dmy")
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Set to Date stopped: a value is not a date.
+
+Table.SplitColumn(Prev, column, delimiter, parts)
+Splits a text column into numbered columns. A value with more parts than columns stops the step.
+  column (text column; required): The column to split.
+  delimiter (text; required): The text to split at.
+  parts (whole number 2 to 20; required): How many columns to make.
+Example: Table.SplitColumn(Prev, "Code", "-", 3)
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Split Column stopped: a value has more parts than the columns.
+
+Table.Bin(Prev, column, new_col, edges)
+Adds a column that names the group each number falls in.
+  column (number column; required): The column to put into groups.
+  new_col (text; required): The new column's name.
+  edges (list of numbers; required): Where one group ends and the next starts, smallest first.
+Example: Table.Bin(Prev, "Rate", "Rate_Band", [6.0, 9.0])
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Bin / Bucket: the edges must go from the smallest to the largest.
+
+Table.AddIndex(Prev, new_col, start, step)
+Adds a row number column.
+  new_col (text; required): The new column's name.
+  start (whole number; required): The first number.
+  step (whole number; required): What each row adds.
+Example: Table.AddIndex(Prev, "Row_Index", 1, 1)
+Can stop with:
+  - Index Column: the table already has a column by that name.
+
+Table.DuplicateColumn(Prev, column, new_col)
+Adds a copy of a column.
+  column (column; required): The column to copy.
+  new_col (text; required): The copy's name.
+Example: Table.DuplicateColumn(Prev, "Balance", "Balance_Copy")
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+
+Table.Window(Prev, func, partition, order, new_col)
+Ranks rows, or adds up a running total, within each group.
+  func (Rank, RunningTotal or PercentRank; required): What to work out, largest order value first.
+  partition (column or ""; required): Work it out separately for each value of this column; "" for the whole table.
+  order (number or date column; required): The column that sets the order.
+  new_col (text; required): The new column's name.
+Example: Table.Window(Prev, "Rank", "Segment", "Balance", "Segment_Rank")
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Window / Rank: a rate is not added up.
+
 Bank.MaturityBucket(Prev, mat_col = …, cutoff_date = …, bucket_def = …, null_as_sight = …, new_col = …)
 Adds a column with each row's maturity bucket.
   mat_col (column; required): The maturity date column.

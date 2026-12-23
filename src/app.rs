@@ -206,6 +206,8 @@ pub enum ActiveToolModal {
     PivotBuilder,
     StackFiles,
     JoinTabs,
+    /// v6 T1: the Data page's tool dialogs (`ui/v6/data_tools.rs`).
+    DataTool,
     #[cfg(feature = "banking")]
     ReconcilePeriods,
     #[cfg(feature = "banking")]
@@ -439,6 +441,7 @@ pub struct MicroParquetApp {
     pub curves: CurvesState,
     pub stack: StackState,
     pub join: JoinState,
+    pub data_tool: crate::ui::v6::data_tools::DataToolState,
     #[cfg(feature = "banking")]
     pub recon: ReconcileState,
     #[cfg(feature = "banking")]
@@ -646,6 +649,7 @@ impl MicroParquetApp {
             curves: CurvesState::default(),
             stack: StackState::default(),
             join: JoinState::default(),
+            data_tool: Default::default(),
             #[cfg(feature = "banking")]
             recon: ReconcileState::default(),
             #[cfg(feature = "banking")]

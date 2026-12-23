@@ -111,7 +111,7 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_and_every_other_command_is_as_
         }
     }
     // every Transform command that changes the tab's own steps is on the list (a join opens a tab and Copy changes nothing)
-    let transform: Vec<CommandId> = in_group(CommandGroup::Transform).map(|c| c.id).filter(|id| !matches!(id, CommandId::JoinTabs | CommandId::CopyTable)).collect();
+    let transform: Vec<CommandId> = in_group(CommandGroup::Transform).map(|c| c.id).filter(|id| !matches!(id, CommandId::JoinTabs | CommandId::AppendTabs | CommandId::CopyTable)).collect();
     for id in &transform {
         assert!(greyed.contains(id), "{id:?} is a Transform command");
     }
@@ -122,7 +122,7 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_and_every_other_command_is_as_
     for id in TOOLBAR_BUTTONS_TRANSFORM {
         assert!(greyed.contains(id), "{id:?} is a toolbar button");
     }
-    assert_eq!(greyed.len(), if cfg!(feature = "banking") { 22 } else { 14 }, "{greyed:?}");
+    assert_eq!(greyed.len(), if cfg!(feature = "banking") { 36 } else { 28 }, "{greyed:?}");
     // with no tab open the older reason stays
     let none = CommandState { tabs: 0, chart_tab: true, ..Default::default() };
     assert_eq!(unavailable_reason(command(CommandId::Filter).expect("filter"), none), Some("Open a file first."));

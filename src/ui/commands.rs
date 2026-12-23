@@ -35,6 +35,10 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::TrimClean => ph::BROOM,
         CommandId::Uppercase => ph::TEXT_AA,
         CommandId::CheckTotal => ph::CHECK_CIRCLE,
+        CommandId::AppendTabs => ph::STACK,
+        CommandId::RemoveBlankRows | CommandId::RemoveDuplicates | CommandId::KeepTopRows | CommandId::KeepBottomRows | CommandId::KeepRowRange => ph::ROWS,
+        CommandId::PromoteHeaders | CommandId::DetectTypes => ph::TEXT_AA,
+        CommandId::Unpivot | CommandId::SplitColumn | CommandId::BinColumn | CommandId::IndexColumn | CommandId::DuplicateColumn | CommandId::WindowColumn | CommandId::FillDown => ph::COLUMNS,
         CommandId::CopyTable => ph::CLIPBOARD_TEXT,
         #[cfg(feature = "banking")]
         CommandId::Buckets => ph::CALENDAR,
@@ -250,7 +254,8 @@ impl MicroParquetApp {
                     | CommandId::TrimClean
                     | CommandId::Uppercase
                     | CommandId::CheckTotal
-            );
+                    | CommandId::AppendTabs
+            ) || micro_parquet::commands::adds_step_to_active_tab(id);
             if is_mutating {
                 return Some("Viewer mode is read-only. Switch to Author mode to edit or save.".to_string());
             }
@@ -272,7 +277,7 @@ impl MicroParquetApp {
         if id == CommandId::ColumnsTypes && !self.tabs.get(self.active_tab).is_some_and(|t| matches!(t.source, TabSource::SingleFile { .. })) {
             return Some("Columns & types works on a tab read from one CSV or Parquet file.".to_string());
         }
-        if matches!(id, CommandId::TextToNumber | CommandId::TrimClean | CommandId::Uppercase | CommandId::CheckTotal) && self.tabs.get(self.active_tab).is_some() {
+        if matches!(id, CommandId::TextToNumber | CommandId::TrimClean | CommandId::Uppercase | CommandId::CheckTotal | CommandId::FillDown) && self.tabs.get(self.active_tab).is_some() {
             if let Some(why) = self.column_step_block(id) {
                 return Some(why);
             }
@@ -377,6 +382,21 @@ impl MicroParquetApp {
             CommandId::TextToNumber => self.text_to_number_selected(),
             CommandId::Round => self.open_round_menu(),
             CommandId::TrimClean | CommandId::Uppercase | CommandId::CheckTotal => self.column_step_selected(id),
+            CommandId::RemoveBlankRows => self.push_step_to_active_tab(TransformStep::RemoveBlankRows {}, false),
+            CommandId::RemoveDuplicates => self.push_step_to_active_tab(TransformStep::RemoveDuplicateRows { columns: Vec::new() }, false),
+            CommandId::PromoteHeaders => self.push_step_to_active_tab(TransformStep::PromoteHeaders {}, false),
+            CommandId::FillDown => self.fill_down_selected(),
+            CommandId::DetectTypes => self.detect_types(),
+            CommandId::AppendTabs
+            | CommandId::KeepTopRows
+            | CommandId::KeepBottomRows
+            | CommandId::KeepRowRange
+            | CommandId::Unpivot
+            | CommandId::SplitColumn
+            | CommandId::BinColumn
+            | CommandId::IndexColumn
+            | CommandId::DuplicateColumn
+            | CommandId::WindowColumn => self.open_data_tool(id),
             CommandId::CopyTable => self.copy_table_to_clipboard(ctx),
             #[cfg(feature = "banking")]
             CommandId::GapLadder => self.open_gap_ladder(),

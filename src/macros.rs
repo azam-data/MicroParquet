@@ -1073,6 +1073,7 @@ pub fn generate_python_polars_code(
                 ));
             }
             s @ (TransformStep::ChangeCase { .. } | TransformStep::TrimText { .. } | TransformStep::FormulaColumn { .. } | TransformStep::CheckTotal { .. }) => py.push_str(&crate::text_steps::python(s)),
+            s @ (crate::table_steps::table_step!()) => py.push_str(&crate::table_steps::python(s)),
             TransformStep::CleanLineBreaks { columns, trim_all } => {
                 let list = if columns.is_empty() {
                     "[c for c, t in lf.collect_schema().items() if t == pl.String]".to_string()
