@@ -309,7 +309,7 @@ impl MicroParquetApp {
             d.body(|ui| {
                 self.model_flow_header(ui, micro_parquet::workspace::ModelStep::Calendar);
                 let mut checked = on;
-                let r = ui.checkbox(&mut checked, "Use one calendar for the whole project");
+                let r = crate::ui::kit::controls::checkbox(ui, &mut checked, "Use one calendar for the whole project");
                 rects.checkbox = Some(r.rect);
                 if checked != on {
                     turn = Some(checked);
@@ -327,7 +327,7 @@ impl MicroParquetApp {
                 }
                 ui.add_space(theme::SPACE_S);
                 ui.label(egui::RichText::new("FISCAL YEAR STARTS IN").size(theme::TEXT_LABEL).color(tk.muted).strong());
-                let c = egui::ComboBox::from_id_salt("model_cal_fy").width(theme::MODEL_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text(MONTHS_LONG[(settings.fy_start_month.clamp(1, 12) - 1) as usize]).show_ui(ui, |ui| {
+                let c = crate::ui::kit::controls::combo::from_id_salt("model_cal_fy").width(theme::MODEL_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text(MONTHS_LONG[(settings.fy_start_month.clamp(1, 12) - 1) as usize]).show_ui(ui, |ui| {
                     for (i, m) in MONTHS_LONG.iter().enumerate() {
                         ui.selectable_value(&mut settings.fy_start_month, i as u32 + 1, *m);
                     }
@@ -335,7 +335,7 @@ impl MicroParquetApp {
                 rects.combos.push(("Fiscal year starts in".to_string(), c.response.rect));
                 ui.add_space(theme::SPACE_XS);
                 ui.label(egui::RichText::new("WEEK STARTS ON").size(theme::TEXT_LABEL).color(tk.muted).strong());
-                let c = egui::ComboBox::from_id_salt("model_cal_week").width(theme::MODEL_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text(settings.week_start.long()).show_ui(ui, |ui| {
+                let c = crate::ui::kit::controls::combo::from_id_salt("model_cal_week").width(theme::MODEL_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text(settings.week_start.long()).show_ui(ui, |ui| {
                     for day in Weekday::ALL {
                         ui.selectable_value(&mut settings.week_start, day, day.long());
                     }
@@ -363,7 +363,7 @@ impl MicroParquetApp {
                             ui.add(egui::Label::new(egui::RichText::new(title).color(tk.ink)).truncate()).on_hover_text(title);
                         });
                         let name = format!("Date column: {}", title);
-                        let c = egui::ComboBox::from_id_salt(("model_cal_link", *id)).width(theme::MODEL_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text(current.clone().unwrap_or_else(|| "No date link".to_string())).show_ui(ui, |ui| {
+                        let c = crate::ui::kit::controls::combo::from_id_salt(("model_cal_link", *id)).width(theme::MODEL_COMBO_W).height(theme::CHART_PICKER_POPUP_H).selected_text(current.clone().unwrap_or_else(|| "No date link".to_string())).show_ui(ui, |ui| {
                             if ui.selectable_label(current.is_none(), "No date link").clicked() {
                                 link_change = Some((*id, None));
                             }
@@ -470,13 +470,13 @@ impl MicroParquetApp {
                 }
                 ui.add(egui::Label::new(egui::RichText::new("The date the model reports as of. Balances, windows and the status bar use it.").size(theme::TEXT_LABEL).color(tk.muted)).wrap());
                 ui.add_space(theme::SPACE_S);
-                let r = ui.radio(latest_choice, "Latest data");
+                let r = crate::ui::kit::controls::radio(ui, latest_choice, "Latest data");
                 rects.radios.push(("Latest data".to_string(), r.rect));
                 if r.clicked() {
                     pick_latest = true;
                 }
                 ui.horizontal_wrapped(|ui| {
-                    let r = ui.radio(!latest_choice, "A date");
+                    let r = crate::ui::kit::controls::radio(ui, !latest_choice, "A date");
                     rects.radios.push(("A date".to_string(), r.rect));
                     let e = ui.add(egui::TextEdit::singleline(&mut text).desired_width(theme::FIELD_W_VALUE).hint_text("24/11/2026"));
                     rects.as_of_box = Some(e.rect);

@@ -138,6 +138,15 @@ impl Pen<'_> {
         self.out.texts.push(l);
         r
     }
+    /// Text in the prototype's `font-weight="700"`.
+    #[allow(clippy::too_many_arguments)]
+    fn put_bold(&mut self, text: &str, size: f32, x: f32, y: f32, align: Align, colour: Color32, role: Role) -> Rect {
+        let mut l = self.text_at(text, size, true, x, y, align, colour, role);
+        l.face = Face::Bold;
+        let r = l.rect;
+        self.out.texts.push(l);
+        r
+    }
     fn line(&mut self, a: (f32, f32), b: (f32, f32), w: f32, col: Color32) {
         let (a, b) = (self.p(a.0, a.1), self.p(b.0, b.1));
         self.out.prims.push(Prim::Line { a, b, w: (w * self.s).max(1.0), col });
@@ -552,7 +561,11 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
             }
             let bold = sp.kind == StepKind::End;
             let shown = fit_text(&sp.label, cat_w * pen.s, &|s: &str| pen.m.size(s, pen.pt(p::CATEGORY_PT), bold).x);
-            pen.put(&shown, p::CATEGORY_PT, bold, cx, vh - pad_b + p::CATEGORY_DY, Align::Middle, pen.text, Role::Category);
+            if bold {
+                pen.put_bold(&shown, p::CATEGORY_PT, cx, vh - pad_b + p::CATEGORY_DY, Align::Middle, pen.text, Role::Category);
+            } else {
+                pen.put(&shown, p::CATEGORY_PT, false, cx, vh - pad_b + p::CATEGORY_DY, Align::Middle, pen.text, Role::Category);
+            }
         }
     } else {
         for (i, (cat, v)) in vals.iter().enumerate() {
@@ -778,7 +791,7 @@ fn donut(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
     pen.put("Total", p::TOTAL_WORD_PT, false, cx, cy - 4.0, Align::Middle, text, Role::Centre);
     let tot = f.text(total, if vk == ValueKind::Count { 0 } else { 1 });
     let tot = fit_text(&tot, (ir * 2.0 - 8.0) * pen.s, &|s: &str| pen.m.size(s, pen.pt(p::TOTAL_PT), true).x);
-    pen.put(&tot, p::TOTAL_PT, true, cx, cy + 15.0, Align::Middle, text, Role::Centre);
+    pen.put_bold(&tot, p::TOTAL_PT, cx, cy + 15.0, Align::Middle, text, Role::Centre);
     // the legend: every slice with its share
     let lx = vw * p::LEGEND_X;
     let room = vw - lx - 8.0;

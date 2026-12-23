@@ -72,7 +72,7 @@ impl MicroParquetApp {
 
                     ui.horizontal(|ui| {
                         ui.label("Bucketing Preset:");
-                        egui::ComboBox::from_id_salt("alm_preset_combo")
+                        crate::ui::kit::controls::combo::from_id_salt("alm_preset_combo")
                             .selected_text(&selected_name)
                             .show_ui(ui, |ui| {
                                 for (idx, preset) in self.buckets.presets.iter().enumerate() {
@@ -183,7 +183,7 @@ impl MicroParquetApp {
                         ui.separator();
                     }
 
-                    ui.checkbox(
+                    crate::ui::kit::controls::checkbox(ui, 
                         &mut self.buckets.null_sight,
                         "Treat Null Maturity Dates (e.g. Current/Savings) as Sight/Overnight",
                     );

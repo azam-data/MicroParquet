@@ -137,7 +137,7 @@ impl MicroParquetApp {
                         } else {
                             self.shock.side_col.clone()
                         };
-                        egui::ComboBox::from_id_salt("shk_side")
+                        crate::ui::kit::controls::combo::from_id_salt("shk_side")
                             .selected_text(shown)
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(
@@ -169,7 +169,7 @@ impl MicroParquetApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Beta file:");
                         let shown = if self.shock.beta_file.is_empty() { "(none: every product 100%)".to_string() } else { self.shock.beta_file.clone() };
-                        egui::ComboBox::from_id_salt("shk_beta").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
+                        crate::ui::kit::controls::combo::from_id_salt("shk_beta").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.shock.beta_file, String::new(), "(none: every product 100%)");
                             for f in self.shock.beta_files.clone() {
                                 ui.selectable_value(&mut self.shock.beta_file, f.clone(), f);
@@ -187,7 +187,7 @@ impl MicroParquetApp {
                         ui.label("Files are in portable_data/betas; a product that is not in the file passes 100%.");
                     });
                     ui.horizontal_wrapped(|ui| {
-                        ui.checkbox(&mut self.shock.use_floor, "Floor the shocked rate at");
+                        crate::ui::kit::controls::checkbox(ui, &mut self.shock.use_floor, "Floor the shocked rate at");
                         ui.add_enabled(self.shock.use_floor, egui::DragValue::new(&mut self.shock.floor_pct).speed(0.05).suffix("%")); // not a size: drag speed
                         ui.label("A fall in the rate stops at the floor; the change is cut to fit.");
                     });

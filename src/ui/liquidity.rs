@@ -173,7 +173,7 @@ impl MicroParquetApp {
                 ui.horizontal_wrapped(|ui| {
                     field_label(ui, &tk, "Liquidity map");
                     let files = s.map_files.clone();
-                    let r = egui::ComboBox::from_id_salt("liq_map").width(theme::LIQ_MAP_COMBO_W).selected_text(if s.map_sel.is_empty() { "Choose\u{2026}".to_string() } else { s.map_sel.clone() }).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("liq_map").width(theme::LIQ_MAP_COMBO_W).selected_text(if s.map_sel.is_empty() { "Choose\u{2026}".to_string() } else { s.map_sel.clone() }).show_ui(ui, |ui| {
                         for f in &files {
                             ui.selectable_value(&mut s.map_sel, f.clone(), f.as_str());
                         }
@@ -190,7 +190,7 @@ impl MicroParquetApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     field_label(ui, &tk, "Balance sign");
-                    let r = egui::ComboBox::from_id_salt("liq_sign").width(theme::LIQ_SIGN_COMBO_W).selected_text(s.sign.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("liq_sign").width(theme::LIQ_SIGN_COMBO_W).selected_text(s.sign.label()).show_ui(ui, |ui| {
                         for v in [BalanceSign::DebitPositive, BalanceSign::NormalSide] {
                             ui.selectable_value(&mut s.sign, v, v.label());
                         }
@@ -202,7 +202,7 @@ impl MicroParquetApp {
                     let r = col_combo(ui, "liq_mat", &mut s.maturity_col, &cols, true);
                     rects.controls.push(("Residual maturity column".to_string(), r));
                     field_label(ui, &tk, "in");
-                    let r = egui::ComboBox::from_id_salt("liq_unit").width(theme::CF_DEFAULT_W).selected_text(s.maturity_unit.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("liq_unit").width(theme::CF_DEFAULT_W).selected_text(s.maturity_unit.label()).show_ui(ui, |ui| {
                         for u in MaturityUnit::ALL {
                             ui.selectable_value(&mut s.maturity_unit, u, u.label());
                         }

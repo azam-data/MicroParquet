@@ -82,7 +82,7 @@ impl MicroParquetApp {
                         } else {
                             self.shock.side_col.clone()
                         };
-                        egui::ComboBox::from_id_salt("dur_side")
+                        crate::ui::kit::controls::combo::from_id_salt("dur_side")
                             .selected_text(shown)
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(

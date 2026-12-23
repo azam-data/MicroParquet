@@ -173,7 +173,7 @@ impl MicroParquetApp {
                 let grid = egui::Grid::new("cl_migration_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
                     let mut combo = |ui: &mut egui::Ui, label: &str, id: &str, current: String, options: Vec<(usize, String)>, pick: &mut dyn FnMut(usize)| {
                         ui.label(label);
-                        let r = egui::ComboBox::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(current).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(current).show_ui(ui, |ui| {
                             for (i, text) in &options {
                                 if ui.selectable_label(false, text).clicked() {
                                     pick(*i);
@@ -209,18 +209,18 @@ impl MicroParquetApp {
                     self.cl_migration.segment_col = seg;
                     ui.label("Show:");
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut self.cl_migration.measure, MigrationMeasure::Balance, "Balance (BDT)");
-                        ui.radio_value(&mut self.cl_migration.measure, MigrationMeasure::Count, "Number of accounts");
+                        crate::ui::kit::controls::radio_value(ui, &mut self.cl_migration.measure, MigrationMeasure::Balance, "Balance (BDT)");
+                        crate::ui::kit::controls::radio_value(ui, &mut self.cl_migration.measure, MigrationMeasure::Count, "Number of accounts");
                     });
                     ui.end_row();
                     ui.label("Balance basis:");
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut self.cl_migration.balance_basis, MigrationBasis::Previous, "Previous month (default)");
-                        ui.radio_value(&mut self.cl_migration.balance_basis, MigrationBasis::Current, "Current month");
+                        crate::ui::kit::controls::radio_value(ui, &mut self.cl_migration.balance_basis, MigrationBasis::Previous, "Previous month (default)");
+                        crate::ui::kit::controls::radio_value(ui, &mut self.cl_migration.balance_basis, MigrationBasis::Current, "Current month");
                     });
                     ui.end_row();
                     ui.label("");
-                    ui.checkbox(&mut self.cl_migration.pct_of_row, "As % of the previous grade's row total");
+                    crate::ui::kit::controls::checkbox(ui, &mut self.cl_migration.pct_of_row, "As % of the previous grade's row total");
                     ui.end_row();
                 });
                 rects.grid = grid.response.rect;

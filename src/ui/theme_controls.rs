@@ -1,0 +1,124 @@
+//! v6 RS: sizes and colours of the shared form controls and the dialog frame, from Pivotry-v6.html's CSS
+//! (`.pv-btn`, `input[type=checkbox]`, `input[type=radio]`, `select`, `input[type=text]`, `#semi-dialog`, `.pv-scrim`).
+
+use eframe::egui::{self, Color32};
+
+/// Text in controls and old windows: the dialogs' `text-[12px]` (the page body is 12.5 px, buttons 11.5 px; egui draws a
+/// button's text in the body style, so one size serves both).
+pub const TEXT_CONTROL: f32 = 12.0;
+/// Small text (`text-[11px]` hints).
+pub const TEXT_CONTROL_SMALL: f32 = 11.0;
+/// `.pv-btn`: `padding: 4px 10px`.
+pub const BUTTON_PAD: egui::Vec2 = egui::vec2(10.0, 4.0);
+/// `.pv-btn` height: 11.5 px text at line height 1.4, 4 px padding above and below, 1 px border.
+pub const CONTROL_H: f32 = 26.0;
+
+/// `input[type=checkbox]` / `input[type=radio]`: `width: 14px; height: 14px`.
+pub const CHECK_BOX: f32 = 14.0;
+/// `border-radius: 3px`.
+pub const CHECK_RADIUS: f32 = 3.0;
+/// `border: 1.5px solid var(--border-strong)`.
+pub const CHECK_STROKE: f32 = 1.5;
+/// The tick: `border-left/bottom: 1.8px solid #fff`.
+pub const CHECK_TICK: f32 = 1.8;
+/// `label.flex.items-center.gap-1.5`: 0.375 rem at the prototype's 12.5 px root.
+pub const CHECK_GAP: f32 = 4.6875;
+/// A tick box line: 12 px text at line height 1.4, plus a little room.
+pub const CHECK_ROW_H: f32 = 18.0;
+/// A control that can't be used is drawn at half strength.
+pub const CHECK_DISABLED_ALPHA: f32 = 0.5;
+/// `input[type=radio]:checked::after`: a 7 px dot.
+pub const RADIO_DOT: f32 = 7.0;
+
+/// A `select`'s chevron (Chrome on Windows): 8 x 4 px, 1.5 px line.
+pub const CHEVRON_W: f32 = 8.0;
+pub const CHEVRON_H: f32 = 4.0;
+pub const CHEVRON_STROKE: f32 = 1.5;
+
+/// A section caption / table heading: `text-[10.5px]` with `tracking-wider` (0.05 em).
+pub const CAPTION_PT: f32 = 10.5;
+pub const CAPTION_TRACKING: f32 = 0.525;
+
+/// `#semi-dialog`: `rounded-xl` at the 12.5 px root.
+pub const DIALOG_RADIUS: f32 = 9.375;
+/// The header row: `px-5 py-3` around a 14 px semibold title.
+pub const DIALOG_HEADER_H: f32 = 40.0;
+/// With a subtitle (`text-[11px]`) under the title.
+pub const DIALOG_HEADER_SUB_H: f32 = 54.0;
+/// `gap-2` between the header's buttons.
+pub const DIALOG_HEADER_GAP: f32 = 6.25;
+pub const DIALOG_HEADER_PAD_X: f32 = 15.625;
+pub const DIALOG_TITLE_PT: f32 = 14.0;
+/// Inside the dialog: `p-4`.
+pub const DIALOG_PAD: f32 = 12.5;
+
+/// `--shadow-lg`: `0 18px 48px rgba(15,23,42,.18)` light, `0 20px 54px rgba(0,0,0,.55)` dark.
+pub fn dialog_shadow(dark: bool) -> egui::Shadow {
+    if dark {
+        egui::Shadow { offset: [0, 20], blur: 54, spread: 0, color: Color32::from_black_alpha(140) }
+    } else {
+        egui::Shadow { offset: [0, 18], blur: 48, spread: 0, color: Color32::from_rgba_unmultiplied(15, 23, 42, 46) }
+    }
+}
+
+/// `--shadow-md`: `0 6px 20px rgba(15,23,42,.09)` light, `0 8px 24px rgba(0,0,0,.35)` dark (menus, popups).
+pub fn popup_shadow(dark: bool) -> egui::Shadow {
+    if dark {
+        egui::Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(89) }
+    } else {
+        egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_rgba_unmultiplied(15, 23, 42, 23) }
+    }
+}
+
+/// `--bg-hover`: `#F1F5F9` light, `#1C2938` dark.
+pub fn hover_fill(dark: bool) -> Color32 {
+    let p = micro_parquet::design::active_palette(dark);
+    crate::ui::theme::rgb(if dark { p.surfaces.surface_raised } else { p.surfaces.surface_sunken })
+}
+
+/// `.pv-btn-xs`: `padding: 2px 7px; font-size: 11px; border-radius: 5px`.
+pub const XS_PAD: egui::Vec2 = egui::vec2(7.0, 2.0);
+pub const XS_PT: f32 = 11.0;
+pub const XS_RADIUS: f32 = 5.0;
+/// 11 px text at line height 1.4, 2 px padding above and below, 1 px border.
+pub const XS_H: f32 = 21.0;
+
+/// A small button (`pv-btn pv-btn-xs`).
+pub fn xs_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = XS_PAD;
+        ui.spacing_mut().interact_size.y = XS_H;
+        ui.add(egui::Button::new(egui::RichText::new(text).size(XS_PT)).corner_radius(XS_RADIUS))
+    })
+    .inner
+}
+
+// ---- the Columns and types dialog (`openSchemaDialog`)
+/// `grid grid-cols-12 gap-3`: the gap, and the Reading options card's 8 of 12 columns.
+pub const SCHEMA_CARD_GAP: f32 = 9.375;
+pub const SCHEMA_READING_SHARE: f32 = 8.0 / 12.0;
+/// `flex flex-wrap gap-x-4 gap-y-2`.
+pub const SCHEMA_OPTION_GAP: f32 = 12.5;
+pub const SCHEMA_OPTION_GAP_Y: f32 = 6.25;
+/// Title lines: `w-14`.
+pub const SCHEMA_NUMBER_W: f32 = 43.75;
+/// `gap-1.5` between the small buttons.
+pub const SCHEMA_XS_GAP: f32 = 4.6875;
+/// The list: `text-[11.5px]`, cells `p-2`, a select `px-1.5 py-0.5`, the rename box `w-[130px] px-2 py-0.5`.
+pub const SCHEMA_LIST_PT: f32 = 11.5;
+pub const SCHEMA_CELL_PAD: f32 = 6.25;
+pub const SCHEMA_SELECT_PAD: egui::Vec2 = egui::vec2(4.6875, 1.5625);
+pub const SCHEMA_SELECT_H: f32 = 22.0;
+pub const SCHEMA_RENAME_W: f32 = 130.0;
+/// A row: `p-2` around a 22 px select, and its 1 px top line.
+pub const SCHEMA_ROW_H: f32 = 35.0;
+/// The heading row: `p-2` around 10.5 px text at line height 1.4.
+pub const SCHEMA_HEAD_H: f32 = 28.0;
+/// The samples: `mono text-[11px] pv-text-2`.
+pub const SCHEMA_SAMPLE_PT: f32 = 11.0;
+
+/// How strongly a dashboard card's scroll bar shows while the pointer is elsewhere, so a card cut off at its edge
+/// shows that it scrolls (the prototype's card is a browser box whose scroll bar Windows always draws).
+pub const DASH_SCROLL_DORMANT: f32 = 0.35;
+/// The columns list's frame top and bottom: a 1 px border and a 1 px inner margin on each side.
+pub const SCHEMA_LIST_EDGE: f32 = 4.0;

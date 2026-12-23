@@ -239,7 +239,7 @@ impl MicroParquetApp {
                         act = Some(Act::Save);
                     }
                     let saved = self.dq.saved.clone();
-                    let r = egui::ComboBox::from_id_salt("dq_open").selected_text("Open a rule set").show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("dq_open").selected_text("Open a rule set").show_ui(ui, |ui| {
                         for n in &saved {
                             if ui.selectable_label(*n == self.dq.opened_from, n).clicked() {
                                 act = Some(Act::Open(n.clone()));
@@ -280,7 +280,7 @@ impl MicroParquetApp {
                 theme::card(ui, "Add a rule", |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("Kind:");
-                        let r = egui::ComboBox::from_id_salt("dq_kind").selected_text(DQ_KINDS[self.dq.draft.kind.min(DQ_KINDS.len() - 1)]).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt("dq_kind").selected_text(DQ_KINDS[self.dq.draft.kind.min(DQ_KINDS.len() - 1)]).show_ui(ui, |ui| {
                             for (i, k) in DQ_KINDS.iter().enumerate() {
                                 ui.selectable_value(&mut self.dq.draft.kind, i, *k);
                             }
@@ -318,7 +318,7 @@ impl MicroParquetApp {
                             }
                             4 => {
                                 col_combo(ui, "dq_c1", "Column:", &mut dr.col, false, &mut rects);
-                                let r = egui::ComboBox::from_id_salt("dq_op").selected_text(dr.op.label()).show_ui(ui, |ui| {
+                                let r = crate::ui::kit::controls::combo::from_id_salt("dq_op").selected_text(dr.op.label()).show_ui(ui, |ui| {
                                     for o in [DqCompare::Ge, DqCompare::Le, DqCompare::Eq] {
                                         ui.selectable_value(&mut dr.op, o, o.label());
                                     }
@@ -328,7 +328,7 @@ impl MicroParquetApp {
                             }
                             5 => {
                                 col_combo(ui, "dq_c1", "Column:", &mut dr.col, false, &mut rects);
-                                let r = ui.checkbox(&mut dr.use_map, "Codes of the CL code map");
+                                let r = crate::ui::kit::controls::checkbox(ui, &mut dr.use_map, "Codes of the CL code map");
                                 rects.fields.push(("CL code map".to_string(), r.rect));
                                 let r = ui.add(egui::TextEdit::singleline(&mut dr.values).desired_width(theme::FIELD_W_SORT_LIST).hint_text("or the allowed values, separated by commas"));
                                 rects.fields.push(("Allowed values".to_string(), r.rect));

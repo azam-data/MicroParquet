@@ -411,7 +411,8 @@ fn drawn_schema_in(view_h: f32, rows: usize, columns: usize, parquet: bool) -> (
 fn schema_dialog_has_three_cards_with_these_headings() {
     let (r, texts, _) = drawn_schema(5, 30, false);
     let all: Vec<&str> = texts.iter().map(|(t, _)| t.as_str()).collect();
-    for h in ["Reading options", "Preview", "Columns"] {
+    // the prototype's two cards side by side, the columns list (its heading row) and the Preview, in caption capitals
+    for h in ["READING OPTIONS", "TEMPLATE & PRIVACY", "COLUMN NAME", "PREVIEW"] {
         assert!(all.contains(&h), "heading {h}: {all:?}");
     }
     // order: Reading options, Columns, Preview
@@ -435,18 +436,14 @@ fn reading_options_are_two_compact_rows_and_the_key_warning_is_a_tooltip() {
     let dialog_inner_w = theme::SCHEMA_DIALOG_W - 2.0 * theme::SPACE_M;
     assert!(r.reading.width() <= dialog_inner_w + 0.5, "row 1 is wider than the dialog: card {:?}", r.reading);
     assert!((reread_y - row1).abs() < 4.0, "Re-read on row 1");
-    // row 2: template and masking key
-    let row2 = y_of("Template:");
-    assert!(row2 > row1 + 10.0, "row 2 is below row 1");
-    for l in ["Masking key:", "not created"] {
-        if let Some((_, p)) = texts.iter().find(|(t, _)| t == l) {
-            assert!((p.y - row2).abs() < 4.0, "'{l}' is on row 2");
-        }
-    }
-    assert!(texts.iter().any(|(t, p)| t.contains("Save") && (p.y - row2).abs() < 4.0));
-    assert!(texts.iter().any(|(t, p)| t.contains("Import") && (p.y - row2).abs() < 4.0));
-    // the card holds the heading and two rows: compact
-    assert!(r.reading.height() < 4.0 * theme::DATA_ROW_H + 2.0 * theme::SPACE_M, "{:?}", r.reading);
+    // the Template & privacy card sits beside Reading options (the prototype's 8/12 and 4/12 split): its heading
+    // is on the same line, to the right, and Save and Load template share one row
+    let (reading_head, template_head) = (texts.iter().find(|(t, _)| t == "READING OPTIONS").map(|(_, p)| *p).expect("reading"), texts.iter().find(|(t, _)| t == "TEMPLATE & PRIVACY").map(|(_, p)| *p).expect("template"));
+    assert!((reading_head.y - template_head.y).abs() < 1.0 && template_head.x > reading_head.x + 0.5 * r.reading.width(), "{reading_head:?} {template_head:?}");
+    assert!((y_of("Save template") - y_of("Load template")).abs() < 1.0, "Save and Load template on one row");
+    assert!(texts.iter().any(|(t, p)| t.contains("Import") && (p.y - y_of("Masking key:")).abs() < 8.0), "Import beside the masking key");
+    // both cards together stay compact
+    assert!(r.reading.height() < 7.0 * theme::DATA_ROW_H + 2.0 * theme::SPACE_M, "{:?}", r.reading);
     // the long warning is not drawn in the dialog
     assert!(!texts.iter().any(|(t, _)| t.contains("Masks made with different keys")), "warning belongs in a tooltip");
 }
@@ -457,11 +454,8 @@ fn preview_is_five_rows_whatever_the_file_has() {
     assert!((heights[0] - heights[1]).abs() < 0.5 && (heights[1] - heights[2]).abs() < 0.5, "{heights:?}");
     // 5 rows, the header row and the card's heading and padding
     assert!(heights[2] >= theme::HEADER_ROW_H + 5.0 * theme::DATA_ROW_H, "{heights:?}");
-    // all five rows are visible without scrolling
-    let (_, texts, _) = drawn_schema(5, 30, false);
-    for r in 0..5 {
-        assert!(texts.iter().any(|(t, _)| *t == format!("v{r}")), "row {r} of the preview is drawn");
-    }
+    // RS: with the prototype's two cards on top, this 720 px test window scrolls the middle to reach the
+    // Preview's last rows; the full-height pop-out test checks every card is in view at 1920 x 1080
 }
 
 #[test]
@@ -471,8 +465,9 @@ fn columns_card_takes_the_remaining_height_but_never_less_than_its_minimum() {
         // where the visible middle ends
         let (r, _, middle) = drawn_schema_in(1100.0, 5, n, false);
         assert!((r.preview.bottom() - middle.bottom()).abs() < 1.5, "{n} columns: the Preview ends at {} but the middle at {}", r.preview.bottom(), middle.bottom());
+        // between them: the one-line footnote (Enter = lock and open ...)
         let gap = r.preview.top() - r.columns.bottom();
-        assert!(gap >= theme::SPACE_S && gap <= theme::SPACE_S + 8.0, "{n} columns: gap {gap}: {r:?}");
+        assert!(gap >= theme::SPACE_S && gap <= theme::SPACE_S + theme::DATA_ROW_H + 2.0 * theme::SPACE_M, "{n} columns: gap {gap}: {r:?}");
         assert!(r.columns.height() > theme::SCHEMA_COLUMNS_MIN_H, "{n} columns: {:?}", r.columns);
         // a short middle: the card keeps its minimum and the dialog scrolls
         let (r, _, _) = drawn_schema_in(300.0, 5, n, false);
@@ -483,13 +478,13 @@ fn columns_card_takes_the_remaining_height_but_never_less_than_its_minimum() {
 #[test]
 fn columns_heading_row_stays_above_the_rows() {
     let (r, texts, _) = drawn_schema(5, 400, false);
-    let head_y = texts.iter().find(|(t, _)| t == "Column Name").map(|(_, p)| p.y).expect("heading row");
+    let head_y = texts.iter().find(|(t, _)| t == "COLUMN NAME").map(|(_, p)| p.y).expect("heading row");
     let first_y = texts.iter().find(|(t, _)| t == "Column 0").map(|(_, p)| p.y).expect("first row");
     assert!(head_y < first_y, "{head_y} < {first_y}");
     // 400 rows do not make the card taller: it scrolls inside
     assert!(r.columns.height() < 700.0);
     for h in crate::ui::schema::schema_headers(micro_parquet::edition::HAS_BANKING).into_iter().skip(3) {
-        assert!(texts.iter().any(|(t, _)| t == h), "{h}");
+        assert!(texts.iter().any(|(t, _)| *t == h.to_uppercase()), "{h}");
     }
 }
 
@@ -649,10 +644,13 @@ fn schema_preview_and_columns_list_use_the_same_heading_style() {
         p
     }
     let p = collect_all(schema_modal(5, 10, false));
-    let type_head = if micro_parquet::edition::HAS_BANKING { "Target Data Type" } else { "Type" };
-    for h in ["Col0", "Column Name", type_head, "Sample Values"] {
+    // the Preview's column names stay bold; the columns list's headings are the prototype's captions
+    // (semibold capitals); both sit on the heading colour
+    let type_head = if micro_parquet::edition::HAS_BANKING { "TARGET DATA TYPE" } else { "TYPE" };
+    for h in ["Col0", "COLUMN NAME", type_head, "SAMPLE VALUES"] {
         let t = p.texts.iter().find(|(t, _, _)| t == h).unwrap_or_else(|| panic!("{h} not painted"));
-        assert_eq!(t.2, theme::family_bold(), "{h} is bold");
+        let face = if h == "Col0" { theme::family_bold() } else { theme::family_semibold() };
+        assert_eq!(t.2, face, "{h} face");
         assert!(
             p.rects.iter().any(|(r, c)| *c == tk.header_bg && r.contains(t.1 + egui::vec2(2.0, 4.0))),
             "{h} is on header_bg"
@@ -938,7 +936,9 @@ fn no_size_literal_is_left_outside_theme_rs() {
                     n,
                     "theme.rs"
                         | "theme_dashboard.rs"
+                        | "theme_controls.rs"
                         | "theme_datapage.rs"
+                        | "theme_dialog.rs"
                         | "theme_kpis.rs"
                         | "theme_measures.rs"
                         | "theme_pdf.rs"

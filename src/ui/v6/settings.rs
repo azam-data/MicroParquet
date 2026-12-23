@@ -186,7 +186,7 @@ impl MicroParquetApp {
         row(ui, w::ZOOM, |ui| {
             let mut picked: Option<f32> = None;
             let shown = zoom_option(current);
-            let r = egui::ComboBox::from_id_salt("settings_zoom")
+            let r = crate::ui::kit::controls::combo::from_id_salt("settings_zoom")
                 .selected_text(shown)
                 .show_ui(ui, |ui| {
                     for pct in w::ZOOM_CHOICES {
@@ -206,7 +206,7 @@ impl MicroParquetApp {
         });
         row(ui, w::RAIL_FOLDED, |ui| {
             let mut folded = !self.settings.rail_starts_open;
-            let r = ui.checkbox(&mut folded, "");
+            let r = crate::ui::kit::controls::checkbox(ui, &mut folded, "");
             rects.push((w::RAIL_FOLDED.to_string(), r.rect));
             if r.changed() {
                 self.settings.rail_starts_open = !folded;
@@ -219,7 +219,7 @@ impl MicroParquetApp {
                 .open_maximised
                 .or(self.settings.window_maximized)
                 .unwrap_or(true);
-            let r = ui.checkbox(&mut on, "");
+            let r = crate::ui::kit::controls::checkbox(ui, &mut on, "");
             rects.push((w::MAXIMISED.to_string(), r.rect));
             if r.changed() {
                 self.settings.open_maximised = Some(on);
@@ -228,8 +228,7 @@ impl MicroParquetApp {
         });
         // the two options the app already had and the prototype's Display section does not show
         row(ui, w::REDUCE_MOTION, |ui| {
-            let r = ui
-                .checkbox(&mut self.settings.reduce_motion, "")
+            let r = crate::ui::kit::controls::checkbox(ui, &mut self.settings.reduce_motion, "")
                 .on_hover_text(w::REDUCE_MOTION_TIP);
             rects.push(("Reduce motion".to_string(), r.rect));
             if r.changed() {
@@ -266,7 +265,7 @@ impl MicroParquetApp {
 
     fn settings_units(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
         row(ui, w::MONEY_IN, |ui| {
-            let r = egui::ComboBox::from_id_salt("settings_units")
+            let r = crate::ui::kit::controls::combo::from_id_salt("settings_units")
                 .selected_text(w::unit_choice(self.num_format))
                 .show_ui(ui, |ui| {
                     for fmt in w::UNIT_ORDER {
@@ -294,7 +293,7 @@ impl MicroParquetApp {
     fn settings_calendar(&mut self, ui: &mut egui::Ui, rects: Rects) {
         let mut cal = self.settings.calendar;
         row(ui, w::FY_STARTS, |ui| {
-            let r = egui::ComboBox::from_id_salt("settings_fy")
+            let r = crate::ui::kit::controls::combo::from_id_salt("settings_fy")
                 .selected_text(MONTHS_LONG[(cal.fy_start_month.clamp(1, 12) - 1) as usize])
                 .show_ui(ui, |ui| {
                     for (i, m) in MONTHS_LONG.iter().enumerate() {
@@ -304,7 +303,7 @@ impl MicroParquetApp {
             rects.push((w::FY_STARTS.to_string(), r.response.rect));
         });
         row(ui, w::WEEK_STARTS, |ui| {
-            let r = egui::ComboBox::from_id_salt("settings_week")
+            let r = crate::ui::kit::controls::combo::from_id_salt("settings_week")
                 .selected_text(cal.week_start.long())
                 .show_ui(ui, |ui| {
                     for day in Weekday::ALL {
@@ -497,7 +496,7 @@ impl MicroParquetApp {
     }
 
     fn settings_toolbar(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
-        let r = ui.checkbox(&mut self.show_summary_row, w::SUMMARY_STRIP);
+        let r = crate::ui::kit::controls::checkbox(ui, &mut self.show_summary_row, w::SUMMARY_STRIP);
         rects.push(("Summary row".to_string(), r.rect));
         // two columns, so the whole section is in view without scrolling: the side panel's tabs, then the Data view's buttons
         ui.columns(2, |cols| {
@@ -509,7 +508,7 @@ impl MicroParquetApp {
                     .side_panel_hidden
                     .iter()
                     .any(|n| n == t.name());
-                let r = ui.checkbox(&mut on, t.name());
+                let r = crate::ui::kit::controls::checkbox(ui, &mut on, t.name());
                 rects.push((format!("Tab {}", t.name()), r.rect));
                 if r.changed() {
                     self.set_side_tab_visible(t, on);
@@ -520,7 +519,7 @@ impl MicroParquetApp {
             for id in micro_parquet::commands::toolbar_buttons() {
                 let name = crate::ui::commands::toolbar_label(id);
                 let mut on = !self.settings.toolbar_hidden.iter().any(|n| n == name);
-                let r = ui.checkbox(&mut on, name);
+                let r = crate::ui::kit::controls::checkbox(ui, &mut on, name);
                 rects.push((format!("Button {name}"), r.rect));
                 if r.changed() {
                     self.settings.toolbar_hidden.retain(|n| n != name);

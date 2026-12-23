@@ -297,7 +297,7 @@ impl MicroParquetApp {
                 // a date column: its values are dates, or a part of them
                 if let Some((col, part)) = add.clone().filter(|(c, _)| date_cols.contains(c)) {
                     let shown = part.map(|p| p.label()).unwrap_or("Date");
-                    let r = egui::ComboBox::from_id_salt("chart_filter_by").width(theme::FIELD_W_OP).height(theme::CHART_PICKER_POPUP_H).selected_text(format!("By {}", shown)).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_filter_by").width(theme::FIELD_W_OP).height(theme::CHART_PICKER_POPUP_H).selected_text(format!("By {}", shown)).show_ui(ui, |ui| {
                         if ui.selectable_label(part.is_none(), "Date").clicked() && part.is_some() {
                             add = Some((col.clone(), None));
                             open_now = Some(FieldKey::column(&col));
@@ -324,7 +324,7 @@ impl MicroParquetApp {
             if let Some((col, part)) = add.clone().filter(|(c, _)| date_cols.contains(c)) {
                 ui.horizontal(|ui| {
                     let op_text = add_op.map(|o| o.label()).unwrap_or("is in list");
-                    let r = egui::ComboBox::from_id_salt("chart_filter_op").width(theme::FIELD_W_OP).height(theme::CHART_PICKER_POPUP_H).selected_text(op_text).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_filter_op").width(theme::FIELD_W_OP).height(theme::CHART_PICKER_POPUP_H).selected_text(op_text).show_ui(ui, |ui| {
                         if ui.selectable_label(add_op.is_none(), "is in list").clicked() {
                             add_op = None;
                             add_list = None;

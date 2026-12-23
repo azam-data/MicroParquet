@@ -119,7 +119,7 @@ impl MicroParquetApp {
                     rects.fields.push(("Months".to_string(), r.rect));
                     ui.end_row();
                     ui.label("Compare with:");
-                    let r = egui::ComboBox::from_id_salt("movers_basis").selected_text(self.movers.basis.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("movers_basis").selected_text(self.movers.basis.label()).show_ui(ui, |ui| {
                         for b in micro_parquet::movers::Basis::ALL {
                             ui.selectable_value(&mut self.movers.basis, b, b.label());
                         }

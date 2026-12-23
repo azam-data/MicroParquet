@@ -8,6 +8,7 @@
 
 pub mod buttons;
 pub mod chips;
+pub mod controls;
 pub mod dialogs;
 pub mod fields;
 pub mod gallery;

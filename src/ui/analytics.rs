@@ -25,7 +25,7 @@ impl MicroParquetApp {
             ui.add(egui::Label::new(egui::RichText::new("Extends the line chart in the Chart tab by 3 to 12 months, with 80% and 95% bands. It is an estimate, never a result.").color(tk.muted)).wrap());
             let mut on = self.chart.spec.forecast.is_some();
             let before = on;
-            ui.checkbox(&mut on, "Add a forecast to this chart");
+            crate::ui::kit::controls::checkbox(ui, &mut on, "Add a forecast to this chart");
             if on != before {
                 self.chart.spec.forecast = on.then(ForecastSpec::default);
             }
@@ -44,7 +44,7 @@ impl MicroParquetApp {
                 ui.add(egui::DragValue::new(&mut f.horizon).range(3..=12));
                 ui.end_row();
                 ui.label("Model");
-                egui::ComboBox::from_id_salt("forecast_model").selected_text(f.model.label()).show_ui(ui, |ui| {
+                crate::ui::kit::controls::combo::from_id_salt("forecast_model").selected_text(f.model.label()).show_ui(ui, |ui| {
                     for m in ModelPick::ALL {
                         ui.selectable_value(&mut f.model, m, m.label());
                     }
@@ -52,14 +52,14 @@ impl MicroParquetApp {
                 ui.end_row();
                 if self.chart.spec.series.is_some() {
                     ui.label("Series");
-                    egui::ComboBox::from_id_salt("forecast_show").selected_text(if f.show == ForecastShow::Total { "Forecast each, show the total" } else { "Forecast and show each" }).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt("forecast_show").selected_text(if f.show == ForecastShow::Total { "Forecast each, show the total" } else { "Forecast and show each" }).show_ui(ui, |ui| {
                         ui.selectable_value(&mut f.show, ForecastShow::Total, "Forecast each, show the total");
                         ui.selectable_value(&mut f.show, ForecastShow::EachSeries, "Forecast and show each");
                     });
                     ui.end_row();
                 }
             });
-            ui.checkbox(&mut f.clean_outliers, "Set unusual months aside before fitting").on_hover_text("A month far from its neighbours (and from its usual calendar-month pattern) is flagged below and replaced by what its neighbours say, for the fit only. The chart still shows the real value.");
+            crate::ui::kit::controls::checkbox(ui, &mut f.clean_outliers, "Set unusual months aside before fitting").on_hover_text("A month far from its neighbours (and from its usual calendar-month pattern) is flagged below and replaced by what its neighbours say, for the fit only. The chart still shows the real value.");
             // manual adjustments: "+200 Cr in March"
             ui.label(theme::semibold("Adjustments").color(tk.muted));
             let (y0, m0) = self.chart.data.as_ref().and_then(|d| d.categories.last().and_then(|c| parse_month(c))).map(|(y, m)| if m == 12 { (y + 1, 1) } else { (y, m + 1) }).unwrap_or((2027, 1));
@@ -67,7 +67,7 @@ impl MicroParquetApp {
             let names: Vec<String> = self.chart.data.as_ref().map(|d| d.kept_series.clone()).unwrap_or_default();
             for (i, o) in f.overlays.iter_mut().enumerate() {
                 ui.horizontal_wrapped(|ui| {
-                    egui::ComboBox::from_id_salt(("forecast_ov_m", i)).width(theme::FORECAST_MONTH_W).selected_text(MONTHS[(o.month.clamp(1, 12) - 1) as usize]).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt(("forecast_ov_m", i)).width(theme::FORECAST_MONTH_W).selected_text(MONTHS[(o.month.clamp(1, 12) - 1) as usize]).show_ui(ui, |ui| {
                         for (k, m) in MONTHS.iter().enumerate() {
                             ui.selectable_value(&mut o.month, k as u32 + 1, *m);
                         }
@@ -77,7 +77,7 @@ impl MicroParquetApp {
                     if ui.add(egui::DragValue::new(&mut cr).speed(1.0).suffix(" Cr")).changed() {
                         o.amount = cr * CRORE;
                     }
-                    ui.checkbox(&mut o.from_here, "and after");
+                    crate::ui::kit::controls::checkbox(ui, &mut o.from_here, "and after");
                     if ui.small_button("Remove").clicked() {
                         remove = Some(i);
                     }
@@ -125,7 +125,7 @@ impl MicroParquetApp {
             ui.add(egui::Label::new(egui::RichText::new("Draws a target line on a column, bar, line or area chart, with red, amber and green zones behind it.").color(tk.muted)).wrap());
             let mut on = self.chart.spec.target.is_some();
             let before = on;
-            ui.checkbox(&mut on, "Add a target to this chart");
+            crate::ui::kit::controls::checkbox(ui, &mut on, "Add a target to this chart");
             if on != before {
                 self.chart.spec.target = on.then(ChartTarget::default);
             }
@@ -136,7 +136,7 @@ impl MicroParquetApp {
                 ui.label("Target");
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut t.value).speed(1.0));
-                    egui::ComboBox::from_id_salt("target_unit").width(theme::ANALYTICS_UNIT_W).selected_text(t.unit.label()).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt("target_unit").width(theme::ANALYTICS_UNIT_W).selected_text(t.unit.label()).show_ui(ui, |ui| {
                         for u in [KpiUnit::Crore, KpiUnit::Lakh, KpiUnit::Million, KpiUnit::Absolute, KpiUnit::Percent, KpiUnit::Thousand, KpiUnit::Billion] {
                             ui.selectable_value(&mut t.unit, u, u.label());
                         }
@@ -144,7 +144,7 @@ impl MicroParquetApp {
                 });
                 ui.end_row();
                 ui.label("Good is");
-                egui::ComboBox::from_id_salt("target_dir").selected_text(if t.direction == Direction::Up { "Up (income, deposits)" } else { "Down (cost, NPL)" }).show_ui(ui, |ui| {
+                crate::ui::kit::controls::combo::from_id_salt("target_dir").selected_text(if t.direction == Direction::Up { "Up (income, deposits)" } else { "Down (cost, NPL)" }).show_ui(ui, |ui| {
                     ui.selectable_value(&mut t.direction, Direction::Up, "Up (income, deposits)");
                     ui.selectable_value(&mut t.direction, Direction::Down, "Down (cost, NPL)");
                 });
@@ -159,7 +159,7 @@ impl MicroParquetApp {
                 ui.add(egui::TextEdit::singleline(&mut t.label).hint_text("Target").desired_width(theme::ANALYTICS_TEXT_W));
                 ui.end_row();
             });
-            ui.checkbox(&mut t.show_bands, "Show the red, amber and green zones");
+            crate::ui::kit::controls::checkbox(ui, &mut t.show_bands, "Show the red, amber and green zones");
             if self.chart.spec.target.as_ref() != Some(&t) {
                 self.chart.spec.target = Some(t);
             }
@@ -193,7 +193,7 @@ impl MicroParquetApp {
                 let shown = if w.active.is_empty() { "None (actuals)".to_string() } else { w.active.clone() };
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Scenario");
-                    egui::ComboBox::from_id_salt("whatif_active").selected_text(shown).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt("whatif_active").selected_text(shown).show_ui(ui, |ui| {
                         ui.selectable_value(&mut w.active, String::new(), "None (actuals)");
                         for s in w.scenarios.iter() {
                             ui.selectable_value(&mut w.active, s.name.clone(), s.name.clone());
@@ -252,7 +252,7 @@ impl MicroParquetApp {
                 let mut pick = cur;
                 ui.horizontal(|ui| {
                     ui.label(name);
-                    egui::ComboBox::from_id_salt(("whatif_role", name)).selected_text(match pick { None => "Not changed", Some(Role::Volume) => "Volume", Some(Role::Rate) => "Rate" }).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt(("whatif_role", name)).selected_text(match pick { None => "Not changed", Some(Role::Volume) => "Volume", Some(Role::Rate) => "Rate" }).show_ui(ui, |ui| {
                         ui.selectable_value(&mut pick, None, "Not changed");
                         if vol.is_ok() {
                             ui.selectable_value(&mut pick, Some(Role::Volume), "Volume");

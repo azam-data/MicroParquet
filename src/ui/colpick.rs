@@ -104,11 +104,9 @@ impl SearchCombo {
             let inner = rect.shrink2(pad);
             let pos = egui::Align2::LEFT_CENTER.align_size_within_rect(galley.size(), inner).min;
             ui.painter().galley(pos, galley, v.text_color());
-            // the same small triangle as egui's combo box
+            // the prototype's chevron, as every other select
             let icon = egui::Align2::RIGHT_CENTER.align_size_within_rect(egui::vec2(icon_w, icon_w), inner).expand(v.expansion);
-            let r = egui::Rect::from_center_size(icon.center(), egui::vec2(icon.width() * theme::PICK_ICON_W_SHARE, icon.height() * theme::PICK_ICON_H_SHARE));
-            let pts = if below { vec![r.left_top(), r.right_top(), r.center_bottom()] } else { vec![r.left_bottom(), r.right_bottom(), r.center_top()] };
-            ui.painter().add(egui::Shape::convex_polygon(pts, v.fg_stroke.color, v.fg_stroke));
+            crate::ui::kit::controls::chevron(ui, icon, &v, open);
         }
         // the click that opens the list is not a choice in it
         let opened_now = response.clicked();

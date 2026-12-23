@@ -53,6 +53,8 @@ impl Measure for ApproxMeasure {
 pub enum Face {
     Regular,
     Semibold,
+    /// `font-weight="700"` (the donut's total, the waterfall's "Total"); measured as semibold.
+    Bold,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -393,12 +395,12 @@ struct Builder<'a> {
 
 impl<'a> Builder<'a> {
     fn size(&self, s: &str, pt: f32, face: Face) -> Vec2 {
-        self.m.size(&t::tidy(s), pt, face == Face::Semibold)
+        self.m.size(&t::tidy(s), pt, face != Face::Regular)
     }
 
     fn width_fn(&self, pt: f32, face: Face) -> impl Fn(&str) -> f32 + 'a {
         let m = self.m;
-        move |s: &str| m.size(&t::tidy(s), pt, face == Face::Semibold).x
+        move |s: &str| m.size(&t::tidy(s), pt, face != Face::Regular).x
     }
 
     fn rect_for(&self, s: &str, pt: f32, face: Face, anchor: Anchor, at: Pos2) -> Rect {
@@ -625,7 +627,7 @@ impl ChartLayout {
         let texts: Vec<serde_json::Value> = self
             .texts
             .iter()
-            .map(|t| json!({"text": t.text, "r": rc(t.rect), "pt": t.pt, "semibold": t.face == Face::Semibold, "col": col(t.colour), "angle": t.angle}))
+            .map(|t| json!({"text": t.text, "r": rc(t.rect), "pt": t.pt, "semibold": t.face != Face::Regular, "col": col(t.colour), "angle": t.angle}))
             .collect();
         json!({"rect": rc(self.rect), "height": self.needed_height.max(self.rect.height()), "surface": col(self.surface), "prims": prims, "texts": texts})
     }

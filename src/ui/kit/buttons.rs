@@ -192,7 +192,7 @@ pub fn segmented_control<T: Copy + PartialEq>(
 /// Kit checkbox with focus ring and optional disabled explanation.
 pub fn checkbox(ui: &mut egui::Ui, checked: &mut bool, label: &str, disabled_reason: Option<&str>) -> egui::Response {
     let enabled = disabled_reason.is_none();
-    let resp = ui.add_enabled(enabled, egui::Checkbox::new(checked, label));
+    let resp = ui.add_enabled_ui(enabled, |ui| super::controls::checkbox(ui, checked, label)).inner;
     paint_focus_ring(ui, &resp, radius::CHIP);
     apply_disabled_reason(resp, disabled_reason)
 }
@@ -200,7 +200,7 @@ pub fn checkbox(ui: &mut egui::Ui, checked: &mut bool, label: &str, disabled_rea
 /// Kit radio button with focus ring and optional disabled explanation.
 pub fn radio(ui: &mut egui::Ui, selected: bool, label: &str, disabled_reason: Option<&str>) -> egui::Response {
     let enabled = disabled_reason.is_none();
-    let resp = ui.add_enabled(enabled, egui::RadioButton::new(selected, label));
+    let resp = ui.add_enabled_ui(enabled, |ui| super::controls::radio(ui, selected, label)).inner;
     paint_focus_ring(ui, &resp, radius::CHIP);
     apply_disabled_reason(resp, disabled_reason)
 }

@@ -68,7 +68,11 @@ pub fn layout_svg(l: &ChartLayout, alt: &str) -> String {
         }
     }
     for t in &l.texts {
-        let weight = if t.face == Face::Semibold { " font-weight=\"600\"" } else { "" };
+        let weight = match t.face {
+            Face::Semibold => " font-weight=\"600\"",
+            Face::Bold => " font-weight=\"700\"",
+            Face::Regular => "",
+        };
         if t.angle != 0.0 {
             // an angled category label: it ends at the right of its box and runs up to the right
             let p = Pos2::new(t.rect.left(), t.rect.bottom());

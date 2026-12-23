@@ -1301,7 +1301,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         if ui.button("Draw the box again").on_hover_text("The next drag on the page draws a new box round the table").clicked() {
             self.redraw = true;
         }
-        ui.checkbox(&mut bt.follow_headings, "Columns follow the headings").on_hover_text(
+        crate::ui::kit::controls::checkbox(ui, &mut bt.follow_headings, "Columns follow the headings").on_hover_text(
             "For a report whose columns of numbers change from issue to issue (5 weeks on the 21st, 7 at the month end): each issue's headings and column lines are found afresh. The text columns on the left must stay as they are, or the table is refused.",
         );
 
@@ -1313,11 +1313,11 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         let every_before = bt.every_page;
         let goes_on_before = goes_on;
         ui.add_enabled_ui(!bt.every_page && !last_page, |ui| {
-            ui.checkbox(&mut goes_on, "The table goes on to the next page").on_hover_text("Draw the rest of the table on the next page too; the column lines are the same on both pages");
+            crate::ui::kit::controls::checkbox(ui, &mut goes_on, "The table goes on to the next page").on_hover_text("Draw the rest of the table on the next page too; the column lines are the same on both pages");
         });
         let mut every = bt.every_page;
         ui.add_enabled_ui(!goes_on, |ui| {
-            ui.checkbox(&mut every, "Read every page like this one").on_hover_text("For a file with one table per page (one month per page): every page with the anchor words is read the same way, as one table with a Page column");
+            crate::ui::kit::controls::checkbox(ui, &mut every, "Read every page like this one").on_hover_text("For a file with one table per page (one month per page): every page with the anchor words is read the same way, as one table with a Page column");
         });
         if goes_on && self.part == 0 && bt.next_area.is_some() || goes_on && self.part == 1 {
             ui.horizontal(|ui| {
@@ -1332,8 +1332,8 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         ui.add_space(theme::SPACE_S);
         if bt.shape != TableShape::Picks {
             ui.label(egui::RichText::new("Output").strong());
-            ui.radio_value(&mut bt.shape, TableShape::AsIs, "As it is (rows and columns like the PDF)");
-            ui.radio_value(&mut bt.shape, TableShape::Long, "Long format (one row per number)");
+            crate::ui::kit::controls::radio_value(ui, &mut bt.shape, TableShape::AsIs, "As it is (rows and columns like the PDF)");
+            crate::ui::kit::controls::radio_value(ui, &mut bt.shape, TableShape::Long, "Long format (one row per number)");
         } else {
             let grid = match &self.preview {
                 Some(Ok(g)) => Some(g),
@@ -1343,15 +1343,15 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         }
         ui.add_space(theme::SPACE_S);
         ui.label(egui::RichText::new("Rules").strong());
-        ui.checkbox(&mut self.recipe.rules.join_wrapped_labels, "Names run onto two lines").on_hover_text("A name printed over two lines with its numbers beside one of them is read as one row");
+        crate::ui::kit::controls::checkbox(ui, &mut self.recipe.rules.join_wrapped_labels, "Names run onto two lines").on_hover_text("A name printed over two lines with its numbers beside one of them is read as one row");
         if self.recipe.rules.join_wrapped_labels {
             ui.horizontal(|ui| {
                 ui.label("Section headings contain");
                 ui.add(egui::TextEdit::singleline(&mut self.headings_text).hint_text("Banks").desired_width(theme::PDF_MAKER_FIELD_W));
             });
         }
-        ui.checkbox(&mut self.recipe.rules.strip_serial_numbers, "Drop serial numbers in front of names");
-        if ui.checkbox(&mut self.year_from_title, "Add the year from the title to headings").on_hover_text("A heading such as \"01-04 July\" gets the year of the title above the table").changed() {
+        crate::ui::kit::controls::checkbox(ui, &mut self.recipe.rules.strip_serial_numbers, "Drop serial numbers in front of names");
+        if crate::ui::kit::controls::checkbox(ui, &mut self.year_from_title, "Add the year from the title to headings").on_hover_text("A heading such as \"01-04 July\" gets the year of the title above the table").changed() {
             self.refresh_year(scan);
         }
         if self.year_from_title {
@@ -1363,7 +1363,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         if self.recipe.box_table.as_ref().is_some_and(|b| b.shape == TableShape::Long) {
             use micro_parquet::pdf_publications::SubtotalHandling;
             let mut drop = self.recipe.rules.subtotal_handling == SubtotalHandling::Drop;
-            if ui.checkbox(&mut drop, "Leave out Total and Sub Total rows").on_hover_text("Otherwise they are kept and marked, so they are never added in with the rows they total").changed() {
+            if crate::ui::kit::controls::checkbox(ui, &mut drop, "Leave out Total and Sub Total rows").on_hover_text("Otherwise they are kept and marked, so they are never added in with the rows they total").changed() {
                 self.recipe.rules.subtotal_handling = if drop { SubtotalHandling::Drop } else { SubtotalHandling::Tag };
             }
         }

@@ -543,7 +543,7 @@ fn wrapped(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: 
 /// The number's size: 26 px, smaller only when the number would not fit the card (it is never cut).
 fn value_size(ui: &egui::Ui, text: &str, width: f32) -> f32 {
     let size = theme::KPIS_VALUE_TEXT;
-    let g = galley(ui, text, size, theme::family_mono_semibold(), egui::Color32::WHITE, None);
+    let g = galley(ui, text, size, theme::family_mono_bold(), egui::Color32::WHITE, None);
     if g.size().x <= width {
         size
     } else {
@@ -593,7 +593,7 @@ fn paint_card(ui: &mut egui::Ui, r: egui::Rect, k: &KpiCard, selected: bool, m: 
     y += th + theme::KPIS_VALUE_TOP;
     // the number
     let size = value_size(ui, &k.kv.value_text, inner.width());
-    let g = wrapped(ui, &k.kv.value_text, size, theme::family_mono_semibold(), c.text, f32::INFINITY, theme::KPIS_LINE);
+    let g = wrapped(ui, &k.kv.value_text, size, theme::family_mono_bold(), c.text, f32::INFINITY, theme::KPIS_LINE);
     ui.painter().galley(egui::pos2(inner.left(), y), g, c.text);
     y += lh(size) + theme::KPIS_DELTA_TOP;
     // the change and what it is against (or the target, or why there is no number)

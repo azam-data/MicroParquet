@@ -197,7 +197,9 @@ pub(crate) fn assert_rules(s: &ChartShown, window: egui::Rect, what: &str) {
     for m in l.marks.iter().filter(|m| matches!(m.kind, MarkKind::Bar | MarkKind::Segment)) {
         let horizontal = l.panels.get(m.panel).map(|p| p.horizontal).unwrap_or(false);
         let thick = if horizontal { m.rect.height() } else { m.rect.width() };
-        assert!(hist || thick <= ct::BAR_MAX_PX + 0.01, "{what}: a bar {:?} is {thick} px thick", m.rect);
+        // RS: old chart tabs on a dashboard now take the prototype's look, whose bars are up to 48 px wide (28 px tall when lying down)
+        let cap = ct::BAR_MAX_PX.max(if horizontal { micro_parquet::charts::tokens::proto::HBAR_MAX_H } else { micro_parquet::charts::tokens::proto::BAR_MAX_W });
+        assert!(hist || thick <= cap + 0.01, "{what}: a bar {:?} is {thick} px thick", m.rect);
     }
 }
 
@@ -475,8 +477,9 @@ fn scroll_clear_of_header(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&Rig) 
         let mut dir = -120.0;
         if let Some(r) = rect_of(rig) {
             // the status bar ends on a whole pixel (v6 PX), so its height in points is the snapped one
-            // (egui 0.38 places the panel's last row up to 0.1 pt lower: a fifth of a pixel is allowed)
-            if r.top() >= min_top && r.bottom() <= screen.bottom() - theme::snap_px(&rig.ctx, theme::STATUS_BAR_H) + 0.2 && r.is_positive() {
+            // (egui 0.38 places the panel's last row up to half a point lower when a row's height is not a whole number
+            // of pixels, as the 26 pt controls at 80 %: less than half a pixel is allowed)
+            if r.top() >= min_top && r.bottom() <= screen.bottom() - theme::snap_px(&rig.ctx, theme::STATUS_BAR_H) + 0.5 && r.is_positive() {
                 return r;
             }
             if r.top() < min_top {

@@ -791,7 +791,7 @@ impl MicroParquetApp {
         let title_of = |id: Option<u64>| id.and_then(|i| tabs.iter().find(|t| t.0 == i)).map(|t| t.1.title.clone()).unwrap_or_else(|| "Pick a tab".to_string());
         let mut tab_combo = |ui: &mut egui::Ui, name: &str, current: &mut Option<u64>, other_is_data: bool| -> bool {
             let mut changed = false;
-            let combo = egui::ComboBox::from_id_salt(name).width(theme::MODEL_COMBO_W).selected_text(title_of(*current)).show_ui(ui, |ui| {
+            let combo = crate::ui::kit::controls::combo::from_id_salt(name).width(theme::MODEL_COMBO_W).selected_text(title_of(*current)).show_ui(ui, |ui| {
                 for (id, info) in tabs {
                     // a chart tab or one that did not open cannot be picked; a tab that is the other role is refused with its message at OK
                     let why = model::tab_refusal(info);
@@ -830,7 +830,7 @@ impl MicroParquetApp {
             ui.add_space(theme::SPACE_S);
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Month column of the plan table").color(tk.muted));
-                let combo = egui::ComboBox::from_id_salt("Plan month column").width(theme::MODEL_COMBO_W).selected_text(if dr.month_column.is_empty() { "Pick a column".to_string() } else { dr.month_column.clone() }).show_ui(ui, |ui| {
+                let combo = crate::ui::kit::controls::combo::from_id_salt("Plan month column").width(theme::MODEL_COMBO_W).selected_text(if dr.month_column.is_empty() { "Pick a column".to_string() } else { dr.month_column.clone() }).show_ui(ui, |ui| {
                     for c in &lc {
                         if ui.selectable_label(&dr.month_column == c, c).clicked() {
                             dr.month_column = c.clone();
@@ -948,7 +948,7 @@ impl MicroParquetApp {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("Sum of").color(tk.muted));
                         let current = l.unmatched_value.clone().unwrap_or_default();
-                        let combo = egui::ComboBox::from_id_salt(("model_value", i)).width(theme::MODEL_COMBO_W).selected_text(if current.is_empty() { "No sums".to_string() } else { current.clone() }).show_ui(ui, |ui| {
+                        let combo = crate::ui::kit::controls::combo::from_id_salt(("model_value", i)).width(theme::MODEL_COMBO_W).selected_text(if current.is_empty() { "No sums".to_string() } else { current.clone() }).show_ui(ui, |ui| {
                             if ui.selectable_label(current.is_empty(), "No sums").clicked() {
                                 set_value = Some((i, None));
                             }

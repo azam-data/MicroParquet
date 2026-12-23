@@ -155,6 +155,12 @@ impl MicroParquetApp {
             panel_inner = ui.available_rect_before_wrap();
             egui::Frame::NONE.inner_margin(th::INSP_PAD).show(ui, |ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                // v6 RS: the panel's selects are the prototype's small ones (`text-[11px] px-1 py-0.5`)
+                for st in [egui::TextStyle::Body, egui::TextStyle::Button] {
+                    ui.style_mut().text_styles.insert(st, egui::FontId::proportional(th::SCHEMA_LIST_PT));
+                }
+                ui.spacing_mut().button_padding = th::SCHEMA_SELECT_PAD;
+                ui.spacing_mut().interact_size.y = th::SCHEMA_SELECT_H;
                 let Some(tab) = self.tabs.get(self.active_tab) else { return };
                 let cols = tab.available_columns();
                 let Some(name) = self.selected_column.clone().filter(|c| cols.contains(c)) else {
@@ -230,7 +236,7 @@ impl MicroParquetApp {
                                 if radio_row_inline(ui, on, label, &c).clicked() {
                                     do_treat = Some((name.clone(), t, weight.clone()));
                                 }
-                                egui::ComboBox::from_id_salt("insp_weight")
+                                crate::ui::kit::controls::combo::from_id_salt("insp_weight")
                                     .width(70.0)
                                     .selected_text(egui::RichText::new(weight.clone().unwrap_or_else(|| "pick a column".to_string())).size(11.0))
                                     .show_ui(ui, |ui| {
@@ -356,7 +362,7 @@ impl MicroParquetApp {
                 });
                 ui.horizontal(|ui| {
                     ui.label(theme::semibold("Summary row").size(th::INSP_ROW).color(c.muted));
-                    egui::ComboBox::from_id_salt("insp_summary").selected_text(current.agg.label()).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt("insp_summary").selected_text(current.agg.label()).show_ui(ui, |ui| {
                         for agg in SummaryAgg::all() {
                             let needs_numbers = matches!(agg, SummaryAgg::Sum | SummaryAgg::Average | SummaryAgg::WeightedAvg);
                             if ui.add_enabled(!needs_numbers || is_number, egui::Button::selectable(current.agg == *agg, agg.label())).clicked() {
@@ -540,7 +546,7 @@ fn chart(ui: &mut egui::Ui, c: &ShellColours, title: &str, bars: &[(u64, String)
         ui.horizontal(|ui| {
             ui.label(theme::semibold(title.to_uppercase()).size(th::INSP_LABEL).color(c.muted));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.checkbox(log, "Log scale").on_hover_text("Bar heights follow the logarithm of the count, so a few large bars do not hide the small ones");
+                crate::ui::kit::controls::checkbox(ui, log, "Log scale").on_hover_text("Bar heights follow the logarithm of the count, so a few large bars do not hide the small ones");
             });
         });
         ui.add_space(th::INSP_CARD_GAP);

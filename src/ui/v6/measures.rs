@@ -365,7 +365,7 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
     // ---- name, folder, live value
     let live = live_value(state, selected, view);
     let lg = caps(ui, words::LIVE, theme::MEAS_LIVE_LABEL, c.muted);
-    let vg = galley(ui, &live, theme::MEAS_LIVE_VALUE, theme::family_mono_semibold(), c.accent, None);
+    let vg = galley(ui, &live, theme::MEAS_LIVE_VALUE, theme::family_mono_bold(), c.accent, None);
     let live_w = lg.size().x.max(vg.size().x);
     let grid_w = iw - live_w - theme::MEAS_TOP_GAP;
     let col_w = (grid_w - theme::MEAS_GRID_GAP) / 2.0;
@@ -797,7 +797,7 @@ fn explanation_body(ui: &mut egui::Ui, x: &Explanation, view: &MeasuresView, sta
     let text = |ui: &mut egui::Ui, s: &str, ink: egui::Color32| {
         ui.add(egui::Label::new(egui::RichText::new(s).size(note).color(ink)).wrap());
     };
-    ui.label(egui::RichText::new(value).font(egui::FontId::new(theme::MEAS_LIVE_VALUE * 0.8, theme::family_mono_semibold())).color(c.accent));
+    ui.label(egui::RichText::new(value).font(egui::FontId::new(theme::MEAS_LIVE_VALUE * 0.8, theme::family_mono_bold())).color(c.accent));
     ui.label(egui::RichText::new(&x.formula).font(egui::FontId::new(theme::MEAS_INPUT_TEXT, mono())).color(c.text));
     let rows = |n: usize| micro_parquet::models::format_with_commas(n as f64, 0);
     text(ui, &format!("{} \u{b7} reads {} of {} rows of the open table (the whole table after its steps, total rows left out)", x.kind.label(), rows(x.rows_read), rows(x.table_rows)), c.muted);

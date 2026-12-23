@@ -47,7 +47,7 @@ impl MicroParquetApp {
                         for op in [MathOp::Add, MathOp::Sub, MathOp::Mul, MathOp::Div] {
                             ui.selectable_value(&mut self.calc.op, op, op.symbol());
                         }
-                        ui.checkbox(&mut self.calc.right_is_col, "Use Another Column");
+                        crate::ui::kit::controls::checkbox(ui, &mut self.calc.right_is_col, "Use Another Column");
                     });
                     ui.horizontal(|ui| {
                         if self.calc.right_is_col {

@@ -155,7 +155,7 @@ impl MicroParquetApp {
                 let s = &mut self.overdue;
                 ui.horizontal_wrapped(|ui| {
                     field_label(ui, &tk, "Loan category");
-                    let a = ui.radio_value(&mut s.category_by_col, false, "Same for every row:");
+                    let a = crate::ui::kit::controls::radio_value(ui, &mut s.category_by_col, false, "Same for every row:");
                     rects.controls.push(("Same category".to_string(), a.rect));
                     ui.add_enabled_ui(!s.category_by_col, |ui| {
                         let r = text_combo(ui, "ov_fixed", &mut s.fixed_category, &names, theme::CF_COMBO_W);
@@ -164,7 +164,7 @@ impl MicroParquetApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.add_space(theme::SPACE_L);
-                    let b = ui.radio_value(&mut s.category_by_col, true, "From the column:");
+                    let b = crate::ui::kit::controls::radio_value(ui, &mut s.category_by_col, true, "From the column:");
                     rects.controls.push(("Category from column".to_string(), b.rect));
                     ui.add_enabled_ui(s.category_by_col, |ui| {
                         let r = col_combo(ui, "ov_cat", &mut s.category_col, &cols, false);
@@ -174,7 +174,7 @@ impl MicroParquetApp {
                 ui.add_space(theme::SPACE_S);
                 ui.horizontal_wrapped(|ui| {
                     field_label(ui, &tk, "Overdue period");
-                    let a = ui.radio_value(&mut s.use_dpd, false, "Overdue-since date column:");
+                    let a = crate::ui::kit::controls::radio_value(ui, &mut s.use_dpd, false, "Overdue-since date column:");
                     rects.controls.push(("Use overdue-since".to_string(), a.rect));
                     ui.add_enabled_ui(!s.use_dpd, |ui| {
                         let r = col_combo(ui, "ov_since", &mut s.since_col, &cols, false);
@@ -183,7 +183,7 @@ impl MicroParquetApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.add_space(theme::SPACE_L);
-                    let b = ui.radio_value(&mut s.use_dpd, true, "Days-past-due column:");
+                    let b = crate::ui::kit::controls::radio_value(ui, &mut s.use_dpd, true, "Days-past-due column:");
                     rects.controls.push(("Use days past due".to_string(), b.rect));
                     ui.add_enabled_ui(s.use_dpd, |ui| {
                         let r = col_combo(ui, "ov_dpd", &mut s.dpd_col, &cols, false);
@@ -192,7 +192,7 @@ impl MicroParquetApp {
                 });
                 ui.add_space(theme::SPACE_S);
                 ui.horizontal_wrapped(|ui| {
-                    let c = ui.checkbox(&mut s.override_on, "Override grade column (the worse grade wins):");
+                    let c = crate::ui::kit::controls::checkbox(ui, &mut s.override_on, "Override grade column (the worse grade wins):");
                     rects.controls.push(("Override".to_string(), c.rect));
                     ui.add_enabled_ui(s.override_on, |ui| {
                         let r = col_combo(ui, "ov_over", &mut s.override_col, &cols, false);
@@ -200,7 +200,7 @@ impl MicroParquetApp {
                     });
                 });
                 ui.horizontal_wrapped(|ui| {
-                    let c = ui.checkbox(&mut s.amount_on, "Overdue amount column (an amount above 0 needs a date):");
+                    let c = crate::ui::kit::controls::checkbox(ui, &mut s.amount_on, "Overdue amount column (an amount above 0 needs a date):");
                     rects.controls.push(("Overdue amount".to_string(), c.rect));
                     ui.add_enabled_ui(s.amount_on, |ui| {
                         let r = col_combo(ui, "ov_amt", &mut s.amount_col, &cols, false);

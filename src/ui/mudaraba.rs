@@ -179,14 +179,14 @@ impl MicroParquetApp {
                     pick(ui, "Balance:", "mud_bal", &mut self.mud.balance_col, &mut rects);
                     ui.label("The balance is:");
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut self.mud.daily, false, "the average of the period");
-                        ui.radio_value(&mut self.mud.daily, true, "a daily balance (average = sum \u{f7} days; every day needed)");
+                        crate::ui::kit::controls::radio_value(ui, &mut self.mud.daily, false, "the average of the period");
+                        crate::ui::kit::controls::radio_value(ui, &mut self.mud.daily, true, "a daily balance (average = sum \u{f7} days; every day needed)");
                     });
                     ui.end_row();
                     if self.mud.daily {
                         pick(ui, "Day of the balance:", "mud_day", &mut self.mud.date_col, &mut rects);
                         ui.label("");
-                        let z = ui.checkbox(&mut self.mud.zero_fill, "Count missing days as zero balance").on_hover_text("Off: a product with a missing day stops the run. On: those days count as 0 and the table lists each product with its zero-filled days.");
+                        let z = crate::ui::kit::controls::checkbox(ui, &mut self.mud.zero_fill, "Count missing days as zero balance").on_hover_text("Off: a product with a missing day stops the run. On: those days count as 0 and the table lists each product with its zero-filled days.");
                         rects.buttons.push(("Count missing days as zero balance".to_string(), z.rect));
                         ui.end_row();
                     }

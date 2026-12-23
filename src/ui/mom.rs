@@ -148,7 +148,7 @@ impl MicroParquetApp {
                 egui::Grid::new("mom_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
                     let mut pick_tab = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut usize| {
                         ui.label(label);
-                        let r = egui::ComboBox::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(titles.get(*cur).cloned().unwrap_or_default()).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(titles.get(*cur).cloned().unwrap_or_default()).show_ui(ui, |ui| {
                             for (i, t) in titles.iter().enumerate() {
                                 ui.selectable_value(cur, i, t);
                             }
@@ -161,7 +161,7 @@ impl MicroParquetApp {
                     let mut pick_col = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut String, optional: bool| {
                         ui.label(label);
                         let shown = if cur.is_empty() { if optional { "(none)".to_string() } else { "Choose\u{2026}".to_string() } } else { cur.clone() };
-                        let r = egui::ComboBox::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
                             if optional {
                                 ui.selectable_value(cur, String::new(), "(none)");
                             }
@@ -182,7 +182,7 @@ impl MicroParquetApp {
                         let r = ui.add(egui::TextEdit::singleline(&mut self.mom.amount_text).desired_width(theme::CF_DEFAULT_W));
                         rects.fields.push(("Amount".to_string(), r.rect));
                         let cur = self.mom.scale;
-                        let r = egui::ComboBox::from_id_salt("mom_scale").selected_text(cur.label()).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt("mom_scale").selected_text(cur.label()).show_ui(ui, |ui| {
                             for f in NumberDisplayFormat::all() {
                                 ui.selectable_value(&mut self.mom.scale, *f, f.label());
                             }

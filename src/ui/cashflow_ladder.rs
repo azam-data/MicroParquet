@@ -195,14 +195,14 @@ pub fn cf_lines_ui(ui: &mut egui::Ui, lines: &mut Vec<CfLine>, tabs: &CfTabs, re
             let mut push = |name: &str, r: egui::Rect| rects.controls.push((i, name.to_string(), r));
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new("Tab").color(tk.muted).size(theme::TEXT_LABEL));
-                let r = egui::ComboBox::from_id_salt(("cf_tab", i)).width(theme::GAP_COMBO_W).selected_text(tabs.titles.get(line.tab).cloned().unwrap_or_default()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt(("cf_tab", i)).width(theme::GAP_COMBO_W).selected_text(tabs.titles.get(line.tab).cloned().unwrap_or_default()).show_ui(ui, |ui| {
                     for (t, name) in tabs.titles.iter().enumerate() {
                         ui.selectable_value(&mut line.tab, t, name);
                     }
                 });
                 push("Tab", r.response.rect);
                 ui.label(egui::RichText::new("Counts as").color(tk.muted).size(theme::TEXT_LABEL));
-                let r = egui::ComboBox::from_id_salt(("cf_role", i)).width(theme::GAP_COMBO_W).selected_text(line.role.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt(("cf_role", i)).width(theme::GAP_COMBO_W).selected_text(line.role.label()).show_ui(ui, |ui| {
                     for c in [RoleChoice::Asset, RoleChoice::Liability, RoleChoice::Side] {
                         ui.selectable_value(&mut line.role, c, c.label());
                     }
@@ -248,7 +248,7 @@ pub fn cf_lines_ui(ui: &mut egui::Ui, lines: &mut Vec<CfLine>, tabs: &CfTabs, re
                 ui.label("Rate type");
                 let r = col_combo(ui, ("cf_rtype", i), &mut line.rate_type_col, &cols, true, true);
                 push("Rate type", r);
-                let r = egui::ComboBox::from_id_salt(("cf_rtype_def", i)).width(theme::CF_DEFAULT_W).selected_text(line.default_rate_type.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt(("cf_rtype_def", i)).width(theme::CF_DEFAULT_W).selected_text(line.default_rate_type.label()).show_ui(ui, |ui| {
                     for v in [RateType::Fixed, RateType::Floating] {
                         ui.selectable_value(&mut line.default_rate_type, v, v.label());
                     }
@@ -257,7 +257,7 @@ pub fn cf_lines_ui(ui: &mut egui::Ui, lines: &mut Vec<CfLine>, tabs: &CfTabs, re
                 ui.label("Repayment type");
                 let r = col_combo(ui, ("cf_repay", i), &mut line.repay_col, &cols, true, true);
                 push("Repayment type", r);
-                let r = egui::ComboBox::from_id_salt(("cf_repay_def", i)).width(theme::CF_DEFAULT_W).selected_text(line.default_repayment.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt(("cf_repay_def", i)).width(theme::CF_DEFAULT_W).selected_text(line.default_repayment.label()).show_ui(ui, |ui| {
                     for v in Repayment::ALL {
                         ui.selectable_value(&mut line.default_repayment, v, v.label());
                     }
@@ -268,7 +268,7 @@ pub fn cf_lines_ui(ui: &mut egui::Ui, lines: &mut Vec<CfLine>, tabs: &CfTabs, re
                 ui.label("Frequency");
                 let r = col_combo(ui, ("cf_freq", i), &mut line.freq_col, &cols, true, true);
                 push("Frequency", r);
-                let r = egui::ComboBox::from_id_salt(("cf_freq_def", i)).width(theme::CF_DEFAULT_W).selected_text(line.default_frequency.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt(("cf_freq_def", i)).width(theme::CF_DEFAULT_W).selected_text(line.default_frequency.label()).show_ui(ui, |ui| {
                     for v in Frequency::ALL {
                         ui.selectable_value(&mut line.default_frequency, v, v.label());
                     }
@@ -436,14 +436,14 @@ impl MicroParquetApp {
                     let r = ui.add(egui::TextEdit::singleline(&mut self.cf.cutoff).desired_width(theme::CF_DEFAULT_W));
                     rects.settings.push(("Cutoff date".to_string(), r.rect));
                     ui.label(egui::RichText::new("Cash-flow mode").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = egui::ComboBox::from_id_salt("cf_mode").width(theme::CF_WIDE_W).selected_text(self.cf.mode.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("cf_mode").width(theme::CF_WIDE_W).selected_text(self.cf.mode.label()).show_ui(ui, |ui| {
                         for m in [CashFlowMode::PrincipalAndInterest, CashFlowMode::PrincipalOnly] {
                             ui.selectable_value(&mut self.cf.mode, m, m.label());
                         }
                     });
                     rects.settings.push(("Cash-flow mode".to_string(), r.response.rect));
                     ui.label(egui::RichText::new("Scenario").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = egui::ComboBox::from_id_salt("cf_scenario").width(theme::CF_DEFAULT_W).selected_text(self.cf.scenario.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("cf_scenario").width(theme::CF_DEFAULT_W).selected_text(self.cf.scenario.label()).show_ui(ui, |ui| {
                         for s in Scenario::ALL {
                             ui.selectable_value(&mut self.cf.scenario, s, s.label());
                         }
@@ -452,14 +452,14 @@ impl MicroParquetApp {
                     ui.label(egui::RichText::new("Behaviour profile").color(tk.muted).size(theme::TEXT_LABEL));
                     let files = self.cf.behaviour_files.clone();
                     let shown = if self.cf.behaviour_sel.is_empty() { "(none)".to_string() } else { self.cf.behaviour_sel.clone() };
-                    let r = egui::ComboBox::from_id_salt("cf_behaviour").width(theme::CF_WIDE_W).selected_text(shown).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("cf_behaviour").width(theme::CF_WIDE_W).selected_text(shown).show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.cf.behaviour_sel, String::new(), "(none)");
                         for f in &files {
                             ui.selectable_value(&mut self.cf.behaviour_sel, f.clone(), f.as_str());
                         }
                     });
                     rects.settings.push(("Behaviour profile".to_string(), r.response.rect));
-                    let r = ui.checkbox(&mut self.cf.blank_on, "Treat blank maturity as O/N").on_hover_text("Rows with no maturity date go in O/N, principal only, and the ladder counts them. Without it a blank maturity stops the run. A non-maturity deposit of the behaviour profile needs no maturity date either way.");
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.cf.blank_on, "Treat blank maturity as O/N").on_hover_text("Rows with no maturity date go in O/N, principal only, and the ladder counts them. Without it a blank maturity stops the run. A non-maturity deposit of the behaviour profile needs no maturity date either way.");
                     rects.settings.push(("Blank maturity".to_string(), r.rect));
                 });
             });

@@ -264,7 +264,7 @@ impl MicroParquetApp {
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.x = theme::DP_FILTER_GAP;
             ui.label(egui::RichText::new(words::FILTER).font(egui::FontId::new(theme::DP_FILTER_TEXT, theme::family_medium())).color(c.muted));
-            egui::ComboBox::from_id_salt("data_filter6_col").width(theme::DP_FILTER_COL_W).selected_text(egui::RichText::new(col.clone()).font(font.clone())).show_ui(ui, |ui| {
+            crate::ui::kit::controls::combo::from_id_salt("data_filter6_col").width(theme::DP_FILTER_COL_W).selected_text(egui::RichText::new(col.clone()).font(font.clone())).show_ui(ui, |ui| {
                 for name in &columns {
                     ui.selectable_value(&mut col, name.clone(), name.as_str());
                 }

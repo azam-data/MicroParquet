@@ -190,6 +190,7 @@ pub fn chart_font(pt: f32, face: Face) -> egui::FontId {
     match face {
         Face::Regular => egui::FontId::new(pt, egui::FontFamily::Proportional),
         Face::Semibold => egui::FontId::new(pt, theme::family_semibold()),
+        Face::Bold => egui::FontId::new(pt, theme::family_bold()),
     }
 }
 

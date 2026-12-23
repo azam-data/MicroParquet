@@ -480,7 +480,7 @@ impl MicroParquetApp {
                 resp.request_focus();
             }
             app.dashboard_ui.rects.push(("Bookmark name".into(), r));
-            let cb = ui.checkbox(&mut latest, egui::RichText::new(words::BOOKMARK_LATEST).size(theme::KPIS_DLG_INFO));
+            let cb = crate::ui::kit::controls::checkbox(ui, &mut latest, egui::RichText::new(words::BOOKMARK_LATEST).size(theme::KPIS_DLG_INFO));
             app.dashboard_ui.rects.push(("Bookmark latest".into(), cb.rect));
         });
         let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !name.trim().is_empty();
@@ -574,7 +574,7 @@ impl MicroParquetApp {
             let tr = labelled(ui, words::FILTER_LABEL);
             text_box(ui, tr, egui::Id::unique("dash6_filter_label"), &mut d.label, theme::MODEL_FIELD_TEXT, egui::vec2(theme::MODEL_FIELD_PAD.x, theme::KPIS_DLG_FIELD_PAD_Y), egui::FontFamily::Proportional, "", true, m);
             app.dashboard_ui.rects.push(("Filter label".into(), tr));
-            let cb = ui.checkbox(&mut d.multi, egui::RichText::new(words::FILTER_MULTI).size(theme::KPIS_DLG_INFO));
+            let cb = crate::ui::kit::controls::checkbox(ui, &mut d.multi, egui::RichText::new(words::FILTER_MULTI).size(theme::KPIS_DLG_INFO));
             app.dashboard_ui.rects.push(("Filter several".into(), cb.rect));
         });
         if ok && ready {

@@ -691,7 +691,7 @@ impl MicroParquetApp {
             ui.end_row();
             ui.label("Aggregation");
             let agg_text = spec.time.map(|t| t.agg.label()).unwrap_or(spec.agg.label());
-            let r = egui::ComboBox::from_id_salt("chart_agg").width(theme::CHART_COMBO_NARROW_W).selected_text(agg_text).show_ui(ui, |ui| {
+            let r = crate::ui::kit::controls::combo::from_id_salt("chart_agg").width(theme::CHART_COMBO_NARROW_W).selected_text(agg_text).show_ui(ui, |ui| {
                 for a in ChartAgg::all() {
                     if ui.selectable_label(spec.time.is_none() && spec.agg == *a, a.label()).clicked() {
                         spec.agg = *a;
@@ -752,7 +752,7 @@ impl MicroParquetApp {
             if let Some(mut t) = spec.time {
                 use micro_parquet::models::{Smooth, TimePartial, TimeShift, TimeShow, TimeWindow};
                 ui.label("Window");
-                let r = egui::ComboBox::from_id_salt("chart_t_window").width(theme::CHART_COMBO_NARROW_W).selected_text(t.window.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_window").width(theme::CHART_COMBO_NARROW_W).selected_text(t.window.label()).show_ui(ui, |ui| {
                     for w in TimeWindow::all() {
                         ui.selectable_value(&mut t.window, *w, w.label());
                     }
@@ -764,7 +764,7 @@ impl MicroParquetApp {
                 }
                 ui.label("Moving average");
                 let r = ui.add_enabled_ui(t.window == TimeWindow::Period && t.shift == TimeShift::None, |ui| {
-                    egui::ComboBox::from_id_salt("chart_t_smooth").width(theme::CHART_COMBO_NARROW_W).selected_text(t.smooth.label()).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt("chart_t_smooth").width(theme::CHART_COMBO_NARROW_W).selected_text(t.smooth.label()).show_ui(ui, |ui| {
                         for x in Smooth::all() {
                             ui.selectable_value(&mut t.smooth, *x, x.label());
                         }
@@ -773,7 +773,7 @@ impl MicroParquetApp {
                 add(ui, "Moving average", rects, r.inner.response.rect);
                 ui.end_row();
                 ui.label("Shift");
-                let r = egui::ComboBox::from_id_salt("chart_t_shift").width(theme::CHART_COMBO_NARROW_W).selected_text(t.shift.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_shift").width(theme::CHART_COMBO_NARROW_W).selected_text(t.shift.label()).show_ui(ui, |ui| {
                     for x in TimeShift::all() {
                         ui.selectable_value(&mut t.shift, *x, x.label());
                     }
@@ -784,7 +784,7 @@ impl MicroParquetApp {
                     t.smooth = Smooth::None;
                 }
                 ui.label("Show");
-                let r = egui::ComboBox::from_id_salt("chart_t_show").width(theme::CHART_COMBO_NARROW_W).selected_text(t.show.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_show").width(theme::CHART_COMBO_NARROW_W).selected_text(t.show.label()).show_ui(ui, |ui| {
                     for x in TimeShow::all() {
                         // a difference or a % change is against the shifted window
                         if ui.add_enabled(*x == TimeShow::Value || t.shift != TimeShift::None, egui::Button::selectable(t.show == *x, x.label())).clicked() {
@@ -796,7 +796,7 @@ impl MicroParquetApp {
                 ui.end_row();
                 ui.label("Partial period");
                 let r = ui.add_enabled_ui(t.shift != TimeShift::None, |ui| {
-                    egui::ComboBox::from_id_salt("chart_t_partial").width(theme::CHART_COMBO_NARROW_W).selected_text(t.partial.label()).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt("chart_t_partial").width(theme::CHART_COMBO_NARROW_W).selected_text(t.partial.label()).show_ui(ui, |ui| {
                         for x in TimePartial::all() {
                             ui.selectable_value(&mut t.partial, *x, x.label());
                         }
@@ -810,7 +810,7 @@ impl MicroParquetApp {
                 spec.time = Some(t);
             }
             ui.label("Type");
-            let r = egui::ComboBox::from_id_salt("chart_kind").width(combo_w).selected_text(spec.kind.label()).show_ui(ui, |ui| {
+            let r = crate::ui::kit::controls::combo::from_id_salt("chart_kind").width(combo_w).selected_text(spec.kind.label()).show_ui(ui, |ui| {
                 for k in ChartKind::all() {
                     ui.selectable_value(&mut spec.kind, *k, k.label());
                 }
@@ -819,7 +819,7 @@ impl MicroParquetApp {
             ui.end_row();
             ui.label("Order");
             let order_text = if spec.by_value { "By value".to_string() } else { spec.order.label() };
-            let r = egui::ComboBox::from_id_salt("chart_order").width(theme::CHART_COMBO_NARROW_W).selected_text(order_text).show_ui(ui, |ui| {
+            let r = crate::ui::kit::controls::combo::from_id_salt("chart_order").width(theme::CHART_COMBO_NARROW_W).selected_text(order_text).show_ui(ui, |ui| {
                 if ui.selectable_label(!spec.by_value && spec.order.is_natural(), "Natural").clicked() {
                     spec.order = SortOrder::Natural;
                     spec.by_value = false;
@@ -851,7 +851,7 @@ impl MicroParquetApp {
                 // a donut draws every part; "Group small parts" keeps the N largest and puts the rest in "Other"
                 ui.label("Group small parts");
                 ui.horizontal(|ui| {
-                    let r = egui::ComboBox::from_id_salt("chart_donut_group").width(theme::CHART_COMBO_NARROW_W).selected_text(if spec.donut_top.is_some() { "Top N + Other" } else { "Off" }).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_donut_group").width(theme::CHART_COMBO_NARROW_W).selected_text(if spec.donut_top.is_some() { "Top N + Other" } else { "Off" }).show_ui(ui, |ui| {
                         ui.selectable_value(&mut spec.donut_top, None, "Off");
                         if ui.selectable_label(spec.donut_top.is_some(), "Top N + Other").clicked() && spec.donut_top.is_none() {
                             spec.donut_top = Some(4);
@@ -871,7 +871,7 @@ impl MicroParquetApp {
                 ui.end_row();
             }
             ui.label("Scale");
-            let r = egui::ComboBox::from_id_salt("chart_scale").width(theme::CHART_COMBO_NARROW_W).selected_text(spec.scale.label()).show_ui(ui, |ui| {
+            let r = crate::ui::kit::controls::combo::from_id_salt("chart_scale").width(theme::CHART_COMBO_NARROW_W).selected_text(spec.scale.label()).show_ui(ui, |ui| {
                 for s in ChartScale::all() {
                     ui.selectable_value(&mut spec.scale, *s, s.label());
                 }

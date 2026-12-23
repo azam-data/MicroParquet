@@ -865,6 +865,12 @@ impl MicroParquetApp {
         let pal = micro_parquet::design::active_palette(ui.visuals().dark_mode);
         let head_col = theme::rgb(pal.text.secondary);
         let ink_col = theme::rgb(pal.text.primary);
+        // a card cut off at its edge must show that it scrolls: thin bars that stay visible, not egui's hover-only ones
+        let mut bars = egui::style::ScrollStyle { foreground_color: true, ..egui::style::ScrollStyle::thin() };
+        bars.dormant_background_opacity = 0.0;
+        bars.dormant_handle_opacity = theme::DASH_SCROLL_DORMANT;
+        theme::no_scroll_effects(&mut bars);
+        ui.spacing_mut().scroll = bars;
         egui::ScrollArea::both().id_salt(("dash_table", id.to_string())).auto_shrink([false, false]).show(ui, |ui| {
             // DS2.4 Table v2: no zebra stripes, clean breathing room, right-aligned tabular numbers, bold totals row.
             egui::Grid::new(("dash_grid", id.to_string())).striped(false).spacing(egui::vec2(micro_parquet::design::spacing::LG, 4.0)).show(ui, |ui| {

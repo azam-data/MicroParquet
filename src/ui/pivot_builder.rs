@@ -727,7 +727,7 @@ impl MicroParquetApp {
         let s = &mut self.pivot_builder.spec;
         ui.label("Layout");
         let nested_now = s.layout.is_nested();
-        let combo = egui::ComboBox::from_id_salt("pivot_layout").width(theme::PIVOT_COMBO_LAYOUT_W).selected_text(s.layout.label()).show_ui(ui, |ui| {
+        let combo = crate::ui::kit::controls::combo::from_id_salt("pivot_layout").width(theme::PIVOT_COMBO_LAYOUT_W).selected_text(s.layout.label()).show_ui(ui, |ui| {
             if ui.selectable_label(!nested_now, PivotLayout::SideBySide.label()).clicked() {
                 s.layout = PivotLayout::SideBySide;
             }
@@ -739,7 +739,7 @@ impl MicroParquetApp {
         combo.response.on_hover_text("Nested puts all Rows fields in one column with each group's subtotal on its own line, as Excel's Compact form. The preview below and the tab show it the same way; exports of the data stay flat. Side by side previews the flat table.");
         if s.layout.is_nested() {
             let mut on = s.layout.blank_line();
-            let b = ui.checkbox(&mut on, "Blank line after each group");
+            let b = crate::ui::kit::controls::checkbox(ui, &mut on, "Blank line after each group");
             rects.blank_line = b.rect;
             if b.changed() {
                 s.layout = PivotLayout::Nested { blank_line_after_group: on };
@@ -1461,7 +1461,7 @@ impl MicroParquetApp {
             let list_h = (ui.ctx().content_rect().bottom() - ui.cursor().top() - theme::PIVOT_AGG_LIST_MARGIN).clamp(theme::PIVOT_AGG_LIST_MIN_H, theme::PIVOT_AGG_LIST_H);
             let box_w = if time.is_some() { theme::PIVOT_COMBO_TIME_W } else { theme::PIVOT_COMBO_AGG_W };
             let shown = crate::ui::pivot_value_ui::agg_shown(agg, time);
-            let combo = egui::ComboBox::from_id_salt(("pivot_agg", i)).width(box_w - ui.spacing().interact_size.y).height(list_h).selected_text(shown).show_ui(ui, |ui| {
+            let combo = crate::ui::kit::controls::combo::from_id_salt(("pivot_agg", i)).width(box_w - ui.spacing().interact_size.y).height(list_h).selected_text(shown).show_ui(ui, |ui| {
                 let _ = crate::ui::pivot_value_ui::agg_choices(ui, numeric, time_choices, &mut agg, &mut time, tk.muted);
             });
             agg_rect = combo.response.rect;
@@ -1755,7 +1755,7 @@ impl MicroParquetApp {
                         egui::ScrollArea::vertical().id_salt("pivot_filter_values").max_height(theme::PIVOT_POPUP_LIST_H).auto_shrink([false, true]).show(ui, |ui| {
                             for v in values.iter().filter(|v| q.is_empty() || v.as_deref().unwrap_or(BLANK_LABEL).to_lowercase().contains(&q)) {
                                 let mut on = popup.checked.contains(v);
-                                if ui.checkbox(&mut on, v.clone().unwrap_or_else(|| BLANK_LABEL.to_string())).changed() {
+                                if crate::ui::kit::controls::checkbox(ui, &mut on, v.clone().unwrap_or_else(|| BLANK_LABEL.to_string())).changed() {
                                     if on {
                                         popup.checked.insert(v.clone());
                                     } else {
@@ -1879,26 +1879,26 @@ impl MicroParquetApp {
         ui.spacing_mut().item_spacing.x = theme::SPACE_S;
         match g {
             0 => {
-                ui.checkbox(&mut s.row_totals, "Row totals");
-                ui.checkbox(&mut s.column_totals, "Column totals");
-                ui.checkbox(&mut s.subtotals, "Subtotals");
+                crate::ui::kit::controls::checkbox(ui, &mut s.row_totals, "Row totals");
+                crate::ui::kit::controls::checkbox(ui, &mut s.column_totals, "Column totals");
+                crate::ui::kit::controls::checkbox(ui, &mut s.subtotals, "Subtotals");
             }
             1 => {
-                egui::ComboBox::from_id_salt("pivot_show_as").width(combo_w).selected_text(text).show_ui(ui, |ui| {
+                crate::ui::kit::controls::combo::from_id_salt("pivot_show_as").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                     for a in PivotShowAs::all() {
                         ui.selectable_value(&mut s.show_as, *a, a.label());
                     }
                 });
             }
             2 => {
-                egui::ComboBox::from_id_salt("pivot_scale").width(combo_w).selected_text(text).show_ui(ui, |ui| {
+                crate::ui::kit::controls::combo::from_id_salt("pivot_scale").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                     for a in PivotScale::all() {
                         ui.selectable_value(&mut s.scale, *a, a.label());
                     }
                 });
             }
             _ => {
-                egui::ComboBox::from_id_salt("pivot_sort").width(combo_w).selected_text(text).show_ui(ui, |ui| {
+                crate::ui::kit::controls::combo::from_id_salt("pivot_sort").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                     ui.selectable_value(&mut s.sort_by_value, None, "Natural order");
                     for (i, v) in s.values.clone().iter().enumerate() {
                         ui.selectable_value(&mut s.sort_by_value, Some(PivotSortByValue { value_index: i, descending: true }), format!("{} (high to low)", v.label()));

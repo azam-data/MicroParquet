@@ -288,7 +288,7 @@ impl MicroParquetApp {
                 ExportFormat::Pptx => {
                     ui.label("One slide per item, with editable charts and tables.");
                     if any_design {
-                        let r = ui.checkbox(&mut dlg.use_design, "Use design as slide background");
+                        let r = crate::ui::kit::controls::checkbox(ui, &mut dlg.use_design, "Use design as slide background");
                         rects.push(("Export use design".into(), r.rect));
                     }
                     let r = ui.add_enabled(!dlg.busy, egui::Button::new("Export\u{2026}"));

@@ -771,7 +771,7 @@ impl MicroParquetApp {
                     }
                     ui.separator();
                     let current_ctrl = tab.control_col.clone().unwrap_or_else(|| "None".to_string());
-                    let combo = egui::ComboBox::from_id_salt("ctrl_col_selector")
+                    let combo = crate::ui::kit::controls::combo::from_id_salt("ctrl_col_selector")
                         .selected_text(current_ctrl)
                         .show_ui(ui, |ui| {
                             for col_series in tab.cached_slice.get_columns() {

@@ -56,18 +56,18 @@ impl MicroParquetApp {
                     });
 
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut d, BatchDirection::CsvToParquet, "CSV -> Parquet");
-                        ui.radio_value(&mut d, BatchDirection::ParquetToCsv, "Parquet -> CSV");
+                        crate::ui::kit::controls::radio_value(ui, &mut d, BatchDirection::CsvToParquet, "CSV -> Parquet");
+                        crate::ui::kit::controls::radio_value(ui, &mut d, BatchDirection::ParquetToCsv, "Parquet -> CSV");
                     });
                     self.batch_modal.direction = Some(d);
 
                     if d == BatchDirection::CsvToParquet {
-                        ui.radio_value(
+                        crate::ui::kit::controls::radio_value(ui, 
                             &mut s,
                             BatchSchemaStrategy::SmartSafeAutoDetect,
                             "Smart Safe Auto-Detect (Locks Leading Zeros to Utf8)",
                         );
-                        ui.radio_value(
+                        crate::ui::kit::controls::radio_value(ui, 
                             &mut s,
                             BatchSchemaStrategy::MasterSchemaTemplate,
                             "Apply Saved .schema.json Template",
