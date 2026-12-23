@@ -121,6 +121,29 @@ impl Roles {
     }
 }
 
+impl Roles {
+    /// A column the owner marked Rate % (not a name guess): shown in percent wherever it is shown.
+    pub fn marked_rate(&self, col: &str) -> bool {
+        self.chosen(col) == Some(TreatAs::Rate)
+    }
+
+    /// RS: a column marked Rate % is shown as a percent, never divided into Crore, whatever its name says (the grid, the
+    /// summary row, the status bar, copies, exports and the tab's chart all read the tab's formats). Only a column still on
+    /// Auto changes: a number format the owner picked wins.
+    pub fn apply_formats(&self, formats: &mut std::collections::HashMap<String, crate::models::ColumnFormatSpec>) {
+        use crate::models::{ColumnFormatSpec, MetricFormatType};
+        for (col, how) in &self.0 {
+            if *how != TreatAs::Rate {
+                continue;
+            }
+            let f = formats.entry(col.clone()).or_insert_with(ColumnFormatSpec::default);
+            if f.fmt_type == MetricFormatType::Auto {
+                f.fmt_type = MetricFormatType::PercentAsIs;
+            }
+        }
+    }
+}
+
 /// A rate, by the owner's choice or else by name.
 pub fn is_rate(chosen: Option<TreatAs>, col: &str) -> bool {
     match chosen {

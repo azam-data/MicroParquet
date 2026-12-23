@@ -3529,7 +3529,7 @@ fn m4_pivot_tab(rig: &mut Rig, as_of: Option<&str>, value: TimeValue, months: &[
     rig.app.show_steps_sidebar = false;
     let src = rig.app.tabs[2].source.clone();
     let columns = vec![spec.rows[0].clone(), spec.values[0].label()];
-    let formats: std::collections::HashMap<String, micro_parquet::models::ColumnFormatSpec> = micro_parquet::pivot_table::pivot_column_formats(&spec, &columns, 2).into_iter().collect();
+    let formats: std::collections::HashMap<String, micro_parquet::models::ColumnFormatSpec> = micro_parquet::pivot_table::pivot_column_formats(&spec, &columns, 2, &|_| false).into_iter().collect();
     rig.app.create_tab_from_source("Pivot: GL TB".into(), src, vec![TransformStep::from_pivot_spec(spec)], formats);
     settle(&mut rig.app);
     let at = rig.app.tabs.len() - 1;
@@ -3963,7 +3963,7 @@ fn m5_pictures_of_the_measures_dialog_the_values_list_and_a_nim_pivot_by_month_y
         rig.app.show_steps_sidebar = false;
         let src = rig.app.tabs[2].source.clone();
         let columns = vec![spec.rows[0].clone(), spec.values[0].label(), spec.values[1].label()];
-        let formats: std::collections::HashMap<String, micro_parquet::models::ColumnFormatSpec> = micro_parquet::pivot_table::pivot_column_formats(&spec, &columns, 2).into_iter().collect();
+        let formats: std::collections::HashMap<String, micro_parquet::models::ColumnFormatSpec> = micro_parquet::pivot_table::pivot_column_formats(&spec, &columns, 2, &|_| false).into_iter().collect();
         rig.app.create_tab_from_source("Pivot: NIM".into(), src, vec![TransformStep::from_pivot_spec(spec)], formats);
         settle(&mut rig.app);
         let at = rig.app.tabs.len() - 1;
@@ -3995,7 +3995,7 @@ fn m5_measure_pivot(rig: &mut Rig, names: &[&str]) -> usize {
     rig.app.show_steps_sidebar = false;
     let src = rig.app.tabs[2].source.clone();
     let columns: Vec<String> = std::iter::once(spec.rows[0].clone()).chain(spec.values.iter().map(|v| v.label())).collect();
-    let formats: std::collections::HashMap<String, micro_parquet::models::ColumnFormatSpec> = micro_parquet::pivot_table::pivot_column_formats(&spec, &columns, 2).into_iter().collect();
+    let formats: std::collections::HashMap<String, micro_parquet::models::ColumnFormatSpec> = micro_parquet::pivot_table::pivot_column_formats(&spec, &columns, 2, &|_| false).into_iter().collect();
     rig.app.create_tab_from_source("Pivot: measures".into(), src, vec![TransformStep::from_pivot_spec(spec)], formats);
     settle(&mut rig.app);
     let at = rig.app.tabs.len() - 1;

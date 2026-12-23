@@ -1160,7 +1160,13 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
             let spec = pivot_spec_with(spec, &req.picks);
             let build = crate::pivot_table::build_pivot(lf.clone(), &spec)?;
             let nested = if spec.layout.is_nested() { Some(crate::pivot_view::build_nested(lf, &spec)?) } else { None };
-            let kinds = build.col_values.iter().map(|j| spec.values.get(*j).map(cell_kind).unwrap_or(CellKind::Money)).collect();
+            // RS: an average of a column the owner marked Rate % is a percent, with its sign in the heading
+            let roles = crate::treat_as::Roles::of_source(base);
+            let kind = |v: &PivotValue| match cell_kind(v) {
+                CellKind::Plain if v.time.is_none() && v.agg != PivotAgg::Formula && roles.marked_rate(&v.field) => CellKind::Share,
+                k => k,
+            };
+            let kinds = build.col_values.iter().map(|j| spec.values.get(*j).map(kind).unwrap_or(CellKind::Money)).collect();
             Ok(ItemData::Table(Box::new(TableData { df: build.df, label_columns: build.label_columns, nested, notes: build.warnings, kinds })))
         }
     }

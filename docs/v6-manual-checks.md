@@ -579,3 +579,4 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 - [ ] KPI numbers (KPIs, Dashboard, Measures, Report) are truly bold.
 - [ ] Dashboard: a card made from an old chart tab looks like the Visuals charts. A long pivot card shows a thin scroll bar and scrolls with the wheel.
 - [ ] Column side panel: the extra buttons are all there; its dropdowns are the compact size.
+- [ ] Open a file with a rate column whose name has no "rate" in it (e.g. Cost_Of_Funds). In "Columns and types" (or the Column panel) set Treat as: Rate %. The grid, the summary row and the status bar show it as 8.10%, not Cr; a pivot of it shows %. Set it back to Plain: it shows as money again.

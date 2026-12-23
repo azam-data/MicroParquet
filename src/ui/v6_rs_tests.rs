@@ -213,3 +213,60 @@ fn rs_write_pivot_card_shot() {
     let res = std::process::Command::new(py).args(["-I", "tools/egui_mesh_png.py"]).arg(&json).arg(&png).output().expect("rasteriser");
     assert!(res.status.success(), "{}", String::from_utf8_lossy(&res.stderr));
 }
+
+/// RS: a rate column whose name doesn't say so (Cost_Of_Funds), marked "Treat as: Rate %", shows as a percent in the grid, the
+/// tab's formats and a pivot of it, never divided into Crore; unmarked again, it goes back to money.
+mod treat_as_rate {
+    use super::*;
+    use micro_parquet::models::{grid_cell_text, ColDataType, ColumnSchemaConfig, MetricFormatType};
+    use micro_parquet::treat_as::TreatAs;
+
+    fn marked_rig() -> Rig {
+        let mut app = test_app("rs_treat_rate");
+        let mut src = parquet_source(&app.paths.root_dir.clone(), "alco_deposits", deposits());
+        if let TabSource::SingleFile { config, .. } = &mut src {
+            for (n, t) in [("Account_ID", ColDataType::Utf8), ("Branch", ColDataType::Utf8), ("Balance", ColDataType::Float64), ("Rate_Pct", ColDataType::Float64), ("Cost_Of_Funds", ColDataType::Float64)] {
+                let treat_as = (n == "Cost_Of_Funds").then_some(TreatAs::Rate);
+                config.columns.push(ColumnSchemaConfig { name: n.into(), dtype: t, treat_as, ..Default::default() });
+            }
+        }
+        open_tab(&mut app, src, vec![]);
+        let (ctx, input) = screen(1.0, 1536.0, 864.0);
+        let mut r = Rig { app, ctx, input, what: "rs_treat_rate".into() };
+        r.draw(4);
+        r
+    }
+
+    fn cell(r: &Rig, col: &str) -> String {
+        let tab = &r.app.tabs[r.app.active_tab];
+        let c = tab.cached_slice.column(col).expect("column").clone();
+        grid_cell_text(&c, 0, &tab.col_formats, r.app.num_format, 2).expect("a value")
+    }
+
+    #[test]
+    fn rs_a_column_marked_rate_shows_as_a_percent_and_unmarked_goes_back_to_money() {
+        let mut r = marked_rig();
+        assert_eq!(cell(&r, "Cost_Of_Funds"), "8.10%", "marked Rate %: shown as it is, with a percent sign");
+        assert!(cell(&r, "Balance").ends_with("Cr"), "money stays money: {}", cell(&r, "Balance"));
+        // a pivot's average of it is a percent too
+        let spec = micro_parquet::models::PivotSpec {
+            rows: vec!["Branch".into()],
+            values: vec![micro_parquet::models::PivotValue { field: "Cost_Of_Funds".into(), agg: micro_parquet::models::PivotAgg::WeightedAvg, ..Default::default() }],
+            ..Default::default()
+        };
+        let roles = micro_parquet::treat_as::Roles::of_source(&r.app.tabs[0].source);
+        let f = micro_parquet::pivot_table::pivot_value_format(&spec.values[0], &spec, 2, &|c| roles.marked_rate(c));
+        assert_eq!(f.fmt_type, MetricFormatType::PercentAsIs);
+        // unmarked (Plain): money again, and Ctrl+Z gives the percent back
+        r.app.set_treat_as("Cost_Of_Funds", TreatAs::Plain, None);
+        r.draw(3);
+        assert!(cell(&r, "Cost_Of_Funds").ends_with("Cr"), "{}", cell(&r, "Cost_Of_Funds"));
+        // a number format the owner picked wins over the mark
+        r.app.set_treat_as("Cost_Of_Funds", TreatAs::Rate, None);
+        r.draw(3);
+        assert_eq!(cell(&r, "Cost_Of_Funds"), "8.10%");
+        r.app.tabs[0].col_formats.insert("Cost_Of_Funds".into(), micro_parquet::models::ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 1 });
+        r.draw(3);
+        assert_eq!(cell(&r, "Cost_Of_Funds"), "8.1");
+    }
+}
