@@ -420,3 +420,103 @@ pub fn label_pt() -> f32 {
 pub const MIN_PLOT_PX: f32 = 60.0;
 /// Shortened angled names take at most this share of the chart's height.
 pub const CAT_LABEL_MAX_SHARE: f32 = 0.4;
+
+/// v6 Q3: the sizes and colours of the Visuals page's charts, from `renderChartSvg` in the v6 prototype (Pivotry-v6.html). The
+/// chart is laid out in the prototype's view box (`VIEW_W` × `VIEW_H`, its SVG units) and scaled to the card, as the browser
+/// scales the SVG; every size below is in those units.
+pub mod proto {
+    /// `renderChartSvg(vis, items, 780, 380)`: the view box of the Visuals card.
+    pub const VIEW_W: f32 = 780.0;
+    pub const VIEW_H: f32 = 380.0;
+    /// `TEAL_PALETTE`: one colour per bar or slice, in order.
+    pub const TEAL: [u32; 8] = [0x0F766E, 0x14B8A6, 0x0D9488, 0x2DD4BF, 0x115E59, 0x0E7490, 0x5EEAD4, 0x134E4A];
+    /// `txtCol`: '#334155' light, '#CBD5E1' dark.
+    pub const TEXT_LIGHT: u32 = 0x334155;
+    pub const TEXT_DARK: u32 = 0xCBD5E1;
+    /// `gridCol`: '#E2E8F0' light, '#243040' dark.
+    pub const GRID_LIGHT: u32 = 0xE2E8F0;
+    pub const GRID_DARK: u32 = 0x243040;
+    /// `lineCol`: the combo line, '#0F172A' light, '#F1F5F9' dark.
+    pub const LINE_LIGHT: u32 = 0x0F172A;
+    pub const LINE_DARK: u32 = 0xF1F5F9;
+    /// The fill of the line's ring markers and the slice gaps: '#FFFFFF' light, '#111923' dark.
+    pub const SURFACE_LIGHT: u32 = 0xFFFFFF;
+    pub const SURFACE_DARK: u32 = 0x111923;
+    /// `getCol` with a Highlight Focus: every other bar '#CBD5E1' light, '#334155' dark.
+    pub const DIM_LIGHT: u32 = 0xCBD5E1;
+    pub const DIM_DARK: u32 = 0x334155;
+    /// The reference line and the callout's border: '#0F766E'; the callout's text '#0F766E' / '#2DD4BF' dark, its fill
+    /// '#F0FDFA' / '#172230' dark.
+    pub const ACCENT: u32 = 0x0F766E;
+    pub const CALLOUT_TEXT_DARK: u32 = 0x2DD4BF;
+    pub const CALLOUT_FILL_LIGHT: u32 = 0xF0FDFA;
+    pub const CALLOUT_FILL_DARK: u32 = 0x172230;
+    /// Column, Combo, Line, Waterfall: `padL = 62, padR = 56 (combo) or 24, padT = 28, padB = 52`.
+    pub const PAD_L: f32 = 62.0;
+    pub const PAD_R: f32 = 24.0;
+    pub const PAD_R_COMBO: f32 = 56.0;
+    pub const PAD_T: f32 = 28.0;
+    pub const PAD_B: f32 = 52.0;
+    /// The value axis runs to 1.15 × the largest value (1.12 on horizontal bars).
+    pub const HEADROOM: f64 = 1.15;
+    pub const HEADROOM_BAR: f64 = 1.12;
+    /// `barW = Math.min(48, stepX * 0.56)`, `rx="4"`, at least 3 high.
+    pub const BAR_MAX_W: f32 = 48.0;
+    pub const BAR_FILL: f32 = 0.56;
+    pub const BAR_RADIUS: f32 = 4.0;
+    pub const BAR_MIN_H: f32 = 3.0;
+    /// Text sizes: ticks 10, categories and bar values 10.5 (600), line values 10 (600), the reference line 10.
+    pub const TICK_PT: f32 = 10.0;
+    pub const CATEGORY_PT: f32 = 10.5;
+    pub const BAR_LABEL_PT: f32 = 10.5;
+    pub const LINE_LABEL_PT: f32 = 10.0;
+    pub const HIDDEN_PT: f32 = 9.5;
+    /// The tick text sits 8 left of the plot (`padL - 8`); the right axis 8 right of it; categories 16 under the plot.
+    pub const TICK_GAP: f32 = 8.0;
+    pub const CATEGORY_DY: f32 = 16.0;
+    /// Grid lines: `stroke-dasharray="3 3"`, the bottom one solid.
+    pub const GRID_DASH: f32 = 3.0;
+    /// The line: `stroke-width="2.4"`; its markers `r="4"` with a 2-wide ring.
+    pub const LINE_W: f32 = 2.4;
+    pub const MARKER_R: f32 = 4.0;
+    pub const MARKER_RING: f32 = 2.0;
+    /// The reference line: `stroke-width="1.5" stroke-dasharray="5 4"`.
+    pub const REF_W: f32 = 1.5;
+    pub const REF_DASH: f32 = 5.0;
+    pub const REF_GAP: f32 = 4.0;
+    /// The callout box: 10 in from the plot, 4 down, 22 high, `rx="6"`, text 10.5 (600).
+    pub const CALLOUT_H: f32 = 22.0;
+    pub const CALLOUT_PT: f32 = 10.5;
+    /// Donut: centre at 37% of the width, radius 0.34 × the smaller side, hole 0.58 of it, 2-wide gaps; the legend at 67%,
+    /// from 42 down, a row every 26, a 10 × 10 swatch (`rx="2.5"`), text 11; "Total" 11 over the total 15 (700).
+    pub const DONUT_CX: f32 = 0.37;
+    pub const DONUT_R: f32 = 0.34;
+    pub const DONUT_HOLE: f32 = 0.58;
+    pub const DONUT_GAP: f32 = 2.0;
+    pub const LEGEND_X: f32 = 0.67;
+    pub const LEGEND_TOP: f32 = 42.0;
+    pub const LEGEND_ROW: f32 = 26.0;
+    pub const LEGEND_SWATCH: f32 = 10.0;
+    pub const LEGEND_PT: f32 = 11.0;
+    pub const TOTAL_WORD_PT: f32 = 11.0;
+    pub const TOTAL_PT: f32 = 15.0;
+    /// Horizontal bars and bullets: `padL = 135, padR = 76, padT = 18, padB = 22`, bars at most 28 high (62% of a row), text 11.
+    pub const HBAR_PAD_L: f32 = 135.0;
+    pub const HBAR_PAD_R: f32 = 76.0;
+    pub const HBAR_PAD_T: f32 = 18.0;
+    pub const HBAR_PAD_B: f32 = 22.0;
+    pub const HBAR_MAX_H: f32 = 28.0;
+    pub const HBAR_FILL: f32 = 0.62;
+    pub const HBAR_PT: f32 = 11.0;
+    /// Treemap: 16 in, tiles 4 apart, `rx="6"`, 90% opaque, name 11.5 (600) and value 11 in white when the tile is over 64 × 34.
+    pub const TREE_PAD: f32 = 16.0;
+    pub const TREE_GAP: f32 = 4.0;
+    pub const TREE_RADIUS: f32 = 6.0;
+    pub const TREE_NAME_PT: f32 = 11.5;
+    pub const TREE_VALUE_PT: f32 = 11.0;
+    /// Dense Analytical: 88% text and bars of 36 at most; Editorial Minimal: a 1.8 line. (The prototype names the presets only.)
+    pub const DENSE_TEXT: f32 = 0.88;
+    pub const DENSE_BAR_MAX_W: f32 = 36.0;
+    pub const DENSE_BAR_FILL: f32 = 0.46;
+    pub const MINIMAL_LINE_W: f32 = 1.8;
+}

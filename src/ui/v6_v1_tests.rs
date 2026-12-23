@@ -1,5 +1,5 @@
 //! v6 V1: the Visuals page against the prototype (Pivotry-v6.html, `renderVisualsWorkspace`): a new visual, the toolbar, the chart
-//! types (Combo = two linked panels), the X hierarchy, the rate rule, sort and top N, average line and trend, undo, the pop-out.
+//! types (Combo = one chart on two value axes, v6 Q3), the X hierarchy, the rate rule, sort and top N, average line and trend, undo, the pop-out.
 //! `V1_WRITE_SHOTS=1` writes the pictures to `target/v6-v1-shots/<edition>/`.
 
 use crate::ui::prelude::*;
@@ -126,7 +126,7 @@ fn words_new() -> &'static str {
 }
 
 #[test]
-fn v1_combo_is_two_linked_panels_with_the_rate_balance_weighted_and_undo_takes_it_back() {
+fn v1_combo_is_one_chart_with_the_rate_balance_weighted_and_undo_takes_it_back() {
     let (mut r, id) = rig("v1_combo", (1.0, 1536.0, 864.0), false);
     ins(&mut r, id, InsAct::Type(VisualType::Combo));
     let s = spec(&r, id);
@@ -154,10 +154,16 @@ fn v1_combo_is_two_linked_panels_with_the_rate_balance_weighted_and_undo_takes_i
     assert_eq!(vis::type_of(&spec(&r, id)), Some(VisualType::Column), "{}", r.app.status_message);
     r.app.redo_across_panels();
     assert!(vis::is_combo(&spec(&r, id)));
-    // the unbuilt types are refused with a reason
-    let before = spec(&r, id);
+    // v6 Q3: the combo is one chart, bars on the left axis and the line on the right
+    r.draw(2);
+    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::new(("visual", id))).expect("drawn");
+    assert_eq!(shown.layout.panels.len(), 2, "two value axes");
+    assert_eq!(shown.layout.panels[0].plot, shown.layout.panels[1].plot, "one plot");
+    // Treemap and Bullet are drawn now
     ins(&mut r, id, InsAct::Type(VisualType::Treemap));
-    assert_eq!(spec(&r, id), before);
+    assert_eq!(vis::type_of(&spec(&r, id)), Some(VisualType::Treemap));
+    ins(&mut r, id, InsAct::Type(VisualType::Bullet));
+    assert_eq!(vis::type_of(&spec(&r, id)), Some(VisualType::Bullet));
 }
 
 #[test]

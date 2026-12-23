@@ -99,6 +99,8 @@ pub(crate) enum VisAct {
     /// v6 P3: "+ Python Chart", and Edit Python Script in a Python chart's inspector.
     NewPythonChart,
     EditPython,
+    /// v6 Q3: rename the visual (its tab id) in place.
+    Rename(u64),
 }
 
 impl MicroParquetApp {
@@ -377,6 +379,8 @@ impl MicroParquetApp {
         };
         let Some(info) = self.chart_tabs.get(&entry.id) else { return };
         let show_table = info.show_table;
+        let closed_title = info.closed.as_ref().map(|cl| cl.title.clone());
+        let error = info.error.clone();
         let card_bottom = if show_table { inner.bottom() - theme::VIS_TABLE_H - theme::VIS_TABLE_TOP } else { inner.bottom() };
         let card = egui::Rect::from_min_max(inner.min, egui::pos2(inner.right(), card_bottom));
         ui.painter().add(egui::epaint::Shadow { offset: egui::vec2(0.0, 1.0), blur: 2.0, spread: 0.0, color: c.shadow }.as_shape(card, theme::VIS_CARD_RADIUS));
@@ -386,17 +390,32 @@ impl MicroParquetApp {
         let spec = self.visual_spec(entry.id).unwrap_or_default();
         let title = galley(ui, &entry.title, theme::VIS_TITLE, theme::family_semibold(), c.text, Some(body.width()));
         let ty = body.top();
-        ui.painter().galley(egui::pos2(body.left(), ty), title.clone(), c.text);
+        // v6 Q3: a click on the title renames the visual in place (the tab is renamed with it)
+        let title_r = egui::Rect::from_min_size(egui::pos2(body.left(), ty), title.size());
+        if self.renaming_tab(entry.id) {
+            let w = title.size().x.max(theme::PIV_TAB_RENAME_W * 2.0).min(body.width());
+            let tr = egui::Rect::from_min_size(title_r.min, egui::vec2(w, title.size().y));
+            self.tab_rename_box(ui, tr, entry.id, egui::FontId::new(theme::VIS_TITLE, theme::family_semibold()), c.text);
+        } else {
+            ui.painter().galley(title_r.min, title.clone(), c.text);
+            if !self.shell6.mode.is_read_only() {
+                let resp = ui.interact(title_r, ui.id().with(("vis_title", entry.id)), egui::Sense::click()).on_hover_text("Click to rename").on_hover_cursor(egui::CursorIcon::Text);
+                if resp.clicked() {
+                    acts.push(VisAct::Rename(entry.id));
+                }
+            }
+        }
+        rects.push(("Visual title".to_string(), title_r));
         let sub = self.visual_subtitle(&spec);
         let sg = galley(ui, &sub, theme::VIS_SUBTITLE, egui::FontFamily::Proportional, c.muted, Some(body.width()));
         let sy = ty + title.size().y;
         ui.painter().galley(egui::pos2(body.left(), sy), sg.clone(), c.muted);
         let mut extra_y = sy + sg.size().y;
         // the notes of a visual that is not up to date
-        let note = if let Some(cl) = &info.closed {
-            Some((format!("The source tab '{}' is closed. Reopen it to change or refresh this visual.", cl.title), c.text2))
+        let note = if let Some(cl) = &closed_title {
+            Some((format!("The source tab '{cl}' is closed. Reopen it to change or refresh this visual."), c.text2))
         } else {
-            info.error.as_ref().map(|e| (format!("The visual could not be updated from its source tab, so it shows the last numbers: {e}"), m.bad))
+            error.as_ref().map(|e| (format!("The visual could not be updated from its source tab, so it shows the last numbers: {e}"), m.bad))
         };
         if let Some((text, col)) = note {
             let ng = galley(ui, &text, theme::VIS_SUBTITLE, theme::family_medium(), col, Some(body.width()));
@@ -476,9 +495,11 @@ impl MicroParquetApp {
             let on = e.tab_idx == self.active_tab;
             let family = if on { theme::family_semibold() } else { theme::family_medium() };
             let ink = if on { c.accent } else { c.text2 };
-            let g = galley(ui, &e.title, theme::PIV_TAB_TEXT, family, ink, Some(theme::PIV_TAB_MAX_TEXT_W));
-            let close_w = if many && !read_only { theme::PIV_TAB_GAP + theme::PIV_TAB_CLOSE } else { 0.0 };
-            let w = g.size().x + 2.0 * theme::PIV_TAB_PAD_X + close_w + 2.0;
+            let renaming = self.renaming_tab(e.id);
+            let g = galley(ui, &e.title, theme::PIV_TAB_TEXT, family.clone(), ink, Some(theme::PIV_TAB_MAX_TEXT_W));
+            let text_w = if renaming { g.size().x.max(theme::PIV_TAB_RENAME_W) } else { g.size().x };
+            let close_w = if many && !read_only && !renaming { theme::PIV_TAB_GAP + theme::PIV_TAB_CLOSE } else { 0.0 };
+            let w = text_w + 2.0 * theme::PIV_TAB_PAD_X + close_w + 2.0;
             let r = egui::Rect::from_min_size(egui::pos2(x, cy - theme::PIV_TAB_H * 0.5), egui::vec2(w, theme::PIV_TAB_H));
             x = r.right() + theme::PIV_TABS_GAP;
             if x > bar.right() {
@@ -491,8 +512,14 @@ impl MicroParquetApp {
             } else if resp.hovered() {
                 ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.hover);
             }
-            ui.painter().galley(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), g, ink);
             rects.push((format!("Visual {}", e.title), r));
+            // v6 Q3: renamed in place, as a pivot (double-click, or right-click > Rename)
+            if renaming {
+                let tr = egui::Rect::from_min_size(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), egui::vec2(text_w, g.size().y));
+                self.tab_rename_box(ui, tr, e.id, egui::FontId::new(theme::PIV_TAB_TEXT, family), ink);
+                continue;
+            }
+            ui.painter().galley(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), g, ink);
             if close_w > 0.0 {
                 let cr = egui::Rect::from_center_size(egui::pos2(r.right() - theme::PIV_TAB_PAD_X - theme::PIV_TAB_CLOSE * 0.5 - 1.0, cy), egui::Vec2::splat(theme::PIV_TAB_CLOSE + 4.0));
                 let cresp = ui.interact(cr, ui.id().with(("vis_tab_x", e.id)), egui::Sense::click());
@@ -503,7 +530,15 @@ impl MicroParquetApp {
                     continue;
                 }
             }
-            if resp.clicked() && !on {
+            let resp = resp.on_hover_text(format!("{}\n{}", e.title, super::page_tabs::words::TIP));
+            match super::page_tabs::tab_menu(&resp, !read_only) {
+                Some(super::page_tabs::TabMenuPick::Rename) => acts.push(VisAct::Rename(e.id)),
+                Some(super::page_tabs::TabMenuPick::Delete) => acts.push(VisAct::CloseTab(e.tab_idx)),
+                None => {}
+            }
+            if resp.double_clicked() && !read_only {
+                acts.push(VisAct::Rename(e.id));
+            } else if resp.clicked() && !on {
                 acts.push(VisAct::SelectTab(e.tab_idx));
             }
         }
@@ -544,6 +579,12 @@ impl MicroParquetApp {
                 }
             }
             VisAct::CloseTab(i) => self.close_tab_by_user(i),
+            VisAct::Rename(id) => {
+                if let Some(i) = self.tab_position(id) {
+                    self.active_tab = i;
+                }
+                self.start_tab_rename(id);
+            }
             VisAct::NewVisual => self.new_visual(),
             VisAct::NewPythonChart => self.open_python_chart_editor(None),
             VisAct::EditPython => {
@@ -614,10 +655,37 @@ impl MicroParquetApp {
         let source = info.source_tab;
         self.chart.spec = data.spec.clone();
         self.chart.data = Some(data);
-        self.chart.tab_id = source;
+        // the studio's exports first attach the active tab: the visual's own tab, so its chart is kept (v6 Q3: Export > HTML
+        // used to find a chart of the data tab and refuse)
+        self.chart.tab_id = self.tabs.get(self.active_tab).map(|t| t.id).or(source);
         self.chart.busy = false;
         self.chart.error = None;
         true
+    }
+
+    /// Every chart tab's unit after the app's Units changed (v6 Q3: charts kept the unit they were worked out with).
+    pub(crate) fn refresh_chart_scales(&mut self) {
+        let ids: Vec<u64> = self.chart_tabs.keys().copied().collect();
+        for id in ids {
+            let Some(info) = self.chart_tabs.get(&id) else { continue };
+            let src = info.source_tab.and_then(|s| self.tabs.iter().find(|t| t.id == s));
+            let scale = self.chart_scale_of(&info.data.spec, src);
+            if let Some(info) = self.chart_tabs.get_mut(&id) {
+                info.divisor = scale.map(|s| s.divisor).unwrap_or(1.0);
+                info.unit = scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string();
+            }
+        }
+    }
+
+    /// The table a new visual charts: the open table, else the table of the visual that is open, else the first table (v6 Q3: it
+    /// used to be always the first table).
+    pub(crate) fn new_visual_source(&self) -> Option<usize> {
+        let plain = |i: usize| self.tabs.get(i).is_some_and(|t| !self.tab_is_pivot(i) && !self.chart_tabs.contains_key(&t.id) && !matches!(t.source, TabSource::Unavailable { .. }));
+        if plain(self.active_tab) {
+            return Some(self.active_tab);
+        }
+        let of_visual = self.tabs.get(self.active_tab).and_then(|t| self.chart_tabs.get(&t.id)).and_then(|i| i.source_tab).and_then(|id| self.tabs.iter().position(|t| t.id == id));
+        of_visual.filter(|i| plain(*i)).or_else(|| self.first_plain_table())
     }
 
     /// "+ New Visual": a column chart of the open table (the first text column by the first number, a rate weighted by the
@@ -627,7 +695,7 @@ impl MicroParquetApp {
             self.status_message = words::READ_ONLY.to_string();
             return;
         }
-        let Some(idx) = self.first_plain_table() else {
+        let Some(idx) = self.new_visual_source() else {
             self.status_message = words::NEED_TABLE.to_string();
             return;
         };
@@ -673,7 +741,11 @@ impl MicroParquetApp {
 
     /// Makes the chart tab `title` that draws `spec` from table tab `src_idx` (the chart is worked out, then the tab opens).
     /// Used by "+ New Visual" and by the step log editor's `Visual.Add`.
-    pub(crate) fn visual_create(&mut self, src_idx: usize, title: String, spec: ChartSpec) -> Result<u64, String> {
+    pub(crate) fn visual_create(&mut self, src_idx: usize, title: String, mut spec: ChartSpec) -> Result<u64, String> {
+        // v6 Q3: every visual is drawn as the prototype draws it (Executive Clean until another preset is picked)
+        if spec.style.is_none() && spec.python.is_none() {
+            spec.style = Some(micro_parquet::charts::spec::StylePreset::default());
+        }
         let Some(tab) = self.tabs.get(src_idx) else { return Err("The visual's table is not open.".to_string()) };
         let exec = tab.exec_steps.min(tab.steps.len());
         let (source, steps, src_id) = (tab.source.clone(), tab.steps[..exec].to_vec(), tab.id);

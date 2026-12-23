@@ -537,3 +537,14 @@ Choices and gaps: docs/v6-q2-decisions.md.
 - [ ] A date column has "▸ Date parts" under it (Year, Quarter, Month …, with R C F). In a project with Model links, the linked table is listed under the table with its columns.
 - [ ] Double-click a pivot's tab (or right-click ▸ Rename), type a name, Enter. Send it to the Dashboard first: after the rename and after Save, close, open, the card still shows it.
 - [ ] Pivots ▸ Promote to Chart: a visual "Pivot 1 Chart" opens on Visuals with the pivot's rows and values. Double-click a value cell of a pivot: its rows open as a table on the Data page.
+
+## Q3: charts as the prototype draws them, Format tab, rename
+Choices and gaps: docs/v6-q3-decisions.md. Pictures: pivotry/v6-shots/q3/.
+- [ ] Visuals ▸ Combo with Balance (Left Y) and a rate (Right Y): one chart, bars on the left axis, the line on a right axis in %, a teal colour per bar, dashed grid, labels that do not overlap.
+- [ ] Left Y ▾ and Right Y ▾: Sum, WAVG, Avg, Count each on one line (App 100% and 125%).
+- [ ] Donut: one legend with each name and its share, "Total" over the total with its unit (e.g. Cr), every slice shown or named in a note.
+- [ ] Bar, Line, Treemap, Waterfall and Bullet each draw; Bullet's note names its target tick.
+- [ ] Format: Style Preset (try Dense Analytical and Editorial Minimal), Display Units, Data Labels, Highlight Focus Category (picks a bar, the rest dim), Series / Bar Colors lists every bar and the line; click a swatch to pick a colour, Reset All.
+- [ ] Format ▸ More options: change a title, label decimals, Show values as, add a limit line and a note; Undo takes each back.
+- [ ] Rename a visual: double-click its tab, right-click ▸ Rename, or click the chart's title. Send it to the Dashboard first: the card still shows it.
+- [ ] + New Visual on the Data page's open table charts that table. Export ▸ HTML saves a working chart. Change Units (status bar): the chart's labels change unit.

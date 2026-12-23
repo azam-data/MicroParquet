@@ -353,8 +353,12 @@ pub(crate) fn select_popup<T: Clone + PartialEq>(ui: &egui::Ui, resp: &egui::Res
         ui.memory_mut(|mem| mem.toggle_popup(id));
     }
     let mut picked = None;
+    // v6 Q3: the list is as wide as its longest item (egui makes it as wide as the box, so "Sum" wrapped letter by letter)
+    let font = egui::FontId::proportional(theme::MODEL_FIELD_TEXT);
+    let longest = ui.fonts(|f| items.iter().map(|(_, l)| f.layout_no_wrap(l.clone(), font.clone(), egui::Color32::WHITE).size().x).fold(0.0, f32::max));
+    let need = longest + 2.0 * ui.spacing().button_padding.x + ui.spacing().scroll.bar_width + 2.0;
     egui::popup::popup_below_widget(ui, id, resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
-        ui.set_min_width(resp.rect.width() - 2.0 * ui.spacing().window_margin.left);
+        ui.set_min_width((resp.rect.width() - 2.0 * ui.spacing().window_margin.left).max(need));
         egui::ScrollArea::vertical().max_height(theme::PICK_MENU_LIST_H).show(ui, |ui| {
             for (v, label) in items {
                 if ui.selectable_label(v == current, egui::RichText::new(label).size(theme::MODEL_FIELD_TEXT)).clicked() {
