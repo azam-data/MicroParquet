@@ -58,6 +58,13 @@ pub(crate) enum InsAct {
     Highlight(Option<String>),
     Colour(String),
     ResetColours,
+    /// v6 Q3: the Style Preset.
+    Preset(micro_parquet::charts::spec::StylePreset),
+    /// v6 Q3: a setting of the Format tab's "More options" (the old chart builder's): the label of the change and the chart as it
+    /// is to be.
+    Set(String, Box<ChartSpec>),
+    /// A plain message for a value the box could not take (nothing changes).
+    Refuse(String),
     RefLine(bool),
     RefTarget(bool),
     Target(f64),
@@ -69,7 +76,7 @@ pub(crate) enum InsAct {
 }
 
 /// The words of the inspector (the prototype's).
-mod words {
+pub(crate) mod words {
     pub const TREE_HEAD: &str = "Data Sources (Hover \u{2192} X Y1 Y2)";
     pub const TREE_HINT: &str = "Click / Drag";
     pub const CHART_TYPE: &str = "Chart Type (Charts Only)";
@@ -126,7 +133,7 @@ fn type_icon(t: VisualType) -> &'static str {
 }
 
 /// The display units: the prototype's word and the chart's scale ("Auto" follows the view).
-const UNITS: [(ChartScale, &str); 6] = [(ChartScale::Follow, "Auto"), (ChartScale::Thousand, "K"), (ChartScale::Lakh, "L"), (ChartScale::Million, "M"), (ChartScale::Crore, "Cr"), (ChartScale::Billion, "B")];
+pub(super) const UNITS: [(ChartScale, &str); 6] = [(ChartScale::Follow, "Auto"), (ChartScale::Thousand, "K"), (ChartScale::Lakh, "L"), (ChartScale::Million, "M"), (ChartScale::Crore, "Cr"), (ChartScale::Billion, "B")];
 
 impl MicroParquetApp {
     /// The columns of tab `src` as the chart reads them (after its steps), cached for the steps.
@@ -412,92 +419,6 @@ impl MicroParquetApp {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn visual_format(&mut self, ui: &mut egui::Ui, area: egui::Rect, m: &Mc, id: u64, spec: &ChartSpec, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
-        let c = &m.c;
-        let categories: Vec<String> = self.chart_tabs.get(&id).map(|i| i.data.categories.clone()).unwrap_or_default();
-        let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(theme::VIS_FORM_PAD)).layout(egui::Layout::top_down(egui::Align::Min)));
-        sub.set_clip_rect(area.intersect(ui.clip_rect()));
-        egui::ScrollArea::vertical().id_salt("vis_format").auto_shrink([false, false]).show(&mut sub, |ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-            ui.style_mut().override_font_id = Some(egui::FontId::proportional(theme::VIS_FORM_TEXT));
-            let w = ui.available_width();
-            let sel_h = line_h(theme::VIS_FORM_TEXT) + 2.0 * theme::VIS_FORM_SELECT_PAD.y + 2.0;
-            // Display units and Data Labels, side by side
-            let half = (w - theme::VIS_TYPE_GAP * 1.6) / 2.0;
-            form_label(ui, words::UNITS, c);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(w, sel_h), egui::Sense::hover());
-            let ur = egui::Rect::from_min_size(r.min, egui::vec2(half, sel_h));
-            let cur = UNITS.iter().find(|(s, _)| *s == spec.scale).map(|(s, l)| (*s, *l)).unwrap_or((ChartScale::Follow, "Auto"));
-            let items: Vec<(ChartScale, String)> = UNITS.iter().map(|(s, l)| (*s, l.to_string())).collect();
-            if let Some(s) = select(ui, "vis_units", ur, cur.1, &items, &cur.0, theme::VIS_FORM_TEXT, theme::VIS_FORM_SELECT_PAD, None, m) {
-                acts.push(VisAct::Inspector(InsAct::Scale(s)));
-            }
-            rects.push((words::UNITS.to_string(), ur));
-            let lr = egui::Rect::from_min_max(egui::pos2(ur.right() + theme::VIS_TYPE_GAP * 1.6, r.top()), r.max);
-            let mut on = spec.labels.mode != LabelMode::None;
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(lr).layout(egui::Layout::left_to_right(egui::Align::Center)));
-            let resp = proto_choice(&mut child, m, &mut on, words::LABELS, true, egui::FontId::proportional(theme::VIS_LABELS_TEXT), None);
-            rects.push((words::LABELS.to_string(), resp.rect));
-            if resp.changed() {
-                acts.push(VisAct::Inspector(InsAct::Labels(on)));
-            }
-            ui.add_space(theme::VIS_FORM_GAP);
-            // the highlighted category
-            form_label(ui, words::HIGHLIGHT, c);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(w, sel_h), egui::Sense::hover());
-            let mut items: Vec<(Option<String>, String)> = vec![(None, words::NO_HIGHLIGHT.to_string())];
-            items.extend(categories.iter().map(|k| (Some(k.clone()), k.clone())));
-            let shown_h = spec.highlight.clone().unwrap_or_else(|| words::NO_HIGHLIGHT.to_string());
-            if let Some(h) = select(ui, "vis_highlight", r, &shown_h, &items, &spec.highlight, theme::VIS_FORM_TEXT, theme::VIS_FORM_SELECT_PAD, None, m) {
-                acts.push(VisAct::Inspector(InsAct::Highlight(h)));
-            }
-            rects.push((words::HIGHLIGHT.to_string(), r));
-            ui.add_space(theme::VIS_FORM_GAP);
-            // the colours
-            ui.painter().hline(ui.max_rect().x_range(), ui.cursor().min.y, theme::line(c.border));
-            ui.add_space(theme::VIS_FORM_LABEL_GAP * 2.0 + 1.0);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(w, line_h(theme::VIS_FORM_LABEL)), egui::Sense::hover());
-            let lg = caps(ui, words::COLOURS, theme::VIS_FORM_LABEL, c.muted);
-            ui.painter().galley(r.min, lg, c.muted);
-            let rg = galley(ui, words::RESET, theme::VIS_FORM_LABEL, theme::family_medium(), c.accent, None);
-            let rr = egui::Rect::from_min_size(egui::pos2(r.right() - rg.size().x, r.top()), rg.size());
-            ui.painter().galley(rr.min, rg, c.accent);
-            if ui.interact(rr, ui.id().with("vis_reset_colours"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                acts.push(VisAct::Inspector(InsAct::ResetColours));
-            }
-            rects.push((words::RESET.to_string(), rr));
-            ui.add_space(theme::VIS_COLOUR_GAP);
-            // the names the chart colours (its series; a one-series chart's measure; a donut's slices) with the colour each has now
-            let swatches: Vec<(String, egui::Color32)> = self
-                .chart_tabs
-                .get(&id)
-                .map(|i| {
-                    let names = micro_parquet::charts::colours::colour_names_of(&i.data);
-                    micro_parquet::charts::colours::resolved(&spec.colour_map, &names).into_iter().map(|(n, col)| { let h = col.hex(m.dark); (n, egui::Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)) }).collect()
-                })
-                .unwrap_or_default();
-            for (name, col) in swatches {
-                let row_h = theme::VIS_SWATCH.y + 2.0 * theme::VIS_COLOUR_PAD + 2.0;
-                let (r, _) = ui.allocate_exact_size(egui::vec2(w, row_h), egui::Sense::hover());
-                ui.painter().rect(r, egui::Rounding::same(theme::VIS_CARD_IN_RADIUS), c.elevated, theme::line(c.border));
-                let ng = galley(ui, &name, theme::VIS_COLOUR_TEXT, egui::FontFamily::Proportional, c.text, Some(r.width() * 0.55));
-                ui.painter().galley(egui::pos2(r.left() + theme::VIS_COLOUR_PAD + 1.0, r.center().y - ng.size().y * 0.5), ng, c.text);
-                let sw = egui::Rect::from_min_size(egui::pos2(r.right() - theme::VIS_COLOUR_PAD - 1.0 - theme::VIS_SWATCH.x, r.center().y - theme::VIS_SWATCH.y * 0.5), theme::VIS_SWATCH);
-                ui.painter().rect_filled(sw, egui::Rounding::same(theme::PIV_CHIP_RADIUS), col);
-                let hex = format!("#{:02X}{:02X}{:02X}", col.r(), col.g(), col.b());
-                let hg = galley(ui, &hex, theme::VIS_COLOUR_HEX, mono(), c.muted, None);
-                ui.painter().galley(egui::pos2(sw.left() - theme::VIS_COLOUR_GAP * 1.2 - hg.size().x, r.center().y - hg.size().y * 0.5), hg, c.muted);
-                if ui.interact(sw, ui.id().with(("vis_swatch", &name)), egui::Sense::click()).on_hover_text("Pick this colour").clicked() {
-                    acts.push(VisAct::Inspector(InsAct::Colour(name.clone())));
-                }
-                rects.push((format!("Colour {name}"), sw));
-                ui.add_space(theme::VIS_COLOUR_GAP);
-            }
-            let _ = words::STYLE;
-        });
-    }
-
-    #[allow(clippy::too_many_arguments)]
     fn visual_analytics(&mut self, ui: &mut egui::Ui, area: egui::Rect, m: &Mc, id: u64, spec: &ChartSpec, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
         let c = &m.c;
         let why_lines = vis::analytics_reason(spec);
@@ -640,6 +561,17 @@ impl MicroParquetApp {
                 s.highlight = h;
                 Ok(true)
             }),
+            InsAct::Preset(p) => self.visual_edit(id, format!("Style preset: {}", p.label()), |s| {
+                let changed = s.style != Some(p);
+                s.style = Some(p);
+                Ok(changed)
+            }),
+            InsAct::Set(label, new) => self.visual_edit(id, label, |s| {
+                let changed = serde_json::to_value(&*s).ok() != serde_json::to_value(&*new).ok();
+                *s = *new;
+                Ok(changed)
+            }),
+            InsAct::Refuse(msg) => self.visual_edit(id, "Format", |_| Err(msg)),
             InsAct::ResetColours => self.visual_edit(id, "Reset the colours", |s| {
                 s.colour_map.custom.clear();
                 Ok(true)
@@ -837,7 +769,7 @@ fn value_line(ui: &mut egui::Ui, m: &Mc, id: &str, value: Option<&micro_parquet:
 }
 
 /// `block text-[10.5px] font-semibold uppercase mb-1`.
-fn form_label(ui: &mut egui::Ui, text: &str, c: &super::ShellColours) {
+pub(super) fn form_label(ui: &mut egui::Ui, text: &str, c: &super::ShellColours) {
     let g = caps(ui, text, theme::VIS_FORM_LABEL, c.muted);
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), g.size().y), egui::Sense::hover());
     ui.painter().galley(r.min, g, c.muted);

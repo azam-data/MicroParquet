@@ -640,6 +640,9 @@ pub fn layout_chart(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Mea
         return t::with_text_scale(t::view_box_factor(rect.width()), || layout_chart_inner(data, rect, opts, m, &[]));
     }
     let data = &super::visual::with_average_line(data); // v6 V1: the average line and the trend (Analytics)
+    if super::visual_draw::applies(data) {
+        return super::visual::trend_overlay(super::visual_draw::layout(data, rect, opts, m), data, opts, m); // v6 Q3: the prototype's look
+    }
     t::with_text_scale(data.spec.text_size.factor() * t::view_box_factor(rect.width()), || super::visual::trend_overlay(layout_chart_scaled(data, rect, opts, m), data, opts, m))
 }
 

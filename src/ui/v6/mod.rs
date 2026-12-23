@@ -46,6 +46,7 @@ pub mod top_bar;
 pub mod viewer_share;
 pub mod visuals;
 pub mod visuals_inspector;
+pub mod visuals_format;
 pub mod visuals_more;
 pub mod visuals_python;
 

@@ -40,13 +40,9 @@ impl VisualType {
         }
     }
 
-    /// Why the app cannot draw this type in a visual; `None` when it can.
+    /// Why the app cannot draw this type in a visual; `None` when it can (v6 Q3: all eight are drawn).
     pub fn unavailable(self) -> Option<&'static str> {
-        match self {
-            VisualType::Treemap => Some("A treemap is drawn only in the HTML export, not in the app. Use Donut or Bar."),
-            VisualType::Bullet => Some("A bullet chart is not in the app yet: use a Column chart with a Target line (Analytics)."),
-            _ => None,
-        }
+        None
     }
 }
 
@@ -56,6 +52,7 @@ pub fn type_of(spec: &ChartSpec) -> Option<VisualType> {
         return Some(VisualType::Combo);
     }
     match spec.kind {
+        ChartKind::Bar if spec.horizontal && spec.bullet => Some(VisualType::Bullet),
         ChartKind::Bar if spec.horizontal => Some(VisualType::Bar),
         ChartKind::Bar => Some(VisualType::Column),
         ChartKind::Line => Some(VisualType::Line),
@@ -71,8 +68,8 @@ pub fn type_word(spec: &ChartSpec) -> &'static str {
     type_of(spec).map(VisualType::label).unwrap_or_else(|| spec.kind.label())
 }
 
-/// A combo is columns of the first value over a line of the second, on one shared x-axis (two linked panels: the app never
-/// draws a second value axis).
+/// A combo is columns of the first value with a line of the second. With a Style Preset (every visual) it is one chart, the bars on
+/// the left axis and the line on the right (v6 Q3, the owner's choice); the chart studio draws the same spec as two linked panels.
 pub fn is_combo(spec: &ChartSpec) -> bool {
     spec.panels.len() == 2 && spec.panels[0].kind == ChartKind::Bar && spec.panels[1].kind == ChartKind::Line && spec.measures.len() >= 2
 }
@@ -93,6 +90,7 @@ pub fn set_type(spec: &mut ChartSpec, t: VisualType, y2: Option<MeasureSpec>) ->
         ms.truncate(2);
         spec.kind = ChartKind::Bar;
         spec.horizontal = false;
+        spec.bullet = false;
         set_measures(spec, ms);
         spec.panels = vec![PanelSpec { kind: ChartKind::Bar, measures: vec![0], title: String::new(), single: false }, PanelSpec { kind: ChartKind::Line, measures: vec![1], title: String::new(), single: false }];
         return Ok(());
@@ -109,10 +107,17 @@ pub fn set_type(spec: &mut ChartSpec, t: VisualType, y2: Option<MeasureSpec>) ->
         VisualType::Line => (ChartKind::Line, false),
         VisualType::Donut => (ChartKind::Donut, false),
         VisualType::Waterfall => (ChartKind::Waterfall, false),
-        VisualType::Combo | VisualType::Treemap | VisualType::Bullet => return Err(format!("{} is not drawn in the app.", t.label())),
+        VisualType::Treemap => (ChartKind::Treemap, false),
+        VisualType::Bullet => (ChartKind::Bar, true),
+        VisualType::Combo => return Err("A combo is set above.".to_string()),
     };
     spec.kind = kind;
     spec.horizontal = horizontal;
+    spec.bullet = t == VisualType::Bullet;
+    // the prototype's waterfall: the first bar, every step after it, and the total worked out at the end
+    if t == VisualType::Waterfall {
+        spec.waterfall = super::spec::WaterfallMode::StartSteps;
+    }
     Ok(())
 }
 
@@ -469,9 +474,20 @@ pub fn callout_category(data: &ChartData) -> Option<String> {
 
 /// The callout as the chart's one note (empty text takes it away).
 pub fn set_callout(spec: &mut ChartSpec, category: Option<String>, text: &str) {
-    spec.annotations.clear();
-    if let Some(category) = category.filter(|_| !text.trim().is_empty()) {
-        spec.annotations.push(ChartNote { category, text: text.trim().to_string() });
+    // v6 Q3: the callout is the first note; the Format tab's other notes stay
+    match category.filter(|_| !text.trim().is_empty()) {
+        Some(category) => {
+            let note = ChartNote { category, text: text.trim().to_string() };
+            match spec.annotations.first_mut() {
+                Some(first) => *first = note,
+                None => spec.annotations.push(note),
+            }
+        }
+        None => {
+            if !spec.annotations.is_empty() {
+                spec.annotations.remove(0);
+            }
+        }
     }
 }
 
@@ -484,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn combo_is_two_linked_panels_and_clears_back_to_columns() {
+    fn combo_is_one_chart_on_two_axes_and_clears_back_to_columns() {
         let mut s = spec();
         assert!(set_type(&mut s, VisualType::Combo, None).is_err());
         let rate = measure_for("Rate", true, Some("Balance".into())).unwrap();

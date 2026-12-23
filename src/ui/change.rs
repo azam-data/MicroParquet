@@ -160,6 +160,7 @@ impl MicroParquetApp {
     pub(crate) fn set_units(&mut self, f: NumberDisplayFormat) {
         let before = self.logged_settings();
         self.num_format = f;
+        self.refresh_chart_scales();
         self.log_settings_changes(before);
     }
 

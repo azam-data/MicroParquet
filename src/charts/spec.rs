@@ -673,6 +673,38 @@ pub struct ChartSpec {
     /// `None` = a chart the app draws.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub python: Option<PythonChart>,
+
+    // ---- v6 Q3 (format 16) ----
+    /// The Visuals page's look (the prototype's Style Preset): the chart is drawn as the v6 prototype draws it
+    /// (`charts::visual_draw`). `None` = the chart studio's look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<StylePreset>,
+    /// A bullet chart: horizontal bars, each with the target tick at the average of the bars (the prototype's Bullet).
+    #[serde(skip_serializing_if = "is_false")]
+    pub bullet: bool,
+}
+
+/// The Style Preset of the prototype's Format tab.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum StylePreset {
+    /// Wide bars, a colour per bar, dashed grid lines, bold labels (the prototype's default).
+    #[default]
+    ExecutiveClean,
+    /// Smaller text and narrower bars, solid grid lines: more on one chart.
+    DenseAnalytical,
+    /// No grid lines, one colour for every bar, a thin line: quiet.
+    EditorialMinimal,
+}
+
+impl StylePreset {
+    pub const ALL: [StylePreset; 3] = [StylePreset::ExecutiveClean, StylePreset::DenseAnalytical, StylePreset::EditorialMinimal];
+    pub fn label(self) -> &'static str {
+        match self {
+            StylePreset::ExecutiveClean => "Executive Clean",
+            StylePreset::DenseAnalytical => "Dense Analytical",
+            StylePreset::EditorialMinimal => "Editorial Minimal",
+        }
+    }
 }
 
 /// A Python chart (v6 P3): the script, the model tables it reads by name, and the last picture it drew (shown, with a note,
@@ -794,6 +826,8 @@ impl Default for ChartSpec {
             average_line: false,
             trend: false,
             python: None,
+            style: None,
+            bullet: false,
         }
     }
 }

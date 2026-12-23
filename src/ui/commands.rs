@@ -451,13 +451,34 @@ impl MicroParquetApp {
                 let z = self.ui_zoom;
                 self.zoom_set_default(z);
             }
-            CommandId::ScaleCrore => self.num_format = NumberDisplayFormat::BdtCrore,
-            CommandId::ScaleLakh => self.num_format = NumberDisplayFormat::BdtLakh,
-            CommandId::ScaleMillion => self.num_format = NumberDisplayFormat::BdtMillion,
-            CommandId::ScaleThousand => self.num_format = NumberDisplayFormat::BdtThousand,
-            CommandId::ScaleBillion => self.num_format = NumberDisplayFormat::BdtBillion,
-            CommandId::ScalePlain => self.num_format = NumberDisplayFormat::StandardCommas,
-            CommandId::ScaleRaw => self.num_format = NumberDisplayFormat::Raw,
+            CommandId::ScaleCrore => {
+                self.num_format = NumberDisplayFormat::BdtCrore;
+                self.refresh_chart_scales();
+            }
+            CommandId::ScaleLakh => {
+                self.num_format = NumberDisplayFormat::BdtLakh;
+                self.refresh_chart_scales();
+            }
+            CommandId::ScaleMillion => {
+                self.num_format = NumberDisplayFormat::BdtMillion;
+                self.refresh_chart_scales();
+            }
+            CommandId::ScaleThousand => {
+                self.num_format = NumberDisplayFormat::BdtThousand;
+                self.refresh_chart_scales();
+            }
+            CommandId::ScaleBillion => {
+                self.num_format = NumberDisplayFormat::BdtBillion;
+                self.refresh_chart_scales();
+            }
+            CommandId::ScalePlain => {
+                self.num_format = NumberDisplayFormat::StandardCommas;
+                self.refresh_chart_scales();
+            }
+            CommandId::ScaleRaw => {
+                self.num_format = NumberDisplayFormat::Raw;
+                self.refresh_chart_scales();
+            }
             CommandId::DecimalsUp => self.global_decimals = (self.global_decimals + 1).min(6),
             CommandId::DecimalsDown => self.global_decimals = self.global_decimals.saturating_sub(1),
             CommandId::TogglePanel => self.show_steps_sidebar = !self.show_steps_sidebar,

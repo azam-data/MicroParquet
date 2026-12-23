@@ -29,6 +29,11 @@ fn d0_the_phase9_samples_replay_to_the_hashes_the_phase9_code_gave() {
         assert!(!v.starts_with('/') && !v.contains(":\\") || v.contains("tests/fixtures/phase9_replay"), "a path outside the fixtures: {v}");
     }
     let got = base::replay(&fx, &std::env::temp_dir().join(format!("mp_d0_replay_{}", std::process::id())));
+    // a format change (a new project version) is recorded with UPDATE_GOLDEN=1, as in b0
+    if std::env::var("UPDATE_GOLDEN").is_ok() {
+        std::fs::write(fx.join("phase9_replay.hashes.json"), serde_json::to_string_pretty(&got).expect("json") + "\n").expect("the hashes");
+        return;
+    }
     let differ: Vec<&String> = want.keys().chain(got.keys()).filter(|k| want.get(*k) != got.get(*k)).collect();
     assert!(differ.is_empty(), "these differ from what the Phase 9 code gave: {differ:?}");
     assert_eq!(got, want);
@@ -94,7 +99,7 @@ fn d0_a_project_without_a_dashboard_saves_byte_for_byte_as_it_was_read() {
         assert!(p.dashboard.is_none());
         assert_eq!(p.to_json().expect("json"), text, "{rel}: the same bytes");
         let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-        assert_eq!(v["project_version"], 15, "{rel}");
+        assert_eq!(v["project_version"], 16, "{rel}");
         assert!(v["dashboard"].is_null(), "{rel}: no dashboard is written as null");
     }
 }
@@ -105,7 +110,7 @@ fn d0_a_project_with_a_dashboard_saves_as_version_5_and_opens() {
     p.dashboard = Some(dashboard());
     let text = p.to_json().expect("json");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 15);
+    assert_eq!(v["project_version"], 16);
     assert!(Project::from_json(&text, "x").is_ok());
 }
 
