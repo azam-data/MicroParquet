@@ -440,6 +440,9 @@ impl MicroParquetApp {
         let blank_notes: Vec<micro_parquet::pivot_table::CellNote> = ui.ctx().data(|d| d.get_temp(egui::Id::unique(("grid_notes", tab_id)))).unwrap_or_default();
         let mut noted_cells: Vec<(String, egui::Rect)> = Vec::new();
         let mut report = GridReport::default();
+        // the schema preview: headings and values centred, all in one text size (set by the caller)
+        let centred: bool = ui.ctx().data(|d| d.get_temp(egui::Id::unique(("grid_centred", tab_id)))).unwrap_or(false);
+        let one_size = |t: egui::RichText| if centred { t.size(theme::SCHEMA_LIST_PT) } else { t };
         let want_x = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_x", tab_id))));
         let want_y = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_y", tab_id))));
 
@@ -544,12 +547,21 @@ impl MicroParquetApp {
                                     if is_sel {
                                         ui.painter().hline(rect.x_range(), rect.bottom() - 1.0, theme::line_thick(tk.accent));
                                     }
-                                    let layout = if *kind == CellKind::Number {
+                                    let number_side = *kind == CellKind::Number && !centred;
+                                    let layout = if number_side {
                                         egui::Layout::right_to_left(egui::Align::Center)
                                     } else {
                                         egui::Layout::left_to_right(egui::Align::Center)
                                     };
+                                    // centred: the badge and name are one block, its width measured in the last frame
+                                    let width_id = egui::Id::unique(("grid_head_w", tab_id, name.as_str()));
+                                    let head_w = if centred { ui.data(|d| d.get_temp::<f32>(width_id)).unwrap_or(0.0) } else { 0.0 };
+                                    let mut drawn_w = head_w;
                                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), |ui| {
+                                        if centred {
+                                            ui.add_space(((rect.width() - head_w) * theme::HALF).max(0.0));
+                                        }
+                                        let start = ui.cursor().left();
                                         // The sort mark ("1 up-arrow") sits at the cell's edge.
                                         if let Some((level, desc)) = sort_marks.get(&name) {
                                             ui.label(
@@ -563,14 +575,19 @@ impl MicroParquetApp {
                                             );
                                         }
                                         // right-to-left (numbers) draws the name first, so the badge goes after it to sit on its left
-                                        if *kind == CellKind::Number {
-                                            ui.add(egui::Label::new(theme::bold(name.clone()).color(tk.ink)).truncate());
+                                        if number_side {
+                                            ui.add(egui::Label::new(one_size(theme::bold(name.clone())).color(tk.ink)).truncate());
                                             paint_type_badge(ui, c.dtype(), &tk);
                                         } else {
                                             paint_type_badge(ui, c.dtype(), &tk);
-                                            ui.add(egui::Label::new(theme::bold(name.clone()).color(tk.ink)).truncate());
+                                            let r = ui.add(egui::Label::new(one_size(theme::bold(name.clone())).color(tk.ink)).truncate());
+                                            drawn_w = r.rect.right() - start;
                                         }
                                     });
+                                    if centred && (drawn_w - head_w).abs() > 0.5 {
+                                        ui.data_mut(|d| d.insert_temp(width_id, drawn_w));
+                                        ui.ctx().request_repaint();
+                                    }
                                     resp.clone().on_hover_text(format!("{}  \u{b7}  {:?}", name, c.dtype()));
                                     if resp.clicked() {
                                         action = Some(GridAction::Select(name.clone()));
@@ -620,7 +637,7 @@ impl MicroParquetApp {
                             body.rows(theme::DATA_ROW_H, num_rows, |mut row| {
                                 let r_idx = row.index();
                                 row.col(|ui| {
-                                    ui.label(theme::mono(format_with_commas((row_offset + r_idx + 1) as f64, 0)).color(tk.muted));
+                                    ui.label(one_size(theme::mono(format_with_commas((row_offset + r_idx + 1) as f64, 0))).color(tk.muted));
                                 });
                                 for (c_idx, (c, kind)) in cols.iter().zip(&kinds).enumerate() {
                                     row.col(|ui| {
@@ -637,7 +654,10 @@ impl MicroParquetApp {
                                             (CellKind::Text, _) => egui::RichText::new(text.as_ref()).color(if is_null { tk.muted } else { tk.ink }),
                                             (_, _) => theme::mono(text.as_ref()).color(if is_null { tk.muted } else { tk.ink }),
                                         };
-                                        let layout = if *kind == CellKind::Number {
+                                        let rich = one_size(rich);
+                                        let layout = if centred {
+                                            egui::Layout::centered_and_justified(egui::Direction::LeftToRight)
+                                        } else if *kind == CellKind::Number {
                                             egui::Layout::right_to_left(egui::Align::Center)
                                         } else {
                                             egui::Layout::left_to_right(egui::Align::Center)

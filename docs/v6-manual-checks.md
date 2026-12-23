@@ -588,3 +588,11 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 - [ ] Transform ▸ Split Column and Unpivot; the column ▾ menu ▸ Unpivot Other Columns.
 - [ ] Open two files, Home ▸ Append (Stack): rows = both added together.
 - [ ] Save the project, reopen: the steps are still there.
+
+## Q4: New Project, Columns and types, Home
+- [ ] Click the project name in the top bar: the text stays in the middle of the box.
+- [ ] New Project (Home button, Projects menu, Search): with unsaved work it asks first; then the Windows file window opens. Cancel: nothing changes. Give a name: a new empty project, already saved.
+- [ ] Open a CSV: Separator, Title lines, Encoding are on the second line. Separator ▸ Other: type ^ or ~ and Re-read. Leave it empty: Lock is greyed with the reason.
+- [ ] "Keep all" at the top of the list ticks and unticks every column.
+- [ ] Preview: headings and values centred, same text size.
+- [ ] Home: all "Bring data in" buttons on one line, taller; the block is in the middle of the screen. Make the window small: buttons wrap, the page scrolls.

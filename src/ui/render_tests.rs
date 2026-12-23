@@ -106,12 +106,12 @@ fn schema_preview_headings_never_pass_the_cards_right_edge_at_both_scales() {
         let (ctx, input) = screen(ppp, w, h);
         frames(&mut app, &ctx, &input, 8);
         let win = theme::dialog_report(&ctx, crate::ui::schema::SCHEMA_TITLE_CSV).expect("dialog").window;
-        // the preview (tab id 0): 40 headings, scrolled to the start, the middle and the end
+        // the preview: 40 headings, scrolled to the start, the middle and the end
         for x in [0.0f32, 700.0, 1600.0, 5000.0] {
-            crate::ui::table::request_grid_scroll(&ctx, 0, x);
+            crate::ui::table::request_grid_scroll(&ctx, crate::ui::schema::PREVIEW_GRID, x);
             frames(&mut app, &ctx, &input, 3);
             let what = format!("ppp {ppp} {w}x{h} scrolled to {x}");
-            let rep = crate::ui::table::grid_report(&ctx, 0).unwrap_or_else(|| panic!("{what}: the preview was not drawn"));
+            let rep = crate::ui::table::grid_report(&ctx, crate::ui::schema::PREVIEW_GRID).unwrap_or_else(|| panic!("{what}: the preview was not drawn"));
             assert_eq!(rep.header.len(), 40, "{what}");
             let frame = assert_grid_inside_frame(&rep, &what);
             // the card's padding lies between the frame and the dialog's content edge

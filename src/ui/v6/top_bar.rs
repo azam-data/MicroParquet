@@ -465,7 +465,9 @@ impl MicroParquetApp {
         let mut buf: Option<String> = ui.data(|d| d.get_temp::<String>(buf_id)).filter(|_| editable);
         if let Some(text) = buf.as_mut() {
             ui.painter().rect(rect, theme::SHELL_NAME_RADIUS, c.surface, theme::line(c.accent), egui::StrokeKind::Middle);
-            let te = egui::TextEdit::singleline(text).id(id).font(font).text_color(c.text).frame(egui::Frame::NONE).margin(theme::SHELL_NAME_PAD).desired_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
+            let te = egui::TextEdit::singleline(text).id(id).font(font).text_color(c.text)
+                // (egui ignores `margin` beside `frame(NONE)`: the padding goes in the frame; the text sits mid-height)
+                .frame(egui::Frame::NONE.inner_margin(theme::SHELL_NAME_PAD)).align(egui::Align2::LEFT_CENTER).min_size(rect.size()).desired_width(rect.width() - 2.0 * theme::SHELL_NAME_PAD.x);
             let resp = ui.put(rect, te);
             if !resp.has_focus() && !resp.lost_focus() {
                 resp.request_focus();

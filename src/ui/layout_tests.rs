@@ -426,16 +426,21 @@ fn schema_dialog_has_three_cards_with_these_headings() {
 fn reading_options_are_two_compact_rows_and_the_key_warning_is_a_tooltip() {
     let (r, texts, _) = drawn_schema(5, 30, false);
     let y_of = |label: &str| texts.iter().find(|(t, _)| t == label).map(|(_, p)| p.y).unwrap_or_else(|| panic!("'{label}' not painted: {texts:?}"));
-    // row 1: the three options, separator, title lines, encoding and Re-read are on one line
+    // row 1: the three options; row 2: separator, title lines, encoding and Re-read (the owner's two rows)
     let row1 = y_of("Clean line breaks");
-    for l in ["Accounting negatives", "Heal broken lines", "Separator", "Title lines", "Encoding"] {
+    for l in ["Accounting negatives", "Heal broken lines"] {
         assert!((y_of(l) - row1).abs() < 4.0, "'{l}' is on row 1 ({} vs {row1})", y_of(l));
+    }
+    let row2 = y_of("Separator");
+    assert!(row2 > row1 + 8.0, "the separator is on a second row");
+    for l in ["Title lines", "Encoding"] {
+        assert!((y_of(l) - row2).abs() < 4.0, "'{l}' is on row 2 ({} vs {row2})", y_of(l));
     }
     let reread_y = texts.iter().find(|(t, _)| t.contains("Re-read")).map(|(_, p)| p.y).expect("Re-read");
     // the rows fit the card: it is not wider than the dialog's middle
     let dialog_inner_w = theme::SCHEMA_DIALOG_W - 2.0 * theme::SPACE_M;
     assert!(r.reading.width() <= dialog_inner_w + 0.5, "row 1 is wider than the dialog: card {:?}", r.reading);
-    assert!((reread_y - row1).abs() < 4.0, "Re-read on row 1");
+    assert!((reread_y - row2).abs() < 4.0, "Re-read on row 2");
     // the Template & privacy card sits beside Reading options (the prototype's 8/12 and 4/12 split): its heading
     // is on the same line, to the right, and Save and Load template share one row
     let (reading_head, template_head) = (texts.iter().find(|(t, _)| t == "READING OPTIONS").map(|(_, p)| *p).expect("reading"), texts.iter().find(|(t, _)| t == "TEMPLATE & PRIVACY").map(|(_, p)| *p).expect("template"));

@@ -111,8 +111,8 @@ impl SchemaKeys {
         if self.esc {
             out.cancel = true;
         } else if self.enter {
-            if !modal.config.rename_problems().is_empty() {
-                // Enter does not apply a schema with a bad name
+            if schema_problem(modal).is_some() {
+                // Enter does not apply a schema with a bad name or separator
             } else if modal.direct_convert_only && !modal.is_parquet {
                 out.convert = true;
             } else {
@@ -126,7 +126,7 @@ impl SchemaKeys {
 /// [Pop out] [Convert to Parquet…] [Cancel] [Lock schema & open]. Returns the row's rectangle.
 pub fn schema_header(ui: &mut egui::Ui, modal: &PendingCsvModal, can_pop: bool, out: &mut SchemaOutcome) -> egui::Rect {
     // a name that is empty or used twice: nothing is applied until it is fixed (U1)
-    let problem = modal.config.rename_problems().first().map(|(i, why)| format!("Column {}: {}", i + 1, why));
+    let problem = schema_problem(modal);
     let why = problem.clone().unwrap_or_default();
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -186,6 +186,8 @@ pub mod words {
     pub const APPLY_TO_TAB: &str = "\u{2713} Apply schema to this tab";
     pub const CONVERT: &str = "\u{26A1} Convert to Parquet\u{2026}";
     pub const READING: &str = "Reading options";
+    pub const KEEP_ALL: &str = "Keep all";
+    pub const SEPARATOR_OTHER: &str = "Other (type it)";
     pub const TEMPLATE: &str = "Template & privacy";
     pub const PREVIEW: &str = "Preview";
     pub const SAVE_TEMPLATE: &str = "Save template";
@@ -534,6 +536,15 @@ impl MicroParquetApp {
     }
 }
 
+/// The grid id of the schema preview: no tab uses it.
+pub const PREVIEW_GRID: u64 = u64::MAX;
+
+/// What stops the schema being applied: the typed separator, or a column name. `None` when nothing does.
+pub fn schema_problem(modal: &PendingCsvModal) -> Option<String> {
+    let sep = (!modal.is_parquet).then(|| micro_parquet::schema_templates::separator_problem(modal.config.separator)).flatten();
+    sep.or_else(|| modal.config.rename_problems().first().map(|(i, why)| format!("Column {}: {}", i + 1, why)))
+}
+
 /// Where the three cards of the schema dialog were drawn (tests check how they share the height).
 #[derive(Clone, Copy, Debug)]
 pub struct SchemaCardRects {
@@ -667,10 +678,19 @@ impl MicroParquetApp {
                         .column(Column::initial(theme::SCHEMA_COL_FAIL_W).at_least(theme::SCHEMA_COL_MIN_W))
                         .column(Column::remainder().at_least(theme::SCHEMA_COL_MIN_W).clip(true))
                         .header(theme::SCHEMA_HEAD_H, |mut header| {
-                            for title in schema_headers(show_sign) {
+                            for (i, title) in schema_headers(show_sign).into_iter().enumerate() {
                                 header.col(|ui| {
                                     ui.add_space(theme::SCHEMA_CELL_PAD);
-                                    theme::header_cell(ui, title, limit);
+                                    if i == 0 {
+                                        theme::paint_header_bg(ui, ui.max_rect(), tk.header_bg, limit);
+                                        let mut all = columns.iter().all(|c| !c.drop);
+                                        if crate::ui::kit::controls::checkbox(ui, &mut all, "").on_hover_text("Keep all: tick or untick every column at once").changed() {
+                                            columns.iter_mut().for_each(|c| c.drop = !all);
+                                        }
+                                        ui.label(theme::caption(words::KEEP_ALL).color(tk.muted));
+                                    } else {
+                                        theme::header_cell(ui, title, limit);
+                                    }
                                 });
                             }
                         })
@@ -847,6 +867,7 @@ impl MicroParquetApp {
                 ui.scope_builder(
                     egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Min)),
                     |ui| {
+                        ui.data_mut(|d| d.insert_temp(egui::Id::unique(("grid_centred", PREVIEW_GRID)), true));
                         Self::render_data_grid(
                             ui,
                             &modal.raw_preview_df,
@@ -854,7 +875,7 @@ impl MicroParquetApp {
                             0,
                             NumberDisplayFormat::Raw,
                             2,
-                            0,
+                            PREVIEW_GRID,
                             None,
                             &HashMap::new(),
                             None,
@@ -886,35 +907,58 @@ impl MicroParquetApp {
             crate::ui::kit::controls::checkbox(ui, &mut modal.config.parse_accounting_negatives, "Accounting negatives")
                 .on_hover_text("Parse Accounting Negatives (1,234.50 -> -1234.50)"); // not a size: example text
             crate::ui::kit::controls::checkbox(ui, &mut modal.config.heal_broken_csv_lines, "Heal broken lines").on_hover_text("Pre-Heal Broken Unquoted CSV Lines");
+        });
+        // the second row: how the text is read
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(theme::CHECK_GAP, theme::SCHEMA_OPTION_GAP_Y);
+            let between = theme::SCHEMA_OPTION_GAP - theme::CHECK_GAP;
+            let standard = [',', '|', ';', '\t'];
             let sep_label = |c: char| match c {
                 ',' => "Comma ,",
                 '|' => "Pipe |",
                 ';' => "Semicolon ;",
                 '\t' => "Tab",
-                _ => "Other",
+                _ => words::SEPARATOR_OTHER,
             };
-            labelled(ui, "Separator", |ui| {
-                crate::ui::kit::controls::combo::from_id_salt("csv_separator").width(theme::SCHEMA_COMBO_W).selected_text(sep_label(modal.config.separator)).show_ui(ui, |ui| {
-                    for c in [',', '|', ';', '\t'] {
-                        ui.selectable_value(&mut modal.config.separator, c, sep_label(c));
-                    }
-                });
+            let sep = modal.config.separator;
+            theme::row_label(ui, egui::RichText::new("Separator"));
+            crate::ui::kit::controls::combo::from_id_salt("csv_separator").width(theme::SCHEMA_COMBO_W).selected_text(sep_label(sep)).show_ui(ui, |ui| {
+                for c in standard {
+                    ui.selectable_value(&mut modal.config.separator, c, sep_label(c));
+                }
+                if ui.selectable_label(!standard.contains(&sep), words::SEPARATOR_OTHER).clicked() && standard.contains(&sep) {
+                    // nothing typed yet: the dialog asks for it and nothing is applied until then
+                    modal.config.separator = '\0';
+                }
             });
-            labelled(ui, "Title lines", |ui| {
-                ui.add_sized([theme::SCHEMA_NUMBER_W, ui.spacing().interact_size.y], egui::DragValue::new(&mut modal.config.skip_rows).range(0..=100))
-                    .on_hover_text("Lines above the header row that are skipped");
+            if !standard.contains(&modal.config.separator) {
+                let old = modal.config.separator;
+                let mut text = if old == '\0' { String::new() } else { old.to_string() };
+                let edit = egui::TextEdit::singleline(&mut text).id_salt("csv_custom_separator").desired_width(theme::SCHEMA_NUMBER_W).hint_text("type it");
+                if ui.add(edit).on_hover_text("The one character between columns, for example ^ or ~").changed() {
+                    // one character: the newly typed one replaces what was there
+                    modal.config.separator = text.chars().find(|c| *c != old).or_else(|| text.chars().last()).unwrap_or('\0');
+                }
+            }
+            ui.add_space(between);
+            theme::row_label(ui, egui::RichText::new("Title lines"));
+            ui.add_sized([theme::SCHEMA_NUMBER_W, ui.spacing().interact_size.y], egui::DragValue::new(&mut modal.config.skip_rows).range(0..=100))
+                .on_hover_text("Lines above the header row that are skipped");
+            ui.add_space(between);
+            theme::row_label(ui, egui::RichText::new("Encoding"));
+            crate::ui::kit::controls::combo::from_id_salt("csv_encoding").width(theme::SCHEMA_COMBO_W).selected_text(modal.config.encoding.label()).show_ui(ui, |ui| {
+                for enc in [CsvTextEncoding::Utf8, CsvTextEncoding::Windows1252] {
+                    ui.selectable_value(&mut modal.config.encoding, enc, enc.label());
+                }
             });
-            labelled(ui, "Encoding", |ui| {
-                crate::ui::kit::controls::combo::from_id_salt("csv_encoding").width(theme::SCHEMA_COMBO_W).selected_text(modal.config.encoding.label()).show_ui(ui, |ui| {
-                    for enc in [CsvTextEncoding::Utf8, CsvTextEncoding::Windows1252] {
-                        ui.selectable_value(&mut modal.config.encoding, enc, enc.label());
-                    }
-                });
-            });
+            ui.add_space(between);
             if theme::xs_button(ui, "\u{21BB} Re-read").on_hover_text("Reloads the preview and re-detects the columns and their types with these settings").clicked() {
                 *reread = true;
             }
         });
+        if let Some(why) = micro_parquet::schema_templates::separator_problem(modal.config.separator) {
+            ui.add(egui::Label::new(egui::RichText::new(why).color(theme::danger(ui))).wrap());
+        }
     }
 
     /// "Template & privacy": save or load a schema template, apply it without asking, and the masking key.
@@ -998,13 +1042,4 @@ impl MicroParquetApp {
             "Mask Name / Mask Acct use this install's secret key (it is not a salt in the schema).\n\nMasks made with different keys don't match. To get the same masks on another PC, export the key here and import it there.",
         );
     }
-}
-
-/// A `label.flex.items-center.gap-1.5`: a word, then its control.
-fn labelled(ui: &mut egui::Ui, word: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = theme::CHECK_GAP;
-        theme::row_label(ui, egui::RichText::new(word));
-        add(ui);
-    });
 }

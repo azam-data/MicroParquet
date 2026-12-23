@@ -434,7 +434,7 @@ pub const SHELL_CLOSE_HOVER: Color32 = Color32::from_rgb(196, 43, 28);
 // v6 S2: the Home page (Pivotry-v6.html, renderHomeWorkspace). The prototype's page sets `html { font-size: 12.5px }`, so every
 // Tailwind spacing class is in units of 12.5 px (px-8 = 25, p-4 = 12.5), not 16; each name carries its class. Line height is 1.5.
 /// max-w-[1140px] (the box, padding included).
-pub const HOME_MAX_W: f32 = 1140.0;
+pub const HOME_MAX_W: f32 = 1420.0;
 /// px-8 / py-7.
 pub const HOME_PAD_X: f32 = 25.0;
 pub const HOME_PAD_Y: f32 = 21.875;
@@ -457,7 +457,9 @@ pub const TEXT_HOME_BTN: f32 = 11.5;
 pub const HOME_BTN_RADIUS: f32 = 6.0;
 pub const HOME_BTN_PAD_HEAD_PRIMARY: egui::Vec2 = egui::vec2(10.9375, 4.6875);
 pub const HOME_BTN_PAD_HEAD: egui::Vec2 = egui::vec2(9.375, 4.6875);
-pub const HOME_BTN_PAD_PILL: egui::Vec2 = egui::vec2(9.375, 3.125);
+pub const HOME_BTN_PAD_PILL: egui::Vec2 = egui::vec2(11.0, 8.5);
+/// The "Bring data in" buttons and Auto-Explore (larger than the prototype's, so all of them stand on one row).
+pub const TEXT_HOME_BRING: f32 = 12.5;
 pub const HOME_BTN_PAD_STD: egui::Vec2 = egui::vec2(10.0, 4.0);
 /// gap-[5px] between a button's icon and label; gap-2 between buttons.
 pub const HOME_BTN_ICON_GAP: f32 = 5.0;
@@ -582,9 +584,10 @@ pub const PREVIEW_ROWS: usize = 5;
 /// Header row, 5 data rows (each followed by egui's 6 px row spacing) and the frame around them.
 pub const PREVIEW_GRID_H: f32 = HEADER_ROW_H + PREVIEW_ROWS as f32 * (DATA_ROW_H + 6.0) + 8.0;
 pub const SCHEMA_COMBO_W: f32 = 96.0;
-pub const SCHEMA_COL_KEEP_W: f32 = 44.0;
+/// The Keep column holds the "Keep all" box and its words.
+pub const SCHEMA_COL_KEEP_W: f32 = 84.0;
 pub const SCHEMA_COL_REVERSE_W: f32 = 92.0;
-pub const SCHEMA_COL_NAME_W: f32 = 150.0;
+pub const SCHEMA_COL_NAME_W: f32 = 160.0;
 pub const SCHEMA_COL_RENAME_W: f32 = 120.0;
 pub const SCHEMA_COL_TYPE_W: f32 = 104.0;
 pub const SCHEMA_COL_TREAT_W: f32 = 104.0; // v6 D2 "Treat as"
