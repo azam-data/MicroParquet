@@ -96,7 +96,7 @@ fn u4_dragging_a_block_beside_another_and_its_edge_lays_them_side_by_side_one_un
         _ => None,
     });
     let cells = row.expect("a row on the page");
-    assert!(matches!(cells[0].elements[0], PlacedElement::Chart { .. }) && matches!(&cells[1].elements[0], PlacedElement::Paragraph { text } if !text.contains("[missing")));
+    assert!(matches!(cells[0].elements[0], PlacedElement::Chart { .. }) && matches!(&cells[1].elements[0], PlacedElement::Paragraph { text, .. } if !text.contains("[missing")));
     assert!(cells[1].left_mm > cells[0].width_mm);
     let out = std::env::temp_dir().join(format!("u4_side_by_side_{}.pdf", std::process::id()));
     let stats = micro_parquet::report_studio::export_report_pdf(&doc, &live, &out).expect("exported");

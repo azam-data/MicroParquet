@@ -383,11 +383,12 @@ pub fn layout(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) 
         out.message = Some(msg);
         return out;
     }
-    // the view box: the prototype's height, as wide as the space allows (between 55% and 145% of its width), scaled to fit
-    let vh = p::VIEW_H;
-    let vw = (vh * body.width() / body.height()).clamp(p::VIEW_W * 0.55, p::VIEW_W * 1.45);
-    let s = (body.width() / vw).min(body.height() / vh);
-    let o = pos2(body.center().x - vw * s / 2.0, body.center().y - vh * s / 2.0);
+    // the view box: the prototype's height, as wide as the space; in a narrow, tall space it stays at 55% of the prototype's width
+    // and grows taller instead, so that the chart always fills its card (v6 U3)
+    let vw = (p::VIEW_H * body.width() / body.height()).max(p::VIEW_W * p::VIEW_MIN);
+    let vh = vw * body.height() / body.width();
+    let s = body.width() / vw;
+    let o = body.min;
     let preset = data.spec.style.unwrap_or_default();
     let k = data.spec.text_size.factor() * if preset == StylePreset::DenseAnalytical { p::DENSE_TEXT } else { 1.0 };
     let text = rgb(if dark { p::TEXT_DARK } else { p::TEXT_LIGHT });
@@ -842,7 +843,8 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
     let (pad_r, pad_t, pad_b) = (p::HBAR_PAD_R, p::HBAR_PAD_T, p::HBAR_PAD_B);
     let plot_w = vw - pad_l - pad_r;
     let row_h = (vh - pad_t - pad_b) / vals.len().max(1) as f32;
-    let bar_h = p::HBAR_MAX_H.min(row_h * p::HBAR_FILL);
+    // the prototype's tallest bar is for its own height; a taller chart may have taller bars
+    let bar_h = (p::HBAR_MAX_H * (vh / p::VIEW_H).max(1.0)).min(row_h * p::HBAR_FILL);
     let x = |v: f64| pad_l + plot_w * ((v - lo) / (hi - lo)) as f32;
     let target = if nums.is_empty() { 0.0 } else { nums.iter().sum::<f64>() / nums.len() as f64 };
     let dec = label_decimals(&nums, f, data.spec.labels.decimals).min(2).max(if vk == ValueKind::Count { 0 } else { 1 });

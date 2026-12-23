@@ -1208,13 +1208,13 @@ pub fn font_definitions() -> egui::FontDefinitions {
     let mono_defaults = fonts.families.get(&FontFamily::Monospace).cloned().unwrap_or_default();
 
     let embedded: [(&str, &'static [u8]); 7] = [
-        ("sans-regular", include_bytes!("../../assets/fonts/SourceSans3-Regular.ttf")),
+        ("sans-regular", micro_parquet::report_text::font_files::SANS),
         ("sans-medium-font", include_bytes!("../../assets/fonts/SourceSans3-Medium.ttf")),
         ("sans-semibold-font", include_bytes!("../../assets/fonts/SourceSans3-Semibold.ttf")),
-        ("sans-bold-font", include_bytes!("../../assets/fonts/SourceSans3-Bold.ttf")),
-        ("jbm-regular", include_bytes!("../../assets/fonts/JetBrainsMono-Regular.ttf")),
+        ("sans-bold-font", micro_parquet::report_text::font_files::SANS_BOLD),
+        ("jbm-regular", micro_parquet::report_text::font_files::MONO),
         ("jbm-semibold", include_bytes!("../../assets/fonts/JetBrainsMono-SemiBold.ttf")),
-        ("jbm-bold", include_bytes!("../../assets/fonts/JetBrainsMono-Bold.ttf")),
+        ("jbm-bold", micro_parquet::report_text::font_files::MONO_BOLD),
     ];
     for (key, bytes) in embedded {
         fonts.font_data.insert(key.into(), std::sync::Arc::new(FontData::from_static(bytes)));
@@ -1241,6 +1241,9 @@ pub fn font_definitions() -> egui::FontDefinitions {
     fonts.families.insert(family_medium(), with_first("sans-medium-font", &prop));
     fonts.families.insert(family_mono_semibold(), with_first("jbm-semibold", &mono_list));
     fonts.families.insert(family_mono_bold(), with_first("jbm-bold", &mono_list));
+
+    // the fonts a report's text can also be set in (v6 U3)
+    micro_parquet::report_text::add_report_fonts(&mut fonts, &prop);
 
     // Icons: Phosphor, as a fallback behind the first font of every family.
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);

@@ -37,11 +37,11 @@ fn v2_the_visual_says_its_unit_on_every_value_and_tick_and_no_two_texts_touch() 
         }
     }
     // the card is about 1,150 wide at 1536 x 864: the text is the prototype's 10 px scaled as its 780 x 380 view box is scaled to
-    // the card (v6 Q3: the view box keeps 380 high and widens with the card, up to 1.45 x 780)
+    // the card (v6 Q3: the view box keeps 380 high and widens with the card)
     use micro_parquet::charts::tokens::proto as pr;
     let tick_pt = l.texts.iter().find(|t| t.role == Role::Tick).map(|t| t.pt).expect("a tick");
-    let vw = (pr::VIEW_H * l.rect.width() / l.rect.height()).clamp(pr::VIEW_W * 0.55, pr::VIEW_W * 1.45);
-    let factor = (l.rect.width() / vw).min(l.rect.height() / pr::VIEW_H);
+    let vw = (pr::VIEW_H * l.rect.width() / l.rect.height()).max(pr::VIEW_W * pr::VIEW_MIN);
+    let factor = l.rect.width() / vw;
     assert!(factor > 1.2, "{w}: a wide card: {:?}", l.rect);
     assert!((tick_pt - pr::TICK_PT * factor).abs() < 0.05, "{w}: tick text {tick_pt} for a factor of {factor}");
     // a line keeps every value off its neighbours too

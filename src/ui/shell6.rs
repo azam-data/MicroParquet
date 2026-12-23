@@ -87,6 +87,8 @@ pub struct Shell6Ui {
     pub report_focus: Option<String>,
     /// v6 R1: the insert menu is open: the block a new block goes after (`None`: the end), and where the menu opens.
     pub report_menu: Option<(Option<String>, egui::Pos2)>,
+    /// v6 U3: the text box the format bar works on, and its selection.
+    pub report_text: crate::ui::v6::report_format::ReportTextState,
     pub draft_measure: MeasureMeta,
     pub draft_folder: String,
     pub draft_rag_enabled: bool,
@@ -157,6 +159,7 @@ impl Default for Shell6Ui {
             report_edit_open: false,
             report_focus: None,
             report_menu: None,
+            report_text: Default::default(),
             draft_measure: MeasureMeta::default(),
             draft_folder: String::new(),
             draft_rag_enabled: false,

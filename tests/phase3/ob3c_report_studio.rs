@@ -35,9 +35,11 @@ fn build_sample_report(orientation: Orientation) -> ReportDocument {
             ReportBlock::SectionHeading {
                 title: "1. Executive Summary".into(),
                 subtitle: Some("Headline measures reconciled to the model".into()),
+                format: Default::default(),
             },
             ReportBlock::Narrative {
                 template: "Total revenue reached {{total_revenue}}, rising {{yoy_growth}} year-over-year with net margin at {{net_margin}}.".into(),
+                format: Default::default(),
             },
             ReportBlock::KpiStrip {
                 items: vec![
@@ -48,6 +50,7 @@ fn build_sample_report(orientation: Orientation) -> ReportDocument {
             ReportBlock::SectionHeading {
                 title: "2. Branch Detail".into(),
                 subtitle: Some("Flowing table with repeated headers".into()),
+                format: Default::default(),
             },
             ReportBlock::FlowTable {
                 title: "Branch Performance".into(),
@@ -94,7 +97,7 @@ fn ob3c_a4_portrait_and_landscape_pdfs_repeat_table_headers_and_build_toc() {
         );
         // Verify resolved live number appears in placed paragraph
         let has_live_num = paginated.pages.iter().flat_map(|p| &p.elements).any(|el| {
-            matches!(el, PlacedElement::Paragraph { text } if text.contains("$42.5M") && text.contains("+12.4%"))
+            matches!(el, PlacedElement::Paragraph { text, .. } if text.contains("$42.5M") && text.contains("+12.4%"))
         });
         assert!(has_live_num, "{orient:?}: resolved live measure numbers missing from narrative");
 

@@ -11,7 +11,7 @@ use printpdf::*;
 /// 1 layout unit (a point) in millimetres.
 const MM_PER_PT: f32 = 25.4 / 72.0;
 
-const REGULAR: &[u8] = include_bytes!("../../assets/fonts/SourceSans3-Regular.ttf");
+const REGULAR: &[u8] = crate::report_text::font_files::SANS;
 const SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/SourceSans3-Semibold.ttf");
 
 /// The two embedded fonts of a document.

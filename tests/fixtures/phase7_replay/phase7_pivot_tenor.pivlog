@@ -1,4 +1,4 @@
 // MicroParquet recipe: the steps of one table. Data ▸ Share ▸ Macros loads it; the step log editor can change it.
-Data.Table("phase7_pivot_tenor", format = 17, description = "Phase 7 baseline (goal 3)", created_at = "2026-11-23 10:00:00")
+Data.Table("phase7_pivot_tenor", format = 18, description = "Phase 7 baseline (goal 3)", created_at = "2026-11-23 10:00:00")
 Table.AddConditionalColumn(Prev, "Tenor", rules = [{col_name = "Int Rate", compare_is_col = false, compare_val = "10", op = "Gt", output_val = "1Y", values = []}, {col_name = "Int Rate", compare_is_col = false, compare_val = "9", op = "Gt", output_val = "6M", values = []}], fallback = "3M")
 Table.Pivot(Prev, rows = ["Tenor"], values = [{agg = "Sum", field = "Balance", weight_col = none}, {agg = "Count", field = "Balance", weight_col = none}], field_orders = [{field = "Tenor", order = "Tenor"}])

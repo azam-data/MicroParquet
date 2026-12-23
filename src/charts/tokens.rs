@@ -428,6 +428,8 @@ pub mod proto {
     /// `renderChartSvg(vis, items, 780, 380)`: the view box of the Visuals card.
     pub const VIEW_W: f32 = 780.0;
     pub const VIEW_H: f32 = 380.0;
+    /// The narrowest view, as a share of the width; a narrower card makes the view taller.
+    pub const VIEW_MIN: f32 = 0.55;
     /// `TEAL_PALETTE`: one colour per bar or slice, in order.
     pub const TEAL: [u32; 8] = [0x0F766E, 0x14B8A6, 0x0D9488, 0x2DD4BF, 0x115E59, 0x0E7490, 0x5EEAD4, 0x134E4A];
     /// `txtCol`: '#334155' light, '#CBD5E1' dark.

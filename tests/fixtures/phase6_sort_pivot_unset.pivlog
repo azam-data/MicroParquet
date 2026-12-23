@@ -1,4 +1,4 @@
 // MicroParquet recipe: the steps of one table. Data ▸ Share ▸ Macros loads it; the step log editor can change it.
-Data.Table("phase6_sort_pivot_unset", format = 17, description = "A sort and a pivot table in the form main (9aadb59, Phase 5) saved them: no order fields.", created_at = "9aadb59", control_column = "Balance", enforce_balance_control = true)
+Data.Table("phase6_sort_pivot_unset", format = 18, description = "A sort and a pivot table in the form main (9aadb59, Phase 5) saved them: no order fields.", created_at = "9aadb59", control_column = "Balance", enforce_balance_control = true)
 Table.Sort(Prev, [{column = "Brancd", descending = false, order = "Natural"}, {column = "Balance", descending = true, order = "Natural"}])
 Table.Pivot(Prev, rows = ["Brancd"], values = [{agg = "Sum", field = "Balance", weight_col = none}])

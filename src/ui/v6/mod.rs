@@ -27,6 +27,7 @@ pub mod pivots_popovers;
 pub mod pivots_promote;
 pub mod page_tabs;
 pub mod report;
+pub mod report_format;
 pub mod report_inspector;
 pub mod report_pdf;
 pub mod data_tools;

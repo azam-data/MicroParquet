@@ -16,7 +16,7 @@ pub const REP_SELECT_PAD: egui::Vec2 = egui::vec2(6.25, 1.5625);
 pub const REP_CANVAS_PAD: f32 = 21.875;
 pub const REP_PAGE_GAP: f32 = 21.875;
 /// The page (`.a4-page`): 794 × 1123 px for A4 portrait is the paper at 96 pixels an inch, so every paper size is its mm × this.
-pub const REP_PX_PER_MM: f32 = 96.0 / 25.4;
+pub const REP_PX_PER_MM: f32 = micro_parquet::report_text::PX_PER_MM;
 /// `px-12 py-10 rounded-sm`, `border: 1px solid #E2E8F0`, `box-shadow: 0 8px 32px rgba(15,23,42,0.14)`.
 pub const REP_PAGE_PAD: egui::Vec2 = egui::vec2(37.5, 31.25);
 pub const REP_PAGE_RADIUS: f32 = 1.5625;
@@ -60,16 +60,11 @@ pub const REP_EDGE_GRAB: f32 = 6.0;
 /// The gap between blocks on one line (freeform layout).
 pub const REP_ROW_GAP: f32 = 12.5;
 
-/// Heading 1: `text-[22px] font-bold tracking-tight` (-0.025 em).
-pub const REP_H1_TEXT: f32 = 22.0;
-pub const REP_TRACKING_TIGHT: f32 = -0.025;
-/// Paragraph: `text-[13px] leading-relaxed` (1.625).
+/// The words of an empty block (`text-[13px]`). The text blocks' own sizes and colours are `report_text::TextLook`.
 pub const REP_TEXT_TEXT: f32 = 13.0;
-pub const REP_LEADING_RELAXED: f32 = 1.625;
 /// Callout: `p-3.5 rounded-lg border-l-4 text-[12.5px]`.
 pub const REP_CALLOUT_PAD: f32 = 10.9375;
 pub const REP_CALLOUT_BAR: f32 = 4.0;
-pub const REP_CALLOUT_TEXT: f32 = 12.5;
 pub const REP_ROUNDED_LG: f32 = 6.25;
 /// The callout's fill: the brand colour on white at this strength (the prototype's `bg-teal-50/90`).
 pub const REP_CALLOUT_TINT: f32 = 0.06;
@@ -84,7 +79,6 @@ pub const REP_KPI_VALUE_TOP: f32 = 3.125;
 /// 2 Columns: `grid grid-cols-2 gap-4`, each `p-3 rounded-lg border text-[12px] leading-relaxed`.
 pub const REP_COLS_GAP: f32 = 12.5;
 pub const REP_COLS_PAD: f32 = 9.375;
-pub const REP_COLS_TEXT: f32 = 12.0;
 /// Table: its title `font-semibold text-[12.5px] mb-1.5`, the table `text-[11.5px]`, cells `p-2`.
 pub const REP_TABLE_TITLE: f32 = 12.5;
 pub const REP_TABLE_TITLE_GAP: f32 = 4.6875;
@@ -102,7 +96,6 @@ pub const REP_SIGN_TEXT: f32 = 11.5;
 pub const REP_SIGN_LINE_H: f32 = 25.0;
 pub const REP_SIGN_LINE_GAP: f32 = 4.6875;
 /// A chart block's height on the page: its width × this, between the two limits (as R12 drew it).
-pub const REP_CHART_RATIO: f32 = 0.55;
 pub const REP_CHART_MIN_H: f32 = 180.0;
 pub const REP_CHART_MAX_H: f32 = 420.0;
 /// `.rep-watermark`: `font-size: 86px; font-weight: 800; letter-spacing: 0.14em; color: rgba(15,23,42,0.055); rotate(-32deg)`.
@@ -160,3 +153,28 @@ pub const REP_SLATE_100: egui::Color32 = egui::Color32::from_rgb(0xF1, 0xF5, 0xF
 pub const REP_SLATE_50: egui::Color32 = egui::Color32::from_rgb(0xF8, 0xFA, 0xFC);
 /// red-600 (the hover toolbar's ✕).
 pub const REP_RED_600: egui::Color32 = egui::Color32::from_rgb(0xDC, 0x26, 0x26);
+
+/// v6 U3: the format bar (the owner's request; the prototype has none): 22 px buttons, as the prototype's `icon-btn`.
+pub const REP_FMT_FONT_W: f32 = 118.0;
+pub const REP_FMT_SIZE_W: f32 = 48.0;
+pub const REP_FMT_BTN: f32 = 22.0;
+pub const REP_FMT_ICON: f32 = 14.0;
+pub const REP_FMT_RADIUS: f32 = 3.125;
+pub const REP_FMT_GAP: f32 = 1.5625;
+pub const REP_FMT_GROUP: f32 = 7.0;
+pub const REP_FMT_BAR_INSET: f32 = 3.0;
+/// How strong a button's icon is while no text block is selected.
+pub const REP_FMT_OFF: f32 = 0.6;
+/// The row the bar takes under the toolbar when the toolbar has no room for it.
+pub const REP_FMT_ROW_H: f32 = 32.0;
+pub const REP_FMT_SWATCH: f32 = 20.0;
+pub const REP_FMT_SWATCH_GAP: f32 = 4.0;
+pub const REP_FMT_SWATCH_COLS: usize = 6;
+use micro_parquet::report_text::Ink;
+/// The text colours the bar offers: slates, then the prototype's status and accent inks and the bank's royal blue.
+pub const REP_FMT_INKS: [Ink; 12] = [
+    Ink([0x0F, 0x17, 0x2A]), Ink([0x33, 0x41, 0x55]), Ink([0x64, 0x74, 0x8B]), Ink([0x94, 0xA3, 0xB8]), Ink([0xFF, 0xFF, 0xFF]), Ink([0x0F, 0x76, 0x6E]),
+    Ink([0x1D, 0x4E, 0xD8]), Ink([0x7C, 0x3A, 0xED]), Ink([0xDC, 0x26, 0x26]), Ink([0xEA, 0x58, 0x0C]), Ink([0xB4, 0x53, 0x09]), Ink([0x15, 0x80, 0x3D]),
+];
+/// The highlights the bar offers.
+pub const REP_FMT_MARKERS: [Ink; 6] = [Ink([0xFE, 0xF0, 0x8A]), Ink([0xBB, 0xF7, 0xD0]), Ink([0xBF, 0xDB, 0xFE]), Ink([0xFB, 0xCF, 0xE8]), Ink([0xFE, 0xD7, 0xAA]), Ink([0xE2, 0xE8, 0xF0])];
