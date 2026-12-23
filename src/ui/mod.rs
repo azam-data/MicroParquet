@@ -185,6 +185,8 @@ mod v6_rs_tests;
 #[cfg(test)]
 mod v6_t1_tests;
 #[cfg(test)]
+mod v6_t2_tests;
+#[cfg(test)]
 mod v6_q4_tests;
 #[cfg(test)]
 mod v6_d3_tests;
@@ -387,6 +389,7 @@ impl MicroParquetApp {
             ActiveToolModal::ModelMeasures => self.render_model_measures_modal(ctx, cols),
             ActiveToolModal::SplitDate => self.render_split_date_modal(ctx, cols),
             ActiveToolModal::DataTool => self.render_data_tool_modal(ctx),
+            ActiveToolModal::Parameters => self.render_parameters_modal(ctx),
             ActiveToolModal::ChartGallery => self.render_chart_gallery_modal(ctx, cols),
             ActiveToolModal::ChartBuilder => self.render_chart_builder(ctx, cols),
             ActiveToolModal::ChartSave => self.render_chart_save_modal(ctx, cols),

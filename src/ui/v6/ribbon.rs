@@ -367,12 +367,25 @@ impl MicroParquetApp {
                         let resp = ui.interact(r, egui::Id::unique(("ribbon_check", *label)), egui::Sense::click());
                         let bx = egui::Rect::from_min_size(egui::pos2(r.left() + theme::RIBBON_CHECK_PAD_X, cy - theme::RIBBON_CHECK_BOX * theme::HALF), egui::vec2(theme::RIBBON_CHECK_BOX, theme::RIBBON_CHECK_BOX));
                         let stroke = if enabled { c.border_strong } else { dim(c.border_strong) };
-                        ui.painter().rect(bx.shrink(theme::RIBBON_CHECK_STROKE * theme::HALF), theme::RIBBON_CHECK_RADIUS, c.surface, egui::Stroke::new(theme::RIBBON_CHECK_STROKE, stroke), egui::StrokeKind::Middle);
+                        let on = self.view_check(*act);
+                        let (fill, stroke) = if on { (c.accent, c.accent) } else { (c.surface, stroke) };
+                        ui.painter().rect(bx.shrink(theme::RIBBON_CHECK_STROKE * theme::HALF), theme::RIBBON_CHECK_RADIUS, fill, egui::Stroke::new(theme::RIBBON_CHECK_STROKE, stroke), egui::StrokeKind::Middle);
+                        if on {
+                            // the prototype's tick: an 8 x 5 corner turned 45 degrees, 1.8 px
+                            let tick = if self.dark_mode { theme::CHECK_TICK_DARK } else { egui::Color32::WHITE };
+                            let m = bx.center();
+                            let pts = vec![m + egui::vec2(-3.5, 0.0), m + egui::vec2(-1.0, 2.5), m + egui::vec2(3.5, -2.0)];
+                            ui.painter().add(egui::Shape::line(pts, egui::Stroke::new(theme::RIBBON_TICK_STROKE, tick)));
+                        }
                         let tc = if enabled { c.text } else { dim(c.text) };
                         let g = galley(ui, label, theme::TEXT_RIBBON_CHECK, egui::FontFamily::Proportional, tc);
                         ui.painter().galley(egui::pos2(bx.right() + theme::RIBBON_CHECK_GAP, cy - g.size().y * theme::HALF), g, tc);
-                        if let Some(why) = block {
-                            resp.on_hover_text(why);
+                        match block {
+                            Some(why) => {
+                                resp.on_hover_text(why);
+                            }
+                            None if resp.clicked() => self.ribbon_run(ui.ctx(), *act),
+                            None => {}
                         }
                         rects.push((label.to_string(), r));
                     }
@@ -382,15 +395,26 @@ impl MicroParquetApp {
         });
     }
 
-    /// Grid Zoom: the prototype's "Grid Zoom − 100% +" box (px-1 py-0.5, gap-1). The grid has no zoom of its own yet, so it is
-    /// drawn dimmed with a note.
+    /// Whether a View check box is ticked.
+    fn view_check(&self, act: Act) -> bool {
+        let view = &self.shell6.data.view;
+        match act {
+            Act::Cmd(CommandId::ToggleQuality) => view.quality,
+            Act::Cmd(CommandId::ToggleDistribution) => view.distribution,
+            Act::Cmd(CommandId::ToggleFormulaBar) => view.formula_bar,
+            _ => false,
+        }
+    }
+
+    /// Grid Zoom: the prototype's "Grid Zoom − 100% +" box (px-1 py-0.5, gap-1); the list offers its seven steps.
     fn ribbon_grid_zoom(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: &mut BarRects) {
         let gap = theme::RIBBON_ZOOM_PAD.x;
+        let zoom = self.shell6.data.view.zoom;
         let parts = [
-            galley(ui, rb::GRID_ZOOM, theme::TEXT_RIBBON_ZOOM_LABEL, egui::FontFamily::Proportional, dim(c.muted)),
-            galley(ui, "\u{2212}", theme::TEXT_RIBBON_BTN, theme::family_bold(), dim(c.text2)),
-            galley(ui, &format!("100%  {}", theme::ph::CARET_DOWN), theme::TEXT_RIBBON_BTN, theme::family_mono_semibold(), dim(c.text)),
-            galley(ui, "+", theme::TEXT_RIBBON_BTN, theme::family_bold(), dim(c.text2)),
+            galley(ui, rb::GRID_ZOOM, theme::TEXT_RIBBON_ZOOM_LABEL, egui::FontFamily::Proportional, c.muted),
+            galley(ui, "\u{2212}", theme::TEXT_RIBBON_BTN, theme::family_bold(), c.text2),
+            galley(ui, &format!("{zoom}%  {}", theme::ph::CARET_DOWN), theme::TEXT_RIBBON_BTN, theme::family_mono_semibold(), c.text),
+            galley(ui, "+", theme::TEXT_RIBBON_BTN, theme::family_bold(), c.text2),
         ];
         // each part's slot: the label with px-1, the ghost buttons with their xs padding, the select with px-1
         let pads = [gap, theme::SHELL_BTN_PAD.x + 1.0, gap, theme::SHELL_BTN_PAD.x + 1.0];
@@ -398,13 +422,44 @@ impl MicroParquetApp {
         let inner_w = slots.iter().sum::<f32>() + gap * (slots.len() - 1) as f32;
         let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w + 2.0 * theme::RIBBON_ZOOM_PAD.x + 2.0, xs_h() + 2.0 * theme::RIBBON_ZOOM_PAD.y + 2.0), egui::Sense::hover());
         ui.painter().rect(r, theme::RIBBON_ZOOM_RADIUS, c.surface, theme::line(c.border), egui::StrokeKind::Middle);
+        ui.interact(r, egui::Id::unique("ribbon_grid_zoom"), egui::Sense::hover()).on_hover_text(rb::GRID_ZOOM_TIP);
+        let names = ["", "ribbon_zoom_out", "ribbon_zoom_pick", "ribbon_zoom_in"];
         let mut x = r.left() + 1.0 + theme::RIBBON_ZOOM_PAD.x;
-        for (g, w) in parts.into_iter().zip(slots) {
+        let mut next: Option<i64> = None;
+        for (i, (g, w)) in parts.into_iter().zip(slots).enumerate() {
+            let slot = egui::Rect::from_min_size(egui::pos2(x, r.top() + 2.0), egui::vec2(w, r.height() - 4.0));
             let colour = g.job.sections.first().map(|s| s.format.color).unwrap_or(c.text);
+            let resp = (i > 0).then(|| ui.interact(slot, egui::Id::unique(names.get(i).copied().unwrap_or_default()), egui::Sense::click()));
+            if resp.as_ref().is_some_and(|r| r.hovered()) {
+                ui.painter().rect_filled(slot, theme::RIBBON_ZOOM_RADIUS, c.hover);
+            }
             ui.painter().galley(egui::pos2(x + (w - g.size().x) * theme::HALF, r.center().y - g.size().y * theme::HALF), g, colour);
+            if let Some(resp) = resp {
+                match i {
+                    1 if resp.clicked() => next = Some(i64::from(zoom) - i64::from(super::data_view::ZOOM_STEP)),
+                    3 if resp.clicked() => next = Some(i64::from(zoom) + i64::from(super::data_view::ZOOM_STEP)),
+                    2 => {
+                        let id = egui::Id::unique("ribbon_zoom_list");
+                        if resp.clicked() {
+                            egui::Popup::toggle_id(ui, id);
+                        }
+                        crate::ui::kit::overlays::popup_beside(id, &resp, false, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+                            for step in rb::GRID_ZOOM_STEPS {
+                                if ui.selectable_label(step == zoom, format!("{step}%")).clicked() {
+                                    next = Some(i64::from(step));
+                                }
+                            }
+                        });
+                    }
+                    _ => {}
+                }
+                rects.push((names.get(i).copied().unwrap_or_default().to_string(), slot));
+            }
             x += w + gap;
         }
-        ui.interact(r, egui::Id::unique("ribbon_grid_zoom"), egui::Sense::hover()).on_hover_text(format!("{}\n{}", rb::GRID_ZOOM_TIP, rb::Later::NotBuilt.note()));
+        if let Some(n) = next {
+            self.shell6.data.view.set_zoom(n);
+        }
         rects.push((rb::GRID_ZOOM.to_string(), r));
     }
 

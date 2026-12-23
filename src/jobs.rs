@@ -37,6 +37,8 @@ pub enum JobKind {
     Summary,
     /// Row counts after each step.
     StepCounts,
+    /// v6 T2: blanks and distinct values of every column, under the grid's headings.
+    Profile,
     /// The live preview of the pivot builder (and the field types it lists).
     PivotPreview,
     /// The values of one field for the pivot builder's Filters checklist.

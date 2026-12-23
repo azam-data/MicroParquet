@@ -208,6 +208,8 @@ pub enum ActiveToolModal {
     JoinTabs,
     /// v6 T1: the Data page's tool dialogs (`ui/v6/data_tools.rs`).
     DataTool,
+    /// v6 T2: the Parameters window.
+    Parameters,
     #[cfg(feature = "banking")]
     ReconcilePeriods,
     #[cfg(feature = "banking")]

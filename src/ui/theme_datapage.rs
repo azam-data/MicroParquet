@@ -67,6 +67,25 @@ pub const DP_SRC_SUB_TEXT: f32 = 10.0;
 /// The ＋ at the head's right end: `pv-btn-ghost pv-btn-xs`.
 pub const DP_SRC_PLUS_W: f32 = 18.0;
 
+// ----------------------------------------------------------------------------- Formula Bar, Quality, Distribution
+/// Formula Bar: `h-[28px] px-3 gap-2 text-[11.5px]`, the code `mono text-[11px]`.
+pub const DP_FX_H: f32 = 28.0;
+pub const DP_FX_PAD_X: f32 = 9.375;
+pub const DP_FX_GAP: f32 = 6.25;
+pub const DP_FX_TEXT: f32 = 11.5;
+pub const DP_FX_CODE_TEXT: f32 = 11.0;
+/// The quality line: `h-[2.5px] rounded-full mt-1`, the accent at 70%.
+pub const DP_Q_GAP: f32 = 3.125;
+pub const DP_Q_H: f32 = 2.5;
+pub const DP_Q_ALPHA: f32 = 0.7;
+/// The distinct count: `text-[9.5px] mt-0.5` at line height 1.5.
+pub const DP_DIST_GAP: f32 = 1.5625;
+pub const DP_DIST_TEXT: f32 = 9.5;
+/// The heading row without either line (`DP_HEAD_H` is the prototype's height with the quality line).
+pub const DP_HEAD_BASE_H: f32 = DP_HEAD_H - DP_Q_GAP - DP_Q_H;
+/// The heading's `py-1.5`.
+pub const DP_HEAD_PAD_Y: f32 = 4.6875;
+
 // ----------------------------------------------------------------------------- Filter Bar
 /// `h-[34px] px-3 gap-2 text-[11.5px]`, the text box `w-60`.
 pub const DP_FILTER_H: f32 = 34.0;
@@ -115,3 +134,35 @@ pub const DP_SEG_RADIUS: f32 = 7.0;
 pub const DP_SEG_BTN_PAD_Y: f32 = 2.0;
 pub const DP_SEG_BTN_RADIUS: f32 = 5.0;
 pub const DP_SEG_TEXT: f32 = 11.0;
+
+// ----------------------------------------------------------------------------- Add Column window (`#semi-dialog`)
+/// `w-[78vw] max-w-[1180px] h-[76vh] max-h-[820px]`.
+pub const AC_VW: f32 = 0.78;
+pub const AC_VH: f32 = 0.76;
+pub const AC_MAX_W: f32 = 1180.0;
+pub const AC_MAX_H: f32 = 820.0;
+/// Header `h-[46px]`, footer `h-[52px]`, both `px-5`; the two halves `p-5`.
+pub const AC_HEAD_H: f32 = 46.0;
+pub const AC_FOOT_H: f32 = 52.0;
+pub const AC_PAD: f32 = 15.625;
+/// `gap-2.5`, `space-y-4`, `mb-1`, `mb-2.5`, `gap-3`, `gap-2`.
+pub const AC_HEAD_GAP: f32 = 7.8125;
+pub const AC_FIELD_GAP: f32 = 12.5;
+pub const AC_LABEL_GAP: f32 = 3.125;
+pub const AC_PREVIEW_GAP: f32 = 7.8125;
+pub const AC_GRID_GAP: f32 = 9.375;
+pub const AC_BTN_GAP: f32 = 6.25;
+/// Text: chip, label and table title `11px`; window title `14px`; fields `12.5px`; table and note `11.5px`.
+pub const AC_SMALL: f32 = 11.0;
+pub const AC_TITLE: f32 = 14.0;
+pub const AC_TEXT: f32 = 12.5;
+pub const AC_TABLE_TEXT: f32 = 11.5;
+/// The header chip: `px-2 py-0.5 rounded`.
+pub const AC_CHIP_PAD: egui::Vec2 = egui::Vec2::new(6.25, 1.5625);
+pub const AC_CHIP_RADIUS: f32 = 3.125;
+/// A field's inner margin: `px-2.5 py-1.5`.
+pub const AC_INPUT_PAD: egui::Vec2 = egui::Vec2::new(7.8125, 4.6875);
+/// A preset card: `p-2.5 rounded-lg`; a table cell: `p-2`; the table box `rounded-lg`.
+pub const AC_CARD_PAD: f32 = 7.8125;
+pub const AC_CARD_RADIUS: f32 = 6.25;
+pub const AC_CELL_PAD: f32 = 6.25;

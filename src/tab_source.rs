@@ -166,3 +166,46 @@ pub enum TabSource {
     /// the model's settings. It has no file; the project keeps this recipe, not the rows.
     Calendar { settings: crate::dates::CalendarSettings, first_year: i32, last_year: i32 },
 }
+
+impl TabSource {
+    /// Every file the table is read from, through joins and summaries (v6 T2: Refresh reads them again).
+    pub fn files(&self) -> Vec<std::path::PathBuf> {
+        let mut out = Vec::new();
+        self.add_files(&mut out);
+        out
+    }
+
+    fn add_files(&self, out: &mut Vec<std::path::PathBuf>) {
+        match self {
+            TabSource::SingleFile { path, .. } => out.push(path.clone()),
+            TabSource::VerticalStack { files, .. } => out.extend(files.iter().map(|f| f.0.clone())),
+            TabSource::JoinedTabs { left_source, right_source, .. } => {
+                left_source.add_files(out);
+                right_source.add_files(out);
+            }
+            TabSource::PeriodReconcile { prev_source, curr_source, .. } | TabSource::MomVariance { prev_source, curr_source, .. } => {
+                prev_source.add_files(out);
+                curr_source.add_files(out);
+            }
+            #[cfg(feature = "banking")]
+            TabSource::ClMigration { prev_source, curr_source, .. } => {
+                prev_source.add_files(out);
+                curr_source.add_files(out);
+            }
+            #[cfg(feature = "banking")]
+            TabSource::GapLadder { inputs, .. } => inputs.iter().for_each(|i| i.source.add_files(out)),
+            #[cfg(feature = "banking")]
+            TabSource::IrrbbLadder { inputs, .. } => inputs.iter().for_each(|i| i.source.add_files(out)),
+            #[cfg(feature = "banking")]
+            TabSource::Irrbb { inputs, .. } => inputs.iter().for_each(|i| i.source.add_files(out)),
+            #[cfg(feature = "banking")]
+            TabSource::RepricingGap { source, .. }
+            | TabSource::EclSummary { source, .. }
+            | TabSource::Cl1Summary { source, .. }
+            | TabSource::Liquidity { source, .. }
+            | TabSource::MudarabaPool { source, .. } => source.add_files(out),
+            TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => source.add_files(out),
+            TabSource::Unavailable { .. } | TabSource::Calendar { .. } => {}
+        }
+    }
+}

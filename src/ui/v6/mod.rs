@@ -31,6 +31,8 @@ pub mod report_format;
 pub mod report_inspector;
 pub mod report_pdf;
 pub mod data_tools;
+pub mod data_view;
+pub mod add_column;
 pub mod ribbon;
 pub mod project_name;
 pub mod quick_analytics;

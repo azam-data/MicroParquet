@@ -68,8 +68,7 @@ pub(crate) fn type_badge_for_test(dt: &polars::prelude::DataType) -> Option<&'st
 }
 
 /// The badge's width with its own side padding and the gap after it (the v6 grid uses the prototype's `px-1` and `gap-1.5`).
-pub(crate) fn type_badge_width_sized(ctx: &egui::Context, dt: &polars::prelude::DataType, pad_x: f32, gap: f32) -> f32 {
-    let size = theme::TYPE_BADGE_TEXT;
+pub(crate) fn type_badge_width_sized(ctx: &egui::Context, dt: &polars::prelude::DataType, pad_x: f32, gap: f32, size: f32) -> f32 {
     let inner_w = match type_badge(dt) {
         TypeBadge::Words(w) => ctx.fonts_mut(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), egui::Color32::WHITE).size().x),
         TypeBadge::Calendar | TypeBadge::Clock => crate::ui::emoji::width(size),
@@ -79,12 +78,11 @@ pub(crate) fn type_badge_width_sized(ctx: &egui::Context, dt: &polars::prelude::
 
 /// Draws the badge at the cell's current position (a 1 px border, 4 px corners, 9.5 px mono text) and takes its room.
 pub(crate) fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens) {
-    paint_type_badge_sized(ui, dt, tk, theme::TYPE_BADGE_PAD_X, theme::TYPE_BADGE_GAP);
+    paint_type_badge_sized(ui, dt, tk, theme::TYPE_BADGE_PAD_X, theme::TYPE_BADGE_GAP, theme::TYPE_BADGE_TEXT);
 }
 
 /// [`paint_type_badge`] with its own side padding and the gap after it.
-pub(crate) fn paint_type_badge_sized(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens, pad_x: f32, gap: f32) {
-    let size = theme::TYPE_BADGE_TEXT;
+pub(crate) fn paint_type_badge_sized(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens, pad_x: f32, gap: f32, size: f32) {
     let (inner_w, words) = match type_badge(dt) {
         TypeBadge::Words(w) => (ui.fonts_mut(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), tk.muted).size().x), Some(w)),
         TypeBadge::Calendar | TypeBadge::Clock => (crate::ui::emoji::width(size), None),
@@ -930,6 +928,10 @@ impl MicroParquetApp {
                             num_format: self.num_format,
                             decimals: self.global_decimals,
                             tab_id: tab.id,
+                            zoom: if self.data_page6() { self.shell6.data.view.factor() } else { 1.0 },
+                            quality: self.data_page6() && self.shell6.data.view.quality,
+                            distribution: self.data_page6() && self.shell6.data.view.distribution,
+                            profile: self.shell6.data.view.profiles.get(&tab.id).and_then(|p| p.columns.as_ref()).filter(|_| self.data_page6()),
                             // with no column picked, the control column is the one tinted (the prototype opens on Balance)
                             selected: self.selected_column.as_deref().or(tab.control_col.as_deref()),
                             sort_marks: &marks,

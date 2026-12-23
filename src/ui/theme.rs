@@ -350,6 +350,9 @@ pub const TEXT_RIBBON_CHECK: f32 = 11.0;
 pub const RIBBON_CHECK_PAD_X: f32 = 4.6875;
 pub const RIBBON_CHECK_GAP: f32 = 4.6875;
 pub const RIBBON_CHECK_BOX: f32 = 14.0;
+/// The tick: 1.8 px, white (`#042F2E` in dark).
+pub const RIBBON_TICK_STROKE: f32 = 1.8;
+pub const CHECK_TICK_DARK: egui::Color32 = egui::Color32::from_rgb(0x04, 0x2F, 0x2E);
 pub const RIBBON_CHECK_RADIUS: f32 = 3.0;
 pub const RIBBON_CHECK_STROKE: f32 = 1.5;
 /// Grid Zoom (pv-surface border rounded-md px-1 py-0.5, a 10.5 px label with px-1, ghost − and + buttons).
