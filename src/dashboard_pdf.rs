@@ -178,7 +178,7 @@ fn draw_table(layer: &PdfLayerReference, fonts: &ChartPdfFonts, m: &PdfMeasure, 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_card(layer: &PdfLayerReference, fonts: &ChartPdfFonts, title: &str, body: &Body, left: f32, top: f32, w: f32, h: f32) {
+fn draw_card(layer: &PdfLayerReference, fonts: &ChartPdfFonts, m: &PdfMeasure, title: &str, body: &Body, left: f32, top: f32, w: f32, h: f32) {
     let p = crate::design::active_palette(false);
     let ink_pri = p.text.primary.u32_rgb();
     let ink_sec = p.text.secondary.u32_rgb();
@@ -189,24 +189,28 @@ fn draw_card(layer: &PdfLayerReference, fonts: &ChartPdfFonts, title: &str, body
     let mut y = top + PAD_MM + 7.0;
     text(layer, &fonts.semibold, value, size, left + PAD_MM, y, value_colour.unwrap_or(ink_pri));
     y += size * MM_PER_PT * 1.1;
-    if !change.is_empty() {
-        text(layer, &fonts.regular, change, 10.0, left + PAD_MM, y, change_colour.unwrap_or(ink_sec));
-        y += 5.0;
-    }
-    if !words.is_empty() {
-        text(layer, &fonts.regular, words, 8.0, left + PAD_MM, y, ink_sec);
-        y += 4.0;
-    }
-    if let Some(r) = reason {
-        text(layer, &fonts.regular, r, 8.0, left + PAD_MM, y, ink_sec);
-        y += 4.0;
-    }
-    if !target.is_empty() {
-        text(layer, &fonts.regular, target, 8.0, left + PAD_MM, y, ink_sec);
-        y += 4.0;
-    }
-    if !period.is_empty() {
-        text(layer, &fonts.regular, period, 8.0, left + PAD_MM, y, ink_ter);
+    // the lines under the number go on to a next line when the card is too narrow for them (v6 U3), beside the graphic or the
+    // sparkline where there is one, as far as the card is tall
+    let graphic_w = if graphic.is_some() { (w * 0.45).min(55.0) + PAD_MM } else { 0.0 };
+    let (spark_w, spark_top) = if spark.is_some() { ((w * 0.45).min(45.0) + PAD_MM, top + h - (h * 0.3).min(14.0) - PAD_MM * 2.0) } else { (0.0, f32::MAX) };
+    let reason = reason.clone().unwrap_or_default();
+    let bottom = top + h - PAD_MM;
+    'lines: for (s, pt, step, ink) in [(change, 10.0, 5.0, change_colour.unwrap_or(ink_sec)), (words, 8.0, 4.0, ink_sec), (&reason, 8.0, 4.0, ink_sec), (target, 8.0, 4.0, ink_sec), (period, 8.0, 4.0, ink_ter)] {
+        let measure = |t: &str| m.size(t, pt, false).x * MM_PER_PT;
+        let mut rest = s.trim().to_string();
+        while !rest.is_empty() {
+            let side = graphic_w.max(if y + step > spark_top { spark_w } else { 0.0 });
+            let room = (w - 2.0 * PAD_MM - side).max(10.0);
+            let lines = crate::charts::axis::wrap_text(&rest, room, &measure);
+            let first = lines.first().cloned().unwrap_or_default();
+            if y + 2.0 * step > bottom && lines.len() > 1 {
+                text(layer, &fonts.regular, &crate::charts::axis::fit_text(&rest, room, &measure), pt, left + PAD_MM, y, ink);
+                break 'lines;
+            }
+            text(layer, &fonts.regular, &first, pt, left + PAD_MM, y, ink);
+            y += step;
+            rest = lines.get(1..).unwrap_or_default().join(" ");
+        }
     }
     if let Some(g) = graphic {
         let gw = (w * 0.45).min(55.0);
@@ -364,7 +368,7 @@ pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig,
                 }
                 other => match body_for(other, &it.scale, &it.kpi) {
                     Body::Table { head, rows, indent, note, .. } => draw_table(&layer, &fonts, &measure, &it.title, &head, &rows, &indent, note.as_deref(), l, t, w, h, &mut report),
-                    b @ Body::Kpi { .. } => draw_card(&layer, &fonts, &it.title, &b, l, t, w, h),
+                    b @ Body::Kpi { .. } => draw_card(&layer, &fonts, &measure, &it.title, &b, l, t, w, h),
                     Body::Note(m) => {
                         text(&layer, &fonts.semibold, &it.title, 9.0, l + PAD_MM, t + PAD_MM, ink_pri);
                         text(&layer, &fonts.regular, &m, 8.0, l + PAD_MM, t + PAD_MM + 7.0, ink_sec);

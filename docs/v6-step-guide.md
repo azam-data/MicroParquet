@@ -1097,7 +1097,7 @@ Can stop with:
   - A paper, orientation or watermark that the app does not know.
   - The logo's file is missing, too big, or not a PNG or JPEG.
 
-Report.AddBlock(kind, content = none, width = 0, beside = false, height_mm = 0, same_height = false, unit = none, at = none)
+Report.AddBlock(kind, content = none, width = 0, beside = false, height_mm = 0, same_height = false, unit = none, format = none, format_right = none, at = none)
 Adds a block to the report.
   kind ("Heading", "Text", "KpiStrip", "Table", "Chart", "Extended", "PageBreak", "Callout", "Columns" or "SignOff"; required): What the block is.
   content (record, or none; default none): The block's settings: Heading {text}, Text {template}, KpiStrip {measures}, Table or Chart {tab} (tab name), Extended {the saved chart}, Callout {text}, Columns {left, right}, SignOff {prepared_by, approved_by, date}; PageBreak: none.
@@ -1106,6 +1106,8 @@ Adds a block to the report.
   height_mm (whole number; default 0): Height in mm; 0: as tall as its content.
   same_height (true or false; default false): The block takes the height of the tallest block on its line.
   unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a table block shows its amounts in; none: the app's unit.
+  format (record {spans, paras} or none; default none): How the text looks. spans: records {from, to, style}, the characters from..to (0 = first) with a style {bold, italic, underline, font, size, colour, highlight}; size in points, colours as "#0F766E". paras: a record {align, list} per line; align "Left", "Centre", "Right" or "Justify", list "None", "Bullets" or "Numbers". None: plain.
+  format_right (record {spans, paras} or none; default none): The same for the right box of Columns.
   at (whole number or none; default none): Its place in the report (1 = first); none: last.
 Example: Report.AddBlock("Heading", content = {text = "Deposits"})
 Can stop with:
@@ -1113,7 +1115,7 @@ Can stop with:
   - A table or chart block's tab is not open.
   - The place is past the end of the report.
 
-Report.EditBlock(at, kind, content = none, width = 0, beside = false, height_mm = 0, same_height = false, unit = none)
+Report.EditBlock(at, kind, content = none, width = 0, beside = false, height_mm = 0, same_height = false, unit = none, format = none, format_right = none)
 Replaces the block at a place: its kind and every setting; a setting left out goes back to its default.
   at (whole number; required): The block's place in the report (1 = first).
   kind ("Heading", "Text", "KpiStrip", "Table", "Chart", "Extended", "PageBreak", "Callout", "Columns" or "SignOff"; required): What the block is.
@@ -1123,6 +1125,8 @@ Replaces the block at a place: its kind and every setting; a setting left out go
   height_mm (whole number; default 0): Height in mm; 0: as tall as its content.
   same_height (true or false; default false): The block takes the height of the tallest block on its line.
   unit ("Crore", "Lakh", "Million", "Billion", "Thousand", "Absolute" or none; default none): The unit a table block shows its amounts in; none: the app's unit.
+  format (record {spans, paras} or none; default none): How the text looks. spans: records {from, to, style}, the characters from..to (0 = first) with a style {bold, italic, underline, font, size, colour, highlight}; size in points, colours as "#0F766E". paras: a record {align, list} per line; align "Left", "Centre", "Right" or "Justify", list "None", "Bullets" or "Numbers". None: plain.
+  format_right (record {spans, paras} or none; default none): The same for the right box of Columns.
 Example: Report.EditBlock(1, "Heading", content = {text = "Deposits by branch"})
 Can stop with:
   - The report has no block at that place.

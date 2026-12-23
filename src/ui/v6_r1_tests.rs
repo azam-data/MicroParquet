@@ -56,13 +56,13 @@ fn r1_callout_columns_sign_off_and_watermark_print_from_the_engine() {
     assert!(doc.blocks.iter().any(|b| matches!(b, ReportBlock::SignOff { approved_by, .. } if approved_by == "Head of ALM")));
     let p = paginate_report(&doc, &live).expect("paginated");
     let all: Vec<&PlacedElement> = p.pages.iter().flat_map(|pg| pg.elements.iter()).collect();
-    // the marks are kept for the drawing; the numbers are the engine's, with no token left over
+    // the marks have become styles; the numbers are the engine's, with no token left over
     let para = all.iter().find_map(|e| match e {
-        PlacedElement::Paragraph { text } if text.contains("Deposits stand") => Some(text.clone()),
+        PlacedElement::Paragraph { text, .. } if text.contains("Deposits stand") => Some(text.clone()),
         _ => None,
     });
     let para = para.expect("the note is placed");
-    assert!(para.contains("**") && !para.contains("{{") && !para.contains("[missing"), "{para}");
+    assert!(!para.contains("**") && !para.contains("{{") && !para.contains("[missing"), "{para}");
     let total = live.get("Total balance").expect("the engine's total");
     assert!(para.contains(total.as_str()), "{para} has {total}");
     assert!(all.iter().any(|e| matches!(e, PlacedElement::Callout { accent: true, .. })));

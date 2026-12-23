@@ -1791,7 +1791,7 @@ fn m0_a_project_with_links_saves_and_opens_and_a_lookup_file_with_a_duplicate_ke
         rig.app.run_command(&rig.ctx, CommandId::ProjectSaveAs);
         pump(&mut rig, "the project is saved", &|r| !r.app.project.saving && pfile.exists());
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&pfile).expect("file")).expect("json");
-        assert_eq!(v["project_version"], 17, "{what}");
+        assert_eq!(v["project_version"], 18, "{what}");
         assert_eq!(v["model"]["links"][0]["data_tab"], "t1", "{what}");
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         rig.draw(3);

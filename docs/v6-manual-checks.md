@@ -606,3 +606,13 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 - [ ] + New Visual: blank. Drag a field to the X axis and a number to Left Y: the chart appears. Take both out again.
 - [ ] Visuals ▸ Format: Series / Bar Colors opens and closes like More options.
 - [ ] Save a project with a blank pivot and a blank chart, reopen: both are still there and blank.
+
+## U3: Report text formatting, KPI lines, chart space
+- [ ] Report: click a text block, select words, press B, I, U, a colour, a highlight, a font and a size. The selection stays.
+- [ ] With nothing selected, a button changes the whole block. Ctrl+B then typing: the new words are bold. Ctrl+Z takes back one change.
+- [ ] Centre a heading. Make a numbered list; Enter twice ends it.
+- [ ] Export PDF: same fonts, colours and line breaks as the page.
+- [ ] Right panel: "Formatting text" and "Slash commands" are folded; click to open and close.
+- [ ] Make the window narrow: the format bar moves to its own row.
+- [ ] Dashboard: the line under a KPI number wraps to the next line. Make a bar chart card narrow and tall: the bars fill it.
+- [ ] Save the project, reopen: the formatting is still there.

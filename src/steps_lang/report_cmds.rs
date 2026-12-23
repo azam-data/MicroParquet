@@ -2,7 +2,7 @@
 //!  - `Report.Settings(title, paper, orientation, data_tab, footer, hide_as_of, hide_page_numbers, watermark, frozen)`: the page setup,
 //!    the watermark and the frozen values (a line only when the report is not blank);
 //!  - `Report.AddBlock/EditBlock/DeleteBlock`: its blocks, by their place (1 = first). A block is a `kind` and its `content` (the
-//!    saved settings of that kind), with its width, `beside`, height, `same_height` and unit.
+//!    saved settings of that kind), with its width, `beside`, height, `same_height`, unit and text formatting.
 //! The logo (v6 G3f) is the Settings line's `logo`, the location of its file; Apply reads the file only when the location is new or
 //! changed, so an unchanged logo keeps its picture. Block ids are the app's own and are kept for a block that keeps its
 //! place and kind. Same shape as the other pages: `write_state`, `diff`, `apply`, and `build` to make the saved design match.
@@ -23,7 +23,7 @@ pub const DELETE: &str = "Report.DeleteBlock";
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct ReportState {
     pub settings: Option<Map<String, Value>>,
-    /// Each block's settings: kind, content, width, beside, height_mm, same_height, unit.
+    /// Each block's settings: kind, content, width, beside, height_mm, same_height, unit, format, format_right.
     pub blocks: Vec<Map<String, Value>>,
 }
 
@@ -53,6 +53,8 @@ fn block_defaults() -> Map<String, Value> {
         m.remove(k);
     }
     m.entry("unit").or_insert(Value::Null);
+    m.insert("format".into(), Value::Null);
+    m.insert("format_right".into(), Value::Null);
     m.insert("kind".into(), json!("Text"));
     m.insert("content".into(), Value::Null);
     m
@@ -89,6 +91,9 @@ fn block_rec(b: &DesignBlock) -> anyhow::Result<Map<String, Value>> {
     m.insert("height_mm".into(), json!(b.height_mm));
     m.insert("same_height".into(), json!(b.same_height));
     m.insert("unit".into(), serde_json::to_value(b.unit)?);
+    for (k, f) in [("format", &b.format), ("format_right", &b.format_right)] {
+        m.insert(k.into(), if f.is_plain() { Value::Null } else { serde_json::to_value(f)? });
+    }
     Ok(m)
 }
 
@@ -135,6 +140,8 @@ pub fn guides() -> Vec<CommandGuide> {
             block_arg("height_mm", "whole number", "Height in mm; 0: as tall as its content."),
             block_arg("same_height", "true or false", "The block takes the height of the tallest block on its line."),
             block_arg("unit", "\"Crore\", \"Lakh\", \"Million\", \"Billion\", \"Thousand\", \"Absolute\" or none", "The unit a table block shows its amounts in; none: the app's unit."),
+            block_arg("format", "record {spans, paras} or none", "How the text looks. spans: records {from, to, style}, the characters from..to (0 = first) with a style {bold, italic, underline, font, size, colour, highlight}; size in points, colours as \"#0F766E\". paras: a record {align, list} per line; align \"Left\", \"Centre\", \"Right\" or \"Justify\", list \"None\", \"Bullets\" or \"Numbers\". None: plain."),
+            block_arg("format_right", "record {spans, paras} or none", "The same for the right box of Columns."),
         ]
     };
     let settings = CommandGuide {
@@ -325,6 +332,14 @@ pub fn read_state(calls: &[Call], names: &Names) -> anyhow::Result<ReportState> 
     Ok(s)
 }
 
+/// A block's text formatting (`none`: plain).
+fn format_of(v: Value, i: usize) -> anyhow::Result<crate::report_text::TextFormat> {
+    if v.is_null() {
+        return Ok(Default::default());
+    }
+    serde_json::from_value(v).map_err(|e| anyhow::anyhow!("Block {}: its text formatting is not what the app reads ({e}). The guide lists the settings of format.", i + 1))
+}
+
 /// The logo a Settings line's `logo` stands for: none, the logo the report has while its file's location is unchanged, or the
 /// picture read from the file.
 fn logo_of(v: Value, old: Option<&crate::dashboard::ImageSpec>) -> anyhow::Result<Option<crate::dashboard::ImageSpec>> {
@@ -389,6 +404,8 @@ pub fn build(old: Option<&ReportDesign>, want: &ReportState, key: &mut dyn FnMut
             height_mm: u16::try_from(num("height_mm")?).map_err(|_| anyhow::anyhow!("Block {}: height_mm is too big.", i + 1))?,
             same_height: get("same_height").as_bool().ok_or_else(|| anyhow::anyhow!("Block {}: same_height must be true or false.", i + 1))?,
             unit: serde_json::from_value(get("unit")).map_err(|e| anyhow::anyhow!("Block {}: unit is not one the app knows ({e}).", i + 1))?,
+            format: format_of(get("format"), i)?,
+            format_right: format_of(get("format_right"), i)?,
         });
     }
     d.settle();

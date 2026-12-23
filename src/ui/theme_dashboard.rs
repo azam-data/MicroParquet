@@ -74,6 +74,9 @@ pub const DASH_DASH: f32 = 4.0;
 pub const DASH_KPI_VALUE: f32 = 24.0;
 /// The smallest the KPI number shrinks to when a narrow card can't hold it at full size (the prototype's cards are wider).
 pub const DASH_KPI_VALUE_MIN: f32 = 13.0;
+/// v6 U3: the number's size where the line under it needs the room, and the line height of a line that wraps.
+pub const DASH_KPI_VALUE_SMALL: f32 = 18.0;
+pub const DASH_KPI_LINE_WRAPPED: f32 = 1.25;
 pub const DASH_KPI_LINE: f32 = 11.0;
 pub const DASH_KPI_LINE_TOP: f32 = 3.125;
 pub const DASH_KPI_LINE_GAP: f32 = 6.25;

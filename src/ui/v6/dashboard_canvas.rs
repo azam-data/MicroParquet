@@ -6,7 +6,7 @@
 //! A card's numbers come from the engine (`dashboard::compute_item` on the worker); this file only lays out and asks.
 
 use super::dashboard::{words, Act, CardDrag, CardResize};
-use super::model::{button, button_size, colours, galley, Look, Mc};
+use super::model::{button, button_size, colours, galley, line_h, Look, Mc};
 use crate::ui::dashboard::{PageAct, Resolved};
 use crate::ui::prelude::*;
 use micro_parquet::charts::spec::ChartSpec;
@@ -520,10 +520,30 @@ impl MicroParquetApp {
         };
         // the number keeps one line: on a card too narrow for it at full size it is drawn smaller, never cut
         let full = galley(ui, &kv.value_text, theme::DASH_KPI_VALUE, theme::family_mono_bold(), number, None);
-        let size = if full.size().x > body.width() { (theme::DASH_KPI_VALUE * body.width() / full.size().x).floor().max(theme::DASH_KPI_VALUE_MIN) } else { theme::DASH_KPI_VALUE };
-        let vg = if size < theme::DASH_KPI_VALUE { galley(ui, &kv.value_text, size, theme::family_mono_bold(), number, Some(body.width())) } else { full };
+        let fit = if full.size().x > body.width() { (theme::DASH_KPI_VALUE * body.width() / full.size().x).floor().max(theme::DASH_KPI_VALUE_MIN) } else { theme::DASH_KPI_VALUE };
         let line = if !kv.change_text.is_empty() { format!("{} {}", kv.arrow, kv.change_text).trim().to_string() } else { kv.reason.clone().unwrap_or_else(|| v.period.clone()) };
-        let lg = galley(ui, &line, theme::DASH_KPI_LINE, theme::family_semibold(), c.accent, Some(body.width()));
+        // the line goes on to a next line when the card is too narrow for it, as far as the card is tall (v6 U3); all of it is in the tip
+        // on a card too short for both, the number is drawn a little smaller, so that a card of the usual size still shows two lines
+        let mut job = egui::text::LayoutJob::simple(line.clone(), egui::FontId::new(theme::DASH_KPI_LINE, theme::family_semibold()), c.accent, body.width().max(1.0));
+        let one = galley(ui, &line, theme::DASH_KPI_LINE, theme::family_semibold(), c.accent, None);
+        let row_h = if one.size().x > body.width() { theme::DASH_KPI_LINE * theme::DASH_KPI_LINE_WRAPPED } else { line_h(theme::DASH_KPI_LINE) };
+        for sec in &mut job.sections {
+            sec.format.line_height = Some(row_h);
+        }
+        let place = |size: f32| {
+            let vg = galley(ui, &kv.value_text, size, theme::family_mono_bold(), number, (size <= theme::DASH_KPI_VALUE_MIN).then_some(body.width()));
+            let mut job = job.clone();
+            job.wrap.max_rows = (((body.height() - vg.size().y - theme::DASH_KPI_LINE_TOP) / row_h + 0.01).floor() as usize).max(1);
+            let lg = ui.fonts_mut(|f| f.layout_job(job));
+            (vg, lg)
+        };
+        let (mut vg, mut lg) = place(fit);
+        let mut size = fit;
+        while lg.elided && size - 1.0 >= theme::DASH_KPI_VALUE_SMALL {
+            size -= 1.0;
+            (vg, lg) = place(size);
+        }
+        let cut = lg.elided;
         let total = vg.size().y + theme::DASH_KPI_LINE_TOP + lg.size().y;
         // `flex flex-col justify-center h-full`
         let y = body.top() + ((body.height() - total) * theme::HALF).max(0.0);
@@ -533,18 +553,27 @@ impl MicroParquetApp {
             self.dashboard_ui.rects.push((format!("KPI value {}", item.id), vr));
         }
         let ly = vr.bottom() + theme::DASH_KPI_LINE_TOP;
-        let lw = lg.size().x;
+        // the Immune chip follows the last words
+        let lw = lg.rows.last().map_or(0.0, |r| r.size.x);
         let lh = lg.size().y;
-        ui.painter().galley(egui::pos2(body.left(), ly), lg, c.accent);
+        let last_y = lg.rows.last().map_or(lh * theme::HALF, |r| r.pos.y + r.size.y * theme::HALF);
+        let line_r = egui::Rect::from_min_size(egui::pos2(body.left(), ly), lg.size());
+        ui.painter().galley(line_r.min, lg, c.accent);
+        if tag.is_empty() {
+            self.dashboard_ui.rects.push((format!("KPI line {}", item.id), line_r));
+        }
         if item.immune {
             let cg = galley(ui, words::IMMUNE, theme::DASH_KPI_CHIP, egui::FontFamily::Proportional, c.text, None);
             let x = body.left() + lw + if lw > 0.0 { theme::DASH_KPI_LINE_GAP } else { 0.0 };
-            let cr = egui::Rect::from_min_size(egui::pos2(x, ly + (lh - cg.size().y) * theme::HALF), cg.size() + egui::vec2(2.0 * theme::DASH_KPI_CHIP_PAD_X, 0.0));
+            let w = cg.size().x + 2.0 * theme::DASH_KPI_CHIP_PAD_X;
+            // no room beside the words: at the right end of the number's line
+            let (x, mid) = if x + w <= body.right() { (x, ly + last_y) } else { ((body.right() - w).max(body.left()), vr.center().y) };
+            let cr = egui::Rect::from_min_size(egui::pos2(x, mid - cg.size().y * theme::HALF), cg.size() + egui::vec2(2.0 * theme::DASH_KPI_CHIP_PAD_X, 0.0));
             ui.painter().rect_filled(cr, theme::DASH_KPI_CHIP_RADIUS, c.elevated);
             ui.painter().galley(egui::pos2(cr.left() + theme::DASH_KPI_CHIP_PAD_X, cr.top()), cg, c.text);
         }
         let card = egui::Rect::from_min_max(vr.min, egui::pos2(body.right(), ly + lh));
-        ui.interact(card, egui::Id::unique(("kpi_rows_hint", tag, &item.id)), egui::Sense::hover()).on_hover_text(if kv.alt.is_empty() { words::KPI_ROWS_TIP.to_string() } else { format!("{}\n{}", kv.alt, words::KPI_ROWS_TIP) });
+        ui.interact(card, egui::Id::unique(("kpi_rows_hint", tag, &item.id)), egui::Sense::hover()).on_hover_text([kv.alt.as_str(), if cut { &line } else { "" }, words::KPI_ROWS_TIP].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n"));
     }
 
     /// Focus mode: the one card, large, with "← Back to Dashboard".

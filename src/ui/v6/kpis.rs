@@ -556,7 +556,38 @@ fn card_height(ui: &egui::Ui, k: &KpiCard, inner_w: f32) -> f32 {
     let dot = if k.band.is_some() { theme::KPIS_DOT + theme::KPIS_TITLE_GAP } else { 0.0 };
     let title = wrapped(ui, &k.title, theme::KPIS_TITLE_TEXT, theme::family_semibold(), egui::Color32::WHITE, inner_w - dot, theme::KPIS_TITLE_LEADING);
     let size = value_size(ui, &k.kv.value_text, inner_w);
-    2.0 + 2.0 * theme::KPIS_CARD_PAD + title.size().y + theme::KPIS_VALUE_TOP + lh(size) + theme::KPIS_DELTA_TOP + lh(theme::KPIS_DELTA_TEXT) + theme::KPIS_SPARK_H
+    2.0 + 2.0 * theme::KPIS_CARD_PAD + title.size().y + theme::KPIS_VALUE_TOP + lh(size) + theme::KPIS_DELTA_TOP + change_line(ui, k, inner_w, egui::Color32::WHITE, egui::Color32::WHITE).size().y + theme::KPIS_SPARK_H
+}
+
+/// The line under the number: the change and what it is against (or the target, or why there is no number). It goes on to a next
+/// line when the card is too narrow for it (v6 U3).
+fn change_line(ui: &egui::Ui, k: &KpiCard, width: f32, tone: egui::Color32, ink: egui::Color32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width.max(1.0);
+    let mut add = |s: &str, family: egui::FontFamily, colour: egui::Color32, space: f32| {
+        let mut f = egui::TextFormat::simple(egui::FontId::new(theme::KPIS_DELTA_TEXT, family), colour);
+        f.line_height = Some(lh(theme::KPIS_DELTA_TEXT));
+        job.append(s, space, f);
+    };
+    let change = format!("{} {}", k.kv.arrow, k.kv.change_text).trim().to_string();
+    let tail = if !k.compare_words.is_empty() {
+        k.compare_words.to_string()
+    } else if let Some(why) = &k.kv.reason {
+        why.clone()
+    } else {
+        k.kv.target_text.clone()
+    };
+    if k.kv.change_text.is_empty() {
+        add(&tail, egui::FontFamily::Proportional, ink, 0.0);
+    } else {
+        add(&change, theme::family_semibold(), tone, 0.0);
+        if !tail.is_empty() {
+            // a plain space, so that the line can break between the two
+            add(" ", egui::FontFamily::Proportional, ink, 0.0);
+            add(&tail, egui::FontFamily::Proportional, ink, 0.0);
+        }
+    }
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 /// Draws one card in `r` (a `pv-surface border rounded-xl p-4 shadow-sm` box).
@@ -596,29 +627,11 @@ fn paint_card(ui: &mut egui::Ui, r: egui::Rect, k: &KpiCard, selected: bool, m: 
     let g = wrapped(ui, &k.kv.value_text, size, theme::family_mono_bold(), c.text, f32::INFINITY, theme::KPIS_LINE);
     ui.painter().galley(egui::pos2(inner.left(), y), g, c.text);
     y += lh(size) + theme::KPIS_DELTA_TOP;
-    // the change and what it is against (or the target, or why there is no number)
     let tone = k.band.map(band_colour).unwrap_or(c.muted);
-    let change = if k.kv.change_text.is_empty() { String::new() } else if k.kv.arrow.is_empty() { k.kv.change_text.clone() } else { format!("{} {}", k.kv.arrow, k.kv.change_text) };
-    let mut x = inner.left();
-    let line_w = inner.width();
-    if !change.is_empty() {
-        let g = galley(ui, &change, theme::KPIS_DELTA_TEXT, theme::family_semibold(), tone, Some(line_w));
-        let gw = g.size().x;
-        ui.painter().galley(egui::pos2(x, y - 0.05 * theme::KPIS_DELTA_TEXT), g, tone);
-        x += gw + theme::SPACE_XS;
-    }
-    let tail = if !k.compare_words.is_empty() {
-        k.compare_words.to_string()
-    } else if let Some(why) = &k.kv.reason {
-        why.clone()
-    } else {
-        k.kv.target_text.clone()
-    };
-    if !tail.is_empty() && x < inner.right() {
-        let g = galley(ui, &tail, theme::KPIS_DELTA_TEXT, egui::FontFamily::Proportional, c.muted, Some(inner.right() - x));
-        ui.painter().galley(egui::pos2(x, y - 0.05 * theme::KPIS_DELTA_TEXT), g, c.muted);
-    }
-    y += lh(theme::KPIS_DELTA_TEXT);
+    let g = change_line(ui, k, inner.width(), tone, c.muted);
+    let gh = g.size().y;
+    ui.painter().galley(egui::pos2(inner.left(), y), g, c.muted);
+    y += gh;
     // the sparkline: the prototype's 100 : 30 drawing, as high as `h-7`, in the middle of the card
     if k.spec.sparkline && !k.kv.spark.is_empty() {
         let scale = (inner.width() / theme::KPIS_SPARK_VIEW.x).min(theme::KPIS_SPARK_H / theme::KPIS_SPARK_VIEW.y);

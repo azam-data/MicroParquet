@@ -82,6 +82,7 @@ pub mod report_html;
 pub mod report_burst;
 pub mod report_marks;
 pub mod report_studio;
+pub mod report_text;
 pub mod steps_lang;
 pub mod step_replay;
 pub mod sql_run;

@@ -11,6 +11,7 @@ use crate::charts::layout::{LayoutOpts, Measure};
 use crate::charts::pdf::{add_fonts, draw_chart, ChartArea, PdfMeasure};
 use crate::design::active_palette;
 use crate::pdf_layout::{text_width_mm, wrap_text_mm, FontKind, PAD_MM};
+use crate::report_text::{Rich, TextFont, TextFonts, TextFormat, TextItem, TextLay, TextLook, PX_PER_MM};
 use anyhow::{bail, Context, Result};
 use printpdf::*;
 use serde::{Deserialize, Serialize};
@@ -50,10 +51,15 @@ pub enum ReportBlock {
     SectionHeading {
         title: String,
         subtitle: Option<String>,
+        /// v6 U3: the formatting of the title.
+        #[serde(default)]
+        format: TextFormat,
     },
     /// Paragraph supporting `{{measure_key}}` live number placeholders.
     Narrative {
         template: String,
+        #[serde(default)]
+        format: TextFormat,
     },
     /// Horizontal strip of KPI callouts `(label, value_template, delta_opt)`.
     KpiStrip {
@@ -95,6 +101,8 @@ pub enum ReportBlock {
     Callout {
         template: String,
         accent: bool,
+        #[serde(default)]
+        format: TextFormat,
     },
     /// v6 R1: two signature lines with the names under them.
     SignOff {
@@ -246,9 +254,10 @@ pub fn resolve_live_text(template: &str, live_values: &HashMap<String, String>) 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlacedElement {
     Toc { entries: Vec<(String, usize)> },
-    Heading { title: String, subtitle: Option<String> },
-    /// Text wrapped to the page's width (a long text is cut at a line and goes on in the next page's paragraph).
-    Paragraph { text: String },
+    Heading { subtitle: Option<String>, part: TextPart },
+    /// Text wrapped to the page's width (a long text is cut at a line and goes on in the next page's paragraph): its words as
+    /// the reader sees them, and its placed lines.
+    Paragraph { text: String, part: TextPart },
     KpiRow { items: Vec<(String, String, Option<String>)> },
     /// A part of a table on one page: its columns' widths (mm) and alignment, the header and the rows that fit.
     TableSlice { title: String, headers: Vec<String>, rows: Vec<Vec<String>>, is_continuation: bool, widths: Vec<f32>, right: Vec<bool> },
@@ -259,10 +268,40 @@ pub enum PlacedElement {
     Extended { data: Box<crate::charts::extended::ExtendedData>, title: String, height_mm: f32 },
     /// Freeform layout: blocks side by side, each in its own column; the row takes `height_mm` of the page.
     Row { cells: Vec<PlacedCell>, height_mm: f32 },
-    /// v6 R1: a boxed paragraph (text with its marks), `height_mm` with its padding.
-    Callout { text: String, accent: bool, height_mm: f32 },
+    /// v6 R1: a boxed paragraph, `height_mm` with its padding.
+    Callout { part: TextPart, accent: bool, height_mm: f32 },
     /// v6 R1: the sign-off lines.
     SignOff { prepared_by: String, approved_by: String, date: String },
+}
+
+/// v6 U3: some lines of a formatted text, placed as the page on screen places them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextPart {
+    pub lay: std::sync::Arc<TextLay>,
+    pub rows: std::ops::Range<usize>,
+}
+
+impl TextPart {
+    fn whole(lay: TextLay) -> TextPart {
+        let rows = 0..lay.rows.len();
+        TextPart { lay: std::sync::Arc::new(lay), rows }
+    }
+
+    fn lines(&self) -> &[crate::report_text::TextRow] {
+        self.lay.rows.get(self.rows.clone()).unwrap_or_default()
+    }
+
+    /// Where its first line starts in the whole text, and how tall its lines are (pixels).
+    fn top_and_height(&self) -> (f32, f32) {
+        match (self.lines().first(), self.lines().last()) {
+            (Some(a), Some(b)) => (a.top, b.bottom - a.top),
+            _ => (0.0, 0.0),
+        }
+    }
+
+    fn height_mm(&self) -> f32 {
+        self.top_and_height().1 / PX_PER_MM
+    }
 }
 
 /// Freeform layout: one column of a placed row: where it starts (mm from the left margin), how wide it is, what it holds.
@@ -303,26 +342,33 @@ pub struct ReportPdfStats {
 pub const REPORT_HEADER_MM: f32 = 14.0;
 /// Room kept above the footer line.
 const FOOTER_GAP_MM: f32 = 4.0;
-const BODY_PT: f32 = 9.5;
-const BODY_LINE_MM: f32 = 4.6;
-const PARA_GAP_MM: f32 = 2.5;
+/// The report's page margin: where the words of a block start on the page on screen (its padding and the block's).
+pub const REPORT_MARGIN_MM: f32 = (37.5 + (21.875 + 6.25) * 0.5) / PX_PER_MM;
+/// The room under a block of text: the gap between two blocks on screen, with their padding.
+const PARA_GAP_MM: f32 = (12.5 + 2.0 * 4.6875) / PX_PER_MM;
 const TABLE_PT: f32 = 8.0;
-/// v6 R1: the room inside a callout or a column box, on each side (the prototype's p-3.5).
-const CALLOUT_PAD_MM: f32 = 2.9;
-/// v6 R1: the callout's bar at the left (the prototype's border-l-4).
-const CALLOUT_BAR_MM: f32 = 1.1;
+/// v6 R1: the room inside a callout, on each side (the prototype's p-3.5), and its bar at the left (border-l-4).
+const CALLOUT_PAD_MM: f32 = 10.9375 / PX_PER_MM;
+const CALLOUT_BAR_MM: f32 = 4.0 / PX_PER_MM;
+/// The room inside a box of the 2-column block, above and below its words and beside them (its words are as wide as on screen).
+const COLUMN_PAD_MM: f32 = 10.375 / PX_PER_MM;
+const COLUMN_SIDE_MM: f32 = 8.8 / PX_PER_MM;
 /// v6 R1: the sign-off: the rule, the signature lines and the names under them.
 pub const SIGNOFF_MM: f32 = 26.0;
-/// v6 R1: the slant of italic words in the PDF (the font has no italic face; the screen slants them the same way).
-const ITALIC_SLANT: f32 = 0.2;
 /// v6 R1: the watermark across each page: its size and angle (the prototype's .rep-watermark: 86 px, -32 degrees).
 const WATERMARK_PT: f32 = 64.0;
 const WATERMARK_DEG: f32 = 32.0;
 
-/// v6 R1: the width a callout's text loses to its padding (and its bar).
-fn callout_inset_mm(accent: bool) -> f32 {
-    2.0 * CALLOUT_PAD_MM + if accent { CALLOUT_BAR_MM } else { 0.0 }
+/// v6 R1: where the words of a callout (`accent`) or of a column box start in it, and how much width they lose to its padding.
+fn box_inset_mm(accent: bool) -> (f32, f32) {
+    if accent {
+        (CALLOUT_BAR_MM + CALLOUT_PAD_MM, CALLOUT_BAR_MM + 2.0 * CALLOUT_PAD_MM)
+    } else {
+        (COLUMN_SIDE_MM, 2.0 * COLUMN_SIDE_MM)
+    }
 }
+/// A section's subtitle, under its heading.
+const SUBTITLE_MM: f32 = 5.5;
 const TABLE_TITLE_MM: f32 = 6.5;
 const TABLE_HEAD_MM: f32 = 6.0;
 /// One table row.
@@ -426,13 +472,29 @@ fn cell_height_mm(cell: &RowCell, body_h: f32) -> Result<f32> {
     Ok(h)
 }
 
-/// The height a chart takes on a page `content_w` wide with `body_h` of room.
-pub fn chart_height_mm(content_w: f32, body_h: f32) -> f32 {
-    (content_w * 0.55).min(body_h - 4.0).max(40.0)
+/// The height a chart takes on a page `content_w` wide with `body_h` of room, `tall` times the usual height.
+pub fn chart_height_mm(content_w: f32, body_h: f32, tall: f32) -> f32 {
+    (content_w * CHART_RATIO * tall).min(body_h - 4.0).max(40.0)
+}
+
+/// A chart block's height for its width, when its height is left to the app.
+pub const CHART_RATIO: f32 = 0.55;
+/// The lying bars that fit well in a chart of the usual height; a chart with more is taller, up to `CHART_TALLEST` times.
+const CHART_BARS: f32 = 12.0;
+const CHART_TALLEST: f32 = 2.0;
+
+/// How many times the usual height a chart is, so that many lying bars are not squeezed thin: the page and the PDF both use it.
+pub fn chart_tall(chart: &ChartData) -> f32 {
+    use crate::charts::visual::{type_of, VisualType};
+    match type_of(&chart.spec) {
+        Some(VisualType::Bar) | Some(VisualType::Bullet) => (chart.categories.len() as f32 / CHART_BARS).clamp(1.0, CHART_TALLEST),
+        _ => 1.0,
+    }
 }
 
 /// Lays out blocks on pages: what is on the page being filled, how much of it is used, and the pages already full.
 struct Flow<'a> {
+    fonts: &'a TextFonts,
     live: &'a HashMap<String, String>,
     content_w: f32,
     body_h: f32,
@@ -450,8 +512,15 @@ struct Flow<'a> {
 }
 
 impl<'a> Flow<'a> {
-    fn new(live: &'a HashMap<String, String>, content_w: f32, body_h: f32, toc_offset: usize) -> Self {
-        Flow { live, content_w, body_h, toc_offset, pages: Vec::new(), heights: Vec::new(), cur: Vec::new(), used: 0.0, toc: Vec::new(), repeated: 0, missing: Vec::new(), chart_h: None }
+    fn new(fonts: &'a TextFonts, live: &'a HashMap<String, String>, content_w: f32, body_h: f32, toc_offset: usize) -> Self {
+        Flow { fonts, live, content_w, body_h, toc_offset, pages: Vec::new(), heights: Vec::new(), cur: Vec::new(), used: 0.0, toc: Vec::new(), repeated: 0, missing: Vec::new(), chart_h: None }
+    }
+
+    /// `text` with its marks, tokens and formatting, placed as the page on screen places it, `w_mm` wide.
+    fn lay_text(&mut self, text: &str, format: &TextFormat, look: &TextLook, w_mm: f32) -> TextLay {
+        let mut rich = Rich::shown(text, format, self.live);
+        self.missing.append(&mut rich.missing);
+        self.fonts.lay(&rich, look, w_mm.max(1.0) * PX_PER_MM)
     }
 
     fn page_no(&self) -> usize {
@@ -474,27 +543,29 @@ impl<'a> Flow<'a> {
             ReportBlock::PageBreak => {
                 self.flush();
             }
-            ReportBlock::SectionHeading { title, subtitle } => {
-                let need = if subtitle.is_some() { 16.0 } else { 11.0 };
+            ReportBlock::SectionHeading { title, subtitle, format } => {
+                let part = TextPart::whole(self.lay_text(title, format, &TextLook::HEADING, self.content_w));
+                let need = part.height_mm() + PARA_GAP_MM + if subtitle.is_some() { SUBTITLE_MM } else { 0.0 };
                 if self.used + need > self.body_h {
                     self.flush();
                 }
                 let pno = self.page_no();
                 self.toc.push((title.clone(), pno));
-                self.cur.push(PlacedElement::Heading {
-                    title: title.clone(),
-                    subtitle: subtitle.clone(),
-                });
+                self.cur.push(PlacedElement::Heading { subtitle: subtitle.clone(), part });
                 self.used += need;
             }
-            ReportBlock::Narrative { template } => {
-                let (resolved, mut miss) = resolve_live_text(template, self.live);
-                self.missing.append(&mut miss);
+            ReportBlock::Narrative { template, format } => {
+                if template.trim().is_empty() {
+                    return Ok(());
+                }
                 // R13: wrapped to the page's width; what does not fit goes on at the top of the next page
-                let lines: Vec<String> = crate::report_marks::wrap(&resolved, self.content_w, BODY_PT).iter().map(|l| crate::report_marks::to_marked(l)).collect();
+                let lay = std::sync::Arc::new(self.lay_text(template, format, &TextLook::BODY, self.content_w));
+                let n = lay.rows.len();
                 let mut i = 0usize;
-                while i < lines.len() {
-                    let mut fit = ((self.body_h - self.used - PARA_GAP_MM) / BODY_LINE_MM).floor().max(0.0) as usize;
+                while i < n {
+                    let room = (self.body_h - self.used - PARA_GAP_MM) * PX_PER_MM;
+                    let top = lay.rows.get(i).map_or(0.0, |r| r.top);
+                    let mut fit = lay.rows.iter().skip(i).take_while(|r| r.bottom - top <= room).count();
                     if fit == 0 {
                         if !self.cur.is_empty() {
                             self.flush();
@@ -502,26 +573,25 @@ impl<'a> Flow<'a> {
                         }
                         fit = 1;
                     }
-                    let end = (i + fit).min(lines.len());
-                    let text = if i == 0 && end == lines.len() { resolved.clone() } else { lines[i..end].join("\n") };
-                    self.cur.push(PlacedElement::Paragraph { text });
-                    self.used += (end - i) as f32 * BODY_LINE_MM + PARA_GAP_MM;
-                    i = end;
-                    if i < lines.len() {
+                    let part = TextPart { lay: lay.clone(), rows: i..(i + fit).min(n) };
+                    self.used += part.height_mm() + PARA_GAP_MM;
+                    let text = part.lines().iter().map(|r| r.words.trim_end()).collect::<Vec<_>>().join("\n");
+                    self.cur.push(PlacedElement::Paragraph { text, part });
+                    i += fit;
+                    if i < n {
                         self.flush();
                     }
                 }
             }
-            ReportBlock::Callout { template, accent } => {
-                let (resolved, mut miss) = resolve_live_text(template, self.live);
-                self.missing.append(&mut miss);
-                let lines = crate::report_marks::wrap(&resolved, (self.content_w - callout_inset_mm(*accent)).max(1.0), BODY_PT).len().max(1);
-                let need = lines as f32 * BODY_LINE_MM + 2.0 * CALLOUT_PAD_MM + PARA_GAP_MM;
-                if self.used + need > self.body_h {
+            ReportBlock::Callout { template, accent, format } => {
+                let (look, pad) = if *accent { (TextLook::CALLOUT, CALLOUT_PAD_MM) } else { (TextLook::COLUMN, COLUMN_PAD_MM) };
+                let part = TextPart::whole(self.lay_text(template, format, &look, self.content_w - box_inset_mm(*accent).1));
+                let height_mm = part.height_mm() + 2.0 * pad;
+                if self.used + height_mm + PARA_GAP_MM > self.body_h {
                     self.flush();
                 }
-                self.cur.push(PlacedElement::Callout { text: resolved, accent: *accent, height_mm: need - PARA_GAP_MM });
-                self.used += need;
+                self.cur.push(PlacedElement::Callout { part, accent: *accent, height_mm });
+                self.used += height_mm + PARA_GAP_MM;
             }
             ReportBlock::SignOff { prepared_by, approved_by, date } => {
                 if self.used + SIGNOFF_MM > self.body_h {
@@ -612,7 +682,7 @@ impl<'a> Flow<'a> {
                 }
             }
             ReportBlock::Chart { chart, divisor, decimals, unit } => {
-                let h = self.chart_h.map(|h| h.min(self.body_h - 4.0)).unwrap_or_else(|| chart_height_mm(self.content_w, self.body_h));
+                let h = self.chart_h.map(|h| h.min(self.body_h - 4.0)).unwrap_or_else(|| chart_height_mm(self.content_w, self.body_h, chart_tall(chart)));
                 let need = h + 4.0;
                 if self.used + need > self.body_h {
                     self.flush();
@@ -621,7 +691,7 @@ impl<'a> Flow<'a> {
                 self.used += need;
             }
             ReportBlock::Extended { data, title } => {
-                let h = self.chart_h.map(|h| h.min(self.body_h - 4.0)).unwrap_or_else(|| chart_height_mm(self.content_w, self.body_h));
+                let h = self.chart_h.map(|h| h.min(self.body_h - 4.0)).unwrap_or_else(|| chart_height_mm(self.content_w, self.body_h, 1.0));
                 let need = h + 4.0;
                 if self.used + need > self.body_h {
                     self.flush();
@@ -674,8 +744,8 @@ impl<'a> Flow<'a> {
 
     /// Freeform layout: one block of a row laid out on a page of its own, `w` mm wide. `height` (mm, 0: none) is the room it
     /// takes at least; a chart is drawn to it.
-    fn lay_cell(live: &'a HashMap<String, String>, body_h: f32, cell: &RowCell, w: f32, height: f32) -> Result<Flow<'a>> {
-        let mut sub = Flow::new(live, w, body_h, 0);
+    fn lay_cell(fonts: &'a TextFonts, live: &'a HashMap<String, String>, body_h: f32, cell: &RowCell, w: f32, height: f32) -> Result<Flow<'a>> {
+        let mut sub = Flow::new(fonts, live, w, body_h, 0);
         sub.chart_h = (height > 0.0).then(|| (height - CHART_GAP_MM).max(MIN_CHART_MM));
         sub.place(&cell.block).map_err(|e| anyhow::anyhow!("{e} (It is in a block {}% of the page wide, beside another block: make the block wider.)", cell.width_pct))?;
         sub.flush();
@@ -699,14 +769,14 @@ impl<'a> Flow<'a> {
         let geo = row_cells_mm(&pcts, self.content_w, ROW_GAP_MM);
         let mut subs = Vec::with_capacity(cells.len());
         for (cell, (_, w)) in cells.iter().zip(&geo) {
-            subs.push(Self::lay_cell(self.live, self.body_h, cell, *w, cell_height_mm(cell, self.body_h)?)?);
+            subs.push(Self::lay_cell(self.fonts, self.live, self.body_h, cell, *w, cell_height_mm(cell, self.body_h)?)?);
         }
         let own_h = |sub: &Flow| sub.heights.first().copied().unwrap_or(0.0);
         let mut row_h = subs.iter().map(own_h).fold(0.0_f32, f32::max);
         // "same height": a block lays itself out again at the height of the tallest block of the line (a chart grows to it)
         for (k, cell) in cells.iter().enumerate() {
             if cell.same_height && row_h > own_h(&subs[k]) + 0.01 {
-                let mut again = Self::lay_cell(self.live, self.body_h, cell, geo[k].1, row_h)?;
+                let mut again = Self::lay_cell(self.fonts, self.live, self.body_h, cell, geo[k].1, row_h)?;
                 again.toc = std::mem::take(&mut subs[k].toc);
                 again.missing = std::mem::take(&mut subs[k].missing);
                 subs[k] = again;
@@ -743,7 +813,8 @@ pub fn paginate_report(doc: &ReportDocument, live_values: &HashMap<String, Strin
     let body_h_mm = (h_mm - 2.0 * doc.margin_mm - REPORT_HEADER_MM - FOOTER_GAP_MM).max(60.0);
     // Reserve page 1 for Table of Contents when enabled.
     let toc_offset = if doc.include_toc { 1usize } else { 0usize };
-    let mut flow = Flow::new(live_values, content_w, body_h_mm, toc_offset);
+    let fonts = TextFonts::new();
+    let mut flow = Flow::new(&fonts, live_values, content_w, body_h_mm, toc_offset);
     for block in &doc.blocks {
         flow.place(block)?;
     }
@@ -783,6 +854,10 @@ fn pdf_rgb(c: crate::design::Rgb) -> Color {
     ))
 }
 
+fn pdf_ink(c: egui::Color32) -> Color {
+    pdf_rgb(crate::design::Rgb { r: c.r(), g: c.g(), b: c.b() })
+}
+
 /// The logo as a JPEG for the PDF (a see-through PNG is laid on white paper), and its size in pixels.
 fn logo_jpeg(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32)> {
     let img = ::image::load_from_memory(bytes).context("The report's logo could not be read. Pick the logo again in the report's header settings.")?.to_rgba8();
@@ -811,7 +886,9 @@ pub fn logo_size_mm(w_px: u32, h_px: u32) -> (f32, f32) {
 
 /// Draws placed elements on one PDF page; counts the charts drawn and the ones that printed a message instead.
 struct PdfDraw<'a> {
+    pdf: &'a PdfDocumentReference,
     layer: PdfLayerReference,
+    text_fonts: &'a mut HashMap<(TextFont, bool), IndirectFontRef>,
     fonts: &'a crate::charts::pdf::ChartPdfFonts,
     measure: &'a PdfMeasure,
     pal: crate::design::Palette,
@@ -837,30 +914,44 @@ impl PdfDraw<'_> {
         self.layer.add_line(Line { points: vec![(Point::new(Mm(x1), self.from_top(top)), false), (Point::new(Mm(x2), self.from_top(top)), false)], is_closed: false });
     }
 
-    /// v6 R1: text with its marks, wrapped to `cw`: bold words in the semibold face, italic words slanted, links in the brand
-    /// colour; moves `y` below it.
-    fn marked(&self, text: &str, x: f32, cw: f32, y: &mut f32) {
-        for line in crate::report_marks::wrap(text, cw, BODY_PT) {
-            let mut lx = x;
-            for run in &line {
-                let font = if run.bold { &self.fonts.semibold } else { &self.fonts.regular };
-                let colour = if run.link.is_some() { self.pal.brand.brand } else { self.pal.text.primary };
-                self.layer.set_fill_color(pdf_rgb(colour));
-                let base = self.from_top(*y + 3.4);
-                if run.italic {
-                    let pt = |mm: f32| mm * 72.0 / 25.4;
-                    self.layer.begin_text_section();
-                    self.layer.set_font(font, BODY_PT);
-                    self.layer.set_text_matrix(TextMatrix::Raw([1.0, 0.0, ITALIC_SLANT, 1.0, pt(lx), pt(base.0)]));
-                    self.layer.write_text(run.text.as_str(), font);
-                    self.layer.end_text_section();
-                } else {
-                    self.layer.use_text(run.text.as_str(), BODY_PT, Mm(lx), base, font);
-                }
-                lx += text_width_mm(&run.text, BODY_PT, if run.bold { FontKind::Bold } else { FontKind::Regular });
-            }
-            *y += BODY_LINE_MM;
+    /// The PDF's own copy of a text font, embedded when it is first used.
+    fn text_font(&mut self, font: TextFont, bold: bool) -> Result<IndirectFontRef> {
+        if let Some(f) = self.text_fonts.get(&(font, bold)) {
+            return Ok(f.clone());
         }
+        let f = self.pdf.add_external_font(std::io::Cursor::new(font.bytes(bold))).with_context(|| format!("Could not embed the font {}", font.label()))?;
+        self.text_fonts.insert((font, bold), f.clone());
+        Ok(f)
+    }
+
+    /// v6 U3: lines of formatted text with their top left at `x`, `y`: each word where the page on screen has it.
+    fn text_part(&mut self, part: &TextPart, x: f32, y: f32) -> Result<()> {
+        let (top, _) = part.top_and_height();
+        let mm = |px: f32| px / PX_PER_MM;
+        for item in part.lines().iter().flat_map(|r| &r.items) {
+            match item {
+                TextItem::Fill { x0, x1, y0, y1, colour } => {
+                    self.layer.set_fill_color(pdf_ink(*colour));
+                    let r = printpdf::Rect::new(Mm(x + mm(*x0)), self.from_top(y + mm(y1 - top)), Mm(x + mm(*x1)), self.from_top(y + mm(y0 - top)));
+                    self.layer.add_rect(r.with_mode(printpdf::path::PaintMode::Fill));
+                }
+                TextItem::Word { x: wx, baseline, text, font, bold, italic, size, tracking, colour } => {
+                    let f = self.text_font(*font, *bold)?;
+                    let pt = |px: f32| px / crate::report_text::PX_PER_PT;
+                    let base = self.from_top(y + mm(baseline - top));
+                    let slant = if *italic { crate::report_text::ITALIC_SLANT } else { 0.0 };
+                    self.layer.set_fill_color(pdf_ink(*colour));
+                    self.layer.begin_text_section();
+                    self.layer.set_font(&f, pt(*size));
+                    self.layer.set_character_spacing(pt(*tracking));
+                    self.layer.set_text_matrix(TextMatrix::Raw([1.0, 0.0, slant, 1.0, (x + mm(*wx)) * 72.0 / 25.4, base.0 * 72.0 / 25.4]));
+                    self.layer.write_text(text.as_str(), &f);
+                    self.layer.set_character_spacing(0.0);
+                    self.layer.end_text_section();
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Draws `elem` in the column that starts `x` mm from the page's left edge and is `cw` mm wide, from `y` mm below the
@@ -885,23 +976,22 @@ impl PdfDraw<'_> {
                     *y += 6.5;
                 }
             }
-            PlacedElement::Heading { title, subtitle } => {
-                self.layer.set_fill_color(pdf_rgb(self.pal.brand.brand));
-                self.layer.use_text(title, 12.5, Mm(x), self.from_top(*y + 4.0), &self.fonts.semibold);
-                *y += 7.0;
+            PlacedElement::Heading { subtitle, part } => {
+                self.text_part(part, x, *y)?;
+                *y += part.height_mm();
                 if let Some(sub) = subtitle {
                     self.layer.set_fill_color(pdf_rgb(self.pal.text.secondary));
                     self.layer.use_text(sub, 9.0, Mm(x), self.from_top(*y + 3.0), &self.fonts.regular);
-                    *y += 5.5;
+                    *y += SUBTITLE_MM;
                 }
-                *y += 2.0;
-            }
-            PlacedElement::Paragraph { text } => {
-                self.marked(text, x, cw, y);
                 *y += PARA_GAP_MM;
             }
-            PlacedElement::Callout { text, accent, height_mm } => {
-                let (fill, edge) = if *accent { (mix_on_white(self.pal.brand.brand, 0.08), self.pal.brand.brand) } else { (self.pal.surfaces.surface_sunken, self.pal.lines.border_subtle) };
+            PlacedElement::Paragraph { part, .. } => {
+                self.text_part(part, x, *y)?;
+                *y += part.height_mm() + PARA_GAP_MM;
+            }
+            PlacedElement::Callout { part, accent, height_mm } => {
+                let (fill, edge) = if *accent { (mix_on_white(self.pal.brand.brand, 0.06), self.pal.brand.brand) } else { (self.pal.surfaces.surface_sunken, self.pal.lines.border_subtle) };
                 let rect = printpdf::Rect::new(Mm(x), self.from_top(*y + height_mm), Mm(x + cw), self.from_top(*y));
                 self.layer.set_fill_color(pdf_rgb(fill));
                 self.layer.add_rect(rect.with_mode(printpdf::path::PaintMode::Fill));
@@ -913,9 +1003,7 @@ impl PdfDraw<'_> {
                     self.layer.set_outline_thickness(0.5);
                     self.layer.add_rect(printpdf::Rect::new(Mm(x), self.from_top(*y + height_mm), Mm(x + cw), self.from_top(*y)).with_mode(printpdf::path::PaintMode::Stroke));
                 }
-                let inset = callout_inset_mm(*accent);
-                let mut ty = *y + CALLOUT_PAD_MM;
-                self.marked(text, x + inset - CALLOUT_PAD_MM, cw - inset, &mut ty);
+                self.text_part(part, x + box_inset_mm(*accent).0, *y + if *accent { CALLOUT_PAD_MM } else { COLUMN_PAD_MM })?;
                 *y += height_mm + PARA_GAP_MM;
             }
             PlacedElement::SignOff { prepared_by, approved_by, date } => {
@@ -1041,6 +1129,7 @@ pub fn export_report_pdf(
 
     let (pdf, p0, l0) = PdfDocument::new(doc.title.as_str(), Mm(w_mm), Mm(h_mm), "Layer 1");
     let fonts = add_fonts(&pdf)?;
+    let mut text_fonts: HashMap<(TextFont, bool), IndirectFontRef> = HashMap::new();
     let measure = PdfMeasure::new();
     // the width of words in the embedded font, in mm (right-aligned numbers end on the column's edge)
     let text_w = |s: &str, pt: f32, bold: bool| -> f32 { measure.size(s, pt, bold).x * 25.4 / 72.0 };
@@ -1098,7 +1187,7 @@ pub fn export_report_pdf(
             layer.end_text_section();
         }
 
-        let mut draw = PdfDraw { layer: layer.clone(), fonts: &fonts, measure: &measure, pal, h_mm, charts, chart_problems: std::mem::take(&mut chart_problems), page_number: page.page_number };
+        let mut draw = PdfDraw { pdf: &pdf, text_fonts: &mut text_fonts, layer: layer.clone(), fonts: &fonts, measure: &measure, pal, h_mm, charts, chart_problems: std::mem::take(&mut chart_problems), page_number: page.page_number };
         let mut y = m + REPORT_HEADER_MM;
         for elem in &page.elements {
             draw.element(elem, m, content_w, &mut y)?;
@@ -1238,6 +1327,10 @@ pub struct DesignBlock {
     pub same_height: bool,
     /// v6 R1: the unit a table block shows its amounts in; `None`: the app's unit (the status bar's Units).
     pub unit: Option<crate::dashboard::ItemUnit>,
+    /// v6 U3: the formatting of the block's text (a heading, text or callout; the left box of 2 Columns).
+    pub format: TextFormat,
+    /// v6 U3: the formatting of the right box of 2 Columns.
+    pub format_right: TextFormat,
 }
 
 /// Freeform layout: the shortest a fixed block height can be, in mm.
@@ -1734,8 +1827,8 @@ impl ReportDesign {
     pub fn to_document(&self, fallback_title: &str, as_of: Option<&str>, mut data: impl FnMut(&DesignBlock) -> Result<ReportBlock>) -> Result<ReportDocument> {
         let mut one = |b: &DesignBlock| -> Result<ReportBlock> {
             Ok(match &b.kind {
-                DesignBlockKind::Heading { text } => ReportBlock::SectionHeading { title: text.clone(), subtitle: None },
-                DesignBlockKind::Text { template } => ReportBlock::Narrative { template: template.clone() },
+                DesignBlockKind::Heading { text } => ReportBlock::SectionHeading { title: text.clone(), subtitle: None, format: b.format.clone() },
+                DesignBlockKind::Text { template } => ReportBlock::Narrative { template: template.clone(), format: b.format.clone() },
                 DesignBlockKind::KpiStrip { measures } => ReportBlock::KpiStrip { items: measures.iter().map(|m| (m.clone(), format!("{{{{{m}}}}}"), None)).collect() },
                 DesignBlockKind::Table { tab } => {
                     if tab.is_empty() {
@@ -1756,9 +1849,9 @@ impl ReportDesign {
                     data(b)?
                 }
                 DesignBlockKind::PageBreak => ReportBlock::PageBreak,
-                DesignBlockKind::Callout { text } => ReportBlock::Callout { template: text.clone(), accent: true },
+                DesignBlockKind::Callout { text } => ReportBlock::Callout { template: text.clone(), accent: true, format: b.format.clone() },
                 DesignBlockKind::Columns { left, right } => ReportBlock::Row {
-                    cells: vec![RowCell::new(50, ReportBlock::Callout { template: left.clone(), accent: false }), RowCell::new(50, ReportBlock::Callout { template: right.clone(), accent: false })],
+                    cells: vec![RowCell::new(50, ReportBlock::Callout { template: left.clone(), accent: false, format: b.format.clone() }), RowCell::new(50, ReportBlock::Callout { template: right.clone(), accent: false, format: b.format_right.clone() })],
                 },
                 DesignBlockKind::SignOff { prepared_by, approved_by, date } => ReportBlock::SignOff { prepared_by: prepared_by.clone(), approved_by: approved_by.clone(), date: date.clone() },
             })
@@ -1789,7 +1882,7 @@ impl ReportDesign {
             confidentiality: Some(self.footer.trim().to_string()).filter(|f| !f.is_empty()),
             paper: self.paper,
             orientation: self.orientation,
-            margin_mm: crate::pdf_layout::LEFT_MM,
+            margin_mm: REPORT_MARGIN_MM,
             include_toc: false,
             blocks,
             logo,
@@ -1945,15 +2038,18 @@ mod design_tests {
     #[test]
     fn r13_a_long_text_wraps_to_the_page_and_runs_onto_the_next_page() {
         let long = (0..900).map(|i| format!("word{i}")).collect::<Vec<_>>().join(" ");
-        let p = paginate_report(&doc(Orientation::Portrait, vec![ReportBlock::Narrative { template: long.clone() }]), &HashMap::new()).expect("paginated");
+        let p = paginate_report(&doc(Orientation::Portrait, vec![ReportBlock::Narrative { template: long.clone(), format: Default::default() }]), &HashMap::new()).expect("paginated");
         assert!(p.pages.len() >= 2, "900 words run past one page");
-        let content = 210.0 - 2.0 * crate::pdf_layout::LEFT_MM;
+        let content = (210.0 - 2.0 * REPORT_MARGIN_MM) * crate::report_text::PX_PER_MM;
         let mut words = Vec::new();
         for e in p.pages.iter().flat_map(|pg| &pg.elements) {
-            let PlacedElement::Paragraph { text } = e else { continue };
-            for line in crate::pdf_layout::wrap_text_mm(text, content, BODY_PT, FontKind::Regular) {
-                assert!(text_width_mm(&line, BODY_PT, FontKind::Regular) <= content + 0.01);
-                words.extend(line.split_whitespace().map(str::to_string));
+            let PlacedElement::Paragraph { part, .. } = e else { continue };
+            for row in &part.lay.rows[part.rows.clone()] {
+                for item in &row.items {
+                    let crate::report_text::TextItem::Word { x, text, .. } = item else { continue };
+                    assert!(*x < content, "{text} starts at {x} px of {content}");
+                }
+                words.extend(row.words.split_whitespace().map(str::to_string));
             }
         }
         assert_eq!(words.join(" "), long, "every word once, in order");
@@ -1992,7 +2088,7 @@ mod design_tests {
         assert_eq!(widths(&d), vec![100, 100]);
         assert_eq!(ids(&d), vec![vec!["b1"], vec!["b2"]]);
         let doc = d.to_document("R", None, |_| bail!("no data blocks")).expect("doc");
-        assert_eq!(doc.blocks, vec![ReportBlock::SectionHeading { title: "H".into(), subtitle: None }, ReportBlock::Narrative { template: "x".into() }], "no rows: the same document as before");
+        assert_eq!(doc.blocks, vec![ReportBlock::SectionHeading { title: "H".into(), subtitle: None, format: Default::default() }, ReportBlock::Narrative { template: "x".into(), format: Default::default() }], "no rows: the same document as before");
     }
 
     #[test]
@@ -2064,16 +2160,16 @@ mod design_tests {
         let p = paginate_report(&doc, &live).expect("paginated");
         assert_eq!(p.pages.len(), 1);
         let [PlacedElement::Row { cells, height_mm }] = p.pages[0].elements.as_slice() else { panic!("{:?}", p.pages[0].elements) };
-        let content = 210.0 - 2.0 * crate::pdf_layout::LEFT_MM;
+        let content = 210.0 - 2.0 * REPORT_MARGIN_MM;
         assert!((cells[0].left_mm).abs() < 0.01);
         assert!((cells[1].left_mm + cells[1].width_mm - content).abs() < 0.01, "the right block ends at the right margin");
         assert!((cells[1].left_mm - cells[0].width_mm - ROW_GAP_MM).abs() < 0.01, "a gap between them");
         assert!(matches!(&cells[0].elements[0], PlacedElement::TableSlice { rows, .. } if rows.len() == 12));
-        assert!(matches!(&cells[1].elements[0], PlacedElement::Paragraph { text } if text.contains("4.2%")));
+        assert!(matches!(&cells[1].elements[0], PlacedElement::Paragraph { text, .. } if text.contains("4.2%")));
         assert!(*height_mm >= TABLE_TITLE_MM + TABLE_HEAD_MM + 12.0 * REPORT_ROW_MM, "the row is as tall as the table");
         // text in the narrow column wraps to the column, not the page
         let long = (0..60).map(|i| format!("word{i}")).collect::<Vec<_>>().join(" ");
-        let doc2 = ReportDocument { blocks: vec![ReportBlock::Row { cells: vec![RowCell::new(40, ReportBlock::Narrative { template: long })] }], ..doc.clone() };
+        let doc2 = ReportDocument { blocks: vec![ReportBlock::Row { cells: vec![RowCell::new(40, ReportBlock::Narrative { template: long, format: Default::default() })] }], ..doc.clone() };
         let p2 = paginate_report(&doc2, &live).expect("paginated");
         let PlacedElement::Row { cells: c2, .. } = &p2.pages[0].elements[0] else { panic!() };
         assert!(c2[0].width_mm < content * 0.41);
@@ -2148,11 +2244,11 @@ mod design_tests {
         assert!(matches!(doc.blocks[0], ReportBlock::Chart { .. }), "no height, full width: the block as before");
         let p = paginate_report(&doc, &HashMap::new()).expect("paginated");
         let auto = chart_heights(&p)[0];
-        assert!((auto - chart_height_mm(210.0 - 2.0 * crate::pdf_layout::LEFT_MM, 297.0 - 2.0 * crate::pdf_layout::LEFT_MM - REPORT_HEADER_MM - 4.0)).abs() < 0.01);
+        assert!((auto - chart_height_mm(210.0 - 2.0 * REPORT_MARGIN_MM, 297.0 - 2.0 * crate::pdf_layout::LEFT_MM - REPORT_HEADER_MM - 4.0, 1.0)).abs() < 0.01);
         // beside a text: the row is as tall as the chart's room
         assert!(d.place(&t, &c, DropSide::Right));
         d.set_height(&c, Some(120.0));
-        let doc = d.to_document("R", None, |b| Ok(if b.id == c { chart() } else { ReportBlock::Narrative { template: "short".into() } })).expect("doc");
+        let doc = d.to_document("R", None, |b| Ok(if b.id == c { chart() } else { ReportBlock::Narrative { template: "short".into(), format: Default::default() } })).expect("doc");
         let p = paginate_report(&doc, &HashMap::new()).expect("paginated");
         assert_eq!(chart_heights(&p), vec![116.0]);
         let [PlacedElement::Row { height_mm, .. }] = p.pages[0].elements.as_slice() else { panic!("{:?}", p.pages[0].elements) };
@@ -2176,7 +2272,7 @@ mod design_tests {
         let doc = d.to_document("R", None, |_| bail!("none")).expect("doc");
         let p = paginate_report(&doc, &HashMap::new()).expect("paginated");
         let words: usize = p.pages.iter().flat_map(|pg| &pg.elements).map(|e| match e {
-            PlacedElement::Row { cells, .. } => cells.iter().flat_map(|c| &c.elements).map(|e| if let PlacedElement::Paragraph { text } = e { text.split_whitespace().count() } else { 0 }).sum(),
+            PlacedElement::Row { cells, .. } => cells.iter().flat_map(|c| &c.elements).map(|e| if let PlacedElement::Paragraph { text, .. } = e { text.split_whitespace().count() } else { 0 }).sum(),
             _ => 0,
         }).sum();
         assert_eq!(words, 400, "every word printed");
@@ -2218,14 +2314,14 @@ mod design_tests {
 
     #[test]
     fn freeform_a_long_table_beside_another_block_is_refused_but_alone_and_narrow_it_runs_onto_the_next_page() {
-        let side = ReportBlock::Row { cells: vec![RowCell::new(50, table("Long", 120)), RowCell::new(50, ReportBlock::Narrative { template: "x".into() })] };
+        let side = ReportBlock::Row { cells: vec![RowCell::new(50, table("Long", 120)), RowCell::new(50, ReportBlock::Narrative { template: "x".into(), format: Default::default() })] };
         let doc = ReportDocument { title: "T".into(), margin_mm: crate::pdf_layout::LEFT_MM, include_toc: false, blocks: vec![side], ..Default::default() };
         let e = paginate_report(&doc, &HashMap::new()).expect_err("refused");
         let msg = format!("{e}");
         assert!(msg.contains("The table 'Long'") && msg.contains("line of its own"), "{msg}");
         // alone at 60%: every row once, over pages, each page's part in the narrow column
         let alone = ReportBlock::Row { cells: vec![RowCell::new(60, table("Long", 120))] };
-        let doc = ReportDocument { blocks: vec![ReportBlock::Narrative { template: "Intro".into() }, alone], ..doc };
+        let doc = ReportDocument { blocks: vec![ReportBlock::Narrative { template: "Intro".into(), format: Default::default() }, alone], ..doc };
         let p = paginate_report(&doc, &HashMap::new()).expect("flows");
         assert!(p.pages.len() >= 2);
         let content = 210.0 - 2.0 * crate::pdf_layout::LEFT_MM;

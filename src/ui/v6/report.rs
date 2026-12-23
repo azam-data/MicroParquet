@@ -97,6 +97,8 @@ pub(crate) enum RepAct {
     Preflight,
     Burst,
     CopyToken(String),
+    /// v6 U3: one change of the format bar.
+    Format(micro_parquet::report_text::FormatEdit),
 }
 
 /// The paper's inks (the page is white in the dark theme too) and the brand colour on it.
@@ -120,7 +122,7 @@ fn fmt(size: f32, family: egui::FontFamily, colour: egui::Color32, leading: f32)
     egui::TextFormat { font_id: egui::FontId::new(size, family), color: colour, line_height: Some(size * leading), ..Default::default() }
 }
 
-/// v6 R1: text with its marks as the page shows it: **bold** in the bold face, _italic_ slanted, links in the brand colour and
+/// The running footer: text with its marks as the page shows it: **bold** in the bold face, _italic_ slanted, links in the brand colour and
 /// underlined (`report_marks` reads them, as the PDF does).
 pub(crate) fn marked_job(text: &str, size: f32, colour: egui::Color32, leading: f32, width: f32, accent: egui::Color32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
@@ -184,8 +186,22 @@ impl MicroParquetApp {
         let mut acts: Vec<RepAct> = Vec::new();
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
 
-        let bar = egui::Rect::from_min_size(full.min, egui::vec2(full.width(), theme::REP_BAR_H));
-        self.report_toolbar(ui, bar, &m, read_only, &mut acts, &mut rects);
+        let mut bar = egui::Rect::from_min_size(full.min, egui::vec2(full.width(), theme::REP_BAR_H));
+        let (from, to) = self.report_toolbar(ui, bar, &m, read_only, &mut acts, &mut rects);
+        if !read_only {
+            // the format bar: between the two groups of the toolbar, or on a row of its own under it
+            let need = super::report_format::bar_width();
+            let at = if to - from >= need + theme::REP_BAR_GAP {
+                egui::pos2(from + theme::REP_BAR_GAP, bar.center().y)
+            } else {
+                let row = egui::Rect::from_min_size(bar.left_bottom(), egui::vec2(bar.width(), theme::REP_FMT_ROW_H));
+                ui.painter().rect_filled(row, 0.0, m.c.surface);
+                ui.painter().hline(row.x_range(), row.bottom() - 0.5, theme::line(m.c.border));
+                bar.max.y = row.bottom();
+                egui::pos2(row.left() + theme::REP_BAR_PAD_X, row.center().y)
+            };
+            self.report_format_bar(ui, at, &m, read_only, &mut acts, &mut rects);
+        }
         let body = egui::Rect::from_min_max(egui::pos2(full.left(), bar.bottom()), full.max);
         let insp_w = if read_only { 0.0 } else { theme::REP_INSP_W.min(body.width() * 0.5) };
         let canvas = egui::Rect::from_min_max(body.min, egui::pos2(body.right() - insp_w, body.bottom()));
@@ -207,7 +223,8 @@ impl MicroParquetApp {
         }
     }
 
-    fn report_toolbar(&mut self, ui: &mut egui::Ui, bar: egui::Rect, m: &Mc, read_only: bool, acts: &mut Vec<RepAct>, rects: &mut Vec<(String, egui::Rect)>) {
+    /// The toolbar; returns the room left between its two groups (from, to).
+    fn report_toolbar(&mut self, ui: &mut egui::Ui, bar: egui::Rect, m: &Mc, read_only: bool, acts: &mut Vec<RepAct>, rects: &mut Vec<(String, egui::Rect)>) -> (f32, f32) {
         let c = &m.c;
         ui.painter().rect_filled(bar, 0.0, c.surface);
         ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, theme::line(c.border));
@@ -265,6 +282,7 @@ impl MicroParquetApp {
         if button(ui, r, words::INSERT, Look::Plain, true, edit_off, m).clicked() {
             acts.push(RepAct::OpenMenu { after: self.shell6.report.blocks.last().map(|b| b.id.clone()), at: egui::pos2(r.left(), r.bottom()) });
         }
+        let from = r.right() + theme::REP_BAR_GAP;
         // the right group: Preflight Check, Export PDF, Burst PDF
         let burst = format!("{} {}", emoji::PRINTER, words::BURST);
         let mut rx = bar.right() - theme::REP_BAR_PAD_X;
@@ -289,6 +307,7 @@ impl MicroParquetApp {
         if button(ui, rp, words::PREFLIGHT, Look::Plain, true, None, m).clicked() {
             acts.push(RepAct::Preflight);
         }
+        (from, rp.left())
     }
 
     /// The pages on the canvas.
@@ -371,6 +390,7 @@ impl MicroParquetApp {
             RepAct::Orientation(o) => s.report.orientation = o,
             RepAct::PickLogo => s.report_pick_logo = true,
             RepAct::Watermark(w) => s.report.watermark = w,
+            RepAct::Format(e) => self.apply_report_format(e),
             RepAct::Freeze(false) => {
                 s.report.frozen = None;
                 s.report_status = Some(words::BACK_LIVE.to_string());
@@ -621,7 +641,7 @@ fn draw_page(
                 }
             });
             let at = egui::pos2(inner_l + left, y);
-            let h = draw_block(ui, state_block_ctx(&mut state.report_selected, &mut state.report_focus, &mut state.report_drag, &mut state.report_menu), block, at, w, min_h, bi, n_blocks, bx, read_only, acts);
+            let h = draw_block(ui, SelCtx { selected: &mut state.report_selected, focus: &mut state.report_focus, drag: &mut state.report_drag, menu: &mut state.report_menu, text: &mut state.report_text }, block, at, w, min_h, bi, n_blocks, bx, read_only, acts);
             block_rects.push((block.id.clone(), egui::Rect::from_min_size(at, egui::vec2(w, h))));
             line_h_max = line_h_max.max(h);
         }
@@ -681,10 +701,7 @@ pub(crate) struct SelCtx<'a> {
     pub focus: &'a mut Option<String>,
     pub drag: &'a mut Option<String>,
     pub menu: &'a mut Option<(Option<String>, egui::Pos2)>,
-}
-
-fn state_block_ctx<'a>(selected: &'a mut Option<String>, focus: &'a mut Option<String>, drag: &'a mut Option<String>, menu: &'a mut Option<(Option<String>, egui::Pos2)>) -> SelCtx<'a> {
-    SelCtx { selected, focus, drag, menu }
+    pub text: &'a mut super::report_format::ReportTextState,
 }
 
 /// One block at `at`, `w` wide and at least `min_h` tall: its hover and selected look, its grip and hover toolbar, its content
@@ -697,13 +714,14 @@ fn draw_block(ui: &mut egui::Ui, sel: SelCtx, block: &mut DesignBlock, at: egui:
     // the click that selects the block is under its content (a box being typed in keeps its clicks)
     let hit = prev.map(|r| ui.interact(r, egui::Id::unique(("rep_block", id.as_str())), if read_only { egui::Sense::hover() } else { egui::Sense::click() }));
     let bg = ui.painter().add(egui::Shape::Noop);
-    let (pad_l, pad_r, pad_y) = if read_only { (0.0, 0.0, theme::REP_BLOCK_PAD_Y) } else { (theme::REP_BLOCK_PAD_L, theme::REP_BLOCK_PAD_R, theme::REP_BLOCK_PAD_Y) };
+    // Viewer mode keeps the width of the words (its lines break as in Author mode and in the PDF)
+    let (pad_l, pad_r, pad_y) = if read_only { ((theme::REP_BLOCK_PAD_L + theme::REP_BLOCK_PAD_R) * 0.5, (theme::REP_BLOCK_PAD_L + theme::REP_BLOCK_PAD_R) * 0.5, theme::REP_BLOCK_PAD_Y) } else { (theme::REP_BLOCK_PAD_L, theme::REP_BLOCK_PAD_R, theme::REP_BLOCK_PAD_Y) };
     let content = egui::Rect::from_min_size(at + egui::vec2(pad_l, pad_y), egui::vec2((w - pad_l - pad_r).max(1.0), f32::INFINITY));
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(content).layout(egui::Layout::top_down(egui::Align::Min)).id_salt(("rep_content", id.as_str())));
     cui.visuals_mut().override_text_color = None;
     *cui.visuals_mut() = egui::Visuals::light();
     let focus_now = selected && sel.focus.as_deref() == Some(id.as_str());
-    let typed_slash = block_content(&mut cui, block, selected, focus_now, content.width(), bx);
+    let typed_slash = block_content(&mut cui, sel.text, block, selected, focus_now, content.width(), bx);
     if focus_now {
         *sel.focus = None;
     }
@@ -805,66 +823,35 @@ fn th_tools() -> f32 {
     line_h(theme::REP_TOOLS_TEXT) + 2.0 * theme::REP_TOOLS_PAD.y + 2.0 + theme::REP_TOOLS_INSET
 }
 
-/// A text box typed in place, in the block's own type: no frame, the page's ink. Returns whether a lone "/" was typed (the
-/// insert menu opens, as typing / in the prototype does).
-fn edit_box(ui: &mut egui::Ui, text: &mut String, size: f32, family: egui::FontFamily, colour: egui::Color32, leading: f32, w: f32, hint: &str, focus: bool, multiline: bool) -> bool {
-    let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap: f32| {
-            let s = s.as_str();
-        let mut job = egui::text::LayoutJob::single_section(s.to_string(), fmt(size, family.clone(), colour, leading));
-        job.wrap.max_width = wrap;
-        ui.fonts_mut(|f| f.layout_job(job))
-    };
-    let edit = if multiline { egui::TextEdit::multiline(text).desired_rows(1) } else { egui::TextEdit::singleline(text) };
-    let resp = ui.add(edit.frame(egui::Frame::NONE).margin(egui::epaint::MarginF32::ZERO).desired_width(w).hint_text(egui::RichText::new(hint).size(size).color(theme::REP_SLATE_400)).layouter(&mut layouter));
-    if focus {
-        resp.request_focus();
-    }
-    if resp.changed() && text.trim() == "/" {
-        text.clear();
-        return true;
-    }
-    false
-}
-
 /// What a block shows: its words styled (or typed in place while selected), a KPI strip, a table, a chart, the sign-off.
 /// Returns whether a lone "/" was typed.
-fn block_content(ui: &mut egui::Ui, block: &mut DesignBlock, selected: bool, focus: bool, w: f32, bx: &BlockCtx) -> bool {
+fn block_content(ui: &mut egui::Ui, st: &mut super::report_format::ReportTextState, block: &mut DesignBlock, selected: bool, focus: bool, w: f32, bx: &BlockCtx) -> bool {
+    use super::report_format::{edit_text, show_text};
+    use micro_parquet::report_text::{Rich, TextFormat, TextLook};
     let accent = bx.ink.accent;
     let unit = block.unit.unwrap_or(bx.unit);
     let id = block.id.clone();
     let mut slash = false;
-    let shown = |ui: &mut egui::Ui, text: &str, size: f32, family: egui::FontFamily, colour: egui::Color32, leading: f32, w: f32, tracking: f32| {
-        let (resolved, missing) = micro_parquet::report_studio::resolve_live_text(text, bx.vals);
-        let mut job = marked_job(&resolved, size, colour, leading, w, accent);
-        for s in &mut job.sections {
-            if family != egui::FontFamily::Proportional && s.format.font_id.family == egui::FontFamily::Proportional {
-                s.format.font_id.family = family.clone();
-            }
-            s.format.extra_letter_spacing = size * tracking;
+    // a message in place of an empty block's content
+    let say = |ui: &mut egui::Ui, s: &str| {
+        ui.add(egui::Label::new(egui::RichText::new(s).size(theme::REP_TEXT_TEXT).color(theme::REP_SLATE_400)).selectable(false).wrap());
+    };
+    // a text box: typed in place while the block is selected, else as the reader sees it
+    let mut words_of = |ui: &mut egui::Ui, part: u8, text: &mut String, format: &mut TextFormat, look: TextLook, hint: &str, w: f32| {
+        if selected {
+            slash |= edit_text(ui, st, &id, part, text, format, &look, w, hint, focus && part == 0, look != TextLook::HEADING);
+        } else if text.trim().is_empty() {
+            let look = TextLook { colour: micro_parquet::report_text::Ink([theme::REP_SLATE_400.r(), theme::REP_SLATE_400.g(), theme::REP_SLATE_400.b()]), ..look };
+            show_text(ui, &Rich::typed(hint, &TextFormat::default()), &look, w);
+        } else {
+            let rich = Rich::shown(text, format, bx.vals);
+            show_text(ui, &rich, &look, w);
+            missing_note(ui, &rich.missing, bx);
         }
-        let g = ui.fonts_mut(|f| f.layout_job(job));
-        ui.add(egui::Label::new(g).selectable(false).sense(egui::Sense::hover()));
-        missing_note(ui, &missing, bx);
     };
     match &mut block.kind {
-        DesignBlockKind::Heading { text } => {
-            if selected {
-                slash = edit_box(ui, text, theme::REP_H1_TEXT, theme::family_bold(), theme::REP_SLATE_900, theme::SHELL_LINE, w, words::HEADING_HINT, focus, false);
-            } else if text.trim().is_empty() {
-                shown(ui, words::HEADING_HINT, theme::REP_H1_TEXT, theme::family_bold(), theme::REP_SLATE_400, theme::SHELL_LINE, w, theme::REP_TRACKING_TIGHT);
-            } else {
-                shown(ui, text, theme::REP_H1_TEXT, theme::family_bold(), theme::REP_SLATE_900, theme::SHELL_LINE, w, theme::REP_TRACKING_TIGHT);
-            }
-        }
-        DesignBlockKind::Text { template } => {
-            if selected {
-                slash = edit_box(ui, template, theme::REP_TEXT_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_700, theme::REP_LEADING_RELAXED, w, words::TEXT_HINT, focus, true);
-            } else if template.trim().is_empty() {
-                shown(ui, words::TEXT_HINT, theme::REP_TEXT_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_400, theme::REP_LEADING_RELAXED, w, 0.0);
-            } else {
-                shown(ui, template, theme::REP_TEXT_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_700, theme::REP_LEADING_RELAXED, w, 0.0);
-            }
-        }
+        DesignBlockKind::Heading { text } => words_of(ui, 0, text, &mut block.format, TextLook::HEADING, words::HEADING_HINT, w),
+        DesignBlockKind::Text { template } => words_of(ui, 0, template, &mut block.format, TextLook::BODY, words::TEXT_HINT, w),
         DesignBlockKind::Callout { text } => {
             let tw = w - 2.0 * theme::REP_CALLOUT_PAD - theme::REP_CALLOUT_BAR;
             let bg = ui.painter().add(egui::Shape::Noop);
@@ -874,13 +861,7 @@ fn block_content(ui: &mut egui::Ui, block: &mut DesignBlock, selected: bool, foc
                 ui.add_space(theme::REP_CALLOUT_BAR + theme::REP_CALLOUT_PAD);
                 ui.vertical(|ui| {
                     ui.set_width(tw);
-                    if selected {
-                        slash = edit_box(ui, text, theme::REP_CALLOUT_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_800, theme::SHELL_LINE, tw, words::CALLOUT_HINT, focus, true);
-                    } else if text.trim().is_empty() {
-                        shown(ui, words::CALLOUT_HINT, theme::REP_CALLOUT_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_400, theme::SHELL_LINE, tw, 0.0);
-                    } else {
-                        shown(ui, text, theme::REP_CALLOUT_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_800, theme::SHELL_LINE, tw, 0.0);
-                    }
+                    words_of(ui, 0, text, &mut block.format, TextLook::CALLOUT, words::CALLOUT_HINT, tw);
                 });
             });
             ui.add_space(theme::REP_CALLOUT_PAD);
@@ -898,18 +879,12 @@ fn block_content(ui: &mut egui::Ui, block: &mut DesignBlock, selected: bool, foc
             let x0 = ui.max_rect().left();
             let bg = ui.painter().add(egui::Shape::Noop);
             let mut hs = [0.0_f32; 2];
-            for (k, text) in [left, right].into_iter().enumerate() {
+            for (k, (text, format, hint)) in [(left, &mut block.format, words::LEFT_HINT), (right, &mut block.format_right, words::RIGHT_HINT)].into_iter().enumerate() {
                 let box_l = x0 + k as f32 * (cw + theme::REP_COLS_GAP);
                 let inner = egui::Rect::from_min_size(egui::pos2(box_l + theme::REP_COLS_PAD + 1.0, top + theme::REP_COLS_PAD + 1.0), egui::vec2(cw - 2.0 * theme::REP_COLS_PAD - 2.0, f32::INFINITY));
                 let mut c = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)).id_salt(("rep_col", k)));
                 let tw = inner.width();
-                if selected {
-                    slash |= edit_box(&mut c, text, theme::REP_COLS_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_700, theme::REP_LEADING_RELAXED, tw, if k == 0 { words::LEFT_HINT } else { words::RIGHT_HINT }, focus && k == 0, true);
-                } else if text.trim().is_empty() {
-                    shown(&mut c, if k == 0 { words::LEFT_HINT } else { words::RIGHT_HINT }, theme::REP_COLS_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_400, theme::REP_LEADING_RELAXED, tw, 0.0);
-                } else {
-                    shown(&mut c, text, theme::REP_COLS_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_700, theme::REP_LEADING_RELAXED, tw, 0.0);
-                }
+                words_of(&mut c, k as u8, text, format, TextLook::COLUMN, hint, tw);
                 hs[k] = c.min_rect().height() + 2.0 * theme::REP_COLS_PAD + 2.0;
             }
             let h = hs[0].max(hs[1]);
@@ -926,14 +901,14 @@ fn block_content(ui: &mut egui::Ui, block: &mut DesignBlock, selected: bool, foc
         DesignBlockKind::KpiStrip { measures } => kpi_strip(ui, measures, w, bx),
         DesignBlockKind::Table { tab } => {
             if tab.is_empty() {
-                shown(ui, words::TABLE_EMPTY, theme::REP_TEXT_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_400, theme::SHELL_LINE, w, 0.0);
+                say(ui, words::TABLE_EMPTY);
             } else {
                 let title = bx.titles.get(tab.as_str()).cloned().unwrap_or_else(|| words::SUMMARY_TABLE.to_string());
                 table_block(ui, &id, &title, w, unit, bx);
             }
         }
         DesignBlockKind::Chart { tab } if tab.is_empty() => {
-            shown(ui, words::CHART_EMPTY, theme::REP_TEXT_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_400, theme::SHELL_LINE, w, 0.0);
+            say(ui, words::CHART_EMPTY);
         }
         DesignBlockKind::Chart { .. } | DesignBlockKind::Extended { .. } => chart_block(ui, &id, w, bx),
         DesignBlockKind::SignOff { prepared_by, approved_by, date } => sign_off(ui, prepared_by, approved_by, date, w),
@@ -1096,7 +1071,13 @@ fn chart_block(ui: &mut egui::Ui, id: &str, w: f32, bx: &BlockCtx) {
     let Some(view) = bx.items.get(&crate::app::report_item_id(id)) else {
         return say(ui, words::WORKING, theme::REP_SLATE_400);
     };
-    let h = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique(("rep_chart_h", id)))).unwrap_or_else(|| (w * theme::REP_CHART_RATIO).clamp(theme::REP_CHART_MIN_H, theme::REP_CHART_MAX_H));
+    let h = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique(("rep_chart_h", id)))).unwrap_or_else(|| {
+        let tall = match &view.data {
+            Some(ItemData::Chart(data)) => micro_parquet::report_studio::chart_tall(data),
+            _ => 1.0,
+        };
+        (w * micro_parquet::report_studio::CHART_RATIO).clamp(theme::REP_CHART_MIN_H, theme::REP_CHART_MAX_H) * tall
+    });
     match (&view.data, &view.error) {
         (_, Some(e)) => say(ui, &format!("Could not be calculated: {e}"), bx.ink.bad),
         (None, None) => say(ui, words::WORKING, theme::REP_SLATE_400),

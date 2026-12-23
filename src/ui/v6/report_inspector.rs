@@ -6,14 +6,15 @@
 
 use super::model::{galley, line_h, Mc};
 use super::report::{card_label, RepAct};
+use super::report_format::fold_head;
 use crate::ui::prelude::*;
 use micro_parquet::dashboard::ItemUnit;
 use micro_parquet::report_studio::DesignBlockKind;
 
 /// The wording of the inspector, in one place.
 pub mod words {
-    pub const NOTE_TITLE: &str = "Text blocks are plain text";
-    pub const NOTE: &str = "Type **bold**, _italic_ and [link](url); they are styled when the page is shown and in the PDF. A page ends at a page break; a page longer than the paper runs on in the PDF.";
+    pub const NOTE_TITLE: &str = "Formatting text";
+    pub const NOTE: &str = "Select words and use the buttons above the page: font, size, bold, colour, alignment, lists. With nothing selected they change the whole block. You can also type **bold**, _italic_ and [link](url). The PDF looks the same. A page ends at a page break; a page longer than the paper runs on in the PDF.";
     pub const SLASH: &str = "Slash Commands (Click or Type /)";
     pub const TOKENS: &str = "Live {{measure}} Tokens";
     pub const NO_MEASURES: &str = "No measures yet: make one on the Measures page.";
@@ -125,33 +126,37 @@ impl MicroParquetApp {
     fn report_insp_body(&mut self, ui: &mut egui::Ui, m: &Mc, rc: &crate::ui::shell6::ReportCtx, acts: &mut Vec<RepAct>, rects: &mut Vec<(String, egui::Rect)>) {
         let c = &m.c;
         let w = ui.available_width();
-        // the note: text blocks are plain text with marks
-        let note = egui::Frame::NONE.fill(c.elevated).stroke(theme::line(c.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG)).inner_margin(egui::epaint::MarginF32::same(theme::REP_INSP_NOTE_PAD)).show(ui, |ui| {
-            ui.set_width(w - 2.0 * theme::REP_INSP_NOTE_PAD - 2.0);
-            ui.label(egui::RichText::new(words::NOTE_TITLE).size(theme::REP_INSP_SMALL).family(theme::family_semibold()).color(c.text));
-            ui.add(egui::Label::new(small(words::NOTE, m)).wrap());
-        });
-        rects.push(("Report note".into(), note.response.rect));
+        // the note and the slash commands fold (the owner's request), and start folded so that the parts below move up
+        if fold_head(ui, "note", words::NOTE_TITLE, theme::REP_INSP_HEAD, m, rects) {
+            ui.add_space(theme::REP_INSP_HEAD_GAP);
+            let note = egui::Frame::NONE.fill(c.elevated).stroke(theme::line(c.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG)).inner_margin(egui::epaint::MarginF32::same(theme::REP_INSP_NOTE_PAD)).show(ui, |ui| {
+                ui.set_width(w - 2.0 * theme::REP_INSP_NOTE_PAD - 2.0);
+                ui.add(egui::Label::new(small(words::NOTE, m)).wrap());
+            });
+            rects.push(("Report note".into(), note.response.rect));
+        }
         ui.add_space(theme::REP_INSP_GAP);
 
         // the slash commands: a card per block, two to a line
-        head(ui, words::SLASH, m);
-        let cw = (w - theme::REP_SLASH_GAP) * 0.5;
-        let ch = 2.0 * theme::REP_SLASH_PAD + 2.0 + line_h(theme::REP_SLASH_CMD) + line_h(theme::REP_INSP_SMALL);
-        let kinds = DesignBlockKind::starters();
-        let lines = kinds.len().div_ceil(2);
-        let (grid, _) = ui.allocate_exact_size(egui::vec2(w, lines as f32 * ch + (lines - 1) as f32 * theme::REP_SLASH_GAP), egui::Sense::hover());
-        for (k, kind) in kinds.into_iter().enumerate() {
-            let r = egui::Rect::from_min_size(grid.min + egui::vec2((k % 2) as f32 * (cw + theme::REP_SLASH_GAP), (k / 2) as f32 * (ch + theme::REP_SLASH_GAP)), egui::vec2(cw, ch));
-            let resp = ui.interact(r, egui::Id::unique(("rep_slash", k)), egui::Sense::click());
-            ui.painter().rect(r.shrink(0.5), egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG), c.elevated, theme::line(if resp.hovered() { c.accent } else { c.border }), egui::StrokeKind::Middle);
-            let at = r.min + egui::vec2(1.0 + theme::REP_SLASH_PAD, 1.0 + theme::REP_SLASH_PAD);
-            ui.painter().galley(at, galley(ui, kind.command(), theme::REP_SLASH_CMD, theme::family_mono_semibold(), c.accent, None), c.accent);
-            ui.painter().galley(at + egui::vec2(0.0, line_h(theme::REP_SLASH_CMD)), galley(ui, card_label(&kind), theme::REP_INSP_SMALL, egui::FontFamily::Proportional, c.text, None), c.text);
-            rects.push((format!("Slash {}", kind.command()), r));
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                acts.push(RepAct::Insert { kind, after: self.shell6.report.blocks.last().map(|b| b.id.clone()) });
-            }
+        if fold_head(ui, "slash", words::SLASH, theme::REP_INSP_HEAD, m, rects) {
+            ui.add_space(theme::REP_INSP_HEAD_GAP);
+            let cw = (w - theme::REP_SLASH_GAP) * 0.5;
+            let ch = 2.0 * theme::REP_SLASH_PAD + 2.0 + line_h(theme::REP_SLASH_CMD) + line_h(theme::REP_INSP_SMALL);
+            let kinds = DesignBlockKind::starters();
+            let lines = kinds.len().div_ceil(2);
+            let (grid, _) = ui.allocate_exact_size(egui::vec2(w, lines as f32 * ch + (lines - 1) as f32 * theme::REP_SLASH_GAP), egui::Sense::hover());
+            for (k, kind) in kinds.into_iter().enumerate() {
+                let r = egui::Rect::from_min_size(grid.min + egui::vec2((k % 2) as f32 * (cw + theme::REP_SLASH_GAP), (k / 2) as f32 * (ch + theme::REP_SLASH_GAP)), egui::vec2(cw, ch));
+                let resp = ui.interact(r, egui::Id::unique(("rep_slash", k)), egui::Sense::click());
+                ui.painter().rect(r.shrink(0.5), egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG), c.elevated, theme::line(if resp.hovered() { c.accent } else { c.border }), egui::StrokeKind::Middle);
+                let at = r.min + egui::vec2(1.0 + theme::REP_SLASH_PAD, 1.0 + theme::REP_SLASH_PAD);
+                ui.painter().galley(at, galley(ui, kind.command(), theme::REP_SLASH_CMD, theme::family_mono_semibold(), c.accent, None), c.accent);
+                ui.painter().galley(at + egui::vec2(0.0, line_h(theme::REP_SLASH_CMD)), galley(ui, card_label(&kind), theme::REP_INSP_SMALL, egui::FontFamily::Proportional, c.text, None), c.text);
+                rects.push((format!("Slash {}", kind.command()), r));
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    acts.push(RepAct::Insert { kind, after: self.shell6.report.blocks.last().map(|b| b.id.clone()) });
+                }
+        }
         }
 
         // the live tokens: a click copies one
