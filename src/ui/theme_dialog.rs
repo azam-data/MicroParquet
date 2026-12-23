@@ -363,6 +363,39 @@ impl<'a> Dialog<'a> {
     }
 }
 
+/// v6 T2: the prototype's large tool window (`#semi-dialog`): the scrim, a centred `rounded-xl` box of exactly `size` (never bigger
+/// than the window), everything inside drawn by `add`, which gets the inner size. Reported in the dialog log under `title`.
+pub fn sheet<R>(ctx: &egui::Context, title: &str, size: egui::Vec2, add: impl FnOnce(&mut egui::Ui, egui::Vec2) -> R) -> Option<R> {
+    let bounds = dialog_bounds(dialog_area(ctx));
+    let size = egui::vec2(size.x.min(bounds.width()), size.y.min(bounds.height()));
+    dialog_scrim(ctx, title, ctx.global_style().visuals.dark_mode);
+    let frame = egui::Frame::window(&ctx.global_style()).inner_margin(egui::epaint::MarginF32::ZERO).corner_radius(PROTO_DIALOG_RADIUS);
+    let inner = size - egui::Vec2::splat(2.0 * LINE_W);
+    let out = egui::Window::new(title)
+        .id(egui::Id::unique(("sheet_dialog", title)))
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .fixed_pos(bounds.center())
+        .fixed_size(size)
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            add(ui, inner)
+        });
+    if let Some(w) = out.as_ref().map(|o| o.response.rect) {
+        let report = DialogReport { window: w, header: egui::Rect::NOTHING, footer: egui::Rect::NOTHING, body: w, bounds };
+        ctx.data_mut(|d| {
+            d.insert_temp(egui::Id::unique(("dialog_report", title)), report);
+            let log = d.get_temp_mut_or_default::<DialogLog>(egui::Id::unique("dialog_log"));
+            log.0.retain(|(t, _)| t != title);
+            log.0.push((title.to_string(), report));
+        });
+    }
+    out.and_then(|o| o.inner)
+}
+
 /// v6 RS: the `.pv-scrim` tint behind a dialog (`--scrim`). It takes no clicks, so the windows behind still work as before.
 fn dialog_scrim(ctx: &egui::Context, title: &str, dark: bool) {
     let screen = ctx.content_rect();

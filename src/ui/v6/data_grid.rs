@@ -26,10 +26,10 @@ fn text_w(ctx: &egui::Context, text: &str, font: egui::FontId) -> f32 {
 }
 
 /// Numbers are mono (`td.text-right mono`); dates, codes and words are Source Sans, as the prototype draws them.
-fn cell_font(kind: CellKind) -> egui::FontId {
+fn cell_font(kind: CellKind, z: f32) -> egui::FontId {
     match kind {
-        CellKind::Number => egui::FontId::monospace(theme::DP_TEXT),
-        _ => egui::FontId::proportional(theme::DP_TEXT),
+        CellKind::Number => egui::FontId::monospace(theme::DP_TEXT * z),
+        _ => egui::FontId::proportional(theme::DP_TEXT * z),
     }
 }
 
@@ -77,12 +77,20 @@ pub(crate) struct Grid6<'a> {
     pub summary: Option<&'a SummaryView<'a>>,
     /// U2: a pivot's columns are as wide as what they hold; a table's share out the room left on the canvas.
     pub fit: bool,
+    /// v6 T2: the grid's own zoom (1.0 = 100%); every size of the grid follows it.
+    pub zoom: f32,
+    /// v6 T2: the quality line and the distinct count under the headings, and their counts over the whole table (or why they
+    /// could not be made).
+    pub quality: bool,
+    pub distribution: bool,
+    pub profile: Option<&'a Result<Vec<micro_parquet::column_profile::ColumnProfile>, String>>,
 }
 
 /// Draws the grid on the canvas. Returns what the user did, if anything.
 pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<GridAction> {
     use micro_parquet::table_layout::{MAX_COLUMN_WIDTH, SAMPLE_ROWS};
     let c = super::shell_colours(dark);
+    let z = g.zoom;
     let subtle = theme::dp_subtle(c.surface, c.accent, dark);
     let ctx = ui.ctx().clone();
     let df = g.df;
@@ -98,9 +106,9 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
     let mut report = GridReport::default();
     let want_x = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_x", tab_id))));
     let want_y = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_y", tab_id))));
-    let pad = theme::DP_CELL_PAD_X;
-    let sum_font = egui::FontId::proportional(theme::DP_SUM_TEXT);
-    let sum_value_font = egui::FontId::new(theme::DP_SUM_TEXT, theme::family_mono_semibold());
+    let pad = theme::DP_CELL_PAD_X * z;
+    let sum_font = egui::FontId::proportional(theme::DP_SUM_TEXT * z);
+    let sum_value_font = egui::FontId::new(theme::DP_SUM_TEXT * z, theme::family_mono_semibold());
 
     // Widths: the widest of the heading (badge, name, ▾), the summary ("Count · 36 ▾") and the first rows' texts.
     let kinds: Vec<CellKind> = cols.iter().map(cell_kind).collect();
@@ -121,36 +129,41 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
         .zip(&kinds)
         .zip(&summary_parts)
         .map(|((s, kind), (word, value))| {
-            let head = type_badge_width_sized(&ctx, s.dtype(), theme::DP_BADGE_PAD_X, theme::DP_HEAD_GAP)
-                + text_w(&ctx, s.name().as_str(), egui::FontId::new(theme::DP_TEXT, theme::family_semibold()))
-                + theme::DP_HEAD_CARET_GAP
-                + caret_size(theme::DP_HEAD_CARET).x
-                + theme::DP_HEAD_GAP * 0.5;
+            let head = type_badge_width_sized(&ctx, s.dtype(), theme::DP_BADGE_PAD_X * z, theme::DP_HEAD_GAP * z, theme::TYPE_BADGE_TEXT * z)
+                + text_w(&ctx, s.name().as_str(), egui::FontId::new(theme::DP_TEXT * z, theme::family_semibold()))
+                + (theme::DP_HEAD_CARET_GAP * z)
+                + caret_size(theme::DP_HEAD_CARET * z).x
+                + (theme::DP_HEAD_GAP * z) * 0.5;
             let sum = if g.summary.is_some() {
-                text_w(&ctx, &format!("{word} \u{b7}"), sum_font.clone()) + theme::DP_SUM_GAP + text_w(&ctx, value, sum_value_font.clone()) + theme::DP_SUM_CARET_GAP + caret_size(theme::DP_SUM_CARET).x
+                text_w(&ctx, &format!("{word} \u{b7}"), sum_font.clone()) + (theme::DP_SUM_GAP * z) + text_w(&ctx, value, sum_value_font.clone()) + (theme::DP_SUM_CARET_GAP * z) + caret_size(theme::DP_SUM_CARET * z).x
             } else {
                 0.0
             };
-            let mut cells = (0..num_rows.min(SAMPLE_ROWS)).map(|r| text_w(&ctx, &cached_cell_text(s, r, g.col_formats, g.num_format, g.decimals).0, cell_font(*kind))).fold(0.0f32, f32::max);
+            let mut cells = (0..num_rows.min(SAMPLE_ROWS)).map(|r| text_w(&ctx, &cached_cell_text(s, r, g.col_formats, g.num_format, g.decimals).0, cell_font(*kind, z))).fold(0.0f32, f32::max);
             if g.fit {
                 // the longest labels further down the page too
                 if let Ok(text) = s.str() {
                     let mut long: Vec<&str> = text.into_iter().skip(SAMPLE_ROWS).flatten().collect();
                     long.sort_by_key(|t| std::cmp::Reverse(t.len()));
-                    cells = long.iter().take(LONGEST).map(|t| text_w(&ctx, t, cell_font(*kind))).fold(cells, f32::max);
+                    cells = long.iter().take(LONGEST).map(|t| text_w(&ctx, t, cell_font(*kind, z))).fold(cells, f32::max);
                 }
             }
-            (head.max(sum).max(cells) + 2.0 * pad + 1.0).clamp(theme::DP_COL_MIN_W, MAX_COLUMN_WIDTH)
+            (head.max(sum).max(cells) + 2.0 * pad + 1.0).clamp(theme::DP_COL_MIN_W * z, MAX_COLUMN_WIDTH)
         })
         .collect();
-    let rowno_w = text_w(&ctx, &format_with_commas((g.row_offset + num_rows.max(1)) as f64, 0), egui::FontId::proportional(theme::DP_ROWNO_TEXT)) + 2.0 * theme::DP_ROWNO_PAD_X + 1.0;
+    let rowno_w = text_w(&ctx, &format_with_commas((g.row_offset + num_rows.max(1)) as f64, 0), egui::FontId::proportional(theme::DP_ROWNO_TEXT * z)) + 2.0 * (theme::DP_ROWNO_PAD_X * z) + 1.0;
     // the table is as wide as the canvas when its columns are narrower (`table.w-full`): the room left is shared out
     let avail = ui.available_width() - 2.0;
     let total: f32 = widths.iter().sum::<f32>() + rowno_w;
     let grow = if !g.fit && total < avail && total > 0.0 { (avail - rowno_w) / (total - rowno_w) } else { 1.0 };
     // egui keeps a table's widths; a pivot whose columns changed is measured again
     let widths_key = if g.fit { widths.iter().map(|w| w.round() as i64).collect::<Vec<_>>() } else { Vec::new() };
-    let head_h = theme::DP_HEAD_H + if g.summary.is_some() { theme::DP_SUM_H } else { 0.0 };
+    // the heading row holds the name, then the quality line and the distinct count when they are on
+    let name_h = theme::DP_HEAD_BASE_H * z;
+    let quality_h = if g.quality { (theme::DP_Q_GAP + theme::DP_Q_H) * z } else { 0.0 };
+    let dist_h = if g.distribution { (theme::DP_DIST_GAP + theme::DP_DIST_TEXT * theme::DP_LINE) * z } else { 0.0 };
+    let title_h = name_h + quality_h + dist_h;
+    let head_h = title_h + if g.summary.is_some() { theme::DP_SUM_H * z } else { 0.0 };
 
     let framed = egui::Frame::NONE.fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).show(ui, |ui| {
         let frame_inner = ui.max_rect();
@@ -162,7 +175,7 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
             let limit = ui.clip_rect().intersect(frame_inner);
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             let mut builder = TableBuilder::new(ui)
-                .id_salt(("data_grid6", tab_id, &widths_key))
+                .id_salt(("data_grid6", tab_id, &widths_key, (z * 100.0) as u32))
                 .striped(false)
                 .resizable(true)
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
@@ -171,21 +184,21 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                 builder = builder.vertical_scroll_offset(y);
             }
             for w in &widths {
-                builder = builder.column(Column::initial(*w * grow).at_least(theme::DP_COL_MIN_W).clip(true).resizable(true));
+                builder = builder.column(Column::initial(*w * grow).at_least(theme::DP_COL_MIN_W * z).clip(true).resizable(true));
             }
             builder
                 .header(head_h, |mut header| {
                     header.col(|ui| {
                         let r = ui.max_rect();
-                        let head = egui::Rect::from_min_size(r.min, egui::vec2(r.width(), theme::DP_HEAD_H)).intersect(limit);
+                        let head = egui::Rect::from_min_size(r.min, egui::vec2(r.width(), title_h)).intersect(limit);
                         ui.painter().rect_filled(head, 0.0, c.elevated);
                         rule(ui, head, &c);
-                        ui.painter().text(head.center(), egui::Align2::CENTER_CENTER, "#", egui::FontId::new(theme::DP_ROWNO_TEXT, theme::family_medium()), c.muted);
+                        ui.painter().text(head.center(), egui::Align2::CENTER_CENTER, "#", egui::FontId::new(theme::DP_ROWNO_TEXT * z, theme::family_medium()), c.muted);
                         if g.summary.is_some() {
-                            let sum = egui::Rect::from_min_size(egui::pos2(r.left(), head.bottom()), egui::vec2(r.width(), theme::DP_SUM_H)).intersect(limit);
+                            let sum = egui::Rect::from_min_size(egui::pos2(r.left(), head.bottom()), egui::vec2(r.width(), theme::DP_SUM_H * z)).intersect(limit);
                             ui.painter().rect_filled(sum, 0.0, subtle);
                             rule(ui, sum, &c);
-                            ui.painter().text(sum.center(), egui::Align2::CENTER_CENTER, "\u{3a3}", egui::FontId::new(theme::DP_SUM_TEXT, theme::family_semibold()), c.muted);
+                            ui.painter().text(sum.center(), egui::Align2::CENTER_CENTER, "\u{3a3}", egui::FontId::new(theme::DP_SUM_TEXT * z, theme::family_semibold()), c.muted);
                         }
                     });
                     for ((s, kind), (word, _)) in cols.iter().zip(&kinds).zip(&summary_parts) {
@@ -193,27 +206,56 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                             let cell = ui.max_rect();
                             let name = s.name().to_string();
                             let is_sel = g.selected == Some(name.as_str());
-                            let head = egui::Rect::from_min_size(cell.min, egui::vec2(cell.width(), theme::DP_HEAD_H));
+                            let head = egui::Rect::from_min_size(cell.min, egui::vec2(cell.width(), title_h));
                             let resp = ui.interact(head, ui.scope_id().with(("hdr6", name.as_str())), egui::Sense::click());
                             ui.painter().with_clip_rect(limit).rect_filled(head, 0.0, if is_sel { c.accent_soft } else if resp.hovered() { c.hover } else { c.elevated });
                             rule(ui, head, &c);
                             report.header.push((name.clone(), CellRect { layout: head, clip: ui.clip_rect() }));
                             // ▾ at the right end opens the column's menu
-                            let caret_w = caret_size(theme::DP_HEAD_CARET).x;
-                            let caret_rect = egui::Rect::from_center_size(egui::pos2(head.right() - pad - caret_w * 0.5, head.center().y), egui::vec2(caret_w + theme::DP_HEAD_GAP, theme::DP_HEAD_H - 2.0 * theme::DP_HEAD_GAP));
+                            let caret_w = caret_size(theme::DP_HEAD_CARET * z).x;
+                            let caret_rect = egui::Rect::from_center_size(egui::pos2(head.right() - pad - caret_w * 0.5, head.top() + name_h * 0.5), egui::vec2(caret_w + (theme::DP_HEAD_GAP * z), name_h - 2.0 * (theme::DP_HEAD_GAP * z)));
                             let caret = ui.interact(caret_rect, ui.scope_id().with(("hdr6_caret", name.as_str())), egui::Sense::click());
-                            paint_caret(&ui.painter().with_clip_rect(limit), caret_rect.center(), theme::DP_HEAD_CARET, if caret.hovered() { c.text } else { c.muted });
-                            let inner = egui::Rect::from_min_max(egui::pos2(head.left() + pad, head.top()), egui::pos2(caret_rect.left() - theme::DP_HEAD_CARET_GAP, head.bottom()));
+                            paint_caret(&ui.painter().with_clip_rect(limit), caret_rect.center(), theme::DP_HEAD_CARET * z, if caret.hovered() { c.text } else { c.muted });
+                            let inner = egui::Rect::from_min_max(egui::pos2(head.left() + pad, head.top()), egui::pos2(caret_rect.left() - (theme::DP_HEAD_CARET_GAP * z), head.top() + name_h));
                             ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                                 ui.set_clip_rect(inner.intersect(limit));
                                 ui.spacing_mut().item_spacing.x = 0.0;
-                                paint_type_badge_sized(ui, s.dtype(), theme::tokens(dark), theme::DP_BADGE_PAD_X, theme::DP_HEAD_GAP);
+                                paint_type_badge_sized(ui, s.dtype(), theme::tokens(dark), theme::DP_BADGE_PAD_X * z, theme::DP_HEAD_GAP * z, theme::TYPE_BADGE_TEXT * z);
                                 let mut title = name.clone();
                                 if let Some((level, desc)) = g.sort_marks.get(&name) {
                                     title = format!("{} {}{}", title, if *desc { "\u{25bc}" } else { "\u{25b2}" }, if g.sort_marks.len() > 1 { level.to_string() } else { String::new() });
                                 }
-                                ui.add(egui::Label::new(egui::RichText::new(title).font(egui::FontId::new(theme::DP_TEXT, theme::family_semibold())).color(if is_sel { c.accent } else { c.text })).truncate().selectable(false));
+                                ui.add(egui::Label::new(egui::RichText::new(title).font(egui::FontId::new(theme::DP_TEXT * z, theme::family_semibold())).color(if is_sel { c.accent } else { c.text })).truncate().selectable(false));
                             });
+                            let profile = g.profile.and_then(|p| p.as_ref().ok()).and_then(|p| p.iter().find(|p| p.name == name));
+                            let line_x = egui::Rangef::new(head.left() + pad, head.right() - pad);
+                            let under_name = head.top() + name_h - theme::DP_HEAD_PAD_Y * z;
+                            if g.quality {
+                                let top = under_name + theme::DP_Q_GAP * z;
+                                let line = egui::Rect::from_min_max(egui::pos2(line_x.min, top), egui::pos2(line_x.max, top + theme::DP_Q_H * z));
+                                let p = ui.painter().with_clip_rect(limit);
+                                // the empty share is the grey track; nothing is drawn as valid until it has been counted
+                                p.rect_filled(line, line.height() * 0.5, c.border);
+                                if let Some(pr) = profile {
+                                    let valid = egui::Rect::from_min_size(line.min, egui::vec2(line.width() * pr.valid_share(), line.height()));
+                                    p.rect_filled(valid, line.height() * 0.5, c.accent.gamma_multiply(theme::DP_Q_ALPHA));
+                                }
+                                let why = match (profile, g.profile) {
+                                    (Some(pr), _) => pr.quality_text(),
+                                    (None, Some(Err(e))) => e.clone(),
+                                    _ => "Counting\u{2026}".to_string(),
+                                };
+                                ui.interact(line.expand2(egui::vec2(0.0, theme::DP_Q_GAP * z)), ui.scope_id().with(("quality6", name.as_str())), egui::Sense::hover()).on_hover_text(why);
+                            }
+                            if g.distribution {
+                                let top = under_name + quality_h + theme::DP_DIST_GAP * z;
+                                let text = match (profile.and_then(|p| p.distinct), g.profile) {
+                                    (Some(n), _) => format!("{} distinct", format_with_commas(n as f64, 0)),
+                                    (None, Some(Err(_))) => "not counted".to_string(),
+                                    _ => "counting\u{2026}".to_string(),
+                                };
+                                ui.painter().with_clip_rect(limit.intersect(head)).text(egui::pos2(line_x.min, top), egui::Align2::LEFT_TOP, text, egui::FontId::proportional(theme::DP_DIST_TEXT * z), c.muted);
+                            }
                             let resp = resp.on_hover_text(format!("{}  \u{b7}  {:?}\nClick to inspect \u{b7} \u{25be} or right-click for the column's menu", name, s.dtype()));
                             if resp.clicked() {
                                 action = Some(GridAction::Select(name.clone()));
@@ -228,7 +270,7 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
 
                             // the summary row: "Count · 36 ▾", a click opens the choices
                             if let Some(sv) = g.summary {
-                                let sum = egui::Rect::from_min_size(egui::pos2(cell.left(), head.bottom()), egui::vec2(cell.width(), theme::DP_SUM_H));
+                                let sum = egui::Rect::from_min_size(egui::pos2(cell.left(), head.bottom()), egui::vec2(cell.width(), theme::DP_SUM_H * z));
                                 let sresp = ui.interact(sum, ui.scope_id().with(("sum6", name.as_str())), egui::Sense::click());
                                 ui.painter().with_clip_rect(limit).rect_filled(sum, 0.0, if sresp.hovered() { c.accent_soft } else { subtle });
                                 rule(ui, sum, &c);
@@ -239,11 +281,11 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                                 ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                                     ui.set_clip_rect(inner.intersect(limit));
                                     ui.add(egui::Label::new(egui::RichText::new(format!("{word} \u{b7}")).font(sum_font.clone()).color(c.muted)).selectable(false));
-                                    ui.add_space(theme::DP_SUM_GAP);
+                                    ui.add_space(theme::DP_SUM_GAP * z);
                                     ui.add(egui::Label::new(egui::RichText::new(value).font(sum_value_font.clone()).color(c.accent)).truncate().selectable(false));
-                                    ui.add_space(theme::DP_SUM_CARET_GAP);
-                                    let (cr, _) = ui.allocate_exact_size(caret_size(theme::DP_SUM_CARET), egui::Sense::hover());
-                                    paint_caret(ui.painter(), cr.center(), theme::DP_SUM_CARET, c.muted);
+                                    ui.add_space(theme::DP_SUM_CARET_GAP * z);
+                                    let (cr, _) = ui.allocate_exact_size(caret_size(theme::DP_SUM_CARET * z), egui::Sense::hover());
+                                    paint_caret(ui.painter(), cr.center(), theme::DP_SUM_CARET * z, c.muted);
                                 });
                                 let tip = match note {
                                     Some(n) => format!("{n}\nClick to choose Sum, Average, Min, Max, Count\u{2026}"),
@@ -270,12 +312,12 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                     }
                 })
                 .body(|body| {
-                    body.rows(theme::DP_ROW_H, num_rows, |mut row| {
+                    body.rows(theme::DP_ROW_H * z, num_rows, |mut row| {
                         let r_idx = row.index();
                         row.col(|ui| {
                             let r = ui.max_rect();
                             rule(ui, r, &c);
-                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, format_with_commas((g.row_offset + r_idx + 1) as f64, 0), egui::FontId::proportional(theme::DP_ROWNO_TEXT), c.muted);
+                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, format_with_commas((g.row_offset + r_idx + 1) as f64, 0), egui::FontId::proportional(theme::DP_ROWNO_TEXT * z), c.muted);
                         });
                         for (c_idx, (s, kind)) in cols.iter().zip(&kinds).enumerate() {
                             row.col(|ui| {
@@ -290,7 +332,7 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                                 rule(ui, r, &c);
                                 let (text, state) = cached_cell_text(s, r_idx, g.col_formats, g.num_format, g.decimals);
                                 let is_null = state == CellVisual::Null;
-                                let rich = egui::RichText::new(text.as_ref()).font(cell_font(*kind));
+                                let rich = egui::RichText::new(text.as_ref()).font(cell_font(*kind, z));
                                 let rich = match state {
                                     CellVisual::Blank => rich.italics().color(c.muted),
                                     CellVisual::Null => rich.color(c.muted),

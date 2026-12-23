@@ -18,11 +18,13 @@ pub struct DataPageUi {
     pub filter_text: String,
     /// Where the pane drew each table (for the tests), by tab index.
     pub source_rects: Vec<(usize, egui::Rect)>,
+    /// v6 T2: Quality, Distribution, Formula Bar and the grid's zoom.
+    pub view: super::data_view::DataView,
 }
 
 impl Default for DataPageUi {
     fn default() -> Self {
-        Self { sources: true, filter_bar: false, filter_col: String::new(), filter_text: String::new(), source_rects: Vec::new() }
+        Self { sources: true, filter_bar: false, filter_col: String::new(), filter_text: String::new(), source_rects: Vec::new(), view: Default::default() }
     }
 }
 
@@ -191,6 +193,10 @@ impl MicroParquetApp {
         ui.painter().with_clip_rect(full).rect_filled(full, 0.0, canvas);
         let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full).layout(egui::Layout::top_down(egui::Align::Min)));
         page.set_clip_rect(full.intersect(ui.clip_rect().expand2(egui::vec2(m.left, m.top))));
+        self.ensure_profile();
+        if self.shell6.data.view.formula_bar {
+            self.render_formula_bar6(&mut page, &c);
+        }
         if self.shell6.data.filter_bar {
             self.render_filter_bar6(&mut page, &c);
         }

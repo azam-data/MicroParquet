@@ -16,6 +16,7 @@ pub mod cl1;
 #[cfg(feature = "banking")]
 pub mod betas;
 pub mod batch;
+pub mod column_profile;
 pub mod column_stats;
 pub mod commands;
 #[cfg(feature = "banking")]

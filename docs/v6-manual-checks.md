@@ -616,3 +616,12 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 - [ ] Make the window narrow: the format bar moves to its own row.
 - [ ] Dashboard: the line under a KPI number wraps to the next line. Make a bar chart card narrow and tall: the bars fill it.
 - [ ] Save the project, reopen: the formatting is still there.
+
+## T2: Data page View tools
+- View ▸ Quality: thin line under each heading; hover shows Valid/Empty. Check a column with blanks.
+- View ▸ Distribution: "N distinct" under each heading; matches the Column panel's Distinct.
+- View ▸ Formula Bar: shows the last step; updates after a new step.
+- View ▸ Grid Zoom − / list / +: only the grid changes size; status bar shows the same percent.
+- Home ▸ Refresh: change the CSV or Excel file and save it, press Refresh: rows and control total change.
+- Home ▸ Parameters: with a model calendar, set an As-of Date; the status bar shows it.
+- Add Column ▸ Bin / Index / Duplicate / Window: large window, preview on the right, Apply adds the column.

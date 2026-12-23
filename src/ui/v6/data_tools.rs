@@ -15,7 +15,7 @@ use polars::prelude::*;
 const WINDOW_PREVIEW_ROWS: usize = 500_000;
 const PREVIEW_ROWS: IdxSize = 6;
 /// The bin presets: the prototype's two, as edges the person can change.
-const BIN_PRESETS: [(&str, &str); 2] = [("Balance tiers", "25000000, 50000000, 100000000"), ("Rate bands", "6, 9")];
+pub(super) const BIN_PRESETS: [(&str, &str); 2] = [("Balance tiers", "25000000, 50000000, 100000000"), ("Rate bands", "6, 9")];
 
 pub mod words {
     pub const APPLY_COLUMN: &str = "Apply & Add Column";
@@ -26,30 +26,38 @@ pub mod words {
     pub const NO_ROWS: &str = "The preview has no rows.";
 }
 
+/// The preview's cells (the first row is the heading), which columns hold numbers and which one the step adds.
+pub(super) struct Preview {
+    pub rows: Vec<Vec<String>>,
+    pub numeric: Vec<bool>,
+    /// The first column the step adds.
+    pub new_from: usize,
+}
+
 /// The open tool and what was typed into it.
 #[derive(Default)]
 pub struct DataToolState {
-    kind: Option<CommandId>,
-    columns: Vec<(String, DataType)>,
-    column: String,
-    new_col: String,
-    other_tab: usize,
-    count: String,
-    first: String,
-    picked: Vec<String>,
-    others: bool,
-    delimiter: String,
-    parts: String,
-    preset: usize,
-    edges: String,
-    start: String,
-    step: String,
-    func: WindowFunc,
-    partition: String,
+    pub(super) kind: Option<CommandId>,
+    pub(super) columns: Vec<(String, DataType)>,
+    pub(super) column: String,
+    pub(super) new_col: String,
+    pub(super) other_tab: usize,
+    pub(super) count: String,
+    pub(super) first: String,
+    pub(super) picked: Vec<String>,
+    pub(super) others: bool,
+    pub(super) delimiter: String,
+    pub(super) parts: String,
+    pub(super) preset: usize,
+    pub(super) edges: String,
+    pub(super) start: String,
+    pub(super) step: String,
+    pub(super) func: WindowFunc,
+    pub(super) partition: String,
     /// The table before the new step.
-    input: Option<LazyFrame>,
+    pub(super) input: Option<LazyFrame>,
     /// The step the preview was made for, and the preview.
-    preview: Option<(String, Result<Vec<Vec<String>>, String>)>,
+    pub(super) preview: Option<(String, Result<Preview, String>)>,
 }
 
 fn title(kind: CommandId) -> &'static str {
@@ -73,7 +81,7 @@ fn previews(kind: CommandId) -> bool {
     matches!(kind, CommandId::SplitColumn | CommandId::BinColumn | CommandId::IndexColumn | CommandId::DuplicateColumn | CommandId::WindowColumn)
 }
 
-fn unused(columns: &[(String, DataType)], wanted: &str) -> String {
+pub(super) fn unused(columns: &[(String, DataType)], wanted: &str) -> String {
     let taken = |n: &str| columns.iter().any(|(c, _)| c == n);
     if !taken(wanted) {
         return wanted.to_string();
@@ -102,16 +110,16 @@ fn whole(text: &str, what: &str) -> Result<i64, String> {
 }
 
 impl DataToolState {
-    fn numbers(&self) -> Vec<String> {
+    pub(super) fn numbers(&self) -> Vec<String> {
         self.columns.iter().filter(|(_, t)| t.is_numeric()).map(|(n, _)| n.clone()).collect()
     }
 
-    fn names(&self) -> Vec<String> {
+    pub(super) fn names(&self) -> Vec<String> {
         self.columns.iter().map(|(n, _)| n.clone()).collect()
     }
 
     /// The step the dialog makes now, or why it cannot yet.
-    fn build(&self) -> Result<TransformStep, String> {
+    pub(super) fn build(&self) -> Result<TransformStep, String> {
         let kind = self.kind.ok_or_else(|| "No tool is open.".to_string())?;
         let need = |c: &str| if c.is_empty() { Err("Pick a column.".to_string()) } else { Ok(c.to_string()) };
         let name = || if self.new_col.trim().is_empty() { Err("Give the new column a name.".to_string()) } else if self.columns.iter().any(|(c, _)| c == self.new_col.trim()) { Err(format!("The table already has a column '{}'.", self.new_col.trim())) } else { Ok(self.new_col.trim().to_string()) };
@@ -163,7 +171,7 @@ impl DataToolState {
     }
 
     /// Up to 6 rows of the first columns and the new ones, as the grid would write them (header row first).
-    fn rows_for(&self, step: &TransformStep, app: &MicroParquetApp) -> Result<Vec<Vec<String>>, String> {
+    pub(super) fn rows_for(&self, step: &TransformStep, app: &MicroParquetApp) -> Result<Preview, String> {
         let input = self.input.clone().ok_or_else(|| "The table could not be read.".to_string())?;
         let whole_table = matches!(step, TransformStep::WindowColumn { .. });
         if whole_table && app.tabs.get(app.active_tab).is_some_and(|t| t.total_rows > WINDOW_PREVIEW_ROWS) {
@@ -180,6 +188,7 @@ impl DataToolState {
                 context.push(c);
             }
         }
+        let new_from = context.len();
         context.extend(shown);
         let empty = Default::default();
         let formats = app.tabs.get(app.active_tab).map(|t| &t.col_formats).unwrap_or(&empty);
@@ -187,7 +196,7 @@ impl DataToolState {
         for i in 0..df.height() {
             rows.push(context.iter().map(|c| grid_cell_text(c, i, formats, app.num_format, app.global_decimals).unwrap_or_else(|| "(blank)".to_string())).collect());
         }
-        Ok(rows)
+        Ok(Preview { rows, numeric: context.iter().map(|c| c.dtype().is_numeric()).collect(), new_from })
     }
 }
 
@@ -261,7 +270,7 @@ impl MicroParquetApp {
     }
 
     /// Adds the dialog's step; a new column that shows like another (a copy, a percent rank) takes its number format.
-    fn data_tool_format(&mut self, step: &TransformStep) {
+    pub(super) fn data_tool_format(&mut self, step: &TransformStep) {
         use micro_parquet::models::{ColumnFormatSpec, MetricFormatType};
         let spec = match step {
             TransformStep::DuplicateColumn { column, new_col } => self.tabs.get(self.active_tab).and_then(|t| t.col_formats.get(column)).map(|s| (new_col.clone(), *s)),
@@ -277,6 +286,9 @@ impl MicroParquetApp {
         let Some(kind) = self.data_tool.kind else {
             return ModalOutcome { close: true, step: None };
         };
+        if super::add_column::is_add_column(kind) {
+            return self.render_add_column(ctx, kind);
+        }
         let tk = *theme::tokens(self.dark_mode);
         let mut state = std::mem::take(&mut self.data_tool);
         let tabs: Vec<(usize, String)> = self.tabs.iter().enumerate().filter(|(i, _)| *i != self.active_tab).map(|(i, t)| (i, t.title.clone())).collect();
@@ -319,7 +331,7 @@ impl MicroParquetApp {
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {
                     let ready = if append { tabs.iter().any(|(i, _)| *i == state.other_tab) } else { matches!(built, Some(Ok(_))) };
-                    let label = if kind == CommandId::AppendTabs { words::APPLY } else if previews(kind) && kind != CommandId::SplitColumn { words::APPLY_COLUMN } else { words::APPLY };
+                    let label = words::APPLY;
                     if ui.add_enabled_ui(ready, |ui| theme::primary_button(ui, label)).inner.clicked() {
                         go = true;
                     }
@@ -372,7 +384,6 @@ impl MicroParquetApp {
 }
 
 fn form(ui: &mut egui::Ui, s: &mut DataToolState, kind: CommandId, tabs: &[(usize, String)], tk: &theme::Tokens) {
-    let (names, numbers) = (s.names(), s.numbers());
     egui::Grid::new("data_tool_form").num_columns(2).striped(false).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| match kind {
         CommandId::AppendTabs => {
             ui.label("Rows to add from:");
@@ -394,48 +405,6 @@ fn form(ui: &mut egui::Ui, s: &mut DataToolState, kind: CommandId, tabs: &[(usiz
             combo(ui, "split_column", "Column:", &mut s.column, &text);
             field(ui, "Split at:", &mut s.delimiter);
             field(ui, "Number of columns:", &mut s.parts);
-        }
-        CommandId::BinColumn => {
-            field(ui, "New Column Name", &mut s.new_col);
-            combo(ui, "bin_column", "Source Numeric Column", &mut s.column, &numbers);
-            ui.label("Bucket Preset");
-            ui.vertical(|ui| {
-                for (i, (label, edges)) in BIN_PRESETS.iter().enumerate() {
-                    if crate::ui::kit::controls::radio(ui, s.preset == i, *label).clicked() {
-                        s.preset = i;
-                        s.edges = (*edges).to_string();
-                    }
-                }
-            });
-            ui.end_row();
-            field(ui, "Edges", &mut s.edges);
-        }
-        CommandId::IndexColumn => {
-            field(ui, "Column Name", &mut s.new_col);
-            field(ui, "Starting Index", &mut s.start);
-            field(ui, "Step Increment", &mut s.step);
-        }
-        CommandId::DuplicateColumn => {
-            let before = s.column.clone();
-            combo(ui, "dup_column", "Source Column", &mut s.column, &names);
-            if before != s.column {
-                s.new_col = unused(&s.columns, &format!("{}_Copy", s.column));
-            }
-            field(ui, "New Column Name", &mut s.new_col);
-        }
-        CommandId::WindowColumn => {
-            field(ui, "New Column Name", &mut s.new_col);
-            ui.label("Window Function");
-            crate::ui::kit::controls::combo::from_id_salt("win_func").selected_text(s.func.label()).show_ui(ui, |ui| {
-                for f in WindowFunc::ALL {
-                    ui.selectable_value(&mut s.func, f, f.label());
-                }
-            });
-            ui.end_row();
-            let mut groups = vec![String::new()];
-            groups.extend(names.clone());
-            combo(ui, "win_part", "Partition By", &mut s.partition, &groups);
-            combo(ui, "win_order", "Order By (largest first)", &mut s.column, &names);
         }
         _ => {}
     });
@@ -464,7 +433,7 @@ fn preview(ui: &mut egui::Ui, s: &DataToolState, built: Option<&Result<Transform
     ui.add_space(theme::SPACE_S);
     let rows = match (built, &s.preview) {
         (Some(Err(why)), _) => Err(why.as_str()),
-        (_, Some((_, rows))) => rows.as_ref().map_err(String::as_str),
+        (_, Some((_, p))) => p.as_ref().map(|p| &p.rows).map_err(String::as_str),
         _ => Err(words::NO_ROWS),
     };
     match rows {

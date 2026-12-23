@@ -373,7 +373,14 @@ impl MicroParquetApp {
                 self.submit_step_counts(self.active_tab);
                 self.submit_nested(self.active_tab);
             }
+            JobOutput::Profile(tab_id, distinct, columns) => {
+                // a newer request (or a refresh) replaced the entry: its own result follows
+                if let Some(p) = self.shell6.data.view.profiles.get_mut(&tab_id).filter(|p| p.distinct == distinct) {
+                    p.columns = Some(columns);
+                }
+            }
             JobOutput::Refreshed(r) => {
+                self.shell6.data.view.profiles.remove(&r.tab_id);
                 let Some(idx) = self.tab_position(r.tab_id) else {
                     return;
                 };

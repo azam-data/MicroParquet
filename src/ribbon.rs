@@ -158,9 +158,9 @@ pub fn items(tab: RibbonTab) -> Vec<Item> {
     match tab {
         RibbonTab::Home => vec![
             b("Open\u{2026}", I::OpenFile),
-            later("\u{21bb} Refresh"),
+            b("\u{21bb} Refresh", I::RefreshData),
             b("Columns & types\u{2026}", I::ColumnsTypes),
-            later("Parameters"),
+            b("Parameters", I::Parameters),
             Item::Sep,
             b("Merge (Join)", I::JoinTabs),
             b("Append (Stack)", I::AppendTabs),
@@ -296,9 +296,9 @@ fn view_items() -> Vec<Item> {
     v.extend([
         b("Query Dependencies", I::GoModel),
         Item::Sep,
-        Item::Check { label: "Quality", act: Act::Later(Later::NotBuilt) },
-        Item::Check { label: "Distribution", act: Act::Later(Later::NotBuilt) },
-        Item::Check { label: "Formula Bar", act: Act::Later(Later::NotBuilt) },
+        Item::Check { label: "Quality", act: Act::Cmd(I::ToggleQuality) },
+        Item::Check { label: "Distribution", act: Act::Cmd(I::ToggleDistribution) },
+        Item::Check { label: "Formula Bar", act: Act::Cmd(I::ToggleFormulaBar) },
         Item::Sep,
         Item::GridZoom,
         Item::Sep,
@@ -419,7 +419,6 @@ pub fn later_labels() -> Vec<&'static str> {
                     Line::Item(label, Act::Later(_)) => Some(*label),
                     _ => None,
                 })),
-                Item::GridZoom => v.push(GRID_ZOOM),
                 _ => {}
             }
         }

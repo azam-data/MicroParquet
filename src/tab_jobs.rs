@@ -36,6 +36,8 @@ pub enum JobOutput {
     /// The labels of a field for its auto order (Phase 8 W0).
     AutoOrder(Box<PivotValuesResult>),
     StepCounts(Box<StepCountsResult>),
+    /// v6 T2: tab id, whether distinct values were counted, the columns (or why they could not be counted).
+    Profile(u64, bool, std::result::Result<Vec<crate::column_profile::ColumnProfile>, String>),
     TextCheck(Box<TextCheckResult>),
     Summary(Box<SummaryResult>),
     Loaded(Box<LoadedTab>),
@@ -1180,6 +1182,14 @@ pub struct ColumnStatsResult {
 /// The fingerprint that ties a statistics result to the pipeline it was computed for.
 pub fn stats_key(source: &TabSource, steps: &[TransformStep]) -> u64 {
     crate::steps_edit::pipeline_hash(source, steps)
+}
+
+/// v6 T2: blanks (and, for Distribution, distinct values) of every column of a tab's table as its steps leave it.
+pub fn compute_profile(tab_id: u64, source: TabSource, steps: Vec<TransformStep>, distinct: bool, temp_dir: PathBuf, ctx: &JobCtx) -> Result<JobOutput> {
+    let columns = compile_tab_lazy(&source, &steps, &temp_dir)
+        .map(|lf| crate::pivot_table::without_total_rows(lf, &steps))
+        .and_then(|lf| crate::column_profile::profile(lf, distinct, &|| ctx.check()));
+    Ok(JobOutput::Profile(tab_id, distinct, columns.map_err(|e| format!("{e:#}"))))
 }
 
 /// Statistics of one column over the whole result.

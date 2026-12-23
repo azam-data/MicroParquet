@@ -132,8 +132,10 @@ impl MicroParquetApp {
                 // ▸ Units & numbers has the same choice)
                 // (and like the old scale label, it shows only while a table is open: before that no number is on screen)
                 let show_units = show_zoom && !self.tabs.is_empty();
+                let grid_zoom_text = (show_zoom && self.data_page6() && !self.tabs.is_empty()).then(|| format!("{} {}%", crate::ui::v6::data_view::words::ZOOM_STATUS, self.shell6.data.view.zoom));
                 let units_w = if show_units { status_text_w(ui, &units_text) + 2.0 * theme::STATUS_UNITS_PAD_X + 2.0 + theme::STATUS_ITEM_GAP } else { 0.0 };
-                let right_rect = egui::Rect::from_min_max(egui::pos2(full.right() - btn_w - zoom_w - units_w, full.top()), full.max);
+                let grid_w = grid_zoom_text.as_ref().map_or(0.0, |t| status_text_w(ui, t) + 2.0 * theme::STATUS_ITEM_GAP + 1.0);
+                let right_rect = egui::Rect::from_min_max(egui::pos2(full.right() - btn_w - zoom_w - units_w - grid_w, full.top()), full.max);
                 let left_rect = egui::Rect::from_min_max(full.min, egui::pos2(right_rect.left() - theme::STATUS_ITEM_GAP, full.bottom()));
                 let bar_w = left_rect.width();
                 ui.scope_builder(
@@ -431,6 +433,11 @@ impl MicroParquetApp {
                                 zoom_step = Some(false);
                             }
                             ui.spacing_mut().item_spacing.x = theme::STATUS_ITEM_GAP;
+                        }
+                        // v6 T2: the Data grid's own zoom, left of the app's (`sb-zoom`)
+                        if let Some(text) = &grid_zoom_text {
+                            status_divider(ui, &c);
+                            ui.label(egui::RichText::new(text).size(theme::TEXT_STATUS).color(c.muted));
                         }
                         if show_units {
                             // "Units: Crore ▾" on the elevated colour with a border
