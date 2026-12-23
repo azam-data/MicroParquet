@@ -350,7 +350,11 @@ impl MicroParquetApp {
             PivotAct::Promote => self.promote_active_pivot(),
             PivotAct::ToDashboard => self.send_active_pivot(true),
             PivotAct::ToReport => self.send_active_pivot(false),
-            PivotAct::Copy => self.run_command(ctx, CommandId::CopyTable),
+            // Q3b: copy in place (run_command took the window to the Data page, the command's home there)
+            PivotAct::Copy => match self.command_unavailable(CommandId::CopyTable) {
+                Some(why) => self.status_message = why,
+                None => self.copy_table_to_clipboard(ctx),
+            },
             PivotAct::Export(w) => self.run_command(
                 ctx,
                 match w {

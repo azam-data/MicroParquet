@@ -277,6 +277,10 @@ impl MicroParquetApp {
                 return Some(why);
             }
         }
+        // Q3b: in the new shell "Chart this result" also charts a plain table (as a new visual)
+        if id == CommandId::ChartThis && self.use_shell6_rail && !self.active_is_result_tab() {
+            return if self.shell6.mode.is_read_only() { Some(crate::ui::v6::visuals::words::READ_ONLY.to_string()) } else if self.new_visual_source().is_none() { Some(crate::ui::v6::visuals::words::NEED_TABLE.to_string()) } else { None };
+        }
         if id == CommandId::ExportTabPptx && !(self.active_is_chart_tab() || self.tab_is_pivot(self.active_tab)) {
             return Some("Open a chart tab or a pivot tab first: the slide shows that one. A plain table goes to PowerPoint from the Dashboard view.".to_string());
         }

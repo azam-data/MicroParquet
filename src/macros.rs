@@ -406,6 +406,16 @@ def _mp_range_sub(v):
 
 "#;
 
+/// Q3b: Set to Number in Python stops on a value that is not a number, as the app does, instead of leaving it blank.
+const PY_TO_NUMBER_HELPER: &str = r#"
+def _mp_to_number(v, col):
+    r = _mp_amount(v, col, "Unset", True)
+    if r is None and v is not None and v.strip().lstrip("'").strip().lower() not in ("", "na", "n/a", "null"):
+        raise ValueError(f"Set to Number stopped: column '{col}' has '{v}', which is not a number.")
+    return r
+
+"#;
+
 /// Python mirror of `engine::parse_banking_amount` (P1 rules), emitted when a column is typed
 /// Float64 or Int64. Keep the two in step.
 const PY_AMOUNT_HELPER: &str = r#"import re as _re
@@ -781,11 +791,12 @@ pub fn generate_python_polars_code(
             TransformStep::ConvertToNumber { columns } => {
                 py.push_str("# Amount parsing rules (same as MicroParquet)\n");
                 py.push_str(PY_AMOUNT_HELPER);
+                py.push_str(PY_TO_NUMBER_HELPER);
                 let casts: Vec<String> = columns
                     .iter()
                     .map(|c| {
                         format!(
-                            "pl.col(\"{c}\").cast(pl.Utf8).map_elements(lambda v: _mp_amount(v, \"{c}\", \"Unset\", True), return_dtype=pl.Float64)"
+                            "pl.col(\"{c}\").cast(pl.Utf8).map_elements(lambda v: _mp_to_number(v, \"{c}\"), return_dtype=pl.Float64)"
                         )
                     })
                     .collect();

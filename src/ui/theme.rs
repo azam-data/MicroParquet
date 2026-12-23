@@ -378,6 +378,14 @@ pub const RIBBON_MENU_SEP_MARGIN: f32 = 3.125;
 /// with a 7 px dot, the name 11.5 px medium over a 10.5 px muted line); then Decimal places (pt-2 mt-1 border-t) and the
 /// buttons (pt-2, gap-1.5, at the right).
 pub const ROUND_MENU_W: f32 = 260.0;
+/// Q3b: a Data heading's ▾ / right-click menu (openColContextMenu): w-[198px], at the pointer, kept 210 × 240 px from the
+/// window's right and bottom edges; otherwise popMenu's frame, title and lines. Change Type ▸ opens its list at the right.
+pub const COL_MENU_W: f32 = 198.0;
+pub const COL_MENU_EDGE: egui::Vec2 = egui::vec2(210.0, 240.0);
+/// "Remove Column": text-red-600 (dark: red-400), hover:bg-red-500/10.
+pub const COL_MENU_DANGER: Color32 = Color32::from_rgb(0xDC, 0x26, 0x26);
+pub const COL_MENU_DANGER_DARK: Color32 = Color32::from_rgb(0xF8, 0x71, 0x71);
+pub const COL_MENU_DANGER_HOVER: f32 = 0.10;
 pub const ROUND_MENU_PAD: f32 = 6.25;
 pub const ROUND_ROW_PAD: f32 = 3.125;
 pub const ROUND_RADIO: f32 = 14.0;

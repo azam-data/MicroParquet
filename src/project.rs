@@ -998,7 +998,8 @@ pub fn export_project_headless(project_path: &Path, export_dir: &Path, paths: &P
     };
     // R11: a pivot of the project can show a formula measure
     let measures = Some(std::sync::Arc::new(project.model.formula_measures.clone()));
-    let result = crate::formula_measures::with_measures_scope(measures, || crate::model::with_scope(scope, || -> Result<Vec<(usize, PathBuf)>> {
+    let titles = Some(std::sync::Arc::new(project.tabs.iter().map(|t| (t.key.clone(), t.title.clone())).collect::<Vec<_>>()));
+    let result = crate::formula_measures::with_table_titles_scope(titles, || crate::formula_measures::with_measures_scope(measures, || crate::model::with_scope(scope, || -> Result<Vec<(usize, PathBuf)>> {
         let mut written = Vec::new();
         for i in order {
             let tab = &project.tabs[i];
@@ -1022,7 +1023,7 @@ pub fn export_project_headless(project_path: &Path, export_dir: &Path, paths: &P
             written.push((i, out));
         }
         Ok(written)
-    }));
+    })));
     match result {
         Err(e) => {
             let _ = std::fs::remove_dir_all(&staging);

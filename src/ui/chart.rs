@@ -424,6 +424,11 @@ impl MicroParquetApp {
         }
     }
 
+    /// True when the open tab is a tool's result (gap ladder, IRRBB scenarios …), which "Chart this result" charts by template.
+    pub(crate) fn active_is_result_tab(&self) -> bool {
+        self.tabs.get(self.active_tab).is_some_and(|t| crate::ui::commands::is_result_source(&t.source) && !self.chart_tabs.contains_key(&t.id))
+    }
+
     pub(crate) fn active_is_chart_tab(&self) -> bool {
         self.tabs.get(self.active_tab).is_some_and(|t| self.chart_tabs.contains_key(&t.id))
     }
@@ -1235,6 +1240,12 @@ impl MicroParquetApp {
     /// studio opens with it, every setting still editable); with several (or no) fitting templates the
     /// gallery's "Banking templates" is shown.
     pub(crate) fn chart_this_result(&mut self) {
+        // Q3b: in the new shell a plain table (not a tool's result) is charted as a new visual of it, on the Visuals page; before,
+        // the button was dimmed there and did nothing
+        if self.use_shell6_rail && !self.active_is_result_tab() {
+            self.new_visual();
+            return;
+        }
         #[cfg(feature = "banking")]
         {
             use micro_parquet::charts::templates::detect;

@@ -105,6 +105,7 @@ impl MicroParquetApp {
         self.log_status_message();
         let mut cancel_job: Option<u64> = None;
         let mut pick_control: Option<Option<String>> = None;
+        let mut open_model = false;
         egui::TopBottomPanel::bottom("status_bar")
             .exact_height(theme::snap_px(ctx, theme::STATUS_BAR_H))
             .frame(egui::Frame::none().fill(c.surface).inner_margin(theme::MARGIN_STATUS_BAR))
@@ -163,7 +164,7 @@ impl MicroParquetApp {
                             let r = ui.add(egui::Label::new(egui::RichText::new(text).color(colour)).sense(egui::Sense::click()))
                                 .on_hover_text("Click to open Model view (Links & Key check)");
                             if r.clicked() {
-                                self.ws.view = micro_parquet::workspace::View::Model;
+                                open_model = true;
                             }
                         }
                         // the as-of date of the model (Phase 9 M2): "As of 24 Nov 2026 (latest data)"
@@ -171,7 +172,7 @@ impl MicroParquetApp {
                             let r = ui.add(egui::Label::new(egui::RichText::new(text).color(tk.muted)).sense(egui::Sense::click()))
                                 .on_hover_text("Click to open Model view and change the as-of date");
                             if r.clicked() {
-                                self.ws.view = micro_parquet::workspace::View::Model;
+                                open_model = true;
                             }
                         }
                         // (the warnings are cut with "…" before they take the line-break chip's room)
@@ -481,6 +482,9 @@ impl MicroParquetApp {
         if replace_breaks {
             self.replace_line_breaks_with_spaces();
         }
+        if open_model {
+            self.open_model_page();
+        }
         if let Some(p) = pick_control {
             if self.set_control_column(p) {
                 self.refresh_active_tab(true);
@@ -637,4 +641,16 @@ fn delta_pill(ui: &mut egui::Ui, text: &str, fill: egui::Color32, ink: egui::Col
         .inner_margin(egui::Margin::symmetric(theme::STATUS_PILL_PAD_X, 0.0))
         .show(ui, |ui| ui.label(theme::semibold(text).size(theme::TEXT_STATUS_PILL).color(ink)))
         .inner
+}
+
+impl MicroParquetApp {
+    /// Q3b: the status bar's "Model: 1 link" and as-of date open the Model page (the new shell's page; the Classic layout's view).
+    /// It used to set the old view only, which the new shell does not show, so the click did nothing.
+    pub(crate) fn open_model_page(&mut self) {
+        if self.use_shell6_rail {
+            self.activate_panel6(micro_parquet::shell6::Panel6::Model);
+        } else {
+            self.switch_view(micro_parquet::workspace::View::Model);
+        }
+    }
 }

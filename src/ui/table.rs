@@ -941,6 +941,12 @@ impl MicroParquetApp {
             Some(GridAction::ShowRows(row, col)) => self.pivot_show_rows(row, &col),
             None => {}
         }
+        // Q3b: the v6 grid's column menu (▾ or right-click on a heading)
+        if self.use_shell6_rail {
+            if let Some((id, sorted)) = self.tabs.get(self.active_tab).map(|t| (t.id, !sort_marks(&t.steps).is_empty())) {
+                self.render_column_menu(ui.ctx(), id, sorted);
+            }
+        }
     }
 }
 

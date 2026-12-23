@@ -273,6 +273,9 @@ impl MicroParquetApp {
             DashItemKind::Text(t) => Ok(Resolved { source: ItemSource::Text(t.clone()), data_tab: None, scale: None, title: String::new() }),
             DashItemKind::Image(i) => Ok(Resolved { source: ItemSource::Image(i.clone()), data_tab: None, scale: None, title: String::new() }),
             DashItemKind::Kpi(k) => {
+                // Q3b: a card of a formula measure (made on the Measures page) reads it on the measure's table
+                let formula = self.kpi_formula_spec(k)?;
+                let k = formula.as_ref().unwrap_or(k);
                 let key = match &k.source {
                     KpiSource::Measure(name) => self.project.model.measures.iter().find(|m| m.name() == name).map(|m| m.tab().to_string()).ok_or_else(|| if name.is_empty() { "Pick a measure for this card on the KPIs page.".to_string() } else { format!("The measure '{}' is not in the model. Pick another in the card's settings.", name) })?,
                     KpiSource::Value { tab, .. } => {

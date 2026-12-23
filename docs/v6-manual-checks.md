@@ -548,3 +548,15 @@ Choices and gaps: docs/v6-q3-decisions.md. Pictures: pivotry/v6-shots/q3/.
 - [ ] Format ▸ More options: change a title, label decimals, Show values as, add a limit line and a note; Undo takes each back.
 - [ ] Rename a visual: double-click its tab, right-click ▸ Rename, or click the chart's title. Send it to the Dashboard first: the card still shows it.
 - [ ] + New Visual on the Data page's open table charts that table. Export ▸ HTML saves a working chart. Change Units (status bar): the chart's labels change unit.
+
+## Q3b: broken buttons fixed
+Choices and gaps: docs/v6-q3b-decisions.md. Pictures: pivotry/v6-shots/q3b/.
+- [ ] Data page: click the ▾ beside a column name (or right-click the name). The menu shows the column name, Filter Column…, Sort Ascending ▲, Sort Descending ▼, Change Type ▸, Fill Down and Unpivot Other Columns (both dimmed: not built yet), Remove Column in red, then the app's extras (more sort levels, Copy). Each works; Esc or a click outside closes it. Hover Change Type ▸: Number and Columns and types….
+- [ ] Text → number on a text column with words in it (e.g. Branch): the step stops with "column 'Branch' has 'Gulshan' in row 1, which is not a number, so no value was turned blank". Ctrl+Z takes the step away. On a column of number-like text (1,200; (45.5)) it still works.
+- [ ] Press a dimmed ribbon button (Text → number with no column picked): the status line says why.
+- [ ] Measures: save SUM(<your table>[Balance]) (the table's name as it shows in Queries & Sources). "How is this worked out?" gives the total. Open a visual tab and ask again: same number, with "Worked out on '<table>'".
+- [ ] KPIs: set a card's Measure to that formula measure: it shows the number, not "not in the model". Send it to the Dashboard: same number. Report: a KPI strip with it shows the number, and "Measures worked out on" (automatic) is that table.
+- [ ] Data ▸ View ▸ Chart this result on a plain table: a new visual of it opens. Send to report: the table goes to the Report page as a Live Table block.
+- [ ] Pivots ▸ Copy Table: copies and stays on the Pivots page.
+- [ ] Click "Model: 1 link" (or the as-of date) in the status bar: the Model page opens.
+- [ ] Column panel on a rate column with no control column: Rate % (weighted by Balance) is offered.

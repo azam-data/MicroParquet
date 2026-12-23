@@ -410,7 +410,7 @@ fn parse_banking_int(raw: &str, sign: SignConvention, accounting_negatives: bool
     Some(if negative { -v } else { v })
 }
 
-fn dr_cr_unset_message(col_name: &str) -> String {
+pub(crate) fn dr_cr_unset_message(col_name: &str) -> String {
     format!(
         "Column '{}' has Dr/Cr amounts. Choose 'Dr is +' or 'Cr is +' for it in Schema & Ingestion.",
         col_name
@@ -2697,44 +2697,7 @@ pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<L
         TransformStep::RenameColumn { old_name, new_name } => Ok(lf.rename([old_name.as_str()], [new_name.as_str()])),
         TransformStep::RoundColumn { column, mode, places } => crate::round::apply_round(lf, column, *mode, *places),
         s @ (TransformStep::ChangeCase { .. } | TransformStep::TrimText { .. } | TransformStep::FormulaColumn { .. } | TransformStep::CheckTotal { .. }) => crate::text_steps::apply(lf, s),
-        TransformStep::ConvertToNumber { columns } => {
-            let mut lf = lf;
-            let schema = lf
-                .collect_schema()
-                .context("Could not read the column types for Set to Number")?;
-            let mut exprs: Vec<Expr> = Vec::with_capacity(columns.len());
-            for c in columns {
-                if schema.get(c.as_str()).is_none() {
-                    anyhow::bail!("Set to Number: column '{}' does not exist at this step.", c);
-                }
-                let name = c.clone();
-                exprs.push(
-                    col(c.as_str())
-                        .cast(DataType::String)
-                        .map(
-                            move |s: Series| {
-                                let ca = s.str()?;
-                                let mut out: Vec<Option<f64>> = Vec::with_capacity(ca.len());
-                                for v in ca.into_iter() {
-                                    out.push(match v.map(|v| parse_banking_amount(v, SignConvention::Unset, true)) {
-                                        Some(AmountCell::Value(x)) => Some(x),
-                                        Some(AmountCell::NeedsSignConvention) => {
-                                            return Err(PolarsError::ComputeError(
-                                                dr_cr_unset_message(&name).into(),
-                                            ))
-                                        }
-                                        _ => None,
-                                    });
-                                }
-                                Ok(Some(Float64Chunked::from_iter(out).into_series()))
-                            },
-                            GetOutput::from_type(DataType::Float64),
-                        )
-                        .alias(c.as_str()),
-                );
-            }
-            Ok(lf.with_columns(exprs))
-        }
+        TransformStep::ConvertToNumber { columns } => crate::to_number::apply(lf, columns),
         TransformStep::SortRows { levels } => {
             if levels.is_empty() {
                 return Ok(lf);
