@@ -67,6 +67,8 @@ pub(crate) enum PivotAct {
     NewPivot,
     SelectTab(usize),
     CloseTab(usize),
+    /// Rename the tab with this id in place.
+    Rename(u64),
     Inspector(crate::ui::v6::pivots_inspector::InspectorAct),
 }
 
@@ -87,6 +89,18 @@ impl MicroParquetApp {
     /// The page: the active tab is a pivot (the first one when it is not).
     pub(crate) fn render_pivots_page(&mut self, ui: &mut egui::Ui) {
         let m = colours(self.dark_mode);
+        // a double-clicked cell's rows open as a table: once the worker has made it, the Data page shows it
+        if let Some((id, count)) = self.shell6.pivots_page.rows_pending {
+            let opened = self.tabs.len() > count;
+            if opened || !(self.jobs.is_busy(JobKey::tab(JobKind::ShowRows, id)) || self.jobs.kind_busy(JobKind::Load)) {
+                self.shell6.pivots_page.rows_pending = None;
+                if opened && self.tabs.get(self.active_tab).is_some_and(|t| !self.tab_is_pivot(self.active_tab) && !self.chart_tabs.contains_key(&t.id)) {
+                    self.activate_panel6(micro_parquet::shell6::Panel6::Data);
+                    ui.ctx().request_repaint();
+                    return;
+                }
+            }
+        }
         let entries = self.pivot_entries();
         if let Some(first) = entries.first() {
             if !entries.iter().any(|e| e.tab_idx == self.active_tab) {
@@ -120,11 +134,16 @@ impl MicroParquetApp {
         let canvas = egui::Rect::from_min_max(main.min, egui::pos2(main.right(), tabs_bar.top()));
         self.pivot_canvas(ui, canvas, &m, active.as_ref(), has_table(self), &mut rects);
         self.pivot_tab_bar(ui, tabs_bar, &m, &entries, read_only, &mut acts, &mut rects);
+        self.ws.hint_rects = rects;
         if show_inspector {
             let side = egui::Rect::from_min_max(egui::pos2(body.right() - inspector_w, body.top()), body.max);
             self.pivot_inspector(ui, side, &m, spec.as_ref(), &mut acts);
+            self.render_pivot_popover(ui.ctx(), &m);
+        } else {
+            self.close_pivot_popover();
         }
-        self.ws.hint_rects = rects;
+        let drawn = super::pivots_inspector::take_drawn(ui.ctx());
+        self.ws.hint_rects.extend(drawn);
         for a in acts {
             self.apply_pivot_act(ui.ctx(), a);
         }
@@ -242,14 +261,17 @@ impl MicroParquetApp {
         ui.painter().hline(bar.x_range(), bar.top() + 0.5, theme::line(c.border));
         let cy = bar.center().y;
         let mut x = bar.left() + theme::PIV_TABS_PAD_X;
-        let many = entries.len() > 1;
         for e in entries {
             let on = e.tab_idx == self.active_tab;
             let family = if on { theme::family_semibold() } else { theme::family_medium() };
             let ink = if on { c.accent } else { c.text2 };
-            let g = galley(ui, &e.title, theme::PIV_TAB_TEXT, family, ink, Some(theme::PIV_TAB_MAX_TEXT_W));
-            let close_w = if many && !read_only { theme::PIV_TAB_GAP + theme::PIV_TAB_CLOSE } else { 0.0 };
-            let w = g.size().x + 2.0 * theme::PIV_TAB_PAD_X + close_w + 2.0;
+            let Some(id) = self.tabs.get(e.tab_idx).map(|t| t.id) else { continue };
+            let renaming = self.renaming_tab(id);
+            let g = galley(ui, &e.title, theme::PIV_TAB_TEXT, family.clone(), ink, Some(theme::PIV_TAB_MAX_TEXT_W));
+            let text_w = if renaming { g.size().x.max(theme::PIV_TAB_RENAME_W) } else { g.size().x };
+            // the prototype hides the cross of the only pivot; here a pivot is deleted only from this bar, so every tab has one
+            let close_w = if !read_only && !renaming { theme::PIV_TAB_GAP + theme::PIV_TAB_CLOSE } else { 0.0 };
+            let w = text_w + 2.0 * theme::PIV_TAB_PAD_X + close_w + 2.0;
             let r = egui::Rect::from_min_size(egui::pos2(x, cy - theme::PIV_TAB_H * 0.5), egui::vec2(w, theme::PIV_TAB_H));
             x = r.right() + theme::PIV_TABS_GAP;
             if x > bar.right() {
@@ -262,19 +284,33 @@ impl MicroParquetApp {
             } else if resp.hovered() {
                 ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.hover);
             }
-            ui.painter().galley(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), g, ink);
             rects.push((format!("Pivot {}", e.title), r));
+            if renaming {
+                let tr = egui::Rect::from_min_size(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), egui::vec2(text_w, g.size().y));
+                self.tab_rename_box(ui, tr, id, egui::FontId::new(theme::PIV_TAB_TEXT, family), ink);
+                continue;
+            }
+            ui.painter().galley(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), g, ink);
             if close_w > 0.0 {
                 let cr = egui::Rect::from_center_size(egui::pos2(r.right() - theme::PIV_TAB_PAD_X - theme::PIV_TAB_CLOSE * 0.5 - 1.0, cy), egui::Vec2::splat(theme::PIV_TAB_CLOSE + 4.0));
                 let cresp = ui.interact(cr, ui.id().with(("piv_tab_x", e.tab_idx)), egui::Sense::click());
                 let alpha = if cresp.hovered() { 1.0 } else { 0.6 };
                 ui.painter().text(cr.center(), egui::Align2::CENTER_CENTER, theme::ph::X, egui::FontId::proportional(theme::PIV_TAB_CLOSE), ink.gamma_multiply(alpha));
-                if cresp.clicked() {
+                rects.push((format!("Close {}", e.title), cr));
+                if cresp.on_hover_text("Delete this pivot").clicked() {
                     acts.push(PivotAct::CloseTab(e.tab_idx));
                     continue;
                 }
             }
-            if resp.clicked() && !on {
+            let resp = resp.on_hover_text(format!("{}\n{}", e.title, super::page_tabs::words::TIP));
+            match super::page_tabs::tab_menu(&resp, !read_only) {
+                Some(super::page_tabs::TabMenuPick::Rename) => acts.push(PivotAct::Rename(id)),
+                Some(super::page_tabs::TabMenuPick::Delete) => acts.push(PivotAct::CloseTab(e.tab_idx)),
+                None => {}
+            }
+            if resp.double_clicked() && !read_only {
+                acts.push(PivotAct::Rename(id));
+            } else if resp.clicked() && !on {
                 acts.push(PivotAct::SelectTab(e.tab_idx));
             }
         }
@@ -311,7 +347,7 @@ impl MicroParquetApp {
             PivotAct::Layout(l) => self.set_pivot_layout(l),
             PivotAct::Totals => self.toggle_pivot_totals(),
             PivotAct::SortLists => self.run_command(ctx, CommandId::SortLists),
-            PivotAct::Promote => self.run_command(ctx, CommandId::ChartThis),
+            PivotAct::Promote => self.promote_active_pivot(),
             PivotAct::ToDashboard => self.send_active_pivot(true),
             PivotAct::ToReport => self.send_active_pivot(false),
             PivotAct::Copy => self.run_command(ctx, CommandId::CopyTable),
@@ -326,16 +362,10 @@ impl MicroParquetApp {
                 },
             ),
             PivotAct::NewPivot => {
-                // the builder reads the active tab: a table, never a pivot
-                let active_ok = self.tabs.get(self.active_tab).is_some_and(|t| !self.tab_is_pivot(self.active_tab) && !self.chart_tabs.contains_key(&t.id));
-                if !active_ok {
-                    if let Some(i) = self.first_plain_table() {
-                        self.active_tab = i;
-                    }
-                }
-                self.run_command(ctx, CommandId::Pivot);
+                self.new_pivot();
             }
             PivotAct::SelectTab(i) => {
+                self.close_pivot_popover();
                 if i < self.tabs.len() {
                     self.active_tab = i;
                     self.selected_column = None;
@@ -343,6 +373,12 @@ impl MicroParquetApp {
                 }
             }
             PivotAct::CloseTab(i) => self.close_tab_by_user(i),
+            PivotAct::Rename(id) => {
+                if let Some(i) = self.tab_position(id) {
+                    self.active_tab = i;
+                }
+                self.start_tab_rename(id);
+            }
             PivotAct::Inspector(a) => self.apply_inspector_act(a),
         }
     }

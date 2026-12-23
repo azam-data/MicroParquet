@@ -868,7 +868,7 @@ fn bold_check(ui: &mut egui::Ui, m: &Mc, on: &mut bool, label: &str, why: Option
 /// The prototype's checkbox (`input[type="checkbox"]`: 14 px, 3 px corners, 1.5 px border-strong, accent fill and a white tick
 /// when on) or radio (`input[type="radio"]`: 14 px ring, accent ring and 7 px dot when on), with its label beside it
 /// in `font`. Returns a changed response when clicked.
-fn proto_choice(ui: &mut egui::Ui, m: &Mc, on: &mut bool, label: &str, check: bool, font: egui::FontId, why: Option<&str>) -> egui::Response {
+pub(crate) fn proto_choice(ui: &mut egui::Ui, m: &Mc, on: &mut bool, label: &str, check: bool, font: egui::FontId, why: Option<&str>) -> egui::Response {
     let c = &m.c;
     let (size, family) = (font.size, font.family);
     let g = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::new(size, family), c.text);

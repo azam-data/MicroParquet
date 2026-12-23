@@ -347,6 +347,10 @@ impl MicroParquetApp {
                 self.active_tool = ActiveToolModal::ManageColumns;
             }
             CommandId::CalcColumn => self.active_tool = ActiveToolModal::MathFormula,
+            // v6: a pivot is made and built on the Pivots page, never in the Classic layout's dialog
+            CommandId::Pivot if self.use_shell6_rail => {
+                self.new_pivot();
+            }
             CommandId::Pivot => {
                 self.init_tool_defaults_from_active_tab();
                 self.open_pivot_builder(None, false);

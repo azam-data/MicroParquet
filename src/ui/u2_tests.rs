@@ -140,6 +140,8 @@ fn u2_the_pivot_builder_gives_the_preview_the_dialogs_width_and_bigger_preview_g
         for dark in darks() {
             let mut s = Shot::new("pivot", size, dark);
             let what = s.what.clone();
+            // v6 Q2: the pivot dialog is the Classic layout's (the new shell builds pivots on the Pivots page)
+            s.app.use_shell6_rail = false;
             s.app.run_command(&s.ctx, CommandId::Pivot);
             s.draw(4);
             s.app.add_pivot_field(category_col(), Area::Rows);

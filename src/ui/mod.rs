@@ -76,6 +76,7 @@ pub mod pivot_bar;
 pub mod library;
 pub mod visuals_shelf;
 pub mod pivot_builder;
+pub mod pivot_value_ui;
 pub mod pivot_layout;
 pub mod prelude;
 pub mod project;
@@ -227,6 +228,8 @@ mod v6_m1_tests;
 mod v6_m2_tests;
 #[cfg(test)]
 mod v6_m3_tests;
+#[cfg(test)]
+mod v6_q2_tests;
 #[cfg(test)]
 mod v6_b1_tests;
 #[cfg(test)]

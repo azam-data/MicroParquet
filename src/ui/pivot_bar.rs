@@ -99,7 +99,7 @@ impl MicroParquetApp {
         true
     }
 
-    fn open_bar_popup(&mut self, field: &str) {
+    pub(crate) fn open_bar_popup(&mut self, field: &str) {
         let Some((i, _)) = self.active_pivot() else {
             return;
         };
