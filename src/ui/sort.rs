@@ -153,7 +153,7 @@ impl MicroParquetApp {
                                     }
                                 });
                             let order_text = l.order.label();
-                            egui::ComboBox::from_id_salt(("sort_order", i)).width(theme::FIELD_W_SORT_ORDER).selected_text(order_text).show_ui(ui, |ui| {
+                            crate::ui::kit::controls::combo::from_id_salt(("sort_order", i)).width(theme::FIELD_W_SORT_ORDER).selected_text(order_text).show_ui(ui, |ui| {
                                 ui.selectable_value(&mut l.order, SortOrder::Natural, "Natural");
                                 for list in &saved_lists {
                                     let o = SortOrder::from_list(list);
@@ -164,8 +164,8 @@ impl MicroParquetApp {
                                     ui.selectable_value(&mut l.order, o.clone(), o.label());
                                 }
                             });
-                            ui.radio_value(&mut l.descending, false, "Lowest first");
-                            ui.radio_value(&mut l.descending, true, "Highest first");
+                            crate::ui::kit::controls::radio_value(ui, &mut l.descending, false, "Lowest first");
+                            crate::ui::kit::controls::radio_value(ui, &mut l.descending, true, "Highest first");
                             if ui.add_enabled(i > 0, egui::Button::new(theme::ph::ARROW_UP)).on_hover_text("Move up").clicked() {
                                 swap = Some((i, i - 1));
                             }

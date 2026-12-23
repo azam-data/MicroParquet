@@ -258,7 +258,7 @@ impl MicroParquetApp {
                 ui.horizontal_wrapped(|ui| {
                     let cols = columns.get(self.behaviour.tab).cloned().unwrap_or_default();
                     ui.label(egui::RichText::new("History tab").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = egui::ComboBox::from_id_salt("bh_tab").width(theme::GAP_COMBO_W).selected_text(titles.get(self.behaviour.tab).cloned().unwrap_or_else(|| "(no tab)".to_string())).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("bh_tab").width(theme::GAP_COMBO_W).selected_text(titles.get(self.behaviour.tab).cloned().unwrap_or_else(|| "(no tab)".to_string())).show_ui(ui, |ui| {
                         for (t, name) in titles.iter().enumerate() {
                             ui.selectable_value(&mut self.behaviour.tab, t, name);
                         }
@@ -321,7 +321,7 @@ impl MicroParquetApp {
                             push("Product", r.rect);
                         }
                         let shown = if line.category.is_empty() { "(none)".to_string() } else { line.category.clone() };
-                        let r = egui::ComboBox::from_id_salt(("bh_cat", i)).width(theme::CF_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt(("bh_cat", i)).width(theme::CF_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
                             ui.selectable_value(&mut line.category, String::new(), "(none)");
                             for c in &categories {
                                 ui.selectable_value(&mut line.category, c.clone(), c.as_str());
@@ -330,7 +330,7 @@ impl MicroParquetApp {
                         push("Category", r.response.rect);
                         let r = ui.add(egui::TextEdit::singleline(&mut line.avg_maturity).desired_width(theme::BEHAVIOUR_CELL_W));
                         push("Average maturity", r.rect);
-                        let r = egui::ComboBox::from_id_salt(("bh_method", i)).width(theme::CF_DEFAULT_W).selected_text(line.method.label()).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt(("bh_method", i)).width(theme::CF_DEFAULT_W).selected_text(line.method.label()).show_ui(ui, |ui| {
                             for m in CoreMethod::ALL {
                                 ui.selectable_value(&mut line.method, m, m.label());
                             }

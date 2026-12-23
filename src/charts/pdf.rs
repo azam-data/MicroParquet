@@ -179,7 +179,7 @@ pub fn draw_layout(layer: &PdfLayerReference, fonts: &ChartPdfFonts, l: &ChartLa
     // texts: the baseline is a little under the middle of the line box
     for t in &l.texts {
         let font = match t.face {
-            super::layout::Face::Semibold => &fonts.semibold,
+            super::layout::Face::Semibold | super::layout::Face::Bold => &fonts.semibold,
             super::layout::Face::Regular => &fonts.regular,
         };
         layer.set_fill_color(rgb(t.colour, surface));
@@ -201,7 +201,7 @@ pub fn draw_layout(layer: &PdfLayerReference, fonts: &ChartPdfFonts, l: &ChartLa
         let n = lines.len().max(1) as f32;
         let line_h = t.rect.height() / n;
         for (i, line) in lines.iter().enumerate() {
-            let lw = measure.size(line, t.pt, t.face == super::layout::Face::Semibold).x;
+            let lw = measure.size(line, t.pt, t.face != super::layout::Face::Regular).x;
             // one line keeps the left edge of its box; several lines are centred in it
             let x = if lines.len() > 1 { t.rect.center().x - lw / 2.0 } else { t.rect.left() };
             let base = Pos2::new(x, t.rect.top() + line_h * (i as f32 + 0.5) + t.pt * 0.34);

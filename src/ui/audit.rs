@@ -78,7 +78,7 @@ impl MicroParquetApp {
                         ui.add(egui::DragValue::new(&mut self.audit.rate_max).speed(0.1)); // not a size: drag speed
                     });
                     ui.label("Audit_Exception_Flag shows the first flag; Audit_All_Flags lists every flag that applies.");
-                    ui.checkbox(
+                    crate::ui::kit::controls::checkbox(ui, 
                         &mut self.audit.only_exceptions,
                         "Show Exception Rows Only (Filter out 'OK' accounts)",
                     );

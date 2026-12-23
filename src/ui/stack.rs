@@ -42,15 +42,15 @@ impl MicroParquetApp {
                     for f in &self.stack.files_list {
                         ui.label(format!("  • {:?}", f.file_name().unwrap_or_default()));
                     }
-                    ui.checkbox(
+                    crate::ui::kit::controls::checkbox(ui, 
                         &mut self.stack.include_source,
                         "Append 'Source_File' Column to identify origin month/file",
                     );
                     ui.label("Column types (a column missing from a file is null for its rows):");
-                    ui.radio_value(&mut self.stack.schema_mode, 0, "Each file's own detected types (types must agree)");
-                    ui.radio_value(&mut self.stack.schema_mode, 1, "Apply one schema to every file: the first file's");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.stack.schema_mode, 0, "Each file's own detected types (types must agree)");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.stack.schema_mode, 1, "Apply one schema to every file: the first file's");
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut self.stack.schema_mode, 2, "Apply one schema to every file: saved .schema.json");
+                        crate::ui::kit::controls::radio_value(ui, &mut self.stack.schema_mode, 2, "Apply one schema to every file: saved .schema.json");
                         if ui.button("\u{E256} Pick...").clicked() {
                             if let Some(p) = rfd::FileDialog::new()
                                 .set_directory(&self.paths.schemas_dir)

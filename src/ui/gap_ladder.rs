@@ -231,13 +231,13 @@ impl MicroParquetApp {
                         let mut row = self.gap.rows[i].clone();
                         let cols = tab_columns.get(row.tab).cloned().unwrap_or_default();
                         let mut push = |name: &str, r: egui::Rect| rects.row_controls.push((i, name.to_string(), r));
-                        let r = egui::ComboBox::from_id_salt(("gap_tab", i)).width(theme::GAP_COMBO_W).selected_text(titles.get(row.tab).cloned().unwrap_or_default()).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt(("gap_tab", i)).width(theme::GAP_COMBO_W).selected_text(titles.get(row.tab).cloned().unwrap_or_default()).show_ui(ui, |ui| {
                             for (t, name) in titles.iter().enumerate() {
                                 ui.selectable_value(&mut row.tab, t, name);
                             }
                         });
                         push("Tab", r.response.rect);
-                        let r = egui::ComboBox::from_id_salt(("gap_role", i)).width(theme::GAP_COMBO_W).selected_text(row.role.label()).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt(("gap_role", i)).width(theme::GAP_COMBO_W).selected_text(row.role.label()).show_ui(ui, |ui| {
                             for c in [RoleChoice::Asset, RoleChoice::Liability, RoleChoice::Side] {
                                 ui.selectable_value(&mut row.role, c, c.label());
                             }
@@ -301,7 +301,7 @@ impl MicroParquetApp {
                 egui::Grid::new("gap_settings").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
                     ui.label("Bucket preset:");
                     let names: Vec<String> = self.gap.presets.iter().map(|p| p.name.clone()).collect();
-                    let r = egui::ComboBox::from_id_salt("gap_preset").width(theme::GAP_COMBO_W * 2.0).selected_text(names.get(self.gap.preset_idx).cloned().unwrap_or_default()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("gap_preset").width(theme::GAP_COMBO_W * 2.0).selected_text(names.get(self.gap.preset_idx).cloned().unwrap_or_default()).show_ui(ui, |ui| {
                         for (i, n) in names.iter().enumerate() {
                             ui.selectable_value(&mut self.gap.preset_idx, i, n);
                         }
@@ -313,17 +313,17 @@ impl MicroParquetApp {
                     rects.settings.push(("Cutoff date".to_string(), r.rect));
                     ui.end_row();
                     ui.label("");
-                    let r = ui.checkbox(&mut self.gap.null_as_sight, "Treat a blank maturity as sight (otherwise as the preset's long bucket)");
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.gap.null_as_sight, "Treat a blank maturity as sight (otherwise as the preset's long bucket)");
                     rects.settings.push(("Blank maturity".to_string(), r.rect));
                     ui.end_row();
                     ui.label("");
                     ui.horizontal_wrapped(|ui| {
-                        let r = ui.checkbox(&mut self.gap.apply_behaviour, "Apply behaviour profile");
+                        let r = crate::ui::kit::controls::checkbox(ui, &mut self.gap.apply_behaviour, "Apply behaviour profile");
                         rects.settings.push(("Apply behaviour profile".to_string(), r.rect));
                         ui.add_enabled_ui(self.gap.apply_behaviour, |ui| {
                             let files = self.gap.behaviour_files.clone();
                             let shown = if self.gap.behaviour_sel.is_empty() { "Choose a profile\u{2026}".to_string() } else { self.gap.behaviour_sel.clone() };
-                            let r = egui::ComboBox::from_id_salt("gap_behaviour").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
+                            let r = crate::ui::kit::controls::combo::from_id_salt("gap_behaviour").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
                                 for f in &files {
                                     ui.selectable_value(&mut self.gap.behaviour_sel, f.clone(), f.as_str());
                                 }
@@ -331,7 +331,7 @@ impl MicroParquetApp {
                             rects.settings.push(("Behaviour profile".to_string(), r.response.rect));
                         });
                         ui.add_enabled_ui(self.gap.apply_behaviour, |ui| {
-                            let r = ui.checkbox(&mut self.gap.stress_tdrr, "Stress: early withdrawal (TDRR)").on_hover_text("For each term-deposit product of the behaviour profile, TDRR \u{d7} its balance moves from its maturity bucket to the first bucket. The tab's name gets \"(stressed)\".");
+                            let r = crate::ui::kit::controls::checkbox(ui, &mut self.gap.stress_tdrr, "Stress: early withdrawal (TDRR)").on_hover_text("For each term-deposit product of the behaviour profile, TDRR \u{d7} its balance moves from its maturity bucket to the first bucket. The tab's name gets \"(stressed)\".");
                             rects.settings.push(("Stress TDRR".to_string(), r.rect));
                         });
                     });

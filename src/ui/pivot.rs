@@ -53,14 +53,14 @@ impl MicroParquetApp {
                 ui.strong("1. Select Row Grouping Columns:");
                 ui.horizontal_wrapped(|ui| {
                     for (cname, checked) in &mut self.pivot.group_cols {
-                        ui.checkbox(checked, cname.as_str());
+                        crate::ui::kit::controls::checkbox(ui, checked, cname.as_str());
                     }
                 });
 
                 ui.separator();
                 ui.strong(if micro_parquet::edition::HAS_BANKING { "2. Configure Value Metric & Display Format (Crore vs % vs Decimals):" } else { "2. Configure Value Metric & Display Format (plain numbers, % or decimals):" });
                 ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("piv_func")
+                    crate::ui::kit::controls::combo::from_id_salt("piv_func")
                         .selected_text(self.pivot.new_func.label())
                         .show_ui(ui, |ui| {
                             for f in AggFunc::all() {
@@ -97,7 +97,7 @@ impl MicroParquetApp {
                             .desired_width(theme::FIELD_W_VALUE),
                     );
                     ui.label("Format:");
-                    egui::ComboBox::from_id_salt("piv_fmt")
+                    crate::ui::kit::controls::combo::from_id_salt("piv_fmt")
                         .selected_text(self.pivot.new_fmt.fmt_type.label())
                         .show_ui(ui, |ui| {
                             for ft in MetricFormatType::all() {
@@ -145,7 +145,7 @@ impl MicroParquetApp {
                 ui.horizontal(|ui| {
                     ui.label("Top-N Limit (0 = All Rows):");
                     ui.add(egui::DragValue::new(&mut self.pivot.top_n).range(0..=10000));
-                    ui.checkbox(&mut self.pivot.open_in_new_tab, "Open Pivot in New Tab");
+                    crate::ui::kit::controls::checkbox(ui, &mut self.pivot.open_in_new_tab, "Open Pivot in New Tab");
                 });
 
             });

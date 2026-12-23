@@ -124,7 +124,7 @@ impl MicroParquetApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("New Column Name:");
                         ui.text_edit_singleline(&mut self.cond.new_col);
-                        ui.checkbox(&mut self.cond.as_float, "Output as Numeric (Float64)");
+                        crate::ui::kit::controls::checkbox(ui, &mut self.cond.as_float, "Output as Numeric (Float64)");
                     });
                     ui.separator();
 
@@ -143,7 +143,7 @@ impl MicroParquetApp {
                                     });
                             });
                             theme::sized_combo(ui, theme::COND_OP_W, |ui| {
-                                egui::ComboBox::from_id_salt(format!("cc_op_{}", idx))
+                                crate::ui::kit::controls::combo::from_id_salt(format!("cc_op_{}", idx))
                                     .width(theme::COND_OP_W)
                                     .selected_text(rule.op.label())
                                     .show_ui(ui, |ui| {
@@ -155,7 +155,7 @@ impl MicroParquetApp {
                             if !matches!(rule.op, FilterOp::IsNull | FilterOp::IsNotNull) {
                                 // the right-hand side: a value, or another column
                                 theme::sized_combo(ui, theme::COND_KIND_W, |ui| {
-                                    egui::ComboBox::from_id_salt(format!("cc_rhs_{}", idx))
+                                    crate::ui::kit::controls::combo::from_id_salt(format!("cc_rhs_{}", idx))
                                         .width(theme::COND_KIND_W)
                                         .selected_text(if rule.compare_is_col { "column" } else { "value" })
                                         .show_ui(ui, |ui| {

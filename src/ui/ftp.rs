@@ -137,19 +137,19 @@ impl MicroParquetApp {
                                 }
                             });
                     });
-                    ui.checkbox(
+                    crate::ui::kit::controls::checkbox(ui, 
                         &mut self.ftp.is_liability,
                         "Liability Book (Deposits/Borrowings: Spread = FTP Rate - Account Rate)",
                     );
                     ui.separator();
                     ui.strong("Yield curve:");
-                    ui.radio_value(&mut self.ftp.curve_source, CurveSource::Origination, "Stored curves (origination date): each deal's own curve, the latest on or before its open date");
-                    ui.add_enabled(self.ftp.curve_source == CurveSource::Origination, egui::Checkbox::new(&mut self.ftp.use_earliest, "Use the earliest curve for older deals"));
+                    crate::ui::kit::controls::radio_value(ui, &mut self.ftp.curve_source, CurveSource::Origination, "Stored curves (origination date): each deal's own curve, the latest on or before its open date");
+                    ui.add_enabled_ui(self.ftp.curve_source == CurveSource::Origination, |ui| crate::ui::kit::controls::checkbox(ui, &mut self.ftp.use_earliest, "Use the earliest curve for older deals"));
                     ui.horizontal_wrapped(|ui| {
-                        ui.radio_value(&mut self.ftp.curve_source, CurveSource::FixedDate, "Stored curve on or before one date:");
+                        crate::ui::kit::controls::radio_value(ui, &mut self.ftp.curve_source, CurveSource::FixedDate, "Stored curve on or before one date:");
                         ui.add_enabled(self.ftp.curve_source == CurveSource::FixedDate, egui::TextEdit::singleline(&mut self.ftp.fixed_date).hint_text("YYYY-MM-DD").desired_width(theme::GAP_COMBO_NARROW_W));
                     });
-                    ui.radio_value(&mut self.ftp.curve_source, CurveSource::Typed, "Ad-hoc curve (typed below)");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.ftp.curve_source, CurveSource::Typed, "Ad-hoc curve (typed below)");
                     if self.ftp.curve_source != CurveSource::Typed {
                         ui.horizontal(|ui| {
                             ui.label("Currency:");
@@ -182,7 +182,7 @@ impl MicroParquetApp {
                     ui.horizontal(|ui| {
                         ui.label("Rate between tenor points:");
                         for m in [FtpInterpolation::Linear, FtpInterpolation::NextPointUp] {
-                            ui.radio_value(&mut self.ftp.interpolation, m, m.label());
+                            crate::ui::kit::controls::radio_value(ui, &mut self.ftp.interpolation, m, m.label());
                         }
                     });
                     if self.ftp.curve_source == CurveSource::Typed {

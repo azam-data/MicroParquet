@@ -129,7 +129,7 @@ impl MicroParquetApp {
                         ui.label("Preset:");
                         let mut picked: Option<RateBandDef> = None;
                         theme::sized_combo(ui, theme::RATE_PRESET_W, |ui| {
-                            egui::ComboBox::from_id_salt("rb_preset")
+                            crate::ui::kit::controls::combo::from_id_salt("rb_preset")
                                 .width(theme::RATE_PRESET_W)
                                 .selected_text(if self.rate_band.preset_name.is_empty() { "choose a preset" } else { self.rate_band.preset_name.as_str() })
                                 .show_ui(ui, |ui| {
@@ -183,11 +183,10 @@ impl MicroParquetApp {
                     }
                     ui.add_space(theme::SPACE_S);
                     ui.label("A rate on a band's edge goes to:");
-                    ui.radio_value(&mut self.rate_band.lower_inclusive, false, "the lower band: (a, b], so 9.00 falls in 8%\u{2013}9%");
-                    ui.radio_value(&mut self.rate_band.lower_inclusive, true, "the upper band: [a, b), so 9.00 falls in 9%\u{2013}10%");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.rate_band.lower_inclusive, false, "the lower band: (a, b], so 9.00 falls in 8%\u{2013}9%");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.rate_band.lower_inclusive, true, "the upper band: [a, b), so 9.00 falls in 9%\u{2013}10%");
                     ui.add_space(theme::SPACE_S);
-                    let r = ui
-                        .checkbox(&mut self.rate_band.numbered, "Number the bands (09. 8%\u{2013}9%)")
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.rate_band.numbered, "Number the bands (09. 8%\u{2013}9%)")
                         .on_hover_text("Off: the labels read 8%\u{2013}9% and pivots, charts and sorts put them in band order. On: the labels start with a number, as in earlier versions, so they also sort in band order as plain text.");
                     self.rate_band.numbered_rect = Some(r.rect);
                     ui.separator();

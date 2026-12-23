@@ -195,7 +195,7 @@ fn measure_summary(m: &NamedMeasure) -> String {
 }
 
 fn combo_field<T: PartialEq + Copy>(ui: &mut egui::Ui, id: (&str, &str), width: f32, shown: &str, current: &mut T, options: &[(T, String)], rects: &mut MeasureRects, name: &str) {
-    let r = egui::ComboBox::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
+    let r = crate::ui::kit::controls::combo::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
         for (v, label) in options {
             if ui.selectable_label(*current == *v, label).clicked() {
                 *current = *v;
@@ -207,7 +207,7 @@ fn combo_field<T: PartialEq + Copy>(ui: &mut egui::Ui, id: (&str, &str), width: 
 
 fn text_combo(ui: &mut egui::Ui, id: (&str, usize), width: f32, current: &mut String, options: &[String], rects: &mut MeasureRects, name: &str) {
     let shown = if current.is_empty() { "(choose)".to_string() } else { current.clone() };
-    let r = egui::ComboBox::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
+    let r = crate::ui::kit::controls::combo::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
         for o in options {
             if ui.selectable_label(current == o, o).clicked() {
                 *current = o.clone();
@@ -619,7 +619,7 @@ impl MicroParquetApp {
                                 rects.names.push((id.clone(), r.rect));
                             });
                             let shown = current.map(|t| t.label()).unwrap_or(NOT_TAGGED);
-                            let combo = egui::ComboBox::from_id_salt(("measure_tag", key.as_str(), c.as_str())).width(theme::MEASURE_TAG_W).selected_text(shown).show_ui(ui, |ui| {
+                            let combo = crate::ui::kit::controls::combo::from_id_salt(("measure_tag", key.as_str(), c.as_str())).width(theme::MEASURE_TAG_W).selected_text(shown).show_ui(ui, |ui| {
                                 if ui.selectable_label(current.is_none(), NOT_TAGGED).clicked() {
                                     set = Some((key.clone(), c.clone(), None));
                                 }

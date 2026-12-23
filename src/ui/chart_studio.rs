@@ -239,7 +239,7 @@ impl MicroParquetApp {
                     }
                 });
                 ui.horizontal(|ui| {
-                    let r = ui.checkbox(&mut change, "A signed change between two totals (a bridge)");
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut change, "A signed change between two totals (a bridge)");
                     rects.waterfall_box = Some(r.rect);
                     let b = ui.button("Suggest");
                     rects.suggest = Some(b.rect);
@@ -703,7 +703,7 @@ impl MicroParquetApp {
                 let last = snaps.len().saturating_sub(1);
                 for (i, e) in snaps.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
-                        let r = ui.add(egui::Checkbox::new(&mut e.checked, &e.name));
+                        let r = crate::ui::kit::controls::checkbox(ui, &mut e.checked, &e.name);
                         rects.push((format!("Snapshot {i}"), r.rect));
                         let b = ui.add_enabled(i > 0, egui::Button::new("\u{2191}")).on_hover_text("Move up");
                         rects.push((format!("Up {i}"), b.rect));
@@ -725,7 +725,7 @@ impl MicroParquetApp {
                 }
                 for (i, e) in entries.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
-                        let r = ui.add_enabled(e.problem.is_none(), egui::Checkbox::new(&mut e.checked, &e.name));
+                        let r = ui.add_enabled_ui(e.problem.is_none(), |ui| crate::ui::kit::controls::checkbox(ui, &mut e.checked, &e.name)).inner;
                         rects.push((format!("Chart {i}"), r.rect));
                         if let Some(p) = &e.problem {
                             ui.label(egui::RichText::new(format!("not used: {p}")).size(theme::TEXT_LABEL).color(tk.warning));
@@ -793,7 +793,7 @@ impl MicroParquetApp {
             egui::Grid::new("chart_shape").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
                 if spec.kind == ChartKind::Bar {
                     ui.label("Layout");
-                    let r = egui::ComboBox::from_id_salt("chart_layout").width(combo_w).selected_text(if spec.horizontal { "Bars (horizontal)" } else { "Columns" }).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_layout").width(combo_w).selected_text(if spec.horizontal { "Bars (horizontal)" } else { "Columns" }).show_ui(ui, |ui| {
                         ui.selectable_value(&mut spec.horizontal, false, "Columns");
                         ui.selectable_value(&mut spec.horizontal, true, "Bars (horizontal)");
                     });
@@ -807,7 +807,7 @@ impl MicroParquetApp {
                         Stack::Stacked => "Stacked",
                         Stack::Percent => "100% stacked",
                     };
-                    let r = egui::ComboBox::from_id_salt("chart_stack").width(combo_w).selected_text(text).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_stack").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                         ui.selectable_value(&mut spec.stack, Stack::Grouped, "Side by side");
                         ui.selectable_value(&mut spec.stack, Stack::Stacked, "Stacked");
                         ui.selectable_value(&mut spec.stack, Stack::Percent, "100% stacked");
@@ -817,7 +817,7 @@ impl MicroParquetApp {
                 }
                 if spec.kind == ChartKind::Line {
                     ui.label("Line");
-                    let r = ui.checkbox(&mut spec.stepped, "Stepped");
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut spec.stepped, "Stepped");
                     rects.fields.push(("Stepped".to_string(), r.rect));
                     ui.end_row();
                 }
@@ -848,7 +848,7 @@ impl MicroParquetApp {
                         micro_parquet::charts::spec::WaterfallMode::StartStepsEnd => "First = start, last = end",
                         micro_parquet::charts::spec::WaterfallMode::StartSteps => "First = start, end calculated",
                     };
-                    let r = egui::ComboBox::from_id_salt("chart_wf").width(combo_w).selected_text(text).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_wf").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                         ui.selectable_value(&mut spec.waterfall, micro_parquet::charts::spec::WaterfallMode::StartStepsEnd, "First = start, last = end");
                         ui.selectable_value(&mut spec.waterfall, micro_parquet::charts::spec::WaterfallMode::StartSteps, "First = start, end calculated");
                     });
@@ -869,7 +869,7 @@ impl MicroParquetApp {
                 }
                 ui.label("Highlight");
                 let shown = spec.highlight.clone().unwrap_or_else(|| "(none)".to_string());
-                let r = egui::ComboBox::from_id_salt("chart_highlight").width(combo_w).selected_text(shown).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_highlight").width(combo_w).selected_text(shown).show_ui(ui, |ui| {
                     ui.selectable_value(&mut spec.highlight, None, "(none)");
                     for n in names.iter().take(60) {
                         ui.selectable_value(&mut spec.highlight, Some(n.clone()), n);
@@ -879,7 +879,7 @@ impl MicroParquetApp {
                 ui.end_row();
                 // ---- text size: labels, ticks, axis names and legend (titles keep their size)
                 ui.label("Text size");
-                let r = egui::ComboBox::from_id_salt("chart_text_size").width(combo_w).selected_text(spec.text_size.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_text_size").width(combo_w).selected_text(spec.text_size.label()).show_ui(ui, |ui| {
                     for z in micro_parquet::charts::spec::TextSize::all() {
                         ui.selectable_value(&mut spec.text_size, *z, z.label());
                     }
@@ -899,7 +899,7 @@ impl MicroParquetApp {
                 ui.end_row();
                 // ---- data labels: which, how many decimals, which unit, and the % of share views
                 ui.label("Data labels");
-                let r = egui::ComboBox::from_id_salt("chart_labels_mode").width(combo_w).selected_text(spec.labels.mode.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_labels_mode").width(combo_w).selected_text(spec.labels.mode.label()).show_ui(ui, |ui| {
                     for m in micro_parquet::charts::spec::LabelMode::all() {
                         ui.selectable_value(&mut spec.labels.mode, *m, m.label());
                     }
@@ -910,7 +910,7 @@ impl MicroParquetApp {
                 let mut custom = spec.labels.decimals.is_some();
                 let mut d = spec.labels.decimals.unwrap_or(self.global_decimals).min(4);
                 ui.horizontal(|ui| {
-                    let c = ui.checkbox(&mut custom, "");
+                    let c = crate::ui::kit::controls::checkbox(ui, &mut custom, "");
                     rects.fields.push(("Label decimals set".to_string(), c.rect));
                     let r = ui.add_enabled(custom, egui::DragValue::new(&mut d).range(0..=4).speed(0.2)); // not a size: a drag speed
                     rects.fields.push(("Label decimals".to_string(), r.rect));
@@ -921,7 +921,7 @@ impl MicroParquetApp {
                 spec.labels.decimals = custom.then_some(d);
                 ui.end_row();
                 ui.label("Label unit");
-                let r = egui::ComboBox::from_id_salt("chart_labels_unit").width(combo_w).selected_text(spec.labels.unit.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_labels_unit").width(combo_w).selected_text(spec.labels.unit.label()).show_ui(ui, |ui| {
                     for u in micro_parquet::charts::spec::LabelUnit::all() {
                         ui.selectable_value(&mut spec.labels.unit, *u, u.label());
                     }
@@ -929,14 +929,14 @@ impl MicroParquetApp {
                 rects.fields.push(("Label unit".to_string(), r.response.rect));
                 ui.end_row();
                 ui.label("Percent labels");
-                let r = ui.checkbox(&mut spec.labels.percent, "On share views");
+                let r = crate::ui::kit::controls::checkbox(ui, &mut spec.labels.percent, "On share views");
                 rects.fields.push(("Percent labels".to_string(), r.rect));
                 ui.end_row();
                 // ---- the value of each segment inside it, for stacked and 100% stacked columns and bars (Phase 8 W11)
                 let stacked_bar = spec.kind == ChartKind::Bar && matches!(spec.stack, Stack::Stacked | Stack::Percent);
                 ui.label("Segment labels");
                 let r = ui.add_enabled_ui(stacked_bar, |ui| {
-                    egui::ComboBox::from_id_salt("chart_segment_labels").width(combo_w).selected_text(if spec.inside_labels { "On" } else { "Off" }).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt("chart_segment_labels").width(combo_w).selected_text(if spec.inside_labels { "On" } else { "Off" }).show_ui(ui, |ui| {
                         ui.selectable_value(&mut spec.inside_labels, false, "Off");
                         ui.selectable_value(&mut spec.inside_labels, true, "On");
                     })
@@ -958,7 +958,7 @@ impl MicroParquetApp {
                 let table_reason = spec.data_table_reason();
                 ui.label("Data table");
                 let r = ui.add_enabled_ui(table_reason.is_none(), |ui| {
-                    egui::ComboBox::from_id_salt("chart_data_table").width(combo_w).selected_text(spec.data_table.label()).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt("chart_data_table").width(combo_w).selected_text(spec.data_table.label()).show_ui(ui, |ui| {
                         for d in micro_parquet::charts::spec::DataTable::all() {
                             ui.selectable_value(&mut spec.data_table, d, d.label());
                         }
@@ -1025,7 +1025,7 @@ impl MicroParquetApp {
                     rects.fields.push((format!("Line {i} value"), r.rect));
                     let r = ui.add(egui::TextEdit::singleline(&mut rl.label).hint_text("label").desired_width(theme::CHART_REF_LABEL_W));
                     rects.fields.push((format!("Line {i} label"), r.rect));
-                    let r = egui::ComboBox::from_id_salt(("chart_ref_status", i)).width(theme::CHART_COMBO_NARROW_W).selected_text(rl.status.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt(("chart_ref_status", i)).width(theme::CHART_COMBO_NARROW_W).selected_text(rl.status.label()).show_ui(ui, |ui| {
                         for s in Status::all() {
                             ui.selectable_value(&mut rl.status, *s, s.label());
                         }
@@ -1057,7 +1057,7 @@ impl MicroParquetApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!("{}", i + 1));
                     let shown = if n.category.is_empty() { "Choose\u{2026}".to_string() } else { n.category.clone() };
-                    let r = egui::ComboBox::from_id_salt(("chart_note_cat", i)).width(theme::CHART_COMBO_NARROW_W).selected_text(shown).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt(("chart_note_cat", i)).width(theme::CHART_COMBO_NARROW_W).selected_text(shown).show_ui(ui, |ui| {
                         // a note whose category is not on the chart now stays listed, so it can be seen and removed
                         if !n.category.is_empty() && !cats.contains(&n.category) {
                             let (keep, text) = (n.category.clone(), format!("{} (not on the chart now)", n.category));
@@ -1098,7 +1098,7 @@ impl MicroParquetApp {
                 ui.label("Show as");
                 let cur = spec.measures.first().map(|m| m.transform).unwrap_or(Transform::None);
                 let mut now = cur;
-                let r = egui::ComboBox::from_id_salt("chart_transform").width(combo_w).selected_text(cur.label()).show_ui(ui, |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_transform").width(combo_w).selected_text(cur.label()).show_ui(ui, |ui| {
                     for t in [Transform::None, Transform::ShareOfTotal, Transform::ShareOfCategory, Transform::ShareOfSeries, Transform::RunningSum] {
                         ui.selectable_value(&mut now, t, t.label());
                     }
@@ -1149,7 +1149,7 @@ impl MicroParquetApp {
                         }
                     });
                     rects.fields.push((format!("Measure {} column", k + 2), r.response.rect));
-                    let r = egui::ComboBox::from_id_salt(("chart_m_agg", k)).width(theme::CHART_COMBO_NARROW_W).selected_text(m.agg.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt(("chart_m_agg", k)).width(theme::CHART_COMBO_NARROW_W).selected_text(m.agg.label()).show_ui(ui, |ui| {
                         for a in ChartAgg::all() {
                             ui.selectable_value(&mut m.agg, *a, a.label());
                         }

@@ -120,7 +120,7 @@ impl MicroParquetApp {
                 let s = &mut self.cl1;
                 ui.horizontal_wrapped(|ui| {
                     field_label(ui, &tk, "Loan category");
-                    let a = ui.radio_value(&mut s.category_by_col, false, "Same for every row:");
+                    let a = crate::ui::kit::controls::radio_value(ui, &mut s.category_by_col, false, "Same for every row:");
                     rects.controls.push(("Same category".to_string(), a.rect));
                     ui.add_enabled_ui(!s.category_by_col, |ui| {
                         let r = text_combo(ui, "cl1_fixed", &mut s.fixed_category, &categories, theme::CF_COMBO_W);
@@ -129,7 +129,7 @@ impl MicroParquetApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.add_space(theme::SPACE_L);
-                    let b = ui.radio_value(&mut s.category_by_col, true, "From the column:");
+                    let b = crate::ui::kit::controls::radio_value(ui, &mut s.category_by_col, true, "From the column:");
                     rects.controls.push(("Category from column".to_string(), b.rect));
                     ui.add_enabled_ui(s.category_by_col, |ui| {
                         let r = col_combo(ui, "cl1_cat", &mut s.category_col, &cols, false);

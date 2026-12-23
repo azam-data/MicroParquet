@@ -284,7 +284,7 @@ impl MicroParquetApp {
                         if c.lookup.as_ref().is_some_and(|l| l.name != c.column) {
                             c.lookup = None;
                         }
-                        let r = egui::ComboBox::from_id_salt(("flt_op", i))
+                        let r = crate::ui::kit::controls::combo::from_id_salt(("flt_op", i))
                             .width(theme::FIELD_W_OP)
                             .height(theme::CHART_PICKER_POPUP_H)
                             .selected_text(c.op.label())
@@ -302,7 +302,7 @@ impl MicroParquetApp {
                         if c.op.supports_part() && date_cols.contains(&c.column) {
                             let shown = c.part.as_ref().map(|p| p.part.label()).unwrap_or("Date");
                             let before = c.part.clone();
-                            let r = egui::ComboBox::from_id_salt(("flt_by", i)).width(theme::FIELD_W_OP).height(theme::CHART_PICKER_POPUP_H).selected_text(format!("By {}", shown)).show_ui(ui, |ui| {
+                            let r = crate::ui::kit::controls::combo::from_id_salt(("flt_by", i)).width(theme::FIELD_W_OP).height(theme::CHART_PICKER_POPUP_H).selected_text(format!("By {}", shown)).show_ui(ui, |ui| {
                                 if ui.selectable_label(c.part.is_none(), "Date").clicked() {
                                     c.part = None;
                                 }
@@ -438,12 +438,12 @@ impl MicroParquetApp {
                 ui.add_space(theme::SPACE_S);
                 ui.horizontal(|ui| {
                     ui.label("Rows must meet");
-                    ui.radio_value(&mut self.filter.join, GroupJoin::And, "all conditions (and)");
-                    ui.radio_value(&mut self.filter.join, GroupJoin::Or, "any condition (or)");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.filter.join, GroupJoin::And, "all conditions (and)");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.filter.join, GroupJoin::Or, "any condition (or)");
                 });
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut self.filter.keep, true, "Keep matching rows");
-                    ui.radio_value(&mut self.filter.keep, false, "Delete matching rows");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.filter.keep, true, "Keep matching rows");
+                    crate::ui::kit::controls::radio_value(ui, &mut self.filter.keep, false, "Delete matching rows");
                 });
                 let problem = filter_problem(&self.filter.conditions);
                 if let Some(p) = &problem {

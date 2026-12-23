@@ -55,7 +55,7 @@ pub fn col_combo(ui: &mut egui::Ui, id: &str, value: &mut String, cols: &[String
 /// A combo box over fixed texts (the chosen one is the value).
 pub fn text_combo(ui: &mut egui::Ui, id: &str, value: &mut String, items: &[String], width: f32) -> egui::Rect {
     let shown = if value.trim().is_empty() { "Choose\u{2026}".to_string() } else { value.clone() };
-    let r = egui::ComboBox::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
+    let r = crate::ui::kit::controls::combo::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
         for c in items {
             ui.selectable_value(value, c.clone(), c.as_str());
         }

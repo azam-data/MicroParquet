@@ -583,14 +583,14 @@ pub const PREVIEW_ROWS: usize = 5;
 pub const PREVIEW_GRID_H: f32 = HEADER_ROW_H + PREVIEW_ROWS as f32 * (DATA_ROW_H + 6.0) + 8.0;
 pub const SCHEMA_COMBO_W: f32 = 96.0;
 pub const SCHEMA_COL_KEEP_W: f32 = 44.0;
-pub const SCHEMA_COL_REVERSE_W: f32 = 72.0;
+pub const SCHEMA_COL_REVERSE_W: f32 = 92.0;
 pub const SCHEMA_COL_NAME_W: f32 = 150.0;
 pub const SCHEMA_COL_RENAME_W: f32 = 120.0;
 pub const SCHEMA_COL_TYPE_W: f32 = 104.0;
 pub const SCHEMA_COL_TREAT_W: f32 = 104.0; // v6 D2 "Treat as"
 pub const SCHEMA_COL_PII_W: f32 = 104.0;
 pub const SCHEMA_COL_SIGN_W: f32 = 104.0;
-pub const SCHEMA_COL_FAIL_W: f32 = 72.0;
+pub const SCHEMA_COL_FAIL_W: f32 = 104.0;
 pub const SCHEMA_COL_MIN_W: f32 = 60.0;
 /// The Crore divisor and the width of a forecast overlay's month box (Analytics pane).
 pub const FORECAST_CRORE: f64 = 10_000_000.0;
@@ -1171,6 +1171,10 @@ pub fn family_bold() -> FontFamily {
 pub fn family_mono_semibold() -> FontFamily {
     FontFamily::Name("mono-semibold".into())
 }
+/// v6 RS: JetBrains Mono Bold (the prototype's `font-bold mono` numbers: KPI values, live measure values).
+pub fn family_mono_bold() -> FontFamily {
+    FontFamily::Name("mono-bold".into())
+}
 
 /// Text in Source Sans 3 SemiBold.
 pub fn semibold(text: impl Into<String>) -> RichText {
@@ -1192,7 +1196,7 @@ pub fn label_text(text: impl Into<String>) -> RichText {
 }
 
 /// The fonts the program draws with, all compiled into it (no font file is read at run time):
-/// Source Sans 3 Regular / Medium / SemiBold / Bold for text, JetBrains Mono Regular / SemiBold for
+/// Source Sans 3 Regular / Medium / SemiBold / Bold for text, JetBrains Mono Regular / SemiBold / Bold for
 /// numbers, and Phosphor for icons. Licences: `assets/fonts/OFL-*` and `THIRD_PARTY_NOTICES.md`.
 pub fn font_definitions() -> egui::FontDefinitions {
     use egui::FontData;
@@ -1200,13 +1204,14 @@ pub fn font_definitions() -> egui::FontDefinitions {
     let proportional_defaults = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let mono_defaults = fonts.families.get(&FontFamily::Monospace).cloned().unwrap_or_default();
 
-    let embedded: [(&str, &'static [u8]); 6] = [
+    let embedded: [(&str, &'static [u8]); 7] = [
         ("sans-regular", include_bytes!("../../assets/fonts/SourceSans3-Regular.ttf")),
         ("sans-medium-font", include_bytes!("../../assets/fonts/SourceSans3-Medium.ttf")),
         ("sans-semibold-font", include_bytes!("../../assets/fonts/SourceSans3-Semibold.ttf")),
         ("sans-bold-font", include_bytes!("../../assets/fonts/SourceSans3-Bold.ttf")),
         ("jbm-regular", include_bytes!("../../assets/fonts/JetBrainsMono-Regular.ttf")),
         ("jbm-semibold", include_bytes!("../../assets/fonts/JetBrainsMono-SemiBold.ttf")),
+        ("jbm-bold", include_bytes!("../../assets/fonts/JetBrainsMono-Bold.ttf")),
     ];
     for (key, bytes) in embedded {
         fonts.font_data.insert(key.into(), std::sync::Arc::new(FontData::from_static(bytes)));
@@ -1232,10 +1237,11 @@ pub fn font_definitions() -> egui::FontDefinitions {
     fonts.families.insert(family_bold(), with_first("sans-bold-font", &prop));
     fonts.families.insert(family_medium(), with_first("sans-medium-font", &prop));
     fonts.families.insert(family_mono_semibold(), with_first("jbm-semibold", &mono_list));
+    fonts.families.insert(family_mono_bold(), with_first("jbm-bold", &mono_list));
 
     // Icons: Phosphor, as a fallback behind the first font of every family.
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
-    for fam in [FontFamily::Monospace, family_semibold(), family_medium(), family_bold(), family_mono_semibold()] {
+    for fam in [FontFamily::Monospace, family_semibold(), family_medium(), family_bold(), family_mono_semibold(), family_mono_bold()] {
         if let Some(list) = fonts.families.get_mut(&fam) {
             let at = 1.min(list.len());
             list.insert(at, "phosphor".into());
@@ -1258,25 +1264,33 @@ pub fn apply_ui_theme(ctx: &egui::Context, dark_mode: bool, zoom: f32) {
     let tk = active_tokens(dark_mode);
 
     let mut style = (*ctx.global_style()).clone();
-    style.text_styles.insert(egui::TextStyle::Body, FontId::new(TEXT_BASE, FontFamily::Proportional));
-    style.text_styles.insert(egui::TextStyle::Button, FontId::new(TEXT_BASE, FontFamily::Proportional));
-    style.text_styles.insert(egui::TextStyle::Small, FontId::new(TEXT_SMALL, FontFamily::Proportional));
+    // v6 RS: text, padding and heights of the prototype's controls (`.pv-btn`, `select`, `input`), so every older window gets them
+    style.text_styles.insert(egui::TextStyle::Body, FontId::new(TEXT_CONTROL, FontFamily::Proportional));
+    style.text_styles.insert(egui::TextStyle::Button, FontId::new(TEXT_CONTROL, FontFamily::Proportional));
+    style.text_styles.insert(egui::TextStyle::Small, FontId::new(TEXT_CONTROL_SMALL, FontFamily::Proportional));
     style.text_styles.insert(egui::TextStyle::Monospace, FontId::new(TEXT_MONO, FontFamily::Monospace));
     style.text_styles.insert(egui::TextStyle::Heading, FontId::new(TEXT_HEADING, family_semibold()));
     style.spacing.item_spacing = egui::vec2(SPACE_S, SPACE_S - 2.0);
-    style.spacing.button_padding = egui::vec2(SPACE_M, 5.0);
-    style.spacing.interact_size = egui::vec2(36.0, 30.0);
+    style.spacing.button_padding = BUTTON_PAD;
+    style.spacing.interact_size = egui::vec2(36.0, CONTROL_H);
+    style.spacing.icon_width = CHECK_BOX;
+    style.spacing.icon_spacing = CHECK_GAP;
     style.spacing.menu_margin = egui::epaint::MarginF32::same(SPACE_S).into();
     style.spacing.window_margin = egui::epaint::MarginF32::same(SPACE_M).into();
     no_scroll_effects(&mut style.spacing.scroll);
 
     let ctl = CornerRadiusF32::same(RADIUS_CONTROL);
+    let hover = hover_fill(dark_mode);
+    let pal = micro_parquet::design::active_palette(dark_mode);
+    let strong = rgb(pal.lines.border_strong);
     let mut v = if dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.override_text_color = None;
     v.panel_fill = tk.bg;
     v.window_fill = tk.surface;
     v.window_stroke = Stroke::new(1.0_f32, tk.border);
-    v.window_corner_radius = CornerRadiusF32::same(RADIUS_PANEL).into();
+    v.window_corner_radius = CornerRadiusF32::same(DIALOG_RADIUS).into();
+    v.window_shadow = dialog_shadow(dark_mode);
+    v.popup_shadow = popup_shadow(dark_mode);
     v.menu_corner_radius = ctl.into();
     v.faint_bg_color = tk.zebra;
     v.extreme_bg_color = tk.surface;
@@ -1284,7 +1298,8 @@ pub fn apply_ui_theme(ctx: &egui::Context, dark_mode: bool, zoom: f32) {
     v.warn_fg_color = tk.warning;
     v.error_fg_color = tk.danger;
     v.selection.bg_fill = tk.accent_soft;
-    v.selection.stroke = Stroke::new(1.0_f32, tk.accent_dark);
+    // a focused text box: `border-color: var(--accent)`
+    v.selection.stroke = Stroke::new(1.0_f32, tk.accent);
     // egui 0.38: grids and tables keep 0.29's stripes and draw their cells without the new padding
     v.grid.striped = true;
     v.table.striped = true;
@@ -1296,27 +1311,33 @@ pub fn apply_ui_theme(ctx: &egui::Context, dark_mode: bool, zoom: f32) {
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, tk.ink);
     v.widgets.noninteractive.corner_radius = ctl.into();
 
+    // `.pv-btn`: surface fill, `--border` edge, primary text
     v.widgets.inactive.bg_fill = tk.surface;
     v.widgets.inactive.weak_bg_fill = tk.surface;
     v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, tk.border);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, tk.ink);
     v.widgets.inactive.corner_radius = ctl.into();
 
-    v.widgets.hovered.bg_fill = tk.accent_soft;
-    v.widgets.hovered.weak_bg_fill = tk.accent_soft;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, tk.accent_soft_border);
+    // `.pv-btn:hover`: `--bg-hover` fill, `--border-strong` edge
+    v.widgets.hovered.bg_fill = hover;
+    v.widgets.hovered.weak_bg_fill = hover;
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, strong);
     v.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, tk.ink);
     v.widgets.hovered.corner_radius = ctl.into();
+    v.widgets.hovered.expansion = 0.0;
 
-    v.widgets.active.bg_fill = tk.accent_soft_border;
-    v.widgets.active.weak_bg_fill = tk.accent_soft_border;
-    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, tk.accent);
-    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, tk.accent_dark);
+    // pressed: the prototype has no `:active` look, so it stays the hover look
+    v.widgets.active.bg_fill = hover;
+    v.widgets.active.weak_bg_fill = hover;
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, strong);
+    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, tk.ink);
     v.widgets.active.corner_radius = ctl.into();
+    v.widgets.active.expansion = 0.0;
 
-    v.widgets.open.bg_fill = tk.accent_soft;
-    v.widgets.open.weak_bg_fill = tk.accent_soft;
-    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, tk.accent_soft_border);
+    // an open `select`: `select:focus` = `--accent` edge
+    v.widgets.open.bg_fill = tk.surface;
+    v.widgets.open.weak_bg_fill = tk.surface;
+    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, tk.accent);
     v.widgets.open.fg_stroke = Stroke::new(1.0_f32, tk.ink);
     v.widgets.open.corner_radius = ctl.into();
 
@@ -1421,6 +1442,21 @@ pub fn card_inner_width(ui: &egui::Ui) -> f32 {
     (ui.available_width() - 2.0 * SPACE_M - 2.0).max(0.0)
 }
 
+/// v6 RS: a section card's frame (`p-3 rounded-xl pv-elevated border pv-border`). Its padding stays `SPACE_M` (the
+/// prototype's 9.4 px is close), so every window built on it keeps its widths.
+pub fn section_frame(tk: &Tokens) -> egui::Frame {
+    egui::Frame::NONE
+        .fill(tk.header_bg)
+        .stroke(Stroke::new(1.0_f32, tk.border))
+        .corner_radius(CornerRadiusF32::same(DIALOG_RADIUS))
+        .inner_margin(egui::epaint::MarginF32::same(SPACE_M))
+}
+
+/// v6 RS: a section caption (`text-[10.5px] font-semibold uppercase tracking-wider pv-text-m`); the caller sets the colour.
+pub fn caption(text: &str) -> RichText {
+    RichText::new(text.to_uppercase()).size(CAPTION_PT).family(family_semibold()).extra_letter_spacing(CAPTION_TRACKING)
+}
+
 /// A card: a bordered panel with a heading, as tall as its content.
 pub fn card(ui: &mut egui::Ui, heading: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Rect {
     card_with(ui, heading, |_| {}, add)
@@ -1435,15 +1471,12 @@ pub fn card_with(
 ) -> egui::Rect {
     let tk = *t(ui);
     let inner_w = card_inner_width(ui);
-    egui::Frame::NONE
-        .fill(tk.surface)
-        .stroke(Stroke::new(1.0_f32, tk.border))
-        .corner_radius(CornerRadiusF32::same(RADIUS_PANEL))
-        .inner_margin(egui::epaint::MarginF32::same(SPACE_M))
+    // v6 RS: the prototype's section card (`p-3 rounded-xl pv-elevated border`, an uppercase caption)
+    section_frame(&tk)
         .show(ui, |ui| {
             ui.set_width(inner_w);
             ui.horizontal(|ui| {
-                ui.label(semibold(heading).color(tk.ink));
+                ui.label(caption(heading).color(tk.muted));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
             });
             add(ui);
@@ -1456,17 +1489,13 @@ pub fn card_with(
 pub fn card_height(ui: &mut egui::Ui, heading: &str, height: f32, add: impl FnOnce(&mut egui::Ui)) -> egui::Rect {
     let tk = *t(ui);
     let inner_w = card_inner_width(ui);
-    egui::Frame::NONE
-        .fill(tk.surface)
-        .stroke(Stroke::new(1.0_f32, tk.border))
-        .corner_radius(CornerRadiusF32::same(RADIUS_PANEL))
-        .inner_margin(egui::epaint::MarginF32::same(SPACE_M))
+    section_frame(&tk)
         .show(ui, |ui| {
             ui.set_width(inner_w);
             let inner = (height - 2.0 * SPACE_M - 2.0).max(0.0);
             ui.set_min_height(inner);
             ui.set_max_height(inner);
-            ui.label(semibold(heading).color(tk.ink));
+            ui.label(caption(heading).color(tk.muted));
             ui.add_space(SPACE_XS);
             add(ui);
         })
@@ -1537,11 +1566,12 @@ pub fn paint_header_bg(ui: &mut egui::Ui, rect: egui::Rect, color: Color32, limi
     ui.painter().rect_filled(wide.intersect(limit), 0.0, color);
 }
 
-/// The text of a heading cell in a list: bold ink on `header_bg`.
+/// The text of a heading cell in a list (v6 RS: the prototype's `thead`: `pv-elevated`, `text-[10.5px] uppercase
+/// tracking-wider pv-text-m`, semibold).
 pub fn header_cell(ui: &mut egui::Ui, text: &str, limit: egui::Rect) {
     let tk = *t(ui);
     paint_header_bg(ui, ui.max_rect(), tk.header_bg, limit);
-    ui.add(egui::Label::new(bold(text).color(tk.ink)).truncate());
+    ui.add(egui::Label::new(caption(text).color(tk.muted)).truncate());
 }
 
 /// A removable chip (filter conditions). Returns (clicked, removed).
@@ -1613,230 +1643,6 @@ pub fn no_scroll_effects(scroll: &mut egui::style::ScrollStyle) {
     scroll.kinetic.rubber_band = false;
 }
 
-/// The area dialogs may use, or the whole window before the first frame has set it.
-pub fn dialog_area(ctx: &egui::Context) -> egui::Rect {
-    ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::unique("dialog_area"))).filter(|r| r.width() > 1.0 && r.height() > 1.0).unwrap_or_else(|| ctx.content_rect())
-}
-
-/// The heights of a dialog in an area of a given height.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DialogLayout {
-    /// The tallest the whole dialog (title bar, middle, footer, frame) may be.
-    pub max_total_h: f32,
-    /// The tallest the content under the title bar may be (middle + footer).
-    pub max_content_h: f32,
-    /// The tallest the scrolling middle may be.
-    pub body_max_h: f32,
-}
-
-/// What a dialog's frame and title bar add to its content, estimated from the title text height
-/// (the frame has a margin above and below its content, egui puts one more margin pair between
-/// the title bar and the content, and draws the title in the heading size). The real value is
-/// measured after the dialog's first frame and replaces this.
-pub fn dialog_overhead_estimate(title_h: f32) -> f32 {
-    4.0 * SPACE_M + title_h + DIALOG_TITLE_SLACK
-}
-pub const DIALOG_TITLE_SLACK: f32 = 8.0;
-/// Room egui keeps on each side of a window title for its buttons.
-pub const DIALOG_TITLE_BUTTON_W: f32 = 28.0;
-
-/// Pure layout of a dialog: `bounds_h` is the height of the area it may use (already shrunk by
-/// `DIALOG_EDGE`), `overhead` what the frame and title bar add to the content, `footer_h` the
-/// footer's measured height (its estimate before it has been drawn once).
-pub fn dialog_layout(bounds_h: f32, overhead: f32, item_spacing_y: f32, footer_h: f32) -> DialogLayout {
-    let max_total_h = bounds_h.max(overhead + footer_h + DIALOG_BODY_MIN_H);
-    let max_content_h = max_total_h - overhead;
-    let body_max_h = (max_content_h - footer_h - item_spacing_y).max(DIALOG_BODY_MIN_H);
-    DialogLayout { max_total_h, max_content_h, body_max_h }
-}
-
-/// Where a dialog first opens: horizontally centred in `bounds`, at its top.
-pub fn dialog_start_pos(bounds: egui::Rect, width: f32) -> egui::Pos2 {
-    egui::pos2((bounds.center().x - width / 2.0).max(bounds.left()), bounds.top())
-}
-
-/// What a dialog drew in its last frame (tests read it).
-#[derive(Clone, Copy, Debug)]
-pub struct DialogReport {
-    pub window: egui::Rect,
-    /// The fixed buttons row under the title bar (`NOTHING` when the dialog has none).
-    pub header: egui::Rect,
-    /// The fixed footer (`NOTHING` when the dialog has none).
-    pub footer: egui::Rect,
-    pub body: egui::Rect,
-    pub bounds: egui::Rect,
-}
-
-/// The dialogs drawn since the log was last cleared.
-#[derive(Clone, Default)]
-pub struct DialogLog(pub Vec<(String, DialogReport)>);
-
-/// Forgets the logged dialogs (tests call it before the frame they look at).
-pub fn clear_dialog_log(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("dialog_log"), DialogLog::default()));
-}
-
-/// The dialogs drawn since `clear_dialog_log`: (title, what they drew).
-pub fn dialog_log(ctx: &egui::Context) -> Vec<(String, DialogReport)> {
-    ctx.data(|d| d.get_temp::<DialogLog>(egui::Id::unique("dialog_log"))).map(|l| l.0).unwrap_or_default()
-}
-
-/// The last frame's report of the dialog with this title.
-pub fn dialog_report(ctx: &egui::Context, title: &str) -> Option<DialogReport> {
-    ctx.data(|d| d.get_temp::<DialogReport>(egui::Id::unique(("dialog_report", title))))
-}
-
-/// A dialog: the title bar (header) and the button footer stay in place, the middle scrolls.
-/// Same title style everywhere; it fits in the area the panels leave, less 16 px on every side.
-pub struct Dialog<'a> {
-    title: String,
-    width: f32,
-    collapsible: bool,
-    resizable: Option<bool>,
-    open: Option<&'a mut bool>,
-    min_width: f32,
-    fill_height: bool,
-}
-
-/// The modal window every dialog uses.
-pub fn modal<'a>(title: &str) -> Dialog<'a> {
-    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false }
-}
-
-/// Tells the dialog log (what the layout tests read) that a prototype dialog was drawn in `window`.
-pub fn report_proto_dialog(ctx: &egui::Context, title: &str, window: egui::Rect, bounds: egui::Rect) {
-    let report = DialogReport { window, header: egui::Rect::NOTHING, footer: egui::Rect::NOTHING, body: window, bounds };
-    ctx.data_mut(|d| {
-        d.insert_temp(egui::Id::unique(("dialog_report", title)), report);
-        let log = d.get_temp_mut_or_default::<DialogLog>(egui::Id::unique("dialog_log"));
-        log.0.retain(|(t, _)| t != title);
-        log.0.push((title.to_string(), report));
-    });
-}
-
-impl<'a> Dialog<'a> {
-    pub fn collapsible(mut self, v: bool) -> Self {
-        self.collapsible = v;
-        self
-    }
-    pub fn default_width(mut self, w: f32) -> Self {
-        self.width = w;
-        self
-    }
-    pub fn resizable(mut self, v: bool) -> Self {
-        self.resizable = Some(v);
-        self
-    }
-    /// The dialog opens as tall as the area allows (for a middle made with `body_scroll`, which
-    /// always fills the height it is given: egui would otherwise open the window at its default
-    /// height, as a resizable window never grows by itself).
-    pub fn fill_height(mut self) -> Self {
-        self.fill_height = true;
-        self
-    }
-    /// The narrowest the dialog can be made (never more than the area allows).
-    pub fn min_width(mut self, w: f32) -> Self {
-        self.min_width = w;
-        self
-    }
-    pub fn open(mut self, open: &'a mut bool) -> Self {
-        self.open = Some(open);
-        self
-    }
-
-    /// Shows the dialog. `add` calls `body` once for the scrolling middle and `footer` once for
-    /// the buttons.
-    pub fn show<R>(
-        self,
-        ctx: &egui::Context,
-        add: impl FnOnce(&mut DialogUi<'_>) -> R,
-    ) -> Option<egui::InnerResponse<Option<R>>> {
-        let bounds = dialog_bounds(dialog_area(ctx));
-        // (ctx.fonts holds the context's lock: read the style before, not inside)
-        let spacing_y = ctx.global_style().spacing.item_spacing.y;
-        let title_h = ctx.fonts_mut(|f| {
-            f.row_height(&FontId::new(TEXT_HEADING, family_semibold()))
-                .max(f.row_height(&FontId::new(TEXT_BASE, family_semibold())))
-        });
-        // the height of what stays in place around the scrolling middle: the footer and the header
-        let footer_id = egui::Id::unique(("dialog_fixed_h", self.title.as_str()));
-        let overhead_id = egui::Id::unique(("dialog_overhead", self.title.as_str()));
-        let footer_h = ctx.data(|d| d.get_temp::<f32>(footer_id)).unwrap_or(DIALOG_FOOTER_H);
-        let overhead = ctx.data(|d| d.get_temp::<f32>(overhead_id)).unwrap_or_else(|| dialog_overhead_estimate(title_h));
-        let lay = dialog_layout(bounds.height(), overhead, spacing_y, footer_h);
-        // never wider than the area: wide content scrolls sideways inside the dialog
-        // (egui's window width is the content's: the frame's two margins come on top)
-        let max_inner_w = bounds.width() - 2.0 * SPACE_M;
-        let width = self.width.min(max_inner_w);
-        // egui 0.38 sizes a window by its outer edge: the widths given below add the frame's margins and lines
-        let frame_w = 2.0 * SPACE_M + 2.0 * LINE_W;
-        let title = self.title.clone();
-        // A title longer than the dialog is cut with "…": egui makes a window at least as wide as
-        // its title, which would push the dialog out of the area.
-        let title_w = max_inner_w - 2.0 * DIALOG_TITLE_BUTTON_W;
-        let mut job = egui::text::LayoutJob::single_section(
-            self.title.clone(),
-            egui::TextFormat { font_id: FontId::new(TEXT_HEADING, family_semibold()), color: Color32::PLACEHOLDER, ..Default::default() },
-        );
-        job.wrap = egui::text::TextWrapping { max_width: title_w.max(40.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
-        let galley = ctx.fonts_mut(|f| f.layout_job(job));
-        let mut window = egui::Window::new(egui::WidgetText::Galley(galley))
-            .id(egui::Id::unique(self.title.as_str()))
-            .collapsible(self.collapsible);
-        if let Some(r) = self.resizable {
-            window = window.resizable(r);
-        }
-        if let Some(open) = self.open {
-            window = window.open(open);
-        }
-        if self.fill_height {
-            window = window.default_height(lay.max_total_h);
-        }
-        let out = window
-            .default_width(width + frame_w)
-            .min_width(self.min_width.min(max_inner_w) + frame_w)
-            .max_width(max_inner_w + frame_w)
-            .max_height(lay.max_total_h)
-            .constrain_to(bounds)
-            .default_pos(dialog_start_pos(bounds, width + 2.0 * SPACE_M))
-            .show(ctx, |ui| {
-                let mut d = DialogUi { ui, body_max_h: lay.body_max_h, footer: None, header: None, body: None };
-                let r = add(&mut d);
-                let (footer, header, body) = (d.footer, d.header, d.body);
-                if footer.is_some() || header.is_some() {
-                    let fixed = footer.map_or(0.0, |f| f.height()) + header.map_or(0.0, |h| h.height() + spacing_y);
-                    ctx.data_mut(|data| data.insert_temp(footer_id, fixed));
-                }
-                (r, footer, header, body)
-            });
-        out.map(|o| {
-            let (r, footer, header, body) = match o.inner {
-                Some((r, f, h, b)) => (Some(r), f, h, b),
-                None => (None, None, None, None),
-            };
-            let window = o.response.rect;
-            // what the frame and title bar really add: the window less its content (the middle and
-            // the footer; the header is counted with the fixed parts, not here)
-            if let Some(b) = body {
-                let last = footer.map_or(b.bottom(), |f| f.bottom());
-                let first = header.map_or(b.top(), |h| h.top());
-                let measured = window.height() - (last - first);
-                if measured > 0.0 {
-                    ctx.data_mut(|d| d.insert_temp(overhead_id, measured));
-                }
-            }
-            let report = DialogReport { window, header: header.unwrap_or(egui::Rect::NOTHING), footer: footer.unwrap_or(egui::Rect::NOTHING), body: body.unwrap_or(egui::Rect::NOTHING), bounds };
-            ctx.data_mut(|d| {
-                d.insert_temp(egui::Id::unique(("dialog_report", title.as_str())), report);
-                let log = d.get_temp_mut_or_default::<DialogLog>(egui::Id::unique("dialog_log"));
-                log.0.retain(|(t, _)| t != &title);
-                log.0.push((title.clone(), report));
-            });
-            egui::InnerResponse::new(r, o.response)
-        })
-    }
-}
-
 // v6 D2: the Manage columns dialog (renderColumnsDialog; Tailwind units are 12.5 px)
 pub const MC_HEADER_H: f32 = 60.0; // px-5 py-3 + 14 px title + 11 px subtitle, line height 1.5
 pub const MC_TOOLBAR_H: f32 = 40.0; // px-5 py-2 + a 12 px input
@@ -1894,205 +1700,6 @@ pub const INSP_ROW: f32 = 11.5;
 pub const INSP_CARD_PAD: f32 = 7.8125; // p-2.5
 pub const INSP_CARD_GAP: f32 = 4.6875; // space-y-1.5
 pub const INSP_BTN_H: f32 = 22.5; // pv-btn-xs w-full
-/// v6 S3: the prototype's dialog frame (`.pv-scrim` centring, a `rounded-xl` box with a header row: a 14 px semibold title on the left
-/// and a ghost "✕" on the right, a rule under it). Any v6 dialog can use it; Settings is the first.
-pub const PROTO_DIALOG_RADIUS: f32 = 9.375;
-/// `px-5 py-3` around the 14 px title at 1.5 line height.
-pub const PROTO_HEADER_H: f32 = 39.75;
-pub const PROTO_HEADER_PAD_X: f32 = 15.625;
-pub const PROTO_TITLE_SIZE: f32 = 14.0;
-/// The ✕ button (`pv-btn pv-btn-ghost`).
-pub const PROTO_CLOSE: egui::Vec2 = egui::vec2(24.0, 22.0);
-
-impl<'a> Dialog<'a> {
-    /// Shows the dialog in the prototype's frame, centred, `size` big (never bigger than the window). `add` draws below the header; the
-    /// header's ✕ (or the `open` flag) closes it. `colours` = (text, rule, hover fill).
-    pub fn show_prototype<R>(
-        self,
-        ctx: &egui::Context,
-        size: egui::Vec2,
-        colours: (Color32, Color32, Color32),
-        add: impl FnOnce(&mut egui::Ui, egui::Vec2) -> R,
-    ) -> Option<R> {
-        let bounds = dialog_bounds(dialog_area(ctx));
-        let size = egui::vec2(size.x.min(bounds.width()), size.y.min(bounds.height()));
-        let title = self.title.clone();
-        let mut closed = false;
-        let frame = egui::Frame::window(&ctx.global_style())
-            .inner_margin(egui::epaint::MarginF32::ZERO)
-            .corner_radius(PROTO_DIALOG_RADIUS);
-        // egui 0.38: a window's size is its outer size, so the content is the size less the frame's line on each side
-        let inner = size - egui::Vec2::splat(2.0 * LINE_W);
-        let out = egui::Window::new(self.title.as_str())
-            .id(egui::Id::unique(("proto_dialog", self.title.as_str())))
-            .title_bar(false)
-            .collapsible(false)
-            .resizable(false)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .fixed_pos(bounds.center())
-            .fixed_size(size)
-            .frame(frame)
-            .show(ctx, |ui| {
-                let size = inner;
-                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                let (rect, _) = ui
-                    .allocate_exact_size(egui::vec2(size.x, PROTO_HEADER_H), egui::Sense::hover());
-                ui.painter().text(
-                    egui::pos2(rect.left() + PROTO_HEADER_PAD_X, rect.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    &title,
-                    FontId::new(PROTO_TITLE_SIZE, family_semibold()),
-                    colours.0,
-                );
-                let x = egui::Rect::from_center_size(
-                    egui::pos2(
-                        rect.right() - PROTO_HEADER_PAD_X - PROTO_CLOSE.x * HALF,
-                        rect.center().y,
-                    ),
-                    PROTO_CLOSE,
-                );
-                let resp = ui.interact(
-                    x,
-                    egui::Id::unique(("proto_close", title.as_str())),
-                    egui::Sense::click(),
-                );
-                if resp.hovered() {
-                    ui.painter().rect_filled(x, 6.0, colours.2);
-                }
-                ui.painter().text(
-                    x.center(),
-                    egui::Align2::CENTER_CENTER,
-                    ph::X,
-                    FontId::proportional(TEXT_BASE),
-                    colours.0,
-                );
-                closed = resp.clicked();
-                ui.painter().hline(
-                    rect.x_range(),
-                    rect.bottom(),
-                    egui::Stroke::new(1.0_f32, colours.1),
-                );
-                add(ui, egui::vec2(size.x, size.y - PROTO_HEADER_H))
-            });
-        let window = out.as_ref().map(|o| o.response.rect);
-        if closed {
-            if let Some(open) = self.open {
-                *open = false;
-            }
-        }
-        if let Some(w) = window {
-            let report = DialogReport {
-                window: w,
-                header: egui::Rect::NOTHING,
-                footer: egui::Rect::NOTHING,
-                body: w,
-                bounds,
-            };
-            ctx.data_mut(|d| {
-                d.insert_temp(
-                    egui::Id::unique(("dialog_report", self.title.as_str())),
-                    report,
-                );
-                let log = d.get_temp_mut_or_default::<DialogLog>(egui::Id::unique("dialog_log"));
-                log.0.retain(|(t, _)| t != &self.title);
-                log.0.push((self.title.clone(), report));
-            });
-        }
-        out.and_then(|o| o.inner)
-    }
-}
-
-/// The inside of a dialog under construction.
-pub struct DialogUi<'a> {
-    pub ui: &'a mut egui::Ui,
-    body_max_h: f32,
-    footer: Option<egui::Rect>,
-    header: Option<egui::Rect>,
-    body: Option<egui::Rect>,
-}
-
-impl DialogUi<'_> {
-    /// The scrolling middle, between the title bar and the footer: as tall as its content up to
-    /// what the area leaves, with the vertical bar always shown. Content wider than the dialog
-    /// scrolls sideways inside it; it never makes the dialog wider.
-    pub fn body<R>(&mut self, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-        let top = self.ui.cursor().top();
-        // egui 0.38 lays a window's content out in last frame's size: the middle is offered its
-        // full height here, so the dialog reaches its size on the next frame instead of growing
-        // by the footer's height each frame
-        let max_rect = egui::Rect::from_min_size(self.ui.cursor().min, egui::vec2(self.ui.available_width(), self.body_max_h));
-        let out = self.ui.scope_builder(egui::UiBuilder::new().max_rect(max_rect), |ui| {
-            egui::ScrollArea::vertical()
-                .max_height(self.body_max_h)
-                .auto_shrink([false, true])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-                .show(ui, |ui| {
-                    egui::ScrollArea::horizontal()
-                        .id_salt("dialog_body_x")
-                        .auto_shrink([false, true])
-                        .show(ui, add)
-                        .inner
-                })
-                .inner
-        });
-        self.body = Some(self.used_since(top));
-        out.inner
-    }
-
-    /// The rectangle the content added since `top`.
-    fn used_since(&self, top: f32) -> egui::Rect {
-        let m = self.ui.min_rect();
-        egui::Rect::from_min_max(egui::pos2(m.left(), top), egui::pos2(m.right(), m.bottom()))
-    }
-
-    /// The height the scrolling middle may have.
-    pub fn body_max_h(&self) -> f32 {
-        self.body_max_h
-    }
-
-    /// A middle that is always as tall as the dialog may be and scrolls as a whole (vertical bar
-    /// always shown) when its content is taller; the content may use `body_max_h()` to fill what
-    /// is left (the schema dialog's lists scroll on their own inside it).
-    pub fn body_scroll<R>(&mut self, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-        let top = self.ui.cursor().top();
-        // offered its full height, as in `body`
-        let max_rect = egui::Rect::from_min_size(self.ui.cursor().min, egui::vec2(self.ui.available_width(), self.body_max_h));
-        let out = self.ui.scope_builder(egui::UiBuilder::new().max_rect(max_rect), |ui| {
-            egui::ScrollArea::vertical()
-                .max_height(self.body_max_h)
-                .auto_shrink([false, false])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-                .show(ui, add)
-                .inner
-        });
-        self.body = Some(self.used_since(top));
-        out.inner
-    }
-
-    /// The fixed footer: a separator, then the buttons (which wrap to a second line when the
-    /// dialog is narrow; the middle then gets less height).
-    pub fn footer<R>(&mut self, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-        let top = self.ui.cursor().top();
-        self.ui.separator();
-        let r = add(self.ui);
-        let bottom = self.ui.min_rect().bottom();
-        self.footer = Some(egui::Rect::from_min_max(
-            egui::pos2(self.ui.min_rect().left(), top),
-            egui::pos2(self.ui.min_rect().right(), bottom),
-        ));
-        r
-    }
-
-    /// Content between the title bar and the scrolling middle that must stay in view (a row of
-    /// buttons, a banner). Call it before `body`; it takes height from the middle.
-    pub fn header<R>(&mut self, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-        let top = self.ui.cursor().top();
-        let r = add(self.ui);
-        let m = self.ui.min_rect();
-        self.header = Some(egui::Rect::from_min_max(egui::pos2(m.left(), top), egui::pos2(m.right(), m.bottom())));
-        r
-    }
-}
 
 /// Error line shown in modals and panels (danger colour, icon).
 pub fn error_label(ui: &mut egui::Ui, msg: &str) {
@@ -2438,9 +2045,6 @@ pub const PICK_SEARCH_W: f32 = 200.0;
 pub const PICK_MENU_LIST_H: f32 = 260.0;
 /// R20: the height a searchable list is taken to have before it was first drawn (to open it above when there is no room below).
 pub const PICK_POPUP_GUESS_H: f32 = 100.0;
-/// R20: the drop-down triangle of a searchable list, as a share of the icon box (as egui draws its own).
-pub const PICK_ICON_W_SHARE: f32 = 0.7;
-pub const PICK_ICON_H_SHARE: f32 = 0.45;
 
 
 /// v6 M2, M3: the Measures (`MEAS_*`) and Pivots (`PIV_*`) page sizes, in their own files so this one stays under the size limit.
@@ -2459,6 +2063,8 @@ pub use crate::ui::theme_dashboard::*;
 /// The Sources and next month page sizes (`SRC_*`).
 pub use crate::ui::theme_sources::*;
 /// v6 D6: the Data page body sizes (`DP_*`).
+pub use crate::ui::theme_controls::*;
+pub use crate::ui::theme_dialog::*;
 pub use crate::ui::theme_datapage::*;
 /// v6 E1: the Steps list sizes (`STEP_CODE_SIZE`).
 pub use crate::ui::theme_steps::*;

@@ -54,7 +54,7 @@ impl MicroParquetApp {
 
                         ui.horizontal(|ui| {
                             ui.label("Left Tab:");
-                            egui::ComboBox::from_id_salt("jn_l")
+                            crate::ui::kit::controls::combo::from_id_salt("jn_l")
                                 .selected_text(&left_title)
                                 .show_ui(ui, |ui| {
                                     for (i, title) in &tab_titles {
@@ -62,7 +62,7 @@ impl MicroParquetApp {
                                     }
                                 });
                             ui.label("Right Tab:");
-                            egui::ComboBox::from_id_salt("jn_r")
+                            crate::ui::kit::controls::combo::from_id_salt("jn_r")
                                 .selected_text(&right_title)
                                 .show_ui(ui, |ui| {
                                     for (i, title) in &tab_titles {
@@ -76,7 +76,7 @@ impl MicroParquetApp {
                         });
                         ui.horizontal(|ui| {
                             ui.label("Join Type:");
-                            egui::ComboBox::from_id_salt("jn_kind")
+                            crate::ui::kit::controls::combo::from_id_salt("jn_kind")
                                 .selected_text(self.join.kind.label())
                                 .show_ui(ui, |ui| {
                                     for k in [
@@ -94,7 +94,7 @@ impl MicroParquetApp {
                             ui.label("Join Key Column(s) (e.g. Actnum):");
                             ui.text_edit_singleline(&mut self.join.keys_input);
                         });
-                        ui.checkbox(&mut self.join.keep_first, "Keep first row per key")
+                        crate::ui::kit::controls::checkbox(ui, &mut self.join.keep_first, "Keep first row per key")
                             .on_hover_text("Off: a key repeated in the right table is an error. On: the first right row per key is used and the status bar shows how many were dropped.");
                     }
                 });

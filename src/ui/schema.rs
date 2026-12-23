@@ -3,7 +3,7 @@
 use crate::ui::prelude::*;
 use micro_parquet::treat_as::TreatAs;
 
-pub const SCHEMA_TITLE_PARQUET: &str = "\u{E434} Columns and types";
+pub const SCHEMA_TITLE_PARQUET: &str = "Columns and types";
 /// The column headings of the types list. Pivotry uses plain words and shows "Dr/Cr sign" only
 /// when a column of the file carries Dr/Cr.
 pub fn schema_headers(show_sign: bool) -> Vec<&'static str> {
@@ -20,7 +20,7 @@ pub fn schema_headers(show_sign: bool) -> Vec<&'static str> {
     v
 }
 
-pub const SCHEMA_TITLE_CSV: &str = "\u{E434} Columns and types";
+pub const SCHEMA_TITLE_CSV: &str = "Columns and types";
 
 pub struct PendingCsvModal {
     pub csv_path: PathBuf,
@@ -122,30 +122,19 @@ impl SchemaKeys {
     }
 }
 
-/// The buttons at the right of the dialog's header, in the order they read left to right:
-/// [Pop out] [Lock Schema & Open] [Convert to Parquet…] [Cancel]. Returns the row's rectangle.
+/// The buttons at the right of the dialog's header, in the order they read left to right (the prototype's):
+/// [Pop out] [Convert to Parquet…] [Cancel] [Lock schema & open]. Returns the row's rectangle.
 pub fn schema_header(ui: &mut egui::Ui, modal: &PendingCsvModal, can_pop: bool, out: &mut SchemaOutcome) -> egui::Rect {
     // a name that is empty or used twice: nothing is applied until it is fixed (U1)
     let problem = modal.config.rename_problems().first().map(|(i, why)| format!("Column {}: {}", i + 1, why));
     let why = problem.clone().unwrap_or_default();
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = theme::DIALOG_HEADER_GAP;
             // added right to left
-            if ui.button("Cancel").on_hover_text("Close without changes (Esc)").clicked() {
-                out.cancel = true;
-            }
-            if !modal.is_parquet
-                && ui
-                    .add_enabled(problem.is_none(), egui::Button::new("\u{E2DE} Convert to Parquet\u{2026}"))
-                    .on_hover_text("Convert the file to Parquet now, without opening a tab")
-                    .on_disabled_hover_text(&why)
-                    .clicked()
-            {
-                out.convert = true;
-            }
             if modal.target_tab.is_some() {
                 if ui
-                    .add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "\u{E182} Apply Schema to This Tab"))
+                    .add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, words::APPLY_TO_TAB))
                     .inner
                     .on_hover_text("Apply and reload the tab (Enter)")
                     .on_disabled_hover_text(&why)
@@ -155,13 +144,25 @@ pub fn schema_header(ui: &mut egui::Ui, modal: &PendingCsvModal, can_pop: bool, 
                 }
             } else if !modal.direct_convert_only
                 && ui
-                    .add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "\u{E182} Lock Schema & Open"))
+                    .add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, words::LOCK))
                     .inner
                     .on_hover_text("Lock this schema and open the file in a viewer tab (Enter)")
                     .on_disabled_hover_text(&why)
                     .clicked()
             {
                 out.lock = true;
+            }
+            if ui.button("Cancel").on_hover_text("Close without changes (Esc)").clicked() {
+                out.cancel = true;
+            }
+            if !modal.is_parquet
+                && ui
+                    .add_enabled(problem.is_none(), egui::Button::new(words::CONVERT))
+                    .on_hover_text("Convert the file to Parquet now, without opening a tab")
+                    .on_disabled_hover_text(&why)
+                    .clicked()
+            {
+                out.convert = true;
             }
             if can_pop || modal.popped_out {
                 let (label, tip) = if modal.popped_out {
@@ -179,6 +180,29 @@ pub fn schema_header(ui: &mut egui::Ui, modal: &PendingCsvModal, can_pop: bool, 
     .rect
 }
 
+/// The words of the dialog (the prototype's `openSchemaDialog`).
+pub mod words {
+    pub const LOCK: &str = "\u{2713} Lock schema & open";
+    pub const APPLY_TO_TAB: &str = "\u{2713} Apply schema to this tab";
+    pub const CONVERT: &str = "\u{26A1} Convert to Parquet\u{2026}";
+    pub const READING: &str = "Reading options";
+    pub const TEMPLATE: &str = "Template & privacy";
+    pub const PREVIEW: &str = "Preview";
+    pub const SAVE_TEMPLATE: &str = "Save template";
+    pub const LOAD_TEMPLATE: &str = "Load template";
+    pub const AUTO_APPLY: &str = "Apply the template without asking next time";
+    pub const KEY_NOTE: &str = "The key is made the first time a column is hidden.";
+    pub const FOOTNOTE: &str = "Enter = lock and open \u{b7} Esc = close without changes \u{b7} a value that can't be converted is listed under Parse failures and left empty, never set to 0.";
+}
+
+/// The line under the title: the file, how many rows the preview read, and what happens next.
+pub fn schema_subtitle(modal: &PendingCsvModal) -> String {
+    let file = modal.csv_path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+    let rows = modal.raw_preview_df.height();
+    let next = if modal.target_tab.is_some() { "changes apply to the open tab" } else { "nothing is loaded until you open it" };
+    format!("{file} \u{b7} {rows} rows read for the preview \u{b7} {next}")
+}
+
 impl MicroParquetApp {
     pub(crate) fn render_csv_schema_modal(&mut self, ctx: &egui::Context) {
         let Some(mut modal) = self.pending_csv_modal.take() else {
@@ -194,12 +218,13 @@ impl MicroParquetApp {
             // a backend that cannot open native windows keeps the dialog in the app
             let can_pop = !ctx.embed_viewports();
             theme::modal(title)
+                .subtitle(schema_subtitle(&modal))
                 .resizable(true)
                 .default_width(theme::SCHEMA_DIALOG_W)
                 .min_width(theme::SCHEMA_DIALOG_MIN_W)
                 .fill_height()
                 .show(ctx, |d| {
-                    d.header(|ui| schema_header(ui, &modal, can_pop, &mut out));
+                    d.header_buttons(|ui| schema_header(ui, &modal, can_pop, &mut out));
                     let view_h = d.body_max_h();
                     d.body_scroll(|ui| {
                         self.schema_cards(ui, &mut modal, &mut out.reread, view_h);
@@ -525,358 +550,290 @@ impl MicroParquetApp {
         let none = egui::Rect::NOTHING;
         let mut rects = SchemaCardRects { reading: none, preview: none, columns: none };
 
-        // ---- Reading options: two compact rows
-        rects.reading = theme::card(ui, "Reading options", |ui| {
-            if modal.is_parquet {
-                ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut modal.config.parse_accounting_negatives, "Accounting negatives")
-                        .on_hover_text("Parse Accounting Negatives (1,234.50 -> -1234.50)"); // not a size: example text
-                    theme::info_icon(ui, "Columns keep their Parquet type unless you change it. Text columns can be set to a number or date type; masks apply to any column.");
-                });
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = theme::SCHEMA_ROW_GAP;
-                    ui.checkbox(&mut modal.config.sanitize_linebreaks, "Clean line breaks")
-                        .on_hover_text("Sanitize Linebreaks (\\r, \\n) & Trim Whitespace");
-                    ui.checkbox(&mut modal.config.parse_accounting_negatives, "Accounting negatives")
-                        .on_hover_text("Parse Accounting Negatives (1,234.50 -> -1234.50)"); // not a size: example text
-                    ui.checkbox(&mut modal.config.heal_broken_csv_lines, "Heal broken lines")
-                        .on_hover_text("Pre-Heal Broken Unquoted CSV Lines");
-                    theme::dot(ui);
-                    theme::row_label(ui, egui::RichText::new("Separator"));
-                    let sep_label = |c: char| match c {
-                        ',' => "Comma ,",
-                        '|' => "Pipe |",
-                        ';' => "Semicolon ;",
-                        '\t' => "Tab",
-                        _ => "Other",
-                    };
-                    theme::sized_combo(ui, theme::SCHEMA_COMBO_W, |ui| {
-                        egui::ComboBox::from_id_salt("csv_separator")
-                            .width(theme::SCHEMA_COMBO_W)
-                            .selected_text(sep_label(modal.config.separator))
-                            .show_ui(ui, |ui| {
-                                for c in [',', '|', ';', '\t'] {
-                                    ui.selectable_value(&mut modal.config.separator, c, sep_label(c));
-                                }
-                            });
-                    });
-                    theme::dot(ui);
-                    theme::row_label(ui, egui::RichText::new("Title lines"));
-                    ui.add(egui::DragValue::new(&mut modal.config.skip_rows).range(0..=100))
-                        .on_hover_text("Lines above the header row that are skipped");
-                    theme::dot(ui);
-                    theme::row_label(ui, egui::RichText::new("Encoding"));
-                    theme::sized_combo(ui, theme::SCHEMA_COMBO_W, |ui| {
-                        egui::ComboBox::from_id_salt("csv_encoding")
-                            .width(theme::SCHEMA_COMBO_W)
-                            .selected_text(modal.config.encoding.label())
-                            .show_ui(ui, |ui| {
-                                for enc in [CsvTextEncoding::Utf8, CsvTextEncoding::Windows1252] {
-                                    ui.selectable_value(&mut modal.config.encoding, enc, enc.label());
-                                }
-                            });
-                    });
-                    if ui
-                        .button("\u{E094} Re-read")
-                        .on_hover_text("Reloads the preview and re-detects the columns and their types with these settings")
-                        .clicked()
-                    {
-                        *reread = true;
-                    }
-                });
-            }
-
-            // row 2: template and masking key
-            let key_path = pii_key_path();
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = theme::SCHEMA_ROW_GAP;
-                theme::row_label(ui, egui::RichText::new("Template:").color(tk.muted));
-                let bad_names = !modal.config.rename_problems().is_empty();
-                if ui
-                    .add_enabled(!bad_names, egui::Button::new("\u{E248} Save"))
-                    .on_hover_text("Save Schema Template (.schema.json) in portable_data/schemas")
-                    .on_disabled_hover_text("Fix the column names marked in red first.")
-                    .clicked()
-                {
-                    let _ = std::fs::create_dir_all(&self.paths.schemas_dir);
-                    if let Some(save_path) = crate::ui::save_dialog::choose_save_path(
-                        &crate::ui::save_dialog::SaveSpec::new("Schema template (*.schema.json)", "json", "wb_schema.schema.json").in_dir(&self.paths.schemas_dir),
-                    ) {
-                        if let Ok(json) = serde_json::to_string_pretty(&modal.config) {
-                            let _ = std::fs::write(save_path, json);
-                            self.status_message = "Saved schema template.".to_string();
-                        }
-                    }
-                }
-                if ui.button("\u{E256} Load").on_hover_text("Load Saved Schema Template").clicked() {
-                    if let Some(load_path) = rfd::FileDialog::new()
-                        .set_directory(&self.paths.schemas_dir)
-                        .add_filter("Schema JSON", &["json"])
-                        .pick_file()
-                    {
-                        if let Ok(txt) = std::fs::read_to_string(load_path) {
-                            if let Ok(loaded) = serde_json::from_str::<IngestionConfig>(&txt) {
-                                modal.config = loaded;
-                                modal.applied = None;
-                            }
-                        }
-                    }
-                }
-                ui.checkbox(&mut modal.config.auto_apply, "Apply without asking").on_hover_text(
-                    "Saved with the template: a file whose columns match it opens with this schema straight away, without this dialog.",
-                );
-                theme::dot(ui);
-                // PII masks use the per-install key (the schema's old salt is not used).
-                theme::row_label(ui, egui::RichText::new("Masking key:").color(tk.muted));
-                match read_pii_key(&key_path) {
-                    Ok(Some(k)) => {
-                        theme::row_label(ui, theme::mono(pii_key_fingerprint(&k)));
-                    }
-                    Ok(None) => {
-                        theme::row_label(ui, egui::RichText::new("not created")).on_hover_text("It is created the first time a column is masked.");
-                    }
-                    Err(e) => {
-                        ui.colored_label(theme::danger(ui), format!("{:#}", e));
-                    }
-                }
-                if ui
-                    .button("\u{E4C0} Export")
-                    .on_hover_text("Saves the 32-byte key file. Keep it as safe as the data: anyone with it can check guesses against the masks.")
-                    .clicked()
-                {
-                    if let Some(dest) = crate::ui::save_dialog::choose_save_path(&crate::ui::save_dialog::SaveSpec::new("Key file (*.bin)", "bin", "pii_key.bin")) {
-                        self.status_message = match export_pii_key(&key_path, &dest) {
-                            Ok(_) => format!("Exported the PII key to {:?}. Keep it safe.", dest),
-                            Err(e) => format!("Key export failed: {:#}", e),
-                        };
-                    }
-                }
-                if ui
-                    .button("\u{E20C} Import")
-                    .on_hover_text("Replaces this install's key (the current one is backed up next to it).")
-                    .clicked()
-                {
-                    if let Some(src) = rfd::FileDialog::new().pick_file() {
-                        self.status_message = match import_pii_key(&key_path, &src) {
-                            Ok(bak) => format!(
-                                "Imported the PII key from {:?}.{} Open tabs use it on their next refresh.",
-                                src,
-                                bak.map(|b| format!(" The previous key was saved as {:?}.", b)).unwrap_or_default()
-                            ),
-                            Err(e) => format!("Key import failed: {:#}", e),
-                        };
-                    }
-                }
-                theme::info_icon(
-                    ui,
-                    "Mask Name / Mask Acct use this install's secret key (it is not a salt in the schema).\n\nMasks made with different keys don't match. To get the same masks on another PC, export the key here and import it there.",
-                );
-            });
+        // ---- Reading options (8 of 12 columns) and Template & privacy (4 of 12), side by side (`grid grid-cols-12 gap-3`),
+        // both as tall as the taller one (measured in the last frame)
+        let gap_x = theme::SCHEMA_CARD_GAP;
+        let full_w = ui.available_width();
+        let left_w = ((full_w - gap_x) * theme::SCHEMA_READING_SHARE).floor();
+        let right_w = full_w - gap_x - left_w;
+        let top = ui.cursor().min;
+        let inner_h_id = egui::Id::unique("schema_top_cards_inner_h");
+        let inner_h = ui.ctx().data(|d| d.get_temp::<f32>(inner_h_id)).unwrap_or(0.0);
+        let pad = 2.0 * theme::SPACE_M + 2.0;
+        let card_at = |x: f32, w: f32| egui::Rect::from_min_size(egui::pos2(x, top.y), egui::vec2(w, f32::INFINITY));
+        let mut left_ui = ui.new_child(egui::UiBuilder::new().max_rect(card_at(top.x, left_w)).layout(egui::Layout::top_down(egui::Align::Min)));
+        let left = theme::section_frame(&tk).show(&mut left_ui, |ui| {
+            ui.set_width(left_w - pad);
+            // (the height of what is drawn: the cursor, not the rectangle, which the minimum height has stretched)
+            let top = ui.cursor().top();
+            ui.set_min_height(inner_h);
+            ui.label(theme::caption(words::READING).color(tk.muted));
+            self.reading_options(ui, modal, reread);
+            ui.cursor().top() - top - ui.spacing().item_spacing.y
         });
+        let mut right_ui = ui.new_child(egui::UiBuilder::new().max_rect(card_at(top.x + left_w + gap_x, right_w)).layout(egui::Layout::top_down(egui::Align::Min)));
+        let right = theme::section_frame(&tk).show(&mut right_ui, |ui| {
+            ui.set_width(right_w - pad);
+            // (the height of what is drawn: the cursor, not the rectangle, which the minimum height has stretched)
+            let top = ui.cursor().top();
+            ui.set_min_height(inner_h);
+            ui.label(theme::caption(words::TEMPLATE).color(tk.muted));
+            self.template_and_privacy(ui, modal);
+            ui.cursor().top() - top - ui.spacing().item_spacing.y
+        });
+        let natural = left.inner.max(right.inner);
+        if (natural - inner_h).abs() > 0.5 {
+            ui.ctx().data_mut(|d| d.insert_temp(inner_h_id, natural));
+            ui.ctx().request_repaint();
+        }
+        let tallest = left.response.rect.height().max(right.response.rect.height());
+        ui.allocate_rect(egui::Rect::from_min_size(top, egui::vec2(full_w, tallest)), egui::Sense::hover());
+        rects.reading = left.response.rect.union(right.response.rect);
 
         ui.add_space(theme::SPACE_S);
 
-        // ---- Columns: the rest of the height (the Preview card under it keeps its own)
-        // the rest of the visible height, but never less than a list worth looking at
+        // ---- the saved schema that was applied, and a name that can't be used (above the list)
+        let bad: Vec<(usize, String)> = modal.config.rename_problems();
+        if let Some(a) = modal.applied.clone() {
+            ui.horizontal(|ui| {
+                ui.add(egui::Label::new(egui::RichText::new(format!("Applied saved schema '{}' (all {} columns matched)", a.name, a.columns)).color(tk.accent_dark)).truncate());
+                if theme::xs_button(ui, "Undo").on_hover_text("Go back to the types the file was detected with").clicked() {
+                    modal.config = a.before.clone();
+                    modal.applied = None;
+                }
+            });
+        }
+        if let Some((i, why)) = bad.first() {
+            let more = if bad.len() > 1 { format!(" (and {} more)", bad.len() - 1) } else { String::new() };
+            ui.add(egui::Label::new(egui::RichText::new(format!("\u{E4E0} Column {}: {}{}", i + 1, why, more)).color(theme::danger(ui))).truncate());
+        }
+
+        // ---- the columns (`rounded-xl border overflow-hidden`): the rest of the visible height, never less than a list worth
+        // looking at; the Preview card under it keeps its own height
         let used = ui.cursor().top() - ui.min_rect().top();
         let preview_id = egui::Id::unique("schema_preview_card_h");
         let preview_h = ui.ctx().data(|d| d.get_temp::<f32>(preview_id)).unwrap_or_else(|| {
             // until the card has been drawn once: its padding, heading row and grid
             2.0 * theme::SPACE_M + 2.0 + ui.spacing().interact_size.y + ui.spacing().item_spacing.y + theme::PREVIEW_GRID_H
         });
+        let note_h = ui.text_style_height(&egui::TextStyle::Small) + ui.spacing().item_spacing.y;
         let gap = theme::SPACE_S + ui.spacing().item_spacing.y; // between two cards
-        let columns_h = (view_h - used - gap - preview_h).max(theme::SCHEMA_COLUMNS_MIN_H);
-        rects.columns = theme::card_height(ui, "Columns", columns_h, |ui| {
-            let n = modal.config.columns.len();
-            let is_parquet = modal.is_parquet;
-            let bad: Vec<(usize, String)> = modal.config.rename_problems();
-            if let Some(a) = modal.applied.clone() {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(format!("Applied saved schema '{}' (all {} columns matched)", a.name, a.columns)).color(tk.accent_dark)).truncate());
-                    if ui.button("Undo").on_hover_text("Go back to the types the file was detected with").clicked() {
-                        modal.config = a.before.clone();
-                        modal.applied = None;
-                    }
-                });
-            }
-            if let Some((i, why)) = bad.first() {
-                let more = if bad.len() > 1 { format!(" (and {} more)", bad.len() - 1) } else { String::new() };
-                ui.add(egui::Label::new(egui::RichText::new(format!("\u{E4E0} Column {}: {}{}", i + 1, why, more)).color(theme::danger(ui))).truncate());
-            }
-            let failures = &modal.parse_failures;
-            let columns = &mut modal.config.columns;
-            // Pivotry shows the Dr/Cr column only for a file whose values carry Dr/Cr
-            let show_sign = micro_parquet::edition::HAS_BANKING || columns.iter().any(|c| c.has_dr_cr || c.sign_convention != SignConvention::Unset);
-            ui.push_id("schema_columns", |ui| {
-              // a list wider than the card scrolls sideways inside it; the heading row stays above
-              // the rows that scroll up and down
-              egui::ScrollArea::horizontal().id_salt("schema_columns_x").auto_shrink([false, false]).show(ui, |ui| {
-                let limit = ui.clip_rect();
-                let mut tb = TableBuilder::new(ui)
-                    .min_scrolled_height(0.0)
-                    .striped(true)
-                    .resizable(true)
-                    .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-                    .column(Column::initial(theme::SCHEMA_COL_KEEP_W).at_least(theme::SCHEMA_COL_KEEP_W))
-                    .column(Column::initial(theme::SCHEMA_COL_NAME_W).at_least(theme::SCHEMA_COL_MIN_W).clip(true))
-                    .column(Column::initial(theme::SCHEMA_COL_RENAME_W).at_least(theme::SCHEMA_COL_MIN_W))
-                    .column(Column::initial(theme::SCHEMA_COL_TYPE_W).at_least(theme::SCHEMA_COL_MIN_W))
-                    .column(Column::initial(theme::SCHEMA_COL_TREAT_W).at_least(theme::SCHEMA_COL_MIN_W))
-                    .column(Column::initial(theme::SCHEMA_COL_PII_W).at_least(theme::SCHEMA_COL_MIN_W));
-                if show_sign {
-                    tb = tb.column(Column::initial(theme::SCHEMA_COL_SIGN_W).at_least(theme::SCHEMA_COL_MIN_W));
+        let columns_h = (view_h - used - gap - preview_h - note_h).max(theme::SCHEMA_COLUMNS_MIN_H);
+        let n = modal.config.columns.len();
+        let is_parquet = modal.is_parquet;
+        let failures = &modal.parse_failures;
+        let columns = &mut modal.config.columns;
+        // Pivotry shows the Dr/Cr column only for a file whose values carry Dr/Cr
+        let show_sign = micro_parquet::edition::HAS_BANKING || columns.iter().any(|c| c.has_dr_cr || c.sign_convention != SignConvention::Unset);
+        let inner_w = ui.available_width() - 2.0;
+        rects.columns = egui::Frame::NONE
+            .fill(tk.surface)
+            .stroke(theme::line(tk.border))
+            .corner_radius(theme::DIALOG_RADIUS)
+            .inner_margin(egui::epaint::MarginF32::same(1.0))
+            .show(ui, |ui| {
+                ui.set_width(inner_w - 2.0);
+                ui.set_min_height(columns_h - theme::SCHEMA_LIST_EDGE);
+                ui.set_max_height(columns_h - theme::SCHEMA_LIST_EDGE);
+                // the list's own sizes: `text-[11.5px]`, compact selects and boxes
+                for st in [egui::TextStyle::Body, egui::TextStyle::Button] {
+                    ui.style_mut().text_styles.insert(st, egui::FontId::proportional(theme::SCHEMA_LIST_PT));
                 }
-                tb
-                    .column(Column::initial(theme::SCHEMA_COL_REVERSE_W).at_least(theme::SCHEMA_COL_MIN_W))
-                    .column(Column::initial(theme::SCHEMA_COL_FAIL_W).at_least(theme::SCHEMA_COL_MIN_W))
-                    .column(Column::remainder().at_least(theme::SCHEMA_COL_MIN_W).clip(true))
-                    .header(theme::HEADER_ROW_H, |mut header| {
-                        for title in schema_headers(show_sign) {
-                            header.col(|ui| theme::header_cell(ui, title, limit));
-                        }
-                    })
-                    .body(|body| {
-                        body.rows(theme::DATA_ROW_H, n, |mut row| {
-                            let i = row.index();
-                            let Some(col_cfg) = columns.get_mut(i) else {
-                                return;
-                            };
-                            row.col(|ui| {
-                                let mut keep = !col_cfg.drop;
-                                if ui
-                                    .checkbox(&mut keep, "")
-                                    .on_hover_text("Ticked: the column is in the table. Unticked: it is left out when the file opens (it is still in the file).")
-                                    .changed()
-                                {
-                                    col_cfg.drop = !keep;
-                                }
-                            });
-                            row.col(|ui| {
-                                if col_cfg.drop {
-                                    ui.add(egui::Label::new(egui::RichText::new(format!("{}  (left out)", col_cfg.name)).color(tk.muted).strikethrough()).truncate());
-                                } else if col_cfg.has_dr_cr && col_cfg.sign_convention == SignConvention::Unset {
-                                    ui.colored_label(theme::warning(ui), format!("\u{E4E0} {} (has Dr/Cr)", col_cfg.name))
-                                        .on_hover_text("Values carry Dr/Cr. Choose 'Dr is +' or 'Cr is +' or the load stops.");
-                                } else if is_parquet {
-                                    ui.add(egui::Label::new(format!("{}  [{}]", col_cfg.name, col_cfg.source_dtype)).truncate());
-                                } else {
-                                    ui.add(egui::Label::new(&col_cfg.name).truncate());
-                                }
-                            });
-                            row.col(|ui| {
-                                let problem = bad.iter().find(|(j, _)| *j == i).map(|(_, why)| why.clone());
-                                let mut text = col_cfg.rename_to.clone().unwrap_or_default();
-                                let mut edit = egui::TextEdit::singleline(&mut text).desired_width(ui.available_width()).hint_text("keep the name");
-                                if problem.is_some() {
-                                    edit = edit.text_color(theme::danger(ui));
-                                }
-                                let r = ui.add(edit);
-                                let r = match &problem {
-                                    Some(why) => r.on_hover_text(why),
-                                    None => r.on_hover_text("Blank keeps the file's name. A new name is used by every step, filter and export."),
-                                };
-                                if problem.is_some() {
-                                    ui.painter().rect_stroke(r.rect, theme::RADIUS_SMALL, theme::line(theme::danger(ui)), egui::StrokeKind::Middle);
-                                }
-                                if r.changed() {
-                                    col_cfg.rename_to = if text.is_empty() { None } else { Some(text) };
-                                }
-                            });
-                            // Parquet types with no counterpart here (Boolean, List...) stay as they are.
-                            let convertible = !is_parquet || parquet_native_type(&col_cfg.source_dtype).is_some();
-                            row.col(|ui| {
-                                ui.add_enabled_ui(convertible, |ui| {
-                                    egui::ComboBox::from_id_salt(format!("dtype_{}", i))
-                                        .width(theme::SCHEMA_COMBO_W)
-                                        .selected_text(if micro_parquet::edition::HAS_BANKING { col_cfg.dtype.label() } else { col_cfg.dtype.plain_label() })
-                                        .show_ui(ui, |ui| {
-                                            for dt in ColDataType::all() {
-                                                ui.selectable_value(&mut col_cfg.dtype, *dt, if micro_parquet::edition::HAS_BANKING { dt.label() } else { dt.plain_label() });
-                                            }
-                                        });
+                ui.spacing_mut().button_padding = theme::SCHEMA_SELECT_PAD;
+                ui.spacing_mut().interact_size.y = theme::SCHEMA_SELECT_H;
+                ui.push_id("schema_columns", |ui| {
+                  // a list wider than the card scrolls sideways inside it; the heading row stays above the rows that scroll
+                  egui::ScrollArea::horizontal().id_salt("schema_columns_x").auto_shrink([false, false]).show(ui, |ui| {
+                    let limit = ui.clip_rect();
+                    let x_span = ui.max_rect().x_range();
+                    let rule = theme::line(tk.border);
+                    // the prototype's list has no lines between its columns: the resize handles show only under the pointer
+                    ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
+                    let mut tb = TableBuilder::new(ui)
+                        .min_scrolled_height(0.0)
+                        .striped(false)
+                        .resizable(true)
+                        .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+                        .column(Column::initial(theme::SCHEMA_COL_KEEP_W).at_least(theme::SCHEMA_COL_KEEP_W))
+                        .column(Column::initial(theme::SCHEMA_COL_NAME_W).at_least(theme::SCHEMA_COL_MIN_W).clip(true))
+                        .column(Column::initial(theme::SCHEMA_COL_RENAME_W).at_least(theme::SCHEMA_COL_MIN_W))
+                        .column(Column::initial(theme::SCHEMA_COL_TYPE_W).at_least(theme::SCHEMA_COL_MIN_W))
+                        .column(Column::initial(theme::SCHEMA_COL_TREAT_W).at_least(theme::SCHEMA_COL_MIN_W))
+                        .column(Column::initial(theme::SCHEMA_COL_PII_W).at_least(theme::SCHEMA_COL_MIN_W));
+                    if show_sign {
+                        tb = tb.column(Column::initial(theme::SCHEMA_COL_SIGN_W).at_least(theme::SCHEMA_COL_MIN_W));
+                    }
+                    tb.column(Column::initial(theme::SCHEMA_COL_REVERSE_W).at_least(theme::SCHEMA_COL_MIN_W))
+                        .column(Column::initial(theme::SCHEMA_COL_FAIL_W).at_least(theme::SCHEMA_COL_MIN_W))
+                        .column(Column::remainder().at_least(theme::SCHEMA_COL_MIN_W).clip(true))
+                        .header(theme::SCHEMA_HEAD_H, |mut header| {
+                            for title in schema_headers(show_sign) {
+                                header.col(|ui| {
+                                    ui.add_space(theme::SCHEMA_CELL_PAD);
+                                    theme::header_cell(ui, title, limit);
                                 });
-                            });
-                            row.col(|ui| {
-                                // v6 D2 "Treat as": stored only when it differs from the app's guess from the name
-                                let guess = TreatAs::guess(&col_cfg.name);
-                                let mut shown = TreatAs::shown(col_cfg.treat_as, &col_cfg.name);
-                                ui.add_enabled_ui(!col_cfg.drop, |ui| {
-                                    egui::ComboBox::from_id_salt(format!("treat_{}", i))
-                                        .width(theme::SCHEMA_COMBO_W)
-                                        .selected_text(shown.label())
-                                        .show_ui(ui, |ui| {
-                                            for t in TreatAs::ALL {
-                                                ui.selectable_value(&mut shown, t, t.label());
-                                            }
-                                        })
-                                        .response
-                                        .on_hover_text(format!("How the numbers are read: Rate % is averaged with a weight, ID / key is counted, Balance and Plain add up. Guess from the name: {}.", guess.label()));
-                                });
-                                col_cfg.treat_as = TreatAs::to_store(shown, &col_cfg.name);
-                            });
-                            row.col(|ui| {
-                                ui.add_enabled_ui(convertible, |ui| {
-                                    egui::ComboBox::from_id_salt(format!("pii_{}", i))
-                                        .width(theme::SCHEMA_COMBO_W)
-                                        .selected_text(if micro_parquet::edition::HAS_BANKING { col_cfg.pii_mask.label() } else { col_cfg.pii_mask.plain_label() })
-                                        .show_ui(ui, |ui| {
-                                            for mode in [PiiMaskMode::None, PiiMaskMode::ClientNameHash, PiiMaskMode::AccountNumber] {
-                                                ui.selectable_value(&mut col_cfg.pii_mask, mode, if micro_parquet::edition::HAS_BANKING { mode.label() } else { mode.plain_label() });
-                                            }
-                                        });
-                                });
-                            });
-                            if show_sign {
-                            row.col(|ui| {
-                                if col_cfg.dtype == ColDataType::Float64 {
-                                    egui::ComboBox::from_id_salt(format!("sign_{}", i))
-                                        .width(theme::SCHEMA_COMBO_W)
-                                        .selected_text(col_cfg.sign_convention.label())
-                                        .show_ui(ui, |ui| {
-                                            for sc in SignConvention::all() {
-                                                ui.selectable_value(&mut col_cfg.sign_convention, *sc, sc.label());
-                                            }
-                                        });
-                                } else {
-                                    ui.label("\u{2014}");
-                                }
-                            });
                             }
-                            row.col(|ui| {
-                                let number = matches!(col_cfg.dtype, ColDataType::Float64 | ColDataType::Int64);
-                                ui.add_enabled_ui((number || col_cfg.reverse_sign) && !col_cfg.drop, |ui| {
-                                    ui.checkbox(&mut col_cfg.reverse_sign, "")
-                                        .on_hover_text("Multiplies every value of this column by -1 after it is read (for example advance balances that come in negative). Zero stays zero.")
-                                        .on_disabled_hover_text("Only a number column can have its sign reversed: set the type to Float64 or Int64 first.");
+                        })
+                        .body(|body| {
+                            body.rows(theme::SCHEMA_ROW_H, n, |mut row| {
+                                let i = row.index();
+                                let Some(col_cfg) = columns.get_mut(i) else {
+                                    return;
+                                };
+                                row.col(|ui| {
+                                    // `border-t`: a line over the whole row
+                                    let top = ui.max_rect().top();
+                                    ui.painter().with_clip_rect(egui::Rect::from_x_y_ranges(x_span, ui.clip_rect().y_range())).hline(x_span, top, rule);
+                                    ui.add_space(theme::SCHEMA_CELL_PAD);
+                                    let mut keep = !col_cfg.drop;
+                                    if crate::ui::kit::controls::checkbox(ui, &mut keep, "")
+                                        .on_hover_text("Ticked: the column is in the table. Unticked: it is left out when the file opens (it is still in the file).")
+                                        .changed()
+                                    {
+                                        col_cfg.drop = !keep;
+                                    }
                                 });
-                            });
-                            row.col(|ui| {
-                                if let Some(f) = failures.iter().find(|f| f.column == col_cfg.final_name() || f.column == col_cfg.name) {
-                                    ui.colored_label(theme::warning(ui), format!("\u{E4E0} {}", f.count)).on_hover_text(format!(
-                                        "Could not be converted (now null), e.g.:\n{}",
-                                        f.examples.join("\n")
-                                    ));
+                                row.col(|ui| {
+                                    if col_cfg.drop {
+                                        ui.add(egui::Label::new(egui::RichText::new(format!("{}  (left out)", col_cfg.name)).color(tk.muted).strikethrough()).truncate());
+                                    } else if col_cfg.has_dr_cr && col_cfg.sign_convention == SignConvention::Unset {
+                                        ui.colored_label(theme::warning(ui), format!("\u{E4E0} {} (has Dr/Cr)", col_cfg.name))
+                                            .on_hover_text("Values carry Dr/Cr. Choose 'Dr is +' or 'Cr is +' or the load stops.");
+                                    } else if is_parquet {
+                                        let mut job = egui::text::LayoutJob::default();
+                                        let font = egui::FontId::new(theme::SCHEMA_LIST_PT, theme::family_medium());
+                                        job.append(&col_cfg.name, 0.0, egui::TextFormat { font_id: font.clone(), color: tk.ink, ..Default::default() });
+                                        job.append(&format!("  [{}]", col_cfg.source_dtype), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(theme::SCHEMA_SAMPLE_PT), color: tk.muted, ..Default::default() });
+                                        ui.add(egui::Label::new(job).truncate());
+                                    } else {
+                                        ui.add(egui::Label::new(theme::medium(&col_cfg.name).color(tk.ink)).truncate());
+                                    }
+                                });
+                                row.col(|ui| {
+                                    let problem = bad.iter().find(|(j, _)| *j == i).map(|(_, why)| why.clone());
+                                    let mut text = col_cfg.rename_to.clone().unwrap_or_default();
+                                    let mut edit = egui::TextEdit::singleline(&mut text).desired_width(ui.available_width().min(theme::SCHEMA_RENAME_W)).hint_text("keep the name");
+                                    if problem.is_some() {
+                                        edit = edit.text_color(theme::danger(ui));
+                                    }
+                                    let r = ui.add(edit);
+                                    let r = match &problem {
+                                        Some(why) => r.on_hover_text(why),
+                                        None => r.on_hover_text("Blank keeps the file's name. A new name is used by every step, filter and export."),
+                                    };
+                                    if problem.is_some() {
+                                        ui.painter().rect_stroke(r.rect, theme::RADIUS_SMALL, theme::line(theme::danger(ui)), egui::StrokeKind::Middle);
+                                    }
+                                    if r.changed() {
+                                        col_cfg.rename_to = if text.is_empty() { None } else { Some(text) };
+                                    }
+                                });
+                                // Parquet types with no counterpart here (Boolean, List...) stay as they are.
+                                let convertible = !is_parquet || parquet_native_type(&col_cfg.source_dtype).is_some();
+                                row.col(|ui| {
+                                    ui.add_enabled_ui(convertible, |ui| {
+                                        crate::ui::kit::controls::combo::from_id_salt(format!("dtype_{}", i))
+                                            .width(theme::SCHEMA_COMBO_W)
+                                            .selected_text(if micro_parquet::edition::HAS_BANKING { col_cfg.dtype.label() } else { col_cfg.dtype.plain_label() })
+                                            .show_ui(ui, |ui| {
+                                                for dt in ColDataType::all() {
+                                                    ui.selectable_value(&mut col_cfg.dtype, *dt, if micro_parquet::edition::HAS_BANKING { dt.label() } else { dt.plain_label() });
+                                                }
+                                            });
+                                    });
+                                });
+                                row.col(|ui| {
+                                    // v6 D2 "Treat as": stored only when it differs from the app's guess from the name
+                                    let guess = TreatAs::guess(&col_cfg.name);
+                                    let mut shown = TreatAs::shown(col_cfg.treat_as, &col_cfg.name);
+                                    ui.add_enabled_ui(!col_cfg.drop, |ui| {
+                                        crate::ui::kit::controls::combo::from_id_salt(format!("treat_{}", i))
+                                            .width(theme::SCHEMA_COMBO_W)
+                                            .selected_text(shown.label())
+                                            .show_ui(ui, |ui| {
+                                                for t in TreatAs::ALL {
+                                                    ui.selectable_value(&mut shown, t, t.label());
+                                                }
+                                            })
+                                            .response
+                                            .on_hover_text(format!("How the numbers are read: Rate % is averaged with a weight, ID / key is counted, Balance and Plain add up. Guess from the name: {}.", guess.label()));
+                                    });
+                                    col_cfg.treat_as = TreatAs::to_store(shown, &col_cfg.name);
+                                });
+                                row.col(|ui| {
+                                    ui.add_enabled_ui(convertible, |ui| {
+                                        crate::ui::kit::controls::combo::from_id_salt(format!("pii_{}", i))
+                                            .width(theme::SCHEMA_COMBO_W)
+                                            .selected_text(if micro_parquet::edition::HAS_BANKING { col_cfg.pii_mask.label() } else { col_cfg.pii_mask.plain_label() })
+                                            .show_ui(ui, |ui| {
+                                                for mode in [PiiMaskMode::None, PiiMaskMode::ClientNameHash, PiiMaskMode::AccountNumber] {
+                                                    ui.selectable_value(&mut col_cfg.pii_mask, mode, if micro_parquet::edition::HAS_BANKING { mode.label() } else { mode.plain_label() });
+                                                }
+                                            });
+                                    });
+                                });
+                                if show_sign {
+                                    row.col(|ui| {
+                                        if col_cfg.dtype == ColDataType::Float64 {
+                                            crate::ui::kit::controls::combo::from_id_salt(format!("sign_{}", i))
+                                                .width(theme::SCHEMA_COMBO_W)
+                                                .selected_text(col_cfg.sign_convention.label())
+                                                .show_ui(ui, |ui| {
+                                                    for sc in SignConvention::all() {
+                                                        ui.selectable_value(&mut col_cfg.sign_convention, *sc, sc.label());
+                                                    }
+                                                });
+                                        } else {
+                                            ui.label(egui::RichText::new("\u{2014}").color(tk.muted));
+                                        }
+                                    });
                                 }
-                            });
-                            row.col(|ui| {
-                                let text = col_cfg.sample_values.iter().take(3).cloned().collect::<Vec<_>>().join(" | ");
-                                let r = ui.add(egui::Label::new(theme::mono(text.clone())).truncate());
-                                if !text.is_empty() {
-                                    r.on_hover_text(text);
-                                }
+                                row.col(|ui| {
+                                    // `text-center`; only number columns have it (or one that still has it ticked, to untick it)
+                                    let number = matches!(col_cfg.dtype, ColDataType::Float64 | ColDataType::Int64);
+                                    if number || col_cfg.reverse_sign {
+                                        ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
+                                            ui.add_enabled_ui(!col_cfg.drop, |ui| {
+                                                crate::ui::kit::controls::checkbox(ui, &mut col_cfg.reverse_sign, "").on_hover_text(
+                                                    "Multiplies every value of this column by -1 after it is read (for example advance balances that come in negative). Zero stays zero.",
+                                                );
+                                            });
+                                        });
+                                    }
+                                });
+                                row.col(|ui| {
+                                    // `text-right mono`: the count, muted when 0
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        ui.add_space(theme::SCHEMA_CELL_PAD);
+                                        if let Some(f) = failures.iter().find(|f| f.column == col_cfg.final_name() || f.column == col_cfg.name) {
+                                            ui.colored_label(theme::warning(ui), theme::mono(format!("\u{E4E0} {}", f.count)).size(theme::SCHEMA_LIST_PT))
+                                                .on_hover_text(format!("Could not be converted (now empty), e.g.:\n{}", f.examples.join("\n")));
+                                        } else {
+                                            ui.label(theme::mono("0").size(theme::SCHEMA_LIST_PT).color(tk.muted));
+                                        }
+                                    });
+                                });
+                                row.col(|ui| {
+                                    let text = col_cfg.sample_values.iter().take(3).cloned().collect::<Vec<_>>().join(" | ");
+                                    let r = ui.add(egui::Label::new(theme::mono(text.clone()).size(theme::SCHEMA_SAMPLE_PT).color(tk.ink2)).truncate());
+                                    if !text.is_empty() {
+                                        r.on_hover_text(text);
+                                    }
+                                });
                             });
                         });
-                    });
-              });
-            });
-        });
+                  });
+                });
+            })
+            .response
+            .rect;
+        ui.label(egui::RichText::new(words::FOOTNOTE).size(theme::TEXT_CONTROL_SMALL).color(tk.muted));
 
         // ---- Preview: always 5 rows high, last
         ui.add_space(theme::SPACE_S);
         rects.preview = theme::card_with(
             ui,
-            "Preview",
+            words::PREVIEW,
             |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(modal.csv_path.display().to_string()).color(tk.muted)).truncate())
                     .on_hover_text(modal.csv_path.display().to_string());
@@ -909,4 +866,145 @@ impl MicroParquetApp {
         ui.ctx().data_mut(|d| d.insert_temp(preview_id, rects.preview.height()));
         rects
     }
+}
+
+impl MicroParquetApp {
+    /// "Reading options": the CSV switches, the separator, title lines, encoding and Re-read (Parquet: accounting negatives).
+    fn reading_options(&mut self, ui: &mut egui::Ui, modal: &mut PendingCsvModal, reread: &mut bool) {
+        if modal.is_parquet {
+            ui.horizontal_wrapped(|ui| {
+                crate::ui::kit::controls::checkbox(ui, &mut modal.config.parse_accounting_negatives, "Accounting negatives")
+                    .on_hover_text("Parse Accounting Negatives (1,234.50 -> -1234.50)"); // not a size: example text
+                theme::info_icon(ui, "Columns keep their Parquet type unless you change it. Text columns can be set to a number or date type; masks apply to any column.");
+            });
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            // `gap-x-4 gap-y-2`
+            ui.spacing_mut().item_spacing = egui::vec2(theme::SCHEMA_OPTION_GAP, theme::SCHEMA_OPTION_GAP_Y);
+            crate::ui::kit::controls::checkbox(ui, &mut modal.config.sanitize_linebreaks, "Clean line breaks").on_hover_text("Sanitize Linebreaks (\\r, \\n) & Trim Whitespace");
+            crate::ui::kit::controls::checkbox(ui, &mut modal.config.parse_accounting_negatives, "Accounting negatives")
+                .on_hover_text("Parse Accounting Negatives (1,234.50 -> -1234.50)"); // not a size: example text
+            crate::ui::kit::controls::checkbox(ui, &mut modal.config.heal_broken_csv_lines, "Heal broken lines").on_hover_text("Pre-Heal Broken Unquoted CSV Lines");
+            let sep_label = |c: char| match c {
+                ',' => "Comma ,",
+                '|' => "Pipe |",
+                ';' => "Semicolon ;",
+                '\t' => "Tab",
+                _ => "Other",
+            };
+            labelled(ui, "Separator", |ui| {
+                crate::ui::kit::controls::combo::from_id_salt("csv_separator").width(theme::SCHEMA_COMBO_W).selected_text(sep_label(modal.config.separator)).show_ui(ui, |ui| {
+                    for c in [',', '|', ';', '\t'] {
+                        ui.selectable_value(&mut modal.config.separator, c, sep_label(c));
+                    }
+                });
+            });
+            labelled(ui, "Title lines", |ui| {
+                ui.add_sized([theme::SCHEMA_NUMBER_W, ui.spacing().interact_size.y], egui::DragValue::new(&mut modal.config.skip_rows).range(0..=100))
+                    .on_hover_text("Lines above the header row that are skipped");
+            });
+            labelled(ui, "Encoding", |ui| {
+                crate::ui::kit::controls::combo::from_id_salt("csv_encoding").width(theme::SCHEMA_COMBO_W).selected_text(modal.config.encoding.label()).show_ui(ui, |ui| {
+                    for enc in [CsvTextEncoding::Utf8, CsvTextEncoding::Windows1252] {
+                        ui.selectable_value(&mut modal.config.encoding, enc, enc.label());
+                    }
+                });
+            });
+            if theme::xs_button(ui, "\u{21BB} Re-read").on_hover_text("Reloads the preview and re-detects the columns and their types with these settings").clicked() {
+                *reread = true;
+            }
+        });
+    }
+
+    /// "Template & privacy": save or load a schema template, apply it without asking, and the masking key.
+    fn template_and_privacy(&mut self, ui: &mut egui::Ui, modal: &mut PendingCsvModal) {
+        let tk = *theme::tokens(ui.visuals().dark_mode);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = theme::SCHEMA_XS_GAP;
+            let bad_names = !modal.config.rename_problems().is_empty();
+            if ui
+                .add_enabled_ui(!bad_names, |ui| theme::xs_button(ui, words::SAVE_TEMPLATE))
+                .inner
+                .on_hover_text("Save Schema Template (.schema.json) in portable_data/schemas")
+                .on_disabled_hover_text("Fix the column names marked in red first.")
+                .clicked()
+            {
+                let _ = std::fs::create_dir_all(&self.paths.schemas_dir);
+                if let Some(save_path) = crate::ui::save_dialog::choose_save_path(
+                    &crate::ui::save_dialog::SaveSpec::new("Schema template (*.schema.json)", "json", "wb_schema.schema.json").in_dir(&self.paths.schemas_dir),
+                ) {
+                    if let Ok(json) = serde_json::to_string_pretty(&modal.config) {
+                        let _ = std::fs::write(save_path, json);
+                        self.status_message = "Saved schema template.".to_string();
+                    }
+                }
+            }
+            if theme::xs_button(ui, words::LOAD_TEMPLATE).on_hover_text("Load Saved Schema Template").clicked() {
+                if let Some(load_path) = rfd::FileDialog::new().set_directory(&self.paths.schemas_dir).add_filter("Schema JSON", &["json"]).pick_file() {
+                    if let Ok(txt) = std::fs::read_to_string(load_path) {
+                        if let Ok(loaded) = serde_json::from_str::<IngestionConfig>(&txt) {
+                            modal.config = loaded;
+                            modal.applied = None;
+                        }
+                    }
+                }
+            }
+        });
+        crate::ui::kit::controls::checkbox(ui, &mut modal.config.auto_apply, words::AUTO_APPLY)
+            .on_hover_text("Saved with the template: a file whose columns match it opens with this schema straight away, without this dialog.");
+        // PII masks use the per-install key (the schema's old salt is not used).
+        let key_path = pii_key_path();
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = theme::SCHEMA_XS_GAP;
+            let small = |t: &str| egui::RichText::new(t).size(theme::TEXT_CONTROL_SMALL);
+            ui.label(small("Masking key:").color(tk.muted));
+            match read_pii_key(&key_path) {
+                Ok(Some(k)) => {
+                    ui.label(theme::mono(pii_key_fingerprint(&k)).size(theme::TEXT_CONTROL_SMALL));
+                }
+                Ok(None) => {
+                    ui.label(small("not created")).on_hover_text("It is created the first time a column is masked.");
+                }
+                Err(e) => {
+                    ui.colored_label(theme::danger(ui), format!("{:#}", e));
+                }
+            }
+            if theme::xs_button(ui, "Export")
+                .on_hover_text("Saves the 32-byte key file. Keep it as safe as the data: anyone with it can check guesses against the masks.")
+                .clicked()
+            {
+                if let Some(dest) = crate::ui::save_dialog::choose_save_path(&crate::ui::save_dialog::SaveSpec::new("Key file (*.bin)", "bin", "pii_key.bin")) {
+                    self.status_message = match export_pii_key(&key_path, &dest) {
+                        Ok(_) => format!("Exported the PII key to {:?}. Keep it safe.", dest),
+                        Err(e) => format!("Key export failed: {:#}", e),
+                    };
+                }
+            }
+            if theme::xs_button(ui, "Import").on_hover_text("Replaces this install's key (the current one is backed up next to it).").clicked() {
+                if let Some(src) = rfd::FileDialog::new().pick_file() {
+                    self.status_message = match import_pii_key(&key_path, &src) {
+                        Ok(bak) => format!(
+                            "Imported the PII key from {:?}.{} Open tabs use it on their next refresh.",
+                            src,
+                            bak.map(|b| format!(" The previous key was saved as {:?}.", b)).unwrap_or_default()
+                        ),
+                        Err(e) => format!("Key import failed: {:#}", e),
+                    };
+                }
+            }
+        });
+        ui.label(egui::RichText::new(words::KEY_NOTE).size(theme::CAPTION_PT).color(tk.muted)).on_hover_text(
+            "Mask Name / Mask Acct use this install's secret key (it is not a salt in the schema).\n\nMasks made with different keys don't match. To get the same masks on another PC, export the key here and import it there.",
+        );
+    }
+}
+
+/// A `label.flex.items-center.gap-1.5`: a word, then its control.
+fn labelled(ui: &mut egui::Ui, word: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = theme::CHECK_GAP;
+        theme::row_label(ui, egui::RichText::new(word));
+        add(ui);
+    });
 }

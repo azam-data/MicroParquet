@@ -519,9 +519,9 @@ impl MicroParquetApp {
             None => c.text,
         };
         // the number keeps one line: on a card too narrow for it at full size it is drawn smaller, never cut
-        let full = galley(ui, &kv.value_text, theme::DASH_KPI_VALUE, theme::family_mono_semibold(), number, None);
+        let full = galley(ui, &kv.value_text, theme::DASH_KPI_VALUE, theme::family_mono_bold(), number, None);
         let size = if full.size().x > body.width() { (theme::DASH_KPI_VALUE * body.width() / full.size().x).floor().max(theme::DASH_KPI_VALUE_MIN) } else { theme::DASH_KPI_VALUE };
-        let vg = if size < theme::DASH_KPI_VALUE { galley(ui, &kv.value_text, size, theme::family_mono_semibold(), number, Some(body.width())) } else { full };
+        let vg = if size < theme::DASH_KPI_VALUE { galley(ui, &kv.value_text, size, theme::family_mono_bold(), number, Some(body.width())) } else { full };
         let line = if !kv.change_text.is_empty() { format!("{} {}", kv.arrow, kv.change_text).trim().to_string() } else { kv.reason.clone().unwrap_or_else(|| v.period.clone()) };
         let lg = galley(ui, &line, theme::DASH_KPI_LINE, theme::family_semibold(), c.accent, Some(body.width()));
         let total = vg.size().y + theme::DASH_KPI_LINE_TOP + lg.size().y;

@@ -277,7 +277,7 @@ impl MicroParquetApp {
                         act = Some(Act::New);
                     }
                     let saved = self.packs.saved.clone();
-                    let r = egui::ComboBox::from_id_salt("packs_open").selected_text("Open a saved pack").show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("packs_open").selected_text("Open a saved pack").show_ui(ui, |ui| {
                         for n in &saved {
                             if ui.selectable_label(*n == self.packs.opened_from, n).clicked() {
                                 act = Some(Act::Open(n.clone()));
@@ -370,7 +370,7 @@ impl MicroParquetApp {
                             ui.label(egui::RichText::new("Chart").color(tk.muted));
                             let current = self.packs.pack.items[i].chart.clone();
                             let shown = current.as_ref().map(|c| c.label()).unwrap_or_else(|| "none".to_string());
-                            let r = egui::ComboBox::from_id_salt(("pack_item_chart", i)).selected_text(shown).width(name_w * 2.0).show_ui(ui, |ui| {
+                            let r = crate::ui::kit::controls::combo::from_id_salt(("pack_item_chart", i)).selected_text(shown).width(name_w * 2.0).show_ui(ui, |ui| {
                                 let it = &mut self.packs.pack.items[i];
                                 if ui.selectable_label(it.chart.is_none(), "No chart").clicked() {
                                     it.chart = None;
@@ -401,20 +401,20 @@ impl MicroParquetApp {
                 // ---- the output
                 theme::card(ui, "Output (Excel is always written)", |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        let r = ui.checkbox(&mut self.packs.pack.output.pdf, "Also write a PDF");
+                        let r = crate::ui::kit::controls::checkbox(ui, &mut self.packs.pack.output.pdf, "Also write a PDF");
                         rects.fields.push(("PDF".to_string(), r.rect));
-                        let r = ui.checkbox(&mut self.packs.pack.output.html_charts, "Also write an HTML chart book");
+                        let r = crate::ui::kit::controls::checkbox(ui, &mut self.packs.pack.output.html_charts, "Also write an HTML chart book");
                         rects.fields.push(("HTML chart book".to_string(), r.rect));
                         ui.label("Money in");
                         let cur = self.packs.pack.output.scale;
-                        let r = egui::ComboBox::from_id_salt("pack_scale").selected_text(cur.label()).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt("pack_scale").selected_text(cur.label()).show_ui(ui, |ui| {
                             for f in NumberDisplayFormat::all() {
                                 ui.selectable_value(&mut self.packs.pack.output.scale, *f, f.label());
                             }
                         });
                         rects.fields.push(("Scale".to_string(), r.response.rect));
                         ui.label("Decimal places");
-                        let r = egui::ComboBox::from_id_salt("pack_decimals").selected_text(format!("{}", self.packs.pack.output.decimals)).show_ui(ui, |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt("pack_decimals").selected_text(format!("{}", self.packs.pack.output.decimals)).show_ui(ui, |ui| {
                             for dp in 0..=theme::MAX_DECIMALS {
                                 ui.selectable_value(&mut self.packs.pack.output.decimals, dp, format!("{}", dp));
                             }

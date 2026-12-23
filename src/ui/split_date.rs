@@ -118,7 +118,7 @@ impl MicroParquetApp {
                 egui::Grid::new("split_date_parts").num_columns(3).spacing(egui::vec2(theme::SPACE_L, theme::SPACE_XS)).show(ui, |ui| {
                     for (i, p) in DatePart::ALL.iter().enumerate() {
                         let mut on = self.split_date.parts.contains(p);
-                        let r = ui.checkbox(&mut on, format!("{}  ({})", p.label(), p.example()));
+                        let r = crate::ui::kit::controls::checkbox(ui, &mut on, format!("{}  ({})", p.label(), p.example()));
                         if r.changed() {
                             if on {
                                 self.split_date.parts.push(*p);

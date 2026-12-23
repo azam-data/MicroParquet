@@ -989,7 +989,7 @@ fn kpi_strip(ui: &mut egui::Ui, measures: &[String], w: f32, bx: &BlockCtx) {
                 "\u{2014}".to_string()
             }
         };
-        let vg = galley(ui, &value, theme::REP_KPI_VALUE, theme::family_mono_semibold(), bx.ink.accent, Some(inner_w));
+        let vg = galley(ui, &value, theme::REP_KPI_VALUE, theme::family_mono_bold(), bx.ink.accent, Some(inner_w));
         ui.painter().galley(lp + egui::vec2(0.0, label_h + theme::REP_KPI_VALUE_TOP), vg, bx.ink.accent);
     }
     let rows = measures.len().div_ceil(cols);

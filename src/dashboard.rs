@@ -1132,7 +1132,15 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
     match &req.source {
         ItemSource::Chart { base, steps, spec } => {
             let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;
-            let data = crate::charts::calc::compute(crate::pivot_table::without_total_rows(lf, steps), &chart_spec_with(&chart_spec_drilled(spec, &req.drill), &req.picks))?;
+            let mut data = crate::charts::calc::compute(crate::pivot_table::without_total_rows(lf, steps), &chart_spec_with(&chart_spec_drilled(spec, &req.drill), &req.picks))?;
+            // v6 RS: a card made from an older chart tab gets the Visuals page's look (the default Style Preset) when that look
+            // can draw it; one it can't (series, small multiples, a forecast) keeps the chart studio's
+            if data.spec.style.is_none() {
+                data.spec.style = Some(crate::charts::spec::StylePreset::default());
+                if !crate::charts::visual_draw::applies(&data) {
+                    data.spec.style = None;
+                }
+            }
             Ok(ItemData::Chart(Box::new(data)))
         }
         ItemSource::Kpi { spec, tab_key, base, steps } => {

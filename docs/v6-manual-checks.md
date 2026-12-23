@@ -570,3 +570,12 @@ Choices and gaps: docs/v6-egui-decisions.md. Pictures: pivotry/v6-shots/egui/ (p
 - [ ] Scroll the grid and the side panel to the end: no fading rows at the edges, no bounce past the end.
 - [ ] A big dialog (Classify by overdue, Schema): opens at its full size, footer buttons visible.
 - [ ] Office laptop: start-up and scrolling feel no slower than before.
+
+## Restyle of shared controls and old windows (RS)
+Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
+- [ ] Open a CSV: "Columns and types" looks like the prototype (title on the left with the file line under it; Pop out, Convert to Parquet…, Cancel, ✓ Lock schema & open at the top right; Reading options and Template & privacy side by side; the columns list with capital headings). Every option still works; Enter locks and opens, Esc closes.
+- [ ] Tick boxes, radio buttons and dropdown arrows look the same in every window (Filter, Sort, Conditional column, Math column, Stack, Split date, Join, banking tools), light and dark.
+- [ ] Dialogs: rounded corners, soft shadow, the page behind is dimmed; buttons turn grey on hover; a text box you click into gets a blue (amber in dark) border.
+- [ ] KPI numbers (KPIs, Dashboard, Measures, Report) are truly bold.
+- [ ] Dashboard: a card made from an old chart tab looks like the Visuals charts. A long pivot card shows a thin scroll bar and scrolls with the wheel.
+- [ ] Column side panel: the extra buttons are all there; its dropdowns are the compact size.

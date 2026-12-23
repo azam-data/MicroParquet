@@ -188,11 +188,11 @@ impl MicroParquetApp {
                         ui.label("Description:");
                         ui.text_edit_singleline(&mut self.macros.desc);
                     });
-                    ui.checkbox(
+                    crate::ui::kit::controls::checkbox(ui, 
                         &mut self.macros.enforce_ctrl,
                         "Enforce Control Column Reconciliation Check during replay",
                     );
-                    ui.checkbox(
+                    crate::ui::kit::controls::checkbox(ui, 
                         &mut self.macros.include_schema,
                         "Embed CSV Ingestion Schema Rules inside Macro",
                     );

@@ -65,8 +65,8 @@ impl MicroParquetApp {
             d.body(|ui| {
                 ui.add(egui::Label::new("Replaces every run of line breaks (\\r\\n, \\n or \\r) inside a text value with one space, and trims the ends of the values that had one. Values without a line break are not touched, unless you tick the box below. Nothing is cleaned until you click the button; the step is recorded, so a macro repeats it.").wrap());
                 ui.add_space(theme::SPACE_S);
-                ui.radio_value(&mut self.clean_breaks.all, true, "All text columns");
-                ui.radio_value(&mut self.clean_breaks.all, false, "Only these columns:");
+                crate::ui::kit::controls::radio_value(ui, &mut self.clean_breaks.all, true, "All text columns");
+                crate::ui::kit::controls::radio_value(ui, &mut self.clean_breaks.all, false, "Only these columns:");
                 ui.add_enabled_ui(!self.clean_breaks.all, |ui| {
                     egui::ScrollArea::vertical().id_salt("clean_cols").max_height(theme::LIST_MAX_H_L).show(ui, |ui| {
                         if text_cols.is_empty() {
@@ -74,7 +74,7 @@ impl MicroParquetApp {
                         }
                         for c in &text_cols {
                             let mut on = self.clean_breaks.picked.contains(c);
-                            if ui.checkbox(&mut on, c.as_str()).changed() {
+                            if crate::ui::kit::controls::checkbox(ui, &mut on, c.as_str()).changed() {
                                 if on {
                                     self.clean_breaks.picked.push(c.clone());
                                 } else {
@@ -85,7 +85,7 @@ impl MicroParquetApp {
                     });
                 });
                 ui.add_space(theme::SPACE_S);
-                ui.checkbox(&mut self.clean_breaks.trim_all, "Trim spaces on all text values")
+                crate::ui::kit::controls::checkbox(ui, &mut self.clean_breaks.trim_all, "Trim spaces on all text values")
                     .on_hover_text("Also trims the spaces at both ends of values that have no line break. The Schema & Ingestion box does this; it is off here unless you tick it.");
                 if !ready {
                     ui.add_space(theme::SPACE_S);

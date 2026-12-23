@@ -202,7 +202,7 @@ impl MicroParquetApp {
             Err(_) => words::AS_OF.to_string(),
         };
         let mut show = !self.shell6.report.hide_as_of;
-        if ui.checkbox(&mut show, small(&as_of_label, m)).changed() {
+        if crate::ui::kit::controls::checkbox(ui, &mut show, small(&as_of_label, m)).changed() {
             self.shell6.report.hide_as_of = !show;
         }
         if let (Err(why), false) = (&rc.as_of, self.shell6.report.hide_as_of) {
@@ -211,7 +211,7 @@ impl MicroParquetApp {
             }
         }
         let mut pages = !self.shell6.report.hide_page_numbers;
-        if ui.checkbox(&mut pages, small(words::PAGE_NUMBERS, m)).changed() {
+        if crate::ui::kit::controls::checkbox(ui, &mut pages, small(words::PAGE_NUMBERS, m)).changed() {
             self.shell6.report.hide_page_numbers = !pages;
         }
         ui.add_space(theme::REP_FIELD_GAP);
@@ -219,7 +219,7 @@ impl MicroParquetApp {
         let open = rc.active_info.as_ref().map(|(t, _, _)| format!("Automatic ({t})")).unwrap_or_else(|| words::AUTOMATIC.to_string());
         let report = &mut self.shell6.report;
         let shown = if report.data_tab.is_empty() { open.clone() } else { rc.data_tabs.iter().find(|(k, _)| *k == report.data_tab).map(|(_, t)| t.clone()).unwrap_or_else(|| format!("{} (not open)", report.data_tab)) };
-        egui::ComboBox::from_id_salt("rep_data_tab").width(ui.available_width()).selected_text(egui::RichText::new(shown).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
+        crate::ui::kit::controls::combo::from_id_salt("rep_data_tab").width(ui.available_width()).selected_text(egui::RichText::new(shown).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
             ui.selectable_value(&mut report.data_tab, String::new(), open);
             for (k, t) in &rc.data_tabs {
                 ui.selectable_value(&mut report.data_tab, k.clone(), t);
@@ -241,7 +241,7 @@ impl MicroParquetApp {
         let pick_tab = |ui: &mut egui::Ui, tab: &mut String, choices: &[(String, String)], none: &str| {
             ui.label(small(words::SHOWS, m));
             let shown = choices.iter().find(|(k, _)| k == tab).map(|(_, t)| t.clone()).unwrap_or_else(|| if tab.is_empty() { words::PICK.to_string() } else { format!("{tab} (not open)") });
-            egui::ComboBox::from_id_salt(("rep_tab", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(shown).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
+            crate::ui::kit::controls::combo::from_id_salt(("rep_tab", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(shown).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
                 for (k, t) in choices {
                     ui.selectable_value(tab, k.clone(), t);
                 }
@@ -251,7 +251,7 @@ impl MicroParquetApp {
             }
         };
         let insert_token = |ui: &mut egui::Ui, text: &mut String| {
-            egui::ComboBox::from_id_salt(("rep_token", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(words::INSERT_MEASURE).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
+            crate::ui::kit::controls::combo::from_id_salt(("rep_token", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(words::INSERT_MEASURE).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
                 if rc.measures.is_empty() {
                     ui.label(words::NO_MEASURES);
                 }
@@ -276,7 +276,7 @@ impl MicroParquetApp {
                         None => format!("{} ({})", words::APP_UNIT, app_unit.label()),
                         Some(u) => u.label().to_string(),
                     };
-                    egui::ComboBox::from_id_salt(("rep_unit", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(label(block.unit)).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
+                    crate::ui::kit::controls::combo::from_id_salt(("rep_unit", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(label(block.unit)).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
                         ui.selectable_value(&mut block.unit, None, label(None));
                         for u in ItemUnit::ALL {
                             ui.selectable_value(&mut block.unit, Some(u), label(Some(u)));
@@ -303,7 +303,7 @@ impl MicroParquetApp {
                 if let Some(k) = drop {
                     measures.remove(k);
                 }
-                egui::ComboBox::from_id_salt(("rep_kpi_add", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(words::ADD_MEASURE).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
+                crate::ui::kit::controls::combo::from_id_salt(("rep_kpi_add", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(words::ADD_MEASURE).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
                     if rc.measures.is_empty() {
                         ui.label(words::NO_MEASURES);
                     }
@@ -332,7 +332,7 @@ impl MicroParquetApp {
         if !block.kind.full_width_only() {
             let pct = block.width_pct();
             ui.label(small(words::WIDTH, m));
-            egui::ComboBox::from_id_salt(("rep_width_list", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(format!("{pct}%")).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
+            crate::ui::kit::controls::combo::from_id_salt(("rep_width_list", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(format!("{pct}%")).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
                 for p in WIDTHS {
                     let label = if p == 100 { words::FULL_WIDTH.to_string() } else { format!("{p}%") };
                     if ui.selectable_label(p == pct, label).clicked() {
@@ -342,12 +342,12 @@ impl MicroParquetApp {
             });
             let in_line = line.len() > 1;
             let mut beside = in_line && line.first() != Some(&bi);
-            if ui.add_enabled(!first_in_report, egui::Checkbox::new(&mut beside, small(words::BESIDE, m))).on_hover_text(words::BESIDE_TIP).changed() {
+            if ui.add_enabled_ui(!first_in_report, |ui| crate::ui::kit::controls::checkbox(ui, &mut beside, small(words::BESIDE, m))).inner.on_hover_text(words::BESIDE_TIP).changed() {
                 acts.push(RepAct::Beside(id.clone(), beside));
             }
             ui.label(small(words::HEIGHT, m));
             let shown = if block.height_mm == 0 { "Auto".to_string() } else { format!("{} mm", block.height_mm) };
-            egui::ComboBox::from_id_salt(("rep_height_list", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(shown).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
+            crate::ui::kit::controls::combo::from_id_salt(("rep_height_list", id.as_str())).width(ui.available_width()).selected_text(egui::RichText::new(shown).size(theme::REP_INSP_SMALL)).show_ui(ui, |ui| {
                 if ui.selectable_label(block.height_mm == 0, words::AUTO).clicked() {
                     acts.push(RepAct::Height(id.clone(), None));
                 }
@@ -359,7 +359,7 @@ impl MicroParquetApp {
             });
             if in_line {
                 let mut same = block.same_height;
-                if ui.checkbox(&mut same, small(words::SAME_HEIGHT, m)).changed() {
+                if crate::ui::kit::controls::checkbox(ui, &mut same, small(words::SAME_HEIGHT, m)).changed() {
                     acts.push(RepAct::SameHeight(id.clone(), same));
                 }
             }

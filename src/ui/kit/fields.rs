@@ -180,7 +180,7 @@ pub fn combo_field<T: Copy + PartialEq>(
                     .color(theme::rgb(pal.text.secondary)),
             );
         }
-        egui::ComboBox::from_id_salt(id_salt)
+        crate::ui::kit::controls::combo::from_id_salt(id_salt)
             .width(width)
             .selected_text(cur_label)
             .show_ui(ui, |ui| {

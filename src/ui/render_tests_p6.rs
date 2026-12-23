@@ -280,7 +280,7 @@ fn u1_a_matching_file_opens_the_dialog_with_the_saved_schema_and_undo_works_by_a
         let p = rig.draw(6);
         let r = dialog_in_window(&rig, SCHEMA_TITLE_CSV);
         assert!(p.boxes.iter().any(|(t, bx)| t == "Applied saved schema 'loans' (all 3 columns matched)" && inside(*bx, r.window)), "{what}: the applied line is in the dialog");
-        assert!(p.boxes.iter().any(|(t, bx)| t == "Rename to" && inside(*bx, r.window)), "{what}: the Rename to heading");
+        assert!(p.boxes.iter().any(|(t, bx)| t == "RENAME TO" && inside(*bx, r.window)), "{what}: the Rename to heading");
         for n in ["Account_No", "Int_Rate", "Balance"] {
             assert!(p.boxes.iter().any(|(t, bx)| t == n && inside(*bx, r.window)), "{what}: the rename '{n}' shows in its cell");
         }
@@ -301,7 +301,7 @@ fn u1_lock_and_open_makes_a_tab_with_the_renamed_columns_and_a_filter_on_the_new
         let what = rig.what.clone();
         rig.app.open_data_file(b, false);
         let p = rig.draw(6);
-        let lock = text_box(&p, "Lock Schema & Open");
+        let lock = text_box(&p, "Lock schema & open");
         rig.click(lock.center());
         settle(&mut rig.app);
         assert!(rig.app.pending_csv_modal.is_none(), "{what}: the dialog closed");
@@ -336,7 +336,7 @@ fn u1_bad_names_are_red_with_the_reason_and_apply_and_save_stay_disabled() {
         let danger = theme::tokens(false).danger;
         assert!(p.colors.iter().any(|(t, c)| t.contains("is also the name of") && *c == danger), "{what}: the reason is red");
         // the apply button does not work by a click
-        let lock = text_box(&p, "Lock Schema & Open");
+        let lock = text_box(&p, "Lock schema & open");
         rig.click(lock.center());
         settle(&mut rig.app);
         assert!(rig.app.pending_csv_modal.is_some() && rig.app.tabs.is_empty(), "{what}: Lock Schema & Open is disabled");
@@ -350,7 +350,7 @@ fn u1_bad_names_are_red_with_the_reason_and_apply_and_save_stay_disabled() {
             m.config.columns[1].rename_to = Some("Account_Number".into());
         }
         let p = rig.draw(4);
-        rig.click(text_box(&p, "Lock Schema & Open").center());
+        rig.click(text_box(&p, "Lock schema & open").center());
         settle(&mut rig.app);
         assert!(rig.app.pending_csv_modal.is_none() && rig.app.tabs.len() == 1, "{what}: fixed, it applies");
     }
@@ -420,7 +420,7 @@ fn u1_changing_a_rename_on_an_open_tab_warns_naming_the_step_before_it_is_applie
             m.config.columns[1].rename_to = None;
         }
         let p = rig.draw(6);
-        rig.click(text_box(&p, "Apply Schema to This Tab").center());
+        rig.click(text_box(&p, "Apply schema to this tab").center());
         settle(&mut rig.app);
         assert!(rig.app.schema_confirm.is_some(), "{what}: the change waits for an answer: {}", rig.app.status_message);
         let TabSource::SingleFile { config, .. } = &rig.app.tabs[0].source else { panic!("single file") };
@@ -439,7 +439,7 @@ fn u1_changing_a_rename_on_an_open_tab_warns_naming_the_step_before_it_is_applie
             m.config.columns[1].rename_to = None;
         }
         let p = rig.draw(6);
-        rig.click(text_box(&p, "Apply Schema to This Tab").center());
+        rig.click(text_box(&p, "Apply schema to this tab").center());
         settle(&mut rig.app);
         let p = rig.draw(5);
         rig.click(text_box(&p, "Apply anyway").center());
@@ -1420,7 +1420,7 @@ fn u1_a_matching_parquet_file_opens_the_dialog_with_the_saved_schema_and_undo_li
         rig.app.pending_csv_modal = None;
         rig.app.open_data_file(pq, false);
         let p = rig.draw(6);
-        let lock = text_box(&p, "Lock Schema & Open");
+        let lock = text_box(&p, "Lock schema & open");
         rig.click(lock.center());
         settle(&mut rig.app);
         assert!(rig.app.pending_csv_modal.is_none(), "{what}: the dialog closed");

@@ -188,7 +188,7 @@ impl MicroParquetApp {
                 // the layout (Phase 9 P2): switched here without rebuilding the table
                 ui.label(egui::RichText::new("Layout").size(theme::TEXT_LABEL).color(tk.muted));
                 let nested_now = spec.layout.is_nested();
-                let combo = egui::ComboBox::from_id_salt("pivot_bar_layout").width(theme::PIVOT_COMBO_LAYOUT_W).selected_text(spec.layout.label()).show_ui(ui, |ui| {
+                let combo = crate::ui::kit::controls::combo::from_id_salt("pivot_bar_layout").width(theme::PIVOT_COMBO_LAYOUT_W).selected_text(spec.layout.label()).show_ui(ui, |ui| {
                     if ui.selectable_label(!nested_now, PivotLayout::SideBySide.label()).clicked() {
                         new_layout = Some(PivotLayout::SideBySide);
                     }
@@ -199,7 +199,7 @@ impl MicroParquetApp {
                 rects.layout = combo.response.rect;
                 if nested_now {
                     let mut on = spec.layout.blank_line();
-                    let b = ui.checkbox(&mut on, "Blank line after each group");
+                    let b = crate::ui::kit::controls::checkbox(ui, &mut on, "Blank line after each group");
                     rects.blank_line = b.rect;
                     if b.changed() {
                         new_layout = Some(PivotLayout::Nested { blank_line_after_group: on });
@@ -255,7 +255,7 @@ impl MicroParquetApp {
                         let is_all = !more && popup.checked == all;
                         ui.horizontal(|ui| {
                             let mut on = is_all;
-                            if ui.checkbox(&mut on, "All").changed() {
+                            if crate::ui::kit::controls::checkbox(ui, &mut on, "All").changed() {
                                 if on && !more {
                                     popup.checked = all.clone();
                                     apply = Some(Vec::new());
@@ -271,7 +271,7 @@ impl MicroParquetApp {
                         egui::ScrollArea::vertical().id_salt("pivot_bar_values").max_height(theme::PIVOT_POPUP_LIST_H).auto_shrink([false, true]).show(ui, |ui| {
                             for v in values.iter().filter(|v| q.is_empty() || v.as_deref().unwrap_or(BLANK_LABEL).to_lowercase().contains(&q)) {
                                 let mut on = popup.checked.contains(v);
-                                if ui.checkbox(&mut on, v.clone().unwrap_or_else(|| BLANK_LABEL.to_string())).changed() {
+                                if crate::ui::kit::controls::checkbox(ui, &mut on, v.clone().unwrap_or_else(|| BLANK_LABEL.to_string())).changed() {
                                     if on {
                                         popup.checked.insert(v.clone());
                                     } else {

@@ -184,7 +184,7 @@ impl MicroParquetApp {
                         let r = ui.add(egui::TextEdit::singleline(&mut ed.slots[i].name).desired_width(theme::DASH_SLOT_NAME_W));
                         rects.push((format!("Slot {} name", i + 1), r.rect));
                         let mut kind = ed.slots[i].kind;
-                        let c = egui::ComboBox::from_id_salt(("dash_slot_kind", i)).selected_text(kind.label()).width(theme::DASH_PER_ROW_W).show_ui(ui, |ui| {
+                        let c = crate::ui::kit::controls::combo::from_id_salt(("dash_slot_kind", i)).selected_text(kind.label()).width(theme::DASH_PER_ROW_W).show_ui(ui, |ui| {
                             for k in SlotKind::ALL {
                                 ui.selectable_value(&mut kind, k, k.label());
                             }

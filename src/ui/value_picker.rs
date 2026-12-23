@@ -185,7 +185,7 @@ fn picker_body_inner(ui: &mut egui::Ui, tk: &theme::Tokens, panel: &mut PickerPa
                     None => *or_blank,
                 };
                 let row = ui.horizontal(|ui| {
-                    let cb = ui.checkbox(&mut on, "");
+                    let cb = crate::ui::kit::controls::checkbox(ui, &mut on, "");
                     ui.add(egui::Label::new(egui::RichText::new(&label)).truncate());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(theme::mono(format_with_commas(*n as f64, 0)).color(tk.muted));

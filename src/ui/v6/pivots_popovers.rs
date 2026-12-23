@@ -175,7 +175,7 @@ impl MicroParquetApp {
         let (mut agg, mut time, mut weight) = (v.agg, v.time, v.weight_col.clone());
         Self::pop_label(ui, m, words::CALCULATION);
         let muted = m.c.muted;
-        let combo = egui::ComboBox::from_id_salt(("piv_pop_agg", idx)).width(w).selected_text(crate::ui::pivot_value_ui::agg_shown(agg, time)).show_ui(ui, |ui| {
+        let combo = crate::ui::kit::controls::combo::from_id_salt(("piv_pop_agg", idx)).width(w).selected_text(crate::ui::pivot_value_ui::agg_shown(agg, time)).show_ui(ui, |ui| {
             for (name, r) in crate::ui::pivot_value_ui::agg_choices(ui, numeric, time_choices, &mut agg, &mut time, muted) {
                 record(ui, format!("Agg {name}"), r);
             }
@@ -204,7 +204,7 @@ impl MicroParquetApp {
         }
         Self::pop_label(ui, m, words::SHOW_AS);
         let mut show_as = new.show_as;
-        egui::ComboBox::from_id_salt("piv_pop_show_as").width(w).selected_text(show_as.label()).show_ui(ui, |ui| {
+        crate::ui::kit::controls::combo::from_id_salt("piv_pop_show_as").width(w).selected_text(show_as.label()).show_ui(ui, |ui| {
             for a in PivotShowAs::all() {
                 ui.selectable_value(&mut show_as, *a, a.label());
             }
@@ -215,7 +215,7 @@ impl MicroParquetApp {
         }
         Self::pop_label(ui, m, words::SCALE);
         let mut scale = new.scale;
-        egui::ComboBox::from_id_salt("piv_pop_scale").width(w).selected_text(scale.label()).show_ui(ui, |ui| {
+        crate::ui::kit::controls::combo::from_id_salt("piv_pop_scale").width(w).selected_text(scale.label()).show_ui(ui, |ui| {
             for a in PivotScale::all() {
                 ui.selectable_value(&mut scale, *a, a.label());
             }

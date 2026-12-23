@@ -224,7 +224,7 @@ impl MicroParquetApp {
                             });
                             // `border-t pv-border` of the row
                             ui.painter().hline(first.response.rect.left()..=first.response.rect.left() + inner, first.response.rect.top() - th::MC_CELL_PAD, th::line(c.border));
-                            ui.checkbox(&mut self.columns.list[i].1, "");
+                            crate::ui::kit::controls::checkbox(ui, &mut self.columns.list[i].1, "");
                             ui.add_enabled(keep, egui::Label::new(egui::RichText::new(&name).size(th::MC_TEXT).family(th::family_medium())));
                             let ren = self.columns.renames.entry(name.clone()).or_default();
                             ui.add_enabled(
@@ -234,7 +234,7 @@ impl MicroParquetApp {
                             .on_disabled_hover_text("A rename is its own step. Open Manage columns again after saving this one.");
                             ui.add_enabled_ui(keep, |ui| {
                                 let spec = &mut self.columns.list[i].2;
-                                egui::ComboBox::from_id_salt(("mc_fmt", i))
+                                crate::ui::kit::controls::combo::from_id_salt(("mc_fmt", i))
                                     .width(inner * 0.32 - 16.0)
                                     .selected_text(spec.fmt_type.label())
                                     .show_ui(ui, |ui| {

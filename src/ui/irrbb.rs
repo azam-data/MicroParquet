@@ -183,7 +183,7 @@ impl MicroParquetApp {
                     let r = ui.add(egui::TextEdit::singleline(&mut self.irrbb.tier1).desired_width(theme::CF_DEFAULT_W));
                     rects.header.push(("Tier 1 capital".to_string(), r.rect));
                     ui.label(egui::RichText::new("Cash-flow mode").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = egui::ComboBox::from_id_salt("irrbb_mode").width(theme::CF_WIDE_W).selected_text(self.irrbb.mode.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("irrbb_mode").width(theme::CF_WIDE_W).selected_text(self.irrbb.mode.label()).show_ui(ui, |ui| {
                         for m in [CashFlowMode::PrincipalAndInterest, CashFlowMode::PrincipalOnly] {
                             ui.selectable_value(&mut self.irrbb.mode, m, m.label());
                         }
@@ -192,13 +192,13 @@ impl MicroParquetApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("Curve rates are").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = egui::ComboBox::from_id_salt("irrbb_comp").width(theme::CF_COMBO_W * 2.0).selected_text(self.irrbb.compounding.label()).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("irrbb_comp").width(theme::CF_COMBO_W * 2.0).selected_text(self.irrbb.compounding.label()).show_ui(ui, |ui| {
                         for c in [Compounding::Annual, Compounding::Continuous] {
                             ui.selectable_value(&mut self.irrbb.compounding, c, c.label());
                         }
                     });
                     rects.header.push(("Compounding".to_string(), r.response.rect));
-                    let r = ui.checkbox(&mut self.irrbb.post_floor_on, "Post-shock floor (%)");
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.irrbb.post_floor_on, "Post-shock floor (%)");
                     rects.header.push(("Post-shock floor".to_string(), r.rect));
                     let r = ui.add_enabled(self.irrbb.post_floor_on, egui::TextEdit::singleline(&mut self.irrbb.post_floor).desired_width(theme::BEHAVIOUR_CELL_W));
                     rects.header.push(("Post-shock floor value".to_string(), r.rect));
@@ -207,26 +207,26 @@ impl MicroParquetApp {
                     ui.label(egui::RichText::new("Behaviour profile").color(tk.muted).size(theme::TEXT_LABEL));
                     let files = self.irrbb.behaviour_files.clone();
                     let shown = if self.irrbb.behaviour_sel.is_empty() { "(none)".to_string() } else { self.irrbb.behaviour_sel.clone() };
-                    let r = egui::ComboBox::from_id_salt("irrbb_behaviour").width(theme::CF_WIDE_W).selected_text(shown).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("irrbb_behaviour").width(theme::CF_WIDE_W).selected_text(shown).show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.irrbb.behaviour_sel, String::new(), "(none)");
                         for f in &files {
                             ui.selectable_value(&mut self.irrbb.behaviour_sel, f.clone(), f.as_str());
                         }
                     });
                     rects.header.push(("Behaviour profile".to_string(), r.response.rect));
-                    let r = ui.checkbox(&mut self.irrbb.blank_on, "Treat blank maturity as O/N");
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.irrbb.blank_on, "Treat blank maturity as O/N");
                     rects.header.push(("Blank maturity".to_string(), r.rect));
                     ui.label(egui::RichText::new("Beta file (\u{394}NII)").color(tk.muted).size(theme::TEXT_LABEL));
                     let files = self.irrbb.beta_files.clone();
                     let shown = if self.irrbb.beta_sel.is_empty() { "(none)".to_string() } else { self.irrbb.beta_sel.clone() };
-                    let r = egui::ComboBox::from_id_salt("irrbb_beta").width(theme::CF_WIDE_W).selected_text(shown).show_ui(ui, |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("irrbb_beta").width(theme::CF_WIDE_W).selected_text(shown).show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.irrbb.beta_sel, String::new(), "(none)");
                         for f in &files {
                             ui.selectable_value(&mut self.irrbb.beta_sel, f.clone(), f.as_str());
                         }
                     });
                     rects.header.push(("Beta file".to_string(), r.response.rect));
-                    let r = ui.checkbox(&mut self.irrbb.nii_floor_on, "\u{394}NII rate floor (%)");
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.irrbb.nii_floor_on, "\u{394}NII rate floor (%)");
                     rects.header.push(("NII floor".to_string(), r.rect));
                     let r = ui.add_enabled(self.irrbb.nii_floor_on, egui::TextEdit::singleline(&mut self.irrbb.nii_floor).desired_width(theme::BEHAVIOUR_CELL_W));
                     rects.header.push(("NII floor value".to_string(), r.rect));

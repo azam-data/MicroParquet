@@ -101,13 +101,13 @@ impl MicroParquetApp {
                     }
                     for (i, tab) in self.tabs.iter().enumerate() {
                         let ref mut is_checked = self.export.multi_checks[i];
-                        ui.checkbox(is_checked, format!("Tab {}: {} ({} rows)", i + 1, tab.title, tab.total_rows));
+                        crate::ui::kit::controls::checkbox(ui, is_checked, format!("Tab {}: {} ({} rows)", i + 1, tab.title, tab.total_rows));
                     }
                     ui.separator();
                     if pdf {
-                        ui.checkbox(&mut self.export.totals_pdf, "Totals row in PDF").on_hover_text("The summary band under each tab's rows.");
+                        crate::ui::kit::controls::checkbox(ui, &mut self.export.totals_pdf, "Totals row in PDF").on_hover_text("The summary band under each tab's rows.");
                     } else {
-                        ui.checkbox(&mut self.export.totals_xlsx, "Totals row in Excel")
+                        crate::ui::kit::controls::checkbox(ui, &mut self.export.totals_xlsx, "Totals row in Excel")
                             .on_hover_text("The summary row (as chosen above each column) under each sheet's data.");
                     }
                 });
@@ -574,19 +574,19 @@ impl MicroParquetApp {
                     ui.end_row();
                     ui.label("Orientation");
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut o.portrait, true, "Portrait");
-                        ui.radio_value(&mut o.portrait, false, "Landscape");
+                        crate::ui::kit::controls::radio_value(ui, &mut o.portrait, true, "Portrait");
+                        crate::ui::kit::controls::radio_value(ui, &mut o.portrait, false, "Landscape");
                     });
                     ui.end_row();
                     ui.label("Page size");
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut o.legal, false, "A4");
-                        ui.radio_value(&mut o.legal, true, "Legal");
+                        crate::ui::kit::controls::radio_value(ui, &mut o.legal, false, "A4");
+                        crate::ui::kit::controls::radio_value(ui, &mut o.legal, true, "Legal");
                     });
                     ui.end_row();
                     if o.has_chart {
                         ui.label("Chart tabs");
-                        ui.checkbox(&mut o.chart_tables, "Add the data table on the next page");
+                        crate::ui::kit::controls::checkbox(ui, &mut o.chart_tables, "Add the data table on the next page");
                         ui.end_row();
                     }
                 });

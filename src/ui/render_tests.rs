@@ -256,7 +256,7 @@ fn every_dialog_comes_from_the_one_shared_helper() {
     for f in files {
         let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
         let text = std::fs::read_to_string(&f).expect("read");
-        if !matches!(name.as_str(), "theme.rs" | "layout_tests.rs" | "render_tests.rs" | "render_tests_p4.rs" | "tests.rs" | "step_edit.rs") {
+        if !matches!(name.as_str(), "theme.rs" | "theme_dialog.rs" | "layout_tests.rs" | "render_tests.rs" | "render_tests_p4.rs" | "tests.rs" | "step_edit.rs") {
             assert!(!text.contains("egui::Window::new"), "{name} builds its own window");
         }
         modals += text.matches("theme::modal(").count();
@@ -677,35 +677,35 @@ fn schema_dialog_buttons_are_in_the_header_right_aligned_and_the_cards_come_in_o
         }
         let p = p.expect("frames");
         let r = assert_dialog_fits(&ctx, crate::ui::schema::SCHEMA_TITLE_CSV, &what);
-        let (lock, convert, cancel) = (box_of(&p, "Lock Schema & Open"), box_of(&p, "Convert to Parquet"), box_of(&p, "Cancel"));
+        let (lock, convert, cancel) = (box_of(&p, "Lock schema & open"), box_of(&p, "Convert to Parquet"), box_of(&p, "Cancel"));
         let pop = box_of(&p, "Pop out");
         eprintln!("{what}: window {:?}\n  header {:?}\n  Pop out {pop:?}\n  Lock {lock:?}\n  Convert {convert:?}\n  Cancel {cancel:?}\n  body {:?}", r.window, r.header, r.body);
-        // in the header row, left to right: Lock, Convert, Cancel, at its right edge
+        // in the header row, left to right as the prototype: Pop out, Convert, Cancel, Lock (the primary) at its right edge
         for (n, b) in [("Pop out", pop), ("Lock", lock), ("Convert", convert), ("Cancel", cancel)] {
             assert!(inside(b, r.header.expand2(egui::vec2(0.0, 6.0))), "{what}: {n} {b:?} is in the header {:?}", r.header);
             assert!((b.center().y - r.header.center().y).abs() < 6.0, "{what}: {n} is on the header row");
         }
-        assert!(pop.right() <= lock.left() && lock.right() <= convert.left() && convert.right() <= cancel.left(), "{what}: order Pop out, Lock, Convert, Cancel");
-        // right-aligned: Cancel ends at the dialog's content edge (its button padding is a few points)
-        assert!(r.header.right() - cancel.right() < 16.0 && r.header.right() - cancel.right() > 0.0, "{what}: Cancel {cancel:?} at the right edge of {:?}", r.header);
+        assert!(pop.right() <= convert.left() && convert.right() <= cancel.left() && cancel.right() <= lock.left(), "{what}: order Pop out, Convert, Cancel, Lock");
+        // right-aligned: Lock ends at the dialog's content edge (its button padding is a few points)
+        assert!(r.header.right() - lock.right() < 2.0 * theme::DIALOG_HEADER_PAD_X && r.header.right() - lock.right() > 0.0, "{what}: Lock {lock:?} at the right edge of {:?}", r.header);
         // the middle starts under the header, and nothing but the middle's scroll bar is below it
         assert!(r.body.top() >= r.header.bottom() - 0.5, "{what}: body {:?} under header {:?}", r.body, r.header);
         assert!(r.window.bottom() - r.body.bottom() < 2.0 * theme::SPACE_M + 14.0, "{what}: no footer strip under the middle: {:?} {:?}", r.window, r.body);
         // no button at the bottom any more
         assert!(cancel.bottom() < r.body.top(), "{what}: Cancel is above the cards");
-        // cards: Reading options, Columns, Preview from top to bottom
+        // cards: Reading options, the columns list (its heading row), Preview from top to bottom
         let exact = |t: &str| p.boxes.iter().find(|(x, b)| x == t && b.left() >= r.window.left() && b.right() <= r.window.right()).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: heading '{t}' not drawn"));
-        let (ro, co) = (exact("Reading options"), exact("Columns"));
+        let (ro, co) = (exact("READING OPTIONS"), exact("COLUMN NAME"));
         assert!(ro.top() < co.top() && co.bottom() < r.window.bottom(), "{what}: order {ro:?} {co:?}");
         // The Columns card keeps its minimum height, so in a short window (the 686 pt one) the
         // Preview under it is below the fold: the middle scrolls to it (egui does not paint what
         // is scrolled out). In a tall window it is in view, last.
         if h > 800.0 {
-            let pv = exact("Preview");
+            let pv = exact("PREVIEW");
             assert!(co.top() < pv.top() && pv.top() - co.top() >= theme::SCHEMA_COLUMNS_MIN_H - 1.0, "{what}: Columns keeps at least its minimum: {co:?} {pv:?}");
             assert!(pv.bottom() <= r.window.bottom(), "{what}: Preview heading {pv:?} is inside the dialog {:?}", r.window);
         } else {
-            assert!(p.boxes.iter().all(|(t, _)| t != "Preview"), "{what}: the Preview is scrolled out of view");
+            assert!(p.boxes.iter().all(|(t, _)| t != "PREVIEW"), "{what}: the Preview is scrolled out of view");
         }
     }
 }
@@ -830,15 +830,16 @@ fn the_pop_out_window_has_the_same_header_and_cards_at_its_default_and_maximised
         }
         let (r, p) = (rects.expect("rects"), p.expect("p"));
         let win = ctx.content_rect();
-        let (dock, lock, cancel) = (box_of(&p, "Dock"), box_of(&p, "Lock Schema & Open"), box_of(&p, "Cancel"));
+        let (dock, lock, cancel) = (box_of(&p, "Dock"), box_of(&p, "Lock schema & open"), box_of(&p, "Cancel"));
         eprintln!("{what}: reading {:?}\n  columns {:?}\n  preview {:?}\n  Dock {dock:?} Lock {lock:?} Cancel {cancel:?}", r.reading, r.columns, r.preview);
         assert!(inside(dock, win) && inside(lock, win) && inside(cancel, win), "{what}: header buttons are in the window {win:?}");
-        assert!(dock.right() <= lock.left() && lock.right() <= cancel.left(), "{what}: order");
-        assert!(win.right() - cancel.right() < 24.0, "{what}: right-aligned: {cancel:?} in {win:?}");
+        assert!(dock.right() <= cancel.left() && cancel.right() <= lock.left(), "{what}: order");
+        assert!(win.right() - lock.right() < 24.0, "{what}: right-aligned: {lock:?} in {win:?}");
         assert!(r.reading.right() <= win.right() && r.columns.right() <= win.right() && r.preview.right() <= win.right(), "{what}: cards inside the window width");
         assert!(r.reading.bottom() <= r.columns.top() + 0.5 && r.columns.bottom() <= r.preview.top() + 0.5, "{what}: order Reading, Columns, Preview");
-        if h >= 780.0 {
-            // room enough: all three cards are in view, the Preview last
+        if h >= 880.0 {
+            // room enough: all three cards are in view, the Preview last (the prototype's two cards on top
+            // take more height than the old single row, so a 1100 x 800 window scrolls to the Preview)
             assert!(r.preview.bottom() <= win.bottom() + 0.5, "{what}: Preview {:?} in {win:?}", r.preview);
             assert!(r.columns.height() >= theme::SCHEMA_COLUMNS_MIN_H, "{what}");
         }

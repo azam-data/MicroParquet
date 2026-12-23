@@ -58,7 +58,7 @@ impl MicroParquetApp {
 
                         ui.horizontal(|ui| {
                             ui.label("Previous Period Tab:");
-                            egui::ComboBox::from_id_salt("rec_p")
+                            crate::ui::kit::controls::combo::from_id_salt("rec_p")
                                 .selected_text(&prev_title)
                                 .show_ui(ui, |ui| {
                                     for (i, title) in &tab_titles {
@@ -66,7 +66,7 @@ impl MicroParquetApp {
                                     }
                                 });
                             ui.label("Current Period Tab:");
-                            egui::ComboBox::from_id_salt("rec_c")
+                            crate::ui::kit::controls::combo::from_id_salt("rec_c")
                                 .selected_text(&curr_title)
                                 .show_ui(ui, |ui| {
                                     for (i, title) in &tab_titles {

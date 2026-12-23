@@ -316,7 +316,7 @@ impl MicroParquetApp {
                             rects.fields.push(("Suggested for columns".to_string(), r.rect));
                             ui.end_row();
                             ui.label("");
-                            let r = ui.checkbox(&mut self.sort_lists.editor.case_insensitive, "Ignore upper and lower case");
+                            let r = crate::ui::kit::controls::checkbox(ui, &mut self.sort_lists.editor.case_insensitive, "Ignore upper and lower case");
                             rects.fields.push(("Ignore case".to_string(), r.rect));
                             ui.end_row();
                         });

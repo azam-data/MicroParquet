@@ -269,7 +269,7 @@ impl MicroParquetApp {
                     rects.fields.push(("Hex error".to_string(), r.rect));
                 }
                 if target != PickTarget::House {
-                    let r = ui.checkbox(&mut save_house, "Save as house colour").on_hover_text("Every chart, template, pack chart and chart book colours this name the same way, unless the chart has its own pick");
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut save_house, "Save as house colour").on_hover_text("Every chart, template, pack chart and chart book colours this name the same way, unless the chart has its own pick");
                     rects.fields.push(("Save as house colour".to_string(), r.rect));
                 }
                 // the warnings: the pick is yours, this is only what it costs

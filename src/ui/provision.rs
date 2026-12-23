@@ -61,12 +61,17 @@ impl MicroParquetApp {
                     ui.horizontal(|ui| {
                         ui.label("Optional Interest Suspense Col:");
                         ui.text_edit_singleline(&mut self.provision.susp_col);
+                    });
+                    // one label and box per row: two pairs on a row ran past the dialog's right edge
+                    ui.horizontal(|ui| {
                         ui.label("Optional Eligible Security Col:");
                         ui.text_edit_singleline(&mut self.provision.sec_col);
                     });
                     ui.horizontal(|ui| {
                         ui.label("Optional Collateral Type Col:");
                         ui.text_edit_singleline(&mut self.provision.coll_type_col);
+                    });
+                    ui.horizontal(|ui| {
                         ui.label("Cutoff Date (YYYY-MM-DD, blank = today):");
                         ui.text_edit_singleline(&mut self.provision.cutoff);
                     });
