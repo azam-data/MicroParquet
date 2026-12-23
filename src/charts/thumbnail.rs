@@ -2,7 +2,7 @@
 
 use super::spec::{ChartKind, Stack};
 use super::tokens as t;
-use egui::{pos2, vec2, Color32, Painter, Rect, Rounding, Shape, Stroke};
+use egui::{pos2, vec2, Color32, Painter, Rect, epaint::CornerRadiusF32, Shape, Stroke};
 
 fn c(rgb: u32) -> Color32 {
     Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
@@ -12,7 +12,7 @@ fn c(rgb: u32) -> Color32 {
 pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, horizontal: bool, dark: bool) {
     let ink = t::ink(dark);
     let s = |i: usize| c(t::series_colour(i, dark).unwrap_or(ink.deemph));
-    p.rect_filled(r, Rounding::same(t::BAR_RADIUS_PX), c(ink.surface));
+    p.rect_filled(r, CornerRadiusF32::same(t::BAR_RADIUS_PX), c(ink.surface));
     let area = r.shrink(t::MIN_SPACE_PX);
     let (w, h) = (area.width(), area.height());
     let base_y = area.bottom();
@@ -26,7 +26,7 @@ pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, hori
                 let bh = h / 6.0;
                 for (i, v) in vals.iter().enumerate() {
                     let y = area.top() + (i as f32 + 0.5) * h / 5.0 - bh / 2.0;
-                    p.rect_filled(Rect::from_min_size(pos2(area.left(), y), vec2(w * v, bh)), Rounding { nw: 0.0, sw: 0.0, ne: 2.0, se: 2.0 }, s(0));
+                    p.rect_filled(Rect::from_min_size(pos2(area.left(), y), vec2(w * v, bh)), CornerRadiusF32 { nw: 0.0, sw: 0.0, ne: 2.0, se: 2.0 }, s(0));
                 }
             } else {
                 line(base_y - h / 2.0);
@@ -37,7 +37,7 @@ pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, hori
                     match stack {
                         Stack::Grouped => {
                             let hh = h * v;
-                            p.rect_filled(Rect::from_min_size(pos2(x - bw / 2.0, base_y - hh), vec2(bw, hh)), Rounding { nw: 2.0, ne: 2.0, sw: 0.0, se: 0.0 }, s(0));
+                            p.rect_filled(Rect::from_min_size(pos2(x - bw / 2.0, base_y - hh), vec2(bw, hh)), CornerRadiusF32 { nw: 2.0, ne: 2.0, sw: 0.0, se: 0.0 }, s(0));
                         }
                         Stack::Stacked | Stack::Percent => {
                             let total = if stack == Stack::Percent { 1.0 } else { *v };
@@ -45,7 +45,7 @@ pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, hori
                             let mut y = base_y;
                             for (k, pf) in parts.iter().enumerate() {
                                 let hh = h * total * pf;
-                                p.rect_filled(Rect::from_min_size(pos2(x - bw / 2.0, y - hh + 1.0), vec2(bw, (hh - 1.0).max(1.0))), Rounding::ZERO, s(k));
+                                p.rect_filled(Rect::from_min_size(pos2(x - bw / 2.0, y - hh + 1.0), vec2(bw, (hh - 1.0).max(1.0))), CornerRadiusF32::ZERO, s(k));
                                 y -= hh;
                             }
                         }
@@ -89,7 +89,7 @@ pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, hori
             let n = vals.len();
             for (i, v) in vals.iter().enumerate() {
                 let x = area.left() + i as f32 * w / n as f32;
-                p.rect_filled(Rect::from_min_size(pos2(x + 1.0, base_y - h * v), vec2(w / n as f32 - t::SEGMENT_GAP_PX, h * v)), Rounding { nw: 2.0, ne: 2.0, sw: 0.0, se: 0.0 }, s(0));
+                p.rect_filled(Rect::from_min_size(pos2(x + 1.0, base_y - h * v), vec2(w / n as f32 - t::SEGMENT_GAP_PX, h * v)), CornerRadiusF32 { nw: 2.0, ne: 2.0, sw: 0.0, se: 0.0 }, s(0));
             }
         }
         ChartKind::BoxPlot => {
@@ -97,7 +97,7 @@ pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, hori
                 let x = area.left() + (i as f32 + 0.5) * w / 3.0;
                 let y = |f: f32| base_y - h * f;
                 p.line_segment([pos2(x, y(*lo)), pos2(x, y(*hi))], Stroke::new(t::REFERENCE_LINE_PX, c(ink.ink2)));
-                p.rect_filled(Rect::from_min_max(pos2(x - 8.0, y(*q3)), pos2(x + 8.0, y(*q1))), Rounding::same(2.0), s(0));
+                p.rect_filled(Rect::from_min_max(pos2(x - 8.0, y(*q3)), pos2(x + 8.0, y(*q1))), CornerRadiusF32::same(2.0), s(0));
                 p.line_segment([pos2(x - 8.0, y(*md)), pos2(x + 8.0, y(*md))], Stroke::new(t::LINE_PX, c(ink.surface)));
             }
         }
@@ -114,7 +114,7 @@ pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, hori
                     1 => c(t::DIVERGING_POSITIVE),
                     _ => c(t::DIVERGING_NEGATIVE),
                 };
-                p.rect_filled(Rect::from_min_max(pos2(x - bw / 2.0, base_y - h * hi), pos2(x + bw / 2.0, base_y - h * lo)), Rounding::same(2.0), col);
+                p.rect_filled(Rect::from_min_max(pos2(x - bw / 2.0, base_y - h * hi), pos2(x + bw / 2.0, base_y - h * lo)), CornerRadiusF32::same(2.0), col);
             }
         }
         ChartKind::Heatmap => {
@@ -124,7 +124,7 @@ pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, hori
                 for cc in 0..cols {
                     let v = if rr == cc.min(rows - 1) { 12 } else { (cc + rr * 2) % 6 };
                     let cell = Rect::from_min_size(pos2(area.left() + cc as f32 * cw + 1.0, area.top() + rr as f32 * ch + 1.0), vec2(cw - 2.0, ch - 2.0));
-                    p.rect_filled(cell, Rounding::same(t::HEAT_RADIUS_PX.min(cell.width().min(cell.height()) / 2.0)), c(t::SEQUENTIAL[v.min(12)]));
+                    p.rect_filled(cell, CornerRadiusF32::same(t::HEAT_RADIUS_PX.min(cell.width().min(cell.height()) / 2.0)), c(t::SEQUENTIAL[v.min(12)]));
                 }
             }
         }
@@ -175,7 +175,7 @@ pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, hori
             let cells = [(0.0f32, 0.0f32, 0.55f32, 1.0f32, 0usize), (0.55, 0.0, 0.45, 0.55, 1), (0.55, 0.55, 0.25, 0.45, 2), (0.8, 0.55, 0.2, 0.45, 3)];
             for (x, y, cw, ch, i) in cells {
                 let cell = Rect::from_min_size(pos2(area.left() + w * x + g / 2.0, area.top() + h * y + g / 2.0), vec2(w * cw - g, h * ch - g));
-                p.rect_filled(cell, Rounding::same(2.0), s(i));
+                p.rect_filled(cell, CornerRadiusF32::same(2.0), s(i));
             }
         }
     }

@@ -170,7 +170,7 @@ fn s2_write_shots() {
         rig.app.dark_mode = dark;
         crate::ui::theme::apply_ui_theme(&rig.ctx, dark, 1.0);
         rig.draw(3);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+        let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("s2_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
         let png = out_dir.join(format!("picks{}.png", if dark { "-dark" } else { "" }));

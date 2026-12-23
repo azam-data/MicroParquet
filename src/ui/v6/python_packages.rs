@@ -124,7 +124,7 @@ mod tests {
         theme::apply_ui_theme(&ctx, false, 1.0);
         let mut out = Vec::new();
         for _ in 0..4 {
-            let o = ctx.run(input.clone(), |c| app.render_python_packages(c));
+            let o = ctx.run_pass(input.clone(), |c| app.render_python_packages(c));
             out = crate::ui::layout_tests::collect_painted(&o.shapes).texts.into_iter().map(|(t, _, _)| t).collect();
         }
         out.join(" | ")

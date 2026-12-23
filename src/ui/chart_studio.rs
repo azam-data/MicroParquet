@@ -277,7 +277,7 @@ impl MicroParquetApp {
                         for card in cards_for(*q) {
                             let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_CARD_H), egui::Sense::click());
                             let hover = resp.hovered();
-                            ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if hover { tk.accent } else { tk.border }));
+                            ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if hover { tk.accent } else { tk.border }), egui::StrokeKind::Middle);
                             let thumb = egui::Rect::from_min_size(rect.min + egui::vec2(theme::SPACE_S, theme::SPACE_S), egui::vec2(rect.width() - 2.0 * theme::SPACE_S, theme::CHART_THUMB_H));
                             paint_thumbnail(&ui.painter_at(rect), thumb, card.kind, card.stack, card.horizontal, dark);
                             let mut y = thumb.bottom() + theme::SPACE_S;
@@ -315,7 +315,7 @@ impl MicroParquetApp {
                             let fits_tab = *tpl == Template::YieldCurves || template_fits.contains(tpl);
                             let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_TEMPLATE_CARD_H), egui::Sense::click());
                             let hover = resp.hovered() && fits_tab;
-                            ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if hover { tk.accent } else { tk.border }));
+                            ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if hover { tk.accent } else { tk.border }), egui::StrokeKind::Middle);
                             let text_w = rect.width() - 2.0 * theme::SPACE_S;
                             let ink = if fits_tab { tk.ink } else { tk.muted };
                             let mut y = rect.top() + theme::SPACE_S;
@@ -351,7 +351,7 @@ impl MicroParquetApp {
                     ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_M, theme::SPACE_M);
                     for kind in crate::ui::charts_abc::ExtendedChartKind::all() {
                         let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::CHART_CARD_W, theme::CHART_FORM_CARD_H), egui::Sense::click());
-                        ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if resp.hovered() { tk.accent } else { tk.border }));
+                        ui.painter().rect(rect, theme::RADIUS_PANEL, tk.surface, egui::Stroke::new(theme::CHART_GRID_PX, if resp.hovered() { tk.accent } else { tk.border }), egui::StrokeKind::Middle);
                         let text_w = rect.width() - 2.0 * theme::SPACE_S;
                         let name = ui.painter().layout(kind.label().to_string(), egui::FontId::new(theme::TEXT_BASE, theme::family_semibold()), tk.ink, text_w);
                         let nh = name.size().y;
@@ -988,8 +988,8 @@ impl MicroParquetApp {
                     ui.horizontal(|ui| {
                         let colour = cm.get(n).unwrap_or(Colour::Slot(i.min(micro_parquet::charts::tokens::SLOTS - 1)));
                         let (rect, r) = ui.allocate_exact_size(egui::vec2(theme::SWATCH, theme::SWATCH_LIST_H), egui::Sense::click());
-                        ui.painter().rect_filled(rect, egui::Rounding::same(theme::RADIUS_CONTROL), theme::hex(colour.hex(dark)));
-                        ui.painter().rect_stroke(rect, egui::Rounding::same(theme::RADIUS_CONTROL), theme::line(tk.border));
+                        ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), theme::hex(colour.hex(dark)));
+                        ui.painter().rect_stroke(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), theme::line(tk.border), egui::StrokeKind::Middle);
                         let r = r.on_hover_text("Pick the colour of this item");
                         rects.fields.push((format!("Colour of {}", n), r.rect));
                         if r.clicked() {

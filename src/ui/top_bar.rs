@@ -78,7 +78,7 @@ pub fn plan_bar(avail: f32, fixed: f32, label_w: &[f32], groups: &[usize], overf
 
 /// Width of a text in the body font.
 pub(crate) fn text_w(ui: &egui::Ui, text: &str) -> f32 {
-    ui.fonts(|f| {
+    ui.fonts_mut(|f| {
         f.layout_no_wrap(text.to_owned(), egui::FontId::new(theme::TEXT_BASE, egui::FontFamily::Proportional), egui::Color32::WHITE)
             .size()
             .x
@@ -154,17 +154,19 @@ impl MicroParquetApp {
     }
 
     /// Draws the bar. Returns the rectangle of every item drawn.
-    pub(crate) fn render_top_bar(&mut self, ctx: &egui::Context) -> BarRects {
+    pub(crate) fn render_top_bar(&mut self, ui: &mut egui::Ui) -> BarRects {
+        let ctx = &ui.ctx().clone();
         let tk = theme::active_tokens(self.dark_mode);
         let mut rects: BarRects = Vec::new();
         let visible = self.visible_bar_items();
         // v6 S1: the Classic layout has the system's title bar (on a Mac, the traffic lights sit at the bar's left end)
         crate::ui::v6::top_bar::sync_window_frame(ctx, false);
-        let margin = egui::Margin { left: theme::SPACE_M + crate::ui::v6::top_bar::MAC_LIGHTS_W, right: theme::SPACE_M, top: 0.0, bottom: 0.0 };
-        egui::TopBottomPanel::top("top_bar")
-            .exact_height(theme::snap_px(ctx, theme::TOP_BAR_H))
-            .frame(egui::Frame::none().fill(tk.surface).inner_margin(margin))
-            .show(ctx, |ui| {
+        let margin = egui::epaint::MarginF32 { left: theme::SPACE_M + crate::ui::v6::top_bar::MAC_LIGHTS_W, right: theme::SPACE_M, top: 0.0, bottom: 0.0 };
+        egui::Panel::top("top_bar")
+            .show_separator_line(false)
+            .exact_size(theme::snap_px(ctx, theme::TOP_BAR_H))
+            .frame(egui::Frame::NONE.fill(tk.surface).inner_margin(margin))
+            .show(ui, |ui| {
                 theme::bottom_border(ui, tk.border);
                 ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
                 ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
@@ -175,12 +177,12 @@ impl MicroParquetApp {
                 let gap = ui.spacing().item_spacing.x;
                 let search_rect = egui::Rect::from_min_max(egui::pos2(full.right() - plan.search_w, full.top()), full.max);
                 let left_rect = egui::Rect::from_min_max(full.min, egui::pos2(search_rect.left() - gap, full.bottom()));
-                ui.allocate_new_ui(
+                ui.scope_builder(
                     egui::UiBuilder::new().max_rect(left_rect).layout(egui::Layout::left_to_right(egui::Align::Center)),
                     |ui| self.draw_bar_left(ui, ctx, &plan, &visible, &mut rects),
                 );
                 let r = ui
-                    .allocate_new_ui(
+                    .scope_builder(
                         egui::UiBuilder::new().max_rect(search_rect).layout(egui::Layout::left_to_right(egui::Align::Center)),
                         |ui| self.command_box(ui, plan.search_w),
                     )
@@ -198,7 +200,7 @@ impl MicroParquetApp {
             match e {
                 MenuEntry::Cmd(id) => self.command_menu_item(ui, ctx, id),
                 MenuEntry::Sub(name, ids) => {
-                    ui.menu_button(name, |ui| {
+                    crate::ui::kit::overlays::menu_button(ui, name, |ui| {
                         ui.spacing_mut().interact_size.y = theme::MENU_ROW_H;
                         ui.spacing_mut().item_spacing.y = 0.0;
                         for id in ids {
@@ -224,18 +226,17 @@ impl MicroParquetApp {
         rects.push(("File".to_string(), r.rect));
         let r = self.settings_menu(ui, ctx);
         rects.push(("Settings".to_string(), r.rect));
-        let r = ui
-            .menu_button("Help", |ui| {
+        let r = crate::ui::kit::overlays::menu_button(ui, "Help", |ui| {
                 if ui.button("Assistant (F1)").clicked() {
-                    ui.close_menu();
+                    ui.close();
                     self.toggle_assistant();
                 }
                 if ui.button("Design kit").clicked() {
-                    ui.close_menu();
+                    ui.close();
                     self.kit_gallery.open = true;
                 }
                 if ui.button(format!("About {}", micro_parquet::edition::APP_NAME)).clicked() {
-                    ui.close_menu();
+                    ui.close();
                     self.show_about = true;
                 }
             })
@@ -270,7 +271,7 @@ impl MicroParquetApp {
                     rects.push((format!("{:?}", id), r.rect));
                 }
                 BarItem::Menu(kind) => {
-                    let r = ui.menu_button(item_text(*item), |ui| self.draw_menu_entries(ui, ctx, *kind)).response;
+                    let r = crate::ui::kit::overlays::menu_button(ui, item_text(*item), |ui| self.draw_menu_entries(ui, ctx, *kind)).response;
                     rects.push((kind.label().to_string(), r.rect));
                 }
             }
@@ -280,14 +281,13 @@ impl MicroParquetApp {
         if plan.folded > 0 {
             bar_separator(ui, tk.border);
             let folded: Vec<BarItem> = visible.iter().enumerate().filter(|(i, _)| plan.is_folded(*i, n)).map(|(_, (item, _))| *item).collect();
-            let r = ui
-                .menu_button(OVERFLOW_LABEL, |ui| {
+            let r = crate::ui::kit::overlays::menu_button(ui, OVERFLOW_LABEL, |ui| {
                     // the overflow menu has the labels the buttons had
                     for item in &folded {
                         match item {
                             BarItem::Cmd(id) => self.command_menu_item_titled(ui, ctx, *id, crate::ui::commands::toolbar_label(*id)),
                             BarItem::Menu(kind) => {
-                                ui.menu_button(kind.label(), |ui| self.draw_menu_entries(ui, ctx, *kind));
+                                crate::ui::kit::overlays::menu_button(ui, kind.label(), |ui| self.draw_menu_entries(ui, ctx, *kind));
                             }
                         }
                     }

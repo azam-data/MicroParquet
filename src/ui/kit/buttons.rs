@@ -86,7 +86,7 @@ pub fn button(ui: &mut egui::Ui, label: &str, variant: ButtonVariant, opts: Butt
     let btn = egui::Button::new(rich)
         .fill(fill)
         .stroke(egui::Stroke::new(stroke::HAIRLINE, border_col))
-        .rounding(egui::Rounding::same(radius::CONTROL))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CONTROL))
         .min_size(egui::vec2(opts.min_width, 28.0));
 
     let resp = ui.add_enabled(enabled, btn);
@@ -127,7 +127,7 @@ pub fn icon_button(
         } else {
             egui::Stroke::NONE
         })
-        .rounding(egui::Rounding::same(radius::CONTROL))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CONTROL))
         .min_size(egui::vec2(28.0, 28.0));
     let resp = ui.add_enabled(enabled, btn).on_hover_text(tooltip);
     paint_focus_ring(ui, &resp, radius::CONTROL);
@@ -143,11 +143,11 @@ pub fn segmented_control<T: Copy + PartialEq>(
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
     let mut changed = false;
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(theme::rgb(pal.surfaces.surface_sunken))
         .stroke(egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.lines.border_subtle)))
-        .rounding(egui::Rounding::same(radius::CONTROL))
-        .inner_margin(egui::Margin::same(2.0))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CONTROL))
+        .inner_margin(egui::epaint::MarginF32::same(2.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
@@ -176,7 +176,7 @@ pub fn segmented_control<T: Copy + PartialEq>(
                             } else {
                                 egui::Stroke::NONE
                             })
-                            .rounding(egui::Rounding::same(radius::CHIP)),
+                            .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CHIP)),
                     );
                     paint_focus_ring(ui, &r, radius::CHIP);
                     if r.clicked() && !active {
@@ -227,7 +227,7 @@ pub fn toggle_switch(ui: &mut egui::Ui, on: &mut bool, label: &str, disabled_rea
                 theme::rgb(pal.lines.border_strong)
             };
             let track_fill = if enabled { track_fill } else { track_fill.linear_multiply(0.5) };
-            ui.painter().rect_filled(rect, egui::Rounding::same(radius::PILL), track_fill);
+            ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(radius::PILL), track_fill);
             let thumb_r = 7.0;
             let cx = if *on { rect.right() - thumb_r - 2.0 } else { rect.left() + thumb_r + 2.0 };
             ui.painter().circle_filled(

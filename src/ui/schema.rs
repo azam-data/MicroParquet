@@ -86,7 +86,7 @@ pub struct SchemaKeys {
 
 impl SchemaKeys {
     pub fn read(ctx: &egui::Context) -> Self {
-        let busy = ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open());
+        let busy = ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx);
         let focused = ctx.memory(|m| m.focused().is_some());
         let (enter, esc) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
         // a focused button takes Enter itself
@@ -289,22 +289,23 @@ impl MicroParquetApp {
             .with_resizable(true)
             .with_maximize_button(true)
             .with_minimize_button(true);
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("schema_popout"), builder, |ctx, class| {
-            if class == egui::ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested()) {
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("schema_popout"), builder, |ui, class| {
+            if class == egui::ViewportClass::EmbeddedWindow || ui.input(|i| i.viewport().close_requested()) {
                 // no native windows on this backend, or the window was closed: back into the app
                 out.toggle_pop = true;
                 return;
             }
-            self.schema_viewport_ui(ctx, modal, out);
+            self.schema_viewport_ui(ui, modal, out);
         });
     }
 
     /// What fills the pop-out window: the header buttons, then the cards in a middle that
     /// scrolls. (Tests draw it in a headless window the size of the pop-out.)
-    pub(crate) fn schema_viewport_ui(&mut self, ctx: &egui::Context, modal: &mut PendingCsvModal, out: &mut SchemaOutcome) -> SchemaCardRects {
+    pub(crate) fn schema_viewport_ui(&mut self, ui: &mut egui::Ui, modal: &mut PendingCsvModal, out: &mut SchemaOutcome) -> SchemaCardRects {
+        let ctx = &ui.ctx().clone();
         let keys = SchemaKeys::read(ctx).unless(self.command_open);
         let mut rects = SchemaCardRects { reading: egui::Rect::NOTHING, preview: egui::Rect::NOTHING, columns: egui::Rect::NOTHING };
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             schema_header(ui, modal, true, out);
             ui.add_space(theme::SPACE_S);
             let view_h = ui.available_height();
@@ -679,7 +680,7 @@ impl MicroParquetApp {
         // ---- Columns: the rest of the height (the Preview card under it keeps its own)
         // the rest of the visible height, but never less than a list worth looking at
         let used = ui.cursor().top() - ui.min_rect().top();
-        let preview_id = egui::Id::new("schema_preview_card_h");
+        let preview_id = egui::Id::unique("schema_preview_card_h");
         let preview_h = ui.ctx().data(|d| d.get_temp::<f32>(preview_id)).unwrap_or_else(|| {
             // until the card has been drawn once: its padding, heading row and grid
             2.0 * theme::SPACE_M + 2.0 + ui.spacing().interact_size.y + ui.spacing().item_spacing.y + theme::PREVIEW_GRID_H
@@ -776,7 +777,7 @@ impl MicroParquetApp {
                                     None => r.on_hover_text("Blank keeps the file's name. A new name is used by every step, filter and export."),
                                 };
                                 if problem.is_some() {
-                                    ui.painter().rect_stroke(r.rect, theme::RADIUS_SMALL, theme::line(theme::danger(ui)));
+                                    ui.painter().rect_stroke(r.rect, theme::RADIUS_SMALL, theme::line(theme::danger(ui)), egui::StrokeKind::Middle);
                                 }
                                 if r.changed() {
                                     col_cfg.rename_to = if text.is_empty() { None } else { Some(text) };
@@ -886,7 +887,7 @@ impl MicroParquetApp {
                     egui::vec2(ui.available_width(), theme::PREVIEW_GRID_H),
                     egui::Sense::hover(),
                 );
-                ui.allocate_new_ui(
+                ui.scope_builder(
                     egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Min)),
                     |ui| {
                         Self::render_data_grid(

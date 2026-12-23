@@ -177,7 +177,7 @@ fn e4_write_shots() {
         let mut r = sql_rig("e4_shot", dark);
         set_text(&mut r, "-- Total by branch\nSELECT Branch, COUNT(*) AS Accounts, ROUND(SUM(Balance), 2) AS Total_Balance\nFROM self\nGROUP BY Branch\nORDER BY Total_Balance DESC;");
         press(&mut r, w::RUN);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("e4_{}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("SqlEditor{}.png", if dark { "-dark" } else { "" }));

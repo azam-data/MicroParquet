@@ -36,13 +36,13 @@ impl PdfMeasure {
     pub fn new() -> PdfMeasure {
         let ctx = egui::Context::default();
         let mut fonts = egui::FontDefinitions::default();
-        fonts.font_data.insert("sans-regular".into(), egui::FontData::from_static(REGULAR));
-        fonts.font_data.insert("sans-semibold".into(), egui::FontData::from_static(SEMIBOLD));
+        fonts.font_data.insert("sans-regular".into(), std::sync::Arc::new(egui::FontData::from_static(REGULAR)));
+        fonts.font_data.insert("sans-semibold".into(), std::sync::Arc::new(egui::FontData::from_static(SEMIBOLD)));
         fonts.families.insert(egui::FontFamily::Proportional, vec!["sans-regular".to_string()]);
         fonts.families.insert(egui::FontFamily::Name("sans-semibold".into()), vec!["sans-semibold".to_string(), "sans-regular".to_string()]);
         ctx.set_fonts(fonts);
         // one empty frame makes the font set current
-        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
         PdfMeasure { ctx }
     }
 }
@@ -56,7 +56,7 @@ impl Default for PdfMeasure {
 impl Measure for PdfMeasure {
     fn size(&self, text: &str, pt: f32, semibold: bool) -> Vec2 {
         let family = if semibold { egui::FontFamily::Name("sans-semibold".into()) } else { egui::FontFamily::Proportional };
-        self.ctx.fonts(|f| f.layout_no_wrap(text.to_owned(), egui::FontId::new(pt, family), Color32::WHITE).size())
+        self.ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), egui::FontId::new(pt, family), Color32::WHITE).size())
     }
 }
 

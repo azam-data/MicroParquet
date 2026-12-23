@@ -117,7 +117,7 @@ fn v1_a_new_visual_is_a_column_chart_of_text_by_balance_on_the_prototypes_layout
         let _ = rect(&r, &format!("Type {}", t.label()));
     }
     // the chart is drawn, with no message
-    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::new(("visual", id))).expect("the chart is drawn");
+    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::unique(("visual", id))).expect("the chart is drawn");
     assert!(shown.layout.message.is_none(), "{w}: {:?}", shown.layout.message);
 }
 
@@ -156,7 +156,7 @@ fn v1_combo_is_one_chart_with_the_rate_balance_weighted_and_undo_takes_it_back()
     assert!(vis::is_combo(&spec(&r, id)));
     // v6 Q3: the combo is one chart, bars on the left axis and the line on the right
     r.draw(2);
-    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::new(("visual", id))).expect("drawn");
+    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::unique(("visual", id))).expect("drawn");
     assert_eq!(shown.layout.panels.len(), 2, "two value axes");
     assert_eq!(shown.layout.panels[0].plot, shown.layout.panels[1].plot, "one plot");
     // Treemap and Bullet are drawn now
@@ -194,7 +194,7 @@ fn v1_average_line_and_trend_are_drawn_and_kept() {
     assert!(s.average_line && s.trend);
     pump(&mut r, "the numbers", &ready);
     r.draw(2);
-    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::new(("visual", id))).expect("drawn");
+    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::unique(("visual", id))).expect("drawn");
     let texts: Vec<String> = shown.layout.texts.iter().map(|t| t.text.clone()).collect();
     assert!(texts.iter().any(|t| t.starts_with("Average")), "{texts:?}");
     assert!(texts.iter().any(|t| t == "Trend"), "{texts:?}");
@@ -252,7 +252,7 @@ fn v1_write_the_pictures() {
             }
             r.draw(3);
             settle(&mut r.app);
-            let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+            let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
             let json = std::env::temp_dir().join(format!("v1_{}_{name}.json", std::process::id()));
             crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
             let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));

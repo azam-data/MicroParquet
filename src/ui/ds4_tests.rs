@@ -21,7 +21,7 @@ fn ds4_kit_gallery_renders_at_800x560_and_1320x740_in_light_and_dark_and_closes_
             theme::apply_ui_theme(&ctx, dark, 1.0);
             let mut state = KitGalleryState { open: true, ..Default::default() };
 
-            let out = ctx.run(input.clone(), |c| {
+            let out = ctx.run_pass(input.clone(), |c| {
                 show_gallery(c, &mut state, true);
             });
             assert!(state.open, "gallery should remain open before Esc at {w}x{h} dark={dark}");
@@ -35,7 +35,7 @@ fn ds4_kit_gallery_renders_at_800x560_and_1320x740_in_light_and_dark_and_closes_
                 repeat: false,
                 modifiers: egui::Modifiers::NONE,
             });
-            let _ = ctx.run(esc_input, |c| {
+            let _ = ctx.run_pass(esc_input, |c| {
                 show_gallery(c, &mut state, true);
             });
             assert!(!state.open, "Esc must close the Design Kit gallery at {w}x{h} dark={dark}");
@@ -51,7 +51,7 @@ fn ds4_app_renders_design_kit_gallery_when_opened() {
     app.ui_zoom = 1.0;
     app.kit_gallery.open = true;
 
-    let out = ctx.run(input, |c| app.frame_ui(c));
+    let out = ctx.run_ui(input, |c| app.frame_ui(c));
     assert!(!out.shapes.is_empty());
     assert!(app.kit_gallery.open);
 }

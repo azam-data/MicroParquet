@@ -348,7 +348,7 @@ fn r10_write_shots() {
         ];
         let _ = explain(&mut rig, "Dhaka share");
         rig.draw(3);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+        let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("r10_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
         let png = out_dir.join(format!("measures{}.png", if dark { "-dark" } else { "" }));

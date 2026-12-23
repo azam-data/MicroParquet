@@ -66,7 +66,7 @@ pub(crate) struct ColMenuOpen {
 }
 
 fn state_id() -> egui::Id {
-    egui::Id::new("v6_column_menu")
+    egui::Id::unique("v6_column_menu")
 }
 
 /// Opens the menu of `column` with its corner at `pos` (the grid calls this for the ▾ and for a right-click).
@@ -116,7 +116,7 @@ fn row_h() -> f32 {
 }
 
 fn text(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egui::Color32) -> std::sync::Arc<egui::Galley> {
-    ui.fonts(|f| f.layout_no_wrap(s.to_owned(), egui::FontId::new(size, family), colour))
+    ui.fonts_mut(|f| f.layout_no_wrap(s.to_owned(), egui::FontId::new(size, family), colour))
 }
 
 fn danger_colour(c: &ShellColours) -> egui::Color32 {
@@ -149,15 +149,15 @@ fn separator(ui: &mut egui::Ui, c: &ShellColours) {
 }
 
 fn card<R>(ctx: &egui::Context, id: &str, pos: egui::Pos2, c: &ShellColours, body: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
-    egui::Area::new(egui::Id::new(id)).order(egui::Order::Foreground).fade_in(false).fixed_pos(pos).show(ctx, |ui| {
-        egui::Frame::none()
+    egui::Area::new(egui::Id::unique(id)).order(egui::Order::Foreground).fade_in(false).fixed_pos(pos).show(ctx, |ui| {
+        egui::Frame::NONE
             .fill(c.surface)
             .stroke(theme::line(c.border))
-            .rounding(theme::RIBBON_MENU_RADIUS)
+            .corner_radius(theme::RIBBON_MENU_RADIUS)
             .shadow(theme::palette_shadow())
             .inner_margin(theme::RIBBON_MENU_PAD)
             .show(ui, |ui| {
-                ui.set_width(theme::COL_MENU_W - 2.0 * theme::RIBBON_MENU_PAD);
+                ui.set_width(theme::framed_inner_w(theme::COL_MENU_W, theme::RIBBON_MENU_PAD));
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                 body(ui)
             })
@@ -217,7 +217,7 @@ impl MicroParquetApp {
             return;
         }
         let c = super::shell_colours(self.dark_mode);
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let pos = egui::pos2(
             open.pos.x.min(screen.right() - theme::COL_MENU_EDGE.x).max(screen.left()),
             open.pos.y.min(screen.bottom() - theme::COL_MENU_EDGE.y).max(screen.top()),

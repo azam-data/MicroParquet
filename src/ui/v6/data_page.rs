@@ -49,7 +49,8 @@ impl MicroParquetApp {
 
     /// The Queries & Sources pane (`aside.w-[196px]`): every table of the Data page, its kind and rows; a click opens it,
     /// a right-click has the table's menu (rename, duplicate, send to report, close …), double-click renames.
-    pub(crate) fn render_sources_pane(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_sources_pane(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         if !self.data_page6() || !self.shell6.data.sources {
             return;
         }
@@ -64,12 +65,12 @@ impl MicroParquetApp {
         let mut rename: Option<(u64, Option<String>)> = None;
         let mut open_file = false;
         let mut rects: Vec<(usize, egui::Rect)> = Vec::new();
-        egui::SidePanel::left("data_sources6")
-            .exact_width(theme::snap_px(ctx, theme::DP_SRC_W))
+        egui::Panel::left("data_sources6")
+            .exact_size(theme::snap_px(ctx, theme::DP_SRC_W))
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::none().fill(c.surface))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(c.surface))
+            .show(ui, |ui| {
                 let full = ui.max_rect();
                 ui.painter().vline(full.right() - 0.5, full.y_range(), egui::Stroke::new(1.0_f32, c.border));
                 // the head: QUERIES & SOURCES and ＋
@@ -84,7 +85,7 @@ impl MicroParquetApp {
                     x += w + theme::DP_SRC_HEAD_TRACKING;
                 }
                 let plus_rect = egui::Rect::from_center_size(egui::pos2(head.right() - theme::DP_SRC_HEAD_PAD_X - theme::DP_SRC_PLUS_W * 0.5, head.center().y), egui::vec2(theme::DP_SRC_PLUS_W, theme::DP_SRC_PLUS_W));
-                let plus = ui.interact(plus_rect, egui::Id::new("data_sources6_plus"), egui::Sense::click());
+                let plus = ui.interact(plus_rect, egui::Id::unique("data_sources6_plus"), egui::Sense::click());
                 if plus.hovered() {
                     ui.painter().rect_filled(plus_rect, theme::RIBBON_MENU_ITEM_RADIUS, c.hover);
                 }
@@ -118,7 +119,7 @@ impl MicroParquetApp {
                         let name_rect = egui::Rect::from_min_size(egui::pos2(inner.left(), top), egui::vec2(inner.width(), name_h));
                         if renaming {
                             let mut buf = self.tab_rename.as_ref().map(|x| x.text.clone()).unwrap_or_default();
-                            let edit = ui.put(name_rect, egui::TextEdit::singleline(&mut buf).font(name_font.clone()).frame(false));
+                            let edit = ui.put(name_rect, egui::TextEdit::singleline(&mut buf).font(name_font.clone()).frame(egui::Frame::NONE));
                             if let Some(x) = self.tab_rename.as_mut() {
                                 x.text = buf.clone();
                                 if !x.focused {
@@ -149,7 +150,7 @@ impl MicroParquetApp {
                             }
                         }
                         let id = t.id;
-                        resp.context_menu(|ui| {
+                        crate::ui::kit::overlays::context_menu_keep_open(&resp, |ui| {
                             if let Some(p) = self.tab_menu(ui, idx, id) {
                                 pick = Some(p);
                             }
@@ -260,7 +261,7 @@ impl MicroParquetApp {
             .collect();
         let shown = tab.totals.rows.map(|n| format_with_commas(n as f64, 0)).unwrap_or_else(|| "\u{2026}".to_string());
         let inner = bar.shrink2(egui::vec2(theme::DP_FILTER_PAD_X, 0.0));
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.x = theme::DP_FILTER_GAP;
             ui.label(egui::RichText::new(words::FILTER).font(egui::FontId::new(theme::DP_FILTER_TEXT, theme::family_medium())).color(c.muted));
             egui::ComboBox::from_id_salt("data_filter6_col").width(theme::DP_FILTER_COL_W).selected_text(egui::RichText::new(col.clone()).font(font.clone())).show_ui(ui, |ui| {
@@ -325,14 +326,14 @@ fn rgb_canvas(dark: bool) -> egui::Color32 {
 /// The status bar's control item: a click lists the number columns to choose the control column from (new shell only; the
 /// Classic layout keeps its box above the grid). Returns the pick: `Some(None)` = no control column.
 pub(crate) fn control_menu(ui: &mut egui::Ui, resp: &egui::Response, tab: &TabState) -> Option<Option<String>> {
-    let id = egui::Id::new("status_control_menu");
+    let id = egui::Id::unique("status_control_menu");
     if resp.clicked() {
-        ui.memory_mut(|m| m.toggle_popup(id));
+        egui::Popup::toggle_id(ui, id);
     }
     let current = tab.control_col.clone();
     let names: Vec<String> = tab.cached_slice.get_columns().iter().filter(|s| s.dtype().is_numeric()).map(|s| s.name().to_string()).collect();
     let mut picked: Option<Option<String>> = None;
-    egui::popup::popup_above_or_below_widget(ui, id, resp, egui::AboveOrBelow::Above, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+    crate::ui::kit::overlays::popup_beside(id, resp, true, egui::PopupCloseBehavior::CloseOnClick, |ui| {
         ui.set_min_width(theme::RIBBON_MENU_W);
         egui::ScrollArea::vertical().max_height(theme::PICK_MENU_LIST_H).show(ui, |ui| {
             if ui.selectable_label(current.is_none(), "None").clicked() {

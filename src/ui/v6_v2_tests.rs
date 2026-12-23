@@ -11,7 +11,7 @@ use micro_parquet::charts::layout::{ChartLayout, Role};
 use micro_parquet::charts::visual::VisualType;
 
 fn shown(r: &Rig, id: u64) -> ChartLayout {
-    crate::ui::chart_render::last_shown(&r.ctx, egui::Id::new(("visual", id))).expect("the visual's chart").layout.as_ref().clone()
+    crate::ui::chart_render::last_shown(&r.ctx, egui::Id::unique(("visual", id))).expect("the visual's chart").layout.as_ref().clone()
 }
 
 fn texts(l: &ChartLayout, role: Role) -> Vec<String> {
@@ -73,7 +73,7 @@ fn v2_write_the_pictures() {
             }
             r.draw(3);
             settle(&mut r.app);
-            let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+            let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
             let json = std::env::temp_dir().join(format!("v2_{}_{name}.json", std::process::id()));
             crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
             let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));

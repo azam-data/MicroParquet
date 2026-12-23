@@ -21,7 +21,7 @@ fn ds5_all_core_views_render_cleanly_at_800x560_in_light_and_dark() {
         app.dark_mode = dark;
         app.ui_zoom = 1.0;
         app.ws.view = View::Data;
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert!(!out.shapes.is_empty(), "Start screen empty at 800x560 dark={dark}");
 
         // 2. Data grid with Null, Blank string, and Zero values
@@ -33,7 +33,7 @@ fn ds5_all_core_views_render_cleanly_at_800x560_in_light_and_dark() {
         let src = parquet_source(&app.paths.root_dir.clone(), "ds5_null_blank", df);
         open_tab(&mut app, src.clone(), vec![]);
         app.ws.view = View::Data;
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert!(!out.shapes.is_empty(), "Data view empty at 800x560 dark={dark}");
 
         // 3. Chart tab wrapped in unified DS2 tile frame
@@ -43,18 +43,18 @@ fn ds5_all_core_views_render_cleanly_at_800x560_in_light_and_dark() {
         let _ = add_chart_tab(&mut app, &base_src, base_id);
         app.active_tab = app.tabs.len() - 1;
         app.ws.view = View::Report;
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert!(!out.shapes.is_empty(), "Chart tab view empty at 800x560 dark={dark}");
 
         // 4. Model view
         app.project.active = true;
         app.ws.view = View::Model;
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert!(!out.shapes.is_empty(), "Model view empty at 800x560 dark={dark}");
 
         // 5. Assistant panel open with mode badge
         app.assistant.open = true;
-        let out = ctx.run(input.clone(), |c| app.frame_ui(c));
+        let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         assert!(!out.shapes.is_empty(), "Assistant panel empty at 800x560 dark={dark}");
     }
 }

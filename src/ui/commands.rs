@@ -304,7 +304,7 @@ impl MicroParquetApp {
             None => resp,
         };
         if resp.clicked() {
-            ui.close_menu();
+            ui.close();
             self.run_command(ctx, id);
         }
     }
@@ -688,24 +688,24 @@ impl MicroParquetApp {
             self.command_opened_pass = pass;
         }
         let c = crate::ui::v6::shell_colours(self.dark_mode);
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         // the scrim (--scrim): a plain tint over the whole window, as in the prototype (no blur in egui)
-        ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("command_palette_scrim"))).rect_filled(screen, 0.0, theme::search_scrim(self.dark_mode));
+        ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("command_palette_scrim"))).rect_filled(screen, 0.0, theme::search_scrim(self.dark_mode));
         let width = theme::SEARCH_W.min(screen.width() - 2.0 * theme::SEARCH_SCRIM_PAD);
-        let area = egui::Area::new(egui::Id::new("command_palette"))
+        let area = egui::Area::new(egui::Id::unique("command_palette"))
             .order(egui::Order::Foreground)
             .fixed_pos(egui::pos2(screen.center().x - width / 2.0, screen.top() + screen.height() * theme::SEARCH_TOP_VH))
             .show(ctx, |ui| {
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(c.surface)
                     .stroke(theme::line(c.border))
-                    .rounding(egui::Rounding::same(theme::SEARCH_RADIUS))
+                    .corner_radius(egui::epaint::CornerRadiusF32::same(theme::SEARCH_RADIUS))
                     .shadow(theme::palette_shadow())
                     .show(ui, |ui| {
-                        ui.set_width(width);
+                        ui.set_width(theme::framed_inner_w(width, 0.0));
                         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                         // header row: the search icon, the box, the ESC key
-                        egui::Frame::none().inner_margin(theme::SEARCH_HEAD_MARGIN).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(theme::SEARCH_HEAD_MARGIN).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = theme::SEARCH_HEAD_GAP;
                                 ui.label(egui::RichText::new(theme::ph::MAGNIFYING_GLASS).size(theme::SEARCH_ICON).color(c.accent));
@@ -714,7 +714,7 @@ impl MicroParquetApp {
                                     egui::TextEdit::singleline(&mut self.command_query)
                                         .hint_text(egui::RichText::new(crate::ui::v6::words::PALETTE_HINT).size(theme::SEARCH_INPUT).color(c.muted))
                                         .font(egui::FontId::proportional(theme::SEARCH_INPUT))
-                                        .frame(false)
+                                        .frame(egui::Frame::NONE)
                                         .desired_width((ui.available_width() - esc_w - 2.0 * theme::SEARCH_HEAD_GAP).max(theme::SEARCH_INPUT_MIN_W)),
                                 );
                                 if self.command_focus {
@@ -724,10 +724,10 @@ impl MicroParquetApp {
                                 if edit.changed() {
                                     self.command_cursor = 0;
                                 }
-                                egui::Frame::none()
+                                egui::Frame::NONE
                                     .fill(c.elevated)
                                     .stroke(theme::line(c.border))
-                                    .rounding(egui::Rounding::same(theme::SEARCH_KEY_RADIUS))
+                                    .corner_radius(egui::epaint::CornerRadiusF32::same(theme::SEARCH_KEY_RADIUS))
                                     .inner_margin(theme::SEARCH_KEY_MARGIN)
                                     .show(ui, |ui| {
                                         ui.label(theme::mono("ESC").size(theme::SEARCH_KEY_TEXT).color(c.muted));
@@ -737,7 +737,7 @@ impl MicroParquetApp {
                         let sep = ui.max_rect().left()..=ui.max_rect().right();
                         ui.painter().hline(sep, ui.cursor().top(), theme::line(c.border));
                         // the list
-                        egui::Frame::none().inner_margin(theme::SEARCH_LIST_PAD).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(theme::SEARCH_LIST_PAD).show(ui, |ui| {
                             egui::ScrollArea::vertical().max_height(theme::SEARCH_LIST_MAX_H).auto_shrink([false, true]).show(ui, |ui| {
                                 if results.is_empty() {
                                     ui.add_space(theme::SEARCH_EMPTY_PAD);

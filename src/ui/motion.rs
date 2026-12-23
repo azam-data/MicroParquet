@@ -50,7 +50,7 @@ pub fn draw_skeleton_tile(ui: &mut egui::Ui, reduce_motion: bool) {
     let h = avail.height().max(40.0);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
     let p = ui.painter();
-    let r_bar = egui::Rounding::same(radius::CONTROL);
+    let r_bar = egui::epaint::CornerRadiusF32::same(radius::CONTROL);
 
     // Header placeholder bar + main body block.
     let bar_h = 14.0_f32.min(h * 0.22);
@@ -60,7 +60,7 @@ pub fn draw_skeleton_tile(ui: &mut egui::Ui, reduce_motion: bool) {
     let body_top = bar.bottom() + 10.0;
     if rect.bottom() > body_top + 12.0 {
         let body = egui::Rect::from_min_max(egui::pos2(rect.left(), body_top), rect.max);
-        p.rect_filled(body, egui::Rounding::same(radius::TILE), fill);
+        p.rect_filled(body, egui::epaint::CornerRadiusF32::same(radius::TILE), fill);
     }
 
     if !reduce_motion {

@@ -21,7 +21,7 @@ fn home(name: &str) -> Rig {
 #[test]
 fn g5_the_home_pills_draw_emoji_pictures_not_font_glyphs() {
     let mut r = home("g5_home");
-    let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+    let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
     let prims = r.ctx.tessellate(out.shapes, out.pixels_per_point);
     let n = prims.iter().filter(|p| matches!(&p.primitive, egui::epaint::Primitive::Mesh(m) if m.texture_id != egui::TextureId::Managed(0))).count();
     assert!(n >= 6, "the page draws its emoji pictures (found {n} picture meshes)");

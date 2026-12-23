@@ -54,7 +54,7 @@ fn ds8_settings_theme_picker_and_chart_a11y_summary() {
     app.ui_zoom = 1.0;
     app.ws.settings_open = true;
 
-    let out = ctx.run(input, |c| app.frame_ui(c));
+    let out = ctx.run_ui(input, |c| app.frame_ui(c));
     assert!(!out.shapes.is_empty(), "Settings > Display with theme picker must paint shapes");
 
     let data = ChartData {

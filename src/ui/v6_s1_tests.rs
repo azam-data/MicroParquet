@@ -37,7 +37,7 @@ impl Rig {
     fn draw(&mut self, n: usize) {
         for _ in 0..n {
             settle(&mut self.app);
-            let _ = self.ctx.run(self.input.clone(), |c| self.app.frame_ui(c));
+            let _ = self.ctx.run_ui(self.input.clone(), |c| self.app.frame_ui(c));
         }
         settle(&mut self.app);
     }
@@ -70,10 +70,10 @@ fn s1_the_top_bar_holds_the_project_items_without_overlap_at_both_sizes() {
             rig.draw(3);
             let what = format!("{panel:?} at {}", size.1);
             // (a narrow window drops the app's name beside the logo, the prototype's last item to give way)
-            let wide = rig.ctx.screen_rect().width() > 1000.0;
+            let wide = rig.ctx.content_rect().width() > 1000.0;
             let names: Vec<&str> = ["Mark", "Name", "Project", "Saved", "Projects", "Save", "Undo", "Redo", "Search", "Mode", "Theme", "Settings", "Minimise", "Maximise", "Close"].into_iter().filter(|n| wide || *n != "Name").collect();
             let rects: Vec<(&str, egui::Rect)> = names.iter().map(|n| (*n, rig.bar(n).unwrap_or_else(|| panic!("{what}: the top bar has {n}")))).collect();
-            let screen = rig.ctx.screen_rect();
+            let screen = rig.ctx.content_rect();
             for (i, (na, ra)) in rects.iter().enumerate() {
                 assert!(ra.left() >= -0.5 && ra.right() <= screen.right() + 0.5 && ra.bottom() <= theme::SHELL_TOP_BAR_H + 0.5, "{what}: {na} is in the bar: {ra:?}");
                 for (nb, rb) in rects.iter().skip(i + 1) {

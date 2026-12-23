@@ -31,7 +31,7 @@ pub(crate) struct NestedGridReport {
 /// The report of the Nested grid drawn for `tab_id` in the last frame.
 #[cfg(test)]
 pub(crate) fn nested_grid_report(ctx: &egui::Context, tab_id: u64) -> Option<NestedGridReport> {
-    ctx.data(|d| d.get_temp::<NestedGridReport>(egui::Id::new(("nested_grid_report", tab_id))))
+    ctx.data(|d| d.get_temp::<NestedGridReport>(egui::Id::unique(("nested_grid_report", tab_id))))
 }
 
 /// Draws the Nested view. A double-click on a value cell (or "Show rows" in its menu) asks for the rows of that line and column; for the
@@ -53,7 +53,7 @@ pub(crate) fn render_nested_grid(
     let n = view.rows.len();
     let mut action: Option<GridAction> = None;
     let mut report = NestedGridReport::default();
-    let want_y = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::new(("grid_scroll_y", tab_id))));
+    let want_y = ui.ctx().data_mut(|d| d.remove_temp::<f32>(egui::Id::unique(("grid_scroll_y", tab_id))));
 
     // widths: the heading, the first lines' texts, and for the label column the deepest indent
     let text_m = EguiMetrics { ctx: &ctx, mono_cells: false };
@@ -69,7 +69,7 @@ pub(crate) fn render_nested_grid(
         })
         .collect();
 
-    let framed = egui::Frame::none().fill(tk.surface).stroke(theme::line(tk.border)).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).show(ui, |ui| {
+    let framed = egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).show(ui, |ui| {
         let frame_inner = ui.max_rect();
         egui::ScrollArea::horizontal().id_salt(("nested_x", tab_id)).auto_shrink([false, true]).show(ui, |ui| {
             let limit = ui.clip_rect().intersect(frame_inner);
@@ -147,7 +147,7 @@ pub(crate) fn render_nested_grid(
                                     if r.double_clicked() && show_rows_off.is_none() {
                                         action = Some(GridAction::ShowRows(i, c.name().to_string()));
                                     }
-                                    r.context_menu(|ui| {
+                                    crate::ui::kit::overlays::context_menu_keep_open(&r, |ui| {
                                         let item = ui.add_enabled(show_rows_off.is_none(), egui::Button::new("Show rows"));
                                         let item = match &show_rows_off {
                                             Some(why) => item.on_disabled_hover_text(why.as_str()),
@@ -155,7 +155,7 @@ pub(crate) fn render_nested_grid(
                                         };
                                         if item.clicked() {
                                             action = Some(GridAction::ShowRows(i, c.name().to_string()));
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                     });
                                 });
@@ -167,6 +167,6 @@ pub(crate) fn render_nested_grid(
         });
     });
     report.frame = Some(framed.response.rect);
-    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("nested_grid_report", tab_id)), report));
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("nested_grid_report", tab_id)), report));
     action
 }

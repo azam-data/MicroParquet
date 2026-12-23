@@ -51,8 +51,8 @@ pub fn text_field(ui: &mut egui::Ui, label: &str, value: &mut String, opts: Fiel
                     if opts.error.is_some() {
                         ui.painter().rect_stroke(
                             r.rect,
-                            egui::Rounding::same(radius::CONTROL),
-                            egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.status.bad.fg)),
+                            egui::epaint::CornerRadiusF32::same(radius::CONTROL),
+                            egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.status.bad.fg)), egui::StrokeKind::Middle,
                         );
                     }
                     paint_focus_ring(ui, &r, radius::CONTROL);
@@ -96,11 +96,11 @@ pub fn number_field(ui: &mut egui::Ui, label: &str, text: &mut String, unit_suff
 /// Search field with leading search glyph and trailing clear button when non-empty.
 pub fn search_field(ui: &mut egui::Ui, query: &mut String, placeholder: &str, width: f32) -> egui::Response {
     let pal = active_palette(ui.visuals().dark_mode);
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(theme::rgb(pal.surfaces.surface))
         .stroke(egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.lines.border_subtle)))
-        .rounding(egui::Rounding::same(radius::CONTROL))
-        .inner_margin(egui::Margin::symmetric(spacing::SM, 4.0))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CONTROL))
+        .inner_margin(egui::epaint::MarginF32::symmetric(spacing::SM, 4.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = spacing::XS;
@@ -112,7 +112,7 @@ pub fn search_field(ui: &mut egui::Ui, query: &mut String, placeholder: &str, wi
                 let inner_w = (width - 48.0).max(60.0);
                 let r = ui.add(
                     egui::TextEdit::singleline(query)
-                        .frame(false)
+                        .frame(egui::Frame::NONE)
                         .hint_text(placeholder)
                         .desired_width(inner_w),
                 );
@@ -158,7 +158,7 @@ pub fn date_field(ui: &mut egui::Ui, label: &str, iso_date: &mut String, error: 
 /// Combo selector with label and consistent width.
 pub fn combo_field<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
-    id_salt: impl std::hash::Hash,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
     label: &str,
     selected: &mut T,
     options: &[(T, &str)],

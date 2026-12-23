@@ -560,3 +560,13 @@ Choices and gaps: docs/v6-q3b-decisions.md. Pictures: pivotry/v6-shots/q3b/.
 - [ ] Pivots ▸ Copy Table: copies and stays on the Pivots page.
 - [ ] Click "Model: 1 link" (or the as-of date) in the status bar: the Model page opens.
 - [ ] Column panel on a rate column with no control column: Rate % (weighted by Balance) is offered.
+
+## egui 0.38 upgrade
+Choices and gaps: docs/v6-egui-decisions.md. Pictures: pivotry/v6-shots/egui/ (prototype above, app below).
+- [ ] First start with no saved zoom: the status bar says App 100%, and the app is the size of the prototype in your browser (on the PC and on the office laptop).
+- [ ] Text looks as light and crisp as the browser; nothing looks bold that should not.
+- [ ] Menus (top bar, View, Zoom in the status bar, right-click on a cell): Zoom in keeps the menu open; a greyed item says why on hover; a click outside closes the menu.
+- [ ] Column lists with a search box: type at once after opening, the list filters.
+- [ ] Scroll the grid and the side panel to the end: no fading rows at the edges, no bounce past the end.
+- [ ] A big dialog (Classify by overdue, Schema): opens at its full size, footer buttons visible.
+- [ ] Office laptop: start-up and scrolling feel no slower than before.

@@ -268,7 +268,7 @@ pub(super) fn result_table(ui: &mut egui::Ui, inner: egui::Rect, p: &SqlPreview,
     egui::ScrollArea::both().id_salt("sql_result_scroll").auto_shrink([false, false]).show(&mut child, |ui| {
         let (area, _) = ui.allocate_exact_size(egui::vec2(total_w, total_h), egui::Sense::hover());
         let paint = ui.painter().clone();
-        paint.rect(egui::Rect::from_min_size(area.min, egui::vec2(total_w, total_h)), 0.0, c.surface, egui::Stroke::new(1.0_f32, c.border));
+        paint.rect(egui::Rect::from_min_size(area.min, egui::vec2(total_w, total_h)), 0.0, c.surface, egui::Stroke::new(1.0_f32, c.border), egui::StrokeKind::Middle);
         paint.rect_filled(egui::Rect::from_min_size(area.min, egui::vec2(total_w, head_h)), 0.0, c.elevated);
         let mut x = area.left();
         for (i, name) in p.columns.iter().enumerate() {

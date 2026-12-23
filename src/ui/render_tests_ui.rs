@@ -201,10 +201,10 @@ fn ui5_every_empty_view_says_what_to_do_and_its_buttons_work() {
         assert!(texts.iter().any(|t| t == "No data yet"), "{what}: {texts:?}");
         let names: Vec<String> = rig.app.ws.hint_rects.iter().map(|(n, _)| n.clone()).collect();
         assert_eq!(names, vec!["Open file\u{2026}", "Stack files\u{2026}", "Batch convert\u{2026}"], "{what}");
-        let old: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::new("empty_state_rects"))).unwrap_or_default();
+        let old: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::unique("empty_state_rects"))).unwrap_or_default();
         assert_eq!(old.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), vec!["open", "stack", "batch"], "{what}");
         for (_, r) in &rig.app.ws.hint_rects {
-            assert!(r.left() >= theme::RAIL_W && r.right() <= rig.ctx.screen_rect().right() && r.bottom() <= rig.ctx.screen_rect().bottom(), "{what}: a card button {r:?} is inside the window");
+            assert!(r.left() >= theme::RAIL_W && r.right() <= rig.ctx.content_rect().right() && r.bottom() <= rig.ctx.content_rect().bottom(), "{what}: a card button {r:?} is inside the window");
         }
         // Stack opens the stack dialog
         let list = rig.app.ws.hint_rects.clone();
@@ -409,7 +409,7 @@ fn ui12_the_dashboard_bar_holds_the_prototypes_controls_in_one_row_and_export_op
         let names = ["Bookmarks", "Bookmark", "Aspect", "Layout", "Templates", "Auto-Explore", "Export", "Present", "Add filter"];
         let row = names.map(|n| rect_in(&list, n, &what));
         for r in row {
-            assert!(r.right() <= rig.ctx.screen_rect().right() + 0.5 && r.left() >= theme::RAIL_W - 0.5, "{what}: {r:?}");
+            assert!(r.right() <= rig.ctx.content_rect().right() + 0.5 && r.left() >= theme::RAIL_W - 0.5, "{what}: {r:?}");
         }
         assert!(row.windows(2).all(|p| (p[0].center().y - p[1].center().y).abs() < 2.0), "{what}: one row");
         assert!(row.windows(2).all(|p| !p[0].intersects(p[1].shrink(0.5))), "{what}: nothing overlaps");
@@ -449,7 +449,7 @@ fn ui13_an_empty_page_offers_cards_and_the_card_inspector_sits_right_of_the_page
         let list = dash_rects(&rig);
         let panel = rect_in(&list, "Card inspector", &what);
         let area = rect_in(&list, "Page area", &what);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         assert!(panel.right() <= screen.right() + 0.5 && panel.left() >= area.right() - 0.5, "{what}: the inspector {panel:?} is right of the page {area:?}");
         assert!(list.iter().any(|(n, _)| n == "Item title"), "{what}: the inspector has the title box");
         // the pages column is on the left

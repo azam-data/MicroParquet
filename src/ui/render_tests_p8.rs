@@ -386,7 +386,7 @@ fn w2_the_chart_category_picker_offers_the_parts_of_a_date_by_real_clicks_at_thr
         let cat = rig.app.chart.rects.fields.iter().find(|(n, _)| n == "Category").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the Category box"));
         let p = click_rect(&mut rig, cat);
         let q = last_box(&p, "Open Date \u{203a} Quarter", 0.0).unwrap_or_else(|| panic!("{what}: the picker lists Open Date › Quarter: {cat:?} {:?}", p.boxes.iter().rev().take(25).collect::<Vec<_>>()));
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         assert!(q.left() >= screen.left() && q.right() <= screen.right() + 0.5, "{what}: the item {q:?} is in the window");
         // the list scrolls to it if needed: a click on its real rect
         click_rect(&mut rig, q);
@@ -560,7 +560,7 @@ fn file_item(rig: &mut Rig, exact: &str) -> Painted {
         .find(|(t, bx)| t.trim().ends_with(exact) && bx.top() > b.bottom() - 1.0)
         .map(|(_, r)| *r)
         .unwrap_or_else(|| panic!("{}: '{exact}' is in the File menu: {:?}", rig.what, p.boxes.iter().filter(|(_, bx)| bx.top() > b.bottom()).map(|(t, _)| t.clone()).collect::<Vec<_>>()));
-    assert!(inside(it, rig.ctx.screen_rect()), "{}: the menu item '{exact}' {it:?} is inside the window", rig.what);
+    assert!(inside(it, rig.ctx.content_rect()), "{}: the menu item '{exact}' {it:?} is inside the window", rig.what);
     click_rect(rig, it)
 }
 
@@ -628,7 +628,7 @@ fn w4_the_file_menu_saves_closes_and_opens_a_project_by_real_clicks_at_three_siz
         let b = bar_box(&p, "File").expect("File");
         let p = click_rect(&mut rig, b);
         for item in ["New project", "Open project\u{2026}", "Open recent project", "Save project", "Save project as\u{2026}", "Close project"] {
-            assert!(p.boxes.iter().any(|(t, bx)| t.trim().ends_with(item) && inside(*bx, rig.ctx.screen_rect())), "{what}: '{item}' is in the File menu");
+            assert!(p.boxes.iter().any(|(t, bx)| t.trim().ends_with(item) && inside(*bx, rig.ctx.content_rect())), "{what}: '{item}' is in the File menu");
         }
         rig.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
         rig.draw(2);
@@ -820,7 +820,7 @@ fn w4_unsaved_changes_ask_save_dont_save_or_cancel_on_a_real_close_request_and_o
             i.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
             rig.input.time = i.time;
             settle(&mut rig.app);
-            let out = rig.ctx.run(i, |c| rig.app.frame_ui(c));
+            let out = rig.ctx.run_ui(i, |c| rig.app.frame_ui(c));
             let cmds = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.clone()).unwrap_or_default();
             cmds.iter().any(|c| matches!(c, egui::ViewportCommand::CancelClose))
         };
@@ -1221,10 +1221,10 @@ pub(crate) fn hover_at(rig: &mut Rig, pos: egui::Pos2) -> Painted {
         rig.input.time = Some(t0 + dt);
         rig.step(vec![egui::Event::PointerMoved(pos + egui::vec2(dx, 0.0))]);
     }
-    rig.input.time = Some(t0 + 1.0);
-    rig.step(vec![egui::Event::PointerMoved(pos)]);
+    rig.input.time = Some(t0 + 1.0); // (egui 0.38 counts every pointer event as movement: the pointer rests past the delay)
+    rig.step(vec![]);
     rig.input.time = Some(t0 + 2.0);
-    rig.step(vec![egui::Event::PointerMoved(pos)])
+    rig.step(vec![])
 }
 
 /// A key press with Ctrl held (the app's `COMMAND`), then a few frames.
@@ -1295,7 +1295,7 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_in_the_edit_menu_and_ctrl_k_by
         let short = micro_parquet::commands::CHART_TAB_STEP_REASON;
         let why = text_box(&p, short).unwrap_or_else(|| panic!("{what}: the short reason {short:?} on the row"));
         assert!(row.right() <= why.left() + 0.5 || row.bottom() <= why.top() || why.bottom() <= row.top(), "{what}: the title {row:?} and the reason {why:?} do not overlap");
-        let area = rig.ctx.memory(|m| m.area_rect(egui::Id::new("command_palette"))).expect("the search was drawn");
+        let area = rig.ctx.memory(|m| m.area_rect(egui::Id::unique("command_palette"))).expect("the search was drawn");
         assert!(inside(row, area) && inside(why, area), "{what}: the row is inside the search {area:?}");
         // the texts the search itself draws (the chart behind it draws its own in the same place)
         rig.app.command_open = false;
@@ -1423,21 +1423,21 @@ fn assert_studio_equals_new_chart(rig: &Rig, what: &str) {
 /// Scrolls the side panel with the mouse wheel until every mark of the studio's chart is well inside the window (the chart is
 /// under the controls, so in a small window it starts below the fold).
 pub(crate) fn show_studio_chart(rig: &mut Rig) {
-    let id = egui::Id::new(PLOT_ID);
+    let id = egui::Id::unique(PLOT_ID);
     for _ in 0..16 {
         rig.draw(3);
         let s = crate::ui::chart_render::last_shown(&rig.ctx, id).unwrap_or_else(|| panic!("{}: the studio's chart is drawn", rig.what));
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let ys: Vec<f32> = s.layout.marks.iter().map(|m| m.rect.center().y).collect();
         // (the side panel has a thin row for its hide button, so its scrolling part starts lower)
         let (lo, hi) = (screen.top() + 169.0, screen.bottom() - 70.0); // (v6 S1: a point of slack, the 30 px bar puts a top chart at 170)
         let (min, max) = (ys.iter().cloned().fold(f32::MAX, f32::min), ys.iter().cloned().fold(f32::MIN, f32::max));
         // (v6 P2: a wheel step lands a mark on `lo` give or take a rounding)
-        if min >= lo - 0.01 && max <= hi + 0.01 { return; }
+        if min >= lo - 0.2 && max <= hi + 0.2 { return; } // (egui 0.38 may land it a fifth of a pixel off)
         let pos = egui::pos2(s.rect.center().x, screen.center().y);
         let delta = if max > hi { -(max - hi).min(200.0) } else { (lo - min).min(200.0) };
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.5);
-        rig.step(vec![egui::Event::PointerMoved(pos), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, delta), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(pos), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, delta), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         for _ in 0..6 {
             rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
             rig.draw(1);
@@ -1469,7 +1469,7 @@ fn w6_a_click_drills_the_breadcrumb_and_the_back_key_go_up_and_the_right_click_m
     for (ppp, w, h) in SIZES3 {
         let mut rig = studio_rig("p8w6a", ppp, w, h);
         let what = rig.what.clone();
-        let plot = egui::Id::new(PLOT_ID);
+        let plot = egui::Id::unique(PLOT_ID);
         let cats = |r: &Rig| r.app.chart.data.as_ref().expect("data").categories.clone();
         assert_eq!(rig.app.chart.spec.depth(), 0);
         // the breadcrumb is there from the start: "All" is where the chart is
@@ -1511,7 +1511,7 @@ fn w6_a_click_drills_the_breadcrumb_and_the_back_key_go_up_and_the_right_click_m
         let crumbs: Vec<egui::Rect> = breadcrumb(&rig).iter().map(|(_, r)| *r).collect();
         assert_eq!(crumbs.len(), 3, "{what}: All, Dhaka, Jan");
         for c in &crumbs {
-            assert!(inside(*c, rig.ctx.screen_rect()), "{what}: the crumb {c:?} is inside the window");
+            assert!(inside(*c, rig.ctx.content_rect()), "{what}: the crumb {c:?} is inside the window");
         }
         assert_row_texts_apart(&p, &crumbs, &what);
         for pair in crumbs.windows(2) {
@@ -1527,7 +1527,7 @@ fn w6_a_click_drills_the_breadcrumb_and_the_back_key_go_up_and_the_right_click_m
 
         // 3. the breadcrumb goes back to any level by a real click
         let level1 = breadcrumb(&rig).iter().find(|(n, _)| n == "Level 1").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the crumb"));
-        assert!(inside(level1, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(level1, rig.ctx.content_rect()), "{what}");
         click_rect(&mut rig, level1);
         assert_eq!((rig.app.chart.spec.depth(), rig.app.chart.spec.category.as_str()), (1, "Month"), "{what}");
         pump_until(&mut rig, "back at Month", &|r| !r.app.chart.busy && r.app.chart.data.as_ref().is_some_and(|d| d.spec.category == "Month"));
@@ -1561,7 +1561,7 @@ fn w6_a_click_drills_the_breadcrumb_and_the_back_key_go_up_and_the_right_click_m
             assert!(text_box(&p, item).is_some(), "{what}: the menu has '{item}': {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.len() < 20).collect::<Vec<_>>());
         }
         let keep = text_box(&p, "Keep only this").expect("item");
-        assert!(inside(keep, rig.ctx.screen_rect()), "{what}: the menu is inside the window");
+        assert!(inside(keep, rig.ctx.content_rect()), "{what}: the menu is inside the window");
         click_rect(&mut rig, keep);
         assert_eq!(rig.app.chart.spec.filters.len(), 1, "{what}");
         pump_until(&mut rig, "only Ctg", &|r| !r.app.chart.busy && r.app.chart.data.as_ref().is_some_and(|d| d.categories == vec!["Ctg".to_string()]));
@@ -1637,7 +1637,7 @@ fn pump_chart_tab_depth(rig: &mut Rig, depth: usize) {
 
 fn tab_mark(rig: &Rig, id: u64, category: &str) -> egui::Rect {
     let i = category_index(&rig.app.chart_tabs[&id].data.categories, category, &rig.what);
-    mark_rect(rig, egui::Id::new(("chart_tab", id)), i)
+    mark_rect(rig, egui::Id::unique(("chart_tab", id)), i)
 }
 
 #[test]
@@ -1753,7 +1753,7 @@ fn w6_a_chart_tab_drills_by_click_goes_back_by_breadcrumb_and_key_reopens_at_its
 pub(crate) fn show_field(rig: &mut Rig, name: &str) -> egui::Rect {
     for _ in 0..30 {
         rig.draw(3);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let (lo, hi) = (screen.top() + 90.0, screen.bottom() - 45.0);
         let found = rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
         let delta = match found {
@@ -1764,13 +1764,13 @@ pub(crate) fn show_field(rig: &mut Rig, name: &str) -> egui::Rect {
         };
         let x = rig.app.chart.rects.controls.map(|c| c.center().x).unwrap_or(screen.right() - 100.0);
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.5);
-        rig.step(vec![egui::Event::PointerMoved(egui::pos2(x, screen.center().y)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, delta), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(egui::pos2(x, screen.center().y)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, delta), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         for _ in 0..6 {
             rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
             rig.draw(1);
         }
     }
-    panic!("{}: the control '{name}' could not be scrolled into view: {:?} in {:?}", rig.what, rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r), rig.ctx.screen_rect());
+    panic!("{}: the control '{name}' could not be scrolled into view: {:?} in {:?}", rig.what, rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r), rig.ctx.content_rect());
 }
 
 pub(crate) fn click_field(rig: &mut Rig, name: &str) -> Painted {
@@ -1804,7 +1804,7 @@ fn w6_the_drill_levels_section_adds_moves_and_removes_levels_offers_the_date_hie
             let p = click_rect(&mut rig, c);
             // (the list opens above the picker when it is near the bottom of the window, and is painted last)
             let item = p.boxes.iter().rev().find(|(t, _)| t == level).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: '{level}' is in the list: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.len() < 14).collect::<Vec<_>>()));
-            assert!(inside(item, rig.ctx.screen_rect()), "{what}: the list is inside the window");
+            assert!(inside(item, rig.ctx.content_rect()), "{what}: the list is inside the window");
             click_rect(&mut rig, item);
             assert_eq!(rig.app.chart.spec.drill.len(), n, "{what}: {level} was added: {:?}", level_names(&rig));
         }
@@ -1815,7 +1815,7 @@ fn w6_the_drill_levels_section_adds_moves_and_removes_levels_offers_the_date_hie
         for lvl in [2, 3] {
             let parts: Vec<egui::Rect> = ["up", "down", "remove"].iter().map(|b| rig.app.chart.rects.fields.iter().find(|(n, _)| *n == format!("Level {lvl} {b}")).map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: Level {lvl} {b}"))).collect();
             for r in &parts {
-                assert!(inside(*r, rig.ctx.screen_rect()), "{what}: {r:?} is inside the window");
+                assert!(inside(*r, rig.ctx.content_rect()), "{what}: {r:?} is inside the window");
             }
             for pair in parts.windows(2) {
                 assert!(pair[0].right() <= pair[1].left() + 0.5, "{what}: the buttons do not overlap");
@@ -1848,7 +1848,7 @@ fn w6_the_drill_levels_section_adds_moves_and_removes_levels_offers_the_date_hie
         let years = rig.app.chart.data.clone().expect("data");
         let year = years.categories[0].clone();
         let year_total = years.values[0][0].expect("a value");
-        let r = mark_at(&mut rig, egui::Id::new(PLOT_ID), 0);
+        let r = mark_at(&mut rig, egui::Id::unique(PLOT_ID), 0);
         click_rect(&mut rig, r);
         pump_until(&mut rig, "the quarters", &|r| !r.app.chart.busy && r.app.chart.data.as_ref().is_some_and(|d| d.spec.category == "Open Date \u{b7} Quarter"));
         let q = rig.app.chart.data.clone().expect("data");
@@ -1865,7 +1865,7 @@ fn w6_the_drill_levels_section_adds_moves_and_removes_levels_offers_the_date_hie
         assert!(rig.app.chart.rects.fields.iter().all(|(n, _)| n != "Drill levels" && n != "Add a level"), "{what}: no section");
         let p = rig.draw(3);
         assert!(has_text(&p, "Drill levels: A scatter or bubble chart draws single rows"), "{what}");
-        assert!(inside(r, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(r, rig.ctx.content_rect()), "{what}");
     }
 }
 
@@ -1920,7 +1920,7 @@ fn w6_a_double_click_or_right_click_on_a_pivot_value_cell_opens_its_rows_totals_
 
         // a double-click on Dhaka's value: the rows of Dhaka (3 rows, 1,000)
         let cell = value_cell_of_row(&p, "Dhaka", &what);
-        assert!(inside(cell, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(cell, rig.ctx.content_rect()), "{what}");
         double_click(&mut rig, cell.center());
         pump_until(&mut rig, "the rows of Dhaka", &|r| r.app.tabs.len() == n + 1 && !r.app.jobs.any_busy());
         assert_eq!(rig.app.tabs[n].title, "Rows: Branch = Dhaka", "{what}");
@@ -1933,7 +1933,7 @@ fn w6_a_double_click_or_right_click_on_a_pivot_value_cell_opens_its_rows_totals_
         let cell = value_cell_of_row(&p, "Grand total", &what);
         let p = right_click(&mut rig, cell.center());
         let item = text_box(&p, "Show rows").unwrap_or_else(|| panic!("{what}: Show rows in the cell's menu: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.len() < 20).collect::<Vec<_>>()));
-        assert!(inside(item, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(item, rig.ctx.content_rect()), "{what}");
         assert!(text_box(&p, "Copy").is_some(), "{what}: the Copy items stay");
         click_rect(&mut rig, item);
         pump_until(&mut rig, "the rows of the grand total", &|r| r.app.tabs.len() == n + 2 && !r.app.jobs.any_busy());
@@ -2020,7 +2020,7 @@ fn w6_a_pivot_followed_by_a_rename_of_a_row_field_greys_show_rows_with_the_reaso
         // the menu has the item, greyed: a click opens nothing, the hover says why
         let p = right_click(&mut rig, cell.center());
         let item = text_box(&p, "Show rows").unwrap_or_else(|| panic!("{what}: the Show rows item is there"));
-        assert!(inside(item, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(item, rig.ctx.content_rect()), "{what}");
         let tip = hover_at(&mut rig, item.center());
         assert!(has_text(&tip, "renames 'Branch', a row field of the pivot, to 'Office'"), "{what}: the reason on hover");
         click_rect(&mut rig, item);
@@ -2076,7 +2076,7 @@ fn w6_ctrl_k_rows_with_a_long_reason_wrap_under_their_title_and_nothing_overlaps
         rig.step(vec![egui::Event::Text("chart this result".into())]);
         let p = rig.draw(3);
         let row = text_box(&p, "Chart this result").unwrap_or_else(|| panic!("{what}: the row: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>()));
-        let area = rig.ctx.memory(|m| m.area_rect(egui::Id::new("command_palette"))).expect("the search was drawn");
+        let area = rig.ctx.memory(|m| m.area_rect(egui::Id::unique("command_palette"))).expect("the search was drawn");
         // the reason is the 'Needs a result tab' sentence of Phase 7, whole and inside the search (v6 S4: right of the title when it fits, else below)
         let lines: Vec<&(String, egui::Rect)> = p.glyphs.iter().filter(|(t, b)| inside(*b, area) && b.top() >= row.top() - 3.0 && b.top() < row.bottom() + 60.0 && !t.contains("Chart this result") && !t.contains("VISUALISE")).collect();
         let text: String = lines.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>().join(" ");
@@ -2178,7 +2178,7 @@ fn colour_rig(name: &str, ppp: f32, w: f32, h: f32, dark: bool) -> Rig {
 
 /// The fill of the first bar of the series `name` in the studio's chart, as drawn.
 fn studio_bar_fill(rig: &Rig, name: &str) -> u32 {
-    let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(PLOT_ID)).unwrap_or_else(|| panic!("{}: the chart is drawn", rig.what));
+    let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::unique(PLOT_ID)).unwrap_or_else(|| panic!("{}: the chart is drawn", rig.what));
     let d = rig.app.chart.data.as_ref().expect("data");
     let si = d.series.iter().position(|s| s == name).unwrap_or_else(|| panic!("{}: series {name} in {:?}", rig.what, d.series));
     let m = shown.layout.marks.iter().find(|m| m.series == si && m.kind == micro_parquet::charts::layout::MarkKind::Bar).unwrap_or_else(|| panic!("{}: a bar of {name}", rig.what));
@@ -2349,13 +2349,13 @@ fn w7_right_click_on_a_mark_then_colour_opens_the_picker_for_its_series_at_three
         micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
         let what = rig.what.clone();
         show_studio_chart(&mut rig);
-        let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(PLOT_ID)).expect("chart");
+        let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::unique(PLOT_ID)).expect("chart");
         let d = rig.app.chart.data.as_ref().expect("data");
         let si = d.series.iter().position(|s| s == "Ctg").expect("Ctg");
         let m = shown.layout.marks.iter().find(|m| m.series == si && m.kind == micro_parquet::charts::layout::MarkKind::Bar).expect("a bar of Ctg");
         let p = right_click(&mut rig, m.rect.center());
         let item = text_box(&p, "Colour\u{2026}").unwrap_or_else(|| panic!("{what}: Colour… is in the mark's menu: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.len() < 24).collect::<Vec<_>>()));
-        assert!(inside(item, rig.ctx.screen_rect()), "{what}");
+        assert!(inside(item, rig.ctx.content_rect()), "{what}");
         click_rect(&mut rig, item);
         assert_eq!(rig.app.active_tool, ActiveToolModal::ColourPicker, "{what}");
         assert_eq!(rig.app.colour_picker.name, "Ctg", "{what}: the series of the mark");
@@ -2493,7 +2493,7 @@ fn w7_a_chart_tab_takes_the_pick_without_being_calculated_again_and_a_chart_of_o
 
 /// The fills of every bar of the studio's chart (a chart of one series: they are all one colour).
 fn studio_bar_fills(rig: &Rig) -> Vec<u32> {
-    let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(PLOT_ID)).unwrap_or_else(|| panic!("{}: the chart is drawn", rig.what));
+    let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::unique(PLOT_ID)).unwrap_or_else(|| panic!("{}: the chart is drawn", rig.what));
     let rects: Vec<egui::Rect> = shown.layout.marks.iter().filter(|m| m.kind == micro_parquet::charts::layout::MarkKind::Bar).map(|m| m.rect).collect();
     assert!(!rects.is_empty(), "{}: the chart has bars", rig.what);
     shown
@@ -2601,7 +2601,7 @@ fn w7_a_chart_of_one_series_lists_its_measure_in_colours_and_a_pick_there_colour
 pub(crate) fn show_rect(rig: &mut Rig, what: &str, get: &dyn Fn(&Rig) -> Option<egui::Rect>) -> egui::Rect {
     for _ in 0..30 {
         rig.draw(3);
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         let (lo, hi) = (screen.top() + 140.0, screen.bottom() - 45.0);
         let delta = match get(rig) {
             Some(r) if r.top() >= lo && r.bottom() <= hi => return r,
@@ -2611,7 +2611,7 @@ pub(crate) fn show_rect(rig: &mut Rig, what: &str, get: &dyn Fn(&Rig) -> Option<
         };
         let x = rig.app.chart.rects.controls.map(|c| c.center().x).unwrap_or(screen.right() - 100.0);
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.5);
-        rig.step(vec![egui::Event::PointerMoved(egui::pos2(x, screen.center().y)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, delta), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(egui::pos2(x, screen.center().y)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, delta), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         for _ in 0..6 {
             rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
             rig.draw(1);
@@ -2653,7 +2653,7 @@ fn wait_chart_series(rig: &mut Rig, series: &[&str]) {
 
 /// The first mark of the studio's chart and the category it stands for.
 fn first_mark(rig: &Rig) -> (egui::Rect, String) {
-    let s = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(PLOT_ID)).unwrap_or_else(|| panic!("{}: a chart", rig.what));
+    let s = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::unique(PLOT_ID)).unwrap_or_else(|| panic!("{}: a chart", rig.what));
     let d = rig.app.chart.data.as_ref().expect("data");
     let m = s.layout.marks.iter().find(|m| m.kind == micro_parquet::charts::layout::MarkKind::Bar).expect("a bar");
     (m.rect, d.categories[m.category].clone())
@@ -2800,7 +2800,7 @@ fn w10_a_filter_made_by_keep_only_this_is_in_the_list_and_is_removed_there_at_th
         let p = rig.draw(4);
         assert!(has_text(&p, &format!("Month = {month}")), "{what}: the list says Month = {month}");
         let x = show_field(&mut rig, "Filter 1 remove");
-        assert!(inside(x, rig.ctx.screen_rect()), "{what}: {x:?} in {:?}, controls {:?}", rig.ctx.screen_rect(), rig.app.chart.rects.controls);
+        assert!(inside(x, rig.ctx.content_rect()), "{what}: {x:?} in {:?}, controls {:?}", rig.ctx.content_rect(), rig.app.chart.rects.controls);
         click_rect(&mut rig, x);
         assert!(rig.app.chart.spec.filters.is_empty(), "{what}: removed from the list");
         pump_until(&mut rig, "every month again", &|r| !r.app.chart.busy && r.app.chart.data.as_ref().is_some_and(|d| d.categories.len() == months.len()));
@@ -3075,7 +3075,7 @@ fn w9_the_by_choice_stays_when_the_operator_changes_in_the_charts_filters_and_a_
             assert_eq!(rig.app.chart.filters_ui.add, Some(("Open Date".to_string(), Some(DatePart::MonthYear))), "{what}: By stays after '{to}'");
             assert!(p.boxes.iter().any(|(t, _)| t == "By Month-Year"), "{what}: the By box still says Month-Year after '{to}'");
             assert_eq!(rig.app.chart.filters_ui.add_op.map(|o| o.label()), if to == "is in list" { None } else { Some(to) }, "{what}");
-            let screen = rig.ctx.screen_rect();
+            let screen = rig.ctx.content_rect();
             for name in ["Add by", "Add op"] {
                 let b = show_field(&mut rig, name);
                 assert!(inside(b, screen), "{what}: {name} {b:?}");
@@ -3141,7 +3141,7 @@ fn white_or_ink(c: egui::Color32) -> bool {
 /// (straight, turned, left out) among the segments of the studio's chart as drawn, with every rule checked: a label is inside its
 /// segment, touches no other label, is white or ink, and the segments of less than the share asked for have none.
 fn studio_segment_outcomes(rig: &Rig, min_pct: f64) -> (usize, usize, usize) {
-    segment_outcomes(rig, egui::Id::new(PLOT_ID), min_pct)
+    segment_outcomes(rig, egui::Id::unique(PLOT_ID), min_pct)
 }
 
 /// The same for the chart drawn under `id` (the studio's, or a chart tab's).
@@ -3245,7 +3245,7 @@ fn w11_the_studio_options_are_clicked_on_and_the_stacked_chart_labels_its_segmen
             let id = chart_tab_id(&rig);
             rig.app.active_tab = rig.app.tabs.iter().position(|t| t.id == id).expect("the chart tab");
             rig.draw(4);
-            let tab_id = egui::Id::new(("chart_tab", id));
+            let tab_id = egui::Id::unique(("chart_tab", id));
             assert_eq!(rig.app.chart_tabs[&id].data.spec.inside_labels, true, "{what}");
             assert_eq!(rig.app.chart_tabs[&id].data.spec.data_table, micro_parquet::charts::spec::DataTable::Below, "{what}");
             let n = segment_outcomes(&rig, tab_id, 5.0);
@@ -3297,7 +3297,7 @@ pub(crate) fn shoot(rig: &mut Rig, name: &str, dark: bool, crop: egui::Rect) {
 
 /// `shoot` with the pointer left where it is (a picture of a tooltip).
 pub(crate) fn shoot_held(rig: &mut Rig, name: &str, dark: bool, crop: egui::Rect) {
-    let screen = rig.ctx.screen_rect();
+    let screen = rig.ctx.content_rect();
     let c = crop.intersect(screen);
     assert!(c.width() > 100.0 && c.height() > 40.0, "{name}: the part to draw {c:?} of {screen:?}");
     let out = std::path::Path::new("docs/guide/img");
@@ -3430,7 +3430,7 @@ fn w8_pictures_of_a_drilled_chart_its_breadcrumb_and_the_right_click_menu() {
         rig.app.chart_set_spec(plain);
         pump_until(&mut rig, "the plain chart", &|r| !r.app.chart.busy && r.app.chart.data.is_some() && r.app.chart.spec.scale == micro_parquet::charts::spec::ChartScale::Plain);
         rig.draw(6);
-        let plot = egui::Id::new(PLOT_ID);
+        let plot = egui::Id::unique(PLOT_ID);
         let cats = |r: &Rig| r.app.chart.data.as_ref().expect("data").categories.clone();
         // Branch › Month › Band: Dhaka, then Jan
         let i = category_index(&cats(&rig), "Dhaka", &what);
@@ -3528,7 +3528,7 @@ fn w8_pictures_of_the_tick_list_of_the_charts_filters() {
         let panel = rig.app.chart.filters_ui.panel.rects.panel.expect("the list");
         let title = rig.app.chart.rects.fields.iter().find(|(n, _)| n == crate::ui::chart_filters::FILTERS_TITLE).map(|(_, b)| *b).unwrap_or(head);
         let controls = rig.app.chart.rects.controls.unwrap_or(panel);
-        let area = egui::Rect::from_min_max(egui::pos2(controls.left(), title.top().min(head.top())), egui::pos2(rig.ctx.screen_rect().right(), panel.bottom())).expand(10.0);
+        let area = egui::Rect::from_min_max(egui::pos2(controls.left(), title.top().min(head.top())), egui::pos2(rig.ctx.content_rect().right(), panel.bottom())).expand(10.0);
         shoot(&mut rig, "chart-filter-tick-list", dark, area);
     }
 }
@@ -3557,7 +3557,7 @@ fn w8_pictures_of_the_segment_labels_straight_turned_and_left_out() {
             let id = chart_tab_id(&rig);
             rig.app.active_tab = rig.app.tabs.iter().position(|t| t.id == id).expect("the chart tab");
             rig.draw(4);
-            let tab_id = egui::Id::new(("chart_tab", id));
+            let tab_id = egui::Id::unique(("chart_tab", id));
             let n = segment_outcomes(&rig, tab_id, 5.0);
             all_three &= n.0 > 0 && n.1 > 0 && n.2 > 0;
             let shown = crate::ui::chart_render::last_shown(&rig.ctx, tab_id).expect("the chart");

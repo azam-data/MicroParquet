@@ -50,7 +50,7 @@ impl Shot {
         let mut input = self.input.clone();
         input.events = events;
         settle(&mut self.app);
-        let out = self.ctx.run(input, |c| self.app.frame_ui(c));
+        let out = self.ctx.run_ui(input, |c| self.app.frame_ui(c));
         settle(&mut self.app);
         out
     }
@@ -123,7 +123,7 @@ fn u3_the_chart_button_opens_a_dialog_of_its_own_and_never_the_data_side_panel()
             assert_eq!(s.app.shell6.active_panel, Panel6::Visuals, "{what}: the app stays on the page it was on");
             assert!(!s.app.side_panel_shown(), "{what}: the Data side panel stays folded");
             let rep = assert_dialog_fits(&s.ctx, &chart_builder_title(), &what);
-            let screen = s.ctx.screen_rect();
+            let screen = s.ctx.content_rect();
             assert!(rep.window.width() > 0.85 * screen.width(), "{what}: the dialog is as wide as the pivot builder: {:?} in {screen:?}", rep.window);
             // the controls and the chart are inside the dialog
             let cat = p.boxes.iter().find(|(t, _)| t == "Category (X)").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the studio's controls are drawn"));

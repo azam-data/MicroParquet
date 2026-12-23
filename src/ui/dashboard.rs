@@ -668,7 +668,7 @@ impl MicroParquetApp {
         child.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(theme::SPACE_S, theme::SPACE_S);
             for (i, c) in hint.cards.iter().enumerate() {
-                egui::Frame::none().fill(tk.bg).stroke(theme::line(tk.border)).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::same(theme::SPACE_S)).show(ui, |ui| {
+                egui::Frame::NONE.fill(tk.bg).stroke(theme::line(tk.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(egui::epaint::MarginF32::same(theme::SPACE_S)).show(ui, |ui| {
                     ui.set_width(theme::HINT_CARD_W);
                     ui.vertical(|ui| {
                         ui.label(theme::semibold(c.title).color(tk.ink));
@@ -676,14 +676,14 @@ impl MicroParquetApp {
                         match i {
                             0 | 1 => {
                                 let list = if i == 0 { &charts } else { &tables };
-                                let r = ui.menu_button(if i == 0 { "Add chart" } else { "Add table" }, |ui| {
+                                let r = crate::ui::kit::overlays::menu_button(ui, if i == 0 { "Add chart" } else { "Add table" }, |ui| {
                                     if list.is_empty() {
                                         ui.label("None is open. Make one in the Report view first.");
                                     }
                                     for (key, title, chart) in list.iter().copied() {
                                         if ui.button(title).clicked() {
                                             acts.push(PageAct::Add(if *chart { DashItemKind::Chart(key.clone()) } else { DashItemKind::Pivot(key.clone()) }));
-                                            ui.close_menu();
+                                            ui.close();
                                         }
                                     }
                                 });
@@ -701,7 +701,7 @@ impl MicroParquetApp {
                 });
             }
             // the design card is last: a picture from Claude Design or Canva becomes the page's layout
-            egui::Frame::none().fill(tk.bg).stroke(theme::line(tk.border)).rounding(egui::Rounding::same(theme::RADIUS_PANEL)).inner_margin(egui::Margin::same(theme::SPACE_S)).show(ui, |ui| {
+            egui::Frame::NONE.fill(tk.bg).stroke(theme::line(tk.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(egui::epaint::MarginF32::same(theme::SPACE_S)).show(ui, |ui| {
                 ui.set_width(theme::HINT_CARD_W);
                 ui.vertical(|ui| {
                     ui.label(theme::semibold("Import a design").color(tk.ink));
@@ -774,7 +774,7 @@ impl MicroParquetApp {
         let key = item.source_key().map(|k| k.to_string()).or_else(|| self.dash_resolve(item).ok().and_then(|r| r.data_tab));
         let mut op = None;
         let mut open = None;
-        let area = egui::Area::new(egui::Id::new("dash_item_menu")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+        let area = egui::Area::new(egui::Id::unique("dash_item_menu")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 let b = ui.add_enabled(key.is_some(), egui::Button::new(format!("{}  Open in the main view", theme::ph::ARROW_SQUARE_OUT)));
                 let b = if key.is_none() { b.on_disabled_hover_text("A text box or a picture has no source to open.") } else { b };

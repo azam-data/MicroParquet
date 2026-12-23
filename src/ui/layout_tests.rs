@@ -24,7 +24,7 @@ pub(crate) fn headless(px_w: f32, px_h: f32, scale: f32) -> (egui::Context, egui
     // applied in it); a dialog opened in it would get a position from that. Real dialogs open
     // after the first frames, so the tests do too.
     for _ in 0..2 {
-        let _ = ctx.run(input.clone(), |_| {});
+        let _ = ctx.run_pass(input.clone(), |_| {});
     }
     (ctx, input)
 }
@@ -35,7 +35,7 @@ fn bar_rects_at(px_w: f32) -> (egui::Rect, Vec<(String, egui::Rect)>) {
     let mut rects = Vec::new();
     // frames: the first ones only load the fonts and measure
     for _ in 0..3 {
-        let _ = ctx.run(input.clone(), |ctx| {
+        let _ = ctx.run_ui(input.clone(), |ctx| {
             rects = app.render_top_bar(ctx);
         });
     }
@@ -48,7 +48,7 @@ fn bar_texts_at(px_w: f32) -> Vec<String> {
     let (ctx, input) = headless(px_w, WIN_H_PX, UI_SCALE);
     let mut texts = Vec::new();
     for _ in 0..3 {
-        let out = ctx.run(input.clone(), |ctx| {
+        let out = ctx.run_ui(input.clone(), |ctx| {
             app.render_top_bar(ctx);
         });
         texts = collect_painted(&out.shapes).texts.into_iter().map(|(t, _, _)| t).collect();
@@ -188,8 +188,9 @@ fn buttons_keep_their_labels_at_every_width_and_a_disabled_one_says_why() {
         let mut inp = input.clone();
         inp.time = Some(i as f64 * 0.05);
         inp.predicted_dt = 0.05;
-        inp.events = vec![egui::Event::PointerMoved(filter.center())];
-        let out = ctx.run(inp, |ctx| {
+        // (egui 0.38 counts every move event as movement: the pointer moves once, then rests)
+        inp.events = if i == 0 { vec![egui::Event::PointerMoved(filter.center())] } else { vec![] };
+        let out = ctx.run_ui(inp, |ctx| {
             app.render_top_bar(ctx);
         });
         texts = collect_painted(&out.shapes).texts.into_iter().map(|(t, _, _)| t).collect();
@@ -210,7 +211,7 @@ fn the_version_is_in_help_about_not_in_the_bar() {
     let (ctx, input) = headless(2400.0, WIN_H_PX, UI_SCALE); // wide enough for the Ctrl K badge
     let mut texts = Vec::new();
     for _ in 0..2 {
-        let out = ctx.run(input.clone(), |ctx| {
+        let out = ctx.run_ui(input.clone(), |ctx| {
             app.render_top_bar(ctx);
         });
         texts.clear();
@@ -226,7 +227,7 @@ fn the_version_is_in_help_about_not_in_the_bar() {
     let mut about = Vec::new();
     // the window fades in over a few frames
     for _ in 0..4 {
-        let out = ctx.run(input.clone(), |ctx| app.render_about(ctx));
+        let out = ctx.run_pass(input.clone(), |ctx| app.render_about(ctx));
         about.clear();
         for c in &out.shapes {
             collect(&c.shape, &mut about);
@@ -263,8 +264,8 @@ fn a_tall_dialog_is_capped_and_its_footer_buttons_stay_inside_the_window() {
     for rows in [3usize, 40, 4000] {
         let mut win = egui::Rect::NOTHING;
         let mut buttons: Vec<egui::Rect> = Vec::new();
-        for _ in 0..4 {
-            let _ = ctx.run(input.clone(), |ctx| {
+        for _ in 0..12 {
+            let _ = ctx.run_pass(input.clone(), |ctx| {
                 buttons.clear();
                 let r = theme::modal(&format!("Layout test {rows}")).show(ctx, |d| {
                     d.body(|ui| {
@@ -317,11 +318,11 @@ fn real_dialogs_with_long_content_keep_their_buttons_in_the_window() {
         .collect();
     let cols: Vec<String> = (0..80).map(|i| format!("Col{i}")).collect();
     for _ in 0..4 {
-        let _ = ctx.run(input.clone(), |ctx| {
+        let _ = ctx.run_pass(input.clone(), |ctx| {
             let _ = app.render_filter_modal(ctx, cols.clone());
         });
     }
-    let id = egui::Id::new("\u{E30C}  Filter rows");
+    let id = egui::Id::unique("\u{E30C}  Filter rows");
     let win = ctx.memory(|m| m.area_rect(id)).expect("the filter dialog was shown");
     assert!(win.height() <= screen.height() - 2.0 * theme::DIALOG_EDGE + 0.5, "{win:?} in {screen:?}");
     assert!(win.bottom() <= screen.bottom() - theme::DIALOG_EDGE + 0.5 && win.top() >= theme::DIALOG_EDGE - 0.5, "{win:?} in {screen:?}");
@@ -387,8 +388,8 @@ fn drawn_schema_in(view_h: f32, rows: usize, columns: usize, parquet: bool) -> (
     let mut middle = egui::Rect::NOTHING;
     let mut texts = Vec::new();
     for _ in 0..3 {
-        let out = ctx.run(input.clone(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let out = ctx.run_ui(input.clone(), |root| {
+            egui::CentralPanel::default().show(root, |ui| {
                 let r = ui
                     .allocate_ui(egui::vec2(theme::SCHEMA_DIALOG_W - 2.0 * theme::SPACE_M, view_h), |ui| {
                         let mut reread = false;
@@ -533,8 +534,8 @@ pub(crate) fn collect_painted(shapes: &[egui::epaint::ClippedShape]) -> Painted 
                 out.shown.push((t.galley.rows.iter().map(|r| r.text()).collect::<String>(), t.pos));
                 out.boxes.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2())));
                 let rows = t.galley.rows.iter().filter(|r| !r.glyphs.is_empty()).fold(egui::Rect::NOTHING, |a, r| {
-                    let first = r.glyphs.first().map(|g| g.pos.x).unwrap_or(r.rect.left());
-                    a.union(egui::Rect::from_min_max(egui::pos2(first, r.rect.top()), r.rect.max))
+                    let first = r.glyphs.first().map(|g| g.pos.x).unwrap_or(r.rect().left());
+                    a.union(egui::Rect::from_min_max(egui::pos2(first, r.rect().top()), r.rect().max))
                 });
                 out.glyphs.push((t.galley.text().to_string(), if rows.is_positive() { rows.translate(t.pos.to_vec2()) } else { t.galley.rect.translate(t.pos.to_vec2()) }));
                 out.texts.push((t.galley.text().to_string(), t.pos, fam));
@@ -555,16 +556,16 @@ fn grid_frame(rows: usize, selected: Option<&str>, events: Vec<egui::Event>, ctx
     // time moves on a little each frame (egui's smooth scrolling needs it)
     // (a counter per context: tests run in parallel and time must not go backwards)
     let n = ctx.data_mut(|d| {
-        let n = d.get_temp::<u64>(egui::Id::new("test_frame")).unwrap_or(0);
-        d.insert_temp(egui::Id::new("test_frame"), n + 1);
+        let n = d.get_temp::<u64>(egui::Id::unique("test_frame")).unwrap_or(0);
+        d.insert_temp(egui::Id::unique("test_frame"), n + 1);
         n
     });
     let mut input = input.clone();
     input.time = Some(n as f64 * 0.05);
     input.predicted_dt = 0.05;
     input.events = events;
-    let out = ctx.run(input, |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    let out = ctx.run_ui(input, |root| {
+        egui::CentralPanel::default().show(root, |ui| {
             let _ = MicroParquetApp::render_data_grid(ui, df, &HashMap::new(), 0, NumberDisplayFormat::Raw, 2, 7, selected, &HashMap::new(), None);
         });
     });
@@ -635,8 +636,8 @@ fn schema_preview_and_columns_list_use_the_same_heading_style() {
         let (ctx, input) = headless(WIN_W_PX, WIN_H_PX, UI_SCALE);
         let mut p = Painted::default();
         for _ in 0..3 {
-            let out = ctx.run(input.clone(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
+            let out = ctx.run_ui(input.clone(), |root| {
+                egui::CentralPanel::default().show(root, |ui| {
                     ui.allocate_ui(egui::vec2(theme::SCHEMA_DIALOG_W - 2.0 * theme::SPACE_M, 600.0), |ui| {
                         let mut reread = false;
                         app.schema_cards(ui, &mut modal, &mut reread, 600.0);
@@ -705,7 +706,7 @@ fn status_bar_text(app: &mut MicroParquetApp) -> String {
     let (ctx, input) = headless(2400.0, 600.0, 1.0);
     let mut p = Painted::default();
     for _ in 0..3 {
-        let out = ctx.run(input.clone(), |ctx| app.render_status_bar(ctx));
+        let out = ctx.run_ui(input.clone(), |ctx| app.render_status_bar(ctx));
         p = collect_painted(&out.shapes);
     }
     // (the zoom label at the right end is not part of a job's line)
@@ -797,7 +798,7 @@ fn all_fonts_are_compiled_in_and_wired_to_their_families() {
         ("jbm-semibold", "JetBrainsMono-SemiBold.ttf"),
     ] {
         let on_disk = std::fs::read(format!("assets/fonts/{file}")).expect("font file in the repository");
-        assert_eq!(fonts.font_data[key].font.as_ref(), on_disk.as_slice(), "{key} is {file}");
+        assert_eq!(AsRef::<[u8]>::as_ref(&*fonts.font_data[key].font), on_disk.as_slice(), "{key} is {file}");
     }
 }
 
@@ -807,8 +808,8 @@ fn the_text_font_really_is_source_sans_3_and_the_number_font_jetbrains_mono() {
     let width = |fonts: egui::FontDefinitions, family: egui::FontFamily| {
         let ctx = egui::Context::default();
         ctx.set_fonts(fonts);
-        let _ = ctx.run(Default::default(), |_| {});
-        ctx.fonts(|f| f.layout_no_wrap("Fixed term deposit 20400-01".into(), egui::FontId::new(14.0, family), egui::Color32::WHITE).size().x)
+        let _ = ctx.run_pass(Default::default(), |_| {});
+        ctx.fonts_mut(|f| f.layout_no_wrap("Fixed term deposit 20400-01".into(), egui::FontId::new(14.0, family), egui::Color32::WHITE).size().x)
     };
     let ours = theme::font_definitions();
     let sans = width(ours.clone(), egui::FontFamily::Proportional);

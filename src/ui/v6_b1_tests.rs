@@ -192,7 +192,7 @@ fn b1_write_the_pictures() {
         }
         r.draw(4);
         let shoot = |r: &mut Rig, name: &str| {
-            let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+            let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
             let json = std::env::temp_dir().join(format!("b1_{}_{name}.json", std::process::id()));
             crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
             let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));

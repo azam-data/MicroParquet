@@ -22,7 +22,7 @@ impl std::fmt::Display for Uncovered {
 /// total cover stays under 99.5%.
 pub(crate) fn uncovered(ctx: &egui::Context, out: egui::FullOutput) -> Uncovered {
     let ppp = out.pixels_per_point;
-    let screen = ctx.screen_rect();
+    let screen = ctx.content_rect();
     let (w, h) = ((screen.width() * ppp).round() as usize, (screen.height() * ppp).round() as usize);
     let mut cover = vec![0.0f32; w * h];
     let prims = ctx.tessellate(out.shapes, ppp);

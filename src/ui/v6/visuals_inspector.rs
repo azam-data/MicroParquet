@@ -230,9 +230,9 @@ impl MicroParquetApp {
                     let b = egui::Rect::from_min_size(egui::pos2(r.left() + i as f32 * (cw + theme::VIS_TYPE_GAP), r.top()), egui::vec2(cw, ch));
                     let on = now == Some(*t);
                     let why = t.unavailable();
-                    let resp = ui.interact(b, ui.id().with(("vis_type", t.label())), egui::Sense::click());
+                    let resp = ui.interact(b, ui.scope_id().with(("vis_type", t.label())), egui::Sense::click());
                     let (fill, stroke) = if on { (c.accent_soft, c.accent) } else if resp.hovered() && why.is_none() { (c.surface, c.border_strong) } else { (c.surface, c.border) };
-                    ui.painter().rect(b, egui::Rounding::same(theme::VIS_TYPE_RADIUS), fill, theme::line(stroke));
+                    ui.painter().rect(b, egui::epaint::CornerRadiusF32::same(theme::VIS_TYPE_RADIUS), fill, theme::line(stroke), egui::StrokeKind::Middle);
                     let ink = if why.is_some() { c.muted } else { c.text };
                     let iy = b.top() + 1.0 + theme::VIS_TYPE_PAD_Y;
                     let icon_centre = egui::pos2(b.center().x, iy + line_h(theme::VIS_TYPE_ICON) * 0.5);
@@ -261,10 +261,10 @@ impl MicroParquetApp {
             let hw = (w - theme::VIS_TYPE_GAP) / 2.0;
             for (i, (text, act, tip)) in [(format!("{} {}", theme::ph::TABLE, words::TABLE), InsAct::Table, words::TABLE_TIP), (words::MORE.to_string(), InsAct::MoreCharts, "All charts, grouped by the question they answer")].into_iter().enumerate() {
                 let b = egui::Rect::from_min_size(egui::pos2(r.left() + i as f32 * (hw + theme::VIS_TYPE_GAP), r.top()), egui::vec2(hw, bh));
-                let resp = ui.interact(b, ui.id().with(("vis_more", i)), egui::Sense::click());
+                let resp = ui.interact(b, ui.scope_id().with(("vis_more", i)), egui::Sense::click());
                 let accent = i == 1;
                 let stroke = if accent { c.accent } else if resp.hovered() { c.border_strong } else { c.border };
-                ui.painter().rect(b, egui::Rounding::same(theme::VIS_TYPE_RADIUS), c.surface, theme::line(stroke));
+                ui.painter().rect(b, egui::epaint::CornerRadiusF32::same(theme::VIS_TYPE_RADIUS), c.surface, theme::line(stroke), egui::StrokeKind::Middle);
                 let ink = if accent { c.accent } else { c.text };
                 let g = galley(ui, &text, theme::VIS_TYPE_TEXT, if accent { theme::family_semibold() } else { theme::family_medium() }, ink, None);
                 ui.painter().galley(b.center() - g.size() * 0.5, g, ink);
@@ -323,7 +323,7 @@ impl MicroParquetApp {
         let lh = line_h(theme::VIS_TREE_TEXT) + 2.0 * theme::VIS_TREE_LINE_PAD.y;
         let (r, resp) = ui.allocate_exact_size(egui::vec2(width, lh), egui::Sense::click());
         if resp.hovered() {
-            ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_CHIP_RADIUS), c.hover);
+            ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.hover);
         }
         let folded = self.shell6.visuals_page.tree_folded;
         let name = galley(ui, &format!("{} {}", if folded { "\u{25b8}" } else { "\u{25be}" }, table), theme::VIS_TREE_TEXT, theme::family_semibold(), c.text, Some(width * 0.7));
@@ -344,7 +344,7 @@ impl MicroParquetApp {
             let r = egui::Rect::from_min_max(egui::pos2(r.left() + theme::VIS_TREE_INDENT, r.top()), r.max);
             let hot = ui.rect_contains_pointer(r) && ui.is_rect_visible(r);
             if hot {
-                ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_CHIP_RADIUS), c.hover);
+                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.hover);
             }
             let number = *kind == FieldKind::Number;
             let sg = galley(ui, if number { "\u{3a3}" } else { "A" }, theme::VIS_FIELD_SIGN, mono(), c.accent, None);
@@ -360,9 +360,9 @@ impl MicroParquetApp {
                 for (slot, letter, tip) in [(None, "X", "Add to X-Axis Hierarchy"), (Some(0), "Y1", "Bind Left Y-Axis"), (Some(1), "Y2", "Bind Right Y-Axis (Combo)")] {
                     let br = egui::Rect::from_min_size(egui::pos2(x, r.center().y - theme::PIV_RCFV * 0.5), egui::Vec2::splat(theme::PIV_RCFV));
                     x = br.right() + theme::PIV_RCFV_GAP;
-                    let resp = ui.interact(br, ui.id().with(("xy", name, letter)), egui::Sense::click());
+                    let resp = ui.interact(br, ui.scope_id().with(("xy", name, letter)), egui::Sense::click());
                     let (fill, stroke, ink) = if resp.hovered() { (c.accent, c.accent, m.on_brand) } else { (c.surface, c.border, c.text2) };
-                    ui.painter().rect(br, egui::Rounding::same(theme::PIV_RCFV_RADIUS), fill, theme::line(stroke));
+                    ui.painter().rect(br, egui::epaint::CornerRadiusF32::same(theme::PIV_RCFV_RADIUS), fill, theme::line(stroke), egui::StrokeKind::Middle);
                     ui.painter().text(br.center(), egui::Align2::CENTER_CENTER, letter, egui::FontId::new(theme::PIV_RCFV_TEXT, theme::family_bold()), ink);
                     rects.push((format!("{letter} {name}"), br));
                     if resp.on_hover_text(tip).clicked() {
@@ -398,7 +398,7 @@ impl MicroParquetApp {
         if let Some(flag) = clear {
             let g = galley(&child, words::CLEAR, theme::VIS_CHIP_X, theme::family_medium(), c.muted, None);
             let cr = egui::Rect::from_min_size(egui::pos2(lr.right() - g.size().x, lr.top()), g.size());
-            let resp = child.interact(cr, child.id().with(("vis_clear", label)), egui::Sense::click());
+            let resp = child.interact(cr, child.scope_id().with(("vis_clear", label)), egui::Sense::click());
             let ink = if resp.hovered() { m.bad } else { c.muted };
             child.painter().galley(cr.min, galley(&child, words::CLEAR, theme::VIS_CHIP_X, theme::family_medium(), ink, None), ink);
             rects.push((format!("{label} Clear"), cr));
@@ -412,8 +412,8 @@ impl MicroParquetApp {
         let well = egui::Rect::from_min_max(top, egui::pos2(top.x + w, bottom));
         let stroke = if label == words::RIGHT_WELL && live { c.accent } else { c.border };
         let fill = if live { c.surface } else { c.surface.gamma_multiply(theme::VIS_WELL_DIM) };
-        ui.painter().set(bg_idx, egui::Shape::rect_filled(well, egui::Rounding::same(theme::VIS_WELL_RADIUS), fill));
-        ui.painter().rect_stroke(well, egui::Rounding::same(theme::VIS_WELL_RADIUS), theme::line(stroke));
+        ui.painter().set(bg_idx, egui::Shape::rect_filled(well, egui::epaint::CornerRadiusF32::same(theme::VIS_WELL_RADIUS), fill));
+        ui.painter().rect_stroke(well, egui::epaint::CornerRadiusF32::same(theme::VIS_WELL_RADIUS), theme::line(stroke), egui::StrokeKind::Middle);
         ui.allocate_rect(egui::Rect::from_min_max(egui::pos2(top.x, ui.cursor().min.y), egui::pos2(top.x + w, bottom)), egui::Sense::hover());
         rects.push((label.to_string(), well));
     }
@@ -675,16 +675,16 @@ impl MicroParquetApp {
 
 /// An even pv-seg switch across `rect` (the inspector's `grid grid-cols-3`). Returns the button clicked.
 fn seg_even(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], c: &super::ShellColours) -> Option<usize> {
-    ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, c.elevated, theme::line(c.border));
+    ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, c.elevated, theme::line(c.border), egui::StrokeKind::Middle);
     let inner = rect.shrink(1.0 + theme::SHELL_SEG_PAD);
     let n = items.len().max(1) as f32;
     let bw = (inner.width() - theme::SHELL_SEG_GAP * (n - 1.0)) / n;
     let mut picked = None;
     for (i, (label, on)) in items.iter().enumerate() {
         let r = egui::Rect::from_min_size(egui::pos2(inner.left() + i as f32 * (bw + theme::SHELL_SEG_GAP), inner.top()), egui::vec2(bw, inner.height()));
-        let resp = ui.interact(r, egui::Id::new((id, i)), egui::Sense::click());
+        let resp = ui.interact(r, egui::Id::unique((id, i)), egui::Sense::click());
         if *on {
-            ui.painter().add(egui::epaint::Shadow { offset: egui::vec2(0.0, 1.0), blur: 2.0, spread: 0.0, color: c.shadow }.as_shape(r, theme::SHELL_SEG_BTN_RADIUS));
+            ui.painter().add(egui::epaint::Shadow { offset: [0, 1], blur: 2, spread: 0, color: c.shadow }.as_shape(r, theme::SHELL_SEG_BTN_RADIUS));
             ui.painter().rect_filled(r, theme::SHELL_SEG_BTN_RADIUS, c.surface);
         }
         let colour = if *on || resp.hovered() { c.text } else { c.text2 };
@@ -724,7 +724,7 @@ fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[String], numbered: bool, removab
     let total_h = if items.is_empty() { h } else { y + h };
     ui.allocate_exact_size(egui::vec2(w, total_h), egui::Sense::hover());
     for ((i, r), (num, name, xg)) in placed.into_iter().zip(sizes) {
-        ui.painter().rect_filled(r, egui::Rounding::same(theme::VIS_CHIP_RADIUS), c.accent_soft);
+        ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::VIS_CHIP_RADIUS), c.accent_soft);
         let mut tx = r.left() + theme::VIS_CHIP_PAD.x;
         if numbered {
             let col = c.text.gamma_multiply(0.6);
@@ -735,7 +735,7 @@ fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[String], numbered: bool, removab
         tx += name.size().x + theme::VIS_CHIP_GAP;
         if removable {
             let xr = egui::Rect::from_min_size(egui::pos2(tx, r.center().y - xg.size().y * 0.5), xg.size());
-            let resp = ui.interact(xr.expand(2.0), ui.id().with(("vis_chip_x", i)), egui::Sense::click());
+            let resp = ui.interact(xr.expand(2.0), ui.scope_id().with(("vis_chip_x", i)), egui::Sense::click());
             let ink = if resp.hovered() { m.bad } else { c.text };
             ui.painter().text(xr.center(), egui::Align2::CENTER_CENTER, "\u{d7}", egui::FontId::new(theme::VIS_CHIP_X, theme::family_medium()), ink);
             if resp.on_hover_text("Take this field off the X axis").clicked() {
@@ -755,7 +755,7 @@ fn value_line(ui: &mut egui::Ui, m: &Mc, id: &str, value: Option<&micro_parquet:
     let name = value.and_then(|v| v.column.clone()).unwrap_or_else(|| "Rows".to_string());
     let g = galley(ui, &name, theme::VIS_CHIP_TEXT, theme::family_medium(), c.text, Some(w * 0.55));
     let chip = egui::Rect::from_min_size(egui::pos2(r.left(), r.center().y - (g.size().y + 2.0 * theme::VIS_CHIP_PAD.y) * 0.5), egui::vec2(g.size().x + 2.0 * theme::VIS_CHIP_PAD.x * 1.33, g.size().y + 2.0 * theme::VIS_CHIP_PAD.y));
-    ui.painter().rect_filled(chip, egui::Rounding::same(theme::VIS_CHIP_RADIUS), c.accent_soft);
+    ui.painter().rect_filled(chip, egui::epaint::CornerRadiusF32::same(theme::VIS_CHIP_RADIUS), c.accent_soft);
     ui.painter().galley(egui::pos2(chip.left() + theme::VIS_CHIP_PAD.x * 1.33, chip.center().y - g.size().y * 0.5), g, c.text);
     let choices = vis::agg_choices(slot);
     let agg = value.map(|v| v.agg).unwrap_or(ChartAgg::Count);
@@ -779,11 +779,11 @@ pub(super) fn form_label(ui: &mut egui::Ui, text: &str, c: &super::ShellColours)
 /// An Analytics card: `p-3 rounded-lg pv-elevated border`.
 fn analytics_card(ui: &mut egui::Ui, m: &Mc, name: &str, rects: &mut Vec<(String, egui::Rect)>, body: impl FnOnce(&mut egui::Ui)) {
     let c = &m.c;
-    let r = egui::Frame::none()
+    let r = egui::Frame::NONE
         .fill(c.elevated)
         .stroke(theme::line(c.border))
-        .rounding(egui::Rounding::same(theme::VIS_CARD_IN_RADIUS))
-        .inner_margin(egui::Margin::same(theme::VIS_CARD_IN_PAD))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(theme::VIS_CARD_IN_RADIUS))
+        .inner_margin(egui::epaint::MarginF32::same(theme::VIS_CARD_IN_PAD))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             body(ui);
@@ -819,7 +819,7 @@ pub(crate) fn proto_choice(ui: &mut egui::Ui, m: &Mc, on: &mut bool, label: &str
             p.line_segment([a, b], egui::Stroke::new(theme::VIS_CHECK_TICK, ink));
             p.line_segment([b, d], egui::Stroke::new(theme::VIS_CHECK_TICK, ink));
         } else {
-            p.rect(bx.shrink(theme::VIS_CHECK_BORDER / 2.0), theme::VIS_CHECK_RADIUS, c.surface, egui::Stroke::new(theme::VIS_CHECK_BORDER, dim(c.border_strong)));
+            p.rect(bx.shrink(theme::VIS_CHECK_BORDER / 2.0), theme::VIS_CHECK_RADIUS, c.surface, egui::Stroke::new(theme::VIS_CHECK_BORDER, dim(c.border_strong)), egui::StrokeKind::Middle);
         }
     } else {
         p.circle(bx.center(), theme::VIS_CHECK / 2.0 - theme::VIS_CHECK_BORDER / 2.0, c.surface, egui::Stroke::new(theme::VIS_CHECK_BORDER, dim(if *on { c.accent } else { c.border_strong })));

@@ -42,9 +42,9 @@ pub fn show_dialog(
     add_body: impl FnOnce(&mut egui::Ui),
     add_footer: impl FnOnce(&mut egui::Ui),
 ) -> DialogOutcome {
-    let dark = ctx.style().visuals.dark_mode;
+    let dark = ctx.global_style().visuals.dark_mode;
     let pal = active_palette(dark);
-    let screen = ctx.screen_rect();
+    let screen = ctx.content_rect();
     let max_w = (screen.width() - 32.0).max(320.0);
     let w = size.width().min(max_w);
     let max_h = (screen.height() - 48.0).max(240.0);
@@ -70,17 +70,17 @@ pub fn show_dialog(
         .default_width(w).max_width(w)
         .max_height(max_h)
         .frame(
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(theme::rgb(pal.surfaces.surface_raised))
                 .stroke(egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.lines.border_strong)))
-                .rounding(egui::Rounding::same(radius::TILE))
+                .corner_radius(egui::epaint::CornerRadiusF32::same(radius::TILE))
                 .shadow(egui::epaint::Shadow {
-                    offset: egui::vec2(0.0, 8.0),
-                    blur: 24.0,
-                    spread: 0.0,
+                    offset: [0, 8],
+                    blur: 24,
+                    spread: 0,
                     color: egui::Color32::from_black_alpha(if dark { 130 } else { 36 }),
                 })
-                .inner_margin(egui::Margin::same(spacing::LG)),
+                .inner_margin(egui::epaint::MarginF32::same(spacing::LG)),
         )
         .show(ctx, |ui| {
             ui.label(
@@ -116,11 +116,11 @@ pub fn notice_banner(ui: &mut egui::Ui, tone: BadgeTone, title: &str, message: &
         BadgeTone::Bad => (theme::rgb(pal.status.bad.soft), theme::rgb(pal.status.bad.fg)),
         BadgeTone::Info => (theme::rgb(pal.status.info.soft), theme::rgb(pal.status.info.fg)),
     };
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(bg)
         .stroke(egui::Stroke::new(stroke::HAIRLINE, border.linear_multiply(0.45)))
-        .rounding(egui::Rounding::same(radius::CONTROL))
-        .inner_margin(egui::Margin::symmetric(spacing::MD, spacing::SM))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CONTROL))
+        .inner_margin(egui::epaint::MarginF32::symmetric(spacing::MD, spacing::SM))
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = spacing::SM;
@@ -139,7 +139,7 @@ pub fn progress_bar(ui: &mut egui::Ui, fraction: f32, label: Option<&str>) {
     let pal = active_palette(ui.visuals().dark_mode);
     let mut bar = egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
         .fill(theme::rgb(pal.brand.brand))
-        .rounding(egui::Rounding::same(radius::PILL));
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::PILL));
     if let Some(text) = label {
         bar = bar.text(text);
     }

@@ -68,11 +68,11 @@ fn click_named(rig: &mut Rig, name: &str) -> Painted {
     // (R7: the page column is 120 px wide and can be taller than the window: scroll it until the control is in view)
     for _ in 0..30 {
         let r = rect_of(rig, name);
-        let bottom = rig.ctx.screen_rect().bottom() - crate::ui::theme::STATUS_BAR_H;
+        let bottom = rig.ctx.content_rect().bottom() - crate::ui::theme::STATUS_BAR_H;
         if r.bottom() <= bottom {
             break;
         }
-        rig.step(vec![egui::Event::PointerMoved(egui::pos2(r.center().x, bottom * 0.5)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(egui::pos2(r.center().x, bottom * 0.5)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         // (the smooth scroll moves with the clock)
         for _ in 0..12 {
             rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
@@ -139,8 +139,8 @@ fn d1_items_are_added_by_clicks_draw_the_tabs_own_numbers_and_fit_at_three_sizes
         let ItemData::Table(t) = rig.app.dashboard_ui.items[&page.items[1].id].data.as_ref().unwrap_or_else(|| panic!("{what}: the pivot item has its table")) else { panic!("{what}: a table") };
         assert_eq!(t.df.height(), 3, "{what}: Sylhet, Khulna and the grand total");
         // everything fits: the chart's own rules, no overlap of two labels, nothing cut
-        let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", "", page.items[0].id.clone()))).unwrap_or_else(|| panic!("{what}: the chart is drawn"));
-        assert_rules(&shown, rig.ctx.screen_rect(), &what);
+        let shown = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::unique(("dash_chart", "", page.items[0].id.clone()))).unwrap_or_else(|| panic!("{what}: the chart is drawn"));
+        assert_rules(&shown, rig.ctx.content_rect(), &what);
         let area = rect_of(&rig, "Page area");
         for key in ["Item i1", "Item i2"] {
             assert!(area.contains_rect(rect_of(&rig, key).shrink(0.5)), "{what}: {key} is inside the page");
@@ -152,8 +152,8 @@ fn d1_items_are_added_by_clicks_draw_the_tabs_own_numbers_and_fit_at_three_sizes
         let p = rig.draw(4);
         let in_page: Vec<(String, egui::Rect)> = p.boxes.iter().filter(|(_, b)| items_area.contains_rect(*b)).cloned().collect();
         assert_no_overlap(&in_page.iter().filter(|(t, _)| t.starts_with("Chart: ") || t.starts_with("Other") || t == "Region" || t.contains("Sum of")).cloned().collect::<Vec<_>>(), &what);
-        assert_not_clipped(&p, rig.ctx.screen_rect(), &what);
-        assert!(p.boxes.iter().all(|(_, b)| rig.ctx.screen_rect().expand(1.0).contains_rect(*b) || b.width() == 0.0), "{what}: nothing is drawn outside the window");
+        assert_not_clipped(&p, rig.ctx.content_rect(), &what);
+        assert!(p.boxes.iter().all(|(_, b)| rig.ctx.content_rect().expand(1.0).contains_rect(*b) || b.width() == 0.0), "{what}: nothing is drawn outside the window");
     }
 }
 
@@ -190,7 +190,7 @@ fn d1_a_filter_on_a_data_field_filters_the_linked_item_and_the_other_item_says_i
         let ItemData::Table(t) = rig.app.dashboard_ui.items["i2"].data.as_ref().expect("table") else { panic!("table") };
         assert_eq!(t.df.height(), 3, "{what}: the pivot item is not filtered");
         assert!(p.boxes.iter().any(|(t, _)| t.contains("Filter 'Risk' doesn't apply to this item")), "{what}: the unlinked item says so: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-        assert_not_clipped(&p, rig.ctx.screen_rect(), &what);
+        assert_not_clipped(&p, rig.ctx.content_rect(), &what);
         // Clear (the pill's x): all values again
         click_named(&mut rig, "Clear filter Risk");
         rig.draw(8);
@@ -209,8 +209,8 @@ fn d1_a_filter_on_a_data_field_filters_the_linked_item_and_the_other_item_says_i
             rig.draw(3);
         }
         assert!(rig.app.dashboard_ui.v6.menu.is_none(), "{what}: the fifth filter is refused (the button is off and says why on hover)");
-        // the cross removes a filter
-        click_named(&mut rig, "Filter X2");
+        // the cross removes a filter (the first extra one: with egui 0.38's text widths the fourth pill no longer fits the narrowest bar)
+        click_named(&mut rig, "Filter X0");
         rig.draw(3);
         click_named(&mut rig, "Remove this slicer");
         rig.draw(3);
@@ -394,7 +394,7 @@ fn d2_a_kpi_card_is_made_by_clicks_and_shows_the_engines_number_and_change_at_th
         assert!(texts.iter().any(|t| t.starts_with('\u{25b2}') && t.contains(change)), "{what}: the arrow and the change: {texts:?}");
         let item_rect = rect_of(&rig, &format!("Item {id}"));
         assert!(item_rect.contains_rect(rect_of(&rig, &format!("KPI value {id}"))), "{what}: the number is inside its card");
-        assert_not_clipped(&p, rig.ctx.screen_rect(), &what);
+        assert_not_clipped(&p, rig.ctx.content_rect(), &what);
         let card: Vec<(String, egui::Rect)> = p.boxes.iter().filter(|(_, b)| item_rect.contains_rect(*b)).cloned().collect();
         assert_no_overlap(&card, &what);
     }
@@ -504,7 +504,7 @@ fn d3_a_click_on_a_bar_filters_the_linked_pivot_and_says_so_on_the_other_data_ta
         assert!(cats.len() >= 2, "{what}: {cats:?}");
         assert_eq!(hand_risk_rows(|_| true).len(), 3, "{what}");
         // click the first bar with the real pointer
-        let r = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", "", "i1")), 0);
+        let r = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::unique(("dash_chart", "", "i1")), 0);
         rig.click_later(r.center());
         let p = rig.draw(8);
         let st = rig.app.project.dashboard.as_ref().expect("d").pages[0].state.clone();
@@ -522,9 +522,9 @@ fn d3_a_click_on_a_bar_filters_the_linked_pivot_and_says_so_on_the_other_data_ta
         assert!(texts.iter().any(|t| *t == format!("Filter '{}' doesn't apply to this item", dim)), "{what}: {texts:?}");
         let ItemData::Table(t) = rig.app.dashboard_ui.items["i2"].data.as_ref().expect("table") else { panic!("table") };
         assert_eq!(t.df.height(), 3, "{what}: the other data tab is not filtered");
-        assert!(p.boxes.iter().all(|(_, b)| rig.ctx.screen_rect().expand(1.0).contains_rect(*b) || b.width() == 0.0), "{what}: nothing is drawn outside the window");
+        assert!(p.boxes.iter().all(|(_, b)| rig.ctx.content_rect().expand(1.0).contains_rect(*b) || b.width() == 0.0), "{what}: nothing is drawn outside the window");
         // the same bar again clears it
-        let r = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::new(("dash_chart", "", "i1")), 0);
+        let r = crate::ui::render_tests_p8::mark_rect(&rig, egui::Id::unique(("dash_chart", "", "i1")), 0);
         rig.click_later(r.center());
         rig.draw(8);
         assert!(rig.app.project.dashboard.as_ref().expect("d").pages[0].state.cross.is_none(), "{what}: clicking the same bar again clears");
@@ -585,7 +585,7 @@ fn d3_the_right_click_menu_of_an_item_drills_down_and_back_restores_the_level_pe
             let top = chart_data(&rig, "i1");
             assert_eq!(top.categories, vec!["High".to_string(), "Low".to_string(), "Medium".to_string()], "{what}");
             // right-click the first bar: the page menu has the two items and none of the tab's
-            let r = mark_rect(&rig, egui::Id::new(("dash_chart", "", "i1")), 0);
+            let r = mark_rect(&rig, egui::Id::unique(("dash_chart", "", "i1")), 0);
             let p = right_click(&mut rig, r.center());
             let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
             assert!(texts.iter().any(|t| t == "Filter the page by this") && texts.iter().any(|t| t == "Drill down"), "{what}: {texts:?}");
@@ -605,10 +605,10 @@ fn d3_the_right_click_menu_of_an_item_drills_down_and_back_restores_the_level_pe
             assert!(rig.app.dashboard_ui.rects.iter().any(|(n, _)| n == "Level 0 i1") && rig.app.dashboard_ui.rects.iter().any(|(n, _)| n == "Back i1"), "{what}");
             // the other items are not drilled
             assert_eq!(risk_rows(&rig, "i3"), hand_risk_rows(|_| true), "{what}");
-            assert!(p.boxes.iter().all(|(_, b)| rig.ctx.screen_rect().expand(1.0).contains_rect(*b) || b.width() == 0.0), "{what}: nothing is drawn outside the window");
+            assert!(p.boxes.iter().all(|(_, b)| rig.ctx.content_rect().expand(1.0).contains_rect(*b) || b.width() == 0.0), "{what}: nothing is drawn outside the window");
             if shot {
                 // a click on a bar of the drilled chart filters the page: Region = Ctg
-                let r = mark_rect(&rig, egui::Id::new(("dash_chart", "", "i1")), 0);
+                let r = mark_rect(&rig, egui::Id::unique(("dash_chart", "", "i1")), 0);
                 rig.click_later(r.center());
                 rig.draw(8);
                 shoot(&mut rig, "dashboard-cross", dark, egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(SHOT_W, SHOT_H)));
@@ -641,10 +641,8 @@ fn drag_pointer(rig: &mut Rig, from: egui::Pos2, to: egui::Pos2) {
 fn press_arrow(rig: &mut Rig, key: egui::Key, shift: bool) {
     let modifiers = if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
     let ev = |pressed| egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers };
-    rig.input.modifiers = modifiers;
-    rig.step(vec![ev(true)]);
-    rig.step(vec![ev(false)]);
-    rig.input.modifiers = egui::Modifiers::NONE;
+    rig.step(vec![egui::Event::ModifiersChanged(modifiers), ev(true)]);
+    rig.step(vec![ev(false), egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
     rig.draw(4);
 }
 
@@ -819,7 +817,7 @@ fn type_into(rig: &mut Rig, name: &str, text: &str) {
 
 /// The fills of the rectangles a chart drew (its bars and its surface).
 fn chart_fills(rig: &Rig, item: &str) -> Vec<String> {
-    let s = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::new(("dash_chart", "", item))).unwrap_or_else(|| panic!("{}: {item} is drawn", rig.what));
+    let s = crate::ui::chart_render::last_shown(&rig.ctx, egui::Id::unique(("dash_chart", "", item))).unwrap_or_else(|| panic!("{}: {item} is drawn", rig.what));
     let mut v: Vec<String> = s.layout.prims.iter().filter_map(|p| if let micro_parquet::charts::layout::Prim::Rect { fill, .. } = p { Some(format!("{fill:?}")) } else { None }).collect();
     v.sort();
     v.dedup();

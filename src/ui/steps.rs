@@ -85,7 +85,7 @@ pub struct RightPanelReport {
 
 #[cfg(test)]
 pub fn right_panel_report(ctx: &egui::Context) -> Option<RightPanelReport> {
-    ctx.data(|d| d.get_temp::<RightPanelReport>(egui::Id::new("right_panel_report")))
+    ctx.data(|d| d.get_temp::<RightPanelReport>(egui::Id::unique("right_panel_report")))
 }
 
 /// The Column tab as drawn in the last frame.
@@ -103,12 +103,12 @@ pub struct InspectorReport {
 
 #[cfg(test)]
 pub fn inspector_report(ctx: &egui::Context) -> Option<InspectorReport> {
-    ctx.data(|d| d.get_temp::<InspectorReport>(egui::Id::new("inspector_report")))
+    ctx.data(|d| d.get_temp::<InspectorReport>(egui::Id::unique("inspector_report")))
 }
 
 #[cfg(test)]
 pub fn steps_report(ctx: &egui::Context) -> Option<StepsReport> {
-    ctx.data(|d| d.get_temp::<StepsReport>(egui::Id::new("steps_report")))
+    ctx.data(|d| d.get_temp::<StepsReport>(egui::Id::unique("steps_report")))
 }
 
 /// The title line (title, status tag, row count) and the detail line of a step row. The count
@@ -410,11 +410,12 @@ impl MicroParquetApp {
     /// The right panel: "Steps . N", "Column" and "Chart". It is as wide as its left edge was dragged
     /// to (from today's width up to half the window), and each tab scrolls when its content is
     /// taller than the panel (Phase 6 U2).
-    pub(crate) fn render_right_panel(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_right_panel(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         self.ws.panel_toggle_rect = None;
         let view_has_panel = !self.tabs.is_empty() && !matches!(self.ws.view, micro_parquet::workspace::View::Model | micro_parquet::workspace::View::Dashboard) && self.active_tab_in_view() && self.side_panel_panel();
         if view_has_panel && !self.show_steps_sidebar && !self.visible_side_tabs().is_empty() {
-            self.render_panel_show_arrow(ctx);
+            self.render_panel_show_arrow(ui);
         }
         if !view_has_panel || !self.side_panel_shown() {
             return;
@@ -429,17 +430,18 @@ impl MicroParquetApp {
         // v6 D3: in the new shell the Steps and Column tabs are the prototype's 290 px inspector; the SQL, Chart and Analytics
         // tabs need today's 316. A width the owner dragged to (kept in settings.json) wins over both.
         let min_w = if self.use_shell6_rail && matches!(self.right_tab, RightTab::Steps | RightTab::Column) { theme::INSP_W } else { theme::RIGHT_PANEL_W };
-        let max_w = (ctx.screen_rect().width() * theme::RIGHT_PANEL_MAX_SHARE).max(min_w);
+        let max_w = (ctx.content_rect().width() * theme::RIGHT_PANEL_MAX_SHARE).max(min_w);
         // the width is ours (the panel is drawn at exactly this width): dragging the left edge sets it
         let width = if self.settings.right_panel_width.is_none() && !self.right_panel_dragging { min_w } else { self.right_panel_w.clamp(min_w, max_w) };
         self.right_panel_w = width;
         let mut grab: Option<egui::Response> = None;
         let mut hide_panel = false;
-        let out = egui::SidePanel::right("right_panel")
-            .exact_width(theme::snap_px(ctx, width))
+        let out = egui::Panel::right("right_panel")
+            .show_separator_line(false)
+            .exact_size(theme::snap_px(ctx, width))
             .resizable(false)
-            .frame(egui::Frame::none().fill(tk.surface))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(tk.surface))
+            .show(ui, |ui| {
                 theme::left_border(ui, tk.border);
                 if self.use_shell6_rail {
                     // v6 D6: the prototype's switch (`p-2 border-b`, `.pv-seg`), no hide button (the ribbon's Steps & Column hides it)
@@ -453,7 +455,7 @@ impl MicroParquetApp {
                     // a thin row with the button that hides the panel, so the tabs below keep their whole width
                     let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::PANEL_HEAD_H), egui::Sense::hover());
                     let hide_rect = egui::Rect::from_min_size(egui::pos2(row.right() - theme::PANEL_HEAD_H - theme::SPACE_S, row.top()), egui::Vec2::splat(theme::PANEL_HEAD_H));
-                    let hide = ui.interact(hide_rect, egui::Id::new("side_panel_hide"), egui::Sense::click()).on_hover_text("Hide the side panel. The page widens to the right edge.");
+                    let hide = ui.interact(hide_rect, egui::Id::unique("side_panel_hide"), egui::Sense::click()).on_hover_text("Hide the side panel. The page widens to the right edge.");
                     if hide.hovered() {
                         ui.painter().rect_filled(hide_rect, theme::RADIUS_CONTROL, tk.grid);
                     }
@@ -462,9 +464,9 @@ impl MicroParquetApp {
                     if hide.clicked() {
                         hide_panel = true;
                     }
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .fill(tk.grid)
-                        .rounding(egui::Rounding::same(theme::RADIUS_PANEL))
+                        .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
                         .inner_margin(theme::MARGIN_SEGMENTED)
                         .outer_margin(theme::MARGIN_SEGMENTED_OUTER)
                         .show(ui, |ui| {
@@ -493,7 +495,7 @@ impl MicroParquetApp {
                                     let btn = egui::Button::new(text)
                                         .fill(if on { tk.surface } else { egui::Color32::TRANSPARENT })
                                         .stroke(egui::Stroke::NONE)
-                                        .rounding(egui::Rounding::same(theme::RADIUS_CONTROL));
+                                        .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL));
                                     if ui.add_sized([w, theme::SEGMENT_BTN_H], btn).clicked() {
                                         self.right_tab = tab;
                                     }
@@ -506,12 +508,13 @@ impl MicroParquetApp {
                 let tab = self.right_tab;
                 // a bar that takes its own room: it never covers a button at the panel's right edge
                 ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+                theme::no_scroll_effects(&mut ui.spacing_mut().scroll);
                 let area = egui::ScrollArea::vertical()
                     .id_salt(("right_panel_scroll", tab as u8))
                     .max_height(panel_h)
                     .auto_shrink([false, false])
                     // a click on a control must never scroll the panel (the wheel and the bar do)
-                    .drag_to_scroll(false)
+                    .scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() })
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                     .show(ui, |ui| match tab {
                         RightTab::Steps => self.render_steps_tab(ui, panel_h),
@@ -523,11 +526,11 @@ impl MicroParquetApp {
                         RightTab::Chart => self.render_chart_tab(ui),
                         RightTab::Analytics => self.render_analytics_tab(ui),
                     });
-                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("right_panel_report"), RightPanelReport { scroll: area.inner_rect, tab }));
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("right_panel_report"), RightPanelReport { scroll: area.inner_rect, tab }));
                 // the left edge: drag to resize, double-click for today's width (added last, so it is on top)
                 let panel = ui.max_rect();
                 let strip = egui::Rect::from_min_max(panel.min, egui::pos2(panel.min.x + theme::RIGHT_PANEL_GRAB, panel.max.y));
-                let r = ui.interact(strip, egui::Id::new("right_panel_grab"), egui::Sense::click_and_drag());
+                let r = ui.interact(strip, egui::Id::unique("right_panel_grab"), egui::Sense::click_and_drag());
                 if r.hovered() || r.dragged() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     ui.painter().rect_filled(egui::Rect::from_min_max(panel.min, egui::pos2(panel.min.x + theme::LINE_THICK_W, panel.max.y)), 0.0, if r.dragged() { tk.accent } else { tk.border });
@@ -544,7 +547,7 @@ impl MicroParquetApp {
                 self.set_right_panel_width(None);
             } else if r.dragged() {
                 if let Some(p) = r.interact_pointer_pos() {
-                    let w = (ctx.screen_rect().right() - p.x).clamp(min_w, max_w);
+                    let w = (ctx.content_rect().right() - p.x).clamp(min_w, max_w);
                     if (w - self.right_panel_w).abs() > 0.01 { // not a size: a change that is not rounding
                         self.right_panel_w = w;
                         ctx.request_repaint();
@@ -565,22 +568,23 @@ impl MicroParquetApp {
     }
 
     /// While the side panel is hidden: a small arrow at the right edge of the page that brings it back at the width it had.
-    fn render_panel_show_arrow(&mut self, ctx: &egui::Context) {
+    fn render_panel_show_arrow(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         let tk = *theme::tokens(self.dark_mode);
-        let area = ctx.available_rect();
+        let area = ui.available_rect_before_wrap();
         let size = egui::vec2(theme::SHOW_ARROW_W, theme::SHOW_ARROW_H);
         // U2: the panel now starts folded, so the arrow keeps a strip of its own: the page (its pager, the grid's last
         // column) ends left of it instead of under it. The strip is as wide as the button was drawn (egui's padding can make it
         // wider than asked).
-        let width_id = egui::Id::new("panel_show_arrow_w");
+        let width_id = egui::Id::unique("panel_show_arrow_w");
         let strip_w = ctx.data(|d| d.get_temp::<f32>(width_id)).unwrap_or(size.x).max(size.x);
         let pos = egui::pos2(area.right() - strip_w, area.top() + theme::SPACE_L);
-        egui::SidePanel::right("panel_show_strip").exact_width(theme::snap_px(ctx, strip_w)).resizable(false).show_separator_line(false).frame(egui::Frame::none().fill(theme::active_tokens(self.dark_mode).bg)).show(ctx, |_| {});
+        egui::Panel::right("panel_show_strip").exact_size(theme::snap_px(ctx, strip_w)).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(theme::active_tokens(self.dark_mode).bg)).show(ui, |_| {});
         let mut show = false;
         let mut rect = None;
-        egui::Area::new(egui::Id::new("panel_show_arrow")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("panel_show_arrow")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
             let b = ui
-                .add_sized(size, egui::Button::new(egui::RichText::new(theme::ph::CARET_DOUBLE_LEFT).color(tk.ink2)).fill(tk.surface).stroke(egui::Stroke::new(1.0_f32, tk.border)).rounding(egui::Rounding { nw: theme::RADIUS_CONTROL, sw: theme::RADIUS_CONTROL, ne: 0.0, se: 0.0 }))
+                .add_sized(size, egui::Button::new(egui::RichText::new(theme::ph::CARET_DOUBLE_LEFT).color(tk.ink2)).fill(tk.surface).stroke(egui::Stroke::new(1.0_f32, tk.border)).corner_radius(egui::epaint::CornerRadiusF32 { nw: theme::RADIUS_CONTROL, sw: theme::RADIUS_CONTROL, ne: 0.0, se: 0.0 }))
                 .on_hover_text("Show the side panel");
             rect = Some(b.rect);
             show = b.clicked();
@@ -783,7 +787,7 @@ impl MicroParquetApp {
     /// the pages undo stack on Measures/Visuals/Report/Model/Home panels, and tab step history on Data),
     /// unless the keyboard is busy in a text box or the app is in read-only Viewer mode.
     pub(crate) fn handle_step_shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() {
+        if ctx.egui_wants_keyboard_input() {
             return;
         }
         let (redo, undo) = ctx.input_mut(|i| {
@@ -841,7 +845,7 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         // a chart tab has no steps of its own: they are the source tab's (Phase 8 W5)
         if let Some(note) = self.chart_tab_steps_note() {
-            egui::Frame::none().inner_margin(theme::MARGIN_PANEL_STEPS).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(theme::MARGIN_PANEL_STEPS).show(ui, |ui| {
                 ui.label(theme::bold("Source").color(tk.ink));
                 ui.add(egui::Label::new(egui::RichText::new(note).color(tk.muted)).wrap());
             });
@@ -849,7 +853,7 @@ impl MicroParquetApp {
         }
         // the model's Calendar is made by the model (Phase 9 M2)
         if let Some(note) = self.calendar_tab_note() {
-            egui::Frame::none().inner_margin(theme::MARGIN_PANEL_STEPS).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(theme::MARGIN_PANEL_STEPS).show(ui, |ui| {
                 ui.label(theme::bold("Calendar").color(tk.ink));
                 ui.add(egui::Label::new(egui::RichText::new(note).color(tk.muted)).wrap());
             });
@@ -880,7 +884,7 @@ impl MicroParquetApp {
         let mut button_rects: Vec<egui::Rect> = Vec::new();
         let mut named_buttons: Vec<(String, egui::Rect)> = Vec::new();
         let mut inner_rect = egui::Rect::NOTHING;
-        egui::Frame::none().inner_margin(theme::MARGIN_PANEL_STEPS).show(ui, |ui| {
+        egui::Frame::NONE.inner_margin(theme::MARGIN_PANEL_STEPS).show(ui, |ui| {
             inner_rect = ui.available_rect_before_wrap();
             let Some(tab) = self.tabs.get(self.active_tab) else {
                 return;
@@ -921,9 +925,9 @@ impl MicroParquetApp {
                     };
                     let out = ui.horizontal_top(|ui| {
                         ui.add_space(theme::STEP_LIST_INDENT);
-                        let card = egui::Frame::none()
+                        let card = egui::Frame::NONE
                             .fill(if is_sel { tk.accent_soft } else { egui::Color32::TRANSPARENT })
-                            .rounding(egui::Rounding::same(theme::RADIUS_PANEL))
+                            .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
                             .inner_margin(theme::MARGIN_STEP_ROW)
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
@@ -1063,14 +1067,13 @@ impl MicroParquetApp {
                 None => "+ Add step at the end".to_string(),
             };
             ui.add_space(theme::SPACE_S);
-            let insert = egui::menu::menu_custom_button(
+            let insert = egui::containers::menu::MenuButton::from_button(egui::Button::new(egui::RichText::new(&label).size(theme::TEXT_SMALL).color(tk.ink2)).truncate()).config(crate::ui::kit::overlays::menu_config()).ui(
                 ui,
-                egui::Button::new(egui::RichText::new(&label).size(theme::TEXT_SMALL).color(tk.ink2)).truncate(),
                 |ui| {
                 ui.label(theme::label_text("The next step you apply goes here").color(tk.muted));
                 if ui.button(format!("{}  Filter", theme::ph::FUNNEL)).clicked() {
                     insert_filter = true;
-                    ui.close_menu();
+                    ui.close();
                 }
                 for (icon, name, tool) in [
                     (theme::ph::CALCULATOR, "Calc column", ActiveToolModal::MathFormula),
@@ -1101,12 +1104,12 @@ impl MicroParquetApp {
                 ] {
                     if ui.button(format!("{}  {}", icon, name)).clicked() {
                         insert_tool = Some(tool);
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
             },
             );
-            insert.response.on_hover_text(&label);
+            insert.0.on_hover_text(&label);
             if tab.history.can_undo() || tab.history.can_redo() {
                 ui.horizontal(|ui| {
                     if ui.add_enabled(tab.history.can_undo(), egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() {
@@ -1125,6 +1128,8 @@ impl MicroParquetApp {
             ui.horizontal(|ui| {
                 // (the gaps between them are the item spacing: a wider total would push the panel wider)
                 let w = (ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0; // not a size: three buttons, two gaps
+                // egui 0.38 never makes a button narrower than its text and padding: "Save macro" needs the smaller padding to fit
+                ui.spacing_mut().button_padding.x = theme::SPACE_S;
                 if ui.add_sized([w, theme::PANEL_BTN_H], egui::Button::new(theme::semibold("Save macro").size(theme::TEXT_SMALL))).clicked() {
                     self.active_tool = ActiveToolModal::SaveMacro;
                 }
@@ -1137,7 +1142,7 @@ impl MicroParquetApp {
             });
         });
 
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("steps_report"), StepsReport { inner: inner_rect, rows: row_rects, cards: card_rects, buttons: button_rects, named_buttons }));
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("steps_report"), StepsReport { inner: inner_rect, rows: row_rects, cards: card_rects, buttons: button_rects, named_buttons }));
 
         if open_schema {
             self.open_schema_modal_for_active_tab();

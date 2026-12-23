@@ -469,7 +469,7 @@ pub fn render_charts_abc_studio(
     }
 
     tile::card_frame(dark)
-        .inner_margin(egui::Margin::same(spacing::MD))
+        .inner_margin(egui::epaint::MarginF32::same(spacing::MD))
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
@@ -584,7 +584,7 @@ pub fn render_charts_abc_studio(
             match build_extended_chart(state, pairs, local_rect, dark) {
                 Err(empty_msg) => {
                     tile::card_frame(dark)
-                        .inner_margin(egui::Margin::same(spacing::LG))
+                        .inner_margin(egui::epaint::MarginF32::same(spacing::LG))
                         .show(ui, |ui| {
                             ui.set_min_width(preview_w - 32.0);
                             ui.label(

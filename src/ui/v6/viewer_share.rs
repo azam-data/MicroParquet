@@ -41,7 +41,7 @@ impl MicroParquetApp {
             (w::HTML, ".html", ExportFormat::Html),
         ] {
             if ui.button(format!("{label}   {hint}")).clicked() {
-                ui.close_menu();
+                ui.close();
                 self.activate_panel6(Panel6::DashboardStudio);
                 self.dashboard_ui.export = Some(ExportDlg {
                     format,
@@ -50,7 +50,7 @@ impl MicroParquetApp {
             }
         }
         if ui.button(format!("{}   .xlsx", w::XLSX)).clicked() {
-            ui.close_menu();
+            ui.close();
             self.activate_panel6(Panel6::DashboardStudio);
             self.dashboard_ui.export = Some(ExportDlg { format: ExportFormat::Excel, ..Default::default() });
         }
@@ -63,11 +63,11 @@ impl MicroParquetApp {
             ))
             .clicked()
         {
-            ui.close_menu();
+            ui.close();
             self.save_viewer_copy();
         }
         if ui.button(w::SHOW_FOLDER).clicked() {
-            ui.close_menu();
+            ui.close();
             self.show_project_in_folder();
         }
     }

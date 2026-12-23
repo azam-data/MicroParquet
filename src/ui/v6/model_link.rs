@@ -100,11 +100,11 @@ impl MicroParquetApp {
         let check = self.link_dialog_check(&d);
         let title_of = |id: Option<u64>| tables.iter().find(|t| Some(t.0) == id).map(|t| t.1.clone()).unwrap_or_default();
         let cols_of = |id: Option<u64>| tables.iter().find(|t| Some(t.0) == id).map(|t| t.2.clone()).unwrap_or_default();
-        let screen = ctx.screen_rect();
-        let width = theme::LINK_DLG_W.min(screen.width() - 2.0 * theme::LINK_DLG_SCREEN_PAD);
+        let screen = ctx.content_rect();
+        let width = theme::framed_inner_w(theme::LINK_DLG_W.min(screen.width() - 2.0 * theme::LINK_DLG_SCREEN_PAD), 0.0);
         // the scrim: a plain tint (egui has no blur); a click on it closes the dialog, as `if(event.target===this)` does
         let mut close = false;
-        egui::Area::new(egui::Id::new("m1_link_scrim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("m1_link_scrim")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
             let (r, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
             ui.painter().rect_filled(r, 0.0, theme::search_scrim(m.dark));
             close |= resp.clicked();
@@ -114,18 +114,18 @@ impl MicroParquetApp {
         let label_h = line_h(theme::MODEL_FIELD_LABEL);
         let select_h = line_h(theme::MODEL_FIELD_TEXT) + 2.0 * theme::LINK_DLG_SELECT_PAD.y + 2.0;
         let pair_h = label_h + theme::MODEL_FIELD_LABEL_GAP + select_h;
-        let rounding = egui::Rounding::same(theme::PROTO_DIALOG_RADIUS);
-        let frame = egui::Frame::none().fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).rounding(rounding).shadow(m.shadow_lg);
+        let rounding = egui::epaint::CornerRadiusF32::same(theme::PROTO_DIALOG_RADIUS);
+        let frame = egui::Frame::NONE.fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).corner_radius(rounding).shadow(m.shadow_lg);
         let win = egui::Window::new(DIALOG_TITLE)
-            .id(egui::Id::new(DIALOG_TITLE))
+            .id(egui::Id::unique(DIALOG_TITLE))
             .title_bar(false)
             .collapsible(false)
             .resizable(false)
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_CENTER)
             .fixed_pos(screen.center())
-            .min_width(width)
-            .max_width(width)
+            .min_width(width + 2.0 * theme::LINE_W)
+            .max_width(width + 2.0 * theme::LINE_W)
             .frame(frame)
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
@@ -136,7 +136,7 @@ impl MicroParquetApp {
                 let g = galley(ui, title, theme::LINK_DLG_TITLE, theme::family_semibold(), c.text, None);
                 ui.painter().galley(egui::pos2(hr.left() + 1.0 + theme::LINK_DLG_HEAD_PAD.x, hr.center().y - g.size().y * 0.5), g, c.text);
                 let x = egui::Rect::from_center_size(egui::pos2(hr.right() - 1.0 - theme::LINK_DLG_HEAD_PAD.x - theme::PROTO_CLOSE.x * 0.5, hr.center().y), theme::PROTO_CLOSE);
-                let xr = ui.interact(x, ui.id().with("m1_dlg_x"), egui::Sense::click());
+                let xr = ui.interact(x, ui.scope_id().with("m1_dlg_x"), egui::Sense::click());
                 if xr.hovered() {
                     ui.painter().rect_filled(x, theme::XS_BTN_RADIUS, c.hover);
                 }
@@ -166,8 +166,8 @@ impl MicroParquetApp {
                 let (a2, b2) = halves(row(ui, pair_h));
                 for (n, (cell, label, is_table, from)) in [(a1, w::FROM_TABLE, true, true), (b1, w::FROM_COLUMN, false, true), (a2, w::TO_TABLE, true, false), (b2, w::TO_COLUMN, false, false)].into_iter().enumerate() {
                     let sel = field(ui, cell, label);
-                    let id = ui.id().with(("m1_dlg_sel", n));
-                    let open = ui.memory(|mem| mem.is_popup_open(id));
+                    let id = ui.scope_id().with(("m1_dlg_sel", n));
+                    let open = egui::Popup::is_id_open(ui, id);
                     let (table, col) = if from { (&mut d.from, &mut d.from_col) } else { (&mut d.to, &mut d.to_col) };
                     let text = if is_table { title_of(*table) } else { col.clone() };
                     field_box(ui, sel, &text, egui::FontFamily::Proportional, true, open, true, m);
@@ -200,7 +200,7 @@ impl MicroParquetApp {
                 for (cell, label, value, tip) in [(a, w::CARDINALITY_LABEL, w::ONE_TO_MANY, w::CARDINALITY_TIP), (b, w::CROSS_FILTER, w::SINGLE, w::CROSS_FILTER_TIP)] {
                     let sel = field(ui, cell, label);
                     field_box(ui, sel, value, egui::FontFamily::Proportional, true, false, true, m);
-                    ui.interact(sel, ui.id().with(("m1_dlg_fixed", label)), egui::Sense::hover()).on_hover_text(tip);
+                    ui.interact(sel, ui.scope_id().with(("m1_dlg_fixed", label)), egui::Sense::hover()).on_hover_text(tip);
                     rects.push((label.to_string(), sel));
                 }
                 // the key check strip
@@ -219,15 +219,15 @@ impl MicroParquetApp {
                 let text_w = inner_w - 2.0 * theme::LINK_DLG_CHECK_PAD - 2.0;
                 let mut lines: Vec<std::sync::Arc<egui::Galley>> = Vec::new();
                 if !d.error.is_empty() {
-                    lines.push(ui.fonts(|f| f.layout(d.error.clone(), egui::FontId::proportional(theme::MODEL_BOX_TEXT), ink, text_w)));
+                    lines.push(ui.fonts_mut(|f| f.layout(d.error.clone(), egui::FontId::proportional(theme::MODEL_BOX_TEXT), ink, text_w)));
                 }
                 if !d.extra.is_empty() {
                     let more = d.extra.iter().map(|(dc, lc)| format!("{lc} = {dc}")).collect::<Vec<_>>().join(", ");
-                    lines.push(ui.fonts(|f| f.layout(format!("{} {more}", w::MORE_KEYS), egui::FontId::proportional(theme::MODEL_BOX_TEXT), c.muted, text_w)));
+                    lines.push(ui.fonts_mut(|f| f.layout(format!("{} {more}", w::MORE_KEYS), egui::FontId::proportional(theme::MODEL_BOX_TEXT), c.muted, text_w)));
                 }
                 let extra_h: f32 = lines.iter().map(|g| g.size().y + theme::MODEL_FIELD_LABEL_GAP).sum();
                 let strip = row(ui, line_h(theme::MODEL_BOX_TEXT) + 2.0 * theme::LINK_DLG_CHECK_PAD + 2.0 + extra_h);
-                ui.painter().rect(strip, egui::Rounding::same(theme::MODEL_RADIUS_LG), fill, egui::Stroke::new(1.0_f32, border.gamma_multiply(0.4)));
+                ui.painter().rect(strip, egui::epaint::CornerRadiusF32::same(theme::MODEL_RADIUS_LG), fill, egui::Stroke::new(1.0_f32, border.gamma_multiply(0.4)), egui::StrokeKind::Middle);
                 let si = strip.shrink(theme::LINK_DLG_CHECK_PAD + 1.0);
                 let rg = galley(ui, &right, theme::MODEL_BOX_TEXT, theme::family_bold(), ink, None);
                 let rw = rg.size().x;
@@ -266,7 +266,7 @@ impl MicroParquetApp {
         if let Some(r) = win.map(|w| w.response.rect) {
             rects.push(("Dialog".into(), r));
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.memory(|mem| mem.any_popup_open()) {
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !egui::Popup::is_any_open(ctx) {
             close = true;
         }
         if delete {

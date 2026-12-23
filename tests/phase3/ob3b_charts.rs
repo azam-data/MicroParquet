@@ -10,11 +10,11 @@ use micro_parquet::charts::wave_a::{
 fn all_wave_a_samples() -> Vec<WaveAChart> {
     vec![
         WaveAChart::Combo {
-            title: "Revenue & Margin".into(),
+            title: "Revenue & MarginF32".into(),
             categories: vec!["Q1".into(), "Q2".into(), "Q3".into(), "Q4".into()],
             bar_label: "Revenue".into(),
             bar_values: vec![120.0, 145.0, 160.0, 190.0],
-            line_label: "Margin %".into(),
+            line_label: "MarginF32 %".into(),
             line_values: vec![22.0, 24.5, 25.0, 27.2],
         },
         WaveAChart::Funnel {

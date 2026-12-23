@@ -43,7 +43,7 @@ fn measure_frames(
 ) -> BenchResult {
     // 4 warmup frames
     for i in 0..4 {
-        let _ = ctx.run(make_input(i), |c| app.frame_ui(c));
+        let _ = ctx.run_ui(make_input(i), |c| app.frame_ui(c));
     }
     let mut times_ms = Vec::with_capacity(15);
     let mut last_shapes = 0usize;
@@ -52,7 +52,7 @@ fn measure_frames(
     for i in 0..15 {
         let inp = make_input(i + 4);
         let t0 = Instant::now();
-        let out = ctx.run(inp, |c| app.frame_ui(c));
+        let out = ctx.run_ui(inp, |c| app.frame_ui(c));
         let dt = t0.elapsed().as_secs_f64() * 1000.0;
         times_ms.push(dt);
         if i == 14 {
@@ -224,7 +224,7 @@ fn ds0_speed_and_spaciousness_baseline() {
         app.show_steps_sidebar = true;
         let mut out_open = None;
         for _ in 0..4 {
-            out_open = Some(ctx.run(input.clone(), |c| app.frame_ui(c)));
+            out_open = Some(ctx.run_ui(input.clone(), |c| app.frame_ui(c)));
         }
         let open_strokes = count_stroked_rects(&out_open.unwrap().shapes);
         let fixed_h = theme::TOP_BAR_H + theme::TAB_STRIP_H + theme::STATUS_BAR_H;
@@ -280,9 +280,9 @@ fn ds0_specimen_tabular_figures() {
     theme::apply_ui_theme(&ctx, false, 1.0);
 
     // Run one frame to initialize fonts, then verify digit widths 0..=9 are identical (tabular figures).
-    let _ = ctx.run(input.clone(), |_| {});
+    let _ = ctx.run_pass(input.clone(), |_| {});
     for sz in [12.0_f32, 14.0, 20.0, 32.0] {
-        let widths: Vec<f32> = ctx.fonts(|f| {
+        let widths: Vec<f32> = ctx.fonts_mut(|f| {
             let fid = egui::FontId::proportional(sz);
             ('0'..='9').map(|d| f.glyph_width(&fid, d)).collect()
         });
@@ -312,7 +312,7 @@ fn ds0_specimen_tabular_figures() {
             theme::apply_ui_theme(&sctx, dark, 1.0);
             let mut out = None;
             for _ in 0..3 {
-                out = Some(sctx.run(sinput.clone(), |c| {
+                out = Some(sctx.run_ui(sinput.clone(), |c| {
                     egui::CentralPanel::default().show(c, |ui| {
                         ui.add_space(12.0);
                         ui.heading("DS0.4 Specimen — Source Sans 3 Tabular Figures (BDT Crore)");

@@ -64,7 +64,7 @@ fn head(ui: &mut egui::Ui, s: &str, m: &Mc) {
         egui::TextFormat { font_id: egui::FontId::new(theme::REP_INSP_HEAD, theme::family_semibold()), color: m.c.muted, extra_letter_spacing: theme::REP_INSP_HEAD * theme::REP_TRACKING_WIDER, line_height: Some(line_h(theme::REP_INSP_HEAD)), ..Default::default() },
     );
     job.wrap.max_width = ui.available_width();
-    let g = ui.fonts(|f| f.layout_job(job));
+    let g = ui.fonts_mut(|f| f.layout_job(job));
     ui.add(egui::Label::new(g).selectable(false));
     ui.add_space(theme::REP_INSP_HEAD_GAP);
 }
@@ -80,16 +80,16 @@ fn rule(ui: &mut egui::Ui, m: &Mc) {
 /// A boxed one-line text field (`w-full px-2 py-1 text-[11px]`).
 fn field(ui: &mut egui::Ui, text: &mut String, hint: &str, m: &Mc) -> egui::Response {
     let c = &m.c;
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(c.surface)
         .stroke(theme::line(c.border))
-        .rounding(egui::Rounding::same(theme::VIS_SELECT_RADIUS))
-        .inner_margin(egui::Margin::symmetric(theme::REP_FIELD_PAD.x, theme::REP_FIELD_PAD.y))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(theme::VIS_SELECT_RADIUS))
+        .inner_margin(egui::epaint::MarginF32::symmetric(theme::REP_FIELD_PAD.x, theme::REP_FIELD_PAD.y))
         .show(ui, |ui| {
             ui.add(
                 egui::TextEdit::singleline(text)
-                    .frame(false)
-                    .margin(egui::Margin::ZERO)
+                    .frame(egui::Frame::NONE)
+                    .margin(egui::epaint::MarginF32::ZERO)
                     .desired_width(ui.available_width())
                     .font(egui::FontId::proportional(theme::REP_INSP_SMALL))
                     .text_color(c.text)
@@ -114,7 +114,7 @@ impl MicroParquetApp {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
         child.set_clip_rect(inner.intersect(ui.clip_rect()));
         egui::ScrollArea::vertical().id_salt("rep_inspector").auto_shrink([false, false]).show(&mut child, |ui| {
-            egui::Frame::none().inner_margin(egui::Margin::same(theme::REP_INSP_PAD)).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(egui::epaint::MarginF32::same(theme::REP_INSP_PAD)).show(ui, |ui| {
                 ui.set_width(inner.width() - 2.0 * theme::REP_INSP_PAD);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 self.report_insp_body(ui, m, rc, acts, rects);
@@ -126,7 +126,7 @@ impl MicroParquetApp {
         let c = &m.c;
         let w = ui.available_width();
         // the note: text blocks are plain text with marks
-        let note = egui::Frame::none().fill(c.elevated).stroke(theme::line(c.border)).rounding(egui::Rounding::same(theme::REP_ROUNDED_LG)).inner_margin(egui::Margin::same(theme::REP_INSP_NOTE_PAD)).show(ui, |ui| {
+        let note = egui::Frame::NONE.fill(c.elevated).stroke(theme::line(c.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG)).inner_margin(egui::epaint::MarginF32::same(theme::REP_INSP_NOTE_PAD)).show(ui, |ui| {
             ui.set_width(w - 2.0 * theme::REP_INSP_NOTE_PAD - 2.0);
             ui.label(egui::RichText::new(words::NOTE_TITLE).size(theme::REP_INSP_SMALL).family(theme::family_semibold()).color(c.text));
             ui.add(egui::Label::new(small(words::NOTE, m)).wrap());
@@ -143,8 +143,8 @@ impl MicroParquetApp {
         let (grid, _) = ui.allocate_exact_size(egui::vec2(w, lines as f32 * ch + (lines - 1) as f32 * theme::REP_SLASH_GAP), egui::Sense::hover());
         for (k, kind) in kinds.into_iter().enumerate() {
             let r = egui::Rect::from_min_size(grid.min + egui::vec2((k % 2) as f32 * (cw + theme::REP_SLASH_GAP), (k / 2) as f32 * (ch + theme::REP_SLASH_GAP)), egui::vec2(cw, ch));
-            let resp = ui.interact(r, egui::Id::new(("rep_slash", k)), egui::Sense::click());
-            ui.painter().rect(r.shrink(0.5), egui::Rounding::same(theme::REP_ROUNDED_LG), c.elevated, theme::line(if resp.hovered() { c.accent } else { c.border }));
+            let resp = ui.interact(r, egui::Id::unique(("rep_slash", k)), egui::Sense::click());
+            ui.painter().rect(r.shrink(0.5), egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG), c.elevated, theme::line(if resp.hovered() { c.accent } else { c.border }), egui::StrokeKind::Middle);
             let at = r.min + egui::vec2(1.0 + theme::REP_SLASH_PAD, 1.0 + theme::REP_SLASH_PAD);
             ui.painter().galley(at, galley(ui, kind.command(), theme::REP_SLASH_CMD, theme::family_mono_semibold(), c.accent, None), c.accent);
             ui.painter().galley(at + egui::vec2(0.0, line_h(theme::REP_SLASH_CMD)), galley(ui, card_label(&kind), theme::REP_INSP_SMALL, egui::FontFamily::Proportional, c.text, None), c.text);
@@ -166,9 +166,9 @@ impl MicroParquetApp {
                 let token = format!("{{{{{name}}}}}");
                 let g = galley(ui, &token, theme::REP_CHIP_TEXT, egui::FontFamily::Monospace, c.text, None);
                 let (r, resp) = ui.allocate_exact_size(g.size() + 2.0 * theme::REP_CHIP_PAD, egui::Sense::click());
-                ui.painter().rect_filled(r, egui::Rounding::same(theme::REP_CHIP_RADIUS), c.accent_soft);
+                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::REP_CHIP_RADIUS), c.accent_soft);
                 if resp.hovered() {
-                    ui.painter().rect_stroke(r, egui::Rounding::same(theme::REP_CHIP_RADIUS), egui::Stroke::new(1.0_f32, c.accent));
+                    ui.painter().rect_stroke(r, egui::epaint::CornerRadiusF32::same(theme::REP_CHIP_RADIUS), egui::Stroke::new(1.0_f32, c.accent), egui::StrokeKind::Middle);
                 }
                 ui.painter().galley(r.min + theme::REP_CHIP_PAD, g, c.text);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {

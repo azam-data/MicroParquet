@@ -57,7 +57,7 @@ pub fn paint_rail_icon(p: &egui::Painter, r: egui::Rect, icon: RailIcon, colour:
     let s = r.width() / 24.0;
     let pt = |x: f32, y: f32| r.min + egui::vec2(x * s, y * s);
     let stroke = egui::Stroke::new(1.8 * s, colour);
-    let rect = |x: f32, y: f32, wd: f32, h: f32, rx: f32| p.rect_stroke(egui::Rect::from_min_max(pt(x, y), pt(x + wd, y + h)), rx * s, stroke);
+    let rect = |x: f32, y: f32, wd: f32, h: f32, rx: f32| p.rect_stroke(egui::Rect::from_min_max(pt(x, y), pt(x + wd, y + h)), rx * s, stroke, egui::StrokeKind::Middle);
     let line = |pts: &[(f32, f32)]| {
         p.add(egui::Shape::line(pts.iter().map(|&(x, y)| pt(x, y)).collect(), stroke));
     };
@@ -143,7 +143,7 @@ fn rail_item(ui: &mut egui::Ui, id: egui::Id, look: ItemLook, folded: bool, tip:
     if look.active {
         p.rect_filled(r, theme::RAIL6_ITEM_RADIUS, c.accent_soft);
         let bar = egui::Rect::from_min_max(egui::pos2(outer.left(), r.top() + theme::RAIL6_BAR_INSET), egui::pos2(outer.left() + theme::RAIL6_BAR_W, r.bottom() - theme::RAIL6_BAR_INSET));
-        p.rect_filled(bar, egui::Rounding { nw: 0.0, sw: 0.0, ne: theme::RAIL6_BAR_W, se: theme::RAIL6_BAR_W }, c.accent);
+        p.rect_filled(bar, egui::epaint::CornerRadiusF32 { nw: 0.0, sw: 0.0, ne: theme::RAIL6_BAR_W, se: theme::RAIL6_BAR_W }, c.accent);
     } else if resp.hovered() {
         p.rect_filled(r, theme::RAIL6_ITEM_RADIUS, c.hover);
     }
@@ -162,7 +162,7 @@ fn rail_item(ui: &mut egui::Ui, id: egui::Id, look: ItemLook, folded: bool, tip:
         if look.caption {
             fmt.extra_letter_spacing = size * theme::RAIL6_TRACKING;
         }
-        let g = ui.fonts(|f| f.layout_job(egui::text::LayoutJob::single_section(text, fmt)));
+        let g = ui.fonts_mut(|f| f.layout_job(egui::text::LayoutJob::single_section(text, fmt)));
         let x = icon.right() + theme::RAIL6_ICON_GAP;
         ui.painter_at(r).galley(egui::pos2(x, r.center().y - g.size().y * theme::HALF), g, col);
     }
@@ -171,31 +171,32 @@ fn rail_item(ui: &mut egui::Ui, id: egui::Id, look: ItemLook, folded: bool, tip:
 
 impl MicroParquetApp {
     /// The v6 rail: the toggle and the pages (they scroll when the window is too short), Ask AI at the bottom.
-    pub(crate) fn render_v6_rail(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_v6_rail(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         let c = super::shell_colours(self.dark_mode);
-        self.shell6.rail_narrow = ctx.screen_rect().width() < crate::ui::shell6::RAIL_AUTO_FOLD_W;
+        self.shell6.rail_narrow = ctx.content_rect().width() < crate::ui::shell6::RAIL_AUTO_FOLD_W;
         let folded = self.shell6.rail_collapsed || self.shell6.rail_narrow;
         let rail_w = if folded { micro_parquet::shell6::RAIL_COLLAPSED_W } else { micro_parquet::shell6::RAIL_EXPANDED_W };
         let mut view_rects: Vec<(View, egui::Rect)> = Vec::new();
         let mut clicked: Option<Panel6> = None;
         let mut ask = false;
-        egui::SidePanel::left("view_rail")
-            .exact_width(theme::snap_px(ctx, rail_w))
+        egui::Panel::left("view_rail")
+            .exact_size(theme::snap_px(ctx, rail_w))
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::none().fill(c.surface).inner_margin(egui::Margin { left: 0.0, right: 1.0, top: theme::RAIL6_PAD_Y, bottom: theme::RAIL6_PAD_Y }))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(c.surface).inner_margin(egui::epaint::MarginF32 { left: 0.0, right: 1.0, top: theme::RAIL6_PAD_Y, bottom: theme::RAIL6_PAD_Y }))
+            .show(ui, |ui| {
                 theme::right_border(ui, c.border);
                 ui.spacing_mut().item_spacing = egui::vec2(0.0, theme::RAIL6_GAP);
                 let full = ui.available_rect_before_wrap();
                 let ask_h = theme::RAIL6_ITEM_H + 2.0 * theme::RAIL6_ITEM_MARGIN.y;
                 let foot = egui::Rect::from_min_max(egui::pos2(full.left(), full.bottom() - ask_h - theme::RAIL6_FOOT_PAD), full.max);
                 let list = egui::Rect::from_min_max(full.min, egui::pos2(full.right(), foot.top()));
-                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(list), |ui| {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
                     egui::ScrollArea::vertical().id_salt("rail_scroll").auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(0.0, theme::RAIL6_GAP);
                         let look = ItemLook { icon: RailIcon::Toggle, label: w::RAIL_TOGGLE, active: false, accent: false, caption: true };
-                        if rail_item(ui, egui::Id::new("rail_toggle"), look, folded, w::RAIL_TOGGLE_TIP, &c).1 && !self.shell6.rail_narrow {
+                        if rail_item(ui, egui::Id::unique("rail_toggle"), look, folded, w::RAIL_TOGGLE_TIP, &c).1 && !self.shell6.rail_narrow {
                             self.shell6.rail_collapsed = !self.shell6.rail_collapsed;
                         }
                         ui.add_space(theme::RAIL6_TOGGLE_GAP);
@@ -212,7 +213,7 @@ impl MicroParquetApp {
                                 }
                             }
                             let look = ItemLook { icon: panel_icon(panel), label: panel.label(), active: self.shell6.active_panel == panel, accent: false, caption: false };
-                            let (r, hit) = rail_item(ui, egui::Id::new(("rail", panel.label())), look, folded, panel_tip(panel), &c);
+                            let (r, hit) = rail_item(ui, egui::Id::unique(("rail", panel.label())), look, folded, panel_tip(panel), &c);
                             if let Some(v) = crate::ui::shell6::view_for_panel(panel) {
                                 view_rects.push((v, r));
                             }
@@ -224,9 +225,9 @@ impl MicroParquetApp {
                 });
                 // Ask AI, under a line
                 ui.painter().hline(foot.x_range(), foot.top(), theme::line(c.border));
-                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(foot.left(), foot.top() + theme::RAIL6_FOOT_PAD), foot.max)), |ui| {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(foot.left(), foot.top() + theme::RAIL6_FOOT_PAD), foot.max)), |ui| {
                     let look = ItemLook { icon: RailIcon::AskAi, label: w::ASK_AI, active: self.assistant.open, accent: true, caption: false };
-                    let (r, hit) = rail_item(ui, egui::Id::new("rail_ask_ai"), look, folded, w::ASK_AI_TIP, &c);
+                    let (r, hit) = rail_item(ui, egui::Id::unique("rail_ask_ai"), look, folded, w::ASK_AI_TIP, &c);
                     self.assistant.rail_rect = Some(r);
                     ask = hit;
                 });
@@ -246,7 +247,7 @@ impl MicroParquetApp {
 fn group_header(ui: &mut egui::Ui, grp: RailGroup, c: &super::ShellColours) {
     let mut fmt = egui::TextFormat::simple(egui::FontId::new(theme::TEXT_RAIL6_GROUP, theme::family_semibold()), c.muted);
     fmt.extra_letter_spacing = theme::TEXT_RAIL6_GROUP * theme::RAIL6_TRACKING;
-    let g = ui.fonts(|f| f.layout_job(egui::text::LayoutJob::single_section(grp.label().to_uppercase(), fmt)));
+    let g = ui.fonts_mut(|f| f.layout_job(egui::text::LayoutJob::single_section(grp.label().to_uppercase(), fmt)));
     let h = theme::RAIL6_GROUP_PAD_TOP + g.size().y + theme::RAIL6_GROUP_PAD_BOTTOM;
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::hover());
     ui.painter().galley(egui::pos2(r.left() + theme::RAIL6_GROUP_PAD_X, r.top() + theme::RAIL6_GROUP_PAD_TOP), g, c.muted);

@@ -626,7 +626,7 @@ impl MicroParquetApp {
 
     /// Ctrl+W closes the active tab, unless a dialog or the search is open or a text box has the keyboard.
     pub(crate) fn handle_tab_shortcuts(&mut self, ctx: &egui::Context) {
-        if self.tabs.is_empty() || self.active_tool != ActiveToolModal::None || self.command_open || ctx.wants_keyboard_input() {
+        if self.tabs.is_empty() || self.active_tool != ActiveToolModal::None || self.command_open || ctx.egui_wants_keyboard_input() {
             return;
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W)) {
@@ -638,10 +638,11 @@ impl MicroParquetApp {
     /// Tab strip: the active tab is white with a 2 px accent line on top. A tab is one rectangle
     /// that selects on click, closes on middle click, renames on double click; its cross sits on top
     /// of it (registered after it, so a click on the cross is the cross's, not the tab's).
-    pub(crate) fn render_tab_strip_panel(&mut self, ctx: &egui::Context) {
+    pub(crate) fn render_tab_strip_panel(&mut self, ui: &mut egui::Ui) {
+        let ctx = &ui.ctx().clone();
         // v6 D1: the Data page's ribbon sits above its tab strip
         if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Data {
-            let rects = self.render_data_ribbon(ctx);
+            let rects = self.render_data_ribbon(ui);
             self.ws.bar_rects.extend(rects);
             // v6 D6: the tables are listed in the Queries & Sources pane, as in the prototype (no tab strip)
             return;
@@ -662,22 +663,23 @@ impl MicroParquetApp {
         let mut commit_rename: Option<(u64, Option<String>)> = None;
         let mut report = TabStripReport::default();
         let active_before = self.active_tab;
-        let last_active: Option<usize> = ctx.data(|d| d.get_temp(egui::Id::new("tab_strip_last_active")));
+        let last_active: Option<usize> = ctx.data(|d| d.get_temp(egui::Id::unique("tab_strip_last_active")));
         // the strip scrolls to the active tab for a few frames after it changes (the first frames do not know the widths yet)
-        let scroll_id = egui::Id::new("tab_strip_scroll_frames");
+        let scroll_id = egui::Id::unique("tab_strip_scroll_frames");
         let mut scroll_frames: u8 = ctx.data(|d| d.get_temp(scroll_id)).unwrap_or(0);
         if last_active != Some(active_before) {
             scroll_frames = theme::TAB_SCROLL_FRAMES;
         }
         let active_changed = scroll_frames > 0;
         ctx.data_mut(|d| {
-            d.insert_temp(egui::Id::new("tab_strip_last_active"), active_before);
+            d.insert_temp(egui::Id::unique("tab_strip_last_active"), active_before);
             d.insert_temp(scroll_id, scroll_frames.saturating_sub(1));
         });
-        egui::TopBottomPanel::top("tab_strip")
-            .exact_height(theme::snap_px(ctx, theme::TAB_STRIP_H))
-            .frame(egui::Frame::none().fill(tk.bg).inner_margin(theme::MARGIN_TAB_STRIP))
-            .show(ctx, |ui| {
+        egui::Panel::top("tab_strip")
+            .show_separator_line(false)
+            .exact_size(theme::snap_px(ctx, theme::TAB_STRIP_H))
+            .frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_TAB_STRIP))
+            .show(ui, |ui| {
                 theme::bottom_border(ui, tk.border);
                 report.strip = ui.available_rect_before_wrap();
                 egui::ScrollArea::horizontal()
@@ -705,14 +707,14 @@ impl MicroParquetApp {
                                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
                                 // the tab
                                 let painter = ui.painter();
-                                painter.rect(rect, theme::ROUNDING_TAB_TOP, if active { tk.surface } else { egui::Color32::TRANSPARENT }, if active { theme::line(tk.border) } else { egui::Stroke::NONE });
+                                painter.rect(rect, theme::ROUNDING_TAB_TOP, if active { tk.surface } else { egui::Color32::TRANSPARENT }, if active { theme::line(tk.border) } else { egui::Stroke::NONE }, egui::StrokeKind::Middle);
                                 if active {
                                     painter.hline(rect.x_range(), rect.top() + 1.0, theme::line_thick(tk.accent));
                                 }
                                 let label_rect = egui::Rect::from_min_size(egui::pos2(rect.left() + pad.left, rect.center().y - galley.size().y * theme::HALF), egui::vec2(label_w, galley.size().y));
                                 let close_rect = egui::Rect::from_center_size(egui::pos2(rect.right() - pad.right * theme::HALF - theme::TAB_CLOSE_SIZE * theme::HALF, rect.center().y), egui::vec2(theme::TAB_CLOSE_SIZE, theme::TAB_CLOSE_SIZE));
                                 // the cross: registered after the tab, so it gets the click on it
-                                let close = ui.interact(close_rect, ui.id().with(("tab_close", tab_id)), egui::Sense::click());
+                                let close = ui.interact(close_rect, ui.scope_id().with(("tab_close", tab_id)), egui::Sense::click());
                                 if close.hovered() {
                                     ui.painter().rect_filled(close_rect, theme::RADIUS_CONTROL, tk.zebra);
                                 }
@@ -720,7 +722,7 @@ impl MicroParquetApp {
                                 let close = close.on_hover_text("Close tab (Ctrl+W)");
                                 if renaming {
                                     let mut buf = self.tab_rename.as_ref().map(|r| r.text.clone()).unwrap_or_default();
-                                    let edit = ui.put(label_rect, egui::TextEdit::singleline(&mut buf).desired_width(label_w).frame(false));
+                                    let edit = ui.put(label_rect, egui::TextEdit::singleline(&mut buf).desired_width(label_w).frame(egui::Frame::NONE));
                                     if let Some(r) = self.tab_rename.as_mut() {
                                         r.text = buf.clone();
                                         if !r.focused {
@@ -755,7 +757,7 @@ impl MicroParquetApp {
                                     resp.scroll_to_me(None);
                                 }
                                 let resp = if shown != title { resp.on_hover_text(title.clone()) } else { resp };
-                                resp.context_menu(|ui| {
+                                crate::ui::kit::overlays::context_menu_keep_open(&resp, |ui| {
                                     if let Some(p) = self.tab_menu(ui, idx, tab_id) {
                                         pick = Some(p);
                                     }
@@ -764,11 +766,11 @@ impl MicroParquetApp {
                             }
                             if view == micro_parquet::workspace::View::Report {
                                 let ctx = ui.ctx().clone();
-                                let plus = ui.menu_button(theme::ph::PLUS, |ui| {
+                                let plus = crate::ui::kit::overlays::menu_button(ui, theme::ph::PLUS, |ui| {
                                     // v6 V1: a new visual of the first data table
                                     if ui.button(format!("{}  {}", theme::ph::CHART_BAR, crate::ui::v6::visuals::words::NEW_VISUAL_PLAIN)).on_hover_text(crate::ui::v6::visuals::words::NEW_VISUAL_TIP).clicked() {
                                         fresh_shelves = true;
-                                        ui.close_menu();
+                                        ui.close();
                                     }
                                     for id in [micro_parquet::commands::CommandId::ChartNew, micro_parquet::commands::CommandId::Pivot, micro_parquet::commands::CommandId::SendToReport] {
                                         self.command_menu_item(ui, &ctx, id);
@@ -783,7 +785,7 @@ impl MicroParquetApp {
                         });
                     });
             });
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("tab_strip_report"), report));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("tab_strip_report"), report));
 
         if let Some((tab_id, text)) = commit_rename {
             self.tab_rename = None;
@@ -866,7 +868,7 @@ impl MicroParquetApp {
             pick = Some(TabPick::Close(idx));
         }
         if pick.is_some() {
-            ui.close_menu();
+            ui.close();
         }
         pick
     }
@@ -965,7 +967,7 @@ impl Default for TabStripReport {
 
 #[cfg(test)]
 pub fn tab_strip_report(ctx: &egui::Context) -> Option<TabStripReport> {
-    ctx.data(|d| d.get_temp::<TabStripReport>(egui::Id::new("tab_strip_report")))
+    ctx.data(|d| d.get_temp::<TabStripReport>(egui::Id::unique("tab_strip_report")))
 }
 
 #[cfg(test)]

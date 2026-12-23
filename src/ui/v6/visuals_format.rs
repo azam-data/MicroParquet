@@ -119,7 +119,7 @@ impl MicroParquetApp {
             let rg = galley(ui, words::RESET, theme::VIS_FORM_LABEL, theme::family_medium(), c.accent, None);
             let rr = egui::Rect::from_min_size(egui::pos2(r.right() - rg.size().x, r.top()), rg.size());
             ui.painter().galley(rr.min, rg, c.accent);
-            if ui.interact(rr, ui.id().with("vis_reset_colours"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if ui.interact(rr, ui.scope_id().with("vis_reset_colours"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 acts.push(VisAct::Inspector(InsAct::ResetColours));
             }
             rects.push((words::RESET.to_string(), rr));
@@ -135,19 +135,19 @@ impl MicroParquetApp {
             for (key, name, col) in swatches {
                 let row_h = theme::VIS_SWATCH.y + 2.0 * theme::VIS_COLOUR_PAD + 2.0;
                 let (r, _) = ui.allocate_exact_size(egui::vec2(w, row_h), egui::Sense::hover());
-                ui.painter().rect(r, egui::Rounding::same(theme::VIS_CARD_IN_RADIUS), c.elevated, theme::line(c.border));
+                ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::VIS_CARD_IN_RADIUS), c.elevated, theme::line(c.border), egui::StrokeKind::Middle);
                 let line = key == micro_parquet::charts::visual_draw::LINE_KEY;
                 let ng = galley(ui, &name, theme::VIS_COLOUR_TEXT, if line { theme::family_semibold() } else { egui::FontFamily::Proportional }, c.text, Some(r.width() * 0.6));
                 ui.painter().galley(egui::pos2(r.left() + theme::VIS_COLOUR_PAD + 1.0, r.center().y - ng.size().y * 0.5), ng, c.text);
                 let sw = egui::Rect::from_min_size(egui::pos2(r.right() - theme::VIS_COLOUR_PAD - 1.0 - theme::VIS_SWATCH.x, r.center().y - theme::VIS_SWATCH.y * 0.5), theme::VIS_SWATCH);
-                ui.painter().rect_filled(sw, egui::Rounding::same(theme::PIV_CHIP_RADIUS), col);
+                ui.painter().rect_filled(sw, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), col);
                 // the prototype writes the code beside every bar's swatch (not beside the line's)
                 if !line {
                     let hex = format!("#{:02X}{:02X}{:02X}", col.r(), col.g(), col.b());
                     let hg = galley(ui, &hex, theme::VIS_COLOUR_HEX, mono(), c.muted, None);
                     ui.painter().galley(egui::pos2(sw.left() - theme::VIS_COLOUR_GAP * 1.2 - hg.size().x, r.center().y - hg.size().y * 0.5), hg, c.muted);
                 }
-                if ui.interact(sw, ui.id().with(("vis_swatch", &key)), egui::Sense::click()).on_hover_text("Pick this colour").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                if ui.interact(sw, ui.scope_id().with(("vis_swatch", &key)), egui::Sense::click()).on_hover_text("Pick this colour").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     acts.push(VisAct::Inspector(InsAct::Colour(key.clone())));
                 }
                 rects.push((format!("Colour {name}"), sw));
@@ -177,7 +177,7 @@ fn row_text(ui: &mut egui::Ui, m: &Mc, label: Option<&str>, key: (u64, &str), no
     if let Some(l) = label {
         form_label(ui, l, &m.c);
     }
-    let id = egui::Id::new(("vis_more_text", key.0, key.1));
+    let id = egui::Id::unique(("vis_more_text", key.0, key.1));
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| now.to_string());
     let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(hint).font(egui::FontId::proportional(theme::VIS_COLOUR_TEXT)).desired_width(f32::INFINITY));
     rects.push((label.unwrap_or(key.1).to_string(), r.rect));
@@ -223,7 +223,7 @@ fn more_options(ui: &mut egui::Ui, m: &Mc, id: u64, spec: &ChartSpec, categories
     };
     ui.painter().hline(ui.max_rect().x_range(), ui.cursor().min.y, theme::line(c.border));
     ui.add_space(theme::VIS_FORM_LABEL_GAP * 2.0 + 1.0);
-    let open_id = egui::Id::new(("vis_more_open", id));
+    let open_id = egui::Id::unique(("vis_more_open", id));
     let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     let w = ui.available_width();
     let (r, resp) = ui.allocate_exact_size(egui::vec2(w, line_h(theme::VIS_FORM_LABEL) + 4.0), egui::Sense::click());
@@ -424,7 +424,7 @@ fn more_options(ui: &mut egui::Ui, m: &Mc, id: u64, spec: &ChartSpec, categories
     ui.add_space(theme::VIS_CARD_IN_GAP);
     // ---- the HTML option JSON
     group(ui, m, more::JSON);
-    let jid = egui::Id::new(("vis_more_json", id));
+    let jid = egui::Id::unique(("vis_more_json", id));
     let mut text = ui.data(|d| d.get_temp::<String>(jid)).unwrap_or_else(|| spec.advanced_json.clone());
     let r = ui.add(egui::TextEdit::multiline(&mut text).font(egui::FontId::new(theme::VIS_COLOUR_HEX, egui::FontFamily::Monospace)).desired_rows(3).desired_width(f32::INFINITY));
     rects.push((more::JSON.to_string(), r.rect));

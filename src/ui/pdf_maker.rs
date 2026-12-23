@@ -936,7 +936,7 @@ impl TableMaker {
                 any = true;
                 let text = words[r.clone()].iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
                 let on = self.sentence.range.as_ref() == Some(r);
-                if ui.add(egui::SelectableLabel::new(on, text)).on_hover_text("Read a value from this sentence").clicked() {
+                if ui.add(egui::Button::selectable(on, text)).on_hover_text("Read a value from this sentence").clicked() {
                     pick = Some(r.clone());
                 }
             }
@@ -979,7 +979,7 @@ impl TableMaker {
                     } else {
                         egui::RichText::new(&w.text)
                     };
-                    if ui.add(egui::SelectableLabel::new(false, text)).clicked() {
+                    if ui.add(egui::Button::selectable(false, text)).clicked() {
                         clicked = Some(i);
                     }
                 }
@@ -1442,20 +1442,20 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
             .with_resizable(true)
             .with_maximize_button(true)
             .with_minimize_button(true);
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("pdf_page_popout"), builder, |ctx, class| {
-            if class == egui::ViewportClass::Embedded || ctx.input(|i| i.viewport().close_requested()) {
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("pdf_page_popout"), builder, |ui, class| {
+            if class == egui::ViewportClass::EmbeddedWindow || ui.input(|i| i.viewport().close_requested()) {
                 self.popped = false;
                 return;
             }
-            self.popout_ui(ctx, scan, tk);
+            self.popout_ui(ui, scan, tk);
         });
     }
 
     /// What fills the page's own window (tests draw it in a headless window of its size).
-    pub fn popout_ui(&mut self, ctx: &egui::Context, scan: &PdfScan, tk: &theme::Tokens) {
+    pub fn popout_ui(&mut self, ui: &mut egui::Ui, scan: &PdfScan, tk: &theme::Tokens) {
         self.refresh(scan);
         self.sync_tool();
-        egui::TopBottomPanel::bottom("pdf_popout_table").resizable(true).default_height(theme::PDF_POPOUT_TABLE_H).show(ctx, |ui| {
+        egui::Panel::bottom("pdf_popout_table").resizable(true).default_size(theme::PDF_POPOUT_TABLE_H).show(ui, |ui| {
             egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| match &self.preview {
                 Some(Ok(grid)) => grid_preview(ui, grid, tk),
                 Some(Err(e)) => theme::error_label(ui, e),
@@ -1464,7 +1464,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                 }
             });
         });
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal(|ui| {
                 if ui.add_enabled(self.zoom > theme::PDF_ZOOM_MIN, egui::Button::new("\u{2212}")).on_hover_text("Zoom out").clicked() {
                     self.zoom_by(-1);
@@ -1489,7 +1489,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         egui::ScrollArea::both()
             .id_salt("pdf_maker_page")
             .max_height(view_h)
-            .drag_to_scroll(false)
+            .scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() })
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let pad = theme::PDF_PANE_PAD;
@@ -1642,7 +1642,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
         ui.painter().add(theme::pdf_page_shadow().as_shape(rect, 0.0));
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         painter.rect_filled(rect, 0.0, paper.surface);
-        painter.rect_stroke(rect, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, theme::pdf_page_border()));
+        painter.rect_stroke(rect, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, theme::pdf_page_border()), egui::StrokeKind::Middle);
         if let Some(bt) = &self.recipe.box_table {
             let shown = if self.part == 1 { bt.next_area } else { Some(bt.area) };
             if let Some(a) = shown.filter(|a| a.page == page) {
@@ -1656,7 +1656,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                         }
                     }
                 }
-                painter.rect_stroke(r, theme::PDF_BOX_RADIUS, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.accent.gamma_multiply(theme::PDF_BOX_BORDER_ALPHA)));
+                painter.rect_stroke(r, theme::PDF_BOX_RADIUS, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.accent.gamma_multiply(theme::PDF_BOX_BORDER_ALPHA)), egui::StrokeKind::Middle);
                 // v6 D4: the column guides: a line in the accent with its number in a round handle on the box's top edge
                 // (the prototype's w-0.5 line and w-4 h-4 numbered circle).
                 let guides: Vec<f32> = bands(&MarkedArea { x_min: a.x_min, x_max: a.x_max, ..bt.area }, &bt.dividers).iter().skip(1).map(|(x0, _)| to_screen(*x0, 0.0).x).collect();
@@ -1691,7 +1691,7 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
                     for c in [r.left_center(), r.right_center(), r.center_top(), r.center_bottom()] {
                         let hr = egui::Rect::from_center_size(c, egui::vec2(h, h));
                         painter.rect_filled(hr, 0.0, tk.accent);
-                        painter.rect_stroke(hr, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.surface));
+                        painter.rect_stroke(hr, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.surface), egui::StrokeKind::Middle);
                     }
                 }
             }
@@ -1701,13 +1701,13 @@ fn sentence_observations(r: &PdfTableRecipe, scan: &PdfScan) -> Result<Vec<micro
             let Some(bt) = &d.recipe.box_table else { continue };
             for a in [Some(bt.area), bt.next_area].into_iter().flatten().filter(|a| a.page == page) {
                 let r = area_rect(&a);
-                painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.muted));
+                painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_LINE, tk.muted), egui::StrokeKind::Middle);
                 painter.text(r.left_top() + egui::vec2(0.0, -theme::SPACE_XS), egui::Align2::LEFT_BOTTOM, d.label(i), egui::FontId::proportional(theme::PDF_OTHER_TABLE_LABEL_PX), tk.muted);
             }
         }
         if let (Some(a), Some(b)) = (self.drag_from, self.drag_to) {
             let r = egui::Rect::from_two_pos(to_screen(a.0, a.1), to_screen(b.0, b.1));
-            painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent));
+            painter.rect_stroke(r, 0.0, egui::Stroke::new(theme::PDF_PREVIEW_STROKE, tk.accent), egui::StrokeKind::Middle);
         }
         paint_page_content(&painter, scan, page, rect, scale, ph, &paper);
     }

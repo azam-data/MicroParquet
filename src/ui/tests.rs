@@ -4,6 +4,9 @@
 use crate::ui::export::PendingExport;
 use crate::ui::prelude::*;
 
+/// The App zoom the screen tests run at (the default before the egui 0.38 upgrade set it to 100%).
+pub(crate) const SCREEN_TEST_ZOOM: f32 = 1.05;
+
 /// A fresh data folder under the system temp folder (one per test).
 pub(crate) fn temp_root(name: &str) -> PathBuf {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -30,8 +33,8 @@ pub(crate) fn test_app(name: &str) -> MicroParquetApp {
     // These screen tests were written for Crore figures; the edition default is tested in tests/r5_units.rs.
     app.num_format = NumberDisplayFormat::BdtCrore;
     app.use_shell6_rail = false;
-    // the screen tests pick their own scale
-    app.zoom_from_screen = false;
+    // the screen tests were written at App 105%, the default before the egui 0.38 upgrade
+    app.ui_zoom = SCREEN_TEST_ZOOM;
     // the Classic layout opens with its side panel (U2 folds it in the new shell only)
     app.show_steps_sidebar = true;
     // R4: the plain-file balances are opted into by the tests that check them
@@ -603,7 +606,7 @@ fn painted_status_bar_text(app: &mut MicroParquetApp) -> String {
     let mut texts = Vec::new();
     // two frames: the first one only measures some widgets
     for _ in 0..2 {
-        let out = ctx.run(input.clone(), |ctx| app.render_status_bar(ctx));
+        let out = ctx.run_ui(input.clone(), |ctx| app.render_status_bar(ctx));
         texts.clear();
         for clipped in &out.shapes {
             collect(&clipped.shape, &mut texts);

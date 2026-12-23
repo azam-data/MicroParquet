@@ -92,7 +92,7 @@ impl MicroParquetApp {
             _ => theme::PIV_POP_W,
         };
         // the prototype's place: 120 px to the left of the chip and 220 px above it, inside the window
-        let screen = ctx.screen_rect();
+        let screen = ctx.content_rect();
         let left = (anchor.left() - theme::PIV_POP_LEFT).clamp(theme::PIV_POP_EDGE, (screen.right() - width - theme::PIV_POP_EDGE).max(theme::PIV_POP_EDGE));
         let top = (anchor.top() - theme::PIV_POP_UP).clamp(theme::PIV_POP_TOP, (screen.bottom() - theme::PIV_POP_BOTTOM).max(theme::PIV_POP_TOP));
         let c = m.c;
@@ -100,9 +100,9 @@ impl MicroParquetApp {
         let mut what = String::new();
         let mut move_to: Option<Area> = None;
         let mut filter_apply: Option<Vec<Option<String>>> = None;
-        let area = egui::Area::new(egui::Id::new("piv_popover")).order(egui::Order::Foreground).fixed_pos(egui::pos2(left, top)).show(ctx, |ui| {
-            egui::Frame::none().fill(c.surface).stroke(theme::line(c.border)).rounding(theme::PIV_POP_RADIUS).shadow(m.shadow_lg).inner_margin(theme::PIV_POP_PAD).show(ui, |ui| {
-                ui.set_width(width - 2.0 * theme::PIV_POP_PAD);
+        let area = egui::Area::new(egui::Id::unique("piv_popover")).order(egui::Order::Foreground).fixed_pos(egui::pos2(left, top)).show(ctx, |ui| {
+            egui::Frame::NONE.fill(c.surface).stroke(theme::line(c.border)).corner_radius(theme::PIV_POP_RADIUS).shadow(m.shadow_lg).inner_margin(theme::PIV_POP_PAD).show(ui, |ui| {
+                ui.set_width(theme::framed_inner_w(width, theme::PIV_POP_PAD));
                 ui.spacing_mut().item_spacing.y = theme::PIV_POP_GAP;
                 ui.style_mut().override_font_id = Some(egui::FontId::proportional(theme::PIV_POP_TEXT));
                 match &p {
@@ -116,7 +116,7 @@ impl MicroParquetApp {
         self.shell6.pivots_page.popover_rect = Some(rect);
         let pressed_outside = ctx.input(|i| i.pointer.any_pressed()) && ctx.input(|i| i.pointer.interact_pos()).is_some_and(|q| !rect.contains(q) && !anchor.contains(q));
         // a list opened from the box (an aggregation, a scale) is a pop-up of its own, outside the box
-        let list_open = ctx.memory(|mem| mem.any_popup_open());
+        let list_open = egui::Popup::is_any_open(ctx);
         if (pressed_outside && !list_open) || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.close_pivot_popover();
         }

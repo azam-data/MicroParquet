@@ -115,7 +115,7 @@ fn galley(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: e
         job.wrap.break_anywhere = true;
         job.wrap.overflow_character = Some('\u{2026}');
     }
-    ui.fonts(|f| f.layout_job(job))
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 fn plain(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egui::Color32) -> Arc<egui::Galley> {
@@ -127,7 +127,7 @@ fn tracked(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: 
     let mut job = egui::text::LayoutJob::default();
     job.append(s, 0.0, egui::TextFormat { font_id: egui::FontId::new(size, family), color: colour, extra_letter_spacing: size * em, line_height: Some(line_h(size)), ..Default::default() });
     job.wrap.max_width = wrap.max(1.0);
-    ui.fonts(|f| f.layout_job(job))
+    ui.fonts_mut(|f| f.layout_job(job))
 }
 
 /// "11px, semibold, uppercase, tracking-wider": a section label.
@@ -203,7 +203,7 @@ impl<'a> Btn<'a> {
     /// Draws the button in `rect` (its own size, from `size_of`) and returns the click.
     fn show_at(self, ui: &mut egui::Ui, rect: egui::Rect, h: &Hc) -> egui::Response {
         let enabled = self.off.is_none();
-        let resp = ui.interact(rect, ui.id().with(("home_btn", self.label)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+        let resp = ui.interact(rect, ui.scope_id().with(("home_btn", self.label)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
         let hot = enabled && resp.hovered();
         let c = &h.c;
         let (fill, stroke, ink) = match (self.look, enabled) {
@@ -213,7 +213,7 @@ impl<'a> Btn<'a> {
             (Look::Accent, _) => (if hot { c.accent_soft } else { h.subtle }, c.accent, c.accent),
         };
         let r = if self.pill { rect.height() / 2.0 } else { theme::HOME_BTN_RADIUS };
-        ui.painter().rect(rect, egui::Rounding::same(r), fill, egui::Stroke::new(1.0_f32, stroke));
+        ui.painter().rect(rect, egui::epaint::CornerRadiusF32::same(r), fill, egui::Stroke::new(1.0_f32, stroke), egui::StrokeKind::Middle);
         let s = theme::TEXT_HOME_BTN;
         let label = plain(ui, self.label, s, self.family(), ink);
         let icon = self.icon.map(|g| plain(ui, g, s, egui::FontFamily::Proportional, ink));
@@ -298,9 +298,9 @@ pub fn recent_cards(paths: &[String], open: Option<&std::path::Path>) -> Vec<Rec
 /// A card's shadow (--shadow-sm) and body.
 fn card(ui: &egui::Ui, rect: egui::Rect, fill: egui::Color32, stroke: egui::Color32, radius: f32, shadow: egui::Color32) {
     if shadow.a() > 0 {
-        ui.painter().rect_filled(rect.translate(egui::vec2(0.0, 1.0)), egui::Rounding::same(radius), shadow);
+        ui.painter().rect_filled(rect.translate(egui::vec2(0.0, 1.0)), egui::epaint::CornerRadiusF32::same(radius), shadow);
     }
-    ui.painter().rect(rect, egui::Rounding::same(radius), fill, egui::Stroke::new(1.0_f32, stroke));
+    ui.painter().rect(rect, egui::epaint::CornerRadiusF32::same(radius), fill, egui::Stroke::new(1.0_f32, stroke), egui::StrokeKind::Middle);
 }
 
 /// A Tailwind grid's column count from the window's width (the prototype's `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`).
@@ -338,7 +338,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
     let c = &h.c;
     let avail = ui.available_rect_before_wrap();
     ui.painter().rect_filled(avail, 0.0, theme::rgb(pal.surfaces.canvas));
-    let window_w = ui.ctx().screen_rect().width();
+    let window_w = ui.ctx().content_rect().width();
 
     let mut action: Option<HomeAction> = None;
     let mut rects: Vec<(String, egui::Rect)> = Vec::new();
@@ -453,7 +453,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         ui.painter().galley(egui::pos2(left + ex.x + gap, hy), hint, c.text2);
         let link_y = if one_row { y + (row_h - link.size().y) / 2.0 } else { y + row_h + gap };
         let link_rect = egui::Rect::from_min_size(egui::pos2(right - link.size().x, link_y), link.size());
-        let resp = ui.interact(link_rect, ui.id().with("home_whats_new"), egui::Sense::click());
+        let resp = ui.interact(link_rect, ui.scope_id().with("home_whats_new"), egui::Sense::click());
         ui.painter().galley(link_rect.min, link.clone(), c.accent);
         if resp.hovered() {
             ui.painter().hline(link_rect.x_range(), link_rect.bottom() - 2.0, hair(c.accent));
@@ -490,7 +490,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
                 let origin = egui::pos2(left + colx as f32 * (cw + theme::HOME_GRID_GAP), y + row as f32 * (theme::HOME_CARD_MIN_H + theme::HOME_GRID_GAP));
                 let rect = egui::Rect::from_min_size(origin, egui::vec2(cw, theme::HOME_CARD_MIN_H));
                 let missing = rc.badge == RecentBadge::Missing;
-                let resp = ui.interact(rect, ui.id().with(("home_recent", i)), egui::Sense::click());
+                let resp = ui.interact(rect, ui.scope_id().with(("home_recent", i)), egui::Sense::click());
                 card(ui, rect, c.surface, if resp.hovered() && !missing { c.accent } else { c.border }, theme::HOME_CARD_RADIUS, c.shadow);
                 let inner = rect.shrink(pad + 1.0);
                 // header: the name (cut with "…") and the badge, level at the top
@@ -502,7 +502,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
                 let bg = plain(ui, b_txt, theme::TEXT_HOME_BADGE, b_fam, b_ink);
                 let b_size = bg.size() + 2.0 * theme::HOME_BADGE_PAD;
                 let b_rect = egui::Rect::from_min_size(egui::pos2(inner.right() - b_size.x, inner.top()), b_size);
-                ui.painter().rect_filled(b_rect, egui::Rounding::same(b_rect.height() / 2.0), b_fill);
+                ui.painter().rect_filled(b_rect, egui::epaint::CornerRadiusF32::same(b_rect.height() / 2.0), b_fill);
                 ui.painter().galley(b_rect.min + theme::HOME_BADGE_PAD, bg, b_ink);
                 let name = galley(ui, &rc.name, theme::TEXT_HOME_CARD_TITLE, theme::family_semibold(), c.text, inner.width() - b_size.x - 8.0, true);
                 let header_h = name.size().y.max(b_size.y);
@@ -618,7 +618,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         y += theme::HOME_STATUS_TOP;
         let toggle = plain(ui, &format!("{} {}", w::SAMPLES, if samples_open { "\u{25be}" } else { "\u{25b8}" }), theme::TEXT_HOME_TOGGLE, theme::family_medium(), c.text2);
         let t_rect = egui::Rect::from_min_size(egui::pos2(left, y), toggle.size());
-        let tresp = ui.interact(t_rect, ui.id().with("home_samples_toggle"), egui::Sense::click());
+        let tresp = ui.interact(t_rect, ui.scope_id().with("home_samples_toggle"), egui::Sense::click());
         ui.painter().galley(t_rect.min, toggle, if tresp.hovered() { c.accent } else { c.text2 });
         if tresp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             action = Some(HomeAction::ToggleSamples);
@@ -643,7 +643,7 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
                 let hh = parts.iter().map(|(a, b)| a.size().y + theme::HOME_SAMPLE_NAME_GAP + b.size().y).fold(0.0, f32::max) + 2.0 * theme::HOME_SAMPLE_PAD + 2.0;
                 for (j, (d, (a, b))) in row.iter().zip(parts).enumerate() {
                     let rect = egui::Rect::from_min_size(egui::pos2(left + j as f32 * (cw + theme::HOME_SAMPLE_GAP), y), egui::vec2(cw, hh));
-                    let resp = ui.interact(rect, ui.id().with(("home_sample", ri, j)), egui::Sense::click());
+                    let resp = ui.interact(rect, ui.scope_id().with(("home_sample", ri, j)), egui::Sense::click());
                     card(ui, rect, c.elevated, if resp.hovered() { c.accent } else { c.border }, theme::HOME_SAMPLE_RADIUS, egui::Color32::TRANSPARENT);
                     let p0 = rect.min + egui::vec2(theme::HOME_SAMPLE_PAD + 1.0, theme::HOME_SAMPLE_PAD + 1.0);
                     let ah = a.size().y;
@@ -682,7 +682,7 @@ pub fn render_whats_new(ctx: &egui::Context, open: &mut bool) {
     if !*open {
         return;
     }
-    let dark = ctx.style().visuals.dark_mode;
+    let dark = ctx.global_style().visuals.dark_mode;
     let c = shell_colours(dark);
     let mut keep = true;
     crate::ui::theme::modal(w::WHATS_NEW_TITLE).collapsible(false).default_width(theme::DIALOG_W_TOOL).open(&mut keep).show(ctx, |dlg| {

@@ -42,7 +42,7 @@ fn build_sample_report(orientation: Orientation) -> ReportDocument {
             ReportBlock::KpiStrip {
                 items: vec![
                     ("Revenue".into(), "{{total_revenue}}".into(), Some("{{yoy_growth}} YoY".into())),
-                    ("Net Margin".into(), "{{net_margin}}".into(), None),
+                    ("Net MarginF32".into(), "{{net_margin}}".into(), None),
                 ],
             },
             ReportBlock::SectionHeading {

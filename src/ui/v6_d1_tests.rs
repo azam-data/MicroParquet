@@ -252,7 +252,7 @@ fn d1_write_shots() {
     std::fs::create_dir_all(&out_dir).unwrap();
     let write = |r: &mut Rig, name: &str, dark: bool| {
         crate::ui::tests::settle(&mut r.app);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("d1_{}_{name}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));

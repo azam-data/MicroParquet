@@ -128,7 +128,7 @@ fn e2_write_shots() {
         let p = rect_of(&r, crate::ui::v6::words::steplog::CHECK).center();
         r.click(p);
         r.draw(6);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("e2_{}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("StepLog{}.png", if dark { "-dark" } else { "" }));

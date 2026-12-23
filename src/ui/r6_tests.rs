@@ -33,7 +33,7 @@ impl Shot {
         let mut last = None;
         for _ in 0..n {
             settle(&mut self.app);
-            last = Some(self.ctx.run(self.input.clone(), |c| self.app.frame_ui(c)));
+            last = Some(self.ctx.run_ui(self.input.clone(), |c| self.app.frame_ui(c)));
         }
         settle(&mut self.app);
         last.expect("a frame")
@@ -70,7 +70,7 @@ fn overlap(a: egui::Rect, b: egui::Rect) -> bool {
 fn check(s: &mut Shot) {
     s.draw(4);
     let what = s.what.clone();
-    let screen = s.ctx.screen_rect();
+    let screen = s.ctx.content_rect();
     let bar = s.app.ws.bar_rects.clone();
     let names: Vec<&str> = bar.iter().map(|(n, _)| n.as_str()).collect();
     for old in OLD_MENUS {
@@ -142,7 +142,7 @@ fn r6_the_rail_folds_to_56_px_and_nothing_overlaps() {
         let mut s = shot(Panel6::Visuals, size, false);
         s.app.shell6.rail_collapsed = true;
         check(&mut s);
-        let rail = s.ctx.used_rect();
+        let rail = s.ctx.globally_used_rect();
         assert!(rail.width() > 0.0);
     }
 }
@@ -258,7 +258,7 @@ fn r8_home_cards_wrap_and_none_is_cut_off_at_1291_px_or_in_a_small_window() {
             s.app.shell6.home_samples_open = true;
             s.draw(4);
             let what = format!("{} folded={fold}", s.what);
-            let screen = s.ctx.screen_rect();
+            let screen = s.ctx.content_rect();
             let rail_w = if s.app.shell6.rail_collapsed || s.app.shell6.rail_narrow { RAIL_COLLAPSED_W } else { RAIL_EXPANDED_W };
             let rects = s.app.shell6.home_rects.clone();
             let names: Vec<&str> = rects.iter().map(|(n, _)| n.as_str()).collect();
@@ -326,7 +326,7 @@ fn r8_the_rail_and_dashboard_column_have_a_divider_that_stands_out_in_both_theme
         let lines = out
             .shapes
             .iter()
-            .filter(|c| matches!(&c.shape, egui::Shape::LineSegment { points, stroke } if stroke.color == egui::epaint::ColorMode::Solid(div) && (points[0].x - points[1].x).abs() < 0.1))
+            .filter(|c| matches!(&c.shape, egui::Shape::LineSegment { points, stroke } if stroke.color == div && (points[0].x - points[1].x).abs() < 0.1))
             .count();
         // (v6 S1: the rail ends in the prototype's plain border, like its border-r)
         assert!(lines >= 1, "dark={dark}: the pages column has a divider line ({lines} found)");

@@ -197,7 +197,7 @@ impl MicroParquetApp {
         self.report_menu(ui, &m, &mut acts);
         self.report_pdf_dialogs(ui.ctx(), &m, &mut rects);
         self.ws.hint_rects = rects;
-        let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().wants_keyboard_input();
+        let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().egui_wants_keyboard_input();
         for a in acts {
             self.apply_report_act(a, &rc);
         }
@@ -256,7 +256,7 @@ impl MicroParquetApp {
         let r = egui::Rect::from_min_size(egui::pos2(x, cy - sh2 * 0.5), egui::vec2(sw, sh2));
         x = r.right() + theme::REP_BAR_GAP;
         rects.push(("Watermark".into(), r));
-        ui.interact(r, egui::Id::new("rep_watermark_tip"), egui::Sense::hover()).on_hover_text(words::WATERMARK_TIP);
+        ui.interact(r, egui::Id::unique("rep_watermark_tip"), egui::Sense::hover()).on_hover_text(words::WATERMARK_TIP);
         if let Some(w) = super::visuals::select(ui, "rep_watermark", r, &shown, &items, &rep.watermark, theme::REP_SELECT_TEXT, theme::REP_SELECT_PAD, edit_off, m) {
             acts.push(RepAct::Watermark(w));
         }
@@ -441,20 +441,20 @@ impl MicroParquetApp {
     fn report_menu(&mut self, ui: &mut egui::Ui, m: &Mc, acts: &mut Vec<RepAct>) {
         let Some((after, at)) = self.shell6.report_menu.clone() else { return };
         let c = &m.c;
-        let screen = ui.ctx().screen_rect();
+        let screen = ui.ctx().content_rect();
         let pos = egui::pos2(at.x.min(screen.right() - theme::REP_MENU_KEEP.x), (at.y + theme::REP_MENU_DROP).min(screen.bottom() - theme::REP_MENU_KEEP.y));
-        let area = egui::Area::new(egui::Id::new("rep_insert_menu")).order(egui::Order::Foreground).fixed_pos(pos).fade_in(false).show(ui.ctx(), |ui| {
-            egui::Frame::none()
+        let area = egui::Area::new(egui::Id::unique("rep_insert_menu")).order(egui::Order::Foreground).fixed_pos(pos).fade_in(false).show(ui.ctx(), |ui| {
+            egui::Frame::NONE
                 .fill(c.surface)
                 .stroke(theme::line(c.border))
-                .rounding(egui::Rounding::same(theme::REP_MENU_RADIUS))
+                .corner_radius(egui::epaint::CornerRadiusF32::same(theme::REP_MENU_RADIUS))
                 .shadow(m.shadow_lg)
-                .inner_margin(egui::Margin::same(theme::REP_MENU_PAD))
+                .inner_margin(egui::epaint::MarginF32::same(theme::REP_MENU_PAD))
                 .show(ui, |ui| {
                     let w = theme::REP_MENU_W - 2.0 * theme::REP_MENU_PAD - 2.0;
                     ui.set_width(w);
                     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                    let tg = ui.fonts(|f| f.layout_job(caps_job(words::MENU_TITLE, theme::REP_MENU_TITLE, theme::family_semibold(), c.muted, 0.0)));
+                    let tg = ui.fonts_mut(|f| f.layout_job(caps_job(words::MENU_TITLE, theme::REP_MENU_TITLE, theme::family_semibold(), c.muted, 0.0)));
                     let th = tg.size().y + 2.0 * theme::REP_MENU_TITLE_PAD.y;
                     let (tr, _) = ui.allocate_exact_size(egui::vec2(w, th + 1.0 + theme::REP_CHIP_GAP), egui::Sense::hover());
                     ui.painter().galley(egui::pos2(tr.left() + theme::REP_MENU_TITLE_PAD.x, tr.top() + theme::REP_MENU_TITLE_PAD.y), tg, c.muted);
@@ -465,7 +465,7 @@ impl MicroParquetApp {
                         let h = line_h(theme::REP_MENU_TEXT) + 2.0 * theme::REP_MENU_ITEM_PAD.y;
                         let (r, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
                         if resp.hovered() {
-                            ui.painter().rect_filled(r, egui::Rounding::same(theme::REP_TOOLS_RADIUS), c.hover);
+                            ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::REP_TOOLS_RADIUS), c.hover);
                         }
                         ui.painter().galley(egui::pos2(r.left() + theme::REP_MENU_ITEM_PAD.x, r.center().y - lg.size().y * 0.5), lg, c.text);
                         ui.painter().galley(egui::pos2(r.right() - theme::REP_MENU_ITEM_PAD.x - cg.size().x, r.center().y - cg.size().y * 0.5), cg, c.accent);
@@ -475,7 +475,7 @@ impl MicroParquetApp {
                     }
                 });
         });
-        let outside = ui.input(|i| i.pointer.any_pressed()) && !ui.ctx().is_pointer_over_area() || ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)));
+        let outside = ui.input(|i| i.pointer.any_pressed()) && !ui.ctx().is_pointer_over_egui() || ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)));
         if (outside && !acts.iter().any(|a| matches!(a, RepAct::Insert { .. } | RepAct::OpenMenu { .. }))) || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.shell6.report_menu = None;
         }
@@ -556,12 +556,12 @@ fn draw_page(
     let mut y = r.top() + theme::REP_PAGE_PAD.y;
     // the running header: the logo and the header words at the left, live or frozen at the right
     let head_job = |s: &str| caps_job(s, theme::REP_HEAD_TEXT, egui::FontFamily::Proportional, theme::REP_SLATE_400, theme::REP_TRACKING_WIDER);
-    let lg = ui.fonts(|f| f.layout_job(head_job(state.report_title_or(&bx.fallback_title))));
-    let rg = ui.fonts(|f| f.layout_job(head_job(header_right)));
+    let lg = ui.fonts_mut(|f| f.layout_job(head_job(state.report_title_or(&bx.fallback_title))));
+    let rg = ui.fonts_mut(|f| f.layout_job(head_job(header_right)));
     let lh = line_h(theme::REP_HEAD_TEXT);
     let mut lx = inner_l;
     if let Some(tex) = logo {
-        let [tw, th] = tex.size();
+        let [tw, th] = tex.resolution();
         let h = theme::REP_LOGO_H;
         let w = (h * tw as f32 / th.max(1) as f32).min(theme::REP_LOGO_MAX_W);
         let h = w * th as f32 / tw.max(1) as f32;
@@ -580,12 +580,12 @@ fn draw_page(
     let page_blocks: Vec<usize> = rows.iter().flatten().copied().collect();
     let only_break = page_blocks.iter().all(|&i| state.report.blocks.get(i).is_some_and(|b| b.kind == DesignBlockKind::PageBreak));
     if pi == 0 && (page_blocks.is_empty() || (only_break && n_pages == 1)) {
-        let g = ui.fonts(|f| f.layout_job(marked_job(if read_only { words::EMPTY_VIEWER } else { words::EMPTY }, theme::REP_TEXT_TEXT, theme::REP_SLATE_400, theme::SHELL_LINE, inner_w, bx.ink.accent)));
+        let g = ui.fonts_mut(|f| f.layout_job(marked_job(if read_only { words::EMPTY_VIEWER } else { words::EMPTY }, theme::REP_TEXT_TEXT, theme::REP_SLATE_400, theme::SHELL_LINE, inner_w, bx.ink.accent)));
         ui.painter().galley(egui::pos2(inner_l, y), g.clone(), theme::REP_SLATE_400);
         y += g.size().y + theme::REP_BLOCK_GAP;
     }
     let mm_px = theme::REP_PX_PER_MM;
-    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("rep_inner_w"), inner_w));
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("rep_inner_w"), inner_w));
     let mut first_line = true;
     for row in rows {
         if read_only && row.iter().all(|&i| state.report.blocks.get(i).is_some_and(|b| b.kind == DesignBlockKind::PageBreak)) {
@@ -607,12 +607,12 @@ fn draw_page(
             let is_break = block.kind == DesignBlockKind::PageBreak;
             let fixed = if is_break { 0.0 } else { block.height_mm as f32 * mm_px };
             let matched = if block.same_height && row.len() > 1 && !is_break {
-                line_ids.iter().filter(|(i, same)| *i != block.id && !*same).filter_map(|(i, _)| ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new(("rep_content_h", i.as_str()))))).fold(0.0_f32, f32::max)
+                line_ids.iter().filter(|(i, same)| *i != block.id && !*same).filter_map(|(i, _)| ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique(("rep_content_h", i.as_str()))))).fold(0.0_f32, f32::max)
             } else {
                 0.0
             };
             let min_h = fixed.max(matched);
-            let chart_id = egui::Id::new(("rep_chart_h", block.id.as_str()));
+            let chart_id = egui::Id::unique(("rep_chart_h", block.id.as_str()));
             ui.ctx().data_mut(|d| {
                 if min_h > 0.0 {
                     d.insert_temp(chart_id, (min_h - CHART_GAP_MM * mm_px).max(CHART_MIN_MM * mm_px));
@@ -629,7 +629,7 @@ fn draw_page(
     }
 
     // the running footer, at the bottom of the paper (or under the blocks when they run past it)
-    let fg = ui.fonts(|f| f.layout_job(marked_job(&state.report.footer, theme::REP_HEAD_TEXT, theme::REP_SLATE_400, theme::SHELL_LINE, inner_w * 0.7, bx.ink.accent)));
+    let fg = ui.fonts_mut(|f| f.layout_job(marked_job(&state.report.footer, theme::REP_HEAD_TEXT, theme::REP_SLATE_400, theme::SHELL_LINE, inner_w * 0.7, bx.ink.accent)));
     let pn = format!("Page {} of {}", pi + 1, n_pages);
     let pg = galley(ui, &pn, theme::REP_HEAD_TEXT, theme::family_semibold(), theme::REP_SLATE_500, None);
     let foot_h = theme::REP_HEAD_GAP + theme::REP_HEAD_PAD + lh.max(fg.size().y);
@@ -647,13 +647,13 @@ fn draw_page(
     let paper = egui::Rect::from_min_max(r.min, egui::pos2(r.right(), bottom));
 
     // the paper under everything: its shadow, white, the hairline border; the watermark just above it
-    let shadow = egui::epaint::Shadow { offset: egui::vec2(0.0, theme::REP_PAGE_SHADOW_Y), blur: theme::REP_PAGE_SHADOW_BLUR, spread: 0.0, color: egui::Color32::from_rgba_unmultiplied(15, 23, 42, theme::REP_PAGE_SHADOW_ALPHA) };
+    let shadow = egui::epaint::Shadow { offset: [0, (theme::REP_PAGE_SHADOW_Y) as i8], blur: (theme::REP_PAGE_SHADOW_BLUR) as u8, spread: 0, color: egui::Color32::from_rgba_unmultiplied(15, 23, 42, theme::REP_PAGE_SHADOW_ALPHA) };
     ui.painter().set(
         bg,
         egui::Shape::Vec(vec![
-            shadow.as_shape(paper, egui::Rounding::same(theme::REP_PAGE_RADIUS)).into(),
-            egui::Shape::rect_filled(paper, egui::Rounding::same(theme::REP_PAGE_RADIUS), theme::REP_PAPER),
-            egui::Shape::rect_stroke(paper, egui::Rounding::same(theme::REP_PAGE_RADIUS), egui::Stroke::new(1.0_f32, theme::REP_SLATE_200)),
+            shadow.as_shape(paper, egui::epaint::CornerRadiusF32::same(theme::REP_PAGE_RADIUS)).into(),
+            egui::Shape::rect_filled(paper, egui::epaint::CornerRadiusF32::same(theme::REP_PAGE_RADIUS), theme::REP_PAPER),
+            egui::Shape::rect_stroke(paper, egui::epaint::CornerRadiusF32::same(theme::REP_PAGE_RADIUS), egui::Stroke::new(1.0_f32, theme::REP_SLATE_200), egui::StrokeKind::Middle),
         ]),
     );
     if let Some(word) = state.report.watermark.word() {
@@ -662,7 +662,7 @@ fn draw_page(
         let mut f = fmt(theme::REP_WATERMARK_TEXT, theme::family_bold(), ink, 1.0);
         f.extra_letter_spacing = theme::REP_WATERMARK_TEXT * theme::REP_WATERMARK_TRACKING;
         job.append(word, 0.0, f);
-        let g = ui.fonts(|f| f.layout_job(job));
+        let g = ui.fonts_mut(|f| f.layout_job(job));
         let angle = theme::REP_WATERMARK_DEG.to_radians();
         // turned about its middle, which sits on the paper's middle
         let half = g.size() * 0.5;
@@ -693,9 +693,9 @@ fn state_block_ctx<'a>(selected: &'a mut Option<String>, focus: &'a mut Option<S
 fn draw_block(ui: &mut egui::Ui, sel: SelCtx, block: &mut DesignBlock, at: egui::Pos2, w: f32, min_h: f32, bi: usize, n_blocks: usize, bx: &BlockCtx, read_only: bool, acts: &mut Vec<RepAct>) -> f32 {
     let id = block.id.clone();
     let selected = !read_only && sel.selected.as_deref() == Some(id.as_str());
-    let prev = ui.ctx().data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("rep_block_rect", id.as_str()))));
+    let prev = ui.ctx().data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("rep_block_rect", id.as_str()))));
     // the click that selects the block is under its content (a box being typed in keeps its clicks)
-    let hit = prev.map(|r| ui.interact(r, egui::Id::new(("rep_block", id.as_str())), if read_only { egui::Sense::hover() } else { egui::Sense::click() }));
+    let hit = prev.map(|r| ui.interact(r, egui::Id::unique(("rep_block", id.as_str())), if read_only { egui::Sense::hover() } else { egui::Sense::click() }));
     let bg = ui.painter().add(egui::Shape::Noop);
     let (pad_l, pad_r, pad_y) = if read_only { (0.0, 0.0, theme::REP_BLOCK_PAD_Y) } else { (theme::REP_BLOCK_PAD_L, theme::REP_BLOCK_PAD_R, theme::REP_BLOCK_PAD_Y) };
     let content = egui::Rect::from_min_size(at + egui::vec2(pad_l, pad_y), egui::vec2((w - pad_l - pad_r).max(1.0), f32::INFINITY));
@@ -709,11 +709,11 @@ fn draw_block(ui: &mut egui::Ui, sel: SelCtx, block: &mut DesignBlock, at: egui:
     }
     let used = cui.min_rect().height().max(0.0);
     if !block.same_height {
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("rep_content_h", id.as_str())), used));
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("rep_content_h", id.as_str())), used));
     }
     let h = used.max(min_h) + 2.0 * pad_y;
     let rect = egui::Rect::from_min_size(at, egui::vec2(w, h));
-    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("rep_block_rect", id.as_str())), rect));
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("rep_block_rect", id.as_str())), rect));
     if typed_slash {
         *sel.menu = Some((Some(id.clone()), rect.left_bottom()));
     }
@@ -724,17 +724,17 @@ fn draw_block(ui: &mut egui::Ui, sel: SelCtx, block: &mut DesignBlock, at: egui:
     let accent = bx.ink.accent;
     let mut shapes = Vec::new();
     if hovered {
-        shapes.push(egui::Shape::rect_filled(rect, egui::Rounding::same(theme::REP_BLOCK_RADIUS), accent.gamma_multiply(theme::REP_BLOCK_HOVER_ALPHA)));
+        shapes.push(egui::Shape::rect_filled(rect, egui::epaint::CornerRadiusF32::same(theme::REP_BLOCK_RADIUS), accent.gamma_multiply(theme::REP_BLOCK_HOVER_ALPHA)));
     }
     if selected {
-        shapes.push(egui::Shape::rect_stroke(rect, egui::Rounding::same(theme::REP_BLOCK_RADIUS), egui::Stroke::new(1.0_f32, accent.gamma_multiply(theme::REP_BLOCK_RING_ALPHA))));
+        shapes.push(egui::Shape::rect_stroke(rect, egui::epaint::CornerRadiusF32::same(theme::REP_BLOCK_RADIUS), egui::Stroke::new(1.0_f32, accent.gamma_multiply(theme::REP_BLOCK_RING_ALPHA)), egui::StrokeKind::Middle));
     }
     ui.painter().set(bg, egui::Shape::Vec(shapes));
     if hit.as_ref().is_some_and(|r| r.clicked()) {
         acts.push(RepAct::Select(id.clone()));
     }
     // a grip being pulled keeps its widget while the pointer leaves the block, so the drag starts
-    let grip_id = egui::Id::new(("rep_grip", id.as_str()));
+    let grip_id = egui::Id::unique(("rep_grip", id.as_str()));
     if hovered || selected || ui.ctx().is_being_dragged(grip_id) {
         // the grip at the left: drag to move, click to select
         let gr = egui::Rect::from_min_size(rect.min + egui::vec2(theme::REP_GRIP_X, theme::REP_GRIP_Y - (line_h(theme::REP_GRIP_TEXT) - theme::REP_GRIP_TEXT) * 0.5), egui::vec2(theme::REP_GRIP_W, line_h(theme::REP_GRIP_TEXT)));
@@ -756,15 +756,15 @@ fn draw_block(ui: &mut egui::Ui, sel: SelCtx, block: &mut DesignBlock, at: egui:
         let th = line_h(theme::REP_TOOLS_TEXT);
         let tw = bw.iter().sum::<f32>() + theme::REP_TOOLS_GAP * 2.0 + 2.0 * theme::REP_TOOLS_PAD.x + 2.0;
         let tr = egui::Rect::from_min_size(egui::pos2(rect.right() - theme::REP_TOOLS_INSET - tw, rect.top() + theme::REP_TOOLS_INSET), egui::vec2(tw, th + 2.0 * theme::REP_TOOLS_PAD.y + 2.0));
-        let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("rep_tools")));
+        let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("rep_tools")));
         let p = p.with_clip_rect(ui.clip_rect());
-        p.add(egui::epaint::Shadow { offset: egui::vec2(0.0, 1.0), blur: 2.0, spread: 0.0, color: egui::Color32::from_rgba_unmultiplied(15, 23, 42, 13) }.as_shape(tr, theme::REP_TOOLS_RADIUS));
-        p.rect(tr, theme::REP_TOOLS_RADIUS, egui::Color32::from_white_alpha(242), egui::Stroke::new(1.0_f32, theme::REP_SLATE_200));
+        p.add(egui::epaint::Shadow { offset: [0, 1], blur: 2, spread: 0, color: egui::Color32::from_rgba_unmultiplied(15, 23, 42, 13) }.as_shape(tr, theme::REP_TOOLS_RADIUS));
+        p.rect(tr, theme::REP_TOOLS_RADIUS, egui::Color32::from_white_alpha(242), egui::Stroke::new(1.0_f32, theme::REP_SLATE_200), egui::StrokeKind::Middle);
         let mut x = tr.left() + 1.0 + theme::REP_TOOLS_PAD.x;
         for (k, (label, tip, danger)) in tools.iter().enumerate() {
             let br = egui::Rect::from_min_size(egui::pos2(x, tr.top() + 1.0 + theme::REP_TOOLS_PAD.y), egui::vec2(bw[k], th));
             x = br.right() + theme::REP_TOOLS_GAP;
-            let resp = ui.interact(br, egui::Id::new(("rep_tool", id.as_str(), k)), egui::Sense::click()).on_hover_text(*tip);
+            let resp = ui.interact(br, egui::Id::unique(("rep_tool", id.as_str(), k)), egui::Sense::click()).on_hover_text(*tip);
             let ink = if resp.hovered() { if *danger { theme::REP_RED_600 } else { accent } } else { theme::REP_SLATE_900 };
             p.text(br.center(), egui::Align2::CENTER_CENTER, *label, egui::FontId::new(theme::REP_TOOLS_TEXT, egui::FontFamily::Proportional), ink);
             if resp.clicked() {
@@ -779,16 +779,16 @@ fn draw_block(ui: &mut egui::Ui, sel: SelCtx, block: &mut DesignBlock, at: egui:
     // the U4/U5 freeform layout: the right edge sets the width, the bottom edge the height
     if !block.kind.full_width_only() {
         let strip = egui::Rect::from_min_max(egui::pos2(rect.right() - theme::REP_EDGE_GRAB * 0.5, rect.top() + th_tools()), egui::pos2(rect.right() + theme::REP_EDGE_GRAB * 0.5, rect.bottom()));
-        let e = ui.interact(strip, egui::Id::new(("rep_width", id.as_str())), egui::Sense::drag()).on_hover_text(words::WIDTH_TIP);
+        let e = ui.interact(strip, egui::Id::unique(("rep_width", id.as_str())), egui::Sense::drag()).on_hover_text(words::WIDTH_TIP);
         if e.hovered() || e.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
         }
         if let (true, Some(p)) = (e.dragged(), e.interact_pointer_pos()) {
-            let line_w = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("rep_inner_w"))).unwrap_or(w);
+            let line_w = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique("rep_inner_w"))).unwrap_or(w);
             acts.push(RepAct::Width(id.clone(), (p.x - at.x + theme::REP_ROW_GAP * 0.5) / line_w.max(1.0) * 100.0));
         }
         let strip = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - theme::REP_EDGE_GRAB * 0.5), egui::pos2(rect.right() - theme::REP_EDGE_GRAB * 0.5, rect.bottom() + theme::REP_EDGE_GRAB * 0.5));
-        let e = ui.interact(strip, egui::Id::new(("rep_height", id.as_str())), egui::Sense::drag()).on_hover_text(words::HEIGHT_TIP);
+        let e = ui.interact(strip, egui::Id::unique(("rep_height", id.as_str())), egui::Sense::drag()).on_hover_text(words::HEIGHT_TIP);
         if e.hovered() || e.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
         }
@@ -808,13 +808,14 @@ fn th_tools() -> f32 {
 /// A text box typed in place, in the block's own type: no frame, the page's ink. Returns whether a lone "/" was typed (the
 /// insert menu opens, as typing / in the prototype does).
 fn edit_box(ui: &mut egui::Ui, text: &mut String, size: f32, family: egui::FontFamily, colour: egui::Color32, leading: f32, w: f32, hint: &str, focus: bool, multiline: bool) -> bool {
-    let mut layouter = |ui: &egui::Ui, s: &str, wrap: f32| {
+    let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, wrap: f32| {
+            let s = s.as_str();
         let mut job = egui::text::LayoutJob::single_section(s.to_string(), fmt(size, family.clone(), colour, leading));
         job.wrap.max_width = wrap;
-        ui.fonts(|f| f.layout_job(job))
+        ui.fonts_mut(|f| f.layout_job(job))
     };
     let edit = if multiline { egui::TextEdit::multiline(text).desired_rows(1) } else { egui::TextEdit::singleline(text) };
-    let resp = ui.add(edit.frame(false).margin(egui::Margin::ZERO).desired_width(w).hint_text(egui::RichText::new(hint).size(size).color(theme::REP_SLATE_400)).layouter(&mut layouter));
+    let resp = ui.add(edit.frame(egui::Frame::NONE).margin(egui::epaint::MarginF32::ZERO).desired_width(w).hint_text(egui::RichText::new(hint).size(size).color(theme::REP_SLATE_400)).layouter(&mut layouter));
     if focus {
         resp.request_focus();
     }
@@ -841,7 +842,7 @@ fn block_content(ui: &mut egui::Ui, block: &mut DesignBlock, selected: bool, foc
             }
             s.format.extra_letter_spacing = size * tracking;
         }
-        let g = ui.fonts(|f| f.layout_job(job));
+        let g = ui.fonts_mut(|f| f.layout_job(job));
         ui.add(egui::Label::new(g).selectable(false).sense(egui::Sense::hover()));
         missing_note(ui, &missing, bx);
     };
@@ -884,11 +885,11 @@ fn block_content(ui: &mut egui::Ui, block: &mut DesignBlock, selected: bool, foc
             });
             ui.add_space(theme::REP_CALLOUT_PAD);
             let r = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), top), egui::pos2(ui.max_rect().left() + w, ui.cursor().top()));
-            let rd = egui::Rounding::same(theme::REP_ROUNDED_LG);
+            let rd = egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG);
             let bar = egui::Rect::from_min_max(r.min, egui::pos2(r.left() + theme::REP_CALLOUT_BAR, r.bottom()));
             ui.painter().set(
                 bg,
-                egui::Shape::Vec(vec![egui::Shape::rect_filled(r, rd, bx.ink.callout), egui::Shape::rect_filled(bar, egui::Rounding { nw: rd.nw, sw: rd.sw, ne: 0.0, se: 0.0 }, accent)]),
+                egui::Shape::Vec(vec![egui::Shape::rect_filled(r, rd, bx.ink.callout), egui::Shape::rect_filled(bar, egui::epaint::CornerRadiusF32 { nw: rd.nw, sw: rd.sw, ne: 0.0, se: 0.0 }, accent)]),
             );
         }
         DesignBlockKind::Columns { left, right } => {
@@ -912,11 +913,11 @@ fn block_content(ui: &mut egui::Ui, block: &mut DesignBlock, selected: bool, foc
                 hs[k] = c.min_rect().height() + 2.0 * theme::REP_COLS_PAD + 2.0;
             }
             let h = hs[0].max(hs[1]);
-            let rd = egui::Rounding::same(theme::REP_ROUNDED_LG);
+            let rd = egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG);
             let shapes = (0..2)
                 .flat_map(|k| {
                     let r = egui::Rect::from_min_size(egui::pos2(x0 + k as f32 * (cw + theme::REP_COLS_GAP), top), egui::vec2(cw, h));
-                    [egui::Shape::rect_filled(r, rd, theme::REP_SLATE_50), egui::Shape::rect_stroke(r.shrink(0.5), rd, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200))]
+                    [egui::Shape::rect_filled(r, rd, theme::REP_SLATE_50), egui::Shape::rect_stroke(r.shrink(0.5), rd, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200), egui::StrokeKind::Middle)]
                 })
                 .collect();
             ui.painter().set(bg, egui::Shape::Vec(shapes));
@@ -971,13 +972,13 @@ fn kpi_strip(ui: &mut egui::Ui, measures: &[String], w: f32, bx: &BlockCtx) {
     let label_h = line_h(theme::REP_KPI_LABEL);
     let value_h = line_h(theme::REP_KPI_VALUE);
     let card_h = 2.0 * theme::REP_KPI_PAD + 2.0 + label_h + theme::REP_KPI_VALUE_TOP + value_h;
-    let rd = egui::Rounding::same(theme::REP_ROUNDED_LG);
+    let rd = egui::epaint::CornerRadiusF32::same(theme::REP_ROUNDED_LG);
     let mut missing = Vec::new();
     for (k, m) in measures.iter().enumerate() {
         let (row, col) = (k / cols, k % cols);
         let r = egui::Rect::from_min_size(egui::pos2(x0 + col as f32 * (cw + theme::REP_KPI_GAP), top + row as f32 * (card_h + theme::REP_KPI_GAP)), egui::vec2(cw, card_h));
-        ui.painter().rect(r.shrink(0.5), rd, theme::REP_SLATE_50, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200));
-        let lg = ui.fonts(|f| f.layout_job(caps_job(&m.replace('_', " "), theme::REP_KPI_LABEL, theme::family_semibold(), theme::REP_SLATE_500, theme::REP_TRACKING_WIDER)));
+        ui.painter().rect(r.shrink(0.5), rd, theme::REP_SLATE_50, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200), egui::StrokeKind::Middle);
+        let lg = ui.fonts_mut(|f| f.layout_job(caps_job(&m.replace('_', " "), theme::REP_KPI_LABEL, theme::family_semibold(), theme::REP_SLATE_500, theme::REP_TRACKING_WIDER)));
         let inner_w = cw - 2.0 * theme::REP_KPI_PAD - 2.0;
         let lp = egui::pos2(r.left() + 1.0 + theme::REP_KPI_PAD, r.top() + 1.0 + theme::REP_KPI_PAD);
         ui.painter().with_clip_rect(r.shrink(1.0)).galley(lp, lg, theme::REP_SLATE_500);
@@ -1077,7 +1078,7 @@ fn draw_table(ui: &mut egui::Ui, t: &TableText, w: f32, limit: usize, _accent: e
         clip.hline(outer.x_range(), y + 0.5, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200));
         y += 1.0;
     }
-    clip.rect_stroke(outer.shrink(0.5), 0.0, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200));
+    clip.rect_stroke(outer.shrink(0.5), 0.0, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200), egui::StrokeKind::Middle);
     ui.allocate_rect(outer, egui::Sense::hover());
     let total = t.rows.len();
     if total > rows.len() {
@@ -1095,7 +1096,7 @@ fn chart_block(ui: &mut egui::Ui, id: &str, w: f32, bx: &BlockCtx) {
     let Some(view) = bx.items.get(&crate::app::report_item_id(id)) else {
         return say(ui, words::WORKING, theme::REP_SLATE_400);
     };
-    let h = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new(("rep_chart_h", id)))).unwrap_or_else(|| (w * theme::REP_CHART_RATIO).clamp(theme::REP_CHART_MIN_H, theme::REP_CHART_MAX_H));
+    let h = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::unique(("rep_chart_h", id)))).unwrap_or_else(|| (w * theme::REP_CHART_RATIO).clamp(theme::REP_CHART_MIN_H, theme::REP_CHART_MAX_H));
     match (&view.data, &view.error) {
         (_, Some(e)) => say(ui, &format!("Could not be calculated: {e}"), bx.ink.bad),
         (None, None) => say(ui, words::WORKING, theme::REP_SLATE_400),
@@ -1104,7 +1105,7 @@ fn chart_block(ui: &mut egui::Ui, id: &str, w: f32, bx: &BlockCtx) {
             let (divisor, decimals, unit) = view.scale.clone().unwrap_or((1.0, 2, String::new()));
             let opts = micro_parquet::charts::layout::LayoutOpts { dark: false, divisor, decimals, unit, bare: false, colours: None };
             ui.allocate_ui(egui::vec2(w, h), |ui| {
-                let _ = crate::ui::chart_render::show_chart_with(ui, egui::Id::new(("rep_chart", id)), data, &opts, Some(h), None);
+                let _ = crate::ui::chart_render::show_chart_with(ui, egui::Id::unique(("rep_chart", id)), data, &opts, Some(h), None);
             });
         }
         (Some(ItemData::Extended(e)), _) => {
@@ -1145,7 +1146,7 @@ fn drag_feedback(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, dra
     let pos = ui.input(|i| i.pointer.latest_pos());
     let down = ui.input(|i| i.pointer.primary_down());
     let target = pos.and_then(|p| block_rects.iter().find(|(id, r)| id != drag_id && r.contains(p)).map(|(id, r)| (id.clone(), *r, crate::ui::shell6::report_drop_side(*r, p))));
-    let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("rep_drop")));
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("rep_drop")));
     if let Some((_, r, side)) = &target {
         let t = theme::REP_DROP_LINE;
         let mark = match side {
@@ -1154,7 +1155,7 @@ fn drag_feedback(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, dra
             DropSide::Above => egui::Rect::from_min_max(egui::pos2(r.left(), r.top() - t), egui::pos2(r.right(), r.top())),
             DropSide::Below => egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom()), egui::pos2(r.right(), r.bottom() + t)),
         };
-        painter.rect_filled(mark, egui::Rounding::same(2.0), accent);
+        painter.rect_filled(mark, egui::epaint::CornerRadiusF32::same(2.0), accent);
     }
     if pos.is_some() {
         let label = state.report.index_of(drag_id).and_then(|i| state.report.blocks.get(i)).map(|b| b.kind.label()).unwrap_or("Block");
@@ -1165,7 +1166,7 @@ fn drag_feedback(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, dra
             Some((_, _, DropSide::Below)) => format!("{label}: a line of its own below"),
             None => format!("Moving {label}"),
         };
-        egui::show_tooltip_at_pointer(ui.ctx(), ui.layer_id(), egui::Id::new("rep_drag_tip"), |ui| {
+        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("rep_drag_tip"), egui::PopupAnchor::Pointer).show(|ui| {
             ui.label(w);
         });
     }

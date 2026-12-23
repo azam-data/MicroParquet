@@ -37,7 +37,7 @@ fn check(native: f32, zoom: f32, dark: bool, pages: &[Panel6], fails: &mut Vec<S
             r.app.activate_panel6(page);
             r.draw(3);
             crate::ui::tests::settle(&mut r.app);
-            let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+            let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
             let u = uncovered(&r.ctx, out);
             assert_eq!(u.size, (1920, 1040), "the window is the owner's 1920 x 1040 pixels");
             if u.count > 0 {
@@ -80,7 +80,7 @@ fn every_window_pixel_is_painted_in_the_classic_layout() {
         r.input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1040.0) / zoom));
         r.draw(3);
         crate::ui::tests::settle(&mut r.app);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let u = uncovered(&r.ctx, out);
         if u.count > 0 {
             fails.push(format!("Classic layout at App {zoom}: {u}"));

@@ -233,7 +233,7 @@ fn r12_long_text_wraps_inside_the_a4_portrait_page_r11_fix_kept() {
         let mut shown = Vec::new();
         for _ in 0..3 {
             crate::ui::tests::settle(&mut rig.app);
-            let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+            let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
             shown.clear();
             for s in &out.shapes {
                 galleys(&s.shape, &mut shown);
@@ -268,7 +268,7 @@ fn r12_write_shots() {
         rig.app.activate_panel6(Panel6::ReportStudio);
         pump_until(&mut rig, "the report's numbers are worked out", &engine_ready);
         rig.draw(3);
-        let out = rig.ctx.run(rig.input.clone(), |c| rig.app.frame_ui(c));
+        let out = rig.ctx.run_ui(rig.input.clone(), |c| rig.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("r12_{}_{dark}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&rig.ctx, out, &json, dark);
         let png = out_dir.join(format!("report{}.png", if dark { "-dark" } else { "" }));

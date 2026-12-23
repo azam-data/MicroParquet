@@ -62,7 +62,7 @@ impl Rig {
         let mut last = None;
         for _ in 0..n {
             settle(&mut self.app);
-            let out = self.ctx.run(self.input.clone(), |c| self.app.frame_ui(c));
+            let out = self.ctx.run_ui(self.input.clone(), |c| self.app.frame_ui(c));
             last = Some(collect_painted(&out.shapes));
         }
         settle(&mut self.app);
@@ -73,7 +73,7 @@ impl Rig {
         let mut i = self.input.clone();
         i.events = events;
         settle(&mut self.app);
-        let out = self.ctx.run(i, |c| self.app.frame_ui(c));
+        let out = self.ctx.run_ui(i, |c| self.app.frame_ui(c));
         collect_painted(&out.shapes)
     }
 
@@ -197,7 +197,7 @@ fn a_full_pivot_with_long_names_and_two_values_has_its_chips_toggles_and_preview
         let at = rig.rects().right.center();
         let mut p = p;
         for _ in 0..4 {
-            p = rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -400.0), modifiers: egui::Modifiers::NONE }]);
+            p = rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -400.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         }
         let p2 = rig.draw(4);
         let _ = p;
@@ -216,7 +216,7 @@ fn a_full_pivot_with_long_names_and_two_values_has_its_chips_toggles_and_preview
         rig.draw(8);
         let at = rig.rects().right.center();
         for _ in 0..3 {
-            rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -400.0), modifiers: egui::Modifiers::NONE }]);
+            rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -400.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         }
         let p = rig.draw(4);
         let b = rig.rects();
@@ -256,7 +256,7 @@ fn the_field_menu_adds_a_field_to_rows_columns_values_and_filters() {
         for t in ["Conventional", "Islami", "Values of Bank"] {
             assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, b.popup)), "{what}: '{t}' is in the checklist {:?}", b.popup);
         }
-        assert!(inside(b.popup, rig.ctx.screen_rect()), "{what}: the checklist is inside the window");
+        assert!(inside(b.popup, rig.ctx.content_rect()), "{what}: the checklist is inside the window");
         let used = p.boxes.iter().filter(|(t, _)| t == "Filter, Columns").count();
         assert_eq!(used, 1, "{what}: the list says Bank is in Filter and Columns");
     }
@@ -505,7 +505,7 @@ fn the_cl_migration_dialog_picks_the_months_and_columns_and_keeps_everything_ins
         let p = rig.draw(3);
         let sep = p.boxes.iter().filter(|(t, _)| t == "Sep").map(|(_, b)| *b).max_by(|a, b| a.top().total_cmp(&b.top())).expect("the list offers the tab Sep");
         let oct = p.boxes.iter().filter(|(t, bx)| t == "Oct" && bx.top() > prev_combo.bottom()).map(|(_, b)| *b).last().expect("and the tab Oct");
-        assert!(inside(oct, rig.ctx.screen_rect()) && inside(sep, rig.ctx.screen_rect()), "{what}: the list is inside the window");
+        assert!(inside(oct, rig.ctx.content_rect()) && inside(sep, rig.ctx.content_rect()), "{what}: the list is inside the window");
         rig.click(oct.center());
         assert_eq!(rig.app.cl_migration.prev_tab, 1, "{what}: the choice was taken");
         // the same tab twice cannot be built, and the dialog says so
@@ -539,13 +539,13 @@ fn the_cl_migration_tab_shades_upgrades_green_and_downgrades_amber_on_the_right_
         let amber = theme::migration_fill(&tk, micro_parquet::banking::Shade::Downgrade).expect("amber");
         let table_top = theme::TOP_BAR_H + theme::TAB_STRIP_H;
         let cells = |fill: egui::Color32| -> Vec<egui::Rect> {
-            p.rects.iter().filter(|(r, f)| *f == fill && r.top() > table_top && r.bottom() < rig.ctx.screen_rect().bottom() - theme::STATUS_BAR_H && (r.height() - theme::DATA_ROW_H).abs() < theme::SPACE_L).map(|(r, _)| *r).collect()
+            p.rects.iter().filter(|(r, f)| *f == fill && r.top() > table_top && r.bottom() < rig.ctx.content_rect().bottom() - theme::STATUS_BAR_H && (r.height() - theme::DATA_ROW_H).abs() < theme::SPACE_L).map(|(r, _)| *r).collect()
         };
         let (g, a) = (cells(green), cells(amber));
         assert_eq!(g.len(), 1, "{what}: one upgrade (DF to STD): {g:?}");
         assert_eq!(a.len(), 2, "{what}: two downgrades (STD to SMA, SS to DF): {a:?}");
         // each shaded cell is under the heading of its column and beside the label of its row
-        let right_edge = rig.ctx.screen_rect().right() - theme::RIGHT_PANEL_W;
+        let right_edge = rig.ctx.content_rect().right() - theme::RIGHT_PANEL_W;
         let heading = |name: &str| p.boxes.iter().filter(|(t, bx)| t == name && bx.top() > table_top && bx.right() < right_edge).map(|(_, b)| *b).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap_or_else(|| panic!("{what}: heading {name}"));
         let row_label = |name: &str, near: egui::Rect| p.boxes.iter().filter(|(t, bx)| t == name && bx.center().y > near.top() && bx.center().y < near.bottom() && bx.center().x < near.left()).map(|(_, b)| *b).next();
         let under = |cell: egui::Rect, col: &str| {
@@ -568,7 +568,7 @@ fn the_cl_migration_tab_shades_upgrades_green_and_downgrades_amber_on_the_right_
         assert!(row_label("STD", *a.iter().find(|c| heading("SMA").center().x > c.left() && heading("SMA").center().x < c.right()).expect("the SMA cell")).is_some(), "{what}: STD to SMA is in the STD row");
         assert!(row_label("SS", *a.iter().find(|c| heading("DF").center().x > c.left() && heading("DF").center().x < c.right()).expect("the DF cell")).is_some(), "{what}: SS to DF is in the SS row");
         // nothing outside the table is tinted: no shaded rect leaves the table area
-        let screen = rig.ctx.screen_rect();
+        let screen = rig.ctx.content_rect();
         assert!(g.iter().chain(a.iter()).all(|r| inside(*r, screen)), "{what}");
         // a tab that is not a matrix has no shading
         rig.app.active_tab = 0;
@@ -642,7 +642,7 @@ pub(crate) fn assert_analyse_lists(rig: &mut Rig, section: &str, tool: &str) {
     let head = p.boxes.iter().rev().find(|(t, b)| t.contains(section) && b.top() > bar.bottom() - 1.0).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the heading '{section}' in the Analyse menu"));
     let p = crate::ui::render_tests_p8::click_rect(rig, head);
     let item = p.boxes.iter().rev().find(|(t, _)| t.contains(tool)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: '{tool}' under '{section}' in the Analyse menu"));
-    let screen = rig.ctx.screen_rect();
+    let screen = rig.ctx.content_rect();
     assert!(item.left() >= screen.left() && item.right() <= screen.right() && item.bottom() <= screen.bottom(), "{what}: '{tool}' {item:?} is on screen");
 }
 
@@ -730,13 +730,13 @@ fn a_breached_limit_tints_its_row_in_the_danger_colour_under_the_right_headings(
         // a wide table: close the right panel and scroll to the right end
         rig.app.show_steps_sidebar = false;
         let id = rig.app.tabs.last().map(|t| t.id).expect("id");
-        rig.ctx.data_mut(|d| d.insert_temp(egui::Id::new(("grid_scroll_x", id)), 10_000.0f32));
+        rig.ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("grid_scroll_x", id)), 10_000.0f32));
         rig.draw(4);
         let p = rig.draw(3);
         let tk = *theme::tokens(false);
         let danger = theme::migration_fill(&tk, micro_parquet::banking::Shade::Breach).expect("danger fill");
         let table_top = theme::TOP_BAR_H + theme::TAB_STRIP_H;
-        let cells: Vec<egui::Rect> = p.rects.iter().filter(|(r, f)| *f == danger && r.top() > table_top && r.bottom() < rig.ctx.screen_rect().bottom() - theme::STATUS_BAR_H && (r.height() - theme::DATA_ROW_H).abs() < theme::SPACE_L).map(|(r, _)| *r).collect();
+        let cells: Vec<egui::Rect> = p.rects.iter().filter(|(r, f)| *f == danger && r.top() > table_top && r.bottom() < rig.ctx.content_rect().bottom() - theme::STATUS_BAR_H && (r.height() - theme::DATA_ROW_H).abs() < theme::SPACE_L).map(|(r, _)| *r).collect();
         assert_eq!(cells.len(), 3, "{what}: the percentage, the limit and the flag of the one breached row: {cells:?}");
         let top = cells.iter().map(|c| c.top()).fold(f32::MAX, f32::min);
         assert!(cells.iter().all(|c| (c.top() - top).abs() < 1.0), "{what}: all three are in the same row: {cells:?}");
@@ -922,12 +922,12 @@ fn the_ftp_dialog_chooses_the_curve_source_and_the_step_prices_each_deal_on_its_
         let p = rig.draw(4);
         let body_at = r.body.center();
         for _ in 0..3 {
-            rig.step(vec![egui::Event::PointerMoved(body_at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -600.0), modifiers: egui::Modifiers::NONE }]);
+            rig.step(vec![egui::Event::PointerMoved(body_at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -600.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         }
         let scrolled = rig.draw(2);
         assert!(scrolled.boxes.iter().any(|(t, bx)| t.contains("Benchmark Yield Curve") && inside(*bx, r.window)), "{what}: the typed curve is there when it is chosen");
         for _ in 0..3 {
-            rig.step(vec![egui::Event::PointerMoved(body_at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, 900.0), modifiers: egui::Modifiers::NONE }]);
+            rig.step(vec![egui::Event::PointerMoved(body_at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, 900.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         }
         let _ = rig.draw(3);
         let _ = p;
@@ -941,7 +941,7 @@ fn the_ftp_dialog_chooses_the_curve_source_and_the_step_prices_each_deal_on_its_
         let at = r.body.center();
         let scroll_down = |rig: &mut Rig| {
             for _ in 0..3 {
-                rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -600.0), modifiers: egui::Modifiers::NONE }]);
+                rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -600.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
             }
             rig.draw(2)
         };
@@ -1022,7 +1022,7 @@ fn shock_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
 
 fn scroll_dialog_to_bottom(rig: &mut Rig, body: egui::Rect) -> Painted {
     for _ in 0..4 {
-        rig.step(vec![egui::Event::PointerMoved(body.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -700.0), modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(body.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -700.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     }
     rig.draw(2)
 }
@@ -1053,7 +1053,7 @@ fn the_rate_shock_dialog_takes_a_repricing_date_a_beta_file_and_a_floor_and_make
         let at = rep.boxes.iter().filter(|(t, _)| t == "Side").map(|(_, b)| b.center()).last().expect("the list is open");
         let mut rep = rep;
         for _ in 0..3 {
-            rep = rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -300.0), modifiers: egui::Modifiers::NONE }]);
+            rep = rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -300.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
         }
         let _ = rep;
         let rep = rig.draw(2);
@@ -1065,7 +1065,7 @@ fn the_rate_shock_dialog_takes_a_repricing_date_a_beta_file_and_a_floor_and_make
         let p = rig.draw(2);
         let beta = click_text(&mut rig, &p, "(none: every product 100%)", egui::Rect::EVERYTHING);
         let pick = beta.boxes.iter().filter(|(t, _)| t == "deposit_betas").map(|(_, b)| *b).last().expect("the list offers the file");
-        assert!(inside(pick, rig.ctx.screen_rect()), "{what}: the list of files is inside the window");
+        assert!(inside(pick, rig.ctx.content_rect()), "{what}: the list of files is inside the window");
         rig.click(pick.center());
         assert_eq!(rig.app.shock.beta_file, "deposit_betas", "{what}");
         rig.app.shock.product_col = "Product".into();
@@ -1141,7 +1141,7 @@ fn the_repricing_gap_tab_shows_its_table_inside_the_window_and_the_note_counts_u
         // the message is drawn in the status bar inside the window
         let msg = p.boxes.iter().find(|(t, _)| t.contains("not in the beta file")).map(|(_, b)| *b);
         if let Some(b) = msg {
-            assert!(inside(b, rig.ctx.screen_rect()), "{what}: the status message {b:?} is inside the window");
+            assert!(inside(b, rig.ctx.content_rect()), "{what}: the status message {b:?} is inside the window");
         }
         micro_parquet::betas::set_betas_dir_override(None);
     }
@@ -1476,10 +1476,8 @@ fn strip(rig: &Rig) -> crate::ui::tabs::TabStripReport {
 
 fn press_key(rig: &mut Rig, key: egui::Key, modifiers: egui::Modifiers) {
     let ev = |pressed| egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers };
-    rig.input.modifiers = modifiers;
-    rig.step(vec![ev(true)]);
-    rig.step(vec![ev(false)]);
-    rig.input.modifiers = egui::Modifiers::NONE;
+    rig.step(vec![egui::Event::ModifiersChanged(modifiers), ev(true)]);
+    rig.step(vec![ev(false), egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
     rig.draw(3);
 }
 
@@ -1569,7 +1567,7 @@ const LONG: &str = "Exposure by counterparty and sector, Bangladesh Bank return,
 fn assert_strip_fits(rig: &Rig, what: &str) {
     let r = strip(rig);
     assert!(!r.cells.is_empty(), "{what}");
-    let screen = rig.ctx.screen_rect();
+    let screen = rig.ctx.content_rect();
     for c in &r.cells {
         assert!(c.shown.chars().count() <= 24, "{what}: '{}' is at most 24 characters", c.shown);
         assert!(inside(c.label, c.tab), "{what}: the label {:?} of '{}' is inside its tab {:?}", c.label, c.shown, c.tab);
@@ -1608,7 +1606,7 @@ fn i18_tab_names_are_cut_at_24_characters_with_the_full_name_on_hover_and_no_lab
         }
         // the full name is on hover
         let r = strip(&rig);
-        let c = r.cells.iter().find(|c| c.full.starts_with(LONG) && inside(c.tab, rig.ctx.screen_rect())).expect("a long tab in view");
+        let c = r.cells.iter().find(|c| c.full.starts_with(LONG) && inside(c.tab, rig.ctx.content_rect())).expect("a long tab in view");
         let at = c.tab.center();
         let full_name = c.full.clone();
         rig.input.time = Some(10.0);
@@ -1714,7 +1712,7 @@ fn i19_edit_pivot_reopens_the_dialog_filled_and_saves_into_the_same_tab() {
         assert_eq!(before_cols, vec!["Bucket", "Sum of Balance"], "{what}");
         // the bar is there with the button, inside the window
         let bar = rig.app.pivot_bar.rects.clone();
-        assert!(bar.edit.is_positive() && inside(bar.edit, bar.bar) && inside(bar.bar, rig.ctx.screen_rect()), "{what}: the Edit pivot button {:?} is in the bar {:?}", bar.edit, bar.bar);
+        assert!(bar.edit.is_positive() && inside(bar.edit, bar.bar) && inside(bar.bar, rig.ctx.content_rect()), "{what}: the Edit pivot button {:?} is in the bar {:?}", bar.edit, bar.bar);
         // another tab has no such bar
         rig.app.active_tab = 0;
         rig.draw(3);
@@ -1777,7 +1775,7 @@ fn i20_a_filters_field_gets_a_picker_above_the_pivot_that_limits_it_in_place() {
         rig.click(chip.center());
         rig.draw(8);
         let popup = rig.app.pivot_bar.rects.popup;
-        assert!(popup.is_positive() && inside(popup, rig.ctx.screen_rect()), "{what}: the checklist {popup:?} is in the window");
+        assert!(popup.is_positive() && inside(popup, rig.ctx.content_rect()), "{what}: the checklist {popup:?} is in the window");
         let p = rig.draw(2);
         for t in ["Values of Bank", "All", "Conventional", "Islami", "Done"] {
             assert!(p.boxes.iter().any(|(x, bx)| x == t && inside(*bx, popup)), "{what}: '{t}' is in the checklist");
@@ -1855,8 +1853,8 @@ fn copied_in(rig: &mut Rig, events: Vec<egui::Event>) -> Option<String> {
     let mut i = rig.input.clone();
     i.events = events;
     settle(&mut rig.app);
-    let out = rig.ctx.run(i, |c| rig.app.frame_ui(c));
-    let t = out.platform_output.copied_text;
+    let out = rig.ctx.run_ui(i, |c| rig.app.frame_ui(c));
+    let t = out.platform_output.commands.iter().rev().find_map(|c| match c { egui::OutputCommand::CopyText(t) => Some(t.clone()), _ => None }).unwrap_or_default();
     if t.is_empty() { None } else { Some(t) }
 }
 

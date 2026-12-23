@@ -29,10 +29,10 @@ fn tone_colours(dark: bool, tone: BadgeTone) -> (egui::Color32, egui::Color32, &
 /// Non-interactive status badge pairing soft fill, crisp foreground, and status icon prefix.
 pub fn status_badge(ui: &mut egui::Ui, label: &str, tone: BadgeTone) -> egui::Response {
     let (fg, bg, prefix) = tone_colours(ui.visuals().dark_mode, tone);
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(bg)
-        .rounding(egui::Rounding::same(radius::CHIP))
-        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CHIP))
+        .inner_margin(egui::epaint::MarginF32::symmetric(6.0, 2.0))
         .show(ui, |ui| {
             ui.label(
                 egui::RichText::new(format!("{prefix}{label}"))
@@ -51,10 +51,10 @@ pub fn delta_pill(ui: &mut egui::Ui, arrow: &str, text: &str, tone: BadgeTone) -
     } else {
         format!("{arrow} {text}")
     };
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(bg)
-        .rounding(egui::Rounding::same(radius::CHIP))
-        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CHIP))
+        .inner_margin(egui::epaint::MarginF32::symmetric(6.0, 2.0))
         .show(ui, |ui| {
             ui.label(egui::RichText::new(shown).size(type_scale::CAPTION).color(fg))
         })
@@ -81,7 +81,7 @@ pub fn chip(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
         egui::Button::new(egui::RichText::new(label).size(type_scale::CAPTION).color(fg))
             .fill(fill)
             .stroke(egui::Stroke::new(stroke::HAIRLINE, border))
-            .rounding(egui::Rounding::same(radius::PILL)),
+            .corner_radius(egui::epaint::CornerRadiusF32::same(radius::PILL)),
     );
     paint_focus_ring(ui, &resp, radius::PILL);
     resp
@@ -105,11 +105,11 @@ pub fn filter_pill(ui: &mut egui::Ui, field: &str, value: &str, active: bool, re
     };
     let mut clicked = false;
     let mut removed = false;
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(fill)
         .stroke(egui::Stroke::new(stroke::HAIRLINE, border))
-        .rounding(egui::Rounding::same(radius::PILL))
-        .inner_margin(egui::Margin::symmetric(spacing::SM, 3.0))
+        .corner_radius(egui::epaint::CornerRadiusF32::same(radius::PILL))
+        .inner_margin(egui::epaint::MarginF32::symmetric(spacing::SM, 3.0))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = spacing::XS;

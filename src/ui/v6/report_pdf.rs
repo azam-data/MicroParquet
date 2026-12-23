@@ -147,25 +147,25 @@ impl MicroParquetApp {
 /// between the header and the footer; it returns the buttons' clicks. Returns (closed by ✕, scrim or Escape, what the body returned).
 fn dialog<R>(ctx: &egui::Context, m: &Mc, id: &'static str, title: &str, rects: &mut Vec<(String, egui::Rect)>, body: impl FnOnce(&mut egui::Ui, f32, &mut Vec<(String, egui::Rect)>) -> R) -> (bool, Option<R>) {
     let c = &m.c;
-    let screen = ctx.screen_rect();
-    let width = theme::LINK_DLG_W.min(screen.width() - 2.0 * theme::LINK_DLG_SCREEN_PAD);
+    let screen = ctx.content_rect();
+    let width = theme::framed_inner_w(theme::LINK_DLG_W.min(screen.width() - 2.0 * theme::LINK_DLG_SCREEN_PAD), 0.0);
     let mut close = false;
-    egui::Area::new(egui::Id::new((id, "scrim"))).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
+    egui::Area::new(egui::Id::unique((id, "scrim"))).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
         let (r, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
         ui.painter().rect_filled(r, 0.0, theme::search_scrim(m.dark));
         close |= resp.clicked();
     });
     let head_h = line_h(theme::LINK_DLG_TITLE) + 2.0 * theme::LINK_DLG_HEAD_PAD.y + 1.0;
-    let frame = egui::Frame::none().fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).rounding(egui::Rounding::same(theme::PROTO_DIALOG_RADIUS)).shadow(m.shadow_lg);
+    let frame = egui::Frame::NONE.fill(c.surface).stroke(egui::Stroke::new(1.0_f32, c.border)).corner_radius(egui::epaint::CornerRadiusF32::same(theme::PROTO_DIALOG_RADIUS)).shadow(m.shadow_lg);
     let mut out = None;
-    let win = egui::Window::new(id).id(egui::Id::new(id)).title_bar(false).collapsible(false).resizable(false).order(egui::Order::Foreground).pivot(egui::Align2::CENTER_CENTER).fixed_pos(screen.center()).min_width(width).max_width(width).frame(frame).show(ctx, |ui| {
+    let win = egui::Window::new(id).id(egui::Id::unique(id)).title_bar(false).collapsible(false).resizable(false).order(egui::Order::Foreground).pivot(egui::Align2::CENTER_CENTER).fixed_pos(screen.center()).min_width(width + 2.0 * theme::LINE_W).max_width(width + 2.0 * theme::LINE_W).frame(frame).show(ctx, |ui| {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
         ui.set_width(width);
         let (hr, _) = ui.allocate_exact_size(egui::vec2(width, head_h), egui::Sense::hover());
         let g = galley(ui, title, theme::LINK_DLG_TITLE, theme::family_semibold(), c.text, None);
         ui.painter().galley(egui::pos2(hr.left() + 1.0 + theme::LINK_DLG_HEAD_PAD.x, hr.center().y - g.size().y * 0.5), g, c.text);
         let x = egui::Rect::from_center_size(egui::pos2(hr.right() - 1.0 - theme::LINK_DLG_HEAD_PAD.x - theme::PROTO_CLOSE.x * 0.5, hr.center().y), theme::PROTO_CLOSE);
-        let xr = ui.interact(x, ui.id().with("r2_dlg_x"), egui::Sense::click());
+        let xr = ui.interact(x, ui.scope_id().with("r2_dlg_x"), egui::Sense::click());
         if xr.hovered() {
             ui.painter().rect_filled(x, theme::XS_BTN_RADIUS, c.hover);
         }
@@ -178,7 +178,7 @@ fn dialog<R>(ctx: &egui::Context, m: &Mc, id: &'static str, title: &str, rects: 
     if let Some(r) = win.map(|w| w.response.rect) {
         rects.push(("Dialog".into(), r));
     }
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.memory(|mem| mem.any_popup_open()) {
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !egui::Popup::is_any_open(ctx) {
         close = true;
     }
     (close, out)
@@ -219,7 +219,7 @@ fn preflight_dialog(ctx: &egui::Context, m: &Mc, lines: &[PreflightLine], rects:
             let r = egui::Rect::from_min_size(egui::pos2(row.left() + 1.0 + pad, row.top()), egui::vec2(width - 2.0 - 2.0 * pad, h));
             // the first line is the accent-soft one, the others the elevated, bordered ones
             let (fill, stroke) = if soft { (c.accent_soft, egui::Stroke::NONE) } else { (c.elevated, egui::Stroke::new(1.0_f32, c.border)) };
-            ui.painter().rect(r, egui::Rounding::same(theme::MODEL_RADIUS_LG), fill, stroke);
+            ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::MODEL_RADIUS_LG), fill, stroke, egui::StrokeKind::Middle);
             let inner = r.shrink(theme::LINK_DLG_CHECK_PAD + 1.0);
             ui.painter().galley(inner.min, lg, if soft { c.accent } else { c.text });
             let ink = if !l.judged { c.text } else if l.pass { c.accent } else { c.warn };
@@ -256,8 +256,8 @@ fn burst_dialog(ctx: &egui::Context, m: &Mc, cols: &[String], column: &mut Strin
         // the column
         let cr = row(ui, label_h + theme::MODEL_FIELD_LABEL_GAP + select_h);
         let sel = label(ui, cr, words::COLUMN);
-        let id = ui.id().with("r2_burst_col");
-        let open = ui.memory(|mem| mem.is_popup_open(id));
+        let id = ui.scope_id().with("r2_burst_col");
+        let open = egui::Popup::is_id_open(ui, id);
         field_box(ui, sel, column, egui::FontFamily::Proportional, true, open, true, m);
         let resp = ui.interact(sel, id.with("box"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         rects.push((words::COLUMN.to_string(), sel));

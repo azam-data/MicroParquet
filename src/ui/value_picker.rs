@@ -131,7 +131,7 @@ pub fn picker_body_single(ui: &mut egui::Ui, tk: &theme::Tokens, panel: &mut Pic
 fn picker_body_inner(ui: &mut egui::Ui, tk: &theme::Tokens, panel: &mut PickerPanel, values: &mut Vec<String>, or_blank: &mut bool, allow_blank: bool, order: &SortOrder, buttons: Option<(&str, &str)>) -> PickerOutcome {
     let mut out = PickerOutcome::default();
     let mut rects = PickerRects::default();
-    let frame = egui::Frame::none().stroke(theme::line(tk.border)).rounding(theme::RADIUS_CONTROL).inner_margin(theme::SPACE_S).show(ui, |ui| {
+    let frame = egui::Frame::NONE.stroke(theme::line(tk.border)).corner_radius(theme::RADIUS_CONTROL).inner_margin(theme::SPACE_S).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let shown = shown_values(panel, order);
         ui.horizontal_wrapped(|ui| {

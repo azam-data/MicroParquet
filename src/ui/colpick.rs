@@ -37,7 +37,14 @@ pub fn search_field(ui: &mut egui::Ui, id: egui::Id, n: usize) -> String {
             .hint_text(format!("{}  Search {n} columns\u{2026}", theme::ph::MAGNIFYING_GLASS))
             .desired_width(theme::PICK_SEARCH_W),
     );
+    // egui 0.38 takes the focus away again when the click that opened the list ends: the box asks
+    // for it on the next frame too
+    let opened_key = id.with("pick_search_opened");
     if opened {
+        ui.data_mut(|d| d.insert_temp(opened_key, frame));
+    }
+    let opened_at: u64 = ui.data(|d| d.get_temp(opened_key)).unwrap_or(frame);
+    if frame <= opened_at + 1 {
         resp.request_focus();
     }
     ui.data_mut(|d| {
@@ -58,8 +65,8 @@ pub struct SearchCombo {
 }
 
 impl SearchCombo {
-    pub fn from_id_salt(salt: impl std::hash::Hash) -> Self {
-        SearchCombo { id: egui::Id::new(salt), width: None, height: None, text: egui::WidgetText::default() }
+    pub fn from_id_salt(salt: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        SearchCombo { id: egui::Id::unique(salt), width: None, height: None, text: egui::WidgetText::default() }
     }
     pub fn width(mut self, w: f32) -> Self {
         self.width = Some(w);
@@ -77,7 +84,7 @@ impl SearchCombo {
     pub fn show_ui<R>(self, ui: &mut egui::Ui, n: usize, add: impl FnOnce(&mut egui::Ui, &str) -> R) -> egui::InnerResponse<Option<R>> {
         let id = ui.make_persistent_id(self.id);
         let popup_id = id.with("popup");
-        let open = ui.memory(|m| m.is_popup_open(popup_id));
+        let open = egui::Popup::is_id_open(ui, popup_id);
         // sized and drawn as egui's combo box: `width` is the least width; the chosen text is never cut
         let width = self.width.unwrap_or_else(|| ui.spacing().combo_width);
         let pad = ui.spacing().button_padding;
@@ -90,10 +97,10 @@ impl SearchCombo {
         let inner_h = galley.size().y.max(icon_w);
         let (rect, response) = ui.allocate_exact_size(egui::vec2(inner_w, inner_h) + 2.0 * pad, egui::Sense::click());
         let popup_h = ui.memory(|m| m.area_rect(popup_id)).map_or(theme::PICK_POPUP_GUESS_H, |r| r.height());
-        let below = rect.bottom() + popup_h < ui.ctx().screen_rect().bottom();
+        let below = rect.bottom() + popup_h < ui.ctx().content_rect().bottom();
         if ui.is_rect_visible(rect) {
             let v = if open { ui.visuals().widgets.open } else { *ui.style().interact(&response) };
-            ui.painter().rect(rect.expand(v.expansion), v.rounding, v.weak_bg_fill, v.bg_stroke);
+            ui.painter().rect(rect.expand(v.expansion), v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Middle);
             let inner = rect.shrink2(pad);
             let pos = egui::Align2::LEFT_CENTER.align_size_within_rect(galley.size(), inner).min;
             ui.painter().galley(pos, galley, v.text_color());
@@ -106,11 +113,10 @@ impl SearchCombo {
         // the click that opens the list is not a choice in it
         let opened_now = response.clicked();
         if opened_now {
-            ui.memory_mut(|m| m.toggle_popup(popup_id));
+            egui::Popup::toggle_id(ui, popup_id);
         }
         let list_h = self.height.unwrap_or_else(|| ui.spacing().combo_height);
-        let side = if below { egui::AboveOrBelow::Below } else { egui::AboveOrBelow::Above };
-        let inner = egui::popup::popup_above_or_below_widget(ui, popup_id, &response, side, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+        let inner = crate::ui::kit::overlays::popup_beside(popup_id, &response, !below, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
             ui.set_min_width(width);
             let q = search_field(ui, popup_id, n);
             let search_id = popup_id.with("pick_search_edit");
@@ -125,7 +131,7 @@ impl SearchCombo {
             let clicked = ui.input(|i| i.pointer.any_click());
             let on_search = ui.ctx().read_response(search_id).is_some_and(|r| r.contains_pointer());
             if clicked && !on_search && !opened_now {
-                ui.memory_mut(|m| m.close_popup());
+                egui::Popup::close_all(ui);
             }
             r
         });

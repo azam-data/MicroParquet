@@ -141,7 +141,7 @@ fn g3b_write_shots() {
             r.input.time = Some(r.input.time.unwrap_or(0.0) + 0.1);
             r.draw(1);
         }
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("g3b_{}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("StepLog-Pivots{}.png", if dark { "-dark" } else { "" }));

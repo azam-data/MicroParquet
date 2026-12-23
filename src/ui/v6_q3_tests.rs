@@ -11,7 +11,7 @@ fn shot(r: &mut crate::ui::render_tests_p4::Rig, dir: &std::path::Path, name: &s
     let Some(py) = crate::ui::ds0_harness::python_bin() else { return };
     r.draw(3);
     crate::ui::tests::settle(&mut r.app);
-    let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+    let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
     let json = std::env::temp_dir().join(format!("q3_{}_{name}.json", std::process::id()));
     crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
     let png = dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));
@@ -38,9 +38,9 @@ fn q3_write_the_pictures() {
         pump(&mut r, "the numbers", &ready);
         ins(&mut r, id, InsAct::Tab(InspectorTab::Format));
         shot(&mut r, &dir, "Combo-format", dark);
-        r.ctx.data_mut(|d| d.insert_temp(egui::Id::new(("vis_more_open", id)), true));
+        r.ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("vis_more_open", id)), true));
         shot(&mut r, &dir, "Combo-format-more", dark);
-        r.ctx.data_mut(|d| d.insert_temp(egui::Id::new(("vis_more_open", id)), false));
+        r.ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("vis_more_open", id)), false));
         ins(&mut r, id, InsAct::RefLine(true));
         ins(&mut r, id, InsAct::CalloutText("Dhaka leads book volume".to_string()));
         pump(&mut r, "the numbers", &ready);
@@ -57,7 +57,7 @@ fn q3_combo_and_donut_are_drawn_as_the_prototype_draws_them() {
     ins(&mut r, id, InsAct::Type(VisualType::Donut));
     pump(&mut r, "the numbers", &ready);
     r.draw(2);
-    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::new(("visual", id))).expect("drawn");
+    let shown = crate::ui::chart_render::last_shown(&r.ctx, egui::Id::unique(("visual", id))).expect("drawn");
     let texts: Vec<String> = shown.layout.texts.iter().map(|t| t.text.clone()).collect();
     assert!(texts.iter().any(|t| t == "Total"), "{texts:?}");
     let cats = r.app.chart_tabs.get(&id).expect("chart").data.categories.len();
@@ -78,7 +78,7 @@ fn q3_the_highlight_list_opens_wide_enough_and_picks_a_category() {
     r.draw(3);
     let box_ = hint(&r, crate::ui::v6::visuals_inspector::words::HIGHLIGHT);
     r.click_later(box_.center());
-    assert!(r.ctx.memory(|m| m.any_popup_open()), "the list opened");
+    assert!(egui::Popup::is_any_open(&r.ctx), "the list opened");
     let p = r.draw(2);
     // every category is a row of the list under the box, on one line (no letter-by-letter wrap)
     // (the colour list under the box names Sylhet too, further left: the list's row is the one most to the right)

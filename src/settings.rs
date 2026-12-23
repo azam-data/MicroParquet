@@ -124,7 +124,7 @@ impl Settings {
     pub fn start_zoom(&self, fallback: f32) -> (f32, Option<String>) {
         match self.default_zoom {
             None => (fallback, None),
-            Some(z) if !z.is_finite() => (fallback, Some("The default zoom in settings.json is not a number, so 105% is used.".to_string())),
+            Some(z) if !z.is_finite() => (fallback, Some(format!("The default zoom in settings.json is not a number, so {:.0}% is used.", fallback * 100.0))),
             Some(z) if z > ZOOM_MAX + 1e-4 || z < ZOOM_MIN - 1e-4 => {
                 let c = z.clamp(ZOOM_MIN, ZOOM_MAX);
                 (c, Some(format!("The default zoom in settings.json ({:.0}%) is outside 50% to 200%, so {:.0}% is used.", z * 100.0, c * 100.0)))

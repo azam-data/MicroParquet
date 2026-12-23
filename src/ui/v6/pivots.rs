@@ -201,11 +201,11 @@ impl MicroParquetApp {
                 resp.clone().on_hover_text(words::SORT_LISTS_TIP);
             }
             if label == words::EXPORT {
-                let id = ui.id().with("piv_export_menu");
+                let id = ui.scope_id().with("piv_export_menu");
                 if resp.clicked() {
-                    ui.memory_mut(|mem| mem.toggle_popup(id));
+                    egui::Popup::toggle_id(ui, id);
                 }
-                egui::popup::popup_below_widget(ui, id, &resp, egui::PopupCloseBehavior::CloseOnClick, |ui| {
+                crate::ui::kit::overlays::popup_beside(id, &resp, false, egui::PopupCloseBehavior::CloseOnClick, |ui| {
                     ui.set_min_width(size.x.max(theme::PIV_EXPORT_MENU_W));
                     for (word, text) in words::EXPORTS {
                         if ui.button(text).clicked() {
@@ -231,7 +231,7 @@ impl MicroParquetApp {
         };
         let card = inner;
         ui.painter().add(m.shadow_md.as_shape(card, theme::PIV_CARD_RADIUS));
-        ui.painter().rect(card, egui::Rounding::same(theme::PIV_CARD_RADIUS), c.surface, theme::line(c.border));
+        ui.painter().rect(card, egui::epaint::CornerRadiusF32::same(theme::PIV_CARD_RADIUS), c.surface, theme::line(c.border), egui::StrokeKind::Middle);
         let head_h = theme::PIV_CARD_HEAD_PAD.y * 2.0 + super::model::line_h(theme::PIV_CARD_NAME) + 1.0;
         let head = egui::Rect::from_min_size(card.min, egui::vec2(card.width(), head_h));
         ui.painter().hline(head.x_range(), head.bottom(), theme::line(c.border));
@@ -277,12 +277,12 @@ impl MicroParquetApp {
             if x > bar.right() {
                 break;
             }
-            let resp = ui.interact(r, ui.id().with(("piv_tab", e.tab_idx)), egui::Sense::click());
+            let resp = ui.interact(r, ui.scope_id().with(("piv_tab", e.tab_idx)), egui::Sense::click());
             if on {
                 let border = egui::Color32::from_rgba_unmultiplied(c.accent.r(), c.accent.g(), c.accent.b(), (theme::PIV_TAB_ACTIVE_BORDER_ALPHA * 255.0) as u8);
-                ui.painter().rect(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.accent_soft, theme::line(border));
+                ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::PIV_TAB_RADIUS), c.accent_soft, theme::line(border), egui::StrokeKind::Middle);
             } else if resp.hovered() {
-                ui.painter().rect_filled(r, egui::Rounding::same(theme::PIV_TAB_RADIUS), c.hover);
+                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_TAB_RADIUS), c.hover);
             }
             rects.push((format!("Pivot {}", e.title), r));
             if renaming {
@@ -293,7 +293,7 @@ impl MicroParquetApp {
             ui.painter().galley(egui::pos2(r.left() + theme::PIV_TAB_PAD_X + 1.0, cy - g.size().y * 0.5), g, ink);
             if close_w > 0.0 {
                 let cr = egui::Rect::from_center_size(egui::pos2(r.right() - theme::PIV_TAB_PAD_X - theme::PIV_TAB_CLOSE * 0.5 - 1.0, cy), egui::Vec2::splat(theme::PIV_TAB_CLOSE + 4.0));
-                let cresp = ui.interact(cr, ui.id().with(("piv_tab_x", e.tab_idx)), egui::Sense::click());
+                let cresp = ui.interact(cr, ui.scope_id().with(("piv_tab_x", e.tab_idx)), egui::Sense::click());
                 let alpha = if cresp.hovered() { 1.0 } else { 0.6 };
                 ui.painter().text(cr.center(), egui::Align2::CENTER_CENTER, theme::ph::X, egui::FontId::proportional(theme::PIV_TAB_CLOSE), ink.gamma_multiply(alpha));
                 rects.push((format!("Close {}", e.title), cr));
@@ -324,9 +324,9 @@ impl MicroParquetApp {
             None
         };
         // `pv-btn pv-btn-ghost pv-btn-xs pv-accent font-semibold`: no frame, the accent colour
-        let resp = ui.interact(nr, ui.id().with("piv_new"), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
+        let resp = ui.interact(nr, ui.scope_id().with("piv_new"), if off.is_none() { egui::Sense::click() } else { egui::Sense::hover() });
         if off.is_none() && resp.hovered() {
-            ui.painter().rect_filled(nr, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+            ui.painter().rect_filled(nr, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.hover);
         }
         let ink = if off.is_none() { c.accent } else { c.muted };
         let g = galley(ui, words::NEW_PIVOT, theme::XS_BTN_TEXT, theme::family_semibold(), ink, None);

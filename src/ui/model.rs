@@ -795,7 +795,7 @@ impl MicroParquetApp {
                 for (id, info) in tabs {
                     // a chart tab or one that did not open cannot be picked; a tab that is the other role is refused with its message at OK
                     let why = model::tab_refusal(info);
-                    let item = ui.add_enabled(why.is_none(), egui::SelectableLabel::new(*current == Some(*id), info.title.clone()));
+                    let item = ui.add_enabled(why.is_none(), egui::Button::selectable(*current == Some(*id), info.title.clone()));
                     let item = match &why {
                         Some(w) => item.on_disabled_hover_text(w.clone()),
                         None => item,

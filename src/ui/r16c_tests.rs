@@ -137,7 +137,7 @@ fn r16c_every_page_and_column_names_import_one_table() {
     let pane = p.boxes.iter().find(|(t, _)| t == crate::ui::v6::pdf_import::words::PREVIEW_TITLE).map(|(_, r)| *r).expect("the table pane");
     let at = egui::pos2(pane.left() + 100.0, pane.bottom() + 300.0);
     rig.step(vec![egui::Event::PointerMoved(at)]);
-    rig.step(vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -2000.0), modifiers: egui::Modifiers::NONE }]);
+    rig.step(vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -2000.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     let p = rig.draw(3);
     let _p = click_text(&mut rig, &p, "Read every page like this one", egui::Rect::EVERYTHING);
     assert!(rig.app.pdf_wizard.maker.as_ref().unwrap().recipe.box_table.as_ref().unwrap().every_page);
@@ -228,6 +228,6 @@ fn r16c_saved_recipes_open_in_the_editor_rename_and_delete() {
     let _ = p;
     let mut i = rig.input.clone();
     i.events = vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
-    let _ = rig.ctx.run(i, |c| rig.app.frame_ui(c));
+    let _ = rig.ctx.run_ui(i, |c| rig.app.frame_ui(c));
     assert!(!rig.app.pdf_wizard.recipes_open && rig.app.pdf_wizard.open, "Esc closes the list first, then the page");
 }

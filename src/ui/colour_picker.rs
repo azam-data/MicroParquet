@@ -204,7 +204,7 @@ impl MicroParquetApp {
                         (None, None) => "The automatic colour of its place in the chart.".to_string(),
                     };
                     ui.label(egui::RichText::new(note).color(tk.muted));
-                    let r = ui.add(egui::SelectableLabel::new(own.is_none(), "Automatic")).on_hover_text("The palette slot (or the house colour of this name), as before");
+                    let r = ui.add(egui::Button::selectable(own.is_none(), "Automatic")).on_hover_text("The palette slot (or the house colour of this name), as before");
                     rects.fields.push(("Automatic".to_string(), r.rect));
                     if r.clicked() {
                         chosen = Some(None);
@@ -220,9 +220,9 @@ impl MicroParquetApp {
                             let fill = rgb32(pick.colour().hex(dark));
                             let on = shown == Some(pick);
                             let (rect, r) = ui.allocate_exact_size(egui::vec2(theme::SWATCH, theme::SWATCH), egui::Sense::click());
-                            ui.painter().rect_filled(rect, egui::Rounding::same(theme::RADIUS_CONTROL), fill);
+                            ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), fill);
                             if on {
-                                ui.painter().rect_stroke(rect.expand(theme::SWATCH_ACTIVE_STROKE), egui::Rounding::same(theme::RADIUS_CONTROL), egui::Stroke::new(theme::SWATCH_ACTIVE_STROKE, tk.ink));
+                                ui.painter().rect_stroke(rect.expand(theme::SWATCH_ACTIVE_STROKE), egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), egui::Stroke::new(theme::SWATCH_ACTIVE_STROKE, tk.ink), egui::StrokeKind::Middle);
                             }
                             let label = format!("{} {}", label, tok::HUE_NAMES[hue]);
                             let hexs = tok::hex_text(pick.colour().hex(dark));
@@ -343,7 +343,7 @@ impl MicroParquetApp {
                 egui::Grid::new("house_colour_rows").num_columns(4).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
                     for h in &list {
                         let (rect, r) = ui.allocate_exact_size(egui::vec2(theme::SWATCH, theme::SWATCH), egui::Sense::click());
-                        ui.painter().rect_filled(rect, egui::Rounding::same(theme::RADIUS_CONTROL), rgb32(h.pick.colour().hex(dark)));
+                        ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), rgb32(h.pick.colour().hex(dark)));
                         let r = r.on_hover_text("Change the colour");
                         rects.fields.push((format!("Swatch {}", h.name), r.rect));
                         if r.clicked() {

@@ -354,10 +354,13 @@ impl MicroParquetApp {
                                     ui.label("and");
                                 }
                                 let text = if slot == 0 { &mut c.value } else { &mut c.value2 };
-                                let e = ui.add(egui::TextEdit::singleline(text).desired_width(theme::FIELD_W_VALUE).hint_text(if slot == 0 { hint.to_string() } else { format!("{} (upper limit)", hint) }));
+                                // (the second box's hint is the example alone: "and" before it says it is the upper limit, and egui 0.38
+                                // cuts a hint that is wider than the box, where 0.29 let it run past the box)
+                                let e = ui.add(egui::TextEdit::singleline(text).desired_width(theme::FIELD_W_VALUE).hint_text(hint.to_string()));
+                                let e = if slot == 1 { e.on_hover_text("The upper limit") } else { e };
                                 value_boxes.push((i, slot, e.rect));
                                 let open_here = picker.owner == Some(i) && picker.slot == slot;
-                                let b = ui.add(egui::SelectableLabel::new(open_here, "\u{25be}")).on_hover_text("Choose from the values in the table");
+                                let b = ui.add(egui::Button::selectable(open_here, "\u{25be}")).on_hover_text("Choose from the values in the table");
                                 list_buttons.push((i, slot, b.rect));
                                 if b.clicked() {
                                     if open_here {

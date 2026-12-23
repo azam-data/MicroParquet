@@ -71,10 +71,10 @@ fn caption(ui: &mut egui::Ui, text: &str, c: &ShellColours) {
 /// `p-2.5 rounded-lg pv-elevated border`.
 fn card<R>(ui: &mut egui::Ui, c: &ShellColours, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
     let w = ui.available_width();
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(c.elevated)
         .stroke(th::line(c.border))
-        .rounding(th::CARD_RADIUS_LG)
+        .corner_radius(th::CARD_RADIUS_LG)
         .inner_margin(th::INSP_CARD_PAD)
         .show(ui, |ui| {
             ui.set_width(w - 2.0 * (th::INSP_CARD_PAD + 1.0));
@@ -128,7 +128,7 @@ fn radio_row_inline(ui: &mut egui::Ui, on: bool, label: &str, c: &ShellColours) 
 fn action(ui: &mut egui::Ui, label: &str, danger: bool, c: &ShellColours) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), th::INSP_BTN_H), egui::Sense::click());
     let (fill, stroke) = if r.hovered() { (c.hover, c.border) } else { (c.surface, c.border) };
-    ui.painter().rect(rect, th::SHELL_BTN_RADIUS, fill, th::line(stroke));
+    ui.painter().rect(rect, th::SHELL_BTN_RADIUS, fill, th::line(stroke), egui::StrokeKind::Middle);
     let colour = if danger { if c.dark { egui::Color32::from_rgb(0xF8, 0x71, 0x71) } else { egui::Color32::from_rgb(0xDC, 0x26, 0x26) } } else { c.text };
     ui.painter().text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, label, egui::FontId::new(th::TEXT_SHELL_BTN, th::family_medium()), colour);
     r
@@ -153,7 +153,7 @@ impl MicroParquetApp {
         let (num_format, decimals) = (self.num_format, self.global_decimals);
         ui.scope(|ui| {
             panel_inner = ui.available_rect_before_wrap();
-            egui::Frame::none().inner_margin(th::INSP_PAD).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(th::INSP_PAD).show(ui, |ui| {
                 ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                 let Some(tab) = self.tabs.get(self.active_tab) else { return };
                 let cols = tab.available_columns();
@@ -177,7 +177,7 @@ impl MicroParquetApp {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), th::INSP_NAME * 1.5), egui::Sense::hover());
                 let shown = ellipsise(ui, &name, &egui::FontId::new(th::INSP_NAME, th::family_semibold()), r.width());
                 ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, shown, egui::FontId::new(th::INSP_NAME, th::family_semibold()), c.text);
-                ui.interact(r, ui.id().with("insp_name"), egui::Sense::hover()).on_hover_text(name.clone());
+                ui.interact(r, ui.scope_id().with("insp_name"), egui::Sense::hover()).on_hover_text(name.clone());
                 if let Some(original) = tab.source.file_name_of(&name) {
                     ui.add(egui::Label::new(egui::RichText::new(format!("From file: {original}")).size(th::TEXT_LABEL).color(c.muted)).truncate()).on_hover_text(format!("From file: {original}"));
                 }
@@ -359,7 +359,7 @@ impl MicroParquetApp {
                     egui::ComboBox::from_id_salt("insp_summary").selected_text(current.agg.label()).show_ui(ui, |ui| {
                         for agg in SummaryAgg::all() {
                             let needs_numbers = matches!(agg, SummaryAgg::Sum | SummaryAgg::Average | SummaryAgg::WeightedAvg);
-                            if ui.add_enabled(!needs_numbers || is_number, egui::SelectableLabel::new(current.agg == *agg, agg.label())).clicked() {
+                            if ui.add_enabled(!needs_numbers || is_number, egui::Button::selectable(current.agg == *agg, agg.label())).clicked() {
                                 do_summary = Some((name.clone(), SummarySpec { agg: *agg, weight_col: current.weight_col.clone() }));
                             }
                         }
@@ -450,7 +450,7 @@ impl MicroParquetApp {
         });
 
         self.inspector_log = new_log;
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("inspector_report"), InspectorReport { inner: panel_inner, tiles: tile_rects, bars: bar_rects }));
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("inspector_report"), InspectorReport { inner: panel_inner, tiles: tile_rects, bars: bar_rects }));
         if let Some(col) = do_filter {
             self.open_filter_editor_for_column(&col);
         }
@@ -524,7 +524,7 @@ fn tile(ui: &mut egui::Ui, w: f32, label: &str, value: &str, colour: egui::Color
     let h = 2.0 + 2.0 * th::QA_TILE_PAD + th::QA_TILE_LABEL * 1.5 + th::QA_TILE_VALUE * 1.5;
     let (rect, r) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
     let p = ui.painter();
-    p.rect(rect, th::CARD_RADIUS_LG, c.elevated, th::line(c.border));
+    p.rect(rect, th::CARD_RADIUS_LG, c.elevated, th::line(c.border), egui::StrokeKind::Middle);
     let x = rect.left() + 1.0 + th::QA_TILE_PAD;
     let y = rect.top() + 1.0 + th::QA_TILE_PAD;
     p.text(egui::pos2(x, y), egui::Align2::LEFT_TOP, label, egui::FontId::new(th::QA_TILE_LABEL, egui::FontFamily::Proportional), c.muted);
@@ -553,7 +553,7 @@ fn chart(ui: &mut egui::Ui, c: &ShellColours, title: &str, bars: &[(u64, String)
             let slot = egui::Rect::from_min_max(egui::pos2(rect.left() + i as f32 * w, rect.top()), egui::pos2(rect.left() + (i as f32 + 1.0) * w, rect.bottom()));
             let bar = egui::Rect::from_min_max(egui::pos2(slot.left() + theme::HISTOGRAM_BAR_GAP, rect.bottom() - h), egui::pos2(slot.right() - theme::HISTOGRAM_BAR_GAP, rect.bottom()));
             ui.painter().rect_filled(bar, theme::ROUNDING_BAR_TOP, c.accent.gamma_multiply(theme::HISTOGRAM_BAR_ALPHA));
-            let id = ui.id().with(("bar", title, i));
+            let id = ui.scope_id().with(("bar", title, i));
             ui.interact(slot, id, egui::Sense::hover()).on_hover_text(tip.clone());
             bar_rects.push(slot);
         }
@@ -567,7 +567,7 @@ fn chart(ui: &mut egui::Ui, c: &ShellColours, title: &str, bars: &[(u64, String)
 
 /// `text` cut with "…" so it fits `max_w`.
 fn ellipsise(ui: &egui::Ui, text: &str, font: &egui::FontId, max_w: f32) -> String {
-    let width = |t: &str| ui.fonts(|f| f.layout_no_wrap(t.to_string(), font.clone(), egui::Color32::WHITE).size().x);
+    let width = |t: &str| ui.fonts_mut(|f| f.layout_no_wrap(t.to_string(), font.clone(), egui::Color32::WHITE).size().x);
     if width(text) <= max_w {
         return text.to_string();
     }

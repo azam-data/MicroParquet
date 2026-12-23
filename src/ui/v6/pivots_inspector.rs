@@ -263,7 +263,7 @@ impl MicroParquetApp {
         let head_h = line_h(theme::PIV_WELL_LABEL) + theme::PIV_WELL_LABEL_GAP;
         let total = 2.0 * theme::PIV_WELL_PAD + 2.0 + head_h + chips_h;
         let (r, _) = ui.allocate_exact_size(egui::vec2(width, total), egui::Sense::hover());
-        ui.painter().rect(r, egui::Rounding::same(theme::PIV_WELL_RADIUS), c.surface, theme::line(c.border));
+        ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::PIV_WELL_RADIUS), c.surface, theme::line(c.border), egui::StrokeKind::Middle);
         let origin = egui::pos2(r.left() + 1.0 + theme::PIV_WELL_PAD, r.top() + 1.0 + theme::PIV_WELL_PAD);
         ui.painter().galley(origin, lab, c.muted);
         let chips_origin = origin + egui::vec2(0.0, head_h);
@@ -278,13 +278,13 @@ impl MicroParquetApp {
             let xr = chip.x.translate(chips_origin.to_vec2());
             let field = names.get(chip.idx).cloned().unwrap_or_default();
             self.shell6.pivots_page.chips.push(ChipRect { area, field: field.clone(), index: chip.idx, rect: cr });
-            let resp = ui.interact(cr, ui.id().with(("piv_chip", label, chip.idx)), egui::Sense::click());
-            ui.painter().rect_filled(cr, egui::Rounding::same(theme::PIV_CHIP_RADIUS), c.accent_soft);
+            let resp = ui.interact(cr, ui.scope_id().with(("piv_chip", label, chip.idx)), egui::Sense::click());
+            ui.painter().rect_filled(cr, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.accent_soft);
             if resp.hovered() {
-                ui.painter().rect_stroke(cr, egui::Rounding::same(theme::PIV_CHIP_RADIUS), egui::Stroke::new(1.0_f32, c.accent));
+                ui.painter().rect_stroke(cr, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), egui::Stroke::new(1.0_f32, c.accent), egui::StrokeKind::Middle);
             }
             ui.painter().galley(egui::pos2(cr.left() + theme::PIV_CHIP_PAD.x, cr.center().y - g.size().y * 0.5), g, c.accent);
-            let xresp = ui.interact(xr, ui.id().with(("piv_chip_x", label, chip.idx)), egui::Sense::click());
+            let xresp = ui.interact(xr, ui.scope_id().with(("piv_chip_x", label, chip.idx)), egui::Sense::click());
             ui.painter().text(xr.center(), egui::Align2::CENTER_CENTER, theme::ph::X, egui::FontId::proportional(theme::PIV_CHIP_X), c.accent.gamma_multiply(if xresp.hovered() { 1.0 } else { 0.65 }));
             if chip.idx < last {
                 let comma = galley(ui, ",", theme::PIV_CHIP_TEXT, theme::family_medium(), c.muted, None);
@@ -313,7 +313,7 @@ impl MicroParquetApp {
         if nested {
             opts.push((PivotOpt::BlankLine, "Blank line after each group", blank));
         }
-        let frame = egui::Frame::none().fill(c.surface).stroke(theme::line(c.border)).rounding(theme::PIV_WELL_RADIUS).inner_margin(theme::PIV_WELL_PAD + 1.0);
+        let frame = egui::Frame::NONE.fill(c.surface).stroke(theme::line(c.border)).corner_radius(theme::PIV_WELL_RADIUS).inner_margin(theme::PIV_WELL_PAD + 1.0);
         let resp = frame.show(ui, |ui| {
             ui.set_width(width - 2.0 * (theme::PIV_WELL_PAD + 1.0));
             ui.spacing_mut().item_spacing = egui::vec2(theme::PIV_OPT_GAP * 2.0, theme::PIV_OPT_GAP);
@@ -452,13 +452,13 @@ enum PivotEdit {
 
 /// Keeps where a part of the field list was drawn, by name, for the screen tests (`PivotsPageUi::drawn`).
 pub(crate) fn record(ui: &egui::Ui, name: String, r: egui::Rect) {
-    let id = egui::Id::new("piv_drawn");
+    let id = egui::Id::unique("piv_drawn");
     ui.ctx().data_mut(|d| d.get_temp_mut_or_default::<Vec<(String, egui::Rect)>>(id).push((name, r)));
 }
 
 /// What the field list and the boxes drew this frame (taken once a frame by the page).
 pub(crate) fn take_drawn(ctx: &egui::Context) -> Vec<(String, egui::Rect)> {
-    ctx.data_mut(|d| d.remove_temp::<Vec<(String, egui::Rect)>>(egui::Id::new("piv_drawn")).unwrap_or_default())
+    ctx.data_mut(|d| d.remove_temp::<Vec<(String, egui::Rect)>>(egui::Id::unique("piv_drawn")).unwrap_or_default())
 }
 
 /// The act of a field's R, C, F or V.
@@ -478,7 +478,7 @@ fn tree_group_line(ui: &mut egui::Ui, m: &Mc, name: &str, kind: &str, folded: bo
     let line_h_tree = line_h(theme::PIV_TREE_TEXT) + 2.0 * theme::PIV_TREE_PAD.y;
     let (r, resp) = ui.allocate_exact_size(egui::vec2(width, line_h_tree), egui::Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(r, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+        ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.hover);
     }
     let g = galley(ui, &format!("{} {}", if folded { "\u{25b8}" } else { "\u{25be}" }, name), theme::PIV_TREE_TEXT, theme::family_semibold(), c.text, Some(width * 0.7));
     ui.painter().galley(egui::pos2(r.left() + theme::PIV_TREE_PAD.x, r.center().y - g.size().y * 0.5), g, c.text);
@@ -515,7 +515,7 @@ fn field_line(ui: &mut egui::Ui, m: &Mc, name: &str, sign: &str, letters: &str, 
     let r = egui::Rect::from_min_max(egui::pos2(r.left() + theme::PIV_TREE_INDENT, r.top()), r.max);
     let hot = refusal.is_none() && ui.rect_contains_pointer(r) && ui.is_rect_visible(r);
     if hot {
-        ui.painter().rect_filled(r, egui::Rounding::same(theme::XS_BTN_RADIUS), c.hover);
+        ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.hover);
     }
     record(ui, format!("Field {name}"), r);
     let ink = if refusal.is_some() { c.muted } else { c.text };
@@ -545,9 +545,9 @@ fn field_line(ui: &mut egui::Ui, m: &Mc, name: &str, sign: &str, letters: &str, 
         let br = egui::Rect::from_min_size(egui::pos2(x, r.center().y - theme::PIV_RCFV * 0.5), egui::Vec2::splat(theme::PIV_RCFV));
         x = br.right() + theme::PIV_RCFV_GAP;
         record(ui, format!("{letter} {name}"), br);
-        let resp = ui.interact(br, ui.id().with(("rcfv", name, letter)), egui::Sense::click());
+        let resp = ui.interact(br, ui.scope_id().with(("rcfv", name, letter)), egui::Sense::click());
         let (fill, stroke, ink) = if resp.hovered() { (c.accent, c.accent, m.on_brand) } else { (c.surface, c.border, c.text2) };
-        ui.painter().rect(br, egui::Rounding::same(theme::PIV_RCFV_RADIUS), fill, theme::line(stroke));
+        ui.painter().rect(br, egui::epaint::CornerRadiusF32::same(theme::PIV_RCFV_RADIUS), fill, theme::line(stroke), egui::StrokeKind::Middle);
         ui.painter().text(br.center(), egui::Align2::CENTER_CENTER, letter.to_string(), egui::FontId::new(theme::PIV_RCFV_TEXT, theme::family_semibold()), ink);
         if resp.on_hover_text(tip).clicked() {
             acts.push(PivotAct::Inspector(act(letter)));

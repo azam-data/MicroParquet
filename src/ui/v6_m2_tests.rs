@@ -222,7 +222,7 @@ fn m2_the_page_has_the_prototypes_list_and_card_sizes() {
     }
     // at the office laptop's size nothing runs off the window
     let r = rig("m2_small", (1.25, 1229.0, 820.0), false);
-    let screen = r.ctx.screen_rect();
+    let screen = r.ctx.content_rect();
     assert!(rect(&r, "Card").right() <= screen.right() && rect(&r, "Live value").right() <= screen.right(), "{}", r.what);
 }
 
@@ -329,7 +329,7 @@ fn m2_write_the_pictures() {
     std::fs::create_dir_all(&out_dir).expect("dir");
     let write = |r: &mut Rig, name: &str, dark: bool| {
         settle(&mut r.app);
-        let out = r.ctx.run(r.input.clone(), |c| r.app.frame_ui(c));
+        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
         let json = std::env::temp_dir().join(format!("m2_{}_{name}.json", std::process::id()));
         crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);
         let png = out_dir.join(format!("{name}{}.png", if dark { "-dark" } else { "" }));
