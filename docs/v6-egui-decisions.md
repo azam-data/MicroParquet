@@ -61,6 +61,11 @@ the build machine), app pictures from the screen-test rasteriser (`D6_WRITE_PAGE
   a pixel or two. Text weight now matches the browser (the reason for the upgrade).
 - Differences seen are not from egui: the pictures use the test data (other numbers, three steps instead of four, no recent
   projects), and the Visuals and Dashboard pictures of a plain file show empty pages (the prototype ships sample visuals).
+- Visuals and Dashboard with real content (1536 × 864, the Q3/B1 rigs): a Combo and a Donut visual, and a dashboard with both
+  as cards (`Q3_WRITE_SHOTS=1`, `visuals-combo-*`, `visuals-donut-*`, `dashboard-cards-*`). Against the same rigs' 0.29
+  pictures nothing moved or broke; only the text is lighter. One fault found and fixed: in a narrow card a white value inside
+  a bar ran past the bar's sides. Such a value now must fit the bar's width, else it goes above the bar or is counted in
+  "N labels hidden", as the prototype does (test `q3_a_white_value_inside_a_bar_never_runs_past_the_bar`).
 
 ## What egui cannot match (told to the owner)
 - Bold 700 is drawn with the semibold font (no 700 face is bundled), as before.

@@ -264,7 +264,9 @@ fn place_labels(pen: &mut Pen, mut labels: Vec<Label>, bounds: Rect, mut blocked
         let boxes: Vec<(Spot, LText)> = l.spots.iter().map(|sp| (*sp, pen.text_at(&l.text, l.size, true, sp.x, sp.y, sp.a, sp.fill.unwrap_or(l.fill), Role::Label))).collect();
         let inside = |r: &Rect| bounds.contains_rect(*r);
         let clear = |r: &Rect, with_bars: bool| !blocked.iter().any(|o| o.intersects(*r)) && !(with_bars && bars.iter().any(|o| o.intersects(*r)));
-        let mut pick = boxes.iter().find(|(_, lt)| inside(&lt.rect) && clear(&lt.rect, l.kind != LabelKind::Bar));
+        // a white value inside a bar must fit the bar's width (a narrow card's bars), else it takes the spot above
+        let fits = |sp: &Spot, r: &Rect| l.kind != LabelKind::Bar || sp.fill.is_none() || bars.iter().any(|b| b.min.x <= r.min.x && r.max.x <= b.max.x);
+        let mut pick = boxes.iter().find(|(sp, lt)| inside(&lt.rect) && fits(sp, &lt.rect) && clear(&lt.rect, l.kind != LabelKind::Bar));
         let mut on_bar = false;
         if pick.is_none() && l.kind == LabelKind::Line {
             pick = boxes.iter().find(|(_, lt)| inside(&lt.rect) && clear(&lt.rect, false));
