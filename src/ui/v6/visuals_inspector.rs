@@ -4,6 +4,7 @@
 //!
 //! Every change is a rule of `charts::visual` (or a field of the chart) applied through `visual_edit`, the one change path.
 
+use super::field_list::{self, hit, Drag, Dragged};
 use super::model::{caps, galley, line_h, mono, Mc};
 use super::visuals::{select, VisAct};
 use crate::ui::emoji;
@@ -26,6 +27,8 @@ pub enum InspectorTab {
 pub struct VisualsPageUi {
     pub tab: InspectorTab,
     pub tree_folded: bool,
+    /// What is typed in the field search.
+    pub search: String,
     /// The fields of a visual's source table: (source tab id, pipeline hash, fields).
     pub fields: Option<(u64, u64, Vec<(String, FieldKind)>)>,
     /// "↓": a click on a bar drills down (off: only the right-click menu does, as the prototype starts).
@@ -48,6 +51,7 @@ pub(crate) enum InsAct {
     AddX(String),
     SetY(usize, String),
     RemoveX(usize),
+    ClearLeft,
     ClearRight,
     Agg(usize, ChartAgg),
     Type(VisualType),
@@ -86,6 +90,9 @@ pub(crate) mod words {
     pub const X_WELL: &str = "X-Axis / Drill Hierarchy";
     pub const LEFT_WELL: &str = "Left Y-Axis (Primary Values)";
     pub const RIGHT_WELL: &str = "Right Y-Axis (Combo Line)";
+    pub const DROP_X: &str = "Drop field or click X\u{2026}";
+    pub const DROP_LEFT: &str = "Drop number or click Y1\u{2026}";
+    pub const DROP_RIGHT: &str = "Drop number or click Y2\u{2026}";
     pub const CLEAR: &str = "Clear";
     pub const STYLE: &str = "Style Preset";
     pub const UNITS: &str = "Display Units";
@@ -204,7 +211,10 @@ impl MicroParquetApp {
         ui.painter().galley(egui::pos2(head.right() - theme::VIS_TREE_HEAD_PAD.x - h.size().x, head.center().y - h.size().y * 0.5), h, c.muted);
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, theme::line(c.border));
         ui.painter().hline(tree.x_range(), tree.bottom() - 0.5, theme::line(c.border));
-        let list = egui::Rect::from_min_max(egui::pos2(tree.left(), head.bottom()), egui::pos2(tree.right(), tree.bottom() - 1.0));
+        let search = egui::Rect::from_min_size(egui::pos2(tree.left(), head.bottom()), egui::vec2(tree.width(), field_list::search_h()));
+        let sr = field_list::search_box(ui, m, search, "vis", &mut self.shell6.visuals_page.search);
+        rects.push((field_list::words::SEARCH.to_string(), sr));
+        let list = egui::Rect::from_min_max(egui::pos2(tree.left(), search.bottom()), egui::pos2(tree.right(), tree.bottom() - 1.0));
         rects.push(("Data sources".to_string(), list));
         let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(theme::VIS_TREE_LIST_PAD)).layout(egui::Layout::top_down(egui::Align::Min)));
         sub.set_clip_rect(list.intersect(ui.clip_rect()));
@@ -276,33 +286,49 @@ impl MicroParquetApp {
             ui.add_space(theme::VIS_BUILD_GAP);
             // the X hierarchy
             let chips: Vec<String> = vis::x_levels(spec).into_iter().map(|l| l.name).collect();
-            let many = chips.len() > 1;
-            self.visual_well(ui, m, words::X_WELL, true, |ui, m| {
-                let removed = chip_row(ui, m, &chips, true, many);
+            let dropped = self.visual_well(ui, m, words::X_WELL, true, |ui, m, rects| {
+                if chips.is_empty() {
+                    return empty_well(ui, m, words::DROP_X);
+                }
+                let removed = chip_row(ui, m, &chips, true, true, rects);
                 if let Some(i) = removed {
                     acts.push(VisAct::Inspector(InsAct::RemoveX(i)));
                 }
             }, None, rects);
+            if let Some(f) = dropped {
+                acts.push(VisAct::Inspector(InsAct::AddX(f)));
+            }
             ui.add_space(theme::VIS_BUILD_GAP);
             // the left value
             let left = vis::value_of(spec, 0);
-            self.visual_well(ui, m, words::LEFT_WELL, true, |ui, m| {
-                if let Some(a) = value_line(ui, m, "vis_left", left.as_ref(), 0) {
+            let dropped = self.visual_well(ui, m, words::LEFT_WELL, true, |ui, m, rects| {
+                if left.is_none() {
+                    return empty_well(ui, m, words::DROP_LEFT);
+                }
+                let mut cleared = false;
+                if let Some(a) = value_line(ui, m, "vis_left", left.as_ref(), 0, Some(&mut cleared), rects) {
                     acts.push(VisAct::Inspector(InsAct::Agg(0, a)));
                 }
+                if cleared {
+                    acts.push(VisAct::Inspector(InsAct::ClearLeft));
+                }
             }, None, rects);
+            if let Some(f) = dropped {
+                acts.push(VisAct::Inspector(InsAct::SetY(0, f)));
+            }
             ui.add_space(theme::VIS_BUILD_GAP);
             // the right value: live on a combo
             let combo = vis::is_combo(spec);
             let right = vis::value_of(spec, 1);
             let clear = right.is_some();
             let mut cleared = false;
-            self.visual_well(ui, m, words::RIGHT_WELL, combo, |ui, m| match right.as_ref() {
+            let dropped = self.visual_well(ui, m, words::RIGHT_WELL, combo, |ui, m, rects| match right.as_ref() {
                 Some(r) => {
-                    if let Some(a) = value_line(ui, m, "vis_right", Some(r), 1) {
+                    if let Some(a) = value_line(ui, m, "vis_right", Some(r), 1, None, rects) {
                         acts.push(VisAct::Inspector(InsAct::Agg(1, a)));
                     }
                 }
+                None if combo => empty_well(ui, m, words::DROP_RIGHT),
                 None => {
                     let g = galley(ui, words::ONLY_COMBO, theme::VIS_HINT, theme::family_medium(), m.c.muted, Some(ui.available_width()));
                     let (r, _) = ui.allocate_exact_size(g.size(), egui::Sense::hover());
@@ -312,20 +338,30 @@ impl MicroParquetApp {
             if cleared {
                 acts.push(VisAct::Inspector(InsAct::ClearRight));
             }
+            if let Some(f) = dropped {
+                acts.push(VisAct::Inspector(InsAct::SetY(1, f)));
+            }
         });
+        field_list::drag_label(ui.ctx(), m);
     }
 
     #[allow(clippy::too_many_arguments)]
     fn visual_field_tree(&mut self, ui: &mut egui::Ui, m: &Mc, table: &str, fields: &[(String, FieldKind)], acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
         let c = &m.c;
         ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+        // a search opens the table and keeps the fields whose name (or whose table's name) has the text
+        let q = self.shell6.visuals_page.search.trim().to_string();
+        let kept: Vec<&(String, FieldKind)> = fields.iter().filter(|(n, _)| hit(&q, n) || hit(&q, table)).collect();
+        if !q.is_empty() && kept.is_empty() {
+            return field_list::no_hits(ui, m);
+        }
         let width = ui.available_width();
         let lh = line_h(theme::VIS_TREE_TEXT) + 2.0 * theme::VIS_TREE_LINE_PAD.y;
         let (r, resp) = ui.allocate_exact_size(egui::vec2(width, lh), egui::Sense::click());
         if resp.hovered() {
             ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.hover);
         }
-        let folded = self.shell6.visuals_page.tree_folded;
+        let folded = self.shell6.visuals_page.tree_folded && q.is_empty();
         let name = galley(ui, &format!("{} {}", if folded { "\u{25b8}" } else { "\u{25be}" }, table), theme::VIS_TREE_TEXT, theme::family_semibold(), c.text, Some(width * 0.7));
         ui.painter().galley(egui::pos2(r.left() + theme::VIS_TREE_LINE_PAD.x, r.center().y - name.size().y * 0.5), name, c.text);
         let kind = galley(ui, "Table", theme::VIS_TREE_KIND, egui::FontFamily::Proportional, c.muted, None);
@@ -337,12 +373,13 @@ impl MicroParquetApp {
             return;
         }
         ui.add_space(theme::VIS_FIELD_GAP);
-        for (name, kind) in fields {
+        for (name, kind) in kept {
             ui.add_space(theme::VIS_FIELD_GAP);
             let row_h = line_h(theme::VIS_TREE_TEXT).max(theme::PIV_RCFV) + 2.0 * theme::VIS_TREE_LINE_PAD.y;
-            let (r, _) = ui.allocate_exact_size(egui::vec2(width - theme::VIS_TREE_INDENT, row_h), egui::Sense::hover());
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(width - theme::VIS_TREE_INDENT, row_h), egui::Sense::drag());
+            field_list::drag_source(&resp, || Drag { what: Dragged::Field(name.clone()), label: name.clone() });
             let r = egui::Rect::from_min_max(egui::pos2(r.left() + theme::VIS_TREE_INDENT, r.top()), r.max);
-            let hot = ui.rect_contains_pointer(r) && ui.is_rect_visible(r);
+            let hot = !field_list::dragging(ui.ctx()) && ui.rect_contains_pointer(r) && ui.is_rect_visible(r);
             if hot {
                 ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.hover);
             }
@@ -377,9 +414,9 @@ impl MicroParquetApp {
     }
 
     /// One well: `p-2 rounded-lg border` with its caps label (and "Clear" at the right when `clear` is given); `live` false draws it at
-    /// 70% (the Right Y well of a chart that is not a combo).
+    /// 70% (the Right Y well of a chart that is not a combo). Returns the field dropped on it.
     #[allow(clippy::too_many_arguments)]
-    fn visual_well(&mut self, ui: &mut egui::Ui, m: &Mc, label: &str, live: bool, body: impl FnOnce(&mut egui::Ui, &Mc), clear: Option<&mut bool>, rects: &mut Vec<(String, egui::Rect)>) {
+    fn visual_well(&mut self, ui: &mut egui::Ui, m: &Mc, label: &str, live: bool, body: impl FnOnce(&mut egui::Ui, &Mc, &mut Vec<(String, egui::Rect)>), clear: Option<&mut bool>, rects: &mut Vec<(String, egui::Rect)>) -> Option<String> {
         let c = &m.c;
         let w = ui.available_width();
         let top = ui.cursor().min;
@@ -407,7 +444,7 @@ impl MicroParquetApp {
             }
         }
         child.add_space(theme::VIS_WELL_LABEL_GAP);
-        body(&mut child, m);
+        body(&mut child, m, rects);
         let bottom = child.min_rect().bottom() + theme::VIS_WELL_PAD + 1.0;
         let well = egui::Rect::from_min_max(top, egui::pos2(top.x + w, bottom));
         let stroke = if label == words::RIGHT_WELL && live { c.accent } else { c.border };
@@ -416,6 +453,10 @@ impl MicroParquetApp {
         ui.painter().rect_stroke(well, egui::epaint::CornerRadiusF32::same(theme::VIS_WELL_RADIUS), theme::line(stroke), egui::StrokeKind::Middle);
         ui.allocate_rect(egui::Rect::from_min_max(egui::pos2(top.x, ui.cursor().min.y), egui::pos2(top.x + w, bottom)), egui::Sense::hover());
         rects.push((label.to_string(), well));
+        match field_list::drop_on(ui, well, theme::VIS_WELL_RADIUS, m).map(|d| d.what) {
+            Some(Dragged::Field(f)) => Some(f),
+            _ => None,
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -522,7 +563,20 @@ impl MicroParquetApp {
                 self.shell6.visuals_page.gallery_for = Some(id);
             }
             InsAct::Colour(name) => self.open_colour_picker(crate::ui::colour_picker::PickTarget::ChartTab(id), &name),
-            InsAct::AddX(name) => self.visual_edit(id, format!("Add {name} to the X axis"), |s| Ok(vis::add_x(s, DrillLevel::column(&name)))),
+            InsAct::AddX(name) => {
+                let is_text = src.map(|s| self.visual_fields_of(s)).unwrap_or_default().iter().any(|(n, k)| *n == name && *k == FieldKind::Text);
+                self.visual_edit(id, format!("Add {name} to the X axis"), |s| {
+                    if s.category.trim().is_empty() {
+                        // the first field: labels go largest first, dates and numbers in their own order
+                        s.by_value = is_text;
+                    }
+                    Ok(vis::add_x(s, DrillLevel::column(&name)))
+                })
+            }
+            InsAct::ClearLeft => self.visual_edit(id, "Clear the Left Y axis", |s| {
+                vis::clear_left(s);
+                Ok(true)
+            }),
             InsAct::RemoveX(i) => self.visual_edit(id, "Take a field off the X axis", |s| vis::remove_x(s, i).map(|_| true)),
             InsAct::SetY(slot, name) => {
                 let m = match self.visual_measure(src, &name) {
@@ -546,7 +600,9 @@ impl MicroParquetApp {
             }
             InsAct::Type(t) => {
                 // a combo with no right value takes the first rate column, weighted by the balance (the prototype binds Rate_Pct)
-                let y2 = self.visual_default_right(src);
+                // a chart with no value yet gets no field it was not given: its right axis waits too
+                let blank = self.visual_spec(id).is_some_and(|s| vis::value_of(&s, 0).is_none());
+                let y2 = if blank { Some(Default::default()) } else { self.visual_default_right(src) };
                 self.visual_edit(id, format!("Chart type {}", t.label()), |s| vis::set_type(s, t, y2).map(|_| true));
             }
             InsAct::Scale(sc) => self.visual_edit(id, format!("Display units {}", sc.label()), |s| {
@@ -697,7 +753,7 @@ fn seg_even(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)
 }
 
 /// The chips of the X well ("1. Region ×"), wrapping; returns the one whose × was clicked.
-fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[String], numbered: bool, removable: bool) -> Option<usize> {
+fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[String], numbered: bool, removable: bool, rects: &mut Vec<(String, egui::Rect)>) -> Option<usize> {
     let c = &m.c;
     let w = ui.available_width();
     let h = line_h(theme::VIS_CHIP_TEXT) + 2.0 * theme::VIS_CHIP_PAD.y;
@@ -735,6 +791,9 @@ fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[String], numbered: bool, removab
         tx += name.size().x + theme::VIS_CHIP_GAP;
         if removable {
             let xr = egui::Rect::from_min_size(egui::pos2(tx, r.center().y - xg.size().y * 0.5), xg.size());
+            if let Some(it) = items.get(i) {
+                rects.push((format!("Remove {it}"), xr));
+            }
             let resp = ui.interact(xr.expand(2.0), ui.scope_id().with(("vis_chip_x", i)), egui::Sense::click());
             let ink = if resp.hovered() { m.bad } else { c.text };
             ui.painter().text(xr.center(), egui::Align2::CENTER_CENTER, "\u{d7}", egui::FontId::new(theme::VIS_CHIP_X, theme::family_medium()), ink);
@@ -746,17 +805,34 @@ fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[String], numbered: bool, removab
     removed
 }
 
-/// A value well's line: the field chip on the left and its aggregation select on the right. Returns the aggregation picked.
-fn value_line(ui: &mut egui::Ui, m: &Mc, id: &str, value: Option<&micro_parquet::charts::spec::MeasureSpec>, slot: usize) -> Option<ChartAgg> {
+/// An empty well's line (`Drop field or click X…`).
+fn empty_well(ui: &mut egui::Ui, m: &Mc, text: &str) {
+    let h = line_h(theme::VIS_CHIP_TEXT) + 2.0 * theme::VIS_CHIP_PAD.y;
+    let g = galley(ui, text, theme::VIS_CHIP_TEXT, theme::family_medium(), m.c.muted, Some(ui.available_width()));
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::hover());
+    ui.painter().galley(egui::pos2(r.left(), r.center().y - g.size().y * 0.5), g, m.c.muted);
+}
+
+/// A value well's line: the field chip on the left (with a × when `clear` is given) and its aggregation select on the right.
+/// Returns the aggregation picked.
+fn value_line(ui: &mut egui::Ui, m: &Mc, id: &str, value: Option<&micro_parquet::charts::spec::MeasureSpec>, slot: usize, clear: Option<&mut bool>, rects: &mut Vec<(String, egui::Rect)>) -> Option<ChartAgg> {
     let c = &m.c;
     let w = ui.available_width();
     let sel_h = line_h(theme::VIS_SELECT_TEXT) + 2.0 * theme::VIS_WELL_SELECT_PAD.y + 2.0;
     let (r, _) = ui.allocate_exact_size(egui::vec2(w, sel_h), egui::Sense::hover());
     let name = value.and_then(|v| v.column.clone()).unwrap_or_else(|| "Rows".to_string());
     let g = galley(ui, &name, theme::VIS_CHIP_TEXT, theme::family_medium(), c.text, Some(w * 0.55));
-    let chip = egui::Rect::from_min_size(egui::pos2(r.left(), r.center().y - (g.size().y + 2.0 * theme::VIS_CHIP_PAD.y) * 0.5), egui::vec2(g.size().x + 2.0 * theme::VIS_CHIP_PAD.x * 1.33, g.size().y + 2.0 * theme::VIS_CHIP_PAD.y));
+    let x_w = if clear.is_some() { theme::VIS_CHIP_GAP + theme::VIS_CHIP_X } else { 0.0 };
+    let chip = egui::Rect::from_min_size(egui::pos2(r.left(), r.center().y - (g.size().y + 2.0 * theme::VIS_CHIP_PAD.y) * 0.5), egui::vec2(g.size().x + 2.0 * theme::VIS_CHIP_PAD.x * 1.33 + x_w, g.size().y + 2.0 * theme::VIS_CHIP_PAD.y));
     ui.painter().rect_filled(chip, egui::epaint::CornerRadiusF32::same(theme::VIS_CHIP_RADIUS), c.accent_soft);
     ui.painter().galley(egui::pos2(chip.left() + theme::VIS_CHIP_PAD.x * 1.33, chip.center().y - g.size().y * 0.5), g, c.text);
+    if let Some(flag) = clear {
+        let xr = egui::Rect::from_center_size(egui::pos2(chip.right() - theme::VIS_CHIP_PAD.x - theme::VIS_CHIP_X * 0.5, chip.center().y), egui::Vec2::splat(theme::VIS_CHIP_X + 4.0));
+        let resp = ui.interact(xr, ui.scope_id().with(("vis_value_x", id)), egui::Sense::click()).on_hover_text("Take this field off the axis");
+        ui.painter().text(xr.center(), egui::Align2::CENTER_CENTER, "\u{d7}", egui::FontId::new(theme::VIS_CHIP_X, theme::family_medium()), if resp.hovered() { m.bad } else { c.text });
+        rects.push((format!("Remove {name}"), xr));
+        *flag = resp.clicked();
+    }
     let choices = vis::agg_choices(slot);
     let agg = value.map(|v| v.agg).unwrap_or(ChartAgg::Count);
     let shown = vis::agg_word(agg);

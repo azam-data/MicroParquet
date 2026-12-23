@@ -35,6 +35,15 @@ pub mod words {
     pub const DRILL_HINT: &str = "Click any bar to drill down \u{2193}";
     pub const NEED_TABLE: &str = "Open a table first: a visual is drawn from one.";
     pub const NO_VISUALS: &str = "No visuals yet. Press + New Visual to chart the open table.";
+    /// U2: a visual that waits for its fields.
+    pub const BLANK_HEAD: &str = "Blank chart";
+    pub const BLANK: &str = "Drag a field from the list on the right onto the X axis and a number onto the Left Y axis, or point at a field and press X or Y1.";
+    pub const WAIT_X: &str = "Add a field to the X axis to draw the chart.";
+    pub const WAIT_LEFT: &str = "Add a number to the Left Y axis to draw the chart.";
+    pub const WAIT_RIGHT: &str = "Add a number to the Right Y axis to draw the combo chart, or pick another chart type.";
+    pub const BLANK_VIEWER: &str = "This chart has no fields yet.";
+    pub const BLANK_OFF: &str = "This chart is not finished. Add its fields first.";
+    pub const DRAWING: &str = "Working out the chart\u{2026}";
     pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to change a visual.";
     pub const POPPED: &str = "This visual is in its own window. Close that window to bring it back.";
     pub const CANT_POP: &str = "This screen cannot open another window.";
@@ -320,6 +329,7 @@ impl MicroParquetApp {
                 VisAct::ToDashboard | VisAct::ToReport if read_only => Some(words::READ_ONLY),
                 VisAct::PopOut if !can_pop => Some(words::CANT_POP),
                 VisAct::PopOut if popped => Some(words::POPPED),
+                _ if spec.is_some_and(|s| vis::missing(s).is_some()) && !matches!(act, VisAct::CopyJson) => Some(words::BLANK_OFF),
                 // a Python chart is drawn by its script, but it pops out, exports, copies and is sent like any visual
                 _ => spec.is_none().then_some(words::NEED_TABLE),
             }
@@ -378,7 +388,8 @@ impl MicroParquetApp {
             return;
         };
         let Some(info) = self.chart_tabs.get(&entry.id) else { return };
-        let show_table = info.show_table;
+        // a chart that waits for a field has no numbers to list
+        let show_table = info.show_table && vis::missing(&info.data.spec).is_none();
         let closed_title = info.closed.as_ref().map(|cl| cl.title.clone());
         let error = info.error.clone();
         let card_bottom = if show_table { inner.bottom() - theme::VIS_TABLE_H - theme::VIS_TABLE_TOP } else { inner.bottom() };
@@ -427,7 +438,7 @@ impl MicroParquetApp {
         if popped {
             let g = galley(ui, words::POPPED, theme::PIV_CARD_NAME, theme::family_medium(), c.muted, Some(chart_rect.width()));
             ui.painter().galley(chart_rect.center() - g.size() * 0.5, g, c.muted);
-        } else if chart_rect.height() > 40.0 {
+        } else if chart_rect.height() > theme::VIS_CHART_MIN_H {
             if let Some(a) = self.draw_visual_chart(ui, chart_rect, entry.id) {
                 acts.push(VisAct::Chart(a));
             }
@@ -454,6 +465,9 @@ impl MicroParquetApp {
         if spec.python.is_some() {
             return crate::ui::v6::visuals_python::words::SUBTITLE.to_string();
         }
+        if vis::missing(spec) == Some(vis::Missing::All) {
+            return vis::type_word(spec).to_string();
+        }
         let mut s = format!("{} \u{b7} X: {}", vis::type_word(spec), vis::level_text(spec));
         let left = vis::value_of(spec, 0).map(|m| m.column.unwrap_or_else(|| "Rows".to_string())).unwrap_or_default();
         s.push_str(&format!(" \u{b7} Left Y: {left}"));
@@ -468,6 +482,27 @@ impl MicroParquetApp {
 
     /// The visual's chart in `rect`, with its right-click menu (Drill down, Show rows, Keep only this, Exclude this).
     pub(crate) fn draw_visual_chart(&mut self, ui: &mut egui::Ui, rect: egui::Rect, id: u64) -> Option<ChartAction> {
+        // U2: a chart that waits for a field says which one, on the page and in its own window
+        let waiting = |spec: &ChartSpec| vis::missing(spec);
+        if let Some(why) = self.visual_spec(id).as_ref().and_then(waiting) {
+            let m = colours(self.dark_mode);
+            let (head, text) = match why {
+                _ if self.shell6.mode.is_read_only() => (words::BLANK_VIEWER, ""),
+                vis::Missing::All => (words::BLANK_HEAD, words::BLANK),
+                vis::Missing::X => (words::WAIT_X, ""),
+                vis::Missing::LeftY => (words::WAIT_LEFT, ""),
+                vis::Missing::RightY => (words::WAIT_RIGHT, ""),
+            };
+            super::pivots::blank_note(ui, &m, rect, head, text);
+            return None;
+        }
+        if self.chart_tabs.get(&id).is_some_and(|i| waiting(&i.data.spec).is_some()) {
+            // its fields are in; the numbers are on their way (or the reason they are not, over the chart)
+            if self.chart_tabs.get(&id).is_some_and(|i| i.error.is_none()) {
+                super::pivots::blank_note(ui, &colours(self.dark_mode), rect, words::DRAWING, "");
+            }
+            return None;
+        }
         let mut drill = self.chart_tab_drill_ctx(id);
         drill.click_off = !self.shell6.visuals_page.click_drill;
         let info = self.chart_tabs.get(&id)?;
@@ -688,8 +723,7 @@ impl MicroParquetApp {
         of_visual.filter(|i| plain(*i)).or_else(|| self.first_plain_table())
     }
 
-    /// "+ New Visual": a column chart of the open table (the first text column by the first number, a rate weighted by the
-    /// balance), as a chart tab linked to that table.
+    /// "+ New Visual": a blank column chart of the open table, as a chart tab linked to that table.
     pub(crate) fn new_visual(&mut self) {
         if self.shell6.mode.is_read_only() {
             self.status_message = words::READ_ONLY.to_string();
@@ -699,41 +733,15 @@ impl MicroParquetApp {
             self.status_message = words::NEED_TABLE.to_string();
             return;
         };
-        let Some(tab) = self.tabs.get(idx) else { return };
-        let (source, src_id, control) = (tab.source.clone(), tab.id, tab.control_col.clone());
-        let fields = self.visual_fields_of(src_id);
-        let roles = micro_parquet::treat_as::Roles::of_source(&source);
-        let text = fields.iter().find(|(_, k)| *k == micro_parquet::tab_jobs::FieldKind::Text).or_else(|| fields.iter().find(|(_, k)| *k != micro_parquet::tab_jobs::FieldKind::Number));
-        let Some((cat, cat_kind)) = text.cloned() else {
-            self.status_message = "This table has no text or date column to put on the X axis.".to_string();
-            return;
-        };
-        let mut spec = ChartSpec { category: cat.clone(), by_value: cat_kind == micro_parquet::tab_jobs::FieldKind::Text, ..Default::default() };
-        // v6 V2: a visual's data labels are on for every bar and point (the prototype's `dataLabels: true`); the ones with no room
-        // are left out and counted
+        // blank (U2, the owner's choice): the fields go in from the inspector. Its data labels are on for every bar and point (the
+        // prototype's `dataLabels: true`); the ones with no room are left out and counted
+        let mut spec = ChartSpec { by_value: true, ..Default::default() };
         spec.labels.mode = micro_parquet::charts::spec::LabelMode::All;
-        let numeric: Vec<String> = fields.iter().filter(|(_, k)| *k == micro_parquet::tab_jobs::FieldKind::Number).map(|(n, _)| n.clone()).collect();
-        let pick = numeric.iter().find(|n| !roles.is_rate(n) && roles.chosen(n) != Some(micro_parquet::treat_as::TreatAs::Id)).or(numeric.first());
-        match pick {
-            Some(n) => {
-                let weight = micro_parquet::measures::rate_weight_column(&numeric, control.as_deref(), n, &roles);
-                match vis::measure_for(n, roles.is_rate(n), weight) {
-                    Ok(mm) => {
-                        let _ = vis::set_value(&mut spec, 0, mm);
-                    }
-                    Err(e) => {
-                        self.status_message = e;
-                        return;
-                    }
-                }
-            }
-            None => spec.agg = micro_parquet::charts::spec::ChartAgg::Count,
-        }
         let title = format!("Visual {}", self.chart_tabs.len() + 1);
         match self.visual_create(idx, title.clone(), spec) {
             Ok(_) => {
                 self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Visuals, format!("New visual '{title}'")));
-                self.status_message = format!("Added '{title}'.");
+                self.status_message = format!("Added '{title}': drag fields onto its axes on the right.");
             }
             Err(e) => self.status_message = e,
         }

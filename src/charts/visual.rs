@@ -74,6 +74,42 @@ pub fn is_combo(spec: &ChartSpec) -> bool {
     spec.panels.len() == 2 && spec.panels[0].kind == ChartKind::Bar && spec.panels[1].kind == ChartKind::Line && spec.measures.len() >= 2
 }
 
+/// What a visual still needs before it can be drawn (U2): a field on the X axis, a Left Y value, and a combo's Right Y value. `None` when it can be drawn; a Python chart always can.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Missing {
+    /// Nothing is on the chart: a new visual, or one with every field taken out.
+    All,
+    X,
+    LeftY,
+    RightY,
+}
+
+pub fn missing(spec: &ChartSpec) -> Option<Missing> {
+    if spec.python.is_some() {
+        return None;
+    }
+    let has = |m: &MeasureSpec| m.column.as_deref().is_some_and(|c| !c.trim().is_empty()) || m.agg == ChartAgg::Count;
+    let ms = spec.measure_list();
+    if spec.kind == ChartKind::Histogram {
+        // a histogram counts the values of one column, taken from either box
+        let named = !spec.category.trim().is_empty() || ms.first().is_some_and(|m| m.column.as_deref().is_some_and(|c| !c.trim().is_empty()));
+        return if named { None } else { Some(Missing::All) };
+    }
+    let no_x = spec.category.trim().is_empty();
+    let no_left = !ms.first().is_some_and(has);
+    if no_x && no_left && !ms.iter().any(has) {
+        Some(Missing::All)
+    } else if no_x {
+        Some(Missing::X)
+    } else if no_left {
+        Some(Missing::LeftY)
+    } else if ms.iter().any(|m| !has(m)) {
+        Some(Missing::RightY)
+    } else {
+        None
+    }
+}
+
 /// Turns the chart into `t`. A combo needs a second value: the one it has, or `y2` (the page offers the first rate column).
 pub fn set_type(spec: &mut ChartSpec, t: VisualType, y2: Option<MeasureSpec>) -> Result<(), String> {
     if let Some(why) = t.unavailable() {
@@ -166,16 +202,18 @@ pub fn add_x(spec: &mut ChartSpec, level: DrillLevel) -> bool {
     true
 }
 
-/// Takes level `i` out of the hierarchy (the X axis keeps at least one field).
+/// Takes level `i` out of the hierarchy. The last one can go too: the visual then waits for a field (`missing`).
 pub fn remove_x(spec: &mut ChartSpec, i: usize) -> Result<(), String> {
     let mut levels = x_levels(spec);
-    if levels.len() <= 1 {
-        return Err("The X axis needs one field. Add another before you take this one out.".to_string());
-    }
     if i >= levels.len() {
         return Err("That field is no longer on the X axis.".to_string());
     }
     levels.remove(i);
+    if levels.is_empty() {
+        // what was drilled into, picked or highlighted belonged to the field that went
+        levels.push(DrillLevel::default());
+        spec.highlight = None;
+    }
     apply_levels(spec, levels);
     Ok(())
 }
@@ -242,6 +280,15 @@ pub fn set_value(spec: &mut ChartSpec, slot: usize, m: MeasureSpec) -> Result<()
     }
     set_measures(spec, ms);
     set_type(spec, VisualType::Combo, None)
+}
+
+/// The × of the left value: the axis waits for a field (`missing`); a combo keeps its line's value.
+pub fn clear_left(spec: &mut ChartSpec) {
+    let mut ms = spec.measure_list();
+    if let Some(first) = ms.first_mut() {
+        *first = MeasureSpec::default();
+    }
+    set_measures(spec, ms);
 }
 
 /// "Clear" on the right value: the chart is columns again.
@@ -500,6 +547,27 @@ mod tests {
     }
 
     #[test]
+    fn a_chart_says_which_field_it_waits_for() {
+        let col = |c: &str| MeasureSpec { column: Some(c.into()), ..Default::default() };
+        let mut s = ChartSpec::default();
+        assert_eq!(missing(&s), Some(Missing::All));
+        set_measures(&mut s, vec![col("Balance")]);
+        assert_eq!(missing(&s), Some(Missing::X));
+        s.category = "Region".into();
+        assert_eq!(missing(&s), None);
+        clear_left(&mut s);
+        assert_eq!(missing(&s), Some(Missing::LeftY));
+        // a histogram needs one column, in either box
+        s.kind = ChartKind::Histogram;
+        assert_eq!(missing(&s), None);
+        s.category.clear();
+        assert_eq!(missing(&s), Some(Missing::All));
+        // a count needs no column
+        let s = ChartSpec { category: "Region".into(), agg: ChartAgg::Count, ..Default::default() };
+        assert_eq!(missing(&s), None);
+    }
+
+    #[test]
     fn combo_is_one_chart_on_two_axes_and_clears_back_to_columns() {
         let mut s = spec();
         assert!(set_type(&mut s, VisualType::Combo, None).is_err());
@@ -534,7 +602,10 @@ mod tests {
         remove_x(&mut s, 0).unwrap();
         assert_eq!(s.category, "Branch");
         assert!(!s.has_drill());
-        assert!(remove_x(&mut s, 0).is_err());
+        // the last level can go too (U2): the visual then waits for a field
+        remove_x(&mut s, 0).unwrap();
+        assert!(s.category.is_empty() && x_levels(&s).is_empty() && !s.has_drill());
+        assert!(remove_x(&mut s, 0).is_err(), "there is nothing left to take off");
     }
 
     #[test]

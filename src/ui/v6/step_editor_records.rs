@@ -101,9 +101,6 @@ impl MicroParquetApp {
         let measures = self.kpi_measure_names();
         for e in &s.items {
             let spec = pivot_cmds::spec(e).map_err(|er| format!("{er:#}"))?;
-            if spec.values.is_empty() || (spec.rows.is_empty() && spec.columns.is_empty()) {
-                return Err(format!("The pivot \"{}\" needs at least one value and a field in rows or columns.", e.name));
-            }
             let Some(t) = self.tab_index_of_key(&e.group).and_then(|i| self.tabs.get(i)) else {
                 return Err(format!("The pivot \"{}\": its table is not open.", e.name));
             };
@@ -131,16 +128,13 @@ impl MicroParquetApp {
             let Some(t) = self.tab_index_of_key(&e.group).and_then(|i| self.tabs.get(i)) else {
                 return Err(format!("The visual \"{}\": its table is not open.", e.name));
             };
-            if spec.category.trim().is_empty() {
-                return Err(format!("The visual \"{}\" needs a category (the column on the X axis).", e.name));
-            }
             let cols = t.available_columns();
             let known = |f: &str| {
                 cols.iter().any(|c| c == f)
                     || [&spec.category_part, &spec.series_part, &spec.facet_part].iter().any(|p| p.as_ref().is_some_and(|d| d.name == f))
                     || [&spec.category_model, &spec.series_model, &spec.facet_model].iter().any(|m| m.as_ref().is_some_and(|d| d.name == f))
             };
-            for f in std::iter::once(&spec.category).chain(spec.series.iter()).chain(spec.value.iter()).chain(spec.weight.iter()) {
+            for f in std::iter::once(&spec.category).filter(|c| !c.trim().is_empty()).chain(spec.series.iter()).chain(spec.value.iter()).chain(spec.weight.iter()) {
                 if !known(f) {
                     return Err(format!("The visual \"{}\": \"{f}\" is not a column of \"{}\".", e.name, t.title));
                 }

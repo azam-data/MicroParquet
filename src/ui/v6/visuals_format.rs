@@ -113,9 +113,17 @@ impl MicroParquetApp {
             // the colours: every bar (and the combo's line) with its colour code
             ui.painter().hline(ui.max_rect().x_range(), ui.cursor().min.y, theme::line(c.border));
             ui.add_space(theme::VIS_FORM_LABEL_GAP * 2.0 + 1.0);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(w, line_h(theme::VIS_FORM_LABEL)), egui::Sense::hover());
-            let lg = caps(ui, words::COLOURS, theme::VIS_FORM_LABEL, c.muted);
-            ui.painter().galley(r.min, lg, c.muted);
+            // U2 (owner's request): the list folds like More options; it starts folded, as that does
+            let open_id = egui::Id::unique(("vis_colours_open", id));
+            let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+            let (r, head) = ui.allocate_exact_size(egui::vec2(w, line_h(theme::VIS_FORM_LABEL)), egui::Sense::click());
+            let ink = if head.hovered() { c.accent } else { c.muted };
+            let lg = caps(ui, &format!("{} {}", if open { "\u{25be}" } else { "\u{25b8}" }, words::COLOURS), theme::VIS_FORM_LABEL, ink);
+            ui.painter().galley(r.min, lg, ink);
+            rects.push((words::COLOURS.to_string(), r));
+            if head.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                ui.data_mut(|d| d.insert_temp(open_id, !open));
+            }
             let rg = galley(ui, words::RESET, theme::VIS_FORM_LABEL, theme::family_medium(), c.accent, None);
             let rr = egui::Rect::from_min_size(egui::pos2(r.right() - rg.size().x, r.top()), rg.size());
             ui.painter().galley(rr.min, rg, c.accent);
@@ -123,8 +131,11 @@ impl MicroParquetApp {
                 acts.push(VisAct::Inspector(InsAct::ResetColours));
             }
             rects.push((words::RESET.to_string(), rr));
-            ui.add_space(theme::VIS_COLOUR_GAP);
+            if open {
+                ui.add_space(theme::VIS_COLOUR_GAP);
+            }
             let swatches: Vec<(String, String, egui::Color32)> = match data.as_ref() {
+                _ if !open => Vec::new(),
                 Some(d) if micro_parquet::charts::visual_draw::applies(d) => micro_parquet::charts::visual_draw::colour_rows(d, m.dark, &spec.colour_map),
                 Some(d) => {
                     let names = micro_parquet::charts::colours::colour_names_of(d);

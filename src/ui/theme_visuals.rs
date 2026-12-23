@@ -131,3 +131,6 @@ pub const VIS_PY_TEXT: f32 = 11.5;
 pub const VIS_PY_CODE: f32 = 10.5;
 pub const VIS_PY_RADIUS: f32 = 6.25;
 pub const VIS_PY_PAD: f32 = 6.25;
+
+/// The least height a visual is drawn in.
+pub const VIS_CHART_MIN_H: f32 = 40.0;

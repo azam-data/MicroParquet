@@ -3,12 +3,14 @@
 //!
 //! A change goes through the pivot builder's own rules (`add_pivot_field`: a field is in Rows or in Columns, a rate gets its weighted
 //! average, a date part keeps its calendar) and is written to the tab by `replace_step_in_active_tab`, the one path with undo and the
-//! step log. A pivot that would have no Rows or Columns, or no Values, is refused with a plain message.
+//! step log. Every chip can be taken out, the last one too: a pivot with no fields is blank (U2). A field is dragged onto a well, and
+//! a chip within its well or onto another one (`field_list`).
 //!
 //! What the Classic layout's pivot dialog had beyond the prototype is here too, in its look: a date column's parts, the columns of
 //! the tables the data tab is linked to, the measures, an Options well (row and column totals, subtotals, a blank line after each
 //! group), and the boxes a chip opens (`pivots_popovers`).
 
+use super::field_list::{self, hit, Drag, Dragged};
 use super::model::{caps, galley, line_h, mono, Mc};
 use super::pivots::PivotAct;
 use super::pivots_popovers::PivPopover;
@@ -32,6 +34,8 @@ pub struct ChipRect {
 pub struct PivotsPageUi {
     /// The fields of the pivot's source table, with the steps they were read for: (tab id, steps before the pivot).
     pub fields: Option<(u64, u64, Vec<(String, FieldKind)>)>,
+    /// What is typed in the field search.
+    pub search: String,
     /// The field list is folded.
     pub tree_folded: bool,
     /// The open box of a chip, and where it was drawn.
@@ -65,6 +69,12 @@ pub(crate) enum InspectorAct {
     /// R, C, F on a date part ("Open Date · Month").
     AddDate(DateFieldRef, Area),
     Remove(Area, usize),
+    /// A chip dragged to another well.
+    Move(Area, usize, Area),
+    /// A chip dragged onto another of its own well: from, to.
+    Reorder(Area, usize, usize),
+    /// A plain message for a drop the well can't take (nothing changes).
+    Refuse(&'static str),
     /// A chip's box: Value Settings, a filter's checklist, a field's order.
     Open(PivPopover),
     Opt(PivotOpt, bool),
@@ -113,13 +123,16 @@ impl MicroParquetApp {
         let head = egui::Rect::from_min_size(tree_area.min, egui::vec2(tree_area.width(), head_h));
         let title = caps(ui, "Fields (Hover \u{2192} R C F V)", theme::PIV_FIELDS_HEAD, c.muted);
         ui.painter().galley(egui::pos2(head.left() + theme::PIV_FIELDS_HEAD_PAD.x, head.center().y - title.size().y * 0.5), title, c.muted);
-        let hint = galley(ui, "Click to add", theme::PIV_FIELDS_HINT, theme::family_medium(), c.muted, None);
+        let hint = galley(ui, "Drag or click", theme::PIV_FIELDS_HINT, theme::family_medium(), c.muted, None);
         ui.painter().galley(egui::pos2(head.right() - theme::PIV_FIELDS_HEAD_PAD.x - hint.size().x, head.center().y - hint.size().y * 0.5), hint, c.muted);
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, theme::line(c.border));
         ui.painter().hline(tree_area.x_range(), tree_area.bottom() - 0.5, theme::line(c.border));
 
-        // the field list
-        let list = egui::Rect::from_min_max(egui::pos2(tree_area.left(), head.bottom()), egui::pos2(tree_area.right(), tree_area.bottom() - 1.0));
+        // the search box, then the field list
+        let search = egui::Rect::from_min_size(egui::pos2(tree_area.left(), head.bottom()), egui::vec2(tree_area.width(), field_list::search_h()));
+        let sr = field_list::search_box(ui, m, search, "piv", &mut self.shell6.pivots_page.search);
+        record(ui, field_list::words::SEARCH.to_string(), sr);
+        let list = egui::Rect::from_min_max(egui::pos2(tree_area.left(), search.bottom()), egui::pos2(tree_area.right(), tree_area.bottom() - 1.0));
         let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(theme::PIV_LIST_PAD)).layout(egui::Layout::top_down(egui::Align::Min)));
         sub.set_clip_rect(list.intersect(ui.clip_rect()));
         egui::ScrollArea::vertical().id_salt("piv_fields").auto_shrink([false, false]).show(&mut sub, |ui| {
@@ -133,7 +146,7 @@ impl MicroParquetApp {
         egui::ScrollArea::vertical().id_salt("piv_wells").auto_shrink([false, false]).show(&mut subw, |ui| {
             let rows: Vec<String> = spec.rows.clone();
             let cols: Vec<String> = spec.columns.clone();
-            let values: Vec<String> = spec.values.iter().map(|v| format!("{} ({})", v.field, v.agg.label())).collect();
+            let values: Vec<String> = spec.values.iter().map(|v| v.chip()).collect();
             let filters: Vec<String> = spec.filters.iter().map(|f| crate::ui::pivot_bar::filter_label(f)).collect();
             let value_names: Vec<String> = spec.values.iter().map(|v| v.field.clone()).collect();
             let filter_names: Vec<String> = spec.filters.iter().map(|f| f.field.clone()).collect();
@@ -148,6 +161,7 @@ impl MicroParquetApp {
             ui.add_space(theme::PIV_WELLS_GAP);
             self.pivot_options_well(ui, m, spec, acts);
         });
+        field_list::drag_label(ui.ctx(), m);
     }
 
     /// The title of the table the pivot reads: the data tab it was made on, else the tab's own title.
@@ -158,28 +172,45 @@ impl MicroParquetApp {
     }
 
     fn pivot_field_tree(&mut self, ui: &mut egui::Ui, m: &Mc, table: &str, fields: &[(String, FieldKind)], acts: &mut Vec<PivotAct>) {
-        let folded = self.shell6.pivots_page.tree_folded;
-        if tree_group_line(ui, m, table, "Table", folded, None).clicked() {
-            acts.push(PivotAct::Inspector(InspectorAct::ToggleTree));
+        // a search opens every group and keeps the fields whose name (or whose table's name) has the text
+        let q = self.shell6.pivots_page.search.trim().to_string();
+        let searching = !q.is_empty();
+        let mut found = false;
+        let in_table = |name: &str| hit(&q, name) || hit(&q, table);
+        let part_hit = |name: &str, part: micro_parquet::dates::DatePart| searching && hit(&q, part.label()) && !hit(&q, name);
+        let any_here = fields.iter().any(|(n, k)| in_table(n) || (*k == FieldKind::Date && micro_parquet::dates::DatePart::ALL.iter().any(|p| part_hit(n, *p))));
+        let folded = self.shell6.pivots_page.tree_folded && !searching;
+        if !searching || any_here {
+            found = true;
+            if tree_group_line(ui, m, table, "Table", folded, None).clicked() {
+                acts.push(PivotAct::Inspector(InspectorAct::ToggleTree));
+            }
         }
-        if !folded {
+        if !folded && (!searching || any_here) {
             ui.add_space(theme::PIV_TREE_FIELDS_TOP);
             let cal = self.calendar();
             let spec = self.active_pivot().map(|(_, s)| s).unwrap_or_default();
             for (name, kind) in fields {
                 let sign = if *kind == FieldKind::Number { "\u{3a3}" } else { "A" };
-                field_line(ui, m, name, sign, "RCFV", None, acts, |l| field_act(l, name));
+                let parts_found = *kind == FieldKind::Date && micro_parquet::dates::DatePart::ALL.iter().any(|p| part_hit(name, *p));
+                if !in_table(name) && !parts_found {
+                    continue;
+                }
+                field_line(ui, m, name, sign, "RCFV", None, &Dragged::Field(name.clone()), acts, |l| field_act(l, name));
                 if *kind == FieldKind::Date {
                     // the parts of a date column (the pivot dialog's "Date parts"), labels only: R, C or F
-                    let open = self.shell6.pivots_page.expanded.contains(name);
+                    let open = self.shell6.pivots_page.expanded.contains(name) || parts_found;
                     if parts_line(ui, m, open).clicked() {
                         acts.push(PivotAct::Inspector(InspectorAct::ToggleGroup(name.clone())));
                     }
                     if open {
                         for part in micro_parquet::dates::DatePart::ALL {
+                            if parts_found && !part_hit(name, part) {
+                                continue;
+                            }
                             let f = spec.date_fields.iter().find(|d| d.column == *name && d.part == part).cloned().unwrap_or_else(|| DateFieldRef::new(name, part, cal));
                             let shown = format!("\u{203a} {}", part.label());
-                            field_line(ui, m, &shown, "A", "RCF", None, acts, |l| {
+                            field_line(ui, m, &shown, "A", "RCF", None, &Dragged::Date(f.clone()), acts, |l| {
                                 let area = match l {
                                     'R' => Area::Rows,
                                     'C' => Area::Columns,
@@ -195,35 +226,44 @@ impl MicroParquetApp {
         // the tables the data tab is linked to (the prototype's multi-table tree): their columns join on the worker
         let ctx_tab = self.tabs.get(self.active_tab).map(|t| self.pivot_origin_tab(t.id).unwrap_or(t.id)).unwrap_or(0);
         for g in self.model_groups_for(ctx_tab) {
+            let kept: Vec<_> = g.columns.iter().filter(|(r, _)| hit(&q, &r.name) || hit(&q, &g.lookup_title)).collect();
+            if searching && kept.is_empty() {
+                continue;
+            }
+            found = true;
             ui.add_space(theme::PIV_LIST_GAP);
-            let open = !self.shell6.pivots_page.expanded.contains(&g.lookup_title);
+            let open = searching || !self.shell6.pivots_page.expanded.contains(&g.lookup_title);
             let tip = g.refusal.clone().unwrap_or_else(|| format!("The columns of '{}', joined by the link {}", g.lookup_title, g.link_name));
             if tree_group_line(ui, m, &g.lookup_title, "Lookup", !open, Some(&tip)).clicked() {
                 acts.push(PivotAct::Inspector(InspectorAct::ToggleGroup(g.lookup_title.clone())));
             }
             if open {
                 ui.add_space(theme::PIV_TREE_FIELDS_TOP);
-                for (r, dt) in &g.columns {
+                for (r, dt) in kept {
                     let sign = if FieldKind::of(dt) == FieldKind::Number { "\u{3a3}" } else { "A" };
-                    field_line(ui, m, &r.name, sign, "RCFV", g.refusal.as_deref(), acts, |l| field_act(l, &r.name));
+                    field_line(ui, m, &r.name, sign, "RCFV", g.refusal.as_deref(), &Dragged::Field(r.name.clone()), acts, |l| field_act(l, &r.name));
                 }
             }
         }
         // the measures of the data tab and the project's formula measures: values only
-        let measures = self.pivot_measures();
+        let measures: Vec<String> = self.pivot_measures().into_iter().filter(|n| hit(&q, n) || hit(&q, "Measures")).collect();
         if !measures.is_empty() {
+            found = true;
             ui.add_space(theme::PIV_LIST_GAP);
             let key = "Measures".to_string();
-            let open = !self.shell6.pivots_page.expanded.contains(&key);
+            let open = searching || !self.shell6.pivots_page.expanded.contains(&key);
             if tree_group_line(ui, m, &key, "Measures", !open, Some("The measures of this table and the project's formula measures. They go to Values.")).clicked() {
                 acts.push(PivotAct::Inspector(InspectorAct::ToggleGroup(key)));
             }
             if open {
                 ui.add_space(theme::PIV_TREE_FIELDS_TOP);
                 for name in &measures {
-                    field_line(ui, m, name, "\u{3a3}", "V", None, acts, |_| InspectorAct::Add(Area::Values, name.clone()));
+                    field_line(ui, m, name, "\u{3a3}", "V", None, &Dragged::Field(name.clone()), acts, |_| InspectorAct::Add(Area::Values, name.clone()));
                 }
             }
+        }
+        if !found {
+            field_list::no_hits(ui, m);
         }
     }
 
@@ -266,7 +306,14 @@ impl MicroParquetApp {
         ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::PIV_WELL_RADIUS), c.surface, theme::line(c.border), egui::StrokeKind::Middle);
         let origin = egui::pos2(r.left() + 1.0 + theme::PIV_WELL_PAD, r.top() + 1.0 + theme::PIV_WELL_PAD);
         ui.painter().galley(origin, lab, c.muted);
+        record(ui, format!("Well {label}"), r);
         let chips_origin = origin + egui::vec2(0.0, head_h);
+        if let Some(d) = field_list::drop_on(ui, r, theme::PIV_WELL_RADIUS, m) {
+            let on_chip = ui.input(|i| i.pointer.interact_pos()).and_then(|p| chips.iter().find(|c| c.rect.translate(chips_origin.to_vec2()).contains(p)).map(|c| c.idx));
+            if let Some(a) = drop_act(d.what, area, on_chip, items.len()) {
+                acts.push(PivotAct::Inspector(a));
+            }
+        }
         if items.is_empty() {
             let hint = galley(ui, &format!("Drop field or click {}\u{2026}", label.chars().next().unwrap_or('R')), theme::PIV_CHIP_TEXT, theme::family_medium(), c.muted, None);
             ui.painter().galley(chips_origin + egui::vec2(0.0, (row_h - hint.size().y) * 0.5), hint, c.muted);
@@ -278,7 +325,8 @@ impl MicroParquetApp {
             let xr = chip.x.translate(chips_origin.to_vec2());
             let field = names.get(chip.idx).cloned().unwrap_or_default();
             self.shell6.pivots_page.chips.push(ChipRect { area, field: field.clone(), index: chip.idx, rect: cr });
-            let resp = ui.interact(cr, ui.scope_id().with(("piv_chip", label, chip.idx)), egui::Sense::click());
+            let resp = ui.interact(cr, ui.scope_id().with(("piv_chip", label, chip.idx)), egui::Sense::click_and_drag());
+            field_list::drag_source(&resp, || Drag { what: Dragged::Chip(area, chip.idx), label: items.get(chip.idx).cloned().unwrap_or_default() });
             ui.painter().rect_filled(cr, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.accent_soft);
             if resp.hovered() {
                 ui.painter().rect_stroke(cr, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), egui::Stroke::new(1.0_f32, c.accent), egui::StrokeKind::Middle);
@@ -370,6 +418,15 @@ impl MicroParquetApp {
                 self.close_pivot_popover();
                 self.edit_active_pivot(PivotEdit::Remove(area, idx));
             }
+            InspectorAct::Refuse(why) => self.status_message = why.to_string(),
+            InspectorAct::Move(from, idx, to) => {
+                self.close_pivot_popover();
+                self.edit_active_pivot(PivotEdit::Move(from, idx, to));
+            }
+            InspectorAct::Reorder(area, from, to) => {
+                self.close_pivot_popover();
+                self.edit_active_pivot(PivotEdit::Reorder(area, from, to));
+            }
             InspectorAct::Opt(opt, on) => {
                 let Some((_, mut spec)) = self.active_pivot() else { return };
                 let what = match opt {
@@ -423,6 +480,34 @@ impl MicroParquetApp {
                 self.add_pivot_date_field(d, a);
                 format!("Pivot: {} added to {}", name, a.title())
             }
+            PivotEdit::Move(from, idx, to) => {
+                let s = &self.pivot_builder.spec;
+                let field = match from {
+                    Area::Rows => s.rows.get(idx).cloned(),
+                    Area::Columns => s.columns.get(idx).cloned(),
+                    Area::Values => s.values.get(idx).map(|v| v.field.clone()),
+                    Area::Filters => s.filters.get(idx).map(|f| f.field.clone()),
+                };
+                if let Some(f) = field {
+                    if to == Area::Values && s.date_fields.iter().any(|d| d.name == f) {
+                        self.pivot_builder.preview = Some(Err(DATE_NOT_A_VALUE.to_string()));
+                    } else {
+                        self.add_pivot_field(&f, to);
+                    }
+                    // Rows and Columns take the field out of each other themselves; a refused one stays where it was
+                    let labels = |a: Area| matches!(a, Area::Rows | Area::Columns);
+                    if !(labels(from) && labels(to)) && !matches!(self.pivot_builder.preview, Some(Err(_))) {
+                        self.remove_pivot_chip(from, idx);
+                    }
+                    format!("Pivot: {} moved to {}", f, to.title())
+                } else {
+                    String::new()
+                }
+            }
+            PivotEdit::Reorder(a, from, to) => {
+                reorder(&mut self.pivot_builder.spec, a, from, to);
+                format!("Pivot: {} in another order", a.title())
+            }
             PivotEdit::Remove(a, idx) => {
                 self.remove_pivot_chip(a, idx);
                 format!("Pivot: removed from {}", a.title())
@@ -448,6 +533,51 @@ enum PivotEdit {
     Add(Area, String),
     AddDate(DateFieldRef, Area),
     Remove(Area, usize),
+    Move(Area, usize, Area),
+    Reorder(Area, usize, usize),
+}
+
+const DATE_NOT_A_VALUE: &str = "A date part is a label. Put it in Rows, Columns or Filters.";
+
+/// What letting go of `what` on the well `area` does; `on_chip` is the chip under the pointer, `n` the chips the well has.
+fn drop_act(what: Dragged, area: Area, on_chip: Option<usize>, n: usize) -> Option<InspectorAct> {
+    match what {
+        Dragged::Field(f) if area == Area::Filters => Some(InspectorAct::AddFilter(f)),
+        Dragged::Field(f) => Some(InspectorAct::Add(area, f)),
+        Dragged::Date(_) if area == Area::Values => Some(InspectorAct::Refuse(DATE_NOT_A_VALUE)),
+        Dragged::Date(d) => Some(InspectorAct::AddDate(d, area)),
+        Dragged::Chip(from, i) if from == area => {
+            let to = on_chip.unwrap_or(n.saturating_sub(1));
+            (to != i).then_some(InspectorAct::Reorder(area, i, to))
+        }
+        Dragged::Chip(from, i) => Some(InspectorAct::Move(from, i, area)),
+    }
+}
+
+/// Puts chip `from` of a well in the place of chip `to` (`handlePivotChipReorder`). The rows stay sorted by the same value.
+fn reorder(spec: &mut PivotSpec, area: Area, from: usize, to: usize) {
+    fn shift<T>(v: &mut Vec<T>, from: usize, to: usize) -> bool {
+        if from >= v.len() || to >= v.len() || from == to {
+            return false;
+        }
+        let x = v.remove(from);
+        v.insert(to, x);
+        true
+    }
+    match area {
+        Area::Rows => shift(&mut spec.rows, from, to),
+        Area::Columns => shift(&mut spec.columns, from, to),
+        Area::Filters => shift(&mut spec.filters, from, to),
+        Area::Values => {
+            let mut order: Vec<usize> = (0..spec.values.len()).collect();
+            if shift(&mut spec.values, from, to) && shift(&mut order, from, to) {
+                if let Some(s) = spec.sort_by_value.as_mut() {
+                    s.value_index = order.iter().position(|i| *i == s.value_index).unwrap_or(s.value_index);
+                }
+            }
+            true
+        }
+    };
 }
 
 /// Keeps where a part of the field list was drawn, by name, for the screen tests (`PivotsPageUi::drawn`).
@@ -503,17 +633,20 @@ fn parts_line(ui: &mut egui::Ui, m: &Mc, open: bool) -> egui::Response {
     resp.on_hover_text("Year, quarter, month, week and day of this date, as fields")
 }
 
-/// One field of the list: its sign, its name and, while the line is hovered, the buttons `letters` (of "RCFV"). A field of a broken
+/// One field of the list, dragged as `what`: its sign, its name and, while the line is hovered, the buttons `letters` (of "RCFV"). A field of a broken
 /// link is greyed, with the reason on hover and no buttons.
 #[allow(clippy::too_many_arguments)]
-fn field_line(ui: &mut egui::Ui, m: &Mc, name: &str, sign: &str, letters: &str, refusal: Option<&str>, acts: &mut Vec<PivotAct>, act: impl Fn(char) -> InspectorAct) {
+fn field_line(ui: &mut egui::Ui, m: &Mc, name: &str, sign: &str, letters: &str, refusal: Option<&str>, what: &Dragged, acts: &mut Vec<PivotAct>, act: impl Fn(char) -> InspectorAct) {
     let c = &m.c;
     let width = ui.available_width();
     ui.add_space(theme::PIV_FIELD_GAP);
     let row_h = line_h(theme::PIV_TREE_TEXT).max(theme::PIV_RCFV) + 2.0 * theme::PIV_FIELD_PAD.y;
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(width - theme::PIV_TREE_INDENT, row_h), egui::Sense::hover());
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(width - theme::PIV_TREE_INDENT, row_h), if refusal.is_none() { egui::Sense::drag() } else { egui::Sense::hover() });
+    if refusal.is_none() {
+        field_list::drag_source(&resp, || Drag { what: what.clone(), label: name.trim_start_matches("\u{203a} ").to_string() });
+    }
     let r = egui::Rect::from_min_max(egui::pos2(r.left() + theme::PIV_TREE_INDENT, r.top()), r.max);
-    let hot = refusal.is_none() && ui.rect_contains_pointer(r) && ui.is_rect_visible(r);
+    let hot = refusal.is_none() && !field_list::dragging(ui.ctx()) && ui.rect_contains_pointer(r) && ui.is_rect_visible(r);
     if hot {
         ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::XS_BTN_RADIUS), c.hover);
     }
@@ -562,5 +695,16 @@ mod tests {
     #[test]
     fn the_inspector_keeps_no_fields_before_it_reads_them() {
         assert!(PivotsPageUi::default().fields.is_none());
+    }
+
+    #[test]
+    fn a_reordered_value_keeps_the_rows_sorted_by_it() {
+        let v = |f: &str| PivotValue { field: f.into(), agg: PivotAgg::Sum, weight_col: None, time: None };
+        let mut s = PivotSpec { values: vec![v("A"), v("B"), v("C")], sort_by_value: Some(PivotSortByValue { value_index: 0, descending: true }), ..Default::default() };
+        reorder(&mut s, Area::Values, 0, 2);
+        assert_eq!(s.values.iter().map(|v| v.field.as_str()).collect::<Vec<_>>(), ["B", "C", "A"]);
+        assert_eq!(s.sort_by_value.map(|x| x.value_index), Some(2));
+        reorder(&mut s, Area::Values, 9, 0);
+        assert_eq!(s.values.len(), 3, "a place that is not there changes nothing");
     }
 }

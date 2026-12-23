@@ -254,8 +254,6 @@ fn v1_every_aggregation_and_the_messages_when_a_choice_does_not_fit() {
     assert_eq!(floats(&out, "Count distinct of Branch"), vec![Some(2.0), Some(0.0), Some(2.0)], "x and y; a blank is not a value; the total counts distinct values of all rows");
 
     let err = |s: PivotSpec| format!("{:#}", build_pivot(df.clone().lazy(), &s).err().expect("an error"));
-    assert!(err(spec(&["Bank"], &[], vec![])).contains("add at least one field to Values"));
-    assert!(err(spec(&[], &[], vec![v(PivotAgg::Sum)])).contains("add a field to Rows or to Columns"));
     assert!(err(spec(&["Nope"], &[], vec![v(PivotAgg::Sum)])).contains("'Nope'"));
     assert!(err(spec(&["Bank"], &["Bank"], vec![v(PivotAgg::Sum)])).contains("used twice"));
     let text_sum = PivotValue { field: "Branch".into(), agg: PivotAgg::Sum, weight_col: None, time: None };
@@ -350,4 +348,29 @@ fn v1_distinct_values_for_the_filter_checklist() {
     assert_eq!(v.len(), 3);
     assert!(more, "there are more values than the limit");
     assert_eq!(v, vec![Some("50".to_string()), Some("100".to_string()), Some("150".to_string())].into_iter().collect::<Vec<_>>(), "numbers by value");
+}
+
+/// v6 U2: a pivot is built field by field from blank, so every state on the way is a table, not an error.
+#[test]
+fn u2_a_pivot_with_missing_parts_lists_its_labels_or_gives_the_total() {
+    let df = book();
+    // values only: the total of all rows, a rate weighted by the balance
+    let rate = PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None };
+    let out = build(&df, &spec(&[], &[], vec![sum_balance(), rate]));
+    assert_eq!(out.height(), 1);
+    assert_eq!(cell(&out, "Sum of Balance", 0), Some(1300.0));
+    let weighted = (100.0 * 5.0 + 300.0 * 9.0 + 200.0 * 6.0 + 50.0 * 8.0 + 150.0 * 7.0 + 400.0 * 10.0 + 100.0 * 7.0) / 1300.0;
+    assert!((cell(&out, "W.Avg of Rate by Balance", 0).expect("a rate") - weighted).abs() < 1e-9);
+    // labels only: the labels, and no Grand total of nothing
+    let banks = spec(&["Bank"], &[], vec![]);
+    let out = build(&df, &banks);
+    assert_eq!((names(&out), out.height()), (vec!["Bank".to_string()], 2));
+    // the same as Compact, with a second label under the first
+    let nested = PivotSpec { layout: PivotLayout::Nested { blank_line_after_group: false }, ..spec(&["Bank", "Bucket"], &[], vec![]) };
+    let view = micro_parquet::pivot_view::build_nested(df.clone().lazy(), &nested).unwrap_or_else(|e| panic!("{e:#}"));
+    assert_eq!(view.rows.len(), 2 + 6, "two banks, three buckets each");
+    // columns only: their headings; blank: one empty line
+    assert!(names(&build(&df, &spec(&[], &["Bank"], vec![]))).iter().any(|n| n == "Islami"));
+    assert!(spec(&[], &[], vec![]).is_blank());
+    assert_eq!(build(&df, &spec(&[], &[], vec![])).height(), 1);
 }

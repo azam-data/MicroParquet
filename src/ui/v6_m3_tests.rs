@@ -155,15 +155,14 @@ fn m3_a_field_goes_to_rows_columns_or_values_and_comes_out_with_its_cross() {
     // × on Rows removes Segment
     r.app.apply_inspector_act(crate::ui::v6::pivots_inspector::InspectorAct::Remove(crate::ui::pivot_builder::Area::Rows, 1));
     pump(&mut r, "Segment gone", &|r| r.app.active_pivot().is_some_and(|(_, s)| !s.rows.contains(&"Segment".to_string())));
-    // taking the last Values field out, or the last label, is refused with a plain message and changes nothing
-    let before = spec(&r);
+    // the last value comes out too (U2): the pivot then lists its labels
     for _ in 0..2 {
         r.app.apply_inspector_act(crate::ui::v6::pivots_inspector::InspectorAct::Remove(crate::ui::pivot_builder::Area::Values, 0));
         settle(&mut r.app);
     }
     r.draw(2);
-    assert_eq!(spec(&r).values.len(), 1, "one value stays: {:?} vs {:?}", spec(&r), before);
-    assert!(r.app.status_message.contains("at least one field in Rows or Columns and one in Values"), "{}", r.app.status_message);
+    assert!(spec(&r).values.is_empty(), "{:?}", spec(&r));
+    assert_eq!(spec(&r).rows, vec!["Region", "Product"]);
 }
 
 #[test]

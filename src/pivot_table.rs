@@ -112,14 +112,10 @@ pub fn key_text_expr(name: &str, dt: &DataType) -> Expr {
     }
 }
 
-/// Checks the settings against the columns the data has, with messages a banker can act on.
+/// Checks the settings against the columns the data has, with messages a banker can act on. A pivot that is still being built is
+/// allowed (U2): with no Values it lists its labels, with no Rows and Columns it is the total of its Values, and a blank one is a
+/// single "All rows" line with no numbers.
 pub fn validate_pivot(schema: &Schema, spec: &PivotSpec) -> Result<()> {
-    if spec.values.is_empty() {
-        bail!("Pivot: add at least one field to Values (for example Sum of Balance).");
-    }
-    if spec.rows.is_empty() && spec.columns.is_empty() {
-        bail!("Pivot: add a field to Rows or to Columns.");
-    }
     let mut seen: HashSet<&str> = HashSet::new();
     for (area, fields) in [("Rows", &spec.rows), ("Columns", &spec.columns)] {
         for f in fields.iter() {
@@ -460,6 +456,10 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
             levels.push(with_cols);
         }
     }
+    if spec.values.is_empty() {
+        // no Values yet: only the labels are read, there is nothing to add up
+        levels.retain(|k| !k.is_empty());
+    }
     let order_keys: Vec<usize> = (0..nr + nc).filter(|i| numeric_key[*i]).collect();
     let frames: Vec<LazyFrame> = levels.iter().enumerate().map(|(n, keys)| aggregate(&work, spec, keys, if n == 0 { &order_keys } else { &[] })).collect();
     let dfs = collect_all(frames).context("Could not calculate the pivot table")?;
@@ -491,10 +491,10 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
     if row_keys.len() > MAX_PIVOT_ROWS {
         bail!("Pivot: {} rows is too many (the most is {}). Remove a field from Rows or filter first.", row_keys.len(), MAX_PIVOT_ROWS);
     }
-    if col_keys.len() * spec.values.len() > MAX_PIVOT_COLUMNS {
+    if col_keys.len() * spec.values.len().max(1) > MAX_PIVOT_COLUMNS {
         bail!(
             "Pivot: {} columns is too many (the most is {}). Remove a field from Columns, use fewer values or filter first.",
-            col_keys.len() * spec.values.len(),
+            col_keys.len() * spec.values.len().max(1),
             MAX_PIVOT_COLUMNS
         );
     }
@@ -599,7 +599,7 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
             }
         }
     }
-    let show_grand_row = spec.column_totals && nr > 0;
+    let show_grand_row = spec.column_totals && nr > 0 && !spec.values.is_empty();
     if show_grand_row {
         out_rows.push(RowKind::Grand);
     }
@@ -616,6 +616,10 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
         }
     } else {
         for ck in &col_keys {
+            if spec.values.is_empty() {
+                // no Values yet: the headings of the Columns field over empty cells
+                out_cols.push((key_label(ck), ColKind::Cell(ck.clone(), 0)));
+            }
             for (j, v) in spec.values.iter().enumerate() {
                 let name = if multi { format!("{} | {}", key_label(ck), heading(v)) } else { key_label(ck) };
                 out_cols.push((name, ColKind::Cell(ck.clone(), j)));
@@ -719,10 +723,10 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
                 }
             })
             .collect();
-        let is_count = match &spec.values[j].time {
+        let is_count = spec.values.get(j).is_some_and(|value| match &value.time {
             Some(t) => t.agg.is_count() && t.show != TimeShow::PercentChange,
-            None => matches!(spec.values[j].agg, PivotAgg::Count | PivotAgg::CountDistinct),
-        } && spec.show_as == PivotShowAs::NoCalculation;
+            None => matches!(value.agg, PivotAgg::Count | PivotAgg::CountDistinct),
+        }) && spec.show_as == PivotShowAs::NoCalculation;
         // why a time cell is blank: its reason is the cell's tooltip
         if let Some(t) = &time_result {
             for (r, v) in values.iter().enumerate() {
@@ -1232,8 +1236,8 @@ fn track_pivot_totals(steps: &[TransformStep]) -> PivotTracking {
 
 fn pivot_tracking_of(step: &TransformStep) -> PivotTracking {
     match step.as_pivot_spec() {
-        // only a pivot with Rows has total rows (without Rows its one row, "All rows", is data)
-        Some(spec) if !spec.rows.is_empty() && (spec.column_totals || (spec.subtotals && spec.rows.len() >= 2)) => {
+        // only a pivot with Rows has total rows (without Rows its one row, "All rows", is data), and only with Values a Grand total
+        Some(spec) if !spec.rows.is_empty() && ((spec.column_totals && !spec.values.is_empty()) || (spec.subtotals && spec.rows.len() >= 2)) => {
             let labels = spec.rows.clone();
             PivotTracking { pivot: Some((spec, labels)), lost: false }
         }

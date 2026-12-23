@@ -475,7 +475,7 @@ impl MicroParquetApp {
             .iter()
             .enumerate()
             .filter(|(i, _)| self.export.multi_checks.get(*i).copied().unwrap_or(false))
-            .map(|(_, t)| Self::export_tab_of(t, self.chart_tabs.get(&t.id)))
+            .map(|(_, t)| Self::export_tab_of(t, self.chart_tabs.get(&t.id).filter(|i| micro_parquet::charts::visual::missing(&i.data.spec).is_none())))
             .collect()
     }
 

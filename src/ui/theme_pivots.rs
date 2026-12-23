@@ -93,3 +93,16 @@ pub const PIV_POP_SEARCH_FROM: usize = 12;
 pub const PIV_OPT_TEXT: f32 = 11.0;
 pub const PIV_OPT_GAP: f32 = 4.6875;
 pub const PIV_PARTS_TEXT: f32 = 10.0;
+
+/// U2 (owner's request, not in the prototype): the field search of the Pivots and Visuals inspectors, sized as the Measures page's
+/// `input px-2.5 py-1` in the list's own text; the border of a well a field is dragged over; where the dragged name stands from the
+/// pointer.
+pub const FIELD_SEARCH_TEXT: f32 = 11.5;
+pub const FIELD_SEARCH_PAD: egui::Vec2 = egui::vec2(7.8125, 3.125);
+pub const FIELD_SEARCH_SIDE: f32 = 9.375;
+pub const FIELD_SEARCH_GAP: f32 = 4.6875;
+pub const FIELD_DROP_BORDER: f32 = 1.0;
+pub const FIELD_DRAG_OFFSET: egui::Vec2 = egui::vec2(10.0, 8.0);
+/// The words in the middle of a blank pivot or visual: the heading in the card name's size, the line under it in the hint's.
+pub const BLANK_GAP: f32 = 4.6875;
+pub const BLANK_WRAP: f32 = 420.0;

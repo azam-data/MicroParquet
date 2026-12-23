@@ -596,3 +596,13 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 - [ ] "Keep all" at the top of the list ticks and unticks every column.
 - [ ] Preview: headings and values centred, same text size.
 - [ ] Home: all "Bring data in" buttons on one line, taller; the block is in the middle of the screen. Make the window small: buttons wrap, the page scrolls.
+
+## U2: Pivot and chart side panels
+- [ ] + New Pivot: blank canvas with the side panel. Add a field, then take it out with its ×: blank again.
+- [ ] Drag fields to Rows, Columns, Values and Filters; drag a chip to another box. The R C F V buttons still work.
+- [ ] Type in "Search fields…" on Pivots and Visuals: the list filters; × clears it.
+- [ ] Tabular view with 2 columns: the columns fit their contents. With many columns it scrolls sideways.
+- [ ] A Balance column marked as a balance: the Values chip and the column heading say the same thing (Closing balance).
+- [ ] + New Visual: blank. Drag a field to the X axis and a number to Left Y: the chart appears. Take both out again.
+- [ ] Visuals ▸ Format: Series / Bar Colors opens and closes like More options.
+- [ ] Save a project with a blank pivot and a blank chart, reopen: both are still there and blank.
