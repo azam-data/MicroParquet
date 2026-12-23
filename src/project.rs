@@ -19,7 +19,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// The one project file format this build writes and reads (v6 F1). Both editions use it. A file with any other version, or
 /// none, is refused with a plain message; there is no loader for older formats.
-pub const PROJECT_VERSION: u32 = 18;
+pub const PROJECT_VERSION: u32 = 19;
 /// The extension of a project file.
 pub const PROJECT_EXT: &str = "mpproj";
 /// How many projects "Open recent project" lists.

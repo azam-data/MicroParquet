@@ -106,3 +106,29 @@ pub const FIELD_DRAG_OFFSET: egui::Vec2 = egui::vec2(10.0, 8.0);
 /// The words in the middle of a blank pivot or visual: the heading in the card name's size, the line under it in the hint's.
 pub const BLANK_GAP: f32 = 4.6875;
 pub const BLANK_WRAP: f32 = 420.0;
+// v6 T3: the pivot matrix (`renderPivotStudio`): group button `w-4`, data bar `top-1 bottom-1 bg-accent/15 rounded-r`, heatmap up to
+// 0.24, sparkline `svg 62x22 stroke 1.6`, Grand total `bg-accent-subtle border-y-2 border-accent/40`.
+pub const PIV_FOLD_W: f32 = 16.0;
+pub const PIV_CHECK_TEXT: f32 = 11.0;
+pub const PIV_BAR_INSET: f32 = 3.125;
+pub const PIV_BAR_RADIUS: f32 = 3.125;
+pub const PIV_BAR_FILL: f32 = 0.15;
+pub const PIV_HEAT_MAX: f32 = 0.24;
+pub const PIV_SPARK: egui::Vec2 = egui::vec2(62.0, 22.0);
+pub const PIV_SPARK_PAD: f32 = 6.25;
+pub const PIV_SPARK_STROKE: f32 = 1.6;
+pub const PIV_TOTAL_FILL: f32 = 0.05;
+pub const PIV_TOTAL_RULE: f32 = 2.0;
+pub const PIV_TOTAL_RULE_ALPHA: f32 = 0.4;
+pub const PIV_HEAD_OVER_PAD: f32 = 4.6875;
+pub const PIV_HEAD_TWO_H: f32 = 57.0;
+
+/// The accent at `alpha` (0 to 1): the data bars, the heatmap and the Grand total's ground.
+pub fn piv_tint(accent: egui::Color32, alpha: f32) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), (alpha.clamp(0.0, 1.0) * 255.0) as u8)
+}
+/// The most values a field may have to be chosen for a sparkline on its own.
+pub const PIV_SPARK_MAX_POINTS: usize = 24;
+/// The matrix's cell padding (`px-3`), and what a heading needs beyond its text so it is never cut.
+pub const PIV_CELL_PAD: f32 = 9.375;
+pub const PIV_HEAD_SPARE: f32 = 12.0;

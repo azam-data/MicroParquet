@@ -580,7 +580,7 @@ fn titles_and_hashes(rig: &Rig) -> Vec<(String, String)> {
 }
 
 fn branch_pivot() -> TransformStep {
-    TransformStep::from_pivot_spec(PivotSpec { rows: vec!["Branch".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }], row_totals: true, column_totals: true, ..Default::default() })
+    TransformStep::from_pivot_spec(PivotSpec { rows: vec!["Branch".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], row_totals: true, column_totals: true, ..Default::default() })
 }
 
 /// The file tab, a pivot tab of it and a chart tab of it.
@@ -3367,7 +3367,7 @@ fn w8_pictures_of_the_pivot_date_expander_and_the_filter_by_choice() {
         let p = click_rect(&mut rig, menu);
         let add = last_box(&p, "Add to Rows", menu.top()).expect("Add to Rows");
         click_rect(&mut rig, add);
-        rig.app.pivot_builder.spec.scale = micro_parquet::models::PivotScale::Plain;
+        rig.app.pivot_builder.spec.values.iter_mut().for_each(|v| v.look.scale = micro_parquet::models::PivotScale::Plain);
         rig.app.add_pivot_field("Balance", crate::ui::pivot_builder::Area::Values);
         rig.draw(5);
         assert!(rig.app.pivot_builder.rects.field_rows.iter().any(|(n, _)| n == "Open Date \u{b7} Month"), "{what}: the parts are listed");

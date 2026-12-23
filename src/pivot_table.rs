@@ -132,21 +132,21 @@ pub fn validate_pivot(schema: &Schema, spec: &PivotSpec) -> Result<()> {
             bail!("Pivot: filter column '{}' was not found. Remove the filter or pick another column.", f.field);
         }
     }
-    let mut labels: HashSet<String> = HashSet::new();
+    let mut labels: HashSet<(String, PivotShowAs)> = HashSet::new();
     for v in &spec.values {
         if v.agg == PivotAgg::Formula && v.time.is_none() {
             // R11: a formula measure: its columns are checked when it is worked out
             if crate::formula_measures::find_formula_measure(&v.field).is_none() {
                 bail!("Pivot: the measure [{}] is not in the project any more. Remove it from Values, or make it again in Measures.", v.field);
             }
-            if !labels.insert(v.label()) {
+            if !labels.insert((v.label(), v.look.show_as)) {
                 bail!("Pivot: '{}' is in Values twice. Remove one.", v.label());
             }
             continue;
         }
         if v.time.is_some_and(|t| t.agg == TimeAgg::Measure) {
             // a named measure (Phase 9 M5): its columns are checked when it is worked out
-            if !labels.insert(v.label()) {
+            if !labels.insert((v.label(), v.look.show_as)) {
                 bail!("Pivot: '{}' is in Values twice. Remove one.", v.label());
             }
             continue;
@@ -168,7 +168,7 @@ pub fn validate_pivot(schema: &Schema, spec: &PivotSpec) -> Result<()> {
                     bail!("Pivot: the weight column '{}' of '{}' is not a number.", w, v.label());
                 }
             }
-            if !labels.insert(v.label()) {
+            if !labels.insert((v.label(), v.look.show_as)) {
                 bail!("Pivot: '{}' is in Values twice. Remove one.", v.label());
             }
             continue;
@@ -192,19 +192,17 @@ pub fn validate_pivot(schema: &Schema, spec: &PivotSpec) -> Result<()> {
                 bail!("Pivot: the weight column '{}' of '{}' is not a number.", w, v.label());
             }
         }
-        if !labels.insert(v.label()) {
+        if !labels.insert((v.label(), v.look.show_as)) {
             bail!("Pivot: '{}' is in Values twice. Remove one.", v.label());
         }
     }
-    if spec.show_as != PivotShowAs::NoCalculation {
-        if let Some(v) = spec.values.iter().find(|v| if let Some(t) = &v.time { !t.agg.is_additive() || t.is_m4() } else { !v.agg.is_additive() }) {
-            bail!(
-                "Pivot: '{}' cannot be shown as a share ({}): parts of an {} do not add up to its total. Use Sum or Count, or choose No calculation.",
-                v.label(),
-                spec.show_as.label(),
-                v.time.map(|t| t.agg.label()).unwrap_or(v.agg.label()).to_lowercase()
-            );
-        }
+    if let Some(v) = spec.values.iter().find(|v| v.look.show_as != PivotShowAs::NoCalculation && v.time.as_ref().map_or(!v.agg.is_additive(), |t| !t.agg.is_additive() || t.is_m4())) {
+        bail!(
+            "Pivot: '{}' cannot be shown as a share ({}): parts of an {} do not add up to its total. Use Sum or Count, or choose No calculation.",
+            v.label(),
+            v.look.show_as.label(),
+            v.time.map(|t| t.agg.label()).unwrap_or(v.agg.label()).to_lowercase()
+        );
     }
     if let Some(s) = &spec.sort_by_value {
         if s.value_index >= spec.values.len() {
@@ -520,6 +518,8 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
                     h
                 }
             }
+            // the same value twice (as it is and as a share): the share says which it is
+            None if v.look.show_as != PivotShowAs::NoCalculation && spec.values.iter().filter(|o| o.label() == v.label()).count() > 1 => format!("{} ({})", v.label(), v.look.show_as.label()),
             None => v.label(),
         }
     };
@@ -665,7 +665,7 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
             ColKind::Cell(k, _) => k.clone(),
             ColKind::RowTotal(_) => Vec::new(),
         };
-        let key = match spec.show_as {
+        let key = match spec.values.get(j).map(|v| v.look.show_as).unwrap_or_default() {
             PivotShowAs::NoCalculation => return None,
             PivotShowAs::PctOfRowTotal => (rowpart, Vec::new()),
             PivotShowAs::PctOfColumnTotal => (Vec::new(), colpart),
@@ -709,11 +709,12 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
         let j = match ck {
             ColKind::Cell(_, j) | ColKind::RowTotal(j) => *j,
         };
+        let show_as = spec.values.get(j).map(|v| v.look.show_as).unwrap_or_default();
         let values: Vec<Option<f64>> = out_rows
             .iter()
             .map(|r| {
                 let v = lookup(r, ck, j);
-                if spec.show_as == PivotShowAs::NoCalculation {
+                if show_as == PivotShowAs::NoCalculation {
                     v
                 } else {
                     match (v, denominator(r, ck, j)) {
@@ -726,7 +727,7 @@ pub fn build_pivot(lf: LazyFrame, spec: &PivotSpec) -> Result<PivotBuild> {
         let is_count = spec.values.get(j).is_some_and(|value| match &value.time {
             Some(t) => t.agg.is_count() && t.show != TimeShow::PercentChange,
             None => matches!(value.agg, PivotAgg::Count | PivotAgg::CountDistinct),
-        }) && spec.show_as == PivotShowAs::NoCalculation;
+        }) && show_as == PivotShowAs::NoCalculation;
         // why a time cell is blank: its reason is the cell's tooltip
         if let Some(t) = &time_result {
             for (r, v) in values.iter().enumerate() {
@@ -1418,44 +1419,46 @@ pub fn distinct_field_values(lf: LazyFrame, field: &str, limit: usize) -> Result
 /// which say nothing about money or rates, so each one gets an explicit format: a share as a
 /// percentage, a count as a whole number, a rate as it is (never divided into Crore), and money
 /// in the pivot's scale (or the global one).
-pub fn pivot_value_format(v: &PivotValue, spec: &PivotSpec, decimals: usize, marked_rate: &dyn Fn(&str) -> bool) -> ColumnFormatSpec {
-    if spec.show_as != PivotShowAs::NoCalculation {
-        return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 2 };
+pub fn pivot_value_format(v: &PivotValue, decimals: usize, marked_rate: &dyn Fn(&str) -> bool) -> ColumnFormatSpec {
+    let decimals = v.look.decimals.map_or(decimals, |d| d.min(PIVOT_MAX_DECIMALS) as usize);
+    let percent = v.look.decimals.map_or(2, |d| d.min(PIVOT_MAX_DECIMALS) as usize);
+    if v.look.show_as != PivotShowAs::NoCalculation {
+        return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: percent };
     }
     if v.time.is_some_and(|t| t.show == TimeShow::PercentChange) {
-        return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 2 };
+        return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: percent };
     }
     if v.agg == PivotAgg::Formula && v.time.is_none() {
         // R11: a formula measure as a number with commas (its own kind says nothing about the unit)
-        return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 2 };
+        return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: percent };
     }
     if v.time.is_some_and(|t| t.agg == TimeAgg::Measure) {
         // a named measure (M5): a percent ratio in percent (a difference of two is in percentage points), a plain ratio as a number,
         // a base measure as the column it adds up
         match crate::measures::find_measure(&v.field) {
-            Some(crate::measures::NamedMeasure::Ratio { format: crate::measures::RatioFormat::Percent, .. }) => return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 2 },
-            Some(crate::measures::NamedMeasure::Ratio { .. }) => return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 2 },
+            Some(crate::measures::NamedMeasure::Ratio { format: crate::measures::RatioFormat::Percent, .. }) => return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: percent },
+            Some(crate::measures::NamedMeasure::Ratio { .. }) => return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: percent },
             Some(crate::measures::NamedMeasure::Base { column, aggregation, .. }) => {
                 if aggregation.is_count() {
-                    return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 0 };
+                    return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: v.look.decimals.map_or(0, |_| percent) };
                 }
                 return match classify_column_auto_format(&column) {
-                    MetricFormatType::Auto => ColumnFormatSpec { fmt_type: spec.scale.format_type().unwrap_or(MetricFormatType::Auto), decimals },
+                    MetricFormatType::Auto => ColumnFormatSpec { fmt_type: v.look.scale.format_type().unwrap_or(MetricFormatType::Auto), decimals },
                     other => ColumnFormatSpec { fmt_type: other, decimals },
                 };
             }
             Some(crate::measures::NamedMeasure::Plan { show, actual, column, .. }) => {
                 // a budget or target: % achieved in percent; the plan and the difference as the actual is shown (a percent ratio in percent)
                 if show == crate::measures::PlanShow::PercentAchieved {
-                    return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 2 };
+                    return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: percent };
                 }
                 match crate::measures::find_measure(&actual) {
-                    Some(crate::measures::NamedMeasure::Ratio { format: crate::measures::RatioFormat::Percent, .. }) => return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 2 },
-                    Some(crate::measures::NamedMeasure::Ratio { .. }) => return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 2 },
+                    Some(crate::measures::NamedMeasure::Ratio { format: crate::measures::RatioFormat::Percent, .. }) => return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: percent },
+                    Some(crate::measures::NamedMeasure::Ratio { .. }) => return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: percent },
                     _ => {}
                 }
                 return match classify_column_auto_format(&column) {
-                    MetricFormatType::Auto => ColumnFormatSpec { fmt_type: spec.scale.format_type().unwrap_or(MetricFormatType::Auto), decimals },
+                    MetricFormatType::Auto => ColumnFormatSpec { fmt_type: v.look.scale.format_type().unwrap_or(MetricFormatType::Auto), decimals },
                     other => ColumnFormatSpec { fmt_type: other, decimals },
                 };
             }
@@ -1463,14 +1466,14 @@ pub fn pivot_value_format(v: &PivotValue, spec: &PivotSpec, decimals: usize, mar
         }
     }
     if matches!(v.agg, PivotAgg::Count | PivotAgg::CountDistinct) && v.time.is_none() || v.time.is_some_and(|t| t.agg.is_count()) {
-        return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 0 };
+        return ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: v.look.decimals.map_or(0, |_| percent) };
     }
     // RS: a column the owner marked Rate % is a percent, whatever its name says
     if marked_rate(&v.field) && v.time.is_none() && !matches!(v.agg, PivotAgg::Formula) {
         return ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals };
     }
     match classify_column_auto_format(&v.field) {
-        MetricFormatType::Auto => ColumnFormatSpec { fmt_type: spec.scale.format_type().unwrap_or(MetricFormatType::Auto), decimals },
+        MetricFormatType::Auto => ColumnFormatSpec { fmt_type: v.look.scale.format_type().unwrap_or(MetricFormatType::Auto), decimals },
         other => ColumnFormatSpec { fmt_type: other, decimals },
     }
 }
@@ -1486,7 +1489,7 @@ pub fn pivot_column_formats(spec: &PivotSpec, columns: &[String], decimals: usiz
         .iter()
         .skip(label_n)
         .enumerate()
-        .map(|(p, name)| (name.clone(), pivot_value_format(&spec.values[p % spec.values.len()], spec, decimals, marked_rate)))
+        .map(|(p, name)| (name.clone(), pivot_value_format(&spec.values[p % spec.values.len()], decimals, marked_rate)))
         .collect()
 }
 
@@ -1537,7 +1540,8 @@ pub fn convert_group_by_pivot(step: &TransformStep) -> Result<PivotConversion> {
                 (PivotAgg::WeightedAvg, Some(w.to_string()))
             }
         };
-        let v = PivotValue { field: a.target_col.clone(), agg, weight_col, time: None };
+        let show_as = if pct_count > 0 { PivotShowAs::PctOfColumnTotal } else { PivotShowAs::NoCalculation };
+        let v = PivotValue { field: a.target_col.clone(), agg, weight_col, time: None, look: ValueLook { show_as, ..Default::default() } };
         if values.iter().any(|o| o.label() == v.label()) {
             bail!(
                 "The metrics '{}' and another one both calculate '{}'. The new pivot allows each calculation once; remove one, then convert.",
@@ -1583,14 +1587,13 @@ pub fn convert_group_by_pivot(step: &TransformStep) -> Result<PivotConversion> {
             row_totals: false,
             column_totals: false,
             subtotals: false,
-            show_as: if pct_count > 0 { PivotShowAs::PctOfColumnTotal } else { PivotShowAs::NoCalculation },
-            scale: PivotScale::Global,
             sort_by_value,
             field_orders: Vec::new(),
             date_fields: Vec::new(),
             model_fields: Vec::new(),
             layout: PivotLayout::SideBySide,
             data_tab: String::new(),
+            display: PivotDisplay::default(),
         },
         renames,
         notes,

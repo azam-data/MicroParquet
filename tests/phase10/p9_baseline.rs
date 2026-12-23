@@ -34,7 +34,7 @@ fn link_branch() -> Link {
 }
 
 fn sum_balance() -> PivotValue {
-    PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }
+    PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }
 }
 
 /// A model pivot: the CASA ratio, CASA and deposits closing by region (a lookup field) and month (a Calendar field), for Oct 2026.

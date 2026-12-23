@@ -77,7 +77,7 @@ fn d3_clicking_dhaka_gives_the_product_bar_the_numbers_of_dhaka_rows_only_and_th
 fn d3_a_pivot_row_click_filters_the_charts_flat_and_nested_and_the_total_and_a_blank_are_refused() {
     let dd = dir("p10d3_pivot");
     let src = book(&dd);
-    let sum = PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None };
+    let sum = PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() };
     let flat = PivotSpec { rows: vec!["Region".into()], values: vec![sum.clone()], row_totals: true, column_totals: true, ..Default::default() };
     // flat: the row "Ctg": hand-worked product bar of Ctg: FDR 70, SB 20 + 10 = 30
     let pick = CrossPick::from_pivot(&flat, 0, "Ctg", "i3", Some("t1")).expect("a pick");

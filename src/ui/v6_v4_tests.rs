@@ -125,7 +125,7 @@ fn v4_the_send_buttons_on_the_pages_name_the_tab_the_dashboard_and_report_find_a
     use micro_parquet::models::{PivotAgg, PivotSpec, PivotValue, TransformStep};
     let (mut r, vis_id) = crate::ui::v6_v1_tests::rig("v4_buttons", (1.0, 1536.0, 864.0), false);
     let src = r.app.tabs[0].source.clone();
-    let pv = TransformStep::from_pivot_spec(PivotSpec { rows: vec!["Region".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }], row_totals: true, column_totals: true, ..Default::default() });
+    let pv = TransformStep::from_pivot_spec(PivotSpec { rows: vec!["Region".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], row_totals: true, column_totals: true, ..Default::default() });
     crate::ui::tests::open_tab(&mut r.app, src, vec![pv]);
     // the Visuals page: the visual
     r.app.activate_panel6(Panel6::Visuals);

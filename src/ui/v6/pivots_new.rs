@@ -50,7 +50,8 @@ impl MicroParquetApp {
         };
         let Some(tab) = self.tabs.get(src).cloned() else { return false };
         // blank (U2, the owner's choice over the prototype, which starts with two fields)
-        let spec = PivotSpec { row_totals: true, column_totals: true, data_tab: self.pivot_data_tab(tab.id), ..Default::default() };
+        let display = micro_parquet::models::PivotDisplay { data_bars: true, hide_repeats: true, ..Default::default() };
+        let spec = PivotSpec { row_totals: true, column_totals: true, layout: PivotLayout::Outline, display, data_tab: self.pivot_data_tab(tab.id), ..Default::default() };
         self.editing = None;
         let step = TransformStep::from_pivot_spec(spec);
         let formats = tab.col_formats.clone();

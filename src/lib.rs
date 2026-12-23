@@ -53,6 +53,7 @@ pub mod model;
 pub mod linked_tables;
 pub mod model_calendar;
 pub mod models;
+pub mod models_pivot;
 pub mod numfmt;
 pub mod quick_analytics;
 pub mod treat_as;

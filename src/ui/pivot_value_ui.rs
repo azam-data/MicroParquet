@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn a_weighted_average_gets_a_weight_and_other_aggregations_lose_it() {
         let numbers = vec!["Rate_Pct".to_string(), "Balance".to_string()];
-        let mut v = PivotValue { field: "Rate_Pct".into(), agg: PivotAgg::Sum, weight_col: None, time: None };
+        let mut v = PivotValue { field: "Rate_Pct".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() };
         settle_value(&mut v, PivotAgg::WeightedAvg, None, None, &numbers);
         assert_eq!(v.weight_col.as_deref(), Some("Balance"), "never the field itself");
         settle_value(&mut v, PivotAgg::Average, None, Some("Balance".into()), &numbers);

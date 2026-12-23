@@ -3,7 +3,7 @@
 //! rebuilds this view.
 
 use crate::ui::prelude::*;
-use micro_parquet::pivot_view::{nested_pivot_followed, nested_pivot_of, NestedView, NESTED_NOTE};
+use micro_parquet::pivot_view::{nested_pivot_followed, page_pivot_of, NestedView, NESTED_NOTE};
 use micro_parquet::tab_jobs::{compute_nested_view, NestedViewRequest, NestedViewResult};
 
 /// What the app holds for a tab in the Nested layout.
@@ -31,7 +31,7 @@ pub enum NestedState {
 impl MicroParquetApp {
     /// Whether the tab's pivot is the last step it runs, in the Nested layout, and so has a view.
     fn wants_nested(tab: &TabState) -> bool {
-        tab.exec_steps == tab.steps.len() && nested_pivot_of(&tab.steps).is_some()
+        tab.exec_steps == tab.steps.len() && page_pivot_of(&tab.steps).is_some()
     }
 
     /// The key a tab's report is made for: its steps and the model the workers read.

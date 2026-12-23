@@ -77,6 +77,7 @@ pub(crate) enum InspectorAct {
     Refuse(&'static str),
     /// A chip's box: Value Settings, a filter's checklist, a field's order.
     Open(PivPopover),
+    SparkField(String),
     Opt(PivotOpt, bool),
     ToggleTree,
     /// Opens or folds a group of the field list.
@@ -361,6 +362,12 @@ impl MicroParquetApp {
         if nested {
             opts.push((PivotOpt::BlankLine, "Blank line after each group", blank));
         }
+        let across = spec.display.sparklines.then(|| {
+            let step = self.active_pivot().map(|(i, _)| i).unwrap_or(0);
+            let choices: Vec<String> = self.pivot_source_fields(step).into_iter().map(|(n, _)| n).filter(|n| !spec.rows.contains(n)).collect();
+            let field = if spec.display.spark_field.is_empty() { spec.columns.first().cloned().unwrap_or_default() } else { spec.display.spark_field.clone() };
+            (field, choices)
+        });
         let frame = egui::Frame::NONE.fill(c.surface).stroke(theme::line(c.border)).corner_radius(theme::PIV_WELL_RADIUS).inner_margin(theme::PIV_WELL_PAD + 1.0);
         let resp = frame.show(ui, |ui| {
             ui.set_width(width - 2.0 * (theme::PIV_WELL_PAD + 1.0));
@@ -369,6 +376,19 @@ impl MicroParquetApp {
             let (lr, _) = ui.allocate_exact_size(egui::vec2(lab.size().x, lab.size().y), egui::Sense::hover());
             ui.painter().galley(lr.min, lab, c.muted);
             ui.horizontal_wrapped(|ui| {
+                if let Some((field, choices)) = &across {
+                    let mut chosen = field.clone();
+                    let r = crate::ui::kit::controls::combo::from_id_salt("piv_spark_field").selected_text(format!("Sparkline across: {field}")).show_ui(ui, |ui| {
+                        for f in choices {
+                            let r = ui.selectable_value(&mut chosen, f.clone(), f.as_str()).rect;
+                            record(ui, format!("Spark {f}"), r);
+                        }
+                    });
+                    record(ui, "Sparkline across".to_string(), r.response.rect);
+                    if chosen != *field {
+                        acts.push(PivotAct::Inspector(InspectorAct::SparkField(chosen)));
+                    }
+                }
                 for (opt, label, on) in opts {
                     let mut v = on;
                     let r = super::visuals_inspector::proto_choice(ui, m, &mut v, label, true, egui::FontId::proportional(theme::PIV_OPT_TEXT), None);
@@ -426,6 +446,11 @@ impl MicroParquetApp {
             InspectorAct::Reorder(area, from, to) => {
                 self.close_pivot_popover();
                 self.edit_active_pivot(PivotEdit::Reorder(area, from, to));
+            }
+            InspectorAct::SparkField(field) => {
+                let Some((_, mut spec)) = self.active_pivot() else { return };
+                spec.display.spark_field = field;
+                self.set_active_pivot_spec(spec, "Pivot: sparkline field");
             }
             InspectorAct::Opt(opt, on) => {
                 let Some((_, mut spec)) = self.active_pivot() else { return };
@@ -699,7 +724,7 @@ mod tests {
 
     #[test]
     fn a_reordered_value_keeps_the_rows_sorted_by_it() {
-        let v = |f: &str| PivotValue { field: f.into(), agg: PivotAgg::Sum, weight_col: None, time: None };
+        let v = |f: &str| PivotValue { field: f.into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() };
         let mut s = PivotSpec { values: vec![v("A"), v("B"), v("C")], sort_by_value: Some(PivotSortByValue { value_index: 0, descending: true }), ..Default::default() };
         reorder(&mut s, Area::Values, 0, 2);
         assert_eq!(s.values.iter().map(|v| v.field.as_str()).collect::<Vec<_>>(), ["B", "C", "A"]);

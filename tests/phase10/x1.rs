@@ -40,7 +40,7 @@ fn plan(d: &std::path::Path) -> PptxPlan {
     let chart_item = |k: ChartKind| data_of(ItemSource::Chart { base: src.clone(), steps: vec![], spec: chart(k) }, d);
     let pivot = PivotSpec {
         rows: vec!["Step".into()],
-        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }, PivotValue { field: "Accounts".into(), agg: PivotAgg::Count, weight_col: None, time: None }],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }, PivotValue { field: "Accounts".into(), agg: PivotAgg::Count, weight_col: None, time: None, ..Default::default() }],
         ..Default::default()
     };
     let kspec = KpiSpec { title: "Net".into(), unit: KpiUnit::Crore, compare: KpiCompare::PriorPeriod, thresholds: vec![Threshold { op: ThresholdOp::Below, limit: 500.0, colour: ThresholdColour::Red }], sparkline: true, ..Default::default() };

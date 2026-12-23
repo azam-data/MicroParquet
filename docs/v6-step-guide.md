@@ -111,23 +111,22 @@ Can stop with:
   - A column it names is not in the table at this step: pick it again, or check an earlier rename.
   - A weighted average has no weight column.
 
-Table.Pivot(Prev, rows = [], columns = [], values = [], filters = [], row_totals = true, column_totals = true, subtotals = false, show_as = "NoCalculation", scale = "Global", sort_by_value = none, field_orders = [], date_fields = [], model_fields = [], layout = "SideBySide", data_tab = "")
+Table.Pivot(Prev, rows = [], columns = [], values = [], filters = [], row_totals = true, column_totals = true, subtotals = false, sort_by_value = none, field_orders = [], date_fields = [], model_fields = [], layout = "SideBySide", data_tab = "", display = {})
 Makes a pivot table: rows, columns, values and filters, with totals.
   rows (list of columns; default []): The fields down the side.
   columns (list of columns; default []): The fields across the top.
-  values (list of records {field, agg, weight_col}; default []): The numbers. agg is one of Sum, Count, CountDistinct, Average, Min, Max, WeightedAvg, Formula; weight_col is the weight (or none).
+  values (list of records {field, agg, weight_col, look}; default []): The numbers. agg is one of Sum, Count, CountDistinct, Average, Min, Max, WeightedAvg, Formula; weight_col is the weight (or none); look (optional) is {show_as, scale, decimals}: show_as is NoCalculation, PctOfRowTotal, PctOfColumnTotal or PctOfGrandTotal, scale is Global, Plain, Thousand, Lakh, Million, Crore or Billion.
   filters (list of records {field, values}; default []): Fields that limit the rows, each with the values kept.
   row_totals (yes/no; default true): Shows a total column at the right.
   column_totals (yes/no; default true): Shows a total row at the bottom.
   subtotals (yes/no; default false): Shows a subtotal after each group.
-  show_as (one of: NoCalculation, PctOfRowTotal, PctOfColumnTotal, PctOfGrandTotal; default "NoCalculation"): Shows values as they are or as a share of a total.
-  scale (one of: Global, Plain, Thousand, Lakh, Million, Crore, Billion; default "Global"): The unit of the numbers; Global follows the app's unit.
   sort_by_value (record {value_index, descending} or none; default none): Sorts the rows by one of the values.
   field_orders (list of records {field, order}; default []): The sort order of each field (Natural, Tenor or a sort list).
   date_fields (list of records; default []): Date parts used as fields.
   model_fields (list of records; default []): Columns of linked model tables used as fields.
-  layout (SideBySide or {Nested = {blank_line_after_group}}; default "SideBySide"): Tabular (side by side) or Compact (nested) rows; the numbers are the same.
+  layout (SideBySide, Outline or {Nested = {blank_line_after_group}}; default "SideBySide"): Tabular (side by side), Outline or Compact (nested) rows; the numbers are the same.
   data_tab (text; default ""): The data tab the pivot was made on (its key in the project).
+  display (record {totals_top, hide_repeats, data_bars, heatmap, sparklines, spark_field, collapsed}; default {}): What the Pivots page draws on the numbers: the total's place, repeated labels, data bars, heatmap, sparklines and folded groups.
 Example: Table.Pivot(Prev, rows = ["Brancd"], values = [{agg = "Sum", field = "Balance", weight_col = none}])
 Can stop with:
   - A column it names is not in the table at this step: pick it again, or check an earlier rename.
@@ -633,22 +632,21 @@ Example: Measure.Meta("Total balance", folder = "Balances", format = "Currency")
 Can stop with:
   - The model has no column, ratio or plan measure by that name.
 
-Pivot.Add(name, table, rows = [], columns = [], values = [], filters = [], row_totals = true, column_totals = true, layout = "SideBySide", date_fields = [], field_orders = [], model_fields = [], scale = "Global", show_as = "NoCalculation", sort_by_value = none, subtotals = false, at = none)
+Pivot.Add(name, table, rows = [], columns = [], values = [], filters = [], row_totals = true, column_totals = true, layout = "SideBySide", display = {collapsed = [], data_bars = false, heatmap = false, hide_repeats = false, spark_field = "", sparklines = false, totals_top = false}, date_fields = [], field_orders = [], model_fields = [], sort_by_value = none, subtotals = false, at = none)
 Adds a pivot table.
   name (text; required): The name of a pivot table.
   table (text; required): The data table the pivot is made on (its tab name).
   rows (list of fields; default []): The fields down the side, outer first.
   columns (list of fields; default []): The fields across the top.
-  values (list of records {field, agg, weight_col}; default []): What is worked out: agg is "Sum", "Count", "CountDistinct", "Average", "Min", "Max", "WeightedAvg" (needs weight_col) or "Formula" (field is a formula measure).
+  values (list of records {field, agg, weight_col, look}; default []): What is worked out: agg is "Sum", "Count", "CountDistinct", "Average", "Min", "Max", "WeightedAvg" (needs weight_col) or "Formula" (field is a formula measure). look (optional) is {show_as, scale, decimals}.
   filters (list of records {field, values}; default []): Only rows whose field is one of values are used (none: a blank).
   row_totals (true or false; default true): The Total column.
   column_totals (true or false; default true): The Grand total row.
-  layout ("SideBySide" or {Nested = {blank_line_after_group = false}}; default "SideBySide"): How the pivot is shown.
+  layout ("SideBySide", "Outline" or {Nested = {blank_line_after_group = false}}; default "SideBySide"): How the pivot is shown.
+  display (record {totals_top, hide_repeats, data_bars, heatmap, sparklines, spark_field, collapsed}; default {collapsed = [], data_bars = false, heatmap = false, hide_repeats = false, spark_field = "", sparklines = false, totals_top = false}): What the Pivots page draws on the numbers.
   date_fields (a saved setting; default []): The setting date_fields of a pivot table; Add takes the new one's value.
   field_orders (a saved setting; default []): The setting field_orders of a pivot table; Add takes the new one's value.
   model_fields (a saved setting; default []): The setting model_fields of a pivot table; Add takes the new one's value.
-  scale (a saved setting; default "Global"): The setting scale of a pivot table; Add takes the new one's value.
-  show_as (a saved setting; default "NoCalculation"): The setting show_as of a pivot table; Add takes the new one's value.
   sort_by_value (a saved setting; default none): The setting sort_by_value of a pivot table; Add takes the new one's value.
   subtotals (a saved setting; default false): The setting subtotals of a pivot table; Add takes the new one's value.
   at (whole number or none; default none): Its place in the list (1 = first); none: last.
@@ -658,22 +656,21 @@ Can stop with:
   - A field is not a column of the table, or a sum is asked of text.
   - There is already a pivot by that name (Add), or none (Edit, Delete).
 
-Pivot.Edit(name, table, rows = [], columns = [], values = [], filters = [], row_totals = true, column_totals = true, layout = "SideBySide", date_fields = [], field_orders = [], model_fields = [], scale = "Global", show_as = "NoCalculation", sort_by_value = none, subtotals = false, new_name = none)
+Pivot.Edit(name, table, rows = [], columns = [], values = [], filters = [], row_totals = true, column_totals = true, layout = "SideBySide", display = {collapsed = [], data_bars = false, heatmap = false, hide_repeats = false, spark_field = "", sparklines = false, totals_top = false}, date_fields = [], field_orders = [], model_fields = [], sort_by_value = none, subtotals = false, new_name = none)
 Replaces the group and every setting of a pivot table; a setting left out goes back to its default.
   name (text; required): The name of a pivot table.
   table (text; required): The data table the pivot is made on (its tab name).
   rows (list of fields; default []): The fields down the side, outer first.
   columns (list of fields; default []): The fields across the top.
-  values (list of records {field, agg, weight_col}; default []): What is worked out: agg is "Sum", "Count", "CountDistinct", "Average", "Min", "Max", "WeightedAvg" (needs weight_col) or "Formula" (field is a formula measure).
+  values (list of records {field, agg, weight_col, look}; default []): What is worked out: agg is "Sum", "Count", "CountDistinct", "Average", "Min", "Max", "WeightedAvg" (needs weight_col) or "Formula" (field is a formula measure). look (optional) is {show_as, scale, decimals}.
   filters (list of records {field, values}; default []): Only rows whose field is one of values are used (none: a blank).
   row_totals (true or false; default true): The Total column.
   column_totals (true or false; default true): The Grand total row.
-  layout ("SideBySide" or {Nested = {blank_line_after_group = false}}; default "SideBySide"): How the pivot is shown.
+  layout ("SideBySide", "Outline" or {Nested = {blank_line_after_group = false}}; default "SideBySide"): How the pivot is shown.
+  display (record {totals_top, hide_repeats, data_bars, heatmap, sparklines, spark_field, collapsed}; default {collapsed = [], data_bars = false, heatmap = false, hide_repeats = false, spark_field = "", sparklines = false, totals_top = false}): What the Pivots page draws on the numbers.
   date_fields (a saved setting; default []): The setting date_fields of a pivot table; Add takes the new one's value.
   field_orders (a saved setting; default []): The setting field_orders of a pivot table; Add takes the new one's value.
   model_fields (a saved setting; default []): The setting model_fields of a pivot table; Add takes the new one's value.
-  scale (a saved setting; default "Global"): The setting scale of a pivot table; Add takes the new one's value.
-  show_as (a saved setting; default "NoCalculation"): The setting show_as of a pivot table; Add takes the new one's value.
   sort_by_value (a saved setting; default none): The setting sort_by_value of a pivot table; Add takes the new one's value.
   subtotals (a saved setting; default false): The setting subtotals of a pivot table; Add takes the new one's value.
   new_name (text or none; default none): A new name for it; none: the name stays.

@@ -44,6 +44,7 @@ fn ob3a_five_level_nested_pivot_indents_all_five_levels_and_exports() {
             agg: PivotAgg::Sum,
             weight_col: None,
             time: None,
+            ..Default::default()
         }],
         row_totals: true,
         column_totals: true,

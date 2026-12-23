@@ -34,7 +34,7 @@ fn book(extra: usize) -> DataFrame {
 }
 
 fn sum_balance() -> PivotValue {
-    PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }
+    PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }
 }
 
 fn title() -> String {
@@ -186,7 +186,7 @@ fn a_full_pivot_with_long_names_and_two_values_has_its_chips_toggles_and_preview
             let s = &mut rig.app.pivot_builder.spec;
             s.rows = vec!["Bucket".into(), "A_very_long_column_name_that_keeps_going_and_going_and_going_until_it_must_be_cut".into()];
             s.columns = vec!["Bank".into()];
-            s.values = vec![sum_balance(), PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None }];
+            s.values = vec![sum_balance(), PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None, ..Default::default() }];
             s.filters = vec![PivotFilter { field: "Bank".into(), values: vec![Some("Islami".into()), Some("Conventional".into())] }];
             s.subtotals = true;
         }
@@ -353,8 +353,8 @@ fn create_pivot_tab_makes_the_tab_with_the_step_and_formats_that_never_scale_a_r
             let s = &mut rig.app.pivot_builder.spec;
             s.rows = vec!["Bucket".into()];
             s.columns = vec!["Bank".into()];
-            s.values = vec![sum_balance(), PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None }];
-            s.scale = PivotScale::Crore;
+            s.values = vec![sum_balance(), PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None, ..Default::default() }];
+            s.values.iter_mut().for_each(|v| v.look.scale = PivotScale::Crore);
         }
         let p = rig.draw(8);
         assert_layout(&rig, &p);
@@ -414,7 +414,7 @@ fn a_pivot_that_cannot_be_built_says_why_in_the_footer_and_the_button_stays_off(
             let s = &mut rig.app.pivot_builder.spec;
             s.rows = vec!["Bucket".into()];
             // a sum of text is refused
-            s.values = vec![PivotValue { field: "Bank".into(), agg: PivotAgg::Sum, weight_col: None, time: None }];
+            s.values = vec![PivotValue { field: "Bank".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }];
         }
         let p = rig.draw(8);
         assert!(matches!(rig.app.pivot_builder.preview, Some(Err(_))), "{what}");
@@ -1729,7 +1729,7 @@ fn i19_edit_pivot_reopens_the_dialog_filled_and_saves_into_the_same_tab() {
         assert_eq!(rig.app.pivot_builder.spec, spec, "{what}: prefilled with Rows, Columns, Values, Filters and Scale of the tab");
         // add Bank to Columns and save
         rig.app.pivot_builder.spec.columns = vec!["Bank".into()];
-        rig.app.pivot_builder.spec.scale = PivotScale::Crore;
+        rig.app.pivot_builder.spec.values.iter_mut().for_each(|v| v.look.scale = PivotScale::Crore);
         rig.draw(8);
         let save = rig.rects().buttons.iter().find(|(n, _)| n == "Save changes").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: Save changes"));
         rig.click(save.center());
@@ -1739,7 +1739,7 @@ fn i19_edit_pivot_reopens_the_dialog_filled_and_saves_into_the_same_tab() {
         assert_eq!(rig.app.tabs[1].title, "Pivot: Bucket", "{what}: the tab keeps its name");
         let after_cols: Vec<String> = rig.app.tabs[1].cached_slice.get_column_names().iter().map(|s| s.to_string()).collect();
         assert_eq!(after_cols, vec!["Bucket", "Conventional", "Islami", "Total"], "{what}: the output changed");
-        assert_eq!(rig.app.tabs[1].steps[0].as_pivot_spec().map(|s| (s.columns, s.scale)), Some((vec!["Bank".to_string()], PivotScale::Crore)), "{what}");
+        assert_eq!(rig.app.tabs[1].steps[0].as_pivot_spec().map(|s| (s.columns, s.values[0].look.scale)), Some((vec!["Bank".to_string()], PivotScale::Crore)), "{what}");
         assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}");
         assert!(rig.app.pivot_bar.rects.edit.is_positive(), "{what}: the bar is still there");
     }

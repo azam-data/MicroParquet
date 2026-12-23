@@ -625,3 +625,10 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 - Home ▸ Refresh: change the CSV or Excel file and save it, press Refresh: rows and control total change.
 - Home ▸ Parameters: with a model calendar, set an As-of Date; the status bar shows it.
 - Add Column ▸ Bin / Index / Duplicate / Window: large window, preview on the right, Apply adds the column.
+
+## T3: pivot tools
+1. New pivot, two Rows fields, one value: it opens as Outline with data bars.
+2. Fold one group with ▾, then Expand / Collapse All. Undo works.
+3. Totals: Top moves the Grand total. Repeat Labels, Heatmap, Sparklines each change the picture.
+4. Click a value chip: Show Values As, Scale Unit and Decimals change that value only.
+5. Save, close, reopen: the pivot looks the same. A project saved by the last build is refused (new format 19).

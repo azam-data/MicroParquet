@@ -409,7 +409,7 @@
       }
     ]
   },
-  "project_version": 18,
+  "project_version": 19,
   "report_design": null,
   "report_tabs": [],
   "saved_at": "2026-11-25T02:20:34+00:00",
@@ -1123,8 +1123,6 @@
             "rows": [
               "Calendar · Month-Year"
             ],
-            "scale": "Global",
-            "show_as": "NoCalculation",
             "sort_by_value": null,
             "subtotals": false,
             "values": [
@@ -1346,8 +1344,6 @@
             "rows": [
               "Branch master · Region"
             ],
-            "scale": "Global",
-            "show_as": "NoCalculation",
             "sort_by_value": null,
             "subtotals": false,
             "values": [
@@ -1517,8 +1513,6 @@
             "rows": [
               "Calendar · Month-Year"
             ],
-            "scale": "Global",
-            "show_as": "NoCalculation",
             "sort_by_value": null,
             "subtotals": false,
             "values": [
@@ -1768,8 +1762,6 @@
             "rows": [
               "Product master · Group"
             ],
-            "scale": "Global",
-            "show_as": "NoCalculation",
             "sort_by_value": null,
             "subtotals": false,
             "values": [
@@ -1974,8 +1966,6 @@
             "rows": [
               "Calendar · Month-Year"
             ],
-            "scale": "Global",
-            "show_as": "NoCalculation",
             "sort_by_value": null,
             "subtotals": false,
             "values": [

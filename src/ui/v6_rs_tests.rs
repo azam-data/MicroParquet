@@ -257,7 +257,7 @@ mod treat_as_rate {
             ..Default::default()
         };
         let roles = micro_parquet::treat_as::Roles::of_source(&r.app.tabs[0].source);
-        let f = micro_parquet::pivot_table::pivot_value_format(&spec.values[0], &spec, 2, &|c| roles.marked_rate(c));
+        let f = micro_parquet::pivot_table::pivot_value_format(&spec.values[0], 2, &|c| roles.marked_rate(c));
         assert_eq!(f.fmt_type, MetricFormatType::PercentAsIs);
         // unmarked (Plain): money again, and Ctrl+Z gives the percent back
         r.app.set_treat_as("Cost_Of_Funds", TreatAs::Plain, None);

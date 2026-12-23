@@ -78,7 +78,7 @@ fn i1_convert_reports_what_cannot_be_kept_and_refuses_what_it_cannot_express() {
     // all '% of total' metrics become show-as; mixed ones are refused
     let pct = old_pivot(vec![agg("Balance", AggFunc::PctOfTotal, "Share", None)], None, None);
     let c = convert_group_by_pivot(&pct).expect("pct");
-    assert_eq!(c.spec.show_as, PivotShowAs::PctOfColumnTotal);
+    assert!(c.spec.values.iter().all(|v| v.look.show_as == PivotShowAs::PctOfColumnTotal));
     let mixed = old_pivot(vec![agg("Balance", AggFunc::PctOfTotal, "Share", None), agg("Balance", AggFunc::Sum, "Bal", None)], None, None);
     assert!(convert_group_by_pivot(&mixed).unwrap_err().to_string().contains("mixes"));
     // a weighted average without its weight, two metrics that are the same calculation, nothing to convert
@@ -101,14 +101,15 @@ fn pivot_for_export(scale: PivotScale) -> (DataFrame, std::collections::HashMap<
     let spec = PivotSpec {
         rows: vec!["Bank".into()],
         values: vec![
-            PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None },
-            PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None },
-            PivotValue { field: "Balance".into(), agg: PivotAgg::Count, weight_col: None, time: None },
+            PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() },
+            PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None, ..Default::default() },
+            PivotValue { field: "Balance".into(), agg: PivotAgg::Count, weight_col: None, time: None, ..Default::default() },
         ],
         column_totals: true,
-        scale,
         ..Default::default()
     };
+    let mut spec = spec;
+    spec.values.iter_mut().for_each(|v| v.look.scale = scale);
     let out = build_pivot(df.lazy(), &spec).expect("pivot").df;
     let cols: Vec<String> = out.get_column_names().iter().map(|s| s.to_string()).collect();
     let formats = pivot_column_formats(&spec, &cols, 2, &|_| false).into_iter().collect();
@@ -760,7 +761,7 @@ fn segment_book() -> DataFrame {
 fn segment_spec(filter: Vec<Option<String>>) -> PivotSpec {
     PivotSpec {
         rows: vec!["Bucket".into()],
-        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }, PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None }],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }, PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None, ..Default::default() }],
         filters: vec![PivotFilter { field: "Segment".into(), values: filter }],
         row_totals: true,
         column_totals: true,
@@ -820,14 +821,15 @@ fn pivot_for_pdf(banks: usize, scale: PivotScale) -> (DataFrame, std::collection
         rows: vec!["Segment".into()],
         columns: vec!["Bank".into()],
         values: vec![
-            PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None },
-            PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None },
+            PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() },
+            PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None, ..Default::default() },
         ],
         row_totals: true,
         column_totals: true,
-        scale,
         ..Default::default()
     };
+    let mut spec = spec;
+    spec.values.iter_mut().for_each(|v| v.look.scale = scale);
     let out = build_pivot(df.lazy(), &spec).expect("pivot").df;
     let cols: Vec<String> = out.get_column_names().iter().map(|s| s.to_string()).collect();
     let formats = pivot_column_formats(&spec, &cols, 2, &|_| false).into_iter().collect();

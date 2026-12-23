@@ -409,7 +409,7 @@
       }
     ]
   },
-  "project_version": 18,
+  "project_version": 19,
   "report_design": null,
   "report_tabs": [],
   "saved_at": "2026-11-25T17:01:09+00:00",
@@ -1121,8 +1121,6 @@
             "rows": [
               "Branch master · Region"
             ],
-            "scale": "Global",
-            "show_as": "NoCalculation",
             "sort_by_value": null,
             "subtotals": false,
             "values": [
@@ -1311,8 +1309,6 @@
               "Wing",
               "Product code"
             ],
-            "scale": "Global",
-            "show_as": "NoCalculation",
             "sort_by_value": null,
             "subtotals": false,
             "values": [

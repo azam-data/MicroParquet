@@ -32,7 +32,7 @@ fn plan(d: &std::path::Path, with_picture: bool) -> DashPdfPlan {
         steps: vec![],
         spec: PivotSpec {
             rows: vec!["Step".into()],
-            values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }, PivotValue { field: "Accounts".into(), agg: PivotAgg::Count, weight_col: None, time: None }],
+            values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }, PivotValue { field: "Accounts".into(), agg: PivotAgg::Count, weight_col: None, time: None, ..Default::default() }],
             ..Default::default()
         },
     };

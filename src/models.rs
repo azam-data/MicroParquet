@@ -1784,228 +1784,7 @@ impl TimeValue {
     }
 }
 
-/// One value field of a pivot table.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
-pub struct PivotValue {
-    pub field: String,
-    #[serde(default)]
-    pub agg: PivotAgg,
-    /// The weight column of a weighted average (also of "W.Avg at closing").
-    #[serde(default)]
-    pub weight_col: Option<String>,
-    /// A time aggregation (Phase 9 M3): when set it is the aggregation and `agg` is not used. Not written when none, so old pivots
-    /// keep their bytes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub time: Option<TimeValue>,
-}
-
-impl PivotValue {
-    /// "Sum of Balance", "W.Avg of Rate by Balance", "Closing balance of Balance".
-    pub fn label(&self) -> String {
-        if let Some(t) = &self.time {
-            return t.heading(&self.field, self.weight_col.as_deref().map(str::trim).filter(|w| !w.is_empty()), false);
-        }
-        match (&self.agg, self.weight_col.as_deref().map(str::trim).filter(|w| !w.is_empty())) {
-            (PivotAgg::WeightedAvg, Some(w)) => format!("W.Avg of {} by {}", self.field, w),
-            // R11: a formula measure is headed by its name
-            (PivotAgg::Formula, _) => self.field.clone(),
-            (a, _) => format!("{} of {}", a.label(), self.field),
-        }
-    }
-}
-
-/// A filter of a pivot table: only rows whose field is one of `values` are used; `None` is a blank value.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
-pub struct PivotFilter {
-    pub field: String,
-    #[serde(default)]
-    pub values: Vec<Option<String>>,
-}
-
-/// "Show values as" of a pivot table.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum PivotShowAs {
-    #[default]
-    NoCalculation,
-    PctOfRowTotal,
-    PctOfColumnTotal,
-    PctOfGrandTotal,
-}
-
-impl PivotShowAs {
-    pub fn all() -> &'static [PivotShowAs] {
-        &[PivotShowAs::NoCalculation, PivotShowAs::PctOfRowTotal, PivotShowAs::PctOfColumnTotal, PivotShowAs::PctOfGrandTotal]
-    }
-
-    pub fn label(&self) -> &'static str {
-        match self {
-            PivotShowAs::NoCalculation => "No calculation",
-            PivotShowAs::PctOfRowTotal => "% of row total",
-            PivotShowAs::PctOfColumnTotal => "% of column total",
-            PivotShowAs::PctOfGrandTotal => "% of grand total",
-        }
-    }
-}
-
-/// The scale a pivot's value columns are shown in. The numbers stay in BDT; this sets each value
-/// column's display format (so the global scale is not applied a second time).
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum PivotScale {
-    /// As set in the View menu.
-    #[default]
-    Global,
-    Plain,
-    Thousand,
-    Lakh,
-    Million,
-    Crore,
-    Billion,
-}
-
-impl PivotScale {
-    pub fn all() -> &'static [PivotScale] {
-        &[PivotScale::Global, PivotScale::Plain, PivotScale::Thousand, PivotScale::Lakh, PivotScale::Million, PivotScale::Crore, PivotScale::Billion]
-    }
-
-    pub fn label(&self) -> &'static str {
-        match self {
-            PivotScale::Global => "As in View",
-            PivotScale::Plain => "Plain",
-            PivotScale::Thousand => "Thousand",
-            PivotScale::Lakh => "Lakh",
-            PivotScale::Million => "Million",
-            PivotScale::Crore => "Crore",
-            PivotScale::Billion => "Billion",
-        }
-    }
-
-    /// The column format that shows this scale; `None` follows the global setting.
-    pub fn format_type(&self) -> Option<MetricFormatType> {
-        match self {
-            PivotScale::Global => None,
-            PivotScale::Plain => Some(MetricFormatType::StandardCommas),
-            PivotScale::Thousand => Some(MetricFormatType::BdtThousand),
-            PivotScale::Lakh => Some(MetricFormatType::BdtLakh),
-            PivotScale::Million => Some(MetricFormatType::BdtMillion),
-            PivotScale::Crore => Some(MetricFormatType::BdtCrore),
-            PivotScale::Billion => Some(MetricFormatType::BdtBillion),
-        }
-    }
-}
-
-/// "Sort by value": the rows are ordered by the row total of one value field instead of by their labels.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub struct PivotSortByValue {
-    /// Index into the pivot's value fields.
-    pub value_index: usize,
-    /// Highest first.
-    #[serde(default)]
-    pub descending: bool,
-}
-
-/// How a pivot is shown (Phase 9 P2). The pivot step's result is the flat table in both; this only chooses how the screen, the Excel
-/// export and the PDF export draw it.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum PivotLayout {
-    /// One column for each Rows field, subtotals (when ticked) on rows of their own: the layout of every pivot made before Phase 9.
-    #[default]
-    SideBySide,
-    /// Excel's Compact form: all Rows fields in one "Row Labels" column, each parent row carrying its subtotal, children indented.
-    Nested {
-        /// An empty line after each top-level group.
-        #[serde(default)]
-        blank_line_after_group: bool,
-    },
-}
-
-impl PivotLayout {
-    pub fn is_default(&self) -> bool {
-        *self == PivotLayout::SideBySide
-    }
-
-    pub fn is_nested(&self) -> bool {
-        matches!(self, PivotLayout::Nested { .. })
-    }
-
-    pub fn label(&self) -> &'static str {
-        match self {
-            PivotLayout::SideBySide => "Side by side",
-            PivotLayout::Nested { .. } => "Nested (Excel style)",
-        }
-    }
-
-    /// "Blank line after each group" (false for Side by side).
-    pub fn blank_line(&self) -> bool {
-        matches!(self, PivotLayout::Nested { blank_line_after_group: true })
-    }
-}
-
-/// Everything a pivot table is made of (the step `PivotTable`, the builder dialog and the engine share it).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct PivotSpec {
-    #[serde(default)]
-    pub rows: Vec<String>,
-    #[serde(default)]
-    pub columns: Vec<String>,
-    #[serde(default)]
-    pub values: Vec<PivotValue>,
-    #[serde(default)]
-    pub filters: Vec<PivotFilter>,
-    #[serde(default = "default_true")]
-    pub row_totals: bool,
-    #[serde(default = "default_true")]
-    pub column_totals: bool,
-    #[serde(default)]
-    pub subtotals: bool,
-    #[serde(default)]
-    pub show_as: PivotShowAs,
-    #[serde(default)]
-    pub scale: PivotScale,
-    #[serde(default)]
-    pub sort_by_value: Option<PivotSortByValue>,
-    /// The order of the labels of a Rows or Columns field other than Natural (Phase 6 U3).
-    #[serde(default)]
-    pub field_orders: Vec<PivotFieldOrder>,
-    /// Date parts used as fields ("Open Date · Month", Phase 8 W2): added as columns before grouping.
-    #[serde(default)]
-    pub date_fields: Vec<crate::dates::DateFieldRef>,
-    /// Lookup columns used as fields ("Branch master · Region", Phase 9 M1): joined on the worker before grouping, never added to the tab.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub model_fields: Vec<crate::model::ModelFieldRef>,
-    /// How the pivot is shown (Phase 9 P2). Side by side is not written, so pivots made before keep their bytes.
-    #[serde(default, skip_serializing_if = "PivotLayout::is_default")]
-    pub layout: PivotLayout,
-    /// The data tab the pivot was made on, by its project key (Phase 9 M3): its date link gives the time aggregations their dates and
-    /// its column tags give the stock warning. Empty (not written) outside a project and on every pivot made before M3.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub data_tab: String,
-}
-
-impl PivotSpec {
-    /// True when a value is a time aggregation.
-    pub fn has_time_values(&self) -> bool {
-        self.values.iter().any(|v| v.time.is_some())
-    }
-
-    /// True when the field is in Rows, Columns, Filters or Values.
-    pub fn uses_field(&self, name: &str) -> bool {
-        self.labels_with(name) || self.values.iter().any(|v| v.field == name || v.weight_col.as_deref() == Some(name))
-    }
-
-    /// True when the field labels the pivot (Rows, Columns or Filters), where a lookup field is text.
-    pub fn labels_with(&self, name: &str) -> bool {
-        self.rows.iter().chain(self.columns.iter()).any(|f| f == name) || self.filters.iter().any(|f| f.field == name)
-    }
-}
-
-/// The order chosen for one Rows or Columns field of a pivot (Phase 6 U3).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
-pub struct PivotFieldOrder {
-    #[serde(default)]
-    pub field: String,
-    #[serde(default)]
-    pub order: crate::sort_lists::SortOrder,
-}
+pub use crate::models_pivot::*;
 
 #[cfg(feature = "banking")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -2488,10 +2267,6 @@ define_transform_step! {
         #[serde(default)]
         subtotals: bool,
         #[serde(default)]
-        show_as: PivotShowAs,
-        #[serde(default)]
-        scale: PivotScale,
-        #[serde(default)]
         sort_by_value: Option<PivotSortByValue>,
         #[serde(default)]
         field_orders: Vec<PivotFieldOrder>,
@@ -2507,6 +2282,8 @@ define_transform_step! {
         /// The data tab the pivot was made on, by project key (Phase 9 M3); see `PivotSpec.data_tab`.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         data_tab: String,
+        #[serde(default, skip_serializing_if = "PivotDisplay::is_default")]
+        display: PivotDisplay,
     },
     /// `tables` (v6 G2): the model tables the query reads by name, with their columns when it was saved (`linked_tables`).
     SqlQuery { query: String, tables: Vec<crate::linked_tables::StepTable> },
@@ -2827,7 +2604,7 @@ impl TransformStep {
     /// The pivot table settings of a `PivotTable` step.
     pub fn as_pivot_spec(&self) -> Option<PivotSpec> {
         match self.inner() {
-            TransformStep::PivotTable { rows, columns, values, filters, row_totals, column_totals, subtotals, show_as, scale, sort_by_value, field_orders, date_fields, model_fields, layout, data_tab } => Some(PivotSpec {
+            TransformStep::PivotTable { rows, columns, values, filters, row_totals, column_totals, subtotals, sort_by_value, field_orders, date_fields, model_fields, layout, data_tab, display } => Some(PivotSpec {
                 rows: rows.clone(),
                 columns: columns.clone(),
                 values: values.clone(),
@@ -2835,14 +2612,13 @@ impl TransformStep {
                 row_totals: *row_totals,
                 column_totals: *column_totals,
                 subtotals: *subtotals,
-                show_as: *show_as,
-                scale: *scale,
                 sort_by_value: *sort_by_value,
                 field_orders: field_orders.clone(),
                 date_fields: date_fields.clone(),
                 model_fields: model_fields.clone(),
                 layout: *layout,
                 data_tab: data_tab.clone(),
+                display: display.clone(),
             }),
             _ => None,
         }
@@ -2858,14 +2634,13 @@ impl TransformStep {
             row_totals: spec.row_totals,
             column_totals: spec.column_totals,
             subtotals: spec.subtotals,
-            show_as: spec.show_as,
-            scale: spec.scale,
             sort_by_value: spec.sort_by_value,
             field_orders: spec.field_orders,
             date_fields: spec.date_fields,
             model_fields: spec.model_fields,
             layout: spec.layout,
             data_tab: spec.data_tab,
+            display: spec.display,
         }
     }
 }

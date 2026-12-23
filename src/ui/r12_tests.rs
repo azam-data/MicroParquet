@@ -42,7 +42,7 @@ pub(crate) fn rig(name: &str) -> (Rig, String, String, String) {
     let chart_id = crate::ui::ds0_harness::add_chart_tab(&mut app, &src, base_id);
     let pv = TransformStep::from_pivot_spec(PivotSpec {
         rows: vec!["Branch".into()],
-        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }],
         row_totals: true,
         column_totals: true,
         ..Default::default()

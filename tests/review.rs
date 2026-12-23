@@ -1127,7 +1127,7 @@ fn t11_ftp_step_vs_interpolation() {
 fn t11b_next_point_up_ftp_macro_reproduces_step_rates() {
     // A macro whose FTP step reads the curve with the step lookup (Next point up).
     let json = r#"{
-        "format_version": 18,
+        "format_version": 19,
         "summary": {},
         "name": "FTP monthly",
         "description": "v1.1.1 recipe",

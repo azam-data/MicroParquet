@@ -1320,7 +1320,7 @@ pub fn compute_pivot_preview(req: PivotPreviewRequest, ctx: &JobCtx) -> Result<P
     let (table, total_rows) = if req.spec.values.is_empty() || (req.spec.rows.is_empty() && req.spec.columns.is_empty()) {
         (Err(PIVOT_EMPTY_HINT.to_string()), 0)
     } else {
-        let wants_nested = matches!(req.spec.layout, crate::models::PivotLayout::Nested { .. }) && !req.spec.rows.is_empty();
+        let wants_nested = req.spec.layout.is_grouped() && !req.spec.rows.is_empty();
         let lf_nested = if wants_nested { Some(lf.clone()) } else { None };
         match crate::pivot_table::build_pivot(lf, &req.spec) {
             Ok(b) => {
@@ -1504,7 +1504,7 @@ pub fn compute_nested_view(req: NestedViewRequest, ctx: &JobCtx) -> Result<Neste
     ctx.check()?;
     ctx.set_progress("Nested pivot\u{2026}", None);
     let pipeline = crate::steps_edit::pipeline_hash(&req.source, &req.steps);
-    let view = crate::pivot_view::nested_view_of_tab(&req.source, &req.steps, &req.temp_dir).map_err(|e| format!("{:#}", e));
+    let view = crate::pivot_view::page_view_of_tab(&req.source, &req.steps, &req.temp_dir).map_err(|e| format!("{:#}", e));
     Ok(NestedViewResult { tab_id: req.tab_id, pipeline, view })
 }
 

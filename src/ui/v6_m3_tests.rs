@@ -31,7 +31,7 @@ fn pivot_step(rows: &[&str], cols: &[&str]) -> TransformStep {
     TransformStep::from_pivot_spec(PivotSpec {
         rows: rows.iter().map(|s| s.to_string()).collect(),
         columns: cols.iter().map(|s| s.to_string()).collect(),
-        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }],
         row_totals: true,
         column_totals: true,
         ..Default::default()
@@ -95,7 +95,7 @@ fn m3_the_toolbar_tabs_and_card_have_the_prototypes_sizes() {
     let w = &r.what;
     let seg = rect(&r, "Compact");
     assert!(near(seg.height(), 26.5, 0.6), "{w}: the switch {seg:?}");
-    let totals = rect(&r, "Totals");
+    let totals = rect(&r, "Totals: Bottom");
     assert!(near(totals.height(), 22.5, 0.6), "{w}: pv-btn-xs {totals:?}");
     let promote = rect(&r, "Promote to Chart");
     assert!(near(promote.height(), 22.5, 0.6) && promote.left() > totals.right(), "{w}: {promote:?}");
@@ -126,16 +126,16 @@ fn m3_compact_and_tabular_switch_the_layout_with_undo() {
 }
 
 #[test]
-fn m3_totals_switch_the_total_row_and_column_together_and_can_be_undone() {
+fn m3_totals_move_the_total_row_and_can_be_undone() {
     let mut r = rig("m3_totals", (1.0, 1536.0, 864.0), false);
-    assert!(spec(&r).row_totals && spec(&r).column_totals);
-    let b = rect(&r, "Totals");
+    assert!(spec(&r).row_totals && spec(&r).column_totals && !spec(&r).display.totals_top);
+    let b = rect(&r, "Totals: Bottom");
     r.click_later(b.center());
-    pump(&mut r, "totals off", &|r| !r.app.active_pivot().is_some_and(|(_, s)| s.row_totals || s.column_totals));
+    pump(&mut r, "total at the top", &|r| r.app.active_pivot().is_some_and(|(_, s)| s.display.totals_top));
     assert!(r.app.project.step_log.iter().any(|l| l.change.starts_with("Edit step")), "one change path: {:?}", r.app.project.step_log);
     r.app.undo_steps();
     settle(&mut r.app);
-    assert!(spec(&r).row_totals && spec(&r).column_totals, "undo brings the totals back");
+    assert!(!spec(&r).display.totals_top, "undo puts the total back");
 }
 
 #[test]

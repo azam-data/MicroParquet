@@ -78,7 +78,7 @@ fn r15_a_million_rows_and_twelve_tiles_stay_under_two_gigabytes() {
     // 12 tiles at once: 4 extended charts, 4 charts, 2 pivots, and 2 more charts
     let ext = |kind: &str| SavedExtendedChart { id: "e".into(), title: kind.into(), kind: kind.into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Revenue".into(), top_n: None, tab: "t".into() };
     let bar = |k: ChartKind, cat: &str| ChartSpec { kind: k, category: cat.into(), value: Some("Balance".into()), agg: ChartAgg::Sum, top_n: 20, ..Default::default() };
-    let pivot = |rows: &str| PivotSpec { rows: vec![rows.into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }], ..Default::default() };
+    let pivot = |rows: &str| PivotSpec { rows: vec![rows.into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], ..Default::default() };
     let mut sources = Vec::new();
     for k in ["Combo", "Funnel", "Pareto", "Slope"] {
         sources.push(ItemSource::Extended { base: src.clone(), steps: Vec::new(), chart: ext(k) });

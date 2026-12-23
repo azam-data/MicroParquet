@@ -14,9 +14,16 @@ use micro_parquet::models::PivotLayout;
 pub mod words {
     pub const COMPACT: &str = "Compact (Nested)";
     pub const TABULAR: &str = "Tabular (Side by side)";
-    pub const TOTALS_ON: &str = "Totals: On";
-    pub const TOTALS_OFF: &str = "Totals: Off";
-    pub const TOTALS_TIP: &str = "Show or hide the Grand total row and the Total column";
+    pub const OUTLINE: &str = "Outline";
+    pub const TOTALS_TOP: &str = "Totals: Top";
+    pub const TOTALS_BOTTOM: &str = "Totals: Bottom";
+    pub const TOTALS_TIP: &str = "Put the Grand total at the top or the bottom (Row totals and Column totals are under Options)";
+    pub const FOLD_ALL: &str = "Expand / Collapse All";
+    pub const FOLD_ALL_OFF: &str = "There are no groups: put two or more fields in Rows.";
+    pub const REPEAT: &str = "Repeat Labels";
+    pub const BARS: &str = "Data Bars";
+    pub const HEAT: &str = "Heatmap";
+    pub const SPARKS: &str = "Sparklines";
     pub const PROMOTE: &str = "Promote to Chart";
     pub const TO_DASHBOARD: &str = "Send to Dashboard";
     pub const TO_REPORT: &str = "Send to Report";
@@ -63,6 +70,11 @@ pub struct PivotEntry {
 pub(crate) enum PivotAct {
     Layout(PivotLayout),
     Totals,
+    FoldAll,
+    Repeat(bool),
+    Bars(bool),
+    Heat(bool),
+    Sparks(bool),
     SortLists,
     Promote,
     ToDashboard,
@@ -158,33 +170,86 @@ impl MicroParquetApp {
         let c = &m.c;
         ui.painter().rect_filled(bar, 0.0, c.surface);
         ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, theme::line(c.border));
-        let cy = bar.center().y;
         let has_spec = spec.is_some();
         // sending, charting, copying and exporting need something in the pivot
         let empty_why = if !has_spec { Some(words::NEED_TABLE) } else if spec.is_some_and(|s| s.is_blank()) { Some(words::BLANK_OFF) } else { None };
         let off = if !has_spec { Some(words::NEED_TABLE) } else if read_only { Some(words::READ_ONLY) } else { None };
+        // wider than the window, the whole bar scrolls sideways (the prototype's `overflow-x-auto`)
+        let labels = [words::COMPACT, words::OUTLINE, words::TABULAR];
+        let display = spec.map(|s| s.display.clone()).unwrap_or_default();
+        let totals = if display.totals_top { words::TOTALS_TOP } else { words::TOTALS_BOTTOM };
+        let checks = [(words::REPEAT, !display.hide_repeats && has_spec), (words::BARS, display.data_bars), (words::HEAT, display.heatmap), (words::SPARKS, display.sparklines)];
+        let text_w = |ui: &egui::Ui, t: &str| galley(ui, t, theme::PIV_CHECK_TEXT, theme::family_medium(), c.text, None).size().x;
+        let check_w: f32 = checks.iter().map(|(t, _)| theme::VIS_CHECK + theme::VIS_CHECK_GAP + text_w(ui, t) + theme::PIV_TOOLBAR_GAP * 2.0).sum();
+        let left_w = seg_width(ui, &labels) + button_size(ui, totals, true).x + button_size(ui, words::FOLD_ALL, true).x + 3.0 * theme::PIV_TOOLBAR_GAP + check_w;
+        let right_w: f32 = [words::EXPORT, words::SORT_LISTS, words::COPY, words::TO_REPORT, words::TO_DASHBOARD, words::PROMOTE].iter().map(|l| button_size(ui, l, true).x + theme::PIV_RIGHT_GAP).sum();
+        let need = left_w + right_w + 3.0 * theme::PIV_TOOLBAR_PAD_X;
+        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::top_down(egui::Align::Min)));
+        row.set_clip_rect(bar.intersect(ui.clip_rect()));
+        egui::ScrollArea::horizontal().id_salt("piv_toolbar").auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(&mut row, |ui| {
+            let origin = ui.min_rect().min;
+            let wide = egui::Rect::from_min_size(origin, egui::vec2(need.max(bar.width()), bar.height()));
+            ui.allocate_rect(wide, egui::Sense::hover());
+            self.pivot_toolbar_items(ui, wide, m, spec, &labels, totals, &checks, off, empty_why, read_only, acts, rects);
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pivot_toolbar_items(&mut self, ui: &mut egui::Ui, bar: egui::Rect, m: &Mc, spec: Option<&PivotSpec>, labels: &[&str; 3], totals: &str, checks: &[(&str, bool); 4], off: Option<&str>, empty_why: Option<&str>, read_only: bool, acts: &mut Vec<PivotAct>, rects: &mut Vec<(String, egui::Rect)>) {
+        let c = &m.c;
+        let cy = bar.center().y;
+        let has_spec = spec.is_some();
         let mut x = bar.left() + theme::PIV_TOOLBAR_PAD_X;
         // the layout switch: Compact is the Nested layout, Tabular the Side by side one
-        let labels = [words::COMPACT, words::TABULAR];
-        let sw = seg_width(ui, &labels);
+        let sw = seg_width(ui, labels);
         let sh = seg_height();
         let seg_rect = egui::Rect::from_min_size(egui::pos2(x, cy - sh * 0.5), egui::vec2(sw, sh));
-        let nested = spec.is_some_and(|s| matches!(s.layout, PivotLayout::Nested { .. }));
+        let layout = spec.map(|s| s.layout);
+        let compact = layout.is_some_and(|l| l.is_nested());
+        let on = [compact, layout == Some(PivotLayout::Outline), layout == Some(PivotLayout::SideBySide)];
         rects.push(("Compact".to_string(), seg_rect));
-        if let Some(i) = seg(ui, "piv_layout", seg_rect, &[(labels[0], nested), (labels[1], has_spec && !nested)], "How the pivot's rows are shown", c) {
+        if let Some(i) = seg(ui, "piv_layout", seg_rect, &[(labels[0], on[0]), (labels[1], on[1]), (labels[2], has_spec && on[2])], "How the pivot's rows are shown", c) {
             if off.is_none() {
-                acts.push(PivotAct::Layout(if i == 0 { PivotLayout::Nested { blank_line_after_group: false } } else { PivotLayout::SideBySide }));
+                acts.push(PivotAct::Layout(match i {
+                    0 => PivotLayout::Nested { blank_line_after_group: false },
+                    1 => PivotLayout::Outline,
+                    _ => PivotLayout::SideBySide,
+                }));
             }
         }
         x = seg_rect.right() + theme::PIV_TOOLBAR_GAP;
-        let totals_on = spec.is_some_and(|s| s.row_totals && s.column_totals);
-        let totals = if totals_on { words::TOTALS_ON } else { words::TOTALS_OFF };
-        let size = button_size(ui, totals, true);
-        let r = egui::Rect::from_min_size(egui::pos2(x, cy - size.y * 0.5), size);
-        if button(ui, r, totals, Look::Plain, true, off, m).on_hover_text(words::TOTALS_TIP).clicked() {
-            acts.push(PivotAct::Totals);
+        let no_groups = if spec.is_some_and(|s| s.rows.len() < 2) { Some(words::FOLD_ALL_OFF) } else { None };
+        for (label, act, why, tip) in [(totals, PivotAct::Totals, off, words::TOTALS_TIP), (words::FOLD_ALL, PivotAct::FoldAll, off.or(no_groups), "")] {
+            let size = button_size(ui, label, true);
+            let r = egui::Rect::from_min_size(egui::pos2(x, cy - size.y * 0.5), size);
+            let resp = button(ui, r, label, Look::Plain, true, why, m);
+            if !tip.is_empty() {
+                resp.clone().on_hover_text(tip);
+            }
+            if resp.clicked() && why.is_none() {
+                acts.push(act);
+            }
+            rects.push((label.to_string(), r));
+            x = r.right() + theme::PIV_TOOLBAR_GAP;
         }
-        rects.push(("Totals".to_string(), r));
+        for (i, (label, ticked)) in checks.iter().enumerate() {
+            x += theme::PIV_TOOLBAR_GAP;
+            let w = theme::VIS_CHECK + theme::VIS_CHECK_GAP + galley(ui, label, theme::PIV_CHECK_TEXT, theme::family_medium(), c.text, None).size().x;
+            let area = egui::Rect::from_min_size(egui::pos2(x, bar.top()), egui::vec2(w, bar.height()));
+            let mut cell = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            let mut v = *ticked;
+            let r = super::visuals_inspector::proto_choice(&mut cell, m, &mut v, label, true, egui::FontId::new(theme::PIV_CHECK_TEXT, theme::family_medium()), off);
+            rects.push((label.to_string(), r.rect));
+            if r.clicked() && off.is_none() {
+                acts.push(match i {
+                    0 => PivotAct::Repeat(v),
+                    1 => PivotAct::Bars(v),
+                    2 => PivotAct::Heat(v),
+                    _ => PivotAct::Sparks(v),
+                });
+            }
+            x = area.right() + theme::PIV_TOOLBAR_GAP;
+        }
 
         // the right group, from the right edge
         let mut rx = bar.right() - theme::PIV_TOOLBAR_PAD_X;
@@ -359,7 +424,21 @@ impl MicroParquetApp {
         use words::CommandIdWord as W;
         match act {
             PivotAct::Layout(l) => self.set_pivot_layout(l),
-            PivotAct::Totals => self.toggle_pivot_totals(),
+            PivotAct::Totals => self.change_pivot_display("Grand total moved", |d, _| d.totals_top = !d.totals_top),
+            PivotAct::FoldAll => self.fold_all_pivot_groups(),
+            PivotAct::Repeat(on) => self.change_pivot_display("Repeat Labels", |d, _| d.hide_repeats = !on),
+            PivotAct::Bars(on) => self.change_pivot_display("Data Bars", |d, _| d.data_bars = on),
+            PivotAct::Heat(on) => self.change_pivot_display("Heatmap", |d, _| d.heatmap = on),
+            // the first time, a line runs across the Columns field, else the first field that isn't already in the pivot's rows
+            PivotAct::Sparks(on) => {
+                let across = self.default_spark_field();
+                self.change_pivot_display("Sparklines", move |d, _| {
+                    d.sparklines = on;
+                    if on && d.spark_field.is_empty() {
+                        d.spark_field = across;
+                    }
+                });
+            }
             PivotAct::SortLists => self.run_command(ctx, CommandId::SortLists),
             PivotAct::Promote => self.promote_active_pivot(),
             PivotAct::ToDashboard => self.send_active_pivot(true),
@@ -401,14 +480,44 @@ impl MicroParquetApp {
         }
     }
 
-    /// "Totals: On / Off": the Grand total row and the Total column, together (the prototype has one switch).
-    fn toggle_pivot_totals(&mut self) {
-        let Some((i, mut spec)) = self.active_pivot() else { return };
-        let on = !(spec.row_totals && spec.column_totals);
-        spec.row_totals = on;
-        spec.column_totals = on;
-        let status = if on { "Pivot totals on." } else { "Pivot totals off." };
-        self.replace_step_in_active_tab(i, TransformStep::from_pivot_spec(spec), status);
+    /// Changes what is drawn on the active pivot: one change, with undo and the step log. Nothing about its numbers changes.
+    fn change_pivot_display(&mut self, what: &str, change: impl FnOnce(&mut micro_parquet::models::PivotDisplay, &PivotSpec)) {
+        let Some((_, mut spec)) = self.active_pivot() else { return };
+        let mut display = spec.display.clone();
+        change(&mut display, &spec);
+        spec.display = display;
+        self.set_active_pivot_spec(spec, &format!("Pivot: {what}"));
+    }
+
+    /// What a new sparkline runs across: the first Columns field, else the first date or text column not in Rows that holds a
+    /// few different values (2 to 24 on the page of the data on screen), else the first date column.
+    fn default_spark_field(&mut self) -> String {
+        let Some((i, spec)) = self.active_pivot() else { return String::new() };
+        if let Some(c) = spec.columns.first() {
+            return c.clone();
+        }
+        let fields: Vec<(String, FieldKind)> = self.pivot_source_fields(i).into_iter().filter(|f| !spec.rows.contains(&f.0) && matches!(f.1, FieldKind::Date | FieldKind::Text)).collect();
+        let data = self.tabs.get(self.active_tab).and_then(|t| self.pivot_origin_tab(t.id)).and_then(|id| self.tabs.iter().find(|t| t.id == id));
+        let few = |name: &str| data.and_then(|t| t.cached_slice.column(name).ok()).and_then(|c| c.n_unique().ok()).is_some_and(|n| (2..=theme::PIV_SPARK_MAX_POINTS).contains(&n)); // slice-ok: only picks which field a new sparkline starts on; its numbers come from the engine
+        fields.iter().find(|f| few(&f.0)).or_else(|| fields.iter().find(|f| f.1 == FieldKind::Date)).map(|f| f.0.clone()).unwrap_or_default()
+    }
+
+    /// ▸ / ▾ on a group's line.
+    pub(crate) fn toggle_pivot_group(&mut self, key: Vec<Option<String>>) {
+        self.change_pivot_display("group folded or opened", |d, _| match d.collapsed.iter().position(|k| *k == key) {
+            Some(i) => {
+                d.collapsed.remove(i);
+            }
+            None => d.collapsed.push(key),
+        });
+    }
+
+    /// "Expand / Collapse All": opens every group when any is folded, else folds every top group.
+    fn fold_all_pivot_groups(&mut self) {
+        let groups = self.tabs.get(self.active_tab).and_then(|t| self.nested_for_display(t)).map(|(v, _)| v.top_groups()).unwrap_or_default();
+        self.change_pivot_display("Expand / Collapse All", |d, _| {
+            d.collapsed = if d.collapsed.is_empty() { groups } else { Vec::new() };
+        });
     }
 
     /// "Send to Dashboard" / "Send to Report": the pivot tab itself goes there, so the tile has the numbers the tab has.

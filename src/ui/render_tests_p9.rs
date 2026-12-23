@@ -765,7 +765,7 @@ fn dbl(rig: &mut Rig, pos: egui::Pos2) {
 }
 
 fn nested_spec(layout: PivotLayout) -> PivotSpec {
-    PivotSpec { rows: vec!["Product".into(), "Branch".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }], row_totals: true, column_totals: true, layout, ..Default::default() }
+    PivotSpec { rows: vec!["Product".into(), "Branch".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], row_totals: true, column_totals: true, layout, ..Default::default() }
 }
 
 /// A pivot tab of Product › Branch with `layout` and `later` steps after it, made the active tab and drawn.
@@ -914,9 +914,10 @@ fn p2_a_pivot_tab_switches_its_layout_from_the_bar_without_rebuilding_the_flat_t
             rig.app.dark_mode = dark;
             let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
             let at = nested_tab(&mut rig, PivotLayout::SideBySide, vec![]);
+            // Side by side with two Rows fields: one column each, a group's line saying Subtotal; the bar offers the layout
+            pump(&mut rig, "the groups", &|r| r.app.nested_views.contains_key(&r.app.tabs[at].id));
             let p = rig.draw(4);
-            // an old pivot is Side by side: the flat grid, the bar says so and offers the layout
-            assert!(report_of(&rig, at).is_none() && crate::ui::table::grid_report(&rig.ctx, rig.app.tabs[at].id).is_some(), "{what}: Side by side draws the flat grid");
+            assert!(report_of(&rig, at).is_some_and(|g| g.lines.iter().any(|l| l.labels.get(1).is_some_and(|x| x == "Subtotal"))), "{what}: the groups are drawn");
             let bar = rig.app.pivot_bar.rects.clone();
             assert!(bar.layout.is_positive() && inside(bar.layout, bar.bar), "{what}: the Layout box {:?} is in the bar {:?}", bar.layout, bar.bar);
             assert!(!bar.blank_line.is_positive(), "{what}: no blank-line option for Side by side");
@@ -924,7 +925,7 @@ fn p2_a_pivot_tab_switches_its_layout_from_the_bar_without_rebuilding_the_flat_t
             // a marker no refresh would leave: the switch does not rebuild the flat table
             rig.app.tabs[at].total_rows = 777_777;
             pick_in_combo(&mut rig, bar.layout, "Nested (Excel style)", &what);
-            pump(&mut rig, "the nested view", &|r| r.app.nested_views.contains_key(&r.app.tabs[at].id));
+            pump(&mut rig, "the nested view", &|r| view_lines(r, at) == Some(154) && r.app.nested_views.get(&r.app.tabs[at].id).is_some_and(|c| matches!(&c.state, crate::ui::pivot_layout::NestedState::Ready(v) if v.layout.is_nested())));
             assert_eq!(tab_layout(&rig, at), PivotLayout::Nested { blank_line_after_group: false }, "{what}: the step has the layout");
             assert_eq!(rig.app.tabs[at].total_rows, 777_777, "{what}: the flat table was not rebuilt");
             assert_eq!(view_lines(&rig, at), Some(3 + 150 + 1), "{what}: 3 parents, 150 children and the Grand total");
@@ -949,9 +950,9 @@ fn p2_a_pivot_tab_switches_its_layout_from_the_bar_without_rebuilding_the_flat_t
             // back to Side by side by the box
             let bar = rig.app.pivot_bar.rects.clone();
             pick_in_combo(&mut rig, bar.layout, "Side by side", &what);
-            pump(&mut rig, "the flat grid", &|r| !r.app.nested_views.contains_key(&r.app.tabs[at].id));
+            pump(&mut rig, "side by side again", &|r| r.app.nested_views.get(&r.app.tabs[at].id).is_some_and(|c| matches!(&c.state, crate::ui::pivot_layout::NestedState::Ready(v) if !v.layout.is_nested())));
             assert_eq!(tab_layout(&rig, at), PivotLayout::SideBySide, "{what}");
-            assert!(report_of(&rig, at).is_none() && !rig.app.pivot_bar.rects.blank_line.is_positive(), "{what}: the flat grid again, and no blank-line option");
+            assert!(!rig.app.pivot_bar.rects.blank_line.is_positive(), "{what}: no blank-line option");
             assert_eq!(rig.app.tabs[at].total_rows, 777_777, "{what}: never rebuilt by the three switches");
             // undo takes the switches back one at a time (an undo rebuilds the tab, as every undo does)
             rig.app.undo_steps();
@@ -959,8 +960,7 @@ fn p2_a_pivot_tab_switches_its_layout_from_the_bar_without_rebuilding_the_flat_t
             rig.app.undo_steps();
             pump(&mut rig, "undo 2", &|r| tab_layout(r, at) == PivotLayout::Nested { blank_line_after_group: false } && view_lines(r, at) == Some(154));
             rig.app.undo_steps();
-            pump(&mut rig, "undo 3", &|r| tab_layout(r, at) == PivotLayout::SideBySide && !r.app.nested_views.contains_key(&r.app.tabs[at].id));
-            assert!(report_of(&rig, at).is_none(), "{what}: Side by side after the third undo");
+            pump(&mut rig, "undo 3", &|r| tab_layout(r, at) == PivotLayout::SideBySide);
         }
     }
 }
@@ -1057,7 +1057,7 @@ fn p2_with_steps_after_the_pivot_the_tab_shows_the_flat_table_and_says_so_at_thr
         let p = rig.draw(3);
         assert!(report_of(&rig, at).is_none() && rig.app.nested_views.is_empty(), "{what}: no Nested view when a step follows the pivot");
         assert!(crate::ui::table::grid_report(&rig.ctx, rig.app.tabs[at].id).is_some(), "{what}: the flat grid is drawn");
-        let note = p.boxes.iter().find(|(t, _)| t == "Nested layout shows when the pivot is the tab's last step").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the note is on the screen"));
+        let note = p.boxes.iter().find(|(t, _)| t == "The pivot's layout shows when the pivot is the tab's last step").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the note is on the screen"));
         assert!(inside(note, rig.ctx.content_rect()), "{what}: {note:?}");
         // the flat table is the pivot's own: Product, Branch and the value, then the Grand total
         let t = &rig.app.tabs[at];
@@ -1068,7 +1068,7 @@ fn p2_with_steps_after_the_pivot_the_tab_shows_the_flat_table_and_says_so_at_thr
         pump(&mut rig, "the nested view", &|r| r.app.nested_views.contains_key(&r.app.tabs[at].id));
         let p = rig.draw(3);
         assert!(report_of(&rig, at).is_some(), "{what}: the Nested grid is back");
-        assert!(!p.boxes.iter().any(|(t, _)| t.contains("Nested layout shows when")), "{what}: and the note is gone");
+        assert!(!p.boxes.iter().any(|(t, _)| t.contains("The pivot's layout shows when")), "{what}: and the note is gone");
     }
 }
 
@@ -1791,7 +1791,7 @@ fn m0_a_project_with_links_saves_and_opens_and_a_lookup_file_with_a_duplicate_ke
         rig.app.run_command(&rig.ctx, CommandId::ProjectSaveAs);
         pump(&mut rig, "the project is saved", &|r| !r.app.project.saving && pfile.exists());
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&pfile).expect("file")).expect("json");
-        assert_eq!(v["project_version"], 18, "{what}");
+        assert_eq!(v["project_version"], 19, "{what}");
         assert_eq!(v["model"]["links"][0]["data_tab"], "t1", "{what}");
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         rig.draw(3);
@@ -2056,7 +2056,7 @@ fn m1_the_chart_pickers_list_the_lookup_fields_and_the_chart_equals_the_pivots_t
             let v: Vec<f64> = d.values[0].iter().map(|x| x.expect("a value")).collect();
             assert_eq!(v, [M1_CTG, M1_DHAKA, M1_NO_MATCH], "{what}: the chart shows the pivot's numbers");
             // the same numbers as a pivot of the same field
-            let pivot = micro_parquet::models::PivotSpec { rows: vec![want.name.clone()], values: vec![micro_parquet::models::PivotValue { field: "Balance".into(), agg: micro_parquet::models::PivotAgg::Sum, weight_col: None, time: None }], model_fields: vec![want.clone()], row_totals: true, column_totals: true, ..Default::default() };
+            let pivot = micro_parquet::models::PivotSpec { rows: vec![want.name.clone()], values: vec![micro_parquet::models::PivotValue { field: "Balance".into(), agg: micro_parquet::models::PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], model_fields: vec![want.clone()], row_totals: true, column_totals: true, ..Default::default() };
             let lf = micro_parquet::engine::compile_tab_lazy(&rig.app.tabs[0].source, &[], &rig.app.paths.temp_dir).expect("lf");
             let b = model::with_scope(rig.app.project.model_ui.scope.clone(), || micro_parquet::pivot_table::build_pivot(lf, &pivot)).expect("pivot");
             assert_eq!([number_of(&b.df, "Ctg"), number_of(&b.df, "Dhaka"), number_of(&b.df, "(no match)")], [M1_CTG, M1_DHAKA, M1_NO_MATCH], "{what}");
@@ -2263,7 +2263,7 @@ fn m1_show_rows_from_a_pivot_cell_and_a_chart_mark_grouped_by_a_lookup_field_giv
         rig.app.show_steps_sidebar = false;
         // a pivot tab by Region
         let region = region_ref(&rig);
-        let spec = PivotSpec { rows: vec![region.name.clone()], values: vec![PivotValue { field: "Balance".into(), agg: micro_parquet::models::PivotAgg::Sum, weight_col: None, time: None }], row_totals: true, column_totals: true, model_fields: vec![region.clone()], ..Default::default() };
+        let spec = PivotSpec { rows: vec![region.name.clone()], values: vec![PivotValue { field: "Balance".into(), agg: micro_parquet::models::PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], row_totals: true, column_totals: true, model_fields: vec![region.clone()], ..Default::default() };
         let src = rig.app.tabs[0].source.clone();
         rig.app.create_tab_from_source("Pivot: Region".into(), src, vec![TransformStep::from_pivot_spec(spec)], std::collections::HashMap::new());
         settle(&mut rig.app);
@@ -2356,7 +2356,7 @@ fn m1_a_broken_links_fields_are_greyed_with_the_reason_in_the_pivot_list_the_cha
             assert_no_overlap(&crate::ui::render_tests_p8::dialog_texts(&mut rig, &p, r.window), &what);
             // a saved pivot that uses one shows the reason instead of numbers (the dialog's preview, and the tab)
             let region_field = { let g = rig.app.model_groups_for(rig.app.tabs[0].id); g[0].columns.iter().find(|(r, _)| r.column == "Region").map(|(r, _)| r.clone()).expect("Region") };
-            let spec = PivotSpec { rows: vec![region_field.name.clone()], values: vec![PivotValue { field: "Balance".into(), agg: micro_parquet::models::PivotAgg::Sum, weight_col: None, time: None }], row_totals: true, column_totals: true, model_fields: vec![region_field.clone()], ..Default::default() };
+            let spec = PivotSpec { rows: vec![region_field.name.clone()], values: vec![PivotValue { field: "Balance".into(), agg: micro_parquet::models::PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], row_totals: true, column_totals: true, model_fields: vec![region_field.clone()], ..Default::default() };
             rig.app.pivot_builder.spec = spec.clone();
             wait_in(&mut place, &mut rig, "the preview", &|r| r.app.pivot_builder.preview.is_some());
             match &rig.app.pivot_builder.preview {
@@ -2640,7 +2640,7 @@ fn m1_a_lookup_that_gets_a_repeated_key_after_the_check_is_refused_in_the_key_ch
         let mut df = broken_master();
         polars::prelude::ParquetWriter::new(std::fs::File::create(&path).expect("file")).finish(&mut df).expect("write");
         let region = region_ref(&rig);
-        let spec = PivotSpec { rows: vec![region.name.clone()], values: vec![PivotValue { field: "Balance".into(), agg: micro_parquet::models::PivotAgg::Sum, weight_col: None, time: None }], row_totals: true, column_totals: true, model_fields: vec![region.clone()], ..Default::default() };
+        let spec = PivotSpec { rows: vec![region.name.clone()], values: vec![PivotValue { field: "Balance".into(), agg: micro_parquet::models::PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], row_totals: true, column_totals: true, model_fields: vec![region.clone()], ..Default::default() };
         let src = rig.app.tabs[0].source.clone();
         rig.app.create_tab_from_source("Pivot: Region".into(), src, vec![TransformStep::from_pivot_spec(spec)], std::collections::HashMap::new());
         settle(&mut rig.app);
@@ -3267,8 +3267,8 @@ fn m3_pivot_tab(rig: &mut Rig, as_of: Option<&str>) -> usize {
     let spec = PivotSpec {
         rows: vec![f.name.clone()],
         values: vec![
-            PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::ClosingBalance)) },
-            PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None },
+            PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::ClosingBalance)), ..Default::default() },
+            PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() },
         ],
         row_totals: true,
         column_totals: true,
@@ -3517,7 +3517,7 @@ fn m4_pivot_tab(rig: &mut Rig, as_of: Option<&str>, value: TimeValue, months: &[
     let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { field: f.name.clone(), order: o }]).unwrap_or_default();
     let spec = PivotSpec {
         rows: vec![f.name.clone()],
-        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(value) }],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(value), ..Default::default() }],
         row_totals: true,
         column_totals: true,
         filters: if months.is_empty() { Vec::new() } else { vec![PivotFilter { field: f.name.clone(), values: months.iter().map(|m| Some(m.to_string())).collect() }] },
@@ -3950,8 +3950,8 @@ fn m5_pictures_of_the_measures_dialog_the_values_list_and_a_nim_pivot_by_month_y
         let spec = PivotSpec {
             rows: vec![f.name.clone()],
             values: vec![
-                PivotValue { field: "NIM".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::Measure)) },
-                PivotValue { field: "NIM".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg: TimeAgg::Measure, window: micro_parquet::models::TimeWindow::Ytd, ..Default::default() }) },
+                PivotValue { field: "NIM".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::Measure)), ..Default::default() },
+                PivotValue { field: "NIM".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg: TimeAgg::Measure, window: micro_parquet::models::TimeWindow::Ytd, ..Default::default() }), look: Default::default() },
             ],
             row_totals: true,
             column_totals: true,
@@ -3984,7 +3984,7 @@ fn m5_measure_pivot(rig: &mut Rig, names: &[&str]) -> usize {
     let order = micro_parquet::dates::DatePart::MonthYear.sort_order(&rig.app.settings.calendar).map(|o| vec![PivotFieldOrder { field: f.name.clone(), order: o }]).unwrap_or_default();
     let spec = PivotSpec {
         rows: vec![f.name.clone()],
-        values: names.iter().map(|n| PivotValue { field: n.to_string(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::Measure)) }).collect(),
+        values: names.iter().map(|n| PivotValue { field: n.to_string(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::Measure)), ..Default::default() }).collect(),
         row_totals: true,
         column_totals: true,
         model_fields: vec![f],

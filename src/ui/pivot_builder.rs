@@ -454,10 +454,10 @@ impl MicroParquetApp {
 
     pub(crate) fn default_value_for(&self, field: &str) -> PivotValue {
         if self.is_formula_measure(field) && self.pivot_measures().iter().any(|m| m == field) {
-            return PivotValue { field: field.to_string(), agg: PivotAgg::Formula, weight_col: None, time: None };
+            return PivotValue { field: field.to_string(), agg: PivotAgg::Formula, weight_col: None, time: None, ..Default::default() };
         }
         if self.pivot_measures().iter().any(|m| m == field) {
-            return PivotValue { field: field.to_string(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::Measure)) };
+            return PivotValue { field: field.to_string(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::Measure)), ..Default::default() };
         }
         let kind = self.kind_of(field);
         // a column tagged as a balance, a flow or a YTD balance gets the aggregation its tag sets (Phase 9 M3)
@@ -467,7 +467,7 @@ impl MicroParquetApp {
                 if let Some(tag) = (!key.is_empty()).then(|| self.column_tag(&key, field)).flatten() {
                     let agg = tag.default_agg();
                     if !self.pivot_builder.spec.values.iter().any(|v| v.field == field && v.time.is_some_and(|t| t.agg == agg)) {
-                        return PivotValue { field: field.to_string(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(agg)) };
+                        return PivotValue { field: field.to_string(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(agg)), ..Default::default() };
                     }
                 }
             }
@@ -488,6 +488,12 @@ impl MicroParquetApp {
         };
         // the same field twice gets another aggregation, so the two columns differ
         let taken = |a: PivotAgg, spec: &PivotSpec| spec.values.iter().any(|v| v.field == field && v.agg == a);
+        // a sum added a second time is for comparing: it comes in once as a share of the grand total
+        let mine: Vec<&PivotValue> = self.pivot_builder.spec.values.iter().filter(|v| v.field == field && v.agg == agg).collect();
+        if agg == PivotAgg::Sum && mine.len() == 1 && mine[0].look.show_as == PivotShowAs::NoCalculation {
+            let look = micro_parquet::models::ValueLook { show_as: PivotShowAs::PctOfGrandTotal, ..Default::default() };
+            return PivotValue { field: field.to_string(), agg, weight_col: None, time: None, look };
+        }
         if taken(agg, &self.pivot_builder.spec) {
             let options: &[PivotAgg] = if kind == FieldKind::Number {
                 &[PivotAgg::Sum, PivotAgg::Count, PivotAgg::Average, PivotAgg::Min, PivotAgg::Max, PivotAgg::CountDistinct]
@@ -499,7 +505,7 @@ impl MicroParquetApp {
                 weight = None;
             }
         }
-        PivotValue { field: field.to_string(), agg, weight_col: weight, time: None }
+        PivotValue { field: field.to_string(), agg, weight_col: weight, time: None, ..Default::default() }
     }
 
     /// Puts a date part into Rows, Columns or Filters (W2): the field "Open Date · Month", with its calendar.
@@ -1527,7 +1533,7 @@ impl MicroParquetApp {
                         let s = &self.pivot_builder.spec;
                         let what = s.values.iter().map(|v| v.label()).collect::<Vec<_>>().join(", ");
                         let shown = self.pivot_builder.preview_total_rows.min(self.pivot_preview_limit());
-                        format!("{} \u{b7} {} \u{b7} first {} of {} rows", what, s.scale.label(), shown, self.pivot_builder.preview_total_rows)
+                        format!("{} \u{b7} {} \u{b7} first {} of {} rows", what, shared_look(s).scale.label(), shown, self.pivot_builder.preview_total_rows)
                     }
                     Some(Err(_)) => "no table yet".to_string(),
                     None => "computing\u{2026}".to_string(),
@@ -1862,8 +1868,8 @@ impl MicroParquetApp {
     fn option_text(&self, g: usize) -> String {
         let s = &self.pivot_builder.spec;
         match g {
-            1 => format!("Show values as: {}", s.show_as.label()),
-            2 => format!("Scale: {}", s.scale.label()),
+            1 => format!("Show values as: {}", shared_look(s).show_as.label()),
+            2 => format!("Scale: {}", shared_look(s).scale.label()),
             _ => {
                 let order = match s.sort_by_value {
                     None => "Natural order".to_string(),
@@ -1894,16 +1900,22 @@ impl MicroParquetApp {
                 crate::ui::kit::controls::checkbox(ui, &mut s.subtotals, "Subtotals");
             }
             1 => {
+                let mut chosen = shared_look(s).show_as;
                 crate::ui::kit::controls::combo::from_id_salt("pivot_show_as").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                     for a in PivotShowAs::all() {
-                        ui.selectable_value(&mut s.show_as, *a, a.label());
+                        if ui.selectable_value(&mut chosen, *a, a.label()).clicked() {
+                            s.values.iter_mut().for_each(|v| v.look.show_as = *a);
+                        }
                     }
                 });
             }
             2 => {
+                let mut chosen = shared_look(s).scale;
                 crate::ui::kit::controls::combo::from_id_salt("pivot_scale").width(combo_w).selected_text(text).show_ui(ui, |ui| {
                     for a in PivotScale::all() {
-                        ui.selectable_value(&mut s.scale, *a, a.label());
+                        if ui.selectable_value(&mut chosen, *a, a.label()).clicked() {
+                            s.values.iter_mut().for_each(|v| v.look.scale = *a);
+                        }
                     }
                 });
             }
@@ -1971,3 +1983,9 @@ fn simple_chip(ui: &mut egui::Ui, name: &str, extra: &str, w: f32, tk: &theme::T
         .clicked();
     (resp.clicked() && !removed, removed, rect)
 }
+
+/// The dialog's "Show values as" and "Scale" boxes set every value alike; they show the first value's choice.
+fn shared_look(s: &PivotSpec) -> micro_parquet::models::ValueLook {
+    s.values.first().map(|v| v.look).unwrap_or_default()
+}
+

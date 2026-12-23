@@ -18,6 +18,7 @@ pub fn defaults() -> Map<String, Value> {
     };
     m.insert("model_fields".into(), json!([]));
     m.insert("layout".into(), json!("SideBySide"));
+    m.insert("display".into(), serde_json::to_value(crate::models::PivotDisplay::default()).unwrap_or_default());
     m
 }
 
@@ -38,11 +39,12 @@ pub static KIND: Kind = Kind {
     notes: &[
         ("rows", "list of fields", "The fields down the side, outer first."),
         ("columns", "list of fields", "The fields across the top."),
-        ("values", "list of records {field, agg, weight_col}", "What is worked out: agg is \"Sum\", \"Count\", \"CountDistinct\", \"Average\", \"Min\", \"Max\", \"WeightedAvg\" (needs weight_col) or \"Formula\" (field is a formula measure)."),
+        ("values", "list of records {field, agg, weight_col, look}", "What is worked out: agg is \"Sum\", \"Count\", \"CountDistinct\", \"Average\", \"Min\", \"Max\", \"WeightedAvg\" (needs weight_col) or \"Formula\" (field is a formula measure). look (optional) is {show_as, scale, decimals}."),
         ("filters", "list of records {field, values}", "Only rows whose field is one of values are used (none: a blank)."),
         ("row_totals", "true or false", "The Total column."),
         ("column_totals", "true or false", "The Grand total row."),
-        ("layout", "\"SideBySide\" or {Nested = {blank_line_after_group = false}}", "How the pivot is shown."),
+        ("layout", "\"SideBySide\", \"Outline\" or {Nested = {blank_line_after_group = false}}", "How the pivot is shown."),
+        ("display", "record {totals_top, hide_repeats, data_bars, heatmap, sparklines, spark_field, collapsed}", "What the Pivots page draws on the numbers."),
     ],
     example_add: r#"Pivot.Add("Balance by bucket", "Deposits", rows = ["Bucket"], values = [{field = "Balance", agg = "Sum", weight_col = none}])"#,
     example_edit: r#"Pivot.Edit("Balance by bucket", "Deposits", rows = ["Bucket", "Branch"], values = [{field = "Balance", agg = "Sum", weight_col = none}], new_name = "Balance by bucket and branch")"#,

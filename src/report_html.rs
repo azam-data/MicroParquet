@@ -145,7 +145,7 @@ pub fn additive(source: &ItemSource) -> std::result::Result<(), String> {
             Ok(())
         }
         ItemSource::Pivot { spec, .. } => {
-            if spec.show_as != PivotShowAs::NoCalculation {
+            if spec.values.iter().any(|v| v.look.show_as != PivotShowAs::NoCalculation) {
                 return not_sum("a percent of a total");
             }
             for v in &spec.values {

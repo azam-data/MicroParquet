@@ -298,7 +298,7 @@ fn months_back(first: NaiveDate, n: i32) -> NaiveDate {
 
 fn value_of(spec: &KpiSpec, source: &KpiSource, shift: TimeShift) -> PivotValue {
     match source {
-        KpiSource::Measure(name) => PivotValue { field: name.clone(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg: TimeAgg::Measure, shift, show: TimeShow::Value, window: spec.window, smooth: spec.smooth, ..Default::default() }) },
+        KpiSource::Measure(name) => PivotValue { field: name.clone(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg: TimeAgg::Measure, shift, show: TimeShow::Value, window: spec.window, smooth: spec.smooth, ..Default::default() }), ..Default::default() },
         KpiSource::Value { value, .. } => {
             let mut v = value.clone();
             let t = v.time.unwrap_or_default();
@@ -852,13 +852,13 @@ pub struct QuickMeasure {
 /// The aggregations a quick measure of a column can pick: a number column's Sum, Average, weighted average (when the table has a
 /// balance to weigh by), Min, Max, Count and Distinct count; a text or date column's Count and Distinct count.
 pub fn quick_choices(column: &str, is_number: bool, numeric: &[String], roles: &crate::treat_as::Roles) -> Vec<PivotValue> {
-    let plain = |agg: PivotAgg| PivotValue { field: column.to_string(), agg, weight_col: None, time: None };
+    let plain = |agg: PivotAgg| PivotValue { field: column.to_string(), agg, weight_col: None, time: None, ..Default::default() };
     if !is_number {
         return vec![plain(PivotAgg::Count), plain(PivotAgg::CountDistinct)];
     }
     let mut out = vec![plain(PivotAgg::Sum), plain(PivotAgg::Average)];
     if let Some(w) = crate::measures::rate_weight_column(numeric, None, column, roles) {
-        out.push(PivotValue { field: column.to_string(), agg: PivotAgg::WeightedAvg, weight_col: Some(w), time: None });
+        out.push(PivotValue { field: column.to_string(), agg: PivotAgg::WeightedAvg, weight_col: Some(w), time: None, ..Default::default() });
     }
     out.extend([PivotAgg::Min, PivotAgg::Max, PivotAgg::Count, PivotAgg::CountDistinct].into_iter().map(plain));
     out
@@ -880,7 +880,7 @@ pub fn quick_default(column: &str, is_number: bool, numeric: &[String], roles: &
     } else {
         PivotAgg::Sum
     };
-    choices.into_iter().find(|c| c.agg == want).unwrap_or(PivotValue { field: column.to_string(), agg: want, weight_col: None, time: None })
+    choices.into_iter().find(|c| c.agg == want).unwrap_or(PivotValue { field: column.to_string(), agg: want, weight_col: None, time: None, ..Default::default() })
 }
 
 /// A quick measure of `value` on a table with the date columns `dates`. A balance (a sum of a balance column, or a rate weighted by

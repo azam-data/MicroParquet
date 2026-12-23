@@ -49,7 +49,7 @@ pub fn book() -> DataFrame {
 }
 
 fn value(field: &str, agg: PivotAgg, weight: Option<&str>) -> PivotValue {
-    PivotValue { field: field.into(), agg, weight_col: weight.map(str::to_string), time: None }
+    PivotValue { field: field.into(), agg, weight_col: weight.map(str::to_string), time: None, ..Default::default() }
 }
 
 /// Sum, Count, W.Avg of Rate by Balance (the owner's three), and the four that are not sums of their children.
@@ -261,7 +261,7 @@ fn p2_a_pivot_that_is_the_tabs_last_step_has_a_nested_view_and_one_that_steps_fo
     assert!(nested_view_of_tab(&source, &steps, &d).expect("ok").is_none());
     assert_eq!(nested_pivot_followed(&steps), Some(0));
     assert_eq!(nested_pivot_followed(&steps[..1]), None);
-    assert_eq!(NESTED_NOTE, "Nested layout shows when the pivot is the tab's last step");
+    assert_eq!(NESTED_NOTE, "The pivot's layout shows when the pivot is the tab's last step");
     // a step that is switched off after it does not count: the pivot is still the last step that runs
     let off = vec![pivot.clone(), TransformStep::Skipped { step: Box::new(steps[1].clone()) }];
     assert_eq!(nested_view_of_tab(&source, &off, &d).expect("ok").expect("a view").rows.len(), 11);
@@ -344,7 +344,7 @@ fn p2_the_excel_export_has_one_row_labels_column_with_indent_0_1_2_bold_parents_
 #[test]
 fn p2_an_old_pivot_loads_as_side_by_side_unchanged_and_writes_no_layout() {
     // a Phase 8 pivot step (no layout) and a Phase 8 macro with it
-    let old = r#"{"PivotTable":{"rows":["Bank"],"columns":[],"values":[{"field":"Balance","agg":"Sum","weight_col":null}],"filters":[],"row_totals":true,"column_totals":true,"subtotals":false,"show_as":"NoCalculation","scale":"Global","sort_by_value":null,"field_orders":[],"date_fields":[]}}"#;
+    let old = r#"{"PivotTable":{"rows":["Bank"],"columns":[],"values":[{"field":"Balance","agg":"Sum","weight_col":null}],"filters":[],"row_totals":true,"column_totals":true,"subtotals":false,"sort_by_value":null,"field_orders":[],"date_fields":[]}}"#;
     let step: TransformStep = serde_json::from_str(old).expect("an old pivot step loads");
     let spec = step.as_pivot_spec().expect("a pivot");
     assert_eq!(spec.layout, PivotLayout::SideBySide);

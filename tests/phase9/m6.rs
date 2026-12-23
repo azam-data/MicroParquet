@@ -433,7 +433,7 @@ fn m6_dump_the_tables_of_the_worked_example() {
 // ------------------------------------------------------------------------------------------------ the small examples
 
 fn value(field: &str, agg: PivotAgg) -> PivotValue {
-    PivotValue { field: field.into(), agg, weight_col: None, time: None }
+    PivotValue { field: field.into(), agg, weight_col: None, time: None, ..Default::default() }
 }
 
 /// A plain pivot (no model) on a frame: its table.

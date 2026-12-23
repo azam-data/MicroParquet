@@ -91,7 +91,7 @@ pub(crate) fn build_12_tile_dashboard(app: &mut MicroParquetApp, src: &TabSource
 
     let pv_step = TransformStep::from_pivot_spec(PivotSpec {
         rows: vec![category_col().into()],
-        values: vec![PivotValue { field: value_col().into(), agg: PivotAgg::Sum, weight_col: None, time: None }],
+        values: vec![PivotValue { field: value_col().into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }],
         row_totals: true,
         column_totals: true,
         ..Default::default()
@@ -116,7 +116,7 @@ pub(crate) fn build_12_tile_dashboard(app: &mut MicroParquetApp, src: &TabSource
             kind: DashItemKind::Kpi(KpiSpec {
                 source: KpiSource::Value {
                     tab: base_key.clone(),
-                    value: PivotValue { field: value_col().into(), agg: PivotAgg::Sum, weight_col: None, time: None },
+                    value: PivotValue { field: value_col().into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() },
                 },
                 table_stat: Some(micro_parquet::kpi::TableStat::Value),
                 ..Default::default()
