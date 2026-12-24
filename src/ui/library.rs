@@ -49,7 +49,7 @@ impl MicroParquetApp {
         let prev = self.project.dashboard.clone();
         let mut dash = prev.clone().unwrap_or_default();
         if dash.pages.is_empty() {
-            dash.pages.push(micro_parquet::dashboard::DashPage { id: "page_1".into(), title: "Overview".into(), ..Default::default() });
+            dash.pages.push(micro_parquet::dashboard::DashPage { id: "page_1".into(), title: "Overview".into(), layout: micro_parquet::dashboard::PageLayout::Columns, ..Default::default() });
         }
         let pi = self.dashboard_ui.page.min(dash.pages.len() - 1);
         let before = dash.pages[pi].items.len();

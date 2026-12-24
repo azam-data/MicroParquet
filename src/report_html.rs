@@ -427,6 +427,13 @@ fn answer_core(a: &Answer, scale: &(f64, usize, String), source: &ItemSource, kp
                 let at: Vec<String> = b.targets.iter().map(|t| number_json(*t, div, dec)).collect();
                 extra = format!(",\"tk\":{{\"n\":{},\"v\":[{}]}}", serde_json::to_string(&b.name()).unwrap_or_default(), at.join(","));
             }
+            // a visual's own colours, one a category; a combo is one chart, its second value a line on the right axis, as in the app
+            if let Some(cols) = crate::charts::visual_draw::export_colours(c) {
+                extra.push_str(&format!(",\"pc\":{}", strings_json(&cols.iter().map(|c| format!("#{c:06x}")).collect::<Vec<_>>())));
+            }
+            if let (Some(l), Some(d)) = (crate::charts::visual_draw::export_line(c, false), crate::charts::visual_draw::export_line(c, true)) {
+                extra.push_str(&format!(",\"lc\":[\"#{l:06x}\",\"#{d:06x}\"]"));
+            }
             if let Some(h) = &c.hist {
                 let edges: Vec<String> = h.edges.iter().map(|e| number_json(Some(*e), 1.0, 2)).collect();
                 let counts: Vec<String> = h.counts.iter().map(|n| n.to_string()).collect();
@@ -445,16 +452,15 @@ fn answer_core(a: &Answer, scale: &(f64, usize, String), source: &ItemSource, kp
                 }
             };
             {
+                let unit = crate::dashboard::ItemUnit::ALL.iter().copied().find(|u| u.short() == scale.2).unwrap_or_default();
+                // the decimals of each column, always written, as the app writes them
+                let dp: Vec<&str> = (0..head.len()).map(|k| if t.kind_of(k) == CellKind::Count { "0" } else { "2" }).collect();
                 let head: Vec<String> = head
                     .iter()
                     .enumerate()
-                    .map(|(k, h)| match t.kind_of(k) {
-                        CellKind::Money => format!("{} ({})", h, scale.2),
-                        CellKind::Share => format!("{} (%)", h),
-                        CellKind::Count | CellKind::Plain => h.clone(),
-                    })
+                    .map(|(k, h)| crate::dashboard::heading_with_unit(h, t.kind_of(k), unit))
                     .collect();
-                format!("{{\"p\":[{}],\"d\":{},\"r\":{},\"h\":{},\"v\":{}}}", picks.join(","), strings_json(&a.path), strings_json(&labels), strings_json(&head), values_json(a, scale))
+                format!("{{\"p\":[{}],\"d\":{},\"r\":{},\"h\":{},\"dp\":[{}],\"v\":{}}}", picks.join(","), strings_json(&a.path), strings_json(&labels), strings_json(&head), dp.join(","), values_json(a, scale))
             }
         }
         ItemData::Kpi(k) => {

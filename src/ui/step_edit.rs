@@ -16,6 +16,7 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         TransformStep::SelectAndReorderColumns { .. } | TransformStep::RenameColumn { .. } => ActiveToolModal::ManageColumns,
         TransformStep::ConditionalColumn { .. } => ActiveToolModal::ConditionalCol,
         TransformStep::MathFormula { .. } => ActiveToolModal::MathFormula,
+        TransformStep::FormulaColumn { .. } => ActiveToolModal::DataTool,
         TransformStep::NormalizeEntity { .. } => ActiveToolModal::NormalizeEntity,
         TransformStep::CleanLineBreaks { .. } => ActiveToolModal::CleanLineBreaks,
         #[cfg(feature = "banking")]
@@ -48,7 +49,6 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::RoundColumn { .. }
         | TransformStep::ChangeCase { .. }
         | TransformStep::TrimText { .. }
-        | TransformStep::FormulaColumn { .. }
         | TransformStep::CheckTotal { .. }
         | TransformStep::RemoveBlankRows {}
         | TransformStep::RemoveDuplicateRows { .. }
@@ -132,6 +132,7 @@ impl MicroParquetApp {
                 output_as_float: self.cond.as_float,
                 blank_result: self.cond.blank_rule(),
             },
+            ActiveToolModal::DataTool => return self.data_tool.build().ok(),
             ActiveToolModal::MathFormula => TransformStep::MathFormula {
                 new_col: self.calc.new_col.clone(),
                 left_col: self.calc.left_col.clone(),
@@ -287,6 +288,10 @@ impl MicroParquetApp {
                 self.cond.fallback = fallback;
                 self.cond.as_float = output_as_float;
                 self.cond.set_blank_rule(&blank_result);
+            }
+            TransformStep::FormulaColumn { new_col, formula } => {
+                self.data_tool = Default::default();
+                self.data_tool.set_formula(new_col, formula);
             }
             TransformStep::MathFormula { new_col, left_col, op, right_is_col, right_val_or_col } => {
                 self.calc.new_col = new_col;
@@ -540,6 +545,11 @@ impl MicroParquetApp {
         let Some(tool) = self.prefill_from_step(&step, &columns) else {
             return false;
         };
+        // the window's live preview reads the table as it is before this step
+        if let TransformStep::FormulaColumn { new_col, formula } = &step {
+            self.data_tool = self.table_before(Some(i));
+            self.data_tool.set_formula(new_col.clone(), formula.clone());
+        }
         let tab_id = self.tabs.get(self.active_tab).map(|t| t.id).unwrap_or_default();
         self.editing = Some(EditingStep { tab_id, index: i, columns, tool });
         self.active_tool = tool;

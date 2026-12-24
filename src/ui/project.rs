@@ -189,7 +189,6 @@ impl MicroParquetApp {
                 serde_json::to_string(&info.data.spec).unwrap_or_default().hash(&mut h);
             }
         }
-        self.tabs.get(self.active_tab).map(|t| t.id).hash(&mut h);
         // the model's links are part of the project (nothing is hashed with no links: a project without a model hashes as before)
         if !self.project.model.is_empty() {
             format!("{:?}", self.project.model).hash(&mut h);
@@ -641,7 +640,8 @@ impl MicroParquetApp {
                         op.in_flight = Some((id, index));
                     }
                     match p {
-                        Prepared::Table { source, steps } => {
+                        Prepared::Table { source, mut steps } => {
+                            self.relink_plain_pivots(&source, &mut steps);
                             let req = LoadRequest { tab_id: id, title, source, steps, col_formats, temp_dir, reconcile_rate_used: None };
                             self.jobs.submit(JobKey::tab(JobKind::ProjectTab, id), label, true, move |ctx| {
                                 load_tab(req, ctx).map(|l| JobOutput::ProjectTab(Box::new(ProjectLoaded { loaded: l, chart: None, index })))
@@ -658,6 +658,28 @@ impl MicroParquetApp {
                     }
                     return;
                 }
+            }
+        }
+    }
+
+    /// A pivot on a file with no model calendar reads its closing balance through its table's own number ("plain:3"), which is new
+    /// each time the project opens: the pivot is given its table's number of this time.
+    fn relink_plain_pivots(&self, source: &TabSource, steps: &mut [TransformStep]) {
+        let plain = crate::ui::visuals_shelf::PLAIN_KEY;
+        for at in 0..steps.len() {
+            let (before, rest) = steps.split_at_mut(at);
+            let Some(mut step) = rest.first_mut() else { continue };
+            while let TransformStep::Skipped { step: inner } = step {
+                step = &mut **inner;
+            }
+            let TransformStep::PivotTable { data_tab, .. } = step else { continue };
+            if !data_tab.starts_with(plain) {
+                continue;
+            }
+            let same = |t: &&TabState| !self.chart_tabs.contains_key(&t.id) && format!("{:?}", t.source) == format!("{source:?}") && !t.steps.iter().any(|s| s.is_pivot());
+            let exact = |t: &&TabState| format!("{:?}", &t.steps[..t.exec_steps.min(t.steps.len())]) == format!("{before:?}");
+            if let Some(t) = self.tabs.iter().filter(same).find(exact).or_else(|| self.tabs.iter().find(same)) {
+                *data_tab = format!("{plain}{}", t.id);
             }
         }
     }
@@ -695,7 +717,9 @@ impl MicroParquetApp {
         let exec = tab.exec_steps.min(tab.steps.len());
         op.opener.built(&pt.key, tab.source.clone(), tab.steps[..exec].to_vec());
         tab.summary = pt.summary.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        let want_control = pt.control_col.clone().filter(|c| tab.control_col.as_ref() != Some(c) && tab.cached_slice.get_column_names().iter().any(|n| n.as_str() == c.as_str()));
+        // the control column as it was saved, "none" too (a pivot has none, and the loader picks one by itself)
+        let has = |c: &String| tab.cached_slice.get_column_names().iter().any(|n| n.as_str() == c.as_str());
+        let control = (pt.control_col != tab.control_col && pt.control_col.as_ref().is_none_or(has)).then(|| pt.control_col.clone());
         let id = tab.id;
         self.project.keys.insert(id, pt.key.clone());
         if self.project.report_pending.contains(&pt.key) {
@@ -717,12 +741,13 @@ impl MicroParquetApp {
         }
         self.tabs.push(tab);
         let idx = self.tabs.len() - 1;
-        if let Some(c) = want_control {
-            self.tabs[idx].control_col = Some(c);
+        if let Some(c) = control {
+            self.tabs[idx].control_col = c;
             self.refresh_tab_at(idx, true, None);
         }
         self.submit_summary(idx);
         self.submit_step_counts(idx);
+        self.submit_nested(idx);
     }
 
     /// The worker could not build a tab of the project.

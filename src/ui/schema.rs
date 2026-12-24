@@ -274,6 +274,7 @@ impl MicroParquetApp {
             let mut config = modal.config;
             let mut steps = Vec::new();
             hoist_clean_line_breaks(&mut config, modal.is_parquet, &mut steps);
+            self.show_opened_file();
             self.create_tab_from_source(
                 title,
                 TabSource::SingleFile {
@@ -394,6 +395,7 @@ impl MicroParquetApp {
             let is_parquet = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("parquet"));
             if is_parquet {
                 let title = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                self.show_opened_file();
                 self.create_tab_from_source(title, TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() }, Vec::new(), HashMap::new());
             } else if let (Ok(preview_df), Ok(config)) = (preview_csv_raw(&path, 5), auto_detect_smart_schema(&path)) {
                 self.pending_csv_modal = Some(PendingCsvModal { csv_path: path, raw_preview_df: preview_df, config, direct_convert_only: direct, target_tab: None, parse_failures: Vec::new(), is_parquet: false, popped_out: false, applied: None });

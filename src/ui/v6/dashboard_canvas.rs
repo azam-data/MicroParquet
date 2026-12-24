@@ -356,8 +356,9 @@ impl MicroParquetApp {
         if resp.double_clicked() && matches!(item.kind, DashItemKind::Kpi(_)) {
             acts.push(Act::Item(PageAct::ShowRowsKpi(item.id.clone())));
         }
-        // a right click opens the card's menu (open its source, remove it)
-        if look.tag.is_empty() && resp.secondary_clicked() {
+        // a right click opens the card's menu (open its source, remove it); on a table, also over its cells, which take the clicks
+        let on_table = matches!(item.kind, DashItemKind::Pivot(_)) && resp.contains_pointer() && ui.input(|i| i.pointer.secondary_clicked());
+        if look.tag.is_empty() && (resp.secondary_clicked() || on_table) {
             self.dashboard_ui.ctx_menu = ui.input(|i| i.pointer.interact_pos()).map(|p| (item.id.clone(), p));
             acts.push(Act::Select(Some(item.id.clone())));
         }

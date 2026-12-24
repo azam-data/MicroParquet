@@ -62,6 +62,8 @@ pub struct Connector {
 #[derive(Default, Debug)]
 pub struct ModelPageUi {
     pub pos: HashMap<String, egui::Pos2>,
+    /// A card was dragged: from then on the cards stay where they are until Auto-Layout.
+    pub by_hand: bool,
     pub dialog: Option<crate::ui::v6::model_link::LinkDialog>,
     /// The as-of date being typed (`None`: the box shows the date in force).
     pub as_of_edit: Option<String>,
@@ -457,7 +459,7 @@ impl MicroParquetApp {
             ModelAct::EditLink(i) => self.open_link_dialog(Some(i)),
             ModelAct::Step(s) => self.open_model_flow(s),
             ModelAct::AutoLayout => {
-                self.project.model_ui.page.pos.clear();
+                self.project.model_ui.page.by_hand = false;
                 self.status_message = w::AUTO_LAYOUT_DONE.to_string();
             }
             ModelAct::SetAsOf(text) => self.model_page_set_as_of(&text),
@@ -559,8 +561,12 @@ impl MicroParquetApp {
             p.galley(canvas.center() - g.size() * 0.5, g, c.muted);
             return;
         }
-        // a card with no place yet gets the one Auto-Layout gives it
+        // until a card is dragged the cards follow the links (a table that becomes the fact table moves to the middle); after
+        // that only a card with no place yet gets the one Auto-Layout gives it
         let page = &mut self.project.model_ui.page;
+        if !page.by_hand {
+            page.pos.clear();
+        }
         if cards.iter().any(|k| !page.pos.contains_key(&k.key)) {
             let auto = star_layout(&cards.iter().map(|k| (k.key.clone(), k.kind, card_height(k.columns.len()))).collect::<Vec<_>>());
             for k in &cards {
@@ -638,6 +644,7 @@ impl MicroParquetApp {
                 rects.push((format!("Card {}", k.title), r));
                 if let Some(d) = delta {
                     let page = &mut self.project.model_ui.page;
+                    page.by_hand = true;
                     if let Some(at) = page.pos.get_mut(&k.key) {
                         *at = egui::pos2((at.x + d.x).max(theme::MODEL_CARD_MIN_POS), (at.y + d.y).max(theme::MODEL_CARD_MIN_POS));
                     }

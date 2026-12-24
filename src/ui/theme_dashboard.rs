@@ -169,3 +169,11 @@ pub const DASH_SMALL_BODY_PAD: f32 = 12.5;
 pub const DASH_SMALL_FOOT_PAD: egui::Vec2 = egui::vec2(12.5, 7.8125);
 pub const DASH_SMALL_TITLE: f32 = 13.0;
 pub const DASH_SMALL_GAP: f32 = 9.375;
+
+/// A pivot card's table (the prototype's `renderDashTable`): heading 10.5 px bold on `pv-elevated`, 25.6 px high; rows 11.5 px and
+/// 27.6 px high with a line under each; `p-1.5` cells.
+pub const DASH_TABLE_HEAD_TEXT: f32 = 10.5;
+pub const DASH_TABLE_HEAD_H: f32 = 25.6;
+pub const DASH_TABLE_TEXT: f32 = 11.5;
+pub const DASH_TABLE_ROW_H: f32 = 27.6;
+pub const DASH_TABLE_PAD: f32 = 5.625;

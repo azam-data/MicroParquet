@@ -201,12 +201,26 @@ fn compute_base(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
         bail!("Chart: '{}' is a label and a value of this chart at the same time. Take it off one of them.", f.name);
     }
     let lf = crate::model::with_lookup_columns(lf, &chart_lookup_wants(spec), "Chart")?;
+    // a balance is read on the last date, never added across dates
+    let (lf, closing_notes) = super::closing::on_last_date(lf, &spec.closing, &date_periods(spec))?;
     let mut data = match spec.expand_child() {
         Some(child) => compute_expanded(lf, spec, &child.name)?,
         None => compute_on(lf, spec)?,
     };
     data.notes.extend(warnings);
+    data.notes.extend(closing_notes);
     Ok(data)
+}
+
+/// The columns that split the chart by the date its balances are on (the date itself, a part of it, a Calendar field), with their words.
+fn date_periods(spec: &ChartSpec) -> Vec<(String, String)> {
+    let Some(date) = spec.closing.first().map(|c| c.date.as_str()) else { return Vec::new() };
+    let calendar = crate::model::scope().and_then(|c| c.calendar.as_ref().map(|k| k.tab.clone()));
+    let own = [Some(spec.category.as_str()), spec.series.as_deref(), spec.facet.as_deref(), spec.expand_child().map(|l| l.name.as_str())];
+    let mut out: Vec<(String, String)> = own.into_iter().flatten().filter(|c| *c == date).map(|c| (c.to_string(), "date".to_string())).collect();
+    out.extend(spec.date_fields().iter().filter(|f| f.column == date).map(|f| (f.name.clone(), f.part.label().to_string())));
+    out.extend(spec.model_fields().iter().filter(|f| Some(&f.lookup_tab) == calendar.as_ref()).map(|f| (f.name.clone(), f.column.clone())));
+    out
 }
 
 /// v6 T6 "Expand all": one category per pair of the level and the one below ("Dhaka \u{b7} Gulshan"), from every row, so Top N and

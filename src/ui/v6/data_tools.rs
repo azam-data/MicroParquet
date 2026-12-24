@@ -23,11 +23,13 @@ pub mod words {
     pub const CANCEL: &str = "Cancel";
     pub const NOTE: &str = "Non-destructive: adds a replayable step to the query pipeline.";
     pub const PREVIEW: &str = "LIVE 6-ROW OUTPUT PREVIEW";
+    pub const EXPRESSION: &str = "Expression";
+    pub const NO_EXPRESSION: &str = "Type an expression, or click a field above to start one.";
     pub const NO_ROWS: &str = "The preview has no rows.";
 }
 
 /// The preview's cells (the first row is the heading), which columns hold numbers and which one the step adds.
-pub(super) struct Preview {
+pub(crate) struct Preview {
     pub rows: Vec<Vec<String>>,
     pub numeric: Vec<bool>,
     /// The first column the step adds.
@@ -54,6 +56,7 @@ pub struct DataToolState {
     pub(super) step: String,
     pub(super) func: WindowFunc,
     pub(super) partition: String,
+    pub(super) formula: String,
     /// The table before the new step.
     pub(super) input: Option<LazyFrame>,
     /// The step the preview was made for, and the preview.
@@ -68,6 +71,7 @@ fn title(kind: CommandId) -> &'static str {
         CommandId::KeepRowRange => "Keep a range of rows",
         CommandId::Unpivot => "Unpivot columns",
         CommandId::SplitColumn => "Split Column",
+        CommandId::CalcColumn => "Add Column \u{b7} Calculated Column",
         CommandId::BinColumn => "Add Column \u{b7} Bin / Bucket Column",
         CommandId::IndexColumn => "Add Column \u{b7} Index Column",
         CommandId::DuplicateColumn => "Add Column \u{b7} Duplicate Column",
@@ -78,7 +82,7 @@ fn title(kind: CommandId) -> &'static str {
 
 /// True for the tools that show the preview.
 fn previews(kind: CommandId) -> bool {
-    matches!(kind, CommandId::SplitColumn | CommandId::BinColumn | CommandId::IndexColumn | CommandId::DuplicateColumn | CommandId::WindowColumn)
+    matches!(kind, CommandId::SplitColumn | CommandId::CalcColumn | CommandId::BinColumn | CommandId::IndexColumn | CommandId::DuplicateColumn | CommandId::WindowColumn)
 }
 
 pub(super) fn unused(columns: &[(String, DataType)], wanted: &str) -> String {
@@ -110,6 +114,42 @@ fn whole(text: &str, what: &str) -> Result<i64, String> {
 }
 
 impl DataToolState {
+    /// The preview shows column `c` beside the result.
+    pub(crate) fn follow(&mut self, c: &str) {
+        if self.column != c {
+            self.column = c.to_string();
+            self.preview = None;
+        }
+    }
+
+    pub(crate) fn has(&self, column: &str) -> bool {
+        self.columns.iter().any(|(c, _)| c == column)
+    }
+
+    /// Works the preview out again when `step` is not the one it was made for.
+    pub(crate) fn refresh_preview(&mut self, step: &TransformStep, app: &MicroParquetApp) {
+        let key = format!("{step:?}");
+        if self.preview.as_ref().is_none_or(|(k, _)| *k != key) {
+            let rows = self.rows_for(step, app);
+            self.preview = Some((key, rows));
+        }
+    }
+
+    pub(crate) fn take_preview(&mut self) -> Option<(String, Result<Preview, String>)> {
+        self.preview.take()
+    }
+
+    pub(crate) fn keep_preview(&mut self, p: Option<(String, Result<Preview, String>)>) {
+        self.preview = p;
+    }
+
+    /// The Calculated Column window, with a step's name and expression.
+    pub(crate) fn set_formula(&mut self, new_col: String, formula: String) {
+        self.kind = Some(CommandId::CalcColumn);
+        self.new_col = new_col;
+        self.formula = formula;
+    }
+
     pub(super) fn numbers(&self) -> Vec<String> {
         self.columns.iter().filter(|(_, t)| t.is_numeric()).map(|(n, _)| n.clone()).collect()
     }
@@ -119,7 +159,7 @@ impl DataToolState {
     }
 
     /// The step the dialog makes now, or why it cannot yet.
-    pub(super) fn build(&self) -> Result<TransformStep, String> {
+    pub(crate) fn build(&self) -> Result<TransformStep, String> {
         let kind = self.kind.ok_or_else(|| "No tool is open.".to_string())?;
         let need = |c: &str| if c.is_empty() { Err("Pick a column.".to_string()) } else { Ok(c.to_string()) };
         let name = || if self.new_col.trim().is_empty() { Err("Give the new column a name.".to_string()) } else if self.columns.iter().any(|(c, _)| c == self.new_col.trim()) { Err(format!("The table already has a column '{}'.", self.new_col.trim())) } else { Ok(self.new_col.trim().to_string()) };
@@ -155,6 +195,13 @@ impl DataToolState {
                     return Err(format!("The number of columns must be from 2 to {}.", ts::MAX_PARTS));
                 }
                 TransformStep::SplitColumn { column: need(&self.column)?, delimiter: self.delimiter.clone(), parts: parts as u32 }
+            }
+            CommandId::CalcColumn => {
+                let new_col = name()?;
+                if self.formula.trim().is_empty() {
+                    return Err(words::NO_EXPRESSION.to_string());
+                }
+                TransformStep::FormulaColumn { new_col, formula: self.formula.trim().to_string() }
             }
             CommandId::BinColumn => TransformStep::BinColumn { column: need(&self.column)?, new_col: name()?, edges: ts::parse_edges(&self.edges).map_err(|e| e.to_string())? },
             CommandId::IndexColumn => TransformStep::IndexColumn { new_col: name()?, start: whole(&self.start, "Starting index")?, step: whole(&self.step, "Step increment")? },
@@ -203,8 +250,39 @@ impl DataToolState {
 impl MicroParquetApp {
     /// The table of the active tab as its steps leave it.
     fn active_input(&self) -> Result<LazyFrame, String> {
+        self.input_before(usize::MAX)
+    }
+
+    /// The table of the active tab before its step `at`.
+    fn input_before(&self, at: usize) -> Result<LazyFrame, String> {
         let tab = self.tabs.get(self.active_tab).ok_or_else(|| "Open a table first.".to_string())?;
-        compile_tab_lazy(&tab.source, &tab.steps[..tab.exec_steps.min(tab.steps.len())], &self.paths.temp_dir).map_err(|e| format!("{e:#}"))
+        compile_tab_lazy(&tab.source, &tab.steps[..tab.exec_steps.min(tab.steps.len()).min(at)], &self.paths.temp_dir).map_err(|e| format!("{e:#}"))
+    }
+
+    /// The table a new column is added to (or was: `at` is the step being edited), for the window's live preview.
+    pub(crate) fn table_before(&self, at: Option<usize>) -> DataToolState {
+        let input = self.input_before(at.unwrap_or(usize::MAX));
+        let mut s = DataToolState { kind: Some(CommandId::Conditional), ..Default::default() };
+        if let Ok(mut lf) = input {
+            s.columns = lf.collect_schema().map(|sch| sch.iter().map(|(n, t)| (n.to_string(), t.clone())).collect()).unwrap_or_default();
+            s.input = Some(lf);
+        }
+        s
+    }
+
+    /// Conditional Column with an empty first rule on the selected column, else on the first number.
+    pub(crate) fn open_conditional(&mut self) {
+        let table = self.table_before(None);
+        let column = self.selected_column.clone().filter(|c| table.columns.iter().any(|(n, _)| n == c)).or_else(|| table.numbers().first().cloned()).or_else(|| table.names().first().cloned()).unwrap_or_default();
+        let number = table.numbers().contains(&column);
+        let mut cond = crate::ui::conditional::CondState { new_col: unused(&table.columns, "New_Category"), ..Default::default() };
+        if let Some(rule) = cond.rules.first_mut() {
+            rule.col_name = column;
+            rule.op = if number { micro_parquet::models::FilterOp::Gte } else { micro_parquet::models::FilterOp::Eq };
+        }
+        cond.table = Some(table);
+        self.cond = cond;
+        self.active_tool = ActiveToolModal::ConditionalCol;
     }
 
     pub(crate) fn open_data_tool(&mut self, id: CommandId) {
@@ -235,6 +313,7 @@ impl MicroParquetApp {
         };
         s.picked = selected.into_iter().collect();
         s.new_col = match id {
+            CommandId::CalcColumn => unused(&columns, "New_Column"),
             CommandId::BinColumn => unused(&columns, &format!("{}_Bucket", s.column)),
             CommandId::IndexColumn => unused(&columns, "Row_Index"),
             CommandId::DuplicateColumn => unused(&columns, &format!("{}_Copy", s.column)),

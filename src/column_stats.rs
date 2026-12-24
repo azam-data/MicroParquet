@@ -139,7 +139,7 @@ pub fn compute_column_stats(lf: LazyFrame, column: &str, key: u64) -> Result<Col
         }
         ColumnKind::Other => {}
     }
-    let agg = lf.clone().select(exprs).collect().context("Failed to compute the column statistics")?;
+    let agg = lf.clone().select(exprs).collect()?;
     let rows = first_u64(&agg, "__rows");
     let blanks = first_u64(&agg, "__blanks");
 

@@ -156,7 +156,7 @@ fn p3_the_starter_never_sums_a_rate() {
         let cols: Vec<(String, bool, bool)> = cols.iter().map(|(n, num)| (n.to_string(), *num, false)).collect();
         let numeric: Vec<String> = cols.iter().filter(|c| c.1).map(|c| c.0.clone()).collect();
         let roles = Roles::from_pairs([]);
-        PyCols { value: script_value(&numeric, None, &roles), rate: script_rate(&numeric, None, &roles), cols }
+        PyCols { closing: Vec::new(), value: script_value(&numeric, None, &roles), rate: script_rate(&numeric, None, &roles), cols }
     };
     // the user's table: the rate comes first, the balance later
     let pc = of(&[("Branch", false), ("Int_Rate", true), ("Account_No", true), ("Balance", true)]);

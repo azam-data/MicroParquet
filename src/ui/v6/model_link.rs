@@ -49,8 +49,12 @@ impl MicroParquetApp {
             None => {
                 let key_of = |id: u64| self.project.keys.get(&id).cloned().unwrap_or_default();
                 let m = &self.project.model;
-                let to = tables.iter().find(|t| m.is_data_tab(&key_of(t.0))).or_else(|| tables.iter().find(|t| !m.is_lookup(&key_of(t.0)))).or(tables.first()).map(|t| t.0);
-                let from = tables.iter().filter(|t| Some(t.0) != to).find(|t| !m.is_data_tab(&key_of(t.0))).or_else(|| tables.iter().find(|t| Some(t.0) != to)).map(|t| t.0);
+                // the data table: one that already reads from a lookup, else the longest table that is not a lookup itself
+                let rows = |id: u64| self.tabs.iter().find(|t| t.id == id).map(|t| t.total_rows).unwrap_or(0);
+                let longest = tables.iter().filter(|t| !m.is_lookup(&key_of(t.0))).rev().max_by_key(|t| rows(t.0));
+                let to = tables.iter().find(|t| m.is_data_tab(&key_of(t.0))).or(longest).or(tables.first()).map(|t| t.0);
+                let free = |t: &&(u64, String, Vec<String>)| Some(t.0) != to && !m.is_data_tab(&key_of(t.0));
+                let from = tables.iter().filter(free).find(|t| !m.is_lookup(&key_of(t.0))).or_else(|| tables.iter().find(free)).or_else(|| tables.iter().find(|t| Some(t.0) != to)).map(|t| t.0);
                 let (fc, tc) = (cols(from), cols(to));
                 let common = fc.iter().find(|c| tc.contains(c)).cloned();
                 LinkDialog {
@@ -177,10 +181,16 @@ impl MicroParquetApp {
                         if let Some(t) = select_popup(ui, &resp, id, &table_items, &*table) {
                             if t != *table {
                                 *table = t;
-                                // a column the new table does not have: its first column
-                                let cs = cols_of(t);
-                                if !cs.contains(col) {
-                                    *col = cs.first().cloned().unwrap_or_default();
+                                // the tables' shared column on both sides; none: a column the new table lacks becomes its first
+                                let (fc, tc) = (cols_of(d.from), cols_of(d.to));
+                                if let Some(both) = fc.iter().find(|x| tc.contains(x)) {
+                                    d.from_col = both.clone();
+                                    d.to_col = both.clone();
+                                }
+                                for (cs, col) in [(&fc, &mut d.from_col), (&tc, &mut d.to_col)] {
+                                    if !cs.contains(col) {
+                                        *col = cs.first().cloned().unwrap_or_default();
+                                    }
                                 }
                                 d.extra.clear();
                                 d.error.clear();

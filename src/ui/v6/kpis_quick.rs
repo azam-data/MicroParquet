@@ -64,7 +64,7 @@ impl MicroParquetApp {
             self.status_message = kw::NEED_TABLE.to_string();
             return;
         }
-        let active = self.tabs.get(self.active_tab).map(|t| t.id).filter(|id| tables.iter().any(|(t, _)| t == id));
+        let active = self.table_to_start_from().and_then(|i| self.tabs.get(i)).map(|t| t.id).filter(|id| tables.iter().any(|(t, _)| t == id));
         let tab = active.or_else(|| tables.first().map(|(id, _)| *id));
         let mut d = QuickKpiDialog { tab, ..Default::default() };
         self.quick_pick_column(&mut d, None);
@@ -109,7 +109,14 @@ impl MicroParquetApp {
         let (tab_id, dates, roles) = (tab.id, crate::ui::visuals_shelf::date_columns(tab), micro_parquet::treat_as::Roles::of_source(&tab.source));
         let m = quick_measure(how, &dates, &roles)?;
         let key = self.model_ensure_key(tab_id);
-        let unit = if matches!(m.value.agg, PivotAgg::Count | PivotAgg::CountDistinct | PivotAgg::WeightedAvg) || roles.is_rate(&m.value.field) { KpiUnit::AsIs } else { KpiUnit::Auto };
+        let counted = matches!(m.value.agg, PivotAgg::Count | PivotAgg::CountDistinct);
+        let unit = match (counted, roles.is_rate(&m.value.field)) {
+            (true, _) => KpiUnit::AsIs,
+            // a rate is stored in percent: "7.90%", as the Data page shows it
+            (false, true) => KpiUnit::Percent,
+            (false, false) if m.value.agg == PivotAgg::WeightedAvg => KpiUnit::AsIs,
+            (false, false) => KpiUnit::Auto,
+        };
         let title = if d.title.trim().is_empty() { m.title } else { d.title.trim().to_string() };
         // a count is a whole number: "36", not "36.00"
         let decimals = if matches!(m.value.agg, PivotAgg::Count | PivotAgg::CountDistinct) { 0 } else { KpiSpec::default().decimals };

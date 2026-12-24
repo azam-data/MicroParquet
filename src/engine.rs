@@ -142,7 +142,7 @@ pub fn auto_detect_smart_schema_with(path: &Path, base: &IngestionConfig) -> Res
             rename_to: None,
             drop: false,
             reverse_sign: false,
-            treat_as: None,
+            treat_as: crate::treat_as::read_from_sample(series),
         });
     }
 

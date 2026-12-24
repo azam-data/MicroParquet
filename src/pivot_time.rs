@@ -39,8 +39,22 @@ pub struct TimeResult {
 }
 
 /// The pivot's own Calendar fields: the fields of the date link of its data tab.
-pub(crate) fn calendar_fields(spec: &PivotSpec, calendar_tab: &str) -> HashSet<String> {
-    spec.model_fields.iter().filter(|f| f.data_tab == spec.data_tab && f.lookup_tab == calendar_tab).map(|f| f.name.clone()).collect()
+/// On a plain file (no Calendar tab) the table's own snapshot date and its date parts name the period instead.
+pub(crate) fn calendar_fields(spec: &PivotSpec, cal: &model::CalendarScope) -> HashSet<String> {
+    if cal.tab.is_empty() {
+        let Some(link) = cal.date_links.iter().find(|l| l.data_tab == spec.data_tab) else { return HashSet::new() };
+        return spec.date_fields.iter().filter(|f| f.column == link.column).map(|f| f.name.clone()).chain(std::iter::once(link.column.clone())).collect();
+    }
+    spec.model_fields.iter().filter(|f| f.data_tab == spec.data_tab && f.lookup_tab == cal.tab).map(|f| f.name.clone()).collect()
+}
+
+/// The date part a period field shows ("Month-Year"); the snapshot date itself is a "Date".
+fn period_part(spec: &PivotSpec, name: &str) -> Option<crate::dates::DatePart> {
+    match (spec.model_fields.iter().find(|f| f.name == name), spec.date_fields.iter().find(|f| f.name == name)) {
+        (Some(f), _) => crate::dates::DatePart::from_label(&f.column),
+        (None, Some(f)) => Some(f.part),
+        (None, None) => crate::dates::DatePart::from_label("Date"),
+    }
 }
 
 /// The refusals that need no data: what a time value needs from the project.
@@ -323,10 +337,10 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
     let title = cal.title_of(&spec.data_tab);
     let nc = spec.columns.len();
     let fields: Vec<&String> = spec.rows.iter().chain(spec.columns.iter()).collect();
-    if let Some(f) = spec.date_fields.iter().find(|d| fields.iter().any(|x| **x == d.name) || spec.filters.iter().any(|x| x.field == d.name)) {
+    if let Some(f) = spec.date_fields.iter().filter(|d| !(cal.tab.is_empty() && d.column == link.column)).find(|d| fields.iter().any(|x| **x == d.name) || spec.filters.iter().any(|x| x.field == d.name)) {
         bail!("Pivot: a time aggregation takes its period from the Calendar fields (Model \u{25b8} Calendar\u{2026}), and '{}' is a date part of the tab's own column. Use the Calendar field instead.", crate::dates::picker_label(&f.column, f.part));
     }
-    let cal_names = calendar_fields(spec, &cal.tab);
+    let cal_names = calendar_fields(spec, &cal);
     let cal_at: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| cal_names.contains(f.as_str())).map(|(i, _)| i).collect();
     let Some(as_of) = cal.as_of else {
         bail!("Pivot: the as-of date is not known yet (the dates of the tabs are still being read). Open the pivot again in a moment, or set the date in Model \u{25b8} As-of date\u{2026}.");
@@ -340,7 +354,21 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
     // the Calendar: each day with the label every Calendar field of the pivot gives it
     let mut cal_days: Vec<NaiveDate> = Vec::new();
     let mut cal_labels: Vec<Vec<String>> = vec![Vec::new(); cal_at.len()];
-    if !cal_at.is_empty() {
+    if !cal_at.is_empty() && cal.tab.is_empty() {
+        // a plain file: its own dates, each with the label of the date parts the pivot shows
+        let mut exprs = vec![col(link.column.as_str()).cast(DataType::Date).cast(DataType::Int32).alias("__cd")];
+        for (n, &i) in cal_at.iter().enumerate() {
+            let dt = schema.get(fields[i].as_str()).with_context(|| format!("Pivot: the field '{}' is not in the table", fields[i]))?;
+            exprs.push(key_text_expr(fields[i], dt).fill_null(lit(crate::pivot_table::BLANK_LABEL)).alias(format!("__cl{n}")));
+        }
+        let df = lf.clone().select(exprs).filter(col("__cd").is_not_null()).unique(None, UniqueKeepStrategy::Any).sort(["__cd"], Default::default()).collect().context("Pivot: the dates of the table could not be read")?;
+        for d in df.column("__cd")?.i32()?.into_iter() {
+            cal_days.push(d.and_then(crate::dates::date_from_days).context("Pivot: the table has a date that can't be read")?);
+        }
+        for (n, labels) in cal_labels.iter_mut().enumerate() {
+            *labels = df.column(&format!("__cl{n}"))?.str()?.into_iter().map(|v| v.unwrap_or("").to_string()).collect();
+        }
+    } else if !cal_at.is_empty() {
         let Some(sl) = ctx.links.iter().find(|l| l.link.data_tab == spec.data_tab && l.link.lookup_tab == cal.tab) else {
             bail!("Pivot: the calendar link of '{}' is not part of the model. Open Model \u{25b8} Calendar\u{2026}.", title);
         };
@@ -560,8 +588,7 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
     let mut period_unit: Option<crate::dates::PeriodUnit> = None;
     let mut mixing: Option<String> = None;
     for &i in &cal_at {
-        let column = spec.model_fields.iter().find(|f| &f.name == fields[i]).map(|f| f.column.clone()).unwrap_or_default();
-        match crate::dates::DatePart::from_label(&column).and_then(|p| p.period_unit()) {
+        match period_part(spec, fields[i]).and_then(|p| p.period_unit()) {
             Some(u) => period_unit = Some(period_unit.map_or(u, |x| x.min(u))),
             None => {
                 if mixing.is_none() {

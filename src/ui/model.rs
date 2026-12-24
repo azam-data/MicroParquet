@@ -219,11 +219,16 @@ impl MicroParquetApp {
         }
     }
 
+    /// The name a formula's worker knows a table by: its project key, or its plain key outside a project.
+    pub(crate) fn formula_key(&self, tab_id: u64) -> String {
+        self.project.keys.get(&tab_id).cloned().unwrap_or_else(|| format!("{}{tab_id}", crate::ui::visuals_shelf::PLAIN_KEY))
+    }
+
     /// R11: makes the project's formula measures the ones this thread's jobs read (a pivot or a KPI card can show one). When they
     /// change, a pivot that shows one is worked out again.
     pub(crate) fn formula_scope_refresh(&mut self) {
         // Q3b: the tables' keys and titles, so a formula can name its own table (`alco_deposits[Balance]`)
-        let titles: Vec<(String, String)> = self.tabs.iter().filter_map(|t| self.project.keys.get(&t.id).map(|k| (k.clone(), t.title.clone()))).collect();
+        let titles: Vec<(String, String)> = self.tabs.iter().map(|t| (self.formula_key(t.id), t.title.clone())).collect();
         if micro_parquet::formula_measures::table_titles_scope().as_deref() != Some(&titles) {
             micro_parquet::formula_measures::set_table_titles_scope(Some(std::sync::Arc::new(titles)));
         }

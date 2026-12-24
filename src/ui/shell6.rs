@@ -253,6 +253,7 @@ impl Shell6Ui {
             self.formula_name.clear();
             self.formula_input.clear();
             self.draft_measure = MeasureMeta::default();
+            self.measures_page.kind_picked = false;
             self.draft_folder.clear();
             self.draft_rag_enabled = false;
             self.draft_date_column.clear();

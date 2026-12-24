@@ -105,7 +105,7 @@ pub fn explore_job(tab_id: u64, title: String, base: TabSource, steps: Vec<Trans
     ctx.check()?;
     let lf = crate::engine::compile_tab_lazy(&base, &steps, &temp_dir)?;
     let lf = crate::pivot_table::without_total_rows(lf, &steps);
-    let plan = crate::explore::explore_lazy(lf, &title)?;
+    let plan = crate::explore::explore_lazy_as(lf, &title, &crate::treat_as::Roles::of_source(&base))?;
     ctx.check()?;
     Ok(JobOutput::Explore(Box::new(ExploreDone { tab_id, plan })))
 }
@@ -574,7 +574,11 @@ pub fn compute_chart_job(req: ChartRequest, ctx: &JobCtx) -> Result<ChartResult>
     ctx.check()?;
     let ChartRequest { tab_id, token, source, steps, spec, temp_dir } = req;
     let data = compile_tab_lazy(&source, &steps, &temp_dir)
-        .and_then(|lf| crate::charts::calc::compute(crate::pivot_table::without_total_rows(lf, &steps), &spec))
+        .and_then(|lf| {
+            let lf = crate::pivot_table::without_total_rows(lf, &steps);
+            let spec = crate::charts::closing::mark(spec, &lf, &source)?;
+            crate::charts::calc::compute(lf, &spec)
+        })
         .map_err(|e| format!("{:#}", e));
     Ok(ChartResult { tab_id, token, data })
 }
@@ -605,7 +609,7 @@ pub fn chart_book_job(req: ChartBookRequest, ctx: &JobCtx) -> Result<JobOutput> 
         let lf = compile_tab_lazy(&source, &steps, &temp_dir).map(|lf| crate::pivot_table::without_total_rows(lf, &steps))?;
         for (name, spec, opts) in &charts {
             ctx.check()?;
-            let d = crate::charts::calc::compute(lf.clone(), spec).with_context(|| format!("Chart '{}'", name))?;
+            let d = crate::charts::closing::mark(spec.clone(), &lf, &source).and_then(|spec| crate::charts::calc::compute(lf.clone(), &spec)).with_context(|| format!("Chart '{}'", name))?;
             datas.push((d, opts.clone()));
         }
     }
@@ -1777,7 +1781,9 @@ pub fn compute_report_measures_full(
             Ok((v, _)) => {
             match &v {
                 crate::formula_measures::EvalValue::Number(n) => {
-                    values.insert(name.clone(), format!("{n:.2}"));
+                    // a measure set to percent reads "7.90%" in the report too
+                    let percent = req.metas.get(&name).filter(|m| m.format == crate::measures::ValueFormat::Percent);
+                    values.insert(name.clone(), percent.map_or_else(|| format!("{n:.2}"), |m| crate::measures::format_measure_value(*n, m, None)));
                     numbers.insert(name.clone(), *n);
                 }
                 crate::formula_measures::EvalValue::Blank { reason } => {
@@ -1908,7 +1914,7 @@ pub fn compute_charts_abc_full(req: ChartsAbcRequest, ctx: &JobCtx) -> Result<Ch
     let columns: Vec<(String, DataType)> = lf.clone().collect_schema().context("The columns of the table could not be read")?.iter().map(|(n, t)| (n.to_string(), t.clone())).collect();
     let lf = crate::pivot_table::without_total_rows(lf, &req.steps);
     let roles = crate::treat_as::Roles::of_source(&req.source);
-    let data = crate::charts::extended::resolve(&req.chart, &columns, &roles, req.control.as_deref()).and_then(|c| crate::charts::extended::compute_extended(lf, &c).map_err(|e| format!("{e:#}")));
+    let data = crate::charts::extended::resolve(&req.chart, &columns, &roles, req.control.as_deref()).and_then(|c| crate::charts::extended::compute_closing(lf, &c, &roles).map_err(|e| format!("{e:#}")));
     Ok(ChartsAbcJobResult { tab_id: req.tab_id, sig: req.sig, columns, data })
 }
 

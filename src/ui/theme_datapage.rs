@@ -162,6 +162,16 @@ pub const AC_CHIP_PAD: egui::Vec2 = egui::Vec2::new(6.25, 1.5625);
 pub const AC_CHIP_RADIUS: f32 = 3.125;
 /// A field's inner margin: `px-2.5 py-1.5`.
 pub const AC_INPUT_PAD: egui::Vec2 = egui::Vec2::new(7.8125, 4.6875);
+/// Calculated Column's field buttons (`pv-btn-xs`, `gap-1.5`), and the parts of a Conditional Column rule (`grid-cols-12 gap-1.5`: the
+/// word, the column, the comparison, the app's own "value or column", the value, the output).
+pub const AC_CHIP_GAP: f32 = 4.6875;
+pub const AC_FIELD_BTN_PAD: egui::Vec2 = egui::Vec2::new(6.25, 1.5625);
+pub const AC_RULE_WORD_W: f32 = 30.0;
+pub const AC_RULE_COL_W: f32 = 128.0;
+pub const AC_RULE_OP_W: f32 = 84.0;
+pub const AC_RULE_KIND_W: f32 = 66.0;
+pub const AC_RULE_VALUE_W: f32 = 96.0;
+pub const AC_RULE_WORD: f32 = 10.5;
 /// A preset card: `p-2.5 rounded-lg`; a table cell: `p-2`; the table box `rounded-lg`.
 pub const AC_CARD_PAD: f32 = 7.8125;
 pub const AC_CARD_RADIUS: f32 = 6.25;

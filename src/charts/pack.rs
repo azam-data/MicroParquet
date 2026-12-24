@@ -94,7 +94,7 @@ pub fn build_item_charts(df: &DataFrame, chart: &PackChart, charts_dir: &Path, c
                 Some(fixed) => fixed,
                 None => resolved_scale(&value_col, col_formats.get(&value_col), scale),
             };
-            let data = compute(df.clone().lazy(), &spec).map_err(|e| anyhow!("the saved chart '{}' could not be calculated: {:#}", name, e))?;
+            let data = super::closing::mark_as(spec, &df.clone().lazy(), &Default::default()).and_then(|spec| compute(df.clone().lazy(), &spec)).map_err(|e| anyhow!("the saved chart '{}' could not be calculated: {:#}", name, e))?;
             Ok(vec![ItemChart { data, opts: opts_for(sc, decimals) }])
         }
         #[cfg(feature = "banking")]

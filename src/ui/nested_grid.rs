@@ -43,6 +43,42 @@ pub(crate) fn nested_grid_report(ctx: &egui::Context, tab_id: u64) -> Option<Nes
     ctx.data(|d| d.get_temp::<NestedGridReport>(egui::Id::unique(("nested_grid_report", tab_id))))
 }
 
+/// The first cell of the lower heading line (the prototype's word).
+const METRIC: &str = "Metric";
+
+/// The upper and lower line of a heading cell; the whole cell twice when there is one line.
+fn head_bands(rect: egui::Rect, two_rows: bool) -> (egui::Rect, egui::Rect) {
+    if two_rows { rect.split_top_bottom_at_fraction(theme::HALF) } else { (rect, rect) }
+}
+
+/// The rules of a heading cell: under it, and between its two lines.
+fn head_lines(ui: &egui::Ui, rect: egui::Rect, two_rows: bool, tk: &theme::Tokens, limit: egui::Rect) {
+    let wide = rect.expand2(egui::vec2(ui.spacing().item_spacing.x * theme::HALF, 0.0));
+    let painter = ui.painter().with_clip_rect(wide.intersect(limit));
+    if two_rows {
+        painter.hline(wide.x_range(), head_bands(rect, true).0.bottom(), theme::line(tk.border));
+    }
+    painter.hline(wide.x_range(), rect.bottom() - theme::HALF, theme::line(tk.border));
+}
+
+/// One line of a heading cell, padded as the cells under it.
+fn band(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::Layout, add: impl FnOnce(&mut egui::Ui)) {
+    let inner = rect.shrink2(egui::vec2(theme::PIV_CELL_PAD, 0.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(layout), add);
+}
+
+/// A value's heading: its name, then how it adds up in the regular weight and the muted colour ("Balance (Sum)").
+fn value_head(text: &str, tk: &theme::Tokens) -> egui::text::LayoutJob {
+    let (name, how) = match text.rfind(" (") {
+        Some(at) if text.ends_with(')') => text.split_at(at),
+        _ => (text, ""),
+    };
+    let mut job = egui::text::LayoutJob::default();
+    job.append(name, 0.0, egui::TextFormat::simple(egui::FontId::new(theme::PIV_HEAD_TEXT, theme::family_semibold()), tk.ink));
+    job.append(how, 0.0, egui::TextFormat::simple(egui::FontId::proportional(theme::PIV_HEAD_TEXT), tk.muted));
+    job
+}
+
 /// Draws the Nested view. A double-click on a value cell (or "Show rows" in its menu) asks for the rows of that line and column; for the
 /// Grand total and parent lines too.
 #[allow(clippy::too_many_arguments)]
@@ -130,10 +166,17 @@ pub(crate) fn render_nested_grid(
                             theme::paint_header_bg(ui, rect, tk.header_bg, limit);
                             let reported = if compact { view.label_header.clone() } else { view.label_headers.get(c).cloned().unwrap_or_default() };
                             report.header.push((reported, rect));
-                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Max), |ui| {
-                                ui.add_space(theme::PIV_CELL_PAD);
-                                ui.add(egui::Label::new(theme::bold(name.clone()).color(tk.ink)).truncate());
+                            head_lines(ui, rect, two_rows, &tk, limit);
+                            // with Columns fields the name is on the upper line, "Metric" under the first one (the prototype's `thead`)
+                            let (upper, lower) = head_bands(rect, two_rows);
+                            band(ui, upper, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.add(egui::Label::new(theme::bold(name.clone()).size(theme::PIV_TEXT).color(tk.ink)).truncate()).on_hover_text(name);
                             });
+                            if two_rows && c == 0 {
+                                band(ui, lower, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                    ui.add(egui::Label::new(theme::bold(METRIC).size(theme::PIV_HEAD_TEXT).color(tk.muted)).truncate());
+                                });
+                            }
                         });
                     }
                     for (k, c) in cols.iter().enumerate() {
@@ -143,10 +186,10 @@ pub(crate) fn render_nested_grid(
                             report.header.push((c.name().to_string(), rect));
                             let (over, chip) = view.heads.get(k).cloned().unwrap_or_default();
                             over_cells.push((over, rect));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
-                                ui.add_space(theme::PIV_CELL_PAD);
+                            head_lines(ui, rect, two_rows, &tk, limit);
+                            band(ui, head_bands(rect, two_rows).1, egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let text = if chip.is_empty() { c.name().to_string() } else { chip };
-                                ui.add(egui::Label::new(theme::bold(text).color(tk.ink)).truncate()).on_hover_text(c.name().as_str());
+                                ui.add(egui::Label::new(value_head(&text, &tk)).truncate()).on_hover_text(c.name().as_str());
                             });
                         });
                     }
@@ -155,14 +198,16 @@ pub(crate) fn render_nested_grid(
                             let rect = ui.max_rect();
                             theme::paint_header_bg(ui, rect, tk.header_bg, limit);
                             report.header.push((view.spark_field.clone(), rect));
-                            ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                                ui.add(egui::Label::new(theme::bold(view.spark_field.clone()).color(tk.ink)).truncate());
+                            head_lines(ui, rect, false, &tk, limit);
+                            // across both heading lines, as the prototype's `rowspan`
+                            band(ui, rect, egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
+                                ui.add(egui::Label::new(theme::bold(view.spark_field.clone()).size(theme::PIV_TEXT).color(tk.ink)).truncate());
                             });
                         });
                     }
                 })
                 .body(|body| {
-                    body.rows(theme::DATA_ROW_H, n, |mut row| {
+                    body.rows(theme::PIV_ROW_H, n, |mut row| {
                         let i = row.index();
                         let line = &view.rows[i];
                         let bold = line.is_bold();
@@ -173,14 +218,18 @@ pub(crate) fn render_nested_grid(
                         // the Grand total's ground and its rules, across every cell
                         let ground = |ui: &egui::Ui| {
                             if total {
-                                let r = ui.max_rect().expand2(ui.spacing().item_spacing / 2.0);
-                                // the ground and its rules reach into the gap between cells
+                                let r = ui.max_rect();
+                                // a table leaves no gap between its cells (egui 0.38)
                                 let mut painter = ui.painter().clone();
                                 painter.set_clip_rect(r.intersect(limit));
                                 painter.rect_filled(r, 0.0, tint(theme::PIV_TOTAL_FILL));
                                 let rule = egui::Stroke::new(theme::PIV_TOTAL_RULE, tint(theme::PIV_TOTAL_RULE_ALPHA));
                                 painter.hline(r.x_range(), r.top() + theme::PIV_TOTAL_RULE * 0.5, rule);
                                 painter.hline(r.x_range(), r.bottom() - theme::PIV_TOTAL_RULE * 0.5, rule);
+                            } else {
+                                // the line under every row (the prototype's `border-b` on each `tr`)
+                                let r = ui.max_rect();
+                                ui.painter().with_clip_rect(r.intersect(limit)).hline(r.x_range(), r.bottom() - theme::HALF, theme::line(tk.border));
                             }
                         };
                         // the column of this line's own label, where its ▸ / ▾ goes
@@ -205,7 +254,7 @@ pub(crate) fn render_nested_grid(
                                     match line.folded {
                                         Some(folded) => {
                                             let glyph = if folded { "\u{25b8}" } else { "\u{25be}" };
-                                            let r = ui.add_sized([theme::PIV_FOLD_W, theme::DATA_ROW_H], egui::Label::new(theme::bold(glyph).color(tk.accent)).sense(egui::Sense::click()));
+                                            let r = ui.add_sized([theme::PIV_FOLD_W, theme::PIV_ROW_H], egui::Label::new(theme::bold(glyph).color(tk.accent)).sense(egui::Sense::click()));
                                             entry.fold = Some(r.rect);
                                             if r.on_hover_text(if folded { "Show this group's rows" } else { "Fold this group" }).clicked() {
                                                 action = Some(GridAction::Fold(line.keys.clone()));
@@ -220,7 +269,7 @@ pub(crate) fn render_nested_grid(
                                 }
                                 let text = if bold && label != micro_parquet::pivot_view::SUBTOTAL_WORD { theme::bold(label) } else { egui::RichText::new(label) };
                                 let colour = if c > own && !total { tk.muted } else { ink };
-                                let r = ui.add(egui::Label::new(text.color(colour)).truncate().sense(egui::Sense::hover()));
+                                let r = ui.add(egui::Label::new(text.size(theme::PIV_TEXT).color(colour)).truncate().sense(egui::Sense::hover()));
                                 if c == own {
                                     entry.label_text = Some(r.rect);
                                 }
@@ -236,7 +285,7 @@ pub(crate) fn render_nested_grid(
                                 // data bars and the heatmap: the first value's cells, measured against the largest top line
                                 if !total && view.bar_max > 0.0 && view.primary.get(k) == Some(&true) {
                                     let share = number_at(c, i).map_or(0.0, |v| (v / view.bar_max).clamp(0.0, 1.0)) as f32;
-                                    let cell = ui.max_rect().expand2(ui.spacing().item_spacing / 2.0);
+                                    let cell = ui.max_rect();
                                     if heat && share > 0.0 {
                                         ui.painter().rect_filled(cell, 0.0, tint(share * theme::PIV_HEAT_MAX));
                                     }
@@ -249,7 +298,7 @@ pub(crate) fn render_nested_grid(
                                 }
                                 let text = cell_text(c, i, col_formats, num_format, global_decimals);
                                 let is_null = matches!(c.get(i), Ok(AnyValue::Null));
-                                let rich = if bold { theme::mono_semibold(text.clone()) } else { theme::mono(text.clone()) }.color(if is_null { tk.muted } else { ink });
+                                let rich = if bold { theme::mono_semibold(text.clone()) } else { theme::mono(text.clone()) }.size(theme::PIV_TEXT).color(if is_null { tk.muted } else { ink });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.add_space(theme::PIV_CELL_PAD);
                                     let r = ui.add(egui::Label::new(rich).truncate().sense(egui::Sense::click()));
@@ -307,7 +356,9 @@ pub(crate) fn render_nested_grid(
         }
         if !text.is_empty() {
             let painter = ui.painter().with_clip_rect(rect.intersect(over_clip));
-            painter.text(egui::pos2(rect.center().x, rect.top() + theme::PIV_HEAD_OVER_PAD), egui::Align2::CENTER_TOP, &text, egui::FontId::new(theme::TEXT_BASE, theme::family_semibold()), tk.accent);
+            // one cell across its columns: the columns' own rules start under it
+            painter.rect_filled(head_bands(rect, true).0.shrink2(egui::vec2(1.0, theme::HALF)), 0.0, tk.header_bg);
+            painter.text(egui::pos2(rect.center().x, head_bands(rect, true).0.center().y), egui::Align2::CENTER_CENTER, &text, egui::FontId::new(theme::PIV_TEXT, theme::family_semibold()), tk.accent);
         }
         at = next;
     }

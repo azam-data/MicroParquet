@@ -370,19 +370,13 @@ pub mod words {
         pub const SAMPLES: &str = "Try sample projects";
         pub const SAMPLE_TIP: &str = "Load this sample table (offline)";
         pub const WHATS_NEW_TITLE: &str = "What's new in this version";
-        pub const ADDED_TITLE: &str = "Added";
-        pub const ADDED: [&str; 5] = [
-            "Top bar: Projects menu, Save, Undo and Redo; the bar is the window's title bar",
-            "Rail: nine pages, folded or open",
-            "Home: recent projects, Stack, Batch folder converter, direct CSV \u{2192} Parquet, Auto-Explore",
-            "One number formatter for every unit, with Billions added",
-            "One change path: every edit can be undone and is written to the step log",
-        ];
-        pub const EGUI_TITLE: &str = "Changed: egui workarounds";
-        pub const EGUI: [(&str, &str); 3] = [
-            ("Blurred glass behind dialogs", "Plain dimmed tint (egui can't blur)"),
-            ("Inter font with tabular digits", "Source Sans 3 (egui can't switch tabular digits on)"),
-            ("Emoji icons on the Home buttons", "Phosphor line icons (egui draws no colour emoji)"),
+        pub const ADDED: [(&str, &str); 6] = [
+            ("Nine pages", "Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard and Report, in the order the work goes."),
+            ("Bring data in", "CSV, Parquet, Excel, JSON, web tables, PDF publications, the clipboard or a whole folder. Your files are never changed."),
+            ("Rates are averaged, not added", "A rate column is a balance-weighted average in every pivot, chart, card and report."),
+            ("Every change is a step", "Each one can be undone, edited and replayed on next month's file. The step log shows them all."),
+            ("Send your work on", "Dashboards go to PowerPoint, PDF, Excel or one offline web page; reports to PDF."),
+            ("Everything stays on this computer", "Nothing is sent anywhere, and Python is only needed for Python features."),
         ];
     }
 

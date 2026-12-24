@@ -643,7 +643,7 @@ impl MicroParquetApp {
                                     row.col(|ui| {
                                         // the CL migration matrix: an upgrade is green, a downgrade amber
                                         if let Some(fill) = shading.as_ref().and_then(|s| s.get(r_idx)).and_then(|r| r.get(c_idx)).and_then(|sh| theme::migration_fill(&tk, *sh)) {
-                                            let cell = ui.max_rect().expand2(egui::vec2(ui.spacing().item_spacing.x / 2.0, ui.spacing().item_spacing.y / 2.0));
+                                            let cell = ui.max_rect();
                                             ui.painter().rect_filled(cell, 0.0, fill);
                                         }
                                         let (text, state) = cached_cell_text(c, r_idx, col_formats, num_format, global_decimals);

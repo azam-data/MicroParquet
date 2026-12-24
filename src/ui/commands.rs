@@ -296,7 +296,7 @@ impl MicroParquetApp {
         }
         // Q3b: in the new shell "Chart this result" also charts a plain table (as a new visual)
         if id == CommandId::ChartThis && self.use_shell6_rail && !self.active_is_result_tab() {
-            return if self.shell6.mode.is_read_only() { Some(crate::ui::v6::visuals::words::READ_ONLY.to_string()) } else if self.new_visual_source().is_none() { Some(crate::ui::v6::visuals::words::NEED_TABLE.to_string()) } else { None };
+            return if self.shell6.mode.is_read_only() { Some(crate::ui::v6::visuals::words::READ_ONLY.to_string()) } else if self.table_to_start_from().is_none() { Some(crate::ui::v6::visuals::words::NEED_TABLE.to_string()) } else { None };
         }
         if id == CommandId::ExportTabPptx && !(self.active_is_chart_tab() || self.tab_is_pivot(self.active_tab)) {
             return Some("Open a chart tab or a pivot tab first: the slide shows that one. A plain table goes to PowerPoint from the Dashboard view.".to_string());
@@ -371,7 +371,7 @@ impl MicroParquetApp {
                 self.init_tool_defaults_from_active_tab();
                 self.active_tool = ActiveToolModal::ManageColumns;
             }
-            CommandId::CalcColumn => self.active_tool = ActiveToolModal::MathFormula,
+            CommandId::CalcColumn => self.open_data_tool(CommandId::CalcColumn),
             // v6: a pivot is made and built on the Pivots page, never in the Classic layout's dialog
             CommandId::Pivot if self.use_shell6_rail => {
                 self.new_pivot();
@@ -381,7 +381,7 @@ impl MicroParquetApp {
                 self.open_pivot_builder(None, false);
                 self.active_tool = ActiveToolModal::PivotBuilder;
             }
-            CommandId::Conditional => self.active_tool = ActiveToolModal::ConditionalCol,
+            CommandId::Conditional => self.open_conditional(),
             CommandId::Normaliser => self.active_tool = ActiveToolModal::NormalizeEntity,
             CommandId::SplitDate => {
                 let inspected = self.selected_column.clone().filter(|c| {
@@ -393,7 +393,7 @@ impl MicroParquetApp {
                 self.clean_breaks = CleanBreaksState::default();
                 self.active_tool = ActiveToolModal::CleanLineBreaks;
             }
-            CommandId::JoinTabs => self.active_tool = ActiveToolModal::JoinTabs,
+            CommandId::JoinTabs => self.open_join(),
             CommandId::ColumnsTypes => self.open_schema_modal_for_active_tab(),
             CommandId::TextToNumber => self.text_to_number_selected(),
             CommandId::Round => self.open_round_menu(),
@@ -563,7 +563,7 @@ impl MicroParquetApp {
             CommandId::GoReport => self.activate_panel6(Panel6::ReportStudio),
             CommandId::ImportPdf => self.open_pdf_wizard(),
             CommandId::AutoExplore => {
-                self.explore_tab(self.active_tab);
+                self.explore_tab(self.table_to_explore().unwrap_or(self.active_tab));
                 self.activate_panel6(Panel6::DashboardStudio);
             }
             CommandId::WhatsNew => self.shell6.whats_new_open = true,

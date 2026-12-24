@@ -34,13 +34,22 @@ pub fn tile_rows(data: &ItemData) -> Result<Option<Vec<Vec<Cell>>>> {
     let mut rows: Vec<Vec<Cell>> = Vec::new();
     match data {
         ItemData::Chart(c) => {
+            // one column for each value and series: a combo's line and a bullet's target are numbers of the chart too
+            let measures: Vec<&Vec<Vec<Option<f64>>>> = std::iter::once(&c.values).chain(c.extra.iter().map(|e| &e.values)).collect();
             let mut head = vec![t("Category")];
-            head.extend(c.series.iter().map(|s| t(if s.is_empty() { "Value" } else { s.as_str() })));
+            for m in 0..measures.len() {
+                let name = c.measure_names.get(m).map(String::as_str).unwrap_or("Value");
+                head.extend(c.series.iter().map(|s| match (s.is_empty(), measures.len() > 1) {
+                    (true, _) => t(name),
+                    (false, true) => t(format!("{s} \u{b7} {name}")),
+                    (false, false) => t(s.as_str()),
+                }));
+            }
             rows.push(head);
             for (ci, cat) in c.categories.iter().enumerate() {
                 let mut r = vec![t(cat.as_str())];
-                for s in 0..c.series.len() {
-                    r.push(num(c.values.get(s).and_then(|v| v.get(ci)).copied().flatten()));
+                for m in &measures {
+                    r.extend((0..c.series.len()).map(|s| num(m.get(s).and_then(|v| v.get(ci)).copied().flatten())));
                 }
                 rows.push(r);
             }
@@ -124,14 +133,23 @@ pub fn sheet_name(title: &str, used: &[String]) -> String {
     }
 }
 
-fn put(ws: &mut rust_xlsxwriter::Worksheet, r: u32, c: u16, cell: &Cell, bold: Option<&Format>) -> Result<()> {
+fn put(ws: &mut rust_xlsxwriter::Worksheet, r: u32, c: u16, cell: &Cell, bold: Option<&Format>, number: &Format) -> Result<()> {
     match (cell, bold) {
         (Cell::Text(s), Some(f)) => ws.write_string_with_format(r, c, s, f)?,
         (Cell::Text(s), None) => ws.write_string(r, c, s)?,
-        (Cell::Num(x), _) => ws.write_number(r, c, *x)?,
+        (Cell::Num(x), _) => ws.write_number_with_format(r, c, *x, number)?,
         (Cell::Blank, _) => ws,
     };
     Ok(())
+}
+
+/// How many letters a cell takes as it is written.
+fn cell_letters(c: &Cell) -> usize {
+    match c {
+        Cell::Text(s) => s.chars().count(),
+        Cell::Num(x) => crate::models::format_with_commas(*x, if x.fract() == 0.0 { 0 } else { 2 }).len(),
+        Cell::Blank => 0,
+    }
 }
 
 /// One sheet per tile, after a "Contents" sheet that lists them. Nothing is written when the dashboard has no tiles.
@@ -140,7 +158,9 @@ pub fn export_excel(src: &ExportSrc, path: &Path) -> Result<String> {
         bail!("The dashboard has no tiles to put in a workbook. Add a chart, a pivot or a card first.");
     }
     let data = calculated(src)?;
-    let bold = Format::new().set_bold();
+    let bold = Format::new().set_bold().set_text_wrap();
+    // the file's numbers are whole; only the way they are written is rounded
+    let (whole, decimal) = (Format::new().set_num_format("#,##0"), Format::new().set_num_format("#,##0.00"));
     let mut wb = Workbook::new();
     let mut used = vec!["Contents".to_string()];
     let mut contents: Vec<Vec<Cell>> = vec![vec![t("Page"), t("Tile"), t("Sheet"), t("Note")]];
@@ -166,12 +186,18 @@ pub fn export_excel(src: &ExportSrc, path: &Path) -> Result<String> {
     for (name, rows) in &all {
         let ws = wb.add_worksheet();
         ws.set_name(name)?;
+        // a column with a fraction in it is written with two decimals all the way down
+        let fractions: std::collections::HashSet<usize> = rows.iter().flat_map(|r| r.iter().enumerate()).filter(|(_, c)| matches!(c, Cell::Num(x) if x.fract() != 0.0)).map(|(c, _)| c).collect();
         for (r, row) in rows.iter().enumerate() {
             for (c, cell) in row.iter().enumerate() {
-                put(ws, r as u32, c as u16, cell, if r == 0 { Some(&bold) } else { None })?;
+                put(ws, r as u32, c as u16, cell, if r == 0 { Some(&bold) } else { None }, if fractions.contains(&c) { &decimal } else { &whole })?;
             }
         }
-        ws.set_column_width(0, 28)?;
+        // every column as wide as what it holds (a long note runs on over the empty cells beside it)
+        for c in 0..rows.iter().map(Vec::len).max().unwrap_or(0) {
+            let widest = rows.iter().filter(|r| r.len() > 1).filter_map(|r| r.get(c).filter(|_| r.first() != Some(&t("Note")))).map(cell_letters).max().unwrap_or(0);
+            ws.set_column_width(c as u16, (widest as f64 + 2.0).clamp(if c == 0 { 28.0 } else { 12.0 }, 48.0))?;
+        }
     }
     wb.save(path).with_context(|| format!("The file {} could not be written. Close it and try again.", path.display()))?;
     Ok(format!("Excel workbook with {} sheet(s) written to {}.", all.len() - 1, path.display()))

@@ -380,6 +380,9 @@ pub fn agg_choices(slot: usize) -> &'static [(ChartAgg, &'static str)] {
     }
 }
 
+/// The word for a balance's total: its closing balance, as the pivot calls it.
+pub const CLOSING: &str = "Closing";
+
 /// The word of an aggregation on the page ("WAVG").
 pub fn agg_word(a: ChartAgg) -> &'static str {
     match a {

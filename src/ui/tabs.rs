@@ -28,6 +28,9 @@ pub fn window_title(file: Option<&str>) -> String {
     }
 }
 
+/// The status line while a table's rows are read.
+pub(crate) const LOADING: &str = "Loading…";
+
 impl MicroParquetApp {
     /// The name of the active tab's file (a tab made by a tool has its own title).
     pub(crate) fn active_file_name(&self) -> Option<String> {
@@ -62,6 +65,13 @@ impl MicroParquetApp {
             return;
         };
         self.open_data_file(path, direct_convert_only);
+    }
+
+    /// A file was opened from another page (Home, say): the Data page shows it, as in the prototype.
+    pub(crate) fn show_opened_file(&mut self) {
+        if self.use_shell6_rail {
+            self.activate_panel6(micro_parquet::shell6::Panel6::Data);
+        }
     }
 
     /// Opens a CSV, Parquet, Excel (.xlsx), JSON/NDJSON, HTML table, or PDF publication file.
@@ -156,6 +166,7 @@ impl MicroParquetApp {
         }
 
         if ext == "parquet" {
+            self.show_opened_file();
             self.create_tab_from_source(
                 path.file_name()
                     .unwrap_or_default()
@@ -211,6 +222,7 @@ impl MicroParquetApp {
         let fine = applied_config.rename_problems().is_empty();
         if is_parquet && direct_convert_only {
             // converting a Parquet file is not offered here: open it as it is
+            self.show_opened_file();
             self.create_tab_from_source(title, TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() }, Vec::new(), HashMap::new());
             return;
         }
@@ -219,6 +231,7 @@ impl MicroParquetApp {
             let mut config = applied_config;
             let mut steps = Vec::new();
             hoist_clean_line_breaks(&mut config, is_parquet, &mut steps);
+            self.show_opened_file();
             let id = self.create_tab_from_source_with(title, TabSource::SingleFile { path, is_parquet, config }, steps, HashMap::new(), None);
             self.open_notes.insert(id, format!("{}, opened without asking.", note));
             return;
@@ -277,7 +290,7 @@ impl MicroParquetApp {
         self.jobs.submit(JobKey::tab(JobKind::Load, tab_id), label, true, move |ctx| {
             load_tab(req, ctx).map(|t| JobOutput::Loaded(Box::new(t)))
         });
-        self.status_message = "Loading…".to_string();
+        self.status_message = LOADING.to_string();
         tab_id
     }
 

@@ -77,6 +77,8 @@ pub struct MeasuresPageUi {
     pub decimals_text: String,
     /// "＋ New" was pressed: the editor holds a new measure (the first measure is not picked by itself).
     pub new_draft: bool,
+    /// The kind of value was pressed for this new measure: it is not suggested from the formula any more.
+    pub kind_picked: bool,
     /// "How is this worked out?" is shown under the card.
     pub show_explain: bool,
     /// The value of every formula measure on the open table (on the worker), why one could not be worked out, and what it was for.
@@ -98,6 +100,8 @@ pub struct MeasuresView<'a> {
     pub can_make_model_measures: bool,
     /// The app's money unit (`None`: plain numbers), for a currency measure on Auto.
     pub unit: Option<micro_parquet::numfmt::MoneyScale>,
+    /// Which columns of the open tables are rates.
+    pub roles: micro_parquet::treat_as::Roles,
 }
 
 /// The line under a measure's name: "Deposits · MTD, QTD, YTD", or "Base" with no presets.
@@ -496,6 +500,7 @@ fn editor(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
             state.measures_page.rects.push((format!("Kind {}", k.word()), kr));
             if clicked {
                 state.draft_measure.kind = k;
+                state.measures_page.kind_picked = true;
             }
             x = kr.right() + theme::MEAS_ROW_GAP;
         }
@@ -648,8 +653,36 @@ fn live_value(state: &Shell6Ui, selected: Option<&MeasureEntry>, view: &Measures
     }
 }
 
+/// A new measure that averages a rate column starts in percent (its Format box says so, and can be changed after the save).
+fn suggest_percent(state: &mut Shell6Ui, view: &MeasuresView) {
+    if state.measure_selected.is_some() || state.draft_measure.format != ValueFormat::default() {
+        return;
+    }
+    let rate = |c: &str| view.roles.is_rate(c);
+    if micro_parquet::formula_measures::parse_formula(&state.formula_input).is_ok_and(|e| micro_parquet::formula_measures::gives_a_rate(&e, &rate)) {
+        state.draft_measure.format = ValueFormat::Percent;
+    }
+}
+
+/// A new measure that adds up a balance (or weighs a rate by one) starts as a Stock on a table with a snapshot date: a balance is
+/// never added across dates. A kind the user pressed is left alone, and so is a formula that also reads another amount.
+fn suggest_stock(state: &mut Shell6Ui, view: &MeasuresView) {
+    if state.measure_selected.is_some() || state.measures_page.kind_picked || state.draft_measure.kind != MeasureKind::default() {
+        return;
+    }
+    let Ok(expr) = micro_parquet::formula_measures::parse_formula(&state.formula_input) else { return };
+    let read: Vec<String> = micro_parquet::formula_measures::referenced_columns(&Default::default(), &expr);
+    let own = |c: &String| c.rsplit(" \u{b7} ").next().unwrap_or(c).to_string();
+    let balance = read.iter().any(|c| view.roles.is_balance(&own(c)));
+    if balance && read.iter().all(|c| view.roles.is_balance(&own(c)) || view.roles.is_rate(&own(c))) && micro_parquet::measures::snapshot_column(view.date_columns, None).is_some() {
+        state.draft_measure.kind = MeasureKind::Stock;
+    }
+}
+
 /// "▶ Test live": the formula in the editor, worked out on the open table (not saved).
 fn test_live(state: &mut Shell6Ui, view: &MeasuresView, action: &mut Option<MeasuresAction>) {
+    suggest_percent(state, view);
+    suggest_stock(state, view);
     match state.build_draft_meta() {
         Err(why) => state.formula_preview = Some(format!("Error: {why}")),
         Ok(_) if !view.has_active_table => state.formula_preview = Some(format!("Error: {}", words::NEEDS_TABLE)),
@@ -682,6 +715,8 @@ fn footer(ui: &mut egui::Ui, state: &mut Shell6Ui, view: &MeasuresView, selected
     };
     let mut rects = std::mem::take(&mut state.measures_page.rects);
     if put(ui, words::SAVE, Look::Primary, ro, &mut rects).0 {
+        suggest_percent(state, view);
+        suggest_stock(state, view);
         match state.build_draft_meta() {
             Err(why) => state.formula_preview = Some(format!("Error: {why}")),
             Ok(meta) => {
@@ -852,8 +887,8 @@ impl MicroParquetApp {
         self.measure_values_tick();
         let list = self.project.model.measure_list();
         let has_active_table = self.tabs.get(self.active_tab).is_some();
-        let date_columns: Vec<String> = self.tabs.get(self.active_tab).map(crate::ui::visuals_shelf::date_columns).unwrap_or_default();
-        let view = MeasuresView { list: &list, has_active_table, date_columns: &date_columns, can_make_model_measures: self.project.active, unit: self.num_format.scale() };
+        let date_columns: Vec<String> = self.table_to_start_from().and_then(|i| self.tabs.get(i)).map(crate::ui::visuals_shelf::date_columns).unwrap_or_default();
+        let view = MeasuresView { list: &list, has_active_table, date_columns: &date_columns, can_make_model_measures: self.project.active, unit: self.num_format.scale(), roles: micro_parquet::treat_as::Roles::of_sources(self.tabs.iter().map(|t| &t.source)) };
         // the page owns its padding: it fills the whole central panel, under the panel's own margin
         let mg = theme::MARGIN_CENTRAL;
         let full = egui::Rect::from_min_max(ui.max_rect().min - egui::vec2(mg.left, mg.top), ui.max_rect().max + egui::vec2(mg.right, mg.bottom));
@@ -892,6 +927,13 @@ impl MicroParquetApp {
         self.select_column(column);
     }
 
+    /// The table the list's values are worked out on.
+    fn report_measures_tab(&self) -> Option<usize> {
+        let first = self.project.model.formula_measures.first().map(|f| self.measure_tab_for(&f.name, None).0);
+        let all_on_one = first.filter(|i| self.project.model.formula_measures.iter().all(|f| self.measure_tab_for(&f.name, None).0 == *i));
+        all_on_one.or_else(|| self.table_to_start_from()).or((self.active_tab < self.tabs.len()).then_some(self.active_tab))
+    }
+
     /// The list's values: every formula measure worked out on the open table (on the worker), again when the table, its steps or
     /// the measures changed. The same job and engine path as the report's measures, so the numbers agree.
     pub(crate) fn measure_values_tick(&mut self) {
@@ -899,7 +941,8 @@ impl MicroParquetApp {
         if self.project.model.formula_measures.is_empty() {
             return;
         }
-        let Some(tab) = self.tabs.get(self.active_tab) else { return };
+        // the table the measures read (the report's choice), not a visual or a lookup table that happens to be open
+        let Some(tab) = self.report_measures_tab().and_then(|i| self.tabs.get(i)) else { return };
         let n = tab.exec_steps.min(tab.steps.len());
         let sig = format!("{}:{}:{}:{:?}:{:?}", tab.id, n, tab.total_rows, &tab.steps[..n], self.project.model.formula_measures);
         if page.values_sig == sig || page.values_loading {
@@ -907,7 +950,7 @@ impl MicroParquetApp {
         }
         let req = micro_parquet::tab_jobs::ReportMeasuresRequest {
             tab_id: tab.id,
-            tab_key: self.project.keys.get(&tab.id).cloned().unwrap_or_default(),
+            tab_key: self.formula_key(tab.id),
             sig: sig.clone(),
             source: tab.source.clone(),
             steps: tab.steps[..n].to_vec(),

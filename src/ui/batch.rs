@@ -19,6 +19,10 @@ pub struct BatchModalState {
     pub recipe: Option<(PathBuf, micro_parquet::models::MacroRecipe)>,
 }
 
+fn folder_text(p: &Option<PathBuf>) -> String {
+    p.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "Not chosen".to_string())
+}
+
 impl MicroParquetApp {
     pub(crate) fn render_batch_modal(&mut self, ctx: &egui::Context) {
         if !self.batch_modal.open {
@@ -33,31 +37,32 @@ impl MicroParquetApp {
             .schema_strategy
             .get_or_insert(BatchSchemaStrategy::SmartSafeAutoDetect);
 
-        let mut close_clicked = false;
+        // Esc closes it like the Close button (a running batch goes on), once no list or box has the keyboard
+        let mut close_clicked = !ctx.egui_wants_keyboard_input() && !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         // the choices the body edits and the footer's Start button reads
         let mut d = dir;
         let mut s = strat;
-        theme::modal("\u{E094} Recursive Folder-Tree Mirror Batch Converter")
+        theme::modal("\u{E094} Batch folder converter")
             .collapsible(false)
             .default_width(theme::DIALOG_W_TOOL)
             .show(ctx, |dlg| {
                 dlg.body(|ui| {
                     ui.horizontal(|ui| {
-                        if ui.button("\u{E256} 1. Input Root Folder...").clicked() {
+                        if ui.button("\u{E256} 1. Folder to read\u{2026}").clicked() {
                             self.batch_modal.input_folder = rfd::FileDialog::new().pick_folder();
                         }
-                        ui.label(format!("{:?}", self.batch_modal.input_folder));
+                        ui.label(folder_text(&self.batch_modal.input_folder));
                     });
                     ui.horizontal(|ui| {
-                        if ui.button("\u{E256} 2. Output Root Folder...").clicked() {
+                        if ui.button("\u{E256} 2. Folder to write\u{2026}").clicked() {
                             self.batch_modal.output_folder = rfd::FileDialog::new().pick_folder();
                         }
-                        ui.label(format!("{:?}", self.batch_modal.output_folder));
+                        ui.label(folder_text(&self.batch_modal.output_folder));
                     });
 
                     ui.horizontal(|ui| {
-                        crate::ui::kit::controls::radio_value(ui, &mut d, BatchDirection::CsvToParquet, "CSV -> Parquet");
-                        crate::ui::kit::controls::radio_value(ui, &mut d, BatchDirection::ParquetToCsv, "Parquet -> CSV");
+                        crate::ui::kit::controls::radio_value(ui, &mut d, BatchDirection::CsvToParquet, "CSV \u{2192} Parquet");
+                        crate::ui::kit::controls::radio_value(ui, &mut d, BatchDirection::ParquetToCsv, "Parquet \u{2192} CSV");
                     });
                     self.batch_modal.direction = Some(d);
 
@@ -65,12 +70,12 @@ impl MicroParquetApp {
                         crate::ui::kit::controls::radio_value(ui, 
                             &mut s,
                             BatchSchemaStrategy::SmartSafeAutoDetect,
-                            "Smart Safe Auto-Detect (Locks Leading Zeros to Utf8)",
+                            "Detect the types (codes with leading zeros stay text)",
                         );
                         crate::ui::kit::controls::radio_value(ui, 
                             &mut s,
                             BatchSchemaStrategy::MasterSchemaTemplate,
-                            "Apply Saved .schema.json Template",
+                            "Use a saved column set-up (.schema.json)",
                         );
                         self.batch_modal.schema_strategy = Some(s);
                         if s == BatchSchemaStrategy::MasterSchemaTemplate {
@@ -104,7 +109,7 @@ impl MicroParquetApp {
                                     }
                                 }
                                 match &self.batch_modal.template_path {
-                                    Some(p) => ui.label(format!("{:?}", p)),
+                                    Some(p) => ui.label(p.display().to_string()),
                                     None => ui.colored_label(
                                         theme::warning(ui),
                                         "No template chosen",
@@ -156,7 +161,7 @@ impl MicroParquetApp {
                     if needs_template {
                         ui.colored_label(
                             theme::warning(ui),
-                            "Pick a .schema.json template, or choose Smart Safe Auto-Detect.",
+                            "Pick a .schema.json file, or let the types be detected.",
                         );
                     }
                     if batch_running {
@@ -176,7 +181,7 @@ impl MicroParquetApp {
                             rep.bytes_after as f64 / 1_048_576.0 // not a size: bytes per MB
                         ));
                         if let Some(p) = &rep.log_path {
-                            ui.label(format!("Log: {:?}", p));
+                            ui.label(format!("Log: {}", p.display()));
                         }
                         let fails: usize = rep.log.iter().filter_map(|r| r.parse_failures).sum();
                         if fails > 0 {
@@ -227,7 +232,7 @@ impl MicroParquetApp {
                         let run = ui
                             .add_enabled(
                                 !needs_template && have_folders && !batch_running,
-                                egui::Button::new("\u{E3FE} Start Mirror Batch"),
+                                egui::Button::new("\u{E3FE} Start"),
                             )
                             .on_disabled_hover_text(if needs_template {
                                 "Pick the .schema.json template first"

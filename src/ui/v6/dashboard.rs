@@ -697,7 +697,7 @@ impl MicroParquetApp {
                     self.dashboard_ui.v6.anchor = anchor;
                 }
             }
-            Act::Explore => match (self.active_tab < self.tabs.len()).then_some(self.active_tab).filter(|&i| !self.chart_tabs.contains_key(&self.tabs[i].id)).or_else(|| self.first_plain_table()) {
+            Act::Explore => match self.table_to_explore() {
                 Some(idx) => self.explore_tab(idx),
                 None => self.status_message = words::NEED_TABLE.to_string(),
             },

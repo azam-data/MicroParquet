@@ -1355,10 +1355,10 @@ fn u7_a_conditional_column_rule_has_the_same_picker_and_an_old_typed_value_shows
         // Add Column by a real click: the flag
         rig.app.cond.rules[0].output_val = "Core".into();
         rig.app.cond.fallback = "Other".into();
-        let add = p.boxes.iter().find(|(t, _)| t.contains("Add Column")).map(|(_, b)| *b).expect("Add Column");
+        let add = p.boxes.iter().find(|(t, _)| t == crate::ui::v6::data_tools::words::APPLY_COLUMN).map(|(_, b)| *b).expect("Apply");
         rig.click(add.center());
         settle(&mut rig.app);
-        let flags = rig.app.tabs[0].cached_slice.column("Custom_Flag").expect("the new column").str().expect("text").into_iter().map(|v| v.unwrap_or("").to_string()).collect::<Vec<_>>();
+        let flags = rig.app.tabs[0].cached_slice.column("New_Category").expect("the new column").str().expect("text").into_iter().map(|v| v.unwrap_or("").to_string()).collect::<Vec<_>>();
         let zones = rig.app.tabs[0].cached_slice.column("Zone").expect("zone").str().expect("text").into_iter().map(|v| v.unwrap_or("").to_string()).collect::<Vec<_>>();
         for (f, z) in flags.iter().zip(zones.iter()) {
             let core = z == DHAKA || z == WEST;

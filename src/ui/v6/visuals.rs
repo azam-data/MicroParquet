@@ -744,24 +744,13 @@ impl MicroParquetApp {
         }
     }
 
-    /// The table a new visual charts: the open table, else the table of the visual that is open, else the first table (v6 Q3: it
-    /// used to be always the first table).
-    pub(crate) fn new_visual_source(&self) -> Option<usize> {
-        let plain = |i: usize| self.tabs.get(i).is_some_and(|t| !self.tab_is_pivot(i) && !self.chart_tabs.contains_key(&t.id) && !matches!(t.source, TabSource::Unavailable { .. }));
-        if plain(self.active_tab) {
-            return Some(self.active_tab);
-        }
-        let of_visual = self.tabs.get(self.active_tab).and_then(|t| self.chart_tabs.get(&t.id)).and_then(|i| i.source_tab).and_then(|id| self.tabs.iter().position(|t| t.id == id));
-        of_visual.filter(|i| plain(*i)).or_else(|| self.first_plain_table())
-    }
-
     /// "+ New Visual": a blank column chart of the open table, as a chart tab linked to that table.
     pub(crate) fn new_visual(&mut self) {
         if self.shell6.mode.is_read_only() {
             self.status_message = words::READ_ONLY.to_string();
             return;
         }
-        let Some(idx) = self.new_visual_source() else {
+        let Some(idx) = self.table_to_start_from() else {
             self.status_message = words::NEED_TABLE.to_string();
             return;
         };

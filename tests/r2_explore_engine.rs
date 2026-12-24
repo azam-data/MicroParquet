@@ -140,7 +140,7 @@ fn r2_explore_cards_work_on_a_plain_file_and_equal_polars() {
     let w = last.clone().lazy().select([((col("Interest Rate") * col("Balance")).sum() / col("Balance").sum()).alias("w")]).collect().unwrap();
     let want = w.column("w").unwrap().f64().unwrap().get(0).unwrap();
     assert!(close(card(rate, &src, &[], Vec::new(), &d).current.unwrap(), want));
-    assert_eq!(rate.unit, micro_parquet::kpi::KpiUnit::AsIs, "a rate is shown as stored, never in Crore");
+    assert_eq!(rate.unit, micro_parquet::kpi::KpiUnit::Percent, "a rate is shown as stored (percent), never in Crore");
 
     let rows = find(&cards, |k| k.table_stat == Some(TableStat::Rows), "row count");
     assert_eq!(card(rows, &src, &[], Vec::new(), &d).current, Some(ROWS as f64));

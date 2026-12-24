@@ -27,7 +27,7 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
                                 model.formula_measures.push(micro_parquet::model::SavedFormulaMeasure { name: n.into(), formula: f.into(), meta: Default::default() });
                             }
                             let list = model.measure_list();
-                            let view = crate::ui::v6::measures::MeasuresView { list: &list, has_active_table: false, date_columns: &[], can_make_model_measures: false, unit: None };
+                            let view = crate::ui::v6::measures::MeasuresView { list: &list, has_active_table: false, date_columns: &[], can_make_model_measures: false, unit: None, roles: Default::default() };
                             let _ = crate::ui::v6::measures::render_measures_page(ui, &mut state, &view);
                         }
                         _ => {

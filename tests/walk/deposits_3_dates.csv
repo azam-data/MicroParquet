@@ -1,0 +1,109 @@
+Account_ID,As_Of_Date,Branch_Code,Product_Code,Counterparty,Segment,Currency,Maturity_Bucket,Balance,Rate_Pct,Cost_Of_Funds,Status
+DEP-1001,2026-10-31,BR-01,PRD-TD12,Apex Sovereign Fund,Institutional,BDT,91-180D,71250000.00,9.45,8.1,Active
+DEP-1002,2026-10-31,BR-01,PRD-TD06,Eastern Grid Corp,Corporate,BDT,31-90D,49225125.25,8.9,7.85,Active
+DEP-1003,2026-10-31,BR-02,PRD-TD12,Delta Petrochem Ltd,Corporate,BDT,181-365D,38160050.12,9.35,8.05,Active
+DEP-1004,2026-10-31,BR-03,PRD-SND,Maritime Logistics PLC,Corporate,BDT,0-30D,32445205.09,5.25,4.9,Active
+DEP-1005,2026-10-31,BR-02,PRD-TD03,Northstar Textiles,Corporate,BDT,31-90D,26605400.00,8.6,7.65,Active
+DEP-1006,2026-10-31,BR-04,PRD-SAV,Premier Pension Trust,Institutional,BDT,0-30D,20814219.54,6.1,5.4,Active
+DEP-1007,2026-10-31,BR-01,PRD-TD12,National Telecom Holdings,Corporate,BDT,181-365D,59375000.00,9.5,8.15,Active
+DEP-1008,2026-10-31,BR-05,PRD-TD06,Bengal Pharma Group,Corporate,BDT,91-180D,44670310.20,9.05,7.9,Active
+DEP-1009,2026-10-31,BR-03,PRD-TD12,Port Authority Reserve,Public Sector,BDT,181-365D,36090250.08,9.15,7.95,Active
+DEP-1010,2026-10-31,BR-02,PRD-CUR,Metro Power Utility,Public Sector,BDT,0-30D,29460155.11,0,1.2,Active
+DEP-1011,2026-10-31,BR-06,PRD-TD03,Sylhet Tea Estates Ltd,Commercial,BDT,31-90D,24702560.07,8.55,7.6,Active
+DEP-1012,2026-10-31,BR-04,PRD-SND,Urban Infrastructure Dev,Public Sector,BDT,0-30D,18201724.55,5.1,4.75,Active
+DEP-1013,2026-10-31,BR-01,PRD-TD24,Sovereign Insurance Corp,Institutional,BDT,>365D,52800000.00,9.75,8.3,Active
+DEP-1014,2026-10-31,BR-02,PRD-TD12,Horizon Cement Industries,Corporate,BDT,181-365D,42107715.17,9.25,8,Active
+DEP-1015,2026-10-31,BR-05,PRD-TD06,Pacific Apparel Exports,Corporate,BDT,91-180D,33945060.23,8.95,7.8,Active
+DEP-1016,2026-10-31,BR-07,PRD-TD03,Padma Agro Processing,Commercial,BDT,31-90D,27160445.06,8.4,7.5,Active
+DEP-1017,2026-10-31,BR-03,PRD-SAV,Chittagong Dock Workers,Retail Affluent,BDT,0-30D,21890325.04,5.85,5.2,Active
+DEP-1018,2026-10-31,BR-08,PRD-CUR,Northern Sugar Mills,Commercial,BDT,0-30D,17096454.50,0,1.2,Active
+DEP-1019,2026-10-31,BR-01,PRD-TD24,Capital Provident Fund,Institutional,BDT,>365D,46225000.00,9.8,8.35,Active
+DEP-1020,2026-10-31,BR-04,PRD-TD12,Beacon Healthcare Systems,Corporate,BDT,181-365D,39305120.30,9.2,7.95,Active
+DEP-1021,2026-10-31,BR-02,PRD-TD06,Summit Steel Works,Corporate,BDT,91-180D,30670390.07,8.85,7.75,Active
+DEP-1022,2026-10-31,BR-06,PRD-SAV,NRB Diaspora Pool A,Retail Affluent,BDT,0-30D,24475160.05,6.25,5.45,Active
+DEP-1023,2026-10-31,BR-05,PRD-SND,TechPark Ventures Ltd,Commercial,BDT,0-30D,19605225.02,5.3,4.85,Active
+DEP-1024,2026-10-31,BR-07,PRD-TD03,Riverine Cold Storage,SME,BDT,31-90D,14719104.55,8.3,7.45,Active
+DEP-1025,2026-10-31,BR-01,PRD-TD06,Meridian Mutual Fund,Institutional,BDT,91-180D,34450000.00,9.1,7.9,Active
+DEP-1026,2026-10-31,BR-03,PRD-TD12,Bay Shipping Syndicate,Corporate,BDT,181-365D,28210405.12,9.15,7.95,Active
+DEP-1027,2026-10-31,BR-04,PRD-TD03,Greenfield Solar Power,Corporate,BDT,31-90D,22390160.25,8.5,7.55,Active
+DEP-1028,2026-10-31,BR-08,PRD-SAV,Rajshahi Silk Cooperative,SME,BDT,0-30D,17805245.07,5.9,5.25,Active
+DEP-1029,2026-10-31,BR-02,PRD-CUR,Crown FMCG Distributors,Commercial,BDT,0-30D,14170090.03,0,1.2,Active
+DEP-1030,2026-10-31,BR-06,PRD-TD03,Surma Hospitality Group,SME,BDT,31-90D,10974099.53,8.2,7.4,Active
+DEP-1031,2026-10-31,BR-05,PRD-TD24,University Endowment Trst,Institutional,BDT,>365D,26205150.00,9.65,8.25,Active
+DEP-1032,2026-10-31,BR-01,PRD-SAV,Private Banking Pool HNW,Retail Affluent,BDT,0-30D,20925310.09,6.4,5.55,Active
+DEP-1033,2026-10-31,BR-07,PRD-TD06,Khulna Jute Exporters,Commercial,BDT,91-180D,17145205.06,8.75,7.7,Active
+DEP-1034,2026-10-31,BR-08,PRD-TD03,Bogra Precision Foundry,SME,BDT,31-90D,14560190.03,8.35,7.45,Active
+DEP-1035,2026-10-31,BR-03,PRD-CUR,Karnaphuli Auto Imports,SME,BDT,0-30D,12340145.04,0,1.2,Active
+DEP-1036,2026-10-31,BR-04,PRD-SND,Dhaka Metro Retail Pool,Retail Affluent,BDT,0-30D,9603095.50,5,4.65,Active
+DEP-1001,2026-11-30,BR-01,PRD-TD12,Apex Sovereign Fund,Institutional,BDT,91-180D,106875000.00,9.45,8.1,Active
+DEP-1002,2026-11-30,BR-01,PRD-TD06,Eastern Grid Corp,Corporate,BDT,31-90D,73837687.88,8.9,7.85,Active
+DEP-1003,2026-11-30,BR-02,PRD-TD12,Delta Petrochem Ltd,Corporate,BDT,181-365D,57240075.19,9.35,8.05,Active
+DEP-1004,2026-11-30,BR-03,PRD-SND,Maritime Logistics PLC,Corporate,BDT,0-30D,48667807.63,5.25,4.9,Active
+DEP-1005,2026-11-30,BR-02,PRD-TD03,Northstar Textiles,Corporate,BDT,31-90D,39908100.00,8.6,7.65,Active
+DEP-1006,2026-11-30,BR-04,PRD-SAV,Premier Pension Trust,Institutional,BDT,0-30D,31221329.30,6.1,5.4,Active
+DEP-1007,2026-11-30,BR-01,PRD-TD12,National Telecom Holdings,Corporate,BDT,181-365D,89062500.00,9.5,8.15,Active
+DEP-1008,2026-11-30,BR-05,PRD-TD06,Bengal Pharma Group,Corporate,BDT,91-180D,67005465.30,9.05,7.9,Active
+DEP-1009,2026-11-30,BR-03,PRD-TD12,Port Authority Reserve,Public Sector,BDT,181-365D,54135375.11,9.15,7.95,Active
+DEP-1010,2026-11-30,BR-02,PRD-CUR,Metro Power Utility,Public Sector,BDT,0-30D,44190232.66,0,1.2,Active
+DEP-1011,2026-11-30,BR-06,PRD-TD03,Sylhet Tea Estates Ltd,Commercial,BDT,31-90D,37053840.10,8.55,7.6,Active
+DEP-1012,2026-11-30,BR-04,PRD-SND,Urban Infrastructure Dev,Public Sector,BDT,0-30D,27302586.83,5.1,4.75,Active
+DEP-1013,2026-11-30,BR-01,PRD-TD24,Sovereign Insurance Corp,Institutional,BDT,>365D,79200000.00,9.75,8.3,Active
+DEP-1014,2026-11-30,BR-02,PRD-TD12,Horizon Cement Industries,Corporate,BDT,181-365D,63161572.76,9.25,8,Active
+DEP-1015,2026-11-30,BR-05,PRD-TD06,Pacific Apparel Exports,Corporate,BDT,91-180D,50917590.34,8.95,7.8,Active
+DEP-1016,2026-11-30,BR-07,PRD-TD03,Padma Agro Processing,Commercial,BDT,31-90D,40740667.59,8.4,7.5,Active
+DEP-1017,2026-11-30,BR-03,PRD-SAV,Chittagong Dock Workers,Retail Affluent,BDT,0-30D,32835487.56,5.85,5.2,Active
+DEP-1018,2026-11-30,BR-08,PRD-CUR,Northern Sugar Mills,Commercial,BDT,0-30D,25644681.75,0,1.2,Active
+DEP-1019,2026-11-30,BR-01,PRD-TD24,Capital Provident Fund,Institutional,BDT,>365D,69337500.00,9.8,8.35,Active
+DEP-1020,2026-11-30,BR-04,PRD-TD12,Beacon Healthcare Systems,Corporate,BDT,181-365D,58957680.45,9.2,7.95,Active
+DEP-1021,2026-11-30,BR-02,PRD-TD06,Summit Steel Works,Corporate,BDT,91-180D,46005585.11,8.85,7.75,Active
+DEP-1022,2026-11-30,BR-06,PRD-SAV,NRB Diaspora Pool A,Retail Affluent,BDT,0-30D,36712740.08,6.25,5.45,Active
+DEP-1023,2026-11-30,BR-05,PRD-SND,TechPark Ventures Ltd,Commercial,BDT,0-30D,29407837.54,5.3,4.85,Active
+DEP-1024,2026-11-30,BR-07,PRD-TD03,Riverine Cold Storage,SME,BDT,31-90D,22078656.83,8.3,7.45,Active
+DEP-1025,2026-11-30,BR-01,PRD-TD06,Meridian Mutual Fund,Institutional,BDT,91-180D,51675000.00,9.1,7.9,Active
+DEP-1026,2026-11-30,BR-03,PRD-TD12,Bay Shipping Syndicate,Corporate,BDT,181-365D,42315607.69,9.15,7.95,Active
+DEP-1027,2026-11-30,BR-04,PRD-TD03,Greenfield Solar Power,Corporate,BDT,31-90D,33585240.38,8.5,7.55,Active
+DEP-1028,2026-11-30,BR-08,PRD-SAV,Rajshahi Silk Cooperative,SME,BDT,0-30D,26707867.61,5.9,5.25,Active
+DEP-1029,2026-11-30,BR-02,PRD-CUR,Crown FMCG Distributors,Commercial,BDT,0-30D,21255135.04,0,1.2,Active
+DEP-1030,2026-11-30,BR-06,PRD-TD03,Surma Hospitality Group,SME,BDT,31-90D,16461149.29,8.2,7.4,Active
+DEP-1031,2026-11-30,BR-05,PRD-TD24,University Endowment Trst,Institutional,BDT,>365D,39307725.00,9.65,8.25,Active
+DEP-1032,2026-11-30,BR-01,PRD-SAV,Private Banking Pool HNW,Retail Affluent,BDT,0-30D,31387965.13,6.4,5.55,Active
+DEP-1033,2026-11-30,BR-07,PRD-TD06,Khulna Jute Exporters,Commercial,BDT,91-180D,25717807.59,8.75,7.7,Active
+DEP-1034,2026-11-30,BR-08,PRD-TD03,Bogra Precision Foundry,SME,BDT,31-90D,21840285.04,8.35,7.45,Active
+DEP-1035,2026-11-30,BR-03,PRD-CUR,Karnaphuli Auto Imports,SME,BDT,0-30D,18510217.56,0,1.2,Active
+DEP-1036,2026-11-30,BR-04,PRD-SND,Dhaka Metro Retail Pool,Retail Affluent,BDT,0-30D,14404643.25,5,4.65,Active
+DEP-1001,2026-12-18,BR-01,PRD-TD12,Apex Sovereign Fund,Institutional,BDT,91-180D,142500000.00,9.45,8.1,Active
+DEP-1002,2026-12-18,BR-01,PRD-TD06,Eastern Grid Corp,Corporate,BDT,31-90D,98450250.50,8.9,7.85,Active
+DEP-1003,2026-12-18,BR-02,PRD-TD12,Delta Petrochem Ltd,Corporate,BDT,181-365D,76320100.25,9.35,8.05,Active
+DEP-1004,2026-12-18,BR-03,PRD-SND,Maritime Logistics PLC,Corporate,BDT,0-30D,64890410.18,5.25,4.9,Active
+DEP-1005,2026-12-18,BR-02,PRD-TD03,Northstar Textiles,Corporate,BDT,31-90D,53210800.00,8.6,7.65,Active
+DEP-1006,2026-12-18,BR-04,PRD-SAV,Premier Pension Trust,Institutional,BDT,0-30D,41628439.07,6.1,5.4,Active
+DEP-1007,2026-12-18,BR-01,PRD-TD12,National Telecom Holdings,Corporate,BDT,181-365D,118750000.00,9.5,8.15,Active
+DEP-1008,2026-12-18,BR-05,PRD-TD06,Bengal Pharma Group,Corporate,BDT,91-180D,89340620.40,9.05,7.9,Active
+DEP-1009,2026-12-18,BR-03,PRD-TD12,Port Authority Reserve,Public Sector,BDT,181-365D,72180500.15,9.15,7.95,Active
+DEP-1010,2026-12-18,BR-02,PRD-CUR,Metro Power Utility,Public Sector,BDT,0-30D,58920310.22,0,1.2,Active
+DEP-1011,2026-12-18,BR-06,PRD-TD03,Sylhet Tea Estates Ltd,Commercial,BDT,31-90D,49405120.13,8.55,7.6,Active
+DEP-1012,2026-12-18,BR-04,PRD-SND,Urban Infrastructure Dev,Public Sector,BDT,0-30D,36403449.10,5.1,4.75,Active
+DEP-1013,2026-12-18,BR-01,PRD-TD24,Sovereign Insurance Corp,Institutional,BDT,>365D,105600000.00,9.75,8.3,Active
+DEP-1014,2026-12-18,BR-02,PRD-TD12,Horizon Cement Industries,Corporate,BDT,181-365D,84215430.35,9.25,8,Active
+DEP-1015,2026-12-18,BR-05,PRD-TD06,Pacific Apparel Exports,Corporate,BDT,91-180D,67890120.45,8.95,7.8,Active
+DEP-1016,2026-12-18,BR-07,PRD-TD03,Padma Agro Processing,Commercial,BDT,31-90D,54320890.12,8.4,7.5,Active
+DEP-1017,2026-12-18,BR-03,PRD-SAV,Chittagong Dock Workers,Retail Affluent,BDT,0-30D,43780650.08,5.85,5.2,Active
+DEP-1018,2026-12-18,BR-08,PRD-CUR,Northern Sugar Mills,Commercial,BDT,0-30D,34192909.00,0,1.2,Active
+DEP-1019,2026-12-18,BR-01,PRD-TD24,Capital Provident Fund,Institutional,BDT,>365D,92450000.00,9.8,8.35,Active
+DEP-1020,2026-12-18,BR-04,PRD-TD12,Beacon Healthcare Systems,Corporate,BDT,181-365D,78610240.60,9.2,7.95,Active
+DEP-1021,2026-12-18,BR-02,PRD-TD06,Summit Steel Works,Corporate,BDT,91-180D,61340780.15,8.85,7.75,Active
+DEP-1022,2026-12-18,BR-06,PRD-SAV,NRB Diaspora Pool A,Retail Affluent,BDT,0-30D,48950320.10,6.25,5.45,Active
+DEP-1023,2026-12-18,BR-05,PRD-SND,TechPark Ventures Ltd,Commercial,BDT,0-30D,39210450.05,5.3,4.85,Active
+DEP-1024,2026-12-18,BR-07,PRD-TD03,Riverine Cold Storage,SME,BDT,31-90D,29438209.10,8.3,7.45,Active
+DEP-1025,2026-12-18,BR-01,PRD-TD06,Meridian Mutual Fund,Institutional,BDT,91-180D,68900000.00,9.1,7.9,Active
+DEP-1026,2026-12-18,BR-03,PRD-TD12,Bay Shipping Syndicate,Corporate,BDT,181-365D,56420810.25,9.15,7.95,Active
+DEP-1027,2026-12-18,BR-04,PRD-TD03,Greenfield Solar Power,Corporate,BDT,31-90D,44780320.50,8.5,7.55,Active
+DEP-1028,2026-12-18,BR-08,PRD-SAV,Rajshahi Silk Cooperative,SME,BDT,0-30D,35610490.15,5.9,5.25,Active
+DEP-1029,2026-12-18,BR-02,PRD-CUR,Crown FMCG Distributors,Commercial,BDT,0-30D,28340180.05,0,1.2,Active
+DEP-1030,2026-12-18,BR-06,PRD-TD03,Surma Hospitality Group,SME,BDT,31-90D,21948199.05,8.2,7.4,Active
+DEP-1031,2026-12-18,BR-05,PRD-TD24,University Endowment Trst,Institutional,BDT,>365D,52410300.00,9.65,8.25,Active
+DEP-1032,2026-12-18,BR-01,PRD-SAV,Private Banking Pool HNW,Retail Affluent,BDT,0-30D,41850620.18,6.4,5.55,Active
+DEP-1033,2026-12-18,BR-07,PRD-TD06,Khulna Jute Exporters,Commercial,BDT,91-180D,34290410.12,8.75,7.7,Active
+DEP-1034,2026-12-18,BR-08,PRD-TD03,Bogra Precision Foundry,SME,BDT,31-90D,29120380.05,8.35,7.45,Active
+DEP-1035,2026-12-18,BR-03,PRD-CUR,Karnaphuli Auto Imports,SME,BDT,0-30D,24680290.08,0,1.2,Active
+DEP-1036,2026-12-18,BR-04,PRD-SND,Dhaka Metro Retail Pool,Retail Affluent,BDT,0-30D,19206191.00,5,4.65,Active

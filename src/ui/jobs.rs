@@ -360,6 +360,10 @@ impl MicroParquetApp {
                 tab.title = crate::ui::tabs::unique_tab_title(&self.tabs, &tab.title);
                 // RS: a column marked Rate % shows as a percent
                 micro_parquet::treat_as::Roles::of_source(&tab.source).apply_formats(&mut tab.col_formats);
+                // a second tab on the same file (the rows behind a pivot cell) adds its rates up the same way
+                for (name, spec) in summaries_of(&tab.source, tab.control_col.as_deref()) {
+                    tab.summary.entry(name).or_insert(spec);
+                }
                 let explore_now = self.pending_explore.remove(&tab.id);
                 self.tabs.push(tab);
                 self.active_tab = self.tabs.len() - 1;
@@ -367,7 +371,11 @@ impl MicroParquetApp {
                     self.explore_tab(self.active_tab);
                 }
                 self.init_tool_defaults_from_active_tab();
-                self.status_message = status;
+                // a visual says what was made ("Added 'Visual 1': ..."), not how many rows its table has
+                let said = self.chart_tabs.contains_key(&self.tabs[self.active_tab].id) && self.status_message != crate::ui::tabs::LOADING;
+                if !said {
+                    self.status_message = status;
+                }
                 if let Some(msg) = self.tabs.get(self.active_tab).and_then(broken_step_message) {
                     self.status_message = msg;
                 }
@@ -505,13 +513,8 @@ impl MicroParquetApp {
         };
         if let Some(tab) = self.tabs.get_mut(idx) {
             // v6 D2: a "Treat as" the owner chose sets that column's summary; no choice leaves the name-based default
-            if let TabSource::SingleFile { config, .. } = &new_source {
-                for c in config.columns.iter().filter(|c| !c.drop) {
-                    let name = c.final_name();
-                    if let Some(t) = c.treat_as {
-                        tab.summary.insert(name.clone(), t.summary(tab.control_col.as_deref(), &name));
-                    }
-                }
+            for (name, spec) in summaries_of(&new_source, tab.control_col.as_deref()) {
+                tab.summary.insert(name, spec);
             }
             tab.source = new_source;
             tab.steps = steps;
@@ -525,6 +528,15 @@ impl MicroParquetApp {
         self.refresh_tab_at(idx, true, None);
         self.status_message = status;
     }
+}
+
+/// The summary of each column of `source` that has a "Treat as" choice.
+fn summaries_of(source: &TabSource, control: Option<&str>) -> Vec<(String, SummarySpec)> {
+    let TabSource::SingleFile { config, .. } = source else {
+        return Vec::new();
+    };
+    let chosen = config.columns.iter().filter(|c| !c.drop).filter_map(|c| c.treat_as.map(|t| (c.final_name(), t)));
+    chosen.map(|(name, t)| (name.clone(), t.summary(control, &name))).collect()
 }
 
 /// The status-bar text for a tab whose steps cannot all run: which step, why, and what is shown.

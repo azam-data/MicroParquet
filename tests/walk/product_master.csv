@@ -1,0 +1,8 @@
+Product_Code,Product_Name,Product_Group,ALCO_Class,Target_Rate_Pct
+PRD-CUR,Current Account (CASA),CASA,Non-Interest Bearing,0
+PRD-SAV,Savings Deposit (CASA),CASA,Core Sticky Retail,6
+PRD-SND,Special Notice Deposit,CASA,Volatile Short-Term,5.25
+PRD-TD03,Term Deposit 3M,Term,Short Tenor Fixed,8.5
+PRD-TD06,Term Deposit 6M,Term,Mid Tenor Fixed,8.95
+PRD-TD12,Term Deposit 12M,Term,Core Stable Term,9.3
+PRD-TD24,Term Deposit 24M+,Term,Long Tenor Stable,9.7

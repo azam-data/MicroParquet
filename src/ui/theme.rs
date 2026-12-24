@@ -38,62 +38,6 @@ pub struct Tokens {
     pub danger: Color32,
 }
 
-pub const LIGHT: Tokens = Tokens {
-    bg: hex(0xF6F7F9),
-    surface: hex(0xFFFFFF),
-    border: hex(0xE3E6EB),
-    grid: hex(0xF0F2F5),
-    zebra: hex(0xFAFBFC),
-    header_bg: hex(0xE9EDF3),
-    ink: hex(0x1B2430),
-    ink2: hex(0x3D4856),
-    muted: hex(0x5B6675),
-    accent: hex(0x1F5FAD),
-    accent_dark: hex(0x174A87),
-    accent_soft: hex(0xEAF1FB),
-    accent_soft_border: hex(0xC9DBF3),
-    summary_bg: hex(micro_parquet::table_layout::SUMMARY_BG),
-    summary_fg: hex(micro_parquet::table_layout::SUMMARY_FG),
-    summary_divider: hex(0x2E4C75),
-    selector_on_bg: hex(0xFFFFFF),
-    selector_on_border: hex(0xB9C7DA),
-    selector_on_fg: hex(0x1F3A5F),
-    selector_off_fg: hex(0x8792A0),
-    success: hex(0x1E7A4C),
-    success_soft: hex(0xE6F4EC),
-    warning: hex(0xB26A00),
-    danger: hex(0xB42318),
-};
-
-/// The spec lists dark values for most tokens. The ones it leaves out (accent_soft_border, the
-/// selector colours, warning) are derived from the same palette; see `<accepted_deviations>`.
-pub const DARK: Tokens = Tokens {
-    bg: hex(0x0F1419),
-    surface: hex(0x161C23),
-    border: hex(0x2A3440),
-    grid: hex(0x1E2630),
-    zebra: hex(0x131920),
-    header_bg: hex(0x1D252E),
-    ink: hex(0xE6EAF0),
-    ink2: hex(0xB7C2CF),
-    muted: hex(0x93A0AF),
-    accent: hex(0xE8A33D),
-    accent_dark: hex(0xF2C27A),
-    accent_soft: hex(0x2A2214),
-    accent_soft_border: hex(0x4A3A1C),
-    summary_bg: hex(0x2A2214),
-    summary_fg: hex(0xF2C27A),
-    summary_divider: hex(0x3A2F1C),
-    selector_on_bg: hex(0x161C23),
-    selector_on_border: hex(0x3A4756),
-    selector_on_fg: hex(0xF2C27A),
-    selector_off_fg: hex(0x7B8794),
-    success: hex(0x6BD39A),
-    success_soft: hex(0x15301F),
-    warning: hex(0xF0A93A),
-    danger: hex(0xF97066),
-};
-
 /// Converts a DS1 [`micro_parquet::design::Rgb`] to an egui [`Color32`].
 pub const fn rgb(c: micro_parquet::design::Rgb) -> Color32 {
     Color32::from_rgb(c.r, c.g, c.b)
@@ -151,13 +95,22 @@ pub fn snap_px(ctx: &egui::Context, points: f32) -> f32 {
     (points * ppp).round() / ppp
 }
 
-/// The token set for the current theme.
+/// The colours of the theme in use, as `active_tokens`, kept for the life of the app: the edition's own accent (teal in
+/// Pivotry, blue / amber in MicroParquet) or the house colours. One small entry is kept per palette ever shown.
 pub fn tokens(dark: bool) -> &'static Tokens {
-    if dark {
-        &DARK
-    } else {
-        &LIGHT
+    static SEEN: std::sync::RwLock<Vec<&'static Tokens>> = std::sync::RwLock::new(Vec::new());
+    let now = active_tokens(dark);
+    let find = |v: &[&'static Tokens]| v.iter().find(|t| ***t == now).copied();
+    if let Some(t) = SEEN.read().ok().and_then(|v| find(&v)) {
+        return t;
     }
+    let mut v = SEEN.write().unwrap_or_else(|e| e.into_inner());
+    if let Some(t) = find(&v) {
+        return t;
+    }
+    let t: &'static Tokens = Box::leak(Box::new(now));
+    v.push(t);
+    t
 }
 
 // ---- Chart tokens (Phase 7): the design system of the charts. The values live in
@@ -1356,14 +1309,9 @@ pub fn apply_ui_theme(ctx: &egui::Context, dark_mode: bool, zoom: f32) {
 
 // ----------------------------------------------------------------------------------- widgets
 
-/// Text colour on an accent-filled control: white in the light theme, the dark window colour on
-/// the dark theme's amber.
+/// Text colour on an accent-filled control: the theme's own (white on a dark accent, near-black on a light one).
 pub fn on_accent(dark_mode: bool) -> Color32 {
-    if dark_mode {
-        DARK.bg
-    } else {
-        Color32::WHITE
-    }
+    rgb(micro_parquet::design::active_palette(dark_mode).text.on_brand)
 }
 
 /// A 1 px line along the bottom edge of the panel being drawn.
@@ -1738,7 +1686,8 @@ mod tests {
 
     #[test]
     fn every_light_token_has_a_dark_counterpart() {
-        let (l, d) = (LIGHT.named(), DARK.named());
+        let (light, dark) = (*tokens(false), *tokens(true));
+        let (l, d) = (light.named(), dark.named());
         assert_eq!(l.len(), d.len());
         for ((ln, lc), (dn, dc)) in l.iter().zip(d.iter()) {
             assert_eq!(ln, dn, "token order differs");
@@ -1746,26 +1695,20 @@ mod tests {
             assert_ne!(*dc, Color32::TRANSPARENT, "{dn} dark is unset");
         }
         // the two sets are different themes: the window colours differ
-        assert_ne!(LIGHT.bg, DARK.bg);
-        assert_ne!(LIGHT.surface, DARK.surface);
-        assert_ne!(LIGHT.ink, DARK.ink);
+        assert_ne!(light.bg, dark.bg);
+        assert_ne!(light.surface, dark.surface);
+        assert_ne!(light.ink, dark.ink);
     }
 
+    /// The old windows take the edition's own colours: they once kept MicroParquet's blue (light) and amber (dark) in Pivotry.
     #[test]
-    fn token_table_matches_the_spec() {
-        // A few values from docs/phase3-spec.md <design_tokens>, light and dark.
-        assert_eq!(LIGHT.bg, Color32::from_rgb(0xF6, 0xF7, 0xF9));
-        assert_eq!(LIGHT.accent, Color32::from_rgb(0x1F, 0x5F, 0xAD));
-        assert_eq!(LIGHT.summary_bg, Color32::from_rgb(0x1F, 0x3A, 0x5F));
-        assert_eq!(LIGHT.danger, Color32::from_rgb(0xB4, 0x23, 0x18));
-        assert_eq!(LIGHT.header_bg, Color32::from_rgb(0xE9, 0xED, 0xF3));
-        assert_eq!(DARK.header_bg, Color32::from_rgb(0x1D, 0x25, 0x2E));
-        assert_eq!(DARK.bg, Color32::from_rgb(0x0F, 0x14, 0x19));
-        assert_eq!(DARK.accent, Color32::from_rgb(0xE8, 0xA3, 0x3D));
-        assert_eq!(DARK.success_soft, Color32::from_rgb(0x15, 0x30, 0x1F));
-        let names: Vec<&str> = LIGHT.named().iter().map(|(n, _)| *n).collect();
-        assert_eq!(names.len(), 24);
-        assert!(names.contains(&"selector_off_fg") && names.contains(&"accent_soft_border"));
+    fn every_window_uses_the_colours_of_the_theme_in_use() {
+        for dark in [false, true] {
+            assert_eq!(*tokens(dark), active_tokens(dark));
+            let brand = micro_parquet::design::active_palette(dark).brand.brand;
+            assert_eq!(tokens(dark).accent, rgb(brand));
+            assert!(std::ptr::eq(tokens(dark), tokens(dark)), "one entry per palette");
+        }
     }
 
     #[test]

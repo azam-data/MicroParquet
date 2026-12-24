@@ -5,8 +5,7 @@
 //! the design picture is the page's background, and a footer line says what the page is filtered by. Every number is the one the screen
 //! shows (`ItemData`), in the units of the HTML and PowerPoint files.
 
-use crate::charts::pdf::{add_fonts, draw_chart, draw_table_part, table_col_widths_mm, table_rows_fit, ChartArea, ChartPdfFonts, PdfMeasure, TABLE_ROW_MM};
-use crate::charts::data_table::DataTableText;
+use crate::charts::pdf::{add_fonts, draw_chart, ChartArea, ChartPdfFonts, PdfMeasure};
 use crate::charts::layout::{Measure, LayoutOpts};
 use crate::dashboard::*;
 use crate::kpi::{KpiSpec, KpiUnit};
@@ -20,6 +19,9 @@ const MARGIN_MM: f32 = 8.0;
 const HEADER_MM: f32 = 8.0;
 const FOOTER_MM: f32 = 7.0;
 const PAD_MM: f32 = 1.5;
+/// The text sizes of a card's table: the first that lets every column fit.
+const TABLE_SIZES: [f32; 4] = [8.0, 7.0, 6.5, 6.0];
+const CELL_PAD_MM: f32 = 1.2;
 const MM_PER_PT: f32 = 25.4 / 72.0;
 
 /// DS7.2: Parameterized PDF page geometry & chrome so Pivotry's OB3c Report Studio
@@ -149,31 +151,53 @@ fn draw_table(layer: &PdfLayerReference, fonts: &ChartPdfFonts, m: &PdfMeasure, 
     let p = crate::design::active_palette(false);
     text(layer, &fonts.semibold, title, 9.0, left + PAD_MM, top + PAD_MM, p.text.primary.u32_rgb());
     let rows: Vec<Vec<String>> = rows.iter().enumerate().map(|(i, r)| r.iter().enumerate().map(|(j, c)| if j == 0 { format!("{}{}", "\u{a0}\u{a0}".repeat(indent.get(i).copied().unwrap_or(0)), c) } else { c.clone() }).collect()).collect();
-    let t = DataTableText { caption: String::new(), header: head.to_vec(), rows: rows.clone(), total: None, no_total_note: None };
-    let mut widths = table_col_widths_mm(&t, m);
-    let inner_w = w - 2.0 * PAD_MM;
-    let sum: f32 = widths.iter().sum();
-    if sum > inner_w && sum > 0.0 {
-        let k = inner_w / sum;
-        widths.iter_mut().for_each(|x| *x *= k);
-    }
+    let mm = |t: &str, pt: f32, bold: bool| m.size(t, pt, bold).x * MM_PER_PT;
+    let fit = crate::table_fit::fit(head, &rows, w - 2.0 * PAD_MM, &TABLE_SIZES, CELL_PAD_MM * 2.0, &mm);
+    let line_mm = |pt: f32| pt * MM_PER_PT * 1.2;
+    let row_mm = line_mm(fit.pt) + 1.0;
+    let head_mm = line_mm(fit.pt) * fit.head_lines() as f32 + 1.0;
     let body_top = top + PAD_MM + 5.0;
-    let avail = (top + h - PAD_MM - body_top).max(0.0);
-    // all rows when they fit (with the item's note under them when there is one); otherwise fewer, with a line saying how many are left out
-    let all = table_rows_fit(avail - if note.is_some() { TABLE_ROW_MM } else { 0.0 }, false, false);
-    let shown = if rows.len() <= all { rows.len() } else { table_rows_fit(avail - TABLE_ROW_MM, false, false).min(rows.len()) };
-    draw_table_part(layer, fonts, m, &t, &widths, left + PAD_MM, from_top(body_top), &rows[..shown], None, None);
-    let mut foot = note.map(|n| n.to_string());
-    if shown < rows.len() {
-        let msg = format!("{} more rows are in the HTML and PowerPoint files.", rows.len() - shown);
-        report.cut.push(format!("{}: {}", title, msg));
-        foot = Some(match foot {
-            Some(n) => format!("{} {}", n, msg),
-            None => msg,
-        });
+    let avail = (top + h - PAD_MM - body_top - head_mm).max(0.0);
+    let columns_left = head.len() - fit.widths.len();
+    // all rows when they fit (with the item's note under them when there is one); otherwise fewer, with a line saying what is left out
+    let rows_in = |mm: f32| (mm.max(0.0) / row_mm).floor() as usize;
+    let all = rows_in(avail - if note.is_some() || columns_left > 0 { row_mm } else { 0.0 });
+    let shown = if rows.len() <= all { rows.len() } else { rows_in(avail - row_mm).min(rows.len()) };
+    let mut y = body_top;
+    let lefts: Vec<f32> = fit.widths.iter().scan(left + PAD_MM, |x, w| { let at = *x; *x += w; Some(at) }).collect();
+    let cell = |s: &str, j: usize, y: f32, bold: bool| {
+        let (x, w) = (lefts[j], fit.widths[j]);
+        let s = crate::charts::axis::fit_text(s, w - 2.0 * CELL_PAD_MM + 0.05, &|t| mm(t, fit.pt, bold));
+        let x = if j == 0 { x + CELL_PAD_MM } else { x + w - CELL_PAD_MM - mm(&s, fit.pt, bold) };
+        text(layer, if bold { &fonts.semibold } else { &fonts.regular }, &s, fit.pt, x, y + 0.5, p.text.primary.u32_rgb());
+    };
+    for (j, lines) in fit.head.iter().enumerate() {
+        // a heading sits on the line above the numbers, as on the screen
+        let gap = fit.head_lines() - lines.len();
+        for (i, l) in lines.iter().enumerate() {
+            cell(l, j, y + line_mm(fit.pt) * (gap + i) as f32, true);
+        }
     }
-    if let Some(f) = foot {
-        text(layer, &fonts.regular, &f, 7.0, left + PAD_MM, body_top + (1 + shown) as f32 * TABLE_ROW_MM + 0.8, p.text.tertiary.u32_rgb());
+    y += head_mm;
+    layer.set_outline_color(col(p.lines.border_subtle.u32_rgb()));
+    layer.set_outline_thickness(0.4);
+    let right = left + PAD_MM + fit.widths.iter().sum::<f32>();
+    layer.add_line(Line { points: vec![(Point::new(Mm(left + PAD_MM), Mm(from_top(y))), false), (Point::new(Mm(right), Mm(from_top(y))), false)], is_closed: false });
+    for r in &rows[..shown] {
+        for j in 0..fit.widths.len() {
+            cell(r.get(j).map(String::as_str).unwrap_or(""), j, y, false);
+        }
+        y += row_mm;
+    }
+    let mut foot: Vec<String> = note.map(|n| n.to_string()).into_iter().collect();
+    let left_out: Vec<String> = [(rows.len() - shown, "row"), (columns_left, "column")].iter().filter(|(n, _)| *n > 0).map(|(n, what)| format!("{n} more {what}{}", if *n == 1 && *what == "column" { "" } else { "s" })).collect();
+    if !left_out.is_empty() {
+        let msg = format!("{} are in the HTML and PowerPoint files.", left_out.join(" and "));
+        report.cut.push(format!("{}: {}", title, msg));
+        foot.push(msg);
+    }
+    if !foot.is_empty() {
+        text(layer, &fonts.regular, &crate::charts::axis::fit_text(&foot.join(" "), w - 2.0 * PAD_MM, &|t| mm(t, 7.0, false)), 7.0, left + PAD_MM, y + 0.8, p.text.tertiary.u32_rgb());
     }
 }
 
@@ -186,6 +210,9 @@ fn draw_card(layer: &PdfLayerReference, fonts: &ChartPdfFonts, m: &PdfMeasure, t
     text(layer, &fonts.semibold, title, 9.0, left + PAD_MM, top + PAD_MM, ink_pri);
     let Body::Kpi { value, value_colour, change, change_colour, words, period, reason, spark, target, graphic } = body else { return };
     let size = (h * 0.30 / MM_PER_PT).clamp(14.0, 34.0);
+    // a long number is written smaller rather than up to the card's edge
+    let wide = m.size(value, size, true).x * MM_PER_PT;
+    let size = if wide > w - 3.0 * PAD_MM { (size * (w - 3.0 * PAD_MM) / wide).max(8.0) } else { size };
     let mut y = top + PAD_MM + 7.0;
     text(layer, &fonts.semibold, value, size, left + PAD_MM, y, value_colour.unwrap_or(ink_pri));
     y += size * MM_PER_PT * 1.1;
@@ -350,9 +377,15 @@ pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig,
             report.placed.push(Placed { page: pi, item_id: it.id.clone(), left_mm: l, top_mm: t, width_mm: w, height_mm: h });
             match &it.data {
                 ItemData::Chart(c) => {
+                    // a visual's card says its own title, as on the screen; the older charts write theirs themselves
+                    let titled = crate::charts::visual_draw::applies(c);
+                    let head = if titled { 5.0 } else { 0.0 };
+                    if titled {
+                        text(&layer, &fonts.semibold, &it.title, 9.0, l + PAD_MM, t + PAD_MM, ink_pri);
+                    }
                     let unit = if it.scale.2.is_empty() { String::new() } else { format!("BDT {}", it.scale.2) };
-                    let opts = LayoutOpts { dark: false, divisor: it.scale.0, decimals: it.scale.1, unit, bare: false, colours: None };
-                    let drawn = draw_chart(&layer, &fonts, c, &opts, ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM })
+                    let opts = LayoutOpts { dark: false, divisor: it.scale.0, decimals: it.scale.1, unit, bare: titled, colours: None };
+                    let drawn = draw_chart(&layer, &fonts, c, &opts, ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM + head), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM - head })
                         .with_context(|| format!("The chart '{}' could not be drawn on the PDF page", it.title))?;
                     // R3: a chart whose cell is too small prints its message instead of the chart: the report says which
                     if let Some(m) = drawn.message {

@@ -432,7 +432,8 @@ fn cartesian_chart(cx: &Cx, g: &GridCols, kind: ChartKind, measure: usize, title
     let ct = chart_type_for(kind, spec.stack, horizontal, n_series > 1);
     let mut chart = Chart::new(ct);
     let vk = value_kind(spec, measure);
-    cx.style(&mut chart, title, vk, horizontal, n_series > 1);
+    // two values on one chart (a combo): the legend says which is which
+    cx.style(&mut chart, title, vk, horizontal, n_series > 1 || super::visual_draw::export_line(d, false).is_some());
     let stacked_area = kind == ChartKind::Area && n_series > 1 && matches!(spec.stack, Stack::Stacked | Stack::Percent);
     // a `single` panel (a ratio that is the same in every series) is drawn once, named after the measure, in the first colour
     for (m, s, col) in g.cols.iter().filter(|(m, _, _)| *m == measure).take(if single { 1 } else { usize::MAX }) {
@@ -473,7 +474,12 @@ fn cartesian_chart(cx: &Cx, g: &GridCols, kind: ChartKind, measure: usize, title
                 .collect();
             series.set_points(&points);
         }
-        if kind == ChartKind::Bar && n_series == 1 && spec.bar_status.is_empty() && spec.panels.is_empty() {
+        let own = super::visual_draw::export_colours(d).filter(|_| measure == 0 && n_series == 1 && kind == ChartKind::Bar);
+        if let Some(cols) = &own {
+            // a visual: every bar in the colour the app gives it
+            series.set_points(&cols.iter().map(|c| ChartPoint::new().set_format(&mut fill(*c))).collect::<Vec<_>>());
+        }
+        if own.is_none() && kind == ChartKind::Bar && n_series == 1 && spec.bar_status.is_empty() && spec.panels.is_empty() {
             // a signed bar: blue above zero, red below, grey at exactly zero (as in the app)
             let vals: Vec<Option<f64>> = d.measure(measure).and_then(|md| md.values.get(*s).cloned()).unwrap_or_default();
             if vals.iter().flatten().any(|v| *v < 0.0) {
@@ -684,6 +690,10 @@ fn grid_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usiz
         bullet_chart(cx, ws, &g, &end, top, title, b)?;
         return Ok(1);
     }
+    if let Some(colour) = super::visual_draw::export_line(d, false) {
+        combo_chart(cx, ws, &g, &end, top, title, colour)?;
+        return Ok(1);
+    }
     // the panels: the spec's linked panels, else one per measure, else one
     let panels: Vec<(ChartKind, usize, String, bool)> = if !spec.panels.is_empty() {
         spec.panels
@@ -719,6 +729,30 @@ fn grid_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usiz
         row += 19;
     }
     Ok(charts)
+}
+
+/// A visual's combo: one chart as in the app, the first value as columns on the left axis and the second as a line on the right.
+fn combo_chart(cx: &Cx, ws: &mut Worksheet, g: &GridCols, end: &GridEnd, top: u32, title: &str, colour: u32) -> Result<()> {
+    let d = cx.data;
+    let mut chart = cartesian_chart(cx, g, ChartKind::Bar, 0, title, d, false)?;
+    set_value_axis(cx, &mut chart, g, ChartKind::Bar, 0, d, &[]);
+    let vk = value_kind(&d.spec, 1);
+    if let Some((_, _, col)) = g.cols.iter().find(|(m, _, _)| *m == 1) {
+        let name = d.measure_names.get(1).cloned().unwrap_or_default();
+        let (mut format, marker) = series_format(ChartKind::Line, colour, cx.ink.surface);
+        let mut line = Chart::new(ChartType::Line);
+        let s = line.add_series();
+        s.set_categories(&range(&cx.sheet, g.first_row, 0, g.last_row, 0)).set_values(&range(&cx.sheet, g.first_row, *col, g.last_row, *col));
+        s.set_name(&t::tidy(&name)).set_secondary_axis(true).set_format(&mut format);
+        if let Some(m) = marker {
+            s.set_marker(&m);
+        }
+        let (lo, hi) = with_zero(d.measure(1).map(|m| m.values.iter().flatten().flatten().map(|v| scaled(*v, vk, cx.opts)).collect::<Vec<_>>()).unwrap_or_default().into_iter());
+        round_axis(line.y2_axis(), lo, hi, vk);
+        chart.combine(&line);
+    }
+    ws.insert_chart(top, end.next_col + 1, &chart).map_err(x)?;
+    Ok(())
 }
 
 /// The height of the plot in a workbook chart, in points: its 360 px less the title and the axis.
@@ -1180,11 +1214,13 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
     let mut dcm = cx.cm.clone();
     dcm.assign_all(&parts.iter().map(|p| p.0.clone()).collect::<Vec<_>>());
     let total: f64 = parts.iter().map(|p| p.1).sum();
+    // a visual's own colours, when every category is a slice
+    let own = super::visual_draw::export_colours(cx.data).filter(|c| c.len() == parts.len());
     let points: Vec<ChartPoint> = parts
         .iter()
         .enumerate()
         .map(|(i, (c, _))| {
-            let mut f = fill(dcm.get(c).map(|k| k.hex(false)).unwrap_or_else(|| cx.colour(c, i, parts.len())));
+            let mut f = fill(own.as_ref().map(|o| o[i]).or_else(|| dcm.get(c).map(|k| k.hex(false))).unwrap_or_else(|| cx.colour(c, i, parts.len())));
             f.set_border(&ChartLine::new().set_color(rgb(cx.ink.surface)).set_width(2.0));
             ChartPoint::new().set_format(&mut f)
         })
