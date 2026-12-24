@@ -1000,6 +1000,29 @@ fn table_block(ui: &mut egui::Ui, id: &str, title: &str, w: f32, unit: micro_par
     draw_table(ui, &text, w, limit, bx.ink.accent);
 }
 
+/// The columns of each part a table wider than the page is drawn in, as the PDF prints it: the label columns (the ones before the
+/// first number) again in every part, then as many of the others as fit. One part when it fits.
+fn table_parts(widths: &[f32], right: &[bool], room: f32) -> Vec<Vec<usize>> {
+    let n = widths.len();
+    if widths.iter().sum::<f32>() <= room {
+        return vec![(0..n).collect()];
+    }
+    let labels = right.iter().take_while(|r| !**r).count().min(n.saturating_sub(1));
+    let start: f32 = widths[..labels].iter().sum();
+    let mut parts: Vec<Vec<usize>> = Vec::new();
+    let (mut now, mut used): (Vec<usize>, f32) = ((0..labels).collect(), start);
+    for (c, w) in widths.iter().enumerate().skip(labels) {
+        if now.len() > labels && used + w > room {
+            parts.push(std::mem::replace(&mut now, (0..labels).collect()));
+            used = start;
+        }
+        now.push(c);
+        used += w;
+    }
+    parts.push(now);
+    parts
+}
+
 /// The table: a slate header row, a hairline under each row, numbers in mono at the right, the first column medium.
 fn draw_table(ui: &mut egui::Ui, t: &TableText, w: f32, limit: usize, _accent: egui::Color32) {
     let pad = theme::REP_TABLE_CELL_PAD;
@@ -1009,52 +1032,55 @@ fn draw_table(ui: &mut egui::Ui, t: &TableText, w: f32, limit: usize, _accent: e
     let rows: Vec<&Vec<String>> = t.rows.iter().take(limit).collect();
     let n = t.headers.len().max(1);
     // each column as wide as its widest cell; the room left over shared out by those widths (an HTML table at w-full)
-    let mut widths: Vec<f32> = (0..n)
+    let widths: Vec<f32> = (0..n)
         .map(|c| {
             let head = t.headers.get(c).map(|h| galley(ui, h, size, family(c, true), egui::Color32::BLACK, None).size().x).unwrap_or(0.0);
             rows.iter().filter_map(|r| r.get(c)).map(|v| galley(ui, v, size, family(c, false), egui::Color32::BLACK, None).size().x).fold(head, f32::max) + 2.0 * pad
         })
         .collect();
-    let natural: f32 = widths.iter().sum();
     let room = w - 2.0;
-    if natural > 0.0 {
-        let k = room / natural;
-        if k > 1.0 {
-            widths.iter_mut().for_each(|x| *x *= k);
-        }
-    }
+    let right_all: Vec<bool> = (0..n).map(right).collect();
+    let parts = table_parts(&widths, &right_all, room);
     let row_h = line_h(size) + 2.0 * pad;
-    let top = ui.cursor().top();
-    let x0 = ui.max_rect().left();
-    let table_w = widths.iter().sum::<f32>().min(room) + 2.0;
-    let h = row_h * (rows.len() + 1) as f32 + (rows.len() + 1) as f32 + 2.0;
-    let outer = egui::Rect::from_min_size(egui::pos2(x0, top), egui::vec2(table_w, h));
-    let clip = ui.painter().with_clip_rect(outer.intersect(ui.clip_rect()));
-    clip.rect_filled(egui::Rect::from_min_size(outer.min + egui::vec2(1.0, 1.0), egui::vec2(table_w - 2.0, row_h)), 0.0, theme::REP_SLATE_100);
-    let mut y = top + 1.0;
-    let draw_row = |y: f32, cells: &[String], head: bool| {
-        let mut x = x0 + 1.0;
-        for (c, cw) in widths.iter().enumerate() {
-            let v = cells.get(c).map(String::as_str).unwrap_or("");
-            let ink = if head { theme::REP_SLATE_700 } else if c == 0 && !right(c) { theme::REP_SLATE_800 } else { theme::REP_SLATE_900 };
-            let g = galley(ui, v, size, family(c, head), ink, None);
-            let gx = if right(c) { x + cw - pad - g.size().x } else { x + pad };
-            clip.with_clip_rect(egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(*cw, row_h)).intersect(clip.clip_rect())).galley(egui::pos2(gx, y + pad), g, ink);
-            x += cw;
+    for (at, cols) in parts.iter().enumerate() {
+        if parts.len() > 1 {
+            ui.label(egui::RichText::new(format!("Part {} of {}", at + 1, parts.len())).size(theme::REP_HEAD_TEXT).color(theme::REP_SLATE_500));
         }
-    };
-    draw_row(y, &t.headers, true);
-    y += row_h;
-    clip.hline(outer.x_range(), y + 0.5, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200));
-    y += 1.0;
-    for r in &rows {
-        draw_row(y, r, false);
+        let natural: f32 = cols.iter().map(|c| widths[*c]).sum();
+        let k = if natural > 0.0 { (room / natural).max(1.0) } else { 1.0 };
+        let top = ui.cursor().top();
+        let x0 = ui.max_rect().left();
+        let table_w = (natural * k).min(room) + 2.0;
+        let h = row_h * (rows.len() + 1) as f32 + (rows.len() + 1) as f32 + 2.0;
+        let outer = egui::Rect::from_min_size(egui::pos2(x0, top), egui::vec2(table_w, h));
+        let clip = ui.painter().with_clip_rect(outer.intersect(ui.clip_rect()));
+        clip.rect_filled(egui::Rect::from_min_size(outer.min + egui::vec2(1.0, 1.0), egui::vec2(table_w - 2.0, row_h)), 0.0, theme::REP_SLATE_100);
+        let mut y = top + 1.0;
+        let draw_row = |y: f32, cells: &[String], head: bool| {
+            let mut x = x0 + 1.0;
+            for &c in cols {
+                let cw = widths[c] * k;
+                let v = cells.get(c).map(String::as_str).unwrap_or("");
+                let ink = if head { theme::REP_SLATE_700 } else if c == 0 && !right(c) { theme::REP_SLATE_800 } else { theme::REP_SLATE_900 };
+                let g = galley(ui, v, size, family(c, head), ink, None);
+                let gx = if right(c) { x + cw - pad - g.size().x } else { x + pad };
+                clip.with_clip_rect(egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(cw, row_h)).intersect(clip.clip_rect())).galley(egui::pos2(gx, y + pad), g, ink);
+                x += cw;
+            }
+        };
+        draw_row(y, &t.headers, true);
         y += row_h;
         clip.hline(outer.x_range(), y + 0.5, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200));
         y += 1.0;
+        for r in &rows {
+            draw_row(y, r, false);
+            y += row_h;
+            clip.hline(outer.x_range(), y + 0.5, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200));
+            y += 1.0;
+        }
+        clip.rect_stroke(outer.shrink(0.5), 0.0, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200), egui::StrokeKind::Middle);
+        ui.allocate_rect(outer, egui::Sense::hover());
     }
-    clip.rect_stroke(outer.shrink(0.5), 0.0, egui::Stroke::new(1.0_f32, theme::REP_SLATE_200), egui::StrokeKind::Middle);
-    ui.allocate_rect(outer, egui::Sense::hover());
     let total = t.rows.len();
     if total > rows.len() {
         let more = format!("The first {} of {} rows. The PDF prints all of them, with the header on every page.", rows.len(), micro_parquet::models::format_with_commas(total as f64, 0));
@@ -1159,5 +1185,19 @@ fn drag_feedback(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, dra
             acts.push(RepAct::Place(drag_id.to_string(), target, side));
         }
         state.report_drag = None;
+    }
+}
+
+#[cfg(test)]
+mod part_tests {
+    use super::table_parts;
+
+    #[test]
+    fn a_table_wider_than_the_page_is_drawn_in_parts_with_its_labels_again() {
+        let right = [false, false, true, true, true, true];
+        assert_eq!(table_parts(&[50.0; 6], &right, 300.0), vec![vec![0, 1, 2, 3, 4, 5]], "it fits");
+        assert_eq!(table_parts(&[50.0; 6], &right, 210.0), vec![vec![0, 1, 2, 3], vec![0, 1, 4, 5]]);
+        // a number column wider than the page still gets a part of its own, so no column is ever left out
+        assert_eq!(table_parts(&[50.0, 50.0, 400.0, 50.0], &right[..4], 210.0), vec![vec![0, 1, 2], vec![0, 1, 3]]);
     }
 }

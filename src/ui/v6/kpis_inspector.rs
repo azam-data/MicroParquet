@@ -18,6 +18,7 @@ pub mod words {
     pub const HEAD: &str = "Card";
     pub const TITLE: &str = "Title";
     pub const MEASURE: &str = "Measure";
+    pub const PICK: &str = "Pick a measure\u{2026}";
     pub const COMPARE: &str = "Compare with";
     pub const RAG: &str = "Red / amber / green";
     pub const SPARKLINE: &str = "Sparkline (last 12 months)";
@@ -322,7 +323,7 @@ impl MicroParquetApp {
             (Some(n), false) => n.clone(),
             _ => {
                 let key = "\u{1}column".to_string();
-                items.push((key.clone(), card.source_text.clone()));
+                items.push((key.clone(), if card.source_text.trim().is_empty() { words::PICK.to_string() } else { card.source_text.clone() }));
                 key
             }
         };

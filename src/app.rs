@@ -321,7 +321,7 @@ pub struct MicroParquetApp {
     /// When true (default in the desktop app), renders the 6-panel collapsible labelled rail and full 6-panel workspace.
     pub(crate) use_shell6_rail: bool,
     /// R4: outside a project, a table with a snapshot date column gets Closing balance and Average balance without Model ▸ Calendar
-    /// (`ui::visuals_shelf`). On in Pivotry; MicroParquet keeps the Phase 9 rule (a project with a date link).
+    /// (`ui::visuals_shelf`). On in both apps since the final check (24 Dec 2026); off only in the tests of the Phase 9 rule.
     pub(crate) plain_time_scope: bool,
     /// The row-count "Details" dialog is open.
     pub row_details_open: bool,
@@ -565,7 +565,7 @@ impl MicroParquetApp {
             ws: ui::shell::WorkspaceUi { view: settings.last_view.as_deref().and_then(micro_parquet::workspace::View::from_name).unwrap_or_default(), ..Default::default() },
             shell6: ui::shell6::Shell6Ui::default(),
             use_shell6_rail: true,
-            plain_time_scope: !cfg!(feature = "banking"),
+            plain_time_scope: true,
             row_details_open: false,
             status_log: Vec::new(),
             status_logged: String::new(),
@@ -1492,7 +1492,7 @@ impl MicroParquetApp {
         let (engine, _) = self.project.model.formula_engine();
         let req = micro_parquet::tab_jobs::FormulaLiveRequest {
             tab_id: tab.id,
-            tab_key: self.project.keys.get(&tab.id).cloned().unwrap_or_default(),
+            tab_key: self.formula_key(tab.id),
             source: tab.source.clone(),
             steps: tab.steps[..tab.exec_steps.min(tab.steps.len())].to_vec(),
             temp_dir: self.paths.temp_dir.clone(),
@@ -1743,7 +1743,7 @@ impl MicroParquetApp {
             !self.chart_tabs.contains_key(&t.id) && !self.tab_is_pivot(i) && !matches!(t.source, micro_parquet::models::TabSource::Unavailable { .. })
         };
         // the order tried: the open tab first, then the others as they are in the bar
-        let order: Vec<usize> = std::iter::once(self.active_tab).chain(0..self.tabs.len()).filter(|&i| i < self.tabs.len() && usable(i)).collect();
+        let order: Vec<usize> = std::iter::once(self.active_tab).chain(self.table_to_start_from()).chain(0..self.tabs.len()).filter(|&i| i < self.tabs.len() && usable(i)).collect();
         let (engine, _) = self.project.model.formula_engine();
         let mut needed: Vec<String> = Vec::new();
         for f in &self.project.model.formula_measures {
@@ -1945,10 +1945,11 @@ impl MicroParquetApp {
             return Err("no table is open".to_string());
         };
         let dates = crate::ui::visuals_shelf::date_columns(tab);
-        if dates.is_empty() {
-            return Err(format!("'{}' has no date column", tab.title));
+        let picked = self.shell6.shelf_date_cols.get(&tab.id);
+        if picked.is_none() && micro_parquet::measures::no_snapshot_date(&dates) {
+            return Err(format!("'{}' has no date column that says when its balances are", tab.title));
         }
-        crate::ui::visuals_shelf::snapshot_column(&dates, self.shell6.shelf_date_cols.get(&tab.id))
+        crate::ui::visuals_shelf::snapshot_column(&dates, picked)
             .ok_or_else(|| format!("'{}' has several date columns ({}) and none is named as the date the balances are on (such as Process Date); pick it on the Visuals shelves", tab.title, dates.join(", ")))
     }
 

@@ -120,8 +120,12 @@ pub const PIV_SPARK_STROKE: f32 = 1.6;
 pub const PIV_TOTAL_FILL: f32 = 0.05;
 pub const PIV_TOTAL_RULE: f32 = 2.0;
 pub const PIV_TOTAL_RULE_ALPHA: f32 = 0.4;
-pub const PIV_HEAD_OVER_PAD: f32 = 4.6875;
-pub const PIV_HEAD_TWO_H: f32 = 57.0;
+/// Both heading lines: 27.9 px and 26.9 px in the prototype (`py-1.5`).
+pub const PIV_HEAD_TWO_H: f32 = 55.0;
+/// A row (the prototype's `py-1.5`: 29.4 px), its text (`text-[12px]`) and the lower heading line (`text-[11px]`).
+pub const PIV_ROW_H: f32 = 29.0;
+pub const PIV_TEXT: f32 = 12.0;
+pub const PIV_HEAD_TEXT: f32 = 11.0;
 
 /// The accent at `alpha` (0 to 1): the data bars, the heatmap and the Grand total's ground.
 pub fn piv_tint(accent: egui::Color32, alpha: f32) -> egui::Color32 {

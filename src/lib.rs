@@ -58,6 +58,7 @@ pub mod models;
 pub mod models_pivot;
 pub mod numfmt;
 pub mod quick_analytics;
+mod table_fit;
 pub mod treat_as;
 pub mod to_number;
 pub mod mom;

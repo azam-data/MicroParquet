@@ -478,7 +478,7 @@ fn compute_table_kpi(req: &KpiRequest, stat: &TableStat) -> Result<KpiValue> {
                 crate::formula_measures::EvalValue::Number(x) => out.current = Some(x),
                 crate::formula_measures::EvalValue::Blank { reason } => out.reason = Some(reason),
             }
-            out.is_ratio = run.meta.kind == crate::measures::MeasureKind::Ratio;
+            out.is_ratio = run.meta.kind == crate::measures::MeasureKind::Ratio || run.meta.format == crate::measures::ValueFormat::Percent;
             if let Some(c) = &run.cut {
                 out.period = c.words();
             }
@@ -892,7 +892,7 @@ pub fn quick_measure(value: PivotValue, dates: &[String], roles: &crate::treat_a
         PivotAgg::WeightedAvg => value.weight_col.as_deref().is_some_and(|w| roles.is_balance(w)),
         PivotAgg::Count | PivotAgg::CountDistinct | PivotAgg::Formula => false,
     };
-    let closing_on = if balance && !dates.is_empty() {
+    let closing_on = if balance && !crate::measures::no_snapshot_date(dates) {
         match crate::measures::snapshot_column(dates, None) {
             Some(d) => Some(d),
             None => {

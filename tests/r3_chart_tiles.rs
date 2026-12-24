@@ -41,8 +41,9 @@ fn write_csv(d: &Path, text_dates: bool) -> TabSource {
     for i in 0..ROWS {
         let branch = BRANCHES[(i / 3 + i / 50) % BRANCHES.len()];
         let product = PRODUCTS[i % PRODUCTS.len()];
-        let day = 1 + (i % 28);
         let month = 1 + (i / 28) % 12;
+        // (December is one report date, so the last date has every branch and product)
+        let day = if month == 12 { 28 } else { 1 + (i % 28) };
         let date = if text_dates { format!("Day {day} of {month}") } else { format!("2026-{month:02}-{day:02}") };
         let balance = ((i * 7_919) % 100_000) as f64 * 1_000.0 + 0.25;
         let rate = 4.0 + ((i * 37) % 900) as f64 / 100.0;
@@ -56,6 +57,15 @@ fn write_csv(d: &Path, text_dates: bool) -> TabSource {
 
 fn table(src: &TabSource, d: &Path) -> DataFrame {
     compile_tab_lazy(src, &[], d).unwrap().collect().unwrap()
+}
+
+/// The rows on the last report date: a balance is read there, never added across dates.
+fn on_last_date(df: &DataFrame) -> DataFrame {
+    df.clone().lazy().filter(col("Report Date").eq(col("Report Date").max())).collect().unwrap()
+}
+
+fn balance(df: &DataFrame) -> f64 {
+    df.column("Balance").unwrap().f64().unwrap().sum().unwrap()
 }
 
 fn sums_by(df: &DataFrame, key: Expr, value: &str) -> HashMap<String, f64> {
@@ -117,7 +127,8 @@ fn r3_explore_charts_equal_polars_over_every_row() {
     let d = dir("numbers");
     let src = write_csv(&d, false);
     let df = table(&src, &d);
-    let total: f64 = df.column("Balance").unwrap().f64().unwrap().sum().unwrap();
+    let last = on_last_date(&df);
+    let total = balance(&last);
     let plan = explore_lazy(compile_tab_lazy(&src, &[], &d).unwrap(), "deposits").unwrap();
     let page = one_page(&plan, "deposits");
     let chart = |k: ChartKind| -> TableChartSpec {
@@ -127,14 +138,14 @@ fn r3_explore_charts_equal_polars_over_every_row() {
         }).unwrap_or_else(|| panic!("no {k:?} tile"))
     };
 
-    // the trend: one point a month (336 dates), each the month's sum
+    // the trend: one point a month, each the balance on the month's last report date
     assert!(plan.tiles.iter().any(|t| matches!(t.kind, ExploreTileKind::Trend { grain: TrendGrain::Month, .. })));
     let trend = chart_of(&chart(ChartKind::Line), &src, &d);
     assert_eq!(trend.categories.len(), 12, "{:?}", trend.categories);
-    let got: f64 = by_category(&trend).values().sum();
-    assert!(close(got, total), "the trend adds up to the table total: {got} vs {total}");
+    let got = trend.values[0][11].unwrap();
+    assert!(close(got, total), "the trend ends on the closing balance: {got} vs {total}");
     let jan = df.clone().lazy().filter(col("Report Date").dt().month().eq(lit(1))).collect().unwrap();
-    let jan_sum: f64 = jan.column("Balance").unwrap().f64().unwrap().sum().unwrap();
+    let jan_sum = balance(&on_last_date(&jan));
     let first = trend.values[0][0].unwrap();
     assert_eq!(trend.categories.first().map(String::as_str), Some("Jan 2026"), "months in calendar order: {:?}", trend.categories);
     assert_eq!(trend.categories.last().map(String::as_str), Some("Dec 2026"));
@@ -143,7 +154,7 @@ fn r3_explore_charts_equal_polars_over_every_row() {
     // the top-10 bar: ten branches and "Other", together the table total; each branch equals Polars
     let bar = chart_of(&chart(ChartKind::Bar), &src, &d);
     let bar_dim = chart(ChartKind::Bar).chart.category.clone();
-    let expected = sums_by(&df, col(bar_dim.as_str()), "Balance");
+    let expected = sums_by(&last, col(bar_dim.as_str()), "Balance");
     let got = by_category(&bar);
     assert_eq!(got.len(), 11, "ten bars and Other: {:?}", bar.categories);
     assert!(got.contains_key("Other"));
@@ -157,17 +168,17 @@ fn r3_explore_charts_equal_polars_over_every_row() {
     // the mix: every part equals Polars, and they add up to the total
     let donut = chart_of(&chart(ChartKind::Donut), &src, &d);
     let dim = chart(ChartKind::Donut).chart.category.clone();
-    let expected = sums_by(&df, col(dim.as_str()), "Balance");
+    let expected = sums_by(&last, col(dim.as_str()), "Balance");
     for (k, v) in by_category(&donut) {
         assert!(close(v, expected[&k]), "{k}: {v} vs {}", expected[&k]);
     }
     assert!(close(by_category(&donut).values().sum(), total));
 
-    // the distribution: every row with a balance is in a bin
+    // the distribution: every deposit of the last date is in a bin
     let hist = chart_of(&chart(ChartKind::Histogram), &src, &d);
     let counted: f64 = hist.values[0].iter().flatten().sum();
     let h = hist.hist.as_ref().expect("bins");
-    assert_eq!(counted as u64 + h.below + h.above, ROWS as u64);
+    assert_eq!(counted as u64 + h.below + h.above, last.height() as u64);
 }
 
 #[test]
@@ -183,9 +194,9 @@ fn r3_a_page_filter_changes_a_chart_tile() {
     }).unwrap();
     let f = PageFilter { id: "f".into(), tab: "deposits".into(), field: "Product".into(), label: "Product".into(), multi: true, model: None };
     let fdr = df.clone().lazy().filter(col("Product").eq(lit("FDR"))).collect().unwrap();
-    let fdr_total: f64 = fdr.column("Balance").unwrap().f64().unwrap().sum().unwrap();
+    let fdr_total = balance(&on_last_date(&fdr));
     let ItemData::Chart(c) = run(ItemSource::Chart { base: src.clone(), steps: Vec::new(), spec: micro_parquet::dashboard::chart_spec_with(&line.chart, &[(f.clone(), vec!["FDR".into()])]) }, Vec::new(), &d) else { panic!() };
-    assert!(close(by_category(&c).values().sum(), fdr_total));
+    assert!(close(c.values[0].last().copied().flatten().unwrap(), fdr_total));
 }
 
 #[test]
@@ -208,14 +219,15 @@ fn r3_an_extended_chart_on_the_dashboard_is_the_chart_from_every_row() {
     let d = dir("extended");
     let src = write_csv(&d, false);
     let df = table(&src, &d);
-    let total: f64 = df.column("Balance").unwrap().f64().unwrap().sum().unwrap();
+    let last = on_last_date(&df);
+    let total = balance(&last);
     let chart = pareto("deposits");
     let ItemData::Extended(e) = run(ItemSource::Extended { base: src.clone(), steps: Vec::new(), chart: chart.clone() }, Vec::new(), &d) else { panic!("not an extended chart") };
     assert_eq!(e.rows, ROWS);
-    let expected = sums_by(&df, col("Branch"), "Balance");
+    let expected = sums_by(&last, col("Branch"), "Balance");
     assert_eq!(expected.len(), BRANCHES.len(), "{:?}", expected.keys());
     assert_eq!(e.pairs.cats.len(), 6, "top 5 and Other: {:?}", e.pairs.cats);
-    let expected = sums_by(&df, col("Branch"), "Balance");
+    let expected = sums_by(&last, col("Branch"), "Balance");
     for (k, v) in e.pairs.cats.iter().zip(&e.pairs.v1) {
         if k != "Other" {
             assert!(close(*v, expected[k]), "{k}");
@@ -230,7 +242,7 @@ fn r3_an_extended_chart_on_the_dashboard_is_the_chart_from_every_row() {
     let ItemData::Extended(e) = run(ItemSource::Extended { base: src.clone(), steps: Vec::new(), chart }, vec![(f, vec!["DPS".into()])], &d) else { panic!() };
     let dps = df.clone().lazy().filter(col("Product").eq(lit("DPS"))).collect().unwrap();
     assert_eq!(e.rows, dps.height());
-    assert!(close(e.pairs.v1.iter().sum(), dps.column("Balance").unwrap().f64().unwrap().sum().unwrap()));
+    assert!(close(e.pairs.v1.iter().sum(), balance(&on_last_date(&dps))));
 }
 
 #[test]

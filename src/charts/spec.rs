@@ -536,6 +536,9 @@ impl DrillLevel {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct ChartSpec {
+    /// The balances read on their last date (`closing::mark`): worked out from the table for each calculation, never saved.
+    #[serde(skip)]
+    pub closing: Vec<super::closing::ClosingColumn>,
     // ---- Phase 6 fields (names and meaning unchanged) ----
     pub category: String,
     pub series: Option<String>,
@@ -780,6 +783,7 @@ pub const INSIDE_MIN_PCT_DEFAULT: f64 = 5.0;
 impl Default for ChartSpec {
     fn default() -> Self {
         Self {
+            closing: Vec::new(),
             category: String::new(),
             series: None,
             value: None,

@@ -145,6 +145,7 @@ impl MicroParquetApp {
         subw.set_clip_rect(wells_area.intersect(ui.clip_rect()));
         ui.painter().rect_filled(wells_area.shrink2(egui::vec2(0.0, 0.0)), 0.0, m.canvas);
         egui::ScrollArea::vertical().id_salt("piv_wells").auto_shrink([false, false]).show(&mut subw, |ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             let rows: Vec<String> = spec.rows.clone();
             let cols: Vec<String> = spec.columns.clone();
             let values: Vec<String> = spec.values.iter().map(|v| v.chip()).collect();
@@ -165,6 +166,16 @@ impl MicroParquetApp {
         field_list::drag_label(ui.ctx(), m);
     }
 
+    /// Whether the pivot's table is a fact table of the model (it reads from a lookup).
+    fn active_pivot_reads_fact(&self) -> bool {
+        let Some(tab) = self.tabs.get(self.active_tab) else {
+            return false;
+        };
+        // the model's key of the table the pivot was made on
+        let origin = self.pivot_origin_tab(tab.id).unwrap_or(tab.id);
+        self.project.keys.get(&origin).is_some_and(|k| self.project.model.is_data_tab(k))
+    }
+
     /// The title of the table the pivot reads: the data tab it was made on, else the tab's own title.
     fn pivot_source_title(&self, tab: &TabState) -> String {
         let key = self.pivot_data_tab(tab.id);
@@ -173,6 +184,7 @@ impl MicroParquetApp {
     }
 
     fn pivot_field_tree(&mut self, ui: &mut egui::Ui, m: &Mc, table: &str, fields: &[(String, FieldKind)], acts: &mut Vec<PivotAct>) {
+        ui.spacing_mut().item_spacing = egui::Vec2::ZERO; // the gaps are the prototype's own
         // a search opens every group and keeps the fields whose name (or whose table's name) has the text
         let q = self.shell6.pivots_page.search.trim().to_string();
         let searching = !q.is_empty();
@@ -183,7 +195,8 @@ impl MicroParquetApp {
         let folded = self.shell6.pivots_page.tree_folded && !searching;
         if !searching || any_here {
             found = true;
-            if tree_group_line(ui, m, table, "Table", folded, None).clicked() {
+            let kind = if self.active_pivot_reads_fact() { "Fact" } else { "Table" };
+            if tree_group_line(ui, m, table, kind, folded, None).clicked() {
                 acts.push(PivotAct::Inspector(InspectorAct::ToggleTree));
             }
         }
@@ -683,7 +696,7 @@ fn field_line(ui: &mut egui::Ui, m: &Mc, name: &str, shown: &str, sign: &str, le
     let pills_w = n * theme::PIV_RCFV + (n - 1.0).max(0.0) * theme::PIV_RCFV_GAP;
     let text_x = r.left() + theme::PIV_FIELD_PAD.x + theme::PIV_FIELD_SIGN_GAP + theme::PIV_FIELD_SIGN + 2.0;
     let text_w = (r.right() - theme::PIV_FIELD_PAD.x - pills_w - theme::PIV_RCFV_LEFT - text_x).max(20.0);
-    let g = galley(ui, shown, theme::PIV_TREE_TEXT, theme::family_medium(), ink, Some(text_w));
+    let g = galley(ui, shown, theme::PIV_TREE_TEXT, egui::FontFamily::Proportional, ink, Some(text_w));
     ui.painter().galley(egui::pos2(text_x, r.center().y - g.size().y * 0.5), g, ink);
     if let Some(why) = refusal {
         resp.on_hover_text(why);

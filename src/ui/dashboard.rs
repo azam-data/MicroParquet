@@ -837,8 +837,6 @@ impl MicroParquetApp {
         out
     }
 
-    /// A pivot as a table (Nested, with its indents, when the pivot is Nested). A click on a row label comes back as
-    /// (the Rows field it belongs to, its text); the labels are buttons without a frame, named "Row <item> <text>".
     /// A pivot item's cell as the screen shows it. `k` is the value column (None for a label column): money is shown in the
     /// item's unit, counts whole, the rest as they are. R12: the report's PDF writes the same words.
     pub(crate) fn dash_cell_text(t: &TableData, s: &polars::prelude::Series, i: usize, k: Option<usize>, unit: ItemUnit) -> String {
@@ -852,112 +850,6 @@ impl MicroParquetApp {
             Ok(AnyValue::StringOwned(v)) => v.to_string(),
             Ok(v) => format!("{}", v),
         }
-    }
-
-    pub(crate) fn draw_dash_table(ui: &mut egui::Ui, id: &str, t: &TableData, unit: ItemUnit, rects: &mut Vec<(String, egui::Rect)>) -> (Option<(usize, String)>, Option<(usize, String, Option<Vec<Option<String>>>)>) {
-        let text = |s: &polars::prelude::Series, i: usize, k: Option<usize>| -> String { Self::dash_cell_text(t, s, i, k, unit) };
-        let mut clicked: Option<(usize, String)> = None;
-        // Phase 13: a double-click on a value cell asks for the rows behind it
-        let mut cell_hit: Option<(usize, String, Option<Vec<Option<String>>>)> = None;
-        let mut cell_rects: Vec<(String, egui::Rect)> = Vec::new();
-        let cols: Vec<_> = t.df.get_columns().iter().collect();
-        let mut label = |ui: &mut egui::Ui, shown: String, plain: &str, level: usize, clicked: &mut Option<(usize, String)>| {
-            if plain.is_empty() {
-                ui.label(shown);
-                return;
-            }
-            let r = ui.add(egui::Label::new(shown).sense(egui::Sense::click())).on_hover_text("Click to filter the page by this row");
-            rects.push((format!("Row {} {}", id, plain), r.rect));
-            if r.clicked() {
-                *clicked = Some((level, plain.to_string()));
-            }
-        };
-        let pal = micro_parquet::design::active_palette(ui.visuals().dark_mode);
-        let head_col = theme::rgb(pal.text.secondary);
-        let ink_col = theme::rgb(pal.text.primary);
-        // a card cut off at its edge must show that it scrolls: thin bars that stay visible, not egui's hover-only ones
-        let mut bars = egui::style::ScrollStyle { foreground_color: true, ..egui::style::ScrollStyle::thin() };
-        bars.dormant_background_opacity = 0.0;
-        bars.dormant_handle_opacity = theme::DASH_SCROLL_DORMANT;
-        theme::no_scroll_effects(&mut bars);
-        ui.spacing_mut().scroll = bars;
-        egui::ScrollArea::both().id_salt(("dash_table", id.to_string())).auto_shrink([false, false]).show(ui, |ui| {
-            // DS2.4 Table v2: no zebra stripes, clean breathing room, right-aligned tabular numbers, bold totals row.
-            egui::Grid::new(("dash_grid", id.to_string())).striped(false).spacing(egui::vec2(micro_parquet::design::spacing::LG, 4.0)).show(ui, |ui| {
-                match &t.nested {
-                    Some(n) => {
-                        ui.label(theme::semibold(n.label_header.clone()).size(micro_parquet::design::type_scale::SMALL).color(head_col));
-                        for (k, c) in n.values.get_columns().iter().enumerate() {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(k), unit)).size(micro_parquet::design::type_scale::SMALL).color(head_col));
-                            });
-                        }
-                        ui.end_row();
-                        for (i, r) in n.rows.iter().enumerate().take(300) {
-                            let is_total = r.is_subtotal() || r.label == micro_parquet::pivot_table::GRAND_TOTAL_LABEL;
-                            let plain = if is_total { "" } else { r.label.as_str() };
-                            let shown = format!("{}{}", "\u{a0}\u{a0}".repeat(r.level), r.label);
-                            if is_total {
-                                ui.label(theme::semibold(shown).color(ink_col));
-                            } else {
-                                label(ui, shown, plain, r.level, &mut clicked);
-                            }
-                            let line_blank = r.is_blank();
-                            for (k, c) in n.values.get_columns().iter().enumerate() {
-                                let val_str = text(c, i, Some(k));
-                                let rich = if is_total { theme::semibold(val_str).color(ink_col) } else { egui::RichText::new(val_str).color(ink_col) };
-                                let cell = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.add(egui::Label::new(rich).sense(egui::Sense::click()))
-                                }).inner;
-                                cell_rects.push((format!("Cell {} {} {}", id, i, c.name()), cell.rect));
-                                if cell.double_clicked() && !line_blank {
-                                    cell_hit = Some((i, c.name().to_string(), Some(r.keys.clone())));
-                                }
-                            }
-                            ui.end_row();
-                        }
-                    }
-                    None => {
-                        for (ci, c) in cols.iter().enumerate() {
-                            if ci < t.label_columns {
-                                ui.label(theme::semibold(c.name().to_string()).size(micro_parquet::design::type_scale::SMALL).color(head_col));
-                            } else {
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.label(theme::semibold(heading_with_unit(c.name(), t.kind_of(ci - t.label_columns), unit)).size(micro_parquet::design::type_scale::SMALL).color(head_col));
-                                });
-                            }
-                        }
-                        ui.end_row();
-                        for i in 0..t.df.height().min(300) {
-                            let row_is_total = cols.first().is_some_and(|c| text(c, i, None) == micro_parquet::pivot_table::GRAND_TOTAL_LABEL);
-                            for (ci, c) in cols.iter().enumerate() {
-                                let s = text(c, i, ci.checked_sub(t.label_columns));
-                                if ci < t.label_columns {
-                                    let plain = if s == micro_parquet::pivot_table::GRAND_TOTAL_LABEL { "" } else { s.as_str() };
-                                    if row_is_total {
-                                        ui.label(theme::semibold(s).color(ink_col));
-                                    } else {
-                                        label(ui, s.clone(), plain, ci, &mut clicked);
-                                    }
-                                } else {
-                                    let rich = if row_is_total { theme::semibold(s).color(ink_col) } else { egui::RichText::new(s).color(ink_col) };
-                                    let cell = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        ui.add(egui::Label::new(rich).sense(egui::Sense::click())).on_hover_text("Double-click to see the rows behind this number")
-                                    }).inner;
-                                    cell_rects.push((format!("Cell {} {} {}", id, i, c.name()), cell.rect));
-                                    if cell.double_clicked() {
-                                        cell_hit = Some((i, c.name().to_string(), None));
-                                    }
-                                }
-                            }
-                            ui.end_row();
-                        }
-                    }
-                }
-            });
-        });
-        rects.extend(cell_rects);
-        (clicked, cell_hit)
     }
 }
 

@@ -555,7 +555,7 @@ fn messages_keeps_the_last_fifty_newest_first() {
 fn blank_cells_show_a_muted_dash_never_the_word_null() {
     use crate::ui::layout_tests::collect_painted;
     use polars::prelude::{NamedFrom, Series};
-    let tk = theme::LIGHT;
+    let tk = *theme::tokens(false);
     for (ppp, w, h) in SCREENS {
         let mut app = test_app("r6blank");
         let df = DataFrame::new(vec![
@@ -924,7 +924,7 @@ fn a_60_character_title_and_a_7_digit_count_keep_the_tag_off_the_title_line_and_
     let title60 = "T".repeat(60);
     for (ppp, w, h) in [(1.05, 1219.05, 685.71), (0.8, 1600.0, 900.0)] {
         let (ctx, input) = screen(ppp, w, h);
-        let tk = theme::LIGHT;
+        let tk = *theme::tokens(false);
         let mut app = test_app("p4row");
         let _ = &mut app;
         // the width a panel gives a step row (316 less the margins, the rail and the card padding)
@@ -1002,12 +1002,13 @@ fn the_conditional_column_dialog_offers_a_column_on_the_right_and_a_blank_result
             p = Some(collect_painted(&out.shapes));
         }
         let p = p.expect("frames");
-        let r = assert_dialog_fits(&ctx, "\u{E3D4} Add Conditional Column (IF / ELSE IF / ELSE)", &what);
-        let has = |t: &str| p.boxes.iter().any(|(x, b)| x.contains(t) && inside(*b, r.window));
+        let window = theme::dialog_report(&ctx, "Add Column \u{b7} Conditional Column (IF / ELSE)").map(|r| r.window).unwrap_or_else(|| panic!("{what}: the window was not drawn"));
+        assert!(inside(window, ctx.content_rect()), "{what}: the window {window:?} fits the screen");
+        let has = |t: &str| p.boxes.iter().any(|(x, b)| x.contains(t) && inside(*b, window));
         assert!(has("column"), "{what}: the right-hand side says it is a column");
         assert!(has("Amount"), "{what}: and shows the chosen column");
         assert!(has("If either side of a rule is blank"), "{what}: the blank result is offered");
-        assert!(has("blank") && has("this value") && has("no match"), "{what}: its three choices in {:?}: {:?}", r.window, p.boxes.iter().filter(|(_, b)| b.intersects(r.window)).collect::<Vec<_>>());
+        assert!(has("blank") && has("this value") && has("no match"), "{what}: its three choices in {:?}: {:?}", window, p.boxes.iter().filter(|(_, b)| b.intersects(window)).collect::<Vec<_>>());
         // the step the dialog makes carries both
         match app.tool_step(&ActiveToolModal::ConditionalCol) {
             Some(TransformStep::ConditionalColumn { rules, blank_result, .. }) => {
@@ -1016,7 +1017,6 @@ fn the_conditional_column_dialog_offers_a_column_on_the_right_and_a_blank_result
             }
             other => panic!("{what}: {other:?}"),
         }
-        eprintln!("{what}: dialog {:?} body {:?}", r.window, r.body);
     }
 }
 

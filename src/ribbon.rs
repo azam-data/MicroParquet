@@ -50,8 +50,6 @@ impl RibbonTab {
 /// Why an item is dimmed: what it waits for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Later {
-    /// In the prototype, not built in the app yet.
-    NotBuilt,
     /// The prototype has it, but the app has no error cells to remove.
     NoErrorCells,
 }
@@ -59,7 +57,6 @@ pub enum Later {
 impl Later {
     pub fn note(self) -> &'static str {
         match self {
-            Later::NotBuilt => "Not in the app yet: this is in the v6 design and still to be built.",
             Later::NoErrorCells => "This app has no error cells: a value that cannot be read is left blank and listed in the load problems. Use Filter rows to remove blanks.",
         }
     }
@@ -140,10 +137,6 @@ fn primary(label: &'static str, id: CommandId) -> Item {
     Item::Button { label, act: Act::Cmd(id), style: Style::Primary }
 }
 
-fn later(label: &'static str) -> Item {
-    Item::Button { label, act: Act::Later(Later::NotBuilt), style: Style::Plain }
-}
-
 fn menu(label: &'static str, title: &'static str, size: MenuSize, lines: Vec<Line>) -> Item {
     Item::Menu { label, title, size, lines, style: Style::Plain }
 }
@@ -207,7 +200,6 @@ pub fn items(tab: RibbonTab) -> Vec<Item> {
         RibbonTab::AddColumn => vec![
             primary("fx Calculated Column", I::CalcColumn),
             b("IF/ELSE Conditional", I::Conditional),
-            later("Column from Examples"),
             b("Bin / Bucket", I::BinColumn),
             b("Index Column", I::IndexColumn),
             b("Duplicate Column", I::DuplicateColumn),

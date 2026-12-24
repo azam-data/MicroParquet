@@ -31,6 +31,8 @@ pub mod words {
     pub const VS_LAST_YEAR: &str = "vs same period last year";
     pub const NO_CARDS: &str = "No KPI cards yet. Press + KPI from a column\u{2026} to make one from any open table, or + New KPI card to make one from a measure.";
     pub const NEW_TITLE: &str = "New KPI card";
+    /// The titles a card has before its owner gives it one (here and from the dashboard's "+ KPI Metric Card").
+    pub const NEW_TITLES: [&str; 2] = [NEW_TITLE, crate::ui::v6::dashboard::words::NEW_KPI];
     pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to change a card.";
     pub const NEED_TABLE: &str = "Open a table first: a card is worked out on one.";
     pub const WORKING: &str = "\u{2026}";
@@ -317,7 +319,7 @@ impl MicroParquetApp {
         let w = g.size().x;
         ui.painter().galley(egui::pos2(x, cy - g.size().y / 2.0), g, c.text);
         x += w + theme::KPIS_BAR_GAP;
-        let tail = format!("{} cards \u{b7} {}", count, words::COUNT_TAIL);
+        let tail = format!("{} card{} \u{b7} {}", count, if count == 1 { "" } else { "s" }, words::COUNT_TAIL);
         let g = galley(ui, &tail, theme::KPIS_BAR_TEXT, egui::FontFamily::Proportional, c.muted, Some((bar.width() - x - 2.0 * theme::KPIS_BAR_PAD_X).max(1.0)));
         ui.painter().galley(egui::pos2(x, cy - g.size().y / 2.0), g, c.muted);
         // the buttons, from the right
@@ -454,6 +456,14 @@ impl MicroParquetApp {
         if let Err(e) = insp::apply_edit(spec, &edit, &ctx) {
             self.shell6.kpis_page.inspector.notice = e;
             return;
+        }
+        // a card still called "New KPI card" takes the name of the measure picked for it
+        if let (KpiEdit::Source(source, ..), true) = (&edit, words::NEW_TITLES.contains(&spec.title.as_str())) {
+            match source {
+                KpiSource::Measure(name) => spec.title = name.replace('_', " "),
+                KpiSource::Value { value, .. } if !value.field.is_empty() => spec.title = value.field.replace('_', " "),
+                KpiSource::Value { .. } => {}
+            }
         }
         if let KpiEdit::Title(t) = &edit {
             if item.title_override.is_some() {

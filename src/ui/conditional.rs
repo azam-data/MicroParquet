@@ -12,6 +12,10 @@ pub struct CondState {
     pub blank_choice: BlankChoice,
     /// The text for `BlankChoice::Value`.
     pub blank_text: String,
+    /// The table the step is added to, for the live preview (read again for another table or step).
+    pub table: Option<crate::ui::v6::data_tools::DataToolState>,
+    /// Which table that is: the tab, the step being edited and the tab's steps.
+    pub table_of: String,
     /// Where the value pickers' buttons were drawn (tests).
     pub pick_buttons: Vec<(usize, egui::Rect)>,
 }
@@ -36,6 +40,22 @@ impl CondState {
         }
     }
 
+    /// Why the step cannot be added yet; the engine says the rest in the preview.
+    fn missing(&self, taken: impl Fn(&str) -> bool) -> Option<String> {
+        let name = self.new_col.trim();
+        if name.is_empty() {
+            return Some("Give the new column a name.".to_string());
+        }
+        if taken(name) {
+            return Some(format!("The table already has a column '{name}'."));
+        }
+        self.rules.iter().find_map(|r| match (r.col_name.is_empty(), matches!(r.op, FilterOp::IsNull | FilterOp::IsNotNull) || !r.compare_val.trim().is_empty() || !r.values.is_empty()) {
+            (true, _) => Some("Pick the column each rule reads.".to_string()),
+            (_, false) => Some(if r.compare_is_col { "Pick the column to compare with." } else { "Give each rule a value to compare with." }.to_string()),
+            _ => None,
+        })
+    }
+
     /// Loads a step's choice into the dialog.
     pub fn set_blank_rule(&mut self, rule: &BlankRule) {
         match rule {
@@ -52,19 +72,14 @@ impl CondState {
 impl Default for CondState {
     fn default() -> Self {
         Self {
-            new_col: "Custom_Flag".to_string(),
-            rules: vec![CondRule {
-                        col_name: "Acstat".to_string(),
-                        op: FilterOp::Eq,
-                        compare_val: "DMT".to_string(),
-                        output_val: "Dormant".to_string(),
-                        compare_is_col: false,
-                        values: Vec::new(),
-                    }],
-            fallback: "Active/Other".to_string(),
+            new_col: "New_Category".to_string(),
+            rules: vec![CondRule { col_name: String::new(), op: FilterOp::Eq, compare_val: String::new(), output_val: String::new(), compare_is_col: false, values: Vec::new() }],
+            fallback: "Other".to_string(),
             as_float: false,
             blank_choice: BlankChoice::Blank,
             blank_text: String::new(),
+            table: None,
+            table_of: String::new(),
             pick_buttons: Vec::new(),
         }
     }
@@ -103,98 +118,91 @@ pub fn normalize_rule_pick(r: &mut CondRule) {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
+    /// v6: the prototype's Conditional Column window (`renderAddColumnDialog`, kind 'conditional'), with what the app had before: every
+    /// comparison, values picked from the column's list, a comparison with another column, a number as the result and what a blank gives.
     pub(crate) fn render_conditional_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
+        use crate::ui::v6::add_column::{ink_of, input, label, preview, sheet, small_bold, text_field, Sheet};
         let tk = *theme::tokens(self.dark_mode);
+        let ink = ink_of(self.dark_mode);
         let mut picker = std::mem::take(&mut self.picker);
         let totals = self.picker_totals.clone();
         let sort_lists = self.sort_lists.lists.clone();
         let calendar = self.calendar();
         let mut ask_values: Option<(String, Option<String>)> = None;
         let mut picker_buttons_seen: Vec<(usize, egui::Rect)> = Vec::new();
-        theme::modal("\u{E3D4} Add Conditional Column (IF / ELSE IF / ELSE)")
-            .collapsible(false)
-            .default_width(theme::COND_BODY_W + 2.0 * theme::SPACE_M + theme::DIALOG_SCROLL_BAR_ALLOWANCE)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    // the rows wrap inside this width instead of running out of the dialog
-                    ui.set_max_width(theme::COND_BODY_W);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("New Column Name:");
-                        ui.text_edit_singleline(&mut self.cond.new_col);
-                        crate::ui::kit::controls::checkbox(ui, &mut self.cond.as_float, "Output as Numeric (Float64)");
-                    });
-                    ui.separator();
 
-                    let mut remove_idx = None;
-                    for (idx, rule) in self.cond.rules.iter_mut().enumerate() {
+        // the table before this step, and its first rows with the new column
+        let at = self.editing.as_ref().filter(|e| e.tool == ActiveToolModal::ConditionalCol).map(|e| e.index);
+        let (table_name, table_of) = self.tabs.get(self.active_tab).map(|t| (t.title.clone(), format!("{} {at:?} {:?}", t.id, t.steps))).unwrap_or_default();
+        let mut cond = std::mem::take(&mut self.cond);
+        if cond.table.is_none() || (cond.table_of != table_of && !cond.table_of.is_empty()) {
+            cond.table = Some(self.table_before(at));
+        }
+        cond.table_of = table_of;
+        let mut table = cond.table.take().unwrap_or_default();
+        table.follow(cond.rules.first().map(|r| r.col_name.as_str()).unwrap_or_default());
+        let missing = cond.missing(|n| table.has(n));
+        let step = TransformStep::ConditionalColumn { new_col: cond.new_col.trim().to_string(), rules: cond.rules.clone(), fallback: cond.fallback.clone(), output_as_float: cond.as_float, blank_result: cond.blank_rule() };
+        if missing.is_none() {
+            table.refresh_preview(&step, self);
+        }
+        let shown = table.take_preview();
+        let new_col = cond.new_col.clone();
+        let ready = missing.is_none() && shown.as_ref().is_none_or(|(_, p)| p.is_ok());
+
+        let (close, go) = sheet(
+            ctx,
+            &ink,
+            &Sheet { heading: "Conditional Column (IF / ELSE)", table: &table_name, new_col: &new_col, ready },
+            &mut |ui| {
+                text_field(ui, "New Column Name", &mut cond.new_col, false, &ink);
+                ui.add_space(theme::AC_LABEL_GAP);
+                crate::ui::kit::controls::checkbox(ui, &mut cond.as_float, "The result is a number");
+                ui.add_space(theme::AC_FIELD_GAP);
+                label(ui, "IF / ELSE IF Clauses", &ink);
+                let mut remove_idx = None;
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(theme::AC_CHIP_GAP, theme::AC_CHIP_GAP);
+                    for (idx, rule) in cond.rules.iter_mut().enumerate() {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(if idx == 0 { "IF" } else { "ELSE IF" });
-                            theme::sized_combo(ui, theme::COND_COMBO_W, |ui| {
-                                crate::ui::colpick::SearchCombo::from_id_salt(format!("cc_col_{}", idx))
-                                    .width(theme::COND_COMBO_W)
-                                    .selected_text(&rule.col_name)
-                                    .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                        for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                            ui.selectable_value(&mut rule.col_name, c.clone(), c);
-                                        }
-                                    });
-                            });
-                            theme::sized_combo(ui, theme::COND_OP_W, |ui| {
-                                crate::ui::kit::controls::combo::from_id_salt(format!("cc_op_{}", idx))
-                                    .width(theme::COND_OP_W)
-                                    .selected_text(rule.op.label())
-                                    .show_ui(ui, |ui| {
-                                        for op in FilterOp::all() {
-                                            ui.selectable_value(&mut rule.op, *op, op.label());
-                                        }
-                                    });
+                            let word = egui::RichText::new(if idx == 0 { "IF" } else { "ELSE" }).font(egui::FontId::new(theme::AC_RULE_WORD, theme::family_semibold())).color(ink.accent);
+                            ui.add_sized([theme::AC_RULE_WORD_W, ui.spacing().interact_size.y], egui::Label::new(word));
+                            column_combo(ui, format!("cc_col_{idx}"), theme::AC_RULE_COL_W, &mut rule.col_name, &avail_cols);
+                            theme::sized_combo(ui, theme::AC_RULE_OP_W, |ui| {
+                                crate::ui::kit::controls::combo::from_id_salt(format!("cc_op_{idx}")).width(theme::AC_RULE_OP_W).selected_text(short_op(rule.op)).show_ui(ui, |ui| {
+                                    for op in FilterOp::all() {
+                                        ui.selectable_value(&mut rule.op, *op, op.label());
+                                    }
+                                });
                             });
                             if !matches!(rule.op, FilterOp::IsNull | FilterOp::IsNotNull) {
                                 // the right-hand side: a value, or another column
-                                theme::sized_combo(ui, theme::COND_KIND_W, |ui| {
-                                    crate::ui::kit::controls::combo::from_id_salt(format!("cc_rhs_{}", idx))
-                                        .width(theme::COND_KIND_W)
-                                        .selected_text(if rule.compare_is_col { "column" } else { "value" })
-                                        .show_ui(ui, |ui| {
-                                            ui.selectable_value(&mut rule.compare_is_col, false, "value");
-                                            ui.selectable_value(&mut rule.compare_is_col, true, "column");
-                                        });
+                                theme::sized_combo(ui, theme::AC_RULE_KIND_W, |ui| {
+                                    crate::ui::kit::controls::combo::from_id_salt(format!("cc_rhs_{idx}")).width(theme::AC_RULE_KIND_W).selected_text(if rule.compare_is_col { "column" } else { "value" }).show_ui(ui, |ui| {
+                                        ui.selectable_value(&mut rule.compare_is_col, false, "value");
+                                        ui.selectable_value(&mut rule.compare_is_col, true, "column");
+                                    });
                                 });
                                 if rule.compare_is_col {
-                                    theme::sized_combo(ui, theme::COND_COMBO_W, |ui| {
-                                        crate::ui::colpick::SearchCombo::from_id_salt(format!("cc_cmp_{}", idx))
-                                            .width(theme::COND_COMBO_W)
-                                            .selected_text(if rule.compare_val.is_empty() { "choose a column" } else { rule.compare_val.as_str() })
-                                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                                    ui.selectable_value(&mut rule.compare_val, c.clone(), c);
-                                                }
-                                            });
-                                    });
+                                    column_combo(ui, format!("cc_cmp_{idx}"), theme::AC_RULE_COL_W, &mut rule.compare_val, &avail_cols);
                                 } else if is_rule_pick_op(rule.op) {
                                     if picker.owner == Some(idx) && picker.field != rule.col_name {
                                         picker.owner = None;
                                     }
                                     let n = rule_selection(rule).len();
                                     let label = format!("{}  \u{25be}", micro_parquet::value_picker::picker_summary(n, false, totals.get(&rule.col_name).copied()));
-                                    let b = ui.add(egui::Button::new(label).min_size(egui::vec2(theme::FIELD_W_PICK, 0.0)));
+                                    let b = ui.add(egui::Button::new(label).min_size(egui::vec2(theme::AC_RULE_VALUE_W, 0.0)));
                                     picker_buttons_seen.push((idx, b.rect));
                                     if b.clicked() && picker.toggle(idx, &rule.col_name) {
                                         ask_values = Some((rule.col_name.clone(), None));
                                     }
                                 } else {
-                                    ui.add(egui::TextEdit::singleline(&mut rule.compare_val).desired_width(theme::FIELD_W_S));
+                                    ui.add(egui::TextEdit::singleline(&mut rule.compare_val).font(egui::FontId::monospace(theme::AC_TABLE_TEXT)).desired_width(theme::AC_RULE_VALUE_W - 2.0 * theme::AC_CARD_PAD));
                                 }
                             }
-                            ui.label("THEN");
-                            ui.add(
-                                egui::TextEdit::singleline(&mut rule.output_val)
-                                    .desired_width(theme::FIELD_W_S),
-                            );
-                            if ui.small_button("\u{E4F6}").clicked() {
+                            ui.label(small_bold("THEN", ink.muted));
+                            ui.add(egui::TextEdit::singleline(&mut rule.output_val).hint_text("result").desired_width(theme::AC_RULE_VALUE_W - 2.0 * theme::AC_CARD_PAD));
+                            if ui.add(egui::Button::new(egui::RichText::new(theme::ph::X).color(ink.muted)).frame(false)).on_hover_text("Remove this clause").clicked() {
                                 remove_idx = Some(idx);
                             }
                         });
@@ -214,56 +222,70 @@ impl MicroParquetApp {
                             }
                         }
                     }
-                    if let Some(i) = remove_idx {
-                        if self.cond.rules.len() > 1 {
-                            self.cond.rules.remove(i);
-                        }
+                    if ui.button("+ Add Clause").clicked() {
+                        let (col_name, op) = cond.rules.last().map(|r| (r.col_name.clone(), r.op)).unwrap_or((avail_cols.first().cloned().unwrap_or_default(), FilterOp::Eq));
+                        cond.rules.push(CondRule { col_name, op, compare_val: String::new(), output_val: String::new(), compare_is_col: false, values: Vec::new() });
                     }
-                    if ui.button("\u{E3D4} Add ELSE IF Branch").clicked() {
-                        self.cond.rules.push(CondRule {
-                            col_name: avail_cols.first().cloned().unwrap_or_default(),
-                            op: FilterOp::Eq,
-                            compare_val: String::new(),
-                            output_val: String::new(),
-                            compare_is_col: false,
-                            values: Vec::new(),
-                        });
+                });
+                if let Some(i) = remove_idx.filter(|_| cond.rules.len() > 1) {
+                    cond.rules.remove(i);
+                    picker.owner = None;
+                }
+                ui.add_space(theme::AC_FIELD_GAP);
+                label(ui, "ELSE (Fallback Output)", &ink);
+                input(ui, &mut cond.fallback, false);
+                ui.add_space(theme::AC_FIELD_GAP);
+                // a blank on either side of a rule (a column that is empty) is not "no": it gets its own result
+                label(ui, "If either side of a rule is blank, the result is", &ink);
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut cond.blank_choice, BlankChoice::Blank, "blank");
+                    ui.selectable_value(&mut cond.blank_choice, BlankChoice::Value, "this value");
+                    if cond.blank_choice == BlankChoice::Value {
+                        ui.add(egui::TextEdit::singleline(&mut cond.blank_text).desired_width(theme::FIELD_W_S));
                     }
-                    ui.horizontal(|ui| {
-                        ui.label("ELSE (Fallback Value):");
-                        ui.text_edit_singleline(&mut self.cond.fallback);
-                    });
-                    // a blank on either side of a rule (a column that is empty) is not "no":
-                    // it gets its own result
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("If either side of a rule is blank, the result is:");
-                        ui.selectable_value(&mut self.cond.blank_choice, BlankChoice::Blank, "blank");
-                        ui.selectable_value(&mut self.cond.blank_choice, BlankChoice::Value, "this value");
-                        if self.cond.blank_choice == BlankChoice::Value {
-                            ui.add(egui::TextEdit::singleline(&mut self.cond.blank_text).desired_width(theme::FIELD_W_S));
-                        }
-                        ui.selectable_value(&mut self.cond.blank_choice, BlankChoice::Skip, "no match (try the next rule)")
-                            .on_hover_text("What steps saved before this choice existed do: a blank never matches, so the next rule or ELSE decides.");
-                    });
+                    ui.selectable_value(&mut cond.blank_choice, BlankChoice::Skip, "no match (try the next rule)").on_hover_text("What steps saved before this choice existed do: a blank never matches, so the next rule or ELSE decides.");
                 });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E182} Add Column").clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::ConditionalCol).map(|s| (s, false));
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-            });
+                if let Some(why) = &missing {
+                    ui.add_space(theme::AC_FIELD_GAP);
+                    ui.label(egui::RichText::new(why).size(theme::AC_TABLE_TEXT).color(ink.muted));
+                }
+            },
+            &mut |ui| {
+                if missing.is_none() {
+                    preview(ui, None, shown.as_ref().map(|(_, p)| p), &ink);
+                }
+            },
+        );
+        table.keep_preview(shown);
+        cond.table = Some(table);
+        cond.pick_buttons = picker_buttons_seen;
+        self.cond = cond;
         self.picker = picker;
-        self.cond.pick_buttons = picker_buttons_seen;
         if let Some((field, search)) = ask_values {
             self.picker.field = field;
             self.picker_request(search);
         }
-        ModalOutcome { close: close_modal, step: step_to_apply }
+        let step = if go { self.tool_step(&ActiveToolModal::ConditionalCol).map(|s| (s, false)) } else { None };
+        if close || go {
+            self.cond.table = None;
+            self.cond.table_of.clear();
+        }
+        ModalOutcome { close: close || go, step }
     }
+}
+
+fn column_combo(ui: &mut egui::Ui, id: String, width: f32, value: &mut String, columns: &[String]) {
+    theme::sized_combo(ui, width, |ui| {
+        crate::ui::colpick::SearchCombo::from_id_salt(id).width(width).selected_text(if value.is_empty() { "column\u{2026}" } else { value.as_str() }).show_ui(ui, columns.len(), |ui, q| {
+            for c in columns.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
+                ui.selectable_value(value, c.clone(), c);
+            }
+        });
+    });
+}
+
+/// The comparison as the closed list shows it: ">=" of ">= (Greater or Equal)".
+fn short_op(op: FilterOp) -> &'static str {
+    let l = op.label();
+    if l.starts_with(['=', '!', '<', '>']) { l.split(" (").next().unwrap_or(l) } else { l }
 }

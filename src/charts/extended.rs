@@ -239,6 +239,23 @@ pub struct ExtendedData {
     pub notes: Vec<String>,
 }
 
+/// `compute_extended` with every balance read on its last date, never added across dates (`closing`): the way each page works a chart out.
+pub fn compute_closing(lf: LazyFrame, chart: &SavedExtendedChart, roles: &crate::treat_as::Roles) -> anyhow::Result<ExtendedData> {
+    let schema = lf.clone().collect_schema().map_err(|e| anyhow::anyhow!("The columns of the chart's table could not be read: {e}"))?;
+    let used = |w: &[Well]| -> Vec<String> { wells(&chart.kind).iter().filter(|d| w.contains(&d.well)).map(|d| chart.column(d.well).to_string()).filter(|c| !c.is_empty()).collect() };
+    let mut values = used(&[Well::Value, Well::Value2, Well::Target]);
+    if !chart.weight_col.is_empty() && values.iter().any(|c| chart.is_rate(c)) {
+        values.push(chart.weight_col.clone());
+    }
+    let closing = super::closing::columns_of(&schema, roles, values);
+    let date = closing.first().map(|c| c.date.clone()).unwrap_or_default();
+    let periods: Vec<(String, String)> = used(&[Well::Category, Well::Level2, Well::Date]).into_iter().filter(|c| *c == date).map(|c| (c, "date".to_string())).collect();
+    let (lf, notes) = super::closing::on_last_date(lf, &closing, &periods)?;
+    let mut data = compute_extended(lf, chart)?;
+    data.notes.extend(notes);
+    Ok(data)
+}
+
 /// The numbers of `chart` over `lf` (the tab after its steps and the page's filters): only its own columns are read, and every row is.
 /// The columns must be named and present; a chart never picks a column by itself here (`resolve` does, in the studio).
 pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Result<ExtendedData> {

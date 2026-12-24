@@ -40,6 +40,8 @@ pub(crate) struct PyCols {
     pub cols: Vec<(String, bool, bool)>,
     pub value: Option<ScriptValue>,
     pub rate: Option<ScriptValue>,
+    /// The balance columns and the date they are on: a script reads them on the last date, never added across dates.
+    pub closing: Vec<micro_parquet::charts::closing::ClosingColumn>,
 }
 
 impl PyCols {
@@ -48,7 +50,20 @@ impl PyCols {
         let numeric: Vec<String> = cols.iter().filter(|c| c.1).map(|c| c.0.clone()).collect();
         let roles = micro_parquet::treat_as::Roles::of_source(&tab.source);
         let control = tab.control_col.as_deref();
-        PyCols { value: treat_as::script_value(&numeric, control, &roles), rate: treat_as::script_rate(&numeric, control, &roles), cols }
+        let closing = micro_parquet::charts::closing::columns_of(&tab.cached_slice.schema(), &roles, numeric.iter().cloned()); // slice-ok: the columns' names and types only
+        PyCols { closing, value: treat_as::script_value(&numeric, control, &roles), rate: treat_as::script_rate(&numeric, control, &roles), cols }
+    }
+
+    /// The table a script totals `v` from: `df`, or its rows on the last date when `v` is (or is weighted by) a balance.
+    fn rows_for(&self, v: &ScriptValue) -> String {
+        let read = match v {
+            ScriptValue::WeightedRate { weight, .. } => weight,
+            other => other.column(),
+        };
+        match self.closing.iter().find(|c| c.column == *read).map(|c| quoted(&c.date)) {
+            Some(d) => format!("df.filter(pl.col({d}) == pl.col({d}).max())"),
+            None => "df".to_string(),
+        }
     }
 
     fn group(&self) -> Option<String> {
@@ -86,18 +101,20 @@ pub(crate) fn snippets(pc: &PyCols) -> Vec<(String, String)> {
         let new = quoted(&format!("{n}_x100"));
         v.push((format!("New column from {n}"), format!("df = df.with_columns((pl.col({}) * 100).alias({new}))", quoted(&n))));
     }
-    if let (Some(g), Some(ScriptValue::Total(n))) = (&group, &pc.value) {
+    if let (Some(g), Some(v0 @ ScriptValue::Total(n))) = (&group, &pc.value) {
+        let rows = pc.rows_for(v0);
         v.push((
             format!("Total {n} by {g}"),
-            format!("df = (\n    df.group_by({})\n    .agg(pl.len().alias(\"Rows\"), pl.col({}).sum().alias(\"Total\"))\n    .sort(\"Total\", descending=True)\n)", quoted(g), quoted(n)),
+            format!("df = (\n    {rows}.group_by({})\n    .agg(pl.len().alias(\"Rows\"), pl.col({}).sum().alias(\"Total\"))\n    .sort(\"Total\", descending=True)\n)", quoted(g), quoted(n)),
         ));
     }
     if let (Some(g), Some(r @ (ScriptValue::WeightedRate { .. } | ScriptValue::PlainRate(_)))) = (&group, &pc.rate) {
-        v.push((format!("Average {} by {g}", value_words(r)), format!("df = df.group_by({}).agg({}).sort({}, descending=True)", quoted(g), agg_of(r), quoted(r.column()))));
+        let rows = pc.rows_for(r);
+        v.push((format!("Average {} by {g}", value_words(r)), format!("df = {rows}.group_by({}).agg({}).sort({}, descending=True)", quoted(g), agg_of(r), quoted(r.column()))));
     }
-    if let Some(ScriptValue::Total(n)) = &pc.value {
-        let q = quoted(n);
-        v.push((format!("Top-5 share of {n}"), format!("top5_pct = df.sort({q}, descending=True).head(5)[{q}].sum() / df[{q}].sum() * 100\nprint(f\"Top 5 share: {{top5_pct:.2f}}%\")")));
+    if let Some(v0 @ ScriptValue::Total(n)) = &pc.value {
+        let (q, rows) = (quoted(n), pc.rows_for(v0));
+        v.push((format!("Top-5 share of {n}"), format!("rows = {rows}\ntop5_pct = rows.sort({q}, descending=True).head(5)[{q}].sum() / rows[{q}].sum() * 100\nprint(f\"Top 5 share: {{top5_pct:.2f}}%\")")));
     }
     v.push(("Work in pandas".to_string(), "pdf = df.to_pandas()\n# ... pandas code on pdf ...\ndf = pl.from_pandas(pdf)".to_string()));
     v
@@ -111,9 +128,9 @@ pub(crate) fn chart_starter(pc: &PyCols) -> String {
     let head = "# A Python chart: draw with matplotlib or seaborn, then hand the figure back with pivotry.show(fig).\n# df is the table (after its steps and the page's filters); the chart runs again when they change.\nimport matplotlib.pyplot as plt\n\n";
     match (pc.group(), &pc.value) {
         (Some(g), Some(v)) => {
-            let (gq, nq) = (quoted(&g), quoted(v.column()));
+            let (gq, nq, rows) = (quoted(&g), quoted(v.column()), pc.rows_for(v));
             format!(
-                "{head}totals = df.group_by({gq}).agg({}).sort({nq}, descending=True).head(10)\n\nfig, ax = plt.subplots(figsize=(8, 4.5))\nax.bar(totals[{gq}].cast(pl.String).to_list(), totals[{nq}].to_list(), color=\"{colour}\")\nax.set_title({})\nax.tick_params(axis=\"x\", labelrotation=30)\nfig.tight_layout()\npivotry.show(fig, data=totals)\n",
+                "{head}totals = {rows}.group_by({gq}).agg({}).sort({nq}, descending=True).head(10)\n\nfig, ax = plt.subplots(figsize=(8, 4.5))\nax.bar(totals[{gq}].cast(pl.String).to_list(), totals[{nq}].to_list(), color=\"{colour}\")\nax.set_title({})\nax.tick_params(axis=\"x\", labelrotation=30)\nfig.tight_layout()\npivotry.show(fig, data=totals)\n",
                 agg_of(v),
                 quoted(&format!("{} by {g} (top 10)", value_words(v)))
             )
@@ -174,7 +191,7 @@ impl MicroParquetApp {
                 (src, script, PyChart::Visual(v))
             }
             None => {
-                let Some(i) = self.first_plain_table() else {
+                let Some(i) = self.table_to_start_from() else {
                     self.status_message = w::NO_TABLE.to_string();
                     return;
                 };

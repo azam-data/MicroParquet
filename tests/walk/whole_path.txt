@@ -1,0 +1,155 @@
+// One full path, as the release check walks it: three files, links, measures, a pivot, a chart, KPI cards, a dashboard and a
+// report, the four exports, then save, close and open again. The data is the prototype's own made-up deposits.
+project $T/Book.mpproj
+pick $D/branch_master.csv
+tap CSV / Parquet
+tap Lock schema & open
+page Home
+pick $D/product_master.csv
+tap CSV / Parquet
+tap Lock schema & open
+page Home
+pick $D/alco_deposits.csv
+tap CSV / Parquet
+tap Lock schema & open
+see Rows & Columns
+tap Save
+page Model
+page Model
+tap + New Connection
+tap Save Connection
+tap + New Connection
+tap Save Connection
+page Measures
+tap @910,103
+key A+ctrl
+type Total_Balance
+tap @1129,203
+key A+ctrl
+type SUM(alco_deposits[Balance])
+tap Test live
+tap Save measure
+tap + New
+tap @910,103
+key A+ctrl
+type WAVG_Rate_Pct
+tap @1129,203
+key A+ctrl
+type WAVG(Rate_Pct, Balance)
+tap Test live
+tap Save measure
+page Pivots
+tap + New Pivot
+tap Search fields…
+type Region
+drag Region => Drop field or click R…
+tap @1768,118
+key A+ctrl
+type Segment
+drag Segment => @1850,625
+tap @1768,118
+key A+ctrl
+type Product_Group
+drag Product_Group => Drop field or click C…
+tap @1768,118
+key A+ctrl
+type a
+drag Balance => Drop field or click V…
+hover Rate_Pct
+tap V
+tap Sparklines
+tap Compact (Nested)
+tap Outline
+pv: double 217,200,250.50
+mp: double @1270,238
+page Pivots
+tap Send to Dashboard
+page Visuals
+tap + New Visual
+tap Search fields…
+type Region
+drag Region => Drop field or click X…
+tap @1768,154
+key A+ctrl
+type a
+drag Balance => Drop number or click Y1…
+hover Rate_Pct
+tap Y2
+tap Send to Dashboard
+page KPIs
+tap + New KPI card
+tap @1770,188
+tap Total_Balance
+tap + New KPI card
+tap @1770,188
+tap WAVG_Rate_Pct
+tap Send to Report
+page Dashboard
+tap + Bar Chart Card
+page Report
+tap + / Insert Block
+key Escape
+page Pivots
+tap Send to Report
+page Visuals
+tap Send to Report
+page Report
+page Dashboard
+tap Export ▾
+tap HTML (offline, interactive)
+tap No
+tap Check size
+wait 500
+export $T/dash.html
+tap Export…
+file $T/dash.html
+tap Close
+tap Export ▾
+tap PowerPoint (.pptx)
+export $T/dash.pptx
+tap Export…
+file $T/dash.pptx
+tap Close
+tap Export ▾
+tap PDF
+export $T/dash.pdf
+tap Export…
+file $T/dash.pdf
+tap Close
+tap Export ▾
+tap Excel (one sheet per tile)
+export $T/dash.xlsx
+tap Export…
+file $T/dash.xlsx
+tap Close
+tap Present
+wait 300
+key Escape
+tap Save
+restart
+project $T/Book.mpproj
+tap Open Project
+tap Open
+wait 800
+page Dashboard
+wait 500
+see Pivot 1
+see Visual 1
+page Report
+wait 500
+page Measures
+see 2,099,558,191.43
+see 7.90%
+page Pivots
+wait 500
+page Visuals
+wait 500
+page KPIs
+wait 300
+pv: see 2,099,558,191.43
+mp: see 209.96 Cr
+see 7.90%
+page Model
+page Data
+wait 300
+see 2 rows

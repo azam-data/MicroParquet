@@ -1244,7 +1244,7 @@ fn stock_column(df: &DataFrame, who: &str, meta: &MeasureMeta) -> Result<Option<
         }
         return Ok(Some(p.clone()));
     }
-    if dates.is_empty() {
+    if crate::measures::no_snapshot_date(&dates) {
         return Ok(None);
     }
     match crate::measures::snapshot_column(&dates, None) {
@@ -1694,7 +1694,9 @@ pub fn band_as_kpi_target(b: RagBand) -> Result<(crate::kpi::KpiTarget, crate::k
 pub fn kpi_card_for(name: &str, tab: &str, meta: &MeasureMeta) -> Result<crate::kpi::KpiSpec> {
     let value = crate::models::PivotValue { field: name.to_string(), agg: crate::models::PivotAgg::Formula, ..Default::default() };
     let mut spec = crate::kpi::KpiSpec { title: name.to_string(), source: crate::kpi::KpiSource::Value { tab: tab.to_string(), value }, table_stat: Some(crate::kpi::TableStat::Value), ..Default::default() };
-    if meta.kind == MeasureKind::Ratio {
+    if meta.format == crate::measures::ValueFormat::Percent {
+        spec.unit = crate::kpi::KpiUnit::Percent;
+    } else if meta.kind == MeasureKind::Ratio {
         spec.unit = crate::kpi::KpiUnit::AsIs;
     }
     if let Some(b) = meta.target_band {
@@ -1703,6 +1705,18 @@ pub fn kpi_card_for(name: &str, tab: &str, meta: &MeasureMeta) -> Result<crate::
         spec.good_direction = dir;
     }
     Ok(spec)
+}
+
+/// Whether a formula's answer is a rate in percent as its column is: the weighted average, average, lowest or highest of a rate
+/// column ("WAVG(Rate_Pct, Balance)"), also under a CALCULATE. `is_rate` says which columns are rates.
+pub fn gives_a_rate(e: &FormulaExpr, is_rate: &dyn Fn(&str) -> bool) -> bool {
+    let plain = |c: &str| is_rate(c.rsplit(" \u{b7} ").next().unwrap_or(c));
+    match e {
+        FormulaExpr::WAvg { column, .. } => plain(column),
+        FormulaExpr::Agg { func: AggFn::Avg | AggFn::Min | AggFn::Max, column } => plain(column),
+        FormulaExpr::Calculate { expr, .. } => gives_a_rate(expr, is_rate),
+        _ => false,
+    }
 }
 
 /// `'Branch master'[Region]` for the stored name "Branch master · Region"; any other column as it is.

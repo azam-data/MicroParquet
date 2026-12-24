@@ -27,14 +27,28 @@ impl MicroParquetApp {
             .map(|(_, t)| t.id)
     }
 
-    /// The table a new pivot is made from: the active table, else the table the active pivot was made from, else the first table.
-    fn new_pivot_source(&self) -> Option<usize> {
+    /// The table a new pivot or visual is made from: the active table (for a lookup, the data table linked to it, which offers the
+    /// lookup's fields too), else the table the active pivot or visual was made from, else the model's first data table, else the
+    /// first table.
+    pub(crate) fn table_to_start_from(&self) -> Option<usize> {
         let plain = |i: usize| self.tabs.get(i).is_some_and(|t| !self.tab_is_pivot(i) && !self.chart_tabs.contains_key(&t.id) && !matches!(t.source, TabSource::Unavailable { .. }));
+        let at = |key: &str| self.model_tab_id(key).and_then(|id| self.tab_position(id)).filter(|i| plain(*i));
+        let links = &self.project.model.links;
+        let active = self.tabs.get(self.active_tab)?;
         if plain(self.active_tab) {
-            return Some(self.active_tab);
+            let key = self.project.keys.get(&active.id);
+            let data = key.filter(|k| !self.project.model.is_data_tab(k)).and_then(|k| links.iter().find(|l| &l.lookup_tab == k)).and_then(|l| at(&l.data_tab));
+            return Some(data.unwrap_or(self.active_tab));
         }
-        let origin = self.tabs.get(self.active_tab).and_then(|t| self.pivot_origin_tab(t.id)).and_then(|id| self.tab_position(id));
-        origin.filter(|i| plain(*i)).or_else(|| (0..self.tabs.len()).find(|i| plain(*i)))
+        let of_visual = self.chart_tabs.get(&active.id).and_then(|i| i.source_tab);
+        let origin = of_visual.or_else(|| self.pivot_origin_tab(active.id)).and_then(|id| self.tab_position(id));
+        origin.filter(|i| plain(*i)).or_else(|| links.iter().find_map(|l| at(&l.data_tab))).or_else(|| (0..self.tabs.len()).find(|i| plain(*i)))
+    }
+
+    /// The table Auto-Explore reads: the open one, or the table the open pivot or visual was made from.
+    pub(crate) fn table_to_explore(&self) -> Option<usize> {
+        let open = self.tabs.get(self.active_tab).filter(|t| !self.tab_is_pivot(self.active_tab) && !self.chart_tabs.contains_key(&t.id) && !matches!(t.source, TabSource::Unavailable { .. }));
+        open.map(|_| self.active_tab).or_else(|| self.table_to_start_from())
     }
 
     /// "+ New Pivot": makes the pivot tab and shows the Pivots page; it opens there once the worker has built it. False (with the
@@ -44,7 +58,7 @@ impl MicroParquetApp {
             self.status_message = super::pivots::words::READ_ONLY.to_string();
             return false;
         }
-        let Some(src) = self.new_pivot_source() else {
+        let Some(src) = self.table_to_start_from() else {
             self.status_message = super::pivots::words::NEED_TABLE.to_string();
             return false;
         };

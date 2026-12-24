@@ -589,7 +589,7 @@ fn grid_heading_row_is_bold_ink_on_header_bg_and_the_selected_column_keeps_accen
     for _ in 0..3 {
         p = grid_frame(20, Some("Balance"), vec![], &ctx, &input, &df);
     }
-    let tk = theme::LIGHT;
+    let tk = *theme::tokens(false);
     let branch = p.texts.iter().find(|(t, _, _)| t == "Branch").expect("Branch heading");
     let balance = p.texts.iter().find(|(t, _, _)| t == "Balance").expect("Balance heading");
     assert_eq!(branch.2, theme::family_bold(), "heading text is bold");
@@ -629,7 +629,7 @@ fn grid_heading_row_is_outside_the_scrolling_rows() {
 
 #[test]
 fn schema_preview_and_columns_list_use_the_same_heading_style() {
-    let tk = theme::LIGHT;
+    let tk = *theme::tokens(false);
     fn collect_all(modal: PendingCsvModal) -> Painted {
         let mut app = test_app("hdr");
         let mut modal = modal;

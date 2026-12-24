@@ -114,7 +114,7 @@ fn s2_the_pills_open_stack_batch_and_the_whats_new_window() {
     rig.draw(2);
     assert!(rig.app.shell6.whats_new_open);
     let p = rig.draw(2);
-    assert!(p.boxes.iter().any(|(t, _)| t.contains("Changed: egui workarounds")), "the window lists what egui could not match");
+    assert!(p.boxes.iter().any(|(t, _)| t.contains("Rates are averaged, not added")), "the window says what is new");
 }
 
 #[test]

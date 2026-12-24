@@ -63,6 +63,22 @@ pub fn line_colour(dark: bool, cm: &super::colours::ColourMap) -> Color32 {
     cm.picked(LINE_KEY).map(|c| rgb(c.hex(dark))).unwrap_or_else(|| rgb(if dark { p::LINE_DARK } else { p::LINE_LIGHT }))
 }
 
+/// The same colours for the files (PowerPoint, Excel, the web page), light, as 0xRRGGBB: one for each category. `None` for a chart that
+/// is not drawn here, which keeps its own colours.
+pub fn export_colours(data: &ChartData) -> Option<Vec<u32>> {
+    let one = vis::type_of(&data.spec) == Some(VisualType::Line);
+    applies(data).then(|| data.categories.iter().enumerate().map(|(i, n)| if one { (data.categories.first().unwrap_or(n), 0) } else { (n, i) }).map(|(n, i)| hex_of(item_colour(data, n, i, false, &data.spec.colour_map))).collect())
+}
+
+/// The combo line's colour for the files; `None` when the chart is not a combo drawn here.
+pub fn export_line(data: &ChartData, dark: bool) -> Option<u32> {
+    (applies(data) && vis::is_combo(&data.spec)).then(|| hex_of(line_colour(dark, &data.spec.colour_map)))
+}
+
+fn hex_of(c: Color32) -> u32 {
+    (u32::from(c.r()) << 16) | (u32::from(c.g()) << 8) | u32::from(c.b())
+}
+
 /// The rows of the Format tab's "Series / Bar Colors" list: (key in the colour map, the name shown, the colour now). A combo lists
 /// its line first, then every bar (the prototype's order).
 pub fn colour_rows(data: &ChartData, dark: bool, cm: &super::colours::ColourMap) -> Vec<(String, String, Color32)> {

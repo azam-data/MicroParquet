@@ -290,8 +290,10 @@ fn r8_home_lists_the_recent_projects_and_the_open_tables_totals() {
     assert_eq!(home.recent[0].name, "Deposit review", "recent projects, by name");
     assert_eq!(home.recent[0].badge, crate::ui::v6::home::RecentBadge::Missing, "a file that is not there says so");
     let stats = home.stats.expect("a table is open");
-    assert_eq!(stats.tables, s.app.tabs.len());
-    assert_eq!(stats.rows, s.app.tabs[s.app.active_tab].total_rows, "the rows come from the table's own count");
+    let tables = (0..s.app.tabs.len()).filter(|i| !s.app.tab_is_pivot(*i) && !s.app.chart_tabs.contains_key(&s.app.tabs[*i].id)).count();
+    assert_eq!(stats.tables, tables, "pivots and charts are not tables");
+    let table = s.app.tabs.iter().enumerate().find(|(i, t)| !s.app.tab_is_pivot(*i) && !s.app.chart_tabs.contains_key(&t.id)).map(|(_, t)| t.total_rows);
+    assert_eq!(Some(stats.rows), table, "the rows come from the table's own count, not the open pivot's");
     s.app.activate_panel6(Panel6::Home);
     s.draw(3);
     assert!(s.app.shell6.home_rects.iter().any(|(n, _)| n.starts_with("Recent")));

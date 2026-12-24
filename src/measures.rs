@@ -1140,8 +1140,30 @@ impl MeasureKind {
 /// The words of a column name that say it is the date the balances are on (a snapshot date), not an opening or maturity date.
 const SNAPSHOT_WORDS: [&str; 8] = ["process", "report", "reporting", "snapshot", "position", "asof", "eod", "statement"];
 
+/// How a word starts in the name of a date that belongs to one deal ("Maturity Date", "Opndat"): the balances are not on it, so
+/// keeping its last date only would drop almost every row.
+const DEAL_DATE_WORDS: [&str; 16] = [
+    "matur", "matdat", "open", "opn", "due", "expir", "renew", "start", "disburs", "sanction", "birth", "dob", "issu", "value", "settle", "repric",
+];
+
+/// Whether a date column's name says it belongs to one deal ("Open Date", "Matdat"), so it is not the date the balances are on.
+pub fn is_deal_date(name: &str) -> bool {
+    crate::models::column_name_tokens(name).iter().any(|t| DEAL_DATE_WORDS.iter().any(|w| t.to_lowercase().starts_with(w)))
+}
+
+/// Whether a table has nothing to say when its balances are: no date column, or only one and it is a deal's own date. Every row
+/// then counts, as one listing.
+pub fn no_snapshot_date(dates: &[String]) -> bool {
+    match dates {
+        [] => true,
+        [only] => is_deal_date(only) && snapshot_column(dates, None).is_none(),
+        _ => false,
+    }
+}
+
 /// The snapshot date column among `dates`: the one picked, else the one whose name says snapshot ("Process Date", "Report Date",
-/// "As of"), else the only one. `None` when there is none, or several and none says so (the user picks it).
+/// "As of"), else the only one, unless its name says it is a deal's own date. `None` when there is none, or several and none says so
+/// (the user picks it).
 pub fn snapshot_column(dates: &[String], picked: Option<&String>) -> Option<String> {
     if let Some(p) = picked.filter(|p| dates.contains(p)) {
         return Some(p.clone());
@@ -1153,7 +1175,7 @@ pub fn snapshot_column(dates: &[String], picked: Option<&String>) -> Option<Stri
     let named: Vec<&String> = dates.iter().filter(|d| says(d)).collect();
     match (named.as_slice(), dates) {
         ([one], _) => Some((*one).clone()),
-        (_, [only]) => Some(only.clone()),
+        (_, [only]) if !is_deal_date(only) => Some(only.clone()),
         _ => None,
     }
 }

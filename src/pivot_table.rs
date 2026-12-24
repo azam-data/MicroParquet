@@ -913,7 +913,7 @@ fn time_cell_rows(spec: &PivotSpec, build: &PivotBuild, row_key: &[Option<String
     use crate::models::{CondOp, FilterCondition};
     let value = &spec.values[j];
     let calendar: HashSet<String> = match crate::model::scope().and_then(|c| c.calendar.clone()) {
-        Some(cal) => crate::pivot_time::calendar_fields(spec, &cal.tab),
+        Some(cal) => crate::pivot_time::calendar_fields(spec, &cal),
         None => HashSet::new(),
     };
     // Phase 13: a base measure (a column, an aggregation, filters) has rows: the measure's own filters join the cell's

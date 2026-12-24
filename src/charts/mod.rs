@@ -6,6 +6,7 @@ pub mod axis;
 pub mod bullet;
 pub mod calc;
 pub mod catlabels;
+pub mod closing;
 pub mod colours;
 pub mod data;
 pub mod data_table;

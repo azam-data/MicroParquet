@@ -17,6 +17,7 @@ use micro_parquet::treat_as::Roles;
 
 pub(crate) mod words {
     pub const TABLE: &str = "Table";
+    pub const FACT: &str = "Fact";
     /// The kind of a linked table, as the Pivots page writes it.
     pub const LINKED: &str = "Lookup";
     pub const PARTS: &str = "Date parts";
@@ -127,7 +128,8 @@ impl MicroParquetApp {
         if !kept.is_empty() || !searching {
             found = true;
             let folded = self.shell6.visuals_page.tree_folded && !searching;
-            if group_line(ui, m, table, words::TABLE, folded, None, rects).clicked() {
+            let kind = if src.and_then(|id| self.project.keys.get(&id)).is_some_and(|k| self.project.model.is_data_tab(k)) { words::FACT } else { words::TABLE };
+            if group_line(ui, m, table, kind, folded, None, rects).clicked() {
                 acts.push(VisAct::Inspector(InsAct::ToggleTree));
             }
             if !folded {

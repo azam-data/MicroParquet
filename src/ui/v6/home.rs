@@ -701,7 +701,7 @@ fn label_stat(ui: &egui::Ui, s: &str, colour: egui::Color32) -> Arc<egui::Galley
     plain(ui, &s.to_uppercase(), theme::TEXT_HOME_STAT_LABEL, egui::FontFamily::Proportional, colour)
 }
 
-/// The "What's new" window (the prototype's drawer): what v6 added and what egui could not match.
+/// The "What's new" window (the prototype's drawer): what the first release does, in a few lines.
 pub fn render_whats_new(ctx: &egui::Context, open: &mut bool) {
     if !*open {
         return;
@@ -710,18 +710,15 @@ pub fn render_whats_new(ctx: &egui::Context, open: &mut bool) {
     let c = shell_colours(dark);
     let mut keep = true;
     crate::ui::theme::modal(w::WHATS_NEW_TITLE).collapsible(false).default_width(theme::DIALOG_W_TOOL).open(&mut keep).show(ctx, |dlg| {
-        dlg.body_scroll(|ui| {
-            ui.label(theme::semibold(w::ADDED_TITLE).size(12.0).color(c.text));
-            for line in w::ADDED {
-                ui.add(egui::Label::new(egui::RichText::new(format!("\u{2022}  {line}")).size(12.0).color(c.text2)).wrap());
-            }
-            ui.add_space(12.0);
-            ui.label(theme::semibold(w::EGUI_TITLE).size(12.0).color(c.text));
-            for (wanted, instead) in w::EGUI {
-                ui.add(egui::Label::new(egui::RichText::new(format!("{wanted}  \u{2192}  {instead}")).size(11.5).color(c.text2)).wrap());
+        dlg.body(|ui| {
+            for (title, line) in w::ADDED {
+                ui.label(theme::semibold(title).size(12.0).color(c.text));
+                ui.add(egui::Label::new(egui::RichText::new(line).size(12.0).color(c.text2)).wrap());
+                ui.add_space(theme::SPACE_S);
             }
         });
     });
+    keep &= !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     if !keep {
         *open = false;
     }
@@ -739,7 +736,9 @@ impl MicroParquetApp {
             self.shell6.home_recent = Some((now, key, cards));
         }
         let recent = self.shell6.home_recent.as_ref().map(|(_, _, c)| c.clone()).unwrap_or_default();
-        let tab = self.tabs.get(self.active_tab);
+        // a visual or a pivot has no totals of its own: the strip reads the table it comes from
+        let tab = self.table_to_start_from().and_then(|i| self.tabs.get(i));
+        let tables = (0..self.tabs.len()).filter(|i| !self.tab_is_pivot(*i) && self.tabs.get(*i).is_some_and(|t| !self.chart_tabs.contains_key(&t.id))).count();
         let stats = tab.map(|t| {
             let spec = t.control_col.as_ref().and_then(|c| t.col_formats.get(c.as_str()));
             let control = match (&t.control_col, t.control_sum) {
@@ -764,7 +763,7 @@ impl MicroParquetApp {
                 }
                 _ => None,
             };
-            HomeStats { tables: self.tabs.len(), rows: t.total_rows, control, recon }
+            HomeStats { tables, rows: t.total_rows, control, recon }
         });
         HomeView { active_table: tab.map(|t| t.title.clone()), recent, stats, connector_status: self.shell6.connector_status.clone() }
     }
@@ -892,8 +891,8 @@ impl MicroParquetApp {
                 }
             }
             HomeAction::ExploreActive => {
-                if !self.tabs.is_empty() {
-                    self.explore_tab(self.active_tab);
+                if let Some(idx) = self.table_to_explore() {
+                    self.explore_tab(idx);
                     self.activate_panel6(micro_parquet::shell6::Panel6::DashboardStudio);
                 }
             }

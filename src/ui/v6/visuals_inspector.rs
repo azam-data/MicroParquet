@@ -799,9 +799,11 @@ fn value_line(ui: &mut egui::Ui, m: &Mc, id: &str, spec: &ChartSpec, slot: usize
         rects.push((format!("Remove {name}"), xr));
         *flag = resp.clicked();
     }
-    let choices = vis::agg_choices(slot);
+    // a balance is read on the last date (its chart says so under it), so "Sum" is not what it is
+    let closing = value.and_then(|v| v.column.as_ref()).is_some_and(|c| spec.closing.iter().any(|b| b.column == *c));
+    let choices: Vec<(ChartAgg, &str)> = vis::agg_choices(slot).iter().map(|(a, l)| (*a, if closing && *a == ChartAgg::Sum { vis::CLOSING } else { l })).collect();
     let agg = value.map(|v| v.agg).unwrap_or(ChartAgg::Count);
-    let shown = vis::agg_word(agg);
+    let shown = if closing && agg == ChartAgg::Sum { vis::CLOSING } else { vis::agg_word(agg) };
     let widest = choices.iter().map(|(_, l)| galley(ui, l, theme::VIS_SELECT_TEXT, egui::FontFamily::Proportional, c.text, None).size().x).fold(0.0, f32::max);
     let sw = widest + 2.0 * theme::VIS_WELL_SELECT_PAD.x + theme::VIS_SELECT_ARROW_W + 2.0;
     let sr = egui::Rect::from_min_size(egui::pos2(r.right() - sw, r.top()), egui::vec2(sw, sel_h));

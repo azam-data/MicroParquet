@@ -27,11 +27,11 @@ impl MicroParquetApp {
     pub(crate) fn render_stack_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
         let mut close_modal = false;
         let step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E466} Vertical Multi-File Merger / Stacker")
+        theme::modal("\u{E466} Stack / merge several files")
             .collapsible(false)
             .show(ctx, |d| {
                 d.body(|ui| {
-                    if ui.button("\u{E3D4} Add Files to Stack...").clicked() {
+                    if ui.button("\u{E3D4} Add files\u{2026}").clicked() {
                         if let Some(files) = rfd::FileDialog::new()
                             .add_filter("Data Files", &["csv", "parquet"])
                             .pick_files()
@@ -40,11 +40,11 @@ impl MicroParquetApp {
                         }
                     }
                     for f in &self.stack.files_list {
-                        ui.label(format!("  • {:?}", f.file_name().unwrap_or_default()));
+                        ui.label(format!("  \u{2022} {}", f.file_name().unwrap_or_default().to_string_lossy()));
                     }
                     crate::ui::kit::controls::checkbox(ui, 
                         &mut self.stack.include_source,
-                        "Append 'Source_File' Column to identify origin month/file",
+                        "Add a column Source_File that says where each row came from",
                     );
                     ui.label("Column types (a column missing from a file is null for its rows):");
                     crate::ui::kit::controls::radio_value(ui, &mut self.stack.schema_mode, 0, "Each file's own detected types (types must agree)");
@@ -73,7 +73,7 @@ impl MicroParquetApp {
                         let run = ui
                             .add_enabled(
                                 !needs_template,
-                                egui::Button::new("\u{E3FE} Stack & Open as Unified Tab"),
+                                egui::Button::new("\u{E3FE} Stack"),
                             )
                             .on_disabled_hover_text("Pick the .schema.json to apply first");
                         if run.clicked() && !self.stack.files_list.is_empty() {
@@ -120,7 +120,7 @@ impl MicroParquetApp {
                                 }
                             }
                         }
-                        if ui.button("Clear List").clicked() {
+                        if ui.button("Clear list").clicked() {
                             self.stack.files_list.clear();
                         }
                         if ui.button("Cancel").clicked() {

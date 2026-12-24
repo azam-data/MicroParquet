@@ -1135,7 +1135,9 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
     match &req.source {
         ItemSource::Chart { base, steps, spec } => {
             let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;
-            let mut data = crate::charts::calc::compute(crate::pivot_table::without_total_rows(lf, steps), &chart_spec_with(&chart_spec_drilled(spec, &req.drill), &req.picks))?;
+            let lf = crate::pivot_table::without_total_rows(lf, steps);
+            let spec = crate::charts::closing::mark(chart_spec_with(&chart_spec_drilled(spec, &req.drill), &req.picks), &lf, base)?;
+            let mut data = crate::charts::calc::compute(lf, &spec)?;
             // v6 RS: a card made from an older chart tab gets the Visuals page's look (the default Style Preset) when that look
             // can draw it; one it can't (series, small multiples, a forecast) keeps the chart studio's
             if data.spec.style.is_none() {
@@ -1156,17 +1158,18 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
             let lf = crate::pivot_table::without_total_rows(crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?, steps);
             let conditions: Vec<FilterCondition> = req.picks.iter().map(|(f, v)| pick_condition(f, v)).collect();
             let lf = if conditions.is_empty() { lf } else { crate::engine::filter_by_conditions(lf, &conditions).context("The page's filters could not be applied to the chart")? };
-            Ok(ItemData::Extended(Box::new(crate::charts::extended::compute_extended(lf, chart)?)))
+            Ok(ItemData::Extended(Box::new(crate::charts::extended::compute_closing(lf, chart, &crate::treat_as::Roles::of_source(base))?)))
         }
         ItemSource::Pivot { base, steps, spec } => {
             let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;
             let spec = pivot_spec_with(spec, &req.picks);
             let build = crate::pivot_table::build_pivot(lf.clone(), &spec)?;
             let nested = if spec.layout.is_grouped() && !spec.rows.is_empty() { Some(crate::pivot_view::build_nested(lf, &spec)?) } else { None };
-            // RS: an average of a column the owner marked Rate % is a percent, with its sign in the heading
+            // an average of a rate is a percent, as on the Pivots page: the owner's mark, else the column's name
             let roles = crate::treat_as::Roles::of_source(base).with_linked(&spec.model_fields);
+            let is_rate = |name: &str| spec.model_fields.iter().find(|f| f.name == name).map_or_else(|| roles.is_rate(name), |f| roles.linked_is_rate(f));
             let kind = |v: &PivotValue| match cell_kind(v) {
-                CellKind::Plain if v.time.is_none() && v.agg != PivotAgg::Formula && roles.marked_rate(&v.field) => CellKind::Share,
+                CellKind::Plain if v.time.is_none() && v.agg != PivotAgg::Formula && is_rate(&v.field) => CellKind::Share,
                 k => k,
             };
             let kinds = build.col_values.iter().map(|j| spec.values.get(*j).map(kind).unwrap_or(CellKind::Money)).collect();

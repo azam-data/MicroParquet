@@ -71,23 +71,28 @@ use polars::prelude::{DataFrame, DataType, IntoSeries, NamedFrom, Series};
 const BRANCHES: [&str; 12] = ["Dhaka", "Chattogram", "Sylhet", "Khulna", "Rajshahi", "Barishal", "Rangpur", "Mymensingh", "Cumilla", "Bogura", "Gazipur", "Narayanganj"];
 
 /// 2,000 deposits: Branch (12), Deposit Type (6), Report Date (12 month-ends), Balance, Rate.
-fn deposits() -> DataFrame {
+fn deposits(date: &str) -> DataFrame {
     let n = 2_000usize;
     let days: Vec<i32> = (0..n).map(|i| 20_454 + 30 * (i % 12) as i32).collect();
     DataFrame::new(vec![
         Series::new("Branch".into(), (0..n).map(|i| BRANCHES[(i / 3 + i / 50) % 12]).collect::<Vec<_>>()).into(),
         Series::new("Deposit Type".into(), (0..n).map(|i| format!("Deposit Type 0{}", 1 + i % 6)).collect::<Vec<_>>()).into(),
-        Series::new("Report Date".into(), days).cast(&DataType::Date).expect("dates").into_series().into(),
+        Series::new(date.into(), days).cast(&DataType::Date).expect("dates").into_series().into(),
         Series::new("Balance".into(), (0..n).map(|i| ((i * 7_919) % 100_000) as f64 * 1_000.0).collect::<Vec<f64>>()).into(),
         Series::new("Rate".into(), (0..n).map(|i| 4.0 + ((i * 37) % 900) as f64 / 100.0).collect::<Vec<f64>>()).into(),
     ])
     .expect("frame")
 }
 
-/// Explores the table at `ppp` and a window of `w` × `h` points, at app zoom `zoom`, and waits until every item of `page` has its numbers.
+/// The deposits on 12 report dates, explored.
 fn explored(name: &str, ppp: f32, w: f32, h: f32, zoom: f32) -> Rig {
+    explored_on("Report Date", name, ppp, w, h, zoom)
+}
+
+/// Explores the table at `ppp` and a window of `w` × `h` points, at app zoom `zoom`, and waits until every item of `page` has its numbers.
+fn explored_on(date: &str, name: &str, ppp: f32, w: f32, h: f32, zoom: f32) -> Rig {
     let mut app = crate::ui::tests::test_app(name);
-    let src = crate::ui::tests::parquet_source(&app.paths.root_dir.clone(), "deposits", deposits());
+    let src = crate::ui::tests::parquet_source(&app.paths.root_dir.clone(), "deposits", deposits(date));
     crate::ui::tests::open_tab(&mut app, src, vec![]);
     let (ctx, input) = screen(ppp, w, h);
     app.set_zoom(&ctx, zoom);
@@ -142,7 +147,8 @@ fn r3_explore_charts_draw_at_125_percent_scaling_and_100_percent_zoom() {
 
 #[test]
 fn r3_extended_tiles_draw_without_labels_running_into_each_other() {
-    let mut rig = explored("r3_explore_ext", 1.25, 1536.0 / 1.25, 864.0 / 1.25, 1.0);
+    // (the dates are the deals' own, so every row counts; on report dates only the last one would, with one deposit type)
+    let mut rig = explored_on("Open Date", "r3_explore_ext", 1.25, 1536.0 / 1.25, 864.0 / 1.25, 1.0);
     let what = rig.what.clone();
     rig.app.dashboard_ui.page = 1;
     for (n, kind) in ["Pareto", "Funnel"].into_iter().enumerate() {

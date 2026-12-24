@@ -68,6 +68,25 @@ impl TreatAs {
     }
 }
 
+/// What a new file's first rows say about a column whose name alone can't tell: "Cost of funds" (or "CoF") is a rate when every
+/// number read is between 0 and 100, and an amount otherwise. The Columns and types window shows the pick, to be changed there.
+pub fn read_from_sample(series: &polars::prelude::Series) -> Option<TreatAs> {
+    let tokens = crate::models::column_name_tokens(series.name());
+    let has = |w: &str| tokens.iter().any(|t| t == w);
+    if !(has("cof") || has("cost") && (has("fund") || has("funds"))) {
+        return None;
+    }
+    let text = series.str().ok()?;
+    let mut seen = false;
+    for v in text.into_iter().flatten().map(str::trim).filter(|v| !v.is_empty()) {
+        if !v.trim_end_matches('%').trim().parse::<f64>().is_ok_and(|n| (0.0..=100.0).contains(&n)) {
+            return None;
+        }
+        seen = true;
+    }
+    seen.then_some(TreatAs::Rate)
+}
+
 /// M2: the owner's "Treat as" choices of one table, by final column name. A column with no choice is read from its name, as
 /// before. Pivots, KPI cards, the shelves and measures ask this (never the name alone), so a column marked Rate % is always a
 /// balance-weighted average and a rate-like name marked Plain is summed.
@@ -84,6 +103,15 @@ impl Roles {
                     out.insert(c.final_name(), t);
                 }
             }
+        }
+        Roles(out)
+    }
+
+    /// The choices of every open table (the first table with a column of that name wins).
+    pub fn of_sources<'a>(sources: impl Iterator<Item = &'a crate::models::TabSource>) -> Roles {
+        let mut out = std::collections::BTreeMap::new();
+        for (col, how) in sources.flat_map(|s| Roles::of_source(s).0) {
+            out.entry(col).or_insert(how);
         }
         Roles(out)
     }

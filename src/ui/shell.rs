@@ -125,7 +125,7 @@ impl MicroParquetApp {
             self.shell6.active_panel = micro_parquet::shell6::Panel6::Visuals;
         }
         // the Dashboard view needs the project's dashboard; a project that was closed or has none sends the window back to the Report view
-        if self.ws.view == View::Dashboard && !has && !self.dashboard_command() {
+        if self.ws.view == View::Dashboard && !has && !(self.project.active && self.dashboard_command()) {
             self.ws.view = View::Report;
         }
         let dash = self.ws.view == View::Dashboard && self.project.dashboard.is_some();

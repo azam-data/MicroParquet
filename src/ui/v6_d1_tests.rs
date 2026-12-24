@@ -149,14 +149,9 @@ fn d1_clicking_a_tab_switches_and_a_menu_opens_under_its_button_then_closes_on_a
 }
 
 #[test]
-fn d1_an_item_not_built_yet_does_nothing() {
-    let mut r = rig("d1_later", 1229.0, 820.0, false);
-    r.app.ws.ribbon.tab = RibbonTab::AddColumn;
-    r.draw(2);
-    let before = r.app.tabs[r.app.active_tab].steps.len();
-    click(&mut r, "Column from Examples");
-    assert_eq!(r.app.tabs[r.app.active_tab].steps.len(), before, "no step was added");
-    assert!(rb::later_labels().contains(&"Column from Examples") && !rb::later_labels().contains(&"Parameters"));
+fn d1_no_button_waits_to_be_built() {
+    // "Column from Examples" was dropped by the owner (23 Dec 2026); the one dimmed line left has nothing to act on in this app
+    assert_eq!(rb::later_labels(), ["Remove rows with errors"]);
 }
 
 #[test]

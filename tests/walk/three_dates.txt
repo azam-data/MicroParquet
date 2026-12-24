@@ -1,0 +1,80 @@
+// A file with three month-ends: a balance is read on the last date (of the period), never added across dates, on a pivot, a chart
+// and a measure, also when the project opens again after a table before it was closed.
+project $T/Book.mpproj
+pick $D/product_master.csv
+tap CSV / Parquet
+tap Lock schema & open
+page Home
+pick $D/deposits_3_dates.csv
+tap CSV / Parquet
+tap Lock schema & open
+page Pivots
+tap + New Pivot
+tap Search fields…
+type Segment
+drag Segment => Drop field or click R…
+tap @1768,118
+key A+ctrl
+type a
+drag Balance => Drop field or click V…
+wait 200
+pv: see 894,219,883.63
+pv: nosee 2,011,994
+mp: see 89.42 Cr
+tap Promote to Chart
+wait 300
+page Visuals
+tap + New Visual
+tap Search fields…
+type Segment
+drag Segment => Drop field or click X…
+tap @1768,154
+key A+ctrl
+type a
+drag Balance => Drop number or click Y1…
+wait 300
+tap Send to Dashboard
+page Measures
+tap @910,103
+key A+ctrl
+type Total_Balance
+tap @1129,203
+key A+ctrl
+type SUM(deposits_3_dates[Balance])
+tap Test live
+wait 200
+see 2,099,558,191.43
+page Pivots
+tap + New Pivot
+tap @1768,118
+key A+ctrl
+type Month-Year
+drag › Month-Year => Drop field or click R…
+tap @1768,118
+key A+ctrl
+type a
+drag Balance => Drop field or click V…
+wait 200
+see Oct 2026
+pv: see 1,049,779,095.72
+mp: see 104.98 Cr
+page Data
+right product_master.csv
+tap Close tab
+wait 100
+tap Save
+restart
+project $T/Book.mpproj
+tap Open Project
+tap Open
+wait 1200
+page Pivots
+wait 500
+pv: see 894,219,883.63
+mp: see 89.42 Cr
+page Visuals
+wait 300
+pv: see 894,219,883.6
+see closing balance on 18 Dec 2026
+page Dashboard
+wait 300

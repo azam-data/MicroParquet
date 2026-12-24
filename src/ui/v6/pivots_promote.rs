@@ -74,6 +74,18 @@ impl MicroParquetApp {
                 return;
             }
         };
+        // with a model calendar a time value reads the pivot's own dates; on a plain file a closing balance is what a chart shows by itself
+        let data_tab = self.pivot_data_tab(src_id);
+        let plain = data_tab.starts_with(crate::ui::visuals_shelf::PLAIN_KEY);
+        let mut chart = ChartSpec { data_tab: if plain { String::new() } else { data_tab }, ..chart };
+        if plain {
+            for (slot, m) in chart.measure_list().into_iter().enumerate().filter(|(_, m)| m.time == Some(micro_parquet::models::TimeValue::of(micro_parquet::models::TimeAgg::ClosingBalance))) {
+                if let Err(e) = vis::set_value(&mut chart, slot, MeasureSpec { time: None, ..m }) {
+                    self.status_message = e;
+                    return;
+                }
+            }
+        }
         let name = format!("{title} Chart");
         match self.visual_create(src, name.clone(), chart) {
             Ok(_) => {

@@ -315,16 +315,11 @@ impl MicroParquetApp {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(xs_w(ui, label), h), egui::Sense::hover());
                         self.ribbon_button(ui, ctx, r, label, *act, *style, false, c, rects);
                     }
-                    Item::Menu { label, lines, style, .. } => {
+                    Item::Menu { label, style, .. } => {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(xs_w(ui, label), h), egui::Sense::hover());
-                        let all_later = lines.iter().all(|l| matches!(l, Line::Item(_, Act::Later(_)) | Line::Sep));
                         let open = self.ws.ribbon.open == Some(Popup::Menu(i));
-                        // the menu opens even when every line waits for later, so its lines can be read
                         let resp = ui.interact(r, egui::Id::unique(("ribbon_menu", *label)), egui::Sense::click());
                         paint_xs(ui, r, label, *style, false, true, resp.hovered() || open, c, self.dark_mode);
-                        if all_later {
-                            resp.clone().on_hover_text(rb::Later::NotBuilt.note());
-                        }
                         if resp.clicked() {
                             self.ws.ribbon.open = if open { None } else { Some(Popup::Menu(i)) };
                         }

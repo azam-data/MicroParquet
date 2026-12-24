@@ -133,6 +133,11 @@ fn name_has_any(lower: &str, keys: &[&str]) -> bool {
     keys.iter().any(|k| lower.contains(k))
 }
 
+/// A rate is stored in percent (9.5 = 9.5%), so its card says "9.50%", as the Data page does.
+fn rate_unit(field: &str) -> KpiUnit {
+    if crate::treat_as::is_rate(None, field) { KpiUnit::Percent } else { KpiUnit::AsIs }
+}
+
 fn is_rate_name(lower: &str) -> bool {
     name_has_any(lower, &["rate", "yield", "apr", "margin", "ratio", "pct", "percent", "bps", "spread", "nim", "roe", "roa"])
 }
@@ -458,13 +463,30 @@ fn latest_date_label(df: &DataFrame, c: &str) -> Option<String> {
 /// R2: Auto-Explore over the whole table, the tab's LazyFrame after its steps (run it on the worker), never the rows on
 /// screen. The table is read once; every count, sum and share below is over all of its rows.
 pub fn explore_lazy(lf: LazyFrame, table_name: &str) -> anyhow::Result<ExplorePlan> {
+    explore_lazy_as(lf, table_name, &Default::default())
+}
+
+/// `explore_lazy` with the owner's Treat-as choices: a column marked as a rate is never added up, whatever its name says.
+pub fn explore_lazy_as(lf: LazyFrame, table_name: &str, roles: &crate::treat_as::Roles) -> anyhow::Result<ExplorePlan> {
     let df = lf.collect().map_err(|e| anyhow::anyhow!("Could not read the whole of '{table_name}' to explore it: {e}"))?;
-    Ok(explore_table(&df, table_name))
+    Ok(explore_table_as(&df, table_name, roles))
 }
 
 /// Composes a deterministic, reconciled starter dashboard plan (at most 12 tiles) for `df`.
 pub fn explore_table(df: &DataFrame, table_name: &str) -> ExplorePlan {
-    let profiles = profile_columns(df);
+    explore_table_as(df, table_name, &Default::default())
+}
+
+fn explore_table_as(df: &DataFrame, table_name: &str, roles: &crate::treat_as::Roles) -> ExplorePlan {
+    use crate::treat_as::TreatAs;
+    let mut profiles = profile_columns(df);
+    for p in profiles.iter_mut().filter(|p| matches!(p.role, ColumnRole::Measure | ColumnRole::Rate)) {
+        match roles.chosen(&p.name) {
+            Some(TreatAs::Rate) => p.role = ColumnRole::Rate,
+            Some(TreatAs::Balance | TreatAs::Plain) => p.role = ColumnRole::Measure,
+            _ => {}
+        }
+    }
     let shape = detect_shape(&profiles);
     let total_rows = df.height();
 
@@ -760,7 +782,7 @@ pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec
             // engine each time the table changes; nothing here is a number fixed at explore time.
             ExploreTileKind::KpiSum { field, .. } => close(table_card(tile, tab_key, field, PivotAgg::Sum, TableStat::Value, KpiUnit::Auto, 2), field),
             ExploreTileKind::KpiMean { field, weight: Some(w), .. } => {
-                let mut k = table_card(tile, tab_key, field, PivotAgg::WeightedAvg, TableStat::Value, KpiUnit::AsIs, 2);
+                let mut k = table_card(tile, tab_key, field, PivotAgg::WeightedAvg, TableStat::Value, rate_unit(field), 2);
                 if let DashItemKind::Kpi(spec) = &mut k {
                     if let KpiSource::Value { value, .. } = &mut spec.source {
                         value.weight_col = Some(w.clone());
@@ -768,7 +790,7 @@ pub fn explore_plan_to_dashboard_pages(plan: &ExplorePlan, tab_key: &str) -> Vec
                 }
                 close(k, w)
             }
-            ExploreTileKind::KpiMean { field, .. } => table_card(tile, tab_key, field, PivotAgg::Average, TableStat::Value, KpiUnit::AsIs, 2),
+            ExploreTileKind::KpiMean { field, .. } => table_card(tile, tab_key, field, PivotAgg::Average, TableStat::Value, rate_unit(field), 2),
             ExploreTileKind::KpiCount { .. } => table_card(tile, tab_key, "", PivotAgg::Count, TableStat::Rows, KpiUnit::AsIs, 0),
             ExploreTileKind::KpiTopShare { dim, measure, top_k, .. } => {
                 close(table_card(tile, tab_key, measure, PivotAgg::Sum, TableStat::TopShare { dim: dim.clone(), k: *top_k }, KpiUnit::Percent, 1), measure)

@@ -25,6 +25,7 @@ pub mod commands;
 pub mod conditional;
 #[cfg(feature = "banking")]
 pub mod curves;
+pub mod dash_table;
 pub mod dashboard;
 pub mod dashboard_design;
 pub mod dashboard_export;
@@ -246,6 +247,8 @@ mod v6_t3_tests;
 mod v6_t4_tests;
 #[cfg(test)]
 mod v6_t6_tests;
+#[cfg(test)]
+mod v6_walk_tests;
 #[cfg(test)]
 mod v6_t5_tests;
 #[cfg(test)]
