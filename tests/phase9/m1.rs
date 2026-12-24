@@ -313,6 +313,14 @@ fn m1_a_chart_by_a_lookup_field_equals_the_pivot_and_a_drill_region_to_branch_na
     let (gul, mot) = (low.values[0][low.categories.iter().position(|c| c == "Gulshan").expect("Gulshan")], low.values[0][low.categories.iter().position(|c| c == "Motijheel").expect("Motijheel")]);
     assert_eq!((gul, mot), (Some(400.0), Some(210.0)));
     assert_eq!(low.values[0].iter().flatten().sum::<f64>(), top.values[0][top.categories.iter().position(|c| c == "Dhaka").expect("Dhaka")].expect("Dhaka's total"), "Dhaka's branches add up to Dhaka");
+    // v6 T6 Expand all: Region and Branch name side by side, each pair what the drill shows
+    let mut both = ChartSpec { value: Some("Balance".into()), agg: micro_parquet::charts::spec::ChartAgg::Sum, ..Default::default() };
+    both.set_drill(vec![DrillLevel::of_model(&region), DrillLevel::of_model(&name)]);
+    assert!(both.toggle_expand());
+    let pairs = in_scope(&f, || micro_parquet::charts::calc::compute(lazy(&f), &both)).expect("expanded");
+    let at = |c: &str| pairs.values[0][pairs.categories.iter().position(|x| x == c).unwrap_or_else(|| panic!("{c} in {:?}", pairs.categories))];
+    assert_eq!((at("Dhaka \u{b7} Gulshan"), at("Dhaka \u{b7} Motijheel")), (Some(400.0), Some(210.0)));
+    assert_eq!(pairs.values[0].iter().flatten().sum::<f64>(), 1890.0, "{:?}", pairs.categories);
     // the rows of the mark Gulshan: both levels' conditions
     let conditions = drill.mark_conditions("Gulshan", None, None).expect("the mark");
     let out = in_scope(&f, || filter_by_conditions(lazy(&f), &conditions).and_then(|lf| Ok(lf.collect()?))).expect("rows");

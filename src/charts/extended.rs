@@ -1,19 +1,24 @@
-//! R3: the extended chart forms (Combo, Funnel, Pareto, …) on a dashboard tile.
+//! R3, v6 T6: the extended chart forms (Combo, Funnel, Gauge, Small Multiples, …) of the Visuals page's "More charts and maps".
 //!
-//! The Extended Chart Studio and a dashboard tile read the same numbers (`extract_pairs`, one Polars group-by over every row the
-//! tab keeps after its steps and the page's filters) and draw them with the same Wave A/B layout, so the studio's preview, the tile
-//! and the PDF agree. A form whose drawing would need numbers the table does not hold (a target, dates, open/close prices, a second
-//! level) is refused on a dashboard with a plain message, never drawn with made-up values.
+//! The studio, a dashboard tile, the report and every export draw the same `ExtendedData`: one group-by over every row the tab
+//! keeps after its steps and the page's filters (`extended_data`). Every number comes from a column of the table (a gauge's target
+//! may be typed). A form whose columns are not there is refused with what to pick, never drawn with made-up values.
 
+use crate::charts::extended_data as data;
 use crate::charts::layout::ChartLayout;
-use crate::charts::wave_a::{layout_wave_a, WaveAChart};
-use crate::charts::wave_b::{layout_wave_b, SlopeSeries, WaveBChart};
+use crate::charts::wave_a::{layout_wave_a, wave_a_echarts_option, WaveAChart};
+use crate::charts::wave_b::{day_after, layout_wave_b, wave_b_echarts_option, SlopeSeries, WaveBChart};
 use crate::project::SavedExtendedChart;
+use crate::treat_as::{Roles, TreatAs};
 use egui::Rect;
 use polars::prelude::*;
 
-/// The forms a dashboard tile can draw from a category and one or two value columns.
-pub const DASHBOARD_FORMS: [&str; 5] = ["Combo", "Funnel", "Radar", "Pareto", "Slope"];
+pub use data::{MAX_PERIODS, NO_ROWS, NO_TARGET};
+
+/// The forms a dashboard, a report and the exports can draw: all but the map, whose pack is a file of its own.
+pub const DASHBOARD_FORMS: [&str; 11] = ["Combo", "Funnel", "Gauge", "Radar", "Pareto", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Slope", "Gantt"];
+/// The map is drawn in the studio only.
+const MAP: &str = "Choropleth Map";
 
 /// Why a form cannot go on a dashboard, or `Ok` when it can. `kind` is the form's label as the studio saves it.
 pub fn dashboard_form_check(kind: &str) -> Result<(), String> {
@@ -21,254 +26,387 @@ pub fn dashboard_form_check(kind: &str) -> Result<(), String> {
     if DASHBOARD_FORMS.iter().any(|f| f.eq_ignore_ascii_case(k)) {
         return Ok(());
     }
-    let why = match k.to_ascii_lowercase().as_str() {
-        "gauge" => "it needs a target column, and the studio has no target to read",
+    match k.to_ascii_lowercase().as_str() {
         // v6 T4: the studio's Bullet drew a made-up target; the Visuals page has the real one
-        "bullet" => return Err("A Bullet chart is made on the Visuals page: pick the Bullet type and put the target column on Target (Bullet Tick). Then send it to the dashboard.".to_string()),
-        "small multiples" => "it needs a period column for each panel",
-        "sunburst" => "it needs a second level of categories",
-        "calendar" => "it needs a date column",
-        "candlestick" => "it needs open, high, low and close columns",
-        "gantt" => "it needs start and end date columns",
-        "choropleth map" => "it needs a map pack, which a dashboard does not keep",
-        _ => return Err(format!("'{kind}' is not a chart form this app knows.")),
-    };
-    Err(format!("A {kind} chart can't go on a dashboard yet: {why}. Use Combo, Funnel, Radar, Pareto or Slope."))
+        "bullet" => Err("A Bullet chart is made on the Visuals page: pick the Bullet type and put the target column on Target (Bullet Tick). Then send it to the dashboard.".to_string()),
+        "choropleth map" => Err(format!("A {kind} chart can't go on a dashboard, a report or an Excel file: it needs a map pack, which they do not keep. Export it as HTML or PDF instead.")),
+        _ => Err(format!("'{kind}' is not a chart form this app knows.")),
+    }
 }
 
 /// Whether the form draws the second value column.
 pub fn uses_second_value(kind: &str) -> bool {
-    ["Combo", "Radar", "Slope"].iter().any(|f| f.eq_ignore_ascii_case(kind.trim()))
+    wells(kind).iter().any(|w| w.well == Well::Value2)
 }
 
+// ------------------------------------------------------------------------------------------------ the columns a form reads
+
+/// What a column is for on an extended chart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Well {
+    Category,
+    Level2,
+    Value,
+    Value2,
+    Target,
+    Date,
+    End,
+}
+
+/// The columns a well takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wants {
+    Any,
+    Number,
+    Date,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WellDef {
+    pub well: Well,
+    pub label: &'static str,
+    pub wants: Wants,
+}
+
+const fn w(well: Well, label: &'static str, wants: Wants) -> WellDef {
+    WellDef { well, label, wants }
+}
+
+/// The columns a form reads, in the order the studio lists them.
+pub fn wells(kind: &str) -> &'static [WellDef] {
+    use Wants::*;
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "combo" => const { &[w(Well::Category, "Category", Any), w(Well::Value, "Value", Number), w(Well::Value2, "Line value", Number)] },
+        "radar" => const { &[w(Well::Category, "Category", Any), w(Well::Value, "Value", Number), w(Well::Value2, "Second value", Number)] },
+        "slope" => const { &[w(Well::Category, "Category", Any), w(Well::Value, "Value", Number), w(Well::Value2, "End value", Number)] },
+        "gauge" => const { &[w(Well::Value, "Value", Number), w(Well::Target, "Target", Number)] },
+        "small multiples" => const { &[w(Well::Category, "Category", Any), w(Well::Value, "Value", Number), w(Well::Date, "Period", Any)] },
+        "sunburst" => const { &[w(Well::Category, "First ring", Any), w(Well::Level2, "Second ring", Any), w(Well::Value, "Value", Number)] },
+        "calendar" | "candlestick" => const { &[w(Well::Date, "Date", Wants::Date), w(Well::Value, "Value", Number)] },
+        "gantt" => const { &[w(Well::Category, "Task", Any), w(Well::Date, "Start date", Wants::Date), w(Well::End, "End date", Wants::Date)] },
+        _ => const { &[w(Well::Category, "Category", Any), w(Well::Value, "Value", Number)] },
+    }
+}
+
+impl SavedExtendedChart {
+    pub fn column(&self, w: Well) -> &str {
+        match w {
+            Well::Category => &self.cat_col,
+            Well::Level2 => &self.level2_col,
+            Well::Value => &self.val_col,
+            Well::Value2 => &self.val2_col,
+            Well::Target => &self.target_col,
+            Well::Date => &self.date_col,
+            Well::End => &self.end_col,
+        }
+    }
+
+    pub fn column_mut(&mut self, w: Well) -> &mut String {
+        match w {
+            Well::Category => &mut self.cat_col,
+            Well::Level2 => &mut self.level2_col,
+            Well::Value => &mut self.val_col,
+            Well::Value2 => &mut self.val2_col,
+            Well::Target => &mut self.target_col,
+            Well::Date => &mut self.date_col,
+            Well::End => &mut self.end_col,
+        }
+    }
+
+    /// Why the chart cannot be worked out yet: a column of its form that is not picked, or a gauge without a target.
+    pub fn missing(&self) -> Option<String> {
+        for d in wells(&self.kind) {
+            if !self.column(d.well).trim().is_empty() {
+                continue;
+            }
+            if d.well == Well::Target {
+                if self.target.is_none() {
+                    return Some(NO_TARGET.to_string());
+                }
+                continue;
+            }
+            let what = match d.well {
+                Well::Value2 => "a second value column".to_string(),
+                _ => format!("a column for {}", d.label),
+            };
+            return Some(format!("The {} chart '{}' needs {what}. Pick it under More charts on the Visuals page.", self.kind, self.title));
+        }
+        None
+    }
+}
+
+fn is_date(t: &DataType) -> bool {
+    matches!(t, DataType::Date | DataType::Datetime(_, _))
+}
+
+/// The studio's chart with every column of its form filled in: the ones picked, and for a blank one the first column of the table
+/// that fits. A target is never guessed, nor is a column for a date the table does not have. Rates get their balance column.
+pub fn resolve(chart: &SavedExtendedChart, cols: &[(String, DataType)], roles: &Roles, control: Option<&str>) -> Result<SavedExtendedChart, String> {
+    let mut out = SavedExtendedChart { id: chart.id.clone(), title: chart.title.clone(), kind: chart.kind.clone(), tab: chart.tab.clone(), top_n: chart.top_n, ..Default::default() };
+    let numeric: Vec<String> = cols.iter().filter(|(_, t)| t.is_numeric()).map(|(n, _)| n.clone()).collect();
+    let weight = |c: &str| crate::measures::rate_weight_column(&numeric, control, c, roles);
+    let fits = |t: &DataType, wants: Wants| match wants {
+        Wants::Any => true,
+        Wants::Number => t.is_numeric(),
+        Wants::Date => is_date(t),
+    };
+    let word = |wants: Wants| match wants {
+        Wants::Any => "column",
+        Wants::Number => "numeric column",
+        Wants::Date => "date column",
+    };
+    let mut used: Vec<String> = Vec::new();
+    for d in wells(&chart.kind) {
+        let picked = chart.column(d.well).trim();
+        let name = match cols.iter().find(|(n, _)| !picked.is_empty() && n == picked) {
+            Some((n, t)) if fits(t, d.wants) => Some(n.clone()),
+            Some((n, _)) => return Err(format!("Pick a {} for {} ('{n}' is not one)", word(d.wants), d.label)),
+            None => {
+                let free = |n: &String| !used.contains(n);
+                let first = |ok: &dyn Fn(&String, &DataType) -> bool| cols.iter().find(|(n, t)| free(n) && ok(n, t)).map(|(n, _)| n.clone());
+                match d.well {
+                    // text first, then anything that is not a number
+                    Well::Category => first(&|_, t| t.is_string()).or_else(|| first(&|_, t| !t.is_numeric())).or_else(|| first(&|_, _| true)),
+                    Well::Level2 => first(&|_, t| t.is_string()),
+                    Well::Value | Well::Value2 => {
+                        let number = |n: &String, t: &DataType| t.is_numeric() && roles.chosen(n) != Some(TreatAs::Id);
+                        first(&|n, t| number(n, t) && (!roles.is_rate(n) || weight(n).is_some()))
+                            .or_else(|| first(&number))
+                            // a table with one number draws it twice rather than nothing
+                            .or_else(|| (d.well == Well::Value2).then(|| out.val_col.clone()).filter(|v| !v.is_empty()))
+                    }
+                    Well::Target => None,
+                    Well::Date | Well::End => first(&|_, t| is_date(t)),
+                }
+            }
+        };
+        match name {
+            Some(n) => {
+                used.push(n.clone());
+                *out.column_mut(d.well) = n;
+            }
+            None if d.well == Well::Target => {
+                out.target = chart.target;
+                if out.target.is_none() {
+                    return Err(NO_TARGET.to_string());
+                }
+            }
+            None if d.wants == Wants::Number => return Err(format!("Pick a numeric column for {}", d.label)),
+            None if d.wants == Wants::Date => return Err(format!("Pick a date column for {}: this table has no other column marked as a date. Set its type under Columns and types.", d.label)),
+            None => return Err(format!("Pick a column for {}", d.label)),
+        }
+    }
+    for c in [&out.val_col, &out.val2_col, &out.target_col].into_iter().filter(|c| !c.is_empty() && roles.is_rate(c)).cloned().collect::<Vec<_>>() {
+        // the same refusal as the Visuals page: a rate is never added, and never averaged without its balance
+        crate::charts::visual::measure_for(&c, true, weight(&c))?;
+        out.weight_col = weight(&c).unwrap_or_default();
+        out.rate_cols.push(c);
+    }
+    Ok(out)
+}
+
+// ------------------------------------------------------------------------------------------------ the numbers
+
+/// The category forms' numbers.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ExtractedPairs {
     pub cats: Vec<String>,
     pub v1: Vec<f64>,
+    /// Empty when the form draws one value.
     pub v2: Vec<f64>,
     /// Rows skipped because category or primary numeric value was blank/null (never treated as 0).
     pub blank_count: usize,
     /// Number of tail categories rolled into `"Other"` when `top_n` is set.
     pub other_count: usize,
-    /// Rows read (after the tab's steps and the page's filters), blank ones included.
-    pub rows: usize,
-    /// The columns the numbers were read from (the ones asked for, or the ones picked when none was).
-    pub cat_col: String,
-    pub val_col: String,
-    pub val2_col: String,
 }
 
-/// Extract `(category, val1, val2)` pairs aggregated over the **entire** `df` via Polars `group_by`.
-///
-/// Never substitutes fake demo data: returns `Err(message)` when there is no table or no usable
-/// numeric column. Null values are skipped (never coerced to 0) and counted in `blank_count`.
-/// When `top_n` is `Some(n)` and categories exceed `n`, keeps the top `n` by primary value and
-/// folds the rest into `"Other"`.
-pub fn extract_pairs(df: Option<&DataFrame>, cat_col: &str, val_col: &str, val2_col: &str, top_n: Option<usize>) -> Result<ExtractedPairs, String> {
-    let Some(df) = df else {
-        return Err("Open a table on Home to build extended charts.".to_string());
-    };
-    pairs_of_lazy(df.clone().lazy(), cat_col, val_col, val2_col, top_n)
+/// A form's drawing, without its title.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Drawing {
+    A(WaveAChart),
+    B(WaveBChart),
 }
 
-/// The message when the table has no rows (a dashboard tile words it for the page's filters).
-pub const NO_ROWS: &str = "Active table has 0 rows.";
-
-/// R15: the same numbers as `extract_pairs`, worked out from the table's plan: Polars streams the rows through the group-by and
-/// only the groups come back, so no copy of the table (or of its columns) is held. Columns are looked up in the plan's schema.
-pub fn pairs_of_lazy(lf: LazyFrame, cat_col: &str, val_col: &str, val2_col: &str, top_n: Option<usize>) -> Result<ExtractedPairs, String> {
-    let schema = lf.clone().collect_schema().map_err(|e| format!("The columns of the table could not be read: {e}"))?;
-    let cols: Vec<(String, bool)> = schema.iter().map(|(n, t)| (n.to_string(), t.is_numeric())).collect();
-    let Some((first, _)) = cols.first() else {
-        return Err("Active table has no columns.".to_string());
-    };
-    let has = |c: &str| cols.iter().any(|(n, _)| n == c);
-    let numeric = |c: &str| cols.iter().any(|(n, num)| n == c && *num);
-
-    let c_name = if !cat_col.is_empty() && has(cat_col) { cat_col.to_string() } else { cols.iter().find(|(_, num)| !*num).map(|(n, _)| n.clone()).unwrap_or_else(|| first.clone()) };
-
-    // Primary numeric value column is mandatory: never substitute fake numbers.
-    let v1_name = if !val_col.is_empty() && has(val_col) {
-        if !numeric(val_col) {
-            return Err("Pick a numeric column for Value".to_string());
-        }
-        val_col.to_string()
-    } else if let Some((n, _)) = cols.iter().find(|(n, num)| *num && *n != c_name).or_else(|| cols.iter().find(|(_, num)| *num)) {
-        n.clone()
-    } else {
-        return Err("Pick a numeric column for Value".to_string());
-    };
-
-    let v2_name = if !val2_col.is_empty() && numeric(val2_col) { val2_col.to_string() } else { cols.iter().find(|(n, num)| *num && *n != v1_name && *n != c_name).map(|(n, _)| n.clone()).unwrap_or_else(|| v1_name.clone()) };
-
-    let total = lf
-        .clone()
-        .select([len().alias("__n")])
-        .with_streaming(true)
-        .collect()
-        .map_err(|e| format!("Could not read chart columns: {e}"))?
-        .column("__n")
-        .ok()
-        .and_then(|c| c.cast(&DataType::UInt64).ok())
-        .and_then(|c| c.u64().ok().and_then(|u| u.get(0)))
-        .unwrap_or(0) as usize;
-    if total == 0 {
-        return Err(NO_ROWS.to_string());
-    }
-
-    // Rows with a blank category or a null/NaN primary value are left out (never treated as 0); the others are added up per category.
-    let grouped = lf
-        .select([col(&c_name).cast(DataType::String).alias("__cat"), col(&v1_name).cast(DataType::Float64).alias("__v1"), col(&v2_name).cast(DataType::Float64).alias("__v2")])
-        .filter(col("__cat").is_not_null().and(col("__cat").str().strip_chars(lit(" \t\r\n")).neq(lit(""))).and(col("__v1").is_not_null()).and(col("__v1").is_finite()))
-        .group_by([col("__cat")])
-        .agg([col("__v1").sum().alias("__s1"), col("__v2").sum().alias("__s2"), len().alias("__rows")])
-        .with_streaming(true)
-        .collect()
-        .map_err(|e| format!("Could not aggregate chart data: {e}"))?;
-
-    let kept: usize = grouped.column("__rows").ok().and_then(|c| c.cast(&DataType::UInt64).ok()).and_then(|c| c.u64().ok().map(|u| u.into_iter().flatten().sum::<u64>() as usize)).unwrap_or(0);
-    let blank_count = total.saturating_sub(kept);
-    if grouped.height() == 0 {
-        return Err(if blank_count > 0 { format!("All {blank_count} values are blank. Pick a numeric column for Value") } else { "Pick a numeric column for Value".to_string() });
-    }
-
-    let mut entries: Vec<(String, f64, f64)> = Vec::with_capacity(grouped.height());
-    if let (Ok(cc), Ok(s1), Ok(s2)) = (grouped.column("__cat").and_then(|c| c.str()), grouped.column("__s1").and_then(|c| c.f64()), grouped.column("__s2").and_then(|c| c.f64())) {
-        for i in 0..grouped.height() {
-            let k = cc.get(i).unwrap_or("").trim().to_string();
-            if k.is_empty() {
-                continue;
-            }
-            if let Some(a) = s1.get(i) {
-                let b = s2.get(i).unwrap_or(0.0);
-                entries.push((k, a, b));
-            }
-        }
-    }
-
-    if entries.is_empty() {
-        return Err("Pick a numeric column for Value".to_string());
-    }
-
-    let mut other_count = 0usize;
-    if let Some(n) = top_n.filter(|&n| n > 0 && entries.len() > n) {
-        entries.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.0.cmp(&b.0)));
-        let tail = entries.split_off(n);
-        other_count = tail.len();
-        let sum1: f64 = tail.iter().map(|x| x.1).sum();
-        let sum2: f64 = tail.iter().map(|x| x.2).sum();
-        entries.push(("Other".to_string(), sum1, sum2));
-    } else {
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
-    }
-
-    let mut cats = Vec::with_capacity(entries.len());
-    let mut v1 = Vec::with_capacity(entries.len());
-    let mut v2 = Vec::with_capacity(entries.len());
-    for (k, a, b) in entries {
-        cats.push(k);
-        v1.push(a);
-        v2.push(b);
-    }
-
-    Ok(ExtractedPairs { cats, v1, v2, blank_count, other_count, rows: total, cat_col: c_name, val_col: v1_name, val2_col: v2_name })
-}
-
-/// A dashboard tile's numbers for an extended chart: what the screen and the PDF draw.
+/// The numbers of an extended chart: what the studio, a tile, the report and the exports draw.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtendedData {
     pub chart: SavedExtendedChart,
     pub pairs: ExtractedPairs,
+    /// The forms that are not category and value pairs (Gauge, Small Multiples, Sunburst, Calendar, Candlestick, Gantt).
+    pub own: Option<Drawing>,
     /// Rows read (after the tab's steps and the page's filters).
     pub rows: usize,
     pub notes: Vec<String>,
 }
 
-/// The pairs of `chart` over `lf` (the tab after its steps and the page's filters): only its own columns are read, and every row is.
-/// The columns must be named and present; a chart on a dashboard never picks a column by itself.
+/// The numbers of `chart` over `lf` (the tab after its steps and the page's filters): only its own columns are read, and every row is.
+/// The columns must be named and present; a chart never picks a column by itself here (`resolve` does, in the studio).
 pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Result<ExtendedData> {
-    dashboard_form_check(&chart.kind).map_err(anyhow::Error::msg)?;
-    if chart.cat_col.trim().is_empty() || chart.val_col.trim().is_empty() {
-        anyhow::bail!("The chart '{}' has no category or value column. Make it again in the Visuals panel and add it to the dashboard.", chart.title);
+    if !chart.kind.trim().eq_ignore_ascii_case(MAP) {
+        dashboard_form_check(&chart.kind).map_err(anyhow::Error::msg)?;
     }
-    if uses_second_value(&chart.kind) && chart.val2_col.trim().is_empty() {
-        anyhow::bail!("The {} chart '{}' needs a second value column. Make it again in the Visuals panel and add it to the dashboard.", chart.kind, chart.title);
+    if let Some(why) = chart.missing() {
+        anyhow::bail!(why);
     }
     let schema = lf.clone().collect_schema().map_err(|e| anyhow::anyhow!("The columns of the chart's table could not be read: {e}"))?;
-    let mut wanted = vec![chart.cat_col.clone(), chart.val_col.clone()];
-    if uses_second_value(&chart.kind) && !wanted.contains(&chart.val2_col) {
-        wanted.push(chart.val2_col.clone());
+    let mut c = chart.clone();
+    let defs = wells(&chart.kind);
+    if !defs.iter().any(|d| d.well == Well::Value2) {
+        c.val2_col.clear();
     }
-    for c in &wanted {
-        if schema.get(c.as_str()).is_none() {
-            anyhow::bail!("The column '{}' of the chart '{}' is not in the table any more. Pick another in the Visuals panel.", c, chart.title);
+    let gone = |name: &str| anyhow::anyhow!("The column '{}' of the chart '{}' is not in the table any more. Pick another under More charts on the Visuals page.", name, chart.title);
+    for d in defs {
+        let name = chart.column(d.well);
+        if name.is_empty() {
+            continue;
+        }
+        let t = schema.get(name).ok_or_else(|| gone(name))?;
+        if (d.wants == Wants::Number && !t.is_numeric()) || (d.wants == Wants::Date && !is_date(t)) {
+            anyhow::bail!("'{}' of the chart '{}' is not a {} any more. Change its type back, or pick another column.", name, chart.title, if d.wants == Wants::Date { "date" } else { "number" });
+        }
+        if chart.is_rate(name) && schema.get(&chart.weight_col).is_none() {
+            return Err(gone(&chart.weight_col));
         }
     }
-    let val2 = if uses_second_value(&chart.kind) { chart.val2_col.as_str() } else { chart.val_col.as_str() };
-    let pairs = pairs_of_lazy(lf, &chart.cat_col, &chart.val_col, val2, chart.top_n).map_err(|e| {
-        if e == NO_ROWS {
-            anyhow::anyhow!("No rows are left for the chart '{}' (check the page's filters).", chart.title)
-        } else {
-            anyhow::anyhow!(e)
-        }
-    })?;
-    let rows = pairs.rows;
-    let mut notes = Vec::new();
-    if pairs.other_count > 0 {
-        notes.push(format!("Top {} + Other ({} categories combined)", chart.top_n.unwrap_or(0), pairs.other_count));
+    let kind = c.kind.trim().to_ascii_lowercase();
+    if matches!(kind.as_str(), "pareto" | "sunburst") && c.is_rate(&c.val_col) {
+        anyhow::bail!("'{}' is a rate, and rates don't add up to a total, so a {} can't show shares of it. Pick an amount.", c.val_col, c.kind);
     }
-    if pairs.blank_count > 0 {
-        notes.push(format!("{} rows with a blank category or value left out", pairs.blank_count));
+    let worked = match kind.as_str() {
+        "gauge" => data::gauge(lf, &c),
+        "small multiples" => data::panels(lf, &c),
+        "sunburst" => data::sunburst(lf, &c),
+        "calendar" => data::calendar(lf, &c),
+        "candlestick" => data::candles(lf, &c),
+        "gantt" => data::gantt(lf, &c),
+        _ => data::pairs(lf, &c),
     }
-    Ok(ExtendedData { chart: chart.clone(), pairs, rows, notes })
+    .map_err(|e| if e == NO_ROWS { anyhow::anyhow!("No rows are left for the chart '{}' (check the page's filters).", chart.title) } else { anyhow::anyhow!(e) })?;
+    Ok(ExtendedData { chart: chart.clone(), pairs: worked.pairs, own: worked.own, rows: worked.rows, notes: worked.notes })
 }
 
-/// The tile's drawing, in `rect`: the same Wave A/B layout the studio draws. Series are named after their columns. `title` is
-/// drawn at the top (the PDF's tile has no header of its own; the app's tile passes "").
-pub fn extended_layout(data: &ExtendedData, title: &str, rect: Rect, dark: bool) -> Result<ChartLayout, String> {
-    dashboard_form_check(&data.chart.kind)?;
-    let p = &data.pairs;
+// ------------------------------------------------------------------------------------------------ the drawing
+
+/// The chart as it is drawn, named `title`; its series are named after their columns.
+pub fn drawing(data: &ExtendedData, title: &str) -> Result<Drawing, String> {
     let title = title.to_string();
-    let k = data.chart.kind.trim().to_ascii_lowercase();
-    let layout = match k.as_str() {
-        "combo" => layout_wave_a(
-            &WaveAChart::Combo { title, categories: p.cats.clone(), bar_label: p.val_col.clone(), bar_values: p.v1.clone(), line_label: p.val2_col.clone(), line_values: p.v2.clone() },
-            rect,
-            dark,
-        ),
+    if let Some(mut d) = data.own.clone() {
+        match &mut d {
+            Drawing::A(WaveAChart::Gauge { title: t, .. } | WaveAChart::SmallMultiples { title: t, .. }) => *t = title,
+            Drawing::B(WaveBChart::Sunburst { title: t, .. } | WaveBChart::CalendarHeatmap { title: t, .. } | WaveBChart::Candlestick { title: t, .. } | WaveBChart::GanttTimeline { title: t, .. }) => *t = title,
+            _ => {}
+        }
+        return Ok(d);
+    }
+    let (p, c) = (&data.pairs, &data.chart);
+    Ok(match c.kind.trim().to_ascii_lowercase().as_str() {
+        "combo" => Drawing::A(WaveAChart::Combo { title, categories: p.cats.clone(), bar_label: c.val_col.clone(), bar_values: p.v1.clone(), line_label: c.val2_col.clone(), line_values: p.v2.clone() }),
         "funnel" => {
             let mut stages: Vec<(String, f64)> = p.cats.iter().cloned().zip(p.v1.iter().copied()).collect();
             stages.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-            layout_wave_a(&WaveAChart::Funnel { title, stages }, rect, dark)
+            Drawing::A(WaveAChart::Funnel { title, stages })
         }
-        "radar" => layout_wave_a(&WaveAChart::Radar { title, axes: p.cats.clone(), series: vec![(p.val_col.clone(), p.v1.clone()), (p.val2_col.clone(), p.v2.clone())] }, rect, dark),
-        "pareto" => layout_wave_a(&WaveAChart::Pareto { title, categories: p.cats.clone(), values: p.v1.clone() }, rect, dark),
+        "radar" => Drawing::A(WaveAChart::Radar { title, axes: p.cats.clone(), series: vec![(c.val_col.clone(), p.v1.clone()), (c.val2_col.clone(), p.v2.clone())] }),
+        "pareto" => Drawing::A(WaveAChart::Pareto { title, value_label: c.val_col.clone(), categories: p.cats.clone(), values: p.v1.clone() }),
         "slope" => {
             let series = p.cats.iter().zip(p.v1.iter().zip(&p.v2)).map(|(name, (s, e))| SlopeSeries { name: name.clone(), start: *s, end: *e }).collect();
-            layout_wave_b(&WaveBChart::SlopeChart { title, start_label: p.val_col.clone(), end_label: p.val2_col.clone(), series }, rect.width(), rect.height(), dark)
+            Drawing::B(WaveBChart::SlopeChart { title, start_label: c.val_col.clone(), end_label: c.val2_col.clone(), series })
         }
-        _ => return Err(format!("'{}' can't be drawn on a dashboard.", data.chart.kind)),
-    };
-    Ok(layout)
+        _ => {
+            dashboard_form_check(&c.kind)?;
+            return Err(format!("The {} chart '{}' has no numbers yet.", c.kind, c.title));
+        }
+    })
 }
 
-/// The tile's numbers as a table (category, value, second value when the form draws one), as they are, two decimals: what the
-/// PowerPoint file shows for a form it cannot draw.
-pub fn number_table(data: &ExtendedData) -> (Vec<String>, Vec<Vec<String>>) {
-    let p = &data.pairs;
-    let two = uses_second_value(&data.chart.kind);
-    let mut head = vec![p.cat_col.clone(), p.val_col.clone()];
-    if two {
-        head.push(p.val2_col.clone());
+impl Drawing {
+    pub fn layout(&self, rect: Rect, dark: bool) -> ChartLayout {
+        match self {
+            Drawing::A(c) => layout_wave_a(c, rect, dark),
+            Drawing::B(c) => layout_wave_b(c, rect.width(), rect.height(), dark),
+        }
     }
-    let rows = (0..p.cats.len())
-        .map(|i| {
-            let mut r = vec![p.cats[i].clone(), crate::models::format_with_commas(p.v1[i], 2)];
-            if two {
-                r.push(crate::models::format_with_commas(p.v2[i], 2));
+
+    /// The interactive chart for an HTML file, with what the reader must know (`notes`) under its title.
+    pub fn echarts(&self, dark: bool, notes: &[String]) -> serde_json::Value {
+        let mut o = match self {
+            Drawing::A(c) => wave_a_echarts_option(c, dark),
+            Drawing::B(c) => wave_b_echarts_option(c, dark),
+        };
+        if !notes.is_empty() {
+            let title = if o["title"].is_array() { &mut o["title"][0] } else { &mut o["title"] };
+            let own = title["subtext"].as_str().filter(|_| matches!(self, Drawing::A(_))).map(|s| format!("{s} \u{b7} ")).unwrap_or_default();
+            title["subtext"] = format!("{own}{}", notes.join(" \u{b7} ")).into();
+        }
+        o
+    }
+}
+
+/// The tile's drawing, in `rect`. `title` is drawn at the top (the PDF's tile has no header of its own; the app's tile passes "").
+pub fn extended_layout(data: &ExtendedData, title: &str, rect: Rect, dark: bool) -> Result<ChartLayout, String> {
+    dashboard_form_check(&data.chart.kind)?;
+    Ok(drawing(data, title)?.layout(rect, dark))
+}
+
+// ------------------------------------------------------------------------------------------------ the numbers as a table
+
+/// A cell of an extended chart's table; a blank is a period a category has no rows in.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cell {
+    Text(String),
+    Number(Option<f64>),
+}
+
+/// The chart's numbers as a table, unrounded: what the Excel files hold, and what a PowerPoint slide shows for a form it cannot draw.
+pub fn table(data: &ExtendedData) -> (Vec<String>, Vec<Vec<Cell>>) {
+    let c = &data.chart;
+    let text = |s: &str| Cell::Text(s.to_string());
+    let num = |v: f64| Cell::Number(Some(v));
+    let head = |h: &[&str]| h.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+    match &data.own {
+        None => {
+            let p = &data.pairs;
+            let two = !p.v2.is_empty();
+            let rows = p.cats.iter().enumerate().map(|(i, k)| [text(k), num(p.v1[i])].into_iter().chain(p.v2.get(i).map(|v| num(*v))).collect()).collect();
+            (if two { head(&[&c.cat_col, &c.val_col, &c.val2_col]) } else { head(&[&c.cat_col, &c.val_col]) }, rows)
+        }
+        Some(Drawing::A(WaveAChart::Gauge { value_label, value, target_label, target, .. })) => {
+            let mut rows = vec![vec![text(value_label), num(*value)], vec![text(&format!("Target: {target_label}")), num(*target)]];
+            if target_label == "Target" {
+                rows[1][0] = text("Target");
             }
-            r
-        })
-        .collect();
-    (head, rows)
+            if *target != 0.0 {
+                rows.push(vec![text("% of target"), num(value / target * 100.0)]);
+            }
+            (head(&["Measure", "Number"]), rows)
+        }
+        Some(Drawing::A(WaveAChart::SmallMultiples { periods, panels, .. })) => {
+            let mut h = vec![c.date_col.clone()];
+            h.extend(panels.iter().map(|p| p.0.clone()));
+            (h, periods.iter().enumerate().map(|(i, p)| std::iter::once(text(p)).chain(panels.iter().map(|(_, v)| Cell::Number(v.get(i).copied().flatten()))).collect()).collect())
+        }
+        Some(Drawing::B(WaveBChart::Sunburst { roots, .. })) => {
+            let rows = roots.iter().flat_map(|r| r.children.iter().map(move |k| vec![text(&r.name), text(&k.name), num(k.total_value())])).collect();
+            (head(&[&c.cat_col, &c.level2_col, &c.val_col]), rows)
+        }
+        Some(Drawing::B(WaveBChart::CalendarHeatmap { entries, .. })) => (head(&[&c.date_col, &c.val_col]), entries.iter().map(|(d, v)| vec![text(&day_after(d, 0)), num(*v)]).collect()),
+        Some(Drawing::B(WaveBChart::Candlestick { points, .. })) => {
+            (head(&[&c.date_col, "First", "Highest", "Lowest", "Last"]), points.iter().map(|p| vec![text(&p.label), num(p.open), num(p.high), num(p.low), num(p.close)]).collect())
+        }
+        Some(Drawing::B(WaveBChart::GanttTimeline { first_day, tasks, .. })) => {
+            let rows = tasks.iter().map(|t| vec![text(&t.name), text(&day_after(first_day, t.start_day)), text(&day_after(first_day, t.end_day)), num((t.end_day - t.start_day + 1) as f64)]).collect();
+            (head(&[&c.cat_col, &c.date_col, &c.end_col, "Days"]), rows)
+        }
+        Some(_) => (Vec::new(), Vec::new()),
+    }
+}
+
+/// `table` as text, two decimals.
+pub fn number_table(data: &ExtendedData) -> (Vec<String>, Vec<Vec<String>>) {
+    let (head, rows) = table(data);
+    let text = |c: Cell| match c {
+        Cell::Text(s) => s,
+        Cell::Number(v) => v.map(|v| crate::models::format_with_commas(v, 2)).unwrap_or_default(),
+    };
+    (head, rows.into_iter().map(|r| r.into_iter().map(text).collect()).collect())
 }

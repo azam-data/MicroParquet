@@ -689,7 +689,7 @@ Can stop with:
   - A field is not a column of the table, or a sum is asked of text.
   - There is already a pivot by that name (Add), or none (Edit, Delete).
 
-Visual.Add(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", top_n = 30, title = "", style = none, bullet = false, value_models = [], python = none, advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, by_value = false, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, drill = [], drill_path = [], facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, order = "Natural", pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", at = none)
+Visual.Add(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", top_n = 30, title = "", style = none, bullet = false, drill = [], drill_path = [], drill_expand = false, value_models = [], python = none, advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, by_value = false, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, order = "Natural", pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", at = none)
 Adds a visual (a chart).
   name (text; required): The name of a visual (a chart).
   table (text; required): The table the chart reads (its tab name).
@@ -703,6 +703,9 @@ Adds a visual (a chart).
   title (text; default ""): The chart's title; empty: the automatic one.
   style ("ExecutiveClean", "DenseAnalytical", "EditorialMinimal" or none; default none): v6 Q3: the Style Preset; the Visuals page draws the chart as the prototype does. None: the chart studio's look.
   bullet (true or false; default false): v6 Q3: a horizontal bar chart drawn as a bullet chart (a target tick on each bar: the second measure; without one the target or average line; without those the average of the bars).
+  drill (list of records; default []): The levels of the X axis, top first.
+  drill_path (list of [level, value]; default []): The levels left behind: the value picked in each, or none for every value (Next level).
+  drill_expand (true or false; default false): v6 T6: Expand all: the level and the one below together, one bar per pair.
   value_models (list of records; default []): v6 T4: the values read from linked tables, as the Model page links them. Empty: all from the chart's own table.
   python (record or none; default none): v6 P3: a Python chart: {script = "...", tables = []}. The script draws with matplotlib or seaborn and ends with pivotry.show(fig); the settings above are then not used. Its last picture is kept in the project, not written here.
   advanced_json (a saved setting; default ""): The setting advanced_json of a visual (a chart); Add takes the new one's value.
@@ -716,8 +719,6 @@ Adds a visual (a chart).
   colour_map (a saved setting; default {slots = []}): The setting colour_map of a visual (a chart); Add takes the new one's value.
   data_table (a saved setting; default "Off"): The setting data_table of a visual (a chart); Add takes the new one's value.
   donut_top (a saved setting; default none): The setting donut_top of a visual (a chart); Add takes the new one's value.
-  drill (a saved setting; default []): The setting drill of a visual (a chart); Add takes the new one's value.
-  drill_path (a saved setting; default []): The setting drill_path of a visual (a chart); Add takes the new one's value.
   facet (a saved setting; default none): The setting facet of a visual (a chart); Add takes the new one's value.
   facet_model (a saved setting; default none): The setting facet_model of a visual (a chart); Add takes the new one's value.
   facet_order (a saved setting; default none): The setting facet_order of a visual (a chart); Add takes the new one's value.
@@ -763,7 +764,7 @@ Can stop with:
   - A column is not in the table, or a sum is asked of text.
   - There is already a visual by that name (Add), or none (Edit, Delete).
 
-Visual.Edit(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", top_n = 30, title = "", style = none, bullet = false, value_models = [], python = none, advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, by_value = false, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, drill = [], drill_path = [], facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, order = "Natural", pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", new_name = none)
+Visual.Edit(name, table, category = "", series = none, value = none, weight = none, agg = "Sum", kind = "Bar", top_n = 30, title = "", style = none, bullet = false, drill = [], drill_path = [], drill_expand = false, value_models = [], python = none, advanced_json = "", annotations = [], average_line = false, bar_status = [], bins = none, by_value = false, category_model = none, category_part = none, colour_map = {slots = []}, data_table = "Off", donut_top = none, facet = none, facet_model = none, facet_order = none, facet_part = none, filters = [], footnote = "", forecast = none, highlight = none, horizontal = false, inside_labels = false, inside_min_pct = 5.0, labels = {decimals = none, mode = "Auto", percent = true, unit = "AsView"}, limit_note = "", limit_ticks = [], measures = [], net_marker = false, order = "Natural", pad_axis_below = false, panels = [], ref_bands = [], ref_lines = [], scale = "Follow", segment_labels = false, series_model = none, series_order = none, series_part = none, size = none, sort_ascending = false, stack = "Grouped", stepped = false, subtitle = "", takeaway = "", target = none, template = "", text_size = "Normal", time = none, trend = false, waterfall = "StartStepsEnd", new_name = none)
 Replaces the group and every setting of a visual (a chart); a setting left out goes back to its default.
   name (text; required): The name of a visual (a chart).
   table (text; required): The table the chart reads (its tab name).
@@ -777,6 +778,9 @@ Replaces the group and every setting of a visual (a chart); a setting left out g
   title (text; default ""): The chart's title; empty: the automatic one.
   style ("ExecutiveClean", "DenseAnalytical", "EditorialMinimal" or none; default none): v6 Q3: the Style Preset; the Visuals page draws the chart as the prototype does. None: the chart studio's look.
   bullet (true or false; default false): v6 Q3: a horizontal bar chart drawn as a bullet chart (a target tick on each bar: the second measure; without one the target or average line; without those the average of the bars).
+  drill (list of records; default []): The levels of the X axis, top first.
+  drill_path (list of [level, value]; default []): The levels left behind: the value picked in each, or none for every value (Next level).
+  drill_expand (true or false; default false): v6 T6: Expand all: the level and the one below together, one bar per pair.
   value_models (list of records; default []): v6 T4: the values read from linked tables, as the Model page links them. Empty: all from the chart's own table.
   python (record or none; default none): v6 P3: a Python chart: {script = "...", tables = []}. The script draws with matplotlib or seaborn and ends with pivotry.show(fig); the settings above are then not used. Its last picture is kept in the project, not written here.
   advanced_json (a saved setting; default ""): The setting advanced_json of a visual (a chart); Add takes the new one's value.
@@ -790,8 +794,6 @@ Replaces the group and every setting of a visual (a chart); a setting left out g
   colour_map (a saved setting; default {slots = []}): The setting colour_map of a visual (a chart); Add takes the new one's value.
   data_table (a saved setting; default "Off"): The setting data_table of a visual (a chart); Add takes the new one's value.
   donut_top (a saved setting; default none): The setting donut_top of a visual (a chart); Add takes the new one's value.
-  drill (a saved setting; default []): The setting drill of a visual (a chart); Add takes the new one's value.
-  drill_path (a saved setting; default []): The setting drill_path of a visual (a chart); Add takes the new one's value.
   facet (a saved setting; default none): The setting facet of a visual (a chart); Add takes the new one's value.
   facet_model (a saved setting; default none): The setting facet_model of a visual (a chart); Add takes the new one's value.
   facet_order (a saved setting; default none): The setting facet_order of a visual (a chart); Add takes the new one's value.

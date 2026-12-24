@@ -35,6 +35,8 @@ const PAD: f64 = 20.0;
 const HEAD_H: f64 = 58.0;
 const LEGEND_H: f64 = 26.0;
 const SINGLE_H: f64 = 330.0;
+/// The share of a category's height ECharts gives its bar (its own default gap is 20%).
+const BAR_SHARE: f64 = 0.8;
 const LINKED_H: f64 = 170.0;
 const LINKED_GAP: f64 = 40.0;
 const SMALL_H: f64 = 150.0;
@@ -141,7 +143,7 @@ impl<'a> Env<'a> {
 
     fn tip(&self, p: &Plan, s: usize, c: usize, v: Option<f64>) -> String {
         let spec = &self.data.spec;
-        let mut out = format!("{}: {}", if spec.category.is_empty() { "Category" } else { &spec.category }, p.cats.get(c).cloned().unwrap_or_default());
+        let mut out = format!("{}: {}", spec.axis_word(), p.cats.get(c).cloned().unwrap_or_default());
         if let Some(sr) = p.series.get(s) {
             if !sr.name.is_empty() {
                 out.push_str(&format!("\n{}: {}", spec.series.clone().unwrap_or_else(|| "Series".to_string()), sr.name));
@@ -774,6 +776,15 @@ fn tick_series(env: &Env, p: &Plan, grid: usize, horizontal: bool) -> Vec<Value>
         }
     };
     let mut out = Vec::new();
+    if spec.bullet {
+        // v6 T6: a bullet's target, a dark tick a little taller than its bar
+        let look = super::visual_draw::line_colour(env.dark, &env.cm);
+        let colour = ((look.r() as u32) << 16) | ((look.g() as u32) << 8) | look.b() as u32;
+        let bar = (SINGLE_H / p.cats.len().max(1) as f64 * BAR_SHARE).min(t::BAR_MAX_PX as f64);
+        let items: Vec<Value> = ticks.iter().map(|l| json!({"value": at(&l.category, scaled(l.value, p.vk, env.opts))})).collect();
+        return vec![json!({"name": "Target", "type": "scatter", "xAxisIndex": grid, "yAxisIndex": grid, "data": items, "symbol": "rect", "symbolSize": [t::proto::BULLET_TICK_W, bar + 2.0 * t::proto::BULLET_TICK as f64],
+                           "itemStyle": {"color": hx(colour)}, "silent": true, "tooltip": {"show": false}, "z": 6})];
+    }
     let tick_items: Vec<Value> = ticks
         .iter()
         .map(|l| json!({"value": at(&l.category, scaled(l.value, p.vk, env.opts)), "itemStyle": {"color": hx(l.status.hex())}}))
@@ -1122,7 +1133,7 @@ fn heat_parts(env: &Env) -> Result<(Vec<Value>, Vec<Value>, Vec<Value>)> {
                 HeatFill::Neutral => (hx(t::heat_neutral(env.dark)), hx(t::heat_neutral_text(env.dark))),
                 HeatFill::Step(step) => (hx(t::sequential_colour(step, env.dark)), if t::sequential_text_white(step, env.dark) { "#ffffff".to_string() } else { hx(t::INK_LIGHT.ink) }),
             };
-            let mut tip = if data.spec.series.is_some() { format!("{}: {}\n{}: {}", data.spec.series.clone().unwrap_or_default(), r, data.spec.category, c) } else { format!("{}: {}", data.spec.category, c) };
+            let mut tip = if data.spec.series.is_some() { format!("{}: {}\n{}: {}", data.spec.series.clone().unwrap_or_default(), r, data.spec.axis_word(), c) } else { format!("{}: {}", data.spec.category, c) };
             tip.push_str(&format!("\n{}: {}\n{} rows", data.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string()), if vk == ValueKind::Percent { format!("{}%", crate::models::format_with_commas(v, 2)) } else { value_text(scaled(v, vk, env.opts), vk, env.opts.decimals, false) }, crate::models::format_with_commas(n as f64, 0)));
             if vk == ValueKind::Percent {
                 tip.push_str(&format!("\nPercent {}", base_word(transform)));
@@ -1169,7 +1180,7 @@ fn donut_series(env: &Env) -> Result<Vec<Value>> {
         .map(|(i, (name, v, n))| {
             let colour = cm.get(name).map(|c| c.hex(env.dark)).unwrap_or_else(|| env.colour_of(name, i, parts.len()));
             let share = if total > 0.0 { v / total * 100.0 } else { 0.0 };
-            let tip = format!("{}: {}\n{}: {}\nShare: {}%\n{} rows", data.spec.category, name, data.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string()), value_text(scaled(*v, vk, env.opts), vk, env.opts.decimals, false), crate::models::format_with_commas(share, 1), crate::models::format_with_commas(*n as f64, 0));
+            let tip = format!("{}: {}\n{}: {}\nShare: {}%\n{} rows", data.spec.axis_word(), name, data.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string()), value_text(scaled(*v, vk, env.opts), vk, env.opts.decimals, false), crate::models::format_with_commas(share, 1), crate::models::format_with_commas(*n as f64, 0));
             // a part under 1% has no label on the ring (it stays in the legend and the tooltip)
             let text = if env.lp.mode != LabelMode::None && env.lp.percent { format!("{}  {}%", name, crate::models::format_with_commas(share, 0)) } else { name.to_string() };
             json!({"name": lit(name), "value": num(scaled(*v, vk, env.opts)), "tip": lit_tip(&tip), "itemStyle": {"color": hx(colour)},
@@ -1316,6 +1327,9 @@ fn legend_items(env: &Env, plans: &[Plan]) -> Option<Vec<(String, u32)>> {
 }
 
 fn build_one(data: &ChartData, opts: &LayoutOpts, dark: bool) -> Result<(Value, f64)> {
+    let bullet = super::bullet::of(data);
+    let bars = bullet.as_ref().map(|b| b.bars(data));
+    let data = bars.as_ref().unwrap_or(data);
     let spec = &data.spec;
     let ink = t::ink(dark);
     let mut cm = opts.colours.clone().unwrap_or_else(|| spec.colour_map.clone());
@@ -1344,6 +1358,8 @@ fn build_one(data: &ChartData, opts: &LayoutOpts, dark: bool) -> Result<(Value, 
         // the page cannot count what the browser hides: the note says so, and the tooltip holds every value
         notes.push("Data labels that would overlap are hidden; hover a mark for its value".to_string());
     }
+    let number = |v: f64| super::bullet::number(v, value_kind(&data.spec, 0), opts);
+    notes.extend(bullet.as_ref().map(|b| b.note(number)));
     let foot = foot_lines(data, &notes);
     let foot_h = if foot.is_empty() { 0.0 } else { foot.len() as f64 * FOOT_LINE_H + 8.0 };
     let kind = spec.kind;
@@ -1396,7 +1412,16 @@ fn build_one(data: &ChartData, opts: &LayoutOpts, dark: bool) -> Result<(Value, 
         }
         _ => {}
     }
-    let g = cartesian(&env, &ps, legend_h, foot_h);
+    let mut g = cartesian(&env, &ps, legend_h, foot_h);
+    // a bullet's bar says its target too
+    if let (Some(b), Some(items)) = (&bullet, g.series.first_mut().and_then(|s| s["data"].as_array_mut())) {
+        for (i, item) in items.iter_mut().enumerate() {
+            let more = b.tip(i, data.values.first().and_then(|r| r.get(i)).copied().flatten(), number);
+            if let Some(Value::String(tip)) = item.get_mut("tip") {
+                tip.push_str(&more);
+            }
+        }
+    }
     let height = g.height;
     o = base_option(&env, &title, legend, &foot, height);
     if let Some(Value::Array(titles)) = o.get_mut("title") {
@@ -1518,7 +1543,7 @@ pub fn table_html(data: &ChartData, opts: &LayoutOpts) -> String {
     let fmt = |v: Option<f64>, vk: ValueKind| v.map(|x| value_text(scaled(x, vk, opts), vk, opts.decimals, false)).unwrap_or_default();
     match spec.kind {
         ChartKind::Scatter | ChartKind::Bubble => {
-            s.push_str(&format!("<thead><tr><th>{}</th><th>{}</th>{}{}</tr></thead><tbody>", esc(&t::tidy(&spec.category)), esc(&t::tidy(&data.measure_names.first().cloned().unwrap_or_default())), if spec.kind == ChartKind::Bubble { "<th>Size</th>" } else { "" }, if spec.series.is_some() { "<th>Series</th>" } else { "" }));
+            s.push_str(&format!("<thead><tr><th>{}</th><th>{}</th>{}{}</tr></thead><tbody>", esc(&t::tidy(&spec.axis_word())), esc(&t::tidy(&data.measure_names.first().cloned().unwrap_or_default())), if spec.kind == ChartKind::Bubble { "<th>Size</th>" } else { "" }, if spec.series.is_some() { "<th>Series</th>" } else { "" }));
             for p in data.points.iter().take(2000) {
                 s.push_str(&format!("<tr><td>{}</td><td>{}</td>", value_text(p.x, ValueKind::Plain, opts.decimals, false), value_text(p.y, ValueKind::Plain, opts.decimals, false)));
                 if spec.kind == ChartKind::Bubble {
@@ -1549,7 +1574,7 @@ pub fn table_html(data: &ChartData, opts: &LayoutOpts) -> String {
                     heads.push((m, si));
                 }
             }
-            s.push_str(&format!("<thead><tr><th>{}</th>", esc(&t::tidy(if spec.category.is_empty() { "Category" } else { &spec.category }))));
+            s.push_str(&format!("<thead><tr><th>{}</th>", esc(&t::tidy(&spec.axis_word()))));
             for (m, si) in &heads {
                 let name = data.measure_names.get(*m).cloned().unwrap_or_default();
                 let ser = data.series.get(*si).cloned().unwrap_or_default();

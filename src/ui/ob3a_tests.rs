@@ -3,6 +3,7 @@
 //!   Measures panel, Visuals shelf bar (with 5 Rows fields), and Report studio panel in light & dark
 //!   at 800x560 and 1320x740.
 
+use super::r15_tests::numbers_for;
 use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
 use crate::ui::shell6::Shell6Ui;
@@ -113,7 +114,7 @@ fn live_charts_abc_studio_renders_all_12_forms_and_exports_html_and_pdf() {
     app.shell6.charts_abc.selected = ExtendedChartKind::ChoroplethMap;
     let (layout, opt, map_reg, _) = build_extended_chart(
         &app.shell6.charts_abc,
-        Some(&crate::ui::charts_abc::extract_pairs(Some(&sample_df), "", "", "", None)),
+        Some(&numbers_for(&app.shell6.charts_abc, &sample_df)),
         egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(720.0, 480.0)),
         false,
     )
@@ -224,13 +225,14 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
     // 2. Extended Chart Studio: full-table load off the UI thread matches Polars group_by
     app.shell6.active_panel = micro_parquet::shell6::Panel6::Visuals;
     app.shell6.charts_abc.open = true;
-    app.shell6.charts_abc.cat_col = "Category".into();
-    app.shell6.charts_abc.val_col = "Amount".into();
-    app.shell6.charts_abc.val2_col = "Rate".into();
-    pump(&mut app, &ctx, &|a| a.shell6.charts_abc.pairs.is_some() && !a.shell6.charts_abc.pairs_loading);
+    app.shell6.charts_abc.picks.cat_col = "Category".into();
+    app.shell6.charts_abc.picks.val_col = "Amount".into();
+    app.shell6.charts_abc.picks.val2_col = "Rate".into();
+    pump(&mut app, &ctx, &|a| a.shell6.charts_abc.data.is_some() && !a.shell6.charts_abc.loading);
     // only the groups are kept: no copy of the 50,000 rows
-    let pairs = app.shell6.charts_abc.pairs.clone().unwrap().expect("extract pairs");
-    assert_eq!(pairs.rows, n, "every row was read");
+    let data = app.shell6.charts_abc.data.clone().unwrap().expect("the numbers");
+    assert_eq!(data.rows, n, "every row was read");
+    let pairs = data.pairs;
     assert_eq!(pairs.cats.len(), expected_by_cat.len());
     for (c, v) in pairs.cats.iter().zip(&pairs.v1) {
         let exp = expected_by_cat[c];
@@ -256,7 +258,8 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
 
 #[test]
 fn group_b_no_fake_data_top_n_other_and_null_exclusion() {
-    use crate::ui::charts_abc::{build_extended_chart, extract_pairs, ChartsAbcUi, ExtendedChartKind};
+    use crate::ui::charts_abc::{build_extended_chart, ChartsAbcUi, ExtendedChartKind};
+    use micro_parquet::project::SavedExtendedChart;
     use polars::prelude::*;
 
     // 1. Table with NO numeric column returns explicit empty-state error, never fake demo numbers
@@ -270,7 +273,7 @@ fn group_b_no_fake_data_top_n_other_and_null_exclusion() {
         ..Default::default()
     };
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 320.0));
-    let err = build_extended_chart(&state, Some(&pairs_for(&state, &text_only)), rect, false)
+    let err = build_extended_chart(&state, Some(&numbers_for(&state, &text_only)), rect, false)
         .expect_err("text-only table must not substitute demo data");
     assert_eq!(err, "Pick a numeric column for Value");
     assert!(
@@ -287,25 +290,20 @@ fn group_b_no_fake_data_top_n_other_and_null_exclusion() {
     ])
     .unwrap();
 
-    let all = extract_pairs(Some(&df30), "Category", "Amount", "", None).unwrap();
+    let on = |top_n| ChartsAbcUi { selected: ExtendedChartKind::Pareto, picks: SavedExtendedChart { cat_col: "Category".into(), val_col: "Amount".into(), top_n, ..Default::default() }, ..Default::default() };
+    let all = numbers_for(&on(None), &df30).unwrap().pairs;
     assert_eq!(all.cats.len(), 30, "default top_n=None must keep all 30 categories");
     assert_eq!(all.other_count, 0);
 
-    let top10 = extract_pairs(Some(&df30), "Category", "Amount", "", Some(10)).unwrap();
+    let top10 = numbers_for(&on(Some(10)), &df30).unwrap().pairs;
     assert_eq!(top10.cats.len(), 11, "Top 10 + Other = 11 buckets");
     assert_eq!(top10.other_count, 20);
     assert_eq!(top10.cats.last().map(String::as_str), Some("Other"));
     // Bottom 20 categories are 10 + 20 + ... + 200 = 2100
     assert!((top10.v1[10] - 2100.0).abs() < 1e-9, "Other bucket sum = {}", top10.v1[10]);
 
-    let state_top10 = ChartsAbcUi {
-        selected: ExtendedChartKind::Pareto,
-        cat_col: "Category".into(),
-        val_col: "Amount".into(),
-        top_n: Some(10),
-        ..Default::default()
-    };
-    let (_, _, _, notes) = build_extended_chart(&state_top10, Some(&pairs_for(&state_top10, &df30)), rect, false).unwrap();
+    let state_top10 = on(Some(10));
+    let (_, _, _, notes) = build_extended_chart(&state_top10, Some(&numbers_for(&state_top10, &df30)), rect, false).unwrap();
     assert!(
         notes.iter().any(|n| n.contains("Top 10 + Other")),
         "expected Top 10 + Other note, got {notes:?}"
@@ -317,21 +315,16 @@ fn group_b_no_fake_data_top_n_other_and_null_exclusion() {
         Series::new("Amount".into(), vec![Some(100.0_f64), None, Some(50.0), None, Some(999.0), Some(888.0)]),
     ])
     .unwrap();
-    let state_nulls = ChartsAbcUi {
-        selected: ExtendedChartKind::Combo,
-        cat_col: "Category".into(),
-        val_col: "Amount".into(),
-        ..Default::default()
-    };
-    let p_nulls = extract_pairs(Some(&df_nulls), "Category", "Amount", "", None).unwrap();
+    let state_nulls = on(None);
+    let p_nulls = numbers_for(&state_nulls, &df_nulls).unwrap().pairs;
     // 4 blank rows: (A, None), (C, None), (None, 999), ("", 888). Only (A, 100) and (B, 50) remain!
     assert_eq!(p_nulls.blank_count, 4);
     assert_eq!(p_nulls.cats, vec!["A", "B"]);
     assert_eq!(p_nulls.v1, vec![100.0, 50.0]);
-    let (_, _, _, null_notes) = build_extended_chart(&state_nulls, Some(&pairs_for(&state_nulls, &df_nulls)), rect, false).unwrap();
+    let (_, _, _, null_notes) = build_extended_chart(&state_nulls, Some(&numbers_for(&state_nulls, &df_nulls)), rect, false).unwrap();
     assert!(
-        null_notes.iter().any(|n| n == "4 blank values left out"),
-        "expected '4 blank values left out', got {null_notes:?}"
+        null_notes.iter().any(|n| n == "4 rows with a blank category or value left out"),
+        "expected the 4 blank rows, got {null_notes:?}"
     );
 }
 
@@ -377,9 +370,9 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
     assert!((before_val - 1152.0).abs() < 1e-6);
 
     app.shell6.charts_abc.selected = ExtendedChartKind::Pareto;
-    app.shell6.charts_abc.cat_col = "Region".into();
-    app.shell6.charts_abc.val_col = "Revenue".into();
-    app.shell6.charts_abc.top_n = Some(5);
+    app.shell6.charts_abc.picks.cat_col = "Region".into();
+    app.shell6.charts_abc.picks.val_col = "Revenue".into();
+    app.shell6.charts_abc.picks.top_n = Some(5);
     let mut saved_chart = app.shell6.charts_abc.to_saved_chart("ext_chart_1".into());
     // R3: the chart keeps the tab it reads
     saved_chart.tab = "t1".into();
@@ -418,7 +411,7 @@ fn group_c_project_roundtrip_saves_formula_measures_meta_and_wave_a_chart() {
     assert!((after_val - before_val).abs() < 1e-9);
     assert_eq!(reopened.project.extended_charts, vec![saved_chart]);
     assert_eq!(reopened.shell6.charts_abc.selected, ExtendedChartKind::Pareto);
-    assert_eq!(reopened.shell6.charts_abc.top_n, Some(5));
+    assert_eq!(reopened.shell6.charts_abc.picks.top_n, Some(5));
     assert_eq!(
         reopened.project.dashboard.as_ref().unwrap().pages[0].items.len(),
         1
@@ -756,11 +749,6 @@ fn group_g_about_box_matches_edition() {
 
 
 
-
-/// The numbers the studio would hold for `state` over `df` (the job works them out from the table's plan).
-fn pairs_for(state: &crate::ui::charts_abc::ChartsAbcUi, df: &polars::prelude::DataFrame) -> Result<crate::ui::charts_abc::ExtractedPairs, String> {
-    crate::ui::charts_abc::extract_pairs(Some(df), &state.cat_col, &state.val_col, &state.val2_col, state.top_n)
-}
 
 #[test]
 fn a_pdf_table_shows_its_numbers_plain_not_in_the_global_crore_scale() {

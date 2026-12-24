@@ -582,8 +582,8 @@ pub fn auto_title(d: &ChartData) -> String {
         ChartKind::BoxPlot => format!("{} by {}", s.measure_list().first().and_then(|m| m.column.clone()).unwrap_or_default(), s.category),
         _ => {
             let by = match &s.series {
-                Some(x) if !x.is_empty() => format!("{} and {}", s.category, x),
-                _ => s.category.clone(),
+                Some(x) if !x.is_empty() => format!("{} and {}", s.axis_word(), x),
+                _ => s.axis_word(),
             };
             if d.measure_names.len() > 1 && s.panels.is_empty() {
                 format!("{} by {}", d.measure_names.join(" and "), by)
@@ -1521,7 +1521,7 @@ fn category_labels(b: &mut Builder, p: &Plan, plot: Rect, band: f32, horizontal:
 fn tip_text(data: &ChartData, p: &Plan, s: usize, c: usize, v: Option<f64>, vk: ValueKind, opts: &LayoutOpts) -> String {
     let spec = &data.spec;
     let cat = p.categories.get(c).cloned().unwrap_or_default();
-    let mut out = format!("{}: {}", if spec.category.is_empty() { "Category" } else { &spec.category }, cat);
+    let mut out = format!("{}: {}", spec.axis_word(), cat);
     let ser = p.series.get(s);
     if let Some(sr) = ser {
         if !sr.name.is_empty() {
@@ -2125,7 +2125,7 @@ fn lines(b: &mut Builder, data: &ChartData, p: &Plan, g: &PanelLayout, band: f32
     // the crosshair of each category: all series' values
     let plot = g.plot;
     for c in 0..n_cat {
-        let mut lines_txt = vec![format!("{}: {}", if spec.category.is_empty() { "Category" } else { &spec.category }, p.categories[c])];
+        let mut lines_txt = vec![format!("{}: {}", spec.axis_word(), p.categories[c])];
         for s in p.series.iter() {
             let v = s.vals.get(c).copied().flatten();
             let label = if s.name.is_empty() { data.measure_names.get(p.measure).cloned().unwrap_or_else(|| "Value".to_string()) } else { s.name.clone() };
@@ -2398,7 +2398,7 @@ fn heatmap_form(b: &mut Builder, data: &ChartData, body: Rect, opts: &LayoutOpts
             if cell.contains_rect(tr) && b.lp.kind_on(vk) {
                 b.put(Role::Cell, &text, Anchor::Centre, cell.center(), t::data_label_pt(), Face::Regular, tc);
             }
-            let name = if data.spec.series.is_some() { format!("{}: {}\n{}: {}", data.spec.series.clone().unwrap_or_default(), h.rows[ri], data.spec.category, h.cols[ci]) } else { format!("{}: {}", data.spec.category, h.cols[ci]) };
+            let name = if data.spec.series.is_some() { format!("{}: {}\n{}: {}", data.spec.series.clone().unwrap_or_default(), h.rows[ri], data.spec.axis_word(), h.cols[ci]) } else { format!("{}: {}", data.spec.axis_word(), h.cols[ci]) };
             let rows_n = h.counts[ri][ci];
             let mut tip = format!("{}\n{}: {}\n{} rows", name, data.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string()), if vk == ValueKind::Percent { format!("{}%", crate::models::format_with_commas(v, 2)) } else { value_text(scaled(v, vk, opts), vk, opts.decimals, false) }, crate::models::format_with_commas(rows_n as f64, 0));
             if vk == ValueKind::Percent {
@@ -2495,7 +2495,7 @@ fn donut_form(b: &mut Builder, data: &ChartData, body: Rect, opts: &LayoutOpts, 
         b.out.prims.push(Prim::Tris { tris, fill: colour });
         let mid = (a0 + a1) / 2.0;
         let rect = Rect::from_center_size(pt(mid, (r_out + r_in) / 2.0), vec2(r_out - r_in, r_out - r_in));
-        let tip = format!("{}: {}\n{}: {}\n{}% of the total\n{} rows", data.spec.category, name, data.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string()), value_text(scaled(*v, vk, opts), vk, opts.decimals, false), crate::models::format_with_commas(*v / total * 100.0, 1), crate::models::format_with_commas(*rows as f64, 0));
+        let tip = format!("{}: {}\n{}: {}\n{}% of the total\n{} rows", data.spec.axis_word(), name, data.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string()), value_text(scaled(*v, vk, opts), vk, opts.decimals, false), crate::models::format_with_commas(*v / total * 100.0, 1), crate::models::format_with_commas(*rows as f64, 0));
         b.out.marks.push(Mark { rect, kind: MarkKind::Slice, panel: 0, series: 0, category: i, value: Some(*v), tip, slice: Some(SliceShape { centre: c, r_in, r_out, a0, a1 }) });
     }
     if with_labels {

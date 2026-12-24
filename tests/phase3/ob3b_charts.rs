@@ -28,10 +28,13 @@ fn all_wave_a_samples() -> Vec<WaveAChart> {
         },
         WaveAChart::Gauge {
             title: "CRAR %".into(),
+            value_label: "CRAR".into(),
             value: 14.8,
+            target_label: "Minimum".into(),
+            target: 12.5,
+            unit: "%".into(),
             min: 0.0,
             max: 20.0,
-            target: Some(12.5),
         },
         WaveAChart::Radar {
             title: "Portfolio Health".into(),
@@ -43,15 +46,18 @@ fn all_wave_a_samples() -> Vec<WaveAChart> {
         },
         WaveAChart::Pareto {
             title: "Defect Causes".into(),
+            value_label: "Cases".into(),
             categories: vec!["Timeout".into(), "Parse".into(), "Auth".into(), "Schema".into()],
             values: vec![45.0, 120.0, 15.0, 70.0],
         },
         WaveAChart::SmallMultiples {
             title: "Regional Trends".into(),
+            periods: vec!["Jan".into(), "Feb".into(), "Mar".into()],
+            at: vec![0.0, 0.5, 1.0],
             panels: vec![
-                ("North".into(), vec![("Jan".into(), 10.0), ("Feb".into(), 14.0), ("Mar".into(), 18.0)]),
-                ("South".into(), vec![("Jan".into(), 8.0), ("Feb".into(), 11.0), ("Mar".into(), 9.0)]),
-                ("East".into(), vec![("Jan".into(), 12.0), ("Feb".into(), 15.0), ("Mar".into(), 20.0)]),
+                ("North".into(), vec![Some(10.0), Some(14.0), Some(18.0)]),
+                ("South".into(), vec![Some(8.0), None, Some(9.0)]),
+                ("East".into(), vec![Some(12.0), Some(15.0), Some(20.0)]),
             ],
             cols: 2,
         },

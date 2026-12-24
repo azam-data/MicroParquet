@@ -1,6 +1,6 @@
 //! 4A — Live Extended Charts & Offline Maps Studio (Chart Waves A, B & C) mounted inside the Visuals panel.
 //!
-//! Covers all 13 extended chart forms:
+//! The numbers come from `charts::extended`: this file only offers the columns and draws. Covers all 12 extended chart forms:
 //! - Wave A (Native + HTML + PDF): Combo, Funnel, Gauge, Radar, Pareto, Small Multiples
 //! - Wave B (HTML-first — ECharts): Sunburst, Calendar Heatmap, Candlestick, Slope Chart, Gantt Timeline
 //! - Wave C (Offline Maps — external GeoJSON packs): Filled Choropleth Map
@@ -18,12 +18,11 @@ use micro_parquet::charts::maps::{
 };
 #[cfg(not(test))]
 use micro_parquet::charts::pdf::export_layout_pdf;
-use micro_parquet::charts::wave_a::{layout_wave_a, wave_a_echarts_option, WaveAChart};
-use micro_parquet::charts::wave_b::{
-    layout_wave_b, wave_b_echarts_option, CandlestickPoint, GanttTask, SlopeSeries, SunburstNode,
-    WaveBChart,
-};
+use micro_parquet::charts::extended::{drawing, wells, Drawing, ExtendedData, Wants, Well};
+use micro_parquet::charts::wave_a::WaveAChart;
 use micro_parquet::design::{active_palette, spacing, type_scale};
+use micro_parquet::project::SavedExtendedChart;
+use polars::prelude::DataType;
 use serde_json::Value as JsonValue;
 
 use crate::ui::kit::{buttons, chips};
@@ -95,15 +94,15 @@ impl ExtendedChartKind {
         match self {
             Self::Combo => "Bars for one measure and a line for another over the same categories.",
             Self::Funnel => "Stages from the widest to the narrowest, to see where volume drops.",
-            Self::Gauge => "One number against its scale.",
+            Self::Gauge => "The whole table's value against its target.",
             Self::Radar => "Two measures across several categories on spokes.",
             Self::Pareto => "Bars largest first with the running share, to find the few that make most of the total.",
-            Self::SmallMultiples => "The same small chart repeated for each category.",
-            Self::Sunburst => "A hierarchy as rings (HTML export).",
-            Self::CalendarHeatmap => "Values by day of the year (HTML export).",
-            Self::Candlestick => "Open, high, low and close per period (HTML export).",
+            Self::SmallMultiples => "The same small line chart over time, one for each category.",
+            Self::Sunburst => "Two levels as rings: each part of the total, and what is inside it.",
+            Self::CalendarHeatmap => "The value of each day, at its place in the year.",
+            Self::Candlestick => "The first, highest, lowest and last day of each week, month or year.",
             Self::SlopeChart => "Each category's start and end values joined by a line.",
-            Self::GanttTimeline => "Tasks as bars along a timeline (HTML export).",
+            Self::GanttTimeline => "Tasks as bars from their start date to their end date.",
             Self::ChoroplethMap => "Values shaded on an offline map.",
         }
     }
@@ -124,311 +123,163 @@ impl ExtendedChartKind {
 /// Actions triggered by buttons in the Extended Chart Studio (Group C).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChartsAbcAction {
-    SaveToProject(micro_parquet::project::SavedExtendedChart),
-    AddToDashboard(micro_parquet::project::SavedExtendedChart),
+    SaveToProject(SavedExtendedChart),
+    AddToDashboard(SavedExtendedChart),
     /// v6 V1: the chart as a block of the report (the Visuals library that did this is gone).
-    AddToReport(micro_parquet::project::SavedExtendedChart),
+    AddToReport(SavedExtendedChart),
 }
 
 #[derive(Debug, Default)]
 pub struct ChartsAbcUi {
     pub open: bool,
     pub selected: ExtendedChartKind,
-    pub cat_col: String,
-    pub val_col: String,
-    pub val2_col: String,
-    /// Optional Top N cut-off (`None` = show all categories; `Some(n)` = keep Top N and roll tail into `"Other"`).
-    pub top_n: Option<usize>,
+    /// The columns picked so far, the typed target and the Top N. A blank column is filled in by the worker with the first one
+    /// that fits. The form is `selected`.
+    pub picks: SavedExtendedChart,
+    /// The target as it is being typed.
+    pub target_text: String,
     pub loaded_map: Option<GeoFeatureCollection>,
     pub status: Option<String>,
+    /// The table's columns, for the pickers.
+    pub columns: Vec<(String, DataType)>,
     /// R15: the numbers of the chart (one group-by over every row, worked out by Polars off the UI thread). Only the groups are
     /// kept, never a copy of the table.
-    pub pairs: Option<Result<ExtractedPairs, String>>,
-    /// Signature of the table and the columns that produced `pairs`.
-    pub pairs_sig: String,
+    pub data: Option<Result<ExtendedData, String>>,
+    /// Signature of the table and the picks that produced `data`.
+    pub sig: String,
     /// True while a background `JobKind::ChartsAbc` job is working the numbers out.
-    pub pairs_loading: bool,
+    pub loading: bool,
+}
+
+/// A chart's name: its form and the column it shows.
+pub fn title_of(c: &SavedExtendedChart) -> String {
+    let what = if c.val_col.is_empty() { &c.cat_col } else { &c.val_col };
+    if what.is_empty() { c.kind.clone() } else { format!("{} ({what})", c.kind) }
 }
 
 impl ChartsAbcUi {
-    pub fn to_saved_chart(&self, id: String) -> micro_parquet::project::SavedExtendedChart {
-        micro_parquet::project::SavedExtendedChart {
-            id,
-            title: format!(
-                "{}{}",
-                self.selected.label(),
-                if self.val_col.is_empty() {
-                    String::new()
-                } else {
-                    format!(" ({})", self.val_col)
-                }
-            ),
-            kind: self.selected.label().to_string(),
-            cat_col: self.cat_col.clone(),
-            val_col: self.val_col.clone(),
-            val2_col: self.val2_col.clone(),
-            top_n: self.top_n,
-            // the app fills in the tab the chart reads when it adds it to a dashboard
-            tab: String::new(),
+    /// The chart as picked. The app fills in the tab and the columns the numbers were read from when it goes somewhere.
+    pub fn to_saved_chart(&self, id: String) -> SavedExtendedChart {
+        let mut c = SavedExtendedChart { id, kind: self.selected.label().to_string(), tab: String::new(), ..self.picks.clone() };
+        c.title = title_of(&c);
+        c
+    }
+
+    /// R15: the numbers on screen as an exportable chart (Excel). A form the exports cannot draw is refused with the reason.
+    pub fn exportable(&self, data: Option<&Result<ExtendedData, String>>) -> Result<ExtendedData, String> {
+        micro_parquet::charts::extended::dashboard_form_check(self.selected.label())?;
+        match data {
+            Some(Ok(d)) => Ok(ExtendedData { chart: SavedExtendedChart { title: title_of(&d.chart), ..d.chart.clone() }, ..d.clone() }),
+            Some(Err(e)) => Err(e.clone()),
+            None => Err("The table is still loading. Try again in a moment.".to_string()),
         }
     }
 
-    /// R15: the numbers on screen as an exportable chart (Excel): the columns the numbers were read from, every row of the table.
-    /// A form the dashboard and the exports cannot draw is refused with the reason.
-    pub fn exportable(&self, pairs: Option<&Result<ExtractedPairs, String>>) -> Result<micro_parquet::charts::extended::ExtendedData, String> {
-        let mut chart = self.to_saved_chart("export".to_string());
-        micro_parquet::charts::extended::dashboard_form_check(&chart.kind)?;
-        let p = match pairs {
-            Some(Ok(p)) => p.clone(),
-            Some(Err(e)) => return Err(e.clone()),
-            None => return Err("The table is still loading. Try again in a moment.".to_string()),
-        };
-        chart.cat_col = p.cat_col.clone();
-        chart.val_col = p.val_col.clone();
-        chart.val2_col = p.val2_col.clone();
-        let mut notes = Vec::new();
-        if p.other_count > 0 {
-            notes.push(format!("Top {} + Other ({} categories combined)", self.top_n.unwrap_or(0), p.other_count));
-        }
-        if p.blank_count > 0 {
-            notes.push(format!("{} rows with a blank category or value left out", p.blank_count));
-        }
-        Ok(micro_parquet::charts::extended::ExtendedData { rows: p.rows, chart, pairs: p, notes })
-    }
-
-    pub fn load_saved_chart(&mut self, c: &micro_parquet::project::SavedExtendedChart) {
+    pub fn load_saved_chart(&mut self, c: &SavedExtendedChart) {
         if let Some(k) = ExtendedChartKind::from_label(&c.kind) {
             self.selected = k;
         }
-        self.cat_col = c.cat_col.clone();
-        self.val_col = c.val_col.clone();
-        self.val2_col = c.val2_col.clone();
-        self.top_n = c.top_n;
+        self.picks = c.clone();
+        self.target_text = c.target.map(|t| t.to_string()).unwrap_or_default();
     }
 }
-
-pub(crate) use micro_parquet::charts::extended::ExtractedPairs;
-#[cfg(test)]
-pub(crate) use micro_parquet::charts::extended::extract_pairs;
 
 /// Build the live `(ChartLayout, EChartsOption, optional_map_registration, notes)` for `state.selected`,
 /// or `Err(empty_state_message)` when no valid data is available (never fake demo numbers).
 #[allow(clippy::type_complexity)]
 pub fn build_extended_chart(
     state: &ChartsAbcUi,
-    pairs: Option<&Result<ExtractedPairs, String>>,
+    data: Option<&Result<ExtendedData, String>>,
     rect: egui::Rect,
     dark: bool,
 ) -> Result<(ChartLayout, JsonValue, Option<(String, JsonValue)>, Vec<String>), String> {
-    let pairs = match pairs {
-        Some(Ok(p)) => p.clone(),
+    let data = match data {
+        Some(Ok(d)) => d,
         Some(Err(e)) => return Err(e.clone()),
+        None if state.loading => return Err("Working out the chart from every row\u{2026}".to_string()),
         None => return Err("Open a table on Home to build extended charts.".to_string()),
     };
-    let cats = pairs.cats;
-    let v1 = pairs.v1;
-    let v2 = pairs.v2;
-    let mut notes: Vec<String> = Vec::new();
-    let title = if pairs.other_count > 0 {
-        let top_n = state.top_n.unwrap_or(0);
-        notes.push(format!(
-            "Showing Top {top_n} + Other ({} categories combined)",
-            pairs.other_count
-        ));
-        format!("{} — Top {top_n} + Other", state.selected.label())
-    } else {
-        format!("{} — Active Table", state.selected.label())
-    };
-    if pairs.blank_count > 0 {
-        notes.push(format!("{} blank values left out", pairs.blank_count));
+    let mut notes = data.notes.clone();
+    let title = title_of(&data.chart);
+    if state.selected != ExtendedChartKind::ChoroplethMap {
+        let d = drawing(data, &title)?;
+        return Ok((d.layout(rect, dark), d.echarts(dark, &notes), None, notes));
     }
+    let values: BTreeMap<String, f64> = data.pairs.cats.iter().cloned().zip(data.pairs.v1.iter().copied()).collect();
+    let Some(geo) = &state.loaded_map else {
+        let d = Drawing::A(WaveAChart::Pareto {
+            title: "Choropleth Map — load an external .geojson map pack".into(),
+            value_label: data.chart.val_col.clone(),
+            categories: data.pairs.cats.clone(),
+            values: data.pairs.v1.clone(),
+        });
+        notes.push("No map pack loaded yet — pick a discovered pack or click 'Import GeoJSON…'.".into());
+        return Ok((d.layout(rect, dark), d.echarts(dark, &notes), None, notes));
+    };
+    let spec = ChoroplethSpec { title, unit: data.chart.val_col.clone(), values, region_aliases: BTreeMap::from([("Barisal".into(), "Barishal".into())]) };
+    let (opt, report) = choropleth_echarts_option(&spec, geo, dark);
+    let (layout, _) = layout_choropleth(&spec, geo, rect.width(), rect.height(), dark);
+    notes.push(if report.unmatched_data_regions.is_empty() {
+        format!("Matched {} region(s) on map '{}'", report.matched.len(), geo.map_name)
+    } else {
+        format!("Matched {} region(s); unmatched data regions: {}", report.matched.len(), report.unmatched_data_regions.join(", "))
+    });
+    Ok((layout, opt, Some((geo.map_name.clone(), geo.raw_geojson.clone())), notes))
+}
 
-    let (layout, opt, map_reg, extra_note) = match state.selected {
-        ExtendedChartKind::Combo => {
-            let c = WaveAChart::Combo {
-                title,
-                categories: cats,
-                bar_label: "Primary".into(),
-                bar_values: v1,
-                line_label: "Secondary".into(),
-                line_values: v2,
+/// The columns the form reads: a picker for each, showing the column in use. A gauge's target is a column or a typed number.
+fn column_pickers(ui: &mut egui::Ui, state: &mut ChartsAbcUi, resolved: Option<&SavedExtendedChart>) {
+    let pal = active_palette(ui.visuals().dark_mode);
+    let caption = |t: &str| egui::RichText::new(t).size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(theme::semibold("Columns:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
+        for d in wells(state.selected.label()) {
+            ui.label(caption(d.label));
+            let picked = state.picks.column(d.well).to_string();
+            let known = state.columns.iter().any(|(n, _)| *n == picked);
+            let shown = if known { picked.clone() } else { resolved.map(|c| c.column(d.well).to_string()).unwrap_or_default() };
+            let text = match (shown.is_empty(), d.well) {
+                (false, _) => shown.clone(),
+                (true, Well::Target) => "Typed number".to_string(),
+                (true, _) => "Pick a column".to_string(),
             };
-            (layout_wave_a(&c, rect, dark), wave_a_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::Funnel => {
-            let mut stages: Vec<(String, f64)> = cats.into_iter().zip(v1).collect();
-            stages.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-            let c = WaveAChart::Funnel { title, stages };
-            (layout_wave_a(&c, rect, dark), wave_a_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::Gauge => {
-            let sum: f64 = v1.iter().sum();
-            let avg = sum / v1.len().max(1) as f64;
-            let max_v = v1.iter().copied().fold(100.0_f64, f64::max).max(1.0);
-            let c = WaveAChart::Gauge {
-                title,
-                value: avg,
-                min: 0.0,
-                max: max_v,
-                target: Some(max_v * 0.75),
+            let fits = |t: &DataType| match d.wants {
+                Wants::Any => true,
+                Wants::Number => t.is_numeric(),
+                Wants::Date => matches!(t, DataType::Date | DataType::Datetime(_, _)),
             };
-            (layout_wave_a(&c, rect, dark), wave_a_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::Radar => {
-            let c = WaveAChart::Radar {
-                title,
-                axes: cats,
-                series: vec![("Series A".into(), v1), ("Series B".into(), v2)],
-            };
-            (layout_wave_a(&c, rect, dark), wave_a_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::Pareto => {
-            let c = WaveAChart::Pareto { title, categories: cats, values: v1 };
-            (layout_wave_a(&c, rect, dark), wave_a_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::SmallMultiples => {
-            let panels: Vec<(String, Vec<(String, f64)>)> = cats
-                .iter()
-                .zip(v1.iter())
-                .take(4)
-                .map(|(cat, &v)| {
-                    (
-                        cat.clone(),
-                        vec![
-                            ("Q1".into(), v * 0.7),
-                            ("Q2".into(), v * 0.85),
-                            ("Q3".into(), v * 0.95),
-                            ("Q4".into(), v),
-                        ],
-                    )
-                })
-                .collect();
-            let c = WaveAChart::SmallMultiples { title, panels, cols: 2 };
-            (layout_wave_a(&c, rect, dark), wave_a_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::Sunburst => {
-            let roots: Vec<SunburstNode> = cats
-                .into_iter()
-                .zip(v1)
-                .map(|(name, v)| SunburstNode {
-                    name,
-                    value: None,
-                    children: vec![
-                        SunburstNode { name: "Core".into(), value: Some(v * 0.65), children: vec![] },
-                        SunburstNode { name: "Other".into(), value: Some(v * 0.35), children: vec![] },
-                    ],
-                })
-                .collect();
-            let c = WaveBChart::Sunburst { title, roots };
-            (layout_wave_b(&c, rect.width(), rect.height(), dark), wave_b_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::CalendarHeatmap => {
-            let entries: Vec<(String, f64)> = v1
-                .iter()
-                .enumerate()
-                .map(|(i, &v)| (format!("2026-01-{:02}", (i % 28) + 1), v))
-                .collect();
-            let c = WaveBChart::CalendarHeatmap { title, year: 2026, entries };
-            (layout_wave_b(&c, rect.width(), rect.height(), dark), wave_b_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::Candlestick => {
-            let points: Vec<CandlestickPoint> = cats
-                .into_iter()
-                .zip(v1)
-                .map(|(label, v)| CandlestickPoint {
-                    label,
-                    open: v * 0.96,
-                    close: v * 1.03,
-                    low: v * 0.91,
-                    high: v * 1.08,
-                })
-                .collect();
-            let c = WaveBChart::Candlestick { title, points };
-            (layout_wave_b(&c, rect.width(), rect.height(), dark), wave_b_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::SlopeChart => {
-            let series: Vec<SlopeSeries> = cats
-                .into_iter()
-                .zip(v1.into_iter().zip(v2))
-                .map(|(name, (s, e))| SlopeSeries { name, start: s, end: e })
-                .collect();
-            let c = WaveBChart::SlopeChart {
-                title,
-                start_label: "Prior".into(),
-                end_label: "Current".into(),
-                series,
-            };
-            (layout_wave_b(&c, rect.width(), rect.height(), dark), wave_b_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::GanttTimeline => {
-            let tasks: Vec<GanttTask> = cats
-                .into_iter()
-                .enumerate()
-                .map(|(i, name)| GanttTask {
-                    name,
-                    group: "Plan".into(),
-                    start_day: (i as f64) * 3.0,
-                    end_day: (i as f64) * 3.0 + 6.0,
-                    progress_pct: Some(70.0),
-                })
-                .collect();
-            let c = WaveBChart::GanttTimeline { title, tasks };
-            (layout_wave_b(&c, rect.width(), rect.height(), dark), wave_b_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::ChoroplethMap => {
-            if let Some(geo) = &state.loaded_map {
-                let mut values = BTreeMap::new();
-                for (k, v) in cats.into_iter().zip(v1) {
-                    values.insert(k, v);
+            crate::ui::kit::controls::combo::from_id_salt(("more_charts_well", d.label)).width(theme::MORE_CHARTS_WELL_W).selected_text(text).show_ui(ui, |ui| {
+                let target = state.picks.column_mut(d.well);
+                if d.well == Well::Target && ui.selectable_label(picked.is_empty(), "Typed number").clicked() {
+                    target.clear();
                 }
-                let mut aliases = BTreeMap::new();
-                aliases.insert("Barisal".into(), "Barishal".into());
-                let spec = ChoroplethSpec {
-                    title,
-                    unit: "Value".into(),
-                    values,
-                    region_aliases: aliases,
-                };
-                let (opt, report) = choropleth_echarts_option(&spec, geo, dark);
-                let (layout, _) = layout_choropleth(&spec, geo, rect.width(), rect.height(), dark);
-                let warn = if report.unmatched_data_regions.is_empty() {
-                    Some(format!("Matched {} region(s) on map '{}'", report.matched.len(), geo.map_name))
-                } else {
-                    Some(format!(
-                        "Matched {} region(s); unmatched data regions: {}",
-                        report.matched.len(),
-                        report.unmatched_data_regions.join(", ")
-                    ))
-                };
-                (layout, opt, Some((geo.map_name.clone(), geo.raw_geojson.clone())), warn)
-            } else {
-                let c = WaveAChart::Pareto {
-                    title: "Choropleth Map — load an external .geojson map pack".into(),
-                    categories: cats,
-                    values: v1,
-                };
-                (
-                    layout_wave_a(&c, rect, dark),
-                    wave_a_echarts_option(&c, dark),
-                    None,
-                    Some("No map pack loaded yet — pick a discovered pack or click 'Import GeoJSON…'.".into()),
-                )
+                for (n, _) in state.columns.iter().filter(|(_, t)| fits(t)) {
+                    if ui.selectable_label(*n == shown, n).clicked() {
+                        *target = n.clone();
+                    }
+                }
+            });
+            if d.well == Well::Target && !known {
+                let r = ui.add(egui::TextEdit::singleline(&mut state.target_text).hint_text("Target").desired_width(theme::MORE_CHARTS_TARGET_W));
+                if r.changed() {
+                    let t = state.target_text.replace([',', ' '], "");
+                    state.picks.target = t.parse::<f64>().ok().filter(|v| v.is_finite());
+                }
+                if !state.target_text.trim().is_empty() && state.picks.target.is_none() {
+                    ui.label(egui::RichText::new("Type a number, such as 1,250,000").size(type_scale::CAPTION).color(theme::rgb(pal.status.bad.fg)));
+                }
             }
         }
-    };
-    if let Some(extra) = extra_note {
-        notes.push(extra);
-    }
-    Ok((layout, opt, map_reg, notes))
+    });
 }
 
 /// Renders the interactive Wave A / B / C Extended Charts & Offline Maps studio panel.
 pub fn render_charts_abc_studio(
     ui: &mut egui::Ui,
     state: &mut ChartsAbcUi,
-    pairs: Option<&Result<ExtractedPairs, String>>,
+    data: Option<&Result<ExtendedData, String>>,
     data_dir: &Path,
-    saved_charts: &[micro_parquet::project::SavedExtendedChart],
+    saved_charts: &[SavedExtendedChart],
 ) -> Option<ChartsAbcAction> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
@@ -459,7 +310,7 @@ pub fn render_charts_abc_studio(
                 if state.selected.is_html_first() {
                     chips::status_badge(ui, "Interactive in HTML export", chips::BadgeTone::Info);
                 }
-                if state.pairs_loading {
+                if state.loading {
                     chips::status_badge(ui, "Working out the chart\u{2026}", chips::BadgeTone::Info);
                 }
             });
@@ -469,10 +320,8 @@ pub fn render_charts_abc_studio(
                 ui.horizontal_wrapped(|ui| {
                     ui.label(theme::semibold("Saved charts:").size(type_scale::CAPTION).color(theme::rgb(pal.text.secondary)));
                     for sc in saved_charts {
-                        let active = state.selected.label().eq_ignore_ascii_case(&sc.kind)
-                            && state.cat_col == sc.cat_col
-                            && state.val_col == sc.val_col
-                            && state.top_n == sc.top_n;
+                        let same = |c: &SavedExtendedChart| SavedExtendedChart { id: sc.id.clone(), title: sc.title.clone(), tab: sc.tab.clone(), ..c.clone() } == *sc;
+                        let active = matches!(data, Some(Ok(d)) if same(&d.chart));
                         if chips::chip(ui, &sc.title, active).clicked() {
                             state.load_saved_chart(sc);
                         }
@@ -516,11 +365,14 @@ pub fn render_charts_abc_studio(
                     (Some(15), "Top 15 + Other"),
                     (Some(20), "Top 20 + Other"),
                 ] {
-                    if chips::chip(ui, lbl, state.top_n == opt).clicked() {
-                        state.top_n = opt;
+                    if chips::chip(ui, lbl, state.picks.top_n == opt).clicked() {
+                        state.picks.top_n = opt;
                     }
                 }
             });
+
+            let resolved = data.and_then(|d| d.as_ref().ok()).map(|d| d.chart.clone());
+            column_pickers(ui, state, resolved.as_ref());
 
             // Map pack selector & custom GeoJSON import for Wave C
             if state.selected == ExtendedChartKind::ChoroplethMap {
@@ -560,7 +412,7 @@ pub fn render_charts_abc_studio(
             let preview_w = (ui.available_width() - 8.0).clamp(320.0, 860.0);
             let preview_h = 300.0_f32;
             let local_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(preview_w, preview_h));
-            match build_extended_chart(state, pairs, local_rect, dark) {
+            match build_extended_chart(state, data, local_rect, dark) {
                 Err(empty_msg) => {
                     tile::card_frame(dark)
                         .inner_margin(egui::epaint::MarginF32::same(spacing::LG))
@@ -592,7 +444,7 @@ pub fn render_charts_abc_studio(
                             for note in &notes {
                                 let tone = if note.contains("unmatched")
                                     || note.contains("No map")
-                                    || note.contains("blank values")
+                                    || note.contains("left out")
                                 {
                                     chips::BadgeTone::Warn
                                 } else if note.contains("Matched") {
@@ -643,7 +495,7 @@ pub fn render_charts_abc_studio(
                             {
                                 if let Ok((pdf_layout, _, _, _)) = build_extended_chart(
                                     state,
-                                    pairs,
+                                    data,
                                     egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(750.0, 500.0)),
                                     false,
                                 ) {
@@ -655,22 +507,22 @@ pub fn render_charts_abc_studio(
                             }
                         }
                         if buttons::button(ui, "Export Excel", buttons::ButtonVariant::Secondary, buttons::ButtonOpts::default()).clicked() {
-                            match state.exportable(pairs) {
+                            match state.exportable(data) {
                                 Err(why) => state.status = Some(why),
-                                Ok(data) => {
+                                Ok(chart) => {
                                     #[cfg(not(test))]
                                     if let Some(dest) = rfd::FileDialog::new()
                                         .add_filter("Excel workbook", &["xlsx"])
                                         .set_file_name(format!("{}.xlsx", state.selected.label().to_lowercase().replace(' ', "_")))
                                         .save_file()
                                     {
-                                        state.status = Some(match micro_parquet::charts::xlsx::write_extended_xlsx(&dest, &data) {
+                                        state.status = Some(match micro_parquet::charts::xlsx::write_extended_xlsx(&dest, &chart) {
                                             Ok(_) => format!("Exported Excel workbook to {}", dest.display()),
                                             Err(e) => format!("Excel export failed: {e:#}"),
                                         });
                                     }
                                     #[cfg(test)]
-                                    let _ = data;
+                                    let _ = chart;
                                 }
                             }
                         }

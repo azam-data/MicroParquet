@@ -193,7 +193,7 @@ fn shown(data: &ChartData, measure: usize, opts: &LayoutOpts) -> Vec<Vec<Option<
 
 /// A DataFrame literal of one measure: the categories, then one column per series.
 fn frame_literal(data: &ChartData, measure: usize, opts: &LayoutOpts, name: &str) -> String {
-    let cat = if data.spec.category.is_empty() { "Category".to_string() } else { data.spec.category.clone() };
+    let cat = data.spec.axis_word();
     let vals = shown(data, measure, opts);
     let mname = data.measure_names.get(measure).cloned().unwrap_or_else(|| "Value".to_string());
     let mut cols = vec![format!("    {}: {}", s(&cat), list_s(&data.categories))];
@@ -432,6 +432,9 @@ fn chart_to_python_scaled(data: &ChartData, opts: &LayoutOpts) -> Result<String>
     if let Some(r) = data.empty_reason() {
         bail!("No data to chart: {}.", r);
     }
+    let bullet = super::bullet::of(data);
+    let bars = bullet.as_ref().map(|b| b.bars(data));
+    let data = bars.as_ref().unwrap_or(data);
     let spec = &data.spec;
     let kind = spec.kind;
     let mut w = String::new();
@@ -455,6 +458,7 @@ fn chart_to_python_scaled(data: &ChartData, opts: &LayoutOpts) -> Result<String>
         foot_parts.push(spec.footnote.trim().to_string());
     }
     foot_parts.extend(super::labels::footnote_notes(data, opts, dropped.len()));
+    foot_parts.extend(bullet.as_ref().map(|b| b.note(|v| super::bullet::number(v, value_kind(spec, 0), opts))));
     let _ = writeln!(w, "\nTITLE = {}\nSUBTITLE = {}\nFOOTNOTE = {}", s(&super::tokens::tidy(&title)), s(&super::tokens::tidy(&subtitle)), s(&super::tokens::tidy(&foot_parts.join(" \u{b7} "))));
     let (cm, _) = colours_of(data, opts);
     let vk0 = value_kind(spec, 0);
@@ -513,7 +517,7 @@ fn cartesian(w: &mut String, data: &ChartData, opts: &LayoutOpts, cm: &ColourMap
             done.push((*m, *single));
             if *single {
                 // a ratio that is the same in every series: one column named after the measure
-                let cat = if spec.category.is_empty() { "Category".to_string() } else { spec.category.clone() };
+                let cat = spec.axis_word();
                 let vk = value_kind(spec, *m);
                 let md = data.measure(*m);
                 let (vals, _) = md.as_ref().map(|x| super::data::collapse_series(&x.values, &x.rows, data.categories.len())).unwrap_or_default();
@@ -549,7 +553,10 @@ fn cartesian(w: &mut String, data: &ChartData, opts: &LayoutOpts, cm: &ColourMap
         for lt in spec.limit_ticks.iter().filter(|l| l.panel == i) {
             if let Some(ci) = data.categories.iter().position(|c| *c == lt.category) {
                 let v = f(scaled(lt.value, vk, opts));
-                if horizontal {
+                if spec.bullet {
+                    // v6 T6: a bullet's target, a dark tick a little taller than its bar
+                    let _ = writeln!(w, "ax.plot([{v}, {v}], [{ci} - 0.42, {ci} + 0.42], color=INK, linewidth={}, solid_capstyle=\"butt\", zorder=5)  # target of {}", super::tokens::proto::BULLET_TICK_W, s(&lt.category));
+                } else if horizontal {
                     // a tick across the bar at its limit; the breach written to the right of it
                     let _ = writeln!(w, "ax.plot([{v}, {v}], [{ci} - 0.3, {ci} + 0.3], color={}, linewidth=1.5)  # limit of {}", status_colour(lt.status), s(&lt.category));
                     if !lt.breach.is_empty() {

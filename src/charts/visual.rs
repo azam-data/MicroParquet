@@ -238,6 +238,7 @@ fn apply_levels(spec: &mut ChartSpec, levels: Vec<DrillLevel>) {
         let l = levels.into_iter().next().unwrap_or_default();
         spec.drill.clear();
         spec.drill_path.clear();
+        spec.drill_expand = false;
         spec.category = l.name;
         spec.category_part = l.part;
         spec.category_model = l.model;
@@ -255,12 +256,35 @@ pub fn drill_up(spec: &mut ChartSpec) -> bool {
     true
 }
 
-/// "Level: Region" with the value drilled into: "Level: Branch (Dhaka)".
+/// The prototype's messages when there is no level below.
+pub const AT_LOWEST: &str = "Already at lowest hierarchy level";
+pub const NO_CHILD: &str = "No child level to expand";
+
+/// "Next level": the chart by the level below, with every value of this one.
+pub fn next_level(spec: &mut ChartSpec) -> Result<bool, String> {
+    can_drill(spec)?;
+    if spec.next_level() { Ok(true) } else { Err(AT_LOWEST.to_string()) }
+}
+
+/// "Expand all": this level and the one below together; pressed again, back to one level.
+pub fn toggle_expand(spec: &mut ChartSpec) -> Result<bool, String> {
+    can_drill(spec)?;
+    if spec.toggle_expand() { Ok(true) } else { Err(NO_CHILD.to_string()) }
+}
+
+fn can_drill(spec: &ChartSpec) -> Result<(), String> {
+    spec.kind.drill_reason().map_or(Ok(()), |why| Err(why.to_string()))
+}
+
+/// "Level: Region" with the value drilled into: "Level: Branch (Dhaka)"; both levels when expanded.
 pub fn level_text(spec: &ChartSpec) -> String {
     let name = spec.current_level().cloned().unwrap_or_else(|| base_level(spec)).short().to_string();
+    if let Some(child) = spec.expand_child() {
+        return format!("{name} \u{203a} {}", child.short());
+    }
     match spec.drill_path.last() {
-        Some((_, v)) => format!("{name} ({v})"),
-        None => name,
+        Some((_, Some(v))) => format!("{name} ({v})"),
+        _ => name,
     }
 }
 

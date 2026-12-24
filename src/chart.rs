@@ -256,7 +256,14 @@ pub fn compute_chart_fixed(lf: LazyFrame, spec: &ChartSpec, fixed: Option<&Fixed
             categories[..valued].reverse();
         }
     } else {
-        categories.sort_by(|a, b| spec.order.compare(&key(a), &key(b)));
+        categories.sort_by(|a, b| match (spec.split_expanded(a), spec.split_expanded(b)) {
+            // Expand all: the parents in their order, and each parent's children in theirs
+            (Some((pa, ca)), Some((pb, cb))) => {
+                let one = |x: &String, y: &String| crate::model::label_rank(x).cmp(&crate::model::label_rank(y)).then_with(|| spec.order.compare(&key(x), &key(y)));
+                one(&pa, &pb).then_with(|| one(&ca, &cb))
+            }
+            _ => spec.order.compare(&key(a), &key(b)),
+        });
     }
     // a lookup field's "(blank)" and "(no match)" come last, in that order, whatever the order (Phase 9 M1)
     if spec.category_model.is_some() {
@@ -314,7 +321,7 @@ pub fn chart_table(data: &ChartData) -> Result<DataFrame> {
             rows.push(data.rows[j][i] as i64);
         }
     }
-    let mut cols: Vec<Series> = vec![Series::new(s.category.as_str().into(), cats)];
+    let mut cols: Vec<Series> = vec![Series::new(s.axis_word().into(), cats)];
     if let Some(sn) = &s.series {
         cols.push(Series::new(sn.as_str().into(), sers));
     }

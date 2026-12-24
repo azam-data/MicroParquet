@@ -211,6 +211,9 @@ fn visit_item(item: &mut DashItem, f: &mut dyn FnMut(Slot, &mut String)) {
             field(&t, &mut e.cat_col, f);
             field(&t, &mut e.val_col, f);
             field(&t, &mut e.val2_col, f);
+            for c in [&mut e.date_col, &mut e.end_col, &mut e.level2_col, &mut e.target_col, &mut e.weight_col].into_iter().chain(&mut e.rate_cols) {
+                field(&t, c, f);
+            }
         }
         DashItemKind::Text(_) | DashItemKind::Image(_) => {}
     }

@@ -647,3 +647,11 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 2. Open a different file with a renamed column: that line says "No match"; pick one, or apply and see the count left out.
 3. Pivots ▸ Export ▾ ▸ Copy rich table, paste into Excel and into Word: a formatted table, totals bold, same numbers as the screen.
 4. Ctrl+S, Ctrl+Shift+S, Ctrl+N, Ctrl+O, Ctrl+Q do what the Projects menu says (Ctrl+Q asks about unsaved work).
+
+## T6: real inputs in More charts, Next level, Expand all, Bullet ticks
+1. Visuals ▸ More charts ▸ Gauge: it asks for a target. Type one, or pick a target column.
+2. Small Multiples: pick a date column as the period; one small line chart per branch or product.
+3. A visual with two X levels: "⇊" shows the lower level for everything, "⑂" shows both levels together. The total stays the same. Drill up goes back.
+4. Bullet with a target: export to Excel and PowerPoint **in Microsoft Office**. Each bar has one dark tick at its target, with no cross-bar. Change a target in the Excel sheet: its tick moves.
+5. The same Bullet as HTML: hover a bar, it shows the target and % of target.
+6. A project saved by the last build is refused (new format 21).

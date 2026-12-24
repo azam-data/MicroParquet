@@ -540,8 +540,8 @@ pub fn write_xlsx_tabs_nested(
         anyhow::bail!("Excel: nothing to export. Tick at least one tab.");
     }
 
-    workbook
-        .save(out_path)
+    let bullets = tab_charts.iter().flat_map(|t| &t.charts).any(|(d, _)| crate::charts::bullet::of(d).is_some());
+    crate::charts::xlsx::save(&mut workbook, out_path, bullets)
         .context("Failed to save consolidated Excel workbook")?;
     Ok(report)
 }

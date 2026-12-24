@@ -3,6 +3,7 @@
 //! waterfall steps, heatmap matrices), `colours` the stored colour map and `tokens` the design system.
 
 pub mod axis;
+pub mod bullet;
 pub mod calc;
 pub mod catlabels;
 pub mod colours;
@@ -10,6 +11,7 @@ pub mod data;
 pub mod data_table;
 pub mod echarts;
 pub mod extended;
+pub mod extended_data;
 pub mod gallery;
 pub mod labels;
 pub mod layout;

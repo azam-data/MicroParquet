@@ -4,7 +4,7 @@
 //! an Excel workbook, and each shows the numbers the app shows. The forms that would need made-up numbers are refused in every format
 //! with the same reason.
 
-use micro_parquet::charts::extended::{compute_extended, dashboard_form_check, extract_pairs, pairs_of_lazy, ExtendedData, DASHBOARD_FORMS};
+use micro_parquet::charts::extended::{compute_extended, dashboard_form_check, ExtendedData, DASHBOARD_FORMS};
 use micro_parquet::dash_export::{export_pdf, export_pptx, prepare_html, ExportItemSrc, ExportPageSrc, ExportSrc};
 use micro_parquet::dashboard::{DashRect, ItemData, ItemRequest, ItemSource};
 use micro_parquet::engine::compile_tab_lazy;
@@ -24,6 +24,9 @@ fn dir(name: &str) -> PathBuf {
     std::fs::create_dir_all(&d).unwrap();
     d
 }
+
+/// The forms with a native chart in Excel and PowerPoint over one category; the others are in `v6_t6_real_inputs.rs`.
+const PAIR_FORMS: [&str; 5] = ["Combo", "Funnel", "Radar", "Pareto", "Slope"];
 
 /// 600 rows over six branches, plus three rows the chart must leave out and count (a blank branch, a blank balance).
 fn write_csv(d: &Path) -> TabSource {
@@ -57,7 +60,7 @@ fn truth(src: &TabSource, d: &Path) -> (HashMap<String, f64>, HashMap<String, f6
 }
 
 fn chart(kind: &str) -> SavedExtendedChart {
-    SavedExtendedChart { id: "ext_chart_1".into(), title: format!("{kind} of Balance"), kind: kind.into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Revenue".into(), top_n: None, tab: "branches".into() }
+    SavedExtendedChart { id: "ext_chart_1".into(), title: format!("{kind} of Balance"), kind: kind.into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Revenue".into(), tab: "branches".into(), ..Default::default() }
 }
 
 fn close(a: f64, b: f64) -> bool {
@@ -85,26 +88,25 @@ fn r15_the_studios_numbers_come_from_polars_over_every_row_and_count_what_was_le
     let src = write_csv(&d);
     let (balance, revenue) = truth(&src, &d);
     let lf = compile_tab_lazy(&src, &[], &d).unwrap();
-    let p = pairs_of_lazy(lf.clone(), "Branch", "Balance", "Revenue", None).unwrap();
-    assert_eq!(p.rows, 603, "every row was read");
+    let e = compute_extended(lf, &chart("Combo")).unwrap();
+    assert_eq!(e.rows, 603, "every row was read");
+    let p = e.pairs;
     assert_eq!(p.blank_count, 3, "a blank branch, a blank balance and a branch of spaces are left out and counted");
     assert_eq!(p.cats.len(), 6);
     for ((k, v1), v2) in p.cats.iter().zip(&p.v1).zip(&p.v2) {
         assert!(close(*v1, balance[k]), "{k} balance {v1} vs {}", balance[k]);
         assert!(close(*v2, revenue[k]), "{k} revenue {v2}");
     }
-    // the table-based entry point gives the same numbers
-    let df = lf.collect().unwrap();
-    assert_eq!(extract_pairs(Some(&df), "Branch", "Balance", "Revenue", None).unwrap(), p);
     // top N folds the tail into "Other" without losing a rupee
     let lf = compile_tab_lazy(&src, &[], &d).unwrap();
-    let t = pairs_of_lazy(lf, "Branch", "Balance", "Revenue", Some(3)).unwrap();
+    let t = compute_extended(lf, &SavedExtendedChart { top_n: Some(3), ..chart("Combo") }).unwrap().pairs;
     assert_eq!(t.cats.len(), 4);
     assert_eq!(t.other_count, 3);
     assert!(close(t.v1.iter().sum(), balance.values().sum()));
     // a text column as the value is refused, a missing one is not guessed
     let lf = compile_tab_lazy(&src, &[], &d).unwrap();
-    assert!(pairs_of_lazy(lf, "Branch", "Branch", "", None).unwrap_err().contains("numeric"));
+    let e = compute_extended(lf, &SavedExtendedChart { val_col: "Branch".into(), ..chart("Pareto") }).unwrap_err().to_string();
+    assert!(e.contains("not a number"), "{e}");
 }
 
 fn data_of(src: &TabSource, d: &Path, c: &SavedExtendedChart) -> ExtendedData {
@@ -122,7 +124,7 @@ fn r15_every_extended_form_goes_into_the_pdf_the_powerpoint_file_the_html_page_a
     let (balance, _) = truth(&src, &d);
     let total: f64 = balance.values().sum();
     let mut items = Vec::new();
-    for (n, kind) in DASHBOARD_FORMS.iter().enumerate() {
+    for (n, kind) in PAIR_FORMS.iter().enumerate() {
         let c = chart(kind);
         items.push(ExportItemSrc {
             id: format!("x{n}"),
@@ -148,7 +150,7 @@ fn r15_every_extended_form_goes_into_the_pdf_the_powerpoint_file_the_html_page_a
     // PowerPoint: one native chart per slide, of the right kind, with the app's numbers
     let pptx = d.join("r15.pptx");
     export_pptx(&export, false, &pptx).unwrap();
-    for (n, kind) in DASHBOARD_FORMS.iter().enumerate() {
+    for (n, kind) in PAIR_FORMS.iter().enumerate() {
         let xml = zip_text(&pptx, &format!("ppt/charts/chart{}.xml", n + 1));
         let want: &[&str] = match *kind {
             "Combo" => &["<c:barChart>", "<c:lineChart>", "<c:axId val=\"113\"/>"],
@@ -186,7 +188,7 @@ fn r15_every_extended_form_goes_into_the_pdf_the_powerpoint_file_the_html_page_a
     assert!(html.contains("role=\\\"img\\\""), "each picture has its description");
 
     // Excel: a table and a native chart of the right kind
-    for kind in DASHBOARD_FORMS {
+    for kind in PAIR_FORMS {
         let c = chart(kind);
         let e = data_of(&src, &d, &c);
         let path = d.join(format!("{kind}.xlsx"));
@@ -214,20 +216,19 @@ fn r15_every_extended_form_goes_into_the_pdf_the_powerpoint_file_the_html_page_a
 }
 
 #[test]
-fn r15_the_forms_that_need_made_up_numbers_are_refused_in_every_format_with_the_reason() {
+fn r15_a_chart_with_a_column_to_pick_and_the_map_are_refused_in_every_format_with_the_reason() {
     let d = dir("refuse");
     let src = write_csv(&d);
-    for k in ["Gauge", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Gantt", "Choropleth Map"] {
-        let why = dashboard_form_check(k).unwrap_err();
-        let lf = compile_tab_lazy(&src, &[], &d).unwrap();
-        let e = compute_extended(lf, &chart(k)).unwrap_err().to_string();
-        assert!(e.contains(&why), "{k}: {e}");
-        // the workbook refuses it with the same words, never a chart of invented numbers
-        let ok = data_of(&src, &d, &chart("Combo"));
-        let mut other = ok.clone();
-        other.chart.kind = k.into();
-        let err = micro_parquet::charts::xlsx::write_extended_xlsx(&d.join("no.xlsx"), &other).unwrap_err().to_string();
-        assert!(err.contains(&why), "{k}: {err}");
-        assert!(!d.join("no.xlsx").exists());
+    // the columns of these forms are not picked: nothing is made up for them
+    for k in ["Gauge", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Gantt"] {
+        assert!(DASHBOARD_FORMS.contains(&k));
+        let e = compute_extended(compile_tab_lazy(&src, &[], &d).unwrap(), &chart(k)).unwrap_err().to_string();
+        assert!(e.contains("needs a"), "{k}: {e}");
     }
+    let why = dashboard_form_check("Choropleth Map").unwrap_err();
+    let mut map = data_of(&src, &d, &chart("Combo"));
+    map.chart.kind = "Choropleth Map".into();
+    let err = micro_parquet::charts::xlsx::write_extended_xlsx(&d.join("no.xlsx"), &map).unwrap_err().to_string();
+    assert!(err.contains(&why), "{err}");
+    assert!(!d.join("no.xlsx").exists());
 }

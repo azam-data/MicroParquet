@@ -102,7 +102,7 @@ fn w6_drill_deposit_type_branch_product_each_level_adds_up_to_the_value_clicked_
     let mut s = top.clone();
     s.drill_down("FDR");
     s.drill_down("Dhaka");
-    assert_eq!(s.drill_path, vec![("Deposit Type".to_string(), "FDR".to_string()), ("Branch".to_string(), "Dhaka".to_string())]);
+    assert_eq!(s.drill_path, vec![("Deposit Type".to_string(), Some("FDR".to_string())), ("Branch".to_string(), Some("Dhaka".to_string()))]);
     s.drill_to(1);
     assert_eq!((s.depth(), s.category.as_str()), (1, "Branch"));
     s.drill_to(0);
@@ -133,7 +133,7 @@ fn w6_the_rows_behind_a_mark_are_the_marks_rows_and_sum_at_every_level_for_text_
         }
     }
     // the title names the path and the mark
-    assert_eq!(s.mark_title("Gold", None, None), "Rows: Deposit Type = CD, Branch = Ctg, Product = Gold".replace("CD", &s.drill_path[0].1).replace("Ctg", &s.drill_path[1].1));
+    assert_eq!(s.mark_title("Gold", None, None), "Rows: Deposit Type = CD, Branch = Ctg, Product = Gold".replace("CD", s.drill_path[0].1.as_deref().unwrap_or("")).replace("Ctg", s.drill_path[1].1.as_deref().unwrap_or("")));
     // a number as the category: Term (Int32) and Rate (a float that is whole for 8 and 9, not for 9.5)
     for col in ["Term", "Rate"] {
         let mut n = ChartSpec { category: col.into(), value: Some("Balance".into()), top_n: 500, ..Default::default() };
@@ -256,17 +256,17 @@ fn w6_a_path_that_does_not_fit_the_levels_is_refused_and_nothing_is_guessed() {
     let df = deposits();
     // a path as long as the levels
     let mut s = spec();
-    s.drill_path = vec![("Deposit Type".into(), "FDR".into()), ("Branch".into(), "Dhaka".into()), ("Product".into(), "Gold".into())];
+    s.drill_path = vec![("Deposit Type".into(), Some("FDR".into())), ("Branch".into(), Some("Dhaka".into())), ("Product".into(), Some("Gold".into()))];
     let e = compute(df.clone().lazy(), &s).expect_err("no level left");
     assert!(e.to_string().contains("no level left"), "{e:#}");
     // a path that names another level
     let mut s = spec();
-    s.drill_path = vec![("Branch".into(), "Dhaka".into())];
+    s.drill_path = vec![("Branch".into(), Some("Dhaka".into()))];
     let e = compute(df.clone().lazy(), &s).expect_err("wrong level");
     assert!(e.to_string().contains("'Branch' at level 1") && e.to_string().contains("'Deposit Type'"), "{e:#}");
     // a path with no levels
     let mut s = ChartSpec { category: "Deposit Type".into(), value: Some("Balance".into()), ..Default::default() };
-    s.drill_path = vec![("Deposit Type".into(), "FDR".into())];
+    s.drill_path = vec![("Deposit Type".into(), Some("FDR".into()))];
     assert!(compute(df.clone().lazy(), &s).is_err());
     // a level that is also the series
     let mut s = spec();
@@ -590,4 +590,101 @@ fn w6_a_pivot_followed_by_a_rename_of_a_row_field_or_a_new_grouping_has_no_show_
     assert_eq!(later_made, vec!["All".to_string()]);
     // a tab with no pivot has nothing to show
     assert_eq!(pivot_rows_of(&[], 0), PivotRows::NotAPivot);
+}
+
+/// (Deposit Type, Branch) -> (balance, rows), added up here.
+fn by_pair(df: &DataFrame) -> std::collections::BTreeMap<(String, String), (f64, u64)> {
+    let text = |n: &str| -> Vec<String> { df.column(n).expect("a column").str().expect("text").into_iter().map(|v| v.unwrap_or("(blank)").to_string()).collect() };
+    let (t, b) = (text("Deposit Type"), text("Branch"));
+    let mut m = std::collections::BTreeMap::<(String, String), (f64, u64)>::new();
+    for (i, v) in df.column("Balance").expect("b").f64().expect("f").into_iter().enumerate() {
+        let e = m.entry((t[i].clone(), b[i].clone())).or_default();
+        e.0 += v.unwrap_or(0.0);
+        e.1 += 1;
+    }
+    m
+}
+
+#[test]
+fn t6_next_level_keeps_every_value_and_the_click_further_up() {
+    let df = deposits();
+    let mut s = spec();
+    assert!(s.next_level());
+    assert_eq!((s.category.as_str(), s.drill_path.clone(), s.filtered_text().as_str()), ("Branch", vec![("Deposit Type".to_string(), None)], ""));
+    let d = chart(&df, &s);
+    let pairs = by_pair(&df);
+    for c in &d.categories {
+        let want = pairs.iter().filter(|(k, _)| k.1 == *c).fold((0.0, 0), |a, (_, v)| (a.0 + v.0, a.1 + v.1));
+        let got = mark(&d, c);
+        assert!(near(got.0, want.0) && got.1 == want.1, "{c}: {got:?} vs {want:?}");
+        let (h, sum) = rows_behind(&df, &s, c, None);
+        assert!(near(sum, want.0) && h as u64 == want.1, "the rows behind {c}");
+    }
+    assert_eq!(d.categories.len(), 4, "three branches and the blank one");
+    // a click, then Next level: the click stays, the level passed keeps every value
+    let mut k = spec();
+    assert!(k.drill_down("FDR") && k.next_level());
+    assert_eq!((k.category.as_str(), k.filtered_text().as_str()), ("Product", "Filtered: Deposit Type = FDR"));
+    let fdr: f64 = pairs.iter().filter(|(p, _)| p.0 == "FDR").map(|(_, v)| v.0).sum();
+    assert!(near(total(&chart(&df, &k)), fdr));
+    let before = k.clone();
+    assert!(!k.next_level() && k == before, "there is no level below the last");
+    k.drill_to(0);
+    assert!(near(total(&chart(&df, &k)), pairs.values().map(|v| v.0).sum()));
+}
+
+#[test]
+fn t6_expand_all_draws_every_pair_with_its_own_rows_and_a_weighted_rate() {
+    let df = deposits();
+    let pairs = by_pair(&df);
+    let mut s = spec();
+    assert!(s.toggle_expand());
+    let d = chart(&df, &s);
+    assert_eq!(d.categories.len(), pairs.len());
+    assert_eq!(s.axis_word(), "Deposit Type \u{203a} Branch");
+    for ((t, b), (bal, n)) in &pairs {
+        let c = format!("{t} \u{b7} {b}");
+        let got = mark(&d, &c);
+        assert!(near(got.0, *bal) && got.1 == *n, "{c}: {got:?} vs {bal} in {n} rows");
+        let (h, sum) = rows_behind(&df, &s, &c, None);
+        assert!(near(sum, *bal) && h as u64 == *n, "the rows behind {c}: {h}, {sum}");
+    }
+    // the pairs of one upper value stand together
+    let parents: Vec<&str> = d.categories.iter().filter_map(|c| c.split(" \u{b7} ").next()).collect();
+    let mut runs = parents.clone();
+    runs.dedup();
+    assert_eq!(runs.len(), 4, "{parents:?}");
+    // a rate stays weighted by its balance
+    let mut r = s.clone();
+    (r.value, r.weight, r.agg) = (Some("Rate".into()), Some("Balance".into()), ChartAgg::WeightedAvg);
+    let d = chart(&df, &r);
+    let fdr = df.clone().lazy().filter(col("Deposit Type").eq(lit("FDR")).and(col("Branch").eq(lit("Dhaka")))).select([(col("Rate") * col("Balance")).sum() / col("Balance").sum()]).collect().expect("by hand");
+    let want = fdr.get_columns()[0].f64().expect("f").get(0).expect("a rate");
+    assert!(near(mark(&d, "FDR \u{b7} Dhaka").0, want));
+    // Top N folds pairs, and nothing is lost
+    let mut top = s.clone();
+    top.top_n = 3;
+    let d = chart(&df, &top);
+    assert!(near(total(&d), pairs.values().map(|v| v.0).sum()), "{:?}", d.categories);
+    // Keep only takes both values; Exclude can't, and says so
+    let mut keep = s.clone();
+    assert!(keep.add_value_filter("FDR \u{b7} Dhaka", true).expect("keep"));
+    assert!(near(total(&chart(&df, &keep)), pairs[&("FDR".to_string(), "Dhaka".to_string())].0));
+    let e = keep.add_value_filter("FDR \u{b7} Dhaka", false).expect_err("a pair");
+    assert!(e.to_string().contains("Expand all"), "{e:#}");
+    // a click goes into the upper value; pressed again, one level is back
+    let mut down = s.clone();
+    assert!(down.drill_down("FDR \u{b7} Dhaka"));
+    assert_eq!((down.category.as_str(), down.filtered_text().as_str(), down.drill_expand), ("Branch", "Filtered: Deposit Type = FDR", false));
+    assert!(s.toggle_expand() && s == spec());
+    let mut last = down;
+    last.drill_down("Dhaka");
+    assert!(!last.toggle_expand(), "nothing below the last level");
+    // a value that holds the separator would make two pairs look alike
+    let odd = df!("A" => ["x \u{b7} y", "z"], "B" => ["1", "2"], "V" => [1.0, 2.0]).expect("frame");
+    let mut o = ChartSpec { category: "A".into(), value: Some("V".into()), ..Default::default() };
+    o.set_drill(levels(&["A", "B"]));
+    o.toggle_expand();
+    let e = compute(odd.lazy(), &o).expect_err("refused");
+    assert!(e.to_string().contains("x \u{b7} y"), "{e:#}");
 }

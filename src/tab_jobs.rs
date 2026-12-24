@@ -22,7 +22,7 @@ use crate::models::{
     TransformStep,
 };
 use anyhow::{Context, Result};
-use polars::prelude::{DataFrame, IntoLazy};
+use polars::prelude::{DataFrame, DataType, IntoLazy};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -1884,16 +1884,18 @@ pub struct ChartsAbcRequest {
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
     pub temp_dir: PathBuf,
-    pub cat_col: String,
-    pub val_col: String,
-    pub val2_col: String,
-    pub top_n: Option<usize>,
+    /// The chart as picked so far; a blank column is filled in with the first one that fits.
+    pub chart: crate::project::SavedExtendedChart,
+    /// The table's pinned control column, which weighs a rate.
+    pub control: Option<String>,
 }
 
 pub struct ChartsAbcJobResult {
     pub tab_id: u64,
     pub sig: String,
-    pub pairs: std::result::Result<crate::charts::extended::ExtractedPairs, String>,
+    /// The table's columns, for the pickers.
+    pub columns: Vec<(String, DataType)>,
+    pub data: std::result::Result<crate::charts::extended::ExtendedData, String>,
 }
 
 /// R15: the Extended Chart Studio's numbers for the tab (after its executed steps): Polars streams every row through one group-by
@@ -1903,7 +1905,10 @@ pub fn compute_charts_abc_full(req: ChartsAbcRequest, ctx: &JobCtx) -> Result<Ch
     ctx.set_progress("Working out the chart from every row\u{2026}", None);
     let lf = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
     ctx.check()?;
-    let pairs = crate::charts::extended::pairs_of_lazy(lf, &req.cat_col, &req.val_col, &req.val2_col, req.top_n);
-    Ok(ChartsAbcJobResult { tab_id: req.tab_id, sig: req.sig, pairs })
+    let columns: Vec<(String, DataType)> = lf.clone().collect_schema().context("The columns of the table could not be read")?.iter().map(|(n, t)| (n.to_string(), t.clone())).collect();
+    let lf = crate::pivot_table::without_total_rows(lf, &req.steps);
+    let roles = crate::treat_as::Roles::of_source(&req.source);
+    let data = crate::charts::extended::resolve(&req.chart, &columns, &roles, req.control.as_deref()).and_then(|c| crate::charts::extended::compute_extended(lf, &c).map_err(|e| format!("{e:#}")));
+    Ok(ChartsAbcJobResult { tab_id: req.tab_id, sig: req.sig, columns, data })
 }
 

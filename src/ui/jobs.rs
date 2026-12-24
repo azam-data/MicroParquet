@@ -219,7 +219,8 @@ impl MicroParquetApp {
                     }
                     JobKind::Quick => self.shell6.quick.fail(msg.clone()),
                     JobKind::ChartsAbc => {
-                        self.shell6.charts_abc.pairs_loading = false;
+                        self.shell6.charts_abc.loading = false;
+                        self.shell6.charts_abc.data = Some(Err(msg.clone()));
                         self.shell6.charts_abc.status = Some(format!("The chart could not be worked out: {msg}"));
                         if let Some(l) = line {
                             self.status_message = l;
@@ -259,7 +260,7 @@ impl MicroParquetApp {
                         });
                     }
                     if kind == JobKind::ChartsAbc {
-                        self.shell6.charts_abc.pairs_loading = false;
+                        self.shell6.charts_abc.loading = false;
                     }
                     if kind == JobKind::Quick {
                         self.shell6.quick.pending = false;
@@ -337,9 +338,10 @@ impl MicroParquetApp {
                 }
             }
             JobOutput::ChartsAbc(r) => {
-                self.shell6.charts_abc.pairs_loading = false;
-                self.shell6.charts_abc.pairs_sig = r.sig;
-                self.shell6.charts_abc.pairs = Some(r.pairs);
+                self.shell6.charts_abc.loading = false;
+                self.shell6.charts_abc.sig = r.sig;
+                self.shell6.charts_abc.columns = r.columns;
+                self.shell6.charts_abc.data = Some(r.data);
             }
             JobOutput::Loaded(l) => {
                 let LoadedTab { mut tab, status } = *l;

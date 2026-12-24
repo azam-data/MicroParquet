@@ -22,7 +22,7 @@ pub fn defaults() -> Map<String, Value> {
     for f in ["annotations", "value_models"] {
         m.entry(f).or_insert(json!([]));
     }
-    for f in ["sort_ascending", "average_line", "trend", "bullet"] {
+    for f in ["sort_ascending", "average_line", "trend", "bullet", "drill_expand"] {
         m.entry(f).or_insert(json!(false));
     }
     m
@@ -53,6 +53,9 @@ pub static KIND: Kind = Kind {
         ("title", "text", "The chart's title; empty: the automatic one."),
         ("style", "\"ExecutiveClean\", \"DenseAnalytical\", \"EditorialMinimal\" or none", "v6 Q3: the Style Preset; the Visuals page draws the chart as the prototype does. None: the chart studio's look."),
         ("bullet", "true or false", "v6 Q3: a horizontal bar chart drawn as a bullet chart (a target tick on each bar: the second measure; without one the target or average line; without those the average of the bars)."),
+        ("drill", "list of records", "The levels of the X axis, top first."),
+        ("drill_path", "list of [level, value]", "The levels left behind: the value picked in each, or none for every value (Next level)."),
+        ("drill_expand", "true or false", "v6 T6: Expand all: the level and the one below together, one bar per pair."),
         ("value_models", "list of records", "v6 T4: the values read from linked tables, as the Model page links them. Empty: all from the chart's own table."),
         ("python", "record or none", "v6 P3: a Python chart: {script = \"...\", tables = []}. The script draws with matplotlib or seaborn and ends with pivotry.show(fig); the settings above are then not used. Its last picture is kept in the project, not written here."),
     ],

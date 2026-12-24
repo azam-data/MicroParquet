@@ -54,7 +54,7 @@ pub(super) fn rig(name: &str) -> (Rig, String, String, String) {
 }
 
 pub(super) fn combo(tab: &str) -> SavedExtendedChart {
-    SavedExtendedChart { id: "ext_chart_1".into(), title: "Combo (Balance)".into(), kind: "Combo".into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Revenue".into(), top_n: None, tab: tab.into() }
+    SavedExtendedChart { id: "ext_chart_1".into(), title: "Combo (Balance)".into(), kind: "Combo".into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Revenue".into(), tab: tab.into(), ..Default::default() }
 }
 
 /// Every dashboard item and every report block is worked out.
@@ -133,7 +133,7 @@ fn r14_send_to_says_what_it_cannot_do_and_viewer_mode_refuses_it() {
     loose.tab.clear();
     let e = rig.app.send_visual_to_report(&VisualRef::Extended(loose)).unwrap_err();
     assert!(e.contains("does not name its table"), "{e}");
-    // a form the PDF can't draw is refused
+    // a gauge without a target is refused
     let mut gauge = combo(&data);
     gauge.kind = "Gauge".into();
     assert!(rig.app.send_visual_to_report(&VisualRef::Extended(gauge)).is_err());

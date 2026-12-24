@@ -35,13 +35,18 @@ pub enum WaveAChart {
         title: String,
         stages: Vec<(String, f64)>,
     },
-    /// 180-degree semicircular gauge with RAG bands and needle.
+    /// 180-degree gauge: an arc up to the value on a plain track, and a tick at the target (both read from the table, or the
+    /// target typed). There are no coloured bands, because the table holds no limits for them.
     Gauge {
         title: String,
+        value_label: String,
         value: f64,
+        target_label: String,
+        target: f64,
+        /// "%" for a rate, else empty.
+        unit: String,
         min: f64,
         max: f64,
-        target: Option<f64>,
     },
     /// Multi-axis radar/spider polygon chart.
     Radar {
@@ -52,13 +57,17 @@ pub enum WaveAChart {
     /// Descending sorted bars + 0–100% cumulative percentage curve with 80% reference line.
     Pareto {
         title: String,
+        value_label: String,
         categories: Vec<String>,
         values: Vec<f64>,
     },
-    /// Shared Y-scale mini-chart grid (small multiples).
+    /// Shared-scale mini-chart grid: one panel per category, one point per period. `None` is a period the category has no rows in.
     SmallMultiples {
         title: String,
-        panels: Vec<(String, Vec<(String, f64)>)>,
+        periods: Vec<String>,
+        /// Where each period sits across a panel, 0 to 1 (dates by their real distance).
+        at: Vec<f64>,
+        panels: Vec<(String, Vec<Option<f64>>)>,
         cols: usize,
     },
 }
@@ -99,7 +108,7 @@ const CAT_PT: f32 = 11.0;
 const FUNNEL_PT: f32 = 11.5;
 
 /// The width `push_text` gives a text (its estimate of the face's average character).
-fn text_w(s: &str, pt: f32) -> f32 {
+pub(crate) fn text_w(s: &str, pt: f32) -> f32 {
     (s.chars().count() as f32 * pt * LABEL_CHAR_EM).max(8.0)
 }
 
@@ -108,7 +117,7 @@ const LABEL_CHAR_EM: f32 = 0.6;
 
 /// `s`, shortened with an ellipsis in the middle so that it is at most `room` wide: the start and the end stay, so labels that
 /// share a beginning ("Deposit Type 01", "Deposit Type 02") still differ ("De…01", "De…02").
-fn fit_label(s: &str, room: f32, pt: f32) -> String {
+pub(crate) fn fit_label(s: &str, room: f32, pt: f32) -> String {
     if text_w(s, pt) <= room {
         return s.to_string();
     }
@@ -119,6 +128,44 @@ fn fit_label(s: &str, room: f32, pt: f32) -> String {
     let start: String = chars.iter().take(head).collect();
     let end: String = chars[chars.len().saturating_sub(tail)..].iter().collect();
     format!("{start}\u{2026}{end}")
+}
+
+/// The scale of a set of values that starts at zero: (lowest or 0, highest or 0), never empty.
+fn zero_span(values: impl Iterator<Item = f64>) -> (f64, f64) {
+    let (lo, hi) = values.fold((0.0_f64, 0.0_f64), |(a, b), v| (a.min(v), b.max(v)));
+    if hi > lo { (lo, hi) } else { (lo, lo + 1.0) }
+}
+
+/// `a` over `b`, as an opaque colour: triangles that share an edge show it when they are see-through.
+pub(crate) fn mix(a: Rgb, b: Rgb, share: f32) -> Color32 {
+    let m = |x: u8, y: u8| (x as f32 * share + y as f32 * (1.0 - share)).round() as u8;
+    Color32::from_rgb(m(a.r, b.r), m(a.g, b.g), m(a.b, b.b))
+}
+
+/// A number as a chart writes it: two decimals, none for a whole one or from 1,000 up.
+pub(crate) fn num(v: f64) -> String {
+    crate::models::format_with_commas(v, if v.abs() >= 1000.0 || v == v.trunc() { 0 } else { 2 })
+}
+
+/// A text centred on `x`.
+pub(crate) fn push_centred(out: &mut ChartLayout, role: Role, text: &str, x: f32, y: f32, pt: f32, face: Face, colour: Color32) {
+    push_text(out, role, text, pos2(x - text.chars().count() as f32 * pt * 0.56 / 2.0, y), pt, face, colour);
+}
+
+/// A ring slice as triangles; `f0`..`f1` are fractions of a half turn, clockwise from the left (2 = a full turn).
+pub(crate) fn ring_tris(c: Pos2, r_out: f32, r_in: f32, f0: f32, f1: f32) -> Vec<[Pos2; 3]> {
+    let at = |f: f32, r: f32| {
+        let a = std::f32::consts::PI * (1.0 - f);
+        pos2(c.x + r * a.cos(), c.y - r * a.sin())
+    };
+    let segs = (((f1 - f0).abs() * 48.0).ceil() as usize).max(1);
+    let mut tris = Vec::with_capacity(segs * 2);
+    for s in 0..segs {
+        let (a, b) = (f0 + (f1 - f0) * s as f32 / segs as f32, f0 + (f1 - f0) * (s + 1) as f32 / segs as f32);
+        tris.push([at(a, r_out), at(b, r_out), at(b, r_in)]);
+        tris.push([at(a, r_out), at(b, r_in), at(a, r_in)]);
+    }
+    tris
 }
 
 /// Lays out any OB3b Wave A chart into a native `ChartLayout` using DS1 palette tokens.
@@ -140,10 +187,10 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
         WaveAChart::Combo { title, categories, bar_label, bar_values, line_label, line_values } => {
             push_text(&mut out, Role::Title, title, pos2(rect.left() + 12.0, rect.top() + 8.0), 14.0, Face::Semibold, ink);
             let n = categories.len().min(bar_values.len()).max(1);
-            let bar_max = bar_values.iter().copied().fold(1.0_f64, f64::max);
-            let line_min = line_values.iter().copied().fold(f64::MAX, f64::min).min(0.0);
-            let line_max = line_values.iter().copied().fold(1.0_f64, f64::max);
-            let line_span = (line_max - line_min).max(1e-6);
+            let (bar_min, bar_max) = zero_span(bar_values.iter().copied());
+            let bar_y = |v: f64| plot.bottom() - ((v - bar_min) / (bar_max - bar_min)) as f32 * plot.height();
+            let (line_min, line_max) = zero_span(line_values.iter().copied());
+            let line_span = line_max - line_min;
 
             // Horizontal gridlines
             for gi in 0..=4 {
@@ -157,9 +204,9 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
             let mut line_pts = Vec::new();
             for i in 0..n {
                 let cx = plot.left() + step * (i as f32 + 0.5);
-                let bv = bar_values.get(i).copied().unwrap_or(0.0).max(0.0);
-                let bh = ((bv / bar_max) as f32) * plot.height();
-                let r = Rect::from_min_max(pos2(cx - bar_w / 2.0, plot.bottom() - bh), pos2(cx + bar_w / 2.0, plot.bottom()));
+                let bv = bar_values.get(i).copied().unwrap_or(0.0);
+                // a negative value hangs below the zero line
+                let r = Rect::from_min_max(pos2(cx - bar_w / 2.0, bar_y(bv.max(0.0))), pos2(cx + bar_w / 2.0, bar_y(bv.min(0.0))));
                 out.prims.push(Prim::Rect { rect: r, fill: brand, round: [3.0, 3.0, 0.0, 0.0] });
                 out.marks.push(Mark {
                     rect: r,
@@ -243,50 +290,27 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
             }
         }
 
-        WaveAChart::Gauge { title, value, min, max, target } => {
+        WaveAChart::Gauge { title, value_label, value, target_label, target, unit, min, max } => {
             push_text(&mut out, Role::Title, title, pos2(rect.left() + 12.0, rect.top() + 8.0), 14.0, Face::Semibold, ink);
-            let span = (*max - *min).max(1e-6);
-            let frac = ((*value - *min) / span).clamp(0.0, 1.0) as f32;
-            let r_outer = (plot.width() * 0.45).min(plot.height() * 0.78).max(28.0);
-            let r_inner = r_outer * 0.68;
-            let center = pos2(plot.center().x, plot.bottom() - 18.0);
-
-            // 3 qualitative arc bands (Red 0..0.4, Amber 0.4..0.75, Green 0.75..1.0)
-            let bands = [
-                (0.0_f32, 0.40_f32, rgb32(pal.status.bad.soft)),
-                (0.40, 0.75, rgb32(pal.status.warn.soft)),
-                (0.75, 1.0, rgb32(pal.status.good.soft)),
-            ];
-            for (a0, a1, col) in bands {
-                let segs = 14usize;
-                let mut tris = Vec::with_capacity(segs * 2);
-                for s in 0..segs {
-                    let t0 = std::f32::consts::PI * (1.0 - (a0 + (a1 - a0) * (s as f32 / segs as f32)));
-                    let t1 = std::f32::consts::PI * (1.0 - (a0 + (a1 - a0) * ((s + 1) as f32 / segs as f32)));
-                    let o0 = pos2(center.x + r_outer * t0.cos(), center.y - r_outer * t0.sin());
-                    let o1 = pos2(center.x + r_outer * t1.cos(), center.y - r_outer * t1.sin());
-                    let i0 = pos2(center.x + r_inner * t0.cos(), center.y - r_inner * t0.sin());
-                    let i1 = pos2(center.x + r_inner * t1.cos(), center.y - r_inner * t1.sin());
-                    tris.push([o0, o1, i1]);
-                    tris.push([o0, i1, i0]);
-                }
-                out.prims.push(Prim::Tris { tris, fill: col });
-            }
-
-            // Needle
-            let theta = std::f32::consts::PI * (1.0 - frac);
-            let tip = pos2(center.x + (r_outer * 0.92) * theta.cos(), center.y - (r_outer * 0.92) * theta.sin());
-            out.prims.push(Prim::Line { a: center, b: tip, w: 2.5, col: brand });
-            out.prims.push(Prim::Circle { c: center, r: 4.5, fill: brand, ring: None });
-
-            if let Some(tg) = target {
-                let tf = ((*tg - *min) / span).clamp(0.0, 1.0) as f32;
-                let tt = std::f32::consts::PI * (1.0 - tf);
-                let p0 = pos2(center.x + r_inner * tt.cos(), center.y - r_inner * tt.sin());
-                let p1 = pos2(center.x + (r_outer + 3.0) * tt.cos(), center.y - (r_outer + 3.0) * tt.sin());
-                out.prims.push(Prim::Line { a: p0, b: p1, w: 2.0, col: ink });
-            }
-            push_text(&mut out, Role::Label, format!("{value:.1}"), pos2(center.x - 16.0, center.y - 22.0), 16.0, Face::Semibold, ink);
+            let span = (*max - *min).max(1e-9);
+            let at = |v: f64| ((v - *min) / span).clamp(0.0, 1.0) as f32;
+            let r_outer = (plot.width() * 0.45).min(plot.height() - 46.0).max(28.0);
+            let r_inner = r_outer * 0.72;
+            let center = pos2(plot.center().x, plot.bottom() - 34.0);
+            out.prims.push(Prim::Tris { tris: ring_tris(center, r_outer, r_inner, 0.0, 1.0), fill: mix(pal.lines.border_subtle, pal.surfaces.surface, 0.8) });
+            let (from, to) = (at(value.min(0.0)), at(value.max(0.0)));
+            out.prims.push(Prim::Tris { tris: ring_tris(center, r_outer, r_inner, from, to), fill: brand });
+            let tt = std::f32::consts::PI * (1.0 - at(*target));
+            let on = |r: f32| pos2(center.x + r * tt.cos(), center.y - r * tt.sin());
+            out.prims.push(Prim::Line { a: on(r_inner - 4.0), b: on(r_outer + 5.0), w: 2.5, col: ink });
+            push_centred(&mut out, Role::Label, &format!("{}{unit}", num(*value)), center.x, center.y - 26.0, 18.0, Face::Semibold, ink);
+            push_centred(&mut out, Role::Category, &fit_label(value_label, r_inner * 1.8, CAT_PT), center.x, center.y - 4.0, CAT_PT, Face::Regular, ink2);
+            let mid = (r_outer + r_inner) / 2.0;
+            push_centred(&mut out, Role::Axis, &num(*min), center.x - mid, center.y + 3.0, 10.0, Face::Regular, ink2);
+            push_centred(&mut out, Role::Axis, &num(*max), center.x + mid, center.y + 3.0, 10.0, Face::Regular, ink2);
+            let share = if *target != 0.0 { format!(" ({}% of target)", crate::models::format_with_commas(value / target * 100.0, 1)) } else { String::new() };
+            let line = format!("{target_label}: {}{unit}{share}", num(*target));
+            push_centred(&mut out, Role::Label, &fit_label(&line, rect.width() - 16.0, CAT_PT), center.x, center.y + 18.0, CAT_PT, Face::Semibold, ink);
         }
 
         WaveAChart::Radar { title, axes, series } => {
@@ -297,7 +321,8 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
             let max_v = series
                 .iter()
                 .flat_map(|(_, vs)| vs.iter().copied())
-                .fold(1.0_f64, f64::max);
+                .fold(0.0_f64, f64::max)
+                .max(1e-9);
 
             let pt_at = |axis_i: usize, frac: f32| -> Pos2 {
                 let ang = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * (axis_i as f32 / k as f32);
@@ -345,7 +370,7 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
             }
         }
 
-        WaveAChart::Pareto { title, categories, values } => {
+        WaveAChart::Pareto { title, value_label, categories, values } => {
             // Sort descending by value and compute cumulative 0..100% curve
             let mut pairs: Vec<(String, f64)> = categories
                 .iter()
@@ -365,7 +390,7 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
             let combo = WaveAChart::Combo {
                 title: title.clone(),
                 categories: sorted_cats,
-                bar_label: "Value".into(),
+                bar_label: value_label.clone(),
                 bar_values: sorted_vals,
                 line_label: "Cumulative %".into(),
                 line_values: cum_pct,
@@ -382,52 +407,52 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
             push_text(&mut out, Role::Label, "80%", pos2(plot.right() + 4.0, y80 - 6.0), 10.5, Face::Semibold, rgb32(pal.status.warn.fg));
         }
 
-        WaveAChart::SmallMultiples { title, panels, cols } => {
+        WaveAChart::SmallMultiples { title, periods, at, panels, cols } => {
             push_text(&mut out, Role::Title, title, pos2(rect.left() + 12.0, rect.top() + 8.0), 14.0, Face::Semibold, ink);
+            let plot = Rect::from_min_max(pos2(rect.left() + 12.0, rect.top() + if title.is_empty() { 8.0 } else { 32.0 }), pos2(rect.right() - 12.0, rect.bottom() - 24.0));
             let n = panels.len().max(1);
-            let c_cnt = (*cols).clamp(1, 4).min(n);
+            let c_cnt = (*cols).clamp(1, 6).min(n);
             let r_cnt = n.div_ceil(c_cnt);
             let gap = 10.0_f32;
-            let cw = ((plot.width() - gap * (c_cnt as f32 - 1.0)) / c_cnt as f32).max(40.0);
-            let ch = ((plot.height() - gap * (r_cnt as f32 - 1.0)) / r_cnt as f32).max(40.0);
-            // Shared Y-scale across every small multiple
-            let global_max = panels
-                .iter()
-                .flat_map(|(_, pts)| pts.iter().map(|(_, v)| *v))
-                .fold(1.0_f64, f64::max);
-
-            for (pi, (ptitle, pts)) in panels.iter().enumerate() {
-                let col_i = pi % c_cnt;
-                let row_i = pi / c_cnt;
+            let cw = ((plot.width() - gap * (c_cnt as f32 - 1.0)) / c_cnt as f32).max(20.0);
+            let ch = ((plot.height() - gap * (r_cnt as f32 - 1.0)) / r_cnt as f32).max(20.0);
+            // one scale for every panel, so their heights compare
+            let (lo, hi) = zero_span(panels.iter().flat_map(|(_, v)| v.iter().flatten().copied()));
+            for (pi, (ptitle, vals)) in panels.iter().enumerate() {
                 let cell = Rect::from_min_size(
-                    pos2(plot.left() + col_i as f32 * (cw + gap), plot.top() + row_i as f32 * (ch + gap)),
+                    pos2(plot.left() + (pi % c_cnt) as f32 * (cw + gap), plot.top() + (pi / c_cnt) as f32 * (ch + gap)),
                     vec2(cw, ch),
                 );
-                push_text(&mut out, Role::Label, ptitle, pos2(cell.left() + 4.0, cell.top() + 2.0), 11.0, Face::Semibold, ink);
-                let inner = Rect::from_min_max(pos2(cell.left() + 4.0, cell.top() + 18.0), pos2(cell.right() - 4.0, cell.bottom() - 4.0));
-                out.prims.push(Prim::Line { a: pos2(inner.left(), inner.bottom()), b: pos2(inner.right(), inner.bottom()), w: 1.0, col: grid });
-                let m = pts.len().max(1);
-                let mut screen_pts = Vec::with_capacity(m);
-                for (i, (cat, val)) in pts.iter().enumerate() {
-                    let x = inner.left() + (i as f32 / (m.saturating_sub(1).max(1)) as f32) * inner.width();
-                    let y = inner.bottom() - ((*val / global_max).clamp(0.0, 1.0) as f32) * inner.height();
-                    screen_pts.push((i, cat, *val, pos2(x, y)));
-                }
-                for w in screen_pts.windows(2) {
-                    out.prims.push(Prim::Line { a: w[0].3, b: w[1].3, w: 2.0, col: brand });
-                }
-                for (i, cat, val, pt) in screen_pts {
+                push_text(&mut out, Role::Label, fit_label(ptitle, cw - 8.0, 11.0), pos2(cell.left() + 4.0, cell.top()), 11.0, Face::Semibold, ink);
+                let inner = Rect::from_min_max(pos2(cell.left() + 5.0, cell.top() + 19.0), pos2(cell.right() - 5.0, cell.bottom() - 4.0));
+                let y_of = |v: f64| inner.bottom() - ((v - lo) / (hi - lo)) as f32 * inner.height();
+                out.prims.push(Prim::Line { a: pos2(inner.left(), y_of(0.0)), b: pos2(inner.right(), y_of(0.0)), w: 1.0, col: grid });
+                let pts: Vec<Option<Pos2>> = vals.iter().enumerate().map(|(i, v)| v.map(|v| pos2(inner.left() + at.get(i).copied().unwrap_or(0.0) as f32 * inner.width(), y_of(v)))).collect();
+                for (i, p) in pts.iter().enumerate() {
+                    let Some(p) = *p else { continue };
+                    let next = pts.get(i + 1).copied().flatten();
+                    let before = i.checked_sub(1).and_then(|k| pts[k]);
+                    match next {
+                        Some(q) => out.prims.push(Prim::Line { a: p, b: q, w: 2.0, col: brand }),
+                        // a period with none on either side has no line, so it gets a dot
+                        None if before.is_none() => out.prims.push(Prim::Circle { c: p, r: 2.5, fill: brand, ring: None }),
+                        None => {}
+                    }
                     out.marks.push(Mark {
-                        rect: Rect::from_center_size(pt, vec2(6.0, 6.0)),
+                        rect: Rect::from_center_size(p, vec2(6.0, 6.0)),
                         kind: MarkKind::Point,
                         panel: pi,
                         series: 0,
                         category: i,
-                        value: Some(val),
-                        tip: format!("{ptitle} · {cat}: {val:.1}"),
+                        value: vals[i],
+                        tip: format!("{ptitle} \u{b7} {}: {}", periods.get(i).map(String::as_str).unwrap_or(""), num(vals[i].unwrap_or(0.0))),
                         slice: None,
                     });
                 }
+            }
+            if let (Some(a), Some(b)) = (periods.first(), periods.last()) {
+                let line = format!("Each panel: {a} to {b} \u{b7} same scale, {} to {}", num(lo), num(hi));
+                push_text(&mut out, Role::Footnote, fit_label(&line, rect.width() - 24.0, 10.0), pos2(rect.left() + 16.0, rect.bottom() - 18.0), 10.0, Face::Regular, ink2);
             }
         }
     }
@@ -454,10 +479,22 @@ pub fn wave_a_echarts_option(chart: &WaveAChart, dark: bool) -> JsonValue {
             let data: Vec<JsonValue> = stages.iter().map(|(n, v)| json!({ "name": n, "value": v })).collect();
             json!({ "color": colors, "title": { "text": title }, "series": [{ "type": "funnel", "data": data }] })
         }
-        WaveAChart::Gauge { title, value, min, max, .. } => json!({
+        WaveAChart::Gauge { title, value_label, value, target_label, target, unit, min, max } => json!({
             "color": colors,
-            "title": { "text": title },
-            "series": [{ "type": "gauge", "min": min, "max": max, "data": [{ "value": value, "name": title }] }]
+            "title": { "text": title, "subtext": format!("{target_label}: {}{unit}", num(*target)) },
+            "tooltip": { "trigger": "item" },
+            "series": [
+                { "type": "gauge", "min": min, "max": max, "startAngle": 180, "endAngle": 0,
+                  "axisLine": { "lineStyle": { "width": 22 } }, "progress": { "show": true, "width": 22 }, "pointer": { "show": false },
+                  "axisTick": { "show": false }, "splitLine": { "show": false }, "axisLabel": { "distance": 28 },
+                  "detail": { "formatter": format!("{}{unit}", num(*value)), "offsetCenter": [0, "-8%"] }, "title": { "offsetCenter": [0, "12%"] },
+                  "data": [{ "value": value, "name": value_label }] },
+                { "type": "gauge", "min": min, "max": max, "startAngle": 180, "endAngle": 0,
+                  "axisLine": { "show": false }, "axisTick": { "show": false }, "splitLine": { "show": false }, "axisLabel": { "show": false },
+                  "pointer": { "icon": "rect", "width": 4, "length": "18%", "offsetCenter": [0, "-86%"], "itemStyle": { "color": pal.text.primary.hex() } },
+                  "detail": { "show": false }, "title": { "show": false },
+                  "data": [{ "value": target, "name": target_label }] }
+            ]
         }),
         WaveAChart::Radar { title, axes, series } => {
             let ind: Vec<JsonValue> = axes.iter().map(|a| json!({ "name": a })).collect();
@@ -469,7 +506,7 @@ pub fn wave_a_echarts_option(chart: &WaveAChart, dark: bool) -> JsonValue {
                 "series": [{ "type": "radar", "data": dat }]
             })
         }
-        WaveAChart::Pareto { title, categories, values } => {
+        WaveAChart::Pareto { title, value_label, categories, values } => {
             let mut pairs: Vec<(&str, f64)> = categories.iter().map(String::as_str).zip(values.iter().copied()).collect();
             pairs.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
             let tot: f64 = pairs.iter().map(|(_, v)| v.max(0.0)).sum::<f64>().max(1e-6);
@@ -483,17 +520,28 @@ pub fn wave_a_echarts_option(chart: &WaveAChart, dark: bool) -> JsonValue {
                 "xAxis": { "type": "category", "data": sc },
                 "yAxis": [{ "type": "value" }, { "type": "value", "max": 100 }],
                 "series": [
-                    { "name": "Value", "type": "bar", "data": sv },
+                    { "name": value_label, "type": "bar", "data": sv },
                     { "name": "Cumulative %", "type": "line", "yAxisIndex": 1, "data": cum }
                 ]
             })
         }
-        WaveAChart::SmallMultiples { title, panels, .. } => {
-            let ser: Vec<JsonValue> = panels
-                .iter()
-                .map(|(name, pts)| json!({ "name": name, "type": "line", "data": pts.iter().map(|(_, v)| *v).collect::<Vec<f64>>() }))
-                .collect();
-            json!({ "color": colors, "title": { "text": title }, "series": ser })
+        WaveAChart::SmallMultiples { title, periods, panels, cols, .. } => {
+            // one grid per panel, all on the same scale
+            let c = (*cols).clamp(1, 6).min(panels.len().max(1));
+            let r = panels.len().max(1).div_ceil(c);
+            let (w, h) = (92.0 / c as f64, 86.0 / r as f64);
+            let (lo, hi) = zero_span(panels.iter().flat_map(|(_, v)| v.iter().flatten().copied()));
+            let mut titles = vec![json!({ "text": title })];
+            let (mut grids, mut xs, mut ys, mut series) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            for (i, (name, vals)) in panels.iter().enumerate() {
+                let (left, top) = (5.0 + (i % c) as f64 * w, 10.0 + (i / c) as f64 * h);
+                titles.push(json!({ "text": name, "left": format!("{left:.1}%"), "top": format!("{top:.1}%"), "textStyle": { "fontSize": 12 } }));
+                grids.push(json!({ "left": format!("{:.1}%", left + 1.0), "top": format!("{:.1}%", top + h * 0.22), "width": format!("{:.1}%", w - 4.0), "height": format!("{:.1}%", h * 0.55) }));
+                xs.push(json!({ "type": "category", "gridIndex": i, "data": periods, "axisLabel": { "hideOverlap": true, "fontSize": 9 } }));
+                ys.push(json!({ "type": "value", "gridIndex": i, "min": lo, "max": hi, "show": false }));
+                series.push(json!({ "name": name, "type": "line", "xAxisIndex": i, "yAxisIndex": i, "showSymbol": periods.len() < 25, "itemStyle": { "color": colors.first() }, "data": vals }));
+            }
+            json!({ "color": colors, "title": titles, "tooltip": { "trigger": "axis" }, "grid": grids, "xAxis": xs, "yAxis": ys, "series": series })
         }
     }
 }

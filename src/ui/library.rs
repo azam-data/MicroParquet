@@ -102,7 +102,7 @@ impl MicroParquetApp {
             VisualRef::Chart { key, .. } => DesignBlockKind::Chart { tab: key.clone() },
             VisualRef::Extended(c) => {
                 micro_parquet::charts::extended::dashboard_form_check(&c.kind).map_err(|e| format!("The report can't print this chart: {e}"))?;
-                if c.tab.is_empty() || c.cat_col.is_empty() || c.val_col.is_empty() {
+                if c.tab.is_empty() || c.missing().is_some() {
                     return Err(format!("'{}' does not name its table and columns yet. Open its table, then try again.", c.title));
                 }
                 DesignBlockKind::Extended { chart: c.clone() }

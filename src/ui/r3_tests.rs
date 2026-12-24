@@ -6,7 +6,7 @@ use micro_parquet::dashboard::{item_rects, DashItem, DashItemKind, DashPage, Das
 use micro_parquet::project::SavedExtendedChart;
 
 fn chart(kind: &str, n: usize) -> SavedExtendedChart {
-    SavedExtendedChart { id: format!("ext_chart_{n}"), title: format!("{kind} {n}"), kind: kind.into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Interest Rate".into(), top_n: None, tab: "t1".into() }
+    SavedExtendedChart { id: format!("ext_chart_{n}"), title: format!("{kind} {n}"), kind: kind.into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Interest Rate".into(), rate_cols: vec!["Interest Rate".into()], weight_col: "Balance".into(), tab: "t1".into(), ..Default::default() }
 }
 
 fn no_overlap(rects: &[DashRect]) {
@@ -51,10 +51,10 @@ fn r3_on_a_free_page_the_chart_goes_in_the_next_free_place_of_the_current_page()
 }
 
 #[test]
-fn r3_a_form_that_needs_made_up_numbers_is_refused_and_nothing_is_added() {
+fn r3_a_gauge_without_a_target_is_refused_and_nothing_is_added() {
     let mut app = crate::ui::tests::test_app("r3_add_refuse");
     let e = app.add_extended_chart_to_dashboard(chart("Gauge", 1)).unwrap_err();
-    assert!(e.contains("needs a target column"), "{e}");
+    assert!(e.contains("needs a target"), "{e}");
     let mut c = chart("Pareto", 2);
     c.tab.clear();
     assert!(app.add_extended_chart_to_dashboard(c).unwrap_err().contains("Open the table"));
@@ -146,7 +146,7 @@ fn r3_extended_tiles_draw_without_labels_running_into_each_other() {
     let what = rig.what.clone();
     rig.app.dashboard_ui.page = 1;
     for (n, kind) in ["Pareto", "Funnel"].into_iter().enumerate() {
-        let c = SavedExtendedChart { id: format!("ext_chart_{n}"), title: format!("{kind} (Balance)"), kind: kind.into(), cat_col: "Deposit Type".into(), val_col: "Balance".into(), val2_col: String::new(), top_n: None, tab: rig.app.project.keys.values().next().cloned().expect("a key") };
+        let c = SavedExtendedChart { id: format!("ext_chart_{n}"), title: format!("{kind} (Balance)"), kind: kind.into(), cat_col: "Deposit Type".into(), val_col: "Balance".into(), tab: rig.app.project.keys.values().next().cloned().expect("a key"), ..Default::default() };
         rig.app.add_extended_chart_to_dashboard(c).expect("added");
     }
     rig.app.dashboard_ui.last_tick_fp = None;

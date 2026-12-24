@@ -629,8 +629,12 @@ pub struct ChartSpec {
     /// The drill levels, top first (empty = no drill, as before Phase 8). While it is not empty the `category` is the
     /// level the chart is at (`drill[drill_path.len()]`): `sync_level` keeps them together.
     pub drill: Vec<DrillLevel>,
-    /// The values clicked on the way down: (the level's name, the value). One per level left behind.
-    pub drill_path: Vec<(String, String)>,
+    /// The levels left behind on the way down: (the level's name, the value clicked), or `None` for a level passed with "Next level",
+    /// which keeps every value.
+    pub drill_path: Vec<(String, Option<String>)>,
+    /// v6 T6 "Expand all": the chart shows its level and the one below together, one mark per pair ("Dhaka \u{b7} Gulshan").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drill_expand: bool,
     /// The chart's own filters ("Keep only this", "Exclude this"): conditions on the rows the chart reads, all of them.
     pub filters: Vec<FilterCondition>,
     /// The data tab the chart is drawn from, by project key, when it is date-linked (Phase 9 M3): the stock warning reads its column
@@ -825,6 +829,7 @@ impl Default for ChartSpec {
             facet_order: None,
             drill: Vec::new(),
             drill_path: Vec::new(),
+            drill_expand: false,
             filters: Vec::new(),
             data_tab: String::new(),
             inside_labels: false,
@@ -866,6 +871,9 @@ impl ChartSpec {
                 }
             }
         }
+        if let Some(p) = self.expand_child().and_then(|l| l.part.as_ref()).filter(|p| !out.contains(p)) {
+            out.push(p.clone());
+        }
         out
     }
 
@@ -878,6 +886,9 @@ impl ChartSpec {
                     out.push(f.clone());
                 }
             }
+        }
+        if let Some(f) = self.expand_child().and_then(|l| l.model.as_ref()).filter(|f| !out.contains(f)) {
+            out.push(f.clone());
         }
         out
     }
@@ -971,7 +982,7 @@ impl ChartSpec {
             self.series_order,
             self.facet_order,
             // W6: the level, the path and the chart's own filters decide which rows are read
-            (&self.drill, &self.drill_path, &self.filters),
+            (&self.drill, &self.drill_path, self.expand_child().is_some(), &self.filters),
             // Phase 11: a forecast, and the form it is drawn on (it needs a line)
             self.forecast.as_ref().map(|f| (f, self.kind as u8)),
             // Phase 12: a target draws a line and bands only; the numbers do not change, but the data carries them
@@ -981,6 +992,9 @@ impl ChartSpec {
 }
 
 // ------------------------------------------------------------------------------------------ drill (Phase 8 W6)
+
+/// Between the two values of an expanded mark, as the prototype writes them.
+pub const EXPAND_SEP: &str = " \u{b7} ";
 
 impl ChartKind {
     /// Why this kind of chart has no drill; `None` when it has (column, bar, stacked, grouped, line, area, donut, heatmap).
@@ -1033,20 +1047,66 @@ impl ChartSpec {
         s
     }
 
-    /// One level down on the clicked category `value`. `false` (and nothing changes) at the last level or with no drill.
+    /// One level down on the clicked category `value` (of an expanded pair, its upper value). `false` (and nothing changes) at the last
+    /// level or with no drill.
     pub fn drill_down(&mut self, value: &str) -> bool {
-        if self.drill.is_empty() || self.at_last_level() {
+        let value = self.split_expanded(value).map(|p| p.0).unwrap_or_else(|| value.to_string());
+        self.go_down(Some(value))
+    }
+
+    /// v6 T6 "Next level": every value of the level below. What was clicked further up stays. `false` at the last level.
+    pub fn next_level(&mut self) -> bool {
+        self.go_down(None)
+    }
+
+    fn go_down(&mut self, value: Option<String>) -> bool {
+        if self.at_last_level() {
             return false;
         }
-        let name = self.drill[self.depth()].name.clone();
-        self.drill_path.push((name, value.to_string()));
+        let Some(name) = self.current_level().map(|l| l.name.clone()) else { return false };
+        self.drill_path.push((name, value));
+        self.drill_expand = false;
         self.sync_level();
         true
+    }
+
+    /// v6 T6 "Expand all": shows the level below beside this one, or goes back to one level. `false` when there is no level below.
+    pub fn toggle_expand(&mut self) -> bool {
+        if !self.drill_expand && self.at_last_level() {
+            return false;
+        }
+        self.drill_expand = !self.drill_expand;
+        true
+    }
+
+    /// The level shown beside the chart's own one while "Expand all" is on.
+    pub fn expand_child(&self) -> Option<&DrillLevel> {
+        if !self.drill_expand || self.kind.drill_reason().is_some() {
+            return None;
+        }
+        self.drill.get(self.depth() + 1)
+    }
+
+    /// The two values of an expanded mark: "Dhaka \u{b7} Gulshan" is Dhaka and Gulshan. `None` when the chart is not expanded, and for
+    /// "Other". The calculation refuses an upper value that has the separator in it, so the first one is the split.
+    pub fn split_expanded(&self, category: &str) -> Option<(String, String)> {
+        self.expand_child()?;
+        category.split_once(EXPAND_SEP).map(|(a, b)| (a.to_string(), b.to_string()))
+    }
+
+    /// What the category axis shows: the level, both levels when expanded ("Region \u{203a} Branch"), or "Category" when none is chosen.
+    pub fn axis_word(&self) -> String {
+        match self.expand_child() {
+            Some(c) => format!("{} \u{203a} {}", self.category, c.name),
+            None if self.category.is_empty() => "Category".to_string(),
+            None => self.category.clone(),
+        }
     }
 
     /// Back up to `depth` levels down (0 = "All"): the path is cut there.
     pub fn drill_to(&mut self, depth: usize) {
         self.drill_path.truncate(depth);
+        self.drill_expand = false;
         self.sync_level();
     }
 
@@ -1054,6 +1114,7 @@ impl ChartSpec {
     pub fn set_drill(&mut self, levels: Vec<DrillLevel>) {
         self.drill = levels;
         self.drill_path.clear();
+        self.drill_expand = false;
         self.sync_level();
     }
 
@@ -1091,8 +1152,8 @@ impl ChartSpec {
     pub fn row_conditions(&self) -> Vec<FilterCondition> {
         let mut out = self.filters.clone();
         for (i, (_, value)) in self.drill_path.iter().enumerate() {
-            if let Some(l) = self.drill.get(i) {
-                out.push(l.condition(value, true));
+            if let (Some(l), Some(v)) = (self.drill.get(i), value) {
+                out.push(l.condition(v, true));
             }
         }
         out
@@ -1145,7 +1206,7 @@ impl ChartSpec {
 
     /// "Filtered: Deposit Type = FDR, Branch = Dhaka" (the path, then the chart's own filters); empty when nothing is.
     pub fn filtered_text(&self) -> String {
-        let mut parts: Vec<String> = self.drill_path.iter().map(|(n, v)| format!("{} = {}", n, v)).collect();
+        let mut parts: Vec<String> = self.drill_path.iter().filter_map(|(n, v)| v.as_ref().map(|v| format!("{} = {}", n, v))).collect();
         for c in &self.filters {
             parts.push(Self::filter_text(c));
         }
@@ -1174,8 +1235,7 @@ impl ChartSpec {
         let _other = crate::chart::OTHER_LABEL;
         let mut out = self.row_conditions();
         Self::refuse_other(category)?;
-        let level = self.current_level().cloned().unwrap_or_else(|| DrillLevel { name: self.category.clone(), part: self.category_part.clone(), model: self.category_model.clone() });
-        out.push(level.condition(category, true));
+                out.extend(self.category_conditions(category, true));
         for (value, name, part, model) in [(series, self.series.as_deref(), &self.series_part, &self.series_model), (facet, self.facet.as_deref(), &self.facet_part, &self.facet_model)] {
             if let (Some(v), Some(n)) = (value.filter(|v| !v.is_empty()), name) {
                 Self::refuse_other(v)?;
@@ -1187,8 +1247,11 @@ impl ChartSpec {
 
     /// "Rows: Deposit Type = FDR, Branch = Dhaka": the title of the tab behind a mark.
     pub fn mark_title(&self, category: &str, series: Option<&str>, facet: Option<&str>) -> String {
-        let mut parts: Vec<String> = self.drill_path.iter().map(|(n, v)| format!("{} = {}", n, v)).collect();
-        parts.push(format!("{} = {}", self.category, category));
+        let mut parts: Vec<String> = self.drill_path.iter().filter_map(|(n, v)| v.as_ref().map(|v| format!("{} = {}", n, v))).collect();
+        match (self.split_expanded(category), self.expand_child()) {
+            (Some((a, b)), Some(c)) => parts.extend([format!("{} = {}", self.category, a), format!("{} = {}", c.name, b)]),
+            _ => parts.push(format!("{} = {}", self.category, category)),
+        }
         if let (Some(v), Some(n)) = (series.filter(|v| !v.is_empty()), self.series.as_deref()) {
             parts.push(format!("{} = {}", n, v));
         }
@@ -1202,12 +1265,21 @@ impl ChartSpec {
     /// (a filter that is already there is not added twice). `false` when it was there already.
     pub fn add_value_filter(&mut self, value: &str, keep: bool) -> anyhow::Result<bool> {
         Self::refuse_other(value)?;
-        let level = self.current_level().cloned().unwrap_or_else(|| DrillLevel { name: self.category.clone(), part: self.category_part.clone(), model: self.category_model.clone() });
-        let cond = level.condition(value, keep);
-        if self.filters.contains(&cond) {
-            return Ok(false);
+        if !keep && self.split_expanded(value).is_some() {
+            anyhow::bail!("'{}' is two values together, and a filter can't take out one pair. Press Expand all again to show one level, then exclude the value.", value);
         }
-        self.filters.push(cond);
-        Ok(true)
+        let new: Vec<FilterCondition> = self.category_conditions(value, keep).into_iter().filter(|c| !self.filters.contains(c)).collect();
+        let added = !new.is_empty();
+        self.filters.extend(new);
+        Ok(added)
+    }
+
+    /// The conditions "the category is `value`": one for the level the chart is at, and one more for the level below when expanded.
+    fn category_conditions(&self, value: &str, keep: bool) -> Vec<FilterCondition> {
+        let level = self.current_level().cloned().unwrap_or_else(|| DrillLevel { name: self.category.clone(), part: self.category_part.clone(), model: self.category_model.clone() });
+        match (self.split_expanded(value), self.expand_child()) {
+            (Some((a, b)), Some(child)) => vec![level.condition(&a, keep), child.condition(&b, keep)],
+            _ => vec![level.condition(value, keep)],
+        }
     }
 }

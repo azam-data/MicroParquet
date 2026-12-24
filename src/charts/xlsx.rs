@@ -104,6 +104,8 @@ struct Cx<'a> {
     dropped: Vec<super::labels::LabelKey>,
     /// The labels inside stacked segments (Phase 8 W11), as the app's layout decided them at the chart's size; none with the option off.
     segs: std::collections::HashMap<(usize, usize, usize), super::layout::SegmentLabel>,
+    /// v6 T6: the targets, when the chart is a bullet.
+    bullet: Option<super::bullet::Bullet>,
 }
 
 impl<'a> Cx<'a> {
@@ -201,6 +203,7 @@ impl<'a> Cx<'a> {
         foot.extend(self.data.notes.iter().cloned());
         foot.extend(super::colours::colour_notes(self.data, &self.data.spec.colour_map));
         foot.extend(super::labels::footnote_notes(self.data, self.opts, self.dropped.len()));
+        foot.extend(self.bullet.as_ref().map(|b| b.note(|v| super::bullet::number(v, value_kind(&self.data.spec, 0), self.opts))));
         if !foot.is_empty() {
             ws.write_string_with_format(row, 0, t::tidy(&foot.join(" \u{b7} ")), &Format::new().set_font_name(t::FONT_EXCEL).set_font_size(t::FOOTNOTE_PT as f64).set_font_color(rgb(self.ink.muted))).map_err(x)?;
             row += 1;
@@ -247,6 +250,7 @@ fn add_chart_sheet_scaled(wb: &mut Workbook, sheet_name: &str, data: &ChartData,
         head: Format::new().set_bold().set_font_name(t::FONT_EXCEL).set_border_bottom(rust_xlsxwriter::FormatBorder::Thin),
         text: Format::new().set_font_name(t::FONT_EXCEL),
         lp: super::labels::LabelPlan::for_data(data, opts),
+        bullet: super::bullet::of(data),
         dropped: super::labels::dropped_labels(data, opts, 720.0, 360.0),
         segs: if spec.inside_labels && spec.stack != Stack::Grouped {
             let l = super::layout::layout_chart(data, egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(720.0, 360.0)), &LayoutOpts { dark: false, ..opts.clone() }, &super::layout::ApproxMeasure);
@@ -291,7 +295,7 @@ fn add_chart_sheet_scaled(wb: &mut Workbook, sheet_name: &str, data: &ChartData,
 pub fn write_chart_xlsx(path: &Path, data: &ChartData, opts: &LayoutOpts) -> Result<SheetInfo> {
     let mut wb = Workbook::new();
     let info = add_chart_sheet(&mut wb, "Chart", data, opts)?;
-    wb.save(path).map_err(|e| anyhow::anyhow!("Could not write {}: {}. Choose another folder, or close the file if it is open in Excel.", path.display(), e))?;
+    save(&mut wb, path, super::bullet::of(data).is_some()).map_err(|e| anyhow::anyhow!("Could not write {}: {}. Choose another folder, or close the file if it is open in Excel.", path.display(), e))?;
     Ok(info)
 }
 
@@ -317,7 +321,7 @@ fn write_grid_table(cx: &Cx, ws: &mut Worksheet, top: u32, d: &ChartData, label:
     let spec = &d.spec;
     let mut cols = Vec::new();
     let header = top;
-    let cat_head = if spec.category.is_empty() { "Category".to_string() } else { spec.category.clone() };
+    let cat_head = spec.axis_word();
     ws.write_string_with_format(header, 0, t::tidy(&cat_head), &cx.head).map_err(x)?;
     let mut c: u16 = 1;
     for m in 0..d.measure_count() {
@@ -562,7 +566,7 @@ fn cartesian_chart(cx: &Cx, g: &GridCols, kind: ChartKind, measure: usize, title
 
 /// The value axis the app draws: the same round ticks over the same range (a line is not forced to
 /// start at zero; a bar or area is), written as the chart's fixed minimum, maximum and step.
-fn set_value_axis(cx: &Cx, chart: &mut Chart, g: &GridCols, kind: ChartKind, measure: usize, d: &ChartData, extras: &[f64]) {
+fn set_value_axis(cx: &Cx, chart: &mut Chart, g: &GridCols, kind: ChartKind, measure: usize, d: &ChartData, extras: &[f64]) -> Option<(f64, f64)> {
     let spec = &d.spec;
     let vk = value_kind(spec, measure);
     let stacked = matches!(kind, ChartKind::Bar | ChartKind::Area) && d.series.len() > 1 && matches!(spec.stack, Stack::Stacked | Stack::Percent);
@@ -573,7 +577,7 @@ fn set_value_axis(cx: &Cx, chart: &mut Chart, g: &GridCols, kind: ChartKind, mea
         // Excel's 100% charts have their axis in fractions (0 to 1, written as 0% to 100%)
         let ax = if horizontal { chart.x_axis() } else { chart.y_axis() };
         ax.set_min(0.0).set_max(1.0).set_major_unit(0.2).set_num_format("0%");
-        return;
+        return Some((0.0, 1.0));
     } else if stacked {
         for i in 0..d.categories.len() {
             let (mut pos, mut neg) = (0.0, 0.0);
@@ -603,7 +607,7 @@ fn set_value_axis(cx: &Cx, chart: &mut Chart, g: &GridCols, kind: ChartKind, mea
         hi = hi.max(e);
     }
     if !lo.is_finite() || !hi.is_finite() {
-        return;
+        return None;
     }
     if matches!(kind, ChartKind::Bar | ChartKind::Area | ChartKind::Histogram) {
         lo = lo.min(0.0);
@@ -613,10 +617,11 @@ fn set_value_axis(cx: &Cx, chart: &mut Chart, g: &GridCols, kind: ChartKind, mea
         lo = super::axis::padded_floor(lo, hi, 6);
     }
     let (ticks, step) = nice_ticks(lo, hi, 6);
-    let (Some(first), Some(last)) = (ticks.first(), ticks.last()) else { return };
+    let (first, last) = (*ticks.first()?, *ticks.last()?);
     let ax = if horizontal { chart.x_axis() } else { chart.y_axis() };
-    ax.set_min(*first).set_max(*last).set_major_unit(step);
+    ax.set_min(first).set_max(last).set_major_unit(step);
     ax.set_num_format(&num_code(decimals_for_step(step), vk == ValueKind::Percent, true));
+    Some((first, last))
 }
 
 /// Data labels on a diverging bar (one series with negative values, 12 bars or fewer): always signed.
@@ -656,6 +661,10 @@ fn grid_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usiz
         return Ok(charts);
     }
     let (g, end) = write_grid_table(cx, ws, top, d, "")?;
+    if let Some(b) = &cx.bullet {
+        bullet_chart(cx, ws, &g, &end, top, title, b)?;
+        return Ok(1);
+    }
     // the panels: the spec's linked panels, else one per measure, else one
     let panels: Vec<(ChartKind, usize, String, bool)> = if !spec.panels.is_empty() {
         spec.panels
@@ -691,6 +700,81 @@ fn grid_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usiz
         row += 19;
     }
     Ok(charts)
+}
+
+/// The height of the plot in a workbook chart, in points: its 360 px less the title and the axis.
+const PLOT_H_PT: f64 = 210.0;
+
+/// v6 T6: a bullet. The bars are the chart's own; the target lies over them as a series that cannot be seen, and its error bar is the
+/// dark tick (`bullet::OfficeTick`). The value axis says what the tick is.
+fn bullet_chart(cx: &Cx, ws: &mut Worksheet, g: &GridCols, end: &GridEnd, top: u32, title: &str, b: &super::bullet::Bullet) -> Result<()> {
+    let bars = b.bars(cx.data);
+    let vk = value_kind(&bars.spec, 0);
+    let mut chart = cartesian_chart(cx, g, ChartKind::Bar, 0, title, &bars, false)?;
+    let reach: Vec<f64> = b.targets.iter().flatten().copied().collect();
+    let axis = set_value_axis(cx, &mut chart, g, ChartKind::Bar, 0, &bars, &reach);
+    let mut col = end.next_col;
+    if let Some((lo, hi)) = axis.filter(|_| !reach.is_empty()) {
+        // the target's own column is in the table; a line or the average gets one
+        let target_col = match g.cols.iter().find(|(m, _, _)| *m == 1) {
+            Some((_, _, c)) => *c,
+            None => {
+                ws.write_string_with_format(g.header_row, col, t::tidy(&b.name()), &cx.head).map_err(x)?;
+                for (i, v) in b.targets.iter().enumerate() {
+                    if let Some(v) = v {
+                        ws.write_number_with_format(g.first_row + i as u32, col, scaled(*v, vk, cx.opts), cx.num_fmt(vk)).map_err(x)?;
+                    }
+                }
+                col += 1;
+                col - 1
+            }
+        };
+        let tick = super::bullet::office_tick(b.targets.len(), PLOT_H_PT, lo, hi);
+        let mut line = ChartFormat::new();
+        line.set_line(ChartLine::new().set_color(rgb(tick.colour)).set_width(tick.height_pt));
+        let mut bar = rust_xlsxwriter::ChartErrorBars::new();
+        bar.set_type(rust_xlsxwriter::ChartErrorBarsType::FixedValue(tick.reach)).set_end_cap(false).set_format(&mut line);
+        let mut unseen = ChartFormat::new();
+        unseen.set_no_fill().set_no_border();
+        let s = chart.add_series();
+        s.set_categories(&range(&cx.sheet, g.first_row, 0, g.last_row, 0)).set_values(&range(&cx.sheet, g.first_row, target_col, g.last_row, target_col));
+        s.set_name(&t::tidy(&b.name())).set_format(&mut unseen).set_gap(super::bullet::OFFICE_GAP).set_overlap(100).set_x_error_bars(&bar);
+    }
+    let note = b.note(|v| super::bullet::number(v, vk, cx.opts));
+    chart.x_axis().set_name(&t::tidy(&note)).set_name_font(font(t::label_pt() as f64, false, cx.ink.ink2).unset_bold());
+    ws.insert_chart(top, col + 1, &chart).map_err(x)?;
+    Ok(())
+}
+
+/// Saves a workbook. The thick line of a bullet's tick must end square at its own length, which rust_xlsxwriter cannot say: with a bullet
+/// in the workbook its chart parts get `cap="flat"` on their error bars; every other part is copied as it is.
+pub fn save(wb: &mut Workbook, path: &Path, bullets: bool) -> Result<()> {
+    if !bullets {
+        return Ok(wb.save(path)?);
+    }
+    use std::io::{Read, Write};
+    let bytes = wb.save_to_buffer()?;
+    let mut from = zip::ZipArchive::new(std::io::Cursor::new(&bytes))?;
+    let mut to = zip::ZipWriter::new(std::io::BufWriter::new(std::fs::File::create(path)?));
+    for i in 0..from.len() {
+        let mut f = from.by_index(i)?;
+        if !f.name().starts_with("xl/charts/chart") {
+            to.raw_copy_file(f)?;
+            continue;
+        }
+        let mut xml = String::new();
+        f.read_to_string(&mut xml)?;
+        let mut parts = xml.split("<c:errBars>");
+        let mut out = parts.next().unwrap_or_default().to_string();
+        for p in parts {
+            out.push_str("<c:errBars>");
+            out.push_str(&p.replacen("<a:ln w=", "<a:ln cap=\"flat\" w=", 1));
+        }
+        to.start_file(f.name(), zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated))?;
+        to.write_all(out.as_bytes())?;
+    }
+    to.finish()?.flush()?;
+    Ok(())
 }
 
 /// Reference lines as a helper column and a line series on the same chart (1.5 px, solid, status colour).
@@ -1050,7 +1134,7 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
     if parts.iter().any(|(_, v)| *v < 0.0) {
         bail!("A donut cannot show negative values. Use a bar chart.");
     }
-    ws.write_string_with_format(top, 0, t::tidy(if d.spec.category.is_empty() { "Category" } else { &d.spec.category }), &cx.head).map_err(x)?;
+    ws.write_string_with_format(top, 0, t::tidy(&d.spec.axis_word()), &cx.head).map_err(x)?;
     ws.write_string_with_format(top, 1, t::tidy(&d.measure_names.first().cloned().unwrap_or_else(|| "Value".to_string())), &cx.head).map_err(x)?;
     let first = top + 1;
     for (i, (c, v)) in parts.iter().enumerate() {
@@ -1105,11 +1189,15 @@ fn donut_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usi
 
 // ------------------------------------------------------------------------------- extended chart forms (R15)
 
-/// An extended chart form (Combo, Funnel, Radar, Pareto, Slope) on its own sheet: the numbers the app and the PDF draw in a table,
+/// An extended chart form on its own sheet: the numbers the app and the PDF draw in a table,
 /// and a native, editable Excel chart that reads them. Funnel is ranked bars lying down (largest on top), Pareto is ranked columns
 /// with the running share in % on the right axis, Slope is one line per category from the first value to the second.
 pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::ExtendedData) -> Result<SheetInfo> {
-    let p = &e.pairs;
+    let (p, c) = (&e.pairs, &e.chart);
+    super::extended::dashboard_form_check(&c.kind).map_err(anyhow::Error::msg)?;
+    if e.own.is_some() {
+        return add_own_form_sheet(wb, sheet_name, e);
+    }
     let kind = e.chart.kind.trim().to_ascii_lowercase();
     let name = safe_sheet_name(sheet_name);
     let ink = t::ink(false);
@@ -1118,8 +1206,8 @@ pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extend
     let mut note: Option<String> = None;
     match kind.as_str() {
         "combo" => {
-            cols.push((p.val_col.clone(), p.v1.clone(), false));
-            cols.push((p.val2_col.clone(), p.v2.clone(), false));
+            cols.push((c.val_col.clone(), p.v1.clone(), false));
+            cols.push((c.val2_col.clone(), p.v2.clone(), false));
         }
         "funnel" | "pareto" => {
             let mut pairs: Vec<(String, f64)> = p.cats.iter().cloned().zip(p.v1.iter().copied()).collect();
@@ -1131,22 +1219,22 @@ pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extend
             }
             let running: Vec<f64> = pairs.iter().scan(0.0, |run, q| { *run += q.1; Some(*run / total * 100.0) }).collect();
             cats = pairs.iter().map(|q| q.0.clone()).collect();
-            cols.push((p.val_col.clone(), pairs.iter().map(|q| q.1).collect(), false));
+            cols.push((c.val_col.clone(), pairs.iter().map(|q| q.1).collect(), false));
             if share {
                 cols.push(("Running share %".to_string(), running, true));
             }
         }
         "radar" => {
-            cols.push((p.val_col.clone(), p.v1.clone(), false));
-            if p.val2_col != p.val_col {
-                cols.push((p.val2_col.clone(), p.v2.clone(), false));
+            cols.push((c.val_col.clone(), p.v1.clone(), false));
+            if c.val2_col != c.val_col {
+                cols.push((c.val2_col.clone(), p.v2.clone(), false));
             }
         }
         "slope" => {
-            cols.push((p.val_col.clone(), p.v1.clone(), false));
-            cols.push((p.val2_col.clone(), p.v2.clone(), false));
+            cols.push((c.val_col.clone(), p.v1.clone(), false));
+            cols.push((c.val2_col.clone(), p.v2.clone(), false));
         }
-        _ => bail!("A {} chart is not written to Excel: {}", e.chart.kind, super::extended::dashboard_form_check(&e.chart.kind).err().unwrap_or_default()),
+        _ => bail!("The {} chart '{}' has no numbers yet.", c.kind, c.title),
     }
     let font_name = t::FONT_EXCEL;
     let head = Format::new().set_bold().set_font_name(font_name).set_border_bottom(rust_xlsxwriter::FormatBorder::Thin);
@@ -1162,7 +1250,7 @@ pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extend
     }
     let header_row = 3u32;
     let (first, last) = (header_row + 1, header_row + cats.len() as u32);
-    ws.write_string_with_format(header_row, 0, &p.cat_col, &head).map_err(x)?;
+    ws.write_string_with_format(header_row, 0, &c.cat_col, &head).map_err(x)?;
     for (j, (h, vals, is_pct)) in cols.iter().enumerate() {
         let c = j as u16 + 1;
         ws.write_string_with_format(header_row, c, h, &head).map_err(x)?;
@@ -1240,6 +1328,56 @@ pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extend
         note = Some("Funnel is drawn as ranked bars in Excel.".to_string());
     }
     Ok(SheetInfo { sheet: name, charts: 1, note })
+}
+
+/// v6 T6: a form that is not category and value pairs (Gauge, Small Multiples, Sunburst, Calendar, Candlestick, Gantt): its numbers
+/// as a table. Small Multiples also gets a native line chart, one line per panel; the others have no native Excel chart and say so.
+fn add_own_form_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::ExtendedData) -> Result<SheetInfo> {
+    use super::extended::Cell;
+    let name = safe_sheet_name(sheet_name);
+    let ink = t::ink(false);
+    let (head, rows) = super::extended::table(e);
+    let lines = e.chart.kind.trim().eq_ignore_ascii_case("small multiples");
+    let note = if lines { "Small Multiples is drawn as one line chart in Excel, a line for each panel.".to_string() } else { format!("Excel has no {} chart here, so the sheet holds its numbers.", e.chart.kind) };
+    let bold = Format::new().set_bold().set_font_name(t::FONT_EXCEL).set_border_bottom(rust_xlsxwriter::FormatBorder::Thin);
+    let text = Format::new().set_font_name(t::FONT_EXCEL);
+    let num = Format::new().set_num_format("#,##0.00").set_font_name(t::FONT_EXCEL);
+    let mut ws = Worksheet::new();
+    ws.set_name(&name).map_err(x)?;
+    ws.set_landscape().set_print_fit_to_pages(1, 0);
+    ws.write_string_with_format(0, 0, t::tidy(&e.chart.title), &Format::new().set_bold().set_font_name(t::FONT_EXCEL).set_font_size(t::TITLE_PT as f64)).map_err(x)?;
+    let said: Vec<String> = e.notes.iter().cloned().chain(std::iter::once(note.clone())).collect();
+    ws.write_string_with_format(1, 0, t::tidy(&said.join(" \u{b7} ")), &Format::new().set_font_name(t::FONT_EXCEL).set_font_size(t::FOOTNOTE_PT as f64).set_font_color(rgb(ink.muted))).map_err(x)?;
+    let top = 3u32;
+    for (j, h) in head.iter().enumerate() {
+        ws.write_string_with_format(top, j as u16, h, &bold).map_err(x)?;
+        ws.set_column_width(j as u16, if j == 0 { 24 } else { 18 }).map_err(x)?;
+    }
+    for (i, r) in rows.iter().enumerate() {
+        for (j, c) in r.iter().enumerate() {
+            let (y, xx) = (top + 1 + i as u32, j as u16);
+            match c {
+                Cell::Text(s) => ws.write_string_with_format(y, xx, s, &text).map_err(x)?,
+                Cell::Number(Some(v)) => ws.write_number_with_format(y, xx, *v, &num).map_err(x)?,
+                Cell::Number(None) => continue,
+            };
+        }
+    }
+    if lines && !rows.is_empty() {
+        let last = top + rows.len() as u32;
+        let mut chart = Chart::new(ChartType::Line);
+        for (j, h) in head.iter().enumerate().skip(1) {
+            let s = chart.add_series();
+            s.set_categories(&range(&name, top + 1, 0, last, 0)).set_values(&range(&name, top + 1, j as u16, last, j as u16)).set_name(&t::tidy(h));
+            s.set_format(&mut line_fmt(t::series_colour((j - 1).min(t::SLOTS - 1), false).unwrap_or(0x2a78d6), 2.0));
+        }
+        chart.title().set_name(&t::tidy(&e.chart.title)).set_font(&font(t::TITLE_PT as f64 - 1.0, true, ink.ink));
+        chart.legend().set_position(ChartLegendPosition::Bottom).set_font(&font(t::label_pt() as f64, false, ink.ink2));
+        chart.set_width(720).set_height(432);
+        ws.insert_chart(top, head.len() as u16 + 1, &chart).map_err(x)?;
+    }
+    wb.push_worksheet(ws);
+    Ok(SheetInfo { sheet: name, charts: lines as usize, note: Some(note) })
 }
 
 /// A workbook with the one extended chart sheet.

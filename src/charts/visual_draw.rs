@@ -832,7 +832,8 @@ fn donut(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
 fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -> Vec<String> {
     let dark = opts.dark;
     let cm = pen.out.colour_map.clone();
-    let bullet = data.spec.bullet;
+    let targets_of = super::bullet::of(data);
+    let bullet = targets_of.is_some();
     let (f, vk) = fmt_of(data, 0, opts);
     let name = data.measure_names.first().cloned().unwrap_or_default();
     let raw = items(data, 0);
@@ -843,18 +844,10 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
     }
     let vals: Vec<(String, Option<f64>)> = raw.iter().map(|(c, v)| (c.clone(), v.map(|x| scaled(x, vk, opts)))).collect();
     let nums: Vec<f64> = vals.iter().filter_map(|(_, v)| *v).collect();
-    // the target of each bar (a bullet): its own column, else the chart's target or average line, else the bars' average
+    // the target of each bar (a bullet) is worked out in `charts::bullet`, for every export too
     let refs: Vec<(String, f64, super::spec::Status)> = data.spec.ref_lines.iter().filter(|r| r.panel == 0).map(|r| (if r.label.is_empty() { "Line".to_string() } else { r.label.clone() }, scaled(r.value, vk, opts), r.status)).collect();
-    let own = bullet && data.measure_count() == 2;
-    let same_unit = value_kind(&data.spec, 1) == vk;
-    let average = if nums.is_empty() { 0.0 } else { nums.iter().sum::<f64>() / nums.len() as f64 };
-    let targets: Vec<Option<f64>> = if own {
-        items(data, 1).into_iter().map(|(_, v)| v.filter(|_| same_unit).map(|x| scaled(x, vk, opts))).collect()
-    } else if bullet {
-        vec![Some(refs.first().map(|r| r.1).unwrap_or(average)); vals.len()]
-    } else {
-        Vec::new()
-    };
+    let own = targets_of.as_ref().is_some_and(|b| b.own());
+    let targets: Vec<Option<f64>> = targets_of.iter().flat_map(|b| &b.targets).map(|t| t.map(|x| scaled(x, vk, opts))).collect();
     let reach: Vec<f64> = nums.iter().copied().chain(targets.iter().flatten().copied()).chain(refs.iter().map(|r| r.1)).collect();
     let (lo, hi) = range(&reach, p::HEADROOM_BAR);
     let grid = rgb(if dark { p::GRID_DARK } else { p::GRID_LIGHT });
@@ -870,14 +863,10 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
     let x = |v: f64| pad_l + plot_w * ((v - lo) / (hi - lo)) as f32;
     let dec = label_decimals(&nums, f, data.spec.labels.decimals).min(2).max(if vk == ValueKind::Count { 0 } else { 1 });
     let labels_on = data.spec.labels.mode != super::spec::LabelMode::None;
-    let target_name = if own { data.measure_names.get(1).cloned().unwrap_or_default() } else { "Target".to_string() };
-    let bar_tip = |cat: &str, v: f64, target: Option<f64>| {
+    let bar_tip = |i: usize, cat: &str, v: f64| {
         let mut s = tip(cat, &name, Some(v), f, opts.decimals);
-        if let Some(tv) = target.filter(|_| own) {
-            s.push_str(&format!("\n{target_name}: {}", f.text(tv, opts.decimals.max(2))));
-            if tv != 0.0 {
-                s.push_str(&format!("\n{}% of target", crate::models::format_with_commas(v / tv * 100.0, 1)));
-            }
+        if let Some(b) = targets_of.as_ref().filter(|b| b.own()) {
+            s.push_str(&b.tip(i, raw.get(i).and_then(|r| r.1), |x| f.text(scaled(x, vk, opts), opts.decimals.max(2))));
         }
         s
     };
@@ -909,7 +898,7 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
         let (x0, x1) = if *v >= 0.0 { (x(0.0), x(*v)) } else { (x(*v), x(0.0)) };
         let r = pen.r(x0, y, x0 + (x1 - x0).max(4.0), y + bar_h);
         pen.rect(r, item_colour(data, cat, i, dark, &cm), 4.0);
-        pen.out.marks.push(Mark { rect: r, kind: MarkKind::Bar, panel: 0, series: 0, category: i, value: Some(*v), tip: bar_tip(cat, *v, target), slice: None });
+        pen.out.marks.push(Mark { rect: r, kind: MarkKind::Bar, panel: 0, series: 0, category: i, value: Some(*v), tip: bar_tip(i, cat, *v), slice: None });
         tick(pen);
         if labels_on && show_name {
             let mut lx = if *v >= 0.0 { x1 + 8.0 } else { x0 - 8.0 };
@@ -935,13 +924,8 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
             pen.put(&text, p::LINE_LABEL_PT, true, at, pad_t - 7.0, Align::Middle, col, Role::Reference);
         }
     }
-    if bullet && !nums.is_empty() {
-        notes.push(match (own, refs.first()) {
-            (true, _) if !same_unit => format!("{target_name} is not in the unit of the bars, so it is not drawn as their target"),
-            (true, _) => format!("Target tick: {target_name}"),
-            (false, Some((word, v, _))) => format!("Tick: {word}, {}", f.text(*v, dec)),
-            (false, None) => format!("Tick: the average of the bars, {}", f.text(average, dec)),
-        });
+    if let Some(b) = targets_of.as_ref().filter(|_| !nums.is_empty()) {
+        notes.push(b.note(|v| f.text(scaled(v, vk, opts), dec)));
     }
     let plot = pen.r(pad_l, pad_t, vw - pad_r, vh - pad_b);
     pen.out.panels.push(PanelLayout { kind: ChartKind::Bar, title: name, plot, lo, hi, horizontal: true, ticks: Vec::new() });

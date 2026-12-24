@@ -73,9 +73,10 @@ fn wave_b_all_five_html_first_charts_emit_badge_echarts_json_and_native_layout()
         (
             WaveBChart::GanttTimeline {
                 title: "Release Schedule".into(),
+                first_day: "2026-01-04".into(),
                 tasks: vec![
-                    GanttTask { name: "Data Prep".into(), group: "M1".into(), start_day: 0.0, end_day: 5.0, progress_pct: Some(100.0) },
-                    GanttTask { name: "Report Pack".into(), group: "M1".into(), start_day: 4.0, end_day: 12.0, progress_pct: Some(60.0) },
+                    GanttTask { name: "Data Prep".into(), start_day: 0, end_day: 5 },
+                    GanttTask { name: "Report Pack".into(), start_day: 4, end_day: 12 },
                 ],
             },
             "bar",
@@ -91,8 +92,8 @@ fn wave_b_all_five_html_first_charts_emit_badge_echarts_json_and_native_layout()
             let layout = layout_wave_b(&chart, 560.0, 320.0, dark);
             assert!(!layout.prims.is_empty(), "native preview prims for {}", chart.title());
             assert!(
-                layout.texts.iter().any(|t| t.text == "HTML-first (ECharts)"),
-                "HTML-first badge must appear on native layout for {}",
+                !layout.texts.iter().any(|t| t.text == "HTML-first (ECharts)"),
+                "the drawing goes into a PDF and a report, so it carries no note about HTML: {}",
                 chart.title()
             );
         }
