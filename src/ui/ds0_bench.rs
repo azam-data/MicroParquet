@@ -193,7 +193,7 @@ fn ds0_speed_and_spaciousness_baseline() {
         let step = TransformStep::from_pivot_spec(PivotSpec {
             rows: vec!["Department".into()],
             columns: vec!["Period".into()],
-            values: vec![PivotValue { field: "Amount".into(), agg: PivotAgg::Sum, weight_col: None, time: None }],
+            values: vec![PivotValue { field: "Amount".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }],
             row_totals: true,
             column_totals: true,
             ..Default::default()

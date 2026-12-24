@@ -25,7 +25,7 @@ fn book(n: usize, regions: &[&str]) -> DataFrame {
 }
 
 fn sum_by(field: &str) -> TransformStep {
-    TransformStep::from_pivot_spec(PivotSpec { rows: vec![field.into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }], row_totals: true, column_totals: true, ..Default::default() })
+    TransformStep::from_pivot_spec(PivotSpec { rows: vec![field.into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], row_totals: true, column_totals: true, ..Default::default() })
 }
 
 /// A project with: the data tab "Book" (Risk, Region, Balance), its chart tab, a second data tab "Other" and a pivot tab on it.

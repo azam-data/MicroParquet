@@ -727,7 +727,7 @@ fn table_card(tile: &ExploreTile, tab_key: &str, field: &str, agg: PivotAgg, sta
         title: tile.title.clone(),
         source: KpiSource::Value {
             tab: tab_key.to_string(),
-            value: PivotValue { field: field.to_string(), agg, weight_col: None, time: None },
+            value: PivotValue { field: field.to_string(), agg, weight_col: None, time: None, ..Default::default() },
         },
         unit,
         decimals,

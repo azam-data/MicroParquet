@@ -96,7 +96,7 @@ mod tests {
     }
 
     fn v(field: &str, agg: PivotAgg, w: Option<&str>) -> PivotValue {
-        PivotValue { field: field.into(), agg, weight_col: w.map(str::to_string), time: None }
+        PivotValue { field: field.into(), agg, weight_col: w.map(str::to_string), time: None, ..Default::default() }
     }
 
     #[test]

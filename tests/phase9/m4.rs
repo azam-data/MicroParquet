@@ -10,7 +10,7 @@ use micro_parquet::pivot_table::PivotBuild;
 use polars::prelude::*;
 
 pub fn tv(field: &str, agg: TimeAgg, window: TimeWindow, shift: TimeShift, show: TimeShow, partial: TimePartial) -> PivotValue {
-    PivotValue { field: field.into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg, window, shift, show, partial, ..Default::default() }) }
+    PivotValue { field: field.into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg, window, shift, show, partial, ..Default::default() }), look: Default::default() }
 }
 
 fn day(text: &str) -> NaiveDate {
@@ -244,7 +244,7 @@ fn m4_a_chart_of_closing_average_and_closing_vs_sply_percent_by_month_year_equal
         (TimeValue { agg: TimeAgg::ClosingBalance, shift: TimeShift::Sply, show: TimeShow::PercentChange, ..Default::default() }, "Closing balance of Balance \u{b7} vs SPLY %"),
         (TimeValue { agg: TimeAgg::AverageBalance, window: TimeWindow::Ytd, shift: TimeShift::PriorPeriod, show: TimeShow::Difference, partial: TimePartial::FullPeriod, ..Default::default() }, "Average balance of Balance \u{b7} YTD \u{b7} vs Prior period \u{b7} full period"),
     ] {
-        let s = spec(&[&month_year()], &[], vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(time) }], &["Month-Year"]);
+        let s = spec(&[&month_year()], &[], vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(time), ..Default::default() }], &["Month-Year"]);
         let b = run(&dd, &df, sc.clone(), &s);
         let chart = chart_of(&dd, &df, sc.clone(), time, None);
         assert_eq!(names(&b)[1], heading);
@@ -298,7 +298,7 @@ fn m4_a_plain_value_with_no_calendar_field_says_which_span_it_covers_and_one_wit
     let dd = dir("p9m4_span_note");
     let df = daily("2025-01-01", "2026-11-24");
     let sc = scope(&dd, settings(1), "2026-11-24", vec![]);
-    let plain = PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::ClosingBalance)) };
+    let plain = PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(TimeAgg::ClosingBalance)), ..Default::default() };
     let b = run(&dd, &df, sc.clone(), &spec(&["Branch"], &[], vec![plain.clone()], &[]));
     assert_eq!(b.warnings, ["Closing balance of Balance: whole data, 1 Jan 2025 \u{2013} 24 Nov 2026 (as of 24 Nov 2026)"]);
     // another as-of date moves the end of the span

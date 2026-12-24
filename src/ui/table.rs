@@ -191,6 +191,8 @@ pub enum GridAction {
     /// Double-click or right-click on a value cell of a pivot: the rows behind it (Phase 8 W6). The row of the whole
     /// table (not of the page) and the heading of the column.
     ShowRows(usize, String),
+    /// Pressed ▸ or ▾ on a pivot's group line: the group, by its Rows values from the outermost.
+    Fold(Vec<Option<String>>),
 }
 
 /// The copy entries of the grid's right-click menus (header and cells).
@@ -916,7 +918,10 @@ impl MicroParquetApp {
                     ui.set_opacity(theme::DISABLED_OPACITY);
                 }
                 action = match nested {
-                    Some((nv, _)) => nested_grid::render_nested_grid(ui, nv, &tab.col_formats, self.num_format, self.global_decimals, tab.id, rows_ui.as_ref()),
+                    Some((nv, _)) => {
+                        let drawn = tab.steps.iter().rev().find_map(|s| s.as_pivot_spec()).map(|s| s.display).unwrap_or_default();
+                        nested_grid::render_nested_grid(ui, nv, &tab.col_formats, self.num_format, self.global_decimals, tab.id, rows_ui.as_ref(), drawn.data_bars, drawn.heatmap)
+                    }
                     // v6 D6: the new shell draws the prototype's ruled grid
                     None if self.use_shell6_rail => crate::ui::v6::data_grid::render_grid6(
                         ui,
@@ -964,6 +969,7 @@ impl MicroParquetApp {
             Some(GridAction::Copy(kind)) => self.copy_table_as(ui.ctx(), kind),
             Some(GridAction::SetSummary(col, spec)) => self.set_summary(&col, spec),
             Some(GridAction::ShowRows(row, col)) => self.pivot_show_rows(row, &col),
+            Some(GridAction::Fold(key)) => self.toggle_pivot_group(key),
             None => {}
         }
         // Q3b: the v6 grid's column menu (▾ or right-click on a heading)

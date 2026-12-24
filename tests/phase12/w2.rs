@@ -11,7 +11,7 @@ fn ord(text: &str) -> f64 {
 }
 
 fn values(window: TimeWindow, smooth: Smooth, agg: TimeAgg, field: &str) -> PivotValue {
-    PivotValue { field: field.into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg, window, smooth, ..Default::default() }) }
+    PivotValue { field: field.into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg, window, smooth, ..Default::default() }), look: Default::default() }
 }
 
 fn note_for(b: &micro_parquet::pivot_table::PivotBuild, row: &str) -> String {
@@ -112,7 +112,7 @@ fn w2_d_a_moving_average_is_the_mean_of_this_period_and_the_ones_before_and_says
 fn w2_e_a_moving_average_with_a_shift_or_a_window_is_refused_in_plain_words() {
     let dd = dir("p12w2_refuse");
     let df = daily("2025-01-01", "2026-11-24");
-    let bad = PivotValue { field: "Interest".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg: TimeAgg::TotalFlow, smooth: Smooth::Moving3, shift: TimeShift::Sply, show: TimeShow::Value, ..Default::default() }) };
+    let bad = PivotValue { field: "Interest".into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg: TimeAgg::TotalFlow, smooth: Smooth::Moving3, shift: TimeShift::Sply, show: TimeShow::Value, ..Default::default() }), look: Default::default() };
     let e = run_err(&dd, &df, scope(&dd, settings(1), "2026-11-24", vec![]), &spec(&[&month_year()], &[], vec![bad], &["Month-Year"]));
     assert!(e.contains("a moving average works on the cell's own period"), "{e}");
 }

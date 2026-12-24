@@ -77,7 +77,7 @@ pub fn lazy(f: &Fx) -> LazyFrame {
 }
 
 fn sum_balance() -> PivotValue {
-    PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }
+    PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }
 }
 
 pub fn pivot_of(rows: &[&ModelFieldRef]) -> PivotSpec {
@@ -340,9 +340,9 @@ fn m1_a_numeric_lookup_field_in_values_sums_and_counts_and_leaves_the_unmatched_
     let spec = PivotSpec {
         rows: vec!["Wing".into()],
         values: vec![
-            PivotValue { field: limit.name.clone(), agg: PivotAgg::Sum, weight_col: None, time: None },
-            PivotValue { field: limit.name.clone(), agg: PivotAgg::Count, weight_col: None, time: None },
-            PivotValue { field: region.name.clone(), agg: PivotAgg::CountDistinct, weight_col: None, time: None },
+            PivotValue { field: limit.name.clone(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() },
+            PivotValue { field: limit.name.clone(), agg: PivotAgg::Count, weight_col: None, time: None, ..Default::default() },
+            PivotValue { field: region.name.clone(), agg: PivotAgg::CountDistinct, weight_col: None, time: None, ..Default::default() },
         ],
         model_fields: vec![limit.clone(), region.clone()],
         row_totals: false,
@@ -695,7 +695,7 @@ fn m1_a_pivot_by_a_text_a_number_and_a_date_lookup_column_has_three_separate_row
         let r = field(&f, column);
         let spec = PivotSpec {
             rows: vec![r.name.clone()],
-            values: vec![sum_balance(), PivotValue { field: "AC Number".into(), agg: PivotAgg::Count, weight_col: None, time: None }],
+            values: vec![sum_balance(), PivotValue { field: "AC Number".into(), agg: PivotAgg::Count, weight_col: None, time: None, ..Default::default() }],
             row_totals: true,
             column_totals: true,
             model_fields: vec![r.clone()],

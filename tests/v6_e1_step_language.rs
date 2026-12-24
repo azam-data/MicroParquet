@@ -5,7 +5,7 @@ use micro_parquet::steps_lang::{self, commands, guide, read_step, read_steps, wr
 use serde_json::Value;
 
 /// Fields the project file leaves out while they hold their default (so an example may not show them).
-const LEFT_OUT_WHEN_DEFAULT: &[(&str, &str)] = &[("PivotTable", "model_fields"), ("PivotTable", "layout"), ("PivotTable", "data_tab")];
+const LEFT_OUT_WHEN_DEFAULT: &[(&str, &str)] = &[("PivotTable", "model_fields"), ("PivotTable", "layout"), ("PivotTable", "data_tab"), ("PivotTable", "display")];
 
 fn saved(step: &TransformStep) -> Value {
     serde_json::to_value(step).expect("a step serialises")

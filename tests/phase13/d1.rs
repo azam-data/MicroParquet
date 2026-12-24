@@ -97,7 +97,7 @@ fn d1_c_a_flow_card_shows_every_day_of_the_month_and_a_ratio_card_says_why_it_ha
 fn d1_d_a_pivot_cell_of_a_base_measure_gives_its_rows_and_a_ratio_cell_is_refused_with_the_reason() {
     let dd = dir("p13d1_e");
     let df = accounts();
-    let mv = |name: &str| PivotValue { field: name.into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg: TimeAgg::Measure, ..Default::default() }) };
+    let mv = |name: &str| PivotValue { field: name.into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue { agg: TimeAgg::Measure, ..Default::default() }), look: Default::default() };
     let s = spec(&["Product"], &[], vec![mv("Deposits"), mv("Yield")], &["Month-Year"]);
     let sc = scope5(&dd, "2026-02-28", None, measures());
     let (cells, ratio_reason) = micro_parquet::model::with_scope(sc.clone(), || {

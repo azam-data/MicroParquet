@@ -559,9 +559,13 @@ fn write_nested_sheet(
 ) -> Result<()> {
     use crate::pivot_view::NestedKind;
     use rust_xlsxwriter::FormatAlign;
-    worksheet.write_string_with_format(0, 0, &view.label_header, header_fmt)?;
-    let longest = view.rows.iter().map(|r| r.label.chars().count() + 2 * r.level).max().unwrap_or(0).max(view.label_header.chars().count());
-    worksheet.set_column_width(0, (longest as f64 + 2.0).clamp(18.0, 60.0))?;
+    // Compact has one label column (indented by level); Outline has one for each Rows field
+    let labels = view.label_headers.len().max(1);
+    for (c, head) in view.label_headers.iter().enumerate() {
+        worksheet.write_string_with_format(0, c as u16, head, header_fmt)?;
+        let longest = view.rows.iter().filter_map(|r| r.labels.get(c).map(|l| l.chars().count() + 2 * if view.layout.is_nested() { r.level } else { 0 })).max().unwrap_or(0).max(head.chars().count());
+        worksheet.set_column_width(c as u16, (longest as f64 + 2.0).clamp(18.0, 60.0))?;
+    }
     let value_cols = view.values.get_columns();
     // each value column's scale is the one of the flat table's column of that name
     let scale_of: Vec<Option<&ColScale>> = value_cols
@@ -569,7 +573,7 @@ fn write_nested_sheet(
         .map(|c| flat_cols.iter().position(|f| f.name() == c.name()).and_then(|i| col_scales.get(i)).and_then(|c| c.as_ref()))
         .collect();
     for (k, c) in value_cols.iter().enumerate() {
-        let col = (k + 1) as u16;
+        let col = (k + labels) as u16;
         let header = match scale_of[k] {
             Some(cs) => format!("{} ({})", c.name().as_str(), cs.unit),
             None => c.name().to_string(),
@@ -577,20 +581,23 @@ fn write_nested_sheet(
         worksheet.write_string_with_format(0, col, &header, header_fmt)?;
         worksheet.set_column_width(col, 18.0)?;
     }
-    worksheet.set_freeze_panes(1, 1)?;
+    worksheet.set_freeze_panes(1, labels as u16)?;
     for (i, row) in view.rows.iter().enumerate() {
         if row.kind == NestedKind::Blank {
             continue;
         }
         let xr = (i + 1) as u32;
         let bold = row.is_bold();
-        let mut label = Format::new().set_align(FormatAlign::Left).set_indent(row.level.min(15) as u8);
+        let indent = if view.layout.is_nested() { row.level.min(15) as u8 } else { 0 };
+        let mut label = Format::new().set_align(FormatAlign::Left).set_indent(indent);
         if bold {
             label = label.set_bold();
         }
-        worksheet.write_string_with_format(xr, 0, &row.label, &label)?;
+        for (c, text) in row.labels.iter().enumerate() {
+            worksheet.write_string_with_format(xr, c as u16, text, &label)?;
+        }
         for (k, c) in value_cols.iter().enumerate() {
-            let col = (k + 1) as u16;
+            let col = (k + labels) as u16;
             let styled = |f: &Format| if bold { f.clone().set_bold() } else { f.clone() };
             match c.get(i) {
                 Ok(AnyValue::Null) => {}

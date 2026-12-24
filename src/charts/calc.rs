@@ -238,7 +238,7 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     let pivot = PivotSpec {
         rows: vec![spec.category.clone()],
         columns: series_field.iter().cloned().collect(),
-        values: measures.iter().map(|m| PivotValue { field: m.column.clone().unwrap_or_default(), agg: PivotAgg::Sum, weight_col: m.weight.clone(), time: m.time }).collect(),
+        values: measures.iter().map(|m| PivotValue { field: m.column.clone().unwrap_or_default(), agg: PivotAgg::Sum, weight_col: m.weight.clone(), time: m.time, ..Default::default() }).collect(),
         row_totals: false,
         column_totals: false,
         model_fields,

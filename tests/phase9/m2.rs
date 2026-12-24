@@ -117,7 +117,7 @@ fn calendar_field(settings: CalendarSettings, column: &str) -> ModelFieldRef {
 fn pivot_by(field: &ModelFieldRef, order: Option<micro_parquet::sort_lists::SortOrder>) -> PivotSpec {
     PivotSpec {
         rows: vec![field.name.clone()],
-        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }],
         row_totals: true,
         column_totals: true,
         model_fields: vec![field.clone()],
@@ -140,7 +140,7 @@ fn m2_a_pivot_by_calendar_month_year_equals_a_pivot_by_the_w2_date_field_made_wi
     let field = DateFieldRef::new("Open Date", DatePart::MonthYear, settings);
     let w2_spec = PivotSpec {
         rows: vec![field.name.clone()],
-        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }],
         row_totals: true,
         column_totals: true,
         date_fields: vec![field.clone()],
@@ -357,7 +357,7 @@ fn m2_the_calendar_tab_is_saved_as_a_recipe_not_rows_and_the_calendar_the_links_
     write_project(&pfile, &saved.project).expect("writes");
     let text = std::fs::read_to_string(&pfile).expect("text");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 18);
+    assert_eq!(v["project_version"], 19);
     assert_eq!(v["model"]["calendar"]["tab"], "t2");
     assert_eq!(v["model"]["calendar"]["settings"]["fy_start_month"], 7);
     assert_eq!(v["model"]["as_of"]["Date"], "2026-10-31");

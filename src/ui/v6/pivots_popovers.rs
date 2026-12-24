@@ -32,7 +32,6 @@ pub mod words {
     pub const TIME: &str = "Time";
     pub const SHOW_AS: &str = "Show Values As";
     pub const SCALE: &str = "Scale Unit";
-    pub const PIVOT_WIDE: &str = "Show Values As and Scale apply to every value of this pivot.";
     pub const FILTER: &str = "Filter";
     pub const SELECT_ALL: &str = "Select All";
     pub const CLEAR: &str = "Clear";
@@ -41,6 +40,8 @@ pub mod words {
     pub const MORE: &str = "More values than are listed: search to find others.";
     pub const NONE_TICKED: &str = "Nothing ticked. Tick at least one value, or Select All.";
     pub const ORDER: &str = "Order";
+    pub const DECIMALS: &str = "Decimals";
+    pub const AS_IN_VIEW: &str = "As in View";
     pub const NATURAL: &str = "Natural";
     pub const TENOR: &str = "Tenor";
     pub const MOVE_TO_COLUMNS: &str = "Move to Columns";
@@ -198,29 +199,48 @@ impl MicroParquetApp {
                 *what = format!("Pivot: {} is {}", v.field, slot.label());
             }
         }
+        // these three are this value's own
+        let Some(mut look) = new.values.get(idx).map(|v| v.look) else { return };
+        let before = look;
         Self::pop_label(ui, m, words::SHOW_AS);
-        let mut show_as = new.show_as;
-        crate::ui::kit::controls::combo::from_id_salt("piv_pop_show_as").width(w).selected_text(show_as.label()).show_ui(ui, |ui| {
+        crate::ui::kit::controls::combo::from_id_salt("piv_pop_show_as").width(w).selected_text(look.show_as.label()).show_ui(ui, |ui| {
             for a in PivotShowAs::all() {
-                ui.selectable_value(&mut show_as, *a, a.label());
+                let r = ui.selectable_value(&mut look.show_as, *a, a.label()).rect;
+                record(ui, format!("Show {}", a.label()), r);
             }
         });
-        if show_as != new.show_as {
-            new.show_as = show_as;
-            *what = format!("Pivot: show values as {}", show_as.label());
-        }
-        Self::pop_label(ui, m, words::SCALE);
-        let mut scale = new.scale;
-        crate::ui::kit::controls::combo::from_id_salt("piv_pop_scale").width(w).selected_text(scale.label()).show_ui(ui, |ui| {
-            for a in PivotScale::all() {
-                ui.selectable_value(&mut scale, *a, a.label());
-            }
+        let half = (w - theme::PIV_POP_GAP) * 0.5;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = theme::PIV_POP_GAP;
+            ui.vertical(|ui| {
+                ui.set_width(half);
+                Self::pop_label(ui, m, words::SCALE);
+                let r = crate::ui::kit::controls::combo::from_id_salt("piv_pop_scale").width(half).selected_text(look.scale.label()).show_ui(ui, |ui| {
+                    for a in PivotScale::all() {
+                        ui.selectable_value(&mut look.scale, *a, a.label());
+                    }
+                });
+                record(ui, words::SCALE.to_string(), r.response.rect);
+            });
+            ui.vertical(|ui| {
+                ui.set_width(half);
+                Self::pop_label(ui, m, words::DECIMALS);
+                let shown = |d: Option<u8>| d.map_or_else(|| words::AS_IN_VIEW.to_string(), |d| d.to_string());
+                let r = crate::ui::kit::controls::combo::from_id_salt("piv_pop_decimals").width(half).selected_text(shown(look.decimals)).show_ui(ui, |ui| {
+                    for d in std::iter::once(None).chain((0..=micro_parquet::models::PIVOT_MAX_DECIMALS).map(Some)) {
+                        let r = ui.selectable_value(&mut look.decimals, d, shown(d)).rect;
+                        record(ui, format!("Decimals {}", shown(d)), r);
+                    }
+                });
+                record(ui, words::DECIMALS.to_string(), r.response.rect);
+            });
         });
-        if scale != new.scale {
-            new.scale = scale;
-            *what = format!("Pivot: scale {}", scale.label());
+        if look != before {
+            if let Some(slot) = new.values.get_mut(idx) {
+                slot.look = look;
+                *what = format!("Pivot: how {} is shown", slot.label());
+            }
         }
-        ui.label(egui::RichText::new(words::PIVOT_WIDE).size(theme::PIV_POP_LABEL).color(m.c.muted));
     }
 
     /// The order of a Rows or Columns field: Natural, the sort lists, Tenor, the built-in orders and, for Rows, by a value.

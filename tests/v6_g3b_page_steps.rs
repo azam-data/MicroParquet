@@ -20,7 +20,7 @@ fn names() -> Names {
 }
 
 fn sum(field: &str) -> PivotValue {
-    PivotValue { field: field.into(), agg: PivotAgg::Sum, weight_col: None, time: None }
+    PivotValue { field: field.into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }
 }
 
 fn pivot(name: &str, rows: &[&str], table: &str) -> Entry {
@@ -91,7 +91,7 @@ fn g3b_a_pivot_with_every_kind_of_setting_reads_back_to_the_same_pivot() {
     let spec = PivotSpec {
         rows: vec!["Bucket".into(), "Open Date \u{b7} Month".into()],
         columns: vec!["Bank".into()],
-        values: vec![PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None }, sum("Balance")],
+        values: vec![PivotValue { field: "Rate".into(), agg: PivotAgg::WeightedAvg, weight_col: Some("Balance".into()), time: None, ..Default::default() }, sum("Balance")],
         filters: vec![micro_parquet::models::PivotFilter { field: "Bank".into(), values: vec![Some("A".into()), None] }],
         row_totals: false,
         column_totals: true,

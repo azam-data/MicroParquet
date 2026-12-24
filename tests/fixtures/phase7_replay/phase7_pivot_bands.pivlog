@@ -1,4 +1,4 @@
 // MicroParquet recipe: the steps of one table. Data ▸ Share ▸ Macros loads it; the step log editor can change it.
-Data.Table("phase7_pivot_bands", format = 18, description = "Phase 7 baseline (goal 3)", created_at = "2026-11-23 10:00:00")
+Data.Table("phase7_pivot_bands", format = 19, description = "Phase 7 baseline (goal 3)", created_at = "2026-11-23 10:00:00")
 Bank.RateBand(Prev, rate_col = "Int Rate", band_def = {lower_inclusive = false, mode = {Fixed = {end_pct = 15.0, start_pct = 0.0, step_pct = 1.0}}, name = "1pt", numbered = true}, new_col = "Rate Band")
 Table.Pivot(Prev, rows = ["Rate Band"], columns = ["Brancd"], values = [{agg = "Sum", field = "Balance", weight_col = none}], field_orders = [{field = "Brancd", order = {List = {case_insensitive = true, name = "Branches", values = ["SYL", "DHK", "CTG", "XXX"]}}}])

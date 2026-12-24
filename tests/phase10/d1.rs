@@ -43,7 +43,7 @@ fn d1_a_dashboard_item_has_the_numbers_of_the_chart_tab_and_the_pivot_tab_on_eve
         assert!(!got.categories.is_empty());
     }
     // the pivots: the plain one, the Nested one (the pivot tab's own table, and the Nested view)
-    for spec in [PivotSpec { rows: vec!["Wing".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }], row_totals: true, column_totals: true, ..Default::default() }, base::nested_pivot()] {
+    for spec in [PivotSpec { rows: vec!["Wing".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], row_totals: true, column_totals: true, ..Default::default() }, base::nested_pivot()] {
         let lf = micro_parquet::engine::compile_tab_lazy(&src, &[], &dd).expect("the table");
         let want = micro_parquet::pivot_table::apply_pivot_table(lf.clone(), &spec).expect("the pivot").collect().expect("rows");
         let got = match compute_item(&request(ItemSource::Pivot { base: src.clone(), steps: vec![], spec: spec.clone() }, vec![], &dd)).expect("the item") {

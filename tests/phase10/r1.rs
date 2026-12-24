@@ -166,9 +166,10 @@ fn r1_the_items_that_do_not_react_to_clicks_are_listed_by_name_with_why() {
     let src = grid_book(&dd);
     let mut avg = bar("Cat");
     avg.agg = ChartAgg::Average;
-    let sum_pivot = PivotSpec { rows: vec!["Cat".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }], ..Default::default() };
-    let avg_pivot = PivotSpec { values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Average, weight_col: None, time: None }], ..sum_pivot.clone() };
-    let pct_pivot = PivotSpec { show_as: PivotShowAs::PctOfGrandTotal, ..sum_pivot.clone() };
+    let sum_pivot = PivotSpec { rows: vec!["Cat".into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], ..Default::default() };
+    let avg_pivot = PivotSpec { values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Average, weight_col: None, time: None, ..Default::default() }], ..sum_pivot.clone() };
+    let mut pct_pivot = sum_pivot.clone();
+    pct_pivot.values.iter_mut().for_each(|v| v.look.show_as = PivotShowAs::PctOfGrandTotal);
     let item = |id: &str, title: &str, source: ItemSource| ReportItem { id: id.into(), title: title.into(), source, data_tab: Some("t1".into()), scale: scale() };
     let page = ReportPage {
         id: "p1".into(),

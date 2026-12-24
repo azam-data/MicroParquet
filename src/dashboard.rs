@@ -1159,7 +1159,7 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
             let lf = crate::engine::compile_tab_lazy(base, steps, &req.temp_dir)?;
             let spec = pivot_spec_with(spec, &req.picks);
             let build = crate::pivot_table::build_pivot(lf.clone(), &spec)?;
-            let nested = if spec.layout.is_nested() && !spec.rows.is_empty() { Some(crate::pivot_view::build_nested(lf, &spec)?) } else { None };
+            let nested = if spec.layout.is_grouped() && !spec.rows.is_empty() { Some(crate::pivot_view::build_nested(lf, &spec)?) } else { None };
             // RS: an average of a column the owner marked Rate % is a percent, with its sign in the heading
             let roles = crate::treat_as::Roles::of_source(base);
             let kind = |v: &PivotValue| match cell_kind(v) {

@@ -415,7 +415,7 @@ fn r2_a_pivot_item_shows_money_in_its_unit_counts_whole_and_old_projects_load_un
     let src = heat_book(&dd);
     let spec = PivotSpec {
         rows: vec!["Step".into()],
-        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None }, PivotValue { field: "Wing".into(), agg: PivotAgg::Count, weight_col: None, time: None }],
+        values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }, PivotValue { field: "Wing".into(), agg: PivotAgg::Count, weight_col: None, time: None, ..Default::default() }],
         ..Default::default()
     };
     let mut it = ReportItem { id: "p".into(), title: "Pivot".into(), source: ItemSource::Pivot { base: src, steps: vec![], spec }, data_tab: Some("t1".into()), scale: unit_scale(ItemUnit::Lakh) };

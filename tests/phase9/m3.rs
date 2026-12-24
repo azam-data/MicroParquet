@@ -60,11 +60,11 @@ pub fn cal_field(column: &str) -> ModelFieldRef {
 }
 
 pub fn time(field: &str, agg: TimeAgg) -> PivotValue {
-    PivotValue { field: field.into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(agg)) }
+    PivotValue { field: field.into(), agg: PivotAgg::Sum, weight_col: None, time: Some(TimeValue::of(agg)), ..Default::default() }
 }
 
 pub fn plain(field: &str, agg: PivotAgg) -> PivotValue {
-    PivotValue { field: field.into(), agg, weight_col: None, time: None }
+    PivotValue { field: field.into(), agg, weight_col: None, time: None, ..Default::default() }
 }
 
 pub fn spec(rows: &[&str], columns: &[&str], values: Vec<PivotValue>, calendar: &[&str]) -> PivotSpec {
@@ -241,7 +241,7 @@ fn m3_counts_at_closing_count_each_account_once_whatever_the_number_of_snapshot_
     bal.push(50.0);
     rate.push(40.0);
     let df = DataFrame::new(vec![dates("Date", &d_).into(), strs("AC Number", &ac).into(), nums("Balance", &bal), nums("Rate", &rate)]).expect("data");
-    let w = PivotValue { field: "Rate".into(), agg: PivotAgg::Sum, weight_col: Some("Balance".into()), time: Some(TimeValue::of(TimeAgg::WAvgAtClosing)) };
+    let w = PivotValue { field: "Rate".into(), agg: PivotAgg::Sum, weight_col: Some("Balance".into()), time: Some(TimeValue::of(TimeAgg::WAvgAtClosing)), ..Default::default() };
     let s = spec(&[&month_year()], &[], vec![time("AC Number", TimeAgg::CountAtClosing), time("AC Number", TimeAgg::DistinctCountAtClosing), plain("AC Number", PivotAgg::Count), w], &["Month-Year"]);
     let b = run(&dd, &df, scope(&dd, settings(1), "2026-11-03", vec![]), &s);
     assert_eq!(at(&b, "Nov 2026", "Count at closing of AC Number"), Some(3.0), "the three accounts on 3 Nov, once each");
@@ -410,7 +410,7 @@ fn m3_a_time_aggregation_outside_a_project_or_without_a_date_link_or_on_a_date_p
     assert!(e.contains("needs a weight column"), "{e}");
     // a share of a balance means nothing
     let mut share = s.clone();
-    share.show_as = PivotShowAs::PctOfGrandTotal;
+    share.values.iter_mut().for_each(|v| v.look.show_as = PivotShowAs::PctOfGrandTotal);
     let e = run_err(&dd, &df, scope(&dd, settings(1), "2026-11-03", vec![]), &share);
     assert!(e.contains("cannot be shown as a share"), "{e}");
 }
