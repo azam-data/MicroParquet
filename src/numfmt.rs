@@ -118,6 +118,21 @@ pub fn distinct_tick_decimals(ticks: &[f64], start: usize) -> usize {
     d
 }
 
+/// Decimals for the labels of an axis whose gridlines need not sit on round numbers: the fewest that keep every label within
+/// 1% of a gridline gap of the value it marks, and no two alike. 2.5 is never written "3".
+pub fn true_tick_decimals(ticks: &[f64]) -> usize {
+    let gap = ticks.windows(2).map(|w| (w[1] - w[0]).abs()).filter(|g| *g > 0.0).fold(f64::INFINITY, f64::min);
+    if !gap.is_finite() {
+        return 0;
+    }
+    let off = |d: usize| {
+        let f = 10f64.powi(d as i32);
+        ticks.iter().map(|t| ((t * f).round() / f - t).abs()).fold(0.0, f64::max)
+    };
+    let d = (0..12).find(|d| off(*d) <= gap * 0.01).unwrap_or(12);
+    distinct_tick_decimals(ticks, d)
+}
+
 /// A money scale: the value is divided by `divisor` and shown with `suffix`
 /// ("2.50 Cr"); reports name it in the header with `unit` ("Balance (BDT Cr)").
 #[derive(Clone, Copy, Debug, PartialEq)]

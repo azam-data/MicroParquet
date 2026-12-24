@@ -166,16 +166,37 @@ fn fit_axes(mut part: ChartPart, div: f64) -> ChartPart {
         part.fit.shown = pl.labels;
         part.fit.skip = pl.step;
     }
-    let suffix = crate::numfmt::chart_suffix(div);
-    if suffix.is_empty() || part.unit == "%" || part.grouping == "percentStacked" {
+    if part.grouping == "percentStacked" {
+        // the axis of a 100% chart runs from 0 to 1, written as 0% to 100%: no unit of its own
+        part.unit = String::new();
+        part.fit.numfmt = Some("0%".to_string());
+        part.fit.major = Some(0.2);
         return part;
     }
-    // the extent of the first axis: the bars' ends (a stack's positive and negative sums)
-    let first: Vec<&Series> = part.series.iter().enumerate().filter(|(i, s)| !part.secondary.contains(i) && !s.hidden).map(|(_, s)| s).collect();
+    let suffix = crate::numfmt::chart_suffix(div);
+    if suffix.is_empty() || part.unit == "%" {
+        return part;
+    }
+    let (step, d) = round_step(&part, false);
+    part.fit.numfmt = Some(format!("{}\"{}\"", with_decimals(d), suffix));
+    part.fit.major = Some(step);
+    part
+}
+
+/// A number format with thousands separators and `d` decimals.
+fn with_decimals(d: usize) -> String {
+    if d == 0 { "#,##0".to_string() } else { format!("#,##0.{}", "0".repeat(d)) }
+}
+
+/// The step between the ticks of a value axis (the second one: the right axis) and the decimals its labels need to say their
+/// own value.
+fn round_step(part: &ChartPart, second: bool) -> (f64, usize) {
+    // the extent of the axis: the bars' ends (a stack's positive and negative sums, an unseen base among them)
+    let on: Vec<&Series> = part.series.iter().enumerate().filter(|(i, _)| part.secondary.contains(i) == second).map(|(_, s)| s).collect();
     let (mut lo, mut hi) = (0.0f64, 0.0f64);
     for k in 0..part.categories.len() {
-        let vals = first.iter().filter_map(|s| s.values.get(k).copied().flatten());
-        if part.grouping == "stacked" {
+        let vals = on.iter().filter_map(|s| s.values.get(k).copied().flatten());
+        if part.grouping == "stacked" && !second {
             let (p, n): (Vec<f64>, Vec<f64>) = vals.partition(|v| *v >= 0.0);
             hi = hi.max(p.iter().sum());
             lo = lo.min(n.iter().sum());
@@ -187,11 +208,18 @@ fn fit_axes(mut part: ChartPart, div: f64) -> ChartPart {
         }
     }
     let (ticks, step) = crate::charts::axis::nice_ticks(lo, hi, 6);
-    let d = crate::numfmt::distinct_tick_decimals(&ticks, crate::charts::axis::decimals_for_step(step));
-    let decimals = if d == 0 { String::new() } else { format!(".{}", "0".repeat(d)) };
-    part.fit.numfmt = Some(format!("#,##0{}\"{}\"", decimals, suffix));
-    part.fit.major = Some(step);
-    part
+    // whole numbers (a count) have no half
+    if step < 1.0 && on.iter().flat_map(|s| s.values.iter().flatten()).all(|v| v.fract() == 0.0) {
+        return (1.0, 0);
+    }
+    (step, crate::numfmt::distinct_tick_decimals(&ticks, crate::charts::axis::decimals_for_step(step)))
+}
+
+/// The number format and step of a value axis with no unit in its labels: `base`'s decimals, more when the step needs them.
+fn plain_axis(part: &ChartPart, second: bool, base: &str) -> (String, f64) {
+    let (step, d) = round_step(part, second);
+    let has = base.split_once('.').map_or(0, |(_, t)| t.len());
+    (with_decimals(d.max(has)), step)
 }
 
 fn plain(s: &str) -> String {
@@ -629,6 +657,13 @@ fn chart_xml(c: &ChartPart) -> String {
         let grid = if c.mini { String::new() } else { "<c:majorGridlines><c:spPr><a:ln w=\"6350\"><a:solidFill><a:srgbClr val=\"E1E0D9\"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>".to_string() };
         // a bullet's axis is fixed: the width of its ticks is a share of it
         let ends = c.bullet.as_ref().map(|b| format!("<c:max val=\"{}\"/><c:min val=\"{}\"/>", b.hi, b.lo)).unwrap_or_default();
+        let (numfmt, step) = match &c.fit.numfmt {
+            Some(f) => (f.clone(), c.fit.major),
+            None => {
+                let (f, step) = plain_axis(c, false, c.numfmt);
+                (f, Some(c.fit.major.unwrap_or(step)))
+            }
+        };
         let mut x = format!(
             "<c:catAx><c:axId val=\"111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{cp}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:crossAx val=\"112\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/>{skip}<c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"112\"/><c:scaling><c:orientation val=\"minMax\"/>{ends}</c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{vp}\"/>{grid}{title}<c:numFmt formatCode=\"{fmt}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"111\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/>{major}</c:valAx>",
             del = del,
@@ -636,15 +671,17 @@ fn chart_xml(c: &ChartPart) -> String {
             vp = val_pos,
             grid = grid,
             title = title(&c.unit),
-            fmt = c.fit.numfmt.as_deref().map(esc).unwrap_or_else(|| c.numfmt.to_string()),
+            fmt = esc(&numfmt),
             skip = if c.fit.skip > 1 { format!("<c:tickLblSkip val=\"{}\"/>", c.fit.skip) } else { String::new() },
-            major = c.fit.major.map(|m| format!("<c:majorUnit val=\"{}\"/>", m)).unwrap_or_default()
+            major = step.map(|m| format!("<c:majorUnit val=\"{}\"/>", m)).unwrap_or_default()
         );
         if !second.is_empty() {
+            let (fmt2, step2) = plain_axis(c, true, if c.unit2 == "%" { "#,##0.0" } else if c.unit2.is_empty() { "#,##0" } else { "#,##0.00" });
             x.push_str(&format!(
-                "<c:catAx><c:axId val=\"113\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"b\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"114\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"114\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"r\"/>{}<c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"113\"/><c:crosses val=\"max\"/><c:crossBetween val=\"between\"/></c:valAx>",
+                "<c:catAx><c:axId val=\"113\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"b\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"114\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"114\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"r\"/>{}<c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"113\"/><c:crosses val=\"max\"/><c:crossBetween val=\"between\"/><c:majorUnit val=\"{}\"/></c:valAx>",
                 title(&c.unit2),
-                if c.unit2 == "%" { "#,##0.0" } else if c.unit2.is_empty() { "#,##0" } else { "#,##0.00" }
+                fmt2,
+                step2
             ));
         }
         x

@@ -36,5 +36,13 @@ Project format 21 (the columns and target of the "More charts" forms; the chart'
 - Targets made 10% too big: all 3 tests in `v6_t6_bullet` fail.
 - Expand all given one child name for every bar: `t6_expand_all_draws_every_pair_with_its_own_rows_and_a_weighted_rate` fails.
 
-## Found, not changed
-- The value axis of a Visuals chart rounds its labels: a line at 2.5 Cr can read "3 Cr". The labels on the bars are right.
+## Axis labels (second PR)
+- Fault: the value axis of a Visuals chart (also on Dashboard and Report, which draw the same chart) took only the decimals that kept
+  labels apart, so a line at 2.5 Cr could read "3 Cr".
+- Now a label is within 1% of a gridline gap of its line's value (`numfmt::true_tick_decimals`), with one number of decimals for the whole axis:
+  "8.4B, 6.3B, 4.2B, 2.1B, 0.0B". The prototype writes "8B, 6B, 4B, 2B, 0B" at those lines; its five evenly spaced lines are kept.
+- A count axis ends on a multiple of four, so its lines are at whole numbers.
+- **Excel:** waterfall, scatter, histogram, box plot and "More charts" had whole-number or two-decimal labels on any step. All now have round
+  ticks and the decimals they need. **PowerPoint:** the same for percent, plain-number and right-hand axes; a 100% chart now reads 0% to 100%.
+- **HTML:** dashboard pages and chart pages write up to 10 decimals when the step needs them. **Python** (matplotlib) was right already.
+- Stub proof: the old rule (labels only kept apart) fails `axis_ticks_say_the_value_of_their_gridline`.
