@@ -4,7 +4,8 @@ The owner's request: windows that still looked old follow the prototype before t
 the insides of the rest go to the next release (`docs/roadmap.md`). The format number stays 21.
 
 ## Every window (the shared frame, `src/ui/theme_dialog.rs`)
-- Opens in the centre of the area under the tab strip. It can still be dragged by its title.
+- Opens in the centre of the area under the tab strip and stays centred when its height changes, as in the prototype. It can still be
+  dragged by its title.
 - The buttons stand at the right under a line from edge to edge. The main one is last, Cancel is to its left (prototype:
   `border-t flex justify-end gap-2`). In code the main button is still added first; the row runs from the right.
 - The model set-up reads Close, other buttons, Back, Next.

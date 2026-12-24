@@ -339,7 +339,7 @@ fn ui9_the_model_setup_is_one_window_with_a_strip_of_steps_and_back_and_next() {
         rig.draw(4);
         assert_eq!(rig.app.active_tool, ActiveToolModal::ModelKeyCheck, "{what}");
         let r2 = crate::ui::render_tests::assert_dialog_fits(&rig.ctx, crate::ui::model_flow::MODEL_SETUP_TITLE, &what);
-        assert!((r1.window.left() - r2.window.left()).abs() < 1.0 && (r1.window.top() - r2.window.top()).abs() < 1.0, "{what}: the window did not move: {:?} then {:?}", r1.window, r2.window);
+        assert!((r1.window.center() - r2.window.center()).length() < 1.5, "{what}: the window stays in the middle: {:?} then {:?}", r1.window, r2.window);
         // a step of the strip: Measures, then Back goes to As-of date
         let flow = rig.app.ws.flow_rects.clone();
         click_name(&mut rig, &flow, "Measures");
