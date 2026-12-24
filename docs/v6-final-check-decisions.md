@@ -11,6 +11,7 @@ showed the three balances added together, with no warning. Now:
 - **Charts** (Visuals, Dashboard, Report, More charts): a balance is read on the last date, or on the last date of each period when
   the chart is split by that date. A rate weighted by the balance follows it. The chart says so in a note, which every export carries.
   The value's menu says "Closing" instead of "Sum". Worked out each time from the table (`src/charts/closing.rs`); nothing is saved.
+- The chart studio, the chart book and a saved chart in a report pack follow the same rule.
 - **Pivots:** Balance by the file's own month, or by the date itself, works on a file with no calendar (it gave an error).
 - **Measures:** a new measure that adds up balances starts as a Stock when the table has a snapshot date. A kind you press stays.
 - **MicroParquet** now follows the same rule on a plain file. Before, only a project with a calendar did.

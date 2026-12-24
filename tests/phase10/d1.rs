@@ -84,10 +84,11 @@ fn d1_a_filter_on_a_lookup_field_filters_a_linked_item_and_an_unlinked_item_is_t
     };
     let all = run(vec![]);
     assert_eq!(all.categories.len(), 3, "three GL codes without the filter: {:?}", all.categories);
-    // hand-worked: 'Interest income' is the GL INC: 10 + 12 = 22; the other two codes are gone
+    // hand-worked: 'Interest income' is the GL INC: 10 in January, 12 in February. A balance is read on the last date, so 12, never
+    // 22; the other two codes are gone
     let one = run(vec![(f.clone(), vec!["Interest income".into()])]);
     assert_eq!(one.categories, vec!["INC".to_string()]);
-    assert_eq!(one.values[0][0], Some(22.0));
+    assert_eq!(one.values[0][0], Some(12.0));
     // the filter's values: the lookup's heads that the data has, as text, in order
     let (values, truncated) = with_scope(sc.clone(), || field_values(&src, &[], &f, &dd)).expect("values");
     assert_eq!((values, truncated), (vec!["Earning assets".to_string(), "Interest expense".to_string(), "Interest income".to_string()], false));

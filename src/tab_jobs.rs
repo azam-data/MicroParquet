@@ -574,7 +574,11 @@ pub fn compute_chart_job(req: ChartRequest, ctx: &JobCtx) -> Result<ChartResult>
     ctx.check()?;
     let ChartRequest { tab_id, token, source, steps, spec, temp_dir } = req;
     let data = compile_tab_lazy(&source, &steps, &temp_dir)
-        .and_then(|lf| crate::charts::calc::compute(crate::pivot_table::without_total_rows(lf, &steps), &spec))
+        .and_then(|lf| {
+            let lf = crate::pivot_table::without_total_rows(lf, &steps);
+            let spec = crate::charts::closing::mark(spec, &lf, &source)?;
+            crate::charts::calc::compute(lf, &spec)
+        })
         .map_err(|e| format!("{:#}", e));
     Ok(ChartResult { tab_id, token, data })
 }
@@ -605,7 +609,7 @@ pub fn chart_book_job(req: ChartBookRequest, ctx: &JobCtx) -> Result<JobOutput> 
         let lf = compile_tab_lazy(&source, &steps, &temp_dir).map(|lf| crate::pivot_table::without_total_rows(lf, &steps))?;
         for (name, spec, opts) in &charts {
             ctx.check()?;
-            let d = crate::charts::calc::compute(lf.clone(), spec).with_context(|| format!("Chart '{}'", name))?;
+            let d = crate::charts::closing::mark(spec.clone(), &lf, &source).and_then(|spec| crate::charts::calc::compute(lf.clone(), &spec)).with_context(|| format!("Chart '{}'", name))?;
             datas.push((d, opts.clone()));
         }
     }

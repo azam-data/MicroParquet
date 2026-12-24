@@ -40,7 +40,12 @@ pub fn columns_of(schema: &Schema, roles: &Roles, used: impl IntoIterator<Item =
 
 /// The spec with the balances it reads on their last date. A chart of time values (Closing balance, a shift) or of the old chart
 /// builder on a date-linked tab (`data_tab`) has its own rule for dates, and a Python chart its own script: both are left alone.
-pub fn mark(mut spec: ChartSpec, lf: &LazyFrame, base: &TabSource) -> Result<ChartSpec> {
+pub fn mark(spec: ChartSpec, lf: &LazyFrame, base: &TabSource) -> Result<ChartSpec> {
+    mark_as(spec, lf, &Roles::of_source(base))
+}
+
+/// [`mark`] for a table that is not a tab's (an item of a report pack), with the Treat as choices given.
+pub fn mark_as(mut spec: ChartSpec, lf: &LazyFrame, roles: &Roles) -> Result<ChartSpec> {
     let measures = spec.measure_list();
     spec.closing = if spec.python.is_some() || !spec.data_tab.is_empty() || measures.iter().any(|m| m.time.is_some()) {
         Vec::new()
@@ -52,7 +57,7 @@ pub fn mark(mut spec: ChartSpec, lf: &LazyFrame, base: &TabSource) -> Result<Cha
             ChartAgg::WeightedAvg => m.weight.clone(),
             _ => m.column.clone(),
         });
-        columns_of(&schema, &Roles::of_source(base), used.filter(|c| !linked(c)).collect::<Vec<_>>())
+        columns_of(&schema, roles, used.filter(|c| !linked(c)).collect::<Vec<_>>())
     };
     Ok(spec)
 }

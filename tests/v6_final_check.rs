@@ -86,3 +86,35 @@ fn auto_explore_never_adds_up_a_column_marked_as_a_rate() {
     let marked = titles(&Roles::from_pairs([("Cost_Of_Funds".to_string(), TreatAs::Rate)]));
     assert!(!marked.iter().any(|t| t == "Total Cost_Of_Funds"), "{marked:?}");
 }
+
+/// Two month-ends of one branch: 100 in October, 120 in November.
+fn two_month_ends(dir: &std::path::Path) -> (DataFrame, micro_parquet::models::TabSource) {
+    let mut df = df!("Branch" => ["BR-01", "BR-01"], "As_Of_Date" => ["2026-10-31", "2026-11-30"], "Balance" => [100.0, 120.0]).unwrap();
+    df = df.lazy().with_column(col("As_Of_Date").str().to_date(StrptimeOptions::default())).collect().unwrap();
+    let path = dir.join("two_month_ends.parquet");
+    ParquetWriter::new(std::fs::File::create(&path).unwrap()).finish(&mut df).unwrap();
+    (df, micro_parquet::models::TabSource::SingleFile { path, is_parquet: true, config: Default::default() })
+}
+
+#[test]
+fn a_balance_is_read_on_the_last_date_in_the_chart_studio_the_chart_book_and_a_pack() {
+    use micro_parquet::jobs::JobCtx;
+    use micro_parquet::tab_jobs::{chart_book_job, compute_chart_job, ChartBookRequest, ChartRequest};
+    let dir = std::env::temp_dir().join(format!("mp_final_closing_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (df, source) = two_month_ends(&dir);
+    let spec = ChartSpec { category: "Branch".into(), value: Some("Balance".into()), agg: ChartAgg::Sum, ..Default::default() };
+    let studio = compute_chart_job(ChartRequest { tab_id: 1, token: 1, source: source.clone(), steps: vec![], spec: spec.clone(), temp_dir: dir.clone() }, &JobCtx::inert()).unwrap().data.unwrap();
+    assert_eq!(studio.values, vec![vec![Some(120.0)]], "never 220");
+    assert!(studio.notes.iter().any(|n| n.contains("closing balance on 30 Nov 2026")), "{:?}", studio.notes);
+
+    let path = dir.join("book.html");
+    let charts = vec![("By branch".to_string(), spec.clone(), LayoutOpts::default())];
+    chart_book_job(ChartBookRequest { source, steps: vec![], temp_dir: dir.clone(), charts, snapshots: vec![], title: "Book".into(), date: "30 Nov 2026".into(), path: path.clone() }, &JobCtx::inert()).unwrap();
+    let html = std::fs::read_to_string(&path).unwrap();
+    assert!(html.contains("120") && !html.contains("220.0"), "the book has the closing balance");
+
+    let marked = micro_parquet::charts::closing::mark_as(spec, &df.clone().lazy(), &Roles::default()).unwrap();
+    assert_eq!(compute(df.lazy(), &marked).unwrap().values, vec![vec![Some(120.0)]], "a pack's saved chart is read the same way");
+    let _ = std::fs::remove_dir_all(&dir);
+}

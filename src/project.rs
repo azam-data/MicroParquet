@@ -910,7 +910,7 @@ pub fn chart_tab_source(base: &TabSource, steps: &[TransformStep], spec: &ChartS
         (crate::chart::ChartData { spec: spec.clone(), ..Default::default() }, polars::prelude::DataFrame::new(vec![polars::prelude::Series::new_empty("Chart".into(), &polars::prelude::DataType::String)])?)
     } else {
         let lf = crate::pivot_table::without_total_rows(lf, steps);
-        let spec = if spec.style.is_some() { crate::charts::closing::mark(spec.clone(), &lf, base)? } else { spec.clone() };
+        let spec = crate::charts::closing::mark(spec.clone(), &lf, base)?;
         let data = crate::charts::calc::compute(lf, &spec)?;
         let df = crate::chart::chart_table(&data)?;
         (data, df)

@@ -117,9 +117,10 @@ fn x1_one_slide_per_item_each_chart_part_has_its_chart_type_palette_and_workbook
     assert!(charts[3].contains("<c:barChart>") && charts[3].contains("<c:grouping val=\"stacked\"/>"), "the bridge is a stacked bar with a hidden base");
     // the series point at the workbook's ranges: 3 categories in A2:A4 and the values in B2:B4
     assert!(charts[0].contains("<c:f>Sheet1!$A$2:$A$4</c:f>") && charts[0].contains("<c:f>Sheet1!$B$2:$B$4</c:f>") && charts[0].contains("<c:f>Sheet1!$B$1</c:f>"));
-    // the palette is the chart's: the first series is house slot 0
-    let slot0 = format!("{:06X}", micro_parquet::charts::tokens::series_colour(0, false).expect("slot"));
-    assert!(charts[0].contains(&format!("<a:srgbClr val=\"{slot0}\"/>")), "{slot0}");
+    // the colours are the screen's: one for each bar, from the Visuals palette
+    for bar in ["0F766E", "14B8A6", "0D9488"] {
+        assert!(charts[0].contains(&format!("<a:srgbClr val=\"{bar}\"/>")), "{bar}");
+    }
     // the values are in the unit of the chart (÷ 10,000,000): 150 million = 15 Cr
     assert!(charts[0].contains("<c:v>15</c:v>") && charts[0].contains("<c:v>5</c:v>") && charts[0].contains("<c:v>-3</c:v>"), "{}", &charts[0]);
     // the embedded workbook holds the same numbers and the category names
