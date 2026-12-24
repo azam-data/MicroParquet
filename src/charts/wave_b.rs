@@ -405,13 +405,15 @@ pub fn layout_wave_b(chart: &WaveBChart, width: f32, height: f32, dark: bool) ->
                 let lo = points.iter().map(|p| p.low).fold(f64::INFINITY, f64::min);
                 let hi = points.iter().map(|p| p.high).fold(f64::NEG_INFINITY, f64::max);
                 let span = if hi > lo { hi - lo } else { 1.0 };
-                let left = 12.0 + text_w(&num(hi), 10.0).max(text_w(&num(lo), 10.0));
+                let ticks: Vec<f64> = (0..=4).map(|g| lo + span * g as f64 / 4.0).collect();
+                let dec = crate::numfmt::true_tick_decimals(&ticks);
+                let shown: Vec<String> = ticks.iter().map(|v| crate::models::format_with_commas(*v, dec)).collect();
+                let left = 12.0 + shown.iter().map(|s| text_w(s, 10.0)).fold(0.0, f32::max);
                 let plot = Rect::from_min_max(pos2(left + 6.0, plot.min.y), pos2(rect.max.x - 12.0, plot.max.y));
                 let y_of = |v: f64| plot.max.y - ((v - lo) / span) as f32 * plot.height();
-                for g in 0..=4 {
-                    let v = lo + span * g as f64 / 4.0;
+                for (v, s) in ticks.iter().copied().zip(shown) {
                     out.prims.push(Prim::Line { a: pos2(plot.min.x, y_of(v)), b: pos2(plot.max.x, y_of(v)), w: 1.0, col: rgba32(pal.lines.border_subtle, 155) });
-                    push_text(&mut out, Role::Tick, num(v), pos2(8.0, y_of(v) - 6.0), 10.0, Face::Regular, muted);
+                    push_text(&mut out, Role::Tick, s, pos2(8.0, y_of(v) - 6.0), 10.0, Face::Regular, muted);
                 }
                 let step = plot.width() / points.len() as f32;
                 let widest = points.iter().map(|p| text_w(&p.label, 10.0)).fold(0.0, f32::max);

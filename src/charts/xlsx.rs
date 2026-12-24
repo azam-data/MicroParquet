@@ -18,7 +18,7 @@ use super::spec::{ChartKind, Stack, Transform};
 use super::tokens as t;
 use anyhow::{bail, Result};
 use rust_xlsxwriter::{
-    Chart, ChartAxisLabelPosition, ChartDataLabel, ChartAxisTickType, ChartErrorBars, ChartErrorBarsType, ChartFont, ChartFormat, ChartLegendPosition, ChartLine, ChartMarker, ChartMarkerType, ChartPoint, ChartRange, ChartSolidFill, ChartType,
+    Chart, ChartAxis, ChartAxisLabelPosition, ChartDataLabel, ChartAxisTickType, ChartErrorBars, ChartErrorBarsType, ChartFont, ChartFormat, ChartLegendPosition, ChartLine, ChartMarker, ChartMarkerType, ChartPoint, ChartRange, ChartSolidFill, ChartType,
     Color, ConditionalFormat3ColorScale, ConditionalFormatCell, ConditionalFormatCellRule, Format, Workbook, Worksheet,
 };
 use std::path::Path;
@@ -616,12 +616,31 @@ fn set_value_axis(cx: &Cx, chart: &mut Chart, g: &GridCols, kind: ChartKind, mea
     if spec.pad_axis_below && kind == ChartKind::Line {
         lo = super::axis::padded_floor(lo, hi, 6);
     }
+    round_axis(if horizontal { chart.x_axis() } else { chart.y_axis() }, lo, hi, vk)
+}
+
+/// Round ticks from `lo` to `hi` as an axis's fixed ends and step, with the decimals the step needs in its labels.
+fn round_axis(ax: &mut ChartAxis, lo: f64, hi: f64, vk: ValueKind) -> Option<(f64, f64)> {
+    if !lo.is_finite() || !hi.is_finite() {
+        return None;
+    }
     let (ticks, step) = nice_ticks(lo, hi, 6);
+    // a count has no half
+    let (ticks, step) = if vk == ValueKind::Count && step < 1.0 { (vec![lo.floor(), hi.ceil().max(lo.floor() + 1.0)], 1.0) } else { (ticks, step) };
     let (first, last) = (*ticks.first()?, *ticks.last()?);
-    let ax = if horizontal { chart.x_axis() } else { chart.y_axis() };
     ax.set_min(first).set_max(last).set_major_unit(step);
     ax.set_num_format(&num_code(decimals_for_step(step), vk == ValueKind::Percent, true));
     Some((first, last))
+}
+
+/// The lowest and highest of the values.
+fn ends(vals: impl Iterator<Item = f64>) -> (f64, f64) {
+    vals.filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, z), v| (a.min(v), z.max(v)))
+}
+
+/// The lowest and highest of the values, zero among them.
+fn with_zero(vals: impl Iterator<Item = f64>) -> (f64, f64) {
+    vals.filter(|v| v.is_finite()).fold((0.0, 0.0), |(a, z), v| (a.min(v), z.max(v)))
 }
 
 /// Data labels on a diverging bar (one series with negative values, 12 bars or fewer): always signed.
@@ -917,6 +936,8 @@ fn waterfall_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result
     }
     let mut chart = Chart::new(ChartType::ColumnStacked);
     cx.style(&mut chart, title, vk, false, false);
+    let (lo, hi) = with_zero(steps.iter().flat_map(|s| [scaled(s.base, vk, cx.opts), scaled(s.top, vk, cx.opts)]));
+    round_axis(chart.y_axis(), lo, hi, vk);
     let points: Vec<ChartPoint> = steps
         .iter()
         .map(|s| {
@@ -1015,6 +1036,9 @@ fn scatter_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<(
         xax.set_major_gridlines(false).set_name(&t::tidy(&spec.category));
         let yax = chart.y_axis();
         yax.set_name(&t::tidy(&ycol));
+        let ((xlo, xhi), (ylo, yhi)) = (ends(d.points.iter().map(|p| p.x)), ends(d.points.iter().map(|p| p.y)));
+        round_axis(chart.x_axis(), xlo, xhi, ValueKind::Plain);
+        round_axis(chart.y_axis(), ylo, yhi, ValueKind::Plain);
     }
     let mut row = top + 1;
     for si in 0..n_series {
@@ -1066,6 +1090,8 @@ fn histogram_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result
     let (g, end) = write_grid_table(cx, ws, top, d, "")?;
     let mut chart = Chart::new(ChartType::Column);
     cx.style(&mut chart, title, ValueKind::Count, false, false);
+    let (lo, hi) = with_zero(d.hist.iter().flat_map(|h| h.counts.iter().map(|n| *n as f64)));
+    round_axis(chart.y_axis(), lo, hi, ValueKind::Count);
     let colour = cx.colour("", 0, 1);
     let s = chart.add_series();
     let col = g.cols.first().map(|c| c.2).unwrap_or(1);
@@ -1100,6 +1126,8 @@ fn box_sheet(cx: &Cx, ws: &mut Worksheet, top: u32, title: &str) -> Result<usize
     let colour = cx.colour("", 0, 1);
     let mut chart = Chart::new(ChartType::ColumnStacked);
     cx.style(&mut chart, title, ValueKind::Plain, false, false);
+    let (lo, hi) = with_zero(d.boxes.iter().flat_map(|b| [b.low_whisker, b.high_whisker, b.q1, b.q3]));
+    round_axis(chart.y_axis(), lo, hi, ValueKind::Plain);
     // the whiskers are custom error bars: a column of zeros is "no bar" on the other side
     let zero_col = heads.len() as u16;
     ws.write_string_with_format(top, zero_col, "Zero", &cx.head).map_err(x)?;
@@ -1296,6 +1324,8 @@ pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extend
             let l = line.add_series();
             l.set_categories(&r_cat).set_values(&col_range(1)).set_name(&t::tidy(&cols[1].0)).set_secondary_axis(true);
             l.set_format(&mut line_fmt(colour(1), 2.25));
+            let (lo, hi) = with_zero(cols[1].1.iter().copied());
+            round_axis(line.y2_axis(), lo, hi, ValueKind::Plain);
             chart.combine(&line);
         }
         _ => {
@@ -1312,6 +1342,15 @@ pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extend
     }
     chart.title().set_name(&t::tidy(&e.chart.title)).set_font(&font(t::TITLE_PT as f64 - 1.0, true, ink.ink));
     chart.chart_area().set_format(ChartFormat::new().set_no_border().set_solid_fill(&ChartSolidFill::new().set_color(rgb(ink.surface))));
+    // the left axis holds the bars (combo, Pareto) or every column
+    let left = if matches!(kind.as_str(), "combo" | "pareto") { 1 } else { cols.len() };
+    let on_left = cols[..left].iter().flat_map(|c| c.1.iter().copied());
+    match kind.as_str() {
+        "radar" => None,
+        "funnel" => { let (lo, hi) = with_zero(on_left); round_axis(chart.x_axis(), lo, hi, ValueKind::Plain) }
+        "slope" => { let (lo, hi) = ends(on_left); round_axis(chart.y_axis(), lo, hi, ValueKind::Plain) }
+        _ => { let (lo, hi) = with_zero(on_left); round_axis(chart.y_axis(), lo, hi, ValueKind::Plain) }
+    };
     if kind == "funnel" {
         // lying bars start at the bottom: reverse the categories so the largest stage is on top
         chart.y_axis().set_reverse();
@@ -1371,6 +1410,8 @@ fn add_own_form_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::
             s.set_categories(&range(&name, top + 1, 0, last, 0)).set_values(&range(&name, top + 1, j as u16, last, j as u16)).set_name(&t::tidy(h));
             s.set_format(&mut line_fmt(t::series_colour((j - 1).min(t::SLOTS - 1), false).unwrap_or(0x2a78d6), 2.0));
         }
+        let (lo, hi) = ends(rows.iter().flat_map(|r| r.iter().skip(1)).filter_map(|c| if let Cell::Number(v) = c { *v } else { None }));
+        round_axis(chart.y_axis(), lo, hi, ValueKind::Plain);
         chart.title().set_name(&t::tidy(&e.chart.title)).set_font(&font(t::TITLE_PT as f64 - 1.0, true, ink.ink));
         chart.legend().set_position(ChartLegendPosition::Bottom).set_font(&font(t::label_pt() as f64, false, ink.ink2));
         chart.set_width(720).set_height(432);

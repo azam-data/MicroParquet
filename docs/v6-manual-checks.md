@@ -655,3 +655,4 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 4. Bullet with a target: export to Excel and PowerPoint **in Microsoft Office**. Each bar has one dark tick at its target, with no cross-bar. Change a target in the Excel sheet: its tick moves.
 5. The same Bullet as HTML: hover a bar, it shows the target and % of target.
 6. A project saved by the last build is refused (new format 21).
+7. Visuals, a money column in Crore with small totals: every line of the side scale says its own value ("2.5 Cr", never "3 Cr"). The same on the Dashboard and in the Excel and PowerPoint exports.

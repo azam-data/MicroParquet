@@ -1667,8 +1667,8 @@ const PAGE_JS: &str = r#"
   function trimmed(v, max){ var s = Number(v).toFixed(max); if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, ''); return group(s); }
   function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   var FN = {
-    '@fmt:axis:plain': function(v){ return trimmed(v, 4); },
-    '@fmt:axis:percent': function(v){ return trimmed(v, 4) + '%'; },
+    '@fmt:axis:plain': function(v){ return trimmed(v, 10); },
+    '@fmt:axis:percent': function(v){ return trimmed(v, 10) + '%'; },
     '@tip': function(p){ var d = p.data && p.data.tip; return d ? esc(d).replace(/\n/g,'<br>') : esc(p.name || ''); },
     '@axistip': function(ps){ if (!ps || !ps.length) return ''; var out = '<b>' + esc(ps[0].axisValueLabel || ps[0].name || '') + '</b>';
       var head = String(ps[0].axisValueLabel || ps[0].name || '');

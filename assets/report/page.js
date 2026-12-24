@@ -38,7 +38,7 @@ function chartOption(pi,it,a){
     return {tooltip:{trigger:'item',formatter:function(p){var w=a.wf[p.dataIndex];return w[0]+'<br>'+(w[1]==='d'?'Change ':'')+fmt(w[2])+' '+u[0]+(w[1]==='d'?'<br>Level '+fmt(w[5])+' '+u[0]:'')}},
       grid:{left:60,right:20,top:30,bottom:24,containLabel:true},
       xAxis:{type:'category',data:a.wf.map(function(w){return w[0]}),axisLabel:{interval:0,hideOverlap:true}},
-      yAxis:{type:'value',name:u[0],axisLabel:{formatter:function(v){return fmt(v)}}},
+      yAxis:{type:'value',name:u[0],axisLabel:{formatter:function(v){return fmt(v,10)}}},
       series:[{type:'custom',data:a.wf.map(function(w,i){return {value:[i,w[3],w[4]],itemStyle:{color:w[1]==='d'?(w[2]>=0?st.good:st.critical):base}}}),
         renderItem:function(p,api){var x=api.value(0),lo=api.coord([x,api.value(1)]),hi=api.coord([x,api.value(2)]),w=api.size([1,0])[0]*0.6;
           return {type:'rect',shape:{x:lo[0]-w/2,y:Math.min(hi[1],lo[1]),width:w,height:Math.max(1,Math.abs(lo[1]-hi[1]))},style:api.style()}},encode:{x:0,y:[1,2]}}]};
@@ -78,8 +78,8 @@ function chartOption(pi,it,a){
   if(a.tk)ser.push({name:a.tk.n,type:'custom',z:6,itemStyle:{color:dark?'#f1f5f9':'#0f172a'},encode:{x:0,y:1},data:a.tk.v.map(function(v,i){return v==null?null:[v,i]}).filter(function(p){return p}),
     renderItem:function(p,api){var c=api.coord([api.value(0),api.value(1)]),h=Math.min(api.size([0,1])[1]*0.8,60)+8;return {type:'rect',shape:{x:c[0]-1.25,y:c[1]-h/2,width:2.5,height:h},style:{fill:api.visual('color')}}}});
   var cat={type:'category',data:a.c,axisLabel:{interval:0,hideOverlap:true}};
-  var val={type:'value',axisLabel:{formatter:function(v){return fmt(v)}},name:pct?'%':u[0]};
-  var vals=[val];if(right)vals.push({type:'value',axisLabel:{formatter:function(v){return fmt(v)}},name:ru,splitLine:{show:false}});
+  var val={type:'value',axisLabel:{formatter:function(v){return fmt(v,10)}},name:pct?'%':u[0]};
+  var vals=[val];if(right)vals.push({type:'value',axisLabel:{formatter:function(v){return fmt(v,10)}},name:ru,splitLine:{show:false}});
   return {tooltip:{trigger:'axis',axisPointer:{type:'shadow'},valueFormatter:function(v){return v==null?'':fmt(v)+(pct?' %':'')}},
     legend:(a.s.length>1||M>1)?{bottom:0,type:'scroll'}:undefined,grid:{left:60,right:right?60:20,top:30,bottom:(a.s.length>1||M>1)?40:24,containLabel:true},
     xAxis:lk.hz?vals[0]:cat,yAxis:lk.hz?cat:(vals.length>1?vals:vals[0]),series:ser};

@@ -211,19 +211,17 @@ fn label_decimals(vals: &[f64], f: Fmt, typed: Option<usize>) -> usize {
     }
 }
 
-/// The fewest decimals (0 to 3) that keep the tick texts apart ("1B, 1B, 0B" never happens).
-fn axis_decimals(ticks: &[f64], f: Fmt) -> usize {
-    let mut d = 0;
-    while d < 3 {
-        let mut seen: Vec<String> = ticks.iter().map(|v| f.text(*v, d)).collect();
-        seen.sort();
-        seen.dedup();
-        if seen.len() == ticks.len() {
-            break;
-        }
-        d += 1;
-    }
-    d
+/// The texts of an axis's five ticks: enough decimals that each says the value its gridline is at. `least`: the fewest wanted.
+fn tick_texts(ticks: &[f64], f: Fmt, least: usize) -> Vec<String> {
+    let dec = crate::numfmt::true_tick_decimals(ticks).max(least);
+    // a count's own text has no decimals; its axis may need them
+    let f = if f.vk == ValueKind::Count { Fmt { vk: ValueKind::Plain, ..f } } else { f };
+    ticks.iter().map(|v| f.text(*v, dec)).collect()
+}
+
+/// An axis of counts ends on a multiple of four, so its four gridline steps are whole numbers.
+fn whole_steps(vk: ValueKind, (lo, hi): (f64, f64)) -> (f64, f64) {
+    if vk == ValueKind::Count && lo >= 0.0 { (lo, (hi / 4.0).ceil() * 4.0) } else { (lo, hi) }
 }
 
 /// The value range of an axis: from below zero (when a value is) to 1.15 × the largest, zero always in it.
@@ -481,14 +479,14 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
     };
     // a reference line past the bars is drawn at its own height, so the axis reaches it
     let span: Vec<f64> = if is_wf { span } else { span.into_iter().chain(spec.ref_lines.iter().filter(|r| r.panel == 0).map(|r| scaled(r.value, vk1, opts))).collect() };
-    let (lo1, hi1) = range(&span, p::HEADROOM);
+    let (lo1, hi1) = whole_steps(vk1, range(&span, p::HEADROOM));
     // the right axis (combo): a rate runs to at least 10%
     let right: Vec<(String, Option<f64>)> = if combo { items(data, 1) } else { Vec::new() };
     let (f2, vk2) = fmt_of(data, 1, opts);
     let right_vals: Vec<Option<f64>> = right.iter().map(|(_, v)| v.map(|x| scaled(x, vk2, opts))).collect();
     let (lo2, hi2) = {
         let vs: Vec<f64> = right_vals.iter().flatten().copied().collect();
-        let (lo, hi) = range(&vs, p::HEADROOM);
+        let (lo, hi) = whole_steps(vk2, range(&vs, p::HEADROOM));
         if vk2 == ValueKind::Percent && lo >= 0.0 {
             (0.0, hi.ceil().max(10.0))
         } else {
@@ -496,10 +494,9 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
         }
     };
     let ticks1: Vec<f64> = (0..=4).map(|g| hi1 - (hi1 - lo1) * g as f64 / 4.0).collect();
-    let dec1 = axis_decimals(&ticks1, f1);
-    let tick_text1: Vec<String> = ticks1.iter().map(|v| f1.text(*v, dec1)).collect();
+    let tick_text1 = tick_texts(&ticks1, f1, 0);
     let ticks2: Vec<f64> = (0..=4).map(|g| hi2 - (hi2 - lo2) * g as f64 / 4.0).collect();
-    let tick_text2: Vec<String> = ticks2.iter().map(|v| if vk2 == ValueKind::Percent { format!("{}%", crate::models::format_with_commas(*v, 1)) } else { f2.text(*v, axis_decimals(&ticks2, f2)) }).collect();
+    let tick_text2 = tick_texts(&ticks2, f2, if vk2 == ValueKind::Percent { 1 } else { 0 });
     // room for the tick texts (the prototype's 62 and 56, more for long amounts)
     let tw1 = tick_text1.iter().map(|s| pen.w(s, p::TICK_PT, false)).fold(0.0, f32::max);
     let pad_l = p::PAD_L.max(tw1 + p::TICK_GAP + 6.0);
@@ -1009,6 +1006,38 @@ mod tests {
     fn lay(d: &ChartData) -> ChartLayout {
         let opts = LayoutOpts { divisor: 1e6, unit: "BDT Million".into(), bare: true, ..Default::default() };
         layout(d, Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 680.0)), &opts, &ApproxMeasure)
+    }
+
+    /// Every tick of a value axis says the value its gridline is at, to 1% of a gridline gap, and no two read the same.
+    #[test]
+    fn axis_ticks_say_the_value_of_their_gridline() {
+        for top in [0.004, 0.37, 1.0, 1.9, 2.18, 3.0, 7.3, 8.7, 99.0, 123.4, 870.0, 48_210.0] {
+            for vals in [vec![Some(top * 1e6), Some(top * 0.4e6)], vec![Some(top * 1e6), Some(-top * 0.7e6)]] {
+                for kind in [VisualType::Column, VisualType::Line, VisualType::Combo] {
+                    let l = lay(&data(kind, &vals));
+                    for (k, p) in l.panels.iter().enumerate() {
+                        let left = |t: &LText| t.rect.center().x < p.plot.center().x;
+                        let ticks: Vec<&LText> = l.texts.iter().filter(|t| t.role == Role::Tick && left(t) == (k == 0)).collect();
+                        assert_eq!(ticks.len(), 5, "{kind:?} {top}");
+                        for (g, t) in ticks.iter().enumerate() {
+                            let at = p.hi - (p.hi - p.lo) * g as f64 / 4.0;
+                            let digits: String = t.text.replace('\u{2212}', "-").chars().filter(|c| c.is_ascii_digit() || "-.".contains(*c)).collect();
+                            let said: f64 = digits.parse().expect("a number");
+                            assert!((said - at).abs() <= (p.hi - p.lo) / 4.0 * 0.0101, "{kind:?}: the line at {at} reads {}", t.text);
+                            assert!(ticks[..g].iter().all(|o| o.text != t.text), "{kind:?}: two lines read {}", t.text);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_axis_of_counts_has_whole_steps() {
+        for top in [1.0, 2.0, 3.0, 9.0, 1_234.0] {
+            let (_, hi) = whole_steps(ValueKind::Count, range(&[top], p::HEADROOM));
+            assert!(hi >= top * p::HEADROOM && hi % 4.0 == 0.0, "{top}: {hi}");
+        }
     }
 
     #[test]
