@@ -1,4 +1,4 @@
-//! OB3b: Chart Wave A — Combo (dual axis), Funnel, Gauge, Bullet, Radar, Pareto, and Small Multiples.
+//! OB3b: Chart Wave A — Combo (dual axis), Funnel, Gauge, Radar, Pareto, and Small Multiples.
 //!
 //! Every Wave A chart produces:
 //! 1. A native `ChartLayout` (drawn directly by the egui painter, SVG, and PDF vector engine) using DS1 tokens.
@@ -17,16 +17,6 @@ fn rgb32(c: Rgb) -> Color32 {
 
 fn rgba32(c: Rgb, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, a)
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct BulletItem {
-    pub label: String,
-    pub value: f64,
-    pub target: f64,
-    pub max: f64,
-    /// Qualitative band thresholds `[poor_end, ok_end]` as fractions of `max` (e.g. `[0.5, 0.8]`).
-    pub bands: [f64; 2],
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,11 +42,6 @@ pub enum WaveAChart {
         min: f64,
         max: f64,
         target: Option<f64>,
-    },
-    /// Horizontal bullet bars with RAG qualitative ranges and target tick.
-    Bullet {
-        title: String,
-        items: Vec<BulletItem>,
     },
     /// Multi-axis radar/spider polygon chart.
     Radar {
@@ -304,47 +289,6 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
             push_text(&mut out, Role::Label, format!("{value:.1}"), pos2(center.x - 16.0, center.y - 22.0), 16.0, Face::Semibold, ink);
         }
 
-        WaveAChart::Bullet { title, items } => {
-            push_text(&mut out, Role::Title, title, pos2(rect.left() + 12.0, rect.top() + 8.0), 14.0, Face::Semibold, ink);
-            let n = items.len().max(1);
-            let row_h = (plot.height() / n as f32).clamp(24.0, 52.0);
-            let bar_left = plot.left() + 84.0;
-            let bar_span = (plot.right() - bar_left).max(40.0);
-
-            for (i, it) in items.iter().enumerate() {
-                let y0 = plot.top() + i as f32 * row_h + 6.0;
-                let bh = (row_h - 14.0).max(10.0);
-                let max_v = it.max.max(1e-6);
-                push_text(&mut out, Role::Category, &it.label, pos2(plot.left(), y0 + bh * 0.15), 11.5, Face::Regular, ink);
-
-                // Qualitative RAG bands
-                let b0 = (it.bands[0].clamp(0.0, 1.0) as f32) * bar_span;
-                let b1 = (it.bands[1].clamp(it.bands[0], 1.0) as f32) * bar_span;
-                out.prims.push(Prim::Rect { rect: Rect::from_min_size(pos2(bar_left, y0), vec2(b0, bh)), fill: rgb32(pal.status.bad.soft), round: [2.0; 4] });
-                out.prims.push(Prim::Rect { rect: Rect::from_min_size(pos2(bar_left + b0, y0), vec2(b1 - b0, bh)), fill: rgb32(pal.status.warn.soft), round: [0.0; 4] });
-                out.prims.push(Prim::Rect { rect: Rect::from_min_size(pos2(bar_left + b1, y0), vec2(bar_span - b1, bh)), fill: rgb32(pal.status.good.soft), round: [0.0, 2.0, 0.0, 2.0] });
-
-                // Actual value bar
-                let vw = ((it.value / max_v).clamp(0.0, 1.0) as f32) * bar_span;
-                let vr = Rect::from_min_size(pos2(bar_left, y0 + bh * 0.25), vec2(vw, bh * 0.5));
-                out.prims.push(Prim::Rect { rect: vr, fill: brand, round: [2.0; 4] });
-
-                // Target marker tick
-                let tx = bar_left + ((it.target / max_v).clamp(0.0, 1.0) as f32) * bar_span;
-                out.prims.push(Prim::Line { a: pos2(tx, y0 - 2.0), b: pos2(tx, y0 + bh + 2.0), w: 2.0, col: ink });
-                out.marks.push(Mark {
-                    rect: vr,
-                    kind: MarkKind::Bar,
-                    panel: 0,
-                    series: 0,
-                    category: i,
-                    value: Some(it.value),
-                    tip: format!("{}: {:.1} (target {:.1})", it.label, it.value, it.target),
-                    slice: None,
-                });
-            }
-        }
-
         WaveAChart::Radar { title, axes, series } => {
             push_text(&mut out, Role::Title, title, pos2(rect.left() + 12.0, rect.top() + 8.0), 14.0, Face::Semibold, ink);
             let k = axes.len().max(3);
@@ -515,21 +459,6 @@ pub fn wave_a_echarts_option(chart: &WaveAChart, dark: bool) -> JsonValue {
             "title": { "text": title },
             "series": [{ "type": "gauge", "min": min, "max": max, "data": [{ "value": value, "name": title }] }]
         }),
-        WaveAChart::Bullet { title, items } => {
-            let cats: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-            let vals: Vec<f64> = items.iter().map(|i| i.value).collect();
-            let tgts: Vec<f64> = items.iter().map(|i| i.target).collect();
-            json!({
-                "color": colors,
-                "title": { "text": title },
-                "yAxis": { "type": "category", "data": cats },
-                "xAxis": { "type": "value" },
-                "series": [
-                    { "name": "Actual", "type": "bar", "data": vals },
-                    { "name": "Target", "type": "scatter", "data": tgts }
-                ]
-            })
-        }
         WaveAChart::Radar { title, axes, series } => {
             let ind: Vec<JsonValue> = axes.iter().map(|a| json!({ "name": a })).collect();
             let dat: Vec<JsonValue> = series.iter().map(|(n, v)| json!({ "name": n, "value": v })).collect();

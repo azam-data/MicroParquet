@@ -486,6 +486,16 @@ pub mod proto {
     pub const REF_W: f32 = 1.5;
     pub const REF_DASH: f32 = 5.0;
     pub const REF_GAP: f32 = 4.0;
+    /// The trend: '#14B8A6', `stroke-width="1.8" stroke-dasharray="6 3"`.
+    pub const TREND: u32 = 0x14B8A6;
+    pub const TREND_W: f32 = 1.8;
+    pub const TREND_DASH: f32 = 6.0;
+    pub const TREND_GAP: f32 = 3.0;
+    /// A bullet's band: 3 above and below the bar, `opacity="0.55"`; its target tick: 4 above and below, 2.5 wide.
+    pub const BULLET_BAND: f32 = 3.0;
+    pub const BULLET_BAND_ALPHA: u8 = 140;
+    pub const BULLET_TICK: f32 = 4.0;
+    pub const BULLET_TICK_W: f32 = 2.5;
     /// The callout box: 10 in from the plot, 4 down, 22 high, `rx="6"`, text 10.5 (600).
     pub const CALLOUT_H: f32 = 22.0;
     pub const CALLOUT_PT: f32 = 10.5;

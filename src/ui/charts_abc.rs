@@ -1,7 +1,7 @@
 //! 4A — Live Extended Charts & Offline Maps Studio (Chart Waves A, B & C) mounted inside the Visuals panel.
 //!
 //! Covers all 13 extended chart forms:
-//! - Wave A (Native + HTML + PDF): Combo, Funnel, Gauge, Bullet, Radar, Pareto, Small Multiples
+//! - Wave A (Native + HTML + PDF): Combo, Funnel, Gauge, Radar, Pareto, Small Multiples
 //! - Wave B (HTML-first — ECharts): Sunburst, Calendar Heatmap, Candlestick, Slope Chart, Gantt Timeline
 //! - Wave C (Offline Maps — external GeoJSON packs): Filled Choropleth Map
 
@@ -18,7 +18,7 @@ use micro_parquet::charts::maps::{
 };
 #[cfg(not(test))]
 use micro_parquet::charts::pdf::export_layout_pdf;
-use micro_parquet::charts::wave_a::{layout_wave_a, wave_a_echarts_option, BulletItem, WaveAChart};
+use micro_parquet::charts::wave_a::{layout_wave_a, wave_a_echarts_option, WaveAChart};
 use micro_parquet::charts::wave_b::{
     layout_wave_b, wave_b_echarts_option, CandlestickPoint, GanttTask, SlopeSeries, SunburstNode,
     WaveBChart,
@@ -37,7 +37,6 @@ pub enum ExtendedChartKind {
     Combo,
     Funnel,
     Gauge,
-    Bullet,
     Radar,
     Pareto,
     SmallMultiples,
@@ -52,11 +51,10 @@ pub enum ExtendedChartKind {
 }
 
 impl ExtendedChartKind {
-    pub const WAVE_A: [ExtendedChartKind; 7] = [
+    pub const WAVE_A: [ExtendedChartKind; 6] = [
         Self::Combo,
         Self::Funnel,
         Self::Gauge,
-        Self::Bullet,
         Self::Radar,
         Self::Pareto,
         Self::SmallMultiples,
@@ -75,7 +73,6 @@ impl ExtendedChartKind {
             Self::Combo => "Combo",
             Self::Funnel => "Funnel",
             Self::Gauge => "Gauge",
-            Self::Bullet => "Bullet",
             Self::Radar => "Radar",
             Self::Pareto => "Pareto",
             Self::SmallMultiples => "Small Multiples",
@@ -99,7 +96,6 @@ impl ExtendedChartKind {
             Self::Combo => "Bars for one measure and a line for another over the same categories.",
             Self::Funnel => "Stages from the widest to the narrowest, to see where volume drops.",
             Self::Gauge => "One number against its scale.",
-            Self::Bullet => "One number against a target and its bands.",
             Self::Radar => "Two measures across several categories on spokes.",
             Self::Pareto => "Bars largest first with the running share, to find the few that make most of the total.",
             Self::SmallMultiples => "The same small chart repeated for each category.",
@@ -276,23 +272,6 @@ pub fn build_extended_chart(
                 max: max_v,
                 target: Some(max_v * 0.75),
             };
-            (layout_wave_a(&c, rect, dark), wave_a_echarts_option(&c, dark), None, None)
-        }
-        ExtendedChartKind::Bullet => {
-            let max_v = v1.iter().copied().fold(1.0_f64, f64::max);
-            let items: Vec<BulletItem> = cats
-                .into_iter()
-                .zip(v1)
-                .take(5)
-                .map(|(label, value)| BulletItem {
-                    label,
-                    value,
-                    target: max_v * 0.75,
-                    max: max_v * 1.1,
-                    bands: [0.5, 0.8],
-                })
-                .collect();
-            let c = WaveAChart::Bullet { title, items };
             (layout_wave_a(&c, rect, dark), wave_a_echarts_option(&c, dark), None, None)
         }
         ExtendedChartKind::Radar => {

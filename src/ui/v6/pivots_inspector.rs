@@ -197,7 +197,7 @@ impl MicroParquetApp {
                 if !in_table(name) && !parts_found {
                     continue;
                 }
-                field_line(ui, m, name, sign, "RCFV", None, &Dragged::Field(name.clone()), acts, |l| field_act(l, name));
+                field_line(ui, m, name, name, sign, "RCFV", None, &Dragged::Field(name.clone()), acts, |l| field_act(l, name));
                 if *kind == FieldKind::Date {
                     // the parts of a date column (the pivot dialog's "Date parts"), labels only: R, C or F
                     let open = self.shell6.pivots_page.expanded.contains(name) || parts_found;
@@ -211,7 +211,7 @@ impl MicroParquetApp {
                             }
                             let f = spec.date_fields.iter().find(|d| d.column == *name && d.part == part).cloned().unwrap_or_else(|| DateFieldRef::new(name, part, cal));
                             let shown = format!("\u{203a} {}", part.label());
-                            field_line(ui, m, &shown, "A", "RCF", None, &Dragged::Date(f.clone()), acts, |l| {
+                            field_line(ui, m, &shown, &shown, "A", "RCF", None, &Dragged::Date(f.clone()), acts, |l| {
                                 let area = match l {
                                     'R' => Area::Rows,
                                     'C' => Area::Columns,
@@ -242,7 +242,7 @@ impl MicroParquetApp {
                 ui.add_space(theme::PIV_TREE_FIELDS_TOP);
                 for (r, dt) in kept {
                     let sign = if FieldKind::of(dt) == FieldKind::Number { "\u{3a3}" } else { "A" };
-                    field_line(ui, m, &r.name, sign, "RCFV", g.refusal.as_deref(), &Dragged::Field(r.name.clone()), acts, |l| field_act(l, &r.name));
+                    field_line(ui, m, &r.name, &r.column, sign, "RCFV", g.refusal.as_deref(), &Dragged::Field(r.name.clone()), acts, |l| field_act(l, &r.name));
                 }
             }
         }
@@ -259,7 +259,7 @@ impl MicroParquetApp {
             if open {
                 ui.add_space(theme::PIV_TREE_FIELDS_TOP);
                 for name in &measures {
-                    field_line(ui, m, name, "\u{3a3}", "V", None, &Dragged::Field(name.clone()), acts, |_| InspectorAct::Add(Area::Values, name.clone()));
+                    field_line(ui, m, name, name, "\u{3a3}", "V", None, &Dragged::Field(name.clone()), acts, |_| InspectorAct::Add(Area::Values, name.clone()));
                 }
             }
         }
@@ -658,10 +658,10 @@ fn parts_line(ui: &mut egui::Ui, m: &Mc, open: bool) -> egui::Response {
     resp.on_hover_text("Year, quarter, month, week and day of this date, as fields")
 }
 
-/// One field of the list, dragged as `what`: its sign, its name and, while the line is hovered, the buttons `letters` (of "RCFV"). A field of a broken
+/// One field of the list, dragged as `what`: its sign, its name as `shown` (a linked column without its table, as the prototype) and, while the line is hovered, the buttons `letters` (of "RCFV"). A field of a broken
 /// link is greyed, with the reason on hover and no buttons.
 #[allow(clippy::too_many_arguments)]
-fn field_line(ui: &mut egui::Ui, m: &Mc, name: &str, sign: &str, letters: &str, refusal: Option<&str>, what: &Dragged, acts: &mut Vec<PivotAct>, act: impl Fn(char) -> InspectorAct) {
+fn field_line(ui: &mut egui::Ui, m: &Mc, name: &str, shown: &str, sign: &str, letters: &str, refusal: Option<&str>, what: &Dragged, acts: &mut Vec<PivotAct>, act: impl Fn(char) -> InspectorAct) {
     let c = &m.c;
     let width = ui.available_width();
     ui.add_space(theme::PIV_FIELD_GAP);
@@ -683,7 +683,7 @@ fn field_line(ui: &mut egui::Ui, m: &Mc, name: &str, sign: &str, letters: &str, 
     let pills_w = n * theme::PIV_RCFV + (n - 1.0).max(0.0) * theme::PIV_RCFV_GAP;
     let text_x = r.left() + theme::PIV_FIELD_PAD.x + theme::PIV_FIELD_SIGN_GAP + theme::PIV_FIELD_SIGN + 2.0;
     let text_w = (r.right() - theme::PIV_FIELD_PAD.x - pills_w - theme::PIV_RCFV_LEFT - text_x).max(20.0);
-    let g = galley(ui, name, theme::PIV_TREE_TEXT, theme::family_medium(), ink, Some(text_w));
+    let g = galley(ui, shown, theme::PIV_TREE_TEXT, theme::family_medium(), ink, Some(text_w));
     ui.painter().galley(egui::pos2(text_x, r.center().y - g.size().y * 0.5), g, ink);
     if let Some(why) = refusal {
         resp.on_hover_text(why);

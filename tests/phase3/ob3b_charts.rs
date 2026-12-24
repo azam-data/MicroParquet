@@ -1,10 +1,10 @@
-//! OB3b integration tests: all 7 Chart Wave A kinds (Combo, Funnel, Gauge, Bullet, Radar,
+//! OB3b integration tests: all 6 Chart Wave A kinds (Combo, Funnel, Gauge, Radar,
 //! Pareto, Small Multiples) produce valid native `ChartLayout` geometry in light & dark modes
 //! and valid ECharts JSON options using DS1 palette colours.
 
 use egui::{pos2, vec2, Rect};
 use micro_parquet::charts::wave_a::{
-    layout_wave_a, wave_a_echarts_option, BulletItem, WaveAChart,
+    layout_wave_a, wave_a_echarts_option, WaveAChart,
 };
 
 fn all_wave_a_samples() -> Vec<WaveAChart> {
@@ -32,13 +32,6 @@ fn all_wave_a_samples() -> Vec<WaveAChart> {
             min: 0.0,
             max: 20.0,
             target: Some(12.5),
-        },
-        WaveAChart::Bullet {
-            title: "Department KPIs".into(),
-            items: vec![
-                BulletItem { label: "North".into(), value: 86.0, target: 80.0, max: 100.0, bands: [0.5, 0.75] },
-                BulletItem { label: "South".into(), value: 64.0, target: 75.0, max: 100.0, bands: [0.5, 0.75] },
-            ],
         },
         WaveAChart::Radar {
             title: "Portfolio Health".into(),
@@ -69,7 +62,7 @@ fn all_wave_a_samples() -> Vec<WaveAChart> {
 fn ob3b_all_wave_a_charts_layout_and_generate_echarts_in_light_and_dark() {
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(540.0, 340.0));
     let samples = all_wave_a_samples();
-    assert_eq!(samples.len(), 7);
+    assert_eq!(samples.len(), 6);
 
     for chart in &samples {
         for dark in [false, true] {

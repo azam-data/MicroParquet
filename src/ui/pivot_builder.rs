@@ -476,10 +476,13 @@ impl MicroParquetApp {
         // M2: a rate is what "Treat as" says on the pivot's own table, else what the name says; it is weighted by the control
         // column, else by the table's balance column (as the shelves weigh it), and a plain average only when there is neither
         let source = self.pivot_input().and_then(|i| self.tabs.iter().find(|t| t.id == i.ctx_tab)).or(self.tabs.get(self.active_tab));
-        let roles = source.map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
+        let linked = self.pivot_builder.spec.model_fields.iter().find(|m| m.name == field);
+        let roles = source.map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default().with_linked(linked.map(std::slice::from_ref).unwrap_or_default());
+        // a linked column is a rate when its own table says so (T4)
+        let rate = linked.map_or_else(|| roles.is_rate(field), |f| roles.linked_is_rate(f));
         let control = self.tabs.get(self.active_tab).and_then(|t| t.control_col.clone());
         let (mut agg, mut weight) = match kind {
-            FieldKind::Number if roles.is_rate(field) => match micro_parquet::measures::rate_weight_column(&numbers, control.as_deref(), field, &roles) {
+            FieldKind::Number if rate => match micro_parquet::measures::rate_weight_column(&numbers, control.as_deref(), field, &roles) {
                 Some(c) => (PivotAgg::WeightedAvg, Some(c)),
                 None => (PivotAgg::Average, None),
             },
@@ -1581,7 +1584,7 @@ impl MicroParquetApp {
         let names: Vec<String> = df.get_column_names().iter().map(|n| n.to_string()).collect();
         let label_n = spec.rows.len().max(1);
         let formats: HashMap<String, ColumnFormatSpec> = {
-            let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
+            let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default().with_linked(&spec.model_fields);
             pivot_column_formats(spec, &names, self.global_decimals, &|c| roles.marked_rate(c)).into_iter().collect()
         };
         // the cells as shown, and the width of each column: its heading or its widest cell
@@ -1650,7 +1653,7 @@ impl MicroParquetApp {
         let spec = &self.pivot_builder.spec;
         let names: Vec<String> = view.values.get_column_names().iter().map(|n| n.to_string()).collect();
         let formats: HashMap<String, ColumnFormatSpec> = {
-            let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
+            let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default().with_linked(&spec.model_fields);
             pivot_column_formats(spec, &names, self.global_decimals, &|c| roles.marked_rate(c)).into_iter().collect()
         };
         let cells: Vec<Vec<String>> = (0..view.rows.len())
@@ -1833,7 +1836,7 @@ impl MicroParquetApp {
             return;
         };
         let columns = tab.available_columns();
-        let roles = micro_parquet::treat_as::Roles::of_source(&tab.source);
+        let roles = micro_parquet::treat_as::Roles::of_source(&tab.source).with_linked(&spec.model_fields);
         for (name, f) in pivot_column_formats(&spec, &columns, decimals, &|c| roles.marked_rate(c)) {
             tab.col_formats.insert(name, f);
         }
@@ -1843,7 +1846,7 @@ impl MicroParquetApp {
     pub(crate) fn pivot_formats_for(&self, step: &TransformStep) -> Vec<(String, ColumnFormatSpec)> {
         match step.as_pivot_spec() {
             Some(spec) => {
-                let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default();
+                let roles = self.tabs.get(self.active_tab).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source)).unwrap_or_default().with_linked(&spec.model_fields);
                 pivot_column_formats(&spec, &self.pivot_builder.value_columns, self.global_decimals, &|c| roles.marked_rate(c))
             }
             None => Vec::new(),

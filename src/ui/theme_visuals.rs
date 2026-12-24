@@ -134,3 +134,5 @@ pub const VIS_PY_PAD: f32 = 6.25;
 
 /// The least height a visual is drawn in.
 pub const VIS_CHART_MIN_H: f32 = 40.0;
+/// The rows the notes under a visual may take before they end in "…" (the whole text is on hover).
+pub const VIS_NOTE_ROWS: usize = 2;

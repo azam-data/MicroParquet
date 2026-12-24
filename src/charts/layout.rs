@@ -1501,8 +1501,18 @@ fn category_labels(b: &mut Builder, p: &Plan, plot: Rect, band: f32, horizontal:
     }
     let Some(pl) = cat_plan else { return };
     let y = plot.bottom() + t::MIN_SPACE_PX / 2.0 + 1.0;
+    let mut free = f32::NEG_INFINITY;
     for (i, label) in pl.labels.iter().enumerate().filter(|(i, _)| pl.shows(*i)) {
-        let x = plot.left() + band * (i as f32 + 0.5);
+        let mut x = plot.left() + band * (i as f32 + 0.5);
+        if pl.periods {
+            // wider than its band: kept off the value axis, and off the one before
+            let w = b.size(label, t::tick_pt(), Face::Regular).x / 2.0;
+            x = x.min(b.bounds.right() - w).max(plot.left() + w);
+            if x - w < free {
+                continue;
+            }
+            free = x + w + super::catlabels::GAP_PX;
+        }
         b.put(Role::Category, label, Anchor::TopCentre, pos2(x, y), t::tick_pt(), Face::Regular, ink_c);
     }
 }

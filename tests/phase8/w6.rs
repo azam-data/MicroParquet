@@ -242,10 +242,10 @@ fn w6_a_chart_saved_before_phase_8_loads_and_is_calculated_as_it_was_and_the_kin
     let back: ChartSpec = serde_json::from_str(&json).expect("reads");
     assert_eq!(back, k2);
     // the kinds that cannot drill say why; those that can do not
-    for kind in [ChartKind::Bar, ChartKind::Line, ChartKind::Area, ChartKind::Donut, ChartKind::Heatmap] {
+    for kind in [ChartKind::Bar, ChartKind::Line, ChartKind::Area, ChartKind::Donut, ChartKind::Heatmap, ChartKind::Treemap] {
         assert!(kind.drill_reason().is_none(), "{kind:?}");
     }
-    for kind in [ChartKind::Scatter, ChartKind::Bubble, ChartKind::Histogram, ChartKind::BoxPlot, ChartKind::Waterfall, ChartKind::Sankey, ChartKind::Treemap] {
+    for kind in [ChartKind::Scatter, ChartKind::Bubble, ChartKind::Histogram, ChartKind::BoxPlot, ChartKind::Waterfall, ChartKind::Sankey] {
         let why = kind.drill_reason().unwrap_or_else(|| panic!("{kind:?} has a reason"));
         assert!(why.len() > 20 && why.ends_with('.'), "{kind:?}: {why}");
     }

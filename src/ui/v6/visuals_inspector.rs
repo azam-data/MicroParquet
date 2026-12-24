@@ -4,13 +4,15 @@
 //!
 //! Every change is a rule of `charts::visual` (or a field of the chart) applied through `visual_edit`, the one change path.
 
-use super::field_list::{self, hit, Drag, Dragged};
-use super::model::{caps, galley, line_h, mono, Mc};
+use super::field_list::{self, Dragged};
+use super::model::{caps, galley, line_h, Mc};
 use super::visuals::{select, VisAct};
 use crate::ui::emoji;
 use crate::ui::prelude::*;
 use micro_parquet::charts::spec::{ChartAgg, ChartScale, ChartSpec, ChartTarget, DrillLevel, LabelMode};
 use micro_parquet::charts::visual::{self as vis, VisualType};
+use micro_parquet::dates::DateFieldRef;
+use micro_parquet::forecast_chart::ForecastBands;
 use micro_parquet::tab_jobs::FieldKind;
 
 /// The three tabs of the inspector.
@@ -27,14 +29,18 @@ pub enum InspectorTab {
 pub struct VisualsPageUi {
     pub tab: InspectorTab,
     pub tree_folded: bool,
+    /// The date columns whose parts are open and the linked tables that are folded, by name (as on the Pivots page).
+    pub expanded: std::collections::HashSet<String>,
     /// What is typed in the field search.
     pub search: String,
     /// The fields of a visual's source table: (source tab id, pipeline hash, fields).
     pub fields: Option<(u64, u64, Vec<(String, FieldKind)>)>,
     /// "↓": a click on a bar drills down (off: only the right-click menu does, as the prototype starts).
     pub click_drill: bool,
-    /// The visual in its own window.
-    pub popped: Option<u64>,
+    /// The visuals in windows of their own.
+    pub popped: Vec<u64>,
+    /// The notes last written under a visual.
+    pub notes: String,
     /// The visual the gallery's card goes to ("More charts…").
     pub gallery_for: Option<u64>,
     /// The boxes being typed in: (visual id, text).
@@ -48,7 +54,11 @@ pub struct VisualsPageUi {
 pub(crate) enum InsAct {
     Tab(InspectorTab),
     ToggleTree,
+    /// Opens a date's parts, or folds a linked table.
+    ToggleGroup(String),
     AddX(String),
+    /// A part of a date column ("Open Date \u{b7} Month-Year").
+    AddXDate(DateFieldRef),
     SetY(usize, String),
     RemoveX(usize),
     ClearLeft,
@@ -75,6 +85,7 @@ pub(crate) enum InsAct {
     Trend(bool),
     Forecast(bool),
     Periods(usize),
+    Bands(ForecastBands),
     Callout(bool),
     CalloutText(String),
 }
@@ -90,6 +101,9 @@ pub(crate) mod words {
     pub const X_WELL: &str = "X-Axis / Drill Hierarchy";
     pub const LEFT_WELL: &str = "Left Y-Axis (Primary Values)";
     pub const RIGHT_WELL: &str = "Right Y-Axis (Combo Line)";
+    /// The right well of a Bullet: its target.
+    pub const TARGET_WELL: &str = "Target (Bullet Tick)";
+    pub const DROP_TARGET: &str = "Drop number or click Y2\u{2026}";
     pub const DROP_X: &str = "Drop field or click X\u{2026}";
     pub const DROP_LEFT: &str = "Drop number or click Y1\u{2026}";
     pub const DROP_RIGHT: &str = "Drop number or click Y2\u{2026}";
@@ -108,7 +122,7 @@ pub(crate) mod words {
     pub const FORECAST: &str = "Forecast (ARIMA)";
     pub const PERIODS: &str = "Periods ahead";
     pub const BANDS: &str = "Bands";
-    pub const BANDS_BOTH: &str = "80% and 95%";
+    pub const BANDS_OFF: &str = "Tick Forecast first.";
     pub const FORECAST_HINT: &str = "Needs a date axis. Back-test error is shown under the chart.";
     pub const CALLOUT: &str = "Point Callout Annotation";
     pub const ONLY_COMBO: &str = "Set a Right Y field with Y2 on a number field (the chart becomes a combo).";
@@ -143,28 +157,6 @@ fn type_icon(t: VisualType) -> &'static str {
 pub(super) const UNITS: [(ChartScale, &str); 6] = [(ChartScale::Follow, "Auto"), (ChartScale::Thousand, "K"), (ChartScale::Lakh, "L"), (ChartScale::Million, "M"), (ChartScale::Crore, "Cr"), (ChartScale::Billion, "B")];
 
 impl MicroParquetApp {
-    /// The columns of tab `src` as the chart reads them (after its steps), cached for the steps.
-    pub(crate) fn visual_fields_of(&mut self, src: u64) -> Vec<(String, FieldKind)> {
-        let Some(tab) = self.tabs.iter().find(|t| t.id == src) else { return Vec::new() };
-        let exec = tab.exec_steps.min(tab.steps.len());
-        let before = &tab.steps[..exec];
-        let key = micro_parquet::steps_edit::pipeline_hash(&tab.source, before);
-        if let Some((id, k, list)) = &self.shell6.visuals_page.fields {
-            if *id == src && *k == key {
-                return list.clone();
-            }
-        }
-        let list: Vec<(String, FieldKind)> = match micro_parquet::engine::compile_tab_lazy(&tab.source, before, &self.paths.temp_dir).and_then(|mut lf| Ok(lf.collect_schema()?)) {
-            Ok(schema) => schema.iter().map(|(n, dt)| (n.to_string(), FieldKind::of(dt))).collect(),
-            Err(e) => {
-                self.status_message = format!("Could not read the columns the visual uses ({e:#}).");
-                Vec::new()
-            }
-        };
-        self.shell6.visuals_page.fields = Some((src, key, list.clone()));
-        list
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn visual_inspector(&mut self, ui: &mut egui::Ui, side: egui::Rect, m: &Mc, id: u64, spec: &ChartSpec, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
         if spec.python.is_some() {
@@ -218,7 +210,7 @@ impl MicroParquetApp {
         rects.push(("Data sources".to_string(), list));
         let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(theme::VIS_TREE_LIST_PAD)).layout(egui::Layout::top_down(egui::Align::Min)));
         sub.set_clip_rect(list.intersect(ui.clip_rect()));
-        egui::ScrollArea::vertical().id_salt("vis_fields").auto_shrink([false, false]).show(&mut sub, |ui| self.visual_field_tree(ui, m, &table, &fields, acts, rects));
+        egui::ScrollArea::vertical().id_salt("vis_fields").auto_shrink([false, false]).show(&mut sub, |ui| self.visual_field_tree(ui, m, src, &table, &fields, acts, rects));
 
         // the lower half, on the canvas colour
         ui.painter().rect_filled(lower, 0.0, m.canvas);
@@ -285,7 +277,7 @@ impl MicroParquetApp {
             }
             ui.add_space(theme::VIS_BUILD_GAP);
             // the X hierarchy
-            let chips: Vec<String> = vis::x_levels(spec).into_iter().map(|l| l.name).collect();
+            let chips: Vec<String> = vis::x_levels(spec).iter().map(|l| l.short().to_string()).collect();
             let dropped = self.visual_well(ui, m, words::X_WELL, true, |ui, m, rects| {
                 if chips.is_empty() {
                     return empty_well(ui, m, words::DROP_X);
@@ -295,8 +287,10 @@ impl MicroParquetApp {
                     acts.push(VisAct::Inspector(InsAct::RemoveX(i)));
                 }
             }, None, rects);
-            if let Some(f) = dropped {
-                acts.push(VisAct::Inspector(InsAct::AddX(f)));
+            match dropped {
+                Some(Dragged::Field(f)) => acts.push(VisAct::Inspector(InsAct::AddX(f))),
+                Some(Dragged::Date(f)) => acts.push(VisAct::Inspector(InsAct::AddXDate(f))),
+                _ => {}
             }
             ui.add_space(theme::VIS_BUILD_GAP);
             // the left value
@@ -306,28 +300,28 @@ impl MicroParquetApp {
                     return empty_well(ui, m, words::DROP_LEFT);
                 }
                 let mut cleared = false;
-                if let Some(a) = value_line(ui, m, "vis_left", left.as_ref(), 0, Some(&mut cleared), rects) {
+                if let Some(a) = value_line(ui, m, "vis_left", spec, 0, Some(&mut cleared), rects) {
                     acts.push(VisAct::Inspector(InsAct::Agg(0, a)));
                 }
                 if cleared {
                     acts.push(VisAct::Inspector(InsAct::ClearLeft));
                 }
             }, None, rects);
-            if let Some(f) = dropped {
-                acts.push(VisAct::Inspector(InsAct::SetY(0, f)));
-            }
+            acts.extend(dropped_value(0, dropped));
             ui.add_space(theme::VIS_BUILD_GAP);
-            // the right value: live on a combo
-            let combo = vis::is_combo(spec);
+            // the right value: live on a combo (its line) and on a bullet (its target)
+            let bullet = vis::is_bullet(spec);
+            let combo = vis::is_combo(spec) || bullet;
             let right = vis::value_of(spec, 1);
             let clear = right.is_some();
             let mut cleared = false;
-            let dropped = self.visual_well(ui, m, words::RIGHT_WELL, combo, |ui, m, rects| match right.as_ref() {
-                Some(r) => {
-                    if let Some(a) = value_line(ui, m, "vis_right", Some(r), 1, None, rects) {
+            let dropped = self.visual_well(ui, m, if bullet { words::TARGET_WELL } else { words::RIGHT_WELL }, combo, |ui, m, rects| match right.as_ref() {
+                Some(_) => {
+                    if let Some(a) = value_line(ui, m, "vis_right", spec, 1, None, rects) {
                         acts.push(VisAct::Inspector(InsAct::Agg(1, a)));
                     }
                 }
+                None if bullet => empty_well(ui, m, words::DROP_TARGET),
                 None if combo => empty_well(ui, m, words::DROP_RIGHT),
                 None => {
                     let g = galley(ui, words::ONLY_COMBO, theme::VIS_HINT, theme::family_medium(), m.c.muted, Some(ui.available_width()));
@@ -338,85 +332,15 @@ impl MicroParquetApp {
             if cleared {
                 acts.push(VisAct::Inspector(InsAct::ClearRight));
             }
-            if let Some(f) = dropped {
-                acts.push(VisAct::Inspector(InsAct::SetY(1, f)));
-            }
+            acts.extend(dropped_value(1, dropped));
         });
         field_list::drag_label(ui.ctx(), m);
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn visual_field_tree(&mut self, ui: &mut egui::Ui, m: &Mc, table: &str, fields: &[(String, FieldKind)], acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
-        let c = &m.c;
-        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-        // a search opens the table and keeps the fields whose name (or whose table's name) has the text
-        let q = self.shell6.visuals_page.search.trim().to_string();
-        let kept: Vec<&(String, FieldKind)> = fields.iter().filter(|(n, _)| hit(&q, n) || hit(&q, table)).collect();
-        if !q.is_empty() && kept.is_empty() {
-            return field_list::no_hits(ui, m);
-        }
-        let width = ui.available_width();
-        let lh = line_h(theme::VIS_TREE_TEXT) + 2.0 * theme::VIS_TREE_LINE_PAD.y;
-        let (r, resp) = ui.allocate_exact_size(egui::vec2(width, lh), egui::Sense::click());
-        if resp.hovered() {
-            ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.hover);
-        }
-        let folded = self.shell6.visuals_page.tree_folded && q.is_empty();
-        let name = galley(ui, &format!("{} {}", if folded { "\u{25b8}" } else { "\u{25be}" }, table), theme::VIS_TREE_TEXT, theme::family_semibold(), c.text, Some(width * 0.7));
-        ui.painter().galley(egui::pos2(r.left() + theme::VIS_TREE_LINE_PAD.x, r.center().y - name.size().y * 0.5), name, c.text);
-        let kind = galley(ui, "Table", theme::VIS_TREE_KIND, egui::FontFamily::Proportional, c.muted, None);
-        ui.painter().galley(egui::pos2(r.right() - theme::VIS_TREE_LINE_PAD.x - kind.size().x, r.center().y - kind.size().y * 0.5), kind, c.muted);
-        if resp.clicked() {
-            acts.push(VisAct::Inspector(InsAct::ToggleTree));
-        }
-        if folded {
-            return;
-        }
-        ui.add_space(theme::VIS_FIELD_GAP);
-        for (name, kind) in kept {
-            ui.add_space(theme::VIS_FIELD_GAP);
-            let row_h = line_h(theme::VIS_TREE_TEXT).max(theme::PIV_RCFV) + 2.0 * theme::VIS_TREE_LINE_PAD.y;
-            let (r, resp) = ui.allocate_exact_size(egui::vec2(width - theme::VIS_TREE_INDENT, row_h), egui::Sense::drag());
-            field_list::drag_source(&resp, || Drag { what: Dragged::Field(name.clone()), label: name.clone() });
-            let r = egui::Rect::from_min_max(egui::pos2(r.left() + theme::VIS_TREE_INDENT, r.top()), r.max);
-            let hot = !field_list::dragging(ui.ctx()) && ui.rect_contains_pointer(r) && ui.is_rect_visible(r);
-            if hot {
-                ui.painter().rect_filled(r, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), c.hover);
-            }
-            let number = *kind == FieldKind::Number;
-            let sg = galley(ui, if number { "\u{3a3}" } else { "A" }, theme::VIS_FIELD_SIGN, mono(), c.accent, None);
-            ui.painter().galley(egui::pos2(r.left() + theme::VIS_TREE_LINE_PAD.x, r.center().y - sg.size().y * 0.5), sg.clone(), c.accent);
-            let pills_w = 3.0 * theme::PIV_RCFV + 2.0 * theme::PIV_RCFV_GAP;
-            let text_x = r.left() + theme::VIS_TREE_LINE_PAD.x + sg.size().x + theme::VIS_FIELD_SIGN_GAP;
-            let text_w = (r.right() - theme::VIS_TREE_LINE_PAD.x - pills_w - theme::PIV_RCFV_LEFT - text_x).max(20.0);
-            let g = galley(ui, name, theme::VIS_TREE_TEXT, egui::FontFamily::Proportional, c.text, Some(text_w));
-            ui.painter().galley(egui::pos2(text_x, r.center().y - g.size().y * 0.5), g, c.text);
-            rects.push((format!("Field {name}"), r));
-            if hot {
-                let mut x = r.right() - theme::VIS_TREE_LINE_PAD.x - pills_w;
-                for (slot, letter, tip) in [(None, "X", "Add to X-Axis Hierarchy"), (Some(0), "Y1", "Bind Left Y-Axis"), (Some(1), "Y2", "Bind Right Y-Axis (Combo)")] {
-                    let br = egui::Rect::from_min_size(egui::pos2(x, r.center().y - theme::PIV_RCFV * 0.5), egui::Vec2::splat(theme::PIV_RCFV));
-                    x = br.right() + theme::PIV_RCFV_GAP;
-                    let resp = ui.interact(br, ui.scope_id().with(("xy", name, letter)), egui::Sense::click());
-                    let (fill, stroke, ink) = if resp.hovered() { (c.accent, c.accent, m.on_brand) } else { (c.surface, c.border, c.text2) };
-                    ui.painter().rect(br, egui::epaint::CornerRadiusF32::same(theme::PIV_RCFV_RADIUS), fill, theme::line(stroke), egui::StrokeKind::Middle);
-                    ui.painter().text(br.center(), egui::Align2::CENTER_CENTER, letter, egui::FontId::new(theme::PIV_RCFV_TEXT, theme::family_bold()), ink);
-                    rects.push((format!("{letter} {name}"), br));
-                    if resp.on_hover_text(tip).clicked() {
-                        acts.push(VisAct::Inspector(match slot {
-                            None => InsAct::AddX(name.clone()),
-                            Some(s) => InsAct::SetY(s, name.clone()),
-                        }));
-                    }
-                }
-            }
-        }
     }
 
     /// One well: `p-2 rounded-lg border` with its caps label (and "Clear" at the right when `clear` is given); `live` false draws it at
     /// 70% (the Right Y well of a chart that is not a combo). Returns the field dropped on it.
     #[allow(clippy::too_many_arguments)]
-    fn visual_well(&mut self, ui: &mut egui::Ui, m: &Mc, label: &str, live: bool, body: impl FnOnce(&mut egui::Ui, &Mc, &mut Vec<(String, egui::Rect)>), clear: Option<&mut bool>, rects: &mut Vec<(String, egui::Rect)>) -> Option<String> {
+    fn visual_well(&mut self, ui: &mut egui::Ui, m: &Mc, label: &str, live: bool, body: impl FnOnce(&mut egui::Ui, &Mc, &mut Vec<(String, egui::Rect)>), clear: Option<&mut bool>, rects: &mut Vec<(String, egui::Rect)>) -> Option<Dragged> {
         let c = &m.c;
         let w = ui.available_width();
         let top = ui.cursor().min;
@@ -428,7 +352,8 @@ impl MicroParquetApp {
             child.set_opacity(theme::VIS_WELL_DIM);
         }
         child.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-        let lab_col = if label == words::RIGHT_WELL && live { c.accent } else { c.muted };
+        let accent = live && (label == words::RIGHT_WELL || label == words::TARGET_WELL);
+        let lab_col = if accent { c.accent } else { c.muted };
         let lg = caps(&child, label, theme::VIS_LABEL, lab_col);
         let (lr, _) = child.allocate_exact_size(egui::vec2(inner_w, lg.size().y), egui::Sense::hover());
         child.painter().galley(lr.min, lg, lab_col);
@@ -447,22 +372,19 @@ impl MicroParquetApp {
         body(&mut child, m, rects);
         let bottom = child.min_rect().bottom() + theme::VIS_WELL_PAD + 1.0;
         let well = egui::Rect::from_min_max(top, egui::pos2(top.x + w, bottom));
-        let stroke = if label == words::RIGHT_WELL && live { c.accent } else { c.border };
+        let stroke = if accent { c.accent } else { c.border };
         let fill = if live { c.surface } else { c.surface.gamma_multiply(theme::VIS_WELL_DIM) };
         ui.painter().set(bg_idx, egui::Shape::rect_filled(well, egui::epaint::CornerRadiusF32::same(theme::VIS_WELL_RADIUS), fill));
         ui.painter().rect_stroke(well, egui::epaint::CornerRadiusF32::same(theme::VIS_WELL_RADIUS), theme::line(stroke), egui::StrokeKind::Middle);
         ui.allocate_rect(egui::Rect::from_min_max(egui::pos2(top.x, ui.cursor().min.y), egui::pos2(top.x + w, bottom)), egui::Sense::hover());
         rects.push((label.to_string(), well));
-        match field_list::drop_on(ui, well, theme::VIS_WELL_RADIUS, m).map(|d| d.what) {
-            Some(Dragged::Field(f)) => Some(f),
-            _ => None,
-        }
+        field_list::drop_on(ui, well, theme::VIS_WELL_RADIUS, m).map(|d| d.what)
     }
 
     #[allow(clippy::too_many_arguments)]
     fn visual_analytics(&mut self, ui: &mut egui::Ui, area: egui::Rect, m: &Mc, id: u64, spec: &ChartSpec, acts: &mut Vec<VisAct>, rects: &mut Vec<(String, egui::Rect)>) {
         let c = &m.c;
-        let why_lines = vis::analytics_reason(spec);
+        let why_lines = vis::reference_reason(spec);
         let page = &mut self.shell6.visuals_page;
         let mut target_text = page.target_text.clone().filter(|(i, _)| *i == id).map(|(_, t)| t).unwrap_or_else(|| spec.target.as_ref().map(|t| format!("{}", t.value)).unwrap_or_else(|| "0".to_string()));
         let mut callout = page.callout_text.clone().filter(|(i, _)| *i == id).map(|(_, t)| t).unwrap_or_else(|| spec.annotations.first().map(|n| n.text.clone()).unwrap_or_default());
@@ -476,7 +398,7 @@ impl MicroParquetApp {
             let target = spec.target.is_some();
             analytics_card(ui, m, words::REF_LINE, rects, |ui| {
                 let mut on = ref_on;
-                if bold_check(ui, m, &mut on, words::REF_LINE, why_lines.filter(|_| !target)).changed() {
+                if bold_check(ui, m, &mut on, words::REF_LINE, why_lines.filter(|_| !ref_on)).changed() {
                     acts.push(VisAct::Inspector(InsAct::RefLine(on)));
                 }
                 if ref_on {
@@ -486,7 +408,7 @@ impl MicroParquetApp {
                         if proto_choice(ui, m, &mut !target, words::AVERAGE, false, egui::FontId::proportional(theme::VIS_FORM_TEXT), why_lines).clicked() && target {
                             acts.push(VisAct::Inspector(InsAct::RefTarget(false)));
                         }
-                        if proto_choice(ui, m, &mut target.clone(), words::TARGET, false, egui::FontId::proportional(theme::VIS_FORM_TEXT), None).clicked() && !target {
+                        if proto_choice(ui, m, &mut target.clone(), words::TARGET, false, egui::FontId::proportional(theme::VIS_FORM_TEXT), why_lines).clicked() && !target {
                             acts.push(VisAct::Inspector(InsAct::RefTarget(true)));
                         }
                     });
@@ -505,18 +427,20 @@ impl MicroParquetApp {
             ui.add_space(theme::VIS_FORM_GAP);
             analytics_card(ui, m, words::TREND, rects, |ui| {
                 let mut on = spec.trend;
-                let why = why_lines.filter(|_| !spec.trend);
+                let why = vis::trend_reason(spec).filter(|_| !spec.trend);
                 if bold_check(ui, m, &mut on, words::TREND, why).changed() {
                     acts.push(VisAct::Inspector(InsAct::Trend(on)));
                 }
             });
             ui.add_space(theme::VIS_FORM_GAP);
+            let mut bands_rect = egui::Rect::NOTHING;
             analytics_card(ui, m, words::FORECAST, rects, |ui| {
                 let mut on = spec.forecast.is_some();
-                if bold_check(ui, m, &mut on, words::FORECAST, None).changed() {
+                if bold_check(ui, m, &mut on, words::FORECAST, vis::forecast_reason(spec).filter(|_| spec.forecast.is_none())).changed() {
                     acts.push(VisAct::Inspector(InsAct::Forecast(on)));
                 }
                 ui.add_space(theme::VIS_CARD_IN_GAP);
+                ui.spacing_mut().item_spacing.x = theme::VIS_CARD_IN_GAP;
                 ui.columns(2, |cols| {
                     cols[0].label(egui::RichText::new(words::PERIODS).size(theme::VIS_COLOUR_TEXT));
                     let r = cols[0].add(egui::TextEdit::singleline(&mut periods).font(egui::FontId::new(theme::VIS_COLOUR_TEXT, egui::FontFamily::Monospace)).desired_width(f32::INFINITY));
@@ -524,13 +448,22 @@ impl MicroParquetApp {
                         acts.push(VisAct::Inspector(InsAct::Periods(periods.trim().parse::<usize>().unwrap_or(0))));
                     }
                     cols[1].label(egui::RichText::new(words::BANDS).size(theme::VIS_COLOUR_TEXT));
-                    cols[1].add_enabled(false, egui::Button::new(egui::RichText::new(words::BANDS_BOTH).size(theme::VIS_COLOUR_TEXT))).on_disabled_hover_text("The forecast always draws its 80% and 95% bands.");
+                    // the list of the bands, as tall as the box beside it
+                    let now = spec.forecast.as_ref().map(|f| f.bands).unwrap_or_default();
+                    let items: Vec<(ForecastBands, String)> = ForecastBands::ALL.iter().map(|b| (*b, b.label().to_string())).collect();
+                    let (sr, _) = cols[1].allocate_exact_size(egui::vec2(cols[1].available_width(), r.rect.height()), egui::Sense::hover());
+                    let off = spec.forecast.is_none().then_some(words::BANDS_OFF);
+                    if let Some(b) = select(&mut cols[1], "vis_bands", sr, now.label(), &items, &now, theme::VIS_COLOUR_TEXT, theme::VIS_WELL_SELECT_PAD, off, m) {
+                        acts.push(VisAct::Inspector(InsAct::Bands(b)));
+                    }
+                    bands_rect = sr;
                 });
                 ui.add_space(theme::VIS_CARD_IN_GAP);
                 let g = galley(ui, words::FORECAST_HINT, theme::VIS_HINT, egui::FontFamily::Proportional, c.muted, Some(ui.available_width()));
                 let (r, _) = ui.allocate_exact_size(g.size(), egui::Sense::hover());
                 ui.painter().galley(r.min, g, c.muted);
             });
+            rects.push((words::BANDS.to_string(), bands_rect));
             ui.add_space(theme::VIS_FORM_GAP);
             analytics_card(ui, m, words::CALLOUT, rects, |ui| {
                 let mut on = !spec.annotations.is_empty() || !callout.is_empty();
@@ -557,6 +490,12 @@ impl MicroParquetApp {
         match act {
             InsAct::Tab(t) => self.shell6.visuals_page.tab = t,
             InsAct::ToggleTree => self.shell6.visuals_page.tree_folded = !self.shell6.visuals_page.tree_folded,
+            InsAct::ToggleGroup(g) => {
+                let open = &mut self.shell6.visuals_page.expanded;
+                if !open.remove(&g) {
+                    open.insert(g);
+                }
+            }
             InsAct::Table => self.activate_panel6(micro_parquet::shell6::Panel6::Pivots),
             InsAct::MoreCharts => {
                 self.open_chart_gallery();
@@ -564,30 +503,58 @@ impl MicroParquetApp {
             }
             InsAct::Colour(name) => self.open_colour_picker(crate::ui::colour_picker::PickTarget::ChartTab(id), &name),
             InsAct::AddX(name) => {
-                let is_text = src.map(|s| self.visual_fields_of(s)).unwrap_or_default().iter().any(|(n, k)| *n == name && *k == FieldKind::Text);
+                let linked = match self.visual_linked_field(src, &name) {
+                    Ok(l) => l,
+                    Err(why) => {
+                        self.status_message = why;
+                        return;
+                    }
+                };
+                let is_text = match &linked {
+                    Some((_, k)) => *k == FieldKind::Text,
+                    None => src.map(|s| self.visual_fields_of(s)).unwrap_or_default().iter().any(|(n, k)| *n == name && *k == FieldKind::Text),
+                };
+                // a linked column sorts as its own table declares (a Calendar's months in time)
+                let order = linked.as_ref().and_then(|(f, _)| self.model_declared_order(f));
+                let level = linked.map(|(f, _)| DrillLevel::of_model(&f)).unwrap_or_else(|| DrillLevel::column(&name));
                 self.visual_edit(id, format!("Add {name} to the X axis"), |s| {
                     if s.category.trim().is_empty() {
                         // the first field: labels go largest first, dates and numbers in their own order
-                        s.by_value = is_text;
+                        s.by_value = is_text && order.is_none();
+                        s.order = order.unwrap_or_default();
                     }
-                    Ok(vis::add_x(s, DrillLevel::column(&name)))
+                    if s.value_model_fields().iter().any(|f| f.name == name) {
+                        return Err(format!("'{name}' is a value of this chart already. Take it off the Y axis first."));
+                    }
+                    Ok(vis::add_x(s, level))
                 })
             }
+            InsAct::AddXDate(f) => self.visual_edit(id, format!("Add {} to the X axis", f.name), |s| {
+                if s.category.trim().is_empty() {
+                    // the parts of a date go in time
+                    s.by_value = false;
+                    s.order = f.sort_order().unwrap_or_default();
+                    // and none of them is folded into "Other"
+                    s.top_n = s.top_n.max(vis::FORECAST_MONTHS);
+                }
+                Ok(vis::add_x(s, DrillLevel::of_part(&f)))
+            }),
             InsAct::ClearLeft => self.visual_edit(id, "Clear the Left Y axis", |s| {
                 vis::clear_left(s);
                 Ok(true)
             }),
             InsAct::RemoveX(i) => self.visual_edit(id, "Take a field off the X axis", |s| vis::remove_x(s, i).map(|_| true)),
             InsAct::SetY(slot, name) => {
-                let m = match self.visual_measure(src, &name) {
+                let (m, field) = match self.visual_measure(src, &name) {
                     Ok(m) => m,
                     Err(e) => {
                         self.status_message = e;
                         return;
                     }
                 };
-                let what = if slot == 0 { "Left" } else { "Right" };
-                self.visual_edit(id, format!("{what} Y: {name}"), |s| vis::set_value(s, slot, m).map(|_| true));
+                let bullet = self.visual_spec(id).is_some_and(|s| vis::is_bullet(&s));
+                let what = if slot == 0 { "Left Y" } else if bullet { "Target" } else { "Right Y" };
+                self.visual_edit(id, format!("{what}: {name}"), |s| vis::set_value_from(s, slot, m, field).map(|_| true));
             }
             InsAct::ClearRight => self.visual_edit(id, "Clear the Right Y axis", |s| {
                 vis::clear_right(s);
@@ -660,25 +627,44 @@ impl MicroParquetApp {
                 Ok(true)
             }),
             InsAct::Forecast(on) => self.visual_edit(id, if on { "Add a forecast" } else { "Remove the forecast" }, |s| {
+                if let Some(why) = vis::forecast_reason(s).filter(|_| on) {
+                    return Err(why.to_string());
+                }
+                if on {
+                    // every month is needed: none may be folded into "Other"
+                    s.top_n = s.top_n.max(vis::FORECAST_MONTHS);
+                }
                 s.forecast = on.then(|| micro_parquet::forecast_chart::ForecastSpec { model: micro_parquet::forecast_chart::ModelPick::Arima, ..Default::default() });
                 Ok(true)
             }),
             InsAct::Periods(n) => {
                 self.shell6.visuals_page.periods_text = None;
+                // the box was only left, or there is no forecast to change yet
+                if self.visual_spec(id).is_none_or(|s| s.forecast.as_ref().is_none_or(|f| f.horizon == n)) {
+                    return;
+                }
                 self.visual_edit(id, format!("Forecast {n} periods ahead"), |s| {
                     if !(3..=12).contains(&n) {
                         return Err("Periods ahead must be a whole number from 3 to 12.".to_string());
                     }
-                    let f = s.forecast.get_or_insert_with(|| micro_parquet::forecast_chart::ForecastSpec { model: micro_parquet::forecast_chart::ModelPick::Arima, ..Default::default() });
-                    f.horizon = n;
+                    if let Some(f) = s.forecast.as_mut() {
+                        f.horizon = n;
+                    }
                     Ok(true)
                 });
             }
+            InsAct::Bands(b) => self.visual_edit(id, format!("Forecast bands: {}", b.label()), |s| {
+                if let Some(f) = s.forecast.as_mut() {
+                    f.bands = b;
+                }
+                Ok(true)
+            }),
             InsAct::Callout(on) => {
                 if !on {
                     self.shell6.visuals_page.callout_text = Some((id, String::new()));
                     self.visual_edit(id, "Remove the callout", |s| {
-                        s.annotations.clear();
+                        // the callout is the first note; the Format tab's other notes stay
+                        vis::set_callout(s, None, "");
                         Ok(true)
                     });
                 } else {
@@ -695,37 +681,6 @@ impl MicroParquetApp {
             }
         }
         let _ = ctx;
-    }
-
-    /// The balance column a rate of tab `src` is weighted by (the owner's rule), if the table has one.
-    fn visual_weight(&mut self, src: Option<u64>, col: &str) -> Option<String> {
-        let src = src?;
-        let fields = self.visual_fields_of(src);
-        let numeric: Vec<String> = fields.iter().filter(|(_, k)| *k == FieldKind::Number).map(|(n, _)| n.clone()).collect();
-        let tab = self.tabs.iter().find(|t| t.id == src)?;
-        let roles = micro_parquet::treat_as::Roles::of_source(&tab.source);
-        micro_parquet::measures::rate_weight_column(&numeric, tab.control_col.as_deref(), col, &roles)
-    }
-
-    /// How `col` of tab `src` goes on a value axis: a rate weighted by the balance, anything else summed; a text column is refused.
-    fn visual_measure(&mut self, src: Option<u64>, col: &str) -> Result<micro_parquet::charts::spec::MeasureSpec, String> {
-        let Some(s) = src else { return Err("This visual's source tab is not open.".to_string()) };
-        let fields = self.visual_fields_of(s);
-        if !fields.iter().any(|(n, k)| n == col && *k == FieldKind::Number) {
-            return Err(format!("'{col}' is not a number, so it can't be a Y value. Put it on the X axis instead."));
-        }
-        let rate = self.tabs.iter().find(|t| t.id == s).is_some_and(|t| micro_parquet::treat_as::Roles::of_source(&t.source).is_rate(col));
-        let weight = self.visual_weight(src, col);
-        vis::measure_for(col, rate, weight)
-    }
-
-    /// The first rate column of tab `src`, as a combo's line; `None` when the table has none.
-    fn visual_default_right(&mut self, src: Option<u64>) -> Option<micro_parquet::charts::spec::MeasureSpec> {
-        let s = src?;
-        let fields = self.visual_fields_of(s);
-        let roles = self.tabs.iter().find(|t| t.id == s).map(|t| micro_parquet::treat_as::Roles::of_source(&t.source))?;
-        let rate = fields.iter().find(|(n, k)| *k == FieldKind::Number && roles.is_rate(n)).map(|(n, _)| n.clone())?;
-        self.visual_measure(src, &rate).ok()
     }
 }
 
@@ -805,6 +760,15 @@ fn chip_row(ui: &mut egui::Ui, m: &Mc, items: &[String], numbered: bool, removab
     removed
 }
 
+/// What a field dropped on value `slot` asks for: a date part is a label, so it is refused in words.
+fn dropped_value(slot: usize, dropped: Option<Dragged>) -> Option<VisAct> {
+    match dropped? {
+        Dragged::Field(f) => Some(VisAct::Inspector(InsAct::SetY(slot, f))),
+        Dragged::Date(f) => Some(VisAct::Inspector(InsAct::Refuse(format!("'{}' is a date part, not a number. Put it on the X axis.", f.name)))),
+        Dragged::Chip(..) => None,
+    }
+}
+
 /// An empty well's line (`Drop field or click X…`).
 fn empty_well(ui: &mut egui::Ui, m: &Mc, text: &str) {
     let h = line_h(theme::VIS_CHIP_TEXT) + 2.0 * theme::VIS_CHIP_PAD.y;
@@ -815,12 +779,14 @@ fn empty_well(ui: &mut egui::Ui, m: &Mc, text: &str) {
 
 /// A value well's line: the field chip on the left (with a × when `clear` is given) and its aggregation select on the right.
 /// Returns the aggregation picked.
-fn value_line(ui: &mut egui::Ui, m: &Mc, id: &str, value: Option<&micro_parquet::charts::spec::MeasureSpec>, slot: usize, clear: Option<&mut bool>, rects: &mut Vec<(String, egui::Rect)>) -> Option<ChartAgg> {
+fn value_line(ui: &mut egui::Ui, m: &Mc, id: &str, spec: &ChartSpec, slot: usize, clear: Option<&mut bool>, rects: &mut Vec<(String, egui::Rect)>) -> Option<ChartAgg> {
     let c = &m.c;
     let w = ui.available_width();
     let sel_h = line_h(theme::VIS_SELECT_TEXT) + 2.0 * theme::VIS_WELL_SELECT_PAD.y + 2.0;
     let (r, _) = ui.allocate_exact_size(egui::vec2(w, sel_h), egui::Sense::hover());
-    let name = value.and_then(|v| v.column.clone()).unwrap_or_else(|| "Rows".to_string());
+    let value = vis::value_of(spec, slot);
+    let value = value.as_ref();
+    let name = value.map(|v| vis::value_word(spec, v)).unwrap_or_else(|| "Rows".to_string());
     let g = galley(ui, &name, theme::VIS_CHIP_TEXT, theme::family_medium(), c.text, Some(w * 0.55));
     let x_w = if clear.is_some() { theme::VIS_CHIP_GAP + theme::VIS_CHIP_X } else { 0.0 };
     let chip = egui::Rect::from_min_size(egui::pos2(r.left(), r.center().y - (g.size().y + 2.0 * theme::VIS_CHIP_PAD.y) * 0.5), egui::vec2(g.size().x + 2.0 * theme::VIS_CHIP_PAD.x * 1.33 + x_w, g.size().y + 2.0 * theme::VIS_CHIP_PAD.y));

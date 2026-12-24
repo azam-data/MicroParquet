@@ -22,7 +22,9 @@ pub fn dashboard_form_check(kind: &str) -> Result<(), String> {
         return Ok(());
     }
     let why = match k.to_ascii_lowercase().as_str() {
-        "gauge" | "bullet" => "it needs a target column, and the studio has no target to read",
+        "gauge" => "it needs a target column, and the studio has no target to read",
+        // v6 T4: the studio's Bullet drew a made-up target; the Visuals page has the real one
+        "bullet" => return Err("A Bullet chart is made on the Visuals page: pick the Bullet type and put the target column on Target (Bullet Tick). Then send it to the dashboard.".to_string()),
         "small multiples" => "it needs a period column for each panel",
         "sunburst" => "it needs a second level of categories",
         "calendar" => "it needs a date column",

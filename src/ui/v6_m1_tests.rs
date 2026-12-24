@@ -75,7 +75,7 @@ fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
 }
 
 /// The prototype's model: deposits linked to the branch and product masters, the calendar on As_Of_Date, the Model page open.
-fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> Rig {
+pub(super) fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> Rig {
     let mut app = test_app(name);
     app.use_shell6_rail = true;
     app.dark_mode = dark;

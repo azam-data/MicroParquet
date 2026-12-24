@@ -235,10 +235,12 @@ fn r3_an_extended_chart_on_the_dashboard_is_the_chart_from_every_row() {
 
 #[test]
 fn r3_forms_that_would_need_made_up_numbers_are_refused_with_a_reason() {
-    for k in ["Gauge", "Bullet", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Gantt", "Choropleth Map"] {
+    for k in ["Gauge", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Gantt", "Choropleth Map"] {
         let e = dashboard_form_check(k).unwrap_err();
         assert!(e.contains("can't go on a dashboard yet: it needs"), "{k}: {e}");
     }
+    // v6 T4: the studio's Bullet drew a made-up target; it now says where the real one is made
+    assert!(dashboard_form_check("Bullet").unwrap_err().contains("made on the Visuals page"));
     for k in ["Combo", "Funnel", "Radar", "Pareto", "Slope"] {
         assert!(dashboard_form_check(k).is_ok(), "{k}");
     }

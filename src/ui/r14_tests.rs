@@ -166,7 +166,7 @@ fn r14_the_chart_gallery_lists_the_extended_forms_and_a_click_opens_that_form() 
     rig.app.open_chart_gallery();
     rig.draw(3);
     let forms: Vec<String> = rig.app.chart_gallery.rects.forms.iter().map(|(n, _)| n.clone()).collect();
-    assert_eq!(forms.len(), 13, "every extended form is in the gallery: {forms:?}");
+    assert_eq!(forms.len(), 12, "every extended form is in the gallery: {forms:?}");
     assert!(forms.iter().any(|f| f == "Combo") && forms.iter().any(|f| f == "Pareto"));
     assert_eq!(rig.app.chart_gallery.rects.cards.len(), 17, "the 17 cards of the gallery are unchanged");
 }
