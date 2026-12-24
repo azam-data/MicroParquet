@@ -142,6 +142,7 @@ pub enum Act {
     ExploreAdd,
     Export(crate::ui::dashboard_export::ExportFormat),
     PowerBiTheme,
+    ImportBlueprint,
     HouseColours,
     ImportDesign,
     UseDesign(Option<String>),
@@ -725,6 +726,7 @@ impl MicroParquetApp {
                     self.status_message = format!("Starter dashboard added as a new page ({} rows of '{}').", micro_parquet::models::format_with_commas(pv.rows as f64, 0), pv.table);
                 }
             }
+            Act::ImportBlueprint => self.open_blueprint_importer(),
             Act::Export(f) => self.dashboard_ui.export = Some(crate::ui::dashboard_export::ExportDlg { format: f, ..Default::default() }),
             Act::PowerBiTheme => self.import_powerbi_theme(ctx),
             Act::HouseColours => self.open_settings(Some(micro_parquet::workspace::SettingsSection::Colours)),

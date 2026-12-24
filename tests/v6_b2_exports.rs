@@ -1,4 +1,4 @@
-//! v6 B2: the dashboard's Excel file and JSON blueprint.
+//! v6 B2: the dashboard's Excel file (the JSON blueprint is in `tests/v6_t5.rs`).
 use micro_parquet::dash_excel::*;
 use micro_parquet::dash_export::{ExportItemSrc, ExportPageSrc, ExportSrc};
 use micro_parquet::dashboard::*;
@@ -68,15 +68,4 @@ fn b2_excel_has_a_sheet_per_tile_and_refuses_an_empty_dashboard() {
     assert!(std::fs::metadata(&path).unwrap().len() > 1000, "the workbook is empty");
     let err = export_excel(&src(vec![]), &dir.join("e.xlsx")).unwrap_err().to_string();
     assert!(err.contains("no tiles"), "{err}");
-}
-
-#[test]
-fn b2_blueprint_is_json_without_design_pictures() {
-    let mut d = Dashboard { title: "ALCO".into(), pages: vec![DashPage::default()], ..Default::default() };
-    d.templates.push(TemplateData::default());
-    let v: serde_json::Value = serde_json::from_str(&blueprint_json(&d).unwrap()).unwrap();
-    assert_eq!(v["kind"], "pivotry-dashboard-blueprint");
-    assert_eq!(v["dashboard"]["title"], "ALCO");
-    assert!(v["dashboard"].get("templates").is_none());
-    assert!(export_blueprint(&Dashboard::default(), &std::env::temp_dir().join("x.json")).is_err());
 }

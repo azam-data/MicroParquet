@@ -423,6 +423,8 @@ pub struct MicroParquetApp {
     pub pivot_bar: PivotBarState,
     /// The Nested view of each pivot tab that is in the Nested layout, by tab id (Phase 9 P2).
     pub nested_views: HashMap<u64, crate::ui::pivot_layout::NestedCache>,
+    /// v6 T5: what "Copy rich table" last put on the clipboard (HTML, plain text).
+    pub copied_rich: Option<(String, String)>,
     /// Why a cell of a pivot tab is blank, and its warnings (Phase 9 M3), by tab id.
     pub pivot_reports: HashMap<u64, crate::ui::pivot_layout::ReportCache>,
     /// A note said under a tab's title (the rows of an average): tab id → text. Not saved.
@@ -634,6 +636,7 @@ impl MicroParquetApp {
             pivot_builder: PivotBuilderState::default(),
             pivot_bar: PivotBarState::default(),
             nested_views: HashMap::new(),
+            copied_rich: None,
             pivot_reports: HashMap::new(),
             tab_notes: HashMap::new(),
             pivot_report_key: HashMap::new(),
@@ -779,6 +782,7 @@ impl MicroParquetApp {
             }
         }
         self.handle_palette_shortcut(ctx);
+        self.handle_project_shortcuts(ctx);
         self.handle_assistant_shortcut(ctx);
         self.handle_copy_shortcut(ctx);
         self.handle_zoom_keys(ctx);
@@ -894,6 +898,7 @@ impl MicroParquetApp {
         self.render_quit_guard(ctx);
         self.render_chart_popout(ctx);
         self.render_visual_popout(ctx);
+        self.render_blueprint_dialog(ctx);
         self.apply_pending_changes();
     }
 }

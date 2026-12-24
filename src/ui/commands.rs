@@ -200,6 +200,14 @@ struct Item {
     recent: Option<usize>,
 }
 
+const PROJECT_KEYS: [(CommandId, egui::Modifiers, egui::Key); 5] = [
+    (CommandId::ProjectSaveAs, egui::Modifiers { alt: false, ctrl: false, shift: true, mac_cmd: false, command: true }, egui::Key::S),
+    (CommandId::ProjectSave, egui::Modifiers::COMMAND, egui::Key::S),
+    (CommandId::ProjectNew, egui::Modifiers::COMMAND, egui::Key::N),
+    (CommandId::ProjectOpen, egui::Modifiers::COMMAND, egui::Key::O),
+    (CommandId::Quit, egui::Modifiers::COMMAND, egui::Key::Q),
+];
+
 impl MicroParquetApp {
     pub(crate) fn command_state(&self) -> cmds::CommandState {
         let tab = self.tabs.get(self.active_tab);
@@ -307,7 +315,11 @@ impl MicroParquetApp {
     /// A menu item that runs a command under a shorter name than its title in the Ctrl+K search.
     pub(crate) fn command_menu_item_titled(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, id: CommandId, title: &str) {
         let reason = self.command_unavailable(id);
-        let resp = ui.add_enabled(reason.is_none(), egui::Button::new(format!("{}  {}", command_icon(id), title)));
+        let mut item = egui::Button::new(format!("{}  {}", command_icon(id), title));
+        if let Some((_, modifiers, key)) = PROJECT_KEYS.iter().find(|k| k.0 == id) {
+            item = item.shortcut_text(ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(*modifiers, *key)));
+        }
+        let resp = ui.add_enabled(reason.is_none(), item);
         let resp = match reason {
             Some(r) => resp.on_disabled_hover_text(r),
             None => resp,
@@ -578,6 +590,19 @@ impl MicroParquetApp {
     }
 
     /// Ctrl+K opens or closes the search.
+    /// The Projects menu's keys (v6 T5): New, Open, Save, Save as, Quit.
+    pub(crate) fn handle_project_shortcuts(&mut self, ctx: &egui::Context) {
+        if self.active_tool != ActiveToolModal::None || self.command_open {
+            return;
+        }
+        // Save as first: a plain Ctrl+S would take Ctrl+Shift+S too
+        for (id, modifiers, key) in PROJECT_KEYS {
+            if ctx.input_mut(|i| i.consume_key(modifiers, key)) {
+                self.run_command(ctx, id);
+            }
+        }
+    }
+
     pub(crate) fn handle_palette_shortcut(&mut self, ctx: &egui::Context) {
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
             if self.command_open {

@@ -201,6 +201,7 @@ impl MicroParquetApp {
             },
         };
         let blueprint = self.project.dashboard.clone();
+        let tab_names = self.blueprint_tab_names();
         let label = format!("Writing the {}", format.label());
         self.jobs.submit(JobKey::unique(JobKind::Export), label, true, move |ctx| {
             ctx.check()?;
@@ -210,7 +211,7 @@ impl MicroParquetApp {
                 (ExportFormat::Pptx, Some(s), _) => export_pptx(&s, use_design, &path)?,
                 (ExportFormat::Pdf, Some(s), _) => export_pdf(&s, &path)?.0,
                 (ExportFormat::Excel, Some(s), _) => micro_parquet::dash_excel::export_excel(&s, &path)?,
-                (ExportFormat::Json, _, _) => micro_parquet::dash_excel::export_blueprint(&blueprint.ok_or_else(|| anyhow::anyhow!("The project has no dashboard."))?, &path)?,
+                (ExportFormat::Json, _, _) => micro_parquet::blueprint::export(&blueprint.ok_or_else(|| anyhow::anyhow!("The project has no dashboard."))?, &tab_names, &path)?,
                 _ => anyhow::bail!("Nothing to export."),
             };
             Ok(JobOutput::Exported(ExportOutcome { message, path_used: None, written: Some(path) }))

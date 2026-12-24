@@ -97,6 +97,10 @@ pub struct DashboardUi {
     pub values: HashMap<String, FilterValues>,
     /// DS2.4: Presentation mode (full-screen canvas, chrome hidden, type scaled x1.25; Esc exits).
     pub presentation_mode: bool,
+    /// v6 T5: the blueprint window, where its parts were drawn, and the file a test picks in place of the file dialog.
+    pub blueprint: Option<crate::ui::v6::blueprint::BlueprintDlg>,
+    pub blueprint_rects: Vec<(String, egui::Rect)>,
+    pub blueprint_file: Option<std::path::PathBuf>,
     /// DS3.1: Cheap zero-allocation fingerprint of the last `dashboard_tick` pass so idle frames skip cloning & signature rebuilds.
     pub last_tick_fp: Option<u64>,
     pub tick_skips: u64,
