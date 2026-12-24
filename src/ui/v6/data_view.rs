@@ -200,11 +200,12 @@ impl MicroParquetApp {
         let error = self.shell6.data.view.as_of_error.clone();
         let now = self.model_as_of_text();
         let (mut close, mut apply, mut calendar) = (false, false, false);
-        theme::modal(words::PARAMETERS_TITLE).default_width(theme::DIALOG_W_ABOUT).show(ctx, |d| {
+        let mut open = true;
+        theme::modal(words::PARAMETERS_TITLE).small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
-                ui.label(egui::RichText::new(words::AS_OF).size(theme::TEXT_LABEL).color(tk.muted));
+                ui.label(egui::RichText::new(words::AS_OF).size(theme::TEXT_CONTROL_SMALL).color(tk.muted));
                 if has_calendar {
-                    let e = ui.add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY).hint_text("24/11/2026"));
+                    let e = ui.add(egui::TextEdit::singleline(&mut text).margin(theme::SMALL_BOX_PAD).desired_width(f32::INFINITY).hint_text("24/11/2026"));
                     apply |= e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     ui.label(egui::RichText::new(words::AS_OF_LATEST).size(theme::TEXT_LABEL).color(tk.muted));
                     if let Some(now) = &now {
@@ -229,6 +230,7 @@ impl MicroParquetApp {
                 });
             });
         });
+        close |= !open;
         if apply {
             let next = if text.trim().is_empty() { Ok(AsOf::Latest) } else { mc::parse_date(&text).map(|d| AsOf::Date(d.format("%Y-%m-%d").to_string())) };
             match next {

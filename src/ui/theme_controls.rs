@@ -49,6 +49,45 @@ pub const DIALOG_HEADER_SUB_H: f32 = 54.0;
 pub const DIALOG_HEADER_GAP: f32 = 6.25;
 pub const DIALOG_HEADER_PAD_X: f32 = 15.625;
 pub const DIALOG_TITLE_PT: f32 = 14.0;
+/// `#small-dialog`: `max-w-[540px]`, its title `text-[13px]`.
+pub const SMALL_DIALOG_W: f32 = 540.0;
+pub const SMALL_DIALOG_TITLE_PT: f32 = 13.0;
+/// Its blocks: `space-y-3`; a label sits right over its box; a box is `px-2.5 py-1.5`.
+pub const SMALL_BLOCK_GAP: f32 = 9.375;
+pub const SMALL_LABEL_GAP: f32 = 2.0;
+pub const SMALL_BOX_PAD: egui::Margin = egui::Margin::symmetric(8, 5);
+/// Stack files, a file's line: `p-1.5 rounded border`, `space-y-1` between two, the name `mono text-[11px]`.
+pub const STACK_ROW_PAD: f32 = 4.6875;
+pub const STACK_ROW_RADIUS: f32 = 3.125;
+pub const STACK_ROW_GAP: f32 = 3.125;
+/// `text-[11.5px]` lead lines.
+pub const SMALL_LEAD_PT: f32 = 11.5;
+/// The chart gallery (`openChartGallery`): `p-5 space-y-4`; a caption `text-[11px] mb-2`; `grid-cols-6 gap-2`; a card `p-2.5
+/// rounded-lg`, its picture `h-8 rounded mb-1.5`, its name `font-medium` 12 px, its note `text-[10px]`.
+pub const GAL_PAD: f32 = 15.625;
+pub const GAL_GROUP_GAP: f32 = 12.5;
+pub const GAL_CAPTION_PT: f32 = 11.0;
+pub const GAL_CAPTION_GAP: f32 = 6.25;
+pub const GAL_COLS: usize = 6;
+pub const GAL_GAP: f32 = 6.25;
+pub const GAL_CARD_PAD: f32 = 7.8125;
+pub const GAL_CARD_RADIUS: f32 = 6.25;
+pub const GAL_THUMB_H: f32 = 25.0;
+pub const GAL_THUMB_RADIUS: f32 = 3.125;
+pub const GAL_THUMB_GAP: f32 = 4.6875;
+/// A card's picture is a chart of this width to height, drawn this much past the grey box (its own margin falls outside).
+pub const GAL_THUMB_SHAPE: f32 = 2.4;
+pub const GAL_THUMB_BLEED: f32 = 5.0;
+pub const GAL_ICON_PT: f32 = 16.0;
+pub const GAL_NOTE_PT: f32 = 10.0;
+/// A text line of the cards (`line-height: 1.5`).
+pub const GAL_LINE: f32 = 1.5;
+/// What's new (`#drawer-panel` with `p-4 text-[12px]`): a heading's `mb-1.5`, bullets `pl-4 space-y-1`.
+pub const NEW_HEAD_GAP: f32 = 4.6875;
+pub const NEW_BULLET_X: f32 = 12.5;
+pub const NEW_BULLET_GAP: f32 = 3.125;
+/// The footer: `py-2.5` between its rule and the buttons.
+pub const DIALOG_FOOTER_GAP: f32 = 7.8125;
 /// Inside the dialog: `p-4`.
 pub const DIALOG_PAD: f32 = 12.5;
 

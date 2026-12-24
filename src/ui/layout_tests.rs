@@ -288,6 +288,8 @@ fn a_tall_dialog_is_capped_and_its_footer_buttons_stay_inside_the_window() {
         assert!(win.height() <= screen.height() - 2.0 * theme::DIALOG_EDGE + 0.5, "{rows} rows: window {win:?} in screen {screen:?}");
         assert!(win.top() >= screen.top() - 0.5 && win.bottom() <= screen.bottom() + 0.5, "{rows} rows: {win:?}");
         assert_eq!(buttons.len(), 2);
+        // the main button, added first, stands last at the right end
+        assert!(buttons[0].left() > buttons[1].right() && buttons[0].right() >= win.right() - 2.0 * theme::SPACE_M, "{rows} rows: {buttons:?} in {win:?}");
         for b in &buttons {
             assert!(b.bottom() <= win.bottom() && b.top() >= win.top(), "{rows} rows: button {b:?} outside {win:?}");
             assert!(b.bottom() <= screen.bottom() - theme::DIALOG_EDGE + 0.5, "{rows} rows: button {b:?} too low for {screen:?}");
@@ -297,11 +299,11 @@ fn a_tall_dialog_is_capped_and_its_footer_buttons_stay_inside_the_window() {
             assert!(win.height() >= screen.height() - 2.0 * theme::DIALOG_EDGE - 12.0, "{win:?}");
             assert!(buttons[0].bottom() >= win.bottom() - 2.0 * theme::SPACE_M - 1.0, "footer sits at the bottom: {win:?} {:?}", buttons[0]);
         }
-        // a short dialog is not stretched and opens horizontally centred, 24 px below the top
+        // a short dialog is not stretched and opens in the centre
         if rows == 3 {
             assert!(win.height() < 220.0, "{win:?}");
         }
-        assert!((win.top() - theme::DIALOG_EDGE).abs() < 1.0, "{rows} rows: opens 16 px below the top: {win:?}");
+        assert!((win.center().y - screen.center().y).abs() < 2.0, "{rows} rows: opens in the middle: {win:?} in {screen:?}");
         // (a dialog without a set width opens as if it were 520 wide; its real width is its content's)
         assert!(((win.center().x) - screen.center().x).abs() < 100.0, "{rows} rows: roughly centred: {win:?}");
     }

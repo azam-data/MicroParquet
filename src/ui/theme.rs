@@ -851,14 +851,6 @@ pub const SQL_HISTORY_POPUP_H: f32 = 420.0;
 // chart
 pub const CHART_H: f32 = 175.0;
 pub const CHART_TOOLTIP_W: f32 = 260.0;
-pub const CHART_GALLERY_W: f32 = 1040.0;
-pub const CHART_CARD_W: f32 = 232.0;
-pub const CHART_CARD_H: f32 = 196.0;
-/// A banking template card: name, tool, form and the use / avoid lines (no thumbnail).
-pub const CHART_TEMPLATE_CARD_H: f32 = 268.0;
-/// R14: a card of an extended chart form in the main chart gallery (name and one line).
-pub const CHART_FORM_CARD_H: f32 = 120.0;
-pub const CHART_THUMB_H: f32 = 70.0;
 pub const CHART_TEXT_FIELD_W: f32 = 150.0;
 pub const CHART_REF_LABEL_W: f32 = 90.0;
 pub const CHART_CONTROLS_W: f32 = 330.0;
@@ -1252,6 +1244,8 @@ pub fn apply_ui_theme(ctx: &egui::Context, dark_mode: bool, zoom: f32) {
     v.window_stroke = Stroke::new(1.0_f32, tk.border);
     v.window_corner_radius = CornerRadiusF32::same(DIALOG_RADIUS).into();
     v.window_shadow = dialog_shadow(dark_mode);
+    // the prototype's windows have no resize mark (their edges can still be dragged)
+    v.resize_corner_size = 0.0;
     v.popup_shadow = popup_shadow(dark_mode);
     v.menu_corner_radius = ctl.into();
     v.faint_bg_color = tk.zebra;

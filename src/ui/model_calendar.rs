@@ -410,10 +410,10 @@ impl MicroParquetApp {
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {
+                    self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::Calendar);
                     let c = ui.button("Close");
                     rects.buttons.push(("Close".to_string(), c.rect));
                     close = c.clicked();
-                    self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::Calendar);
                 });
             });
         });
@@ -514,10 +514,10 @@ impl MicroParquetApp {
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {
+                    self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::AsOf);
                     let c = ui.button("Close");
                     rects.buttons.push(("Close".to_string(), c.rect));
                     close = c.clicked();
-                    self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::AsOf);
                 });
             });
         });

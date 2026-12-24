@@ -84,11 +84,6 @@ impl ExtendedChartKind {
         }
     }
 
-    /// Every form, in the order the studio lists them.
-    pub fn all() -> impl Iterator<Item = ExtendedChartKind> {
-        Self::WAVE_A.into_iter().chain(Self::WAVE_B).chain(Self::WAVE_C)
-    }
-
     /// One line on what the form is for, as the main chart gallery shows it.
     pub fn blurb(self) -> &'static str {
         match self {

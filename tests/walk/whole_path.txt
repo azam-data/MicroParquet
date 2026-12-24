@@ -61,7 +61,7 @@ tap Sparklines
 tap Compact (Nested)
 tap Outline
 pv: double 217,200,250.50
-mp: double @1270,238
+mp: double @1281,238
 page Pivots
 tap Send to Dashboard
 page Visuals

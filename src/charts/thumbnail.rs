@@ -10,9 +10,14 @@ fn c(rgb: u32) -> Color32 {
 
 /// Draws a thumbnail of the form inside `r`.
 pub fn paint_thumbnail(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, horizontal: bool, dark: bool) {
+    p.rect_filled(r, CornerRadiusF32::same(t::BAR_RADIUS_PX), c(t::ink(dark).surface));
+    paint_thumbnail_marks(p, r, kind, stack, horizontal, dark);
+}
+
+/// The same picture without its background (the chart gallery draws it on a card's own box).
+pub fn paint_thumbnail_marks(p: &Painter, r: Rect, kind: ChartKind, stack: Stack, horizontal: bool, dark: bool) {
     let ink = t::ink(dark);
     let s = |i: usize| c(t::series_colour(i, dark).unwrap_or(ink.deemph));
-    p.rect_filled(r, CornerRadiusF32::same(t::BAR_RADIUS_PX), c(ink.surface));
     let area = r.shrink(t::MIN_SPACE_PX);
     let (w, h) = (area.width(), area.height());
     let base_y = area.bottom();

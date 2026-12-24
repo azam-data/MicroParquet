@@ -58,9 +58,11 @@ impl MicroParquetApp {
                 ui.add(egui::Label::new(egui::RichText::new(words::NOTE).color(tk.muted)).wrap());
             });
             d.footer(|ui| {
-                allow = theme::primary_button(ui, words::ALLOW).clicked();
-                off = ui.button(words::KEEP_OFF).clicked();
-                cancel = ui.button(words::CANCEL).clicked();
+                ui.horizontal_wrapped(|ui| {
+                    allow = theme::primary_button(ui, words::ALLOW).clicked();
+                    off = ui.button(words::KEEP_OFF).clicked();
+                    cancel = ui.button(words::CANCEL).clicked();
+                });
             });
         });
         if allow || off {

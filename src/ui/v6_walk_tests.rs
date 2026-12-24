@@ -164,7 +164,7 @@ impl Walk {
         Ok(())
     }
 
-    fn act(&mut self, cmd: &str, arg: &str) -> Result<(), String> {
+    pub fn act(&mut self, cmd: &str, arg: &str) -> Result<(), String> {
         use egui::PointerButton::{Primary, Secondary};
         match cmd {
             "pick" => self.r.app.test_pick = Some(arg.into()),

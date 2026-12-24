@@ -10,6 +10,8 @@ pub struct ReconcileState {
     pub bal_col: String,
     pub rate_col: String,
     pub cl_col: String,
+    /// The six boxes drawn in the last frame (tests read them).
+    pub boxes: Vec<egui::Rect>,
 }
 
 impl Default for ReconcileState {
@@ -21,6 +23,7 @@ impl Default for ReconcileState {
             bal_col: "Balance".to_string(),
             rate_col: "Int Rate".to_string(),
             cl_col: String::new(),
+            boxes: Vec::new(),
         }
     }
 }
@@ -30,6 +33,7 @@ impl MicroParquetApp {
     pub(crate) fn render_reconcile_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
         let mut close_modal = false;
         let step_to_apply: Option<(TransformStep, bool)> = None;
+        let boxes = std::cell::RefCell::new(Vec::new());
         theme::modal("\u{E750} Two-Period Variance & Loan CL Migration Reconciler")
             .collapsible(false)
             .show(ctx, |dlg| {
@@ -56,35 +60,30 @@ impl MicroParquetApp {
                             .map(|(i, t)| (i, t.title.clone()))
                             .collect();
 
-                        ui.horizontal(|ui| {
-                            ui.label("Previous Period Tab:");
-                            crate::ui::kit::controls::combo::from_id_salt("rec_p")
-                                .selected_text(&prev_title)
-                                .show_ui(ui, |ui| {
-                                    for (i, title) in &tab_titles {
-                                        ui.selectable_value(&mut self.recon.prev_tab, *i, title);
-                                    }
-                                });
-                            ui.label("Current Period Tab:");
-                            crate::ui::kit::controls::combo::from_id_salt("rec_c")
-                                .selected_text(&curr_title)
-                                .show_ui(ui, |ui| {
-                                    for (i, title) in &tab_titles {
-                                        ui.selectable_value(&mut self.recon.curr_tab, *i, title);
-                                    }
-                                });
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Primary Key (e.g. Actnum):");
-                            ui.text_edit_singleline(&mut self.recon.key_col);
-                            ui.label("Balance Col:");
-                            ui.text_edit_singleline(&mut self.recon.bal_col);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Optional Rate Col (Int Rate):");
-                            ui.text_edit_singleline(&mut self.recon.rate_col);
-                            ui.label("Optional Loan CL Col (CL_Status):");
-                            ui.text_edit_singleline(&mut self.recon.cl_col);
+                        // two columns of equal width, each label over its box: nothing runs past the window's edge
+                        let tab_box = |ui: &mut egui::Ui, id: &str, shown: &str, tab: &mut usize| {
+                            let r = crate::ui::kit::controls::combo::from_id_salt(id).width(ui.available_width()).truncate().selected_text(shown).show_ui(ui, |ui| {
+                                for (i, title) in &tab_titles {
+                                    ui.selectable_value(tab, *i, title);
+                                }
+                            });
+                            boxes.borrow_mut().push(r.response.rect);
+                        };
+                        let text_box = |ui: &mut egui::Ui, label: &str, text: &mut String| {
+                            ui.label(label);
+                            let r = ui.add(egui::TextEdit::singleline(text).id_salt(label).desired_width(f32::INFINITY));
+                            boxes.borrow_mut().push(r.rect);
+                        };
+                        ui.columns(2, |cols| {
+                            let [left, right] = cols else { return };
+                            left.label("Previous Period Tab:");
+                            tab_box(left, "rec_p", &prev_title, &mut self.recon.prev_tab);
+                            right.label("Current Period Tab:");
+                            tab_box(right, "rec_c", &curr_title, &mut self.recon.curr_tab);
+                            text_box(left, "Primary Key (e.g. Actnum):", &mut self.recon.key_col);
+                            text_box(right, "Balance Col:", &mut self.recon.bal_col);
+                            text_box(left, "Optional Rate Col (Int Rate):", &mut self.recon.rate_col);
+                            text_box(right, "Optional Loan CL Col (CL_Status):", &mut self.recon.cl_col);
                         });
                     }
                 });
@@ -136,6 +135,7 @@ impl MicroParquetApp {
                     });
                 });
             });
+        self.recon.boxes = boxes.into_inner();
         ModalOutcome { close: close_modal, step: step_to_apply }
     }
 }
