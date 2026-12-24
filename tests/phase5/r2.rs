@@ -22,7 +22,8 @@ fn month_ends() -> Vec<(NaiveDate, f64)> {
 }
 
 fn caps() -> micro_parquet::rules::RuleFile<micro_parquet::rules::NmdCapsFile> {
-    let tmp = dir("r2caps");
+    // its own folder for each test: they run at the same time, and `dir` empties the folder first
+    let tmp = dir(&format!("r2caps_{:?}", std::thread::current().id()));
     set_data_dir_override(Some(tmp));
     let c = load_nmd_caps(d("2026-10-31")).expect("the caps load");
     set_data_dir_override(None);
