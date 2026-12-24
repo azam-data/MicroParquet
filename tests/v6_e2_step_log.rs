@@ -133,7 +133,7 @@ fn e2_the_batch_converter_runs_a_recipe_on_every_file() {
     std::fs::create_dir_all(&input).unwrap();
     csv(&input, "a.csv");
     let run = |r: &MacroRecipe, out: &std::path::Path| {
-        micro_parquet::batch::run_folder_mirror_batch_ctx(&input, out, BatchDirection::CsvToParquet, BatchSchemaStrategy::SmartSafeAutoDetect, None, ParquetDialect::ArchiveZstd, false, &d, Some(r), &micro_parquet::jobs::JobCtx::inert()).unwrap()
+        micro_parquet::batch::run_folder_mirror_batch_ctx(&input, out, BatchDirection::CsvToParquet, BatchSchemaStrategy::SmartSafeAutoDetect, None, ParquetDialect::ArchiveZstd, false, &d, true, Some(r), &micro_parquet::jobs::JobCtx::inert()).unwrap()
     };
     let rep = run(&recipe(), &output);
     assert!(rep.errors.is_empty(), "{:?}", rep.errors);

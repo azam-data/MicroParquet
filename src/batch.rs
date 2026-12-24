@@ -162,6 +162,7 @@ pub fn run_folder_mirror_batch(
         parquet_dialect,
         mdy_dates_on_csv_export,
         temp_dir,
+        true,
         None,
         &JobCtx::inert(),
     )
@@ -179,7 +180,8 @@ fn recipe_pipeline(source: &TabSource, recipe: &MacroRecipe, temp_dir: &Path) ->
 /// As `run_folder_mirror_batch`, with progress and cancel. A cancel stops before the next file;
 /// every output file is written through a temporary name, so no half-written file is left, and
 /// the log lists what was done plus a CANCELLED line. v6 E2: with a `recipe`, its steps run on every file before it is
-/// written (its file types are used when no template is chosen).
+/// written (its file types are used when no template is chosen). Without `include_subfolders` only the files of the folder
+/// itself are read.
 #[allow(clippy::too_many_arguments)]
 pub fn run_folder_mirror_batch_ctx(
     input_root: &Path,
@@ -190,6 +192,7 @@ pub fn run_folder_mirror_batch_ctx(
     parquet_dialect: ParquetDialect,
     mdy_dates_on_csv_export: bool,
     temp_dir: &Path,
+    include_subfolders: bool,
     recipe: Option<&MacroRecipe>,
     ctx: &JobCtx,
 ) -> Result<BatchReport> {
@@ -206,7 +209,8 @@ pub fn run_folder_mirror_batch_ctx(
     let mut report = BatchReport::default();
 
     let mut cancel_note: Option<String> = None;
-    for entry_res in WalkDir::new(input_root).into_iter() {
+    let depth = if include_subfolders { usize::MAX } else { 1 };
+    for entry_res in WalkDir::new(input_root).max_depth(depth).into_iter() {
         if ctx.is_cancelled() {
             cancel_note = Some("Cancelled: the files after this point were not converted".to_string());
             break;

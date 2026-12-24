@@ -761,7 +761,9 @@ impl MicroParquetApp {
         let tk = *theme::tokens(self.dark_mode);
         let editing = self.editing.is_some();
         let can_create = self.pivot_builder_step().is_some();
-        ui.horizontal(|ui| {
+        // left to right in both places: a dialog's own footer runs from the right
+        let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(egui::Align::Center), |ui| {
             let hint = self.pivot_hint();
             let room = (ui.available_width() - theme::PIVOT_FOOTER_BUTTONS_W - theme::PIVOT_GAP).max(0.0);
             let r = ui

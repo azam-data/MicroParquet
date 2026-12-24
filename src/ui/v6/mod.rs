@@ -41,6 +41,10 @@ pub mod quick_analytics;
 pub mod rail;
 pub mod settings;
 pub mod python_editor;
+pub mod chart_gallery;
+pub mod import_windows;
+pub mod small_window;
+pub mod whats_new;
 pub mod python_ask;
 pub mod python_help;
 pub mod python_packages;
@@ -370,6 +374,7 @@ pub mod words {
         pub const SAMPLES: &str = "Try sample projects";
         pub const SAMPLE_TIP: &str = "Load this sample table (offline)";
         pub const WHATS_NEW_TITLE: &str = "What's new in this version";
+        pub const WHATS_NEW_HEAD: &str = "What this version does";
         pub const ADDED: [(&str, &str); 6] = [
             ("Nine pages", "Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard and Report, in the order the work goes."),
             ("Bring data in", "CSV, Parquet, Excel, JSON, web tables, PDF publications, the clipboard or a whole folder. Your files are never changed."),

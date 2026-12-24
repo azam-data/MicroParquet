@@ -701,29 +701,6 @@ fn label_stat(ui: &egui::Ui, s: &str, colour: egui::Color32) -> Arc<egui::Galley
     plain(ui, &s.to_uppercase(), theme::TEXT_HOME_STAT_LABEL, egui::FontFamily::Proportional, colour)
 }
 
-/// The "What's new" window (the prototype's drawer): what the first release does, in a few lines.
-pub fn render_whats_new(ctx: &egui::Context, open: &mut bool) {
-    if !*open {
-        return;
-    }
-    let dark = ctx.global_style().visuals.dark_mode;
-    let c = shell_colours(dark);
-    let mut keep = true;
-    crate::ui::theme::modal(w::WHATS_NEW_TITLE).collapsible(false).default_width(theme::DIALOG_W_TOOL).open(&mut keep).show(ctx, |dlg| {
-        dlg.body(|ui| {
-            for (title, line) in w::ADDED {
-                ui.label(theme::semibold(title).size(12.0).color(c.text));
-                ui.add(egui::Label::new(egui::RichText::new(line).size(12.0).color(c.text2)).wrap());
-                ui.add_space(theme::SPACE_S);
-            }
-        });
-    });
-    keep &= !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-    if !keep {
-        *open = false;
-    }
-}
-
 impl MicroParquetApp {
     /// What Home shows: the recent projects, and the active table's totals (all from the table's engine results).
     pub(crate) fn home_view(&mut self, now: f64) -> HomeView {

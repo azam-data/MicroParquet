@@ -389,7 +389,7 @@ mod functions {
         ctx.request_cancel();
         let rep = run_folder_mirror_batch_ctx(
             &input, &output, BatchDirection::CsvToParquet, BatchSchemaStrategy::SmartSafeAutoDetect, None,
-            ParquetDialect::ArchiveZstd, false, &d, None, &ctx,
+            ParquetDialect::ArchiveZstd, false, &d, true, None, &ctx,
         )
         .unwrap();
         assert!(rep.cancelled);
@@ -400,7 +400,7 @@ mod functions {
         // And an uncancelled run converts both and leaves no temp files.
         let rep = run_folder_mirror_batch_ctx(
             &input, &output, BatchDirection::CsvToParquet, BatchSchemaStrategy::SmartSafeAutoDetect, None,
-            ParquetDialect::ArchiveZstd, false, &d, None, &JobCtx::inert(),
+            ParquetDialect::ArchiveZstd, false, &d, true, None, &JobCtx::inert(),
         )
         .unwrap();
         assert!(!rep.cancelled);
@@ -410,6 +410,28 @@ mod functions {
             .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".part"))
             .count();
         assert_eq!(parts, 0);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// Batch window, "Include sub-folders": on, the target mirrors them; off, only the folder's own files are converted.
+    #[test]
+    fn ow_a_batch_without_sub_folders_leaves_their_files_alone() {
+        let d = dir("batch_sub");
+        let input = d.join("in");
+        std::fs::create_dir_all(input.join("Dhaka")).unwrap();
+        std::fs::write(input.join("a.csv"), "K,V\nx,1\n").unwrap();
+        std::fs::write(input.join("Dhaka").join("b.csv"), "K,V\ny,2\n").unwrap();
+        for (sub, files) in [(false, 1), (true, 2)] {
+            let output = d.join(format!("out_{sub}"));
+            let rep = run_folder_mirror_batch_ctx(
+                &input, &output, BatchDirection::CsvToParquet, BatchSchemaStrategy::SmartSafeAutoDetect, None,
+                ParquetDialect::ArchiveZstd, false, &d, sub, None, &JobCtx::inert(),
+            )
+            .unwrap();
+            assert_eq!(rep.files_converted, files, "sub-folders {sub}");
+            assert!(output.join("a.parquet").exists());
+            assert_eq!(output.join("Dhaka").join("b.parquet").exists(), sub, "sub-folders {sub}");
+        }
         std::fs::remove_dir_all(&d).ok();
     }
 

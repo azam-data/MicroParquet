@@ -540,11 +540,11 @@ fn c2_the_charts_menu_sits_between_banking_and_export_is_clickable_and_its_items
 }
 
 fn gallery_title() -> String {
-    format!("{}  New chart", theme::ph::CHART_BAR)
+    "All charts".to_string()
 }
 
 #[test]
-fn c2_the_gallery_shows_every_card_with_its_use_and_avoid_lines_and_a_click_takes_the_card() {
+fn c2_the_gallery_shows_every_chart_once_and_a_click_takes_the_card() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = chart_rig("p7c2gal", ppp, w, h);
         let what = rig.what.clone();
@@ -552,21 +552,27 @@ fn c2_the_gallery_shows_every_card_with_its_use_and_avoid_lines_and_a_click_take
         rig.app.run_command(&rig.ctx, CommandId::ChartNew);
         assert_eq!(rig.app.active_tool, ActiveToolModal::ChartGallery, "{what}");
         let p = rig.draw(6);
-        let dlg = assert_dialog_fits(&rig.ctx, &gallery_title(), &what);
+        let dlg = theme::dialog_report(&rig.ctx, &gallery_title()).expect("the dialog");
+        assert!(inside(dlg.window, rig.ctx.content_rect()), "{what}: the gallery {:?} fits the window", dlg.window);
         let g = rig.app.chart_gallery.rects.clone();
         assert_eq!(g.cards.len(), 17, "{what}: every card is drawn");
+        let names: std::collections::BTreeSet<&String> = g.cards.iter().map(|(n, _)| n).collect();
+        assert_eq!(names.len(), 17, "{what}: no card is drawn twice");
         for (i, (a, ra)) in g.cards.iter().enumerate() {
             for (b, rb) in g.cards.iter().skip(i + 1) {
                 assert!(!overlap(*ra, *rb), "{what}: the cards '{a}' and '{b}' overlap");
             }
         }
-        // the headings and the guide lines
-        for t in ["Compare", "Suggest a chart", "Bar", "Use it when you rank"] {
+        // the prototype's headings
+        for t in ["WHICH IS BIGGER?", "Bar", "Grouped bars"] {
             assert!(p.boxes.iter().any(|(x, _)| x.contains(t)), "{what}: '{t}' is in the gallery");
         }
-        assert!(inside(g.suggest.expect("Suggest"), dlg.window) && inside(g.close.expect("Close"), dlg.window), "{what}: Suggest and Close are in the dialog");
-        // "Suggest": nothing picked says so
-        pclick(&mut rig, g.suggest.expect("Suggest"));
+        assert!(inside(g.close.expect("Close"), dlg.window), "{what}: Close is in the dialog");
+        // "Suggest a chart" is under the cards; with nothing picked it says so
+        let (at, win) = (dlg.window.center(), dlg.window);
+        let suggest = |rig: &mut Rig| scroll_into_view(rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.suggest.filter(|r| inside(*r, win)), "Suggest");
+        let r = suggest(&mut rig);
+        pclick(&mut rig, r);
         let p = rig.draw(3);
         assert!(p.boxes.iter().any(|(t, _)| t.contains("at least one column")), "{what}: the reason is shown");
         // pick the text and the number column, then Suggest: a sorted bar
@@ -577,15 +583,15 @@ fn c2_the_gallery_shows_every_card_with_its_use_and_avoid_lines_and_a_click_take
             rig.draw(2);
         }
         assert_eq!(rig.app.chart_gallery.picked, vec!["Risk".to_string(), "Balance".to_string()], "{what}");
-        let g = rig.app.chart_gallery.rects.clone();
-        pclick(&mut rig, g.suggest.expect("Suggest"));
+        let r = suggest(&mut rig);
+        pclick(&mut rig, r);
         rig.draw(3);
         match &rig.app.chart_gallery.suggestion {
             Some(Ok(s)) => assert_eq!((s.kind, s.horizontal, s.by_value), (ChartKind::Bar, true, true), "{what}: text + number is a sorted bar"),
             other => panic!("{what}: {other:?}"),
         }
-        let g = rig.app.chart_gallery.rects.clone();
-        pclick(&mut rig, g.use_suggestion.expect("Use this chart"));
+        let r = scroll_into_view(&mut rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.use_suggestion.filter(|r| inside(*r, win)), "Use this chart");
+        pclick(&mut rig, r);
         rig.draw(4);
         // U3: the gallery closes and the chart dialog takes its place
         assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: taking a suggestion closes the gallery and opens the chart dialog");

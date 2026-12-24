@@ -720,6 +720,7 @@ impl MicroParquetApp {
                         rects.buttons.push(("Cancel".to_string(), c.rect));
                         cancel_draft = c.clicked();
                     } else {
+                        self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::Links);
                         let a = theme::primary_button(ui, "Add");
                         rects.buttons.push(("Add".to_string(), a.rect));
                         if a.clicked() {
@@ -736,7 +737,6 @@ impl MicroParquetApp {
                         let c = ui.button("Close");
                         rects.buttons.push(("Close".to_string(), c.rect));
                         close = c.clicked();
-                        self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::Links);
                     }
                 });
             });
@@ -995,10 +995,10 @@ impl MicroParquetApp {
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {
+                    self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::KeyCheck);
                     let c = ui.button("Close");
                     rects.buttons.push(("Close".to_string(), c.rect));
                     close = c.clicked();
-                    self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::KeyCheck);
                 });
             });
         });

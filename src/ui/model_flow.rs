@@ -91,20 +91,21 @@ impl MicroParquetApp {
     }
 
     /// Back and Next at the end of a step's buttons.
+    /// Next first: a dialog's footer runs from the right (Close, Back, Next).
     pub(crate) fn model_flow_footer(&mut self, ui: &mut egui::Ui, current: ModelStep) {
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
-        if let Some(prev) = current.previous() {
-            let b = ui.button(format!("\u{2039} Back: {}", prev.label()));
-            rects.push(("Back".to_string(), b.rect));
-            if b.clicked() {
-                self.ws.flow_goto = Some(prev);
-            }
-        }
         if let Some(next) = current.next() {
             let b = theme::primary_button(ui, format!("Next: {} \u{203a}", next.label()));
             rects.push(("Next".to_string(), b.rect));
             if b.clicked() {
                 self.ws.flow_goto = Some(next);
+            }
+        }
+        if let Some(prev) = current.previous() {
+            let b = ui.button(format!("\u{2039} Back: {}", prev.label()));
+            rects.push(("Back".to_string(), b.rect));
+            if b.clicked() {
+                self.ws.flow_goto = Some(prev);
             }
         }
         self.ws.flow_rects.extend(rects);
@@ -156,11 +157,11 @@ impl MicroParquetApp {
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {
+                    self.model_flow_footer(ui, ModelStep::Tables);
                     let o = ui.button("Open a file\u{2026}");
                     open_file = o.clicked();
                     let c = ui.button("Close");
                     close = c.clicked();
-                    self.model_flow_footer(ui, ModelStep::Tables);
                 });
             });
         });

@@ -328,6 +328,8 @@ impl MicroParquetApp {
             rects.push((words::BLANK_HEAD.to_string(), body));
             return;
         }
+        // the table and its note start under the pivot's name, not at the card's edge (owner, 24 Dec 2026; the prototype's touches it)
+        let body = egui::Rect::from_min_max(egui::pos2(card.left() + theme::PIV_CARD_HEAD_PAD.x, body.top()), body.max);
         let mut grid = ui.new_child(egui::UiBuilder::new().max_rect(body).layout(egui::Layout::top_down(egui::Align::Min)));
         grid.set_clip_rect(body.intersect(ui.clip_rect()));
         // the summary row's controls belong to a data table: a pivot's totals are its own rows

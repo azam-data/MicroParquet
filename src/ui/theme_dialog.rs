@@ -38,9 +38,9 @@ pub fn dialog_layout(bounds_h: f32, overhead: f32, item_spacing_y: f32, footer_h
     DialogLayout { max_total_h, max_content_h, body_max_h }
 }
 
-/// Where a dialog first opens: horizontally centred in `bounds`, at its top.
-pub fn dialog_start_pos(bounds: egui::Rect, width: f32) -> egui::Pos2 {
-    egui::pos2((bounds.center().x - width / 2.0).max(bounds.left()), bounds.top())
+/// Where a dialog opens: its middle on the middle of `bounds` (`.pv-scrim`: `align-items: center; justify-content: center`).
+pub fn dialog_start_pos(bounds: egui::Rect) -> egui::Pos2 {
+    bounds.center()
 }
 
 /// What a dialog drew in its last frame (tests read it).
@@ -86,11 +86,12 @@ pub struct Dialog<'a> {
     fill_height: bool,
     /// v6 RS: the line under the title (`text-[11px] pv-text-m`).
     subtitle: Option<String>,
+    title_pt: f32,
 }
 
 /// The modal window every dialog uses.
 pub fn modal<'a>(title: &str) -> Dialog<'a> {
-    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false, subtitle: None }
+    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false, subtitle: None, title_pt: DIALOG_TITLE_PT }
 }
 
 /// Tells the dialog log (what the layout tests read) that a prototype dialog was drawn in `window`.
@@ -134,6 +135,12 @@ impl<'a> Dialog<'a> {
         self.subtitle = Some(text.into());
         self
     }
+    /// The prototype's small window (`#small-dialog`: `max-w-[540px]`, a 13 px title).
+    pub fn small(mut self) -> Self {
+        self.width = SMALL_DIALOG_W - 2.0 * SPACE_M - 2.0 * LINE_W;
+        self.title_pt = SMALL_DIALOG_TITLE_PT;
+        self
+    }
     pub fn open(mut self, open: &'a mut bool) -> Self {
         self.open = Some(open);
         self
@@ -167,7 +174,7 @@ impl<'a> Dialog<'a> {
         let title_w = max_inner_w - 2.0 * DIALOG_TITLE_BUTTON_W;
         let mut job = egui::text::LayoutJob::single_section(
             self.title.clone(),
-            egui::TextFormat { font_id: FontId::new(DIALOG_TITLE_PT, family_semibold()), color: Color32::PLACEHOLDER, ..Default::default() },
+            egui::TextFormat { font_id: FontId::new(self.title_pt, family_semibold()), color: Color32::PLACEHOLDER, ..Default::default() },
         );
         job.wrap = egui::text::TextWrapping { max_width: title_w.max(40.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
         let galley = ctx.fonts_mut(|f| f.layout_job(job));
@@ -199,7 +206,9 @@ impl<'a> Dialog<'a> {
             .max_width(max_inner_w + frame_w)
             .max_height(lay.max_total_h)
             .constrain_to(bounds)
-            .default_pos(dialog_start_pos(bounds, width + 2.0 * SPACE_M))
+            // opens in the middle and grows around it; it can still be dragged away
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(dialog_start_pos(bounds))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let (closed, title_row) = dialog_header(ui, galley, subtitle.as_deref(), can_close, &title);
@@ -396,8 +405,45 @@ pub fn sheet<R>(ctx: &egui::Context, title: &str, size: egui::Vec2, add: impl Fn
     out.and_then(|o| o.inner)
 }
 
+/// The prototype's drawer (`#drawer-panel`: `w-[460px] max-w-[92vw] h-full border-l`): a header row with the title and a ghost
+/// \u{2715}, then a middle that scrolls (`p-4`). The \u{2715} or a click on the tint beside it closes it. In the dialog log under `title`.
+pub fn drawer(ctx: &egui::Context, title: &str, open: &mut bool, add: impl FnOnce(&mut egui::Ui)) {
+    let dark = ctx.global_style().visuals.dark_mode;
+    let tk = tokens(dark);
+    let screen = ctx.content_rect();
+    let width = QA_W.min(screen.width() * QA_MAX_VW);
+    let panel = egui::Rect::from_min_max(egui::pos2(screen.right() - width, screen.top()), screen.max);
+    let tint = egui::Area::new(egui::Id::unique(("drawer_scrim", title))).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
+        let (rect, r) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+        ui.painter().rect_filled(rect, 0.0, search_scrim(dark));
+        r
+    });
+    if tint.inner.clicked() {
+        *open = false;
+    }
+    egui::Area::new(egui::Id::unique(("drawer_panel", title))).order(egui::Order::Foreground).fixed_pos(panel.min).constrain(false).show(ctx, |ui| {
+        // the panel takes the clicks that fall on it
+        ui.allocate_rect(panel, egui::Sense::click());
+        ui.painter().rect_filled(panel, 0.0, tk.surface);
+        ui.painter().vline(panel.left() + LINE_W * HALF, panel.y_range(), egui::Stroke::new(LINE_W, tk.border));
+        let inner = egui::Rect::from_min_max(egui::pos2(panel.left() + LINE_W, panel.top()), panel.max);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let head = ui.painter().layout_no_wrap(title.to_string(), FontId::new(QA_TITLE, family_semibold()), tk.ink);
+            let (closed, _) = dialog_header(ui, head, None, true, title);
+            if closed {
+                *open = false;
+            }
+            egui::ScrollArea::vertical().id_salt(("drawer_body", title)).auto_shrink([false, false]).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::epaint::MarginF32::same(QA_BODY_PAD)).show(ui, add);
+            });
+        });
+    });
+    report_proto_dialog(ctx, title, panel, screen);
+}
+
 /// v6 RS: the `.pv-scrim` tint behind a dialog (`--scrim`). It takes no clicks, so the windows behind still work as before.
-fn dialog_scrim(ctx: &egui::Context, title: &str, dark: bool) {
+pub(crate) fn dialog_scrim(ctx: &egui::Context, title: &str, dark: bool) {
     let screen = ctx.content_rect();
     egui::Area::new(egui::Id::unique(("dialog_scrim", title)))
         .order(egui::Order::Middle)
@@ -529,12 +575,16 @@ impl DialogUi<'_> {
         out.inner
     }
 
-    /// The fixed footer: a separator, then the buttons (which wrap to a second line when the
-    /// dialog is narrow; the middle then gets less height).
+    /// The fixed footer (`border-t flex justify-end gap-2`): a rule from edge to edge, then the buttons at the right end.
+    /// `add` gives the main button first: it stands last, at the right, with Cancel to its left. Buttons that do not fit wrap
+    /// to a second line; the middle then gets less height.
     pub fn footer<R>(&mut self, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         let top = self.ui.cursor().top();
-        self.ui.separator();
-        let r = add(self.ui);
+        let (gap, _) = self.ui.allocate_exact_size(egui::vec2(self.ui.available_width(), DIALOG_FOOTER_GAP), egui::Sense::hover());
+        let border = tokens(self.ui.visuals().dark_mode).border;
+        self.ui.painter().hline(gap.x_range().expand(SPACE_M), gap.top(), egui::Stroke::new(LINE_W, border));
+        // a layout whose rows run from the right: `horizontal_wrapped` inside it puts what is added first at the right end
+        let r = self.ui.with_layout(egui::Layout::top_down(egui::Align::Max), add).inner;
         let bottom = self.ui.min_rect().bottom();
         self.footer = Some(egui::Rect::from_min_max(
             egui::pos2(self.ui.min_rect().left(), top),

@@ -1,6 +1,7 @@
 //! Screen module `batch` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::v6::small_window;
 
 #[derive(Default)]
 pub struct BatchModalState {
@@ -17,10 +18,23 @@ pub struct BatchModalState {
     pub last_error: Option<String>,
     /// v6 E2: a recipe whose steps run on every file before it is written, and its file.
     pub recipe: Option<(PathBuf, micro_parquet::models::MacroRecipe)>,
+    /// "Include sub-folders" is unticked: only the files of the folder itself are converted.
+    pub top_folder_only: bool,
 }
 
-fn folder_text(p: &Option<PathBuf>) -> String {
-    p.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "Not chosen".to_string())
+mod words {
+    pub const TITLE: &str = "Batch folder converter";
+    pub const SOURCE: &str = "Source folder";
+    pub const TARGET: &str = "Target folder (mirrors sub-folders)";
+    pub const SUBFOLDERS: &str = "Include sub-folders";
+    pub const DIRECTION: &str = "Files to convert";
+    pub const TYPES: &str = "Column types";
+    pub const COMPRESSION: &str = "Compression";
+    pub const ZSTD: &str = "Archive (Zstd)";
+    pub const SNAPPY: &str = "Power BI (Snappy)";
+    pub const CONVERT: &str = "Convert";
+    pub const CANCEL: &str = "Cancel";
+    pub const CLOSE: &str = "Close";
 }
 
 impl MicroParquetApp {
@@ -38,44 +52,45 @@ impl MicroParquetApp {
             .get_or_insert(BatchSchemaStrategy::SmartSafeAutoDetect);
 
         // Esc closes it like the Close button (a running batch goes on), once no list or box has the keyboard
-        let mut close_clicked = !ctx.egui_wants_keyboard_input() && !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let mut close_clicked = small_window::esc_closes(ctx);
         // the choices the body edits and the footer's Start button reads
         let mut d = dir;
         let mut s = strat;
-        theme::modal("\u{E094} Batch folder converter")
-            .collapsible(false)
-            .default_width(theme::DIALOG_W_TOOL)
+        let mut open = true;
+        theme::modal(words::TITLE)
+            .small()
+            .open(&mut open)
             .show(ctx, |dlg| {
                 dlg.body(|ui| {
-                    ui.horizontal(|ui| {
-                        if ui.button("\u{E256} 1. Folder to read\u{2026}").clicked() {
-                            self.batch_modal.input_folder = rfd::FileDialog::new().pick_folder();
+                    if small_window::folder_field(ui, words::SOURCE, &mut self.batch_modal.input_folder) {
+                        if let Some(f) = rfd::FileDialog::new().pick_folder() {
+                            self.batch_modal.input_folder = Some(f);
                         }
-                        ui.label(folder_text(&self.batch_modal.input_folder));
-                    });
-                    ui.horizontal(|ui| {
-                        if ui.button("\u{E256} 2. Folder to write\u{2026}").clicked() {
-                            self.batch_modal.output_folder = rfd::FileDialog::new().pick_folder();
+                    }
+                    if small_window::folder_field(ui, words::TARGET, &mut self.batch_modal.output_folder) {
+                        if let Some(f) = rfd::FileDialog::new().pick_folder() {
+                            self.batch_modal.output_folder = Some(f);
                         }
-                        ui.label(folder_text(&self.batch_modal.output_folder));
+                    }
+                    small_window::block(ui, |ui| {
+                        let mut all = !self.batch_modal.top_folder_only;
+                        if crate::ui::kit::controls::checkbox(ui, &mut all, words::SUBFOLDERS).changed() {
+                            self.batch_modal.top_folder_only = !all;
+                        }
                     });
-
-                    ui.horizontal(|ui| {
-                        crate::ui::kit::controls::radio_value(ui, &mut d, BatchDirection::CsvToParquet, "CSV \u{2192} Parquet");
-                        crate::ui::kit::controls::radio_value(ui, &mut d, BatchDirection::ParquetToCsv, "Parquet \u{2192} CSV");
-                    });
+                    small_window::select(ui, words::DIRECTION, &mut d, &[(BatchDirection::CsvToParquet, "CSV \u{2192} Parquet"), (BatchDirection::ParquetToCsv, "Parquet \u{2192} CSV")]);
                     self.batch_modal.direction = Some(d);
 
                     if d == BatchDirection::CsvToParquet {
-                        crate::ui::kit::controls::radio_value(ui, 
+                        small_window::select(ui, words::COMPRESSION, &mut self.parquet_dialect, &[(ParquetDialect::ArchiveZstd, words::ZSTD), (ParquetDialect::PowerBiSnappy, words::SNAPPY)]);
+                        small_window::select(
+                            ui,
+                            words::TYPES,
                             &mut s,
-                            BatchSchemaStrategy::SmartSafeAutoDetect,
-                            "Detect the types (codes with leading zeros stay text)",
-                        );
-                        crate::ui::kit::controls::radio_value(ui, 
-                            &mut s,
-                            BatchSchemaStrategy::MasterSchemaTemplate,
-                            "Use a saved column set-up (.schema.json)",
+                            &[
+                                (BatchSchemaStrategy::SmartSafeAutoDetect, "Detect the types (codes with leading zeros stay text)"),
+                                (BatchSchemaStrategy::MasterSchemaTemplate, "Use a saved column set-up (.schema.json)"),
+                            ],
                         );
                         self.batch_modal.schema_strategy = Some(s);
                         if s == BatchSchemaStrategy::MasterSchemaTemplate {
@@ -230,14 +245,12 @@ impl MicroParquetApp {
 
                     ui.horizontal_wrapped(|ui| {
                         let run = ui
-                            .add_enabled(
-                                !needs_template && have_folders && !batch_running,
-                                egui::Button::new("\u{E3FE} Start"),
-                            )
+                            .add_enabled_ui(!needs_template && have_folders && !batch_running, |ui| theme::primary_button(ui, words::CONVERT))
+                            .inner
                             .on_disabled_hover_text(if needs_template {
                                 "Pick the .schema.json template first"
                             } else {
-                                "Choose the input and output folders first"
+                                "Choose the source and target folders first"
                             });
                         if run.clicked() {
                             if let (Some(in_dir), Some(out_dir)) = (
@@ -247,6 +260,7 @@ impl MicroParquetApp {
                                 let (dialect, mdy) = (self.parquet_dialect, self.batch_modal.mdy_dates_on_csv);
                                 let template = self.batch_modal.loaded_template.clone();
                                 let temp = self.paths.temp_dir.clone();
+                                let subfolders = !self.batch_modal.top_folder_only;
                                 let recipe = self.batch_modal.recipe.as_ref().map(|(_, r)| r.clone());
                                 self.jobs.submit(
                                     JobKey::unique(JobKind::Batch),
@@ -254,7 +268,7 @@ impl MicroParquetApp {
                                     true,
                                     move |ctx| {
                                         micro_parquet::batch::run_folder_mirror_batch_ctx(
-                                            &in_dir, &out_dir, d, s, template.as_ref(), dialect, mdy, &temp, recipe.as_ref(), ctx,
+                                            &in_dir, &out_dir, d, s, template.as_ref(), dialect, mdy, &temp, subfolders, recipe.as_ref(), ctx,
                                         )
                                         .map(|r| JobOutput::Batch(Box::new(r)))
                                     },
@@ -264,7 +278,8 @@ impl MicroParquetApp {
                                 self.status_message = "Batch started…".to_string();
                             }
                         }
-                        if ui.button("Close").clicked() {
+                        // closing does not stop a running batch (the status bar's Cancel does)
+                        if ui.button(if batch_running || self.batch_modal.last_report.is_some() { words::CLOSE } else { words::CANCEL }).clicked() {
                             close_clicked = true;
                         }
                     });
@@ -273,7 +288,7 @@ impl MicroParquetApp {
                 });
             });
 
-        if close_clicked {
+        if close_clicked || !open {
             self.batch_modal.open = false;
         }
     }

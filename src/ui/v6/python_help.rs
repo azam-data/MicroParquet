@@ -61,8 +61,10 @@ impl MicroParquetApp {
                 }
             });
             d.footer(|ui| {
-                packages = ui.button(words::PACKAGES).clicked();
-                close = ui.button(words::CLOSE).clicked();
+                ui.horizontal_wrapped(|ui| {
+                    packages = ui.button(words::PACKAGES).clicked();
+                    close = ui.button(words::CLOSE).clicked();
+                });
             });
         });
         if packages {

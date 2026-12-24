@@ -2922,9 +2922,9 @@ fn w10_a_filtered_chart_tab_and_a_project_keep_the_filter_and_old_charts_load_as
 // ================================================================================ W9: date comparisons by part
 
 /// The item `text` of the pop-up list that opened from `near`: the one whose box is nearest to it (a list opens below the box, or
-/// above it when there is no room below).
+/// above it or beside it when there is no room below).
 fn popup_item(p: &Painted, text: &str, near: egui::Rect) -> Option<egui::Rect> {
-    p.boxes.iter().filter(|(t, b)| t == text && b.center().x >= near.left() - 2.0 && b.center().x <= near.right() + 40.0 && *b != near).map(|(_, b)| *b).min_by(|a, b| (a.center().y - near.center().y).abs().total_cmp(&(b.center().y - near.center().y).abs()))
+    p.boxes.iter().filter(|(t, b)| t == text && b.center().x >= near.left() - 2.0 && b.center().x <= near.right() + 90.0 && *b != near).map(|(_, b)| *b).min_by(|a, b| (a.center().y - near.center().y).abs().total_cmp(&(b.center().y - near.center().y).abs()))
 }
 
 /// Chooses `to` in the operator list of condition `i` of the filter dialog, by real clicks.
