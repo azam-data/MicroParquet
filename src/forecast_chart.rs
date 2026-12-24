@@ -74,11 +74,32 @@ pub struct ForecastSpec {
     pub overlays: Vec<OverlaySpec>,
     /// A back-test error above this many % is called "not good".
     pub good_mape: f64,
+    /// v6 T4: the bands drawn around the forecast.
+    pub bands: ForecastBands,
+}
+
+/// The bands of a forecast (the prototype's Bands list).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ForecastBands {
+    #[default]
+    Both,
+    Only95,
+}
+
+impl ForecastBands {
+    pub const ALL: [ForecastBands; 2] = [ForecastBands::Both, ForecastBands::Only95];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ForecastBands::Both => "80% and 95%",
+            ForecastBands::Only95 => "95% only",
+        }
+    }
 }
 
 impl Default for ForecastSpec {
     fn default() -> Self {
-        ForecastSpec { horizon: 6, model: ModelPick::Auto, clean_outliers: true, show: ForecastShow::Total, overlays: Vec::new(), good_mape: 10.0 }
+        ForecastSpec { horizon: 6, model: ModelPick::Auto, clean_outliers: true, show: ForecastShow::Total, overlays: Vec::new(), good_mape: 10.0, bands: ForecastBands::Both }
     }
 }
 
@@ -193,6 +214,9 @@ pub fn apply_forecast(mut data: ChartData, fs: &ForecastSpec) -> Result<ChartDat
             series.push(format!("{} forecast (estimate)", name));
             values.push(ahead_row(total, &|k| total.point[k], last));
             for (label, i) in [("80% low", 0usize), ("80% high", 1), ("95% low", 2), ("95% high", 3)] {
+                if fs.bands == ForecastBands::Only95 && i < 2 {
+                    continue;
+                }
                 series.push(format!("{} (estimate)", label));
                 values.push(ahead_row(total, &|k| total.bands[k][i], last));
             }
@@ -211,7 +235,11 @@ pub fn apply_forecast(mut data: ChartData, fs: &ForecastSpec) -> Result<ChartDat
             }
         }
     }
-    notes.insert(0, "Forecast: an estimate from past months, not a result. The bands are the range the model expects 8 times in 10 and 19 times in 20.".to_string());
+    let range = match fs.bands {
+        ForecastBands::Both => "The bands are the range the model expects 8 times in 10 and 19 times in 20.",
+        ForecastBands::Only95 => "The band is the range the model expects 19 times in 20.",
+    };
+    notes.insert(0, format!("Forecast: an estimate from past months, not a result. {range}"));
     let rows: Vec<Vec<u64>> = values.iter().map(|_| vec![0u64; width]).collect();
     data.categories = cats.clone();
     data.kept_categories = cats;

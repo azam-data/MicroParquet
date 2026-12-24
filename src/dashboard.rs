@@ -1161,7 +1161,7 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
             let build = crate::pivot_table::build_pivot(lf.clone(), &spec)?;
             let nested = if spec.layout.is_grouped() && !spec.rows.is_empty() { Some(crate::pivot_view::build_nested(lf, &spec)?) } else { None };
             // RS: an average of a column the owner marked Rate % is a percent, with its sign in the heading
-            let roles = crate::treat_as::Roles::of_source(base);
+            let roles = crate::treat_as::Roles::of_source(base).with_linked(&spec.model_fields);
             let kind = |v: &PivotValue| match cell_kind(v) {
                 CellKind::Plain if v.time.is_none() && v.agg != PivotAgg::Formula && roles.marked_rate(&v.field) => CellKind::Share,
                 k => k,

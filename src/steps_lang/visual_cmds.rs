@@ -19,7 +19,9 @@ pub fn defaults() -> Map<String, Value> {
     for f in ["time", "category_model", "series_model", "facet_model", "forecast", "target", "python", "style"] {
         m.entry(f).or_insert(Value::Null);
     }
-    m.entry("annotations").or_insert(json!([]));
+    for f in ["annotations", "value_models"] {
+        m.entry(f).or_insert(json!([]));
+    }
     for f in ["sort_ascending", "average_line", "trend", "bullet"] {
         m.entry(f).or_insert(json!(false));
     }
@@ -50,7 +52,8 @@ pub static KIND: Kind = Kind {
         ("top_n", "whole number", "How many groups are drawn (0: all)."),
         ("title", "text", "The chart's title; empty: the automatic one."),
         ("style", "\"ExecutiveClean\", \"DenseAnalytical\", \"EditorialMinimal\" or none", "v6 Q3: the Style Preset; the Visuals page draws the chart as the prototype does. None: the chart studio's look."),
-        ("bullet", "true or false", "v6 Q3: a horizontal bar chart drawn as a bullet chart (a target tick at the average of the bars)."),
+        ("bullet", "true or false", "v6 Q3: a horizontal bar chart drawn as a bullet chart (a target tick on each bar: the second measure; without one the target or average line; without those the average of the bars)."),
+        ("value_models", "list of records", "v6 T4: the values read from linked tables, as the Model page links them. Empty: all from the chart's own table."),
         ("python", "record or none", "v6 P3: a Python chart: {script = \"...\", tables = []}. The script draws with matplotlib or seaborn and ends with pivotry.show(fig); the settings above are then not used. Its last picture is kept in the project, not written here."),
     ],
     example_add: r#"Visual.Add("Balance by bucket", "Deposits", category = "Bucket", value = "Balance", agg = "Sum")"#,

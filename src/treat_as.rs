@@ -122,6 +122,24 @@ impl Roles {
 }
 
 impl Roles {
+    /// The roles with those of the linked columns `fields` ("Branch master \u{b7} Rate"), as their own tables mark them (v6 T4).
+    /// The tables are read from the open project's model.
+    pub fn with_linked(mut self, fields: &[crate::model::ModelFieldRef]) -> Roles {
+        let Some(scope) = crate::model::scope().filter(|_| !fields.is_empty()) else { return self };
+        for f in fields {
+            let table = scope.links.iter().find(|l| l.link.data_tab == f.data_tab && l.link.lookup_tab == f.lookup_tab).and_then(|l| l.lookup.as_ref());
+            if let Some(how) = table.and_then(|t| Roles::of_source(&t.source).chosen(&f.column)) {
+                self.0.insert(f.name.clone(), how);
+            }
+        }
+        self
+    }
+
+    /// Whether a linked column is a rate: its own table's mark, else the column's name (never the table's: "Rate table \u{b7} Limit").
+    pub fn linked_is_rate(&self, f: &crate::model::ModelFieldRef) -> bool {
+        is_rate(self.chosen(&f.name), &f.column)
+    }
+
     /// A column the owner marked Rate % (not a name guess): shown in percent wherever it is shown.
     pub fn marked_rate(&self, col: &str) -> bool {
         self.chosen(col) == Some(TreatAs::Rate)

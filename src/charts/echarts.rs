@@ -361,7 +361,7 @@ fn category_axis(env: &Env, grid: usize, cats: &[String], horizontal: bool, show
             let pl = super::catlabels::plan(cats, band, &wf, t::tick_pt() * 1.3);
             label["overflow"] = json!("truncate");
             label["ellipsis"] = json!(super::catlabels::ELLIPSIS.to_string());
-            label["width"] = json!((band - super::catlabels::GAP_PX).max(10.0).round());
+            label["width"] = json!((band * if pl.periods { pl.step as f32 } else { 1.0 } - super::catlabels::GAP_PX).max(10.0).round());
             label["interval"] = json!(pl.step.saturating_sub(1));
         }
     }

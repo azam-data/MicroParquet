@@ -506,6 +506,11 @@ impl DrillLevel {
         Self { name: f.name.clone(), part: None, model: Some(f.clone()) }
     }
 
+    /// The level's name on the Visuals page: a linked column without its table ("Region"), as the prototype writes it.
+    pub fn short(&self) -> &str {
+        self.model.as_ref().map(|m| m.column.as_str()).unwrap_or(&self.name)
+    }
+
     /// The condition "this field is `value`" (the text a mark's category shows; "(blank)" is the blank rows).
     pub fn condition(&self, value: &str, keep: bool) -> FilterCondition {
         let blank = value == crate::pivot_table::BLANK_LABEL;
@@ -679,9 +684,15 @@ pub struct ChartSpec {
     /// (`charts::visual_draw`). `None` = the chart studio's look.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<StylePreset>,
-    /// A bullet chart: horizontal bars, each with the target tick at the average of the bars (the prototype's Bullet).
+    /// A bullet chart: horizontal bars, each with a target tick: the second measure (a target column, one number per bar), else
+    /// the chart's target or average line, else the average of the bars.
     #[serde(skip_serializing_if = "is_false")]
     pub bullet: bool,
+
+    // ---- v6 T4 (format 20) ----
+    /// The linked tables' columns the values (or their weights) read: what `category_model` is for the category.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub value_models: Vec<crate::model::ModelFieldRef>,
 }
 
 /// The Style Preset of the prototype's Format tab.
@@ -828,6 +839,7 @@ impl Default for ChartSpec {
             python: None,
             style: None,
             bullet: false,
+            value_models: Vec::new(),
         }
     }
 }
@@ -868,6 +880,13 @@ impl ChartSpec {
             }
         }
         out
+    }
+
+    /// The linked columns the chart's values, weights or size read (v6 T4): only those a measure still names.
+    pub fn value_model_fields(&self) -> Vec<crate::model::ModelFieldRef> {
+        let ms = self.measure_list();
+        let used = |n: &str| ms.iter().chain(self.size.iter()).any(|m| m.column.as_deref() == Some(n) || m.weight.as_deref() == Some(n));
+        self.value_models.iter().filter(|f| used(&f.name)).cloned().collect()
     }
 
     /// Drops a date part or lookup field whose field is no longer the category, series or facet (another column was picked).
@@ -948,7 +967,7 @@ impl ChartSpec {
             (self.kind == ChartKind::Donut) as u8,
             // the date parts (W2): their calendar changes the numbers
             self.date_fields(),
-            self.model_fields(),
+            (self.model_fields(), self.value_model_fields()),
             self.series_order,
             self.facet_order,
             // W6: the level, the path and the chart's own filters decide which rows are read
@@ -967,12 +986,12 @@ impl ChartKind {
     /// Why this kind of chart has no drill; `None` when it has (column, bar, stacked, grouped, line, area, donut, heatmap).
     pub fn drill_reason(self) -> Option<&'static str> {
         match self {
-            ChartKind::Bar | ChartKind::Line | ChartKind::Area | ChartKind::Donut | ChartKind::Heatmap => None,
+            ChartKind::Bar | ChartKind::Line | ChartKind::Area | ChartKind::Donut | ChartKind::Heatmap | ChartKind::Treemap => None,
             ChartKind::Scatter | ChartKind::Bubble => Some("A scatter or bubble chart draws single rows, not groups, so there is nothing to drill into."),
             ChartKind::Histogram => Some("A histogram draws ranges of one number, not groups, so there is nothing to drill into."),
             ChartKind::BoxPlot => Some("A box plot draws the spread of the rows of each group, so there is nothing to drill into."),
             ChartKind::Waterfall => Some("A waterfall draws steps that add up to a total, so a step is not a group to drill into."),
-            ChartKind::Sankey | ChartKind::Treemap => Some("This chart is drawn only in the HTML page, which has no drill."),
+            ChartKind::Sankey => Some("This chart is drawn only in the HTML page, which has no drill."),
         }
     }
 }

@@ -195,7 +195,11 @@ fn compute_base(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
             .collect();
         crate::pivot_time::stock_warnings_for(lf.clone(), &spec.data_tab, &plain)?
     };
-    // lookup fields (M1) are text, with "(no match)" for a key with no lookup row
+    // lookup fields (M1) are text, with "(no match)" for a key with no lookup row; the ones that are values keep their type (T4)
+    let labels = spec.model_fields();
+    if let Some(f) = spec.value_model_fields().iter().find(|f| labels.contains(f)) {
+        bail!("Chart: '{}' is a label and a value of this chart at the same time. Take it off one of them.", f.name);
+    }
     let lf = crate::model::with_lookup_columns(lf, &chart_lookup_wants(spec), "Chart")?;
     let mut data = compute_on(lf, spec)?;
     data.notes.extend(warnings);
@@ -507,7 +511,10 @@ pub fn chart_from_pivot(lf: LazyFrame, pivot: &crate::models::PivotSpec) -> Resu
 
 /// The lookup fields of a chart as columns to add.
 pub fn chart_lookup_wants(spec: &ChartSpec) -> Vec<crate::model::LookupWant> {
-    spec.model_fields().into_iter().map(|f| crate::model::LookupWant { out: f.name.clone(), field: f, as_: crate::model::LookupAs::Text, unmatched_out: None, blank_key_out: None }).collect()
+    use crate::model::LookupAs;
+    let labels = spec.model_fields().into_iter().map(|f| (f, LookupAs::Text));
+    let values = spec.value_model_fields().into_iter().map(|f| (f, LookupAs::Raw));
+    labels.chain(values).map(|(f, as_)| crate::model::LookupWant { out: f.name.clone(), field: f, as_, unmatched_out: None, blank_key_out: None }).collect()
 }
 
 /// The chart of a table that already has the chart's date parts as columns (a facet's panel).

@@ -20,7 +20,8 @@ pub mod words {
     pub const SORT_DOWN: &str = "Sort \u{25bc}";
     pub const SORT_UP: &str = "Sort \u{25b2}";
     pub const SHOW_TABLE: &str = "Show Data Table";
-    pub const POP_OUT: &str = "\u{29c9} Pop out";
+    /// "⧉ Pop out": the prototype's ⧉ is drawn with the icon font's two squares, as on the PDF import page (the text font has no ⧉).
+    pub const POP_OUT: &str = "\u{E1CA} Pop out";
     pub const EXPORT: &str = "Export \u{25be}";
     pub const COPY_JSON: &str = "Copy JSON";
     pub const TO_DASHBOARD: &str = "Send to Dashboard";
@@ -323,7 +324,7 @@ impl MicroParquetApp {
 
         // the right group, from the right edge
         let can_pop = !ui.ctx().embed_viewports();
-        let popped = self.shell6.visuals_page.popped.is_some();
+        let popped = self.tabs.get(self.active_tab).is_some_and(|t| self.shell6.visuals_page.popped.contains(&t.id));
         let other_off = |act: &VisAct| -> Option<&'static str> {
             match act {
                 VisAct::ToDashboard | VisAct::ToReport if read_only => Some(words::READ_ONLY),
@@ -434,7 +435,7 @@ impl MicroParquetApp {
             extra_y += ng.size().y;
         }
         let chart_rect = egui::Rect::from_min_max(egui::pos2(body.left(), extra_y + theme::VIS_HEAD_GAP), body.max);
-        let popped = self.shell6.visuals_page.popped == Some(entry.id);
+        let popped = self.shell6.visuals_page.popped.contains(&entry.id);
         if popped {
             let g = galley(ui, words::POPPED, theme::PIV_CARD_NAME, theme::family_medium(), c.muted, Some(chart_rect.width()));
             ui.painter().galley(chart_rect.center() - g.size() * 0.5, g, c.muted);
@@ -469,10 +470,11 @@ impl MicroParquetApp {
             return vis::type_word(spec).to_string();
         }
         let mut s = format!("{} \u{b7} X: {}", vis::type_word(spec), vis::level_text(spec));
-        let left = vis::value_of(spec, 0).map(|m| m.column.unwrap_or_else(|| "Rows".to_string())).unwrap_or_default();
+        let left = vis::value_of(spec, 0).map(|m| vis::value_word(spec, &m)).unwrap_or_default();
         s.push_str(&format!(" \u{b7} Left Y: {left}"));
         if let Some(r) = vis::value_of(spec, 1) {
-            s.push_str(&format!(" \u{b7} Right Y: {} ({})", r.column.unwrap_or_default(), vis::agg_word(r.agg)));
+            let what = if vis::is_bullet(spec) { "Target" } else { "Right Y" };
+            s.push_str(&format!(" \u{b7} {what}: {} ({})", vis::value_word(spec, &r), vis::agg_word(r.agg)));
         }
         if self.shell6.visuals_page.click_drill {
             s.push_str(&format!(" \u{b7} {}", words::DRILL_HINT));
@@ -509,6 +511,7 @@ impl MicroParquetApp {
         let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: true, colours: None };
         let data = info.data.clone();
         let dimmed = info.closed.is_some();
+        let rect = self.visual_notes(ui, rect, &data);
         let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
         sub.set_clip_rect(rect.intersect(ui.clip_rect()));
         if dimmed {
@@ -516,6 +519,25 @@ impl MicroParquetApp {
         }
         // v6 V2: the chart's text grows with the card, as the prototype's 780-wide drawing does
         micro_parquet::charts::tokens::with_view_box(theme::VIS_CHART_VIEW_BOX_W, || crate::ui::chart_render::show_chart_with(&mut sub, egui::Id::unique(("visual", id)), &data, &opts, Some(rect.height()), Some(&drill)).action)
+    }
+
+    /// v6 T4: what the calculation says about the chart (the forecast's back-test error, a stock added over dates, blanks left out), as
+    /// muted lines under it, the whole text on hover. The callout is written on the chart itself. Returns the room left for the chart.
+    fn visual_notes(&mut self, ui: &mut egui::Ui, rect: egui::Rect, data: &micro_parquet::charts::data::ChartData) -> egui::Rect {
+        let drawn = micro_parquet::charts::calc::annotation_lines(data);
+        let notes: Vec<&str> = data.notes.iter().filter(|n| !(n.starts_with('[') && drawn.contains(n))).map(String::as_str).collect();
+        if notes.is_empty() {
+            return rect;
+        }
+        let ink = colours(self.dark_mode).c.muted;
+        let mut job = egui::text::LayoutJob::simple(notes.join(" \u{b7} "), egui::FontId::proportional(theme::VIS_SUBTITLE), ink, rect.width());
+        job.wrap.max_rows = theme::VIS_NOTE_ROWS;
+        let g = ui.painter().layout_job(job);
+        let r = egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - g.size().y), egui::vec2(rect.width(), g.size().y));
+        ui.painter().galley(r.min, g, ink);
+        ui.interact(r, ui.scope_id().with("vis_notes"), egui::Sense::hover()).on_hover_text(notes.join("\n"));
+        self.shell6.visuals_page.notes = notes.join("\n");
+        egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), r.top() - theme::VIS_HEAD_GAP))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -628,7 +650,11 @@ impl MicroParquetApp {
                 }
             }
             VisAct::ToggleClickDrill => self.shell6.visuals_page.click_drill = !self.shell6.visuals_page.click_drill,
-            VisAct::PopOut => self.shell6.visuals_page.popped = active,
+            VisAct::PopOut => {
+                if let Some(id) = active.filter(|id| !self.shell6.visuals_page.popped.contains(id)) {
+                    self.shell6.visuals_page.popped.push(id);
+                }
+            }
             VisAct::ToggleTable => {
                 if let Some(info) = active.and_then(|id| self.chart_tabs.get_mut(&id)) {
                     info.show_table = !info.show_table;
@@ -768,22 +794,29 @@ impl MicroParquetApp {
         Ok(id)
     }
 
-    /// The pop-out window of the visual (a native window; closing it brings the visual back to the page).
+    /// The pop-out windows of the visuals (native windows, one for each; closing one brings its visual back to the page).
     pub(crate) fn render_visual_popout(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.shell6.visuals_page.popped else { return };
-        if !self.chart_tabs.contains_key(&id) {
-            self.shell6.visuals_page.popped = None;
-            return;
+        for id in self.visual_popout_ids() {
+            self.visual_popout_window(ctx, id);
         }
+    }
+
+    /// The visuals in windows of their own; a deleted one goes out of the list.
+    pub(crate) fn visual_popout_ids(&mut self) -> Vec<u64> {
+        self.shell6.visuals_page.popped.retain(|id| self.chart_tabs.contains_key(id));
+        self.shell6.visuals_page.popped.clone()
+    }
+
+    fn visual_popout_window(&mut self, ctx: &egui::Context, id: u64) {
         let title = self.tabs.iter().find(|t| t.id == id).map(|t| t.title.clone()).unwrap_or_default();
         let builder = egui::ViewportBuilder::default()
             .with_title(format!("{} \u{2014} {}", micro_parquet::edition::APP_NAME, title))
             .with_inner_size(theme::VIS_POPOUT_SIZE)
             .with_min_inner_size(theme::VIS_POPOUT_MIN)
             .with_resizable(true);
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("visual_popout"), builder, |ui, class| {
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(("visual_popout", id)), builder, |ui, class| {
             if class == egui::ViewportClass::EmbeddedWindow || ui.input(|i| i.viewport().close_requested()) {
-                self.shell6.visuals_page.popped = None;
+                self.shell6.visuals_page.popped.retain(|x| *x != id);
                 return;
             }
             self.visual_popout_ui(ui, id);

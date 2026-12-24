@@ -632,3 +632,12 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 3. Totals: Top moves the Grand total. Repeat Labels, Heatmap, Sparklines each change the picture.
 4. Click a value chip: Show Values As, Scale Unit and Decimals change that value only.
 5. Save, close, reopen: the pivot looks the same. A project saved by the last build is refused (new format 19).
+
+## T4: linked fields, Bullet, Pop out, Analytics
+1. Visuals: with linked tables on the Model page, the field list shows them. Put a linked text field on X and Balance on Y.
+2. Put a linked rate on Y: it says WAVG. Compare one bar with a pivot of the same fields.
+3. Bullet: put a target rate or budget on "Target (Bullet Tick)". Each bar has its own tick; hover shows % of target.
+4. Pop out two visuals: two windows open. Close one: it comes back to the page.
+5. Line chart with a date's Month-Year on X: Analytics ▸ Forecast; change Bands to "95% only". The back-test error is under the chart.
+6. Bar chart: Reference Line draws the average as a dashed line.
+7. A project saved by the last build is refused (new format 20).

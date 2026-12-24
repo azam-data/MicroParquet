@@ -74,6 +74,11 @@ pub fn is_combo(spec: &ChartSpec) -> bool {
     spec.panels.len() == 2 && spec.panels[0].kind == ChartKind::Bar && spec.panels[1].kind == ChartKind::Line && spec.measures.len() >= 2
 }
 
+/// A bullet chart: a second value, when it has one, is its target (one number for each bar).
+pub fn is_bullet(spec: &ChartSpec) -> bool {
+    type_of(spec) == Some(VisualType::Bullet)
+}
+
 /// What a visual still needs before it can be drawn (U2): a field on the X axis, a Left Y value, and a combo's Right Y value. `None` when it can be drawn; a Python chart always can.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {
@@ -131,7 +136,8 @@ pub fn set_type(spec: &mut ChartSpec, t: VisualType, y2: Option<MeasureSpec>) ->
         spec.panels = vec![PanelSpec { kind: ChartKind::Bar, measures: vec![0], title: String::new(), single: false }, PanelSpec { kind: ChartKind::Line, measures: vec![1], title: String::new(), single: false }];
         return Ok(());
     }
-    if is_combo(spec) {
+    // the line of a combo and the target of a bullet belong to their own type
+    if is_combo(spec) || (is_bullet(spec) && t != VisualType::Bullet) {
         spec.panels.clear();
         let mut ms = spec.measure_list();
         ms.truncate(1);
@@ -150,6 +156,13 @@ pub fn set_type(spec: &mut ChartSpec, t: VisualType, y2: Option<MeasureSpec>) ->
     spec.kind = kind;
     spec.horizontal = horizontal;
     spec.bullet = t == VisualType::Bullet;
+    // what the new type can't draw goes with the old one (Undo brings it back): a forecast needs a line, a target line an axis
+    if t != VisualType::Line {
+        spec.forecast = None;
+    }
+    if matches!(t, VisualType::Donut | VisualType::Treemap | VisualType::Waterfall) {
+        spec.target = None;
+    }
     // the prototype's waterfall: the first bar, every step after it, and the total worked out at the end
     if t == VisualType::Waterfall {
         spec.waterfall = super::spec::WaterfallMode::StartSteps;
@@ -166,7 +179,9 @@ fn set_measures(spec: &mut ChartSpec, ms: Vec<MeasureSpec>) {
         spec.weight = m0.weight.clone();
         spec.time = m0.time;
     }
-    spec.measures = if ms.len() > 1 { ms } else { Vec::new() };
+    // one plain measure is the old fields; a rate keeps its place in the list, which says it is a percentage
+    spec.measures = if ms.len() > 1 || ms.first().is_some_and(|m| m.pct) { ms } else { Vec::new() };
+    spec.value_models = spec.value_model_fields();
 }
 
 // ------------------------------------------------------------------------------------------ the X hierarchy
@@ -242,7 +257,7 @@ pub fn drill_up(spec: &mut ChartSpec) -> bool {
 
 /// "Level: Region" with the value drilled into: "Level: Branch (Dhaka)".
 pub fn level_text(spec: &ChartSpec) -> String {
-    let name = spec.current_level().map(|l| l.name.clone()).unwrap_or_else(|| spec.category.clone());
+    let name = spec.current_level().cloned().unwrap_or_else(|| base_level(spec)).short().to_string();
     match spec.drill_path.last() {
         Some((_, v)) => format!("{name} ({v})"),
         None => name,
@@ -263,7 +278,25 @@ pub fn measure_for(column: &str, is_rate: bool, weight: Option<String>) -> Resul
     Ok(MeasureSpec { column: Some(column.to_string()), agg: ChartAgg::Sum, ..Default::default() })
 }
 
-/// The left (`slot` 0) or right (1) value. Setting the right one makes the chart a combo.
+/// The left (`slot` 0) or right (1) value from the linked column `field` (v6 T4), or from the chart's own table (`None`).
+pub fn set_value_from(spec: &mut ChartSpec, slot: usize, m: MeasureSpec, field: Option<crate::model::ModelFieldRef>) -> Result<(), String> {
+    if let Some(f) = field {
+        if x_levels(spec).iter().any(|l| l.name == f.name) {
+            return Err(format!("'{}' is on the X axis already. Take it off there first.", f.name));
+        }
+        spec.value_models.retain(|x| x.name != f.name);
+        spec.value_models.push(f);
+    }
+    set_value(spec, slot, m)
+}
+
+/// The name of a value for the page: a linked column without its table ("Limit"), as the prototype writes it.
+pub fn value_word(spec: &ChartSpec, m: &MeasureSpec) -> String {
+    let Some(c) = &m.column else { return "Rows".to_string() };
+    spec.value_models.iter().find(|f| f.name == *c).map(|f| f.column.clone()).unwrap_or_else(|| c.clone())
+}
+
+/// The left (`slot` 0) or right (1) value. Setting the right one makes the chart a combo; on a bullet chart it is the target.
 pub fn set_value(spec: &mut ChartSpec, slot: usize, m: MeasureSpec) -> Result<(), String> {
     let mut ms = spec.measure_list();
     if slot == 0 {
@@ -279,6 +312,9 @@ pub fn set_value(spec: &mut ChartSpec, slot: usize, m: MeasureSpec) -> Result<()
         ms.push(m);
     }
     set_measures(spec, ms);
+    if is_bullet(spec) {
+        return Ok(());
+    }
     set_type(spec, VisualType::Combo, None)
 }
 
@@ -305,7 +341,7 @@ pub fn clear_right(spec: &mut ChartSpec) {
 /// The value on the left (0) or right (1) axis, if any.
 pub fn value_of(spec: &ChartSpec, slot: usize) -> Option<MeasureSpec> {
     let ms = spec.measure_list();
-    if slot == 1 && !is_combo(spec) {
+    if slot == 1 && !is_combo(spec) && !is_bullet(spec) {
         return None;
     }
     ms.get(slot).cloned().filter(|m| m.column.is_some() || m.agg == ChartAgg::Count)
@@ -380,24 +416,50 @@ pub fn top_choice(spec: &ChartSpec) -> usize {
 }
 
 pub fn set_top(spec: &mut ChartSpec, n: usize) {
-    spec.top_n = if n == 0 { DEFAULT_TOP_N } else { n };
+    // on a date axis "All" is every period: none may be folded into "Other"
+    let dates = x_levels(spec).first().is_some_and(|l| l.part.is_some());
+    spec.top_n = match n {
+        0 if dates => FORECAST_MONTHS,
+        0 => DEFAULT_TOP_N,
+        n => n,
+    };
 }
 
 // ------------------------------------------------------------------------------------------ analytics
 
-/// The forms the average and trend lines are drawn on: columns and lines on one value axis.
-fn analytics_form(spec: &ChartSpec) -> bool {
-    matches!(spec.kind, ChartKind::Bar | ChartKind::Line | ChartKind::Area) && !spec.horizontal && spec.facet.is_none()
+/// The forms a reference line is drawn on: bars, columns and lines on one value axis.
+fn reference_form(spec: &ChartSpec) -> bool {
+    matches!(spec.kind, ChartKind::Bar | ChartKind::Line | ChartKind::Area) && spec.facet.is_none()
 }
 
-/// Why the average line or the trend cannot be drawn on this chart; `None` when it can.
-pub fn analytics_reason(spec: &ChartSpec) -> Option<&'static str> {
-    if analytics_form(spec) {
-        None
+/// The forms the trend is drawn on: columns and lines, left to right.
+fn trend_form(spec: &ChartSpec) -> bool {
+    reference_form(spec) && !spec.horizontal
+}
+
+/// Why a reference line (the average or a target) cannot be drawn on this chart; `None` when it can.
+pub fn reference_reason(spec: &ChartSpec) -> Option<&'static str> {
+    (!reference_form(spec)).then_some("A reference line is drawn on column, bar, bullet, line and combo charts (not on donuts, treemaps, waterfalls or small multiples).")
+}
+
+/// Why the trend cannot be drawn on this chart; `None` when it can.
+pub fn trend_reason(spec: &ChartSpec) -> Option<&'static str> {
+    (!trend_form(spec)).then_some("The trend is drawn on column, line and combo charts (not on bars, donuts, treemaps, waterfalls or small multiples).")
+}
+
+/// Why a forecast cannot be drawn on this chart as it is; `None` when it can be tried (the engine checks the months).
+pub fn forecast_reason(spec: &ChartSpec) -> Option<&'static str> {
+    if spec.kind != ChartKind::Line || !spec.panels.is_empty() {
+        Some("A forecast continues a line. Pick the Line chart, with a date's Month-Year on the X axis.")
+    } else if spec.measure_list().len() > 1 || spec.facet.is_some() {
+        Some("A forecast works on one value and no small multiples.")
     } else {
-        Some("The average and trend lines are drawn on column and line charts (not on bars, donuts, waterfalls or small multiples).")
+        None
     }
 }
+
+/// The most months a line with a forecast reads before the rest would be folded into "Other" (which is not a month).
+pub const FORECAST_MONTHS: usize = 240;
 
 /// Each category's total over the series as shown, with "Other" left out (it folds many categories into one).
 fn category_totals(data: &ChartData) -> Vec<Option<f64>> {
@@ -447,7 +509,7 @@ pub fn trend_values(values: &[Option<f64>]) -> Option<Vec<f64>> {
 /// The data with the average line among its reference lines when the chart asks for one (the layout draws it like any
 /// reference line, so the screen, the PDF and the pictures all have it).
 pub fn with_average_line(data: &ChartData) -> Cow<'_, ChartData> {
-    if !data.spec.average_line || !analytics_form(&data.spec) {
+    if !data.spec.average_line || !reference_form(&data.spec) {
         return Cow::Borrowed(data);
     }
     let Some(avg) = average_of(data) else {
@@ -460,7 +522,7 @@ pub fn with_average_line(data: &ChartData) -> Cow<'_, ChartData> {
 
 /// The trend line over the marks of the first series of the first panel, dashed, with "Trend" at its end.
 pub fn trend_overlay(mut out: ChartLayout, data: &ChartData, opts: &super::layout::LayoutOpts, m: &dyn Measure) -> ChartLayout {
-    if !data.spec.trend || !analytics_form(&data.spec) || out.message.is_some() {
+    if !data.spec.trend || !trend_form(&data.spec) || out.message.is_some() {
         return out;
     }
     let Some(panel) = out.panels.first().cloned() else { return out };
@@ -485,13 +547,17 @@ pub fn trend_overlay(mut out: ChartLayout, data: &ChartData, opts: &super::layou
     }
     let ink = t::ink(out.dark);
     let col = Color32::from_rgb((ink.ink >> 16) as u8, (ink.ink >> 8) as u8, ink.ink as u8);
+    // the prototype's look (teal, 1.8 wide, dashed 6 3) on a chart with a Style Preset, scaled with the chart as its other lines are
+    let proto = super::visual_draw::applies(data);
+    let k = if proto { (panel.plot.height() / (t::proto::VIEW_H - t::proto::PAD_T - t::proto::PAD_B)).max(0.5) } else { 1.0 };
+    let col = if proto { Color32::from_rgb((t::proto::TREND >> 16) as u8, (t::proto::TREND >> 8) as u8, t::proto::TREND as u8) } else { col };
     let (a, b) = (pts[0], pts[pts.len() - 1]);
     let len = a.distance(b);
-    let (dash, gap) = (6.0_f32, 4.0_f32);
+    let (w, dash, gap) = if proto { (t::proto::TREND_W * k, t::proto::TREND_DASH * k, t::proto::TREND_GAP * k) } else { (1.5, 6.0, 4.0) };
     let mut s = 0.0_f32;
     while s < len {
         let e = (s + dash).min(len);
-        out.prims.push(Prim::Line { a: a.lerp(b, s / len), b: a.lerp(b, e / len), w: 1.5, col });
+        out.prims.push(Prim::Line { a: a.lerp(b, s / len), b: a.lerp(b, e / len), w, col });
         s = e + gap;
     }
     let pt = t::LABEL_PT;

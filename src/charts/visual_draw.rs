@@ -29,7 +29,8 @@ fn rgb(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
-/// True when the chart is drawn here: it has a Style Preset, is one of the eight types, has one value (or is a combo), no Series,
+/// True when the chart is drawn here: it has a Style Preset, is one of the eight types, has one value (or is a combo, or a bullet
+/// with its target), no Series,
 /// no small multiples, no forecast and is not a Python picture.
 pub fn applies(data: &ChartData) -> bool {
     let s = &data.spec;
@@ -40,7 +41,7 @@ pub fn applies(data: &ChartData) -> bool {
         && s.series.is_none()
         && data.series.iter().all(|x| x.is_empty())
         && vis::type_of(s).is_some()
-        && (data.measure_count() == 1 || vis::is_combo(s))
+        && (data.measure_count() == 1 || vis::is_combo(s) || (vis::is_bullet(s) && data.measure_count() == 2))
 }
 
 /// The colour of category `i` named `name`: the owner's pick, else the prototype's teal palette in order; a Highlight Focus dims
@@ -478,6 +479,8 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
         Some(st) => st.iter().flat_map(|s| [scaled(s.base, vk1, opts), scaled(s.top, vk1, opts)]).collect(),
         None => vals.iter().filter_map(|(_, v)| *v).collect(),
     };
+    // a reference line past the bars is drawn at its own height, so the axis reaches it
+    let span: Vec<f64> = if is_wf { span } else { span.into_iter().chain(spec.ref_lines.iter().filter(|r| r.panel == 0).map(|r| scaled(r.value, vk1, opts))).collect() };
     let (lo1, hi1) = range(&span, p::HEADROOM);
     // the right axis (combo): a rate runs to at least 10%
     let right: Vec<(String, Option<f64>)> = if combo { items(data, 1) } else { Vec::new() };
@@ -540,6 +543,9 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
     let mut line_pts: Vec<(usize, f32, f32, f64, Fmt, usize)> = Vec::new();
     let cat_w = (step_x - 6.0).max(12.0);
     let bold_text = pen.text;
+    // periods are written in full, every n-th when they don't all fit (v6 T4); other names are cut to their column
+    let cat_pt = pen.pt(p::CATEGORY_PT);
+    let periods = super::catlabels::plan(&data.categories, step_x * pen.s, &|s: &str| pen.m.size(s, cat_pt, false).x, 0.0);
     if let Some(st) = &steps {
         for (i, sp) in st.iter().enumerate() {
             let cx = pad_l + step_x * i as f32 + step_x / 2.0;
@@ -593,7 +599,10 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
                     }
                 }
             }
-            let shown = fit_text(cat, cat_w * pen.s, &|s: &str| pen.m.size(s, pen.pt(p::CATEGORY_PT), false).x);
+            if periods.periods && !periods.shows(i) {
+                continue;
+            }
+            let shown = if periods.periods { cat.clone() } else { fit_text(cat, cat_w * pen.s, &|s: &str| pen.m.size(s, pen.pt(p::CATEGORY_PT), false).x) };
             pen.put(&shown, p::CATEGORY_PT, false, cx, vh - pad_b + p::CATEGORY_DY, Align::Middle, pen.text, Role::Category);
         }
     }
@@ -834,7 +843,20 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
     }
     let vals: Vec<(String, Option<f64>)> = raw.iter().map(|(c, v)| (c.clone(), v.map(|x| scaled(x, vk, opts)))).collect();
     let nums: Vec<f64> = vals.iter().filter_map(|(_, v)| *v).collect();
-    let (lo, hi) = range(&nums, p::HEADROOM_BAR);
+    // the target of each bar (a bullet): its own column, else the chart's target or average line, else the bars' average
+    let refs: Vec<(String, f64, super::spec::Status)> = data.spec.ref_lines.iter().filter(|r| r.panel == 0).map(|r| (if r.label.is_empty() { "Line".to_string() } else { r.label.clone() }, scaled(r.value, vk, opts), r.status)).collect();
+    let own = bullet && data.measure_count() == 2;
+    let same_unit = value_kind(&data.spec, 1) == vk;
+    let average = if nums.is_empty() { 0.0 } else { nums.iter().sum::<f64>() / nums.len() as f64 };
+    let targets: Vec<Option<f64>> = if own {
+        items(data, 1).into_iter().map(|(_, v)| v.filter(|_| same_unit).map(|x| scaled(x, vk, opts))).collect()
+    } else if bullet {
+        vec![Some(refs.first().map(|r| r.1).unwrap_or(average)); vals.len()]
+    } else {
+        Vec::new()
+    };
+    let reach: Vec<f64> = nums.iter().copied().chain(targets.iter().flatten().copied()).chain(refs.iter().map(|r| r.1)).collect();
+    let (lo, hi) = range(&reach, p::HEADROOM_BAR);
     let grid = rgb(if dark { p::GRID_DARK } else { p::GRID_LIGHT });
     let line_col = line_colour(dark, &cm);
     let text = pen.text;
@@ -846,9 +868,19 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
     // the prototype's tallest bar is for its own height; a taller chart may have taller bars
     let bar_h = (p::HBAR_MAX_H * (vh / p::VIEW_H).max(1.0)).min(row_h * p::HBAR_FILL);
     let x = |v: f64| pad_l + plot_w * ((v - lo) / (hi - lo)) as f32;
-    let target = if nums.is_empty() { 0.0 } else { nums.iter().sum::<f64>() / nums.len() as f64 };
     let dec = label_decimals(&nums, f, data.spec.labels.decimals).min(2).max(if vk == ValueKind::Count { 0 } else { 1 });
     let labels_on = data.spec.labels.mode != super::spec::LabelMode::None;
+    let target_name = if own { data.measure_names.get(1).cloned().unwrap_or_default() } else { "Target".to_string() };
+    let bar_tip = |cat: &str, v: f64, target: Option<f64>| {
+        let mut s = tip(cat, &name, Some(v), f, opts.decimals);
+        if let Some(tv) = target.filter(|_| own) {
+            s.push_str(&format!("\n{target_name}: {}", f.text(tv, opts.decimals.max(2))));
+            if tv != 0.0 {
+                s.push_str(&format!("\n{}% of target", crate::models::format_with_commas(v / tv * 100.0, 1)));
+            }
+        }
+        s
+    };
     let mut last_label_y = f32::NEG_INFINITY;
     let min_gap = p::HBAR_PT * 1.05 * pen.k;
     for (i, (cat, v)) in vals.iter().enumerate() {
@@ -860,23 +892,30 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
             last_label_y = y + bar_h / 2.0;
         }
         if bullet {
-            let band = pen.r(pad_l, y - 3.0, vw - pad_r, y + bar_h + 3.0);
-            pen.rect(band, Color32::from_rgba_unmultiplied(grid.r(), grid.g(), grid.b(), 140), 4.0);
+            let band = pen.r(pad_l, y - p::BULLET_BAND, vw - pad_r, y + bar_h + p::BULLET_BAND);
+            pen.rect(band, Color32::from_rgba_unmultiplied(grid.r(), grid.g(), grid.b(), p::BULLET_BAND_ALPHA), 4.0);
         }
-        let Some(v) = v else { continue };
+        let target = targets.get(i).copied().flatten();
+        let tick = |pen: &mut Pen| {
+            if let Some(tv) = target {
+                let tx = x(tv);
+                pen.line((tx, y - p::BULLET_TICK), (tx, y + bar_h + p::BULLET_TICK), p::BULLET_TICK_W, line_col);
+            }
+        };
+        let Some(v) = v else {
+            tick(pen);
+            continue;
+        };
         let (x0, x1) = if *v >= 0.0 { (x(0.0), x(*v)) } else { (x(*v), x(0.0)) };
         let r = pen.r(x0, y, x0 + (x1 - x0).max(4.0), y + bar_h);
         pen.rect(r, item_colour(data, cat, i, dark, &cm), 4.0);
-        pen.out.marks.push(Mark { rect: r, kind: MarkKind::Bar, panel: 0, series: 0, category: i, value: Some(*v), tip: tip(cat, &name, Some(*v), f, opts.decimals), slice: None });
-        if bullet {
-            let tx = x(target);
-            pen.line((tx, y - 4.0), (tx, y + bar_h + 4.0), 2.5, line_col);
-        }
+        pen.out.marks.push(Mark { rect: r, kind: MarkKind::Bar, panel: 0, series: 0, category: i, value: Some(*v), tip: bar_tip(cat, *v, target), slice: None });
+        tick(pen);
         if labels_on && show_name {
             let mut lx = if *v >= 0.0 { x1 + 8.0 } else { x0 - 8.0 };
             // a bullet's value never sits on its target tick
-            let tx = x(target);
-            if bullet && *v >= 0.0 && tx >= lx - 6.0 && tx <= lx + pen.w(&f.text(*v, dec), p::HBAR_PT, true) + 4.0 {
+            let tx = target.map_or(f32::NEG_INFINITY, x);
+            if *v >= 0.0 && tx >= lx - 6.0 && tx <= lx + pen.w(&f.text(*v, dec), p::HBAR_PT, true) + 4.0 {
                 lx = tx + 6.0;
             }
             pen.put(&f.text(*v, dec), p::HBAR_PT, true, lx, y + bar_h / 2.0 + 4.0, if *v >= 0.0 { Align::Start } else { Align::End }, text, Role::Label);
@@ -885,8 +924,24 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
     if lo < 0.0 {
         pen.line((x(0.0), pad_t), (x(0.0), vh - pad_b), 1.0, grid);
     }
+    // the reference lines, top to bottom, with their words above the first bar (a bullet with no target of its own ticks them)
+    if !bullet || own {
+        for (word, v, status) in &refs {
+            let col = if *status == super::spec::Status::Neutral { rgb(p::ACCENT) } else { rgb(status.hex()) };
+            pen.dashed((x(*v), pad_t - 4.0), (x(*v), vh - pad_b), p::REF_W, col, p::REF_DASH, p::REF_GAP);
+            let text = format!("{word}: {}", f.text(*v, dec));
+            let w = pen.w(&text, p::LINE_LABEL_PT, true);
+            let at = x(*v).clamp(w / 2.0, vw - w / 2.0);
+            pen.put(&text, p::LINE_LABEL_PT, true, at, pad_t - 7.0, Align::Middle, col, Role::Reference);
+        }
+    }
     if bullet && !nums.is_empty() {
-        notes.push(format!("Target tick: the average of the bars, {}", f.text(target, dec)));
+        notes.push(match (own, refs.first()) {
+            (true, _) if !same_unit => format!("{target_name} is not in the unit of the bars, so it is not drawn as their target"),
+            (true, _) => format!("Target tick: {target_name}"),
+            (false, Some((word, v, _))) => format!("Tick: {word}, {}", f.text(*v, dec)),
+            (false, None) => format!("Tick: the average of the bars, {}", f.text(average, dec)),
+        });
     }
     let plot = pen.r(pad_l, pad_t, vw - pad_r, vh - pad_b);
     pen.out.panels.push(PanelLayout { kind: ChartKind::Bar, title: name, plot, lo, hi, horizontal: true, ticks: Vec::new() });

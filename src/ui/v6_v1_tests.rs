@@ -220,7 +220,7 @@ fn v1_average_line_and_trend_are_drawn_and_kept() {
 fn v1_viewer_mode_changes_nothing_and_the_pop_out_opens() {
     let (mut r, id) = rig("v1_viewer", (1.0, 1536.0, 864.0), false);
     act(&mut r, id, VisAct::PopOut);
-    assert_eq!(r.app.shell6.visuals_page.popped, Some(id));
+    assert_eq!(r.app.shell6.visuals_page.popped, vec![id]);
     r.draw(2);
     r.app.shell6.mode = micro_parquet::shell6::AppMode::Viewer;
     let before = spec(&r, id);

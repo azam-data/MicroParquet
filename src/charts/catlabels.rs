@@ -3,6 +3,8 @@
 //! When even the shortest cut names would touch, only every n-th name is written, so two never overlap; the chart then
 //! says the labels don't fit (and offers horizontal bars). The same rule in every renderer: the app and the PDF (one
 //! layout), the PowerPoint, HTML, Excel and Python exports.
+//!
+//! v6 T4: periods ("Jan 2026", "2026 Q1") are never cut, a cut one ("Ma\u{2026}") could be March or May: every n-th is written in full.
 
 /// The mark that ends a cut name.
 pub const ELLIPSIS: char = '\u{2026}';
@@ -21,6 +23,8 @@ pub struct CatPlan {
     pub step: usize,
     /// True when at least one name was cut.
     pub cut: bool,
+    /// The names are periods in time: the ones between two written ones are known, so leaving them out is no fault.
+    pub periods: bool,
 }
 
 impl CatPlan {
@@ -31,7 +35,7 @@ impl CatPlan {
 
     /// False when names had to be left out (only every n-th written).
     pub fn fits(&self) -> bool {
-        self.step <= 1
+        self.step <= 1 || self.periods
     }
 }
 
@@ -52,16 +56,27 @@ pub fn fit_label(name: &str, slot: f32, width_of: &dyn Fn(&str) -> f32) -> Strin
     }
 }
 
+/// Every name (but "Other" and the blank one, at most two) has a year in it.
+pub fn are_periods(names: &[String]) -> bool {
+    let year = |n: &String| n.split(|c: char| !c.is_ascii_digit()).any(|d| d.len() == 4 && (d.starts_with("19") || d.starts_with("20")));
+    let dated = names.iter().filter(|n| year(n)).count();
+    dated >= 3 && dated + 2 >= names.len()
+}
+
 /// Plans the labels under a vertical axis: `band` is the width of one category, `width_of` measures a text, `line_h` is
 /// the height of one line.
 pub fn plan(names: &[String], band: f32, width_of: &dyn Fn(&str) -> f32, line_h: f32) -> CatPlan {
     let slot = (band - GAP_PX).max(1.0);
     let labels: Vec<String> = names.iter().map(|n| fit_label(n, slot, width_of)).collect();
     let cut = labels.iter().zip(names).any(|(l, n)| l != n);
+    if cut && band > 0.0 && are_periods(names) {
+        let step = ((longest(names, width_of) + GAP_PX) / band).ceil().max(1.0) as usize;
+        return CatPlan { labels: names.to_vec(), height: line_h, step, cut: false, periods: true };
+    }
     // the shortest cut names may still be wider than one band: write every n-th so neighbours keep a gap
     let widest = labels.iter().map(|l| width_of(l)).fold(0.0, f32::max);
     let step = if widest <= slot || band <= 0.0 { 1 } else { ((widest + GAP_PX) / band).ceil().max(1.0) as usize };
-    CatPlan { labels, height: line_h, step, cut }
+    CatPlan { labels, height: line_h, step, cut, periods: false }
 }
 
 /// The room kept between two neighbouring category names.
@@ -104,5 +119,14 @@ mod tests {
         assert!(p.step > 1 && !p.fits());
         let widest = p.labels.iter().map(|l| wf(l)).fold(0.0, f32::max);
         assert!(p.step as f32 * 8.0 >= widest + GAP_PX);
+    }
+
+    #[test]
+    fn t4_periods_are_thinned_not_cut() {
+        let months: Vec<String> = (0..24).map(|i| format!("{} {}", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][i % 12], 2025 + i / 12)).collect();
+        let p = plan(&months, 20.0, &wf, 13.0);
+        assert_eq!((p.labels.clone(), p.step, p.fits()), (months, 3, true));
+        // account numbers and branch names are no periods
+        assert!(!are_periods(&["Branch 1".to_string(), "Branch 2".to_string(), "Branch 3".to_string()]));
     }
 }

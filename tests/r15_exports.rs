@@ -217,7 +217,7 @@ fn r15_every_extended_form_goes_into_the_pdf_the_powerpoint_file_the_html_page_a
 fn r15_the_forms_that_need_made_up_numbers_are_refused_in_every_format_with_the_reason() {
     let d = dir("refuse");
     let src = write_csv(&d);
-    for k in ["Gauge", "Bullet", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Gantt", "Choropleth Map"] {
+    for k in ["Gauge", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Gantt", "Choropleth Map"] {
         let why = dashboard_form_check(k).unwrap_err();
         let lf = compile_tab_lazy(&src, &[], &d).unwrap();
         let e = compute_extended(lf, &chart(k)).unwrap_err().to_string();
