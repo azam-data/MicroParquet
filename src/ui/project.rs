@@ -738,7 +738,10 @@ impl MicroParquetApp {
 
     fn project_finish_opening(&mut self) {
         let Some(op) = self.project.opening.take() else { return };
-        let summary = opened_summary(op.opened, &op.failures);
+        let mut summary = opened_summary(op.opened, &op.failures);
+        if op.opener.project.upgraded_from.is_some() {
+            summary = format!("{summary} {}", micro_parquet::project::OLDER_NOTE);
+        }
         let active_key = op.opener.project.active_tab.clone();
         if let Some(id) = self.project.keys.iter().find(|(_, k)| **k == active_key && !active_key.is_empty()).map(|(i, _)| *i) {
             if let Some(i) = self.tabs.iter().position(|t| t.id == id) {

@@ -4,6 +4,7 @@
 //! slot with no match is left out and counted: it is never pointed at a different column by guesswork.
 
 use crate::dashboard::{DashItem, DashItemKind, DashPage, Dashboard};
+use crate::file_format::{upgrade_at, Formats, Part, CURRENT, FORMAT_KEY};
 use crate::kpi::{KpiSource, TableStat};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -11,8 +12,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 pub const KIND: &str = "pivotry-dashboard-blueprint";
-/// 2: the blueprint names its tables, so another project can match them.
-pub const VERSION: u64 = 2;
 
 /// A tab the blueprint's cards read, by the key they use and the title it had.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -35,7 +34,7 @@ pub fn to_json(dash: &Dashboard, tabs: &[TabName]) -> Result<String> {
     let used = used_tab_keys(&d);
     let tabs: Vec<&TabName> = tabs.iter().filter(|t| used.contains(&t.key)).collect();
     let body = serde_json::to_value(&d).context("The dashboard could not be turned into a blueprint.")?;
-    let out = serde_json::json!({ "kind": KIND, "version": VERSION, "tables": tabs, "dashboard": body });
+    let out = serde_json::json!({ "kind": KIND, FORMAT_KEY: CURRENT, "tables": tabs, "dashboard": body });
     Ok(serde_json::to_string_pretty(&out)?)
 }
 
@@ -54,13 +53,12 @@ pub fn parse(text: &str) -> Result<Blueprint> {
     if text.starts_with("PK") {
         bail!("This is a Power BI file (.pbit or .pbix), which the app can't read yet. Paste or open a JSON blueprint exported from this app.");
     }
-    let v: serde_json::Value = serde_json::from_str(text).context("This is not JSON. Paste or open a JSON blueprint exported from this app.")?;
+    let mut v: serde_json::Value = serde_json::from_str(text).context("This is not JSON. Paste or open a JSON blueprint exported from this app.")?;
     if v.get("kind").and_then(|k| k.as_str()) != Some(KIND) {
         bail!("This JSON is not a dashboard blueprint. Export one from the Dashboard page: Export \u{25be} \u{2192} Export JSON blueprint.");
     }
-    if v.get("version").and_then(|k| k.as_u64()) != Some(VERSION) {
-        bail!("This blueprint was made by another version of the app. Export it again with this version.");
-    }
+    let from = Formats::APP.check(&v, FORMAT_KEY)?;
+    upgrade_at(&mut v, "/dashboard", Part::Dashboard, from)?;
     let tabs: Vec<TabName> = serde_json::from_value(v.get("tables").cloned().unwrap_or_default()).context("The blueprint's list of tables is damaged. Export it again.")?;
     let mut dashboard: Dashboard = serde_json::from_value(v.get("dashboard").cloned().unwrap_or_default()).context("The blueprint's dashboard could not be read. Export it again with this version of the app.")?;
     dashboard.validate()?;

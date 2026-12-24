@@ -656,3 +656,7 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 5. The same Bullet as HTML: hover a bar, it shows the target and % of target.
 6. A project saved by the last build is refused (new format 21).
 7. Visuals, a money column in Crore with small totals: every line of the side scale says its own value ("2.5 Cr", never "3 Cr"). The same on the Dashboard and in the Excel and PowerPoint exports.
+
+## Older projects keep opening
+1. Save a project, a macro and a chart; close and reopen each: all as before (nothing to see yet: the upgrade path starts at the first release).
+2. After the first update that changes the file format: open a project from the first release. It opens, the status line says it is from an older version, and saving leaves "Name (before update)" beside it.

@@ -89,6 +89,13 @@ jobs:
             echo "Tag $TAG does not match Cargo.toml version $VERSION"
             exit 1
           fi
+      # Files of a release must open in every later version, so the release's file format is set first (docs/file-format.md).
+      - name: Check the first release's file format is set
+        run: |
+          if ! grep -qE '^pub const FIRST_RELEASE: Option<u32> = Some\([0-9]+\);' src/file_format.rs; then
+            echo "Set FIRST_RELEASE in src/file_format.rs before tagging a release (docs/file-format.md)."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: cargo test (MicroParquet)

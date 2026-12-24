@@ -8,6 +8,7 @@
 
 use crate::engine::*;
 use crate::exporters::{PdfTab, XlsxScale, XlsxTab, EXCEL_MAX_DATA_ROWS};
+use crate::file_format::{stamp_of, upgrade_at, Part};
 use crate::jobs::JobCtx;
 use crate::models::*;
 use crate::tool_runs::{RunEnv, RunTab, ToolRun};
@@ -126,17 +127,39 @@ pub fn save_pack(dir: &Path, pack: &ReportPack) -> Result<PathBuf> {
     validate_pack(pack)?;
     let path = pack_path(dir, &pack.name)?;
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
-    let text = serde_json::to_string_pretty(pack)?;
+    let text = crate::file_format::write_stamped(pack)?;
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
     std::fs::write(&tmp, text).with_context(|| format!("Could not write the pack {}", path.display()))?;
     std::fs::rename(&tmp, &path).with_context(|| format!("Could not write the pack {}", path.display()))?;
     Ok(path)
 }
 
+/// Brings the project parts inside a pack (steps, schemas, pivots, tool runs) up to this build's format.
+fn upgrade_pack(v: &mut serde_json::Value, from: u32) -> Result<()> {
+    let count = |v: &serde_json::Value, list: &str| v.get(list).and_then(|l| l.as_array()).map_or(0, Vec::len);
+    for i in 0..count(v, "inputs") {
+        upgrade_at(v, &format!("/inputs/{i}/steps"), Part::Steps, from)?;
+        upgrade_at(v, &format!("/inputs/{i}/schema"), Part::Schema, from)?;
+    }
+    for i in 0..count(v, "items") {
+        upgrade_at(v, &format!("/items/{i}/source/run"), Part::Run, from)?;
+        // a pivot is one step: it is upgraded as a list of one
+        if let Some(p) = v.pointer_mut(&format!("/items/{i}/source/pivot")).filter(|p| !p.is_null()) {
+            let mut list = serde_json::Value::Array(vec![p.take()]);
+            crate::file_format::Formats::APP.upgrade_part(Part::Steps, &mut list, from)?;
+            *p = list.get_mut(0).map(serde_json::Value::take).unwrap_or_default();
+        }
+    }
+    Ok(())
+}
+
 pub fn load_pack(dir: &Path, name: &str) -> Result<ReportPack> {
     let path = pack_path(dir, name)?;
     let text = std::fs::read_to_string(&path).with_context(|| format!("Could not read the pack {}. Packs are in {}.", path.display(), dir.display()))?;
-    let mut p: ReportPack = serde_json::from_str(&text).map_err(|e| anyhow!("The pack {} is not valid: {}.", path.display(), e))?;
+    let mut v: serde_json::Value = serde_json::from_str(&text).map_err(|e| anyhow!("The pack {} is not valid: {}.", path.display(), e))?;
+    let from = stamp_of(&v).with_context(|| format!("The pack {} can't be opened", path.display()))?;
+    upgrade_pack(&mut v, from)?;
+    let mut p: ReportPack = serde_json::from_value(v).map_err(|e| anyhow!("The pack {} is not valid: {}.", path.display(), e))?;
     p.name = pack_stem(name)?;
     check_thresholds_stated(&text, &path)?;
     Ok(p)

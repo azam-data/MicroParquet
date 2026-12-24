@@ -1,0 +1,285 @@
+{
+  "chart": {
+    "advanced_json": "{}",
+    "agg": "Sum",
+    "annotations": [
+      {
+        "category": "Dhaka",
+        "text": "Moved in March"
+      }
+    ],
+    "average_line": true,
+    "bar_status": [
+      {
+        "category": "Dhaka",
+        "label": "Below",
+        "status": "Warning"
+      }
+    ],
+    "bins": 8,
+    "bullet": true,
+    "by_value": true,
+    "category": "Branch",
+    "category_model": {
+      "column": "Region",
+      "data_tab": "loans",
+      "link_name": "Loans → Branches",
+      "lookup_tab": "branches",
+      "name": "Branches · Region"
+    },
+    "category_part": {
+      "calendar": {
+        "fy_start_month": 1,
+        "week_start": "Sat"
+      },
+      "column": "Open Date",
+      "name": "Open Date · Quarter",
+      "part": "Quarter"
+    },
+    "colour_map": {
+      "slots": []
+    },
+    "data_table": "Off",
+    "donut_top": 5,
+    "drill": [
+      {
+        "name": "Branch",
+        "part": null
+      },
+      {
+        "name": "Open Date · Year",
+        "part": {
+          "calendar": {
+            "fy_start_month": 1,
+            "week_start": "Sat"
+          },
+          "column": "Open Date",
+          "name": "Open Date · Year",
+          "part": "Year"
+        }
+      },
+      {
+        "model": {
+          "column": "Region",
+          "data_tab": "loans",
+          "link_name": "Loans → Branches",
+          "lookup_tab": "branches",
+          "name": "Branches · Region"
+        },
+        "name": "Branches · Region",
+        "part": null
+      }
+    ],
+    "drill_path": [
+      [
+        "Branch",
+        "Dhaka"
+      ]
+    ],
+    "facet": "Wing",
+    "facet_order": null,
+    "facet_part": null,
+    "filters": [
+      {
+        "column": "Branch",
+        "op": "InList",
+        "or_blank": false,
+        "part": null,
+        "value": "",
+        "value2": "",
+        "values": [
+          "Dhaka"
+        ]
+      }
+    ],
+    "footnote": "Made-up numbers",
+    "forecast": {
+      "bands": "Both",
+      "clean_outliers": true,
+      "good_mape": 10.0,
+      "horizon": 6,
+      "model": "Auto",
+      "overlays": [],
+      "show": "Total"
+    },
+    "highlight": "Dhaka",
+    "horizontal": true,
+    "inside_labels": false,
+    "inside_min_pct": 5.0,
+    "kind": "Bar",
+    "labels": {
+      "decimals": 1,
+      "mode": "Auto",
+      "percent": false,
+      "unit": "AsView"
+    },
+    "limit_note": "red ticks: limits",
+    "limit_ticks": [
+      {
+        "breach": "Breach",
+        "category": "Dhaka",
+        "panel": 0,
+        "status": "Critical",
+        "value": 3.0
+      }
+    ],
+    "measures": [
+      {
+        "agg": "WeightedAvg",
+        "column": "Rate",
+        "label": "Rate",
+        "pct": true,
+        "time": {
+          "agg": "AverageBalance",
+          "partial": "FullPeriod",
+          "shift": "Sply",
+          "show": "PercentChange",
+          "smooth": "Moving3",
+          "window": "Ytd"
+        },
+        "transform": "None",
+        "weight": "Balance"
+      },
+      {
+        "agg": "Sum",
+        "column": null,
+        "label": "",
+        "pct": false,
+        "transform": "None",
+        "weight": null
+      }
+    ],
+    "net_marker": false,
+    "order": "Natural",
+    "pad_axis_below": false,
+    "panels": [
+      {
+        "kind": "Line",
+        "measures": [
+          0
+        ],
+        "single": true,
+        "title": "Rate"
+      }
+    ],
+    "python": {
+      "last": {
+        "file": "logo.png",
+        "h": 1,
+        "name": "logo.png",
+        "png_b64": "aGk=",
+        "w": 1
+      },
+      "script": "print(1)",
+      "tables": [
+        {
+          "columns": [
+            "Balance"
+          ],
+          "name": "Loans"
+        }
+      ]
+    },
+    "ref_bands": [
+      {
+        "from": 1.0,
+        "label": "Core",
+        "panel": 0,
+        "status": "Good",
+        "to": 2.0
+      }
+    ],
+    "ref_lines": [
+      {
+        "label": "Good",
+        "panel": 0,
+        "status": "Good",
+        "value": 5.0
+      },
+      {
+        "label": "Warning",
+        "panel": 0,
+        "status": "Warning",
+        "value": 5.0
+      },
+      {
+        "label": "Serious",
+        "panel": 0,
+        "status": "Serious",
+        "value": 5.0
+      },
+      {
+        "label": "Critical",
+        "panel": 0,
+        "status": "Critical",
+        "value": 5.0
+      }
+    ],
+    "scale": "Follow",
+    "segment_labels": false,
+    "series": "Wing",
+    "series_order": null,
+    "series_part": null,
+    "size": {
+      "agg": "WeightedAvg",
+      "column": "Rate",
+      "label": "Rate",
+      "pct": true,
+      "time": {
+        "agg": "AverageBalance",
+        "partial": "FullPeriod",
+        "shift": "Sply",
+        "show": "PercentChange",
+        "smooth": "Moving3",
+        "window": "Ytd"
+      },
+      "transform": "None",
+      "weight": "Balance"
+    },
+    "sort_ascending": true,
+    "stack": "Grouped",
+    "stepped": false,
+    "style": "DenseAnalytical",
+    "subtitle": "Synthetic",
+    "takeaway": "Dhaka leads",
+    "target": {
+      "bands": {
+        "amber_within_pct": 10.0,
+        "green_within_pct": 0.0
+      },
+      "direction": "Down",
+      "label": "Limit",
+      "show_bands": true,
+      "unit": "Crore",
+      "value": 5.0
+    },
+    "template": "",
+    "text_size": "Normal",
+    "time": {
+      "agg": "AverageBalance",
+      "partial": "FullPeriod",
+      "shift": "Sply",
+      "show": "PercentChange",
+      "smooth": "Moving3",
+      "window": "Ytd"
+    },
+    "title": "Balance by branch",
+    "top_n": 30,
+    "trend": true,
+    "value": "Balance",
+    "value_models": [
+      {
+        "column": "Region",
+        "data_tab": "loans",
+        "link_name": "Loans → Branches",
+        "lookup_tab": "branches",
+        "name": "Branches · Region"
+      }
+    ],
+    "waterfall": "StartStepsEnd",
+    "weight": "Balance"
+  },
+  "format": 21,
+  "name": "chart0",
+  "version": 1
+}

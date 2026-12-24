@@ -7,6 +7,7 @@
 
 use super::syntax::{self, Call, Lit};
 use crate::change::LogLine;
+use crate::file_format::Formats;
 use crate::models::{MacroRecipe, TransformStep};
 use serde_json::{Map, Value};
 
@@ -137,20 +138,26 @@ pub struct Log {
     pub pages: std::collections::BTreeMap<&'static str, Vec<Call>>,
 }
 
+fn upgrade_line(call: &mut Call, from: u32) -> anyhow::Result<()> {
+    Formats::APP.upgrade_line(call, from).map_err(|e| anyhow::anyhow!("Line {}: {e:#}", call.line))
+}
+
 /// Reads a log text: the tables' sections, and the other pages' commands (v6 G3a), which may stand anywhere. With
-/// `need_format`, every `Data.Table` line must carry this build's format (a saved file); an older or newer one is refused with
-/// the same words as a project. Notes are skipped. A step before any `Data.Table` line is a mistake: it would not say which
+/// `need_format`, every `Data.Table` line must carry a format this build opens (a saved file): the lines of an older one are
+/// brought up to date first, and one that does not open is refused with the same words as a project. Notes are skipped. A step before any `Data.Table` line is a mistake: it would not say which
 /// table it works on.
 pub fn read_log(text: &str, need_format: bool) -> anyhow::Result<Log> {
     let mut out = Log::default();
-    for call in syntax::read_calls(text)? {
+    let mut from = crate::file_format::CURRENT;
+    for mut call in syntax::read_calls(text)? {
         if call.command == TABLE {
             if need_format {
                 let mut v = Map::new();
                 if let Some(f) = format_of(&call) {
                     v.insert(FORMAT.to_string(), f.clone());
                 }
-                crate::project::check_format(&Value::Object(v), FORMAT).map_err(|e| anyhow::anyhow!("Line {}: {e}", call.line))?;
+                from = Formats::APP.check(&Value::Object(v), FORMAT).map_err(|e| anyhow::anyhow!("Line {}: {e}", call.line))?;
+                upgrade_line(&mut call, from)?;
             }
             let (recipe, has_recipe_fields) = read_header(&call)?;
             out.sections.push(Section { recipe, line: call.line, step_lines: Vec::new(), has_recipe_fields });
@@ -160,6 +167,7 @@ pub fn read_log(text: &str, need_format: bool) -> anyhow::Result<Log> {
             out.pages.entry(page).or_default().push(call);
             continue;
         }
+        upgrade_line(&mut call, from)?;
         let step = super::read_call(&call)?;
         let Some(s) = out.sections.last_mut() else {
             anyhow::bail!("Line {}: a step must come after a {TABLE}(\"name\") line that names its table.", call.line);
@@ -180,7 +188,7 @@ pub fn read_sections(text: &str, need_format: bool) -> anyhow::Result<Vec<Sectio
     Ok(log.sections)
 }
 
-/// Reads a recipe file's text: exactly one table, in this build's format.
+/// Reads a recipe file's text: exactly one table, in a format this build opens.
 pub fn read_recipe(text: &str) -> anyhow::Result<MacroRecipe> {
     let mut sections = read_sections(text, true)?;
     match sections.len() {

@@ -1,0 +1,21 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 21,
+  "name": "run4",
+  "run": {
+    "curr": "",
+    "prev": "",
+    "spec": {
+      "bal_col": "",
+      "balance_basis": "Previous",
+      "cl_col": "",
+      "key_col": "",
+      "measure": "Balance",
+      "pct_of_row": false,
+      "segment_col": null
+    },
+    "tool": "cl_migration"
+  },
+  "sources": []
+}

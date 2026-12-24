@@ -1,0 +1,12 @@
+{
+  "name": "Wings",
+  "values": [
+    "Conventional",
+    "Islami",
+    "OBU"
+  ],
+  "case_insensitive": false,
+  "apply_to_columns": [
+    "Wing"
+  ]
+}
