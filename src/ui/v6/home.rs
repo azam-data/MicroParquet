@@ -22,6 +22,7 @@ pub enum HomeAction {
     OpenJson,
     OpenHtml,
     OpenPdf,
+    ImportBlueprint,
     PasteClipboard,
     AppendFolder,
     Stack,
@@ -371,7 +372,9 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         let new_p = Btn::new(w::NEW_PROJECT, Look::Primary, theme::HOME_BTN_PAD_HEAD_PRIMARY).icon(theme::ph::PLUS);
         let open_p = Btn::new(w::OPEN_PROJECT, Look::Plain, theme::HOME_BTN_PAD_HEAD);
         let (new_sz, open_sz) = (new_p.size_of(ui), open_p.size_of(ui));
-        let btn_w = new_sz.x + open_sz.x + gap;
+        let blue_p = Btn::new(w::IMPORT_BLUEPRINT, Look::Plain, theme::HOME_BTN_PAD_HEAD);
+        let blue_sz = blue_p.size_of(ui);
+        let btn_w = new_sz.x + open_sz.x + blue_sz.x + 2.0 * gap;
         let title_text = format!("{} \u{2014} {}", greeting(hour), w::TITLE_TAIL);
         let title_fam = theme::family_semibold();
         let natural = |ui: &egui::Ui| {
@@ -401,6 +404,11 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         }
         if open_p.show_at(ui, egui::Rect::from_min_size(egui::pos2(bx + new_sz.x + gap, by), open_sz), &h).on_hover_text(w::OPEN_PROJECT_TIP).clicked() {
             action = Some(HomeAction::OpenProject);
+        }
+        let blue_at = egui::pos2(bx + new_sz.x + open_sz.x + 2.0 * gap, by);
+        let blue = egui::Rect::from_min_size(blue_at, blue_sz);
+        if blue_p.show_at(ui, blue, &h).on_hover_text(w::IMPORT_BLUEPRINT_TIP).clicked() {
+            action = Some(HomeAction::ImportBlueprint);
         }
         if !side_by_side {
             y = by + btn_h;
@@ -776,6 +784,7 @@ impl MicroParquetApp {
         match act {
             HomeAction::OpenFile => self.initiate_file_open(false),
             HomeAction::OpenPdf => self.open_pdf_wizard(),
+            HomeAction::ImportBlueprint => self.open_blueprint_importer(),
             HomeAction::OpenExcel => {
                 #[cfg(not(test))]
                 if let Some(p) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx"]).pick_file() {

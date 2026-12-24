@@ -641,3 +641,9 @@ Choices and gaps: docs/v6-rs-decisions.md. Pictures: pivotry/v6-shots/rs/.
 5. Line chart with a date's Month-Year on X: Analytics ▸ Forecast; change Bands to "95% only". The back-test error is under the chart.
 6. Bar chart: Reference Line draws the average as a dashed line.
 7. A project saved by the last build is refused (new format 20).
+
+## T5: blueprint import, Copy rich table, menu keys
+1. On a saved project with a dashboard: Dashboard ▸ Export ▾ ▸ Export JSON blueprint. Then Home ▸ Import Power BI / JSON Blueprint ▸ Open file…, pick it: every line is matched; Apply adds a copy of the pages. Undo removes them.
+2. Open a different file with a renamed column: that line says "No match"; pick one, or apply and see the count left out.
+3. Pivots ▸ Export ▾ ▸ Copy rich table, paste into Excel and into Word: a formatted table, totals bold, same numbers as the screen.
+4. Ctrl+S, Ctrl+Shift+S, Ctrl+N, Ctrl+O, Ctrl+Q do what the Projects menu says (Ctrl+Q asks about unsaved work).

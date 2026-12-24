@@ -27,6 +27,15 @@ pub(super) fn fill_visual(app: &mut MicroParquetApp, id: u64, x: &str, value: &s
 }
 
 /// Puts a field in Rows and one in Values of the pivot on screen, as the R and V pills do.
+/// A new pivot over the deposits table, open on the Pivots page.
+pub(super) fn pivot_rig(name: &str) -> Rig {
+    let mut r = rig(name, Panel6::Pivots, false);
+    r.app.new_pivot();
+    crate::ui::tests::settle(&mut r.app);
+    r.draw(4);
+    r
+}
+
 pub(super) fn fill_pivot(app: &mut MicroParquetApp, row: &str, value: &str) {
     app.apply_inspector_act(InspectorAct::Add(Area::Rows, row.into()));
     crate::ui::tests::settle(app);

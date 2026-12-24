@@ -33,6 +33,8 @@ pub mod report_pdf;
 pub mod data_tools;
 pub mod data_view;
 pub mod add_column;
+pub mod rich_copy;
+pub mod blueprint;
 pub mod ribbon;
 pub mod project_name;
 pub mod quick_analytics;
@@ -319,6 +321,8 @@ pub mod words {
         pub const NEW_PROJECT_TIP: &str = "Start a new, empty project";
         pub const OPEN_PROJECT: &str = "Open Project";
         pub const OPEN_PROJECT_TIP: &str = "Open a saved project (.mpproj)";
+        pub const IMPORT_BLUEPRINT: &str = "Import Power BI / JSON Blueprint";
+        pub const IMPORT_BLUEPRINT_TIP: &str = "Add dashboard pages from a JSON blueprint";
         pub const BRING: &str = "Bring Data In";
         pub const PILL_CSV: &str = "CSV / Parquet";
         pub const PILL_CSV_TIP: &str = "Open a CSV or Parquet file";

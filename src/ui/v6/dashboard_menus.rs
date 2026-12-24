@@ -25,7 +25,6 @@ pub mod words {
     pub const EXCEL: &str = "Excel (one sheet per tile)";
     pub const JSON_OUT: &str = "Export JSON blueprint";
     pub const JSON_IN: &str = "Import JSON blueprint\u{2026}";
-    pub const LATER: &str = "Not in the app yet.";
     pub const BOOKMARKS_TITLE: &str = "Bookmarks";
     pub const DELETE_VIEW: &str = "Delete this bookmark";
     pub const PAGE_TITLE: &str = "Page";
@@ -149,15 +148,17 @@ impl MicroParquetApp {
             }
             Menu::Export => {
                 use crate::ui::dashboard_export::ExportFormat as F;
-                let lines = vec![line(words::HTML), line(words::PPTX), line(words::PDF), line(words::EXCEL), sep(), line(words::JSON_OUT), Line { off: Some(words::LATER), ..line(words::JSON_IN) }];
+                let lines = vec![line(words::HTML), line(words::PPTX), line(words::PDF), line(words::EXCEL), sep(), line(words::JSON_OUT), line(words::JSON_IN)];
                 if let Some(i) = self.dash_pop(ctx, "Export", anchor, theme::DASH_MENU_W_EXPORT, Some(words::EXPORT_TITLE), &lines, m) {
-                    acts.push(Act::Export(match i {
-                        0 => F::Html,
-                        1 => F::Pptx,
-                        2 => F::Pdf,
-                        3 => F::Excel,
-                        _ => F::Json,
-                    }));
+                    // the separator is line 4, so the two JSON lines are 5 and 6
+                    acts.push(match i {
+                        0 => Act::Export(F::Html),
+                        1 => Act::Export(F::Pptx),
+                        2 => Act::Export(F::Pdf),
+                        3 => Act::Export(F::Excel),
+                        6 => Act::ImportBlueprint,
+                        _ => Act::Export(F::Json),
+                    });
                 }
             }
             Menu::Layout => {

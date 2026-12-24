@@ -41,12 +41,13 @@ pub mod words {
     pub const BLANK_VIEWER: &str = "This pivot has no fields yet.";
     pub const BLANK_OFF: &str = "This pivot is blank. Add a field to it first.";
     pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to change a pivot.";
-    pub const EXPORTS: [(CommandIdWord, &str); 5] = [
+    pub const EXPORTS: [(CommandIdWord, &str); 6] = [
         (CommandIdWord::Xlsx, "Excel workbook (.xlsx)\u{2026}"),
         (CommandIdWord::Csv, "CSV (.csv)\u{2026}"),
         (CommandIdWord::Parquet, "Parquet (.parquet)\u{2026}"),
         (CommandIdWord::Pdf, "PDF report (.pdf)\u{2026}"),
         (CommandIdWord::Pptx, "PowerPoint slide (.pptx)\u{2026}"),
+        (CommandIdWord::RichTable, "Copy rich table"),
     ];
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum CommandIdWord {
@@ -55,6 +56,7 @@ pub mod words {
         Parquet,
         Pdf,
         Pptx,
+        RichTable,
     }
 }
 
@@ -448,6 +450,7 @@ impl MicroParquetApp {
                 Some(why) => self.status_message = why,
                 None => self.copy_table_to_clipboard(ctx),
             },
+            PivotAct::Export(W::RichTable) => self.copy_rich_pivot(),
             PivotAct::Export(w) => self.run_command(
                 ctx,
                 match w {
@@ -455,7 +458,7 @@ impl MicroParquetApp {
                     W::Csv => CommandId::ExportCsv,
                     W::Parquet => CommandId::ExportParquet,
                     W::Pdf => CommandId::ExportPdf,
-                    W::Pptx => CommandId::ExportTabPptx,
+                    W::Pptx | W::RichTable => CommandId::ExportTabPptx,
                 },
             ),
             PivotAct::NewPivot => {

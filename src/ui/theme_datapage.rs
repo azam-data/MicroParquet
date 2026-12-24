@@ -166,3 +166,12 @@ pub const AC_INPUT_PAD: egui::Vec2 = egui::Vec2::new(7.8125, 4.6875);
 pub const AC_CARD_PAD: f32 = 7.8125;
 pub const AC_CARD_RADIUS: f32 = 6.25;
 pub const AC_CELL_PAD: f32 = 6.25;
+
+// v6 T5: the blueprint window (`openBlueprintImporter`): a slot line is `p-2.5 rounded-lg` with `space-y-2` between, its
+// name `mono text-[11px]`, its second line `text-[10px]`, the JSON `mono text-[11.5px]`; the line is split 6 / 1 / 5.
+pub const BP_SLOT_PAD: f32 = 7.8125;
+pub const BP_SLOT_GAP: f32 = 6.25;
+pub const BP_SLOT_SUB: f32 = 10.0;
+pub const BP_CODE: f32 = 11.5;
+pub const BP_NAME_SHARE: f32 = 0.5;
+pub const BP_ARROW_SHARE: f32 = 1.0 / 12.0;

@@ -1,10 +1,10 @@
-//! v6 B2: the dashboard's Excel file (one sheet per tile, after a Contents sheet) and its JSON blueprint.
+//! v6 B2: the dashboard's Excel file (one sheet per tile, after a Contents sheet). Its JSON blueprint is `blueprint.rs`.
 //!
 //! Every number is calculated by `compute_item` (the one compute path), the same as the HTML, PowerPoint and PDF files. Numbers are
 //! written as numbers in the units they are stored in (a card's display unit is not applied), and the sheet says so.
 
 use crate::dash_export::{calculated, ExportSrc};
-use crate::dashboard::{Dashboard, ItemData};
+use crate::dashboard::ItemData;
 use anyhow::{bail, Context, Result};
 use polars::prelude::AnyValue;
 use rust_xlsxwriter::{Format, Workbook};
@@ -168,24 +168,4 @@ pub fn export_excel(src: &ExportSrc, path: &Path) -> Result<String> {
     }
     wb.save(path).with_context(|| format!("The file {} could not be written. Close it and try again.", path.display()))?;
     Ok(format!("Excel workbook with {} sheet(s) written to {}.", all.len() - 1, path.display()))
-}
-
-/// The dashboard's layout as JSON (pages, tiles, places, filters; no numbers and no design pictures).
-pub fn blueprint_json(dash: &Dashboard) -> Result<String> {
-    let mut d = dash.clone();
-    d.templates.clear();
-    let body = serde_json::to_value(&d).context("The dashboard could not be turned into a blueprint.")?;
-    let out = serde_json::json!({ "kind": "pivotry-dashboard-blueprint", "version": 1, "dashboard": body });
-    Ok(serde_json::to_string_pretty(&out)?)
-}
-
-pub fn export_blueprint(dash: &Dashboard, path: &Path) -> Result<String> {
-    if dash.pages.is_empty() {
-        bail!("The dashboard has no pages to put in a blueprint.");
-    }
-    let text = blueprint_json(dash)?;
-    let tmp = path.with_extension("json.part");
-    std::fs::write(&tmp, text.as_bytes()).with_context(|| format!("The file {} could not be written. Close it and try again.", path.display()))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("The file {} could not be replaced. Close it and try again.", path.display()))?;
-    Ok(format!("JSON blueprint written to {}.", path.display()))
 }

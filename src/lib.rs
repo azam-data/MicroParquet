@@ -15,6 +15,7 @@ pub mod charts;
 pub mod cl1;
 #[cfg(feature = "banking")]
 pub mod betas;
+pub mod blueprint;
 pub mod batch;
 pub mod column_profile;
 pub mod column_stats;
@@ -78,6 +79,7 @@ pub mod pdf_sentences;
 pub mod pdf_table_maker;
 pub mod pptx;
 pub mod ribbon;
+pub mod rich_table;
 pub mod round;
 pub mod next_month;
 pub mod report_html;
