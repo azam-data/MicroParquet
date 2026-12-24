@@ -63,7 +63,7 @@ fn t5_slots_match_by_name_and_a_card_without_a_match_is_left_out() {
 
 #[test]
 fn t5_anything_else_is_refused_in_plain_words() {
-    for (text, say) in [("PK\u{3}\u{4}", "Power BI"), ("hello", "not JSON"), ("{}", "not a dashboard blueprint"), ("{\"kind\":\"pivotry-dashboard-blueprint\",\"version\":1}", "another version")] {
+    for (text, say) in [("PK\u{3}\u{4}", "Power BI"), ("hello", "not JSON"), ("{}", "not a dashboard blueprint"), ("{\"kind\":\"pivotry-dashboard-blueprint\",\"format\":1}", "older version")] {
         let e = format!("{:#}", bp::parse(text).expect_err(text));
         assert!(e.contains(say), "{text}: {e}");
     }

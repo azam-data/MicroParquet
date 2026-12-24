@@ -1,0 +1,17 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 21,
+  "name": "run1",
+  "run": {
+    "behaviour_file": "",
+    "cutoff": "",
+    "inputs": [],
+    "null_as_sight": true,
+    "preset": "",
+    "preset_def": null,
+    "stress_tdrr": false,
+    "tool": "gap_ladder"
+  },
+  "sources": []
+}

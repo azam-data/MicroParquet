@@ -4,7 +4,7 @@ The v6 redesign: a new look on every page, written steps, Python, and a page for
 
 ## Read this first: old project files do not open
 
-The project file format is now **15**. Pivotry opens only files saved by this version. Projects and macro files from earlier versions are refused with "This file was made by an older version of Pivotry and can't be opened." Nothing is converted or guessed. A file from a newer version says "Update the app to open it." Finish and export anything you need from your old projects with the version that made them, then rebuild.
+From this version on, saved projects and macros keep opening: every later Pivotry opens the files this one saves, with nothing lost, and keeps a copy of the old project the first time you save it. Files from before this version do not open (the project file format is now **21**). Projects and macro files from earlier versions are refused with "This file was made by an older version of Pivotry and can't be opened." Nothing is converted or guessed. A file from a newer version says "Update the app to open it." Finish and export anything you need from your old projects with the version that made them, then rebuild.
 
 ## What is new
 

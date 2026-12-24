@@ -2,6 +2,7 @@
 //! name, so a chart reloads identically. Errors are plain messages a banker can act on.
 
 use super::spec::ChartSpec;
+use crate::file_format::{stamp_of, upgrade_at, Part};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -35,7 +36,7 @@ pub fn save_chart(dir: &Path, name: &str, spec: &ChartSpec) -> Result<PathBuf> {
     }
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
     let path = chart_path(dir, name);
-    let text = serde_json::to_string_pretty(&ChartFile { version: CHART_FILE_VERSION, name: name.to_string(), chart: spec.clone() }).context("Could not write the chart")?;
+    let text = crate::file_format::write_stamped(&ChartFile { version: CHART_FILE_VERSION, name: name.to_string(), chart: spec.clone() }).context("Could not write the chart")?;
     // through a temporary file, so a crash never leaves half a chart
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
     std::fs::write(&tmp, text).with_context(|| format!("Could not save {}", path.display()))?;
@@ -49,7 +50,11 @@ pub fn save_chart(dir: &Path, name: &str, spec: &ChartSpec) -> Result<PathBuf> {
 /// Reads a saved chart: its name and the chart. A damaged file says which file and why.
 pub fn load_chart(path: &Path) -> Result<(String, ChartSpec)> {
     let text = std::fs::read_to_string(path).with_context(|| format!("Could not read the chart file {}", path.display()))?;
-    let f: ChartFile = serde_json::from_str(&text).with_context(|| format!("The chart file {} is damaged (line and column in the message)", path.display()))?;
+    let damaged = || format!("The chart file {} is damaged (line and column in the message)", path.display());
+    let mut v: serde_json::Value = serde_json::from_str(&text).with_context(damaged)?;
+    let from = stamp_of(&v).with_context(|| format!("The chart file {} can't be opened", path.display()))?;
+    upgrade_at(&mut v, "/chart", Part::Chart, from)?;
+    let f: ChartFile = serde_json::from_value(v).with_context(damaged)?;
     if f.version > CHART_FILE_VERSION {
         bail!("The chart file {} was saved by a newer MicroParquet (version {}). Update the program to open it.", path.display(), f.version);
     }

@@ -1,0 +1,56 @@
+{
+  "auto_apply": true,
+  "columns": [
+    {
+      "dtype": "Utf8",
+      "has_dr_cr": false,
+      "name": "Branch",
+      "pii_mask": "None",
+      "rename_to": null,
+      "sample_values": [],
+      "sign_convention": "Unset",
+      "source_dtype": ""
+    },
+    {
+      "dtype": "Float64",
+      "has_dr_cr": false,
+      "name": "Balance",
+      "pii_mask": "None",
+      "rename_to": null,
+      "sample_values": [],
+      "sign_convention": "Unset",
+      "source_dtype": ""
+    },
+    {
+      "dtype": "Float64",
+      "has_dr_cr": false,
+      "name": "Rate",
+      "pii_mask": "None",
+      "rename_to": null,
+      "sample_values": [
+        "9.5"
+      ],
+      "sign_convention": "Unset",
+      "source_dtype": "",
+      "treat_as": "Rate"
+    },
+    {
+      "dtype": "DateDMY",
+      "has_dr_cr": false,
+      "name": "Open Date",
+      "pii_mask": "None",
+      "rename_to": null,
+      "sample_values": [],
+      "sign_convention": "Unset",
+      "source_dtype": ""
+    }
+  ],
+  "encoding": "Utf8",
+  "heal_broken_csv_lines": false,
+  "parse_accounting_negatives": true,
+  "pii_salt": "sample",
+  "sanitize_linebreaks": true,
+  "separator": ",",
+  "skip_rows": 0,
+  "trim_before_mask": false
+}

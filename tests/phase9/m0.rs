@@ -304,7 +304,7 @@ fn m0_any_other_project_version_is_refused_with_one_plain_message() {
     }
     let e = Project::from_json(r#"{"project_version": 22, "app_version": "9.9.0", "tabs": []}"#, "x.mpproj").err().expect("refused");
     assert_eq!(format!("{e:#}"), format!("This file was made by a newer version of {} and can't be opened. Update the app to open it.", micro_parquet::edition::APP_NAME));
-    assert!(check_version(&serde_json::json!({"project_version": PROJECT_VERSION})).is_ok());
+    assert!(micro_parquet::file_format::Formats::APP.check(&serde_json::json!({"project_version": PROJECT_VERSION}), "project_version").is_ok());
 }
 
 /// Opens the project's tabs as the app does (without a window) and gives each tab for the key check.

@@ -1,0 +1,20 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 21,
+  "name": "run7",
+  "run": {
+    "map_file": "",
+    "source": "",
+    "spec": {
+      "balance_col": "",
+      "gl_col": "",
+      "maturity_col": null,
+      "maturity_unit": "Months",
+      "sign": "DebitPositive"
+    },
+    "tool": "liquidity",
+    "view": "Lines"
+  },
+  "sources": []
+}

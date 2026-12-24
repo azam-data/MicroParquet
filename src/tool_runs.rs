@@ -18,6 +18,7 @@ use crate::ecl::EclSummarySpec;
 use crate::irrbb::{Compounding, IrrbbSpec};
 #[cfg(feature = "banking")]
 use crate::liquidity::LiqSpec;
+use crate::file_format::{stamp_of, upgrade_at, Part};
 use crate::models::*;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -917,7 +918,7 @@ pub fn save_run_with(dir: &Path, name: &str, run: &ToolRun, sources: Vec<SourceI
     let path = run_path(dir, name)?;
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
     let saved = SavedRun { name: run_file_stem(name)?, app_version: env!("CARGO_PKG_VERSION").to_string(), run: run.clone(), sources, files };
-    let text = serde_json::to_string_pretty(&saved)?;
+    let text = crate::file_format::write_stamped(&saved)?;
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
     std::fs::write(&tmp, text).with_context(|| format!("Could not write the run {}", path.display()))?;
     std::fs::rename(&tmp, &path).with_context(|| format!("Could not write the run {}", path.display()))?;
@@ -928,7 +929,10 @@ pub fn save_run_with(dir: &Path, name: &str, run: &ToolRun, sources: Vec<SourceI
 pub fn load_run(dir: &Path, name: &str) -> Result<SavedRun> {
     let path = run_path(dir, name)?;
     let text = std::fs::read_to_string(&path).with_context(|| format!("Could not read the saved run {}", path.display()))?;
-    serde_json::from_str::<SavedRun>(&text).map_err(|e| anyhow!("The saved run {} is not valid: {}.", path.display(), e))
+    let mut v: serde_json::Value = serde_json::from_str(&text).map_err(|e| anyhow!("The saved run {} is not valid: {}.", path.display(), e))?;
+    let from = stamp_of(&v).with_context(|| format!("The saved run {} can't be opened", path.display()))?;
+    upgrade_at(&mut v, "/run", Part::Run, from)?;
+    serde_json::from_value::<SavedRun>(v).map_err(|e| anyhow!("The saved run {} is not valid: {}.", path.display(), e))
 }
 
 /// The names of the saved runs, sorted.

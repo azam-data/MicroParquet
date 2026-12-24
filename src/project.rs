@@ -10,6 +10,7 @@
 //! the headless mode (`--project`) both go through it, so they build the same tabs.
 
 use crate::chart::ChartSpec;
+use crate::file_format::Formats;
 use crate::models::*;
 use crate::tool_runs::{RunEnv, RunTab, StackFileRun, ToolRun};
 use anyhow::{anyhow, bail, Context, Result};
@@ -17,9 +18,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-/// The one project file format this build writes and reads (v6 F1). Both editions use it. A file with any other version, or
-/// none, is refused with a plain message; there is no loader for older formats.
-pub const PROJECT_VERSION: u32 = 21;
+/// The project file format this build writes (`file_format`). Both editions use it. A project of the first release or later is
+/// brought up to it when it is read; any other is refused with a plain message.
+pub use crate::file_format::{newer_message as newer_format_message, older_message as older_format_message, CURRENT as PROJECT_VERSION};
 /// The extension of a project file.
 pub const PROJECT_EXT: &str = "mpproj";
 /// How many projects "Open recent project" lists.
@@ -159,11 +160,14 @@ pub struct Project {
     pub step_log: Vec<crate::change::LogLine>,
     /// v6 S3 (format 6): a viewer copy. It opens in Viewer mode, which shows only the Dashboard, KPIs and Report.
     pub viewer_only: bool,
+    /// The older format the file had when it was read; `None` for one of this build's format. Not saved.
+    #[serde(skip)]
+    pub upgraded_from: Option<u32>,
 }
 
 impl Default for Project {
     fn default() -> Self {
-        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new(), step_log: Vec::new(), viewer_only: false }
+        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new(), step_log: Vec::new(), viewer_only: false, upgraded_from: None }
     }
 }
 
@@ -196,41 +200,19 @@ impl Project {
         Ok(text)
     }
 
-    /// Reads a project from its text. A file of any other format version is refused before anything else is read.
+    /// Reads a project from its text. An older format is brought up to this build's first (`Project::upgraded_from` says which it
+    /// was); a format this build does not open is refused before anything else is read.
     pub fn from_json(text: &str, name: &str) -> Result<Project> {
-        let v: serde_json::Value = serde_json::from_str(text).map_err(|e| anyhow!("The project file {} is not valid: {}.", name, e))?;
-        check_version(&v)?;
-        serde_json::from_value::<Project>(v).map_err(|e| anyhow!("The project file {} is not valid: {}.", name, e))
+        let mut v: serde_json::Value = serde_json::from_str(text).map_err(|e| anyhow!("The project file {} is not valid: {}.", name, e))?;
+        let from = Formats::APP.upgrade_project(&mut v)?;
+        let mut p = serde_json::from_value::<Project>(v).map_err(|e| anyhow!("The project file {} is not valid: {}.", name, e))?;
+        p.upgraded_from = (from < PROJECT_VERSION).then_some(from);
+        Ok(p)
     }
 
     pub fn tab(&self, key: &str) -> Option<&ProjectTab> {
         self.tabs.iter().find(|t| t.key == key)
     }
-}
-
-/// The message for a project or recipe file in an older format (or none we know).
-pub fn older_format_message() -> String {
-    format!("This file was made by an older version of {} and can't be opened.", crate::edition::APP_NAME)
-}
-
-/// The message for a file written by a newer build.
-pub fn newer_format_message() -> String {
-    format!("This file was made by a newer version of {} and can't be opened. Update the app to open it.", crate::edition::APP_NAME)
-}
-
-/// Accepts a file whose `key` is exactly `PROJECT_VERSION`; anything else (missing, older, newer, not a number) is refused
-/// with one plain message.
-pub fn check_format(v: &serde_json::Value, key: &str) -> Result<()> {
-    match v.get(key).and_then(|x| x.as_u64()) {
-        Some(ver) if ver == PROJECT_VERSION as u64 => Ok(()),
-        Some(ver) if ver > PROJECT_VERSION as u64 => bail!(newer_format_message()),
-        _ => bail!(older_format_message()),
-    }
-}
-
-/// Refuses a project that is not in the one format this build reads.
-pub fn check_version(v: &serde_json::Value) -> Result<()> {
-    check_format(v, "project_version")
 }
 
 /// Reads a project file.
@@ -239,12 +221,41 @@ pub fn load_project(path: &Path) -> Result<Project> {
     Project::from_json(&text, &path.display().to_string())
 }
 
-/// Writes a project atomically: a temporary file in the same folder, then a rename.
+/// Keeps a copy of a project saved by an older version before it is replaced ("Loans (before update).mpproj", next to it):
+/// people whose app is not updated yet can still open the copy. Gives the copy's path; `None` when the file at `path` is not a
+/// project of an older format.
+pub fn keep_older_copy(path: &Path, formats: &Formats<'_>) -> Result<Option<PathBuf>> {
+    #[derive(Deserialize)]
+    struct Head {
+        project_version: u32,
+    }
+    let Ok(file) = std::fs::File::open(path) else { return Ok(None) };
+    match serde_json::from_reader::<_, Head>(std::io::BufReader::new(file)) {
+        Ok(h) if h.project_version >= formats.oldest && h.project_version < formats.current => {}
+        _ => return Ok(None),
+    }
+    let ext = path.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| PROJECT_EXT.to_string());
+    let mut n = 1;
+    let copy = loop {
+        let mark = if n == 1 { "before update".to_string() } else { format!("before update {n}") };
+        let p = path.with_file_name(format!("{} ({mark}).{ext}", project_name(path)));
+        if !p.exists() {
+            break p;
+        }
+        n += 1;
+    };
+    std::fs::copy(path, &copy).with_context(|| format!("The project was not saved: a copy of the older file could not be kept as {}", copy.display()))?;
+    Ok(Some(copy))
+}
+
+/// Writes a project atomically: a temporary file in the same folder, then a rename. An older version's file at `path` is kept as a
+/// copy first (`keep_older_copy`).
 pub fn write_project(path: &Path, project: &Project) -> Result<()> {
     let text = project.to_json()?;
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
     }
+    keep_older_copy(path, &Formats::APP)?;
     let tmp = path.with_extension(format!("{}.tmp{}", PROJECT_EXT, std::process::id()));
     std::fs::write(&tmp, text).with_context(|| format!("Could not write the project {}", path.display()))?;
     std::fs::rename(&tmp, path).map_err(|e| {
@@ -875,6 +886,9 @@ impl Opener {
         self.env.failed.insert(key.to_string(), reason.to_string());
     }
 }
+
+/// What the status line adds when the project was saved by an older version.
+pub const OLDER_NOTE: &str = "It was saved by an older version. Nothing is lost, and saving it keeps a copy of the old file.";
 
 /// "9 tabs opened, 1 failed: Gap ladder — the file has no 'MATDAT' column".
 pub fn opened_summary(opened: usize, failures: &[(String, String)]) -> String {
