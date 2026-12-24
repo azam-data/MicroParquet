@@ -1367,7 +1367,7 @@ impl MicroParquetApp {
             None => String::new(),
         };
         let rows = d.rows.get(j).and_then(|r| r.get(i)).copied().unwrap_or(0);
-        format!("{}: {}{}\n{}\n{} rows", spec.category, d.categories.get(i).cloned().unwrap_or_default(), series, v, format_with_commas(rows as f64, 0))
+        format!("{}: {}{}\n{}\n{} rows", spec.axis_word(), d.categories.get(i).cloned().unwrap_or_default(), series, v, format_with_commas(rows as f64, 0))
     }
 
     /// The chart: drawn by the Phase 7 renderer (`chart_render`) in the quick-chart layout (plot and

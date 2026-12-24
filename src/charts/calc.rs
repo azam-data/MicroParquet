@@ -3,7 +3,7 @@
 //! over the whole tab after its steps and returns the `ChartData` every renderer reads.
 
 use super::data::{apply_transform, BoxStat, ChartData, FacetData, Histogram, MeasureData, ScatterPoint};
-use super::spec::{ChartKind, ChartSpec, MeasureSpec, Transform};
+use super::spec::{ChartKind, ChartSpec, MeasureSpec, Transform, EXPAND_SEP};
 use super::tokens::{MAX_BARS, MAX_FACETS, MAX_HEAT_COLUMNS, MAX_POINTS, MAX_SCATTER_SERIES};
 use crate::chart::{compute_chart_fixed, FixedKept, OTHER_LABEL};
 use crate::pivot_table::{key_text_expr, BLANK_LABEL};
@@ -201,8 +201,38 @@ fn compute_base(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
         bail!("Chart: '{}' is a label and a value of this chart at the same time. Take it off one of them.", f.name);
     }
     let lf = crate::model::with_lookup_columns(lf, &chart_lookup_wants(spec), "Chart")?;
-    let mut data = compute_on(lf, spec)?;
+    let mut data = match spec.expand_child() {
+        Some(child) => compute_expanded(lf, spec, &child.name)?,
+        None => compute_on(lf, spec)?,
+    };
     data.notes.extend(warnings);
+    Ok(data)
+}
+
+/// v6 T6 "Expand all": one category per pair of the level and the one below ("Dhaka \u{b7} Gulshan"), from every row, so Top N and
+/// "Other" work on the pairs. `lf` has both levels as columns already.
+fn compute_expanded(mut lf: LazyFrame, spec: &ChartSpec, child: &str) -> Result<ChartData> {
+    let schema = lf.collect_schema().context("Chart: could not read the columns of the tab")?;
+    let pair = spec.axis_word();
+    if schema.get(pair.as_str()).is_some() {
+        bail!("Chart: the table has a column named '{}', the name Expand all needs. Rename that column.", pair);
+    }
+    let text = |name: &str| -> Result<Expr> {
+        let Some(dt) = schema.get(name) else { bail!("Chart: the category column '{}' was not found. Choose another column.", name) };
+        Ok(key_text_expr(name, dt).fill_null(lit(BLANK_LABEL)))
+    };
+    let (parent, child) = (text(&spec.category)?, text(child)?);
+    let clash = lf.clone().select([parent.clone().alias("p")]).filter(col("p").str().contains_literal(lit(EXPAND_SEP))).first().collect().context("Chart: could not read the levels")?;
+    if let Some(v) = clash.column("p")?.str()?.into_iter().flatten().next() {
+        bail!("Chart: '{}' has \"{}\" in its name, which Expand all writes between two levels. Use Next level instead, or rename the value.", v, EXPAND_SEP.trim());
+    }
+    let lf = lf.with_column((parent + lit(EXPAND_SEP) + child).alias(pair.as_str()));
+    let mut data = compute_on(lf, &ChartSpec { category: pair, category_part: None, ..spec.clone() })?;
+    // the chart keeps its own level; what it shows is `axis_word`
+    data.spec = spec.clone();
+    for f in &mut data.facets {
+        f.data.spec = ChartSpec { facet: None, ..spec.clone() };
+    }
     Ok(data)
 }
 
@@ -233,14 +263,15 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     }
     let settings = crate::model::scope().and_then(|c| c.calendar.as_ref().map(|c| c.settings)).unwrap_or_default();
     let mut model_fields = spec.model_fields();
-    model_fields.retain(|f| Some(f.name.as_str()) == Some(spec.category.as_str()) || spec.series.as_deref() == Some(f.name.as_str()));
+    let child = spec.expand_child().map(|l| l.name.clone());
+    model_fields.retain(|f| f.name == spec.category || Some(&f.name) == child.as_ref() || spec.series.as_deref() == Some(f.name.as_str()));
     let field_orders: Vec<PivotFieldOrder> = model_fields
         .iter()
         .filter_map(|f| crate::dates::DatePart::from_label(&f.column).and_then(|p| p.sort_order(&settings)).map(|order| PivotFieldOrder { field: f.name.clone(), order }))
         .collect();
     let series_field = spec.series.clone().filter(|s| !s.trim().is_empty());
     let pivot = PivotSpec {
-        rows: vec![spec.category.clone()],
+        rows: std::iter::once(spec.category.clone()).chain(child).collect(),
         columns: series_field.iter().cloned().collect(),
         values: measures.iter().map(|m| PivotValue { field: m.column.clone().unwrap_or_default(), agg: PivotAgg::Sum, weight_col: m.weight.clone(), time: m.time, ..Default::default() }).collect(),
         row_totals: false,
@@ -253,7 +284,12 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
     let total_rows = lf.clone().select([len().alias("__n")]).collect().context("Chart: the rows could not be counted")?.column("__n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0);
     let build = crate::pivot_table::build_pivot(lf, &pivot).context("Chart")?;
     let df = &build.df;
-    let categories: Vec<String> = df.column(df.get_column_names().first().map(|n| n.as_str()).unwrap_or(""))?.str()?.into_iter().map(|v| v.unwrap_or("").to_string()).collect();
+    let mut labels: Vec<Vec<String>> = Vec::new();
+    for name in df.get_column_names().iter().take(build.label_columns) {
+        labels.push(df.column(name.as_str())?.str()?.into_iter().map(|v| v.unwrap_or("").to_string()).collect());
+    }
+    // one label per row, or the two levels of an expanded chart
+    let categories: Vec<String> = (0..df.height()).map(|i| labels.iter().filter_map(|l| l.get(i)).cloned().collect::<Vec<_>>().join(EXPAND_SEP)).collect();
     let n = categories.len();
     // the series: the Columns keys in the pivot's order (one unnamed series with no series field)
     let mut series: Vec<String> = Vec::new();

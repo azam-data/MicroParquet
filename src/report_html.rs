@@ -117,7 +117,7 @@ pub fn numbers_of(d: &ItemData) -> usize {
             None => t.df.width().saturating_sub(t.label_columns) * t.df.height(),
         },
         ItemData::Kpi(k) => 1 + k.spark.len(),
-        ItemData::Extended(e) => e.pairs.v1.len() * if crate::charts::extended::uses_second_value(&e.chart.kind) { 2 } else { 1 },
+        ItemData::Extended(e) => crate::charts::extended::table(e).1.iter().flatten().filter(|c| matches!(c, crate::charts::extended::Cell::Number(Some(_)))).count(),
         ItemData::Text(_) | ItemData::Image(_) | ItemData::Problem(_) => 0,
     }
 }
@@ -166,7 +166,7 @@ pub fn additive(source: &ItemSource) -> std::result::Result<(), String> {
 
 fn drill_levels(source: &ItemSource) -> usize {
     match source {
-        ItemSource::Chart { spec, .. } if spec.has_drill() => spec.drill.len(),
+        ItemSource::Chart { spec, .. } if spec.has_drill() => spec.drill.len().saturating_sub(spec.depth()),
         _ => 0,
     }
 }
@@ -369,10 +369,15 @@ pub fn values_json(a: &Answer, scale: &(f64, usize, String)) -> String {
 
 fn answer_json(a: &Answer, item: &ReportItem, kpi_unit: crate::kpi::KpiUnit) -> String {
     let mut out = answer_core(a, &item.scale, &item.source, kpi_unit);
-    let notes = a.data.notes();
+    let mut notes = a.data.notes().to_vec();
+    if let ItemData::Chart(c) = &a.data {
+        let (div, dec) = measure_scale(&c.spec, 0, &item.scale);
+        let unit = measure_unit(&c.spec, 0, &item.scale);
+        notes.extend(crate::charts::bullet::of(c).map(|b| b.note(|v| format!("{} {unit}", format_with_commas(v / div, dec)).trim_end().to_string())));
+    }
     if !notes.is_empty() && out.ends_with('}') {
         out.pop();
-        out.push_str(&format!(",\"n\":{}}}", strings_json(notes)));
+        out.push_str(&format!(",\"n\":{}}}", strings_json(&notes)));
     }
     out
 }
@@ -415,6 +420,12 @@ fn answer_core(a: &Answer, scale: &(f64, usize, String), source: &ItemSource, kp
                 let (div, dec) = measure_scale(&c.spec, 0, scale);
                 let cells: Vec<String> = hm.cells.iter().map(|r| format!("[{}]", r.iter().map(|v| number_json(*v, div, dec)).collect::<Vec<_>>().join(","))).collect();
                 extra = format!(",\"hm\":{{\"rows\":{},\"cols\":{},\"cells\":[{}]}}", strings_json(&hm.rows), strings_json(&hm.cols), cells.join(","));
+            }
+            if let Some(b) = crate::charts::bullet::of(c) {
+                // v6 T6: a bullet's targets, drawn as ticks on the first measure's bars
+                let (div, dec) = measure_scale(&c.spec, 0, scale);
+                let at: Vec<String> = b.targets.iter().map(|t| number_json(*t, div, dec)).collect();
+                extra = format!(",\"tk\":{{\"n\":{},\"v\":[{}]}}", serde_json::to_string(&b.name()).unwrap_or_default(), at.join(","));
             }
             if let Some(h) = &c.hist {
                 let edges: Vec<String> = h.edges.iter().map(|e| number_json(Some(*e), 1.0, 2)).collect();

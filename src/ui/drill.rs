@@ -17,7 +17,7 @@ pub(crate) fn drill_breadcrumb(ui: &mut egui::Ui, dark: bool, spec: &ChartSpec, 
     let tk = *theme::tokens(dark);
     let depth = spec.depth();
     let mut names: Vec<String> = vec!["All".to_string()];
-    names.extend(spec.drill_path.iter().map(|(_, v)| v.clone()));
+    names.extend(spec.drill_path.iter().map(|(n, v)| v.clone().unwrap_or_else(|| format!("every {n}"))));
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
         for (i, n) in names.iter().enumerate() {
@@ -36,8 +36,8 @@ pub(crate) fn drill_breadcrumb(ui: &mut egui::Ui, dark: bool, spec: &ChartSpec, 
             }
         }
         // the level the chart shows now, so the last crumb is not mistaken for it
-        if let Some(l) = spec.current_level() {
-            ui.label(egui::RichText::new(format!("\u{b7} by {}", l.name)).color(tk.muted));
+        if spec.current_level().is_some() {
+            ui.label(egui::RichText::new(format!("\u{b7} by {}", spec.axis_word())).color(tk.muted));
         }
     });
     picked

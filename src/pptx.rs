@@ -94,6 +94,38 @@ pub(crate) struct ChartPart {
     pub(crate) second_kind: &'static str,
     /// How the axes are written (v6 V2): category names cut with "…", every n-th, ticks in the unit.
     pub(crate) fit: AxisFit,
+    /// v6 T6: a bullet. Its last series is then the targets, unseen but for their ticks.
+    pub(crate) bullet: Option<BulletPart>,
+}
+
+/// The ticks of a bullet's targets, and the ends of the value axis.
+#[derive(Clone)]
+pub(crate) struct BulletPart {
+    tick: crate::charts::bullet::OfficeTick,
+    lo: f64,
+    hi: f64,
+}
+
+/// The height of the plot of a slide chart, in points: the chart frame less the axis and its title.
+const PLOT_H_PT: f64 = ((SLIDE_H - 2 * MARGIN - TITLE_H - FOOT_H) / 12_700) as f64 - 50.0;
+
+/// The targets of a bullet over its bars as dark ticks (`bullet::OfficeTick`); the value axis says what they are.
+fn with_ticks(mut part: ChartPart, b: &crate::charts::bullet::Bullet, div: f64, dec: usize) -> ChartPart {
+    let targets: Vec<Option<f64>> = b.targets.iter().map(|t| scaled(*t, div)).collect();
+    let unit = part.unit.clone();
+    let note = b.note(|v| format!("{} {unit}", format_with_commas(v / div, dec)).trim_end().to_string());
+    part.unit = if unit.is_empty() { note } else { format!("{unit} \u{b7} {note}") };
+    let bars = part.series.first().map(|s| s.values.clone()).unwrap_or_default();
+    let (lo, hi) = bars.iter().chain(&targets).flatten().fold((0.0f64, 0.0f64), |(a, z), v| (a.min(*v), z.max(*v)));
+    let (ends, step) = crate::charts::axis::nice_ticks(lo, hi, 6);
+    let (Some(lo), Some(hi)) = (ends.first().copied(), ends.last().copied()) else { return part };
+    if targets.iter().all(|t| t.is_none()) {
+        return part;
+    }
+    part.bullet = Some(BulletPart { tick: crate::charts::bullet::office_tick(targets.len(), PLOT_H_PT, lo, hi), lo, hi });
+    part.series.push(Series { name: b.name(), values: targets, colour: 0xffffff, hidden: true });
+    part.fit.major = Some(step);
+    part
 }
 
 /// The v6 V2 rule for a slide chart (the app's, at the width of a slide chart): category names full, else cut with "…" (the
@@ -203,6 +235,9 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
             Err(e) => Body::Note(format!("{:#}", e)),
         };
     }
+    let bullet = crate::charts::bullet::of(c);
+    let bars = bullet.as_ref().map(|b| b.bars(c));
+    let c = bars.as_ref().unwrap_or(c);
     let spec = &c.spec;
     match spec.kind {
         ChartKind::Bar | ChartKind::Line | ChartKind::Area => {
@@ -236,7 +271,11 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
             };
             let grouping = if kind == "area" && grouping == "clustered" { "standard" } else { grouping };
             let (div0, _) = measure_scale(spec, 0, scale);
-            Body::Chart(fit_axes(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: "", fit: AxisFit::default() }, div0))
+            let part = fit_axes(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: "", fit: AxisFit::default(), bullet: None }, div0);
+            Body::Chart(match &bullet {
+                Some(b) => with_ticks(part, b, div0, measure_scale(spec, 0, scale).1),
+                None => part,
+            })
         }
         ChartKind::Donut => {
             let (div, _) = measure_scale(spec, 0, scale);
@@ -251,13 +290,13 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                 numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                 secondary: Vec::new(),
                 unit2: String::new(),
-                mini: false, second_kind: "", fit: AxisFit::default(),
+                mini: false, second_kind: "", fit: AxisFit::default(), bullet: None,
             })
         }
         ChartKind::Histogram => match &c.hist {
             Some(h) => {
                 let cats: Vec<String> = h.counts.iter().enumerate().map(|(i, _)| format!("{} \u{2013} {}", format_with_commas(h.edges[i], 2), format_with_commas(h.edges.get(i + 1).copied().unwrap_or(h.edges[i]), 2))).collect();
-                Body::Chart(fit_axes(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "", fit: AxisFit::default() }, 1.0))
+                Body::Chart(fit_axes(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "", fit: AxisFit::default(), bullet: None }, 1.0))
             }
             None => Body::Note("The histogram has no bins.".into()),
         },
@@ -290,7 +329,7 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                     numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                     secondary: Vec::new(),
                     unit2: String::new(),
-                    mini: false, second_kind: "", fit: AxisFit::default(),
+                    mini: false, second_kind: "", fit: AxisFit::default(), bullet: None,
                 }, div))
             }
         },
@@ -378,7 +417,7 @@ fn kpi_body(k: &crate::kpi::KpiValue, spec: &KpiSpec, default_unit: KpiUnit) -> 
         graphic: v.graphic.clone(),
         spark: if v.spark.iter().flatten().count() > 1 {
             let labels: Vec<String> = if k.spark_labels.len() == v.spark.len() { k.spark_labels.clone() } else { (1..=v.spark.len()).map(|i| i.to_string()).collect() };
-            Some(ChartPart { kind: "line", grouping: "standard", horizontal: false, categories: labels, series: vec![Series { name: spec.title.clone(), values: v.spark.clone(), colour: colour_of(0), hidden: false }], unit: String::new(), numfmt: "#,##0.00", secondary: Vec::new(), unit2: String::new(), mini: true, second_kind: "", fit: AxisFit::default() })
+            Some(ChartPart { kind: "line", grouping: "standard", horizontal: false, categories: labels, series: vec![Series { name: spec.title.clone(), values: v.spark.clone(), colour: colour_of(0), hidden: false }], unit: String::new(), numfmt: "#,##0.00", secondary: Vec::new(), unit2: String::new(), mini: true, second_kind: "", fit: AxisFit::default(), bullet: None })
         } else {
             None
         },
@@ -422,7 +461,8 @@ pub(crate) fn body_for(data: &ItemData, scale: &(f64, usize, String), kpi: &Opti
 /// running share in % on the right axis, Slope = one line per category from the first value to the second. Numbers are the ones the
 /// app and the PDF draw, as they are (no scaling), so the slide agrees with the dashboard.
 fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
-    let p = &e.pairs;
+    use crate::charts::extended::Cell;
+    let (p, c) = (&e.pairs, &e.chart);
     let fallback = |why: &str| {
         let (head, rows) = crate::charts::extended::number_table(e);
         let n = rows.len();
@@ -435,21 +475,21 @@ fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
         horizontal,
         categories,
         series,
-        unit: p.val_col.clone(),
+        unit: c.val_col.clone(),
         numfmt: "#,##0.00",
         secondary: Vec::new(),
         unit2: String::new(),
         mini: false,
         second_kind: "",
-        fit: AxisFit::default(),
+        fit: AxisFit::default(), bullet: None,
     };
     match e.chart.kind.trim().to_ascii_lowercase().as_str() {
         "combo" => {
-            let mut c = part("bar", "clustered", false, p.cats.clone(), vec![series(&p.val_col, p.v1.clone(), 0), series(&p.val2_col, p.v2.clone(), 1)]);
-            c.secondary = vec![1];
-            c.unit2 = p.val2_col.clone();
-            c.second_kind = "line";
-            Body::Chart(c)
+            let mut chart = part("bar", "clustered", false, p.cats.clone(), vec![series(&c.val_col, p.v1.clone(), 0), series(&c.val2_col, p.v2.clone(), 1)]);
+            chart.secondary = vec![1];
+            chart.unit2 = c.val2_col.clone();
+            chart.second_kind = "line";
+            Body::Chart(chart)
         }
         "funnel" => {
             let mut stages: Vec<(String, f64)> = p.cats.iter().cloned().zip(p.v1.iter().copied()).collect();
@@ -457,12 +497,12 @@ fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
             // a lying bar chart starts at the bottom, so the largest stage goes last to sit on top
             stages.reverse();
             let (cats, vals): (Vec<String>, Vec<f64>) = stages.into_iter().unzip();
-            Body::Chart(part("bar", "clustered", true, cats, vec![series(&p.val_col, vals, 0)]))
+            Body::Chart(part("bar", "clustered", true, cats, vec![series(&c.val_col, vals, 0)]))
         }
         "radar" => {
-            let mut list = vec![series(&p.val_col, p.v1.clone(), 0)];
-            if p.val2_col != p.val_col {
-                list.push(series(&p.val2_col, p.v2.clone(), 1));
+            let mut list = vec![series(&c.val_col, p.v1.clone(), 0)];
+            if c.val2_col != c.val_col {
+                list.push(series(&c.val2_col, p.v2.clone(), 1));
             }
             Body::Chart(part("radar", "standard", false, p.cats.clone(), list))
         }
@@ -476,7 +516,7 @@ fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
             let mut run = 0.0;
             let share: Vec<f64> = pairs.iter().map(|x| { run += x.1; run / total * 100.0 }).collect();
             let (cats, vals): (Vec<String>, Vec<f64>) = pairs.into_iter().unzip();
-            let mut c = part("bar", "clustered", false, cats, vec![series(&p.val_col, vals, 0), series("Running share %", share, 1)]);
+            let mut c = part("bar", "clustered", false, cats, vec![series(&c.val_col, vals, 0), series("Running share %", share, 1)]);
             c.secondary = vec![1];
             c.unit2 = "%".to_string();
             c.second_kind = "line";
@@ -484,8 +524,24 @@ fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
         }
         "slope" => {
             let list: Vec<Series> = p.cats.iter().enumerate().map(|(i, name)| series(name, vec![p.v1[i], p.v2[i]], i)).collect();
-            Body::Chart(part("line", "standard", false, vec![p.val_col.clone(), p.val2_col.clone()], list))
+            Body::Chart(part("line", "standard", false, vec![c.val_col.clone(), c.val2_col.clone()], list))
         }
+        // v6 T6: one line per panel, on one chart
+        "small multiples" => match crate::charts::extended::table(e) {
+            (head, rows) if head.len() > 1 => {
+                let label = |r: &Vec<Cell>| match r.first() {
+                    Some(Cell::Text(s)) => s.clone(),
+                    _ => String::new(),
+                };
+                let value = |r: &Vec<Cell>, j: usize| match r.get(j) {
+                    Some(Cell::Number(v)) => *v,
+                    _ => None,
+                };
+                let list = head.iter().enumerate().skip(1).map(|(j, h)| Series { name: h.clone(), values: rows.iter().map(|r| value(r, j)).collect(), colour: colour_of(j - 1), hidden: false }).collect();
+                Body::Chart(part("line", "standard", false, rows.iter().map(label).collect(), list))
+            }
+            _ => fallback("it has no panels"),
+        },
         _ => fallback("this form is not drawn as a PowerPoint chart"),
     }
 }
@@ -527,14 +583,19 @@ fn chart_xml(c: &ChartPart) -> String {
             _ => format!("<c:spPr>{}</c:spPr>{}", fill, if kind == "bar" { "<c:invertIfNegative val=\"0\"/>" } else { "" }),
         };
         let dpts = if kind == "donut" { (0..n).map(|k| format!("<c:dPt><c:idx val=\"{}\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill></c:spPr></c:dPt>", k, hex6(colour_of(k)))).collect::<String>() } else { String::new() };
+        let ticks = match &c.bullet {
+            Some(b) if s.hidden => format!("<c:errBars><c:errBarType val=\"both\"/><c:errValType val=\"fixedVal\"/><c:noEndCap val=\"1\"/><c:val val=\"{}\"/><c:spPr><a:ln w=\"{}\" cap=\"flat\"><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill></a:ln></c:spPr></c:errBars>", b.tick.reach, (b.tick.height_pt * 12_700.0) as i64, hex6(b.tick.colour)),
+            _ => String::new(),
+        };
         let pts: String = s.values.iter().enumerate().filter_map(|(k, v)| v.map(|x| format!("<c:pt idx=\"{}\"><c:v>{}</c:v></c:pt>", k, x))).collect();
         format!(
-            "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:strRef><c:f>Sheet1!${col}$1</c:f><c:strCache>{name}</c:strCache></c:strRef></c:tx>{sp}{dpts}<c:cat><c:strRef><c:f>{cat_ref}</c:f><c:strCache>{cats}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!${col}$2:${col}${last}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"{n}\"/>{pts}</c:numCache></c:numRef></c:val>{smooth}</c:ser>",
+            "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:strRef><c:f>Sheet1!${col}$1</c:f><c:strCache>{name}</c:strCache></c:strRef></c:tx>{sp}{dpts}{ticks}<c:cat><c:strRef><c:f>{cat_ref}</c:f><c:strCache>{cats}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!${col}$2:${col}${last}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"{n}\"/>{pts}</c:numCache></c:numRef></c:val>{smooth}</c:ser>",
             i = i,
             col = col,
             name = str_cache(&[s.name.clone()]),
             sp = sp,
             dpts = dpts,
+            ticks = ticks,
             cat_ref = cat_ref,
             cats = str_cache(if c.fit.shown.len() == n { &c.fit.shown } else { &c.categories }),
             last = n + 1,
@@ -543,7 +604,7 @@ fn chart_xml(c: &ChartPart) -> String {
             smooth = if kind == "line" { "<c:smooth val=\"0\"/>" } else { "" }
         )
     };
-    let overlap = if c.grouping == "stacked" || c.grouping == "percentStacked" { "<c:overlap val=\"100\"/>" } else { "" };
+    let overlap = if c.bullet.is_some() || c.grouping == "stacked" || c.grouping == "percentStacked" { "<c:overlap val=\"100\"/>" } else { "" };
     // one chart group per value axis: the first measure's unit on the left, any other unit on the right
     let group = |kind: &str, sers: &str, ax: (u32, u32)| match kind {
         "bar" => format!("<c:barChart><c:barDir val=\"{}\"/><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{}<c:gapWidth val=\"80\"/>{}<c:axId val=\"{}\"/><c:axId val=\"{}\"/></c:barChart>", if c.horizontal { "bar" } else { "col" }, c.grouping, sers, overlap, ax.0, ax.1),
@@ -566,8 +627,10 @@ fn chart_xml(c: &ChartPart) -> String {
         let title = |u: &str| if u.is_empty() || c.mini { String::new() } else { format!("<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1100\" b=\"0\"/><a:t>{}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>", esc(u)) };
         let del = if c.mini { 1 } else { 0 };
         let grid = if c.mini { String::new() } else { "<c:majorGridlines><c:spPr><a:ln w=\"6350\"><a:solidFill><a:srgbClr val=\"E1E0D9\"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>".to_string() };
+        // a bullet's axis is fixed: the width of its ticks is a share of it
+        let ends = c.bullet.as_ref().map(|b| format!("<c:max val=\"{}\"/><c:min val=\"{}\"/>", b.hi, b.lo)).unwrap_or_default();
         let mut x = format!(
-            "<c:catAx><c:axId val=\"111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{cp}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:crossAx val=\"112\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/>{skip}<c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"112\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{vp}\"/>{grid}{title}<c:numFmt formatCode=\"{fmt}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"111\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/>{major}</c:valAx>",
+            "<c:catAx><c:axId val=\"111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{cp}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:crossAx val=\"112\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/>{skip}<c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"112\"/><c:scaling><c:orientation val=\"minMax\"/>{ends}</c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{vp}\"/>{grid}{title}<c:numFmt formatCode=\"{fmt}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"111\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/>{major}</c:valAx>",
             del = del,
             cp = cat_pos,
             vp = val_pos,

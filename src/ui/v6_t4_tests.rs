@@ -22,7 +22,7 @@ const GROUP: &str = "product_master \u{b7} Product_Group";
 const TARGET: &str = "product_master \u{b7} Target_Rate_Pct";
 
 /// The model's deposits on `page`.
-fn rig(name: &str, page: Panel6, dark: bool) -> Rig {
+pub(super) fn rig(name: &str, page: Panel6, dark: bool) -> Rig {
     let mut r = super::v6_m1_tests::rig(name, (1.0, 1536.0, 864.0), dark);
     r.input.time = Some(1.0);
     r.app.active_tab = 0;
@@ -31,7 +31,7 @@ fn rig(name: &str, page: Panel6, dark: bool) -> Rig {
     r
 }
 
-fn new_visual(r: &mut Rig) -> u64 {
+pub(super) fn new_visual(r: &mut Rig) -> u64 {
     let n = r.app.visual_entries().len();
     r.app.new_visual();
     pump(r, "the visual", &|r| r.app.visual_entries().len() == n + 1);
@@ -39,18 +39,18 @@ fn new_visual(r: &mut Rig) -> u64 {
     r.app.visual_entries().last().expect("a visual").id
 }
 
-fn ins(r: &mut Rig, id: u64, a: InsAct) {
+pub(super) fn ins(r: &mut Rig, id: u64, a: InsAct) {
     let ctx = r.ctx.clone();
     r.app.apply_visual_act(&ctx, Some(id), VisAct::Inspector(a));
     r.draw(2);
 }
 
-fn spec(r: &Rig, id: u64) -> ChartSpec {
+pub(super) fn spec(r: &Rig, id: u64) -> ChartSpec {
     r.app.visual_spec(id).expect("the visual")
 }
 
 /// Waits until the chart on screen is the one its settings ask for.
-fn drawn(r: &mut Rig, id: u64) -> std::sync::Arc<micro_parquet::charts::data::ChartData> {
+pub(super) fn drawn(r: &mut Rig, id: u64) -> std::sync::Arc<micro_parquet::charts::data::ChartData> {
     pump(r, "the chart", &|r| {
         r.app.chart_tabs.get(&id).is_some_and(|i| i.next_spec.is_none() && i.pending_sig.is_none() && i.error.is_none() && !i.data.categories.is_empty() && Some(&i.data.spec.value_models) == r.app.visual_spec(id).map(|s| s.value_models).as_ref() && Some(i.data.spec.category.clone()) == r.app.visual_spec(id).map(|s| s.category) && i.data.extra.len() == r.app.visual_spec(id).map(|s| s.measures.len().saturating_sub(1)).unwrap_or(0))
     });
@@ -63,7 +63,7 @@ fn laid_out(r: &Rig, id: u64) -> std::sync::Arc<micro_parquet::charts::layout::C
     crate::ui::chart_render::last_shown(&r.ctx, egui::Id::unique(("visual", id))).expect("drawn").layout.clone()
 }
 
-fn find(r: &Rig, name: &str) -> Option<egui::Rect> {
+pub(super) fn find(r: &Rig, name: &str) -> Option<egui::Rect> {
     r.app.ws.hint_rects.iter().find(|(n, _)| n == name).map(|(_, x)| *x)
 }
 
@@ -71,7 +71,7 @@ fn rect(r: &Rig, name: &str) -> egui::Rect {
     find(r, name).unwrap_or_else(|| panic!("{}: no '{name}' in {:?}", r.what, r.app.ws.hint_rects.iter().map(|(n, _)| n).collect::<Vec<_>>()))
 }
 
-fn press(r: &mut Rig, name: &str) {
+pub(super) fn press(r: &mut Rig, name: &str) {
     let at = rect(r, name).center();
     r.click_later(at);
     r.draw(3);
@@ -327,7 +327,7 @@ fn t4_a_date_part_goes_on_x_only() {
     assert!(d.categories.first().is_some_and(|c| c.contains("2025")), "{:?}", d.categories);
 }
 
-fn shot(r: &mut Rig, py: &str, png: &std::path::Path, dark: bool) {
+pub(super) fn shot(r: &mut Rig, py: &str, png: &std::path::Path, dark: bool) {
     let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
     let json = std::env::temp_dir().join(format!("t4_{}.json", std::process::id()));
     crate::ui::render_tests_r::dump_output(&r.ctx, out, &json, dark);

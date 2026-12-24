@@ -1843,7 +1843,7 @@ impl ReportDesign {
                     data(b)?
                 }
                 DesignBlockKind::Extended { chart } => {
-                    if chart.tab.is_empty() || chart.cat_col.is_empty() || chart.val_col.is_empty() {
+                    if chart.tab.is_empty() || chart.missing().is_some() {
                         bail!("The chart '{}' has no table or columns. Send it to the report again from the Visuals library, or delete the block.", chart.title);
                     }
                     data(b)?

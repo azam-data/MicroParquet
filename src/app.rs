@@ -1692,16 +1692,10 @@ impl MicroParquetApp {
 
     /// R14: the chart with the project key of the open table and the columns the preview drew (read from the full table), so the
     /// chart reads the same numbers wherever it goes (dashboard, report). Fails with the reason when the table is not ready.
-    pub(crate) fn pin_extended_chart(&mut self, mut chart: micro_parquet::project::SavedExtendedChart, pairs: Option<&Result<micro_parquet::charts::extended::ExtractedPairs, String>>) -> Result<micro_parquet::project::SavedExtendedChart, String> {
+    pub(crate) fn pin_extended_chart(&mut self, chart: micro_parquet::project::SavedExtendedChart, data: Option<&Result<micro_parquet::charts::extended::ExtendedData, String>>) -> Result<micro_parquet::project::SavedExtendedChart, String> {
         let tab_id = self.tabs.get(self.active_tab).map(|t| t.id);
-        match (tab_id, pairs) {
-            (Some(id), Some(Ok(p))) => {
-                chart.tab = self.model_ensure_key(id);
-                chart.cat_col = p.cat_col.clone();
-                chart.val_col = p.val_col.clone();
-                chart.val2_col = p.val2_col.clone();
-                Ok(chart)
-            }
+        match (tab_id, data) {
+            (Some(id), Some(Ok(d))) => Ok(micro_parquet::project::SavedExtendedChart { id: chart.id, title: crate::ui::charts_abc::title_of(&d.chart), tab: self.model_ensure_key(id), ..d.chart.clone() }),
             (_, Some(Err(e))) => Err(e.clone()),
             _ => Err("The table is still loading. Try again in a moment.".to_string()),
         }
@@ -1718,9 +1712,9 @@ impl MicroParquetApp {
 
     /// R3: "Add to dashboard" puts the chart itself on the dashboard's current page, in the next free place, with an id no other item
     /// has. The chart keeps the data tab it reads (`chart.tab`) and its columns, so the tile is worked out from the whole table, after
-    /// the tab's steps and the page's filters. A form that would need numbers the table does not hold is refused, with the reason.
+    /// the tab's steps and the page's filters. A form with a column still to pick is refused, with the reason.
     pub(crate) fn add_extended_chart_to_dashboard(&mut self, chart: micro_parquet::project::SavedExtendedChart) -> Result<String, String> {
-        use micro_parquet::charts::extended::{dashboard_form_check, uses_second_value};
+        use micro_parquet::charts::extended::dashboard_form_check;
         if self.shell6.mode.is_read_only() {
             return Err("Viewer mode is read-only. Switch to Author mode to change the dashboard.".to_string());
         }
@@ -1728,8 +1722,8 @@ impl MicroParquetApp {
         if chart.tab.is_empty() {
             return Err("Open the table the chart reads first.".to_string());
         }
-        if chart.cat_col.is_empty() || chart.val_col.is_empty() || (uses_second_value(&chart.kind) && chart.val2_col.is_empty()) {
-            return Err(format!("Pick the columns of the {} chart first.", chart.kind));
+        if let Some(why) = chart.missing() {
+            return Err(why);
         }
         let id = self.dashboard_add_kind(micro_parquet::dashboard::DashItemKind::Extended(chart.clone()), Some(chart.title.clone()))?;
         self.upsert_extended_chart(chart);

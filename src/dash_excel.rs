@@ -81,10 +81,17 @@ pub fn tile_rows(data: &ItemData) -> Result<Option<Vec<Vec<Cell>>>> {
             }
         }
         ItemData::Extended(e) => {
-            rows.push(vec![t("Category"), t(e.pairs.val_col.as_str())]);
-            for (i, c) in e.pairs.cats.iter().enumerate() {
-                rows.push(vec![t(c.as_str()), num(e.pairs.v1.get(i).copied())]);
-            }
+            use crate::charts::extended::Cell as C;
+            let (head, list) = crate::charts::extended::table(e);
+            rows.push(head.iter().map(|h| t(h.as_str())).collect());
+            rows.extend(list.iter().map(|r| {
+                r.iter()
+                    .map(|c| match c {
+                        C::Text(s) => t(s.as_str()),
+                        C::Number(v) => num(*v),
+                    })
+                    .collect::<Vec<_>>()
+            }));
         }
         ItemData::Text(x) => rows.push(vec![t(x.text.as_str())]),
         ItemData::Problem(m) => rows.push(vec![t("This tile could not be calculated"), t(m.as_str())]),

@@ -19,7 +19,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// The one project file format this build writes and reads (v6 F1). Both editions use it. A file with any other version, or
 /// none, is refused with a plain message; there is no loader for older formats.
-pub const PROJECT_VERSION: u32 = 20;
+pub const PROJECT_VERSION: u32 = 21;
 /// The extension of a project file.
 pub const PROJECT_EXT: &str = "mpproj";
 /// How many projects "Open recent project" lists.
@@ -111,9 +111,28 @@ pub struct SavedExtendedChart {
     pub cat_col: String,
     pub val_col: String,
     pub val2_col: String,
+    /// v6 T6: the period, the date, or a task's start date.
+    pub date_col: String,
+    /// A task's end date (Gantt).
+    pub end_col: String,
+    /// The second ring (Sunburst).
+    pub level2_col: String,
+    /// The target column (Gauge); empty when the target is typed.
+    pub target_col: String,
+    /// The target typed (Gauge).
+    pub target: Option<f64>,
+    /// The chart's columns that are rates: averaged weighted by `weight_col`, never added.
+    pub rate_cols: Vec<String>,
+    pub weight_col: String,
     pub top_n: Option<usize>,
     /// The data tab the chart reads, by project key (R3).
     pub tab: String,
+}
+
+impl SavedExtendedChart {
+    pub fn is_rate(&self, column: &str) -> bool {
+        self.rate_cols.iter().any(|c| c == column)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -524,6 +524,9 @@ impl CrossPick {
     /// "(Other)" mark and a blank are refused with what to do instead.
     pub fn from_chart(spec: &ChartSpec, category: &str, item: &str, data_tab: Option<&str>) -> Result<CrossPick> {
         ChartSpec::refuse_other(category)?;
+        if spec.expand_child().is_some() {
+            bail!("This chart shows two levels together, and a click can filter the page by one value only. Press Expand all on the visual to go back to one level.");
+        }
         if spec.category_part.is_some() {
             bail!("'{}' is a part of a date, which a click cannot filter by. Use a page filter on the calendar field instead.", spec.category);
         }

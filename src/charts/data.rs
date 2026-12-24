@@ -124,8 +124,8 @@ impl ChartData {
             (Some(v), a) => format!("{} of {}", a.title_word(), v),
         };
         let by = match &s.series {
-            Some(x) => format!("{} and {}", s.category, x),
-            None => s.category.clone(),
+            Some(x) => format!("{} and {}", s.axis_word(), x),
+            None => s.axis_word(),
         };
         let mut t = format!("{} by {}: all {} rows", what, by, format_count(self.total_rows));
         if self.folded_categories > 0 {

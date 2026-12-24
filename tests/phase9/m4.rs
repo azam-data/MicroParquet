@@ -233,6 +233,31 @@ fn chart_of(dd: &std::path::Path, df: &DataFrame, sc: Option<std::sync::Arc<micr
     micro_parquet::model::with_scope(sc, || micro_parquet::charts::calc::compute(micro_parquet::engine::compile_tab_lazy(&src, &[], dd).expect("source"), &spec)).unwrap_or_else(|e| panic!("the chart: {e:#}"))
 }
 
+/// v6 T6: a time value (closing balance) on an expanded chart: every pair says both its levels, and its number is the one the chart of
+/// that branch alone shows.
+#[test]
+fn t6_expand_all_of_a_closing_balance_names_both_levels_on_every_mark() {
+    use micro_parquet::charts::spec::{ChartAgg, ChartKind, ChartSpec, DrillLevel};
+    let dd = dir("p9m4_expand");
+    let one = daily("2026-01-01", "2026-03-31");
+    let mut two = one.clone();
+    let n = two.height();
+    two.with_column(strs("Branch", &vec!["B2"; n])).expect("branch");
+    two.apply("Balance", |c| c * 10.0).expect("balance");
+    let df = one.vstack(&two).expect("both");
+    let sc = scope(&dd, settings(1), "2026-03-31", vec![]);
+    let src = crate::common::parquet(&dd, "accounts", &df);
+    let mut spec = ChartSpec { value: Some("Balance".into()), agg: ChartAgg::Sum, time: Some(TimeValue::of(TimeAgg::ClosingBalance)), kind: ChartKind::Bar, data_tab: "t1".into(), ..Default::default() };
+    spec.set_drill(vec![DrillLevel::column("Branch"), DrillLevel::of_model(&cal_field("Month-Year"))]);
+    assert!(spec.toggle_expand());
+    let run = |s: &ChartSpec| micro_parquet::model::with_scope(sc.clone(), || micro_parquet::charts::calc::compute(micro_parquet::engine::compile_tab_lazy(&src, &[], &dd).expect("source"), s)).unwrap_or_else(|e| panic!("the chart: {e:#}"));
+    let d = run(&spec);
+    assert_eq!(d.categories, ["B1 \u{b7} Jan 2026", "B1 \u{b7} Feb 2026", "B1 \u{b7} Mar 2026", "B2 \u{b7} Jan 2026", "B2 \u{b7} Feb 2026", "B2 \u{b7} Mar 2026"]);
+    let closing = [ord("2026-01-31"), ord("2026-02-28"), ord("2026-03-31")];
+    let want: Vec<Option<f64>> = closing.iter().map(|v| Some(*v)).chain(closing.iter().map(|v| Some(v * 10.0))).collect();
+    assert_eq!(d.values[0], want);
+}
+
 #[test]
 fn m4_a_chart_of_closing_average_and_closing_vs_sply_percent_by_month_year_equals_the_pivot() {
     let dd = dir("p9m4_chart");

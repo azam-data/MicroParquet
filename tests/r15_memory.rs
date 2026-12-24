@@ -2,7 +2,7 @@
 //! Slow in a debug build (about ten minutes), so it only runs when asked:
 //! `cargo test --test r15_memory -- --ignored --nocapture`
 
-use micro_parquet::charts::extended::pairs_of_lazy;
+use micro_parquet::charts::extended::compute_extended;
 use micro_parquet::charts::spec::{ChartAgg, ChartKind, ChartSpec};
 use micro_parquet::dashboard::{compute_item, ItemRequest, ItemSource};
 use micro_parquet::engine::compile_tab_lazy;
@@ -66,9 +66,10 @@ fn r15_a_million_rows_and_twelve_tiles_stay_under_two_gigabytes() {
     let base = rss_mb();
     println!("RSS before the dashboard: {base:.0} MB");
 
+    let ext = |kind: &str| SavedExtendedChart { id: "e".into(), title: kind.into(), kind: kind.into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Revenue".into(), tab: "t".into(), ..Default::default() };
     // the studio: the numbers worked out by Polars, against a copy of the whole table (what it kept before R15)
     let lf = compile_tab_lazy(&src, &[], &d).unwrap();
-    let (pairs, studio_peak) = peak_while(|| pairs_of_lazy(lf.clone(), "Branch", "Balance", "Revenue", None).unwrap());
+    let (pairs, studio_peak) = peak_while(|| compute_extended(lf.clone(), &ext("Combo")).unwrap());
     assert_eq!(pairs.rows, ROWS);
     println!("peak RSS, studio numbers (group-by only): {studio_peak:.0} MB");
     let (copy, copy_peak) = peak_while(|| compile_tab_lazy(&src, &[], &d).unwrap().with_streaming(true).collect().unwrap());
@@ -76,7 +77,6 @@ fn r15_a_million_rows_and_twelve_tiles_stay_under_two_gigabytes() {
     assert!(studio_peak <= copy_peak, "the studio's numbers need no more memory than a copy of the table");
 
     // 12 tiles at once: 4 extended charts, 4 charts, 2 pivots, and 2 more charts
-    let ext = |kind: &str| SavedExtendedChart { id: "e".into(), title: kind.into(), kind: kind.into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Revenue".into(), top_n: None, tab: "t".into() };
     let bar = |k: ChartKind, cat: &str| ChartSpec { kind: k, category: cat.into(), value: Some("Balance".into()), agg: ChartAgg::Sum, top_n: 20, ..Default::default() };
     let pivot = |rows: &str| PivotSpec { rows: vec![rows.into()], values: vec![PivotValue { field: "Balance".into(), agg: PivotAgg::Sum, weight_col: None, time: None, ..Default::default() }], ..Default::default() };
     let mut sources = Vec::new();

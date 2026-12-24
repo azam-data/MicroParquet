@@ -200,7 +200,7 @@ fn r3_a_trend_over_a_text_date_column_is_left_out_and_says_why() {
 }
 
 fn pareto(tab: &str) -> SavedExtendedChart {
-    SavedExtendedChart { id: "ext_chart_1".into(), title: "Pareto (Balance)".into(), kind: "Pareto".into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: String::new(), top_n: Some(5), tab: tab.into() }
+    SavedExtendedChart { id: "ext_chart_1".into(), title: "Pareto (Balance)".into(), kind: "Pareto".into(), cat_col: "Branch".into(), val_col: "Balance".into(), top_n: Some(5), tab: tab.into(), ..Default::default() }
 }
 
 #[test]
@@ -234,14 +234,12 @@ fn r3_an_extended_chart_on_the_dashboard_is_the_chart_from_every_row() {
 }
 
 #[test]
-fn r3_forms_that_would_need_made_up_numbers_are_refused_with_a_reason() {
-    for k in ["Gauge", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Gantt", "Choropleth Map"] {
-        let e = dashboard_form_check(k).unwrap_err();
-        assert!(e.contains("can't go on a dashboard yet: it needs"), "{k}: {e}");
-    }
+fn r3_the_map_a_missing_column_and_an_unpicked_one_are_refused_with_a_reason() {
+    let e = dashboard_form_check("Choropleth Map").unwrap_err();
+    assert!(e.contains("it needs a map pack"), "{e}");
     // v6 T4: the studio's Bullet drew a made-up target; it now says where the real one is made
     assert!(dashboard_form_check("Bullet").unwrap_err().contains("made on the Visuals page"));
-    for k in ["Combo", "Funnel", "Radar", "Pareto", "Slope"] {
+    for k in micro_parquet::charts::extended::DASHBOARD_FORMS {
         assert!(dashboard_form_check(k).is_ok(), "{k}");
     }
     let d = dir("refuse");

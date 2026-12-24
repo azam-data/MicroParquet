@@ -31,8 +31,8 @@ pub mod words {
     pub const NEW_VISUAL_TIP: &str = "A new chart of the first data table, on the Visuals page";
     pub const DRILL_UP: &str = "\u{2191} Drill Up";
     pub const DRILL_MODE: &str = "\u{2193} Turn on Click-to-Drill Down";
-    pub const NEXT_LEVEL: &str = "\u{21ca} Go to Next Level in Hierarchy (not in the app yet: right-click a bar and Drill down)";
-    pub const EXPAND: &str = "\u{2442} Expand All Down One Level (not in the app yet)";
+    pub const NEXT_LEVEL: &str = "\u{21ca} Go to Next Level in Hierarchy";
+    pub const EXPAND: &str = "\u{2442} Expand All Down One Level";
     pub const DRILL_HINT: &str = "Click any bar to drill down \u{2193}";
     pub const NEED_TABLE: &str = "Open a table first: a visual is drawn from one.";
     pub const NO_VISUALS: &str = "No visuals yet. Press + New Visual to chart the open table.";
@@ -96,6 +96,9 @@ pub(crate) enum VisAct {
     NewVisual,
     DrillUp,
     ToggleClickDrill,
+    /// v6 T6: every value of the level below, and this level with the one below.
+    NextLevel,
+    Expand,
     Sort,
     Top(usize),
     ToggleTable,
@@ -247,11 +250,12 @@ impl MicroParquetApp {
         // the four drill buttons in their elevated group
         let drill_mode = self.shell6.visuals_page.click_drill;
         let at_top = spec.is_none_or(|s| s.depth() == 0);
+        let expanded = spec.is_some_and(|s| s.expand_child().is_some());
         let icons: [(&str, &str, bool, bool, Option<VisAct>); 4] = [
             (theme::ph::ARROW_UP, words::DRILL_UP, false, at_top, Some(VisAct::DrillUp)),
             (theme::ph::ARROW_DOWN, words::DRILL_MODE, drill_mode, false, Some(VisAct::ToggleClickDrill)),
-            (theme::ph::CARET_DOUBLE_DOWN, words::NEXT_LEVEL, false, true, None),
-            (theme::ph::GIT_FORK, words::EXPAND, false, true, None),
+            (theme::ph::CARET_DOUBLE_DOWN, words::NEXT_LEVEL, false, false, Some(VisAct::NextLevel)),
+            (theme::ph::GIT_FORK, words::EXPAND, expanded, false, Some(VisAct::Expand)),
         ];
         let bh = line_h(theme::XS_BTN_TEXT) + 2.0 * theme::XS_BTN_PAD.y;
         let bw = theme::VIS_DRILL_ICON + 2.0 * theme::XS_BTN_PAD.x;
@@ -669,6 +673,8 @@ impl MicroParquetApp {
                 let Some(id) = active else { return };
                 match act {
                     VisAct::DrillUp => self.visual_edit(id, "Drill up", |s| Ok(vis::drill_up(s))),
+                    VisAct::NextLevel => self.visual_edit(id, "Next level", vis::next_level),
+                    VisAct::Expand => self.visual_edit(id, "Expand all", vis::toggle_expand),
                     VisAct::Sort => self.visual_edit(id, "Sort the bars", |s| {
                         vis::toggle_sort(s);
                         Ok(true)

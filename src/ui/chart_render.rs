@@ -638,7 +638,7 @@ pub fn show_table(ui: &mut egui::Ui, data: &ChartData, opts: &LayoutOpts) {
     };
     egui::ScrollArea::both().auto_shrink([false, true]).show(ui, |ui| {
         egui::Grid::new(ui.scope_id().with("chart_table")).striped(true).num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-            ui.label(theme::semibold(if data.spec.category.is_empty() { "Category" } else { &data.spec.category }));
+            ui.label(theme::semibold(data.spec.axis_word()));
             let mut heads: Vec<(usize, usize)> = Vec::new();
             for m in 0..data.measure_count() {
                 for s in 0..data.series.len().max(1) {

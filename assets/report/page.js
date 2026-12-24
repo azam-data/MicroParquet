@@ -25,7 +25,9 @@ function find(pi,it){
 }
 function dimmed(pi,it,cat){var c=PS[pi].cross;return c&&c.src===it.id&&c.value!==cat}
 function chartOption(pi,it,a){
-  var lk=it.look,u=a.mu||[it.unit],pct=lk.st==='p',M=a.m.length||1,S=a.s.length||1,tot=[];
+  var lk=it.look,u=a.mu||[it.unit],pct=lk.st==='p';
+  if(a.tk)u=u.slice(0,1); // a bullet: the bars of the first measure, the target as a tick
+  var M=a.tk?1:a.m.length||1,S=a.s.length||1,tot=[];
   var right=u.some(function(x){return x!==u[0]});
   var ru=right?u.filter(function(x){return x!==u[0]})[0]:'';
   var st=TH.status;
@@ -73,6 +75,8 @@ function chartOption(pi,it,a){
       if(lk.ct==='area')o.areaStyle={};
       if(lk.ct==='bar'&&a.s.length<=1&&M===1)o.barMaxWidth=60;
       ser.push(o)})(j)})(m);
+  if(a.tk)ser.push({name:a.tk.n,type:'custom',z:6,itemStyle:{color:dark?'#f1f5f9':'#0f172a'},encode:{x:0,y:1},data:a.tk.v.map(function(v,i){return v==null?null:[v,i]}).filter(function(p){return p}),
+    renderItem:function(p,api){var c=api.coord([api.value(0),api.value(1)]),h=Math.min(api.size([0,1])[1]*0.8,60)+8;return {type:'rect',shape:{x:c[0]-1.25,y:c[1]-h/2,width:2.5,height:h},style:{fill:api.visual('color')}}}});
   var cat={type:'category',data:a.c,axisLabel:{interval:0,hideOverlap:true}};
   var val={type:'value',axisLabel:{formatter:function(v){return fmt(v)}},name:pct?'%':u[0]};
   var vals=[val];if(right)vals.push({type:'value',axisLabel:{formatter:function(v){return fmt(v)}},name:ru,splitLine:{show:false}});
