@@ -93,10 +93,10 @@ fn q3_the_left_y_sum_list_never_wraps() {
     let (mut r, _id) = rig("q3_sum", (1.0, 1536.0, 864.0), false);
     let before = r.draw(2);
     let well = hint(&r, "Left Y-Axis (Primary Values)");
-    let agg = before.boxes.iter().find(|(t, b)| t == "Sum" && well.contains(b.center())).map(|(_, b)| *b).expect("the Sum box in the Left Y well");
+    let agg = before.boxes.iter().find(|(t, b)| t == "Closing" && well.contains(b.center())).map(|(_, b)| *b).expect("the Closing box (a balance on a table with a report date) in the Left Y well");
     r.click_later(agg.center());
     let p = r.draw(2);
-    for word in ["Sum", "WAVG", "Avg", "Count"] {
+    for word in ["Closing", "WAVG", "Avg", "Count"] {
         let b = p.boxes.iter().filter(|(t, b)| t == word && b.top() > agg.bottom() - 1.0).map(|(_, b)| *b).next().unwrap_or_else(|| panic!("{word} listed"));
         assert!(b.height() < 2.0 * theme::MODEL_FIELD_TEXT, "{word} on one line: {b:?}");
     }
