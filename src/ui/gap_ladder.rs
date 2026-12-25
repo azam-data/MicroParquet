@@ -3,6 +3,8 @@
 //! and build the ladder in a new tab.
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{footer, notes, table_card, Pressed};
+use crate::ui::window_kit as kit;
 use micro_parquet::banking::{gap_limits_path, load_gap_limits, GapInputSpec, GapLimitsFile, GapRole};
 
 /// How one tab counts in the ladder.
@@ -75,12 +77,7 @@ impl Default for GapState {
     }
 }
 
-/// The last day of the month before `today`, as YYYY-MM-DD.
-fn last_month_end(today: chrono::NaiveDate) -> String {
-    use chrono::Datelike;
-    let first = today.with_day(1).unwrap_or(today);
-    (first - chrono::Duration::days(1)).format("%Y-%m-%d").to_string()
-}
+use crate::ui::cashflow_ladder::last_month_end;
 
 fn guess(columns: &[String], words: &[&str]) -> Option<String> {
     columns.iter().find(|c| words.iter().any(|w| c.to_lowercase().contains(w))).cloned()
@@ -201,188 +198,133 @@ impl MicroParquetApp {
         [micro_parquet::banking::GAP_COLUMNS[5], micro_parquet::banking::GAP_COLUMNS[6], micro_parquet::banking::GAP_LIMIT_COLUMN].iter().map(|n| (n.to_string(), pct)).collect()
     }
 
+    /// The limits in use, or where a file of them would go.
+    fn gap_limits_line(&self) -> String {
+        let g = &self.gap;
+        let path = |i: usize| gap_limits_path(std::path::Path::new("gap_limits"), g.presets.get(i).map(|p| p.name.as_str()).unwrap_or("")).display().to_string();
+        match &g.limits {
+            Some((i, Ok(Some(l)))) if *i == g.preset_idx => {
+                let from = if l.source.is_empty() { String::new() } else { format!(" ({})", l.source) };
+                format!("Limits: {} bucket(s) from {}{from}. A row whose cumulative gap % is below its limit is marked BREACH.", l.limits.len(), path(*i))
+            }
+            Some((i, Ok(None))) if *i == g.preset_idx => format!("No limits for these buckets: add portable_data/{} to get a Limit and a Breach column.", path(*i)),
+            _ => String::new(),
+        }
+    }
+
     pub(crate) fn render_gap_ladder_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let mut build = false;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  Liquidity gap ladder", theme::ph::CHART_BAR);
+        let mut open = true;
+        let mut pressed = Pressed::default();
         let mut rects = GapRects::default();
         self.refresh_gap_limits();
         let sel = if self.gap.apply_behaviour { self.gap.behaviour_sel.clone() } else { String::new() };
         crate::ui::cashflow_ladder::refresh_behaviour(&sel, &mut self.gap.behaviour);
-        let apply_b = self.gap.apply_behaviour;
-        let problem = self.gap_ladder_source().err();
-        theme::modal(&title).default_width(theme::GAP_DIALOG_W).show(ctx, |d| {
-            d.body(|ui| {
-                if self.tabs.is_empty() {
-                    ui.label("Open a tab with assets or liabilities first.");
-                    return;
-                }
-                let titles: Vec<String> = self.tabs.iter().map(|t| t.title.clone()).collect();
-                let tab_columns: Vec<Vec<String>> = self.tabs.iter().map(|t| t.available_columns()).collect();
-                let mut remove: Option<usize> = None;
-                let grid = egui::Grid::new(("gap_rows", apply_b)).num_columns(if apply_b { 7 } else { 6 }).spacing(egui::vec2(theme::SPACE_S, theme::SPACE_S)).show(ui, |ui| {
-                    let heads: &[&str] = if apply_b { &["Tab", "Counts as", "Side column", "Amount", "Maturity date", "Product", ""] } else { &["Tab", "Counts as", "Side column", "Amount", "Maturity date", ""] };
-                    for h in heads {
-                        ui.label(egui::RichText::new(*h).color(tk.muted).size(theme::TEXT_LABEL));
+        let made = self.gap_ladder_source();
+        let problem = made.as_ref().err().cloned();
+        let formats = self.gap_formats();
+        let view = self.live_result(ctx, made.as_ref().map(|(_, s)| (s.clone(), formats.clone())).map_err(String::clone));
+        let limits_line = self.gap_limits_line();
+        let titles: Vec<(usize, String)> = self.tabs.iter().enumerate().map(|(i, t)| (i, t.title.clone())).collect();
+        let tab_columns: Vec<Vec<String>> = self.tabs.iter().map(|t| t.available_columns()).collect();
+        let title = format!("{}  Liquidity gap ladder", theme::ph::CHART_BAR);
+        theme::modal(&title).large().open(&mut open).show(ctx, |d| {
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if titles.is_empty() {
+                        kit::strip(ui, kit::Tone::Look, "Open a tab with assets or liabilities first.");
+                        return;
                     }
-                    ui.end_row();
-                    for i in 0..self.gap.rows.len() {
-                        let mut row = self.gap.rows[i].clone();
-                        let cols = tab_columns.get(row.tab).cloned().unwrap_or_default();
-                        let mut push = |name: &str, r: egui::Rect| rects.row_controls.push((i, name.to_string(), r));
-                        let r = crate::ui::kit::controls::combo::from_id_salt(("gap_tab", i)).width(theme::GAP_COMBO_W).selected_text(titles.get(row.tab).cloned().unwrap_or_default()).show_ui(ui, |ui| {
-                            for (t, name) in titles.iter().enumerate() {
-                                ui.selectable_value(&mut row.tab, t, name);
-                            }
-                        });
-                        push("Tab", r.response.rect);
-                        let r = crate::ui::kit::controls::combo::from_id_salt(("gap_role", i)).width(theme::GAP_COMBO_W).selected_text(row.role.label()).show_ui(ui, |ui| {
-                            for c in [RoleChoice::Asset, RoleChoice::Liability, RoleChoice::Side] {
-                                ui.selectable_value(&mut row.role, c, c.label());
-                            }
-                        });
-                        push("Counts as", r.response.rect);
-                        let col_combo = |ui: &mut egui::Ui, id: (&str, usize), value: &mut String, enabled: bool, push: &mut dyn FnMut(&str, egui::Rect), name: &str| {
-                            let r = ui
-                                .add_enabled_ui(enabled, |ui| {
-                                    crate::ui::colpick::SearchCombo::from_id_salt(id).width(theme::GAP_COMBO_NARROW_W).selected_text(if enabled { value.clone() } else { "\u{2014}".to_string() }).show_ui(ui, cols.len(), |ui, pick_q| {
-                                        for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                            ui.selectable_value(value, c.clone(), c.as_str());
+                    let mut put = |name: &str, r: egui::Rect| rects.settings.push((name.to_string(), r));
+                    let sets: Vec<(usize, String)> = self.gap.presets.iter().enumerate().map(|(i, p)| (i, p.name.clone())).collect();
+                    kit::side_by_side(ui, 2, |c| {
+                        put("Bucket preset", kit::choice_box(&mut c[0], "gap_preset", "Buckets", &mut self.gap.preset_idx, &sets).rect);
+                        put("Cutoff date", kit::mono_box(&mut c[1], "Cutoff date (YYYY-MM-DD)", &mut self.gap.cutoff).rect);
+                    });
+                    kit::gap(ui);
+                    let apply_b = self.gap.apply_behaviour;
+                    let mut remove: Option<usize> = None;
+                    let grid = ui.scope(|ui| {
+                        for i in 0..self.gap.rows.len() {
+                            let Some(mut row) = self.gap.rows.get(i).cloned() else { continue };
+                            let before = row.tab;
+                            let cols = tab_columns.get(row.tab).cloned().unwrap_or_default();
+                            let mut push = |name: &str, r: egui::Rect| rects.row_controls.push((i, name.to_string(), r));
+                            let (_, x) = table_card(ui, i + 1, |ui| {
+                                kit::side_by_side(ui, 2, |c| {
+                                    push("Tab", kit::choice_box(&mut c[0], &format!("gap_tab{i}"), "Tab", &mut row.tab, &titles).rect);
+                                    let roles = [RoleChoice::Asset, RoleChoice::Liability, RoleChoice::Side].map(|r| (r, r.label().to_string()));
+                                    push("Counts as", kit::choice_box(&mut c[1], &format!("gap_role{i}"), "Counts as", &mut row.role, &roles).rect);
+                                });
+                                kit::gap(ui);
+                                let side = row.role == RoleChoice::Side;
+                                kit::side_by_side(ui, 2 + usize::from(side) + usize::from(apply_b), |c| {
+                                    let mut c = c.iter_mut();
+                                    let mut pick = |on: bool, name: &str, id: &str, value: &mut String| {
+                                        if let Some(ui) = on.then(|| c.next()).flatten() {
+                                            push(name, kit::column_box(ui, &format!("{id}{i}"), name, value, &cols, None).rect);
                                         }
-                                    })
-                                })
-                                .inner;
-                            push(name, r.response.rect);
-                        };
-                        let enabled_side = row.role == RoleChoice::Side;
-                        let mut side = row.side_col.clone();
-                        col_combo(ui, ("gap_side", i), &mut side, enabled_side, &mut push, "Side column");
-                        row.side_col = side;
-                        let mut amt = row.amount_col.clone();
-                        col_combo(ui, ("gap_amt", i), &mut amt, true, &mut push, "Amount");
-                        row.amount_col = amt;
-                        let mut mat = row.maturity_col.clone();
-                        col_combo(ui, ("gap_mat", i), &mut mat, true, &mut push, "Maturity date");
-                        row.maturity_col = mat;
-                        if apply_b {
-                            let mut prod = row.product_col.clone();
-                            col_combo(ui, ("gap_prod", i), &mut prod, true, &mut push, "Product");
-                            row.product_col = prod;
-                        }
-                        let x = ui.add(egui::Button::new(egui::RichText::new(theme::ph::X).color(tk.muted)).frame(false)).on_hover_text("Remove this tab");
-                        push("Remove", x.rect);
-                        if x.clicked() {
-                            remove = Some(i);
-                        }
-                        if row.tab != self.gap.rows[i].tab {
-                            // another tab: its columns are guessed again
-                            let fresh = self.gap_row_for(row.tab);
-                            row.amount_col = fresh.amount_col;
-                            row.maturity_col = fresh.maturity_col;
-                            row.side_col = fresh.side_col;
-                            row.product_col = fresh.product_col;
-                        }
-                        self.gap.rows[i] = row;
-                        ui.end_row();
-                    }
-                });
-                rects.grid = grid.response.rect;
-                if let Some(i) = remove {
-                    self.gap.rows.remove(i);
-                }
-                if ui.button(format!("{}  Add tab", theme::ph::PLUS)).clicked() {
-                    let next = (self.gap.rows.last().map(|r| r.tab + 1).unwrap_or(0)).min(self.tabs.len().saturating_sub(1));
-                    let mut row = self.gap_row_for(next);
-                    row.role = if row.role == RoleChoice::Side { RoleChoice::Side } else { RoleChoice::Liability };
-                    self.gap.rows.push(row);
-                }
-                ui.add_space(theme::SPACE_S);
-                egui::Grid::new("gap_settings").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    ui.label("Bucket preset:");
-                    let names: Vec<String> = self.gap.presets.iter().map(|p| p.name.clone()).collect();
-                    let r = crate::ui::kit::controls::combo::from_id_salt("gap_preset").width(theme::GAP_COMBO_W * 2.0).selected_text(names.get(self.gap.preset_idx).cloned().unwrap_or_default()).show_ui(ui, |ui| {
-                        for (i, n) in names.iter().enumerate() {
-                            ui.selectable_value(&mut self.gap.preset_idx, i, n);
-                        }
-                    });
-                    rects.settings.push(("Bucket preset".to_string(), r.response.rect));
-                    ui.end_row();
-                    ui.label("Cutoff date (YYYY-MM-DD):");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.gap.cutoff).desired_width(theme::GAP_COMBO_NARROW_W));
-                    rects.settings.push(("Cutoff date".to_string(), r.rect));
-                    ui.end_row();
-                    ui.label("");
-                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.gap.null_as_sight, "Treat a blank maturity as sight (otherwise as the preset's long bucket)");
-                    rects.settings.push(("Blank maturity".to_string(), r.rect));
-                    ui.end_row();
-                    ui.label("");
-                    ui.horizontal_wrapped(|ui| {
-                        let r = crate::ui::kit::controls::checkbox(ui, &mut self.gap.apply_behaviour, "Apply behaviour profile");
-                        rects.settings.push(("Apply behaviour profile".to_string(), r.rect));
-                        ui.add_enabled_ui(self.gap.apply_behaviour, |ui| {
-                            let files = self.gap.behaviour_files.clone();
-                            let shown = if self.gap.behaviour_sel.is_empty() { "Choose a profile\u{2026}".to_string() } else { self.gap.behaviour_sel.clone() };
-                            let r = crate::ui::kit::controls::combo::from_id_salt("gap_behaviour").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
-                                for f in &files {
-                                    ui.selectable_value(&mut self.gap.behaviour_sel, f.clone(), f.as_str());
-                                }
+                                    };
+                                    pick(true, "Amount", "gap_amt", &mut row.amount_col);
+                                    pick(true, "Maturity date", "gap_mat", &mut row.maturity_col);
+                                    pick(side, "Side column", "gap_side", &mut row.side_col);
+                                    pick(apply_b, "Product", "gap_prod", &mut row.product_col);
+                                });
                             });
-                            rects.settings.push(("Behaviour profile".to_string(), r.response.rect));
-                        });
-                        ui.add_enabled_ui(self.gap.apply_behaviour, |ui| {
-                            let r = crate::ui::kit::controls::checkbox(ui, &mut self.gap.stress_tdrr, "Stress: early withdrawal (TDRR)").on_hover_text("For each term-deposit product of the behaviour profile, TDRR \u{d7} its balance moves from its maturity bucket to the first bucket. The tab's name gets \"(stressed)\".");
-                            rects.settings.push(("Stress TDRR".to_string(), r.rect));
-                        });
-                    });
-                    ui.end_row();
-                });
-                ui.add_space(theme::SPACE_S);
-                let limits_line = match &self.gap.limits {
-                    Some((i, Ok(Some(l)))) if *i == self.gap.preset_idx => format!("Limits: {} bucket(s) from {}{}. A row whose cumulative gap % is below its limit is marked BREACH.", l.limits.len(), gap_limits_path(std::path::Path::new("gap_limits"), self.gap.presets.get(*i).map(|p| p.name.as_str()).unwrap_or("")).display(), if l.source.is_empty() { String::new() } else { format!(" ({})", l.source) }),
-                    Some((i, Ok(None))) if *i == self.gap.preset_idx => format!("No limits file for this preset: add portable_data/{} to get a Limit and a Breach column.", gap_limits_path(std::path::Path::new("gap_limits"), self.gap.presets.get(*i).map(|p| p.name.as_str()).unwrap_or("<preset>")).display()),
-                    _ => String::new(),
-                };
-                let notes = ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    let muted = |t: String| egui::Label::new(egui::RichText::new(t).color(tk.muted).size(theme::TEXT_LABEL)).wrap();
-                    ui.add(muted("Inflows are the amounts of asset rows and outflows those of liability rows, by the bucket of their maturity date. Percentages are of total assets (all inflows). Cumulative gap is the running sum of the net gap.".to_string()));
-                    ui.add(muted("Without a behaviour profile a deposit with no maturity date goes to the sight bucket, or to the preset's long bucket if you untick the box above. With \"Apply behaviour profile\" (made in Banking \u{25b8} Treasury & ALM \u{25b8} Behaviour profile), the volatile part of each profiled deposit goes in the first bucket and its core part in the bucket that holds its average maturity.".to_string()));
-                    if !limits_line.is_empty() {
-                        ui.add(muted(limits_line.clone()));
-                    }
-                });
-                rects.notes = notes.response.rect;
-                if let Some(p) = &problem {
-                    ui.add_space(theme::SPACE_S);
-                    theme::error_label(ui, p);
-                }
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if !self.tabs.is_empty() {
-                        let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Build gap ladder")).inner;
-                        rects.buttons.push(("Build gap ladder".to_string(), b.rect));
-                        if b.clicked() {
-                            build = true;
+                            push("Remove", x.rect);
+                            if x.clicked() {
+                                remove = Some(i);
+                            }
+                            if row.tab != before {
+                                // another tab: its columns are guessed again
+                                let fresh = self.gap_row_for(row.tab);
+                                row = GapRow { tab: row.tab, role: row.role, ..fresh };
+                            }
+                            if let Some(slot) = self.gap.rows.get_mut(i) {
+                                *slot = row;
+                            }
+                            kit::gap(ui);
                         }
+                    });
+                    rects.grid = grid.response.rect;
+                    if let Some(i) = remove {
+                        self.gap.rows.remove(i);
                     }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
+                    if theme::xs_button(ui, "+ Add tab").clicked() {
+                        let next = (self.gap.rows.last().map(|r| r.tab + 1).unwrap_or(0)).min(self.tabs.len().saturating_sub(1));
+                        let mut row = self.gap_row_for(next);
+                        row.role = if row.role == RoleChoice::Side { RoleChoice::Side } else { RoleChoice::Liability };
+                        self.gap.rows.push(row);
                     }
-                });
-            });
+                    kit::gap(ui);
+                    let g = &mut self.gap;
+                    put("Blank maturity", crate::ui::kit::controls::checkbox(ui, &mut g.null_as_sight, "A blank maturity counts as sight (otherwise the longest bucket)").rect);
+                    put("Apply behaviour profile", crate::ui::kit::controls::checkbox(ui, &mut g.apply_behaviour, "Apply a behaviour profile").rect);
+                    if g.apply_behaviour {
+                        let files: Vec<(String, String)> = g.behaviour_files.iter().map(|f| (f.clone(), f.clone())).collect();
+                        put("Behaviour profile", kit::choice_box(ui, "gap_behaviour", "Behaviour profile", &mut g.behaviour_sel, &files).rect);
+                        let r = crate::ui::kit::controls::checkbox(ui, &mut g.stress_tdrr, "Stress: early withdrawal (TDRR)").on_hover_text("For each term-deposit product of the behaviour profile, TDRR \u{d7} its balance moves from its maturity bucket to the first bucket. The tab's name gets \"(stressed)\".");
+                        put("Stress TDRR", r.rect);
+                    }
+                    kit::gap(ui);
+                    rects.notes = notes(ui, &[
+                        &limits_line,
+                        "Inflows are the amounts of asset rows, outflows those of liability rows, by the bucket of their maturity. Percentages are of total assets. The cumulative gap is the running sum of the net gap.",
+                        "A behaviour profile (Treasury & ALM \u{25b8} Behaviour profile) puts the volatile part of each deposit product in the first bucket and its core part in the bucket of its average maturity.",
+                    ]);
+                },
+                |ui| view.show_with(ui, |r| format!("{} rows", kit::number(r.rows_after))),
+            );
+            pressed = footer(d, kit::words::NEW_TAB, "Build gap ladder", problem.as_deref(), None);
         });
+        rects.buttons = pressed.rects;
         self.gap.rects = rects;
-        if build {
-            if let Ok((title, source)) = self.gap_ladder_source() {
-                let formats = self.gap_formats();
+        if pressed.main {
+            if let Ok((title, source)) = made {
                 self.create_tab_from_source_with(title, source, Vec::new(), formats, None);
-                close = true;
             }
         }
-        ModalOutcome { close, step: None }
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: None }
     }
 }

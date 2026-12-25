@@ -58,6 +58,7 @@ pub mod movers;
 #[cfg(feature = "banking")]
 pub mod mudaraba;
 pub mod clean_breaks;
+pub mod window_kit;
 #[cfg(feature = "banking")]
 pub mod classify_overdue;
 #[cfg(feature = "banking")]
@@ -252,6 +253,8 @@ mod v6_walk_tests;
 #[cfg(test)]
 mod v6_ow_tests;
 #[cfg(test)]
+mod v6_wg_tests;
+#[cfg(test)]
 mod v6_t5_tests;
 #[cfg(test)]
 mod v6_u2_tests;
@@ -385,10 +388,7 @@ impl MicroParquetApp {
         let mut outcome = match self.active_tool {
             ActiveToolModal::FilterRows => self.render_filter_modal(ctx, cols),
             ActiveToolModal::SortRows => self.render_sort_modal(ctx, cols),
-            ActiveToolModal::SortLists => self.render_sort_lists_modal(ctx, cols),
-            ActiveToolModal::Calendar => self.render_calendar_modal(ctx, cols),
             ActiveToolModal::ColourPicker => self.render_colour_picker_modal(ctx, cols),
-            ActiveToolModal::HouseColours => self.render_house_colours_modal(ctx, cols),
             ActiveToolModal::ProjectSources => self.render_project_sources_modal(ctx, cols),
             ActiveToolModal::ProjectSave => self.render_project_save_modal(ctx, cols),
             ActiveToolModal::ProjectPrompt => self.render_project_prompt_modal(ctx, cols),

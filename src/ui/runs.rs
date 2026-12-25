@@ -7,6 +7,7 @@ use crate::ui::cashflow_ladder::CfLine;
 #[cfg(feature = "banking")]
 use crate::ui::gap_ladder::{GapRow, RoleChoice};
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 #[cfg(feature = "banking")]
 use micro_parquet::banking::GapRole;
 use micro_parquet::tool_runs::{changed_files_warning, describe, hash_used_files, list_runs, load_run, run_file_stem, run_path, runs_dir, save_run_with, FileHash, RunEnv, RunTab, SavedRun, SourceId, ToolRun};
@@ -456,49 +457,41 @@ impl MicroParquetApp {
         let Some(mut draft) = self.runs.draft.take() else {
             return ModalOutcome { close: true, step: None };
         };
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects = RunsRects::default();
-        let mut close = false;
-        let mut save = false;
+        let (mut open, mut close, mut save) = (true, false, false);
         let dir = runs_dir();
         let title = format!("{}  Save run", theme::ph::CLOCK_COUNTER_CLOCKWISE);
-        theme::modal(&title).default_width(theme::DIALOG_W_PIVOT_CONVERT).show(ctx, |d| {
+        theme::modal(&title).small().beside(describe(&draft.run)).open(&mut open).show(ctx, |d| {
             d.body(|ui| {
-                ui.add(egui::Label::new(egui::RichText::new(describe(&draft.run)).color(tk.ink)).wrap());
-                ui.add(egui::Label::new(egui::RichText::new("Source tabs are saved by name, not by position. Rule, curve and map files are read again when the run is made.").size(theme::TEXT_LABEL).color(tk.muted)).wrap());
-                ui.add_space(theme::SPACE_S);
-                ui.horizontal(|ui| {
-                    ui.label("Name:");
-                    let r = ui.add(egui::TextEdit::singleline(&mut draft.name).desired_width(theme::FIELD_W_SORT_LIST));
-                    rects.fields.push(("Name".to_string(), r.rect));
-                    if r.changed() {
-                        draft.confirm_replace = false;
-                        draft.error.clear();
-                    }
-                });
-                ui.label(egui::RichText::new(format!("Saved as {}", dir.join(format!("{}.json", draft.name.trim())).display())).size(theme::TEXT_LABEL).color(tk.muted));
+                let r = kit::text_box(ui, "Name", &mut draft.name);
+                rects.fields.push(("Name".to_string(), r.rect));
+                if r.changed() {
+                    draft.confirm_replace = false;
+                    draft.error.clear();
+                }
+                kit::note(ui, format!("Saved as {}", dir.join(format!("{}.json", draft.name.trim())).display()));
+                kit::gap(ui);
+                kit::note(ui, "Tables are remembered by name. Rule, curve and map files are read again each time it runs.");
                 if !draft.error.is_empty() {
-                    let r = ui.add(egui::Label::new(egui::RichText::new(&draft.error).color(tk.danger)).wrap());
-                    rects.message = Some(r.rect);
+                    kit::gap(ui);
+                    kit::strip(ui, if draft.confirm_replace { kit::Tone::Look } else { kit::Tone::Stopped }, &draft.error);
+                    rects.message = Some(ui.min_rect());
                 }
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {
                     let label = if draft.confirm_replace { "Replace" } else { "Save" };
                     let ok = run_file_stem(&draft.name).is_ok();
-                    let b = ui.add_enabled_ui(ok, |ui| theme::primary_button(ui, label)).inner;
+                    let b = ui.add_enabled_ui(ok, |ui| theme::primary_button(ui, label)).inner.on_disabled_hover_text("Type a name that can be a file name.");
                     rects.buttons.push((label.to_string(), b.rect));
-                    if b.clicked() {
-                        save = true;
-                    }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
+                    save = b.clicked();
+                    let c = ui.button(kit::words::CANCEL);
+                    rects.buttons.push((kit::words::CANCEL.to_string(), c.rect));
+                    close = c.clicked();
                 });
             });
         });
+        close |= !open;
         if save {
             match run_path(&dir, &draft.name) {
                 Err(e) => draft.error = format!("{:#}", e),
@@ -524,52 +517,40 @@ impl MicroParquetApp {
 
     /// File ▸ "Saved tool runs": the runs of `portable_data/runs`, each with a "Re-run with changes" button.
     pub(crate) fn render_saved_runs_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects = RunsRects::default();
-        let mut close = false;
+        let (mut open, mut close) = (true, false);
         let mut chosen: Option<SavedRun> = None;
         let saved = self.runs.saved.clone();
         let title = format!("{}  Saved tool runs", theme::ph::CLOCK_COUNTER_CLOCKWISE);
-        theme::modal(&title).default_width(theme::CURVES_DIALOG_W).show(ctx, |d| {
+        theme::modal(&title).medium().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
                 if saved.is_empty() {
-                    ui.label(egui::RichText::new("No saved run yet. Open the menu of a result tab (right-click its name) and choose \"Save run\u{2026}\".").color(tk.muted));
+                    kit::empty(ui, "No saved run yet. Open the menu of a result tab (right-click its name) and choose \"Save run\u{2026}\".");
                 }
-                egui::ScrollArea::vertical().id_salt("saved_runs").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
-                    for (name, r) in &saved {
-                        let row = ui.horizontal(|ui| {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if let Ok(s) = r {
-                                    let b = ui.button("Re-run with changes");
-                                    rects.buttons.push((format!("Re-run {}", name), b.rect));
-                                    if b.clicked() {
-                                        chosen = Some(s.clone());
-                                    }
-                                }
-                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| match r {
-                                    Ok(s) => {
-                                        ui.add(egui::Label::new(egui::RichText::new(format!("{}  \u{b7}  {}", name, describe(&s.run))).color(tk.ink)).truncate());
-                                    }
-                                    Err(e) => {
-                                        ui.add(egui::Label::new(egui::RichText::new(format!("{}: {}", name, e)).color(tk.danger)).truncate());
-                                    }
-                                });
-                            });
-                        });
-                        rects.rows.push((name.clone(), row.response.rect));
-                    }
-                });
+                for (name, r) in &saved {
+                    let (under, tone) = match r {
+                        Ok(s) => (describe(&s.run), None),
+                        Err(e) => (e.to_string(), Some(kit::Tone::Stopped)),
+                    };
+                    let (row, _) = kit::list_row(ui, name, &under, tone, |ui| {
+                        if let Ok(s) = r {
+                            let b = ui.button("Re-run with changes");
+                            rects.buttons.push((format!("Re-run {}", name), b.rect));
+                            if b.clicked() {
+                                chosen = Some(s.clone());
+                            }
+                        }
+                    });
+                    rects.rows.push((name.clone(), row));
+                }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let c = ui.button("Close");
-                    rects.buttons.push(("Close".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
+            d.footer_note("Opens the tool with the saved settings filled in.", |ui| {
+                let c = ui.button("Close");
+                rects.buttons.push(("Close".to_string(), c.rect));
+                close = c.clicked();
             });
         });
+        close |= !open;
         self.runs.rects = rects;
         if let Some(saved) = chosen {
             // on success the tool's dialog is now the active one; on failure this list stays open

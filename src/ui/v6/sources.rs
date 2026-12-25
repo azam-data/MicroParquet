@@ -8,6 +8,7 @@
 //! The v6 prototype has no such page: it is built as a dialog from the app's other dialogs (docs/v6-sources-decisions.md).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::next_month::{self as nm, Check, Count, Kind};
 use std::path::PathBuf;
 
@@ -22,6 +23,7 @@ pub mod words {
     pub const CHANGE: &str = "Change";
     pub const FOLDER: &str = "Change folder\u{2026}";
     pub const NOW: &str = "Now";
+    pub const NOTHING_SAVED: &str = "Nothing is saved until you save the project.";
     pub const NEXT: &str = "Next month";
     pub const BROWSE: &str = "Browse\u{2026}";
     pub const USED_BY: &str = "Used by";
@@ -172,55 +174,70 @@ impl MicroParquetApp {
         if page.blocked.as_deref() == Some(words::NEED_SAVE) && !self.project_unsaved() && !self.project.saving {
             self.next_month_load(&mut page);
         }
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let (mut open, mut cancel, mut update, mut check, mut save, mut change, mut folder) = (true, false, false, false, false, false, false);
+        cancel |= super::small_window::esc_closes(ctx);
         let mut browse: Option<usize> = None;
         let title = format!("{}  {}", theme::ph::FOLDER_OPEN, words::TITLE);
-        theme::modal(&title).open(&mut open).default_width(theme::SRC_DIALOG_W).show(ctx, |d| {
-            d.body(|ui| {
-                ui.set_max_width(ui.available_width());
+        let beside = if self.project.active { format!("Project: {}", self.project.name) } else { String::new() };
+        let listed = page.blocked.is_none() && !page.rows.is_empty();
+        let window = theme::modal(&title).beside(beside).open(&mut open);
+        if listed { window.large() } else { window.small() }.show(ctx, |d| {
+            d.body_scroll(|ui| {
                 if let Some(b) = &page.blocked {
-                    ui.add(egui::Label::new(egui::RichText::new(b).color(tk.warning)).wrap());
+                    kit::strip(ui, kit::Tone::Look, b);
                     return;
                 }
-                ui.add(egui::Label::new(egui::RichText::new(words::LEAD).color(tk.muted)).wrap());
-                ui.add_space(theme::SPACE_S);
                 if page.rows.is_empty() {
-                    ui.label(egui::RichText::new(words::NO_FILES).color(tk.muted));
+                    kit::empty(ui, words::NO_FILES);
                     return;
                 }
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new(words::CHANGE_IN_ALL).color(tk.ink));
-                    ui.add(egui::TextEdit::singleline(&mut page.find).desired_width(theme::SRC_FIND_W).hint_text("Nov-2026"));
-                    ui.label(egui::RichText::new(words::TO).color(tk.muted));
-                    ui.add(egui::TextEdit::singleline(&mut page.with).desired_width(theme::SRC_FIND_W).hint_text("Dec-2026"));
-                    let b = ui.button(words::CHANGE);
-                    rects.push((words::CHANGE.to_string(), b.rect));
-                    change = b.clicked();
-                    let f = ui.button(words::FOLDER);
-                    rects.push((words::FOLDER.to_string(), f.rect));
-                    folder = f.clicked();
+                kit::note(ui, words::LEAD);
+                kit::gap(ui);
+                egui::Frame::NONE.stroke(theme::line(theme::tokens(ui.visuals().dark_mode).border)).corner_radius(theme::AC_CARD_RADIUS).inner_margin(theme::AC_CARD_PAD).show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    kit::label(ui, words::CHANGE_IN_ALL);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut page.find).desired_width(theme::SRC_FIND_W).font(egui::TextStyle::Monospace).hint_text("Nov-2026"));
+                        kit::note(ui, words::TO);
+                        ui.add(egui::TextEdit::singleline(&mut page.with).desired_width(theme::SRC_FIND_W).font(egui::TextStyle::Monospace).hint_text("Dec-2026"));
+                        let b = ui.button(words::CHANGE);
+                        rects.push((words::CHANGE.to_string(), b.rect));
+                        change = b.clicked();
+                        let f = ui.button(words::FOLDER);
+                        rects.push((words::FOLDER.to_string(), f.rect));
+                        folder = f.clicked();
+                    });
                 });
-                ui.add_space(theme::SPACE_S);
-                egui::ScrollArea::vertical().id_salt("next_month_rows").max_height(theme::SRC_LIST_MAX_H).auto_shrink([false, true]).show(ui, |ui| {
-                    for (i, r) in page.rows.iter_mut().enumerate() {
-                        let row = ui.vertical(|ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(egui::RichText::new(&r.name).strong().color(tk.ink));
-                                ui.label(egui::RichText::new(if r.kind == Kind::Picture { words::PICTURE } else { words::DATA }).size(theme::TEXT_LABEL).color(tk.muted));
-                            });
-                            ui.horizontal(|ui| {
-                                ui.add_sized([theme::SRC_LABEL_W, ui.spacing().interact_size.y], egui::Label::new(egui::RichText::new(words::NOW).size(theme::TEXT_LABEL).color(tk.muted)));
-                                ui.add(egui::Label::new(egui::RichText::new(r.now.display().to_string()).size(theme::TEXT_LABEL).color(tk.ink)).wrap());
-                            });
-                            ui.horizontal(|ui| {
-                                ui.add_sized([theme::SRC_LABEL_W, ui.spacing().interact_size.y], egui::Label::new(egui::RichText::new(words::NEXT).size(theme::TEXT_LABEL).color(tk.muted)));
+                kit::gap(ui);
+                if let Some((bad, t)) = &page.note {
+                    let m = ui.scope(|ui| kit::strip(ui, if *bad { kit::Tone::Stopped } else { kit::Tone::Good }, t));
+                    rects.push(("Note".to_string(), m.response.rect));
+                    kit::gap(ui);
+                }
+                for (i, r) in page.rows.iter_mut().enumerate() {
+                    let (text, tone) = match page.checks.get(i).cloned().flatten() {
+                        None => (words::NOT_CHECKED.to_string(), None),
+                        Some(Check::Same) => (words::SAME.to_string(), None),
+                        Some(Check::Ready(t)) => (t, Some(kit::Tone::Good)),
+                        Some(Check::Problem(t)) => (t, Some(kit::Tone::Stopped)),
+                    };
+                    let row = ui.scope(|ui| {
+                        kit::side_by_side(ui, 2, |cols| {
+                            let left = &mut cols[0];
+                            left.label(theme::semibold(&r.name));
+                            kit::note(left, format!("{} \u{b7} {}: {}", if r.kind == Kind::Picture { words::PICTURE } else { words::DATA }, words::USED_BY, r.used_by.join(", ")));
+                            left.add(egui::Label::new(theme::mono(r.now.display().to_string()).size(theme::AC_SMALL)).truncate()).on_hover_text(format!("{}: {}", words::NOW, r.now.display()));
+                            let right = &mut cols[1];
+                            kit::label(right, words::NEXT);
+                            right.horizontal(|ui| {
                                 let w = (ui.available_width() - theme::SRC_BROWSE_ROOM).max(theme::SRC_FIND_W);
-                                let t = ui.add(egui::TextEdit::singleline(&mut r.next).desired_width(w));
+                                let t = ui.add(egui::TextEdit::singleline(&mut r.next).font(egui::TextStyle::Monospace).desired_width(w));
                                 rects.push((format!("Next {}", r.name), t.rect));
                                 if t.changed() {
-                                    page.checks[i] = None;
+                                    if let Some(c) = page.checks.get_mut(i) {
+                                        *c = None;
+                                    }
                                 }
                                 let b = ui.button(words::BROWSE);
                                 rects.push((format!("Browse {}", r.name), b.rect));
@@ -228,45 +245,36 @@ impl MicroParquetApp {
                                     browse = Some(i);
                                 }
                             });
-                            let (text, colour) = match page.checks.get(i).cloned().flatten() {
-                                None => (words::NOT_CHECKED.to_string(), tk.muted),
-                                Some(Check::Same) => (words::SAME.to_string(), tk.muted),
-                                Some(Check::Ready(t)) => (t, tk.success),
-                                Some(Check::Problem(t)) => (t, tk.danger),
-                            };
-                            let s = ui.add(egui::Label::new(egui::RichText::new(&text).size(theme::TEXT_LABEL).color(colour)).wrap());
-                            rects.push((format!("Check {}", r.name), s.rect));
-                            ui.add(egui::Label::new(egui::RichText::new(format!("{}: {}", words::USED_BY, r.used_by.join(", "))).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
+                            rects.push((format!("Check {}", r.name), kit::said(right, tone, &text).rect));
                         });
-                        rects.push((format!("Row {}", r.name), row.response.rect));
-                        ui.add_space(theme::SPACE_XS);
-                        ui.separator();
-                    }
-                });
-                if let Some((bad, t)) = &page.note {
-                    ui.add_space(theme::SPACE_XS);
-                    let m = ui.add(egui::Label::new(egui::RichText::new(t).color(if *bad { tk.danger } else { tk.muted })).wrap());
-                    rects.push(("Note".to_string(), m.rect));
+                    });
+                    rects.push((format!("Row {}", r.name), row.response.rect));
+                    ui.separator();
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if page.blocked.as_deref() == Some(words::NEED_SAVE) {
-                        let b = theme::primary_button(ui, words::SAVE);
-                        rects.push((words::SAVE.to_string(), b.rect));
-                        save = b.clicked();
-                    } else if page.blocked.is_none() && !page.rows.is_empty() {
-                        let b = theme::primary_button(ui, words::UPDATE);
-                        rects.push((words::UPDATE.to_string(), b.rect));
-                        update = b.clicked();
-                        let c = ui.button(words::CHECK);
-                        rects.push((words::CHECK.to_string(), c.rect));
-                        check = c.clicked();
-                    }
-                    let c = ui.button(words::CANCEL);
-                    rects.push((words::CANCEL.to_string(), c.rect));
-                    cancel = c.clicked();
-                });
+            let bad = page.checks.iter().filter(|c| matches!(c, Some(Check::Problem(_)))).count();
+            let note = match bad {
+                _ if !listed => String::new(),
+                0 => words::NOTHING_SAVED.to_string(),
+                1 => "Fix 1 file to continue.".to_string(),
+                n => format!("Fix {n} files to continue."),
+            };
+            d.footer_note(&note, |ui| {
+                if page.blocked.as_deref() == Some(words::NEED_SAVE) {
+                    let b = theme::primary_button(ui, words::SAVE);
+                    rects.push((words::SAVE.to_string(), b.rect));
+                    save = b.clicked();
+                } else if listed {
+                    let b = theme::primary_button(ui, words::UPDATE);
+                    rects.push((words::UPDATE.to_string(), b.rect));
+                    update = b.clicked();
+                    let c = ui.button(words::CHECK);
+                    rects.push((words::CHECK.to_string(), c.rect));
+                    check = c.clicked();
+                }
+                let c = ui.button(words::CANCEL);
+                rects.push((words::CANCEL.to_string(), c.rect));
+                cancel = c.clicked();
             });
         });
         self.shell6.next_month_rects = rects;
@@ -317,58 +325,57 @@ impl MicroParquetApp {
         if done.opening && self.project.opening.is_none() && self.project.python_ask.is_none() {
             return;
         }
-        let tk = *theme::tokens(self.dark_mode);
         let now: std::collections::HashMap<String, Count> = self.next_month_counts().into_iter().collect();
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let (mut open, mut close, mut save, mut save_as) = (true, false, false, false);
+        close |= super::small_window::esc_closes(ctx);
         let title = format!("{}  {}", theme::ph::CHECK_CIRCLE, words::DONE_TITLE);
         let num = |v: Option<usize>| v.map(|n| micro_parquet::numfmt::format(n as f64, micro_parquet::numfmt::Unit::Plain, 0)).unwrap_or_else(|| "\u{2026}".to_string());
         let money = |v: Option<f64>| v.map(|n| micro_parquet::numfmt::format(n, micro_parquet::numfmt::Unit::Plain, 2)).unwrap_or_else(|| micro_parquet::numfmt::NO_NUMBER.to_string());
-        theme::modal(&title).open(&mut open).default_width(theme::SRC_DIALOG_W).show(ctx, |d| {
-            d.body(|ui| {
-                ui.set_max_width(ui.available_width());
+        theme::modal(&title).large().open(&mut open).show(ctx, |d| {
+            d.body_scroll(|ui| {
                 if done.opening {
-                    ui.label(egui::RichText::new(words::WORKING).color(tk.muted));
+                    kit::note(ui, words::WORKING);
                     return;
                 }
                 let n = done.changes.len();
-                ui.label(egui::RichText::new(format!("{} {} now read from next month's place:", n, if n == 1 { "file is" } else { "files are" })).strong().color(tk.ink));
-                for c in &done.changes {
-                    let l = ui.add(egui::Label::new(egui::RichText::new(format!("{}  \u{2192}  {}", c.from.display(), c.to.display())).size(theme::TEXT_LABEL).color(tk.ink)).wrap());
-                    rects.push((format!("Change {}", c.to.display()), l.rect));
-                }
-                ui.add_space(theme::SPACE_S);
                 let worked: Vec<String> = done.worked.iter().map(|(w, n)| format!("{} {}", w, n)).collect();
-                ui.add(egui::Label::new(egui::RichText::new(format!("Worked out again from the new files: {}", worked.join(" \u{00b7} "))).color(tk.success)).wrap());
-                if !done.failures.is_empty() {
+                if done.failures.is_empty() {
+                    kit::strip(ui, kit::Tone::Good, &format!("Worked out again from the new files: {}", worked.join(" \u{00b7} ")));
+                } else {
                     let f = done.failures.len();
-                    ui.add(egui::Label::new(egui::RichText::new(format!("{} {} not open:", f, if f == 1 { "table did" } else { "tables did" })).strong().color(tk.danger)).wrap());
+                    kit::strip(ui, kit::Tone::Stopped, &format!("{} {} not open:", f, if f == 1 { "table did" } else { "tables did" }));
                     for (t, why) in &done.failures {
-                        let l = ui.add(egui::Label::new(egui::RichText::new(format!("{}: {}", t, why)).size(theme::TEXT_LABEL).color(tk.danger)).wrap());
+                        let l = kit::said(ui, Some(kit::Tone::Stopped), &format!("{}: {}", t, why));
                         rects.push((format!("Failed {}", t), l.rect));
                     }
+                    kit::note(ui, format!("Worked out again from the new files: {}", worked.join(" \u{00b7} ")));
                 }
-                ui.add_space(theme::SPACE_S);
-                egui::ScrollArea::vertical().id_salt("next_month_counts").max_height(theme::SRC_LIST_MAX_H).auto_shrink([false, true]).show(ui, |ui| {
-                    egui::Grid::new("next_month_grid").striped(true).show(ui, |ui| {
-                        for (h, w) in [(words::TABLE, theme::SRC_TABLE_NAME_W), (words::ROWS_BEFORE, theme::SRC_TABLE_NUM_W), (words::ROWS_NOW, theme::SRC_TABLE_NUM_W), (words::TOTAL_BEFORE, theme::SRC_TABLE_NUM_W), (words::TOTAL_NOW, theme::SRC_TABLE_NUM_W)] {
-                            ui.add_sized([w, ui.spacing().interact_size.y], egui::Label::new(egui::RichText::new(h).strong().color(tk.muted)));
-                        }
-                        ui.end_row();
-                        for (key, b) in &done.before {
-                            let a = now.get(key).cloned().unwrap_or_default();
-                            let t = ui.add_sized([theme::SRC_TABLE_NAME_W, ui.spacing().interact_size.y], egui::Label::new(egui::RichText::new(&b.title).color(tk.ink)).truncate());
-                            rects.push((format!("Table {}", b.title), t.rect));
-                            for (v, key) in [(num(b.rows), "rows before"), (num(a.rows), "rows now"), (money(b.total), "total before"), (money(a.total), "total now")] {
-                                let l = ui.add_sized([theme::SRC_TABLE_NUM_W, ui.spacing().interact_size.y], egui::Label::new(egui::RichText::new(&v).color(tk.ink)));
-                                rects.push((format!("{} {}: {}", b.title, key, v), l.rect));
-                            }
-                            ui.end_row();
-                        }
-                    });
-                });
-                ui.add_space(theme::SPACE_S);
-                ui.add(egui::Label::new(egui::RichText::new(words::NOT_SAVED).color(tk.warning)).wrap());
+                kit::gap(ui);
+                kit::label(ui, &format!("{} {} now read from next month's place", n, if n == 1 { "file is" } else { "files are" }));
+                for c in &done.changes {
+                    let l = ui.add(egui::Label::new(theme::mono(format!("{}  \u{2192}  {}", c.from.display(), c.to.display())).size(theme::AC_SMALL)).wrap());
+                    rects.push((format!("Change {}", c.to.display()), l.rect));
+                }
+                kit::gap(ui);
+                let rows: Vec<Vec<kit::Cell>> = done
+                    .before
+                    .iter()
+                    .map(|(key, b)| {
+                        let a = now.get(key).cloned().unwrap_or_default();
+                        vec![kit::Cell::text(&b.title), kit::Cell::number(num(b.rows)), kit::Cell::number(num(a.rows)), kit::Cell::number(money(b.total)), kit::Cell::number(money(a.total))]
+                    })
+                    .collect();
+                let out = kit::grid(ui, &[words::TABLE, words::ROWS_BEFORE, words::ROWS_NOW, words::TOTAL_BEFORE, words::TOTAL_NOW], &rows, None);
+                for ((key, b), cells) in done.before.iter().zip(&out.cells) {
+                    let a = now.get(key).cloned().unwrap_or_default();
+                    let said = [b.title.clone(), num(b.rows), num(a.rows), money(b.total), money(a.total)];
+                    for ((place, text), what) in cells.iter().zip(&said).zip(["", "rows before", "rows now", "total before", "total now"]) {
+                        rects.push((if what.is_empty() { format!("Table {text}") } else { format!("{} {}: {}", b.title, what, text) }, *place));
+                    }
+                }
+                kit::gap(ui);
+                kit::strip(ui, kit::Tone::Look, words::NOT_SAVED);
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {

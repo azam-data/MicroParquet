@@ -1,8 +1,9 @@
-//! The custom sort-list manager (Phase 6 U3): View ▸ "Custom sort lists". Lists live in
-//! `portable_data/sort_lists/<name>.json`; the dialog creates, renames, edits and deletes them,
+//! The custom sort-list manager (Phase 6 U3), in Settings ▸ Sort lists. Lists live in
+//! `portable_data/sort_lists/<name>.json`; the page creates, renames, edits and deletes them,
 //! and "Fill from column" loads the active tab's distinct values in natural order.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::sort_lists::{delete_list, load_lists, rename_list, save_list, sort_lists_dir, validate_list, SortList};
 
 /// What the dialog drew, for the render tests.
@@ -54,6 +55,8 @@ pub struct SortListsState {
     pub message: Option<(bool, String)>,
     pub confirm_delete: bool,
     pub confirm_overwrite: bool,
+    /// Settings ▸ Sort lists shows the editor under the lists.
+    pub editing: bool,
     pub rects: SortListRects,
 }
 
@@ -204,7 +207,8 @@ impl MicroParquetApp {
             Some(n) => self.sort_lists.open(&n),
             None => {}
         }
-        self.active_tool = ActiveToolModal::SortLists;
+        self.sort_lists.editing = true;
+        self.open_settings(Some(micro_parquet::workspace::SettingsSection::SortLists));
     }
 
     /// A finished job that lists the values of a field: true when "Fill from column" asked for it.
@@ -263,190 +267,128 @@ impl MicroParquetApp {
         self.jobs.submit(key, "Values of a column", false, move |ctx| compute_pivot_values(req, ctx).map(|r| JobOutput::PivotValues(Box::new(r))));
     }
 
-    pub(crate) fn render_sort_lists_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  Custom sort lists", theme::ph::SORT_ASCENDING);
-        let mut rects = SortListRects::default();
+    /// The editor of Settings ▸ Sort lists, drawn under the lists: the opened list's name, columns and values.
+    pub(crate) fn sort_list_editor(&mut self, ui: &mut egui::Ui, mut rects: SortListRects) {
         let problem = self.sort_lists.problem();
         let columns = self.tabs.get(self.active_tab).map(|t| t.available_columns()).unwrap_or_default();
         let mut action: Option<&'static str> = None;
-        let mut open_name: Option<String> = None;
-        theme::modal(&title).default_width(theme::CURVES_DIALOG_W).show(ctx, |d| {
-            d.body(|ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = theme::PIVOT_GAP;
-                    let list = ui.allocate_ui_with_layout(egui::vec2(theme::CURVES_LIST_W, theme::CURVES_BODY_MIN_H), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.label(egui::RichText::new("LISTS").size(theme::TEXT_LABEL).color(tk.muted).strong());
-                        let selected = self.sort_lists.editor.opened_from.clone();
-                        if self.sort_lists.lists.is_empty() {
-                            ui.label(egui::RichText::new("No list yet. Make one on the right.").color(tk.muted));
-                        }
-                        for l in self.sort_lists.lists.clone() {
-                            let label = format!("{}  \u{b7}  {} values", l.name, l.values.len());
-                            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::PIVOT_FIELD_ROW_H), egui::Sense::click());
-                            let is_sel = selected.as_deref() == Some(l.name.as_str());
-                            if is_sel || resp.hovered() {
-                                ui.painter().rect_filled(rect, theme::RADIUS_SMALL, if is_sel { tk.accent_soft } else { tk.zebra });
-                            }
-                            ui.put(rect.shrink2(egui::vec2(theme::SPACE_S, 0.0)), egui::Label::new(egui::RichText::new(&label).color(tk.ink)).truncate().selectable(false));
-                            rects.list_rows.push((l.name.clone(), rect));
-                            if resp.clicked() {
-                                open_name = Some(l.name.clone());
-                            }
-                        }
-                        if !self.sort_lists.problems.is_empty() {
-                            ui.add_space(theme::SPACE_S);
-                            ui.label(egui::RichText::new("Files that cannot be used").size(theme::TEXT_LABEL).color(tk.danger).strong());
-                            for (file, reason) in &self.sort_lists.problems.clone() {
-                                ui.add(egui::Label::new(egui::RichText::new(format!("{}: {}", file, reason)).size(theme::TEXT_LABEL).color(tk.danger)).wrap());
-                            }
-                        }
-                    });
-                    rects.list = list.response.rect;
-                    let w = ui.available_width();
-                    let ed = ui.allocate_ui_with_layout(egui::vec2(w, theme::CURVES_BODY_MIN_H), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        egui::Grid::new("sort_list_fields").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                            ui.label("Name:");
-                            let r = ui.add(egui::TextEdit::singleline(&mut self.sort_lists.editor.name).desired_width(theme::FIELD_W_SORT_LIST));
-                            rects.fields.push(("Name".to_string(), r.rect));
-                            ui.end_row();
-                            ui.label("Suggested for columns:");
-                            let r = ui.add(egui::TextEdit::singleline(&mut self.sort_lists.editor.columns).desired_width(theme::FIELD_W_SORT_LIST).hint_text("e.g. Term Period; Risk Grade"));
-                            rects.fields.push(("Suggested for columns".to_string(), r.rect));
-                            ui.end_row();
-                            ui.label("");
-                            let r = crate::ui::kit::controls::checkbox(ui, &mut self.sort_lists.editor.case_insensitive, "Ignore upper and lower case");
-                            rects.fields.push(("Ignore case".to_string(), r.rect));
-                            ui.end_row();
-                        });
-                        ui.add_space(theme::SPACE_S);
-                        ui.label(egui::RichText::new("Values, first to last").size(theme::TEXT_LABEL).color(tk.muted));
-                        let mut remove: Option<usize> = None;
-                        let mut swap: Option<(usize, usize)> = None;
-                        let n = self.sort_lists.editor.values.len();
-                        egui::ScrollArea::vertical().id_salt("sort_list_values").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
-                            for (i, v) in self.sort_lists.editor.values.iter_mut().enumerate() {
-                                let row = ui.horizontal(|ui| {
-                                    ui.label(theme::mono_semibold(format!("{}", i + 1)));
-                                    let r = ui.add(egui::TextEdit::singleline(v).desired_width(theme::GAP_COMBO_W));
-                                    if i == 0 {
-                                        rects.fields.push(("Value 1".to_string(), r.rect));
-                                    }
-                                    let up = ui.add_enabled(i > 0, egui::Button::new(theme::ph::ARROW_UP)).on_hover_text("Move up");
-                                    let down = ui.add_enabled(i + 1 < n, egui::Button::new(theme::ph::ARROW_DOWN)).on_hover_text("Move down");
-                                    let x = theme::icon_button(ui, theme::ph::X, "Remove this value");
-                                    if i == 1 || (i == 0 && n == 1) {
-                                        rects.fields.push(("Move up".to_string(), up.rect));
-                                    }
-                                    if i == 0 {
-                                        rects.fields.push(("Move down".to_string(), down.rect));
-                                        rects.fields.push(("Remove value".to_string(), x.rect));
-                                    }
-                                    if up.clicked() {
-                                        swap = Some((i, i - 1));
-                                    }
-                                    if down.clicked() {
-                                        swap = Some((i, i + 1));
-                                    }
-                                    if x.clicked() {
-                                        remove = Some(i);
-                                    }
-                                });
-                                rects.value_rows.push(row.response.rect);
-                            }
-                        });
-                        if let Some((a, b)) = swap {
-                            self.sort_lists.editor.values.swap(a, b);
-                        }
-                        if let Some(i) = remove {
-                            self.sort_lists.editor.values.remove(i);
-                        }
-                        ui.horizontal(|ui| {
-                            if ui.button(format!("{}  Add value", theme::ph::PLUS)).clicked() {
-                                self.sort_lists.editor.values.push(String::new());
-                            }
-                            ui.label("Fill from column:");
-                            let current = if self.sort_lists.fill_column.is_empty() { "(no column)".to_string() } else { self.sort_lists.fill_column.clone() };
-                            let c = crate::ui::colpick::SearchCombo::from_id_salt("sort_list_fill_col").width(theme::GAP_COMBO_W).selected_text(current).show_ui(ui, columns.len(), |ui, pick_q| {
-                                for c in columns.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.sort_lists.fill_column, c.clone(), c);
-                                }
-                            });
-                            rects.fields.push(("Fill column".to_string(), c.response.rect));
-                            let b = ui.add_enabled(!columns.is_empty(), egui::Button::new("Fill from column"));
-                            rects.buttons.push(("Fill from column".to_string(), b.rect));
-                            if b.clicked() {
-                                action = Some("fill");
-                            }
-                        });
-                        ui.add_space(theme::SPACE_S);
-                        ui.label(egui::RichText::new("Add several values, one per line").size(theme::TEXT_LABEL).color(tk.muted));
-                        let r = ui.add(egui::TextEdit::multiline(&mut self.sort_lists.add_text).desired_rows(3).desired_width(theme::FIELD_W_SORT_LIST));
-                        rects.fields.push(("Add lines".to_string(), r.rect));
-                        let b = ui.add_enabled(!self.sort_lists.add_text.trim().is_empty(), egui::Button::new("Add these lines"));
-                        rects.buttons.push(("Add these lines".to_string(), b.rect));
-                        if b.clicked() {
-                            action = Some("add_lines");
-                        }
-                        ui.add_space(theme::SPACE_S);
-                        let msg = ui.scope(|ui| {
-                            ui.set_max_width(ui.available_width());
-                            match (&problem, &self.sort_lists.message) {
-                                (_, Some((true, m))) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(m).color(tk.danger)).wrap());
-                                }
-                                (Some(p), _) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(p).color(tk.danger)).wrap());
-                                }
-                                (None, Some((false, m))) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(m).color(tk.muted)).wrap());
-                                }
-                                (None, None) if self.sort_lists.confirm_overwrite => {
-                                    ui.add(egui::Label::new(egui::RichText::new("Replace the saved list with these values? Sorts and pivots that already use it keep their own copy.").color(tk.warning)).wrap());
-                                }
-                                (None, None) => {
-                                    ui.add(egui::Label::new(egui::RichText::new("Ready to save.").color(tk.muted)).wrap());
-                                }
-                            }
-                        });
-                        rects.message = msg.response.rect;
-                    });
-                    rects.editor = ed.response.rect;
-                });
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let mut add = |ui: &mut egui::Ui, name: &str, enabled: bool, primary: bool, id: &'static str| {
-                        let r = ui.add_enabled_ui(enabled, |ui| if primary { theme::primary_button(ui, name) } else { ui.button(name) }).inner;
-                        rects.buttons.push((name.to_string(), r.rect));
-                        if r.clicked() {
-                            action = Some(id);
-                        }
-                    };
-                    if self.sort_lists.confirm_overwrite {
-                        add(ui, "Yes, replace it", true, true, "overwrite_yes");
-                        add(ui, "No", true, false, "overwrite_no");
-                    } else {
-                        add(ui, "Save list", problem.is_none(), true, "save");
-                    }
-                    add(ui, "New list", true, false, "new");
-                    let can_rename = self.sort_lists.editor.opened_from.as_deref().is_some_and(|o| o != self.sort_lists.editor.name.trim()) && !self.sort_lists.editor.name.trim().is_empty();
-                    add(ui, "Rename", can_rename, false, "rename");
-                    if self.sort_lists.confirm_delete {
-                        add(ui, "Yes, delete it", true, false, "delete_yes");
-                        add(ui, "No", true, false, "delete_no");
-                    } else {
-                        add(ui, "Delete", self.sort_lists.editor.opened_from.is_some(), false, "delete");
-                    }
-                    add(ui, "Close", true, false, "close");
-                });
-            });
-        });
-        self.sort_lists.rects = rects;
-        if let Some(n) = open_name {
-            self.sort_lists.open(&n);
+        let from = ui.cursor().min;
+        for (file, reason) in &self.sort_lists.problems {
+            kit::strip(ui, kit::Tone::Stopped, &format!("{file} cannot be used: {reason}"));
         }
+        kit::side_by_side(ui, 2, |cols| {
+            rects.fields.push(("Name".to_string(), kit::text_box(&mut cols[0], "Name", &mut self.sort_lists.editor.name).rect));
+            let r = kit::text_box(&mut cols[1], "Suggested for columns", &mut self.sort_lists.editor.columns).on_hover_text("For example Term Period; Risk Grade");
+            rects.fields.push(("Suggested for columns".to_string(), r.rect));
+        });
+        let r = crate::ui::kit::controls::checkbox(ui, &mut self.sort_lists.editor.case_insensitive, "Ignore upper and lower case");
+        rects.fields.push(("Ignore case".to_string(), r.rect));
+        kit::gap(ui);
+        kit::label(ui, "Values, first to last");
+        let mut remove: Option<usize> = None;
+        let mut swap: Option<(usize, usize)> = None;
+        let n = self.sort_lists.editor.values.len();
+        egui::ScrollArea::vertical().id_salt("sort_list_values").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
+            for (i, v) in self.sort_lists.editor.values.iter_mut().enumerate() {
+                let row = ui.horizontal(|ui| {
+                    ui.label(theme::mono_semibold(format!("{}", i + 1)));
+                    let r = ui.add(egui::TextEdit::singleline(v).desired_width(theme::GAP_COMBO_W));
+                    if i == 0 {
+                        rects.fields.push(("Value 1".to_string(), r.rect));
+                    }
+                    let up = kit::small_button(ui, theme::ph::ARROW_UP, i > 0, "Already first").on_hover_text("Move up");
+                    let down = kit::small_button(ui, theme::ph::ARROW_DOWN, i + 1 < n, "Already last").on_hover_text("Move down");
+                    let x = theme::icon_button(ui, theme::ph::X, "Remove this value");
+                    if i == 1 || (i == 0 && n == 1) {
+                        rects.fields.push(("Move up".to_string(), up.rect));
+                    }
+                    if i == 0 {
+                        rects.fields.push(("Move down".to_string(), down.rect));
+                        rects.fields.push(("Remove value".to_string(), x.rect));
+                    }
+                    if up.clicked() {
+                        swap = Some((i, i - 1));
+                    }
+                    if down.clicked() {
+                        swap = Some((i, i + 1));
+                    }
+                    if x.clicked() {
+                        remove = Some(i);
+                    }
+                });
+                rects.value_rows.push(row.response.rect);
+            }
+        });
+        if let Some((a, b)) = swap {
+            self.sort_lists.editor.values.swap(a, b);
+        }
+        if let Some(i) = remove {
+            self.sort_lists.editor.values.remove(i);
+        }
+        if ui.button(format!("{}  Add value", theme::ph::PLUS)).clicked() {
+            self.sort_lists.editor.values.push(String::new());
+        }
+        kit::gap(ui);
+        kit::side_by_side(ui, 2, |cols| {
+            let ui = &mut cols[0];
+            rects.fields.push(("Fill column".to_string(), kit::column_box(ui, "sort_list_fill_col", "Take the values of a column", &mut self.sort_lists.fill_column, &columns, None).rect));
+            let b = ui.horizontal(|ui| ui.add_enabled(!columns.is_empty(), egui::Button::new("Fill from column"))).inner.on_disabled_hover_text("Open a table first.");
+            rects.buttons.push(("Fill from column".to_string(), b.rect));
+            if b.clicked() {
+                action = Some("fill");
+            }
+            let ui = &mut cols[1];
+            kit::label(ui, "Add several values, one per line");
+            let w = ui.available_width();
+            let r = ui.add(egui::TextEdit::multiline(&mut self.sort_lists.add_text).desired_rows(3).desired_width(w));
+            rects.fields.push(("Add lines".to_string(), r.rect));
+            let b = ui.horizontal(|ui| ui.add_enabled(!self.sort_lists.add_text.trim().is_empty(), egui::Button::new("Add these lines"))).inner.on_disabled_hover_text("Type the values in the box first.");
+            rects.buttons.push(("Add these lines".to_string(), b.rect));
+            if b.clicked() {
+                action = Some("add_lines");
+            }
+        });
+        kit::gap(ui);
+        let msg = ui.scope(|ui| match (&problem, &self.sort_lists.message) {
+            (_, Some((true, m))) => kit::strip(ui, kit::Tone::Stopped, m),
+            _ if self.sort_lists.confirm_overwrite => kit::strip(ui, kit::Tone::Look, "Replace the saved list with these values? Sorts and pivots that already use it keep their own copy."),
+            (Some(p), _) => kit::strip(ui, kit::Tone::Look, p),
+            (None, Some((false, m))) => kit::strip(ui, kit::Tone::Good, m),
+            (None, None) => kit::note(ui, "Ready to save."),
+        });
+        rects.message = msg.response.rect;
+        ui.horizontal_wrapped(|ui| {
+            let mut add = |ui: &mut egui::Ui, name: &str, enabled: bool, look: u8, id: &'static str| {
+                let r = ui
+                    .add_enabled_ui(enabled, |ui| match look {
+                        1 => theme::primary_button(ui, name),
+                        2 => theme::danger_button(ui, name),
+                        _ => ui.button(name),
+                    })
+                    .inner;
+                rects.buttons.push((name.to_string(), r.rect));
+                if r.clicked() {
+                    action = Some(id);
+                }
+            };
+            if self.sort_lists.confirm_overwrite {
+                add(ui, "Yes, replace it", true, 1, "overwrite_yes");
+                add(ui, "No", true, 0, "overwrite_no");
+            } else {
+                add(ui, "Save list", problem.is_none(), 1, "save");
+            }
+            let can_rename = self.sort_lists.editor.opened_from.as_deref().is_some_and(|o| o != self.sort_lists.editor.name.trim()) && !self.sort_lists.editor.name.trim().is_empty();
+            add(ui, "Rename", can_rename, 0, "rename");
+            if self.sort_lists.confirm_delete {
+                add(ui, "Yes, delete it", true, 2, "delete_yes");
+                add(ui, "No", true, 0, "delete_no");
+            } else {
+                add(ui, "Delete", self.sort_lists.editor.opened_from.is_some(), 0, "delete");
+            }
+            add(ui, "Close list", true, 0, "close");
+        });
+        rects.editor = egui::Rect::from_min_max(from, ui.min_rect().max);
+        self.sort_lists.rects = rects;
         match action {
             Some("save") => {
                 if let Err(e) = self.sort_lists.save(false) {
@@ -462,7 +404,6 @@ impl MicroParquetApp {
                 }
             }
             Some("overwrite_no") => self.sort_lists.confirm_overwrite = false,
-            Some("new") => self.sort_lists.new_list(),
             Some("rename") => {
                 if let Err(e) = self.sort_lists.rename() {
                     self.sort_lists.message = Some((true, e));
@@ -482,9 +423,8 @@ impl MicroParquetApp {
                 let n = self.sort_lists.add_lines(&text);
                 self.sort_lists.message = Some((false, format!("Added {} values at the end.", n)));
             }
-            Some("close") => close = true,
+            Some("close") => self.sort_lists.editing = false,
             _ => {}
         }
-        ModalOutcome { close, step: None }
     }
 }

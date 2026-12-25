@@ -47,6 +47,8 @@ use crate::ui::layout_tests::Painted;
 #[cfg(feature = "banking")]
 use crate::ui::render_tests::assert_dialog_fits;
 use crate::ui::render_tests::{inside, screen};
+#[cfg(feature = "banking")]
+use crate::ui::render_tests::between_sides;
 use crate::ui::render_tests_p4::{click_text, Rig, SCREENS};
 use crate::ui::tests::parquet_source;
 use micro_parquet::commands::CommandId;
@@ -103,16 +105,17 @@ fn r1_the_cash_flow_dialog_fits_takes_roles_by_click_and_builds_the_ladder() {
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::IrrbbLadder);
         assert_eq!(rig.app.active_tool, ActiveToolModal::IrrbbLadder, "{what}");
-        let p: Painted = rig.draw(6);
+        let _p: Painted = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &cf_title(), &what);
         // (the middle scrolls: what is below the fold is checked against its card, not the window)
-        for t in ["Cutoff date (YYYY-MM-DD)", "Cash-flow mode", "Scenario", "Behaviour profile", "Treat blank maturity as O/N", "Tab", "Counts as", "Outstanding amount", "Maturity date", "Rate (%)", "Next repricing date", "Rate type", "Repayment type", "Build cash-flow ladder", "Cancel"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&cf_title());
+        for t in ["Cutoff date (YYYY-MM-DD)", "Cash flows", "Scenario", "Behaviour profile", "A blank maturity counts as O/N", "Tab", "Counts as", "Outstanding amount", "Maturity date", "Rate (%)", "Next repricing date", "Rate type", "Repayment type", "Build cash-flow ladder", "Cancel"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         let g = rig.app.cf.rects.clone();
         for name in ["Cutoff date", "Cash-flow mode", "Scenario", "Behaviour profile", "Blank maturity"] {
             let rc = g.settings.iter().find(|(n, _)| n == name).map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: '{name}' was drawn"));
-            assert!(inside(rc, r.window) && rc.bottom() <= r.body.top() + 1.0 || inside(rc, r.header), "{what}: '{name}' {rc:?} is in the dialog's fixed header {:?}", r.header);
+            assert!(between_sides(rc, r.window), "{what}: '{name}' {rc:?} is in the dialog {:?}", r.window);
         }
         assert!(g.lines.add_button.left() >= r.window.left() && g.lines.add_button.right() <= r.window.right(), "{what}: the Add tab button is inside the dialog's width");
         assert_eq!(g.lines.cards.len(), 1, "{what}");
@@ -147,8 +150,7 @@ fn r1_the_cash_flow_dialog_fits_takes_roles_by_click_and_builds_the_ladder() {
         click_text(&mut rig, &p, "Principal only", mode);
         assert_eq!(rig.app.cf.mode, micro_parquet::cashflow::CashFlowMode::PrincipalOnly, "{what}");
         // add the assets tab as a second line
-        let p = rig.draw(3);
-        click_text(&mut rig, &p, "Add tab", egui::Rect::EVERYTHING);
+        rig.click_in(&cf_title(), "Add tab", &|r| Some(r.app.cf.rects.lines.add_button));
         assert_eq!(rig.app.cf.lines.len(), 2, "{what}");
         rig.app.cf.lines[1].tab = 0;
         rig.app.cf.lines[1].role = crate::ui::gap_ladder::RoleChoice::Asset;
@@ -196,11 +198,11 @@ fn a2_the_blank_maturity_box_is_ticked_by_a_click_and_the_row_goes_to_o_n() {
         rig.app.cf.mode = micro_parquet::cashflow::CashFlowMode::PrincipalOnly;
         let p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &cf_title(), &what);
-        let tick = p.boxes.iter().filter(|(t, _)| t.contains("Treat blank maturity as O/N")).map(|(_, b)| *b).last().expect("the check box");
+        let tick = p.boxes.iter().filter(|(t, _)| t.contains("A blank maturity counts as O/N")).map(|(_, b)| *b).last().expect("the check box");
         assert!(inside(tick, r.window), "{what}: the box {tick:?} is in the dialog {:?}", r.window);
         assert!(!rig.app.cf.blank_on, "{what}: off by default");
         // tick the box by a real click and build
-        click_text(&mut rig, &p, "Treat blank maturity as O/N", egui::Rect::EVERYTHING);
+        click_text(&mut rig, &p, "A blank maturity counts as O/N", egui::Rect::EVERYTHING);
         assert!(rig.app.cf.blank_on, "{what}: a real click ticks it");
         rig.draw(3);
         let build = rig.app.cf.rects.buttons.iter().find(|(n, _)| n == "Build cash-flow ladder").map(|(_, r)| *r).expect("button");
@@ -289,10 +291,11 @@ fn r2_the_behaviour_dialog_reads_a_history_applies_the_caps_and_saves_the_file()
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::BehaviourProfile);
         assert_eq!(rig.app.active_tool, ActiveToolModal::BehaviourProfile, "{what}");
-        let p = rig.draw(6);
-        let r = assert_dialog_fits(&rig.ctx, &bh_title(), &what);
-        for t in ["History tab", "Look-back (months)", "Profile date (YYYY-MM-DD)", "Source", "Read history", "Close"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let _p = rig.draw(6);
+        let _r = assert_dialog_fits(&rig.ctx, &bh_title(), &what);
+        let seen = rig.window_texts(&bh_title());
+        for t in ["Balance history", "Look-back (months)", "Profile date (YYYY-MM-DD)", "Read history", "Close"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         // the columns of the history were guessed
         assert_eq!((rig.app.behaviour.date_col.as_str(), rig.app.behaviour.product_col.as_str(), rig.app.behaviour.balance_col.as_str()), ("Date", "Product", "Balance"), "{what}");
@@ -415,10 +418,10 @@ fn r2_the_gap_ladder_applies_the_profile_when_the_box_is_ticked_and_not_when_it_
         let r = assert_dialog_fits(&rig.ctx, &gap_title, &what);
         // ticking the box by a real click shows the product column and the profile choice
         let tick = rig.app.gap.rects.settings.iter().find(|(n, _)| n == "Apply behaviour profile").map(|(_, r)| *r).expect("the box");
-        assert!(inside(tick, r.window), "{what}: the box is inside the dialog");
+        assert!(between_sides(tick, r.window), "{what}: the box is inside the dialog");
         assert!(!rig.app.gap.rects.row_controls.iter().any(|(_, n, _)| n == "Product"), "{what}: the Product column only shows with the box ticked");
         let _ = p;
-        rig.click(tick.center());
+        rig.click_in(&gap_title, "Apply behaviour profile", &|r| r.app.gap.rects.settings.iter().find(|(n, _)| n == "Apply behaviour profile").map(|(_, r)| *r));
         assert!(rig.app.gap.apply_behaviour, "{what}");
         let p = rig.draw(5);
         assert!(rig.app.gap.rects.row_controls.iter().any(|(_, n, _)| n == "Product"), "{what}: the Product column is shown");
@@ -544,14 +547,14 @@ fn r3_the_irrbb_dialog_fits_takes_its_settings_by_click_and_builds_both_tabs() {
         assert_eq!(rig.app.active_tool, ActiveToolModal::IrrbbSix, "{what}");
         let p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &irrbb_title(), &what);
-        for t in ["Cutoff date (YYYY-MM-DD)", "Tier 1 capital (BDT)", "Cash-flow mode", "Curve rates are", "Post-shock floor (%)", "Behaviour profile", "Treat blank maturity as O/N", "Beta file", "rate floor (%)", "Counts as", "Outstanding amount", "Run IRRBB", "Cancel"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&irrbb_title());
+        for t in ["Cutoff date (YYYY-MM-DD)", "Tier 1 capital (BDT)", "Cash flows", "Curve rates are", "A shocked rate does not fall below a floor", "Behaviour profile", "A blank maturity counts as O/N", "Beta file", "rate does not fall below a floor", "Counts as", "Outstanding amount", "Run IRRBB", "Cancel"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         // the fixed header holds every setting; nothing in it passes the dialog's edge or overlaps
         let g = rig.app.irrbb.rects.clone();
         for (name, rc) in &g.header {
-            assert!(inside(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
-            assert!(rc.bottom() <= r.body.top() + 1.0 || r.header.is_positive(), "{what}: '{name}' is in the header");
+            assert!(between_sides(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
         }
         for (i, (na, ra)) in g.header.iter().enumerate() {
             for (nb, rb) in g.header.iter().skip(i + 1) {
@@ -572,8 +575,7 @@ fn r3_the_irrbb_dialog_fits_takes_its_settings_by_click_and_builds_both_tabs() {
         assert_eq!(rig.app.irrbb.compounding, micro_parquet::irrbb::Compounding::Continuous, "{what}");
         // line 1 is the active tab (Liabilities): a liability; add the assets
         rig.app.irrbb.lines[0].role = crate::ui::gap_ladder::RoleChoice::Liability;
-        let p = rig.draw(3);
-        click_text(&mut rig, &p, "Add tab", egui::Rect::EVERYTHING);
+        rig.click_in(&irrbb_title(), "Add tab", &|r| Some(r.app.irrbb.rects.lines.add_button));
         assert_eq!(rig.app.irrbb.lines.len(), 2, "{what}");
         rig.app.irrbb.lines[1].tab = 0;
         rig.app.irrbb.lines[1].role = crate::ui::gap_ladder::RoleChoice::Asset;
@@ -622,7 +624,7 @@ fn r3_a_small_tier_1_makes_the_bank_an_outlier_and_a_sample_shock_file_shows_the
         rig.app.irrbb.lines[1].role = crate::ui::gap_ladder::RoleChoice::Asset;
         let p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &irrbb_title(), &what);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("Sample parameters")), "{what}: the banner is shown");
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("a sample. ")), "{what}: the banner is shown");
         assert!(inside(rig.app.irrbb.rects.banner, r.window), "{what}: the banner {:?} is inside the dialog {:?}", rig.app.irrbb.rects.banner, r.window);
         let run = rig.app.irrbb.rects.buttons.iter().find(|(n, _)| n == "Run IRRBB").map(|(_, r)| *r).expect("button");
         rig.click(run.center());
@@ -691,16 +693,17 @@ fn r4_the_classify_dialog_fits_takes_its_choices_by_click_and_adds_the_step() {
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::ClassifyOverdue);
         assert_eq!(rig.app.active_tool, ActiveToolModal::ClassifyOverdue, "{what}");
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &ov_title(), &what);
-        for t in ["Cutoff date (YYYY-MM-DD)", "Loan category", "Same for every row:", "From the column:", "Overdue period", "Overdue-since date column:", "Days-past-due column:", "Override grade column", "Overdue amount column", "Classify by overdue", "Cancel"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&ov_title());
+        for t in ["Cutoff date (YYYY-MM-DD)", "Loan category", "The same for every row", "From a column", "Column of the category", "Overdue since", "A grade given by hand", "Column of that grade", "an overdue amount above 0 needs a date", "Classify by overdue", "Cancel"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         let g = rig.app.overdue.rects.clone();
         for (name, rc) in &g.controls {
-            assert!(inside(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
+            assert!(between_sides(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
         }
-        assert!(inside(g.notes, r.window) && g.notes.right() <= r.window.right(), "{what}: the notes are inside the dialog");
+        assert!(between_sides(g.notes, r.window), "{what}: the notes are inside the dialog");
         for (name, b) in &g.buttons {
             assert!(inside(*b, r.footer), "{what}: '{name}' is in the footer");
         }
@@ -709,17 +712,12 @@ fn r4_the_classify_dialog_fits_takes_its_choices_by_click_and_adds_the_step() {
         assert!(rig.app.overdue.category_by_col && !rig.app.overdue.use_dpd && rig.app.overdue.override_on, "{what}");
         // the cutoff date is typed; the days-past-due radio is a real click
         rig.app.overdue.cutoff = "2026-10-31".into();
-        let dpd = g.control("Use days past due").expect("radio");
-        rig.click(dpd.center());
+        rig.click_in(&ov_title(), "Use days past due", &|r| r.app.overdue.rects.control("Use days past due"));
         assert!(rig.app.overdue.use_dpd, "{what}: a real click chose the days-past-due column");
-        let since = rig.app.overdue.rects.control("Use overdue-since").expect("radio");
-        rig.draw(3);
-        rig.click(since.center());
+        rig.click_in(&ov_title(), "Use overdue-since", &|r| r.app.overdue.rects.control("Use overdue-since"));
         assert!(!rig.app.overdue.use_dpd, "{what}: and back");
         // the fixed category is chosen from the combo by a real click, after "Same for every row"
-        let same = rig.app.overdue.rects.control("Same category").expect("radio");
-        rig.draw(2);
-        rig.click(same.center());
+        rig.click_in(&ov_title(), "Same category", &|r| r.app.overdue.rects.control("Same category"));
         assert!(!rig.app.overdue.category_by_col, "{what}");
         let p = rig.draw(3);
         let combo = rig.app.overdue.rects.control("Fixed category").expect("combo");
@@ -730,9 +728,7 @@ fn r4_the_classify_dialog_fits_takes_its_choices_by_click_and_adds_the_step() {
         assert_eq!(rig.app.overdue.fixed_category, "Demand", "{what}");
         drop(p);
         // take the category from the column again, untick the override, and build
-        let from = rig.app.overdue.rects.control("Category from column").expect("radio");
-        rig.draw(2);
-        rig.click(from.center());
+        rig.click_in(&ov_title(), "Category from column", &|r| r.app.overdue.rects.control("Category from column"));
         rig.app.overdue.override_on = false;
         rig.draw(4);
         let button = rig.app.overdue.rects.button("Classify by overdue").expect("button");
@@ -827,15 +823,16 @@ fn r5_the_cl1_dialog_fits_shows_the_sample_banner_and_builds_the_summary_tab() {
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::Cl1Summary);
         assert_eq!(rig.app.active_tool, ActiveToolModal::Cl1Summary, "{what}");
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &cl1_title(), &what);
-        for t in ["Sample parameters", "Loan category", "Same for every row:", "From the column:", "Grade column", "Measure", "Outstanding", "Base for provision", "Provision required", "Build CL-1 summary", "Cancel"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&cl1_title());
+        for t in ["is a sample", "Loan category", "The same for every row", "From a column", "Grade (CL_Final", "Outstanding", "Base for provision", "Provision required", "Build CL-1 summary", "Cancel"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         let g = rig.app.cl1.rects.clone();
         assert!(inside(g.banner, r.header) || inside(g.banner, r.window), "{what}: the sample banner is in the header: {:?}", g.banner);
         for (name, rc) in &g.controls {
-            assert!(inside(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
+            assert!(between_sides(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
         }
         assert!(g.notes.right() <= r.window.right() && g.notes.left() >= r.window.left(), "{what}: the notes are inside the dialog's width");
         for (name, b) in &g.buttons {
@@ -944,15 +941,16 @@ fn r6_the_dialog_fits_stops_on_an_unmapped_code_and_builds_both_tabs_with_anothe
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::Liquidity);
         assert_eq!(rig.app.active_tool, ActiveToolModal::Liquidity, "{what}");
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &liq_title(), &what);
-        for t in ["Sample parameters", "Liquidity map", "GL code column", "Balance column", "Balance sign", "Residual maturity column (NSFR)", "Calculate LCR and NSFR", "Cancel"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&liq_title());
+        for t in ["is a sample", "Liquidity map", "GL code", "Balance", "Sign of the balances", "Residual maturity (for NSFR)", "Calculate LCR and NSFR", "Cancel"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         let g = rig.app.liq.rects.clone();
         assert!(g.banner.is_positive() && inside(g.banner, r.window), "{what}: the sample banner is drawn: {:?}", g.banner);
         for (name, rc) in &g.controls {
-            assert!(inside(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
+            assert!(between_sides(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
         }
         for (name, b) in &g.buttons {
             assert!(inside(*b, r.footer), "{what}: '{name}' is in the footer");
@@ -968,7 +966,7 @@ fn r6_the_dialog_fits_stops_on_an_unmapped_code_and_builds_both_tabs_with_anothe
         assert_eq!(rig.app.active_tool, ActiveToolModal::Liquidity, "{what}: the dialog stays open");
         assert_eq!(rig.app.tabs.len(), tabs_before, "{what}: no tab was made");
         assert!(p.boxes.iter().any(|(t, _)| t.contains("1 GL code(s) are not in the liquidity map") && t.contains("999900")), "{what}: the stop names the code");
-        let export = rig.app.liq.rects.control("Export unmapped").expect("the Export unmapped button is shown");
+        let export = rig.bring(&liq_title(), "Export unmapped", &|r| r.app.liq.rects.control("Export unmapped"));
         assert!(inside(export, r.window), "{what}: Export unmapped {export:?} is in the dialog");
         let out = rig.app.paths.root_dir.join("unmapped.csv");
         rig.app.export_unmapped_to(out.clone());
@@ -985,7 +983,7 @@ fn r6_the_dialog_fits_stops_on_an_unmapped_code_and_builds_both_tabs_with_anothe
         pick(&mut rig, combo, "bank.json");
         assert_eq!(rig.app.liq.map_sel, "bank.json", "{what}");
         let p = rig.draw(5);
-        assert!(!p.boxes.iter().any(|(t, _)| t.contains("Sample parameters")), "{what}: no banner for a map that is not a sample");
+        assert!(!p.boxes.iter().any(|(t, _)| t.contains("map in use is a sample")), "{what}: no banner for a map that is not a sample");
         let calc = rig.app.liq.rects.button("Calculate LCR and NSFR").expect("button");
         rig.click(calc.center());
         rig.draw(6);
@@ -1099,15 +1097,16 @@ fn r7_the_dialog_fits_adds_the_step_and_opens_the_summary_tab() {
         rig.app.run_command(&rig.ctx, CommandId::IfrsEcl);
         assert_eq!(rig.app.active_tool, ActiveToolModal::IfrsEcl, "{what}");
         rig.app.ecl.cutoff = "2026-10-31".into();
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &ifrs_title(), &what);
-        for t in ["Sample parameters", "Cutoff date (YYYY-MM-DD)", "Segment", "Same for every row:", "From the column:", "Drawn amount", "Undrawn amount", "Effective interest rate (%)", "Maturity date", "Days past due", "Classification grade", "Forborne (Y/N)", "SICR not assessed (Y/N)", "Rating at origination", "Current rating", "Previous stage", "Days performing", "Regulatory provision (summary)", "Classified grades (SS, DF, B/L) are Stage 3", "Calculate IFRS 9 ECL", "Calculate ECL and open the summary", "Cancel"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&ifrs_title());
+        for t in ["are a sample", "Cutoff date (YYYY-MM-DD)", "Segment", "The same for every row", "From a column", "Drawn amount", "Undrawn amount", "Effective interest rate (%)", "Maturity date", "Days past due", "Classification grade", "Forborne (Y/N)", "SICR not assessed (Y/N)", "Rating at origination", "Current rating", "Previous stage", "Days performing", "Regulatory provision (only for the summary)", "Classified grades (SS, DF, B/L) are Stage 3", "Calculate IFRS 9 ECL", "Calculate ECL and open the summary", "Cancel"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         let g = rig.app.ecl.rects.clone();
         assert!(g.banner.is_positive() && inside(g.banner, r.window), "{what}: the sample banner is drawn");
         for (name, rc) in &g.controls {
-            assert!(inside(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
+            assert!(between_sides(*rc, r.window), "{what}: '{name}' {rc:?} is inside the dialog {:?}", r.window);
         }
         for (name, b) in &g.buttons {
             assert!(inside(*b, r.footer), "{what}: '{name}' is in the footer");
@@ -1118,10 +1117,10 @@ fn r7_the_dialog_fits_adds_the_step_and_opens_the_summary_tab() {
         assert_eq!((s.drawn_col.as_str(), s.eir_col.as_str(), s.maturity_col.as_str(), s.dpd_col.as_str(), s.grade_col.as_str(), s.provision_col.as_str(), s.segment_col.as_str()), ("Drawn", "EIR", "Matdat", "DPD", "CL_Final", "Required_Provision_BDT", "Segment"), "{what}");
         assert!(s.classified_stage3 && s.segment_by_col, "{what}");
         // the "classified" box is ticked off by a real click
-        let tick = g.control("Classified are Stage 3").expect("check box");
-        rig.click(tick.center());
+        let tick: &dyn Fn(&Rig) -> Option<egui::Rect> = &|r| r.app.ecl.rects.control("Classified are Stage 3");
+        rig.click_in(&ifrs_title(), "Classified are Stage 3", tick);
         assert!(!rig.app.ecl.classified_stage3, "{what}: a real click unticks it");
-        rig.click(tick.center());
+        rig.click_in(&ifrs_title(), "Classified are Stage 3", tick);
         assert!(rig.app.ecl.classified_stage3, "{what}: and ticks it again");
         // the first button adds the step to the tab
         let button = rig.app.ecl.rects.button("Calculate IFRS 9 ECL").expect("button");
@@ -1350,8 +1349,10 @@ fn c1_the_buttons_of_the_first_and_last_step_say_why_up_and_down_are_off_and_a_c
 // ------------------------------------------------------------------------------ C1 audit: other rows with buttons
 
 /// The painted icon `glyph`s below the tab strip, top to bottom.
-fn glyphs(p: &Painted, glyph: &str) -> Vec<egui::Rect> {
-    let mut v: Vec<egui::Rect> = p.boxes.iter().filter(|(t, b)| t == glyph && b.top() > theme::TOP_BAR_H + theme::TAB_STRIP_H).map(|(_, b)| *b).collect();
+fn glyphs(rig: &Rig, p: &Painted, glyph: &str) -> Vec<egui::Rect> {
+    // (the window's own ✕ sits in its title row, above the middle)
+    let body = theme::dialog_log(&rig.ctx).last().map_or(egui::Rect::EVERYTHING, |(_, d)| d.body);
+    let mut v: Vec<egui::Rect> = p.boxes.iter().filter(|(t, b)| t == glyph && body.contains(b.center()) && b.top() > theme::TOP_BAR_H + theme::TAB_STRIP_H).map(|(_, b)| *b).collect();
     v.sort_by(|a, b| a.top().partial_cmp(&b.top()).unwrap_or(std::cmp::Ordering::Equal).then(a.left().partial_cmp(&b.left()).unwrap_or(std::cmp::Ordering::Equal)));
     v
 }
@@ -1366,17 +1367,17 @@ fn c1_audit_the_sort_level_buttons_work_by_a_real_click() {
         let cols = |rig: &Rig| rig.app.sort.levels.iter().map(|l| l.column.clone()).collect::<Vec<_>>();
         let p = rig.draw(4);
         // move the first level down
-        let down = glyphs(&p, theme::ph::ARROW_DOWN)[0];
+        let down = glyphs(&rig, &p, theme::ph::ARROW_DOWN)[0];
         rig.click(down.center());
         assert_eq!(cols(&rig), vec!["Balance", "Actnum"], "{what}: move down");
         // move the second level up
         let p = rig.draw(3);
-        let up = glyphs(&p, theme::ph::ARROW_UP)[1];
+        let up = glyphs(&rig, &p, theme::ph::ARROW_UP)[1];
         rig.click(up.center());
         assert_eq!(cols(&rig), vec!["Actnum", "Balance"], "{what}: move up");
         // remove the first level
         let p = rig.draw(3);
-        let x = glyphs(&p, theme::ph::X)[0];
+        let x = glyphs(&rig, &p, theme::ph::X)[0];
         rig.click(x.center());
         assert_eq!(cols(&rig), vec!["Balance"], "{what}: remove");
         // add a level
@@ -1398,7 +1399,7 @@ fn c1_audit_the_filter_condition_buttons_work_by_a_real_click() {
         click_text(&mut rig, &p, "Add condition", egui::Rect::EVERYTHING);
         assert_eq!(rig.app.filter.conditions.len(), n0 + 1, "{what}: add a condition");
         let p = rig.draw(3);
-        let crosses = glyphs(&p, theme::ph::X);
+        let crosses = glyphs(&rig, &p, theme::ph::X);
         assert!(!crosses.is_empty(), "{what}: the conditions have a remove button");
         rig.click(crosses[0].center());
         assert_eq!(rig.app.filter.conditions.len(), n0, "{what}: remove a condition");
@@ -1421,7 +1422,7 @@ fn c1_audit_the_behaviour_profile_row_remove_button_and_the_curve_point_remove_b
         assert_eq!(rig.app.behaviour.rows.len(), n0 + 1, "{what}: add a product");
         let p = rig.draw(3);
         let table = rig.app.behaviour.rects.table;
-        let x: Vec<egui::Rect> = glyphs(&p, theme::ph::X).into_iter().filter(|b| inside(*b, table)).collect();
+        let x: Vec<egui::Rect> = glyphs(&rig, &p, theme::ph::X).into_iter().filter(|b| inside(*b, table)).collect();
         assert_eq!(x.len(), n0 + 1, "{what}: one cross per product row");
         rig.click(x[x.len() - 1].center());
         assert_eq!(rig.app.behaviour.rows.len(), n0, "{what}: remove a product");
@@ -1437,8 +1438,8 @@ fn c1_audit_the_behaviour_profile_row_remove_button_and_the_curve_point_remove_b
         let n = rig.app.curves.editor.points.len();
         let p = rig.draw(3);
         let editor = rig.app.curves.rects.editor;
-        let x: Vec<egui::Rect> = glyphs(&p, theme::ph::X).into_iter().filter(|b| inside(*b, editor)).collect();
-        assert_eq!(x.len(), n, "{what}: one cross per point");
+        let x: Vec<egui::Rect> = p.boxes.iter().filter(|(t, b)| t == "Remove" && inside(*b, editor)).map(|(_, b)| *b).collect();
+        assert_eq!(x.len(), n, "{what}: one Remove per point");
         rig.click(x[0].center());
         assert_eq!(rig.app.curves.editor.points.len(), n - 1, "{what}: remove a point");
         micro_parquet::curves::set_curves_dir_override(None);

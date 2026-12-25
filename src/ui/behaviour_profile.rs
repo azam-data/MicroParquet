@@ -4,6 +4,7 @@
 //! `portable_data/behaviour/<date>.json`.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::behaviour::{build_product, history_from_lazy, save_behaviour, series_by_product, short_history_warning, BehaviourFile, CoreMethod, RowInput, RowOutcome, DEFAULT_Z};
 use micro_parquet::rules::{load_nmd_caps, NmdCapsFile, RuleFile};
 
@@ -236,9 +237,7 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_behaviour_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let mut save = false;
-        let mut read = false;
+        let (mut open, mut close, mut save, mut read) = (true, false, false, false);
         let tk = *theme::tokens(self.dark_mode);
         let title = format!("{}  Behaviour profile", theme::ph::CALCULATOR);
         let mut rects = BehaviourRects::default();
@@ -253,56 +252,39 @@ impl MicroParquetApp {
             Some((_, Ok(c))) => c.data.categories.iter().map(|c| c.name.clone()).collect(),
             _ => Vec::new(),
         };
-        theme::modal(&title).default_width(theme::BEHAVIOUR_DIALOG_W).fill_height().show(ctx, |d| {
+        let tabs: Vec<(usize, String)> = titles.into_iter().enumerate().collect();
+        theme::modal(&title).large().open(&mut open).show(ctx, |d| {
             d.header(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let cols = columns.get(self.behaviour.tab).cloned().unwrap_or_default();
-                    ui.label(egui::RichText::new("History tab").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = crate::ui::kit::controls::combo::from_id_salt("bh_tab").width(theme::GAP_COMBO_W).selected_text(titles.get(self.behaviour.tab).cloned().unwrap_or_else(|| "(no tab)".to_string())).show_ui(ui, |ui| {
-                        for (t, name) in titles.iter().enumerate() {
-                            ui.selectable_value(&mut self.behaviour.tab, t, name);
-                        }
-                    });
-                    rects.header.push(("History tab".to_string(), r.response.rect));
-                    for (label, field) in [("Date", 0), ("Product", 1), ("Balance", 2)] {
-                        ui.label(egui::RichText::new(label).color(tk.muted).size(theme::TEXT_LABEL));
-                        let value = match field {
-                            0 => &mut self.behaviour.date_col,
-                            1 => &mut self.behaviour.product_col,
-                            _ => &mut self.behaviour.balance_col,
-                        };
-                        let shown = if value.is_empty() { "Choose\u{2026}".to_string() } else { value.clone() };
-                        let r = crate::ui::colpick::SearchCombo::from_id_salt(("bh_col", field)).width(theme::GAP_COMBO_NARROW_W).selected_text(shown).show_ui(ui, cols.len(), |ui, pick_q| {
-                            for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                ui.selectable_value(value, c.clone(), c.as_str());
-                            }
-                        });
-                        rects.header.push((label.to_string(), r.response.rect));
-                    }
-                    let b = ui.add_enabled(!self.tabs.is_empty(), egui::Button::new("Read history"));
-                    rects.buttons.push(("Read history".to_string(), b.rect));
-                    if b.clicked() {
-                        read = true;
-                    }
+                let cols = columns.get(self.behaviour.tab).cloned().unwrap_or_default();
+                let b = &mut self.behaviour;
+                kit::side_by_side(ui, 5, |c| { // not a size: four boxes and the button
+                    let mut put = |name: &str, r: egui::Response| rects.header.push((name.to_string(), r.rect));
+                    put("History tab", kit::choice_box(&mut c[0], "bh_tab", "Balance history", &mut b.tab, &tabs));
+                    put("Date", kit::column_box(&mut c[1], "bh_date", "Date", &mut b.date_col, &cols, None));
+                    put("Product", kit::column_box(&mut c[2], "bh_product", "Product", &mut b.product_col, &cols, None));
+                    put("Balance", kit::column_box(&mut c[3], "bh_balance", "Balance", &mut b.balance_col, &cols, None));
+                    kit::label(&mut c[4], " ");
+                    let r = c[4].horizontal(|ui| ui.add_enabled(!tabs.is_empty(), egui::Button::new("Read history"))).inner.on_disabled_hover_text("Open the tab with the balance history first.");
+                    rects.buttons.push(("Read history".to_string(), r.rect));
+                    read = r.clicked();
                 });
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new("Look-back (months)").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.behaviour.lookback).desired_width(theme::BEHAVIOUR_CELL_W));
-                    rects.header.push(("Look-back".to_string(), r.rect));
-                    ui.label(egui::RichText::new("z").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.behaviour.z).desired_width(theme::BEHAVIOUR_CELL_W));
-                    rects.header.push(("z".to_string(), r.rect));
-                    ui.label(egui::RichText::new("Profile date (YYYY-MM-DD)").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.behaviour.as_of).desired_width(theme::CF_DEFAULT_W));
-                    rects.header.push(("Profile date".to_string(), r.rect));
-                    ui.label(egui::RichText::new("Source").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.behaviour.source).desired_width(theme::BEHAVIOUR_SOURCE_W));
-                    rects.header.push(("Source".to_string(), r.rect));
+                kit::gap(ui);
+                kit::side_by_side(ui, 5, |c| { // not a size: the same columns as above
+                    let mut put = |name: &str, r: egui::Response| rects.header.push((name.to_string(), r.rect));
+                    put("Look-back", kit::mono_box(&mut c[0], "Look-back (months)", &mut b.lookback));
+                    put("z", kit::mono_box(&mut c[1], "z", &mut b.z));
+                    put("Profile date", kit::mono_box(&mut c[2], "Profile date (YYYY-MM-DD)", &mut b.as_of));
+                    put("Source", kit::text_box(&mut c[3], "Source", &mut b.source));
                 });
+                kit::gap(ui);
             });
             d.body_scroll(|ui| {
                 if !self.behaviour.read_note.is_empty() {
-                    ui.label(egui::RichText::new(self.behaviour.read_note.clone()).color(tk.muted).size(theme::TEXT_LABEL));
+                    kit::strip(ui, kit::Tone::Good, &self.behaviour.read_note);
+                    kit::gap(ui);
+                }
+                if self.behaviour.rows.is_empty() {
+                    kit::empty(ui, "No product yet. Read the history, or add a product by hand.");
                 }
                 let grid = egui::Grid::new("bh_rows").num_columns(10).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
                     for h in ["Product", "Category", "Average maturity (years)", "Method", "Typed core %", "Core %", "Months", "CPR %", "TDRR %", ""] {
@@ -363,62 +345,57 @@ impl MicroParquetApp {
                     }
                 });
                 rects.table = grid.response.rect;
-                if ui.button(format!("{}  Add product", theme::ph::PLUS)).clicked() {
+                if theme::xs_button(ui, "+ Add product").clicked() {
                     self.behaviour.rows.push(ProductLine::default());
                 }
-                ui.add_space(theme::SPACE_S);
+                kit::gap(ui);
                 let msgs = ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    let muted = |t: String| egui::Label::new(egui::RichText::new(t).color(tk.muted).size(theme::TEXT_LABEL)).wrap();
+                    let stop = |ui: &mut egui::Ui, e: &str| {
+                        kit::strip(ui, kit::Tone::Stopped, e);
+                        kit::gap(ui);
+                    };
                     if let Some(e) = &self.behaviour.read_error {
-                        theme::error_label(ui, e);
+                        stop(ui, e);
                     }
                     match &results {
-                        Err(e) => theme::error_label(ui, e),
+                        Err(e) => stop(ui, e),
                         Ok(rs) => {
                             for (l, r) in self.behaviour.rows.iter().zip(rs) {
                                 if let Err(e) = r {
-                                    theme::error_label(ui, e);
+                                    stop(ui, e);
                                 } else if l.product.trim().is_empty() {
-                                    theme::error_label(ui, "A product has no code.");
+                                    stop(ui, "A product has no code.");
                                 }
                             }
-                            if let Some(m) = BehaviourState::shortest_history(rs) {
-                                if let Some(w) = short_history_warning(m) {
-                                    theme::warning_label(ui, &w);
-                                }
+                            if let Some(w) = BehaviourState::shortest_history(rs).and_then(short_history_warning) {
+                                kit::strip(ui, kit::Tone::Look, &w);
+                                kit::gap(ui);
                             }
                         }
                     }
                     if let Some(n) = &self.behaviour.saved_note {
-                        ui.colored_label(tk.success, n.clone());
+                        kit::strip(ui, kit::Tone::Good, n);
+                        kit::gap(ui);
                     }
                     if let Some((_, Ok(c))) = &self.behaviour.caps {
-                        ui.add(muted(format!("Caps: {} ({}).", c.meta.file, c.meta.source)));
+                        kit::note(ui, format!("Caps: {} ({}).", c.meta.file, c.meta.source));
                     }
-                    ui.add(muted("Historical minimum: core % = lowest month-end balance in the look-back \u{f7} latest balance \u{d7} 100. Volatility: core % = (1 \u{2212} z \u{d7} \u{3c3}) \u{d7} 100, with \u{3c3} the sample standard deviation of the month-on-month changes. A computed core above the cap of its category is cut to it (\"capped\"); a typed core or average maturity above the cap is refused. CPR (loan prepayment) and TDRR (term-deposit early redemption) are typed by hand; leave a product's category at (none) if it only has them. A history with several rows per product and date is summed; daily history is reduced to month-end.".to_string()));
+                    kit::note(ui, "Historical minimum: core % = lowest month-end balance in the look-back \u{f7} latest balance \u{d7} 100. Volatility: core % = (1 \u{2212} z \u{d7} \u{3c3}) \u{d7} 100, with \u{3c3} the sample standard deviation of the month-on-month changes.");
+                    kit::note(ui, "A computed core above the cap of its category is cut to it (\"capped\"); a typed core or average maturity above the cap is refused. CPR (loan prepayment) and TDRR (term-deposit early redemption) are typed by hand; leave the category at (none) for a product that only has them. Several rows of a product and date are summed; a daily history is reduced to month-ends.");
                 });
                 rects.messages = msgs.response.rect;
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let label = if exists { "Replace profile" } else { "Save profile" };
-                    let b = ui.add_enabled_ui(profile.is_ok(), |ui| theme::primary_button(ui, label)).inner;
-                    rects.buttons.push((label.to_string(), b.rect));
-                    if b.clicked() {
-                        save = true;
-                    }
-                    if let Err(e) = &profile {
-                        ui.label(egui::RichText::new(e.clone()).color(tk.muted).size(theme::TEXT_LABEL));
-                    }
-                    let c = ui.button("Close");
-                    rects.buttons.push(("Close".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
+            let label = if exists { "Replace profile" } else { "Save profile" };
+            d.footer_note(if exists { "A profile of this date is saved already." } else { "Saved as a file in portable_data/behaviour." }, |ui| {
+                let b = ui.add_enabled_ui(profile.is_ok(), |ui| theme::primary_button(ui, label)).inner.on_disabled_hover_text(profile.as_ref().err().cloned().unwrap_or_default());
+                rects.buttons.push((label.to_string(), b.rect));
+                save = b.clicked();
+                let c = ui.button("Close");
+                rects.buttons.push(("Close".to_string(), c.rect));
+                close = c.clicked();
             });
         });
+        close |= !open;
         self.behaviour.rects = rects;
         if read {
             self.read_behaviour_history();

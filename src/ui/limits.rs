@@ -1,6 +1,8 @@
 //! Screen module `limits` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{footer, need, settle, Pressed};
+use crate::ui::window_kit as kit;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct LimitState {
@@ -20,49 +22,36 @@ impl Default for LimitState {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_limits_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E1D2} Loan Limit Utilization, Over-Limit Audit & Undrawn CCF")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Sanctioned Limit Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("lm_lim")
-                            .selected_text(&self.limits.col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.limits.col, c.clone(), c);
-                                }
-                            });
-                        ui.label("Outstanding Balance Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("lm_bal")
-                            .selected_text(&self.limits.bal_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.limits.bal_col, c.clone(), c);
-                                }
-                            });
+    pub(crate) fn render_limits_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
+        let mut pressed = Pressed::default();
+        if self.editing.is_none() {
+            settle(&mut self.limits.col, &cols, &["limit", "sanction"]);
+            settle(&mut self.limits.bal_col, &cols, &["balance", "outstanding", "amount"]);
+        }
+        let made = need(&cols, &[("sanctioned limit", &self.limits.col), ("outstanding balance", &self.limits.bal_col)])
+            .and_then(|()| self.tool_step(&ActiveToolModal::LoanLimitUtil).ok_or_else(|| "Choose the columns first.".to_string()));
+        let problem = made.as_ref().err().cloned();
+        let view = self.live_step(ctx, made.clone());
+        theme::modal("Limit utilisation").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.limits;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "lm_lim", "Sanctioned limit", &mut s.col, &cols, None);
+                        kit::column_box(&mut c[1], "lm_bal", "Outstanding balance", &mut s.bal_col, &cols, None);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Credit Conversion Factor (CCF % for Undrawn Portion):");
-                        ui.add(egui::DragValue::new(&mut self.limits.ccf_pct).speed(1.0));
-                    });
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E182} Calculate Limit Utilization & Undrawn CCF").clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::LoanLimitUtil).map(|s| (s, false));
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-            });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+                    kit::gap(ui);
+                    kit::number_box(ui, "Credit conversion factor of the undrawn part (CCF)", &mut s.ccf_pct, f64::MIN..=f64::MAX, 1.0, " %"); // not a size: drag speed
+                    kit::gap(ui);
+                    kit::note(ui, "Adds the share of the limit that is used, the amount over the limit, and the undrawn part after the CCF.");
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::UNDO, "Add limit columns", problem.as_deref(), None);
+        });
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: if pressed.main { made.ok().map(|s| (s, false)) } else { None } }
     }
 }

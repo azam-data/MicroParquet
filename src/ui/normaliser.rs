@@ -1,6 +1,9 @@
 //! Screen module `normaliser` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
+
+pub const TITLE: &str = "Normalise names";
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct NormState {
@@ -18,48 +21,46 @@ impl Default for NormState {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
     pub(crate) fn render_normaliser_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
         let mut close_modal = false;
         let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E102} Counterparty Entity Name Normalizer")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.label(
-                        "Standardizes LIMITED -> LTD, strips punctuation, and unifies corporate names.",
-                    );
-                    ui.horizontal(|ui| {
-                        ui.label("Source Name Column (e.g. Acttit):");
-                        crate::ui::colpick::SearchCombo::from_id_salt("norm_src")
-                            .selected_text(&self.normaliser.source_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(
-                                        &mut self.normaliser.source_col,
-                                        c.clone(),
-                                        c,
-                                    );
-                                }
-                            });
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("New Normalized Column:");
-                        ui.text_edit_singleline(&mut self.normaliser.new_col);
-                    });
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E182} Normalize Counterparty Names").clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::NormalizeEntity).map(|s| (s, false));
-                            close_modal = true;
+        let mut open = true;
+        let name = self.normaliser.new_col.trim().to_string();
+        let step = match self.tool_step(&ActiveToolModal::NormalizeEntity) {
+            _ if !avail_cols.contains(&self.normaliser.source_col) => Err("Pick the column that holds the names.".to_string()),
+            _ if name.is_empty() => Err("Give the new column a name.".to_string()),
+            Some(s) => Ok(s),
+            None => Err("Pick the column that holds the names.".to_string()),
+        };
+        let view = self.live_step(ctx, step.clone());
+        theme::modal(TITLE).medium().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.body(|ui| {
+                kit::note(ui, "Writes the same company the same way: LIMITED becomes LTD, dots and commas go, spaces are evened out.");
+                kit::gap(ui);
+                kit::side_by_side(ui, 2, |cols| {
+                    if let [a, b] = cols {
+                        let source = &mut self.normaliser.source_col;
+                        let mut shown = if avail_cols.contains(source) { source.clone() } else { String::new() };
+                        kit::column_box(a, "norm_src", "Column with the names", &mut shown, &avail_cols, None);
+                        if !shown.is_empty() {
+                            *source = shown;
                         }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
+                        kit::text_box(b, "New column", &mut self.normaliser.new_col);
+                    }
                 });
+                kit::gap(ui);
+                view.show(ui);
             });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+            d.footer_note(kit::words::UNDO, |ui| {
+                if kit::main_button(ui, "Normalise names", step.as_ref().err().map(String::as_str)) {
+                    step_to_apply = step.ok().map(|s| (s, false));
+                    close_modal = true;
+                }
+                if ui.button(kit::words::CANCEL).clicked() {
+                    close_modal = true;
+                }
+            });
+        });
+        ModalOutcome { close: close_modal || !open, step: step_to_apply }
     }
 }

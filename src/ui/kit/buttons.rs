@@ -140,9 +140,16 @@ pub fn segmented_control<T: Copy + PartialEq>(
     current: &mut T,
     options: &[(T, &str)],
 ) -> bool {
+    let before = *current;
+    segments(ui, current, options);
+    *current != before
+}
+
+/// `segmented_control`, telling where each choice was drawn.
+pub fn segments<T: Copy + PartialEq>(ui: &mut egui::Ui, current: &mut T, options: &[(T, &str)]) -> Vec<egui::Rect> {
     let dark = ui.visuals().dark_mode;
     let pal = active_palette(dark);
-    let mut changed = false;
+    let mut rects = Vec::new();
     egui::Frame::NONE
         .fill(theme::rgb(pal.surfaces.surface_sunken))
         .stroke(egui::Stroke::new(stroke::HAIRLINE, theme::rgb(pal.lines.border_subtle)))
@@ -178,15 +185,15 @@ pub fn segmented_control<T: Copy + PartialEq>(
                             })
                             .corner_radius(egui::epaint::CornerRadiusF32::same(radius::CHIP)),
                     );
+                    rects.push(r.rect);
                     paint_focus_ring(ui, &r, radius::CHIP);
                     if r.clicked() && !active {
                         *current = *val;
-                        changed = true;
                     }
                 }
             });
         });
-    changed
+    rects
 }
 
 /// Kit checkbox with focus ring and optional disabled explanation.

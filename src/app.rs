@@ -123,13 +123,12 @@ pub struct AboutRects {
     pub open_folder: egui::Rect,
     pub key: egui::Rect,
     pub fonts: egui::Rect,
-    pub close: egui::Rect,
 }
 
 impl Default for AboutRects {
     fn default() -> Self {
         let n = egui::Rect::NOTHING;
-        Self { version: n, build: n, folder: n, open_folder: n, key: n, fonts: n, close: n }
+        Self { version: n, build: n, folder: n, open_folder: n, key: n, fonts: n }
     }
 }
 
@@ -138,14 +137,8 @@ pub enum ActiveToolModal {
     None,
     FilterRows,
     SortRows,
-    /// The custom sort-list manager (Phase 6 U3).
-    SortLists,
-    /// View ▸ Calendar… (Phase 8 W0).
-    Calendar,
     /// The colour picker of a chart item (Phase 8 W7).
     ColourPicker,
-    /// View ▸ House colours… (Phase 8 W7).
-    HouseColours,
     /// The Sources dialog that comes before a project opens (Phase 8 W4).
     ProjectSources,
     /// Save project: the tabs that are left out (Phase 8 W4).
@@ -309,7 +302,6 @@ pub struct MicroParquetApp {
     pub insert_after: Option<usize>,
     /// A step reopened in its modal (edit in place).
     pub editing: Option<ui::step_edit::EditingStep>,
-    pub(crate) show_about: bool,
     /// DS4.7: Help > Design kit gallery modal state.
     pub kit_gallery: ui::kit::gallery::KitGalleryState,
     /// Phase 14: the help assistant panel.
@@ -383,7 +375,6 @@ pub struct MicroParquetApp {
     pub filter: FilterState,
     pub sort: SortState,
     pub sort_lists: SortListsState,
-    pub calendar_dialog: crate::ui::calendar::CalendarState,
     /// The colour picker and the House colours dialog (Phase 8 W7).
     pub colour_picker: crate::ui::colour_picker::PickerState,
     pub house_dialog: crate::ui::colour_picker::HouseState,
@@ -446,6 +437,8 @@ pub struct MicroParquetApp {
     pub stack: StackState,
     pub join: JoinState,
     pub data_tool: crate::ui::v6::data_tools::DataToolState,
+    /// What the open window's step would make (its live preview).
+    pub window_preview: crate::ui::window_kit::LivePreview,
     #[cfg(feature = "banking")]
     pub recon: ReconcileState,
     #[cfg(feature = "banking")]
@@ -559,7 +552,6 @@ impl MicroParquetApp {
             inspector_log: false,
             insert_after: None,
             editing: None,
-            show_about: false,
             kit_gallery: ui::kit::gallery::KitGalleryState::default(),
             assistant: ui::assistant::AssistantUi { open: settings.assistant_open, ..Default::default() },
             ws: ui::shell::WorkspaceUi { view: settings.last_view.as_deref().and_then(micro_parquet::workspace::View::from_name).unwrap_or_default(), ..Default::default() },
@@ -605,7 +597,6 @@ impl MicroParquetApp {
             filter: FilterState::default(),
             sort: SortState::default(),
             sort_lists: SortListsState::default(),
-            calendar_dialog: Default::default(),
             colour_picker: Default::default(),
             house_dialog: Default::default(),
             split_date: Default::default(),
@@ -655,6 +646,7 @@ impl MicroParquetApp {
             stack: StackState::default(),
             join: JoinState::default(),
             data_tool: Default::default(),
+            window_preview: Default::default(),
             #[cfg(feature = "banking")]
             recon: ReconcileState::default(),
             #[cfg(feature = "banking")]
@@ -880,12 +872,10 @@ impl MicroParquetApp {
         self.render_schema_confirm(ctx);
         self.render_export_guard(ctx);
         self.render_text_number_guard(ctx);
-        self.render_pdf_options(ctx);
         self.render_batch_modal(ctx);
         self.render_step_editor(ctx);
         crate::ui::v6::whats_new::render_whats_new(ctx, &mut self.shell6.whats_new_open);
         self.render_active_tool_modal(ctx);
-        self.render_about(ctx);
         self.render_python_packages(ctx);
         self.render_next_month(ctx);
         self.render_python_ask(ctx);
@@ -1063,94 +1053,6 @@ impl MicroParquetApp {
             }
         }
         resp
-    }
-
-    pub(crate) fn render_about(&mut self, ctx: &egui::Context) {
-        if !self.show_about {
-            return;
-        }
-        let tk = *theme::tokens(self.dark_mode);
-        let mut open = true;
-        let mut close = false;
-        let mut open_folder = false;
-        let mut rects = AboutRects::default();
-        let key_text = match micro_parquet::engine::read_pii_key(&micro_parquet::engine::pii_key_path()) {
-            Ok(Some(k)) => micro_parquet::engine::pii_key_fingerprint(&k),
-            Ok(None) => "not created yet (it is made the first time a column is masked)".to_string(),
-            Err(e) => format!("could not be read: {:#}", e),
-        };
-        let folder = self.paths.root_dir.display().to_string();
-        let about_title = format!("About {}", micro_parquet::edition::APP_NAME);
-        theme::modal(&about_title).open(&mut open).default_width(theme::DIALOG_W_ABOUT).show(ctx, |d| {
-            d.body(|ui| {
-                ui.set_max_width(ui.available_width());
-                let wrap = |ui: &mut egui::Ui, text: String| {
-                    ui.add(egui::Label::new(text).wrap());
-                };
-                rects.version = ui.label(theme::semibold(format!("{} v{}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION)).size(theme::TEXT_HEADING)).rect;
-                rects.build = ui.label(egui::RichText::new(format!("Built {}", env!("MP_BUILD_DATE"))).color(tk.muted)).rect;
-                ui.add_space(theme::SPACE_S);
-                #[cfg(feature = "banking")]
-                let about_desc = "Portable CSV/Parquet viewer, converter and editor for treasury, ALM and loans analytics.";
-                #[cfg(not(feature = "banking"))]
-                let about_desc = micro_parquet::edition::APP_ABOUT;
-                wrap(ui, about_desc.to_string());
-                ui.add_space(theme::SPACE_S);
-                ui.label(theme::semibold("What it does"));
-                #[cfg(feature = "banking")]
-                let bullets = [
-                    "Out-of-core Polars engine: big files stay on disk",
-                    "Multi-tab views, each with its own steps",
-                    "Custom maturity buckets and rate bands",
-                    "Per-metric number formats (Crore, Lakh, Million, Thousand)",
-                ];
-                #[cfg(not(feature = "banking"))]
-                let bullets = [
-                    "Out-of-core Polars engine: big files stay on disk",
-                    "Multi-tab views, each with its own steps",
-                    "Formula measures, nested pivots, charts and paginated reports",
-                    "Per-metric number formats (Million, Thousand, Percent)",
-                ];
-                for line in bullets {
-                    wrap(ui, format!("\u{2022}  {}", line));
-                }
-                ui.add_space(theme::SPACE_S);
-                ui.label(theme::semibold(format!("Data folder ({})", micro_parquet::edition::PORTABLE_DIR_NAME)));
-                ui.horizontal(|ui| {
-                    rects.folder = ui.add(egui::Label::new(theme::mono(folder.clone())).truncate()).on_hover_text(folder.clone()).rect;
-                });
-                let b = ui.button("Open folder");
-                rects.open_folder = b.rect;
-                if b.clicked() {
-                    open_folder = true;
-                }
-                ui.add_space(theme::SPACE_S);
-                ui.label(theme::semibold("Masking key"));
-                rects.key = ui.add(egui::Label::new(theme::mono(key_text.clone())).wrap()).rect;
-                ui.add_space(theme::SPACE_S);
-                ui.label(theme::semibold("Fonts"));
-                rects.fonts = ui
-                    .add(egui::Label::new("Source Sans 3 and JetBrains Mono, both under the SIL Open Font License 1.1 (OFL). The licence texts are in assets/fonts and THIRD_PARTY_NOTICES.md.").wrap())
-                    .rect;
-            });
-            d.footer(|ui| {
-                let b = ui.button("Close");
-                rects.close = b.rect;
-                if b.clicked() {
-                    close = true;
-                }
-            });
-        });
-        self.about_rects = rects;
-        if open_folder {
-            self.open_data_folder();
-        }
-        if close {
-            open = false;
-        }
-        if !open {
-            self.show_about = false;
-        }
     }
 
     /// Shows the data folder in the system's file manager.

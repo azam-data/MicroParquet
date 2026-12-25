@@ -2,8 +2,9 @@
 //! date and the staging options make the step that adds `Stage`, `Stage_Reason`, `EAD`, `ECL`,
 //! `ECL_Rule_File` and `ECL_Params_File`; a second button also opens the §9.1 summary tab.
 
-use crate::ui::pick::{col_combo, field_label, guess_column, text_combo, DialogRects};
 use crate::ui::prelude::*;
+use crate::ui::pick::{choices, footer, guess_column, notes, sample_strip, DialogRects, Pressed};
+use crate::ui::window_kit as kit;
 use micro_parquet::ecl::{load_params, load_policy, load_staging, EclSummarySpec};
 
 pub const IFRS9_TITLE: &str = "IFRS 9 ECL (BRPD 06/2026)";
@@ -184,125 +185,78 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_ifrs9_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let mut step: Option<(TransformStep, bool)> = None;
-        let mut with_summary = false;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  {}", theme::ph::BANK, IFRS9_TITLE);
+        let mut open = true;
+        let mut pressed = Pressed::default();
         let mut rects = DialogRects::default();
         self.refresh_ecl_files();
-        let problem = self.ifrs9_step().err();
+        let made = self.ifrs9_step();
+        let problem = made.as_ref().err().cloned();
         let files: Option<EclFiles> = match &self.ecl.files {
             Some((_, Ok(f))) => Some(f.clone()),
             _ => None,
         };
-        let segments = files.as_ref().map(|f| f.segments.clone()).unwrap_or_default();
-        let summary_problem = if self.ecl.provision_col.trim().is_empty() { Some("Choose the regulatory provision column to open the summary.") } else { None };
-        theme::modal(&title).default_width(theme::DIALOG_W_PIVOT).fill_height().show(ctx, |d| {
-            d.header(|ui| {
-                if files.as_ref().is_some_and(|f| f.sample) {
-                    let r = ui.scope(|ui| theme::warning_label(ui, "Sample parameters: the ECL parameters in use (PD curves, LGD, CCF, scenarios) or the bank policy (policy/ifrs9_bank_policy.json) are a sample. Replace them with the bank's own before the ECL goes into a return."));
-                    rects.banner = r.response.rect;
-                }
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Cutoff date (YYYY-MM-DD)");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.ecl.cutoff).desired_width(theme::CF_DEFAULT_W));
-                    rects.controls.push(("Cutoff date".to_string(), r.rect));
-                });
-                if let Some(p) = &problem {
-                    theme::error_label(ui, p);
-                }
-            });
-            d.body_scroll(|ui| {
-                let s = &mut self.ecl;
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Segment");
-                    let a = crate::ui::kit::controls::radio_value(ui, &mut s.segment_by_col, false, "Same for every row:");
-                    rects.controls.push(("Same segment".to_string(), a.rect));
-                    ui.add_enabled_ui(!s.segment_by_col, |ui| {
-                        let r = text_combo(ui, "ecl_seg_fixed", &mut s.fixed_segment, &segments, theme::CF_COMBO_W);
-                        rects.controls.push(("Fixed segment".to_string(), r));
-                    });
-                    let b = crate::ui::kit::controls::radio_value(ui, &mut s.segment_by_col, true, "From the column:");
-                    rects.controls.push(("Segment from column".to_string(), b.rect));
-                    ui.add_enabled_ui(s.segment_by_col, |ui| {
-                        let r = col_combo(ui, "ecl_seg_col", &mut s.segment_col, &cols, false);
-                        rects.controls.push(("Segment column".to_string(), r));
-                    });
-                });
-                let c = crate::ui::kit::controls::checkbox(ui, &mut s.classified_stage3, "Classified grades (SS, DF, B/L) are Stage 3");
-                rects.controls.push(("Classified are Stage 3".to_string(), c.rect));
-                ui.add_space(theme::SPACE_S);
-                egui::Grid::new("ecl_roles").num_columns(4).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-                    let row = |ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, optional: bool, rects: &mut DialogRects| {
-                        ui.label(label);
-                        let r = col_combo(ui, id, value, &cols, optional);
-                        rects.controls.push((label.to_string(), r));
+        let segments: Vec<(String, String)> = files.iter().flat_map(|f| f.segments.iter().map(|s| (s.clone(), s.clone()))).collect();
+        let summary_problem = problem.clone().or_else(|| self.ecl.provision_col.trim().is_empty().then(|| "Choose the regulatory provision column to open the summary.".to_string()));
+        let view = self.live_step_first(ctx, made.clone(), &["ECL", "Stage", "EAD"]);
+        let title = format!("{}  {}", theme::ph::BANK, IFRS9_TITLE);
+        theme::modal(&title).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.ecl;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if files.as_ref().is_some_and(|f| f.sample) {
+                        rects.banner = sample_strip(ui, "The ECL parameters in use (PD curves, LGD, CCF, scenarios) or the bank policy (policy/ifrs9_bank_policy.json) are a sample. Replace them with the bank's own before the ECL goes into a return.");
+                    }
+                    let mut put = |name: &str, r: egui::Rect| rects.controls.push((name.to_string(), r));
+                    put("Cutoff date", kit::mono_box(ui, "Cutoff date (YYYY-MM-DD)", &mut s.cutoff).rect);
+                    kit::gap(ui);
+                    let at = choices(ui, "Segment", &mut s.segment_by_col, &[(false, "The same for every row"), (true, "From a column")]);
+                    for (name, r) in ["Same segment", "Segment from column"].iter().zip(at) {
+                        put(name, r);
+                    }
+                    if s.segment_by_col {
+                        put("Segment column", kit::column_box(ui, "ecl_seg_col", "Column of the segment", &mut s.segment_col, &cols, None).rect);
+                    } else {
+                        put("Fixed segment", kit::choice_box(ui, "ecl_seg_fixed", "Segment of the rows", &mut s.fixed_segment, &segments).rect);
+                    }
+                    let mut pair = |ui: &mut egui::Ui, boxes: [(&str, &str, &mut String, bool); 2]| {
+                        kit::gap(ui);
+                        kit::side_by_side(ui, 2, |c| {
+                            for (ui, (id, name, value, optional)) in c.iter_mut().zip(boxes) {
+                                let shown = if optional { format!("{name} (optional)") } else { name.to_string() };
+                                put(name, kit::column_box(ui, id, &shown, value, &cols, optional.then_some(kit::words::NONE)).rect);
+                            }
+                        });
                     };
-                    row(ui, "ecl_drawn", "Drawn amount", &mut s.drawn_col, false, &mut rects);
-                    row(ui, "ecl_undrawn", "Undrawn amount", &mut s.undrawn_col, true, &mut rects);
-                    ui.end_row();
-                    row(ui, "ecl_eir", "Effective interest rate (%)", &mut s.eir_col, false, &mut rects);
-                    row(ui, "ecl_mat", "Maturity date", &mut s.maturity_col, false, &mut rects);
-                    ui.end_row();
-                    row(ui, "ecl_dpd", "Days past due", &mut s.dpd_col, true, &mut rects);
-                    row(ui, "ecl_grade", "Classification grade", &mut s.grade_col, true, &mut rects);
-                    ui.end_row();
-                    row(ui, "ecl_forb", "Forborne (Y/N)", &mut s.forborne_col, true, &mut rects);
-                    row(ui, "ecl_unass", "SICR not assessed (Y/N)", &mut s.unassessed_col, true, &mut rects);
-                    ui.end_row();
-                    row(ui, "ecl_r0", "Rating at origination", &mut s.rating_orig_col, true, &mut rects);
-                    row(ui, "ecl_r1", "Current rating", &mut s.rating_now_col, true, &mut rects);
-                    ui.end_row();
-                    row(ui, "ecl_prev", "Previous stage", &mut s.prev_col, true, &mut rects);
-                    row(ui, "ecl_days", "Days performing", &mut s.days_col, true, &mut rects);
-                    ui.end_row();
-                    row(ui, "ecl_prov", "Regulatory provision (summary)", &mut s.provision_col, true, &mut rects);
-                    ui.end_row();
-                });
-                ui.add_space(theme::SPACE_S);
-                let notes = ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    let muted = |t: &str| egui::Label::new(egui::RichText::new(t).color(tk.muted).size(theme::TEXT_LABEL)).wrap();
+                    pair(ui, [("ecl_drawn", "Drawn amount", &mut s.drawn_col, false), ("ecl_undrawn", "Undrawn amount", &mut s.undrawn_col, true)]);
+                    pair(ui, [("ecl_eir", "Effective interest rate (%)", &mut s.eir_col, false), ("ecl_mat", "Maturity date", &mut s.maturity_col, false)]);
+                    pair(ui, [("ecl_dpd", "Days past due", &mut s.dpd_col, true), ("ecl_grade", "Classification grade", &mut s.grade_col, true)]);
+                    pair(ui, [("ecl_forb", "Forborne (Y/N)", &mut s.forborne_col, true), ("ecl_unass", "SICR not assessed (Y/N)", &mut s.unassessed_col, true)]);
+                    pair(ui, [("ecl_r0", "Rating at origination", &mut s.rating_orig_col, true), ("ecl_r1", "Current rating", &mut s.rating_now_col, true)]);
+                    pair(ui, [("ecl_prev", "Previous stage", &mut s.prev_col, true), ("ecl_days", "Days performing", &mut s.days_col, true)]);
+                    kit::gap(ui);
+                    put("Classified are Stage 3", crate::ui::kit::controls::checkbox(ui, &mut s.classified_stage3, "Classified grades (SS, DF, B/L) are Stage 3").rect);
+                    kit::gap(ui);
+                    put("Regulatory provision (summary)", kit::column_box(ui, "ecl_prov", "Regulatory provision (only for the summary)", &mut s.provision_col, &cols, Some(kit::words::NONE)).rect);
+                    kit::gap(ui);
+                    let used = files.as_ref().map(|f| format!("Staging rules: {}. Parameters: {} ({}).", f.staging_file, f.params_file, f.source)).unwrap_or_default();
+                    let mut texts: Vec<&str> = vec![&used];
                     if let Some(f) = &files {
-                        ui.add(muted(&format!("Staging rules: {}. Parameters: {} ({}).", f.staging_file, f.params_file, f.source)));
-                        for n in f.notes.iter().chain(f.warnings.iter()) {
-                            ui.add(muted(n));
-                        }
+                        texts.extend(f.notes.iter().chain(f.warnings.iter()).map(|n| n.as_str()));
                     }
-                    ui.add(muted("Stage 3: 90+ days past due, or a classified grade when the box is ticked; Stage 2: 30+ days past due, forborne, SICR not assessed, or a rating downgrade; otherwise Stage 1. A better stage than the previous one applies one stage at a time, after 90 days performing (365 for forborne exposures). Stage 1 ECL is the first year, Stage 2 the lifetime, Stage 3 LGD \u{d7} EAD; each year is discounted at the effective interest rate."));
-                });
-                rects.notes = notes.response.rect;
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Calculate IFRS 9 ECL")).inner;
-                    rects.buttons.push(("Calculate IFRS 9 ECL".to_string(), b.rect));
-                    if b.clicked() {
-                        step = self.ifrs9_step().ok().map(|s| (s, false));
-                        close = true;
-                    }
-                    let b2 = ui.add_enabled_ui(problem.is_none() && summary_problem.is_none(), |ui| ui.button("Calculate ECL and open the summary")).inner;
-                    let b2 = match summary_problem {
-                        Some(p) => b2.on_disabled_hover_text(p),
-                        None => b2,
-                    };
-                    rects.buttons.push(("Calculate ECL and open the summary".to_string(), b2.rect));
-                    if b2.clicked() {
-                        step = self.ifrs9_step().ok().map(|s| (s, false));
-                        with_summary = true;
-                        close = true;
-                    }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
-            });
+                    texts.push("Stage 3: 90+ days past due, or a classified grade when the box is ticked. Stage 2: 30+ days past due, forborne, SICR not assessed, or a rating downgrade. Otherwise Stage 1. A better stage than the previous one applies one stage at a time, after 90 days performing (365 for forborne exposures).");
+                    texts.push("Stage 1 ECL is the first year, Stage 2 the lifetime, Stage 3 LGD \u{d7} EAD; each year is discounted at the effective interest rate.");
+                    rects.notes = notes(ui, &texts);
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::UNDO, "Calculate IFRS 9 ECL", problem.as_deref(), Some(("Calculate ECL and open the summary", summary_problem.as_deref())));
         });
+        rects.buttons = std::mem::take(&mut pressed.rects);
         self.ecl.rects = rects;
-        if with_summary {
+        let step = if pressed.main || pressed.other { made.ok().map(|s| (s, false)) } else { None };
+        if pressed.other {
             if let (Some((st, _)), Some(tab)) = (&step, self.tabs.get(self.active_tab)) {
                 let mut steps = tab.steps.clone();
                 steps.push(st.clone());
@@ -310,6 +264,6 @@ impl MicroParquetApp {
                 self.pending_ecl_summary = Some(source);
             }
         }
-        ModalOutcome { close, step }
+        ModalOutcome { close: pressed.main || pressed.other || pressed.cancel || !open, step }
     }
 }

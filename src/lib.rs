@@ -101,6 +101,7 @@ pub mod settings;
 pub mod shell6;
 pub mod target;
 pub mod whatif;
+pub mod window_preview;
 pub mod sort_lists;
 pub mod steps_edit;
 pub mod tool_runs;

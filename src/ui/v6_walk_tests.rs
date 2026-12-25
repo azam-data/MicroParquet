@@ -223,6 +223,16 @@ impl Walk {
                 self.r.app.activate_panel6(p);
                 self.idle();
             }
+            // a menu command by its name in the code: opens any window without hunting for its menu
+            "cmd" => {
+                let c = micro_parquet::commands::COMMANDS.iter().find(|c| format!("{:?}", c.id) == arg).ok_or("no such command")?;
+                let ctx = self.r.ctx.clone();
+                self.r.app.run_command(&ctx, c.id);
+                self.idle();
+                // a window fades in
+                self.r.input.time = Some(self.r.input.time.unwrap_or(0.0) + 1.0);
+                self.idle();
+            }
             "wait" => {
                 std::thread::sleep(std::time::Duration::from_millis(arg.parse().unwrap_or(200)));
                 self.idle();

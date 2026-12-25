@@ -93,6 +93,58 @@ impl Rig {
         self.draw(3)
     }
 
+    /// One turn of the wheel with the pointer at `at`, and the frames its smooth scrolling needs.
+    fn wheel(&mut self, at: egui::Pos2, dy: f32) {
+        // never behind egui's own clock, which runs on while a test sets no time
+        let now = self.input.time.unwrap_or(0.0).max(self.ctx.input(|i| i.time));
+        self.input.time = Some(now + 0.3);
+        self.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
+        for _ in 0..4 {
+            self.input.time = Some(self.input.time.unwrap_or(0.0) + 0.1);
+            self.draw(1);
+        }
+    }
+
+    /// Every text of the open window, its panes scrolled from top to bottom. A text must stand between the window's sides.
+    pub(crate) fn window_texts(&mut self, title: &str) -> Vec<String> {
+        self.draw(3);
+        let w = theme::dialog_report(&self.ctx, title).unwrap_or_else(|| panic!("{}: '{title}' is open", self.what)).window;
+        let mut seen: Vec<String> = Vec::new();
+        for part in [0.25, 0.8] {
+            let at = egui::pos2(w.left() + w.width() * part, w.center().y);
+            for dy in [0.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, -120.0, 2000.0] {
+                self.wheel(at, dy);
+                for (t, b) in self.draw(1).boxes {
+                    if b.left() >= w.left() && b.right() <= w.right() + 0.5 && b.top() >= w.top() && b.bottom() <= w.bottom() && !seen.contains(&t) {
+                        seen.push(t);
+                    }
+                }
+            }
+        }
+        seen
+    }
+
+    /// The place `get` names, scrolled into the view of the window's pane that holds it.
+    pub(crate) fn bring(&mut self, title: &str, name: &str, get: &dyn Fn(&Rig) -> Option<egui::Rect>) -> egui::Rect {
+        for _ in 0..40 {
+            self.draw(2);
+            let body = theme::dialog_report(&self.ctx, title).unwrap_or_else(|| panic!("{}: '{title}' is open", self.what)).body;
+            let b = get(self).unwrap_or_else(|| panic!("{}: '{name}' is in the window", self.what));
+            if b.top() > body.top() + 2.0 && b.bottom() < body.bottom() - 2.0 {
+                return b;
+            }
+            let dy = if b.top() <= body.top() + 2.0 { 60.0 } else { -60.0 };
+            self.wheel(egui::pos2(b.center().x.clamp(body.left() + 4.0, body.right() - 4.0), body.center().y), dy);
+        }
+        panic!("{}: '{name}' could not be scrolled into the window: {:?}", self.what, get(self));
+    }
+
+    /// Scrolls to the place and clicks it.
+    pub(crate) fn click_in(&mut self, title: &str, name: &str, get: &dyn Fn(&Rig) -> Option<egui::Rect>) -> Painted {
+        let b = self.bring(title, name, get);
+        self.click(b.center())
+    }
+
     fn open_pivot(&mut self) -> Painted {
         self.app.run_command(&self.ctx, CommandId::Pivot);
         assert_eq!(self.app.active_tool, ActiveToolModal::PivotBuilder, "{}: Ctrl+K / the Transform button opens the builder", self.what);
@@ -482,10 +534,11 @@ fn the_cl_migration_dialog_picks_the_months_and_columns_and_keeps_everything_ins
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::ClMigration);
         assert_eq!(rig.app.active_tool, ActiveToolModal::ClMigration, "{what}");
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &migration_title(), &what);
-        for t in ["Previous-month tab:", "Current-month tab:", "Account key:", "Balance:", "CL status:", "Segment (optional):", "Show:", "Balance (BDT)", "Number of accounts", "Balance basis:", "Previous month (default)", "Current month", "As % of the previous grade's row total", "Build migration matrix", "Cancel"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&migration_title());
+        for t in ["Previous month", "Current month", "Account key", "Balance", "CL status", "Segment (optional)", "Show", "Balance (BDT)", "Number of accounts", "Balance of", "As % of the previous grade's row total", "Build migration matrix", "Cancel"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         // the active tab (Oct) is the current month, the one before it the previous; the columns were guessed
         let s = &rig.app.cl_migration;
@@ -654,10 +707,11 @@ fn the_gap_ladder_dialog_takes_tabs_roles_and_columns_and_builds_the_ladder() {
         // the active tab is the last one (Liabilities): the dialog starts with it
         rig.app.run_command(&rig.ctx, CommandId::GapLadder);
         assert_eq!(rig.app.active_tool, ActiveToolModal::GapLadder, "{what}");
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &gap_title(), &what);
-        for t in ["Tab", "Counts as", "Amount", "Maturity date", "Bucket preset:", "Cutoff date (YYYY-MM-DD):", "Treat a blank maturity as sight", "Add tab", "Build gap ladder", "Cancel", "Apply behaviour profile"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&gap_title());
+        for t in ["Tab", "Counts as", "Amount", "Maturity date", "Buckets", "Cutoff date (YYYY-MM-DD)", "A blank maturity counts as sight", "Add tab", "Build gap ladder", "Cancel", "Apply a behaviour profile"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         let g = rig.app.gap.rects.clone();
         assert!(inside(g.grid, r.window) && inside(g.notes, r.window), "{what}: the lines {:?} and the notes {:?} are inside {:?}", g.grid, g.notes, r.window);
@@ -716,9 +770,9 @@ fn a_breached_limit_tints_its_row_in_the_danger_colour_under_the_right_headings(
         rig.app.gap.rows[0].role = crate::ui::gap_ladder::RoleChoice::Asset;
         rig.app.gap.rows[1].tab = 1;
         rig.app.gap.rows[1].role = crate::ui::gap_ladder::RoleChoice::Liability;
-        let p = rig.draw(6);
         // the dialog says the limits were found
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("Limits: 1 bucket(s)") && t.contains("test paper")), "{what}: the limits line is shown: {:?}", p.boxes.iter().filter(|(t, _)| t.contains("imits")).collect::<Vec<_>>());
+        let texts = rig.window_texts(&gap_title());
+        assert!(texts.iter().any(|t| t.contains("Limits: 1 bucket(s)") && t.contains("test paper")), "{what}: the limits line is shown: {texts:?}");
         let build = rig.app.gap.rects.buttons.iter().find(|(n, _)| n == "Build gap ladder").map(|(_, r)| *r).expect("button");
         rig.click(build.center());
         rig.draw(6);
@@ -807,10 +861,11 @@ fn the_yield_curves_manager_lists_edits_saves_imports_and_deletes_with_every_par
         let dir = rig.app.paths.curves_dir.clone();
         rig.app.run_command(&rig.ctx, CommandId::YieldCurves);
         assert_eq!(rig.app.active_tool, ActiveToolModal::YieldCurves, "{what}");
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &curves_title(), &what);
-        for t in ["CURVES", "2026-01-01", "2026-07-01", "Date (YYYY-MM-DD):", "Currency:", "Source:", "Save curve", "New curve", "Import CSV", "Delete", "Close"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(&curves_title());
+        for t in ["2026-01-01", "2026-07-01", "Date (YYYY-MM-DD)", "Currency", "Source", "Save curve", "New curve", "Import CSV", "Delete curve", "Close"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         let c = rig.app.curves.rects.clone();
         assert!(inside(c.list, r.window) && inside(c.editor, r.window), "{what}: the list {:?} and the editor {:?} are inside {:?}", c.list, c.editor, r.window);
@@ -822,7 +877,8 @@ fn the_yield_curves_manager_lists_edits_saves_imports_and_deletes_with_every_par
             assert!(inside(*row, c.editor), "{what}: a point row {row:?} is inside the editor {:?}", c.editor);
         }
         for (n, b) in &c.buttons {
-            assert!(inside(*b, r.footer), "{what}: '{n}' is inside the footer");
+            let place = if matches!(n.as_str(), "New curve" | "Import CSV\u{2026}") { c.list } else { r.footer };
+            assert!(inside(*b, place), "{what}: '{n}' {b:?} is inside {place:?}");
         }
         // the latest curve is open; click the other one in the list
         assert_eq!(rig.app.curves.editor.date, "2026-07-01", "{what}");
@@ -876,7 +932,7 @@ fn the_yield_curves_manager_lists_edits_saves_imports_and_deletes_with_every_par
         // delete needs a second click
         let list = rig.app.curves.rects.list_rows.iter().find(|(d, _)| d == "2026-09-01").map(|(_, r)| *r).expect("row");
         rig.click(list.center());
-        let del = rig.app.curves.rects.buttons.iter().find(|(n, _)| n == "Delete").map(|(_, r)| *r).expect("delete");
+        let del = rig.app.curves.rects.buttons.iter().find(|(n, _)| n == "Delete curve").map(|(_, r)| *r).expect("delete");
         rig.click(del.center());
         assert!(dir.join("2026-09-01.json").exists(), "{what}: one click does not delete");
         let p = rig.draw(3);
@@ -898,12 +954,13 @@ fn the_ftp_dialog_chooses_the_curve_source_and_the_step_prices_each_deal_on_its_
         let mut rig = curves_rig("p4v4b", ppp, w, h);
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::Ftp);
-        let p = rig.draw(6);
-        let ftp_title = "\u{E538} Automated FTP Yield Curve Tenor Mapper";
+        let _p = rig.draw(6);
+        let ftp_title = "FTP yield curve mapper";
         let r = assert_dialog_fits(&rig.ctx, ftp_title, &what);
         assert_eq!(rig.app.ftp.curve_source, crate::ui::ftp::CurveSource::Origination, "{what}: curve files exist, so the dialog opens on the stored curves");
-        for t in ["Yield curve:", "Ad-hoc curve", "Stored curve on or before one date:", "Stored curves (origination date)", "Use the earliest curve for older deals", "Yield curves\u{2026}"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(ftp_title);
+        for t in ["Yield curve", "Typed here", "Of one date", "Of each deal's open date", "Use the earliest curve for older deals", "Yield curves\u{2026}"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         // a fixed date that is not a date: the message, and the button does nothing
         rig.app.ftp.curve_source = crate::ui::ftp::CurveSource::FixedDate;
@@ -920,20 +977,11 @@ fn the_ftp_dialog_chooses_the_curve_source_and_the_step_prices_each_deal_on_its_
         // origination: choose it with a real click on its radio button
         rig.app.ftp.curve_source = crate::ui::ftp::CurveSource::Typed;
         let p = rig.draw(4);
-        let body_at = r.body.center();
-        for _ in 0..3 {
-            rig.step(vec![egui::Event::PointerMoved(body_at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -600.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
-        }
-        let scrolled = rig.draw(2);
-        assert!(scrolled.boxes.iter().any(|(t, bx)| t.contains("Benchmark Yield Curve") && inside(*bx, r.window)), "{what}: the typed curve is there when it is chosen");
-        for _ in 0..3 {
-            rig.step(vec![egui::Event::PointerMoved(body_at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, 900.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
-        }
-        let _ = rig.draw(3);
+        let seen = rig.window_texts(ftp_title);
+        assert!(seen.iter().any(|t| t == "Tenor (days)") && seen.iter().any(|t| t == "FTP rate (%)"), "{what}: the typed curve is there when it is chosen: {seen:?}");
         let _ = p;
-        let p = rig.draw(1);
-        let radio = p.boxes.iter().find(|(t, _)| t.contains("Stored curves (origination date)")).map(|(_, b)| *b).expect("radio text");
-        rig.click(egui::pos2(radio.left() - theme::SPACE_L, radio.center().y));
+        let p = rig.draw(3);
+        click_text(&mut rig, &p, "Of each deal's open date", egui::Rect::EVERYTHING);
         assert_eq!(rig.app.ftp.curve_source, crate::ui::ftp::CurveSource::Origination, "{what}: the click chose it");
         let p = rig.draw(4);
         assert!(p.boxes.iter().any(|(t, bx)| t.contains("2 curve(s) in portable_data/curves, dated 2026-01-01 to 2026-07-01") && inside(*bx, r.window)), "{what}: the store is described");
@@ -946,7 +994,7 @@ fn the_ftp_dialog_chooses_the_curve_source_and_the_step_prices_each_deal_on_its_
             rig.draw(2)
         };
         let p = scroll_down(&mut rig);
-        assert!(!p.boxes.iter().any(|(t, _)| t.contains("Benchmark Yield Curve")), "{what}: the typed points are hidden when the store is used");
+        assert!(!p.boxes.iter().any(|(t, _)| t == "Tenor (days)"), "{what}: the typed points are hidden when the store is used");
         let r = assert_dialog_fits(&rig.ctx, ftp_title, &what);
         // the step it makes
         match rig.app.tool_step(&ActiveToolModal::FtpCurveMap) {
@@ -957,7 +1005,7 @@ fn the_ftp_dialog_chooses_the_curve_source_and_the_step_prices_each_deal_on_its_
             }
             other => panic!("{what}: {other:?}"),
         }
-        let go = p.boxes.iter().find(|(t, _)| t.contains("Map FTP Rates")).map(|(_, b)| *b).expect("button");
+        let go = p.boxes.iter().find(|(t, _)| t == "Add FTP rates").map(|(_, b)| *b).expect("button");
         assert!(inside(go, r.footer), "{what}: the button is in the footer");
         rig.click(go.center());
         rig.draw(6);
@@ -994,7 +1042,7 @@ fn yield_curves_is_a_banking_command_under_treasury_and_alm_and_the_search_finds
 // ------------------------------------------------------------ V5: ΔNII options and repricing gap
 
 fn shock_title() -> &'static str {
-    "\u{E154} Interest Rate Shock / ΔNII Sensitivity Simulator"
+    "Rate shock / ΔNII"
 }
 
 fn shock_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
@@ -1039,10 +1087,11 @@ fn the_rate_shock_dialog_takes_a_repricing_date_a_beta_file_and_a_floor_and_make
         // the new rows, below the old ones
         let p2 = scroll_dialog_to_bottom(&mut rig, r.body);
         let r = assert_dialog_fits(&rig.ctx, shock_title(), &what);
-        for t in ["Repricing Date Col:", "Beta file:", "Product Col:", "Floor the shocked rate at", "earlier of this date and its maturity", "portable_data/betas"] {
-            assert!(p2.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
+        let seen = rig.window_texts(shock_title());
+        for t in ["Repricing date (optional)", "Pass-through (beta file)", "Product", "Floor the shocked rate", "earlier of this date and its maturity", "portable_data/betas"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
-        for t in ["Run Rate Shock Simulation", "Repricing gap summary", "Cancel"] {
+        for t in ["Run rate shock", "Repricing gap summary", "Cancel"] {
             assert!(p2.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.footer)), "{what}: '{t}' is in the footer {:?}", r.footer);
         }
         let _ = p;
@@ -1051,15 +1100,13 @@ fn the_rate_shock_dialog_takes_a_repricing_date_a_beta_file_and_a_floor_and_make
         let rep = click_text(&mut rig, &p, "(none: use the maturity)", egui::Rect::EVERYTHING);
         // near the bottom of the window the list is short and scrolls: bring Reprice into it
         let at = rep.boxes.iter().filter(|(t, _)| t == "Side").map(|(_, b)| b.center()).last().expect("the list is open");
-        let mut rep = rep;
         for _ in 0..3 {
-            rep = rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -300.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
+            rig.wheel(at, -300.0);
         }
-        let _ = rep;
         let rep = rig.draw(2);
         // (R20: the list has a search box now and may open above its box when there is no room below; either way it is
         // below the table's own "Reprice" heading)
-        let pick = rep.boxes.iter().filter(|(t, b)| t == "Reprice" && b.top() > 200.0).map(|(_, b)| *b).last().expect("the list offers Reprice");
+        let pick = rep.boxes.iter().filter(|(t, b)| t == "Reprice" && (b.left() - at.x).abs() < 120.0).map(|(_, b)| *b).last().expect("the list offers Reprice");
         rig.click(pick.center());
         assert_eq!(rig.app.shock.reprice_col, "Reprice", "{what}");
         let p = rig.draw(2);
@@ -1107,7 +1154,7 @@ fn the_rate_shock_dialog_takes_a_repricing_date_a_beta_file_and_a_floor_and_make
         rig.draw(4);
         let r = assert_dialog_fits(&rig.ctx, shock_title(), &what);
         let p = scroll_dialog_to_bottom(&mut rig, r.body);
-        click_text(&mut rig, &p, "Run Rate Shock Simulation", egui::Rect::EVERYTHING);
+        click_text(&mut rig, &p, "Run rate shock", egui::Rect::EVERYTHING);
         rig.draw(6);
         let tab = rig.app.tabs.last().expect("the shock tab");
         let nii: f64 = tab.cached_slice.column("NII_Impact_BDT").expect("col").f64().expect("f64").into_iter().flatten().sum();
@@ -1230,7 +1277,7 @@ fn i5_the_ftp_dialog_opens_on_stored_curves_only_when_curve_files_exist_and_an_o
         rig.app.run_command(&rig.ctx, CommandId::Ftp);
         assert_eq!(rig.app.ftp.curve_source, crate::ui::ftp::CurveSource::Typed, "{what}: no files, no stored curves");
         let p = rig.draw(4);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("Ad-hoc curve")), "{what}");
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("Typed here")), "{what}");
         micro_parquet::curves::set_curves_dir_override(None);
     }
 }
@@ -1322,7 +1369,6 @@ fn i14_the_curves_manager_lists_bad_files_in_red_with_the_file_and_the_line() {
         assert!(!red.is_empty(), "{what}: the bad file is listed: {:?}", p.colors.iter().filter(|(t, _)| t.contains("json")).collect::<Vec<_>>());
         assert!(red.iter().all(|(_, c)| *c == tk.danger), "{what}: in the danger colour");
         assert!(p.boxes.iter().any(|(t, bx)| t.contains("both have the tenor 30 days") && t.contains("Line 4") && inside(*bx, r.window)), "{what}: it says which lines");
-        assert!(p.boxes.iter().any(|(t, bx)| t.contains("Files that cannot be used") && inside(*bx, rig.app.curves.rects.list)), "{what}");
         // the good curves are listed in the ink colour, not red
         let good: Vec<&(String, egui::Color32)> = p.colors.iter().filter(|(t, _)| t.starts_with("2026-07-01")).collect();
         assert!(good.iter().all(|(_, c)| *c != tk.danger), "{what}");
@@ -1430,10 +1476,11 @@ fn i15_clean_line_breaks_is_a_transform_command_with_a_choice_of_columns() {
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::CleanBreaks);
         assert_eq!(rig.app.active_tool, ActiveToolModal::CleanLineBreaks, "{what}");
-        let p = rig.draw(6);
+        let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &format!("{}  Clean line breaks", theme::ph::BROOM), &what);
-        for t in ["All text columns", "Only these columns:", "Trim spaces on all text values", "Clean line breaks", "Cancel"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog");
+        let seen = rig.window_texts(&format!("{}  Clean line breaks", theme::ph::BROOM));
+        for t in ["All text columns", "Only these columns", "Trim spaces on all text values", "Clean line breaks", "Cancel"] {
+            assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog");
         }
         // only the chosen column: tick Remarks
         rig.app.clean_breaks.all = false;
@@ -1959,7 +2006,7 @@ fn pdf_page_and_first_text(bytes: &[u8]) -> ((f32, f32), String) {
 }
 
 #[test]
-fn l2_the_pdf_options_dialog_fits_takes_the_choices_remembers_them_and_writes_the_pdf() {
+fn l2_export_tabs_takes_the_pdf_choices_remembers_them_and_writes_the_pdf() {
     use crate::ui::save_dialog::{set_save_hook, SaveSpec};
     for (ppp, w, h) in SCREENS3 {
         let mut rig = Rig::new("pr6l2", ppp, w, h, 0);
@@ -1973,29 +2020,30 @@ fn l2_the_pdf_options_dialog_fits_takes_the_choices_remembers_them_and_writes_th
             Some(dir.join(std::path::Path::new(&spec.default_name).file_stem().expect("stem")))
         })));
         rig.app.export.multi_checks = vec![true];
-        rig.app.run_guarded_export(crate::ui::export::GuardedExport::MultiPdf);
+        rig.app.export.multi_pdf = true;
+        rig.app.active_tool = ActiveToolModal::MultiTabExport;
         let p = rig.draw(8);
-        let r = assert_dialog_fits(&rig.ctx, "\u{E702}  PDF export options", &what);
-        for t in ["Title", "Orientation", "Page size", "Portrait", "Landscape", "A4", "Legal", "Choose file\u{2026}", "Cancel"] {
+        let r = assert_dialog_fits(&rig.ctx, crate::ui::export::EXPORT_TABS_TITLE, &what);
+        for t in ["Title on every page (blank = no heading line)", "Orientation", "Page size", "Portrait", "Landscape", "A4", "Legal", "Export PDF\u{2026}", "Cancel"] {
             assert!(p.boxes.iter().any(|(x, b)| x == t && inside(*b, r.window)), "{what}: '{t}' is in the dialog: {:?}", p.boxes.iter().map(|(x, _)| x.clone()).collect::<Vec<_>>());
         }
-        assert!(asked.borrow().is_empty(), "{what}: no save dialog before the options");
+        assert!(asked.borrow().is_empty(), "{what}: no save dialog before the button");
         let find = |p: &Painted, t: &str| p.boxes.iter().filter(|(x, _)| x == t).map(|(_, b)| *b).last().unwrap_or_else(|| panic!("{what}: '{t}'"));
         // the defaults: no title, landscape, A4
-        let o = rig.app.export.pdf_options.clone().expect("open");
-        assert!(o.title.is_empty() && !o.portrait && !o.legal, "{what}: {o:?}");
+        let o = rig.app.settings.clone();
+        assert!(o.pdf_title.is_empty() && !o.pdf_portrait && !o.pdf_legal, "{what}");
         // portrait, Legal, and a title typed into the box
         rig.click(find(&p, "Portrait").center());
         let p2 = rig.draw(2);
         rig.click(find(&p2, "Legal").center());
-        let hint = rig.draw(2).boxes.iter().find(|(t, _)| t.contains("blank = no heading line")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the title box"));
-        rig.click(hint.center());
+        let over = rig.draw(2).boxes.iter().find(|(t, _)| t.contains("blank = no heading line")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the title box"));
+        rig.click(over.center_bottom() + egui::vec2(0.0, 20.0));
         rig.step(vec![egui::Event::Text("Q3 pack".to_string())]);
         let p = rig.draw(3);
-        let o = rig.app.export.pdf_options.clone().expect("still open");
-        assert!(o.portrait && o.legal && o.title == "Q3 pack", "{what}: {o:?}");
-        rig.click(find(&p, "Choose file\u{2026}").center());
-        assert!(rig.app.export.pdf_options.is_none(), "{what}: the dialog closed");
+        let o = rig.app.settings.clone();
+        assert!(o.pdf_portrait && o.pdf_legal && o.pdf_title == "Q3 pack", "{what}: '{}'", o.pdf_title);
+        rig.click(find(&p, "Export PDF\u{2026}").center());
+        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: the window closed");
         settle(&mut rig.app);
         set_save_hook(None);
         assert_eq!(asked.borrow().last().map(|s| s.default_name.clone()).as_deref(), Some("Q3 pack.pdf"), "{what}: the suggested name is the title");
@@ -2008,13 +2056,13 @@ fn l2_the_pdf_options_dialog_fits_takes_the_choices_remembers_them_and_writes_th
         // remembered in settings.json and offered again
         let (saved, _) = micro_parquet::settings::Settings::load(&rig.app.paths.root_dir);
         assert!(saved.pdf_title == "Q3 pack" && saved.pdf_portrait && saved.pdf_legal, "{what}: {saved:?}");
-        rig.app.run_guarded_export(crate::ui::export::GuardedExport::MultiPdf);
-        rig.draw(6);
-        let o = rig.app.export.pdf_options.clone().expect("open again");
-        assert!(o.title == "Q3 pack" && o.portrait && o.legal, "{what}: the last choices come back: {o:?}");
+        rig.app.active_tool = ActiveToolModal::MultiTabExport;
+        let p = rig.draw(6);
+        assert!(p.boxes.iter().any(|(t, _)| t == "Q3 pack"), "{what}: the last title comes back");
         // Cancel closes it and writes nothing more
         let p = rig.draw(2);
         rig.click(find(&p, "Cancel").center());
-        assert!(rig.app.export.pdf_options.is_none(), "{what}");
+        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}");
+        assert_eq!(asked.borrow().len(), 1, "{what}: Cancel writes nothing");
     }
 }

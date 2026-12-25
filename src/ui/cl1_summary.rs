@@ -2,8 +2,9 @@
 //! grade group, laid out by the template `portable_data/report_templates/cl1.json`, and the
 //! Excel export of the result.
 
-use crate::ui::pick::{col_combo, field_label, guess_column, text_combo, DialogRects};
 use crate::ui::prelude::*;
+use crate::ui::pick::{choices, footer, guess_column, notes, sample_strip, DialogRects, Pressed};
+use crate::ui::window_kit as kit;
 use micro_parquet::cl1::{load_template, Cl1Spec, Cl1Template, MEASURE_IDS};
 
 pub const CL1_TITLE: &str = "CL-1 summary";
@@ -96,101 +97,63 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_cl1_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let mut build = false;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  {}", theme::ph::TABLE, CL1_TITLE);
+        let mut open = true;
+        let mut pressed = Pressed::default();
         let mut rects = DialogRects::default();
-        let problem = self.cl1_source().err();
-        let (sample, template_line, categories, measures): (bool, String, Vec<String>, Vec<(String, String)>) = match &self.cl1.template {
-            Some(Ok(t)) => (t.sample, format!("Layout: report_templates/cl1.json. {}", t.source), t.categories.clone(), t.measures.iter().map(|m| (m.id.clone(), m.label.clone())).collect()),
+        let made = self.cl1_source();
+        let problem = made.as_ref().err().cloned();
+        let (sample, layout, categories, measures): (bool, String, Vec<(String, String)>, Vec<(String, String)>) = match &self.cl1.template {
+            Some(Ok(t)) => (t.sample, format!("Layout: report_templates/cl1.json. {}", t.source), t.categories.iter().map(|c| (c.clone(), c.clone())).collect(), t.measures.iter().map(|m| (m.id.clone(), m.label.clone())).collect()),
             _ => (false, String::new(), Vec::new(), Vec::new()),
         };
-        theme::modal(&title).default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
-            d.header(|ui| {
-                if sample {
-                    let r = ui.scope(|ui| theme::warning_label(ui, "Sample parameters: the CL-1 template in use is marked sample. Align it with the current CL-1 form before the figures go into a return."));
-                    rects.banner = r.response.rect;
-                }
-                if let Some(p) = &problem {
-                    theme::error_label(ui, p);
-                }
-            });
-            d.body_scroll(|ui| {
-                let s = &mut self.cl1;
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Loan category");
-                    let a = crate::ui::kit::controls::radio_value(ui, &mut s.category_by_col, false, "Same for every row:");
-                    rects.controls.push(("Same category".to_string(), a.rect));
-                    ui.add_enabled_ui(!s.category_by_col, |ui| {
-                        let r = text_combo(ui, "cl1_fixed", &mut s.fixed_category, &categories, theme::CF_COMBO_W);
-                        rects.controls.push(("Fixed category".to_string(), r));
-                    });
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_space(theme::SPACE_L);
-                    let b = crate::ui::kit::controls::radio_value(ui, &mut s.category_by_col, true, "From the column:");
-                    rects.controls.push(("Category from column".to_string(), b.rect));
-                    ui.add_enabled_ui(s.category_by_col, |ui| {
-                        let r = col_combo(ui, "cl1_cat", &mut s.category_col, &cols, false);
-                        rects.controls.push(("Category column".to_string(), r));
-                    });
-                });
-                ui.add_space(theme::SPACE_S);
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Grade column");
-                    let r = col_combo(ui, "cl1_grade", &mut s.grade_col, &cols, false);
-                    rects.controls.push(("Grade column".to_string(), r));
-                });
-                ui.add_space(theme::SPACE_S);
-                egui::Grid::new("cl1_measures").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    for h in ["Measure", "Column"] {
-                        ui.label(egui::RichText::new(h).color(tk.muted).size(theme::TEXT_LABEL));
+        let view = self.live_result(ctx, made.as_ref().map(|(_, s)| (s.clone(), HashMap::new())).map_err(String::clone));
+        let title = format!("{}  {}", theme::ph::TABLE, CL1_TITLE);
+        theme::modal(&title).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.cl1;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if sample {
+                        rects.banner = sample_strip(ui, "The CL-1 layout in use is a sample. Compare it with the current CL-1 form before the figures go into a return.");
                     }
-                    ui.end_row();
+                    let mut put = |name: &str, r: egui::Rect| rects.controls.push((name.to_string(), r));
+                    let at = choices(ui, "Loan category", &mut s.category_by_col, &[(false, "The same for every row"), (true, "From a column")]);
+                    for (name, r) in ["Same category", "Category from column"].iter().zip(at) {
+                        put(name, r);
+                    }
+                    if s.category_by_col {
+                        put("Category column", kit::column_box(ui, "cl1_cat", "Column of the category", &mut s.category_col, &cols, None).rect);
+                    } else {
+                        put("Fixed category", kit::choice_box(ui, "cl1_fixed", "Category", &mut s.fixed_category, &categories).rect);
+                    }
+                    kit::gap(ui);
+                    put("Grade column", kit::column_box(ui, "cl1_grade", "Grade (CL_Final from Classify by overdue)", &mut s.grade_col, &cols, None).rect);
                     for (id, label) in &measures {
-                        ui.label(label.as_str());
                         if let Some(slot) = s.measure_cols.iter_mut().find(|(i, _)| i == id) {
-                            let r = col_combo(ui, &format!("cl1_m_{id}"), &mut slot.1, &cols, false);
-                            rects.controls.push((label.clone(), r));
+                            kit::gap(ui);
+                            put(label, kit::column_box(ui, &format!("cl1_m_{id}"), label, &mut slot.1, &cols, None).rect);
                         }
-                        ui.end_row();
                     }
-                });
-                ui.add_space(theme::SPACE_S);
-                let notes = ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    let muted = |t: &str| egui::Label::new(egui::RichText::new(t).color(tk.muted).size(theme::TEXT_LABEL)).wrap();
-                    if !template_line.is_empty() {
-                        ui.add(muted(&template_line));
-                    }
-                    ui.add(muted("Rows are the loan categories of the template, in its order; columns are its grade groups (STD is STD-0, STD-1 and STD-2) with the measures under each, then the total across grades; the last row is the column total. The grade column must hold CL_Final from Classify by overdue (a grade without a sub-grade, such as STD, counts as its first sub-grade). The measures come from the columns you choose: the balance, and Base_For_Provision_BDT and Required_Provision_BDT from the Provision step. Then use Export \u{25b8} Export the CL-1 summary to Excel\u{2026}."));
-                });
-                rects.notes = notes.response.rect;
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Build CL-1 summary")).inner;
-                    rects.buttons.push(("Build CL-1 summary".to_string(), b.rect));
-                    if b.clicked() {
-                        build = true;
-                    }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
-            });
+                    kit::gap(ui);
+                    rects.notes = notes(ui, &[
+                        &layout,
+                        "One row for each loan category, one group of columns for each grade (STD is STD-0, STD-1 and STD-2), then the total. Base for provision and required provision come from the Loan provision step.",
+                        "To write the form: Export \u{25b8} Export the CL-1 summary to Excel\u{2026}",
+                    ]);
+                },
+                |ui| view.show_with(ui, |r| format!("{} rows", kit::number(r.rows_after))),
+            );
+            pressed = footer(d, kit::words::NEW_TAB, "Build CL-1 summary", problem.as_deref(), None);
         });
+        rects.buttons = pressed.rects;
         self.cl1.rects = rects;
-        if build {
-            if let Ok((title, source)) = self.cl1_source() {
+        if pressed.main {
+            if let Ok((title, source)) = made {
                 self.create_tab_from_source_with(title, source, Vec::new(), HashMap::new(), None);
-                close = true;
             }
         }
-        ModalOutcome { close, step: None }
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: None }
     }
 
     /// Export ▸ "Export the CL-1 summary to Excel…": asks for the file, then writes the active tab.

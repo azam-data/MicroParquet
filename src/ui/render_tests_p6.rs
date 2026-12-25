@@ -36,104 +36,111 @@ fn term_rig(name: &str, ppp: f32, w: f32, h: f32) -> Rig {
     Rig { app, ctx, input, what: format!("ppp {ppp} {w}x{h}") }
 }
 
-fn lists_title() -> String {
-    format!("{}  Custom sort lists", theme::ph::SORT_ASCENDING)
+/// The place `get` names inside the Settings window, scrolled into its view.
+pub(crate) fn settings_place(rig: &mut Rig, what: &str, get: &dyn Fn(&Rig) -> Option<egui::Rect>) -> egui::Rect {
+    for _ in 0..30 {
+        rig.draw(2);
+        let window = theme::dialog_report(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE).expect("the Settings window is open").window;
+        let (lo, hi) = (window.top() + theme::AC_HEAD_H + 2.0, window.bottom() - 12.0);
+        let delta = match get(rig) {
+            Some(r) if r.top() >= lo && r.bottom() <= hi => return r,
+            Some(r) if r.bottom() > hi => -(r.bottom() - hi).min(200.0),
+            Some(r) => (lo - r.top()).min(200.0),
+            None => panic!("{}: Settings has {what}", rig.what),
+        };
+        let now = rig.input.time.unwrap_or(0.0).max(rig.ctx.input(|i| i.time));
+        rig.input.time = Some(now + 0.5);
+        rig.step(vec![egui::Event::PointerMoved(window.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, delta), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
+        for _ in 0..6 {
+            rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
+            rig.draw(1);
+        }
+    }
+    let window = theme::dialog_report(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE).map(|d| d.window);
+    panic!("{}: {what} could not be scrolled into view: {:?} in {window:?}", rig.what, get(rig));
 }
 
-fn button(rig: &Rig, name: &str) -> egui::Rect {
-    rig.app.sort_lists.rects.buttons.iter().find(|(n, _)| n == name).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: the button '{name}' was drawn", rig.what))
+fn named(list: &[(String, egui::Rect)], name: &str) -> Option<egui::Rect> {
+    list.iter().find(|(n, _)| n == name).map(|(_, r)| *r)
 }
 
-fn field(rig: &Rig, name: &str) -> egui::Rect {
-    rig.app.sort_lists.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: the field '{name}' was drawn", rig.what))
+fn click_button(rig: &mut Rig, name: &str) {
+    let r = settings_place(rig, name, &|r| named(&r.app.sort_lists.rects.buttons, name));
+    rig.click(r.center());
+}
+
+fn click_field(rig: &mut Rig, name: &str) {
+    let r = settings_place(rig, name, &|r| named(&r.app.sort_lists.rects.fields, name));
+    rig.click(r.center());
 }
 
 #[test]
-fn u3_the_sort_list_manager_fits_and_every_button_works_by_a_real_click() {
+fn u3_the_sort_lists_page_of_settings_fits_and_every_button_works_by_a_real_click() {
     for (ppp, w, h) in SCREENS {
         let mut rig = term_rig("p6u3a", ppp, w, h);
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::SortLists);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::SortLists, "{what}: View > Custom sort lists / Ctrl+K opens it");
-        let p: Painted = rig.draw(6);
-        let r = assert_dialog_fits(&rig.ctx, &lists_title(), &what);
+        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::SortLists, "{what}: View > Custom sort lists / Ctrl+K opens the Settings page");
+        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: no window of its own");
+        rig.draw(6);
+        let r = assert_dialog_fits(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE, &what);
         // the saved list is opened: its name and values are in the fields
         assert_eq!(rig.app.sort_lists.editor.name, "Risk", "{what}");
         assert_eq!(rig.app.sort_lists.editor.values, vec!["High", "Medium", "Low"], "{what}");
-        for t in ["LISTS", "Name:", "Suggested for columns:", "Values, first to last", "Fill from column:", "Save list", "New list", "Rename", "Delete", "Close"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x.contains(t) && inside(*bx, r.window)), "{what}: '{t}' is in the dialog {:?}", r.window);
-        }
         let g = rig.app.sort_lists.rects.clone();
-        assert!(inside(g.list, r.window) && inside(g.editor, r.window), "{what}: the list {:?} and the editor {:?} are inside {:?}", g.list, g.editor, r.window);
         assert!(!overlaps(g.list, g.editor), "{what}: list and editor do not overlap");
-        for (n, rc) in &g.fields {
-            assert!(inside(*rc, g.editor), "{what}: the field '{n}' {rc:?} is inside the editor {:?}", g.editor);
-        }
-        for (n, b) in &g.buttons {
-            assert!(inside(*b, r.window), "{what}: '{n}' {b:?} is inside the dialog");
-        }
         assert_eq!(g.value_rows.len(), 3, "{what}");
-        for row in &g.value_rows {
-            assert!(inside(*row, g.editor), "{what}: the value row {row:?} is inside the editor");
+        for (n, b) in g.fields.iter().chain(&g.buttons) {
+            assert!(b.left() >= r.window.left() && b.right() <= r.window.right(), "{what}: '{n}' {b:?} is not cut at a side of {:?}", r.window);
         }
-        assert!(g.message.width() <= g.editor.width() + 0.5, "{what}: the message {:?} is not wider than the editor", g.message);
+        for b in &g.value_rows {
+            assert!(b.left() >= g.editor.left() - 0.5 && b.right() <= r.window.right(), "{what}: the value row {b:?}");
+        }
 
         // "Move down" on the first value (real click): High, Medium, Low -> Medium, High, Low
-        rig.click(field(&rig, "Move down").center());
+        click_field(&mut rig, "Move down");
         assert_eq!(rig.app.sort_lists.editor.values, vec!["Medium", "High", "Low"], "{what}: Move down");
         // "Remove value" on the first value
-        rig.click(field(&rig, "Remove value").center());
+        click_field(&mut rig, "Remove value");
         assert_eq!(rig.app.sort_lists.editor.values, vec!["High", "Low"], "{what}: Remove");
-        // "Add value" adds an empty row; a blank value is dropped when saving, so the list is still fine
-        let p = rig.draw(2);
-        let add = p.boxes.iter().find(|(t, _)| t.contains("Add value")).map(|(_, b)| *b).expect("the Add value button");
-        rig.click(add.center());
-        assert_eq!(rig.app.sort_lists.editor.values.len(), 3, "{what}: Add value");
-        rig.app.sort_lists.editor.values.pop();
-        rig.draw(2);
 
         // Save list asks first: it changes a stored list
-        rig.click(button(&rig, "Save list").center());
+        click_button(&mut rig, "Save list");
         assert!(rig.app.sort_lists.confirm_overwrite, "{what}: saving over a stored list asks");
-        rig.draw(2);
-        rig.click(button(&rig, "Yes, replace it").center());
+        click_button(&mut rig, "Yes, replace it");
         assert_eq!(load_lists(&sort_lists_dir()).0[0].values, vec!["High", "Low"], "{what}: saved");
 
         // Fill from column: the worker lists the values of "Term Period" in natural order
-        rig.click(button(&rig, "New list").center());
+        click_button(&mut rig, "New list");
         assert!(rig.app.sort_lists.editor.values.is_empty() && rig.app.sort_lists.editor.opened_from.is_none(), "{what}: New list");
-        rig.draw(2);
         rig.app.sort_lists.fill_column = "Term Period".into();
-        rig.click(button(&rig, "Fill from column").center());
+        click_button(&mut rig, "Fill from column");
         settle(&mut rig.app);
         rig.draw(2);
         assert_eq!(rig.app.sort_lists.editor.values, vec!["1m", "1y", "3m", "6m", "100D", "abc"], "{what}: natural order: {:?} / {:?}", rig.app.sort_lists.editor.values, rig.app.sort_lists.message);
         // a name is needed; with one, Save list creates the file
         assert!(rig.app.sort_lists.problem().is_some(), "{what}: no name yet");
         rig.app.sort_lists.editor.name = "Terms".into();
-        rig.draw(2);
-        rig.click(button(&rig, "Save list").center());
+        click_button(&mut rig, "Save list");
         let names: Vec<String> = load_lists(&sort_lists_dir()).0.into_iter().map(|l| l.name).collect();
         assert_eq!(names, vec!["Risk", "Terms"], "{what}");
         // rename "Terms" (typed name differs)
         rig.app.sort_lists.editor.name = "Term labels".into();
-        rig.draw(2);
-        rig.click(button(&rig, "Rename").center());
+        click_button(&mut rig, "Rename");
         let names: Vec<String> = load_lists(&sort_lists_dir()).0.into_iter().map(|l| l.name).collect();
         assert_eq!(names, vec!["Risk", "Term labels"], "{what}: Rename");
         // delete asks, then deletes
-        rig.click(button(&rig, "Delete").center());
+        click_button(&mut rig, "Delete");
         assert!(rig.app.sort_lists.confirm_delete, "{what}");
-        rig.draw(2);
-        rig.click(button(&rig, "Yes, delete it").center());
+        click_button(&mut rig, "Yes, delete it");
         let names: Vec<String> = load_lists(&sort_lists_dir()).0.into_iter().map(|l| l.name).collect();
         assert_eq!(names, vec!["Risk"], "{what}: Delete");
-        // a click on a list row opens that list; Close closes the dialog
-        let row = rig.app.sort_lists.rects.list_rows.iter().find(|(n, _)| n == "Risk").map(|(_, r)| *r).expect("row");
+        // a click on a list's card opens that list; Close list puts the editor away
+        let row = settings_place(&mut rig, "the card of Risk", &|r| named(&r.app.sort_lists.rects.list_rows, "Risk"));
         rig.click(row.center());
         assert_eq!(rig.app.sort_lists.editor.opened_from.as_deref(), Some("Risk"), "{what}");
-        rig.click(button(&rig, "Close").center());
-        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: Close");
+        click_button(&mut rig, "Close list");
+        assert!(!rig.app.sort_lists.editing && rig.app.ws.settings_open, "{what}: Close list");
     }
     micro_parquet::paths::set_data_dir_override(None);
 }
@@ -426,10 +433,10 @@ fn u1_changing_a_rename_on_an_open_tab_warns_naming_the_step_before_it_is_applie
         let TabSource::SingleFile { config, .. } = &rig.app.tabs[0].source else { panic!("single file") };
         assert_eq!(config.final_names()[1], "Int_Rate", "{what}: nothing was applied yet");
         let p = rig.draw(5);
-        let _r = dialog_in_window(&rig, "\u{E4E0}  These steps would stop working");
-        assert!(p.boxes.iter().any(|(t, _)| t.starts_with("Step 2") && t.contains("Int_Rate")), "{what}: the step is named: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.starts_with("Step")).collect::<Vec<_>>());
+        let _r = dialog_in_window(&rig, crate::ui::schema::STEPS_STOP_TITLE);
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("Int_Rate")) && p.boxes.iter().any(|(t, _)| t == "2"), "{what}: the step is named: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.starts_with("Step")).collect::<Vec<_>>());
         // Cancel keeps the tab as it was
-        rig.click(text_box(&p, "Cancel").center());
+        rig.click(text_box(&p, "Go back").center());
         assert!(rig.app.schema_confirm.is_none(), "{what}");
         let TabSource::SingleFile { config, .. } = &rig.app.tabs[0].source else { panic!("single file") };
         assert_eq!(config.final_names()[1], "Int_Rate", "{what}: Cancel leaves the schema alone");
@@ -915,21 +922,21 @@ fn u4_about_has_the_version_build_date_capabilities_folder_key_and_fonts_and_fit
         let about_label = format!("About {}", micro_parquet::edition::APP_NAME);
         let about = p.boxes.iter().find(|(t, _)| t.contains(&about_label)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Help lists About"));
         rig.click(about.center());
-        assert!(rig.app.show_about, "{what}");
+        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::About, "{what}: Help > About opens the page in Settings");
         let p = rig.draw(6);
-        let r = assert_dialog_fits(&rig.ctx, &about_label, &what);
+        let r = assert_dialog_fits(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE, &what);
         let a = rig.app.about_rects;
-        for (n, rc) in [("version", a.version), ("build", a.build), ("folder", a.folder), ("Open folder", a.open_folder), ("key", a.key), ("fonts", a.fonts), ("Close", a.close)] {
+        for (n, rc) in [("version", a.version), ("build", a.build), ("folder", a.folder), ("Open folder", a.open_folder), ("key", a.key), ("fonts", a.fonts)] {
             assert!(rc.is_positive() && inside(rc, r.window), "{what}: '{n}' {rc:?} is inside the dialog {:?}", r.window);
         }
         let all = app_texts(&p).join(" | ");
-        assert!(all.contains(&format!("{} v{}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION)), "{what}: {all}");
+        assert!(all.contains(&format!("{} \u{2014} {}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION)), "{what}: {all}");
         let built = all.split("Built ").nth(1).map(|s| s.chars().take(10).collect::<String>()).unwrap_or_default();
         assert!(built.len() == 10 && built.as_bytes()[4] == b'-' && built.as_bytes()[7] == b'-' && built[..4].parse::<u32>().is_ok_and(|y| y >= 2026), "{what}: a build date YYYY-MM-DD: '{built}'");
         #[cfg(feature = "banking")]
-        let about_texts = ["Portable CSV/Parquet viewer", "Out-of-core Polars engine", "Multi-tab views", "Custom maturity buckets", "Per-metric number formats", "SIL Open Font License 1.1 (OFL)", "Masking key", "Data folder (portable_data)"];
+        let about_texts = ["Portable CSV/Parquet & Banking Analytics Engine", "SIL Open Font License 1.1 (OFL)", "Masking key", "Data folder (portable_data)"];
         #[cfg(not(feature = "banking"))]
-        let about_texts = ["Offline Portable BI", "Out-of-core Polars engine", "Multi-tab views", "Formula measures", "Per-metric number formats", "SIL Open Font License 1.1 (OFL)", "Masking key", "Data folder (pivotry_data)"];
+        let about_texts = ["Offline Portable BI & CSV/Parquet Workstation", "SIL Open Font License 1.1 (OFL)", "Masking key", "Data folder (pivotry_data)"];
         for t in about_texts {
             assert!(all.contains(t), "{what}: About says '{t}'");
         }
@@ -939,8 +946,6 @@ fn u4_about_has_the_version_build_date_capabilities_folder_key_and_fonts_and_fit
         // "Open folder" by a real click
         rig.click(a.open_folder.center());
         assert_eq!(rig.app.opened_folder.as_deref(), Some(rig.app.paths.root_dir.as_path()), "{what}");
-        rig.click(rig.app.about_rects.close.center());
-        assert!(!rig.app.show_about, "{what}: Close");
     }
     micro_parquet::paths::set_data_dir_override(None);
 }
@@ -1229,8 +1234,8 @@ fn u7_the_picker_lists_every_distinct_value_with_its_count_and_two_clicks_pick_t
         let p = rig.draw(3);
         assert!(p.boxes.iter().any(|(t, _)| t == "2 of 5 selected"), "{what}: the picker says 2 of 5");
         assert!(p.boxes.iter().any(|(t, _)| t.starts_with("2 of 5 selected")), "{what}: and so does the button");
-        // Apply to current tab by a real click: the matching rows
-        let apply = p.boxes.iter().find(|(t, _)| t.contains("Apply to current tab")).map(|(_, b)| *b).expect("apply");
+        // the main button by a real click: the matching rows
+        let apply = p.boxes.iter().rev().find(|(t, _)| t == "Apply filter").map(|(_, b)| *b).expect("apply");
         rig.click(apply.center());
         settle(&mut rig.app);
         assert_eq!(rig.app.tabs[0].total_rows, zone_rows(250, &["DHAKA NORTH", "WEST-1 ZONE"]), "{what}");
@@ -1596,7 +1601,7 @@ fn p1_re_run_with_changes_opens_the_tools_dialog_with_the_saved_inputs() {
         let title = format!("{}  Saved tool runs", theme::ph::CLOCK_COUNTER_CLOCKWISE);
         let r = assert_dialog_fits(&rig.ctx, &title, &what);
         assert!(p.boxes.iter().any(|(t, b)| t.starts_with("saved one") && inside(*b, r.window)), "{what}: the run is listed with its description");
-        assert!(p.boxes.iter().any(|(t, _)| t.starts_with("broken:")), "{what}: a file that cannot be read says so");
+        assert!(p.boxes.iter().any(|(t, _)| t == "broken"), "{what}: a file that cannot be read says so");
         let b = runs_button(&rig, "Re-run saved one");
         assert!(inside(b, r.window), "{what}");
         rig.click(b.center());
@@ -1846,7 +1851,7 @@ fn pack_scroll_to(rig: &mut Rig, name: &str) -> egui::Rect {
         }
         let now = rig.ctx.input(|i| i.time);
         rig.input.time = Some(now + 0.2);
-        rig.step(vec![egui::Event::PointerMoved(body.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
+        rig.step(vec![egui::Event::PointerMoved(egui::pos2(found.map_or(body.center().x, |r| r.center().x), body.center().y)), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -80.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
     }
     let body = assert_dialog_fits(&rig.ctx, &packs_title(), &rig.what).body;
     let found = rig.app.packs.rects.fields.iter().chain(rig.app.packs.rects.buttons.iter()).find(|(n, _)| n == name).map(|(_, r)| *r);
@@ -2046,25 +2051,8 @@ fn dq_btn(rig: &Rig, name: &str) -> egui::Rect {
 
 /// Scrolls the dialog's body with the mouse wheel until the button is inside the window, then clicks it.
 fn dq_scroll_click(rig: &mut Rig, name: &str) {
-    let _screen = rig.ctx.content_rect();
     let title = format!("{}  Data-quality scorecard", theme::ph::SCALES);
-    for _ in 0..40 {
-        let b = dq_btn(rig, name);
-        let body = theme::dialog_report(&rig.ctx, &title).expect("the dialog").body;
-        if b.top() > body.top() + 4.0 && b.bottom() < body.bottom() - 4.0 {
-            return pclick(rig, b);
-        }
-        let at = body.center();
-        let dy = if b.top() <= body.top() + 4.0 { 60.0 } else { -60.0 };
-        // scrolling is smoothed over time: let the clock run
-        rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.3);
-        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
-        for _ in 0..3 {
-            rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
-            rig.draw(1);
-        }
-    }
-    panic!("{}: could not bring '{name}' into the window", rig.what);
+    rig.click_in(&title, name, &|r| Some(dq_btn(r, name)));
 }
 
 #[test]
@@ -2247,16 +2235,12 @@ fn p6_the_gap_dialog_has_the_stress_option_that_needs_a_profile_and_names_the_ta
         assert_eq!(rig.app.active_tool, ActiveToolModal::GapLadder, "{what}");
         rig.draw(8);
         let title = format!("{}  Liquidity gap ladder", theme::ph::CHART_BAR);
-        let r = assert_dialog_fits(&rig.ctx, &title, &what);
+        let _r = assert_dialog_fits(&rig.ctx, &title, &what);
         let setting = |rig: &Rig, n: &str| rig.app.gap.rects.settings.iter().find(|(x, _)| x == n).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: the setting '{n}'", rig.what));
-        let stress = setting(&rig, "Stress TDRR");
-        assert!(inside(stress, r.window), "{what}: the stress option {stress:?} is inside the dialog {:?}", r.window);
-        // it is greyed until a profile is applied: a click does nothing
-        pclick(&mut rig, stress);
-        assert!(!rig.app.gap.stress_tdrr, "{what}: disabled without a behaviour profile");
+        // the stress belongs to a profile: it shows once one is applied
+        assert!(!rig.app.gap.rects.settings.iter().any(|(n, _)| n == "Stress TDRR"), "{what}: no stress without a behaviour profile");
         // apply the profile by a click on its checkbox, choose the file, then the stress by a click
-        let apply = setting(&rig, "Apply behaviour profile");
-        pclick(&mut rig, apply);
+        rig.click_in(&title, "Apply behaviour profile", &|r| Some(setting(r, "Apply behaviour profile")));
         assert!(rig.app.gap.apply_behaviour, "{what}");
         rig.app.gap.behaviour_sel = "2026-10-31.json".into();
         rig.app.gap.rows[0].product_col = "ACNO".into();
@@ -2264,8 +2248,7 @@ fn p6_the_gap_dialog_has_the_stress_option_that_needs_a_profile_and_names_the_ta
         rig.app.gap.rows[0].maturity_col = "MAT".into();
         rig.app.gap.cutoff = "2026-10-31".into();
         rig.draw(8);
-        let stress = setting(&rig, "Stress TDRR");
-        pclick(&mut rig, stress);
+        rig.click_in(&title, "Stress TDRR", &|r| Some(setting(r, "Stress TDRR")));
         assert!(rig.app.gap.stress_tdrr, "{what}: ticked by a click");
         let (title, source) = rig.app.gap_ladder_source().unwrap_or_else(|e| panic!("{what}: {e}"));
         assert!(title.ends_with("(stressed)"), "{what}: {title}");
@@ -2324,22 +2307,7 @@ fn g7_two_tabs_of_the_same_title_get_unique_titles_and_a_saved_run_finds_its_fil
 /// Scrolls the Mudaraba dialog's body with the wheel until the control is inside the window, then clicks it.
 pub(super) fn mud_scroll_click(rig: &mut Rig, name: &str) {
     let title = format!("{}  Mudaraba profit distribution", theme::ph::SCALES);
-    for _ in 0..40 {
-        let b = mud_btn(rig, name);
-        let body = theme::dialog_report(&rig.ctx, &title).expect("the dialog").body;
-        if b.top() > body.top() + 4.0 && b.bottom() < body.bottom() - 4.0 {
-            return pclick(rig, b);
-        }
-        let at = body.center();
-        let dy = if b.top() <= body.top() + 4.0 { 60.0 } else { -60.0 };
-        rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.3);
-        rig.step(vec![egui::Event::PointerMoved(at), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, dy), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
-        for _ in 0..3 {
-            rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 0.1);
-            rig.draw(1);
-        }
-    }
-    panic!("{}: could not bring '{name}' into the window", rig.what);
+    rig.click_in(&title, name, &|r| Some(mud_btn(r, name)));
 }
 
 #[test]

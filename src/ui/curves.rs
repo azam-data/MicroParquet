@@ -2,6 +2,7 @@
 //! points of one, imports a two-column CSV and saves, duplicates to a new date or deletes a curve.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use chrono::NaiveDate;
 use micro_parquet::curves::{
     curves_dir, delete_curve, parse_curve_csv, save_curve, validate_points, CurveStore, YieldCurve,
@@ -175,155 +176,174 @@ impl MicroParquetApp {
         self.active_tool = ActiveToolModal::YieldCurves;
     }
 
+    /// The saved curves at the left, the newest first, and the files that cannot be used.
+    fn curve_list(&mut self, ui: &mut egui::Ui, rects: &mut CurveRects) -> Option<&'static str> {
+        let mut action = None;
+        ui.horizontal(|ui| {
+            for (name, id) in [("New curve", "new"), ("Import CSV\u{2026}", "import")] {
+                let r = theme::xs_button(ui, name);
+                rects.buttons.push((name.to_string(), r.rect));
+                if r.clicked() {
+                    action = Some(id);
+                }
+            }
+        });
+        kit::gap(ui);
+        let selected = self.curves.editor.opened_from;
+        if self.curves.store.curves.is_empty() {
+            kit::empty(ui, "No curve yet. Make one, or import a CSV.");
+        }
+        let mut opened = None;
+        for c in self.curves.store.curves.iter().rev() {
+            let day = c.date.format("%Y-%m-%d").to_string();
+            let r = kit::nav_item(ui, &day, &format!("{}, {} points", c.currency, c.points.len()), None, selected == Some(c.date));
+            rects.list_rows.push((day, r.rect));
+            if r.clicked() {
+                opened = Some(c.date);
+            }
+        }
+        for (file, reason) in &self.curves.store.problems {
+            kit::gap(ui);
+            // the reason starts with "Curve file X.json: ": the file is named once, in front
+            let reason = reason.strip_prefix(&format!("Curve file {file}: ")).unwrap_or(reason);
+            kit::said(ui, Some(kit::Tone::Stopped), &format!("{file}: {reason}"));
+        }
+        if let Some(date) = opened {
+            self.curves.open(date);
+        }
+        action
+    }
+
+    /// The boxes of the open curve.
+    fn curve_editor(&mut self, ui: &mut egui::Ui, check: &Result<YieldCurve, String>, rects: &mut CurveRects) {
+        let e = &mut self.curves.editor;
+        kit::side_by_side(ui, 2, |c| {
+            rects.fields.push(("Date".to_string(), kit::mono_box(&mut c[0], "Date (YYYY-MM-DD)", &mut e.date).rect));
+            rects.fields.push(("Currency".to_string(), kit::mono_box(&mut c[1], "Currency", &mut e.currency).rect));
+        });
+        kit::gap(ui);
+        rects.fields.push(("Source".to_string(), kit::text_box(ui, "Source", &mut e.source).rect));
+        kit::gap(ui);
+        kit::side_by_side(ui, 2, |c| {
+            kit::label(&mut c[0], "Tenor (days)");
+            kit::label(&mut c[1], "Rate (%)");
+        });
+        let mut remove: Option<usize> = None;
+        for (i, p) in e.points.iter_mut().enumerate() {
+            let row = ui.scope(|ui| {
+                kit::side_by_side(ui, 2, |c| {
+                    let w = c[0].available_width();
+                    c[0].add_sized(egui::vec2(w, theme::CONTROL_H), egui::DragValue::new(&mut p.tenor_days));
+                    kit::from_right(&mut c[1], theme::CONTROL_H, |ui| {
+                        if theme::xs_button(ui, "Remove").clicked() {
+                            remove = Some(i);
+                        }
+                        let w = ui.available_width();
+                        ui.add_sized(egui::vec2(w, theme::CONTROL_H), egui::DragValue::new(&mut p.ftp_rate).speed(0.05).max_decimals(4)); // not a size: drag speed and decimals
+                    });
+                });
+            });
+            rects.point_rows.push(row.response.rect);
+        }
+        if let Some(i) = remove {
+            e.points.remove(i);
+        }
+        if ui.horizontal(|ui| theme::xs_button(ui, "+ Add point")).inner.clicked() {
+            let next = e.points.last().map(|p| p.tenor_days + 1).unwrap_or(1);
+            e.points.push(FtpPoint { tenor_days: next, ftp_rate: 0.0 });
+        }
+        kit::gap(ui);
+        let (tone, text) = match (check, &self.curves.message) {
+            (Err(e), _) => (kit::Tone::Look, e.clone()),
+            (Ok(_), Some((bad, m))) => (if *bad { kit::Tone::Stopped } else { kit::Tone::Good }, m.clone()),
+            (Ok(c), _) if self.curves.confirm_overwrite => (kit::Tone::Look, format!("Replace the stored curve of {} with these points? Its FTP_Curve_Id changes, and so does the FTP of deals priced on it.", c.date)),
+            (Ok(c), None) => (kit::Tone::Good, format!("Ready to save as {}.", micro_parquet::curves::curve_file_name(c.date))),
+        };
+        rects.message = ui.scope(|ui| kit::strip(ui, tone, &text)).response.rect;
+    }
+
     pub(crate) fn render_curves_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
         let mut close = false;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  Yield curves", theme::ph::CHART_LINE);
         let mut rects = CurveRects::default();
         let check = self.curves.typed_curve();
         let mut action: Option<&'static str> = None;
-        theme::modal(&title).default_width(theme::CURVES_DIALOG_W).show(ctx, |d| {
-            d.body(|ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = theme::PIVOT_GAP;
-                    // the list
-                    let list = ui.allocate_ui_with_layout(egui::vec2(theme::CURVES_LIST_W, theme::CURVES_BODY_MIN_H), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.label(egui::RichText::new("CURVES").size(theme::TEXT_LABEL).color(tk.muted).strong());
-                        let curves = self.curves.store.curves.clone();
-                        let selected = self.curves.editor.opened_from;
-                        if curves.is_empty() {
-                            ui.label(egui::RichText::new("No curve yet. Make one, or import a CSV.").color(tk.muted));
-                        }
-                        for c in curves.iter().rev() {
-                            let label = format!("{}  \u{b7}  {} {}", c.date.format("%Y-%m-%d"), c.currency, format!("{} points", c.points.len()));
-                            let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::PIVOT_FIELD_ROW_H), egui::Sense::click());
-                            if selected == Some(c.date) || resp.hovered() {
-                                ui.painter().rect_filled(rect, theme::RADIUS_SMALL, if selected == Some(c.date) { tk.accent_soft } else { tk.zebra });
-                            }
-                            ui.put(rect.shrink2(egui::vec2(theme::SPACE_S, 0.0)), egui::Label::new(egui::RichText::new(&label).color(tk.ink)).truncate().selectable(false));
-                            rects.list_rows.push((c.date.format("%Y-%m-%d").to_string(), rect));
-                            if resp.clicked() {
-                                self.curves.open(c.date);
-                            }
-                        }
-                        if !self.curves.store.problems.is_empty() {
-                            ui.add_space(theme::SPACE_S);
-                            ui.label(egui::RichText::new("Files that cannot be used").size(theme::TEXT_LABEL).color(tk.danger).strong());
-                            for (file, reason) in &self.curves.store.problems.clone() {
-                                // the reason starts with "Curve file X.json: ": the file is named once, in front
-                                let reason = reason.strip_prefix(&format!("Curve file {}: ", file)).unwrap_or(reason);
-                                ui.add(egui::Label::new(egui::RichText::new(format!("{}: {}", file, reason)).size(theme::TEXT_LABEL).color(tk.danger)).wrap());
-                            }
-                        }
-                    });
+        let title = format!("{}  Yield curves", theme::ph::CHART_LINE);
+        theme::modal(&title).large().open(&mut open).show(ctx, |d| {
+            // both sides change the same curve, one after the other
+            let this = std::cell::RefCell::new((&mut *self, &mut rects, &mut action));
+            d.split(
+                Some(theme::CURVES_LIST_W),
+                false,
+                |ui| {
+                    let (app, rects, action) = &mut *this.borrow_mut();
+                    let list = ui.scope(|ui| app.curve_list(ui, rects));
                     rects.list = list.response.rect;
-                    // the editor
-                    let w = ui.available_width();
-                    let ed = ui.allocate_ui_with_layout(egui::vec2(w, theme::CURVES_BODY_MIN_H), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        if let Some(old) = self.curves.opened_curve() {
-                            let text = format!(
-                                "You are editing the curve dated {} (FTP_Curve_Id {}). Saving over it changes the FTP of every deal priced on it and its FTP_Curve_Id. To keep it, type a new date and click \"Save as new date\".",
-                                old.date.format("%Y-%m-%d"),
-                                micro_parquet::curves::curve_id(old)
-                            );
-                            let b = ui.add(egui::Label::new(egui::RichText::new(text).size(theme::TEXT_LABEL).color(tk.warning)).wrap());
-                            rects.warning = b.rect;
-                            ui.add_space(theme::SPACE_S);
-                        }
-                        egui::Grid::new("curve_fields").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                            ui.label("Date (YYYY-MM-DD):");
-                            let r = ui.add(egui::TextEdit::singleline(&mut self.curves.editor.date).desired_width(theme::GAP_COMBO_NARROW_W));
-                            rects.fields.push(("Date".to_string(), r.rect));
-                            ui.end_row();
-                            ui.label("Currency:");
-                            let r = ui.add(egui::TextEdit::singleline(&mut self.curves.editor.currency).desired_width(theme::GAP_COMBO_NARROW_W));
-                            rects.fields.push(("Currency".to_string(), r.rect));
-                            ui.end_row();
-                            ui.label("Source:");
-                            let r = ui.add(egui::TextEdit::singleline(&mut self.curves.editor.source).desired_width(theme::GAP_COMBO_W * 2.0));
-                            rects.fields.push(("Source".to_string(), r.rect));
-                            ui.end_row();
-                        });
-                        ui.add_space(theme::SPACE_S);
-                        ui.label(egui::RichText::new("Points (tenor in days, rate in percent; the tenors must increase)").size(theme::TEXT_LABEL).color(tk.muted));
-                        let mut remove: Option<usize> = None;
-                        egui::ScrollArea::vertical().id_salt("curve_points").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
-                            for (i, p) in self.curves.editor.points.iter_mut().enumerate() {
-                                let row = ui.horizontal(|ui| {
-                                    ui.label("Tenor days:");
-                                    ui.add(egui::DragValue::new(&mut p.tenor_days));
-                                    ui.label("Rate %:");
-                                    ui.add(egui::DragValue::new(&mut p.ftp_rate).speed(0.05).max_decimals(4)); // not a size: drag speed and decimals
-                                    if ui.add(egui::Button::new(egui::RichText::new(theme::ph::X).color(tk.muted)).frame(false)).on_hover_text("Remove this point").clicked() {
-                                        remove = Some(i);
-                                    }
-                                });
-                                rects.point_rows.push(row.response.rect);
+                    if list.inner.is_some() {
+                        **action = list.inner;
+                    }
+                },
+                |ui| {
+                    let (app, rects, _) = &mut *this.borrow_mut();
+                    let editor = ui.scope(|ui| {
+                        kit::side_by_side(ui, 2, |c| {
+                            app.curve_editor(&mut c[0], &check, rects);
+                            curve_picture(&mut c[1], &app.curves.editor.points);
+                            if let Some(old) = app.curves.opened_curve() {
+                                kit::gap(&mut c[1]);
+                                rects.warning = c[1].scope(|ui| {
+                                    kit::strip(ui, kit::Tone::Look, &format!("You are editing the curve dated {} (FTP_Curve_Id {}). Saving over it changes the FTP of every deal priced on it. To keep it, type a new date and press \"Save as new date\".", old.date.format("%Y-%m-%d"), micro_parquet::curves::curve_id(old)));
+                                }).response.rect;
                             }
                         });
-                        if let Some(i) = remove {
-                            self.curves.editor.points.remove(i);
-                        }
-                        if ui.button(format!("{}  Add point", theme::ph::PLUS)).clicked() {
-                            let next = self.curves.editor.points.last().map(|p| p.tenor_days + 1).unwrap_or(1);
-                            self.curves.editor.points.push(FtpPoint { tenor_days: next, ftp_rate: 0.0 });
-                        }
-                        ui.add_space(theme::SPACE_S);
-                        let msg = ui.scope(|ui| {
-                            ui.set_max_width(ui.available_width());
-                            match (&check, &self.curves.message) {
-                                (Err(e), _) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(e).color(tk.danger)).wrap());
-                                }
-                                (Ok(_), Some((true, m))) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(m).color(tk.danger)).wrap());
-                                }
-                                (Ok(_), Some((false, m))) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(m).color(tk.muted)).wrap());
-                                }
-                                (Ok(c), _) if self.curves.confirm_overwrite => {
-                                    ui.add(egui::Label::new(egui::RichText::new(format!("Replace the stored curve of {} with these points? Its FTP_Curve_Id changes, and so does the FTP of deals priced on it.", c.date)).color(tk.warning)).wrap());
-                                }
-                                (Ok(c), None) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(format!("Ready to save as {}.", micro_parquet::curves::curve_file_name(c.date))).color(tk.muted)).wrap());
-                                }
-                            }
-                        });
-                        rects.message = msg.response.rect;
                     });
-                    rects.editor = ed.response.rect;
-                });
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let mut add = |ui: &mut egui::Ui, name: &str, enabled: bool, primary: bool, id: &'static str| {
-                        let r = ui
-                            .add_enabled_ui(enabled, |ui| if primary { theme::primary_button(ui, name) } else { ui.button(name) })
-                            .inner;
+                    rects.editor = editor.response.rect;
+                },
+            );
+            let (overwrite, delete, opened) = (self.curves.confirm_overwrite, self.curves.confirm_delete, self.curves.editor.opened_from.is_some());
+            let mut pressed_left = None;
+            let mut at_left = Vec::new();
+            d.footer_left(
+                |ui| {
+                    if overwrite || !opened {
+                        return;
+                    }
+                    let (text, id) = if delete { ("Yes, delete it", "delete_yes") } else { ("Delete curve", "delete") };
+                    let r = theme::danger_button(ui, text);
+                    at_left.push((text.to_string(), r.rect));
+                    pressed_left = r.clicked().then_some(id);
+                },
+                |ui| {
+                    let mut add = |ui: &mut egui::Ui, name: &str, problem: Option<&str>, primary: bool, id: &'static str| {
+                        let r = ui.add_enabled_ui(problem.is_none(), |ui| if primary { theme::primary_button(ui, name) } else { ui.button(name) }).inner;
                         rects.buttons.push((name.to_string(), r.rect));
+                        let r = match problem {
+                            Some(p) => r.on_disabled_hover_text(p),
+                            None => r,
+                        };
                         if r.clicked() {
                             action = Some(id);
                         }
                     };
-                    if self.curves.confirm_overwrite {
-                        add(ui, "Yes, replace it", true, true, "overwrite_yes");
-                        add(ui, "No", true, false, "overwrite_no");
+                    let problem = check.as_ref().err().map(|e| e.as_str());
+                    if overwrite {
+                        add(ui, "Yes, replace it", None, true, "overwrite_yes");
+                        add(ui, "Go back", None, false, "overwrite_no");
+                    } else if delete {
+                        add(ui, "Go back", None, true, "delete_no");
                     } else {
-                        add(ui, "Save curve", check.is_ok(), true, "save");
-                        add(ui, "Save as new date", check.is_ok() && self.curves.editor.opened_from.is_some(), false, "save_new");
+                        add(ui, "Save curve", problem, true, "save");
+                        if opened {
+                            add(ui, "Save as new date", problem, false, "save_new");
+                        }
+                        add(ui, "Close", None, false, "close");
                     }
-                    add(ui, "New curve", true, false, "new");
-                    add(ui, "Import CSV\u{2026}", true, false, "import");
-                    if self.curves.confirm_delete {
-                        add(ui, "Yes, delete it", true, false, "delete_yes");
-                        add(ui, "No", true, false, "delete_no");
-                    } else {
-                        add(ui, "Delete", self.curves.editor.opened_from.is_some(), false, "delete");
-                    }
-                    add(ui, "Close", true, false, "close");
-                });
-            });
+                },
+            );
+            rects.buttons.extend(at_left);
+            action = action.or(pressed_left);
         });
+        close |= !open;
         self.curves.rects = rects;
         match action {
             Some("save") => {
@@ -367,4 +387,42 @@ impl MicroParquetApp {
         }
         ModalOutcome { close, step: None }
     }
+}
+
+/// The curve as a line, its rates at the left and its tenors below.
+fn curve_picture(ui: &mut egui::Ui, points: &[FtpPoint]) {
+    let tk = *theme::tokens(ui.visuals().dark_mode);
+    kit::label(ui, kit::words::PREVIEW);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::CURVE_PICTURE_H), egui::Sense::hover());
+    ui.painter().rect(rect, theme::AC_CARD_RADIUS, tk.surface, theme::line(tk.border), egui::StrokeKind::Inside);
+    let mut points: Vec<(f64, f64)> = points.iter().map(|p| (p.tenor_days as f64, p.ftp_rate)).filter(|(x, y)| x.is_finite() && y.is_finite()).collect();
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (Some(first), Some(last)) = (points.first().copied(), points.last().copied()) else { return };
+    let low = points.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    let high = points.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+    let font = egui::FontId::monospace(theme::AC_SMALL);
+    let words = |v: f64| format!("{}%", micro_parquet::models::fmt_pct(v));
+    let left = ui.painter().layout_no_wrap(words(high), font.clone(), tk.muted).size().x.max(ui.painter().layout_no_wrap(words(low), font.clone(), tk.muted).size().x);
+    let pad = theme::AC_CARD_PAD;
+    let plot = egui::Rect::from_min_max(egui::pos2(rect.left() + left + 2.0 * pad, rect.top() + 2.0 * pad), egui::pos2(rect.right() - 2.0 * pad, rect.bottom() - 2.0 * pad - theme::AC_SMALL));
+    let part = |v: f64, from: f64, to: f64| if to > from { ((v - from) / (to - from)) as f32 } else { theme::HALF };
+    let place = |p: &(f64, f64)| egui::pos2(egui::lerp(plot.x_range(), part(p.0, first.0, last.0)), egui::lerp(plot.bottom()..=plot.top(), part(p.1, low, high)));
+    let mut rates = vec![high];
+    if low < high {
+        rates.push(low);
+    }
+    for v in rates {
+        let y = place(&(first.0, v)).y;
+        ui.painter().hline(plot.x_range(), y, theme::line(tk.border));
+        ui.painter().text(egui::pos2(plot.left() - pad, y), egui::Align2::RIGHT_CENTER, words(v), font.clone(), tk.muted);
+    }
+    let line: Vec<egui::Pos2> = points.iter().map(place).collect();
+    for p in &line {
+        ui.painter().circle_filled(*p, theme::CURVE_DOT_R, tk.accent);
+    }
+    ui.painter().add(egui::Shape::line(line, egui::Stroke::new(theme::CURVE_LINE_W, tk.accent)));
+    let days = |d: f64| format!("{} days", kit::number(d.max(0.0) as usize));
+    let base = rect.bottom() - pad;
+    ui.painter().text(egui::pos2(plot.left(), base), egui::Align2::LEFT_BOTTOM, days(first.0), font.clone(), tk.muted);
+    ui.painter().text(egui::pos2(plot.right(), base), egui::Align2::RIGHT_BOTTOM, days(last.0), font, tk.muted);
 }

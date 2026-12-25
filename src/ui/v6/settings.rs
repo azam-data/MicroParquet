@@ -3,8 +3,9 @@
 //! on the right (560 px at most). Edits go through the step log (`log_settings_changes`, the one change path of F2).
 //! Wording is in `ui::v6::words::settings`, sizes in `theme` (`SET_*`, with the prototype's class in the comment).
 
-use super::{shell_colours, words::settings as w, ShellColours};
+use super::{shell_colours, small_window, words::settings as w, ShellColours};
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::dates::{Weekday, MONTHS_LONG};
 use micro_parquet::workspace::{ModelStep, SettingsSection};
 
@@ -33,7 +34,8 @@ impl MicroParquetApp {
 
     fn render_settings_dialog_inner(&mut self, ctx: &egui::Context) {
         let c = shell_colours(self.dark_mode);
-        let mut open = true;
+        // Esc closes it, unless another window or the search stands over it (Esc is theirs then)
+        let mut open = self.active_tool != ActiveToolModal::None || self.command_open || !small_window::esc_closes(ctx);
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let mut select: Option<SettingsSection> = None;
         let mut leave: Option<SettingsSection> = None;
@@ -42,6 +44,7 @@ impl MicroParquetApp {
         let screen = ctx.content_rect();
         let width = (screen.width() * theme::SET_DIALOG_VW).min(theme::SET_DIALOG_MAX_W);
         let height = (screen.height() * theme::SET_DIALOG_VH).min(theme::SET_DIALOG_MAX_H);
+        theme::dialog_scrim(ctx, SETTINGS_TITLE, self.dark_mode);
         theme::modal(SETTINGS_TITLE).open(&mut open).show_prototype(
             ctx,
             egui::vec2(width, height),
@@ -123,14 +126,10 @@ impl MicroParquetApp {
                                                 }
                                             }
                                             SettingsSection::Colours => {
-                                                if self.settings_house(ui, ctx, &c, &mut rects) {
-                                                    leave = Some(section);
-                                                }
+                                                self.settings_house(ui, ctx, &c, &mut rects)
                                             }
                                             SettingsSection::SortLists => {
-                                                if self.settings_sort_lists(ui, &c, &mut rects) {
-                                                    leave = Some(section);
-                                                }
+                                                self.settings_sort_lists(ui, &c, &mut rects)
                                             }
                                             SettingsSection::Toolbar => {
                                                 self.settings_toolbar(ui, &c, &mut rects)
@@ -138,7 +137,7 @@ impl MicroParquetApp {
                                             SettingsSection::Edition => {
                                                 settings_edition(ui, &c, &mut rects)
                                             }
-                                            SettingsSection::About => settings_about(ui, &c),
+                                            SettingsSection::About => self.settings_about(ui, &c, &mut rects),
                                         }
                                     });
                             });
@@ -155,11 +154,8 @@ impl MicroParquetApp {
         }
         if let Some(s) = leave {
             self.ws.settings_open = false;
-            match s {
-                SettingsSection::AsOf => self.open_model_flow(Some(ModelStep::AsOf)),
-                SettingsSection::Colours => self.open_house_colours(),
-                SettingsSection::SortLists => self.open_sort_lists(),
-                _ => {}
+            if s == SettingsSection::AsOf {
+                self.open_model_flow(Some(ModelStep::AsOf));
             }
         }
     }
@@ -294,6 +290,7 @@ impl MicroParquetApp {
         let mut cal = self.settings.calendar;
         row(ui, w::FY_STARTS, |ui| {
             let r = crate::ui::kit::controls::combo::from_id_salt("settings_fy")
+                .height(theme::CHART_PICKER_POPUP_H)
                 .selected_text(MONTHS_LONG[(cal.fy_start_month.clamp(1, 12) - 1) as usize])
                 .show_ui(ui, |ui| {
                     for (i, m) in MONTHS_LONG.iter().enumerate() {
@@ -304,6 +301,7 @@ impl MicroParquetApp {
         });
         row(ui, w::WEEK_STARTS, |ui| {
             let r = crate::ui::kit::controls::combo::from_id_salt("settings_week")
+                .height(theme::CHART_PICKER_POPUP_H)
                 .selected_text(cal.week_start.long())
                 .show_ui(ui, |ui| {
                     for day in Weekday::ALL {
@@ -321,6 +319,15 @@ impl MicroParquetApp {
             );
         }
         let tk = shell_colours(self.dark_mode);
+        let b = pv_button_xs(ui, w::CALENDAR_DEFAULTS, &tk).on_hover_text("January and Saturday");
+        rects.push((w::CALENDAR_DEFAULTS.to_string(), b.rect));
+        if b.clicked() {
+            self.settings.calendar = Default::default();
+            self.save_settings();
+            self.status_message = format!("Calendar saved: {}. Steps you already have keep their own calendar.", self.settings.calendar.status_line());
+        }
+        kit::strip(ui, kit::Tone::Good, &self.settings.calendar.status_line());
+        kit::note(ui, w::CALENDAR_WEEKS);
         ui.add(
             egui::Label::new(
                 egui::RichText::new(w::CALENDAR_NOTE)
@@ -331,19 +338,20 @@ impl MicroParquetApp {
         );
     }
 
-    /// House colours, the colour theme (presets, Power BI import) and their preview. True when "Edit colours" was pressed.
+    /// House colours, the colour theme (presets, Power BI import) and their preview; "Edit colours" opens the names in place.
     fn settings_house(
         &mut self,
         ui: &mut egui::Ui,
         ctx: &egui::Context,
         c: &ShellColours,
         rects: Rects,
-    ) -> bool {
-        let mut edit = false;
-        ui.horizontal_wrapped(|ui| {
+    ) {
+        let house = micro_parquet::charts::colours::house::list();
+        if !house.is_empty() {
+            ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = theme::SET_BODY_GAP * 0.85;
             let dark = self.dark_mode;
-            for h in micro_parquet::charts::colours::house::list()
+            for h in house
                 .iter()
                 .take(theme::SET_SWATCHES)
             {
@@ -357,17 +365,21 @@ impl MicroParquetApp {
                     .rect(r, theme::SET_SWATCH_RADIUS, col, theme::line(c.border), egui::StrokeKind::Middle);
                 resp.on_hover_text(&h.name);
             }
-        });
+            });
+        }
         ui.horizontal(|ui| {
             let b = pv_button_xs(ui, w::EDIT_COLOURS, c);
             rects.push(("Edit house colours".to_string(), b.rect));
             if b.clicked() {
-                edit = true;
+                self.open_house_colours();
             }
             if pv_button_xs(ui, w::IMPORT_PBI, c).clicked() {
                 self.import_powerbi_theme(ctx);
             }
         });
+        if self.house_dialog.editing {
+            self.house_colour_editor(ui);
+        }
         // colour theme presets (named by colour, never by bank) and a live preview
         ui.label(
             theme::semibold(w::COLOUR_THEME)
@@ -420,7 +432,6 @@ impl MicroParquetApp {
             );
             p.rect_filled(r, egui::epaint::CornerRadiusF32::same(2.0), theme::rgb(*col));
         }
-        edit
     }
 
     pub(crate) fn import_powerbi_theme(&mut self, ctx: &egui::Context) {
@@ -453,9 +464,11 @@ impl MicroParquetApp {
         let _ = ctx;
     }
 
-    /// The saved sort lists as cards, and "New list". True when the editor should open.
-    fn settings_sort_lists(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) -> bool {
-        let mut open = false;
+    /// The saved sort lists as cards, and "New list"; a card (or New list) opens the editor under them.
+    fn settings_sort_lists(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
+        let mut drawn = crate::ui::sort_lists::SortListRects::default();
+        let mut open: Option<String> = None;
+        let from = ui.cursor().min;
         if self.sort_lists.lists.is_empty() {
             ui.add(
                 egui::Label::new(
@@ -468,9 +481,10 @@ impl MicroParquetApp {
         }
         for l in &self.sort_lists.lists {
             let shown: Vec<&str> = l.values.iter().map(|s| s.as_str()).collect();
-            egui::Frame::NONE
+            let picked = self.sort_lists.editing && self.sort_lists.editor.opened_from.as_deref() == Some(l.name.as_str());
+            let card = egui::Frame::NONE
                 .fill(c.elevated)
-                .stroke(theme::line(c.border))
+                .stroke(theme::line(if picked { theme::tokens(self.dark_mode).accent } else { c.border }))
                 .corner_radius(theme::SET_CARD_RADIUS)
                 .inner_margin(theme::SET_CARD_PAD)
                 .show(ui, |ui| {
@@ -483,16 +497,32 @@ impl MicroParquetApp {
                                 .size(theme::SET_TEXT_NOTE)
                                 .family(egui::FontFamily::Monospace),
                         )
-                        .truncate(),
+                        .truncate()
+                        .selectable(false),
                     );
                 });
+            let r = ui.interact(card.response.rect, ui.scope_id().with(("sort_list_card", &l.name)), egui::Sense::click()).on_hover_text("Edit this list");
+            drawn.list_rows.push((l.name.clone(), r.rect));
+            if r.clicked() {
+                open = Some(l.name.clone());
+            }
         }
         let b = pv_button_xs(ui, w::NEW_LIST, c);
         rects.push(("Edit sort lists".to_string(), b.rect));
+        drawn.buttons.push(("New list".to_string(), b.rect));
         if b.clicked() {
-            open = true;
+            self.open_sort_lists();
+            self.sort_lists.new_list();
         }
-        open
+        if let Some(name) = open {
+            self.open_sort_lists();
+            self.sort_lists.open(&name);
+        }
+        drawn.list = egui::Rect::from_min_max(from, ui.min_rect().max);
+        if self.sort_lists.editing {
+            divider(ui, c);
+            self.sort_list_editor(ui, drawn);
+        }
     }
 
     fn settings_toolbar(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
@@ -531,6 +561,36 @@ impl MicroParquetApp {
             }
         });
     }
+
+    /// About: the version, what the app is, its data folder, the masking key and the fonts.
+    fn settings_about(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
+        use micro_parquet::edition;
+        let mut out = crate::app::AboutRects::default();
+        let line = |ui: &mut egui::Ui, text: String| ui.add(egui::Label::new(egui::RichText::new(text).color(c.muted).size(theme::SET_TEXT_NOTE)).wrap()).rect;
+        out.version = ui.label(theme::semibold(format!("{} \u{2014} {}", edition::APP_NAME, edition::APP_VERSION)).color(c.text)).rect;
+        out.build = line(ui, format!("Built {}", env!("MP_BUILD_DATE")));
+        line(ui, edition::APP_ABOUT.to_string());
+        line(ui, w::ABOUT_OFFLINE.to_string());
+        kit::label(ui, &format!("Data folder ({})", edition::PORTABLE_DIR_NAME));
+        let folder = self.paths.root_dir.display().to_string();
+        out.folder = ui.add(egui::Label::new(theme::mono(folder.clone())).truncate()).on_hover_text(folder).rect;
+        let b = pv_button_xs(ui, w::OPEN_FOLDER, c);
+        out.open_folder = b.rect;
+        rects.push((w::OPEN_FOLDER.to_string(), b.rect));
+        if b.clicked() {
+            self.open_data_folder();
+        }
+        kit::label(ui, "Masking key");
+        let key = match micro_parquet::engine::read_pii_key(&micro_parquet::engine::pii_key_path()) {
+            Ok(Some(k)) => micro_parquet::engine::pii_key_fingerprint(&k),
+            Ok(None) => "not created yet (it is made the first time a column is masked)".to_string(),
+            Err(e) => format!("could not be read: {:#}", e),
+        };
+        out.key = ui.add(egui::Label::new(theme::mono(key)).wrap()).rect;
+        kit::label(ui, "Fonts");
+        out.fonts = line(ui, w::ABOUT_FONTS.to_string());
+        self.about_rects = out;
+    }
 }
 
 /// Edition: which program this is. The edition is chosen when the app is built, so this shows it and cannot switch it.
@@ -561,33 +621,6 @@ fn settings_edition(ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
     ui.add(
         egui::Label::new(
             egui::RichText::new(note)
-                .color(c.muted)
-                .size(theme::SET_TEXT_NOTE),
-        )
-        .wrap(),
-    );
-}
-
-fn settings_about(ui: &mut egui::Ui, c: &ShellColours) {
-    ui.label(
-        theme::semibold(format!(
-            "{} \u{2014} {}",
-            micro_parquet::edition::APP_NAME,
-            micro_parquet::edition::APP_VERSION
-        ))
-        .color(c.text),
-    );
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(micro_parquet::edition::APP_ABOUT)
-                .color(c.muted)
-                .size(theme::SET_TEXT_NOTE),
-        )
-        .wrap(),
-    );
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(w::ABOUT_OFFLINE)
                 .color(c.muted)
                 .size(theme::SET_TEXT_NOTE),
         )

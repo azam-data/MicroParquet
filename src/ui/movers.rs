@@ -3,6 +3,7 @@
 //! the dialog only asks to confirm them.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::movers::{guess, movers_formats, MoversSpec, DEFAULT_MONTHS, DEFAULT_TOP};
 
 /// What the dialog drew, for the render tests.
@@ -81,74 +82,56 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_movers_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
-        let (mut close, mut build) = (false, false);
+        let (mut open, mut close, mut build) = (true, false, false);
         let mut rects = MoversRects::default();
         let columns: Vec<String> = self.tabs.get(self.active_tab).map(|t| t.available_columns()).unwrap_or_default();
-        let problem = self.movers_source().err();
+        let made = self.movers_source();
+        let problem = made.as_ref().err().cloned();
+        let view = self.live_result(ctx, made.map(|s| (s, movers_formats())));
         let title = format!("{}  Top movers", theme::ph::TREND_UP);
-        theme::modal(&title).default_width(theme::MIGRATION_DIALOG_W).show(ctx, |d| {
-            d.body(|ui| {
-                ui.label(egui::RichText::new(format!("Tab: {}", self.tabs.get(self.active_tab).map(|t| t.title.clone()).unwrap_or_default())).color(tk.muted));
-                ui.add_space(theme::SPACE_S);
-                egui::Grid::new("movers_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    let mut pick = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut String, optional: bool| {
-                        ui.label(label);
-                        let shown = if cur.is_empty() { if optional { "(none)".to_string() } else { "Choose\u{2026}".to_string() } } else { cur.clone() };
-                        let r = crate::ui::colpick::SearchCombo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(shown).show_ui(ui, columns.len(), |ui, pick_q| {
-                            if optional {
-                                ui.selectable_value(cur, String::new(), "(none)");
-                            }
-                            for c in columns.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                ui.selectable_value(cur, c.clone(), c);
-                            }
-                        });
-                        rects.combos.push((label.to_string(), r.response.rect));
-                        ui.end_row();
+        theme::modal(&title).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.split(
+                None,
+                true,
+                |ui| {
+                    let mut pick = |ui: &mut egui::Ui, name: &str, label: &str, id: &str, cur: &mut String, optional: bool| {
+                        let r = kit::column_box(ui, id, label, cur, &columns, optional.then_some(kit::words::NONE));
+                        rects.combos.push((name.to_string(), r.rect));
                     };
-                    pick(ui, "Date:", "movers_date", &mut self.movers.date, false);
-                    pick(ui, "Balance:", "movers_bal", &mut self.movers.bal, false);
-                    pick(ui, "Line:", "movers_key1", &mut self.movers.key1, false);
-                    pick(ui, "Second line column (optional):", "movers_key2", &mut self.movers.key2, true);
-                    ui.label("Movers per month:");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.movers.top_text).desired_width(theme::CF_DEFAULT_W));
-                    rects.fields.push(("Top".to_string(), r.rect));
-                    ui.end_row();
-                    ui.label("Latest months (0 = all):");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.movers.months_text).desired_width(theme::CF_DEFAULT_W));
-                    rects.fields.push(("Months".to_string(), r.rect));
-                    ui.end_row();
-                    ui.label("Compare with:");
-                    let r = crate::ui::kit::controls::combo::from_id_salt("movers_basis").selected_text(self.movers.basis.label()).show_ui(ui, |ui| {
-                        for b in micro_parquet::movers::Basis::ALL {
-                            ui.selectable_value(&mut self.movers.basis, b, b.label());
-                        }
+                    kit::side_by_side(ui, 2, |cols| {
+                        pick(&mut cols[0], "Date:", "Date", "movers_date", &mut self.movers.date, false);
+                        pick(&mut cols[1], "Balance:", "Balance", "movers_bal", &mut self.movers.bal, false);
                     });
-                    rects.combos.push(("Compare with:".to_string(), r.response.rect));
-                    ui.end_row();
-                });
-                if let Some(p) = &problem {
-                    ui.add_space(theme::SPACE_S);
-                    theme::error_label(ui, p);
-                }
-                ui.add_space(theme::SPACE_S);
-                ui.add(egui::Label::new(egui::RichText::new("For each month, the balance of every line on the month's last date with data is set against the start of the year (the year-end balance of the year before), the previous month or the same month last year, as chosen, and the lines that moved most (up or down) are listed with their change. A line that was not there before is marked New, one that is gone Closed. The columns above were guessed from the tab; change them if they are wrong.").color(tk.muted).size(theme::TEXT_LABEL)).wrap());
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Show top movers")).inner;
-                    rects.buttons.push(("Show top movers".to_string(), b.rect));
-                    if b.clicked() {
-                        build = true;
-                    }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |cols| {
+                        pick(&mut cols[0], "Line:", "Line", "movers_key1", &mut self.movers.key1, false);
+                        pick(&mut cols[1], "Second line column (optional):", "Second line column (optional)", "movers_key2", &mut self.movers.key2, true);
+                    });
+                    kit::gap(ui);
+                    kit::label(ui, "Compare each month with");
+                    let options = micro_parquet::movers::Basis::ALL.map(|b| (b, b.label()));
+                    let places = crate::ui::kit::buttons::segments(ui, &mut self.movers.basis, &options);
+                    rects.combos.push(("Compare with:".to_string(), places.into_iter().fold(egui::Rect::NOTHING, |a, r| a.union(r))));
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |cols| {
+                        rects.fields.push(("Top".to_string(), kit::mono_box(&mut cols[0], "Movers per month", &mut self.movers.top_text).rect));
+                        rects.fields.push(("Months".to_string(), kit::mono_box(&mut cols[1], "Latest months (0 = all)", &mut self.movers.months_text).rect));
+                    });
+                    kit::gap(ui);
+                    kit::note(ui, "Each line's balance on the month's last date with data is set against the date chosen above. A line that was not there before is marked New, one that is gone Closed.");
+                },
+                |ui| view.show_with(ui, |r| format!("{} movers", kit::number(r.rows_after))),
+            );
+            d.footer_note(kit::words::NEW_TAB, |ui| {
+                let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Show top movers")).inner.on_disabled_hover_text(problem.clone().unwrap_or_default());
+                rects.buttons.push(("Show top movers".to_string(), b.rect));
+                build = b.clicked();
+                let c = ui.button(kit::words::CANCEL);
+                rects.buttons.push(("Cancel".to_string(), c.rect));
+                close = c.clicked();
             });
         });
+        close |= !open;
         self.movers.rects = rects;
         if build {
             if let Ok(source) = self.movers_source() {

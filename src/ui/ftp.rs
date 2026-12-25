@@ -1,6 +1,8 @@
 //! Screen module `ftp` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{choices, footer, need, settle, Pressed};
+use crate::ui::window_kit as kit;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct FtpState {
@@ -91,132 +93,97 @@ impl Default for FtpState {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_ftp_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
+    fn ftp_step(&self, cols: &[String]) -> Result<TransformStep, String> {
+        let s = &self.ftp;
+        need(cols, &[("open date", &s.opn_col), ("maturity date", &s.mat_col), ("balance", &s.bal_col), ("interest rate", &s.rate_col)])?;
+        if let Some(p) = self.ftp_curve_problem() {
+            return Err(p);
+        }
+        self.tool_step(&ActiveToolModal::FtpCurveMap).ok_or_else(|| "Choose the columns first.".to_string())
+    }
+
+    pub(crate) fn render_ftp_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
+        let mut pressed = Pressed::default();
         let mut open_curves = false;
-        let curve_problem = self.ftp_curve_problem();
-        theme::modal("\u{E538} Automated FTP Yield Curve Tenor Mapper")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Open Date:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("ftp_opn")
-                            .selected_text(&self.ftp.opn_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.ftp.opn_col, c.clone(), c);
-                                }
-                            });
-                        ui.label("Maturity Date:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("ftp_mat")
-                            .selected_text(&self.ftp.mat_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.ftp.mat_col, c.clone(), c);
-                                }
-                            });
+        if self.editing.is_none() {
+            let s = &mut self.ftp;
+            settle(&mut s.opn_col, &cols, &["opndat", "open"]);
+            settle(&mut s.mat_col, &cols, &["matdat", "matur"]);
+            settle(&mut s.bal_col, &cols, &["balance", "outstanding", "amount"]);
+            settle(&mut s.rate_col, &cols, &["rate"]);
+        }
+        let made = self.ftp_step(&cols);
+        let problem = made.as_ref().err().cloned();
+        let view = self.live_step_first(ctx, made.clone(), &["Benchmark_FTP_Rate", "FTP_Spread_Pct", "Annual_FTP_Margin_BDT"]);
+        theme::modal("FTP yield curve mapper").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.ftp;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "ftp_opn", "Open date", &mut s.opn_col, &cols, None);
+                        kit::column_box(&mut c[1], "ftp_mat", "Maturity date", &mut s.mat_col, &cols, None);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Balance Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("ftp_bal")
-                            .selected_text(&self.ftp.bal_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.ftp.bal_col, c.clone(), c);
-                                }
-                            });
-                        ui.label("Int Rate Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("ftp_rt")
-                            .selected_text(&self.ftp.rate_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.ftp.rate_col, c.clone(), c);
-                                }
-                            });
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "ftp_bal", "Balance", &mut s.bal_col, &cols, None);
+                        kit::column_box(&mut c[1], "ftp_rt", "Interest rate", &mut s.rate_col, &cols, None);
                     });
-                    crate::ui::kit::controls::checkbox(ui, 
-                        &mut self.ftp.is_liability,
-                        "Liability Book (Deposits/Borrowings: Spread = FTP Rate - Account Rate)",
-                    );
-                    ui.separator();
-                    ui.strong("Yield curve:");
-                    crate::ui::kit::controls::radio_value(ui, &mut self.ftp.curve_source, CurveSource::Origination, "Stored curves (origination date): each deal's own curve, the latest on or before its open date");
-                    ui.add_enabled_ui(self.ftp.curve_source == CurveSource::Origination, |ui| crate::ui::kit::controls::checkbox(ui, &mut self.ftp.use_earliest, "Use the earliest curve for older deals"));
-                    ui.horizontal_wrapped(|ui| {
-                        crate::ui::kit::controls::radio_value(ui, &mut self.ftp.curve_source, CurveSource::FixedDate, "Stored curve on or before one date:");
-                        ui.add_enabled(self.ftp.curve_source == CurveSource::FixedDate, egui::TextEdit::singleline(&mut self.ftp.fixed_date).hint_text("YYYY-MM-DD").desired_width(theme::GAP_COMBO_NARROW_W));
-                    });
-                    crate::ui::kit::controls::radio_value(ui, &mut self.ftp.curve_source, CurveSource::Typed, "Ad-hoc curve (typed below)");
-                    if self.ftp.curve_source != CurveSource::Typed {
-                        ui.horizontal(|ui| {
-                            ui.label("Currency:");
-                            ui.add(egui::TextEdit::singleline(&mut self.ftp.currency).desired_width(theme::GAP_COMBO_NARROW_W).hint_text("BDT"));
-                            ui.label("Only curves in this currency are used.");
+                    kit::gap(ui);
+                    choices(ui, "The rows are", &mut s.is_liability, &[(true, "Deposits and borrowings"), (false, "Loans and investments")]);
+                    kit::note(ui, if s.is_liability { "Spread = FTP rate \u{2212} account rate." } else { "Spread = account rate \u{2212} FTP rate." });
+                    kit::gap(ui);
+                    choices(ui, "Yield curve", &mut s.curve_source, &[(CurveSource::Origination, "Of each deal's open date"), (CurveSource::FixedDate, "Of one date"), (CurveSource::Typed, "Typed here")]);
+                    if s.curve_source == CurveSource::Typed {
+                        kit::gap(ui);
+                        kit::side_by_side(ui, 2, |c| {
+                            kit::label(&mut c[0], "Tenor (days)");
+                            kit::label(&mut c[1], "FTP rate (%)");
                         });
-                    }
-                    let tk = *theme::tokens(self.dark_mode);
-                    let info = if self.ftp.curve_source == CurveSource::Typed {
-                        None
-                    } else {
-                        let s = &self.ftp.store;
-                        Some(match (s.curves.first(), s.curves.last()) {
-                            (Some(a), Some(b)) => format!("{} curve(s) in portable_data/curves, dated {} to {}.", s.curves.len(), a.date, b.date),
-                            _ => "There are no curves in portable_data/curves yet.".to_string(),
-                        })
-                    };
-                    ui.horizontal_wrapped(|ui| {
-                        if let Some(i) = &info {
-                            ui.label(egui::RichText::new(i).color(tk.muted));
-                        }
-                        if ui.button(format!("{}  Yield curves\u{2026}", theme::ph::CHART_LINE)).clicked() {
-                            open_curves = true;
-                        }
-                    });
-                    if let Some(p) = self.ftp_curve_problem() {
-                        theme::error_label(ui, &p);
-                    }
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        ui.label("Rate between tenor points:");
-                        for m in [FtpInterpolation::Linear, FtpInterpolation::NextPointUp] {
-                            crate::ui::kit::controls::radio_value(ui, &mut self.ftp.interpolation, m, m.label());
-                        }
-                    });
-                    if self.ftp.curve_source == CurveSource::Typed {
-                        ui.label("Below the first point the first rate applies; beyond the last point the last rate. The FTP_Method column shows which rule each row used.");
-                        ui.strong("Benchmark Yield Curve (Tenor Days -> FTP Rate %):");
-                        for pt in &mut self.ftp.curve {
-                            ui.horizontal(|ui| {
-                                ui.label("Tenor Days:");
-                                ui.add(egui::DragValue::new(&mut pt.tenor_days));
-                                ui.label("FTP %:");
-                                ui.add(egui::DragValue::new(&mut pt.ftp_rate).speed(0.05)); // not a size: drag speed
+                        for pt in &mut s.curve {
+                            kit::side_by_side(ui, 2, |c| {
+                                let size = egui::vec2(c[0].available_width(), theme::CONTROL_H);
+                                c[0].add_sized(size, egui::DragValue::new(&mut pt.tenor_days));
+                                c[1].add_sized(size, egui::DragValue::new(&mut pt.ftp_rate).speed(0.05)); // not a size: drag speed
                             });
                         }
+                        kit::note(ui, "Before the first point its rate is used, after the last point the last rate. FTP_Method says which rule each row used.");
                     } else {
-                        ui.label("Rates between a curve's points are interpolated as chosen above; the FTP_Curve_Date column says which curve priced each deal.");
+                        let st = &s.store;
+                        kit::note(
+                            ui,
+                            match (st.curves.first(), st.curves.last()) {
+                                (Some(a), Some(b)) => format!("{} curve(s) in portable_data/curves, dated {} to {}. FTP_Curve_Date says which one priced each deal.", st.curves.len(), a.date, b.date),
+                                _ => "There are no curves in portable_data/curves yet.".to_string(),
+                            },
+                        );
+                        open_curves = theme::xs_button(ui, "Yield curves\u{2026}").clicked();
+                        kit::gap(ui);
+                        kit::side_by_side(ui, 2, |c| {
+                            kit::mono_box(&mut c[0], "Currency", &mut s.currency);
+                            if s.curve_source == CurveSource::FixedDate {
+                                kit::mono_box(&mut c[1], "Curve on or before (YYYY-MM-DD)", &mut s.fixed_date);
+                            }
+                        });
+                        if s.curve_source == CurveSource::Origination {
+                            kit::gap(ui);
+                            crate::ui::kit::controls::checkbox(ui, &mut s.use_earliest, "Use the earliest curve for older deals");
+                        }
                     }
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        let go = ui.add_enabled_ui(curve_problem.is_none(), |ui| theme::primary_button(ui, "\u{E182} Map FTP Rates & Compute MarginF32")).inner;
-                        if go.clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::FtpCurveMap).map(|s| (s, false));
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-            });
+                    kit::gap(ui);
+                    let between = [FtpInterpolation::Linear, FtpInterpolation::NextPointUp].map(|m| (m, m.label().to_string()));
+                    kit::choice_box(ui, "ftp_between", "Rate between two points of the curve", &mut s.interpolation, &between);
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::UNDO, "Add FTP rates", problem.as_deref(), None);
+        });
         if open_curves {
             self.open_yield_curves();
         }
-        ModalOutcome { close: close_modal, step: step_to_apply }
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: if pressed.main { made.ok().map(|s| (s, false)) } else { None } }
     }
 
     /// What is wrong with the curve choice, or `None`: a fixed date that is not a date or that no

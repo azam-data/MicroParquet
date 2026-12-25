@@ -2,6 +2,7 @@
 //! open line and the status bar's "Model: 4 links · 1 broken".
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::jobs::{JobKey, JobKind};
 use polars::prelude::DataType;
 use micro_parquet::model::{self, KeyCheck, KeyPair, Link, LinkStatus, ModelTab, TabInfo, TabKind};
@@ -10,8 +11,6 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
 pub const MODEL_TITLE: &str = "Model";
-pub const LINKS_TITLE: &str = "Links";
-pub const KEY_CHECK_TITLE: &str = "Key check";
 
 /// What the app knows about one link: what the last key check found, and for which state of the two tabs.
 #[derive(Clone, Debug)]
@@ -447,8 +446,8 @@ impl MicroParquetApp {
     pub(crate) fn render_model_no_project_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
         let tk = *theme::tokens(self.dark_mode);
         let mut rects = ModelRects::default();
-        let (mut save, mut close) = (false, false);
-        theme::modal(MODEL_TITLE).default_width(theme::DIALOG_W_PIVOT_CONVERT).show(ctx, |d| {
+        let (mut save, mut close, mut open) = (false, false, true);
+        theme::modal(MODEL_TITLE).small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
                 let m = ui.add(egui::Label::new(egui::RichText::new(model::NO_PROJECT_MESSAGE).color(tk.ink)).wrap());
                 rects.message = Some(m.rect);
@@ -464,6 +463,7 @@ impl MicroParquetApp {
                 });
             });
         });
+        close |= !open;
         self.project.model_ui.rects = rects;
         if save {
             self.active_tool = ActiveToolModal::None;
@@ -633,87 +633,103 @@ impl MicroParquetApp {
         let selected = self.project.model_ui.selected.filter(|i| *i < links.len());
         let plan_sel = self.project.model_ui.plan_selected.filter(|i| *i < self.project.model.plans.len());
         let tabs: Vec<(u64, TabInfo)> = self.tabs.iter().filter_map(|t| self.model_tab_info(t.id).map(|i| (t.id, i))).collect();
-        let title = format!("{}  {}", theme::ph::LINK, LINKS_TITLE);
-        let _ = &title;
-        theme::modal(crate::ui::model_flow::MODEL_SETUP_TITLE).default_width(theme::DIALOG_W_MODEL_FLOW).show(ctx, |d| {
-            d.body(|ui| {
-                self.model_flow_header(ui, micro_parquet::workspace::ModelStep::Links);
+        let mut nav = self.flow_nav(micro_parquet::workspace::ModelStep::Links);
+        crate::ui::model_flow::setup_window(nav.current).show(ctx, |d| {
+            d.split(Some(theme::NAV_W), false, |ui| nav.draw(ui), |ui| {
                 if let Some(dr) = draft.as_mut() {
                     self.model_draft_form(ui, dr, &tabs, &mut rects, &tk);
                     return;
                 }
-                ui.add(egui::Label::new(egui::RichText::new("A link joins a data tab to a lookup tab on 1 to 3 key columns. Keys must be unique in the lookup; the Key check step lists any that are not.").color(tk.muted)).wrap());
-                ui.add_space(theme::SPACE_S);
-                if links.is_empty() {
-                    ui.label(egui::RichText::new("No links yet. Add one to use a lookup tab's columns in a pivot or chart.").color(tk.muted));
-                }
-                let plans = self.project.model.plans.clone();
-                if !links.is_empty() {
-                    egui::ScrollArea::both().id_salt("model_links").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
-                        egui::Grid::new("model_links_grid").striped(true).num_columns(5).spacing([theme::SPACE_M, theme::SPACE_XS]).show(ui, |ui| {
-                            for h in ["Data tab", "Key columns", "Lookup tab", "Key columns", "Status"] {
-                                ui.label(theme::bold(h).color(tk.ink));
-                            }
-                            ui.end_row();
-                            for (i, l) in links.iter().enumerate() {
-                                let r = ui.selectable_label(selected == Some(i), self.model_tab_title(&l.data_tab));
-                                rects.rows.push((i, r.rect));
-                                if r.clicked() {
-                                    select = Some(i);
-                                }
-                                ui.label(model::key_columns_text(l, true));
-                                ui.label(self.model_tab_title(&l.lookup_tab));
-                                ui.label(model::key_columns_text(l, false));
-                                let st = self.model_status_of(l);
-                                let colour = if st.is_broken() { tk.danger } else if matches!(st, LinkStatus::OkUnmatched(_)) { tk.warning } else if st == LinkStatus::Ok { tk.success } else { tk.muted };
-                                let s = ui.add(egui::Label::new(theme::semibold(st.text()).color(colour)).wrap());
-                                rects.statuses.push((i, s.rect));
-                                ui.end_row();
-                            }
-                        });
+                ui.horizontal(|ui| {
+                    ui.label(theme::semibold("Links").color(tk.ink));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let r = kit::small_button(ui, "Remove link", selected.is_some(), "Pick a link in the table first.");
+                        rects.buttons.push(("Remove".to_string(), r.rect));
+                        remove = r.clicked();
+                        let e = kit::small_button(ui, "Edit link", selected.is_some(), "Pick a link in the table first.");
+                        rects.buttons.push(("Edit".to_string(), e.rect));
+                        if e.clicked() {
+                            start = Some(selected);
+                        }
+                        let a = theme::xs_button(ui, "Add link");
+                        rects.buttons.push(("Add".to_string(), a.rect));
+                        if a.clicked() {
+                            start = Some(None);
+                        }
                     });
+                });
+                kit::note(ui, "A link lets a pivot or chart use the lookup table's columns. It joins 1 to 3 key columns, and each key may appear only once in the lookup table.");
+                kit::gap(ui);
+                if links.is_empty() {
+                    kit::strip(ui, kit::Tone::Look, "No links yet. Add one to use a lookup table's columns in a pivot or chart.");
+                } else {
+                    let lines: Vec<Vec<kit::Cell>> = links
+                        .iter()
+                        .map(|l| {
+                            let st = self.model_status_of(l);
+                            let check = if st.is_broken() { kit::Cell::toned(st.text(), kit::Tone::Stopped) } else if matches!(st, LinkStatus::OkUnmatched(_)) { kit::Cell::toned(st.text(), kit::Tone::Look) } else if st == LinkStatus::Ok { kit::Cell::toned(st.text(), kit::Tone::Good) } else { kit::Cell::muted(st.text()) };
+                            vec![kit::Cell::text(self.model_tab_title(&l.data_tab)), kit::Cell::mono(model::key_columns_text(l, true)), kit::Cell::text(self.model_tab_title(&l.lookup_tab)), kit::Cell::mono(model::key_columns_text(l, false)), check]
+                        })
+                        .collect();
+                    let g = kit::grid(ui, &["Data table", "Key columns", "Lookup table", "Key columns", "Check"], &lines, selected);
+                    if g.clicked.is_some() {
+                        select = g.clicked;
+                    }
+                    for (i, row) in g.cells.iter().enumerate() {
+                        if let (Some(first), Some(last)) = (row.first(), row.last()) {
+                            rects.rows.push((i, *first));
+                            rects.statuses.push((i, *last));
+                        }
+                    }
                 }
                 // Phase 11: the budget and target tables
-                ui.add_space(theme::SPACE_M);
-                ui.separator();
-                ui.label(egui::RichText::new("BUDGET AND TARGET TABLES").size(theme::TEXT_LABEL).color(tk.muted).strong());
-                ui.add(egui::Label::new(egui::RichText::new("A plan table has one row per month and key (for example Product), with an amount column such as Budget. Link it to a data tab, then add a budget / target measure in Model \u{25b8} Measures to compare actuals with it in pivots, charts and KPI cards.").size(theme::TEXT_LABEL).color(tk.muted)).wrap());
-                if plans.is_empty() {
-                    ui.label(egui::RichText::new("No budget or target table yet.").color(tk.muted));
-                }
-                for (i, p) in plans.iter().enumerate() {
-                    let keys: Vec<String> = p.keys.iter().map(|k| if k.data == k.lookup { k.data.clone() } else { format!("{} = {}", k.data, k.lookup) }).collect();
-                    let text = format!("{} \u{2190} {}  (month {}; keys {})", self.model_tab_title(&p.data_tab), self.model_tab_title(&p.plan_tab), p.month_column, keys.join(", "));
-                    let r = ui.selectable_label(plan_sel == Some(i), text);
-                    rects.buttons.push((format!("Plan {}", i + 1), r.rect));
-                    if r.clicked() {
-                        plan_select = Some(i);
-                    }
-                    let why = self.project.model_ui.scope.as_ref().and_then(|c| c.plans.iter().find(|x| x.link == *p)).and_then(|x| x.refusal.clone());
-                    if let Some(w) = why {
-                        ui.add(egui::Label::new(egui::RichText::new(w).size(theme::TEXT_LABEL).color(tk.danger)).wrap());
-                    }
-                }
-                ui.horizontal_wrapped(|ui| {
-                let ap = ui.button("Add budget table");
-                rects.buttons.push(("Add budget table".to_string(), ap.rect));
-                if ap.clicked() {
-                    start_plan = Some(None);
-                }
-                let ep = ui.add_enabled(plan_sel.is_some(), egui::Button::new("Edit budget table"));
-                rects.buttons.push(("Edit budget table".to_string(), ep.rect));
-                if ep.clicked() {
-                    start_plan = Some(plan_sel);
-                }
-                let rp = ui.add_enabled(plan_sel.is_some(), egui::Button::new("Remove budget table"));
-                rects.buttons.push(("Remove budget table".to_string(), rp.rect));
-                remove_plan = rp.clicked();
+                kit::gap(ui);
+                ui.horizontal(|ui| {
+                    ui.label(theme::semibold("Budget and target tables").color(tk.ink));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let rp = kit::small_button(ui, "Remove budget table", plan_sel.is_some(), "Pick a budget table first.");
+                        rects.buttons.push(("Remove budget table".to_string(), rp.rect));
+                        remove_plan = rp.clicked();
+                        let ep = kit::small_button(ui, "Edit budget table", plan_sel.is_some(), "Pick a budget table first.");
+                        rects.buttons.push(("Edit budget table".to_string(), ep.rect));
+                        if ep.clicked() {
+                            start_plan = Some(plan_sel);
+                        }
+                        let ap = theme::xs_button(ui, "Add budget table");
+                        rects.buttons.push(("Add budget table".to_string(), ap.rect));
+                        if ap.clicked() {
+                            start_plan = Some(None);
+                        }
+                    });
                 });
+                kit::note(ui, "One row per month and key (for example Product), with an amount column such as Budget. Link it to a data table, then add a budget / target measure to compare actuals with it.");
+                kit::gap(ui);
+                let plans = self.project.model.plans.clone();
+                if plans.is_empty() {
+                    kit::note(ui, "No budget or target table yet.");
+                } else {
+                    let lines: Vec<Vec<kit::Cell>> = plans
+                        .iter()
+                        .map(|p| {
+                            let keys: Vec<String> = p.keys.iter().map(|k| if k.data == k.lookup { k.data.clone() } else { format!("{} = {}", k.data, k.lookup) }).collect();
+                            let why = self.project.model_ui.scope.as_ref().and_then(|c| c.plans.iter().find(|x| x.link == *p)).and_then(|x| x.refusal.clone());
+                            vec![kit::Cell::text(self.model_tab_title(&p.data_tab)), kit::Cell::text(self.model_tab_title(&p.plan_tab)), kit::Cell::mono(&p.month_column), kit::Cell::mono(keys.join(", ")), why.map_or_else(|| kit::Cell::toned("OK", kit::Tone::Good), |w| kit::Cell::toned(w, kit::Tone::Stopped))]
+                        })
+                        .collect();
+                    let g = kit::grid(ui, &["Data table", "Plan table", "Month column", "Keys", "Check"], &lines, plan_sel);
+                    if g.clicked.is_some() {
+                        plan_select = g.clicked;
+                    }
+                    for (i, row) in g.cells.iter().enumerate() {
+                        if let Some(first) = row.first() {
+                            rects.buttons.push((format!("Plan {}", i + 1), *first));
+                        }
+                    }
+                }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
+            d.footer_note(crate::ui::model_flow::SAVED_WITH, |ui| {
                     if draft.is_some() {
-                        let ok = theme::primary_button(ui, "OK");
+                        let ok = theme::primary_button(ui, if draft.as_ref().is_some_and(|d| d.plan) { "Save budget table" } else { "Save link" });
                         rects.buttons.push(("OK".to_string(), ok.rect));
                         commit = ok.clicked();
                         let c = ui.button("Cancel");
@@ -721,26 +737,13 @@ impl MicroParquetApp {
                         cancel_draft = c.clicked();
                     } else {
                         self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::Links);
-                        let a = theme::primary_button(ui, "Add");
-                        rects.buttons.push(("Add".to_string(), a.rect));
-                        if a.clicked() {
-                            start = Some(None);
-                        }
-                        let e = ui.add_enabled(selected.is_some(), egui::Button::new("Edit"));
-                        rects.buttons.push(("Edit".to_string(), e.rect));
-                        if e.clicked() {
-                            start = Some(selected);
-                        }
-                        let r = ui.add_enabled(selected.is_some(), egui::Button::new("Remove"));
-                        rects.buttons.push(("Remove".to_string(), r.rect));
-                        remove = r.clicked();
                         let c = ui.button("Close");
                         rects.buttons.push(("Close".to_string(), c.rect));
                         close = c.clicked();
                     }
-                });
             });
         });
+        self.flow_done(nav);
         self.project.model_ui.rects = rects;
         if commit {
             if let Some(d) = draft.take() {
@@ -899,7 +902,6 @@ impl MicroParquetApp {
         let mut copy: Option<usize> = None;
         let mut set_value: Option<(usize, Option<String>)> = None;
         let links = self.project.model.links.clone();
-        let title = format!("{}  {}", theme::ph::LINK, KEY_CHECK_TITLE);
         let values: Vec<Vec<String>> = links
             .iter()
             .map(|l| {
@@ -909,10 +911,9 @@ impl MicroParquetApp {
                     .unwrap_or_default()
             })
             .collect();
-        let _ = &title;
-        theme::modal(crate::ui::model_flow::MODEL_SETUP_TITLE).default_width(theme::DIALOG_W_MODEL_FLOW).show(ctx, |d| {
-            d.body(|ui| {
-                self.model_flow_header(ui, micro_parquet::workspace::ModelStep::KeyCheck);
+        let mut nav = self.flow_nav(micro_parquet::workspace::ModelStep::KeyCheck);
+        crate::ui::model_flow::setup_window(nav.current).show(ctx, |d| {
+            d.split(Some(theme::NAV_W), false, |ui| nav.draw(ui), |ui| {
                 if links.is_empty() {
                     ui.label(egui::RichText::new("The model has no links yet. Go back to the Links step to make one.").color(tk.muted));
                 }
@@ -993,15 +994,14 @@ impl MicroParquetApp {
                     ui.separator();
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
+            d.footer_note(crate::ui::model_flow::SAVED_WITH, |ui| {
                     self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::KeyCheck);
                     let c = ui.button("Close");
                     rects.buttons.push(("Close".to_string(), c.rect));
                     close = c.clicked();
-                });
             });
         });
+        self.flow_done(nav);
         self.project.model_ui.rects = rects;
         if let Some((i, v)) = set_value {
             if let Some(l) = self.project.model.links.get_mut(i) {

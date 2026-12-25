@@ -3,6 +3,7 @@
 //! materiality thresholds; the tool makes the variance table and the commentary as two tabs.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::models::MomView;
 use micro_parquet::mom::{mom_formats, MomSpec, COMMENTARY_COLUMN};
 
@@ -130,98 +131,70 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_mom_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
-        let mut close = false;
-        let mut build = false;
+        let (mut open, mut close, mut build) = (true, false, false);
         let mut rects = MomRects::default();
         self.mom_pick_columns();
-        let problem = self.mom_sources().err();
+        let made = self.mom_sources();
+        let problem = made.as_ref().err().cloned();
+        // the variance table is the one shown: the commentary and the bridge are worked out from it
+        let view = self.live_result(ctx, made.and_then(|tabs| Ok((tabs.into_iter().nth(1).map(|(_, s)| s).ok_or("Choose the two months.")?, mom_formats(&self.mom_spec()?)))));
         let title = format!("{}  MoM variance", theme::ph::CHART_LINE);
-        theme::modal(&title).default_width(theme::MIGRATION_DIALOG_W).show(ctx, |d| {
-            d.body(|ui| {
-                if self.tabs.len() < 2 {
-                    ui.label("Open the previous month and the current month in two tabs first.");
-                    return;
-                }
-                let titles: Vec<String> = self.tabs.iter().map(|t| t.title.clone()).collect();
-                let common = self.mom_common_columns();
-                egui::Grid::new("mom_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    let mut pick_tab = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut usize| {
-                        ui.label(label);
-                        let r = crate::ui::kit::controls::combo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(titles.get(*cur).cloned().unwrap_or_default()).show_ui(ui, |ui| {
-                            for (i, t) in titles.iter().enumerate() {
-                                ui.selectable_value(cur, i, t);
-                            }
-                        });
-                        rects.combos.push((label.to_string(), r.response.rect));
-                        ui.end_row();
-                    };
-                    pick_tab(ui, "Previous-month tab:", "mom_prev", &mut self.mom.prev_tab);
-                    pick_tab(ui, "Current-month tab:", "mom_curr", &mut self.mom.curr_tab);
-                    let mut pick_col = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut String, optional: bool| {
-                        ui.label(label);
-                        let shown = if cur.is_empty() { if optional { "(none)".to_string() } else { "Choose\u{2026}".to_string() } } else { cur.clone() };
-                        let r = crate::ui::kit::controls::combo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
-                            if optional {
-                                ui.selectable_value(cur, String::new(), "(none)");
-                            }
-                            for c in &common {
-                                ui.selectable_value(cur, c.clone(), c);
-                            }
-                        });
-                        rects.combos.push((label.to_string(), r.response.rect));
-                        ui.end_row();
-                    };
-                    pick_col(ui, "Key:", "mom_key1", &mut self.mom.key1, false);
-                    pick_col(ui, "Second key (optional):", "mom_key2", &mut self.mom.key2, true);
-                    pick_col(ui, "Balance:", "mom_bal", &mut self.mom.bal, false);
-                    pick_col(ui, "Rate % (optional):", "mom_rate", &mut self.mom.rate, true);
-                    pick_col(ui, "Account count (optional):", "mom_cnt", &mut self.mom.count, true);
-                    ui.label("Material when the balance moves by:");
-                    ui.horizontal(|ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.mom.amount_text).desired_width(theme::CF_DEFAULT_W));
-                        rects.fields.push(("Amount".to_string(), r.rect));
-                        let cur = self.mom.scale;
-                        let r = crate::ui::kit::controls::combo::from_id_salt("mom_scale").selected_text(cur.label()).show_ui(ui, |ui| {
-                            for f in NumberDisplayFormat::all() {
-                                ui.selectable_value(&mut self.mom.scale, *f, f.label());
-                            }
-                        });
-                        rects.combos.push(("Scale".to_string(), r.response.rect));
-                    });
-                    ui.end_row();
-                    ui.label("or by this share of last month:");
-                    ui.horizontal(|ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.mom.pct_text).desired_width(theme::CF_DEFAULT_W));
-                        rects.fields.push(("Percent".to_string(), r.rect));
-                        ui.label("%");
-                    });
-                    ui.end_row();
-                });
-                if let Some(p) = &problem {
-                    ui.add_space(theme::SPACE_S);
-                    theme::error_label(ui, p);
-                }
-                ui.add_space(theme::SPACE_S);
-                ui.add(egui::Label::new(egui::RichText::new("The tool makes three tabs: the variance table (balance, rate and annual interest of each month, the interest change split into volume, rate and mix effects) and the commentary (one sentence per material key, from fixed templates) and the bridge (the interest change as volume, mix and rate that add up exactly, or the change of balance by key; draw it with Chart this). The thresholds are saved with the tabs.").color(tk.muted).size(theme::TEXT_LABEL)).wrap());
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if self.tabs.len() >= 2 {
-                        let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Build MoM variance")).inner;
-                        rects.buttons.push(("Build MoM variance".to_string(), b.rect));
-                        if b.clicked() {
-                            build = true;
-                        }
+        theme::modal(&title).large().open(&mut open).show(ctx, |d| {
+            let titles: Vec<(usize, String)> = self.tabs.iter().enumerate().map(|(i, t)| (i, t.title.clone())).collect();
+            let common = self.mom_common_columns();
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if titles.len() < 2 {
+                        kit::strip(ui, kit::Tone::Look, "Open the previous month and the current month in two tabs first.");
+                        return;
                     }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
+                    kit::side_by_side(ui, 2, |cols| {
+                        let r = kit::choice_box(&mut cols[0], "mom_prev", "Previous month", &mut self.mom.prev_tab, &titles);
+                        rects.combos.push(("Previous-month tab:".to_string(), r.rect));
+                        let r = kit::choice_box(&mut cols[1], "mom_curr", "Current month", &mut self.mom.curr_tab, &titles);
+                        rects.combos.push(("Current-month tab:".to_string(), r.rect));
+                    });
+                    kit::gap(ui);
+                    let mut pick = |ui: &mut egui::Ui, name: &str, id: &str, cur: &mut String, optional: bool| {
+                        let r = kit::column_box(ui, id, name, cur, &common, optional.then_some(kit::words::NONE));
+                        rects.combos.push((format!("{name}:"), r.rect));
+                    };
+                    kit::side_by_side(ui, 2, |cols| {
+                        pick(&mut cols[0], "Key", "mom_key1", &mut self.mom.key1, false);
+                        pick(&mut cols[1], "Second key (optional)", "mom_key2", &mut self.mom.key2, true);
+                    });
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 3, |cols| {
+                        pick(&mut cols[0], "Balance", "mom_bal", &mut self.mom.bal, false);
+                        pick(&mut cols[1], "Rate % (optional)", "mom_rate", &mut self.mom.rate, true);
+                        pick(&mut cols[2], "Account count (optional)", "mom_cnt", &mut self.mom.count, true);
+                    });
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 3, |cols| {
+                        rects.fields.push(("Amount".to_string(), kit::mono_box(&mut cols[0], "Material when it moves by", &mut self.mom.amount_text).rect));
+                        let units: Vec<(NumberDisplayFormat, String)> = NumberDisplayFormat::all().iter().map(|f| (*f, f.label().to_string())).collect();
+                        rects.combos.push(("Scale".to_string(), kit::choice_box(&mut cols[1], "mom_scale", "In", &mut self.mom.scale, &units).rect));
+                        rects.fields.push(("Percent".to_string(), kit::mono_box(&mut cols[2], "or by % of last month", &mut self.mom.pct_text).rect));
+                    });
+                    kit::gap(ui);
+                    kit::note(ui, "Makes three tabs. Variance: balance, rate and yearly interest of each month, with the change split into volume, rate and mix. Commentary: one sentence for each material key. Bridge: the parts that add up to the change (draw it with Chart this).");
+                },
+                |ui| view.show_with(ui, |r| format!("Variance table: {} rows", kit::number(r.rows_after))),
+            );
+            d.footer_note("Opens three new tabs. Nothing else changes.", |ui| {
+                if titles.len() >= 2 {
+                    let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Build MoM variance")).inner.on_disabled_hover_text(problem.clone().unwrap_or_default());
+                    rects.buttons.push(("Build MoM variance".to_string(), b.rect));
+                    build = b.clicked();
+                }
+                let c = ui.button(kit::words::CANCEL);
+                rects.buttons.push(("Cancel".to_string(), c.rect));
+                close = c.clicked();
             });
         });
+        close |= !open;
         self.mom.rects.combos = rects.combos;
         self.mom.rects.fields = rects.fields;
         self.mom.rects.buttons = rects.buttons;

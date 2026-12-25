@@ -149,16 +149,12 @@ fn l1_export_to_excel_writes_an_xlsx_with_its_extension_on_a_plain_tab_and_a_piv
 }
 
 #[test]
-fn l1_export_to_pdf_asks_the_options_first_and_writes_a_pdf_with_its_extension() {
+fn l1_export_to_pdf_writes_a_pdf_with_its_extension() {
     for pivot in [false, true] {
         let (mut app, out, _) = app_with("l1pdf", pivot);
         let asked = answer_saves(&out);
         app.export.multi_checks = vec![true; app.tabs.len()];
         app.run_guarded_export(GuardedExport::MultiPdf);
-        finish(&mut app);
-        assert!(app.export.pdf_options.is_some(), "the options dialog comes before the save dialog");
-        assert!(asked.borrow().is_empty(), "no save dialog yet");
-        app.confirm_pdf_options();
         finish(&mut app);
         set_save_hook(None);
         assert_eq!(asked.borrow().len(), 1);
@@ -230,16 +226,10 @@ fn l3_the_suggested_names_follow_the_tab_title_or_the_pdf_title() {
     // PDF without a title: the tab's title
     app.run_guarded_export(GuardedExport::MultiPdf);
     finish(&mut app);
-    app.confirm_pdf_options();
-    finish(&mut app);
     assert_eq!(asked.borrow().last().map(|s| s.default_name.clone()).as_deref(), Some("Pivot_ Branch.pdf"));
     // PDF with a title: the title
+    app.settings.pdf_title = "ALCO pack: Nov 2026".to_string();
     app.run_guarded_export(GuardedExport::MultiPdf);
-    finish(&mut app);
-    if let Some(o) = app.export.pdf_options.as_mut() {
-        o.title = "ALCO pack: Nov 2026".to_string();
-    }
-    app.confirm_pdf_options();
     finish(&mut app);
     assert_eq!(asked.borrow().last().map(|s| s.default_name.clone()).as_deref(), Some("ALCO pack_ Nov 2026.pdf"));
     // several tabs ticked: "<first tab title> and N more" for Excel, and for a PDF without a title
@@ -251,12 +241,8 @@ fn l3_the_suggested_names_follow_the_tab_title_or_the_pdf_title() {
     app.run_guarded_export(GuardedExport::MultiXlsx);
     finish(&mut app);
     assert_eq!(asked.borrow().last().map(|s| s.default_name.clone()).as_deref(), Some("Pivot_ Branch and 2 more.xlsx"));
+    app.settings.pdf_title = String::new();
     app.run_guarded_export(GuardedExport::MultiPdf);
-    finish(&mut app);
-    if let Some(o) = app.export.pdf_options.as_mut() {
-        o.title = String::new();
-    }
-    app.confirm_pdf_options();
     finish(&mut app);
     set_save_hook(None);
     assert_eq!(asked.borrow().last().map(|s| s.default_name.clone()).as_deref(), Some("Pivot_ Branch and 2 more.pdf"));

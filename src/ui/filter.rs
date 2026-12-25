@@ -1,6 +1,7 @@
 //! Screen module `filter`: the multi-condition filter editor (Phase 3 T1).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 /// State of the filter editor.
 pub struct FilterState {
@@ -252,12 +253,16 @@ impl MicroParquetApp {
         let mut value_boxes: Vec<(usize, u8, egui::Rect)> = Vec::new();
         let mut list_buttons: Vec<(usize, u8, egui::Rect)> = Vec::new();
         let mut col_boxes: Vec<(usize, egui::Rect)> = Vec::new();
+        let mut open = true;
         let title = if editing.is_some() {
             "\u{E30C}  Edit filter"
         } else {
             "\u{E30C}  Filter rows"
         };
-        theme::modal(title).default_width(theme::DIALOG_W_FILTER).show(ctx, |d| {
+        let step = TransformStep::FilterGroup { conditions: self.filter.conditions.clone(), join: self.filter.join, keep_matching: self.filter.keep };
+        let problem = filter_problem(&self.filter.conditions);
+        let view = self.live_step(ctx, problem.clone().map_or(Ok(step), Err));
+        theme::modal(title).medium().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
             d.body(|ui| {
                 let mut remove: Option<usize> = None;
                 for (i, c) in self.filter.conditions.iter_mut().enumerate() {
@@ -435,30 +440,24 @@ impl MicroParquetApp {
                     };
                     self.filter.conditions.push(c);
                 }
-                ui.add_space(theme::SPACE_S);
-                ui.horizontal(|ui| {
-                    ui.label("Rows must meet");
-                    crate::ui::kit::controls::radio_value(ui, &mut self.filter.join, GroupJoin::And, "all conditions (and)");
-                    crate::ui::kit::controls::radio_value(ui, &mut self.filter.join, GroupJoin::Or, "any condition (or)");
+                kit::gap(ui);
+                kit::side_by_side(ui, 2, |cols| {
+                    if let [a, b] = cols {
+                        kit::switch(a, "Rows must meet", &mut self.filter.join, &[(GroupJoin::And, "All conditions"), (GroupJoin::Or, "Any condition")]);
+                        kit::switch(b, "Matching rows", &mut self.filter.keep, &[(true, "Keep them"), (false, "Delete them")]);
+                    }
                 });
-                ui.horizontal(|ui| {
-                    crate::ui::kit::controls::radio_value(ui, &mut self.filter.keep, true, "Keep matching rows");
-                    crate::ui::kit::controls::radio_value(ui, &mut self.filter.keep, false, "Delete matching rows");
-                });
-                let problem = filter_problem(&self.filter.conditions);
-                if let Some(p) = &problem {
-                    theme::warning_label(ui, p);
-                }
+                kit::gap(ui);
+                view.show_with(ui, |r| format!("{} of {} rows stay", kit::number(r.rows_after), kit::number(r.rows_before)));
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
+            d.footer_note(kit::words::UNDO, |ui| {
                     let problem = filter_problem(&self.filter.conditions);
                     let step = TransformStep::FilterGroup {
                         conditions: self.filter.conditions.clone(),
                         join: self.filter.join,
                         keep_matching: self.filter.keep,
                     };
-                    let apply_label = if editing.is_some() { "\u{E182}  Save filter" } else { "\u{E182}  Apply to current tab" };
+                    let apply_label = if editing.is_some() { "Save filter" } else { "Apply filter" };
                     let apply = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, apply_label)).inner;
                     if apply.clicked() {
                         match editing {
@@ -468,7 +467,7 @@ impl MicroParquetApp {
                         close_modal = true;
                     }
                     if editing.is_none() {
-                        let newtab = ui.add_enabled(problem.is_none(), egui::Button::new("\u{E3D4}  Open filtered view in new tab"));
+                        let newtab = ui.add_enabled(problem.is_none(), egui::Button::new("Open in new tab"));
                         if newtab.clicked() {
                             step_to_apply = Some((step, true));
                             close_modal = true;
@@ -477,7 +476,6 @@ impl MicroParquetApp {
                     if ui.button("Cancel").clicked() {
                         close_modal = true;
                     }
-                });
             });
         });
         self.picker = picker;
@@ -494,6 +492,6 @@ impl MicroParquetApp {
         if let Some((i, step)) = replace {
             self.replace_step_in_active_tab(i, step, "Filter updated.");
         }
-        ModalOutcome { close: close_modal, step: step_to_apply }
+        ModalOutcome { close: close_modal || !open, step: step_to_apply }
     }
 }

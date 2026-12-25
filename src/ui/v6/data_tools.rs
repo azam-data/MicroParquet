@@ -4,11 +4,13 @@
 
 use crate::app::{ActiveToolModal, MicroParquetApp};
 use crate::ui::theme;
+use crate::ui::window_kit as kit;
 use crate::ui::ModalOutcome;
 use micro_parquet::commands::CommandId;
 use micro_parquet::engine::{apply_steps_to, compile_tab_lazy};
 use micro_parquet::models::{grid_cell_text, SqlJoinKind, TabSource, TransformStep};
 use micro_parquet::table_steps::{self as ts, KeepWhich, WindowFunc};
+use micro_parquet::window_preview::Outcome;
 use polars::prelude::*;
 
 /// The most rows the preview of a window step reads (a rank needs every row).
@@ -19,9 +21,8 @@ pub(super) const BIN_PRESETS: [(&str, &str); 2] = [("Balance tiers", "25000000, 
 
 pub mod words {
     pub const APPLY_COLUMN: &str = "Apply & Add Column";
-    pub const APPLY: &str = "Apply";
-    pub const CANCEL: &str = "Cancel";
-    pub const NOTE: &str = "Non-destructive: adds a replayable step to the query pipeline.";
+    pub const CANCEL: &str = crate::ui::window_kit::words::CANCEL;
+    pub const NOTE: &str = crate::ui::window_kit::words::UNDO;
     pub const PREVIEW: &str = "LIVE 6-ROW OUTPUT PREVIEW";
     pub const EXPRESSION: &str = "Expression";
     pub const NO_EXPRESSION: &str = "Type an expression, or click a field above to start one.";
@@ -66,9 +67,7 @@ pub struct DataToolState {
 fn title(kind: CommandId) -> &'static str {
     match kind {
         CommandId::AppendTabs => "Append (Stack)",
-        CommandId::KeepTopRows => "Keep top rows",
-        CommandId::KeepBottomRows => "Keep bottom rows",
-        CommandId::KeepRowRange => "Keep a range of rows",
+        CommandId::KeepTopRows | CommandId::KeepBottomRows | CommandId::KeepRowRange => "Keep rows",
         CommandId::Unpivot => "Unpivot columns",
         CommandId::SplitColumn => "Split Column",
         CommandId::CalcColumn => "Add Column \u{b7} Calculated Column",
@@ -80,33 +79,12 @@ fn title(kind: CommandId) -> &'static str {
     }
 }
 
-/// True for the tools that show the preview.
-fn previews(kind: CommandId) -> bool {
-    matches!(kind, CommandId::SplitColumn | CommandId::CalcColumn | CommandId::BinColumn | CommandId::IndexColumn | CommandId::DuplicateColumn | CommandId::WindowColumn)
-}
-
 pub(super) fn unused(columns: &[(String, DataType)], wanted: &str) -> String {
     let taken = |n: &str| columns.iter().any(|(c, _)| c == n);
     if !taken(wanted) {
         return wanted.to_string();
     }
     (2..).map(|i| format!("{wanted}_{i}")).find(|n| !taken(n)).unwrap_or_default()
-}
-
-fn combo(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, options: &[String]) {
-    ui.label(label);
-    crate::ui::kit::controls::combo::from_id_salt(id).selected_text(if value.is_empty() { "(none)" } else { value.as_str() }).show_ui(ui, |ui| {
-        for o in options {
-            ui.selectable_value(value, o.clone(), if o.is_empty() { "(none)" } else { o.as_str() });
-        }
-    });
-    ui.end_row();
-}
-
-fn field(ui: &mut egui::Ui, label: &str, value: &mut String) {
-    ui.label(label);
-    ui.add(egui::TextEdit::singleline(value).desired_width(theme::FIELD_W_SORT_COLUMN));
-    ui.end_row();
 }
 
 fn whole(text: &str, what: &str) -> Result<i64, String> {
@@ -368,67 +346,52 @@ impl MicroParquetApp {
         if super::add_column::is_add_column(kind) {
             return self.render_add_column(ctx, kind);
         }
-        let tk = *theme::tokens(self.dark_mode);
         let mut state = std::mem::take(&mut self.data_tool);
         let tabs: Vec<(usize, String)> = self.tabs.iter().enumerate().filter(|(i, _)| *i != self.active_tab).map(|(i, t)| (i, t.title.clone())).collect();
-        let table = self.tabs.get(self.active_tab).map(|t| t.title.clone()).unwrap_or_default();
         let append = kind == CommandId::AppendTabs;
-        let built = if append { None } else { Some(state.build()) };
-        if previews(kind) {
-            if let Some(Ok(step)) = &built {
-                let key = format!("{step:?}");
-                if state.preview.as_ref().is_none_or(|(k, _)| *k != key) {
-                    let rows = state.rows_for(step, self);
-                    state.preview = Some((key, rows));
-                }
+        let made: Result<Outcome, String> = if append { self.append_source(state.other_tab).map(|(_, s, _)| Outcome::Table(Box::new(s))) } else { state.build().map(Outcome::Step) };
+        let problem = made.as_ref().err().cloned();
+        let view = self.live(ctx, made);
+        let other = tabs.iter().find(|(i, _)| *i == state.other_tab).map(|(_, t)| t.clone()).unwrap_or_default();
+        let (mut open, mut cancel, mut go) = (true, false, false);
+        let main = match kind {
+            CommandId::AppendTabs => "Append the rows".to_string(),
+            CommandId::Unpivot => {
+                let n = if state.others { state.columns.len() - state.picked.len().min(state.columns.len()) } else { state.picked.len() };
+                format!("Unpivot {n} column{}", if n == 1 { "" } else { "s" })
             }
-        }
-        let width = if previews(kind) { theme::DIALOG_W_PIVOT } else { theme::DIALOG_W_ABOUT };
-        let (mut close, mut go) = (false, false);
-        theme::modal(title(kind)).subtitle(format!("Table: {table}")).default_width(width).show(ctx, |d| {
-            let content = |ui: &mut egui::Ui| {
-                if previews(kind) {
-                    ui.columns(2, |cols| {
-                        if let [left, right] = cols {
-                            form(left, &mut state, kind, &tabs, &tk);
-                            preview(right, &state, built.as_ref(), &tk);
-                        }
-                    });
-                } else {
-                    form(ui, &mut state, kind, &tabs, &tk);
-                    if let Some(Err(why)) = &built {
-                        theme::error_label(ui, why);
-                    }
-                }
-            };
-            // only the list of columns can be longer than the window
-            if kind == CommandId::Unpivot {
-                d.body_scroll(content);
+            CommandId::SplitColumn => "Split column".to_string(),
+            _ => "Keep rows".to_string(),
+        };
+        let halves = matches!(kind, CommandId::Unpivot | CommandId::SplitColumn);
+        let window = theme::modal(title(kind)).beside(self.table_beside()).open(&mut open);
+        let says = |r: &kit::Drawn| match kind {
+            CommandId::AppendTabs => format!("{} rows: {} from this table, {} from {other}", kit::number(r.rows_after), kit::number(r.rows_before), kit::number(r.rows_after.saturating_sub(r.rows_before))),
+            CommandId::KeepTopRows | CommandId::KeepBottomRows | CommandId::KeepRowRange => format!("{} of {} rows stay", kit::number(r.rows_after), kit::number(r.rows_before)),
+            CommandId::Unpivot => format!("{} rows become {}", kit::number(r.rows_before), kit::number(r.rows_after)),
+            _ => format!("{} rows, {} new columns", kit::number(r.rows_after), r.new_columns),
+        };
+        if halves { window.large() } else { window.medium() }.show(ctx, |d| {
+            if halves {
+                d.split(None, true, |ui| form(ui, &mut state, kind, &tabs), |ui| view.show_with(ui, says));
             } else {
-                d.body(content);
-            }
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let ready = if append { tabs.iter().any(|(i, _)| *i == state.other_tab) } else { matches!(built, Some(Ok(_))) };
-                    let label = words::APPLY;
-                    if ui.add_enabled_ui(ready, |ui| theme::primary_button(ui, label)).inner.clicked() {
-                        go = true;
-                    }
-                    if ui.button(words::CANCEL).clicked() {
-                        close = true;
-                    }
-                    if !append {
-                        ui.label(egui::RichText::new(words::NOTE).size(theme::TEXT_LABEL).color(tk.muted));
-                    }
+                d.body(|ui| {
+                    form(ui, &mut state, kind, &tabs);
+                    kit::gap(ui);
+                    view.show_with(ui, says);
                 });
+            }
+            d.footer_note(if append { kit::words::NEW_TAB } else { kit::words::UNDO }, |ui| {
+                go = kit::main_button(ui, &main, problem.as_deref());
+                cancel = ui.button(words::CANCEL).clicked();
             });
         });
+        let close = cancel || go || !open;
         let mut step = None;
         if go {
-            close = true;
             if append {
                 self.append_tab(state.other_tab);
-            } else if let Some(Ok(s)) = built {
+            } else if let Ok(s) = state.build() {
                 self.data_tool_format(&s);
                 step = Some((s, false));
             }
@@ -437,98 +400,76 @@ impl MicroParquetApp {
         ModalOutcome { close, step }
     }
 
-    /// Append: a new tab with the other tab's rows under the active tab's.
-    fn append_tab(&mut self, other: usize) {
-        let (Some(top), Some(under)) = (self.tabs.get(self.active_tab).cloned(), self.tabs.get(other).cloned()) else {
-            self.status_message = "Append: the other tab is no longer open. Pick it again.".to_string();
-            return;
+    /// What Append makes: the other tab's rows under the active tab's.
+    fn append_source(&self, other: usize) -> Result<(String, TabSource, std::collections::HashMap<String, micro_parquet::models::ColumnFormatSpec>), String> {
+        let (Some(top), Some(under)) = (self.tabs.get(self.active_tab), self.tabs.get(other).filter(|_| other != self.active_tab)) else {
+            return Err("Open another table first, then pick it here.".to_string());
         };
         let cut = |t: &micro_parquet::models::TabState| t.steps.get(..t.exec_steps.min(t.steps.len())).map(<[_]>::to_vec).unwrap_or_default();
-        self.create_tab_from_source(
-            format!("Append({}+{})", top.title, under.title),
-            TabSource::JoinedTabs {
-                left_steps: cut(&top),
-                left_source: Box::new(top.source),
-                right_steps: cut(&under),
-                right_source: Box::new(under.source),
-                join_kind: SqlJoinKind::Append,
-                join_keys: Vec::new(),
-                right_cols_to_keep: Vec::new(),
-                keep_first_duplicate_right: false,
-            },
-            Vec::new(),
-            top.col_formats,
-        );
+        let source = TabSource::JoinedTabs {
+            left_steps: cut(top),
+            left_source: Box::new(top.source.clone()),
+            right_steps: cut(under),
+            right_source: Box::new(under.source.clone()),
+            join_kind: SqlJoinKind::Append,
+            join_keys: Vec::new(),
+            right_cols_to_keep: Vec::new(),
+            keep_first_duplicate_right: false,
+        };
+        Ok((format!("Append({}+{})", top.title, under.title), source, top.col_formats.clone()))
+    }
+
+    /// Append: a new tab with the other tab's rows under the active tab's.
+    fn append_tab(&mut self, other: usize) {
+        match self.append_source(other) {
+            Ok((title, source, formats)) => self.create_tab_from_source(title, source, Vec::new(), formats),
+            Err(why) => self.status_message = format!("Append: {why}"),
+        }
     }
 }
 
-fn form(ui: &mut egui::Ui, s: &mut DataToolState, kind: CommandId, tabs: &[(usize, String)], tk: &theme::Tokens) {
-    egui::Grid::new("data_tool_form").num_columns(2).striped(false).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| match kind {
+fn form(ui: &mut egui::Ui, s: &mut DataToolState, kind: CommandId, tabs: &[(usize, String)]) {
+    match kind {
         CommandId::AppendTabs => {
-            ui.label("Rows to add from:");
-            let chosen = tabs.iter().find(|(i, _)| *i == s.other_tab).map(|(_, t)| t.clone()).unwrap_or_else(|| "(open another table first)".to_string());
-            crate::ui::kit::controls::combo::from_id_salt("append_tab").selected_text(chosen).show_ui(ui, |ui| {
-                for (i, t) in tabs {
-                    ui.selectable_value(&mut s.other_tab, *i, t);
+            kit::choice_box(ui, "append_tab", "Rows to add from", &mut s.other_tab, tabs);
+            kit::gap(ui);
+            kit::note(ui, "Columns are matched by name. A column one table lacks is blank for its rows.");
+        }
+        CommandId::KeepTopRows | CommandId::KeepBottomRows | CommandId::KeepRowRange => {
+            let mut which = kind;
+            kit::switch(ui, "Which rows", &mut which, &[(CommandId::KeepTopRows, "Top rows"), (CommandId::KeepBottomRows, "Bottom rows"), (CommandId::KeepRowRange, "A range")]);
+            s.kind = Some(which);
+            kit::gap(ui);
+            kit::side_by_side(ui, 2, |cols| {
+                if let [a, b] = cols {
+                    if which == CommandId::KeepRowRange {
+                        kit::mono_box(a, "First row", &mut s.first);
+                        kit::mono_box(b, "Number of rows", &mut s.count);
+                    } else {
+                        kit::mono_box(a, "Number of rows", &mut s.count);
+                    }
                 }
             });
-            ui.end_row();
-        }
-        CommandId::KeepTopRows | CommandId::KeepBottomRows => field(ui, "Number of rows:", &mut s.count),
-        CommandId::KeepRowRange => {
-            field(ui, "First row:", &mut s.first);
-            field(ui, "Number of rows:", &mut s.count);
         }
         CommandId::SplitColumn => {
             let text: Vec<String> = s.columns.iter().filter(|(_, t)| *t == DataType::String).map(|(n, _)| n.clone()).collect();
-            combo(ui, "split_column", "Column:", &mut s.column, &text);
-            field(ui, "Split at:", &mut s.delimiter);
-            field(ui, "Number of columns:", &mut s.parts);
-        }
-        _ => {}
-    });
-    if kind == CommandId::Unpivot {
-        crate::ui::kit::controls::checkbox(ui, &mut s.others, "Unpivot every column except the ticked ones");
-        ui.add_space(theme::SPACE_S);
-        for (name, _) in &s.columns {
-            let mut on = s.picked.contains(name);
-            if crate::ui::kit::controls::checkbox(ui, &mut on, name.as_str()).changed() {
-                if on {
-                    s.picked.push(name.clone());
-                } else {
-                    s.picked.retain(|p| p != name);
+            kit::column_box(ui, "split_column", "Column", &mut s.column, &text, None);
+            kit::gap(ui);
+            kit::side_by_side(ui, 2, |cols| {
+                if let [a, b] = cols {
+                    kit::mono_box(a, "Split at", &mut s.delimiter);
+                    kit::mono_box(b, "Number of columns", &mut s.parts);
                 }
-            }
-        }
-        ui.label(egui::RichText::new(format!("The result has the columns {} and {}. Columns of different types become decimal numbers if all are numbers, else text.", ts::UNPIVOT_NAME, ts::UNPIVOT_VALUE)).size(theme::TEXT_LABEL).color(tk.muted));
-    }
-    if kind == CommandId::AppendTabs {
-        ui.label(egui::RichText::new("Columns are matched by name. A column one table lacks is blank for its rows. The result opens in a new tab.").size(theme::TEXT_LABEL).color(tk.muted));
-    }
-}
-
-fn preview(ui: &mut egui::Ui, s: &DataToolState, built: Option<&Result<TransformStep, String>>, tk: &theme::Tokens) {
-    ui.label(egui::RichText::new(words::PREVIEW).size(theme::TEXT_LABEL).color(tk.muted).strong());
-    ui.add_space(theme::SPACE_S);
-    let rows = match (built, &s.preview) {
-        (Some(Err(why)), _) => Err(why.as_str()),
-        (_, Some((_, p))) => p.as_ref().map(|p| &p.rows).map_err(String::as_str),
-        _ => Err(words::NO_ROWS),
-    };
-    match rows {
-        Err(why) => theme::error_label(ui, why),
-        Ok(rows) => {
-            egui::ScrollArea::horizontal().id_salt("data_tool_preview").show(ui, |ui| {
-                egui::Grid::new("data_tool_preview_grid").striped(true).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-                    for (i, row) in rows.iter().enumerate() {
-                        for cell in row {
-                            let t = egui::RichText::new(cell).size(theme::TEXT_LABEL);
-                            ui.label(if i == 0 { t.color(tk.muted).strong() } else { t });
-                        }
-                        ui.end_row();
-                    }
-                });
             });
+        }
+        _ => {
+            kit::switch(ui, "Turn into rows", &mut s.others, &[(false, "The ticked columns"), (true, "All other columns")]);
+            kit::gap(ui);
+            kit::label(ui, if s.others { "Columns that stay as they are" } else { "Columns to turn into rows" });
+            let names = s.names();
+            kit::tick_list(ui, "unpivot_cols", &names, &mut s.picked);
+            kit::gap(ui);
+            kit::note(ui, format!("The result has the columns {} and {}. Columns of different types become decimal numbers if all are numbers, else text.", ts::UNPIVOT_NAME, ts::UNPIVOT_VALUE));
         }
     }
 }

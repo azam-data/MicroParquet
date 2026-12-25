@@ -1,6 +1,7 @@
 //! Screen module `schema` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::treat_as::TreatAs;
 
 pub const SCHEMA_TITLE_PARQUET: &str = "Columns and types";
@@ -205,6 +206,8 @@ pub fn schema_subtitle(modal: &PendingCsvModal) -> String {
     format!("{file} \u{b7} {rows} rows read for the preview \u{b7} {next}")
 }
 
+pub(crate) const STEPS_STOP_TITLE: &str = "Steps would stop working";
+
 impl MicroParquetApp {
     pub(crate) fn render_csv_schema_modal(&mut self, ctx: &egui::Context) {
         let Some(mut modal) = self.pending_csv_modal.take() else {
@@ -358,33 +361,31 @@ impl MicroParquetApp {
         let mut none = false;
         let mut cancel = false;
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
-        theme::modal("\u{E434}  Which saved schema?").default_width(theme::DIALOG_W_PIVOT_CONVERT).show(ctx, |d| {
+        let mut open = true;
+        theme::modal("\u{E434}  Which saved schema?").small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
                 ui.add(egui::Label::new(format!("{} saved schemas have the same columns as {}.", pick.candidates.len(), file)).wrap());
-                ui.add_space(theme::SPACE_S);
+                kit::gap(ui);
                 for (i, t) in pick.candidates.iter().enumerate() {
-                    let r = ui.add(egui::Button::new(format!("{}   ({} columns)", t.name, t.config.columns.len())).min_size(egui::vec2(ui.available_width(), 0.0)));
-                    rects.push((t.name.clone(), r.rect));
-                    if r.clicked() {
-                        chosen = Some(i);
-                    }
+                    kit::list_row(ui, &t.name, &format!("{} columns", t.config.columns.len()), None, |ui| {
+                        let r = ui.button("Use this");
+                        rects.push((t.name.clone(), r.rect));
+                        if r.clicked() {
+                            chosen = Some(i);
+                        }
+                    });
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let r = ui.button("None of these");
-                    rects.push(("None of these".to_string(), r.rect));
-                    if r.clicked() {
-                        none = true;
-                    }
-                    let r = ui.button("Cancel");
-                    rects.push(("Cancel".to_string(), r.rect));
-                    if r.clicked() {
-                        cancel = true;
-                    }
-                });
+            d.footer_note("The schema sets the column names and types.", |ui| {
+                let r = ui.button("None of these");
+                rects.push(("None of these".to_string(), r.rect));
+                none = r.clicked();
+                let r = ui.button(kit::words::CANCEL);
+                rects.push(("Cancel".to_string(), r.rect));
+                cancel = r.clicked();
             });
         });
+        cancel |= !open;
         pick.rects = rects;
         if let Some(i) = chosen {
             let t = pick.candidates[i].clone();
@@ -410,34 +411,22 @@ impl MicroParquetApp {
         let Some(c) = self.schema_confirm.take() else {
             return;
         };
-        let tk = *theme::tokens(self.dark_mode);
-        let labels: Vec<String> = match self.tab_position(c.tab_id).and_then(|i| self.tabs.get(i)) {
-            Some(tab) => c.new_breaks.iter().map(|(i, why)| format!("Step {} '{}': {}", i + 1, tab.steps.get(*i).map(|s| s.short_label()).unwrap_or_default(), why)).collect(),
+        let broken: Vec<Vec<kit::Cell>> = match self.tab_position(c.tab_id).and_then(|i| self.tabs.get(i)) {
+            Some(tab) => c.new_breaks.iter().map(|(i, why)| vec![kit::Cell::number((i + 1).to_string()), kit::Cell::text(tab.steps.get(*i).map(|s| s.short_label()).unwrap_or_default()), kit::Cell::toned(why, kit::Tone::Stopped)]).collect(),
             None => Vec::new(),
         };
-        let mut apply = false;
-        let mut cancel = false;
-        theme::modal("\u{E4E0}  These steps would stop working").default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
+        let (mut open, mut apply, mut cancel) = (true, false, false);
+        theme::modal(STEPS_STOP_TITLE).small().beside(format!("{} step{}", broken.len(), if broken.len() == 1 { "" } else { "s" })).open(&mut open).show(ctx, |d| {
             d.body(|ui| {
-                ui.add(egui::Label::new("The new column names or types change what these steps need. Steps are never broken silently: choose \"Apply anyway\" to keep the steps (they will show as broken until you edit them), or Cancel to go back.").wrap());
-                ui.add_space(theme::SPACE_S);
-                egui::ScrollArea::vertical().max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
-                    for l in &labels {
-                        ui.add(egui::Label::new(egui::RichText::new(l).color(tk.danger)).wrap());
-                    }
-                });
+                ui.add(egui::Label::new("Your new column names or types change what these steps need. Nothing has been changed yet.").wrap());
+                kit::gap(ui);
+                kit::grid(ui, &["", "Step", "Why"], &broken, None);
+                kit::gap(ui);
+                kit::note(ui, "If you apply anyway, these steps stay in the list, marked as broken, until you edit them.");
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if theme::primary_button(ui, "Apply anyway").clicked() {
-                        apply = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
-            });
+            d.footer_left(|ui| apply = theme::danger_button(ui, "Apply anyway").clicked(), |ui| cancel = kit::main_button(ui, "Go back", None));
         });
+        cancel |= !open;
         if apply {
             self.finish_schema_applied(c);
         } else if cancel {

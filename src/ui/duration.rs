@@ -1,6 +1,9 @@
 //! Screen module `duration` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{footer, need, need_date, settle, Pressed};
+use crate::ui::rate_shock::SIDE_NOTE;
+use crate::ui::window_kit as kit;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct DurationState {
@@ -26,89 +29,61 @@ impl Default for DurationState {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_duration_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E492} IRRBB Duration, DV01 & ΔEVE Sensitivity Engine")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.label("Computes Residual Years (T), Macaulay Duration, Modified Duration, DV01, and ΔEVE.");
-                    ui.horizontal(|ui| {
-                        ui.label("Balance Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("dur_bal")
-                            .selected_text(&self.duration.bal_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.duration.bal_col, c.clone(), c);
-                                }
-                            });
-                        ui.label("Int Rate / Yield Col (%):");
-                        crate::ui::colpick::SearchCombo::from_id_salt("dur_rt")
-                            .selected_text(&self.duration.rate_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.duration.rate_col, c.clone(), c);
-                                }
-                            });
+    fn duration_step(&self, cols: &[String]) -> Result<TransformStep, String> {
+        let s = &self.duration;
+        need(cols, &[("balance", &s.bal_col), ("rate", &s.rate_col), ("maturity date", &s.mat_col)])?;
+        need_date(&self.buckets.cutoff)?;
+        self.tool_step(&ActiveToolModal::DurationAnalysis).ok_or_else(|| "Choose the columns first.".to_string())
+    }
+
+    pub(crate) fn render_duration_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
+        let mut pressed = Pressed::default();
+        if self.editing.is_none() {
+            settle(&mut self.duration.bal_col, &cols, &["balance", "outstanding", "amount"]);
+            settle(&mut self.duration.rate_col, &cols, &["rate", "yield"]);
+            settle(&mut self.duration.mat_col, &cols, &["matdat", "matur"]);
+        }
+        let made = self.duration_step(&cols);
+        let problem = made.as_ref().err().cloned();
+        let view = self.live_step_first(ctx, made.clone(), &["Delta_EVE_Impact_BDT", "DV01_BPV_BDT", "Modified_Duration"]);
+        theme::modal("Duration, DV01 and \u{394}EVE").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.duration;
+            let (cutoff, side) = (&mut self.buckets.cutoff, &mut self.shock.side_col);
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "dur_bal", "Balance", &mut s.bal_col, &cols, None);
+                        kit::column_box(&mut c[1], "dur_rt", "Interest rate or yield (%)", &mut s.rate_col, &cols, None);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Maturity Date Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("dur_mat")
-                            .selected_text(&self.duration.mat_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.duration.mat_col, c.clone(), c);
-                                }
-                            });
-                        ui.label("Cutoff Date (YYYY-MM-DD):");
-                        ui.text_edit_singleline(&mut self.buckets.cutoff);
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "dur_mat", "Maturity date", &mut s.mat_col, &cols, None);
+                        kit::mono_box(&mut c[1], "Cutoff date (YYYY-MM-DD)", cutoff);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Compounding Frequency per Year (1=Ann, 2=Semi, 4=Qtr, 12=Mo):");
-                        ui.add(egui::DragValue::new(&mut self.duration.freq).range(1..=12));
+                    kit::gap(ui);
+                    let per_year = [(1, "Once a year"), (2, "Twice a year"), (4, "Every quarter"), (12, "Every month")].map(|(n, t)| (n, t.to_string()));
+                    let mut options = per_year.to_vec();
+                    if !options.iter().any(|(n, _)| *n == s.freq) {
+                        options.push((s.freq, format!("{} times a year", s.freq)));
+                    }
+                    kit::side_by_side(ui, 3, |c| {
+                        kit::choice_box(&mut c[0], "dur_freq", "Interest is paid", &mut s.freq, &options);
+                        kit::number_box(&mut c[1], "Rate shock", &mut s.shock_bps, f64::MIN..=f64::MAX, 10.0, " bp"); // not a size: drag speed
+                        kit::number_box(&mut c[2], "Blank maturity counts as", &mut s.sight_yrs, f64::MIN..=f64::MAX, 0.05, " years"); // not a size: drag speed
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Parallel Rate Shock for ΔEVE (bps):");
-                        ui.add(egui::DragValue::new(&mut self.duration.shock_bps).speed(10.0)); // not a size: a rate or a drag speed
-                        ui.label("Null Matdat Tenor (Yrs):");
-                        ui.add(egui::DragValue::new(&mut self.duration.sight_yrs).speed(0.05)); // not a size: a rate or a drag speed
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Asset/Liability Side Col:");
-                        let shown = if self.shock.side_col.is_empty() {
-                            "(none: treat all rows as assets)".to_string()
-                        } else {
-                            self.shock.side_col.clone()
-                        };
-                        crate::ui::kit::controls::combo::from_id_salt("dur_side")
-                            .selected_text(shown)
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(
-                                    &mut self.shock.side_col,
-                                    String::new(),
-                                    "(none: treat all rows as assets)",
-                                );
-                                for c in &avail_cols {
-                                    ui.selectable_value(&mut self.shock.side_col, c.clone(), c);
-                                }
-                            });
-                    });
-                    ui.label("Side values: A/ASSET = asset; L/LIABILITY, DEPOSIT, BORROWING = liability.");
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E182} Compute Duration & ΔEVE Columns").clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::DurationAnalysis).map(|s| (s, false));
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-            });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+                    kit::gap(ui);
+                    kit::column_box(ui, "dur_side", "Asset or liability", side, &cols, Some("(none: every row is an asset)"));
+                    kit::note(ui, SIDE_NOTE);
+                    kit::gap(ui);
+                    kit::note(ui, "Adds the years to maturity, Macaulay and modified duration, DV01 and the \u{394}EVE of the shock for every row.");
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::UNDO, "Add duration columns", problem.as_deref(), None);
+        });
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: if pressed.main { made.ok().map(|s| (s, false)) } else { None } }
     }
 }

@@ -1,6 +1,11 @@
 //! Screen module `rate_shock` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{footer, need, need_date, settle, settle_optional, Pressed};
+use crate::ui::window_kit as kit;
+
+/// How a column of sides is read, said under its box.
+pub(crate) const SIDE_NOTE: &str = "A or ASSET is an asset; L, LIABILITY, DEPOSIT or BORROWING a liability.";
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct ShockState {
@@ -85,134 +90,78 @@ pub(crate) fn default_side_column(cols: &[String]) -> String {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_rate_shock_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        let mut open_gap_summary = false;
-        theme::modal("\u{E154} Interest Rate Shock / ΔNII Sensitivity Simulator")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.label("Calculates 1-Year repricing-weighted Net Interest Income impact.");
-                    ui.label("NII_Impact_BDT is signed (+ asset, − liability). Shocked_Annual_Int is gross income or expense after the shock, unsigned.");
-                    ui.horizontal(|ui| {
-                        ui.label("Balance Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("shk_bal")
-                            .selected_text(&self.shock.bal_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.shock.bal_col, c.clone(), c);
-                                }
-                            });
-                        ui.label("Int Rate Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("shk_rt")
-                            .selected_text(&self.shock.rate_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.shock.rate_col, c.clone(), c);
-                                }
-                            });
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Maturity Date Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("shk_mat")
-                            .selected_text(&self.shock.mat_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.shock.mat_col, c.clone(), c);
-                                }
-                            });
-                        ui.label("Cutoff Date (YYYY-MM-DD):");
-                        ui.text_edit_singleline(&mut self.buckets.cutoff);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Parallel Rate Shock (bps, e.g. +100, +200, -150):");
-                        ui.add(egui::DragValue::new(&mut self.shock.bps).speed(5.0)); // not a size: basis points or a drag speed
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Asset/Liability Side Col:");
-                        let shown = if self.shock.side_col.is_empty() {
-                            "(none: treat all rows as assets)".to_string()
-                        } else {
-                            self.shock.side_col.clone()
-                        };
-                        crate::ui::kit::controls::combo::from_id_salt("shk_side")
-                            .selected_text(shown)
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(
-                                    &mut self.shock.side_col,
-                                    String::new(),
-                                    "(none: treat all rows as assets)",
-                                );
-                                for c in &avail_cols {
-                                    ui.selectable_value(&mut self.shock.side_col, c.clone(), c);
-                                }
-                            });
-                    });
-                    ui.label("Side values: A/ASSET = asset; L/LIABILITY, DEPOSIT, BORROWING = liability.");
-                    ui.separator();
-                    ui.strong("Repricing, pass-through and floor (all optional):");
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Repricing Date Col:");
-                        let shown = if self.shock.reprice_col.is_empty() { "(none: use the maturity)".to_string() } else { self.shock.reprice_col.clone() };
-                        crate::ui::colpick::SearchCombo::from_id_salt("shk_rep").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                            if pick_q.is_empty() {
-                                ui.selectable_value(&mut self.shock.reprice_col, String::new(), "(none: use the maturity)");
-                            }
-                            for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                ui.selectable_value(&mut self.shock.reprice_col, c.clone(), c);
-                            }
-                        });
-                        ui.label("A deal reprices on the earlier of this date and its maturity.");
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Beta file:");
-                        let shown = if self.shock.beta_file.is_empty() { "(none: every product 100%)".to_string() } else { self.shock.beta_file.clone() };
-                        crate::ui::kit::controls::combo::from_id_salt("shk_beta").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.shock.beta_file, String::new(), "(none: every product 100%)");
-                            for f in self.shock.beta_files.clone() {
-                                ui.selectable_value(&mut self.shock.beta_file, f.clone(), f);
-                            }
-                        });
-                        ui.add_enabled_ui(!self.shock.beta_file.is_empty(), |ui| {
-                            ui.label("Product Col:");
-                            let shown = if self.shock.product_col.is_empty() { "(choose)".to_string() } else { self.shock.product_col.clone() };
-                            crate::ui::colpick::SearchCombo::from_id_salt("shk_prod").width(theme::GAP_COMBO_W).selected_text(shown).show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.shock.product_col, c.clone(), c);
-                                }
-                            });
-                        });
-                        ui.label("Files are in portable_data/betas; a product that is not in the file passes 100%.");
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        crate::ui::kit::controls::checkbox(ui, &mut self.shock.use_floor, "Floor the shocked rate at");
-                        ui.add_enabled(self.shock.use_floor, egui::DragValue::new(&mut self.shock.floor_pct).speed(0.05).suffix("%")); // not a size: drag speed
-                        ui.label("A fall in the rate stops at the floor; the change is cut to fit.");
-                    });
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E182} Run Rate Shock Simulation").clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::RateShockSim).map(|s| (s, true));
-                            close_modal = true;
-                        }
-                        if self.editing.is_none() && ui.button("Repricing gap summary").on_hover_text("Opens the buckets 0\u{2013}1m to >12m with assets, liabilities, gap, cumulative gap and the total \u{394}NII in a new tab").clicked() {
-                            open_gap_summary = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-            });
-        if open_gap_summary {
-            if self.open_repricing_gap_tab() {
-                close_modal = true;
-            }
+    fn rate_shock_step(&self, cols: &[String]) -> Result<TransformStep, String> {
+        let s = &self.shock;
+        need(cols, &[("balance", &s.bal_col), ("interest rate", &s.rate_col), ("maturity date", &s.mat_col)])?;
+        need_date(&self.buckets.cutoff)?;
+        if s.beta_choice().is_some() {
+            need(cols, &[("product", &s.product_col)])?;
         }
-        ModalOutcome { close: close_modal, step: step_to_apply }
+        self.tool_step(&ActiveToolModal::RateShockSim).ok_or_else(|| "Choose the columns first.".to_string())
+    }
+
+    pub(crate) fn render_rate_shock_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
+        let mut pressed = Pressed::default();
+        if self.editing.is_none() {
+            let s = &mut self.shock;
+            settle(&mut s.bal_col, &cols, &["balance", "outstanding", "amount"]);
+            settle(&mut s.rate_col, &cols, &["rate"]);
+            settle(&mut s.mat_col, &cols, &["matdat", "matur"]);
+            settle_optional(&mut s.reprice_col, &cols);
+            settle_optional(&mut s.product_col, &cols);
+        }
+        let made = self.rate_shock_step(&cols);
+        let problem = made.as_ref().err().cloned();
+        let view = self.live_step_first(ctx, made.clone(), &["NII_Impact_BDT"]);
+        // a step that is being edited stays a step: the summary is a tab of its own
+        let summary = self.editing.is_none().then_some(("Repricing gap summary", problem.as_deref()));
+        theme::modal("Rate shock / \u{394}NII").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.shock;
+            let cutoff = &mut self.buckets.cutoff;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "shk_bal", "Balance", &mut s.bal_col, &cols, None);
+                        kit::column_box(&mut c[1], "shk_rt", "Interest rate", &mut s.rate_col, &cols, None);
+                    });
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "shk_mat", "Maturity date", &mut s.mat_col, &cols, None);
+                        kit::mono_box(&mut c[1], "Cutoff date (YYYY-MM-DD)", cutoff);
+                    });
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::number_box(&mut c[0], "Rate shock (+100, \u{2212}150)", &mut s.bps, f64::MIN..=f64::MAX, 5.0, " bp"); // not a size: drag speed
+                        kit::column_box(&mut c[1], "shk_side", "Asset or liability", &mut s.side_col, &cols, Some("(none: every row is an asset)"));
+                    });
+                    kit::note(ui, SIDE_NOTE);
+                    kit::gap(ui);
+                    kit::column_box(ui, "shk_rep", "Repricing date (optional)", &mut s.reprice_col, &cols, Some("(none: use the maturity)"));
+                    kit::note(ui, "A deal reprices on the earlier of this date and its maturity.");
+                    kit::gap(ui);
+                    let files: Vec<(String, String)> = std::iter::once((String::new(), "(none: every product 100%)".to_string())).chain(s.beta_files.iter().map(|f| (f.clone(), f.clone()))).collect();
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::choice_box(&mut c[0], "shk_beta", "Pass-through (beta file)", &mut s.beta_file, &files);
+                        c[1].add_enabled_ui(!s.beta_file.is_empty(), |ui| kit::column_box(ui, "shk_prod", "Product", &mut s.product_col, &cols, None));
+                    });
+                    kit::note(ui, "Files are in portable_data/betas; a product that is not in the file passes 100%.");
+                    kit::gap(ui);
+                    crate::ui::kit::controls::checkbox(ui, &mut s.use_floor, "Floor the shocked rate");
+                    if s.use_floor {
+                        kit::number_box(ui, "A fall in the rate stops at", &mut s.floor_pct, f64::MIN..=f64::MAX, 0.05, " %"); // not a size: drag speed
+                    }
+                    kit::gap(ui);
+                    kit::note(ui, "The change in net interest income over one year. NII_Impact_BDT is + for assets and \u{2212} for liabilities; Shocked_Annual_Int is the income or expense after the shock, without a sign.");
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::NEW_TAB, "Run rate shock", problem.as_deref(), summary);
+        });
+        let summary_opened = pressed.other && self.open_repricing_gap_tab();
+        ModalOutcome { close: pressed.main || pressed.cancel || summary_opened || !open, step: if pressed.main { made.ok().map(|s| (s, true)) } else { None } }
     }
 
     /// The step the dialog would make, as the settings of the repricing-gap tab.

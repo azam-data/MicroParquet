@@ -3,11 +3,47 @@
 //! still to do, with Back and Next at the bottom. Nothing about a link, a key check or a measure changed.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::model::LinkStatus;
 use micro_parquet::workspace::{self as ws, ModelProgress, ModelStep, StepInfo, StepState};
 
 /// The title every step of the set-up has, so the window stays where it is when the step changes.
 pub const MODEL_SETUP_TITLE: &str = "Model set-up";
+
+/// The line at the left of the set-up's buttons.
+pub const SAVED_WITH: &str = "Saved with the project.";
+
+/// The set-up window at a step: the steps at the left, "Step 2 of 6" beside the title.
+pub(crate) fn setup_window<'a>(step: ModelStep) -> theme::Dialog<'a> {
+    let n = ModelStep::ALL.iter().position(|s| *s == step).unwrap_or(0) + 1;
+    theme::modal(MODEL_SETUP_TITLE).large().beside(format!("Step {n} of {}", ModelStep::ALL.len()))
+}
+
+/// The steps at the left of the set-up window: done steps with a tick, a step with a problem with a warning.
+pub(crate) struct FlowNav {
+    infos: Vec<StepInfo>,
+    pub(crate) current: ModelStep,
+    goto: Option<ModelStep>,
+    rects: Vec<(String, egui::Rect)>,
+}
+
+impl FlowNav {
+    pub(crate) fn draw(&mut self, ui: &mut egui::Ui) {
+        for info in &self.infos {
+            let tone = match info.state {
+                StepState::Done => Some(kit::Tone::Good),
+                StepState::Problem => Some(kit::Tone::Look),
+                StepState::Todo | StepState::Optional => None,
+            };
+            let on = info.step == self.current;
+            let r = kit::nav_item(ui, info.step.label(), &info.note, tone, on);
+            self.rects.push((info.step.label().to_string(), r.rect));
+            if r.clicked() && !on {
+                self.goto = Some(info.step);
+            }
+        }
+    }
+}
 
 impl MicroParquetApp {
     /// How far the set-up has got (from the open tabs and the project's model).
@@ -62,32 +98,18 @@ impl MicroParquetApp {
         self.active_tool = Self::model_step_tool(step);
     }
 
-    /// The strip of steps above a step's dialog: done steps with a tick, a step with a problem with a warning, the step you are on in bold.
-    pub(crate) fn model_flow_header(&mut self, ui: &mut egui::Ui, current: ModelStep) {
-        let tk = *theme::tokens(self.dark_mode);
-        let infos = self.model_step_infos();
-        let mut rects: Vec<(String, egui::Rect)> = Vec::new();
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = theme::STEPPER_GAP;
-            for info in &infos {
-                let on = info.step == current;
-                let (mark, colour) = match info.state {
-                    StepState::Done => (theme::ph::CHECK, tk.success),
-                    StepState::Problem => (theme::ph::WARNING, tk.warning),
-                    StepState::Todo => (theme::ph::CIRCLE, tk.muted),
-                    StepState::Optional => (theme::ph::MINUS, tk.muted),
-                };
-                let text = format!("{} {}", mark, info.step.label());
-                let rich = if on { theme::semibold(text).color(tk.accent) } else { egui::RichText::new(text).color(colour) };
-                let b = ui.add(egui::Button::new(rich).fill(if on { tk.accent_soft } else { egui::Color32::TRANSPARENT }).stroke(egui::Stroke::NONE)).on_hover_text(info.note.clone());
-                rects.push((info.step.label().to_string(), b.rect));
-                if b.clicked() && !on {
-                    self.ws.flow_goto = Some(info.step);
-                }
-            }
-        });
-        ui.add_space(theme::SPACE_XS);
-        self.ws.flow_rects = rects;
+    /// The steps at the left of the set-up window, for the step it shows.
+    pub(crate) fn flow_nav(&mut self, current: ModelStep) -> FlowNav {
+        self.ws.flow_rects.clear();
+        FlowNav { infos: self.model_step_infos(), current, goto: None, rects: Vec::new() }
+    }
+
+    /// After the window is drawn: the step that was pressed opens next.
+    pub(crate) fn flow_done(&mut self, nav: FlowNav) {
+        if nav.goto.is_some() {
+            self.ws.flow_goto = nav.goto;
+        }
+        self.ws.flow_rects.extend(nav.rects);
     }
 
     /// Back and Next at the end of a step's buttons.
@@ -133,38 +155,33 @@ impl MicroParquetApp {
                 (t.title.clone(), t.total_rows, linked)
             })
             .collect();
-        theme::modal(MODEL_SETUP_TITLE).default_width(theme::DIALOG_W_MODEL_FLOW).show(ctx, |d| {
-            d.body(|ui| {
-                self.model_flow_header(ui, ModelStep::Tables);
-                ui.add(egui::Label::new(egui::RichText::new("The model links tables that are open as tabs: the data (trial balance, account snapshots) and the lookups (branch master, product master, GL map, customer master, rates).").color(tk.muted)).wrap());
-                ui.add_space(theme::SPACE_S);
-                if rows.is_empty() {
-                    ui.label(egui::RichText::new("No table is open yet. Open the data and the lookup files first.").color(tk.muted));
-                } else {
-                    egui::Grid::new("model_flow_tables").striped(true).num_columns(3).spacing([theme::SPACE_M, theme::SPACE_XS]).show(ui, |ui| {
-                        for h in ["Table", "Rows", "In a link"] {
-                            ui.label(theme::bold(h).color(tk.ink));
-                        }
-                        ui.end_row();
-                        for (title, n, linked) in &rows {
-                            ui.label(title);
-                            ui.label(format_with_commas(*n as f64, 0));
-                            ui.label(if *linked { "Yes" } else { "Not yet" });
-                            ui.end_row();
-                        }
+        let mut nav = self.flow_nav(ModelStep::Tables);
+        setup_window(ModelStep::Tables).show(ctx, |d| {
+            d.split(
+                Some(theme::NAV_W),
+                false,
+                |ui| nav.draw(ui),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(theme::semibold("Tables").color(tk.ink));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| open_file = theme::xs_button(ui, "Open a file\u{2026}").clicked());
                     });
-                }
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    self.model_flow_footer(ui, ModelStep::Tables);
-                    let o = ui.button("Open a file\u{2026}");
-                    open_file = o.clicked();
-                    let c = ui.button("Close");
-                    close = c.clicked();
-                });
+                    kit::note(ui, "The model links the tables that are open: the data (trial balance, account snapshots) and the lookups (branch master, product master, GL map, customer master, rates).");
+                    kit::gap(ui);
+                    if rows.is_empty() {
+                        kit::strip(ui, kit::Tone::Look, "No table is open yet. Open the data and the lookup files first.");
+                    } else {
+                        let lines = rows.iter().map(|(title, n, linked)| vec![kit::Cell::text(title), kit::Cell::number(format_with_commas(*n as f64, 0)), if *linked { kit::Cell::toned("Yes", kit::Tone::Good) } else { kit::Cell::muted("Not yet") }]).collect::<Vec<_>>();
+                        kit::grid(ui, &["Table", "Rows", "In a link"], &lines, None);
+                    }
+                },
+            );
+            d.footer_note(SAVED_WITH, |ui| {
+                self.model_flow_footer(ui, ModelStep::Tables);
+                close = ui.button("Close").clicked();
             });
         });
+        self.flow_done(nav);
         if open_file {
             self.active_tool = ActiveToolModal::None;
             self.switch_view(micro_parquet::workspace::View::Data);

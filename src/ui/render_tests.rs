@@ -33,6 +33,12 @@ pub(crate) fn inside(inner: egui::Rect, outer: egui::Rect) -> bool {
     inner.left() >= outer.left() - 0.5 && inner.right() <= outer.right() + 0.5 && inner.top() >= outer.top() - 0.5 && inner.bottom() <= outer.bottom() + 0.5
 }
 
+/// Not cut at the left or right side of `outer` (a pane that scrolls may hold it above or below the view).
+#[cfg(feature = "banking")]
+pub(crate) fn between_sides(inner: egui::Rect, outer: egui::Rect) -> bool {
+    inner.left() >= outer.left() - 0.5 && inner.right() <= outer.right() + 0.5
+}
+
 /// A dialog's rectangles must lie in the area the panels leave, less 16 px.
 pub(crate) fn assert_dialog_fits(ctx: &egui::Context, title: &str, what: &str) -> theme::DialogReport {
     let r = theme::dialog_report(ctx, title).unwrap_or_else(|| panic!("{what}: the dialog '{title}' was not drawn"));
@@ -224,12 +230,12 @@ fn every_tool_dialog_fits_the_area_at_every_scale() {
 }
 
 #[test]
-fn the_batch_about_and_quit_dialogs_fit_too() {
+fn the_batch_settings_and_quit_dialogs_fit_too() {
     for (ppp, w, h) in SCREENS {
         let mut app = test_app("r1others");
         open_wide_tab(&mut app);
         app.batch_modal.open = true;
-        app.show_about = true;
+        app.open_settings(Some(micro_parquet::workspace::SettingsSection::About));
         app.quit_guard = true;
         let (ctx, input) = screen(ppp, w, h);
         frames(&mut app, &ctx, &input, 6);
@@ -411,7 +417,7 @@ fn the_row_count_note_is_grey_when_quotes_explain_it_and_a_warning_when_not_with
         let r = theme::dialog_report(&ctx, "Row count details").unwrap_or_else(|| panic!("ppp {ppp}: the details dialog was not drawn"));
         check_report(&ctx, r, &format!("ppp {ppp} details"));
         let p = paint(&mut app);
-        for want in ["Line 6", "Line 10", "Line 14"] {
+        for want in ["6", "10", "14"] {
             assert!(p.texts.iter().any(|(t, _, _)| t == want), "ppp {ppp}: '{want}' is listed");
         }
         assert!(p.texts.iter().any(|(t, _, _)| t == "A4,\"Rahim Trading"), "ppp {ppp}: the start of the line is shown");
@@ -535,7 +541,8 @@ fn messages_keeps_the_last_fifty_newest_first() {
         app.messages_open = true;
         frames(&mut app, &ctx, &input, 6);
         let r = theme::dialog_report(&ctx, "Messages").unwrap_or_else(|| panic!("ppp {ppp}: Messages not drawn"));
-        check_report(&ctx, r, &format!("ppp {ppp} Messages"));
+        // Messages is a panel at the right edge
+        assert!(inside(r.window, ctx.content_rect()), "ppp {ppp}: Messages {:?}", r.window);
         let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         let p = collect_painted(&out.shapes);
         // newest first
@@ -1114,9 +1121,9 @@ fn the_rate_profile_dialog_shows_its_settings_and_the_labels_and_makes_the_step(
             p = Some(collect_painted(&out.shapes));
         }
         let p = p.expect("frames");
-        let r = assert_dialog_fits(&ctx, "\u{E0B4} Rate profile: put a rate column into bands", &what);
+        let r = assert_dialog_fits(&ctx, "Rate profile", &what);
         let has = |t: &str| p.boxes.iter().any(|(x, b)| x.contains(t) && inside(*b, r.window));
-        for t in ["Rate column", "Output column", "Preset:", "Fixed width", "Custom edges", "Start %", "End %", "Step %", "the lower band", "the upper band", "Add Rate Profile"] {
+        for t in ["Rate column (%)", "Name of the new column", "Saved set", "Fixed width", "Custom edges", "Start", "End", "Step", "the lower band", "the upper band", "Add rate bands"] {
             assert!(has(t), "{what}: '{t}' is in the dialog {:?}", r.window);
         }
         // a new step's labels have no serial number (Phase 8 W3; the tick box adds it)
@@ -1132,11 +1139,12 @@ fn the_rate_profile_dialog_shows_its_settings_and_the_labels_and_makes_the_step(
             other => panic!("{what}: {other:?}"),
         }
         // a bad setting: the step cannot be made and the dialog says why
+        app.rate_band.rate_col = "Balance".into();
         app.rate_band.step = 4.0;
         assert!(app.tool_step(&ActiveToolModal::RateBand).is_none());
         let out = ctx.run_ui(input.clone(), |c| app.frame_ui(c));
         let p = collect_painted(&out.shapes);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("whole number of steps")), "{what}: the error is shown");
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("whole number of steps")), "{what}: the error is shown: {:?}", p.boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>());
         eprintln!("{what}: dialog {:?} body {:?}", r.window, r.body);
     }
 }

@@ -103,52 +103,34 @@ pub(crate) fn menu_item(rig: &mut Rig, menu: &str, item: &str) -> Painted {
     click_rect(rig, it)
 }
 
-fn cal_title() -> String {
-    format!("{}  {}", theme::ph::CALENDAR, crate::ui::calendar::CALENDAR_TITLE)
-}
-
 #[test]
-fn w0_view_calendar_fits_at_three_sizes_and_saves_by_real_clicks() {
+fn w0_view_calendar_opens_the_settings_page_and_saves_by_real_clicks_at_three_sizes() {
+    use crate::ui::v6::words::settings as sw;
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig8("p8w0cal", ppp, w, h, book8());
         let what = rig.what.clone();
         menu_item(&mut rig, "View", "Calendar");
-        assert_eq!(rig.app.active_tool, ActiveToolModal::Calendar, "{what}: View ▸ Calendar… opens the dialog");
+        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::Calendar, "{what}: View ▸ Calendar… opens the page in Settings");
         let p = rig.draw(4);
-        let r = assert_dialog_fits(&rig.ctx, &cal_title(), &what);
-        let texts = dialog_texts(&mut rig, &p, r.window);
-        assert!(texts.iter().any(|(t, _)| t.contains("FISCAL YEAR STARTS IN")), "{what}: {texts:?}");
-        assert_no_overlap(&texts, &what);
+        let r = assert_dialog_fits(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE, &what);
+        assert_no_overlap(&dialog_texts(&mut rig, &p, r.window), &what);
         assert_not_clipped(&p, r.window, &what);
-        let g = rig.app.calendar_dialog.rects.clone();
-        assert_eq!((g.months.len(), g.days.len()), (12, 7), "{what}");
-        for (n, b) in g.months.iter().chain(g.days.iter()).chain(g.buttons.iter()) {
-            assert!(inside(*b, r.window), "{what}: '{n}' {b:?} is inside the dialog {:?}", r.window);
-        }
         assert!(p.boxes.iter().any(|(t, _)| t == "Week starts Saturday \u{b7} Fiscal year from January"), "{what}: the calendar line with the defaults");
-        // July and Monday by real clicks: the line follows
-        let july = g.months.iter().find(|(n, _)| n == "July").map(|(_, b)| *b).expect("July");
-        click_rect(&mut rig, july);
-        let monday = rig.app.calendar_dialog.rects.days.iter().find(|(n, _)| n == "Monday").map(|(_, b)| *b).expect("Monday");
-        let p = click_rect(&mut rig, monday);
-        assert_eq!(rig.app.calendar_dialog.draft, CalendarSettings { fy_start_month: 7, week_start: Weekday::Mon }, "{what}");
-        assert!(p.boxes.iter().any(|(t, _)| t == "Week starts Monday \u{b7} Fiscal year from July"), "{what}: the line shows the choice");
-        assert_eq!(rig.app.settings.calendar, CalendarSettings::default(), "{what}: nothing is saved before Save");
-        let save = rig.app.calendar_dialog.rects.buttons.iter().find(|(n, _)| n == "Save").map(|(_, b)| *b).expect("Save");
-        click_rect(&mut rig, save);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}: Save closes");
+        // July and Monday by real clicks: saved at once, and the line follows
+        for (field, choice) in [(sw::FY_STARTS, "July"), (sw::WEEK_STARTS, "Monday")] {
+            let b = crate::ui::render_tests_p6::settings_place(&mut rig, field, &|r| r.app.ws.settings_rects.iter().find(|(n, _)| n == field).map(|(_, b)| *b));
+            let p = click_rect(&mut rig, b);
+            let item = p.boxes.iter().rev().find(|(t, _)| t == choice).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the list offers {choice}"));
+            click_rect(&mut rig, item);
+        }
         assert_eq!(rig.app.settings.calendar, CalendarSettings { fy_start_month: 7, week_start: Weekday::Mon }, "{what}");
+        assert!(rig.draw(3).boxes.iter().any(|(t, _)| t == "Week starts Monday \u{b7} Fiscal year from July"), "{what}: the line shows the choice");
         let (saved, _) = micro_parquet::settings::Settings::load(&rig.app.paths.root_dir);
         assert_eq!(saved.calendar, rig.app.settings.calendar, "{what}: written to settings.json");
-        // Defaults then Cancel leaves the saved calendar alone
-        rig.app.run_command(&rig.ctx, CommandId::CalendarSettings);
-        rig.draw(4);
-        let defaults = rig.app.calendar_dialog.rects.buttons.iter().find(|(n, _)| n == "Defaults").map(|(_, b)| *b).expect("Defaults");
-        click_rect(&mut rig, defaults);
-        assert_eq!(rig.app.calendar_dialog.draft, CalendarSettings::default(), "{what}: Defaults");
-        let cancel = rig.app.calendar_dialog.rects.buttons.iter().find(|(n, _)| n == "Cancel").map(|(_, b)| *b).expect("Cancel");
-        click_rect(&mut rig, cancel);
-        assert_eq!(rig.app.settings.calendar.week_start, Weekday::Mon, "{what}: Cancel keeps the saved calendar");
+        // the way back to January and Saturday
+        let b = crate::ui::render_tests_p6::settings_place(&mut rig, sw::CALENDAR_DEFAULTS, &|r| r.app.ws.settings_rects.iter().find(|(n, _)| n == sw::CALENDAR_DEFAULTS).map(|(_, b)| *b));
+        click_rect(&mut rig, b);
+        assert_eq!(rig.app.settings.calendar, CalendarSettings::default(), "{what}: the defaults");
     }
     // Ctrl+K finds it
     let entries: Vec<micro_parquet::commands::Entry> = micro_parquet::commands::COMMANDS.iter().map(|c| micro_parquet::commands::Entry { label: c.title, words: c.words, recent: None }).collect();
@@ -261,9 +243,9 @@ fn w1_split_date_from_the_column_panel_and_the_edit_menu_by_real_clicks_at_three
         let pv = g.preview.expect("the preview");
         assert!(pv.left() >= r.window.left() - 0.5 && pv.right() <= r.window.right() + 0.5 && pv.top() < r.body.bottom(), "{what}: the preview {pv:?} in {:?} / {:?}", r.window, r.body);
         assert!(texts.iter().any(|(t, _)| t == "Week starts Saturday \u{b7} Fiscal year from January"), "{what}: the calendar line");
-        // the default ticks, the preview's columns and 5 rows
+        // the default ticks and the preview's first new columns (the others are a scroll to the right)
         assert_eq!(rig.app.split_date.parts, DatePart::DEFAULT_SPLIT.to_vec(), "{what}");
-        for c in ["Open Date Year", "Open Date Quarter", "Open Date Month", "Open Date Month-Year", "Open Date Day name"] {
+        for c in ["Open Date Year", "Open Date Quarter", "Open Date Month"] {
             assert!(texts.iter().any(|(t, _)| t == c), "{what}: the preview has '{c}'");
         }
         // untick Day name, tick Fiscal year, by real clicks
@@ -446,7 +428,7 @@ fn w2_the_filter_by_choice_filters_on_day_name_by_real_clicks_at_three_sizes() {
         assert_eq!(rig.app.filter.conditions.len(), 1, "{what}");
         // Apply: the tab keeps the Friday and Saturday rows
         let p = rig.draw(2);
-        let apply = last_box(&p, "\u{E182}  Apply to current tab", 0.0).expect("Apply");
+        let apply = last_box(&p, "Apply filter", 0.0).expect("Apply");
         click_rect(&mut rig, apply);
         settle(&mut rig.app);
         rig.draw(3);
@@ -474,7 +456,7 @@ fn w3_the_number_the_bands_tick_box_is_off_and_works_by_a_real_click_at_three_si
         let what = rig.what.clone();
         rig.app.run_command(&rig.ctx, CommandId::RateProfile);
         let p = rig.draw(6);
-        let title = "\u{E0B4} Rate profile: put a rate column into bands";
+        let title = "Rate profile";
         let r = assert_dialog_fits(&rig.ctx, title, &what);
         let tick = rig.app.rate_band.numbered_rect.unwrap_or_else(|| panic!("{what}: the tick box"));
         assert!(inside(tick, r.window) && tick.top() < r.body.bottom(), "{what}: the tick box {tick:?} is in view in {:?}", r.body);
@@ -489,7 +471,7 @@ fn w3_the_number_the_bands_tick_box_is_off_and_works_by_a_real_click_at_three_si
         // off again, and Add: a plain step whose column declares the band order
         click_rect(&mut rig, tick);
         let p = rig.draw(2);
-        let add = p.boxes.iter().rev().find(|(t, _)| t.contains("Add Rate Profile")).map(|(_, b)| *b).expect("Add");
+        let add = p.boxes.iter().rev().find(|(t, _)| t.contains("Add rate bands")).map(|(_, b)| *b).expect("Add");
         click_rect(&mut rig, add);
         settle(&mut rig.app);
         rig.draw(3);
@@ -677,7 +659,7 @@ fn w4_the_file_menu_saves_closes_and_opens_a_project_by_real_clicks_at_three_siz
         let texts = dialog_texts(&mut rig, &p, r.window);
         assert_no_overlap(&texts, &what);
         assert_not_clipped(&p, r.window, &what);
-        assert!(texts.iter().any(|(t, _)| t == "book.parquet") && texts.iter().any(|(t, _)| t == "Found"), "{what}: {texts:?}");
+        assert!(texts.iter().any(|(t, _)| t == "book.parquet") && texts.iter().any(|(t, _)| t.ends_with("  Found")), "{what}: {texts:?}");
         for (n, b) in rig.app.project.rects.buttons.iter() {
             assert!(inside(*b, r.window), "{what}: '{n}' {b:?} is inside the dialog {:?}", r.window);
         }
@@ -750,13 +732,13 @@ fn w4_the_sources_dialog_relinks_by_browse_and_look_in_folder_and_a_tab_that_fai
         let p = rig.draw(4);
         let r = assert_dialog_fits(&rig.ctx, &sources_title(), &what);
         let texts = dialog_texts(&mut rig, &p, r.window);
-        assert!(texts.iter().any(|(t, _)| t == "Missing"), "{what}: {texts:?}");
+        assert!(texts.iter().any(|(t, _)| t.ends_with("  Missing")), "{what}: {texts:?}");
         assert!(rig.app.project.rects.message.is_some(), "{what}: the missing file is said");
         assert_no_overlap(&texts, &what);
         // Look in folder…: the file is found by its name, below the folder
         rig.app.project.test_dir = Some(root.clone());
         let p = click_button(&mut rig, "Look in folder\u{2026}");
-        assert!(p.boxes.iter().any(|(t, _)| t == "Found"), "{what}: found by name");
+        assert!(p.boxes.iter().any(|(t, _)| t.ends_with("  Found")), "{what}: found by name");
         assert!(p.boxes.iter().any(|(t, _)| t.starts_with("Looked in ") && t.contains("1 file found")), "{what}");
         // Browse…: a different file with an extra column is allowed and is "Changed" (both dates are said)
         let other = root.join("book_next.parquet");
@@ -766,8 +748,8 @@ fn w4_the_sources_dialog_relinks_by_browse_and_look_in_folder_and_a_tab_that_fai
         polars::prelude::ParquetWriter::new(std::fs::File::create(&other).expect("file")).finish(&mut df).expect("parquet");
         rig.app.project.test_pick = Some(other.clone());
         let p = click_button(&mut rig, "Browse book.parquet");
-        assert!(p.boxes.iter().any(|(t, _)| t == "Changed"), "{what}");
-        assert!(p.boxes.iter().any(|(t, _)| t.starts_with("Saved ") && t.contains(", now ")), "{what}: both dates");
+        assert!(p.boxes.iter().any(|(t, _)| t.ends_with("  Changed")), "{what}");
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("Saved ") && t.contains(", now ")), "{what}: both dates");
         assert!(p.boxes.iter().any(|(t, _)| t.contains("relinked from")), "{what}");
         let texts = dialog_texts(&mut rig, &p, r.window);
         assert_no_overlap(&texts, &what);
@@ -913,8 +895,8 @@ fn w4_save_lists_the_tabs_it_leaves_out_and_a_newer_project_is_refused_by_the_me
         let texts = dialog_texts(&mut rig, &p, r.window);
         assert_no_overlap(&texts, &what);
         assert_not_clipped(&p, r.window, &what);
-        assert!(texts.iter().any(|(t, _)| t.contains("1 tab cannot be built again from a project, so it is left out of it:")), "{what}: {texts:?}");
-        assert!(texts.iter().any(|(t, _)| t.starts_with("Chart: ") && t.contains("copy of a chart's table")), "{what}: the tab and the reason: {texts:?}");
+        assert!(texts.iter().any(|(t, _)| t.contains("1 tab cannot be built again from a project, so it is left out of it")), "{what}: {texts:?}");
+        assert!(texts.iter().any(|(t, _)| t.starts_with("Chart: ")) && texts.iter().any(|(t, _)| t.contains("copy of a chart's table")), "{what}: the tab and the reason: {texts:?}");
         // Cancel writes nothing; Save the others writes the project without it
         click_button(&mut rig, "Cancel");
         assert!(!pfile.exists() && rig.app.active_tool == ActiveToolModal::None && !rig.app.project.active, "{what}");
@@ -955,7 +937,7 @@ fn w4_a_file_that_changed_since_the_project_was_saved_is_said_in_the_status_line
         rig.app.project.test_pick = Some(pfile.clone());
         rig.app.run_command(&rig.ctx, CommandId::ProjectOpen);
         let p = rig.draw(4);
-        assert!(p.boxes.iter().any(|(t, _)| t == "Changed"), "{what}: the Sources dialog says Changed");
+        assert!(p.boxes.iter().any(|(t, _)| t.ends_with("  Changed")), "{what}: the Sources dialog says Changed");
         click_button(&mut rig, "Open");
         pump_until(&mut rig, "the project opens", &|r| r.app.project.opening.is_none() && r.app.tabs.len() == 1 && !r.app.jobs.any_busy());
         pump_until(&mut rig, "the files are compared", &|r| r.app.status_message.contains("changed since the project was saved"));
@@ -2375,17 +2357,17 @@ fn w7_right_click_on_a_mark_then_colour_opens_the_picker_for_its_series_at_three
 }
 
 #[test]
-fn w7_view_house_colours_lists_adds_edits_and_removes_by_real_clicks_at_three_sizes_light_and_dark() {
+fn w7_house_colours_in_settings_lists_adds_edits_and_removes_by_real_clicks_at_three_sizes_light_and_dark() {
     for dark in [false, true] {
         for (ppp, w, h) in SIZES3 {
             let mut rig = colour_rig("p8w7c", ppp, w, h, dark);
             micro_parquet::paths::set_data_dir_override(Some(rig.app.paths.root_dir.clone()));
             let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
             menu_item(&mut rig, "View", "House colours");
-            assert_eq!(rig.app.active_tool, ActiveToolModal::HouseColours, "{what}: View ▸ House colours… opens the dialog");
-            let title = format!("{}  {}", theme::ph::PALETTE, crate::ui::colour_picker::HOUSE_TITLE);
+            assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::Colours, "{what}: View ▸ House colours… opens the page in Settings");
+            let title = crate::ui::v6::settings::SETTINGS_TITLE;
             let p = rig.draw(4);
-            let _r = assert_dialog_fits(&rig.ctx, &title, &what);
+            let _r = assert_dialog_fits(&rig.ctx, title, &what);
             assert!(has_text(&p, "No house colours yet"), "{what}: the empty list says so");
             // Add: type a name, click Add, the picker opens for it
             let b = house_field(&rig, "New name");
@@ -2407,9 +2389,9 @@ fn w7_view_house_colours_lists_adds_edits_and_removes_by_real_clicks_at_three_si
             assert_eq!(micro_parquet::charts::colours::ColourMap::default().get("td"), Some(micro_parquet::charts::colours::Colour::Fixed(0x037952)), "{what}: matched in any case");
             let b = picker_field(&rig, "Done");
             click_rect(&mut rig, b);
-            assert_eq!(rig.app.active_tool, ActiveToolModal::HouseColours, "{what}: Done goes back to the list");
+            assert!(rig.app.active_tool == ActiveToolModal::None && rig.app.ws.settings_open, "{what}: Done goes back to the list");
             let p = rig.draw(4);
-            let r = assert_dialog_fits(&rig.ctx, &title, &what);
+            let r = assert_dialog_fits(&rig.ctx, title, &what);
             assert!(has_text(&p, "TD") && has_text(&p, "#037952"), "{what}: the list shows TD and its hex");
             let texts = dialog_texts(&mut rig, &p, r.window);
             assert_no_overlap(&texts, &what);
@@ -2437,7 +2419,8 @@ fn w7_view_house_colours_lists_adds_edits_and_removes_by_real_clicks_at_three_si
             assert!(has_text(&p, "Type the name first"), "{what}");
             let b = house_field(&rig, "Done");
             click_rect(&mut rig, b);
-            assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}");
+            rig.draw(2);
+            assert!(!rig.app.house_dialog.editing, "{what}: Done puts the editor away");
             micro_parquet::paths::set_data_dir_override(None);
         }
     }
@@ -3032,7 +3015,7 @@ fn w9_the_by_choice_stays_when_the_operator_changes_and_a_comparison_by_a_part_f
         let p = rig.draw(3);
         assert!(!has_text(&p, "is not a Month-Year"), "{what}");
         assert_eq!(crate::ui::filter::condition_problem(&rig.app.filter.conditions[0]), None, "{what}");
-        let apply = last_box(&p, "\u{E182}  Apply to current tab", 0.0).expect("Apply");
+        let apply = last_box(&p, "Apply filter", 0.0).expect("Apply");
         click_rect(&mut rig, apply);
         settle(&mut rig.app);
         rig.draw(3);
@@ -3344,7 +3327,7 @@ fn w8_pictures_of_the_split_date_and_calendar_dialogs() {
         rig.draw(3);
         menu_item(&mut rig, "View", "Calendar");
         rig.draw(4);
-        let r = assert_dialog_fits(&rig.ctx, &cal_title(), &what);
+        let r = assert_dialog_fits(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE, &what);
         shoot(&mut rig, "calendar-dialog", dark, r.window.expand(10.0));
     }
 }
@@ -3499,8 +3482,8 @@ fn w8_pictures_of_the_colour_picker_with_a_warning_and_the_house_colours() {
         rig.draw(3);
         menu_item(&mut rig, "View", "House colours");
         rig.draw(4);
-        let title = format!("{}  {}", theme::ph::PALETTE, crate::ui::colour_picker::HOUSE_TITLE);
-        let d = assert_dialog_fits(&rig.ctx, &title, &what);
+        let title = crate::ui::v6::settings::SETTINGS_TITLE;
+        let d = assert_dialog_fits(&rig.ctx, title, &what);
         assert!(has_text(&rig.draw(2), "#037952"), "{what}: TD is listed");
         shoot(&mut rig, "house-colours", dark, d.window.expand(10.0));
         micro_parquet::paths::set_data_dir_override(None);

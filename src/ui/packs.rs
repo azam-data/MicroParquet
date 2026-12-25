@@ -2,6 +2,7 @@
 //! items, output), save it in `portable_data/packs`, and run it on this month's files.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::packs::*;
 use crate::ui::runs::tab_file;
 use micro_parquet::tool_runs::{RunEnv, ToolRun};
@@ -234,9 +235,8 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_packs_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects = PacksRects::default();
-        let mut close = false;
+        let (mut open, mut close) = (true, false);
         let title = format!("{}  Report packs", theme::ph::TABLE);
         #[derive(Clone)]
         enum Act {
@@ -255,123 +255,95 @@ impl MicroParquetApp {
             ChooseOut,
         }
         let mut act: Option<Act> = None;
-        let name_w = theme::FIELD_W_SORT_LIST * theme::HALF;
-        theme::modal(&title).default_width(theme::CURVES_DIALOG_W).fill_height().show(ctx, |d| {
-            d.header(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Name:");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.packs.pack.name).desired_width(theme::FIELD_W_SORT_LIST));
-                    rects.fields.push(("Pack name".to_string(), r.rect));
-                    if r.changed() {
-                        self.packs.confirm_replace = false;
-                    }
-                    let label = if self.packs.confirm_replace { "Replace" } else { "Save pack" };
-                    let b = ui.button(label);
-                    rects.buttons.push((label.to_string(), b.rect));
-                    if b.clicked() {
-                        act = Some(Act::Save);
-                    }
-                    let b = ui.button("New pack");
-                    rects.buttons.push(("New pack".to_string(), b.rect));
-                    if b.clicked() {
-                        act = Some(Act::New);
-                    }
-                    let saved = self.packs.saved.clone();
-                    let r = crate::ui::kit::controls::combo::from_id_salt("packs_open").selected_text("Open a saved pack").show_ui(ui, |ui| {
-                        for n in &saved {
-                            if ui.selectable_label(*n == self.packs.opened_from, n).clicked() {
-                                act = Some(Act::Open(n.clone()));
-                            }
+        let saved_charts: Vec<String> = micro_parquet::charts::library::list_charts(&self.charts_dir()).into_iter().map(|(n, _)| n).collect();
+        theme::modal(&title).large().open(&mut open).show(ctx, |d| {
+            // both halves and the footer ask for things
+            let act = std::cell::RefCell::new(&mut act);
+            let rects = std::cell::RefCell::new(&mut rects);
+            let ask = |a: Act| **act.borrow_mut() = Some(a);
+            let field = |name: String, r: &egui::Response| rects.borrow_mut().fields.push((name, r.rect));
+            let button = |name: String, r: egui::Response, a: Act| {
+                rects.borrow_mut().buttons.push((name, r.rect));
+                if r.clicked() {
+                    ask(a);
+                }
+            };
+            let p = &mut self.packs;
+            let n = p.pack.items.len();
+            let files = std::cell::RefCell::new(&mut p.files);
+            let (pack, confirm, saved, opened) = (std::cell::RefCell::new(&mut p.pack), &mut p.confirm_replace, &p.saved, &p.opened_from);
+            let (cutoff, out_path, message) = (&mut p.cutoff, &mut p.out_path, &p.message);
+            let save_label = if *confirm { "Replace" } else { "Save pack" };
+            d.split(
+                None,
+                true,
+                |ui| {
+                    let mut pack = pack.borrow_mut();
+                    kit::side_by_side(ui, 2, |cols| {
+                        let r = kit::text_box(&mut cols[0], "Pack", &mut pack.name);
+                        field("Pack name".to_string(), &r);
+                        if r.changed() {
+                            *confirm = false;
                         }
+                        let ui = &mut cols[1];
+                        kit::label(ui, "Saved packs");
+                        let w = ui.available_width();
+                        let r = crate::ui::kit::controls::combo::from_id_salt("packs_open").width(w).selected_text("Open a saved pack").show_ui(ui, |ui| {
+                            for n in saved {
+                                if ui.selectable_label(n == opened, n).clicked() {
+                                    ask(Act::Open(n.clone()));
+                                }
+                            }
+                        });
+                        rects.borrow_mut().buttons.push(("Open a saved pack".to_string(), r.response.rect));
                     });
-                    rects.buttons.push(("Open a saved pack".to_string(), r.response.rect));
-                });
-            });
-            d.body_scroll(|ui| {
-                // ---- the input slots
-                theme::card(ui, "Input slots", |ui| {
-                    if self.packs.pack.inputs.is_empty() {
-                        ui.label(egui::RichText::new("No slot yet. A slot is a file the pack is given each month (Loans, Deposits). Open the file in a tab, then add it.").color(tk.muted));
+                    // ---- the input slots
+                    kit::gap(ui);
+                    kit::label(ui, "Files it is given each month");
+                    if pack.inputs.is_empty() {
+                        kit::note(ui, "No slot yet. A slot is a file the pack is given each month (Loans, Deposits). Open the file in a tab, then add it.");
                     }
-                    for i in 0..self.packs.pack.inputs.len() {
+                    for (i, inp) in pack.inputs.iter_mut().enumerate() {
                         let row = ui.horizontal(|ui| {
-                            let inp = &mut self.packs.pack.inputs[i];
-                            let r = ui.add(egui::TextEdit::singleline(&mut inp.slot).desired_width(name_w));
-                            rects.fields.push((format!("Slot {}", i + 1), r.rect));
-                            let schema = match (&inp.schema_template, &inp.schema) {
-                                (Some(t), _) => format!("schema '{}'", t),
-                                (None, Some(_)) => "schema of the tab".to_string(),
-                                _ => "detected schema".to_string(),
-                            };
-                            ui.add(egui::Label::new(egui::RichText::new(format!("{} \u{b7} {} step(s) \u{b7} {} column(s) required", schema, inp.steps.len(), inp.required_columns.len())).color(tk.muted)).truncate());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let b = ui.button("Remove");
-                                rects.buttons.push((format!("Remove slot {}", i + 1), b.rect));
-                                if b.clicked() {
-                                    act = Some(Act::RemoveSlot(i));
-                                }
-                                let slot = inp.slot.clone();
-                                let b = ui.button("Add its table as an item");
-                                rects.buttons.push((format!("Add table of slot {}", i + 1), b.rect));
-                                if b.clicked() {
-                                    act = Some(Act::SlotTable(slot));
-                                }
+                                button(format!("Remove slot {}", i + 1), ui.button("Remove"), Act::RemoveSlot(i));
+                                button(format!("Add table of slot {}", i + 1), ui.button("Add as sheet"), Act::SlotTable(inp.slot.clone()));
+                                let w = ui.available_width();
+                                field(format!("Slot {}", i + 1), &ui.add(egui::TextEdit::singleline(&mut inp.slot).desired_width(w)));
                             });
                         });
-                        rects.rows.push((format!("Slot {}", i + 1), row.response.rect));
+                        let schema = match (&inp.schema_template, &inp.schema) {
+                            (Some(t), _) => format!("schema '{}'", t),
+                            (None, Some(_)) => "schema of the tab".to_string(),
+                            _ => "detected schema".to_string(),
+                        };
+                        kit::note(ui, format!("{} \u{b7} {} step(s) \u{b7} {} column(s) required", schema, inp.steps.len(), inp.required_columns.len()));
+                        rects.borrow_mut().rows.push((format!("Slot {}", i + 1), row.response.rect));
                     }
-                    let b = ui.button("Add input slot from open tab");
-                    rects.buttons.push(("Add input slot from open tab".to_string(), b.rect));
-                    if b.clicked() {
-                        act = Some(Act::AddSlot);
+                    button("Add input slot from open tab".to_string(), ui.button("Add input slot from open tab"), Act::AddSlot);
+                    // ---- the items
+                    kit::gap(ui);
+                    kit::label(ui, "Sheets, after the Cover");
+                    if n == 0 {
+                        kit::note(ui, "No sheet yet. Open the result tab of a tool (or a pivot) and add it.");
                     }
-                });
-                // ---- the items
-                theme::card(ui, "Items (one sheet each, after the Cover)", |ui| {
-                    if self.packs.pack.items.is_empty() {
-                        ui.label(egui::RichText::new("No item yet. Open the result tab of a tool (or a pivot) and add it.").color(tk.muted));
-                    }
-                    let n = self.packs.pack.items.len();
-                    let saved_charts: Vec<String> = micro_parquet::charts::library::list_charts(&self.charts_dir()).into_iter().map(|(n, _)| n).collect();
-                    for i in 0..n {
+                    for (i, it) in pack.items.iter_mut().enumerate() {
                         let row = ui.horizontal(|ui| {
-                            let b = ui.add_enabled(i > 0, egui::Button::new(theme::ph::ARROW_UP));
-                            rects.buttons.push((format!("Up {}", i + 1), b.rect));
-                            if b.clicked() {
-                                act = Some(Act::Up(i));
-                            }
-                            let b = ui.add_enabled(i + 1 < n, egui::Button::new(theme::ph::ARROW_DOWN));
-                            rects.buttons.push((format!("Down {}", i + 1), b.rect));
-                            if b.clicked() {
-                                act = Some(Act::Down(i));
-                            }
-                            let it = &mut self.packs.pack.items[i];
-                            let r = ui.add(egui::TextEdit::singleline(&mut it.title).desired_width(name_w * 2.0));
-                            rects.fields.push((format!("Item title {}", i + 1), r.rect));
-                            let r = ui.add(egui::TextEdit::singleline(&mut it.sheet).desired_width(name_w));
-                            rects.fields.push((format!("Sheet {}", i + 1), r.rect));
-                            let what = match &it.source {
-                                PackItemKind::Steps { slot } => format!("table of {}", slot),
-                                PackItemKind::Pivot { slot, .. } => format!("pivot on {}", slot),
-                                PackItemKind::Run { run } => format!("{} on {}", run.tool_name(), run.source_names().join(", ")),
-                            };
+                            button(format!("Up {}", i + 1), kit::small_button(ui, theme::ph::ARROW_UP, i > 0, "Already first"), Act::Up(i));
+                            button(format!("Down {}", i + 1), kit::small_button(ui, theme::ph::ARROW_DOWN, i + 1 < n, "Already last"), Act::Down(i));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let b = ui.button("Remove");
-                                rects.buttons.push((format!("Remove item {}", i + 1), b.rect));
-                                if b.clicked() {
-                                    act = Some(Act::RemoveItem(i));
-                                }
-                                ui.add(egui::Label::new(egui::RichText::new(what).color(tk.muted)).truncate());
+                                button(format!("Remove item {}", i + 1), ui.button("Remove"), Act::RemoveItem(i));
+                                field(format!("Sheet {}", i + 1), &ui.add(egui::TextEdit::singleline(&mut it.sheet).desired_width(theme::PACK_SHEET_W)).on_hover_text("The sheet's name"));
+                                let w = ui.available_width();
+                                field(format!("Item title {}", i + 1), &ui.add(egui::TextEdit::singleline(&mut it.title).desired_width(w)).on_hover_text("The heading on the sheet"));
                             });
                         });
-                        rects.rows.push((format!("Item {}", i + 1), row.response.rect));
-                        // the item's chart: none, a saved chart, or a banking template (a native Excel chart on its own sheet)
+                        rects.borrow_mut().rows.push((format!("Item {}", i + 1), row.response.rect));
+                        // the sheet's chart: none, a saved chart, or a banking template (a native Excel chart on its own sheet)
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Chart").color(tk.muted));
-                            let current = self.packs.pack.items[i].chart.clone();
-                            let shown = current.as_ref().map(|c| c.label()).unwrap_or_else(|| "none".to_string());
-                            let r = crate::ui::kit::controls::combo::from_id_salt(("pack_item_chart", i)).selected_text(shown).width(name_w * 2.0).show_ui(ui, |ui| {
-                                let it = &mut self.packs.pack.items[i];
+                            kit::note(ui, "Chart");
+                            let shown = it.chart.as_ref().map(|c| c.label()).unwrap_or_else(|| "none".to_string());
+                            let r = crate::ui::kit::controls::combo::from_id_salt(("pack_item_chart", i)).selected_text(shown).width(theme::PACK_SHEET_W * 2.0).show_ui(ui, |ui| {
                                 if ui.selectable_label(it.chart.is_none(), "No chart").clicked() {
                                     it.chart = None;
                                 }
@@ -389,92 +361,78 @@ impl MicroParquetApp {
                                     }
                                 }
                             });
-                            rects.fields.push((format!("Chart {}", i + 1), r.response.rect));
+                            field(format!("Chart {}", i + 1), &r.response);
                         });
+                        ui.add_space(theme::SPACE_XS);
                     }
-                    let b = ui.button("Add item from result tab");
-                    rects.buttons.push(("Add item from result tab".to_string(), b.rect));
-                    if b.clicked() {
-                        act = Some(Act::AddItem);
-                    }
-                });
-                // ---- the output
-                theme::card(ui, "Output (Excel is always written)", |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        let r = crate::ui::kit::controls::checkbox(ui, &mut self.packs.pack.output.pdf, "Also write a PDF");
-                        rects.fields.push(("PDF".to_string(), r.rect));
-                        let r = crate::ui::kit::controls::checkbox(ui, &mut self.packs.pack.output.html_charts, "Also write an HTML chart book");
-                        rects.fields.push(("HTML chart book".to_string(), r.rect));
-                        ui.label("Money in");
-                        let cur = self.packs.pack.output.scale;
-                        let r = crate::ui::kit::controls::combo::from_id_salt("pack_scale").selected_text(cur.label()).show_ui(ui, |ui| {
-                            for f in NumberDisplayFormat::all() {
-                                ui.selectable_value(&mut self.packs.pack.output.scale, *f, f.label());
-                            }
-                        });
-                        rects.fields.push(("Scale".to_string(), r.response.rect));
-                        ui.label("Decimal places");
-                        let r = crate::ui::kit::controls::combo::from_id_salt("pack_decimals").selected_text(format!("{}", self.packs.pack.output.decimals)).show_ui(ui, |ui| {
-                            for dp in 0..=theme::MAX_DECIMALS {
-                                ui.selectable_value(&mut self.packs.pack.output.decimals, dp, format!("{}", dp));
-                            }
-                        });
-                        rects.fields.push(("Decimals".to_string(), r.response.rect));
+                    button("Add item from result tab".to_string(), ui.button("Add item from result tab"), Act::AddItem);
+                    // ---- the output
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |cols| {
+                        let units: Vec<(NumberDisplayFormat, String)> = NumberDisplayFormat::all().iter().map(|f| (*f, f.label().to_string())).collect();
+                        field("Scale".to_string(), &kit::choice_box(&mut cols[0], "pack_scale", "Money in", &mut pack.output.scale, &units));
+                        let places: Vec<_> = (0..=theme::MAX_DECIMALS).map(|dp| (dp, dp.to_string())).collect();
+                        field("Decimals".to_string(), &kit::choice_box(&mut cols[1], "pack_decimals", "Decimal places", &mut pack.output.decimals, &places));
                     });
-                });
-                // ---- the run
-                theme::card(ui, "Run the pack", |ui| {
-                    for i in 0..self.packs.pack.inputs.len() {
-                        let slot = self.packs.pack.inputs[i].slot.clone();
-                        ui.horizontal(|ui| {
-                            ui.label(format!("{}:", slot));
-                            let f = self.packs.files.entry(slot.clone()).or_default();
-                            let r = ui.add(egui::TextEdit::singleline(f).desired_width(theme::FIELD_W_SORT_LIST * 2.0).hint_text("this month's file"));
-                            rects.fields.push((format!("File of {}", slot), r.rect));
-                            let b = ui.button("Choose\u{2026}");
-                            rects.buttons.push((format!("Choose {}", slot), b.rect));
-                            if b.clicked() {
-                                act = Some(Act::Choose(slot));
-                            }
+                    field("PDF".to_string(), &crate::ui::kit::controls::checkbox(ui, &mut pack.output.pdf, "Also write a PDF"));
+                    field("HTML chart book".to_string(), &crate::ui::kit::controls::checkbox(ui, &mut pack.output.html_charts, "Also write an HTML chart book"));
+                },
+                |ui| {
+                    let pack = pack.borrow();
+                    kit::label(ui, "WHAT IT WRITES");
+                    let rows: Vec<Vec<kit::Cell>> = std::iter::once(vec![kit::Cell::number("1"), kit::Cell::mono("Cover"), kit::Cell::text("Pack, files, checks"), kit::Cell::muted("")])
+                        .chain(pack.items.iter().enumerate().map(|(i, it)| {
+                            let from = match &it.source {
+                                PackItemKind::Steps { slot } => format!("table of {}", slot),
+                                PackItemKind::Pivot { slot, .. } => format!("pivot on {}", slot),
+                                PackItemKind::Run { run } => format!("{} on {}", run.tool_name(), run.source_names().join(", ")),
+                            };
+                            vec![kit::Cell::number((i + 2).to_string()), kit::Cell::mono(&it.sheet), kit::Cell::text(from), kit::Cell::muted(it.chart.as_ref().map(|c| c.label()).unwrap_or_default())]
+                        }))
+                        .collect();
+                    kit::grid(ui, &["", "Sheet", "From", "Chart"], &rows, None);
+                    // ---- the run
+                    kit::gap(ui);
+                    kit::label(ui, "This month's files");
+                    if pack.inputs.is_empty() {
+                        kit::note(ui, "Add an input slot first.");
+                    }
+                    let mut files = files.borrow_mut();
+                    for inp in &pack.inputs {
+                        let slot = &inp.slot;
+                        kit::note(ui, slot.clone());
+                        kit::from_right(ui, theme::CONTROL_H, |ui| {
+                            button(format!("Choose {}", slot), ui.button("Choose\u{2026}"), Act::Choose(slot.clone()));
+                            let w = ui.available_width();
+                            field(format!("File of {}", slot), &ui.add(egui::TextEdit::singleline(files.entry(slot.clone()).or_default()).desired_width(w).hint_text("this month's file")));
                         });
                     }
-                    ui.horizontal(|ui| {
-                        ui.label("Cutoff date (YYYY-MM-DD):");
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.packs.cutoff).desired_width(theme::CF_DEFAULT_W));
-                        rects.fields.push(("Cutoff".to_string(), r.rect));
+                    kit::gap(ui);
+                    field("Cutoff".to_string(), &kit::mono_box(ui, "Cutoff date (YYYY-MM-DD)", cutoff));
+                    kit::gap(ui);
+                    kit::label(ui, "Workbook");
+                    kit::from_right(ui, theme::CONTROL_H, |ui| {
+                        button("Choose workbook".to_string(), ui.button("Choose\u{2026}"), Act::ChooseOut);
+                        let w = ui.available_width();
+                        field("Workbook".to_string(), &ui.add(egui::TextEdit::singleline(out_path).desired_width(w).hint_text("next to the first file")));
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Workbook:");
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.packs.out_path).desired_width(theme::FIELD_W_SORT_LIST * 2.0).hint_text("next to the first file"));
-                        rects.fields.push(("Workbook".to_string(), r.rect));
-                        let b = ui.button("Choose\u{2026}");
-                        rects.buttons.push(("Choose workbook".to_string(), b.rect));
-                        if b.clicked() {
-                            act = Some(Act::ChooseOut);
-                        }
-                    });
-                });
-                if let Some((is_err, text)) = &self.packs.message {
-                    let color = if *is_err { tk.danger } else { tk.muted };
-                    let r = ui.add(egui::Label::new(egui::RichText::new(text).color(color)).wrap());
-                    rects.message = Some(r.rect);
-                }
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = theme::primary_button(ui, "Run pack");
-                    rects.buttons.push(("Run pack".to_string(), b.rect));
-                    if b.clicked() {
-                        act = Some(Act::Run);
+                    if let Some((is_err, text)) = message {
+                        kit::gap(ui);
+                        let r = ui.scope(|ui| kit::strip(ui, if *is_err { kit::Tone::Stopped } else { kit::Tone::Good }, text));
+                        rects.borrow_mut().message = Some(r.response.rect);
                     }
-                    let c = ui.button("Close");
-                    rects.buttons.push(("Close".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
+                },
+            );
+            d.footer_note("Writes an Excel workbook. No open table changes.", |ui| {
+                button("Run pack".to_string(), theme::primary_button(ui, "Run pack"), Act::Run);
+                button(save_label.to_string(), ui.button(save_label), Act::Save);
+                button("New pack".to_string(), ui.button("New pack"), Act::New);
+                let c = ui.button("Close");
+                rects.borrow_mut().buttons.push(("Close".to_string(), c.rect));
+                close = c.clicked();
             });
         });
+        close |= !open;
         match act {
             Some(Act::AddSlot) => self.pack_add_slot_from_tab(),
             Some(Act::AddItem) => self.pack_add_item_from_tab(),

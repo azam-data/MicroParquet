@@ -5,13 +5,13 @@
 //! tell from another item, low contrast, a status colour) are under it. The pick is the owner's call: a warning never refuses it.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::charts::colours::{colour_names_of, house, pick_warnings, resolved, Colour, ColourMap, ColourPick, HexColour};
 use micro_parquet::charts::tokens as tok;
 
 /// The title of the picker.
 pub const PICKER_TITLE: &str = "Colour";
 /// The title of View ▸ House colours….
-pub const HOUSE_TITLE: &str = "House colours";
 
 /// Where the pick goes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,6 +51,8 @@ pub struct PickerState {
 
 #[derive(Clone, Debug, Default)]
 pub struct HouseState {
+    /// Settings > House colours shows the names to edit.
+    pub editing: bool,
     /// The name typed in "Add".
     pub new_name: String,
     pub error: Option<String>,
@@ -108,7 +110,8 @@ impl MicroParquetApp {
         if let Some(e) = house::error() {
             self.house_dialog.error = Some(e);
         }
-        self.active_tool = ActiveToolModal::HouseColours;
+        self.house_dialog.editing = true;
+        self.open_settings(Some(micro_parquet::workspace::SettingsSection::Colours));
     }
 
     /// Puts `pick` (or Automatic, `None`) on the item `name` of the chart the picker was opened on.
@@ -195,12 +198,12 @@ impl MicroParquetApp {
             _ => format!("{}  {} of '{}'", theme::ph::PALETTE, PICKER_TITLE, name),
         };
         let warnings = self.picker_warnings(target, &name);
-        theme::modal(&title).default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
+        theme::modal(&title).small().show(ctx, |d| {
             d.body(|ui| {
                 if target != PickTarget::House {
                     let note = match (own, house_pick) {
                         (Some(_), _) => "This chart's own pick.".to_string(),
-                        (None, Some(_)) => "The house colour of this name (View \u{25b8} House colours\u{2026}).".to_string(),
+                        (None, Some(_)) => "The house colour of this name (Settings \u{25b8} House colours).".to_string(),
                         (None, None) => "The automatic colour of its place in the chart.".to_string(),
                     };
                     ui.label(egui::RichText::new(note).color(tk.muted));
@@ -282,7 +285,7 @@ impl MicroParquetApp {
                     rects.warnings.push(egui::Rect::from_min_max(before, ui.cursor().min));
                 }
             });
-            d.footer(|ui| {
+            d.footer_note("Shown in the chart at once.", |ui| {
                 let r = theme::primary_button(ui, "Done");
                 rects.fields.push(("Done".to_string(), r.rect));
                 if r.clicked() {
@@ -311,15 +314,15 @@ impl MicroParquetApp {
         }
         if close && target == PickTarget::House {
             // back to the list the colour was picked from
-            self.active_tool = ActiveToolModal::HouseColours;
-            return ModalOutcome { close: false, step: None };
+            self.house_dialog.editing = true;
+            self.open_settings(Some(micro_parquet::workspace::SettingsSection::Colours));
+            return ModalOutcome { close: true, step: None };
         }
         ModalOutcome { close, step: None }
     }
 
-    pub(crate) fn render_house_colours_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let tk = *theme::tokens(self.dark_mode);
+    /// The names with a house colour, in Settings ▸ House colours: change, remove, add.
+    pub(crate) fn house_colour_editor(&mut self, ui: &mut egui::Ui) {
         let dark = self.dark_mode;
         let mut rects = PickerRects::default();
         let list = house::list();
@@ -327,63 +330,52 @@ impl MicroParquetApp {
         let mut edit: Option<String> = None;
         let mut add: Option<String> = None;
         let mut new_name = self.house_dialog.new_name.clone();
-        let broken = house::error();
-        theme::modal(&format!("{}  {}", theme::ph::PALETTE, HOUSE_TITLE)).default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
-            d.body(|ui| {
-                ui.add(egui::Label::new("A colour for a name, in every chart, template, pack chart and chart book, unless the chart has its own pick for it. Names are matched without spaces at the ends and in any case. Reset colours in a chart leaves them as they are.").wrap());
-                ui.add_space(theme::SPACE_S);
-                if let Some(e) = &broken {
-                    let r = ui.add(egui::Label::new(egui::RichText::new(e).color(tk.danger)).wrap());
-                    rects.fields.push(("File error".to_string(), r.rect));
-                }
-                if list.is_empty() && broken.is_none() {
-                    let r = ui.label(egui::RichText::new("No house colours yet. Add a name below, or tick \"Save as house colour\" in the colour picker of a chart.").color(tk.muted));
-                    rects.fields.push(("Empty".to_string(), r.rect));
-                }
-                egui::Grid::new("house_colour_rows").num_columns(4).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-                    for h in &list {
-                        let (rect, r) = ui.allocate_exact_size(egui::vec2(theme::SWATCH, theme::SWATCH), egui::Sense::click());
-                        ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), rgb32(h.pick.colour().hex(dark)));
-                        let r = r.on_hover_text("Change the colour");
-                        rects.fields.push((format!("Swatch {}", h.name), r.rect));
-                        if r.clicked() {
-                            edit = Some(h.name.clone());
-                        }
-                        let r = ui.label(&h.name);
-                        rects.fields.push((format!("Name {}", h.name), r.rect));
-                        ui.label(egui::RichText::new(tok::hex_text(h.pick.colour().hex(dark))).color(tk.muted));
-                        let r = ui.button("Remove");
-                        rects.fields.push((format!("Remove {}", h.name), r.rect));
-                        if r.clicked() {
-                            remove = Some(h.name.clone());
-                        }
-                        ui.end_row();
-                    }
-                });
-                ui.add_space(theme::SPACE_S);
-                ui.horizontal(|ui| {
-                    ui.label("Add");
-                    let r = ui.add(egui::TextEdit::singleline(&mut new_name).hint_text("name, for example TD").desired_width(theme::SWATCH_NAME_W));
-                    rects.fields.push(("New name".to_string(), r.rect));
-                    let b = ui.button("Add");
-                    rects.fields.push(("Add".to_string(), b.rect));
-                    if b.clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
-                        add = Some(new_name.clone());
-                    }
-                });
-                if let Some(e) = &self.house_dialog.error {
-                    let r = ui.add(egui::Label::new(egui::RichText::new(e).color(tk.danger)).wrap());
-                    rects.fields.push(("Error".to_string(), r.rect));
-                }
-            });
-            d.footer(|ui| {
-                let r = theme::primary_button(ui, "Done");
-                rects.fields.push(("Done".to_string(), r.rect));
+        kit::note(ui, "A colour for a name, in every chart, template, pack chart and chart book, unless the chart has its own pick for it. Names are matched without spaces at the ends and in any case.");
+        if let Some(e) = house::error() {
+            let r = ui.scope(|ui| kit::strip(ui, kit::Tone::Stopped, &e));
+            rects.fields.push(("File error".to_string(), r.response.rect));
+        } else if list.is_empty() {
+            let r = ui.scope(|ui| kit::note(ui, "No house colours yet. Add a name below, or tick \"Save as house colour\" in the colour picker of a chart."));
+            rects.fields.push(("Empty".to_string(), r.response.rect));
+        }
+        egui::Grid::new("house_colour_rows").num_columns(4).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
+            for h in &list {
+                let (rect, r) = ui.allocate_exact_size(egui::vec2(theme::SWATCH, theme::SWATCH), egui::Sense::click());
+                ui.painter().rect_filled(rect, egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL), rgb32(h.pick.colour().hex(dark)));
+                let r = r.on_hover_text("Change the colour");
+                rects.fields.push((format!("Swatch {}", h.name), r.rect));
                 if r.clicked() {
-                    close = true;
+                    edit = Some(h.name.clone());
                 }
-            });
+                let r = ui.label(&h.name);
+                rects.fields.push((format!("Name {}", h.name), r.rect));
+                ui.label(theme::mono(tok::hex_text(h.pick.colour().hex(dark))).color(theme::muted(ui)));
+                let r = kit::small_button(ui, "Remove", true, "");
+                rects.fields.push((format!("Remove {}", h.name), r.rect));
+                if r.clicked() {
+                    remove = Some(h.name.clone());
+                }
+                ui.end_row();
+            }
         });
+        ui.horizontal(|ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut new_name).hint_text("name, for example TD").desired_width(theme::SWATCH_NAME_W));
+            rects.fields.push(("New name".to_string(), r.rect));
+            let b = ui.button("Add");
+            rects.fields.push(("Add".to_string(), b.rect));
+            if b.clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                add = Some(new_name.clone());
+            }
+            let r = ui.button("Done");
+            rects.fields.push(("Done".to_string(), r.rect));
+            if r.clicked() {
+                self.house_dialog.editing = false;
+            }
+        });
+        if let Some(e) = &self.house_dialog.error {
+            let r = ui.scope(|ui| kit::strip(ui, kit::Tone::Stopped, e));
+            rects.fields.push(("Error".to_string(), r.response.rect));
+        }
         self.house_dialog.new_name = new_name;
         self.house_dialog.rects = rects;
         if let Some(n) = remove {
@@ -411,9 +403,9 @@ impl MicroParquetApp {
             }
         }
         if let Some(n) = edit {
+            // the picker stands on its own; Done comes back here
+            self.ws.settings_open = false;
             self.open_colour_picker(PickTarget::House, &n);
-            return ModalOutcome { close: false, step: None };
         }
-        ModalOutcome { close, step: None }
     }
 }

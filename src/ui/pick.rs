@@ -1,7 +1,8 @@
-//! Small controls shared by the Phase 5 risk and regulatory dialogs, and the rectangles they
-//! report to the render tests.
+//! The parts the banking windows share (window guide, 25 Dec 2026): columns that are always the open table's own, the checks before the
+//! main button, the footer, one card per table; and the rectangles they report to the render tests.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 /// What a dialog drew, for the render tests: its controls by name, its notes, its buttons and
 /// the banner under the header (if any).
@@ -28,42 +29,112 @@ impl DialogRects {
     }
 }
 
-/// A muted label of a control.
-pub fn field_label(ui: &mut egui::Ui, tk: &theme::Tokens, text: &str) {
-    ui.label(egui::RichText::new(text).color(tk.muted).size(theme::TEXT_LABEL));
-}
-
-/// A combo box over the columns of a table. `optional` adds "(none)" (the empty text). Returns its rect.
-pub fn col_combo(ui: &mut egui::Ui, id: &str, value: &mut String, cols: &[String], optional: bool) -> egui::Rect {
-    let shown = if value.trim().is_empty() {
-        if optional { "(none)".to_string() } else { "Choose\u{2026}".to_string() }
-    } else {
-        value.clone()
-    };
-    let r = crate::ui::colpick::SearchCombo::from_id_salt(id).width(theme::CF_COMBO_W).selected_text(shown).show_ui(ui, cols.len(), |ui, q| {
-        if optional && q.is_empty() {
-            ui.selectable_value(value, String::new(), "(none)");
-        }
-        for c in cols.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
-            ui.selectable_value(value, c.clone(), c.as_str());
-        }
-        crate::ui::colpick::no_match(ui, q, cols.iter().any(|c| crate::ui::colpick::hit(q, c)));
-    });
-    r.response.rect
-}
-
-/// A combo box over fixed texts (the chosen one is the value).
-pub fn text_combo(ui: &mut egui::Ui, id: &str, value: &mut String, items: &[String], width: f32) -> egui::Rect {
-    let shown = if value.trim().is_empty() { "Choose\u{2026}".to_string() } else { value.clone() };
-    let r = crate::ui::kit::controls::combo::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
-        for c in items {
-            ui.selectable_value(value, c.clone(), c.as_str());
-        }
-    });
-    r.response.rect
+/// The columns two open tabs both have.
+pub fn common_columns(tabs: &[TabState], a: usize, b: usize) -> Vec<String> {
+    let of = |i: usize| tabs.get(i).map(|t| t.available_columns()).unwrap_or_default();
+    let other = of(b);
+    of(a).into_iter().filter(|c| other.contains(c)).collect()
 }
 
 /// The first column whose lower-case name contains one of the words, or the empty text.
 pub fn guess_column(columns: &[String], words: &[&str]) -> String {
     columns.iter().find(|c| words.iter().any(|w| c.to_lowercase().contains(w))).cloned().unwrap_or_default()
+}
+
+/// A window opens on the open table's own columns: a name left from another table gives way to the first column named like it (`words`,
+/// the best first), or to none.
+pub fn settle(value: &mut String, columns: &[String], words: &[&str]) {
+    if !columns.contains(value) {
+        *value = words.iter().find_map(|w| columns.iter().find(|c| c.to_lowercase().contains(w))).cloned().unwrap_or_default();
+    }
+}
+
+/// `settle` for a column that may be left out.
+pub fn settle_optional(value: &mut String, columns: &[String]) {
+    if !columns.contains(value) {
+        value.clear();
+    }
+}
+
+/// The first column that is still missing: (what it is, the column chosen).
+pub fn need(columns: &[String], chosen: &[(&str, &str)]) -> Result<(), String> {
+    match chosen.iter().find(|(_, c)| !columns.iter().any(|x| x == c)) {
+        Some((what, "")) => Err(format!("Choose the {what} column.")),
+        Some((what, c)) => Err(format!("This table has no column '{c}'. Choose the {what} column.")),
+        None => Ok(()),
+    }
+}
+
+pub fn need_date(text: &str) -> Result<(), String> {
+    chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").map(|_| ()).map_err(|_| "Type the cutoff date as YYYY-MM-DD (for example 2026-10-31).".to_string())
+}
+
+/// What was pressed in a footer, and where its buttons are.
+#[derive(Default)]
+pub struct Pressed {
+    pub main: bool,
+    pub other: bool,
+    pub cancel: bool,
+    pub rects: Vec<(String, egui::Rect)>,
+}
+
+/// The footer: the note, Cancel, perhaps one more button, and the main button; a greyed button says why on hover.
+pub fn footer(d: &mut theme::DialogUi<'_>, note: &str, main: &str, problem: Option<&str>, other: Option<(&str, Option<&str>)>) -> Pressed {
+    let mut out = Pressed::default();
+    d.footer_note(note, |ui| {
+        let mut add = |ui: &mut egui::Ui, text: &str, problem: Option<&str>, primary: bool| {
+            let r = ui.add_enabled_ui(problem.is_none(), |ui| if primary { theme::primary_button(ui, text) } else { ui.button(text) }).inner;
+            out.rects.push((text.to_string(), r.rect));
+            match problem {
+                Some(p) => r.on_disabled_hover_text(p).clicked(),
+                None => r.clicked(),
+            }
+        };
+        let m = add(ui, main, problem, true);
+        let o = other.is_some_and(|(text, why)| add(ui, text, why, false));
+        let c = add(ui, kit::words::CANCEL, None, false);
+        (out.main, out.other, out.cancel) = (m, o, c);
+    });
+    out
+}
+
+/// Two or three choices as one switch under a label; gives back where each one is.
+pub fn choices<T: Copy + PartialEq>(ui: &mut egui::Ui, name: &str, value: &mut T, options: &[(T, &str)]) -> Vec<egui::Rect> {
+    kit::label(ui, name);
+    crate::ui::kit::buttons::segments(ui, value, options)
+}
+
+/// A list of files over the full width, with "(none)" for no file.
+pub fn file_box(ui: &mut egui::Ui, id: &str, name: &str, value: &mut String, files: &[String]) -> egui::Response {
+    let mut options = vec![(String::new(), kit::words::NONE.to_string())];
+    options.extend(files.iter().map(|f| (f.clone(), f.clone())));
+    kit::choice_box(ui, id, name, value, &options)
+}
+
+/// Grey paragraphs that say how the figures are made. Gives back their place.
+pub fn notes(ui: &mut egui::Ui, texts: &[&str]) -> egui::Rect {
+    ui.scope(|ui| texts.iter().filter(|t| !t.is_empty()).for_each(|t| kit::note(ui, *t))).response.rect
+}
+
+/// The amber line above the settings while a file of sample figures is in use. Gives back its place.
+pub fn sample_strip(ui: &mut egui::Ui, text: &str) -> egui::Rect {
+    let r = ui.scope(|ui| kit::strip(ui, kit::Tone::Look, text)).response.rect;
+    kit::gap(ui);
+    r
+}
+
+/// The card of one table of a window that reads several: its number, Remove, and its boxes.
+pub fn table_card(ui: &mut egui::Ui, n: usize, add: impl FnOnce(&mut egui::Ui)) -> (egui::Rect, egui::Response) {
+    let tk = *theme::tokens(ui.visuals().dark_mode);
+    let out = egui::Frame::NONE.stroke(theme::line(tk.border)).corner_radius(theme::AC_CARD_RADIUS).inner_margin(theme::AC_CARD_PAD).show(ui, |ui| {
+        let remove = ui
+            .horizontal(|ui| {
+                ui.label(theme::semibold(format!("Table {n}")).size(theme::AC_TEXT));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| theme::xs_button(ui, "Remove")).inner
+            })
+            .inner;
+        add(ui);
+        remove
+    });
+    (out.response.rect, out.inner)
 }

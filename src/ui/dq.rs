@@ -3,6 +3,7 @@
 //! the scorecard (or a rule's failing rows) as a tab.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::dq::*;
 use micro_parquet::models::DqView;
 use micro_parquet::tab_jobs::{DqJobResult, DqRequest, DqShown};
@@ -207,9 +208,8 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_dq_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects = DqRects::default();
-        let mut close = false;
+        let (mut open, mut close) = (true, false);
         #[derive(Clone)]
         enum Act {
             Add,
@@ -222,221 +222,174 @@ impl MicroParquetApp {
         }
         let mut act: Option<Act> = None;
         let title = format!("{}  Data-quality scorecard", theme::ph::SCALES);
-        theme::modal(&title).default_width(theme::CURVES_DIALOG_W).fill_height().show(ctx, |d| {
-            d.header(|ui| {
-                if self.dq.set.sample {
-                    let r = ui.scope(|ui| theme::warning_label(ui, "Sample parameters: this rule set is marked sample. Confirm its rules and thresholds before the score goes into a paper."));
-                    rects.banner = Some(r.response.rect);
+        let no_table = self.tabs.is_empty();
+        theme::modal(&title).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            // the two halves both ask for things
+            let act = std::cell::RefCell::new(&mut act);
+            let rects = std::cell::RefCell::new(&mut rects);
+            let field = |name: &str, r: egui::Response| rects.borrow_mut().fields.push((name.to_string(), r.rect));
+            let button = |name: &str, r: egui::Response, what: Act| {
+                rects.borrow_mut().buttons.push((name.to_string(), r.rect));
+                if r.clicked() {
+                    **act.borrow_mut() = Some(what);
                 }
-                ui.add(egui::Label::new(egui::RichText::new("Every rule, the type rule too, is measured on the tab's data as loaded from its file, before the tab's steps.").color(tk.muted).size(theme::TEXT_LABEL)).wrap());
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Rule set:");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.dq.set.name).desired_width(theme::FIELD_W_SORT_LIST * theme::HALF * 2.0));
-                    rects.fields.push(("Rule set name".to_string(), r.rect));
-                    let b = ui.button("Save rule set");
-                    rects.buttons.push(("Save rule set".to_string(), b.rect));
-                    if b.clicked() {
-                        act = Some(Act::Save);
+            };
+            let (set, draft, saved) = (&mut self.dq.set, &mut self.dq.draft, &self.dq.saved);
+            let (green, amber, opened, shown, message) = (&mut self.dq.green_text, &mut self.dq.amber_text, &self.dq.opened_from, &self.dq.shown, &self.dq.message);
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if set.sample {
+                        let r = ui.scope(|ui| kit::strip(ui, kit::Tone::Look, "Sample parameters: this rule set is marked sample. Confirm its rules and thresholds before the score goes into a paper."));
+                        rects.borrow_mut().banner = Some(r.response.rect);
+                        kit::gap(ui);
                     }
-                    let saved = self.dq.saved.clone();
-                    let r = crate::ui::kit::controls::combo::from_id_salt("dq_open").selected_text("Open a rule set").show_ui(ui, |ui| {
-                        for n in &saved {
-                            if ui.selectable_label(*n == self.dq.opened_from, n).clicked() {
-                                act = Some(Act::Open(n.clone()));
+                    kit::side_by_side(ui, 2, |cols| {
+                        field("Rule set name", kit::text_box(&mut cols[0], "Rule set", &mut set.name));
+                        let ui = &mut cols[1];
+                        kit::label(ui, "Saved rule sets");
+                        let w = ui.available_width();
+                        let r = crate::ui::kit::controls::combo::from_id_salt("dq_open").width(w).selected_text("Open a rule set").show_ui(ui, |ui| {
+                            for n in saved {
+                                if ui.selectable_label(n == opened, n).clicked() {
+                                    **act.borrow_mut() = Some(Act::Open(n.clone()));
+                                }
                             }
-                        }
+                        });
+                        rects.borrow_mut().buttons.push(("Open a rule set".to_string(), r.response.rect));
                     });
-                    rects.buttons.push(("Open a rule set".to_string(), r.response.rect));
-                    ui.label("Green from");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.dq.green_text).desired_width(theme::CF_DEFAULT_W * theme::HALF));
-                    rects.fields.push(("Green".to_string(), r.rect));
-                    ui.label("Amber from");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.dq.amber_text).desired_width(theme::CF_DEFAULT_W * theme::HALF));
-                    rects.fields.push(("Amber".to_string(), r.rect));
-                });
-            });
-            d.body_scroll(|ui| {
-                theme::card(ui, "Rules", |ui| {
-                    if self.dq.set.rules.is_empty() {
-                        ui.label(egui::RichText::new("No rule yet. Add one below.").color(tk.muted));
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |cols| {
+                        field("Green", kit::mono_box(&mut cols[0], "Green from (%)", green));
+                        field("Amber", kit::mono_box(&mut cols[1], "Amber from (%)", amber));
+                    });
+                    kit::gap(ui);
+                    kit::label(ui, "Rules");
+                    if set.rules.is_empty() {
+                        kit::note(ui, "No rule yet. Add one below.");
                     }
-                    for i in 0..self.dq.set.rules.len() {
+                    for (i, rule) in set.rules.iter_mut().enumerate() {
                         let row = ui.horizontal(|ui| {
-                            let rule = &mut self.dq.set.rules[i];
-                            let r = ui.add(egui::TextEdit::singleline(&mut rule.name).desired_width(theme::FIELD_W_SORT_LIST).hint_text(rule.kind.describe()));
-                            rects.fields.push((format!("Rule name {}", i + 1), r.rect));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let b = ui.button("Remove");
-                                rects.buttons.push((format!("Remove rule {}", i + 1), b.rect));
-                                if b.clicked() {
-                                    act = Some(Act::Remove(i));
-                                }
-                                ui.add(egui::Label::new(egui::RichText::new(format!("{}: {}", rule.kind.label(), rule.kind.describe())).color(tk.muted)).truncate());
+                                button(&format!("Remove rule {}", i + 1), ui.button("Remove"), Act::Remove(i));
+                                let hint = rule.kind.describe();
+                                field(&format!("Rule name {}", i + 1), ui.add(egui::TextEdit::singleline(&mut rule.name).desired_width(ui.available_width()).hint_text(hint)));
                             });
                         });
-                        rects.rows.push((format!("Rule {}", i + 1), row.response.rect));
+                        kit::note(ui, format!("{}: {}", rule.kind.label(), rule.kind.describe()));
+                        rects.borrow_mut().rows.push((format!("Rule {}", i + 1), row.response.rect));
                     }
-                });
-                theme::card(ui, "Add a rule", |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Kind:");
-                        let r = crate::ui::kit::controls::combo::from_id_salt("dq_kind").selected_text(DQ_KINDS[self.dq.draft.kind.min(DQ_KINDS.len() - 1)]).show_ui(ui, |ui| {
-                            for (i, k) in DQ_KINDS.iter().enumerate() {
-                                ui.selectable_value(&mut self.dq.draft.kind, i, *k);
-                            }
+                    kit::gap(ui);
+                    kit::label(ui, "Add a rule");
+                    egui::Frame::NONE.stroke(theme::line(theme::tokens(ui.visuals().dark_mode).border)).corner_radius(theme::AC_CARD_RADIUS).inner_margin(theme::AC_CARD_PAD).show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        let kinds: Vec<(usize, String)> = DQ_KINDS.iter().enumerate().map(|(i, k)| (i, k.to_string())).collect();
+                        kit::side_by_side(ui, 2, |c| {
+                            field("Kind", kit::choice_box(&mut c[0], "dq_kind", "Kind", &mut draft.kind, &kinds));
+                            field("Rule name", kit::text_box(&mut c[1], "Name (optional)", &mut draft.name));
                         });
-                        rects.fields.push(("Kind".to_string(), r.response.rect));
-                        let kind = self.dq.draft.kind;
-                        let col_combo = |ui: &mut egui::Ui, id: &str, label: &str, cur: &mut String, optional: bool, rects: &mut DqRects| {
-                            ui.label(label);
-                            let shown = if cur.is_empty() { if optional { "(none)".to_string() } else { "Choose\u{2026}".to_string() } } else { cur.clone() };
-                            let r = crate::ui::colpick::SearchCombo::from_id_salt(id).selected_text(shown).show_ui(ui, cols.len(), |ui, pick_q| {
-                                if optional {
-                                    ui.selectable_value(cur, String::new(), "(none)");
-                                }
-                                for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(cur, c.clone(), c);
-                                }
-                            });
-                            rects.fields.push((label.trim_end_matches(':').to_string(), r.response.rect));
-                        };
-                        let dr = &mut self.dq.draft;
-                        match kind {
-                            0 | 2 | 6 => col_combo(ui, "dq_c1", "Column:", &mut dr.col, false, &mut rects),
-                            1 => {
-                                col_combo(ui, "dq_c1", "Key:", &mut dr.col, false, &mut rects);
-                                col_combo(ui, "dq_c2", "Second key:", &mut dr.col2, true, &mut rects);
-                            }
-                            3 => {
-                                col_combo(ui, "dq_c1", "Column:", &mut dr.col, false, &mut rects);
-                                ui.label("Minimum");
-                                let r = ui.add(egui::TextEdit::singleline(&mut dr.min).desired_width(theme::CF_DEFAULT_W * theme::HALF));
-                                rects.fields.push(("Minimum".to_string(), r.rect));
-                                ui.label("Maximum");
-                                let r = ui.add(egui::TextEdit::singleline(&mut dr.max).desired_width(theme::CF_DEFAULT_W * theme::HALF));
-                                rects.fields.push(("Maximum".to_string(), r.rect));
-                            }
-                            4 => {
-                                col_combo(ui, "dq_c1", "Column:", &mut dr.col, false, &mut rects);
-                                let r = crate::ui::kit::controls::combo::from_id_salt("dq_op").selected_text(dr.op.label()).show_ui(ui, |ui| {
-                                    for o in [DqCompare::Ge, DqCompare::Le, DqCompare::Eq] {
-                                        ui.selectable_value(&mut dr.op, o, o.label());
-                                    }
-                                });
-                                rects.fields.push(("Comparison".to_string(), r.response.rect));
-                                col_combo(ui, "dq_c2", "Than column:", &mut dr.col2, false, &mut rects);
-                            }
+                        kit::gap(ui);
+                        let column = |ui: &mut egui::Ui, id: &str, name: &str, cur: &mut String, none: Option<&str>| field(name, kit::column_box(ui, id, name, cur, &cols, none));
+                        match draft.kind {
+                            0 | 2 | 6 => column(ui, "dq_c1", "Column", &mut draft.col, None),
+                            1 => kit::side_by_side(ui, 2, |c| {
+                                column(&mut c[0], "dq_c1", "Key", &mut draft.col, None);
+                                column(&mut c[1], "dq_c2", "Second key", &mut draft.col2, Some(kit::words::NONE));
+                            }),
+                            3 => kit::side_by_side(ui, 3, |c| {
+                                column(&mut c[0], "dq_c1", "Column", &mut draft.col, None);
+                                field("Minimum", kit::mono_box(&mut c[1], "Minimum", &mut draft.min));
+                                field("Maximum", kit::mono_box(&mut c[2], "Maximum", &mut draft.max));
+                            }),
+                            4 => kit::side_by_side(ui, 3, |c| {
+                                column(&mut c[0], "dq_c1", "Column", &mut draft.col, None);
+                                let ops: Vec<(DqCompare, String)> = [DqCompare::Ge, DqCompare::Le, DqCompare::Eq].map(|o| (o, o.label().to_string())).to_vec();
+                                field("Comparison", kit::choice_box(&mut c[1], "dq_op", "Must be", &mut draft.op, &ops));
+                                column(&mut c[2], "dq_c2", "Than column", &mut draft.col2, None);
+                            }),
                             5 => {
-                                col_combo(ui, "dq_c1", "Column:", &mut dr.col, false, &mut rects);
-                                let r = crate::ui::kit::controls::checkbox(ui, &mut dr.use_map, "Codes of the CL code map");
-                                rects.fields.push(("CL code map".to_string(), r.rect));
-                                let r = ui.add(egui::TextEdit::singleline(&mut dr.values).desired_width(theme::FIELD_W_SORT_LIST).hint_text("or the allowed values, separated by commas"));
-                                rects.fields.push(("Allowed values".to_string(), r.rect));
+                                kit::side_by_side(ui, 2, |c| {
+                                    column(&mut c[0], "dq_c1", "Column", &mut draft.col, None);
+                                    field("Allowed values", kit::text_box(&mut c[1], "Allowed values, a comma between", &mut draft.values));
+                                });
+                                field("CL code map", crate::ui::kit::controls::checkbox(ui, &mut draft.use_map, "Or the codes of the CL code map"));
                             }
-                            _ => {
-                                col_combo(ui, "dq_c1", "Column:", &mut dr.col, false, &mut rects);
-                                ui.label("GL figure");
-                                let r = ui.add(egui::TextEdit::singleline(&mut dr.gl).desired_width(theme::CF_DEFAULT_W));
-                                rects.fields.push(("GL figure".to_string(), r.rect));
-                                ui.label("Tolerance %");
-                                let r = ui.add(egui::TextEdit::singleline(&mut dr.tol).desired_width(theme::CF_DEFAULT_W * theme::HALF));
-                                rects.fields.push(("Tolerance".to_string(), r.rect));
-                            }
+                            _ => kit::side_by_side(ui, 3, |c| {
+                                column(&mut c[0], "dq_c1", "Column", &mut draft.col, None);
+                                field("GL figure", kit::mono_box(&mut c[1], "GL figure", &mut draft.gl));
+                                field("Tolerance", kit::mono_box(&mut c[2], "Tolerance %", &mut draft.tol));
+                            }),
                         }
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.dq.draft.name).desired_width(theme::FIELD_W_SORT_LIST * theme::HALF * 2.0).hint_text("Name (optional)"));
-                        rects.fields.push(("Rule name".to_string(), r.rect));
-                        let b = ui.button("Add rule");
-                        rects.buttons.push(("Add rule".to_string(), b.rect));
-                        if b.clicked() {
-                            act = Some(Act::Add);
-                        }
+                        kit::gap(ui);
+                        button("Add rule", ui.button("Add rule"), Act::Add);
                     });
-                });
-                // ---- what the last run found
-                if let Some((_, shown)) = &self.dq.shown {
-                    let r = theme::card(ui, "Result", |ui| {
+                },
+                |ui| {
+                    kit::label(ui, "RESULT");
+                    if let Some((is_err, text)) = message {
+                        kit::strip(ui, if *is_err { kit::Tone::Stopped } else { kit::Tone::Good }, text);
+                        kit::gap(ui);
+                    }
+                    let Some((_, shown)) = shown else {
+                        kit::note(ui, "Press Run checks to see how many rows pass each rule. Every rule is measured on the table as loaded from its file, before its steps.");
+                        return;
+                    };
+                    let r = ui.scope(|ui| {
                         let res = &shown.result;
-                        egui::Grid::new("dq_result").striped(true).num_columns(5).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                            for h in ["Rule", "Rows checked", "Rows failing", "Pass %", "Result"] {
-                                ui.label(egui::RichText::new(h).color(tk.muted).size(theme::TEXT_LABEL));
-                            }
-                            ui.end_row();
-                            for r in &res.rules {
-                                ui.add(egui::Label::new(&r.name).truncate());
-                                ui.label(theme::mono(r.checked.map(|c| format_with_commas(c as f64, 0)).unwrap_or_else(|| "\u{2014}".to_string())));
-                                ui.label(theme::mono(if r.control.is_some() { "\u{2014}".to_string() } else { format_with_commas(r.failing as f64, 0) }));
-                                ui.label(theme::mono(r.pass_pct.map(|p| format!("{}%", format_with_commas(p, 2))).unwrap_or_else(|| "\u{2014}".to_string())));
-                                let (txt, colour) = match &r.control {
-                                    Some(c) if c.pass => ("Pass".to_string(), tk.accent_dark),
-                                    Some(_) => (format!("Fail ({})", format_with_commas(r.control.as_ref().map(|c| c.difference).unwrap_or(0.0), 2)), tk.danger),
-                                    None => (String::new(), tk.ink),
+                        let dash = || "\u{2014}".to_string();
+                        let percent = |p: Option<f64>| p.map(|p| format!("{}%", format_with_commas(p, 2))).unwrap_or_else(dash);
+                        let tone = |rating: &str| match rating {
+                            "Green" => kit::Tone::Good,
+                            "Red" => kit::Tone::Stopped,
+                            _ => kit::Tone::Look,
+                        };
+                        kit::strip(ui, tone(&res.rating), &format!("{OVERALL_LABEL}: {}  \u{b7}  {}", percent(res.overall), res.rating));
+                        kit::gap(ui);
+                        let rows: Vec<Vec<kit::Cell>> = res
+                            .rules
+                            .iter()
+                            .map(|r| {
+                                let end = match &r.control {
+                                    Some(c) if c.pass => kit::Cell::toned("Pass", kit::Tone::Good),
+                                    Some(c) => kit::Cell::toned(format!("Fail ({})", format_with_commas(c.difference, 2)), kit::Tone::Stopped),
+                                    None => kit::Cell::text(""),
                                 };
-                                ui.label(egui::RichText::new(txt).color(colour));
-                                ui.end_row();
-                            }
-                            ui.label(theme::semibold(OVERALL_LABEL));
-                            ui.label("");
-                            ui.label("");
-                            ui.label(theme::mono_semibold(res.overall.map(|p| format!("{}%", format_with_commas(p, 2))).unwrap_or_else(|| "\u{2014}".to_string())));
-                            let colour = match res.rating.as_str() {
-                                "Green" => tk.accent_dark,
-                                "Red" => tk.danger,
-                                _ => tk.ink,
-                            };
-                            ui.label(egui::RichText::new(&res.rating).color(colour).strong());
-                            ui.end_row();
-                        });
-                        ui.add_space(theme::SPACE_S);
-                        let b = ui.button("Open scorecard as tab");
-                        rects.buttons.push(("Open scorecard as tab".to_string(), b.rect));
-                        if b.clicked() {
-                            act = Some(Act::OpenScorecard);
-                        }
+                                let failing = if r.control.is_some() { dash() } else { format_with_commas(r.failing as f64, 0) };
+                                vec![kit::Cell::text(&r.name), kit::Cell::number(r.checked.map(|c| format_with_commas(c as f64, 0)).unwrap_or_else(dash)), kit::Cell::number(failing), kit::Cell::number(percent(r.pass_pct)), end]
+                            })
+                            .collect();
+                        kit::grid(ui, &["Rule", "Rows checked", "Rows failing", "Pass %", "Result"], &rows, None);
+                        kit::gap(ui);
+                        button("Open scorecard as tab", ui.button("Open scorecard as tab"), Act::OpenScorecard);
                         for (i, preview) in &shown.previews {
-                            let rr = &res.rules[*i];
-                            ui.add_space(theme::SPACE_S);
-                            ui.label(theme::semibold(format!("{}: first {} of {} failing row(s)", rr.name, preview.height(), rr.failing_rows.len())));
-                            let lines: Vec<String> = (0..preview.height())
-                                .map(|r| preview.get_columns().iter().map(|c| format!("{}={}", c.name(), c.get(r).map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default())).collect::<Vec<_>>().join("  \u{b7}  "))
-                                .collect();
-                            egui::ScrollArea::vertical().id_salt(("dq_fail", *i)).max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
-                                for l in &lines {
-                                    ui.add(egui::Label::new(theme::mono(l.clone())).truncate());
-                                }
-                            });
-                            let b = ui.button("Open failing rows as tab");
-                            rects.buttons.push((format!("Open failing rows {}", i + 1), b.rect));
-                            if b.clicked() {
-                                act = Some(Act::OpenFailing(*i));
+                            let Some(rr) = res.rules.get(*i) else { continue };
+                            kit::gap(ui);
+                            kit::label(ui, &format!("{}: first {} of {} failing row(s)", rr.name, preview.height(), rr.failing_rows.len()));
+                            for r in 0..preview.height() {
+                                let line = preview.get_columns().iter().map(|c| format!("{}={}", c.name(), c.get(r).map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default())).collect::<Vec<_>>().join("  \u{b7}  ");
+                                ui.add(egui::Label::new(theme::mono(line)).truncate());
                             }
+                            button(&format!("Open failing rows {}", i + 1), ui.button("Open failing rows as tab"), Act::OpenFailing(*i));
                         }
                         for rr in res.rules.iter().filter(|r| r.failing_rows.is_empty() && !r.examples.is_empty()) {
-                            ui.add_space(theme::SPACE_S);
-                            ui.add(egui::Label::new(egui::RichText::new(format!("{}: values that could not be read: {}", rr.name, rr.examples.join(" | "))).color(tk.muted)).wrap());
+                            kit::gap(ui);
+                            kit::note(ui, format!("{}: values that could not be read: {}", rr.name, rr.examples.join(" | ")));
                         }
                     });
-                    rects.result = Some(r);
-                }
-                if let Some((is_err, text)) = &self.dq.message {
-                    let colour = if *is_err { tk.danger } else { tk.muted };
-                    ui.add(egui::Label::new(egui::RichText::new(text).color(colour)).wrap());
-                }
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = ui.add_enabled_ui(!self.tabs.is_empty(), |ui| theme::primary_button(ui, "Run checks")).inner;
-                    rects.buttons.push(("Run checks".to_string(), b.rect));
-                    if b.clicked() {
-                        act = Some(Act::Run);
-                    }
-                    let c = ui.button("Close");
-                    rects.buttons.push(("Close".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
+                    rects.borrow_mut().result = Some(r.response.rect);
+                },
+            );
+            d.footer_note("Only reads the table. Nothing is changed.", |ui| {
+                let b = ui.add_enabled_ui(!no_table, |ui| theme::primary_button(ui, "Run checks")).inner.on_disabled_hover_text("Open a table first.");
+                button("Run checks", b, Act::Run);
+                button("Save rule set", ui.button("Save rule set"), Act::Save);
+                let c = ui.button("Close");
+                rects.borrow_mut().buttons.push(("Close".to_string(), c.rect));
+                close = c.clicked();
             });
         });
+        close |= !open;
         match act {
             Some(Act::Add) => match self.dq_draft_rule() {
                 Ok(r) => {

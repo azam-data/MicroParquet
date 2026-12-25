@@ -2137,7 +2137,7 @@ fn m1_the_filter_dialog_takes_a_lookup_field_its_value_picker_lists_no_match_las
             assert!(c.no_match && c.values.is_empty(), "{what}: (no match) is the condition's own flag, never a value: {c:?}");
             // Apply: the tab keeps exactly the 10 unmatched rows (B141 to B150); the branch master tab is unchanged
             let p = rig.draw(2);
-            let apply = last_box(&p, "\u{E182}  Apply to current tab", 0.0).unwrap_or_else(|| panic!("{what}: Apply"));
+            let apply = last_box(&p, "Apply filter", 0.0).unwrap_or_else(|| panic!("{what}: Apply"));
             click_rect(&mut rig, apply);
             settle(&mut rig.app);
             pump_until(&mut rig, "the filtered tab", &|r| r.app.tabs[0].total_rows == 10);
@@ -2536,7 +2536,7 @@ fn m1_the_value_picker_of_a_number_lookup_column_lists_blank_and_no_match_last_a
             let c = &rig.app.filter.conditions[0];
             assert!(c.no_match && c.values.is_empty() && !c.or_blank, "{what}: the flag, not a value and not (blank): {c:?}");
             let p = rig.draw(2);
-            let apply = last_box(&p, "\u{E182}  Apply to current tab", 0.0).unwrap_or_else(|| panic!("{what}: Apply"));
+            let apply = last_box(&p, "Apply filter", 0.0).unwrap_or_else(|| panic!("{what}: Apply"));
             click_rect(&mut rig, apply);
             settle(&mut rig.app);
             pump_until(&mut rig, "the filtered tab", &|r| r.app.tabs[0].total_rows == 10);
@@ -2613,7 +2613,7 @@ fn m1_the_value_picker_lists_blank_blank_key_and_no_match_last_in_that_order_for
                 assert_eq!((c.or_blank, c.blank_key, c.no_match), (which == 0, which == 1, which == 2), "{what}: only the flag of {label}: {c:?}");
                 assert!(c.values.is_empty(), "{what}: a flag, never a value: {c:?}");
                 let p = rig.draw(2);
-                let apply = last_box(&p, "\u{E182}  Apply to current tab", 0.0).unwrap_or_else(|| panic!("{what}: Apply"));
+                let apply = last_box(&p, "Apply filter", 0.0).unwrap_or_else(|| panic!("{what}: Apply"));
                 click_rect(&mut rig, apply);
                 settle(&mut rig.app);
                 let (want_rows, want_sum) = [(1usize, M1_BLANK_CELL), (2, M1_BLANK_KEY), (8, M1_UNMATCHED)][which];

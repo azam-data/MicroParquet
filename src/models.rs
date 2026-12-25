@@ -3000,9 +3000,9 @@ pub enum SplitExportFormat {
 impl SplitExportFormat {
     pub fn label(&self) -> &'static str {
         match self {
-            SplitExportFormat::Parquet => "Parquet Files (.parquet)",
-            SplitExportFormat::Csv => "CSV Files (.csv)",
-            SplitExportFormat::Xlsx => "Excel Workbooks (.xlsx)",
+            SplitExportFormat::Parquet => "Parquet",
+            SplitExportFormat::Csv => "CSV",
+            SplitExportFormat::Xlsx => "Excel",
         }
     }
 }

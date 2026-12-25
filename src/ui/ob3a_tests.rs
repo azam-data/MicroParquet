@@ -698,7 +698,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
 #[test]
 fn group_g_about_box_matches_edition() {
     let mut app = crate::ui::tests::test_app("group_g_about");
-    app.show_about = true;
+    app.open_settings(Some(micro_parquet::workspace::SettingsSection::About));
     let ctx = egui::Context::default();
     crate::ui::theme::load_fonts(&ctx);
     let input = egui::RawInput {
@@ -727,13 +727,13 @@ fn group_g_about_box_matches_edition() {
 
     #[cfg(feature = "banking")]
     {
-        assert!(all.contains("MicroParquet v1.14.0"), "MicroParquet About: {all}");
+        assert!(all.contains("MicroParquet \u{2014} 1.14.0"), "MicroParquet About: {all}");
         assert!(all.contains("portable_data"), "MicroParquet About: {all}");
     }
     #[cfg(not(feature = "banking"))]
     {
         let lower = all.to_ascii_lowercase();
-        assert!(all.contains("Pivotry v0.1.0"), "Pivotry About: {all}");
+        assert!(all.contains("Pivotry \u{2014} 0.1.0"), "Pivotry About: {all}");
         assert!(all.contains("pivotry_data"), "Pivotry About: {all}");
         for forbidden in ["1.14.0", "treasury", "alm", "crore", "lakh", "bdt"] {
             assert!(

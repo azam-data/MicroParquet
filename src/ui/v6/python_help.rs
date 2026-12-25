@@ -1,8 +1,9 @@
-//! v6 P6: Python help (button "Python help" in the Python editor). What `pivotry` gives a script, three snippets to start from,
-//! and how to add a library with no internet (it opens the Python packages dialog). The prototype has no such dialog, so it is
-//! built from the About dialog's sizes.
+//! v6 P6: Python help (button "Python help" in the Python editor), a panel at the right so the script stays in view. What `pivotry` gives a script, three snippets to start from,
+//! and how to add a library with no internet (it opens the Python packages dialog). The prototype has no such
+//! panel: it is the prototype's own drawer.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 pub mod words {
     pub const TITLE: &str = "Python help";
@@ -28,7 +29,7 @@ pub mod words {
         "3. Open Python packages, press Add from folder and pick that folder. If a wheel is missing, the message names it and who needs it.",
     ];
     pub const PACKAGES: &str = "Python packages\u{2026}";
-    pub const CLOSE: &str = "Close";
+    pub const COPY: &str = "Copy";
 }
 
 impl MicroParquetApp {
@@ -36,40 +37,37 @@ impl MicroParquetApp {
         if !self.shell6.python_help {
             return;
         }
-        let tk = *theme::tokens(self.dark_mode);
-        let (mut open, mut close, mut packages) = (true, false, false);
-        theme::modal(words::TITLE).open(&mut open).default_width(theme::DIALOG_W_ABOUT).show(ctx, |d| {
-            d.body_scroll(|ui| {
-                ui.set_max_width(ui.available_width());
-                ui.label(egui::RichText::new(words::HELPERS_HEAD).strong());
-                for (name, what) in words::HELPERS {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(theme::mono(*name));
-                        ui.label(egui::RichText::new(*what).color(tk.muted));
-                    });
-                }
+        let (mut open, mut packages) = (true, false);
+        theme::drawer(ctx, words::TITLE, &mut open, |ui| {
+            kit::label(ui, words::HELPERS_HEAD);
+            for (name, what) in words::HELPERS {
+                ui.label(theme::mono(*name));
+                kit::note(ui, *what);
                 ui.add_space(theme::SPACE_S);
-                ui.label(egui::RichText::new(words::SNIPPETS_HEAD).strong());
-                for (name, code) in words::SNIPPETS {
-                    ui.label(egui::RichText::new(*name).color(tk.muted));
-                    ui.label(theme::mono(*code));
-                }
-                ui.add_space(theme::SPACE_S);
-                ui.label(egui::RichText::new(words::LIBS_HEAD).strong());
-                for line in words::LIBS {
-                    ui.add(egui::Label::new(*line).wrap());
-                }
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    packages = ui.button(words::PACKAGES).clicked();
-                    close = ui.button(words::CLOSE).clicked();
+            }
+            kit::gap(ui);
+            kit::label(ui, words::SNIPPETS_HEAD);
+            for (name, code) in words::SNIPPETS {
+                ui.horizontal(|ui| {
+                    ui.label(*name);
+                    if kit::small_button(ui, words::COPY, true, "").clicked() {
+                        ui.ctx().copy_text(code.to_string());
+                    }
                 });
-            });
+                ui.add(egui::Label::new(theme::mono(*code)).wrap());
+                ui.add_space(theme::SPACE_S);
+            }
+            kit::gap(ui);
+            kit::label(ui, words::LIBS_HEAD);
+            for line in words::LIBS {
+                ui.add(egui::Label::new(*line).wrap());
+                ui.add_space(theme::SPACE_S);
+            }
+            packages = ui.button(words::PACKAGES).clicked();
         });
         if packages {
             self.open_python_packages();
         }
-        self.shell6.python_help = open && !close;
+        self.shell6.python_help = open;
     }
 }

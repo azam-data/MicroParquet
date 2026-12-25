@@ -4,6 +4,7 @@
 //! gets a suggestion, applied by a click and never by itself.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::measures::{check_measure, removal_refusal, suggest, ColumnKind, ColumnTag, DayCount, NamedMeasure, PlanAgg, PlanShow, RatioFormat, Sign, Term};
 use micro_parquet::models::{CondOp, FilterCondition, TimeAgg};
 
@@ -503,19 +504,14 @@ impl MicroParquetApp {
         let mut set: Option<(String, String, Option<ColumnTag>)> = None;
         let mut act: Option<MeasureAct> = None;
         let mut close = false;
-        theme::modal(crate::ui::model_flow::MODEL_SETUP_TITLE).default_width(theme::DIALOG_W_MODEL_FLOW).show(ctx, |d| {
-            d.body(|ui| {
-                self.model_flow_header(ui, micro_parquet::workspace::ModelStep::Measures);
-                ui.horizontal(|ui| {
-                    for (s, label) in [(MeasuresSection::Columns, "Columns"), (MeasuresSection::Measures, "Measures")] {
-                        let r = ui.selectable_label(section == s, label);
-                        rects.sections.push((label.to_string(), r.rect));
-                        if r.clicked() {
-                            section = s;
-                        }
-                    }
-                });
-                ui.add_space(theme::SPACE_XS);
+        let mut nav = self.flow_nav(micro_parquet::workspace::ModelStep::Measures);
+        crate::ui::model_flow::setup_window(nav.current).show(ctx, |d| {
+            d.split(Some(theme::NAV_W), false, |ui| nav.draw(ui), |ui| {
+                let options = [(MeasuresSection::Columns, "Columns"), (MeasuresSection::Measures, "Measures")];
+                for ((_, name), rect) in options.iter().zip(crate::ui::kit::buttons::segments(ui, &mut section, &options)) {
+                    rects.sections.push((name.to_string(), rect));
+                }
+                kit::gap(ui);
                 if section == MeasuresSection::Measures {
                     ui.add(
                         egui::Label::new(
@@ -642,15 +638,14 @@ impl MicroParquetApp {
                     }
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
+            d.footer_note(crate::ui::model_flow::SAVED_WITH, |ui| {
                     self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::Measures);
                     let c = ui.button("Close");
                     rects.buttons.push(("Close".to_string(), c.rect));
                     close = c.clicked();
-                });
             });
         });
+        self.flow_done(nav);
         self.project.model_ui.measures.rects = rects;
         self.project.model_ui.measures.section = section;
         self.project.model_ui.measures.edit = edit;

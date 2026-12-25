@@ -1,8 +1,9 @@
 //! Banking ▸ Treasury & ALM ▸ "LCR / NSFR" (Phase 5 R6): a GL tab, a liquidity map file, and two
 //! result tabs ("LCR/NSFR lines" and "LCR/NSFR summary").
 
-use crate::ui::pick::{col_combo, field_label, guess_column, DialogRects};
 use crate::ui::prelude::*;
+use crate::ui::pick::{footer, guess_column, notes, sample_strip, DialogRects, Pressed};
+use crate::ui::window_kit as kit;
 use micro_parquet::liquidity::{export_unmapped_csv, list_maps, load_map, run_df, BalanceSign, LiqMap, LiqSpec, MaturityUnit, UnmappedError};
 
 pub const LIQ_TITLE: &str = "LCR / NSFR";
@@ -92,6 +93,17 @@ impl MicroParquetApp {
     }
 
     /// Runs the map over the active tab. On success, the two tabs; on failure the message (and the unmapped codes) stay in the dialog.
+    fn liquidity_summary_formats() -> HashMap<String, ColumnFormatSpec> {
+        [("Value".to_string(), ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 2 })].into_iter().collect()
+    }
+
+    /// The summary the window would open, for its preview.
+    fn liquidity_summary(&self) -> Result<TabSource, String> {
+        let (map, map_file, spec) = self.liquidity_inputs()?;
+        let tab = self.tabs.get(self.active_tab).ok_or("Open the tab with the GL balances first.")?;
+        Ok(TabSource::Liquidity { source: Box::new(tab.source.clone()), steps: tab.steps.clone(), spec, map: Box::new(map), map_file, view: micro_parquet::models::LiquidityView::Summary })
+    }
+
     fn build_liquidity(&mut self) -> bool {
         self.liq.error.clear();
         self.liq.unmapped.clear();
@@ -117,10 +129,9 @@ impl MicroParquetApp {
             return false;
         }
         let make = |view| TabSource::Liquidity { source: Box::new(source.clone()), steps: steps.clone(), spec: spec.clone(), map: Box::new(map.clone()), map_file: map_file.clone(), view };
-        let money: HashMap<String, ColumnFormatSpec> = [("Value".to_string(), ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: 2 })].into_iter().collect();
         let pct: HashMap<String, ColumnFormatSpec> = [("Factor %".to_string(), ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 2 })].into_iter().collect();
         self.create_tab_from_source_with("LCR/NSFR lines".to_string(), make(micro_parquet::models::LiquidityView::Lines), Vec::new(), pct, None);
-        self.create_tab_from_source_with("LCR/NSFR summary".to_string(), make(micro_parquet::models::LiquidityView::Summary), Vec::new(), money, None);
+        self.create_tab_from_source_with("LCR/NSFR summary".to_string(), make(micro_parquet::models::LiquidityView::Summary), Vec::new(), Self::liquidity_summary_formats(), None);
         true
     }
 
@@ -143,113 +154,71 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_liquidity_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let mut build = false;
+        let mut open = true;
+        let mut pressed = Pressed::default();
         let mut export_unmapped = false;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  {}", theme::ph::CHART_BAR, LIQ_TITLE);
         let mut rects = DialogRects::default();
         self.refresh_liq_map();
-        let problem = self.liquidity_inputs().err();
+        let made = self.liquidity_summary();
+        let problem = made.as_ref().err().cloned();
         let (sample, map_line) = match &self.liq.map {
             Some((n, Ok(m))) => (m.sample, format!("Map: {} (as of {}). {}", n, m.as_of, m.source)),
             _ => (false, String::new()),
         };
-        theme::modal(&title).default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
-            d.header(|ui| {
-                if sample {
-                    let r = ui.scope(|ui| theme::warning_label(ui, "Sample parameters: the liquidity map in use is marked sample (Basel factors), not Bangladesh Bank's. Replace its factors before the ratios go into a return."));
-                    rects.banner = r.response.rect;
-                }
-                if let Some(p) = &problem {
-                    theme::error_label(ui, p);
-                }
-                if !self.liq.error.is_empty() {
-                    theme::error_label(ui, &self.liq.error.clone());
-                }
-            });
-            d.body_scroll(|ui| {
-                let s = &mut self.liq;
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Liquidity map");
-                    let files = s.map_files.clone();
-                    let r = crate::ui::kit::controls::combo::from_id_salt("liq_map").width(theme::LIQ_MAP_COMBO_W).selected_text(if s.map_sel.is_empty() { "Choose\u{2026}".to_string() } else { s.map_sel.clone() }).show_ui(ui, |ui| {
-                        for f in &files {
-                            ui.selectable_value(&mut s.map_sel, f.clone(), f.as_str());
-                        }
+        let view = self.live_result(ctx, made.map(|s| (s, Self::liquidity_summary_formats())));
+        let title = format!("{}  {}", theme::ph::CHART_BAR, LIQ_TITLE);
+        theme::modal(&title).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.liq;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if sample {
+                        rects.banner = sample_strip(ui, "The liquidity map in use is a sample (Basel factors), not Bangladesh Bank's. Replace its factors before the ratios go into a return.");
+                    }
+                    let mut put = |name: &str, r: egui::Rect| rects.controls.push((name.to_string(), r));
+                    let files: Vec<(String, String)> = s.map_files.iter().map(|f| (f.clone(), f.clone())).collect();
+                    put("Liquidity map", kit::choice_box(ui, "liq_map", "Liquidity map", &mut s.map_sel, &files).rect);
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        put("GL code column", kit::column_box(&mut c[0], "liq_gl", "GL code", &mut s.gl_col, &cols, None).rect);
+                        put("Balance column", kit::column_box(&mut c[1], "liq_bal", "Balance", &mut s.balance_col, &cols, None).rect);
                     });
-                    rects.controls.push(("Liquidity map".to_string(), r.response.rect));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "GL code column");
-                    let r = col_combo(ui, "liq_gl", &mut s.gl_col, &cols, false);
-                    rects.controls.push(("GL code column".to_string(), r));
-                    field_label(ui, &tk, "Balance column");
-                    let r = col_combo(ui, "liq_bal", &mut s.balance_col, &cols, false);
-                    rects.controls.push(("Balance column".to_string(), r));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Balance sign");
-                    let r = crate::ui::kit::controls::combo::from_id_salt("liq_sign").width(theme::LIQ_SIGN_COMBO_W).selected_text(s.sign.label()).show_ui(ui, |ui| {
-                        for v in [BalanceSign::DebitPositive, BalanceSign::NormalSide] {
-                            ui.selectable_value(&mut s.sign, v, v.label());
-                        }
+                    kit::gap(ui);
+                    let signs = [BalanceSign::DebitPositive, BalanceSign::NormalSide].map(|v| (v, v.label().to_string()));
+                    put("Balance sign", kit::choice_box(ui, "liq_sign", "Sign of the balances", &mut s.sign, &signs).rect);
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        put("Residual maturity column", kit::column_box(&mut c[0], "liq_mat", "Residual maturity (for NSFR)", &mut s.maturity_col, &cols, Some(kit::words::NONE)).rect);
+                        put("Maturity unit", kit::choice_box(&mut c[1], "liq_unit", "In", &mut s.maturity_unit, &MaturityUnit::ALL.map(|u| (u, u.label().to_string()))).rect);
                     });
-                    rects.controls.push(("Balance sign".to_string(), r.response.rect));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Residual maturity column (NSFR)");
-                    let r = col_combo(ui, "liq_mat", &mut s.maturity_col, &cols, true);
-                    rects.controls.push(("Residual maturity column".to_string(), r));
-                    field_label(ui, &tk, "in");
-                    let r = crate::ui::kit::controls::combo::from_id_salt("liq_unit").width(theme::CF_DEFAULT_W).selected_text(s.maturity_unit.label()).show_ui(ui, |ui| {
-                        for u in MaturityUnit::ALL {
-                            ui.selectable_value(&mut s.maturity_unit, u, u.label());
-                        }
-                    });
-                    rects.controls.push(("Maturity unit".to_string(), r.response.rect));
-                });
-                ui.add_space(theme::SPACE_S);
-                if !s.unmapped.is_empty() {
-                    let b = ui.button(format!("Export unmapped ({})", s.unmapped.len()));
-                    rects.controls.push(("Export unmapped".to_string(), b.rect));
-                    if b.clicked() {
-                        export_unmapped = true;
+                    if !s.error.is_empty() {
+                        kit::gap(ui);
+                        kit::strip(ui, kit::Tone::Stopped, &s.error);
                     }
-                    ui.add_space(theme::SPACE_S);
-                }
-                let notes = ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    let muted = |t: &str| egui::Label::new(egui::RichText::new(t).color(tk.muted).size(theme::TEXT_LABEL)).wrap();
-                    if !map_line.is_empty() {
-                        ui.add(muted(&map_line));
+                    if !s.unmapped.is_empty() {
+                        kit::gap(ui);
+                        let b = ui.button(format!("Export unmapped codes ({})\u{2026}", s.unmapped.len()));
+                        put("Export unmapped", b.rect);
+                        export_unmapped = b.clicked();
                     }
-                    ui.add(muted("Each GL balance goes to the lines of the map by its rules (exact, prefix or range) and is turned so that its normal side is positive. HQLA is capped as in Basel (Level 2 at 40%, Level 2B at 15% of HQLA, from the map); net cash outflows are the outflows less the inflows, up to 75% of the outflows; LCR is HQLA over net cash outflows and NSFR the available over the required stable funding. A GL code that is not in the map stops the run. Amounts are BDT."));
-                });
-                rects.notes = notes.response.rect;
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Calculate LCR and NSFR")).inner;
-                    rects.buttons.push(("Calculate LCR and NSFR".to_string(), b.rect));
-                    if b.clicked() {
-                        build = true;
-                    }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
-            });
+                    kit::gap(ui);
+                    rects.notes = notes(ui, &[
+                        &map_line,
+                        "Each GL balance goes to the lines of the map by its rules. A GL code that is not in the map stops the run. Amounts are BDT.",
+                        "LCR = HQLA \u{f7} net cash outflows. HQLA is capped as in Basel (Level 2 at 40%, Level 2B at 15%, from the map); inflows count up to 75% of the outflows. NSFR = available \u{f7} required stable funding.",
+                    ]);
+                },
+                |ui| view.show_with(ui, |r| format!("Summary: {} rows", kit::number(r.rows_after))),
+            );
+            pressed = footer(d, "Opens two new tabs. Nothing else changes.", "Calculate LCR and NSFR", problem.as_deref(), None);
         });
+        rects.buttons = pressed.rects;
         self.liq.rects = rects;
         if export_unmapped {
             self.export_unmapped();
         }
-        if build && self.build_liquidity() {
-            close = true;
-        }
-        ModalOutcome { close, step: None }
+        let built = pressed.main && self.build_liquidity();
+        ModalOutcome { close: built || pressed.cancel || !open, step: None }
     }
 }
