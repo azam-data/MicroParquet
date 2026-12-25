@@ -52,7 +52,7 @@ impl MicroParquetApp {
         }
         let made = self.provision_step(&cols);
         let problem = made.as_ref().err().cloned();
-        let view = self.live_step(ctx, made.clone());
+        let view = self.live_step_first(ctx, made.clone(), &["Required_Provision_BDT", "Statutory_Prov_Rate_Pct", "Base_For_Provision_BDT", "CL_Grade"]);
         theme::modal("Loan provision and BFP").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
             let s = &mut self.provision;
             d.split(

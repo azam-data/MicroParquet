@@ -104,9 +104,9 @@ fn ow_stack_says_whether_the_files_have_the_same_columns_and_leaves_out_an_untic
 #[test]
 fn ow_no_box_of_reconcile_runs_past_the_window() {
     let mut w = two_tables("ow_reconcile");
-    w.r.app.active_tool = ActiveToolModal::ReconcilePeriods;
-    let title = "\u{E750} Two-Period Variance & Loan CL Migration Reconciler";
-    let (d, _) = check_frame(&mut w, title, "Reconcile Periods into New Tab", Some("Cancel"));
+    w.r.app.open_reconcile();
+    let title = "Reconcile two files";
+    let (d, _) = check_frame(&mut w, title, "Reconcile", Some("Cancel"));
     let boxes = w.r.app.recon.boxes.clone();
     assert_eq!(boxes.len(), 6);
     for b in &boxes {

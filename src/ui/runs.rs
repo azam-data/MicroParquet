@@ -523,7 +523,7 @@ impl MicroParquetApp {
         let saved = self.runs.saved.clone();
         let title = format!("{}  Saved tool runs", theme::ph::CLOCK_COUNTER_CLOCKWISE);
         theme::modal(&title).medium().open(&mut open).show(ctx, |d| {
-            d.body_scroll(|ui| {
+            d.body(|ui| {
                 if saved.is_empty() {
                     kit::empty(ui, "No saved run yet. Open the menu of a result tab (right-click its name) and choose \"Save run\u{2026}\".");
                 }

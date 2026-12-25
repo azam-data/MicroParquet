@@ -304,7 +304,7 @@ pub mod words {
         pub const IMPORT_PBI: &str = "Import Power BI theme\u{2026}";
         pub const COLOUR_THEME: &str = "Colour theme";
         pub const NO_SORT_LISTS: &str = "No sort lists yet. A sort list puts values in your own order (tenors, risk grades) wherever a table or chart sorts.";
-        pub const NEW_LIST: &str = "\u{ff0b} New list";
+        pub const NEW_LIST: &str = "+ New list";
         pub const SUMMARY_STRIP: &str = "Show the summary strip";
         pub const TABS_HEAD: &str = "TABS OF THE SIDE PANEL";
         pub const BUTTONS_HEAD: &str = "TOOLBAR BUTTONS (DATA VIEW)";

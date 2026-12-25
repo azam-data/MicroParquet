@@ -52,7 +52,7 @@ impl MicroParquetApp {
         let mut pick: Option<Vec<std::path::PathBuf>> = None;
         let mut remove: Option<String> = None;
         theme::modal(words::TITLE).medium().open(&mut open).show(ctx, |d| {
-            d.body_scroll(|ui| {
+            d.body(|ui| {
                 if let Some(p) = &dlg.problem {
                     kit::strip(ui, kit::Tone::Stopped, p);
                     return;

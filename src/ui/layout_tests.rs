@@ -223,11 +223,11 @@ fn the_version_is_in_help_about_not_in_the_bar() {
     assert!(!all.contains(micro_parquet::edition::APP_VERSION), "the bar shows no version: {all}");
     assert!(all.contains("Help") && all.contains("Ctrl K"), "{all}");
     // About still says it
-    app.show_about = true;
+    app.open_settings(Some(micro_parquet::workspace::SettingsSection::About));
     let mut about = Vec::new();
     // the window fades in over a few frames
     for _ in 0..4 {
-        let out = ctx.run_pass(input.clone(), |ctx| app.render_about(ctx));
+        let out = ctx.run_pass(input.clone(), |ctx| app.render_settings_dialog(ctx));
         about.clear();
         for c in &out.shapes {
             collect(&c.shape, &mut about);

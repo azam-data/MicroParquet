@@ -77,12 +77,7 @@ impl Default for GapState {
     }
 }
 
-/// The last day of the month before `today`, as YYYY-MM-DD.
-fn last_month_end(today: chrono::NaiveDate) -> String {
-    use chrono::Datelike;
-    let first = today.with_day(1).unwrap_or(today);
-    (first - chrono::Duration::days(1)).format("%Y-%m-%d").to_string()
-}
+use crate::ui::cashflow_ladder::last_month_end;
 
 fn guess(columns: &[String], words: &[&str]) -> Option<String> {
     columns.iter().find(|c| words.iter().any(|w| c.to_lowercase().contains(w))).cloned()

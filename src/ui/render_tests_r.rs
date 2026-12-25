@@ -404,18 +404,20 @@ fn s8_reset_colours_and_text_size_work_by_real_clicks_and_the_pdf_dialog_offers_
         let title_pt = shown.layout.texts.iter().filter(|t| t.role == Role::Title).map(|t| t.pt).next().expect("title");
         assert!((title_pt - micro_parquet::charts::tokens::TITLE_PT).abs() < 1e-3, "{what}: titles keep their size");
     }
-    // the PDF options dialog offers the data table only when a chart tab is ticked
+    // Export tabs offers the charts' data tables only when a chart tab is ticked
+    let offer = "Add each chart's data table on the next page";
     let mut rig = chart_rig_with("s8pdf", bdt(), 1.0, 1291.0, 700.0);
     pump(&mut rig, "first chart", &chart_ready);
+    rig.app.export.multi_pdf = true;
     rig.app.export.multi_checks = vec![true];
-    rig.app.export_multi_tab_pdf(None);
-    assert!(!rig.app.export.pdf_options.as_ref().expect("dialog").has_chart, "a plain tab: no choice");
+    rig.app.active_tool = ActiveToolModal::MultiTabExport;
+    assert!(!rig.draw(4).boxes.iter().any(|(t, _)| t == offer), "a plain tab: no choice");
+    rig.app.active_tool = ActiveToolModal::None;
     rig.app.chart_open_as_chart_tab();
     pump(&mut rig, "chart tab", &|r| r.app.chart_tabs.len() == 1);
     rig.app.export.multi_checks = vec![true, true];
-    rig.app.export_multi_tab_pdf(None);
-    let d = rig.app.export.pdf_options.as_ref().expect("dialog");
-    assert!(d.has_chart && !d.chart_tables, "a chart tab: the tick box is offered, off by default");
+    rig.app.active_tool = ActiveToolModal::MultiTabExport;
+    assert!(rig.draw(4).boxes.iter().any(|(t, _)| t == offer) && !rig.app.settings.pdf_chart_tables, "a chart tab: the tick box is offered, off by default");
     let tabs = rig.app.ticked_export_tabs_for_test();
     assert_eq!(tabs.iter().filter(|t| t.chart.is_some()).count(), 1, "the chart tab carries its chart into the PDF export");
 }

@@ -3,7 +3,7 @@
 //! on the right (560 px at most). Edits go through the step log (`log_settings_changes`, the one change path of F2).
 //! Wording is in `ui::v6::words::settings`, sizes in `theme` (`SET_*`, with the prototype's class in the comment).
 
-use super::{shell_colours, words::settings as w, ShellColours};
+use super::{shell_colours, small_window, words::settings as w, ShellColours};
 use crate::ui::prelude::*;
 use crate::ui::window_kit as kit;
 use micro_parquet::dates::{Weekday, MONTHS_LONG};
@@ -34,7 +34,8 @@ impl MicroParquetApp {
 
     fn render_settings_dialog_inner(&mut self, ctx: &egui::Context) {
         let c = shell_colours(self.dark_mode);
-        let mut open = true;
+        // Esc closes it, unless another window or the search stands over it (Esc is theirs then)
+        let mut open = self.active_tool != ActiveToolModal::None || self.command_open || !small_window::esc_closes(ctx);
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let mut select: Option<SettingsSection> = None;
         let mut leave: Option<SettingsSection> = None;
@@ -43,6 +44,7 @@ impl MicroParquetApp {
         let screen = ctx.content_rect();
         let width = (screen.width() * theme::SET_DIALOG_VW).min(theme::SET_DIALOG_MAX_W);
         let height = (screen.height() * theme::SET_DIALOG_VH).min(theme::SET_DIALOG_MAX_H);
+        theme::dialog_scrim(ctx, SETTINGS_TITLE, self.dark_mode);
         theme::modal(SETTINGS_TITLE).open(&mut open).show_prototype(
             ctx,
             egui::vec2(width, height),
@@ -288,6 +290,7 @@ impl MicroParquetApp {
         let mut cal = self.settings.calendar;
         row(ui, w::FY_STARTS, |ui| {
             let r = crate::ui::kit::controls::combo::from_id_salt("settings_fy")
+                .height(theme::CHART_PICKER_POPUP_H)
                 .selected_text(MONTHS_LONG[(cal.fy_start_month.clamp(1, 12) - 1) as usize])
                 .show_ui(ui, |ui| {
                     for (i, m) in MONTHS_LONG.iter().enumerate() {
@@ -298,6 +301,7 @@ impl MicroParquetApp {
         });
         row(ui, w::WEEK_STARTS, |ui| {
             let r = crate::ui::kit::controls::combo::from_id_salt("settings_week")
+                .height(theme::CHART_PICKER_POPUP_H)
                 .selected_text(cal.week_start.long())
                 .show_ui(ui, |ui| {
                     for day in Weekday::ALL {
@@ -342,10 +346,12 @@ impl MicroParquetApp {
         c: &ShellColours,
         rects: Rects,
     ) {
-        ui.horizontal_wrapped(|ui| {
+        let house = micro_parquet::charts::colours::house::list();
+        if !house.is_empty() {
+            ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = theme::SET_BODY_GAP * 0.85;
             let dark = self.dark_mode;
-            for h in micro_parquet::charts::colours::house::list()
+            for h in house
                 .iter()
                 .take(theme::SET_SWATCHES)
             {
@@ -359,7 +365,8 @@ impl MicroParquetApp {
                     .rect(r, theme::SET_SWATCH_RADIUS, col, theme::line(c.border), egui::StrokeKind::Middle);
                 resp.on_hover_text(&h.name);
             }
-        });
+            });
+        }
         ui.horizontal(|ui| {
             let b = pv_button_xs(ui, w::EDIT_COLOURS, c);
             rects.push(("Edit house colours".to_string(), b.rect));

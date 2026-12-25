@@ -24,9 +24,11 @@ pub mod words {
 }
 
 /// How long the settings must stand still before the preview is worked out again.
-const WAIT_S: f64 = if cfg!(test) { 0.0 } else { 0.2 };
+const WAIT_S: f64 = if cfg!(test) { 0.0 } else { 0.2 }; // not a size: seconds
 /// The old columns shown beside the ones a step makes.
 const CONTEXT_COLUMNS: usize = 3;
+/// More new columns than this leave room for one old column only.
+const MANY_NEW: usize = 3;
 /// A list of columns longer than this has a search box.
 const LONG_LIST: usize = 12;
 
@@ -61,6 +63,8 @@ pub(crate) struct Drawn {
 pub struct LivePreview {
     /// How the numbers of a tool's result are written, when it is not the open table's way.
     formats: Option<HashMap<String, ColumnFormatSpec>>,
+    /// The new columns a person looks for first, shown before the step's other ones.
+    lead: &'static [&'static str],
     key: Option<String>,
     /// When the settings last changed, while the new preview has not been asked for yet.
     changed_at: Option<f64>,
@@ -155,6 +159,15 @@ impl MicroParquetApp {
         self.live(ctx, step.map(Outcome::Step))
     }
 
+    /// `live_step` with the new columns named in `lead` shown first.
+    #[cfg(feature = "banking")]
+    pub(crate) fn live_step_first(&mut self, ctx: &egui::Context, step: Result<TransformStep, String>, lead: &'static [&'static str]) -> PreviewView {
+        self.window_preview.lead = lead;
+        let view = self.live_step(ctx, step);
+        self.window_preview.lead = &[];
+        view
+    }
+
     /// The preview of the tab a tool would open, its numbers written as that tab writes them.
     pub(crate) fn live_result(&mut self, ctx: &egui::Context, made: Result<(TabSource, HashMap<String, ColumnFormatSpec>), String>) -> PreviewView {
         let made = made.map(|(source, formats)| {
@@ -217,10 +230,12 @@ impl MicroParquetApp {
         let new = |n: &str| s.new_columns.iter().any(|c| c == n);
         let all = s.rows.get_columns();
         // new columns stand after the first old ones, so that they are in view
-        let limit = if s.new_columns.is_empty() { usize::MAX } else { CONTEXT_COLUMNS };
+        let limit = if s.new_columns.is_empty() { usize::MAX } else if s.new_columns.len() > MANY_NEW { 1 } else { CONTEXT_COLUMNS };
         let mut columns: Vec<_> = all.iter().filter(|c| !new(c.name())).take(limit).collect();
         let new_from = if s.new_columns.is_empty() { usize::MAX } else { columns.len() };
-        columns.extend(all.iter().filter(|c| new(c.name())));
+        let lead = self.window_preview.lead;
+        columns.extend(lead.iter().filter_map(|n| all.iter().find(|c| new(c.name()) && c.name().as_str() == *n)));
+        columns.extend(all.iter().filter(|c| new(c.name()) && !lead.contains(&c.name().as_str())));
         let empty = Default::default();
         let formats = self.window_preview.formats.as_ref().or(self.tabs.get(self.active_tab).map(|t| &t.col_formats)).unwrap_or(&empty);
         let mut rows = Vec::new();
@@ -308,6 +323,12 @@ pub fn side_by_side(ui: &mut egui::Ui, n: usize, add: impl FnOnce(&mut [egui::Ui
     });
 }
 
+/// One line with its parts from the right (add the last one first), as high as a button. A plain right-to-left layout would take all the
+/// height that is left and stand in the middle of it.
+pub fn from_right<R>(ui: &mut egui::Ui, height: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), height), egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(false), add).inner
+}
+
 pub fn text_box(ui: &mut egui::Ui, name: &str, value: &mut String) -> egui::Response {
     label(ui, name);
     sheet::input(ui, value, false)
@@ -320,6 +341,7 @@ pub fn mono_box(ui: &mut egui::Ui, name: &str, value: &mut String) -> egui::Resp
 }
 
 /// A number in a full-width box; `suffix` is its unit.
+#[cfg(feature = "banking")]
 pub fn number_box<N: egui::emath::Numeric>(ui: &mut egui::Ui, name: &str, value: &mut N, range: std::ops::RangeInclusive<N>, speed: f64, suffix: &str) -> egui::Response {
     label(ui, name);
     let w = ui.available_width();
@@ -568,9 +590,9 @@ pub fn list_row<R>(ui: &mut egui::Ui, name: &str, under: &str, tone: Option<Tone
     let border = sheet::ink_of(ui.visuals().dark_mode).border;
     let out = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, theme::LIST_ROW_PAD_Y)).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(false), |ui| {
+        let h = if under.is_empty() { theme::CONTROL_H } else { theme::LIST_ROW_TWO_H };
+        from_right(ui, h, |ui| {
             let r = buttons(ui);
-            let h = if under.is_empty() { theme::CONTROL_H } else { theme::LIST_ROW_TWO_H };
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if let Some((icon, colour)) = tone.map(|t| t.mark(&tk)) {
                     ui.label(egui::RichText::new(icon).color(colour));
@@ -585,7 +607,6 @@ pub fn list_row<R>(ui: &mut egui::Ui, name: &str, under: &str, tone: Option<Tone
             });
             r
         })
-        .inner
     });
     let rect = out.response.rect;
     ui.painter().hline(rect.x_range(), rect.bottom(), theme::line(border));

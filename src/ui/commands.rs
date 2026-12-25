@@ -467,7 +467,7 @@ impl MicroParquetApp {
             #[cfg(feature = "banking")]
             CommandId::Limits => self.active_tool = ActiveToolModal::LoanLimitUtil,
             #[cfg(feature = "banking")]
-            CommandId::Reconcile => self.active_tool = ActiveToolModal::ReconcilePeriods,
+            CommandId::Reconcile => self.open_reconcile(),
             #[cfg(feature = "banking")]
             CommandId::ClMigration => self.open_cl_migration(),
             #[cfg(feature = "banking")]

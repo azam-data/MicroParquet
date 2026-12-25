@@ -31,6 +31,14 @@ impl Default for ReconcileState {
 }
 
 impl MicroParquetApp {
+    /// Opens the window with the open tab as the current period and the one before it as the previous.
+    pub(crate) fn open_reconcile(&mut self) {
+        let last = self.tabs.len().saturating_sub(1);
+        self.recon.curr_tab = self.active_tab.min(last);
+        self.recon.prev_tab = if self.recon.curr_tab > 0 { self.recon.curr_tab - 1 } else { 1.min(last) };
+        self.active_tool = ActiveToolModal::ReconcilePeriods;
+    }
+
     /// The tab the window would open (its name, its source, and whether it has a rate), or the first thing that is missing.
     fn reconcile_source(&self, common: &[String]) -> Result<(String, TabSource, bool), String> {
         let s = &self.recon;

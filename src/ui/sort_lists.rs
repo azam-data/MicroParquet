@@ -332,7 +332,7 @@ impl MicroParquetApp {
         kit::side_by_side(ui, 2, |cols| {
             let ui = &mut cols[0];
             rects.fields.push(("Fill column".to_string(), kit::column_box(ui, "sort_list_fill_col", "Take the values of a column", &mut self.sort_lists.fill_column, &columns, None).rect));
-            let b = ui.add_enabled(!columns.is_empty(), egui::Button::new("Fill from column")).on_disabled_hover_text("Open a table first.");
+            let b = ui.horizontal(|ui| ui.add_enabled(!columns.is_empty(), egui::Button::new("Fill from column"))).inner.on_disabled_hover_text("Open a table first.");
             rects.buttons.push(("Fill from column".to_string(), b.rect));
             if b.clicked() {
                 action = Some("fill");
@@ -342,7 +342,7 @@ impl MicroParquetApp {
             let w = ui.available_width();
             let r = ui.add(egui::TextEdit::multiline(&mut self.sort_lists.add_text).desired_rows(3).desired_width(w));
             rects.fields.push(("Add lines".to_string(), r.rect));
-            let b = ui.add_enabled(!self.sort_lists.add_text.trim().is_empty(), egui::Button::new("Add these lines")).on_disabled_hover_text("Type the values in the box first.");
+            let b = ui.horizontal(|ui| ui.add_enabled(!self.sort_lists.add_text.trim().is_empty(), egui::Button::new("Add these lines"))).inner.on_disabled_hover_text("Type the values in the box first.");
             rects.buttons.push(("Add these lines".to_string(), b.rect));
             if b.clicked() {
                 action = Some("add_lines");

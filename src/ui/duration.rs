@@ -46,7 +46,7 @@ impl MicroParquetApp {
         }
         let made = self.duration_step(&cols);
         let problem = made.as_ref().err().cloned();
-        let view = self.live_step(ctx, made.clone());
+        let view = self.live_step_first(ctx, made.clone(), &["Delta_EVE_Impact_BDT", "DV01_BPV_BDT", "Modified_Duration"]);
         theme::modal("Duration, DV01 and \u{394}EVE").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
             let s = &mut self.duration;
             let (cutoff, side) = (&mut self.buckets.cutoff, &mut self.shock.side_col);

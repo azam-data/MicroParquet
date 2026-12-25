@@ -264,7 +264,7 @@ impl MicroParquetApp {
                     put("Product", kit::column_box(&mut c[2], "bh_product", "Product", &mut b.product_col, &cols, None));
                     put("Balance", kit::column_box(&mut c[3], "bh_balance", "Balance", &mut b.balance_col, &cols, None));
                     kit::label(&mut c[4], " ");
-                    let r = c[4].add_enabled(!tabs.is_empty(), egui::Button::new("Read history")).on_disabled_hover_text("Open the tab with the balance history first.");
+                    let r = c[4].horizontal(|ui| ui.add_enabled(!tabs.is_empty(), egui::Button::new("Read history"))).inner.on_disabled_hover_text("Open the tab with the balance history first.");
                     rects.buttons.push(("Read history".to_string(), r.rect));
                     read = r.clicked();
                 });

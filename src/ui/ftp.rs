@@ -115,7 +115,7 @@ impl MicroParquetApp {
         }
         let made = self.ftp_step(&cols);
         let problem = made.as_ref().err().cloned();
-        let view = self.live_step(ctx, made.clone());
+        let view = self.live_step_first(ctx, made.clone(), &["Benchmark_FTP_Rate", "FTP_Spread_Pct", "Annual_FTP_Margin_BDT"]);
         theme::modal("FTP yield curve mapper").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
             let s = &mut self.ftp;
             d.split(

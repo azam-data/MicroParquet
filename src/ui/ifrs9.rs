@@ -197,7 +197,7 @@ impl MicroParquetApp {
         };
         let segments: Vec<(String, String)> = files.iter().flat_map(|f| f.segments.iter().map(|s| (s.clone(), s.clone()))).collect();
         let summary_problem = problem.clone().or_else(|| self.ecl.provision_col.trim().is_empty().then(|| "Choose the regulatory provision column to open the summary.".to_string()));
-        let view = self.live_step(ctx, made.clone());
+        let view = self.live_step_first(ctx, made.clone(), &["ECL", "Stage", "EAD"]);
         let title = format!("{}  {}", theme::ph::BANK, IFRS9_TITLE);
         theme::modal(&title).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
             let s = &mut self.ecl;

@@ -234,7 +234,7 @@ impl MicroParquetApp {
                 kit::side_by_side(ui, 2, |c| {
                     let w = c[0].available_width();
                     c[0].add_sized(egui::vec2(w, theme::CONTROL_H), egui::DragValue::new(&mut p.tenor_days));
-                    c[1].with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    kit::from_right(&mut c[1], theme::CONTROL_H, |ui| {
                         if theme::xs_button(ui, "Remove").clicked() {
                             remove = Some(i);
                         }
@@ -248,7 +248,7 @@ impl MicroParquetApp {
         if let Some(i) = remove {
             e.points.remove(i);
         }
-        if theme::xs_button(ui, "+ Add point").clicked() {
+        if ui.horizontal(|ui| theme::xs_button(ui, "+ Add point")).inner.clicked() {
             let next = e.points.last().map(|p| p.tenor_days + 1).unwrap_or(1);
             e.points.push(FtpPoint { tenor_days: next, ftp_rate: 0.0 });
         }

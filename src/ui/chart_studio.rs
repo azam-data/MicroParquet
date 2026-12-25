@@ -290,7 +290,7 @@ impl MicroParquetApp {
         let dir = self.charts_dir();
         let title = format!("{}  Open saved chart", theme::ph::FOLDER_OPEN);
         theme::modal(&title).medium().open(&mut stay).show(ctx, |d| {
-            d.body_scroll(|ui| {
+            d.body(|ui| {
                 if let Some((bad, m)) = &message {
                     kit::strip(ui, if *bad { kit::Tone::Stopped } else { kit::Tone::Good }, m);
                 }

@@ -130,7 +130,7 @@ fn d5_export_tabs_lines_open_the_picker_for_the_format_chosen() {
 }
 
 #[test]
-fn d5_export_tabs_picker_says_which_export_it_is_and_has_one_export_button() {
+fn d5_export_tabs_window_has_one_export_button_named_after_the_format() {
     for pdf in [false, true] {
         let mut r = rig("d5_picker", false);
         r.app.export.multi_pdf = pdf;
@@ -138,11 +138,8 @@ fn d5_export_tabs_picker_says_which_export_it_is_and_has_one_export_button() {
         r.app.active_tool = ActiveToolModal::MultiTabExport;
         r.draw(3);
         let p = r.draw(2);
-        let (this, other) = if pdf { ("Export tabs to a PDF report", "Export tabs to an Excel workbook") } else { ("Export tabs to an Excel workbook", "Export tabs to a PDF report") };
-        assert!(p.texts.iter().any(|(t, ..)| t.contains(this)), "title says '{this}'");
-        assert!(!p.texts.iter().any(|(t, ..)| t.contains(other)));
         let exports: Vec<&str> = p.texts.iter().map(|(t, ..)| t.as_str()).filter(|t| t.starts_with("Export PDF") || t.starts_with("Export Excel")).collect();
-        assert_eq!(exports.len(), 1, "one Export button: {exports:?}");
+        assert_eq!(exports, vec![if pdf { "Export PDF\u{2026}" } else { "Export Excel\u{2026}" }], "one Export button");
         assert_eq!(p.texts.iter().any(|(t, ..)| t.contains("Totals row in PDF")), pdf);
         assert_eq!(p.texts.iter().any(|(t, ..)| t.contains("Totals row in Excel")), !pdf);
     }

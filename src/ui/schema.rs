@@ -417,7 +417,7 @@ impl MicroParquetApp {
         };
         let (mut open, mut apply, mut cancel) = (true, false, false);
         theme::modal(STEPS_STOP_TITLE).small().beside(format!("{} step{}", broken.len(), if broken.len() == 1 { "" } else { "s" })).open(&mut open).show(ctx, |d| {
-            d.body_scroll(|ui| {
+            d.body(|ui| {
                 ui.add(egui::Label::new("Your new column names or types change what these steps need. Nothing has been changed yet.").wrap());
                 kit::gap(ui);
                 kit::grid(ui, &["", "Step", "Why"], &broken, None);

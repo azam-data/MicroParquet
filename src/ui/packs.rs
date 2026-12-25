@@ -401,8 +401,7 @@ impl MicroParquetApp {
                     for inp in &pack.inputs {
                         let slot = &inp.slot;
                         kit::note(ui, slot.clone());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(false), |ui| {
-                            ui.set_max_height(theme::CONTROL_H);
+                        kit::from_right(ui, theme::CONTROL_H, |ui| {
                             button(format!("Choose {}", slot), ui.button("Choose\u{2026}"), Act::Choose(slot.clone()));
                             let w = ui.available_width();
                             field(format!("File of {}", slot), &ui.add(egui::TextEdit::singleline(files.entry(slot.clone()).or_default()).desired_width(w).hint_text("this month's file")));
@@ -412,8 +411,7 @@ impl MicroParquetApp {
                     field("Cutoff".to_string(), &kit::mono_box(ui, "Cutoff date (YYYY-MM-DD)", cutoff));
                     kit::gap(ui);
                     kit::label(ui, "Workbook");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(false), |ui| {
-                        ui.set_max_height(theme::CONTROL_H);
+                    kit::from_right(ui, theme::CONTROL_H, |ui| {
                         button("Choose workbook".to_string(), ui.button("Choose\u{2026}"), Act::ChooseOut);
                         let w = ui.available_width();
                         field("Workbook".to_string(), &ui.add(egui::TextEdit::singleline(out_path).desired_width(w).hint_text("next to the first file")));

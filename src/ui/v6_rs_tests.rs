@@ -57,8 +57,8 @@ fn open(r: &mut Rig, name: &str) {
         "audit" => r.app.active_tool = ActiveToolModal::BankingAudit,
         #[cfg(feature = "banking")]
         "provision" => r.app.active_tool = ActiveToolModal::LoanProvision,
-        "calendar" => r.app.active_tool = ActiveToolModal::Calendar,
-        "sort-lists" => r.app.active_tool = ActiveToolModal::SortLists,
+        "calendar" => r.app.open_settings(Some(micro_parquet::workspace::SettingsSection::Calendar)),
+        "sort-lists" => r.app.open_sort_lists(),
         "group-by" => r.app.active_tool = ActiveToolModal::GroupByPivot,
         "top-movers" => r.app.active_tool = ActiveToolModal::TopMovers,
         _ => {}

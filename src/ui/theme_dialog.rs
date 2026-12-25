@@ -234,8 +234,9 @@ impl<'a> Dialog<'a> {
         // every opening starts in the middle, also after the window was dragged away the last time
         let seen_id = egui::Id::unique(("dialog_seen", title.as_str()));
         let pass = ctx.cumulative_pass_nr();
-        let opening = ctx.data(|d| d.get_temp::<u64>(seen_id)).is_none_or(|p| p + 2 < pass);
-        ctx.data_mut(|d| d.insert_temp(seen_id, pass));
+        // (and so does one that is open while the app's own window changes size)
+        let opening = ctx.data(|d| d.get_temp::<(u64, egui::Rect)>(seen_id)).is_none_or(|(p, at)| p + 2 < pass || at != bounds);
+        ctx.data_mut(|d| d.insert_temp(seen_id, (pass, bounds)));
         if opening {
             window = window.current_pos(dialog_start_pos(bounds));
         }

@@ -522,7 +522,7 @@ impl MicroParquetApp {
         let (mut open, mut close, mut clean) = (true, false, false);
         let can_clean = rc.multiline_records > 0 && !self.tabs.get(self.active_tab).is_some_and(Self::tab_cleans_line_breaks);
         theme::modal("Row count details").medium().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
-            d.body_scroll(|ui| {
+            d.body(|ui| {
                 if let Some(t) = rc.status_text() {
                     ui.label(theme::icons_in_text(&t));
                     kit::gap(ui);

@@ -1029,7 +1029,7 @@ impl MicroParquetApp {
         let recent = self.settings.recent_projects.clone();
         let title = format!("{}  {}", theme::ph::CLOCK_COUNTER_CLOCKWISE, RECENT_TITLE);
         theme::modal(&title).medium().open(&mut open).show(ctx, |d| {
-            d.body_scroll(|ui| {
+            d.body(|ui| {
                 if recent.is_empty() {
                     kit::empty(ui, "No recent projects yet. Save a project and it is listed here.");
                 }

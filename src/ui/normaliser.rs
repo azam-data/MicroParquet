@@ -39,7 +39,12 @@ impl MicroParquetApp {
                 kit::gap(ui);
                 kit::side_by_side(ui, 2, |cols| {
                     if let [a, b] = cols {
-                        kit::column_box(a, "norm_src", "Column with the names", &mut self.normaliser.source_col, &avail_cols, None);
+                        let source = &mut self.normaliser.source_col;
+                        let mut shown = if avail_cols.contains(source) { source.clone() } else { String::new() };
+                        kit::column_box(a, "norm_src", "Column with the names", &mut shown, &avail_cols, None);
+                        if !shown.is_empty() {
+                            *source = shown;
+                        }
                         kit::text_box(b, "New column", &mut self.normaliser.new_col);
                     }
                 });

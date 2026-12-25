@@ -113,7 +113,7 @@ impl MicroParquetApp {
         }
         let made = self.rate_shock_step(&cols);
         let problem = made.as_ref().err().cloned();
-        let view = self.live_step(ctx, made.clone());
+        let view = self.live_step_first(ctx, made.clone(), &["NII_Impact_BDT"]);
         // a step that is being edited stays a step: the summary is a tab of its own
         let summary = self.editing.is_none().then_some(("Repricing gap summary", problem.as_deref()));
         theme::modal("Rate shock / \u{394}NII").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {

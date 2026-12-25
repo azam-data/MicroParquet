@@ -20,7 +20,7 @@ impl Default for BucketState {
     fn default() -> Self {
         Self {
             mat_col: "Matdat".to_string(),
-            cutoff: "2026-10-31".to_string(),
+            cutoff: crate::ui::cashflow_ladder::last_month_end(chrono::Local::now().date_naive()),
             presets: Vec::new(),
             selected_preset_idx: 0,
             null_sight: true,

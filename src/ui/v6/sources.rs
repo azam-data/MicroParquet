@@ -176,6 +176,7 @@ impl MicroParquetApp {
         }
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let (mut open, mut cancel, mut update, mut check, mut save, mut change, mut folder) = (true, false, false, false, false, false, false);
+        cancel |= super::small_window::esc_closes(ctx);
         let mut browse: Option<usize> = None;
         let title = format!("{}  {}", theme::ph::FOLDER_OPEN, words::TITLE);
         let beside = if self.project.active { format!("Project: {}", self.project.name) } else { String::new() };
@@ -327,6 +328,7 @@ impl MicroParquetApp {
         let now: std::collections::HashMap<String, Count> = self.next_month_counts().into_iter().collect();
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let (mut open, mut close, mut save, mut save_as) = (true, false, false, false);
+        close |= super::small_window::esc_closes(ctx);
         let title = format!("{}  {}", theme::ph::CHECK_CIRCLE, words::DONE_TITLE);
         let num = |v: Option<usize>| v.map(|n| micro_parquet::numfmt::format(n as f64, micro_parquet::numfmt::Unit::Plain, 0)).unwrap_or_else(|| "\u{2026}".to_string());
         let money = |v: Option<f64>| v.map(|n| micro_parquet::numfmt::format(n, micro_parquet::numfmt::Unit::Plain, 2)).unwrap_or_else(|| micro_parquet::numfmt::NO_NUMBER.to_string());
