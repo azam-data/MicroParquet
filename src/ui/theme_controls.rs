@@ -52,6 +52,23 @@ pub const DIALOG_TITLE_PT: f32 = 14.0;
 /// `#small-dialog`: `max-w-[540px]`, its title `text-[13px]`.
 pub const SMALL_DIALOG_W: f32 = 540.0;
 pub const SMALL_DIALOG_TITLE_PT: f32 = 13.0;
+/// The medium window (owner, 25 Dec 2026; the prototype has no size between 540 and 1180).
+pub const MEDIUM_DIALOG_W: f32 = 720.0;
+/// The steps at the left of a set-up window (`openSettingsModal`: `nav w-[190px] p-2`).
+pub const NAV_W: f32 = 190.0;
+/// A list window's line: the room above and under it, and its height with a small line under the name.
+pub const LIST_ROW_PAD_Y: i8 = 6;
+pub const LIST_ROW_TWO_H: f32 = 34.0;
+/// A report pack's sheet name box.
+pub const PACK_SHEET_W: f32 = 110.0;
+/// The chart book's first chart, beside the list.
+pub const BOOK_PREVIEW_H: f32 = 300.0;
+pub const NAV_PAD: f32 = 6.25;
+/// The result line (`p-2.5 rounded-lg border text-[11.5px]`, the prototype's Key Validation).
+pub const STRIP_PAD: egui::Vec2 = egui::vec2(7.8125, 6.25);
+/// How strong the border of a coloured line is (`border-[var(--accent)]/40`) and its fill (`/10`).
+pub const STRIP_LINE: f32 = 0.40;
+pub const STRIP_FILL: f32 = 0.10;
 /// Its blocks: `space-y-3`; a label sits right over its box; a box is `px-2.5 py-1.5`.
 pub const SMALL_BLOCK_GAP: f32 = 9.375;
 pub const SMALL_LABEL_GAP: f32 = 2.0;

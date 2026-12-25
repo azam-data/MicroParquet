@@ -100,6 +100,8 @@ pub enum JobKind {
     StepLog,
     /// Extended Chart Studio (Waves A/B/C) full-table aggregation (Group A).
     ChartsAbc,
+    /// What the open window's step would make.
+    WindowPreview,
     /// Auto-Explore's profile of the whole table, after its steps (R2).
     Explore,
 }

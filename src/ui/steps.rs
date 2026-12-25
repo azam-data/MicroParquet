@@ -1,6 +1,7 @@
 //! Screen module `steps` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct MacroState {
@@ -171,137 +172,113 @@ pub(crate) fn step_row_head(ui: &mut egui::Ui, s: &StepRowSpec) -> StepRowRects 
     rects
 }
 
+const SAVE_MACRO_TITLE: &str = "Save steps as a macro";
+const PYTHON_CODE_TITLE: &str = "Python code of the steps";
+
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_save_macro_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal(&format!("\u{E248} Save steps as a macro (recipe file .{})", micro_parquet::edition::LOG_EXT))
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Macro Name:");
-                        ui.text_edit_singleline(&mut self.macros.name);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Description:");
-                        ui.text_edit_singleline(&mut self.macros.desc);
-                    });
-                    crate::ui::kit::controls::checkbox(ui, 
-                        &mut self.macros.enforce_ctrl,
-                        "Enforce Control Column Reconciliation Check during replay",
-                    );
-                    crate::ui::kit::controls::checkbox(ui, 
-                        &mut self.macros.include_schema,
-                        "Embed CSV Ingestion Schema Rules inside Macro",
-                    );
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button(format!("\u{E248} Save .{} file\u{2026}", micro_parquet::edition::LOG_EXT)).clicked() {
-                            if let Some(tab) = self.tabs.get(self.active_tab) {
-                                let opt_schema = if self.macros.include_schema {
-                                    match &tab.source {
-                                        TabSource::SingleFile { config, .. } => {
-                                            Some(config.clone())
-                                        }
-                                        _ => None,
-                                    }
-                                } else {
-                                    None
-                                };
-                                let recipe = MacroRecipe {
-                                    name: self.macros.name.clone(),
-                                    description: self.macros.desc.clone(),
-                                    created_at: chrono::Local::now()
-                                        .format("%Y-%m-%d %H:%M")
-                                        .to_string(),
-                                    enforce_balance_control: self.macros.enforce_ctrl,
-                                    control_column: tab.control_col.clone(),
-                                    optional_ingestion_schema: opt_schema,
-                                    steps: tab.steps.clone(),
-                                    summary: tab.summary.clone(),
-                                };
-                                let ext = micro_parquet::edition::LOG_EXT;
-                                let macro_filter = format!("{} recipe (*.{ext})", micro_parquet::edition::APP_NAME);
-                                if let Some(save_path) = crate::ui::save_dialog::choose_save_path(
-                                    &crate::ui::save_dialog::SaveSpec::new(&macro_filter, ext, micro_parquet::paths::default_export_file_name(&self.macros.name, ext)).in_dir(&self.paths.macros_dir),
-                                ) {
-                                    match save_recipe_file(&recipe, &save_path) {
-                                        Ok(_) => {
-                                            self.status_message =
-                                                format!("Saved macro to {:?}", save_path);
-                                        }
-                                        Err(e) => {
-                                            self.status_message =
-                                                format!("Failed to save macro: {}", e);
-                                        }
-                                    }
-                                }
-                            }
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
+    /// "Save steps as a macro": a name, a line about it, and the steps the file holds.
+    pub(crate) fn render_save_macro_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
+        let ext = micro_parquet::edition::LOG_EXT;
+        let steps: Vec<Vec<kit::Cell>> = self
+            .tabs
+            .get(self.active_tab)
+            .map(|t| t.steps.iter().enumerate().map(|(i, s)| vec![kit::Cell::number((i + 1).to_string()), kit::Cell::text(s.short_label()), kit::Cell::muted(if s.is_skipped() { "Turned off" } else { "" })]).collect())
+            .unwrap_or_default();
+        let problem = if self.macros.name.trim().is_empty() {
+            Some("Give the macro a name.")
+        } else if steps.is_empty() {
+            Some("This table has no steps to save yet.")
+        } else {
+            None
+        };
+        let (mut open, mut cancel, mut go) = (true, false, false);
+        theme::modal(SAVE_MACRO_TITLE).small().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.body(|ui| {
+                kit::text_box(ui, "Name", &mut self.macros.name);
+                kit::gap(ui);
+                kit::text_box(ui, "Description", &mut self.macros.desc);
+                kit::gap(ui);
+                crate::ui::kit::controls::checkbox(ui, &mut self.macros.enforce_ctrl, "Check the control total each time it runs");
+                crate::ui::kit::controls::checkbox(ui, &mut self.macros.include_schema, "Keep the CSV column types in it");
+                kit::gap(ui);
+                kit::label(ui, "Steps it saves");
+                if steps.is_empty() {
+                    kit::strip(ui, kit::Tone::Look, "This table has no steps to save yet.");
+                } else {
+                    kit::grid(ui, &["", "Step", ""], &steps, None);
+                }
             });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+            d.footer_note(&format!("Saved as a .{ext} file."), |ui| {
+                go = kit::main_button(ui, "Save macro\u{2026}", problem);
+                cancel = ui.button(kit::words::CANCEL).clicked();
+            });
+        });
+        if go {
+            self.save_macro_file();
+        }
+        ModalOutcome { close: go || cancel || !open, step: None }
     }
 
-    #[allow(unused_variables)]
-    pub(crate) fn render_python_preview_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{EB2C} Export GUI Pipeline as Python Polars Jupyter Code")
-            .collapsible(false)
-            .default_width(theme::DIALOG_W_PYTHON)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height(theme::PYTHON_PREVIEW_MAX_H)
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut self.macros.python_code)
-                                    .code_editor()
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(18),
-                            );
-                        });
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button("\u{E198} Copy Python Code to Clipboard").clicked() {
-                            ctx.copy_text(self.macros.python_code.clone());
-                            self.status_message = format!(
-                                "Copied Python Polars code to clipboard!{}",
-                                self.macros.python_warning
-                            );
-                        }
-                        if ui.button("\u{E248} Save as .py Script...").clicked() {
-                            if let Some(p) = crate::ui::save_dialog::choose_save_path(&crate::ui::save_dialog::SaveSpec::new("Python script (*.py)", "py", "micro_parquet_pipeline.py")) {
-                                self.status_message =
-                                    match std::fs::write(&p, &self.macros.python_code) {
-                                        Ok(()) => format!(
-                                            "Saved Python script to {:?}{}",
-                                            p, self.macros.python_warning
-                                        ),
-                                        Err(e) => format!(
-                                            "Could not save Python script to {:?}: {}",
-                                            p, e
-                                        ),
-                                    };
-                            }
-                        }
-                        if ui.button("Close").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
+    fn save_macro_file(&mut self) {
+        let Some(tab) = self.tabs.get(self.active_tab) else {
+            return;
+        };
+        let schema = match &tab.source {
+            TabSource::SingleFile { config, .. } if self.macros.include_schema => Some(config.clone()),
+            _ => None,
+        };
+        let recipe = MacroRecipe {
+            name: self.macros.name.clone(),
+            description: self.macros.desc.clone(),
+            created_at: chrono::Local::now().format("%Y-%m-%d %H:%M").to_string(),
+            enforce_balance_control: self.macros.enforce_ctrl,
+            control_column: tab.control_col.clone(),
+            optional_ingestion_schema: schema,
+            steps: tab.steps.clone(),
+            summary: tab.summary.clone(),
+        };
+        let ext = micro_parquet::edition::LOG_EXT;
+        let filter = format!("{} recipe (*.{ext})", micro_parquet::edition::APP_NAME);
+        let ask = crate::ui::save_dialog::SaveSpec::new(&filter, ext, micro_parquet::paths::default_export_file_name(&self.macros.name, ext)).in_dir(&self.paths.macros_dir);
+        if let Some(path) = crate::ui::save_dialog::choose_save_path(&ask) {
+            self.status_message = match save_recipe_file(&recipe, &path) {
+                Ok(_) => format!("Saved macro to {:?}", path),
+                Err(e) => format!("Failed to save macro: {}", e),
+            };
+        }
+    }
+
+    /// The table's steps as Python code, to copy or save.
+    pub(crate) fn render_python_preview_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
+        let (mut open, mut close, mut copy, mut save) = (true, false, false, false);
+        theme::modal(PYTHON_CODE_TITLE).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.body_scroll(|ui| {
+                if !self.macros.python_warning.trim().is_empty() {
+                    kit::strip(ui, kit::Tone::Look, self.macros.python_warning.trim());
+                    kit::gap(ui);
+                }
+                let rows = (ui.available_height() / ui.text_style_height(&egui::TextStyle::Monospace)).max(1.0) as usize;
+                ui.add(egui::TextEdit::multiline(&mut self.macros.python_code).code_editor().desired_width(f32::INFINITY).desired_rows(rows));
             });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+            d.footer_note("Needs Python with the polars package.", |ui| {
+                copy = kit::main_button(ui, "Copy code", None);
+                save = ui.button("Save as .py\u{2026}").clicked();
+                close = ui.button("Close").clicked();
+            });
+        });
+        if copy {
+            ctx.copy_text(self.macros.python_code.clone());
+            self.status_message = format!("Copied Python Polars code to clipboard!{}", self.macros.python_warning);
+        }
+        if save {
+            if let Some(p) = crate::ui::save_dialog::choose_save_path(&crate::ui::save_dialog::SaveSpec::new("Python script (*.py)", "py", "micro_parquet_pipeline.py")) {
+                self.status_message = match std::fs::write(&p, &self.macros.python_code) {
+                    Ok(()) => format!("Saved Python script to {:?}{}", p, self.macros.python_warning),
+                    Err(e) => format!("Could not save Python script to {:?}: {}", p, e),
+                };
+            }
+        }
+        ModalOutcome { close: close || !open, step: None }
     }
 
     pub(crate) fn load_and_apply_macro_interactive(&mut self, into_new_tab: bool) {

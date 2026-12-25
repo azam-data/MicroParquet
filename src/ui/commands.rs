@@ -550,7 +550,7 @@ impl MicroParquetApp {
             CommandId::DqScorecard => self.open_dq(),
             CommandId::MomVariance => self.open_mom(),
             CommandId::TopMovers => self.open_movers(),
-            CommandId::About => self.show_about = true,
+            CommandId::About => self.open_settings(Some(micro_parquet::workspace::SettingsSection::About)),
             CommandId::Settings => self.open_settings(None),
             CommandId::GoHome => self.activate_panel6(Panel6::Home),
             CommandId::GoData => self.activate_panel6(Panel6::Data),

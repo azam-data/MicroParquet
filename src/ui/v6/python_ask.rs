@@ -4,6 +4,7 @@
 //! (the prototype has no such dialog).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::python::gate;
 
 pub mod words {
@@ -48,14 +49,12 @@ impl MicroParquetApp {
 
     pub(crate) fn render_python_ask(&mut self, ctx: &egui::Context) {
         let Some((draft, count, fp)) = self.project.python_ask.take() else { return };
-        let tk = *theme::tokens(self.dark_mode);
         let (mut allow, mut off, mut cancel) = (false, false, false);
-        theme::modal(words::TITLE).default_width(theme::DIALOG_W_ABOUT).show(ctx, |d| {
+        theme::modal(words::TITLE).small().show(ctx, |d| {
             d.body(|ui| {
-                ui.set_max_width(ui.available_width());
-                ui.add(egui::Label::new(words::lead(count)).wrap());
-                ui.add_space(theme::SPACE_S);
-                ui.add(egui::Label::new(egui::RichText::new(words::NOTE).color(tk.muted)).wrap());
+                kit::strip(ui, kit::Tone::Look, &words::lead(count));
+                kit::gap(ui);
+                kit::note(ui, words::NOTE);
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {

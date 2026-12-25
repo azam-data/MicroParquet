@@ -2,6 +2,7 @@
 //! the Transform menu, Ctrl+K, and the "Replace with spaces" button of the row-count warning.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 /// The settings of the dialog.
 #[derive(Clone, Debug, PartialEq)]
@@ -60,51 +61,41 @@ impl MicroParquetApp {
                 .cloned()
                 .collect()
         };
-        let ready = self.clean_breaks_step().is_some();
-        theme::modal(&format!("{}  Clean line breaks", theme::ph::BROOM)).default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
-            d.body(|ui| {
-                ui.add(egui::Label::new("Replaces every run of line breaks (\\r\\n, \\n or \\r) inside a text value with one space, and trims the ends of the values that had one. Values without a line break are not touched, unless you tick the box below. Nothing is cleaned until you click the button; the step is recorded, so a macro repeats it.").wrap());
-                ui.add_space(theme::SPACE_S);
-                crate::ui::kit::controls::radio_value(ui, &mut self.clean_breaks.all, true, "All text columns");
-                crate::ui::kit::controls::radio_value(ui, &mut self.clean_breaks.all, false, "Only these columns:");
-                ui.add_enabled_ui(!self.clean_breaks.all, |ui| {
-                    egui::ScrollArea::vertical().id_salt("clean_cols").max_height(theme::LIST_MAX_H_L).show(ui, |ui| {
+        const TICK_ONE: &str = "Tick at least one column, or choose All text columns.";
+        let mut open = true;
+        let made = self.clean_breaks_step().ok_or_else(|| TICK_ONE.to_string());
+        let view = self.live_step(ctx, made.clone());
+        theme::modal(&format!("{}  Clean line breaks", theme::ph::BROOM)).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::note(ui, "A line break inside a value becomes one space, and the ends of that value are trimmed. Values without a line break stay as they are.");
+                    kit::gap(ui);
+                    kit::switch(ui, "Clean", &mut self.clean_breaks.all, &[(true, "All text columns"), (false, "Only these columns")]);
+                    if !self.clean_breaks.all {
+                        kit::gap(ui);
                         if text_cols.is_empty() {
                             ui.label(egui::RichText::new("This table has no text column.").color(tk.muted));
                         }
-                        for c in &text_cols {
-                            let mut on = self.clean_breaks.picked.contains(c);
-                            if crate::ui::kit::controls::checkbox(ui, &mut on, c.as_str()).changed() {
-                                if on {
-                                    self.clean_breaks.picked.push(c.clone());
-                                } else {
-                                    self.clean_breaks.picked.retain(|x| x != c);
-                                }
-                            }
-                        }
-                    });
-                });
-                ui.add_space(theme::SPACE_S);
-                crate::ui::kit::controls::checkbox(ui, &mut self.clean_breaks.trim_all, "Trim spaces on all text values")
-                    .on_hover_text("Also trims the spaces at both ends of values that have no line break. The Schema & Ingestion box does this; it is off here unless you tick it.");
-                if !ready {
-                    ui.add_space(theme::SPACE_S);
-                    theme::error_label(ui, "Tick at least one column, or choose All text columns.");
+                        kit::tick_list(ui, "clean_cols", &text_cols, &mut self.clean_breaks.picked);
+                    }
+                    kit::gap(ui);
+                    crate::ui::kit::controls::checkbox(ui, &mut self.clean_breaks.trim_all, "Trim spaces on all text values")
+                        .on_hover_text("Also trims the spaces at both ends of values that have no line break.");
+                },
+                |ui| view.show_with(ui, |r| if r.is_empty() { "No value has a line break. Nothing would change.".to_string() } else { "The first rows this changes, cleaned:".to_string() }),
+            );
+            d.footer_note(kit::words::UNDO, |ui| {
+                if kit::main_button(ui, "Clean line breaks", made.as_ref().err().map(String::as_str)) {
+                    step = made.ok().map(|s| (s, false));
+                    close = true;
+                }
+                if ui.button(kit::words::CANCEL).clicked() {
+                    close = true;
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let go = ui.add_enabled_ui(ready, |ui| theme::primary_button(ui, "Clean line breaks")).inner;
-                    if go.clicked() {
-                        step = self.clean_breaks_step().map(|s| (s, false));
-                        close = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        close = true;
-                    }
-                });
-            });
         });
-        ModalOutcome { close, step }
+        ModalOutcome { close: close || !open, step }
     }
 }

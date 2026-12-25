@@ -1,5 +1,6 @@
 //! The dashboard's export dialog (Phase 10): HTML report, PowerPoint and PDF, from the pages as they are on the screen.
 
+use crate::ui::window_kit as kit;
 use super::dashboard::*;
 use super::*;
 use micro_parquet::dash_export::*;
@@ -226,98 +227,93 @@ impl MicroParquetApp {
         if self.dashboard_ui.export.is_none() {
             return;
         }
-        let tk = *theme::tokens(self.dark_mode);
         let any_design = self.project.dashboard.as_ref().is_some_and(|d| d.pages.iter().any(|p| p.background.is_some()));
-        let mut close = false;
-        let mut check = false;
-        let mut write = false;
+        let (mut open, mut close, mut check, mut write) = (true, false, false, false);
         let mut dlg = self.dashboard_ui.export.take().unwrap_or_default();
-        theme::modal("Export the dashboard").show(ctx, |d| {
-            let ui = &mut *d.ui;
-            ui.horizontal(|ui| {
-                for f in [ExportFormat::Html, ExportFormat::Pptx, ExportFormat::Pdf, ExportFormat::Excel, ExportFormat::Json] {
-                    let r = ui.selectable_label(dlg.format == f, f.label());
-                    rects.push((format!("Export format {}", f.label()), r.rect));
-                    if r.clicked() && dlg.format != f {
-                        dlg.format = f;
-                        dlg.message.clear();
+        let about = |f: ExportFormat| match f {
+            ExportFormat::Html => "One file that works offline: pages as tabs, filters, clicks, drill.",
+            ExportFormat::Pptx => "One slide per item, with editable charts and tables.",
+            ExportFormat::Pdf => "One A4 landscape page per dashboard page, items where they are on the page.",
+            ExportFormat::Excel => "One sheet per tile, after a Contents sheet. Numbers as they are stored.",
+            ExportFormat::Json => "The layout of the pages and tiles, no numbers.",
+        };
+        theme::modal("Export the dashboard").medium().open(&mut open).show(ctx, |d| {
+            // a web page says its size before it may be written
+            let sized = dlg.email.and_then(|email| dlg.prepared.as_ref().map(|p| gate(email, &p.parts, p.has_drill, p.pages)));
+            let problem = if dlg.busy {
+                Some("Working\u{2026}")
+            } else if dlg.format != ExportFormat::Html {
+                None
+            } else if dlg.email.is_none() {
+                Some("Say first whether you will email it.")
+            } else {
+                match &sized {
+                    None => Some("Check the size first."),
+                    Some(g) if !g.allowed => Some("The file is too large to email."),
+                    Some(_) => None,
+                }
+            };
+            d.body(|ui| {
+                kit::label(ui, "File type");
+                let formats = [ExportFormat::Html, ExportFormat::Pptx, ExportFormat::Pdf, ExportFormat::Excel, ExportFormat::Json].map(|f| (f, f.label()));
+                let before = dlg.format;
+                for ((_, name), rect) in formats.iter().zip(crate::ui::kit::buttons::segments(ui, &mut dlg.format, &formats)) {
+                    rects.push((format!("Export format {name}"), rect));
+                }
+                if dlg.format != before {
+                    dlg.message.clear();
+                }
+                kit::note(ui, about(dlg.format));
+                if dlg.format == ExportFormat::Pptx && any_design {
+                    kit::gap(ui);
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut dlg.use_design, "Use design as slide background");
+                    rects.push(("Export use design".into(), r.rect));
+                }
+                if dlg.format == ExportFormat::Html {
+                    kit::gap(ui);
+                    kit::label(ui, "Will you email this file?");
+                    let answers = [(Some(true), "Yes"), (Some(false), "No")];
+                    for ((_, name), rect) in answers.iter().zip(crate::ui::kit::buttons::segments(ui, &mut dlg.email, &answers)) {
+                        rects.push((format!("Export email {name}"), rect));
                     }
+                    kit::gap(ui);
+                    match (&sized, &dlg.prepared) {
+                        (Some(g), Some(p)) => {
+                            kit::strip(ui, if g.allowed { kit::Tone::Good } else { kit::Tone::Stopped }, &g.message);
+                            for s in &g.suggestions {
+                                kit::note(ui, format!("\u{2022} {s}"));
+                            }
+                            if !p.not_linked.is_empty() {
+                                kit::gap(ui);
+                                kit::label(ui, "Not linked to clicks (they still follow the filters)");
+                                for n in &p.not_linked {
+                                    kit::note(ui, n.clone());
+                                }
+                            }
+                        }
+                        _ => kit::note(ui, if dlg.email.is_none() { "Answer first: over 5 MB an email may not take the file." } else { "Check the size to see what the file will hold." }),
+                    }
+                }
+                if !dlg.message.is_empty() {
+                    kit::gap(ui);
+                    kit::note(ui, dlg.message.clone());
                 }
             });
-            ui.add_space(theme::SPACE_S);
-            match dlg.format {
-                ExportFormat::Html => {
-                    ui.label("One file that works offline: pages as tabs, filters, clicks, drill.");
-                    ui.label(theme::semibold("Will you email this file?"));
-                    ui.horizontal(|ui| {
-                        for (name, v) in [("Yes", true), ("No", false)] {
-                            let r = ui.selectable_label(dlg.email == Some(v), name);
-                            rects.push((format!("Export email {}", name), r.rect));
-                            if r.clicked() {
-                                dlg.email = Some(v);
-                            }
-                        }
-                    });
-                    if dlg.email.is_none() {
-                        ui.label(egui::RichText::new("Answer first: over 5 MB an email may not take the file.").color(tk.muted));
-                    }
-                    let can_check = dlg.email.is_some() && !dlg.busy;
-                    let r = ui.add_enabled(can_check, egui::Button::new("Check size"));
+            d.footer_note("Next, you choose where to save it.", |ui| {
+                let r = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Export\u{2026}")).inner.on_disabled_hover_text(problem.unwrap_or_default());
+                rects.push(("Export write".into(), r.rect));
+                write = r.clicked();
+                if dlg.format == ExportFormat::Html {
+                    let r = ui.add_enabled(dlg.email.is_some() && !dlg.busy, egui::Button::new("Check size")).on_disabled_hover_text("Say first whether you will email it.");
                     rects.push(("Export check size".into(), r.rect));
-                    if r.clicked() {
-                        check = true;
-                    }
-                    if let (Some(p), Some(email)) = (&dlg.prepared, dlg.email) {
-                        let g = gate(email, &p.parts, p.has_drill, p.pages);
-                        ui.label(&g.message);
-                        for s in &g.suggestions {
-                            ui.label(format!("\u{2022} {}", s));
-                        }
-                        if !p.not_linked.is_empty() {
-                            ui.label(theme::semibold("Not linked to clicks (they still follow the filters):"));
-                            for n in &p.not_linked {
-                                ui.label(egui::RichText::new(n.clone()).color(tk.muted));
-                            }
-                        }
-                        let r = ui.add_enabled(g.allowed && !dlg.busy, egui::Button::new("Export\u{2026}"));
-                        rects.push(("Export write".into(), r.rect));
-                        if r.clicked() {
-                            write = true;
-                        }
-                    }
+                    check = r.clicked();
                 }
-                ExportFormat::Pptx => {
-                    ui.label("One slide per item, with editable charts and tables.");
-                    if any_design {
-                        let r = crate::ui::kit::controls::checkbox(ui, &mut dlg.use_design, "Use design as slide background");
-                        rects.push(("Export use design".into(), r.rect));
-                    }
-                    let r = ui.add_enabled(!dlg.busy, egui::Button::new("Export\u{2026}"));
-                    rects.push(("Export write".into(), r.rect));
-                    write = r.clicked();
-                }
-                ExportFormat::Excel | ExportFormat::Json => {
-                    ui.label(if dlg.format == ExportFormat::Excel { "One sheet per tile, after a Contents sheet. Numbers as they are stored." } else { "The layout of the pages and tiles, no numbers." });
-                    let r = ui.add_enabled(!dlg.busy, egui::Button::new("Export\u{2026}"));
-                    rects.push(("Export write".into(), r.rect));
-                    write = r.clicked();
-                }
-                ExportFormat::Pdf => {
-                    ui.label("One A4 landscape page per dashboard page, items where they are on the page.");
-                    let r = ui.add_enabled(!dlg.busy, egui::Button::new("Export\u{2026}"));
-                    rects.push(("Export write".into(), r.rect));
-                    write = r.clicked();
-                }
-            }
-            if !dlg.message.is_empty() {
-                ui.colored_label(tk.muted, dlg.message.clone());
-            }
-            ui.add_space(theme::SPACE_S);
-            let r = ui.button("Close");
-            rects.push(("Export close".into(), r.rect));
-            close = r.clicked();
+                let r = ui.button("Close");
+                rects.push(("Export close".into(), r.rect));
+                close = r.clicked();
+            });
         });
-        self.dashboard_ui.export = if close { None } else { Some(dlg) };
+        self.dashboard_ui.export = if close || !open { None } else { Some(dlg) };
         if check {
             self.dash_export_check();
         }

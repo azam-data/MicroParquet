@@ -237,7 +237,7 @@ impl MicroParquetApp {
                 }
                 if ui.button(format!("About {}", micro_parquet::edition::APP_NAME)).clicked() {
                     ui.close();
-                    self.show_about = true;
+                    self.open_settings(Some(micro_parquet::workspace::SettingsSection::About));
                 }
             })
             .response;

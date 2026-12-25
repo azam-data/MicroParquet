@@ -25,6 +25,8 @@ pub fn dialog_overhead_estimate() -> f32 {
     DIALOG_HEADER_H + 2.0 * SPACE_M + DIALOG_TITLE_SLACK
 }
 pub const DIALOG_TITLE_SLACK: f32 = 8.0;
+/// A footer line is left out when fewer pixels than this are free for it.
+pub const DIALOG_NOTE_MIN_W: f32 = 60.0;
 /// Room egui keeps on each side of a window title for its buttons.
 pub const DIALOG_TITLE_BUTTON_W: f32 = 28.0;
 
@@ -87,11 +89,22 @@ pub struct Dialog<'a> {
     /// v6 RS: the line under the title (`text-[11px] pv-text-m`).
     subtitle: Option<String>,
     title_pt: f32,
+    /// Small grey text to the right of the title (the prototype's `Table: alco_deposits`).
+    beside: Option<String>,
+    /// The chip before the title (`Add Column`, `Transform`).
+    chip: Option<String>,
+    /// The prototype's large window: a fixed share of the screen, so its buttons never jump.
+    large: bool,
+}
+
+/// A title without the icon the old windows wrote before it (the prototype's titles have none).
+pub fn plain_title(title: &str) -> &str {
+    title.trim_start_matches(|c: char| ('\u{E000}'..='\u{F8FF}').contains(&c) || c == ' ')
 }
 
 /// The modal window every dialog uses.
 pub fn modal<'a>(title: &str) -> Dialog<'a> {
-    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false, subtitle: None, title_pt: DIALOG_TITLE_PT }
+    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false, subtitle: None, title_pt: DIALOG_TITLE_PT, beside: None, chip: None, large: false }
 }
 
 /// Tells the dialog log (what the layout tests read) that a prototype dialog was drawn in `window`.
@@ -141,6 +154,26 @@ impl<'a> Dialog<'a> {
         self.title_pt = SMALL_DIALOG_TITLE_PT;
         self
     }
+    /// Between small and large (owner, 25 Dec 2026): rows with three or four boxes side by side.
+    pub fn medium(mut self) -> Self {
+        self.width = MEDIUM_DIALOG_W - 2.0 * SPACE_M - 2.0 * LINE_W;
+        self
+    }
+    /// The prototype's large window (`#semi-dialog`: `w-[78vw] max-w-[1180px] h-[76vh] max-h-[820px]`).
+    pub fn large(mut self) -> Self {
+        self.large = true;
+        self
+    }
+    /// Small grey text to the right of the title.
+    pub fn beside(mut self, text: impl Into<String>) -> Self {
+        self.beside = Some(text.into());
+        self
+    }
+    /// The chip before the title.
+    pub fn chip(mut self, text: impl Into<String>) -> Self {
+        self.chip = Some(text.into());
+        self
+    }
     pub fn open(mut self, open: &'a mut bool) -> Self {
         self.open = Some(open);
         self
@@ -161,11 +194,13 @@ impl<'a> Dialog<'a> {
         let overhead_id = egui::Id::unique(("dialog_overhead", self.title.as_str()));
         let footer_h = ctx.data(|d| d.get_temp::<f32>(footer_id)).unwrap_or(DIALOG_FOOTER_H);
         let overhead = ctx.data(|d| d.get_temp::<f32>(overhead_id)).unwrap_or_else(dialog_overhead_estimate);
-        let lay = dialog_layout(bounds.height(), overhead, spacing_y, footer_h);
+        let screen = ctx.content_rect().size();
+        let height = if self.large { (screen.y * AC_VH).min(AC_MAX_H).min(bounds.height()) } else { bounds.height() };
+        let lay = dialog_layout(height, overhead, spacing_y, footer_h);
         // never wider than the area: wide content scrolls sideways inside the dialog
         // (egui's window width is the content's: the frame's two margins come on top)
         let max_inner_w = bounds.width() - 2.0 * SPACE_M;
-        let width = self.width.min(max_inner_w);
+        let width = if self.large { (screen.x * AC_VW).min(AC_MAX_W) - 2.0 * SPACE_M - 2.0 * LINE_W } else { self.width }.min(max_inner_w);
         // egui 0.38 sizes a window by its outer edge: the widths given below add the frame's margins and lines
         let frame_w = 2.0 * SPACE_M + 2.0 * LINE_W;
         let title = self.title.clone();
@@ -173,7 +208,7 @@ impl<'a> Dialog<'a> {
         // its title, which would push the dialog out of the area.
         let title_w = max_inner_w - 2.0 * DIALOG_TITLE_BUTTON_W;
         let mut job = egui::text::LayoutJob::single_section(
-            self.title.clone(),
+            plain_title(&self.title).to_string(),
             egui::TextFormat { font_id: FontId::new(self.title_pt, family_semibold()), color: Color32::PLACEHOLDER, ..Default::default() },
         );
         job.wrap = egui::text::TextWrapping { max_width: title_w.max(40.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
@@ -196,10 +231,19 @@ impl<'a> Dialog<'a> {
         if self.fill_height {
             window = window.default_height(lay.max_total_h);
         }
+        // every opening starts in the middle, also after the window was dragged away the last time
+        let seen_id = egui::Id::unique(("dialog_seen", title.as_str()));
+        let pass = ctx.cumulative_pass_nr();
+        let opening = ctx.data(|d| d.get_temp::<u64>(seen_id)).is_none_or(|p| p + 2 < pass);
+        ctx.data_mut(|d| d.insert_temp(seen_id, pass));
+        if opening {
+            window = window.current_pos(dialog_start_pos(bounds));
+        }
         dialog_scrim(ctx, &title, dark);
         let can_close = open_flag.is_some();
         let mut close = false;
         let subtitle = self.subtitle.clone();
+        let (beside, chip, large) = (self.beside.clone(), self.chip.clone(), self.large);
         let out = window
             .default_width(width + frame_w)
             .min_width(self.min_width.min(max_inner_w) + frame_w)
@@ -211,13 +255,13 @@ impl<'a> Dialog<'a> {
             .default_pos(dialog_start_pos(bounds))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let (closed, title_row) = dialog_header(ui, galley, subtitle.as_deref(), can_close, &title);
+                let (closed, title_row) = dialog_header(ui, galley, HeaderText { subtitle: subtitle.as_deref(), beside: beside.as_deref(), chip: chip.as_deref() }, can_close, &title);
                 close = closed;
                 ui.spacing_mut().item_spacing = ctx.global_style().spacing.item_spacing;
                 egui::Frame::new()
                     .inner_margin(egui::epaint::MarginF32::same(SPACE_M))
                     .show(ui, |ui| {
-                        let mut d = DialogUi { ui, body_max_h: lay.body_max_h, footer: None, header: None, body: None, title_row, header_in_title: false };
+                        let mut d = DialogUi { ui, body_max_h: lay.body_max_h, footer: None, header: None, body: None, title_row, header_in_title: false, large };
                         let r = add(&mut d);
                         let (footer, header, body) = (d.footer, d.header, d.body);
                         // buttons in the title row take no height of their own
@@ -430,7 +474,7 @@ pub fn drawer(ctx: &egui::Context, title: &str, open: &mut bool, add: impl FnOnc
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let head = ui.painter().layout_no_wrap(title.to_string(), FontId::new(QA_TITLE, family_semibold()), tk.ink);
-            let (closed, _) = dialog_header(ui, head, None, true, title);
+            let (closed, _) = dialog_header(ui, head, HeaderText::default(), true, title);
             if closed {
                 *open = false;
             }
@@ -454,11 +498,20 @@ pub(crate) fn dialog_scrim(ctx: &egui::Context, title: &str, dark: bool) {
         });
 }
 
+/// What a header row says besides the title.
+#[derive(Default, Clone, Copy)]
+struct HeaderText<'a> {
+    subtitle: Option<&'a str>,
+    beside: Option<&'a str>,
+    chip: Option<&'a str>,
+}
+
 /// v6 RS: a dialog's header row (`px-5 py-3 border-b`): the title (14 px semibold) and its subtitle (11 px muted) on the left, a
 /// ghost ✕ on the right when the dialog can be closed. Returns whether the ✕ was pressed, and the free part of the row to the
 /// right of the title (where `DialogUi::header_buttons` puts its buttons).
-fn dialog_header(ui: &mut egui::Ui, title: std::sync::Arc<egui::Galley>, subtitle: Option<&str>, can_close: bool, id: &str) -> (bool, egui::Rect) {
+fn dialog_header(ui: &mut egui::Ui, title: std::sync::Arc<egui::Galley>, text: HeaderText<'_>, can_close: bool, id: &str) -> (bool, egui::Rect) {
     let tk = tokens(ui.visuals().dark_mode);
+    let subtitle = text.subtitle;
     let w = ui.available_width();
     let h = if subtitle.is_some() { DIALOG_HEADER_SUB_H } else { DIALOG_HEADER_H };
     let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
@@ -474,7 +527,15 @@ fn dialog_header(ui: &mut egui::Ui, title: std::sync::Arc<egui::Galley>, subtitl
         closed = resp.clicked();
         right = x.left() - DIALOG_HEADER_GAP;
     }
-    let left = rect.left() + DIALOG_HEADER_PAD_X;
+    let mut left = rect.left() + DIALOG_HEADER_PAD_X;
+    if let Some(chip) = text.chip {
+        let g = ui.painter().layout_no_wrap(chip.to_string(), FontId::new(AC_SMALL, family_semibold()), tk.accent);
+        let box_size = g.size() + 2.0 * AC_CHIP_PAD;
+        let r = egui::Rect::from_min_size(egui::pos2(left, rect.center().y - box_size.y * HALF), box_size);
+        ui.painter().rect_filled(r, AC_CHIP_RADIUS, tk.accent_soft);
+        ui.painter().galley(r.min + AC_CHIP_PAD, g, tk.accent);
+        left = r.right() + AC_HEAD_GAP;
+    }
     let sub = subtitle.map(|s| {
         let mut job = egui::text::LayoutJob::single_section(s.to_string(), egui::TextFormat { font_id: FontId::proportional(TEXT_CONTROL_SMALL), color: tk.muted, ..Default::default() });
         job.wrap = egui::text::TextWrapping { max_width: (right - left).max(40.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
@@ -487,6 +548,13 @@ fn dialog_header(ui: &mut egui::Ui, title: std::sync::Arc<egui::Galley>, subtitl
     ui.painter().galley(egui::pos2(left, top), title, tk.ink);
     if let Some(g) = sub {
         ui.painter().galley(egui::pos2(left, top + title_h), g, tk.muted);
+    }
+    if let Some(b) = text.beside {
+        let at = title_right + AC_HEAD_GAP;
+        let mut job = egui::text::LayoutJob::single_section(b.to_string(), egui::TextFormat { font_id: FontId::proportional(AC_SMALL), color: tk.muted, ..Default::default() });
+        job.wrap = egui::text::TextWrapping { max_width: (right - at).max(40.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+        let g = ui.fonts_mut(|f| f.layout_job(job));
+        ui.painter().galley(egui::pos2(at, rect.center().y - g.size().y * HALF), g, tk.muted);
     }
     ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - LINE_W), rect.max), 0.0, tk.border);
     // the buttons may cover a long subtitle, never the title
@@ -504,6 +572,8 @@ pub struct DialogUi<'a> {
     /// v6 RS: the free part of the header row, right of the title.
     title_row: egui::Rect,
     header_in_title: bool,
+    /// The large window: its middle always fills the height it has.
+    large: bool,
 }
 
 impl DialogUi<'_> {
@@ -530,8 +600,8 @@ impl DialogUi<'_> {
         let out = self.ui.scope_builder(egui::UiBuilder::new().max_rect(max_rect), |ui| {
             egui::ScrollArea::vertical()
                 .max_height(self.body_max_h)
-                .auto_shrink([false, true])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                .auto_shrink([false, !self.large])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                 .show(ui, |ui| {
                     egui::ScrollArea::horizontal()
                         .id_salt("dialog_body_x")
@@ -543,6 +613,40 @@ impl DialogUi<'_> {
         });
         self.body = Some(self.used_since(top));
         out.inner
+    }
+
+    /// The middle of a large window in two parts, from edge to edge, with a line between: `left` is `left_w` wide (half when
+    /// `None`), `right` stands on the canvas colour when `canvas` (the preview side). Each part scrolls on its own.
+    pub fn split(&mut self, left_w: Option<f32>, canvas: bool, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
+        let tk = tokens(self.ui.visuals().dark_mode);
+        let at = self.ui.cursor().min;
+        let inner = egui::Rect::from_min_size(at, egui::vec2(self.ui.available_width(), self.body_max_h));
+        self.ui.allocate_rect(inner, egui::Sense::hover());
+        // over the margin of the dialog's content, down to the footer's rule
+        let whole = egui::Rect::from_min_max(inner.min - egui::Vec2::splat(SPACE_M), egui::pos2(inner.right() + SPACE_M, inner.bottom() + self.ui.spacing().item_spacing.y));
+        let mid = left_w.map_or(whole.center().x, |w| whole.left() + w);
+        let (l, r) = (egui::Rect::from_min_max(whole.min, egui::pos2(mid, whole.bottom())), egui::Rect::from_min_max(egui::pos2(mid, whole.top()), whole.max));
+        if canvas {
+            self.ui.painter().rect_filled(r, 0.0, tk.bg);
+        }
+        self.ui.painter().vline(mid, whole.y_range(), egui::Stroke::new(LINE_W, tk.border));
+        let part = |ui: &mut egui::Ui, id: &str, rect: egui::Rect, pad: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
+            let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect.shrink(pad)).layout(egui::Layout::top_down(egui::Align::Min)));
+            child.set_clip_rect(rect.intersect(ui.clip_rect()));
+            egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).show(&mut child, |ui| add(ui));
+        };
+        let (mut left, mut right) = (Some(left), Some(right));
+        part(self.ui, "dialog_left", l, if left_w.is_some() { NAV_PAD } else { AC_PAD }, &mut |ui| {
+            if let Some(f) = left.take() {
+                f(ui)
+            }
+        });
+        part(self.ui, "dialog_right", r, AC_PAD, &mut |ui| {
+            if let Some(f) = right.take() {
+                f(ui)
+            }
+        });
+        self.body = Some(inner);
     }
 
     /// The rectangle the content added since `top`.
@@ -590,6 +694,34 @@ impl DialogUi<'_> {
             egui::pos2(self.ui.min_rect().left(), top),
             egui::pos2(self.ui.min_rect().right(), bottom),
         ));
+        r
+    }
+
+    /// The footer with a line at its far left (what the main button does to the file), cut when the buttons leave no room for it.
+    pub fn footer_note<R>(&mut self, note: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+        self.footer_left(
+            |ui| {
+                let muted = tokens(ui.visuals().dark_mode).muted;
+                ui.add(egui::Label::new(egui::RichText::new(note).size(AC_TABLE_TEXT).color(muted)).truncate());
+            },
+            add,
+        )
+    }
+
+    /// The footer with something at its far left: a line, or a button that removes things (it stands apart from the others).
+    pub fn footer_left<R>(&mut self, left: impl FnOnce(&mut egui::Ui), add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+        let mut used = egui::Rect::NOTHING;
+        let r = self.footer(|ui| {
+            let out = ui.horizontal_wrapped(add);
+            used = out.response.rect;
+            out.inner
+        });
+        let from = self.ui.min_rect().left();
+        let room = egui::Rect::from_min_max(egui::pos2(from, used.top()), egui::pos2(used.left() - AC_HEAD_GAP, used.bottom()));
+        if used.is_positive() && room.width() > DIALOG_NOTE_MIN_W {
+            let mut child = self.ui.new_child(egui::UiBuilder::new().id_salt("dialog_footer_left").max_rect(room).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            left(&mut child);
+        }
         r
     }
 

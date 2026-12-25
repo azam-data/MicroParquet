@@ -2,11 +2,13 @@
 
 use crate::ui::prelude::*;
 use crate::ui::save_dialog::{choose_folder, choose_save_path, SaveSpec};
+use crate::ui::window_kit as kit;
+use micro_parquet::window_preview::Outcome;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct ExportState {
     pub multi_checks: Vec<bool>,
-    /// v6 D5: which "Export tabs" menu line opened the tab picker: the PDF report (true) or the Excel workbook (false).
+    /// "Export tabs" writes a PDF report (true) or an Excel workbook (false): the menu line sets it, the window's switch changes it.
     pub multi_pdf: bool,
     pub split_col: String,
     pub split_format: SplitExportFormat,
@@ -23,20 +25,6 @@ pub struct ExportState {
     /// Parquet never get one.
     pub totals_xlsx: bool,
     pub totals_pdf: bool,
-    /// The PDF options dialog (L2), open between the Export button and the save dialog.
-    pub pdf_options: Option<PdfOptionsDialog>,
-}
-
-/// The PDF export's questions: heading, orientation and paper.
-#[derive(Clone, Debug)]
-pub struct PdfOptionsDialog {
-    pub sidecar: Option<Vec<ParseFailure>>,
-    pub title: String,
-    pub portrait: bool,
-    pub legal: bool,
-    /// A chart tab is ticked: the dialog offers "Add the data table on the next page".
-    pub has_chart: bool,
-    pub chart_tables: bool,
 }
 
 /// An export that starts when its Text-column check finds nothing (or the user decides).
@@ -67,7 +55,6 @@ impl Default for ExportState {
             text_guard: None,
             check_token: 0,
             totals_xlsx: false,
-            pdf_options: None,
             totals_pdf: true,
         }
     }
@@ -83,93 +70,93 @@ pub enum GuardedExport {
     Split,
 }
 
+pub(crate) const EXPORT_TABS_TITLE: &str = "Export tabs";
+pub(crate) const SPLIT_TITLE: &str = "Split export";
+const TEXT_NUMBER_TITLE: &str = "Text column that looks like numbers";
+const GUARD_TITLE: &str = "Values could not be converted";
+const EXPORT_NOTE: &str = "Next, you choose where to save it.";
+
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_multi_export_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let step_to_apply: Option<(TransformStep, bool)> = None;
-        let pdf = self.export.multi_pdf;
-        // wording is the menu line's (workspace commands), so the dialog says what the user chose
-        let title = if pdf { "Export tabs to a PDF report" } else { "Export tabs to an Excel workbook" };
-        theme::modal(title)
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.strong("Tabs to include:");
-                    if self.export.multi_checks.len() != self.tabs.len() {
-                        self.export.multi_checks = vec![true; self.tabs.len()];
+    /// "Export tabs": one window for the Excel workbook and the PDF report, with the tabs, the totals row and the page.
+    pub(crate) fn render_multi_export_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
+        if self.export.multi_checks.len() != self.tabs.len() {
+            self.export.multi_checks = vec![true; self.tabs.len()];
+        }
+        let (mut open, mut cancel, mut go) = (true, false, false);
+        let ticked = self.export.multi_checks.iter().filter(|c| **c).count();
+        let has_chart = self.ticked_export_tabs().iter().any(|t| t.chart.is_some());
+        theme::modal(EXPORT_TABS_TITLE).small().open(&mut open).show(ctx, |d| {
+            d.body(|ui| {
+                kit::switch(ui, "Write", &mut self.export.multi_pdf, &[(false, "Excel workbook"), (true, "PDF report")]);
+                kit::gap(ui);
+                kit::label(ui, "Tables to include");
+                for (i, (on, tab)) in self.export.multi_checks.iter_mut().zip(&self.tabs).enumerate() {
+                    crate::ui::kit::controls::checkbox(ui, on, format!("Tab {}: {} ({} rows)", i + 1, tab.title, format_with_commas(tab.total_rows as f64, 0)));
+                }
+                kit::gap(ui);
+                if self.export.multi_pdf {
+                    crate::ui::kit::controls::checkbox(ui, &mut self.export.totals_pdf, "Totals row in PDF").on_hover_text("The summary band under each tab's rows.");
+                    if has_chart {
+                        crate::ui::kit::controls::checkbox(ui, &mut self.settings.pdf_chart_tables, "Add each chart's data table on the next page");
                     }
-                    for (i, tab) in self.tabs.iter().enumerate() {
-                        let ref mut is_checked = self.export.multi_checks[i];
-                        crate::ui::kit::controls::checkbox(ui, is_checked, format!("Tab {}: {} ({} rows)", i + 1, tab.title, tab.total_rows));
-                    }
-                    ui.separator();
-                    if pdf {
-                        crate::ui::kit::controls::checkbox(ui, &mut self.export.totals_pdf, "Totals row in PDF").on_hover_text("The summary band under each tab's rows.");
-                    } else {
-                        crate::ui::kit::controls::checkbox(ui, &mut self.export.totals_xlsx, "Totals row in Excel")
-                            .on_hover_text("The summary row (as chosen above each column) under each sheet's data.");
-                    }
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        let any = self.export.multi_checks.iter().any(|c| *c);
-                        let label = if pdf { "Export PDF\u{2026}" } else { "Export Excel\u{2026}" };
-                        if ui.add_enabled(any, egui::Button::new(label)).on_disabled_hover_text("Tick at least one tab.").clicked() {
-                            self.run_guarded_export(if pdf { GuardedExport::MultiPdf } else { GuardedExport::MultiXlsx });
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
+                    kit::gap(ui);
+                    kit::text_box(ui, "Title on every page (blank = no heading line)", &mut self.settings.pdf_title);
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |cols| {
+                        kit::switch(&mut cols[0], "Orientation", &mut self.settings.pdf_portrait, &[(true, "Portrait"), (false, "Landscape")]);
+                        kit::switch(&mut cols[1], "Page size", &mut self.settings.pdf_legal, &[(false, "A4"), (true, "Legal")]);
                     });
-                });
+                    kit::gap(ui);
+                    kit::note(ui, "Columns that do not fit the page width go on to the next pages, with the row labels repeated.");
+                } else {
+                    crate::ui::kit::controls::checkbox(ui, &mut self.export.totals_xlsx, "Totals row in Excel").on_hover_text("The summary row (as chosen above each column) under each sheet's data.");
+                }
             });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+            d.footer_note(EXPORT_NOTE, |ui| {
+                let label = if self.export.multi_pdf { "Export PDF\u{2026}" } else { "Export Excel\u{2026}" };
+                go = kit::main_button(ui, label, (ticked == 0).then_some("Tick at least one table."));
+                cancel = ui.button(kit::words::CANCEL).clicked();
+            });
+        });
+        if go {
+            if self.export.multi_pdf {
+                self.save_settings();
+            }
+            self.run_guarded_export(if self.export.multi_pdf { GuardedExport::MultiPdf } else { GuardedExport::MultiXlsx });
+        }
+        ModalOutcome { close: go || cancel || !open, step: None }
     }
 
-    #[allow(unused_variables)]
+    /// "Split export": one file for each value of a column; the preview lists the files before any is written.
     pub(crate) fn render_split_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E710} Smart Partitioned Split Exporter")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Partition / Split Column:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("splt_col")
-                            .selected_text(&self.export.split_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.export.split_col, c.clone(), c);
-                                }
-                            });
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Output File Format:");
-                        for fmt in [
-                            SplitExportFormat::Parquet,
-                            SplitExportFormat::Csv,
-                            SplitExportFormat::Xlsx,
-                        ] {
-                            ui.selectable_value(&mut self.export.split_format, fmt, fmt.label());
-                        }
-                    });
+        let column = self.export.split_col.clone();
+        let made = if avail_cols.contains(&column) { Ok(Outcome::Files { column: column.clone() }) } else { Err("Pick the column to split by.".to_string()) };
+        let problem = made.as_ref().err().cloned();
+        let view = self.live(ctx, made);
+        let (mut open, mut cancel, mut go) = (true, false, false);
+        theme::modal(SPLIT_TITLE).medium().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.body(|ui| {
+                kit::side_by_side(ui, 2, |cols| {
+                    let mut shown = if problem.is_some() { String::new() } else { column.clone() };
+                    kit::column_box(&mut cols[0], "splt_col", "One file for each value of", &mut shown, &avail_cols, None);
+                    if !shown.is_empty() {
+                        self.export.split_col = shown;
+                    }
+                    let formats = [SplitExportFormat::Parquet, SplitExportFormat::Csv, SplitExportFormat::Xlsx].map(|f| (f, f.label()));
+                    kit::switch(&mut cols[1], "File type", &mut self.export.split_format, &formats);
                 });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E3FE} Select Output Folder & Split Now...").clicked() {
-                            self.run_guarded_export(GuardedExport::Split);
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
+                kit::gap(ui);
+                view.show_with(ui, |r| format!("Makes {} file{}, one for each {column}. Largest first.", kit::number(r.rows_after), if r.rows_after == 1 { "" } else { "s" }));
             });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+            d.footer_note("Also writes split_manifest.csv with each file's rows and total.", |ui| {
+                go = kit::main_button(ui, "Choose folder and split\u{2026}", problem.as_deref());
+                cancel = ui.button(kit::words::CANCEL).clicked();
+            });
+        });
+        if go {
+            self.run_guarded_export(GuardedExport::Split);
+        }
+        ModalOutcome { close: go || cancel || !open, step: None }
     }
 
     /// Tabs an export reads: the ticked tabs for multi-tab exports, else the active tab.
@@ -277,30 +264,18 @@ impl MicroParquetApp {
         let mut set_number = false;
         let mut as_is = false;
         let mut cancel = false;
-        theme::modal("\u{E4E0}  Text column that looks like numbers").show(ctx, |d| {
+        theme::modal(TEXT_NUMBER_TITLE).small().show(ctx, |d| {
             d.body(|ui| {
                 for (title, msg) in &lines {
-                    if multi {
-                        ui.label(format!("{}: {}", title, msg));
-                    } else {
-                        ui.label(msg.as_str());
-                    }
+                    kit::strip(ui, kit::Tone::Look, &if multi { format!("{title}: {msg}") } else { msg.clone() });
                 }
-                ui.add_space(theme::SPACE_S);
-                ui.label("Numbers stored as Text sort wrongly, cannot be summed in Excel and show as text in Power BI.");
+                kit::gap(ui);
+                kit::note(ui, "Numbers stored as Text sort wrongly, cannot be summed in Excel and show as text in Power BI.");
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if theme::primary_button(ui, "Set to Number").clicked() {
-                        set_number = true;
-                    }
-                    if ui.button("Export as is").clicked() {
-                        as_is = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
+            d.footer_note("Set to Number adds a step you can undo.", |ui| {
+                set_number = kit::main_button(ui, "Set to Number", None);
+                as_is = ui.button("Export as is").clicked();
+                cancel = ui.button(kit::words::CANCEL).clicked();
             });
         });
         if set_number || as_is {
@@ -350,53 +325,28 @@ impl MicroParquetApp {
         let Some(kind) = self.export.guard else {
             return;
         };
-        let mut lines = Vec::new();
-        for i in self.guarded_export_tabs(kind) {
-            if let Some(t) = self.tabs.get(i) {
-                for f in &t.parse_failures {
-                    let ctrl = t.control_col.as_deref() == Some(f.column.as_str());
-                    lines.push(format!(
-                        "{} {} — {}: {} value(s), e.g. {}",
-                        if ctrl { "\u{E18A}" } else { " " },
-                        t.title,
-                        f.column,
-                        f.count,
-                        f.examples.join(" | ")
-                    ));
-                }
+        let mut rows: Vec<Vec<kit::Cell>> = Vec::new();
+        for t in self.guarded_export_tabs(kind).into_iter().filter_map(|i| self.tabs.get(i)) {
+            for f in &t.parse_failures {
+                let control = t.control_col.as_deref() == Some(f.column.as_str());
+                let name = if control { kit::Cell::toned(format!("{} (control column)", f.column), kit::Tone::Stopped) } else { kit::Cell::mono(&f.column) };
+                rows.push(vec![kit::Cell::text(&t.title), name, kit::Cell::number(kit::number(f.count as usize)), kit::Cell::mono(f.examples.join(" | "))]);
             }
         }
-        let mut go = false;
-        let mut cancel = false;
-        theme::modal("\u{E4E0} Values could not be converted")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.label(
-                        "The control column has values that could not be converted to their type. \
-                         They are null in the export, so its totals will not match the source file.",
-                    );
-                    ui.separator();
-                    for l in &lines {
-                        ui.monospace(l);
-                    }
-                    ui.small("\u{E18A} = control column");
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .button("Export anyway")
-                            .on_hover_text("Also writes <output>.parse_failures.csv next to the export")
-                            .clicked()
-                        {
-                            go = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
+        let (mut go, mut cancel) = (false, false);
+        theme::modal(GUARD_TITLE).small().show(ctx, |d| {
+            d.body(|ui| {
+                kit::strip(ui, kit::Tone::Stopped, "The control column has values that are not numbers. They are blank in the export, so its total will not match the source file.");
+                kit::gap(ui);
+                kit::grid(ui, &["Table", "Column", "Values", "For example"], &rows, None);
             });
+            d.footer_left(
+                |ui| {
+                    go = theme::danger_button(ui, "Export anyway").on_hover_text("Also writes a .parse_failures.csv file with these values next to the export.").clicked();
+                },
+                |ui| cancel = kit::main_button(ui, "Go back", None),
+            );
+        });
         if go {
             self.export.guard = None;
             self.export.override_ = Some(kind);
@@ -499,7 +449,7 @@ impl MicroParquetApp {
         micro_parquet::paths::default_export_file_name(&self.export_stem(), "xlsx")
     }
 
-    /// The suggested name of the PDF (L3): the heading typed in the options dialog, else as the workbook.
+    /// The suggested name of the PDF (L3): the heading typed in the window, else as the workbook.
     pub(crate) fn default_pdf_name(&self) -> String {
         let typed = self.settings.pdf_title.trim();
         let stem = if typed.is_empty() { self.export_stem() } else { typed.to_string() };
@@ -522,33 +472,13 @@ impl MicroParquetApp {
         }
     }
 
-    /// The PDF button: first the options dialog (heading, orientation, paper), then the save dialog.
+    /// The PDF report, with the title and the page chosen in the window (kept in the settings).
     pub(crate) fn export_multi_tab_pdf(&mut self, sidecar: Option<Vec<ParseFailure>>) {
-        self.export.pdf_options = Some(PdfOptionsDialog {
-            sidecar,
-            title: self.settings.pdf_title.clone(),
-            portrait: self.settings.pdf_portrait,
-            legal: self.settings.pdf_legal,
-            has_chart: self.ticked_export_tabs().iter().any(|t| t.chart.is_some()),
-            chart_tables: self.settings.pdf_chart_tables,
-        });
-    }
-
-    /// "Choose file…" in the options dialog: remember the choices, ask for the file, write the PDF.
-    pub(crate) fn confirm_pdf_options(&mut self) {
-        let Some(o) = self.export.pdf_options.take() else {
-            return;
-        };
-        self.settings.pdf_title = o.title.clone();
-        self.settings.pdf_portrait = o.portrait;
-        self.settings.pdf_legal = o.legal;
-        self.settings.pdf_chart_tables = o.chart_tables;
-        self.save_settings();
         let Some(out_path) = choose_save_path(&SaveSpec::new("PDF (*.pdf)", "pdf", self.default_pdf_name())) else {
             return;
         };
-        let opts = PdfOptions { title: o.title, page: micro_parquet::pdf_layout::PdfPage { landscape: !o.portrait, legal: o.legal }, chart_tables: o.chart_tables };
-        let sidecar = o.sidecar;
+        let page = micro_parquet::pdf_layout::PdfPage { landscape: !self.settings.pdf_portrait, legal: self.settings.pdf_legal };
+        let opts = PdfOptions { title: self.settings.pdf_title.clone(), page, chart_tables: self.settings.pdf_chart_tables };
         let tabs = self.ticked_export_tabs();
         let temp = self.paths.temp_dir.clone();
         let (fmt, dec) = (self.num_format, self.global_decimals);
@@ -557,58 +487,6 @@ impl MicroParquetApp {
         self.submit_export(label, move |ctx| {
             export_tabs_pdf_with(&tabs, &temp, &out_path, fmt, dec, totals, sidecar.as_deref(), &opts, ctx)
         });
-    }
-
-    /// The options dialog of the PDF export.
-    pub(crate) fn render_pdf_options(&mut self, ctx: &egui::Context) {
-        let Some(o) = self.export.pdf_options.as_mut() else {
-            return;
-        };
-        let mut go = false;
-        let mut cancel = false;
-        theme::modal("\u{E702}  PDF export options").show(ctx, |d| {
-            d.body(|ui| {
-                egui::Grid::new("pdf_options_grid").num_columns(2).spacing([theme::SPACE_M, theme::SPACE_S]).show(ui, |ui| {
-                    ui.label("Title");
-                    ui.add(egui::TextEdit::singleline(&mut o.title).hint_text("blank = no heading line").desired_width(theme::PDF_TITLE_FIELD_W));
-                    ui.end_row();
-                    ui.label("Orientation");
-                    ui.horizontal(|ui| {
-                        crate::ui::kit::controls::radio_value(ui, &mut o.portrait, true, "Portrait");
-                        crate::ui::kit::controls::radio_value(ui, &mut o.portrait, false, "Landscape");
-                    });
-                    ui.end_row();
-                    ui.label("Page size");
-                    ui.horizontal(|ui| {
-                        crate::ui::kit::controls::radio_value(ui, &mut o.legal, false, "A4");
-                        crate::ui::kit::controls::radio_value(ui, &mut o.legal, true, "Legal");
-                    });
-                    ui.end_row();
-                    if o.has_chart {
-                        ui.label("Chart tabs");
-                        crate::ui::kit::controls::checkbox(ui, &mut o.chart_tables, "Add the data table on the next page");
-                        ui.end_row();
-                    }
-                });
-                ui.add_space(theme::SPACE_S);
-                ui.add(egui::Label::new("The title is printed at the top of every page. Columns that do not fit the page width continue on the following pages with the row labels repeated.").wrap());
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if theme::primary_button(ui, "Choose file\u{2026}").clicked() {
-                        go = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
-            });
-        });
-        if go {
-            self.confirm_pdf_options();
-        } else if cancel {
-            self.export.pdf_options = None;
-        }
     }
 
     pub(crate) fn export_split_by_column(&mut self, sidecar: Option<Vec<ParseFailure>>) {

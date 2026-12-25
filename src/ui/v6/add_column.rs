@@ -2,7 +2,8 @@
 //! (`renderAddColumnDialog`): a large window with a header chip, labelled fields on the left and the live 6-row preview on the right.
 //! What each window makes, and the preview's figures, come from `data_tools` and the engine.
 
-use super::data_tools::{words, DataToolState, Preview, BIN_PRESETS};
+pub(crate) use super::data_tools::Preview;
+use super::data_tools::{words, DataToolState, BIN_PRESETS};
 use crate::app::MicroParquetApp;
 use crate::ui::theme;
 use crate::ui::ModalOutcome;
@@ -173,7 +174,7 @@ fn fields(ui: &mut egui::Ui, s: &mut DataToolState, kind: CommandId, ink: &Ink) 
     }
 }
 
-fn table(ui: &mut egui::Ui, p: &Preview, ink: &Ink) {
+pub(crate) fn table(ui: &mut egui::Ui, p: &Preview, ink: &Ink) {
     let Some(head) = p.rows.first() else {
         ui.label(egui::RichText::new(words::NO_ROWS).color(ink.muted));
         return;

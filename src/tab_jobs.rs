@@ -46,6 +46,8 @@ pub enum JobOutput {
     SqlChecked(Box<SqlChecked>),
     Chart(Box<ChartResult>),
     Picker(Box<PickerResult>),
+    /// What the open window's step would make.
+    WindowPreview(Box<crate::window_preview::PreviewResult>),
     Dq(Box<DqJobResult>),
     Exported(ExportOutcome),
     Batch(Box<BatchReport>),

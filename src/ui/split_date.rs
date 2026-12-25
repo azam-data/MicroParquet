@@ -3,8 +3,9 @@
 //! and in Ctrl+K. The step copies the calendar in force when it is made.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::dates::{is_date_type, CalendarSettings, DatePart};
-use polars::prelude::{col, DataType, IntoLazy};
+use polars::prelude::DataType;
 
 /// The title of the dialog.
 pub const SPLIT_DATE_TITLE: &str = "Split date";
@@ -83,14 +84,17 @@ impl MicroParquetApp {
         let (date_cols, other_cols): (Vec<String>, Vec<String>) = avail_cols.iter().cloned().partition(|c| dtypes.get(c).is_some_and(is_date_type));
         let problem = self.split_date_problem(&avail_cols, &dtypes);
         let editing = self.editing.is_some();
-        theme::modal(&format!("{}  {}", theme::ph::CALENDAR, SPLIT_DATE_TITLE)).default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
-            d.body(|ui| {
-                ui.add(egui::Label::new("Adds one column per part of a date. A blank date gives blank parts. The step keeps the calendar below, so a macro gives the same parts later.").wrap());
-                ui.add_space(theme::SPACE_S);
-                egui::Grid::new("split_date_fields").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    ui.label("Date column:");
+        let mut open = true;
+        let (mut message, mut preview) = (None, None);
+        let view = self.live_step(ctx, problem.clone().map_or_else(|| Ok(self.split_date_step()), Err));
+        theme::modal(&format!("{}  {}", theme::ph::CALENDAR, SPLIT_DATE_TITLE)).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.split(None, true, |ui| {
+                kit::side_by_side(ui, 2, |cols| {
+                    let [ui, right] = cols else { return };
+                    kit::label(ui, "Date column");
+                    let w = ui.available_width();
                     let before = self.split_date.column.clone();
-                    let r = crate::ui::colpick::SearchCombo::from_id_salt("split_date_col").width(theme::FIELD_W_SORT_COLUMN).selected_text(&self.split_date.column).show_ui(ui, date_cols.len(), |ui, pick_q| {
+                    let r = crate::ui::colpick::SearchCombo::from_id_salt("split_date_col").width(w).selected_text(&self.split_date.column).show_ui(ui, date_cols.len(), |ui, pick_q| {
                         for c in date_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
                             ui.selectable_value(&mut self.split_date.column, c.clone(), c);
                         }
@@ -107,15 +111,11 @@ impl MicroParquetApp {
                     if self.split_date.column != before && (self.split_date.prefix.trim().is_empty() || self.split_date.prefix.trim() == before.trim()) {
                         self.split_date.prefix = self.split_date.column.clone();
                     }
-                    ui.end_row();
-                    ui.label("Names start with:");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.split_date.prefix).desired_width(theme::FIELD_W_SORT_COLUMN).hint_text("the column's name"));
-                    rects.prefix = Some(r.rect);
-                    ui.end_row();
+                    rects.prefix = Some(kit::text_box(right, "Names start with", &mut self.split_date.prefix).rect);
                 });
-                ui.add_space(theme::SPACE_S);
-                ui.label(egui::RichText::new("PARTS").size(theme::TEXT_LABEL).color(tk.muted).strong());
-                egui::Grid::new("split_date_parts").num_columns(3).spacing(egui::vec2(theme::SPACE_L, theme::SPACE_XS)).show(ui, |ui| {
+                kit::gap(ui);
+                kit::label(ui, "Parts to add");
+                egui::Grid::new("split_date_parts").num_columns(2).spacing(egui::vec2(theme::SPACE_L, theme::SPACE_XS)).show(ui, |ui| {
                     for (i, p) in DatePart::ALL.iter().enumerate() {
                         let mut on = self.split_date.parts.contains(p);
                         let r = crate::ui::kit::controls::checkbox(ui, &mut on, format!("{}  ({})", p.label(), p.example()));
@@ -127,37 +127,27 @@ impl MicroParquetApp {
                             }
                         }
                         rects.parts.push((p.label().to_string(), r.rect));
-                        if i % 3 == 2 {
+                        if i % 2 == 1 {
                             ui.end_row();
                         }
                     }
                 });
-                ui.add_space(theme::SPACE_S);
-                let r = ui.label(egui::RichText::new(self.split_date.calendar.status_line()).color(tk.muted));
-                rects.calendar = Some(r.rect);
+                kit::gap(ui);
+                rects.calendar = Some(ui.scope(|ui| kit::note(ui, self.split_date.calendar.status_line())).response.rect);
                 if editing {
                     ui.label(egui::RichText::new("This step keeps the calendar it was made with.").size(theme::TEXT_LABEL).color(tk.muted));
                 }
-                ui.add_space(theme::SPACE_S);
-                match &problem {
-                    Some(p) => {
-                        let r = ui.scope(|ui| theme::error_label(ui, p));
-                        rects.message = Some(r.response.rect);
-                    }
-                    None => {
-                        let preview = split_date_preview(&slice, &self.split_date_step());
-                        let r = egui::Frame::NONE.show(ui, |ui| match preview {
-                            Ok(df) => preview_grid(ui, &tk, &df),
-                            Err(e) => {
-                                theme::error_label(ui, &e);
-                            }
-                        });
-                        rects.preview = Some(r.response.rect);
-                    }
+            }, |ui| {
+                let r = ui.scope(|ui| view.show(ui)).response.rect;
+                if problem.is_some() {
+                    message = Some(r);
+                } else {
+                    preview = Some(r);
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
+            rects.message = message;
+            rects.preview = preview;
+            d.footer_note(kit::words::UNDO, |ui| {
                     let n = self.split_date.parts.len();
                     let label = if editing { "Save step".to_string() } else { format!("Add {} column{}", n, if n == 1 { "" } else { "s" }) };
                     let go = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, label.clone())).inner;
@@ -171,45 +161,9 @@ impl MicroParquetApp {
                     if c.clicked() {
                         close = true;
                     }
-                });
             });
         });
         self.split_date.rects = rects;
-        ModalOutcome { close, step }
+        ModalOutcome { close: close || !open, step }
     }
-}
-
-/// The first 5 rows of the page in view with the new columns (the date and the parts).
-pub(crate) fn split_date_preview(slice: &DataFrame, step: &TransformStep) -> Result<DataFrame, String> {
-    let TransformStep::SplitDate { column, calendar, .. } = step else {
-        return Err("Not a Split date step.".to_string());
-    };
-    let mut exprs = vec![col(column.as_str())];
-    for (part, name) in step.split_date_names() {
-        exprs.push(part.expr(column, *calendar).alias(name.as_str()));
-    }
-    slice.head(Some(5)).lazy().select(exprs).collect().map_err(|e| format!("The preview could not be made: {}", e))
-}
-
-fn preview_grid(ui: &mut egui::Ui, tk: &theme::Tokens, df: &DataFrame) {
-    egui::ScrollArea::horizontal().id_salt("split_date_preview").show(ui, |ui| {
-        egui::Grid::new("split_date_preview_grid").striped(true).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-            for c in df.get_columns() {
-                ui.label(egui::RichText::new(c.name().as_str()).size(theme::TEXT_LABEL).color(tk.muted).strong());
-            }
-            ui.end_row();
-            for i in 0..df.height() {
-                for c in df.get_columns() {
-                    let v = match c.get(i) {
-                        Ok(AnyValue::Null) | Err(_) => "(blank)".to_string(),
-                        Ok(AnyValue::String(s)) => s.to_string(),
-                        Ok(AnyValue::Date(d)) => micro_parquet::dates::date_from_days(d).map(|d| d.format("%d %b %Y").to_string()).unwrap_or_default(),
-                        Ok(v) => v.to_string(),
-                    };
-                    ui.label(egui::RichText::new(v).size(theme::TEXT_LABEL));
-                }
-                ui.end_row();
-            }
-        });
-    });
 }

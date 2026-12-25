@@ -7,6 +7,7 @@
 
 use crate::ui::chart::{scale_word, tab_key, ChartTabInfo};
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::commands::CommandId;
 use micro_parquet::project::{
     build_project_progress, changed_since_saved, hashing_text, load_project, look_in_folder, opened_summary, project_dir_of, project_name, push_recent, source_rows, short_date, write_project, Excluded, HashCache, Opener,
@@ -813,74 +814,63 @@ impl MicroParquetApp {
             self.active_tool = ActiveToolModal::None;
             return ModalOutcome { close: false, step: None };
         };
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects = ProjectRects::default();
-        let (mut open, mut cancel, mut folder) = (false, false, false);
+        let (mut stay, mut open, mut cancel, mut folder) = (true, false, false, false);
         let mut browse: Option<usize> = None;
         let missing = draft.rows.iter().filter(|r| r.status == SourceStatus::Missing).count();
         let title = format!("{}  {}", theme::ph::FOLDER_OPEN, SOURCES_TITLE);
-        theme::modal(&title).default_width(theme::DIALOG_W_PIVOT).show(ctx, |d| {
-            d.body(|ui| {
-                ui.add(egui::Label::new(egui::RichText::new(format!("The project '{}' reads these files. Check them before its tabs open.", project_name(&draft.path))).color(tk.ink)).wrap());
-                ui.add(egui::Label::new(egui::RichText::new("Browse\u{2026} points a file at another file: last month's project on this month's file. The columns the project uses must be in it.").size(theme::TEXT_LABEL).color(tk.muted)).wrap());
-                ui.add_space(theme::SPACE_S);
-                if draft.rows.is_empty() {
-                    ui.label(egui::RichText::new("This project reads no data files.").color(tk.muted));
-                }
-                egui::ScrollArea::vertical().id_salt("project_sources").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
-                    for (i, r) in draft.rows.iter().enumerate() {
-                        let row = ui.vertical(|ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(egui::RichText::new(&r.name).strong().color(tk.ink));
-                                let colour = match r.status {
-                                    SourceStatus::Found => tk.success,
-                                    SourceStatus::Changed { .. } => tk.warning,
-                                    SourceStatus::Missing => tk.danger,
-                                };
-                                let s = ui.label(egui::RichText::new(status_text(r)).color(colour).strong());
-                                rects.statuses.push((r.name.clone(), s.rect));
-                            });
-                            ui.horizontal_wrapped(|ui| {
-                                let b = ui.button("Browse\u{2026}");
-                                rects.buttons.push((format!("Browse {}", r.name), b.rect));
-                                if b.clicked() {
-                                    browse = Some(i);
-                                }
-                                let shown = if r.relinked { format!("{} (relinked from {})", r.path.display(), r.saved_path) } else { r.saved_path.clone() };
-                                ui.add(egui::Label::new(egui::RichText::new(shown).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
-                            });
-                            if let Some(t) = status_detail(r) {
-                                ui.add(egui::Label::new(egui::RichText::new(t).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
-                            }
-                            ui.add(egui::Label::new(egui::RichText::new(format!("Used by: {}", r.tabs.join(", "))).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
-                        });
-                        rects.rows.push((r.name.clone(), row.response.rect));
-                        ui.add_space(theme::SPACE_XS);
-                        ui.separator();
-                    }
-                });
+        theme::modal(&title).large().beside(format!("Project: {}", project_name(&draft.path))).open(&mut stay).show(ctx, |d| {
+            d.body_scroll(|ui| {
+                kit::note(ui, "The project reads these files. Browse\u{2026} points a file at another one: last month's project on this month's file. The columns the project uses must be in it.");
+                kit::gap(ui);
                 if missing > 0 {
-                    let m = ui.add(egui::Label::new(egui::RichText::new(format!("{} missing. Their tabs open as placeholders with the reason; the others open as usual.", if missing == 1 { "1 file is".to_string() } else { format!("{} files are", missing) })).color(tk.warning)).wrap());
-                    rects.message = Some(m.rect);
+                    let from = ui.cursor().min;
+                    kit::strip(ui, kit::Tone::Look, &format!("{} missing. Their tabs open as placeholders with the reason; the others open as usual.", if missing == 1 { "1 file is".to_string() } else { format!("{missing} files are") }));
+                    rects.message = Some(egui::Rect::from_min_max(from, ui.min_rect().max));
+                    kit::gap(ui);
                 }
                 if !draft.note.is_empty() {
-                    ui.add(egui::Label::new(egui::RichText::new(&draft.note).color(tk.muted)).wrap());
+                    kit::strip(ui, kit::Tone::Good, &draft.note);
+                    kit::gap(ui);
+                }
+                if draft.rows.is_empty() {
+                    kit::empty(ui, "This project reads no data files.");
+                }
+                for (i, r) in draft.rows.iter().enumerate() {
+                    let shown = if r.relinked { format!("{} (relinked from {})", r.path.display(), r.saved_path) } else { r.saved_path.clone() };
+                    let mut under = format!("{shown}\nUsed by: {}", r.tabs.join(", "));
+                    if let Some(t) = status_detail(r) {
+                        under = format!("{under}\n{t}");
+                    }
+                    let tone = match r.status {
+                        SourceStatus::Found => kit::Tone::Good,
+                        SourceStatus::Changed { .. } => kit::Tone::Look,
+                        SourceStatus::Missing => kit::Tone::Stopped,
+                    };
+                    let (row, _) = kit::file_row(ui, &r.name, &under, tone, &status_text(r), |ui, status| {
+                        rects.statuses.push((r.name.clone(), status));
+                        let b = ui.button("Browse\u{2026}");
+                        rects.buttons.push((format!("Browse {}", r.name), b.rect));
+                        if b.clicked() {
+                            browse = Some(i);
+                        }
+                    });
+                    rects.rows.push((r.name.clone(), row));
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = theme::primary_button(ui, "Open");
-                    rects.buttons.push(("Open".to_string(), b.rect));
-                    open = b.clicked();
-                    let f = ui.button("Look in folder\u{2026}");
-                    rects.buttons.push(("Look in folder\u{2026}".to_string(), f.rect));
-                    folder = f.clicked();
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    cancel = c.clicked();
-                });
+            d.footer_note("Checked before the project's tabs open.", |ui| {
+                let b = theme::primary_button(ui, "Open");
+                rects.buttons.push(("Open".to_string(), b.rect));
+                open = b.clicked();
+                let f = ui.button("Look in folder\u{2026}");
+                rects.buttons.push(("Look in folder\u{2026}".to_string(), f.rect));
+                folder = f.clicked();
+                let c = ui.button(kit::words::CANCEL);
+                rects.buttons.push(("Cancel".to_string(), c.rect));
+                cancel = c.clicked();
             });
         });
+        cancel |= !stay;
         self.project.rects = rects;
         let dir = project_dir_of(&draft.path);
         if let Some(i) = browse {
@@ -927,35 +917,34 @@ impl MicroParquetApp {
             self.active_tool = ActiveToolModal::None;
             return ModalOutcome { close: false, step: None };
         };
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects = ProjectRects::default();
-        let (mut save, mut cancel) = (false, false);
+        let (mut open, mut save, mut cancel) = (true, false, false);
         let title = format!("{}  {}", theme::ph::FLOPPY_DISK, SAVE_TITLE);
-        theme::modal(&title).default_width(theme::DIALOG_W_PIVOT).show(ctx, |d| {
+        theme::modal(&title).small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
                 let n = draft.excluded.len();
-                ui.add(egui::Label::new(egui::RichText::new(format!("{} tab{} cannot be built again from a project, so {} left out of it:", n, if n == 1 { "" } else { "s" }, if n == 1 { "it is" } else { "they are" })).color(tk.ink)).wrap());
-                ui.add_space(theme::SPACE_S);
-                egui::ScrollArea::vertical().id_salt("project_excluded").max_height(theme::LIST_MAX_H_L).auto_shrink([false, true]).show(ui, |ui| {
-                    for e in &draft.excluded {
-                        let r = ui.add(egui::Label::new(egui::RichText::new(format!("{}: {}", e.title, e.reason)).color(tk.ink)).wrap());
-                        rects.rows.push((e.title.clone(), r.rect));
-                        ui.add_space(theme::SPACE_XS);
-                    }
-                });
-                ui.add(egui::Label::new(egui::RichText::new(format!("Saved as {}", draft.path.display())).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
+                kit::strip(ui, kit::Tone::Look, &format!("{} tab{} cannot be built again from a project, so {} left out of it.", n, if n == 1 { "" } else { "s" }, if n == 1 { "it is" } else { "they are" }));
+                kit::gap(ui);
+                let rows: Vec<Vec<kit::Cell>> = draft.excluded.iter().map(|e| vec![kit::Cell::mono(&e.title), kit::Cell::text(&e.reason)]).collect();
+                let out = kit::grid(ui, &["Tab", "Why"], &rows, None);
+                for (e, cells) in draft.excluded.iter().zip(out.cells) {
+                    rects.rows.push((e.title.clone(), cells.into_iter().fold(egui::Rect::NOTHING, |a, c| a.union(c))));
+                }
+                kit::gap(ui);
+                kit::note(ui, format!("Saved as {}", draft.path.display()));
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {
                     let b = theme::primary_button(ui, "Save the others");
                     rects.buttons.push(("Save the others".to_string(), b.rect));
                     save = b.clicked();
-                    let c = ui.button("Cancel");
+                    let c = ui.button(kit::words::CANCEL);
                     rects.buttons.push(("Cancel".to_string(), c.rect));
                     cancel = c.clicked();
                 });
             });
         });
+        cancel |= !open;
         self.project.rects = rects;
         if save {
             self.active_tool = ActiveToolModal::None;
@@ -975,9 +964,8 @@ impl MicroParquetApp {
             self.active_tool = ActiveToolModal::None;
             return ModalOutcome { close: false, step: None };
         };
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects = ProjectRects::default();
-        let (mut save, mut dont, mut cancel) = (false, false, false);
+        let (mut open, mut save, mut dont, mut cancel) = (true, false, false, false);
         let line = if self.project.active {
             format!("The project '{}' has changes that are not saved.", self.project.name)
         } else {
@@ -989,24 +977,29 @@ impl MicroParquetApp {
             AfterPrompt::OpenProject | AfterPrompt::OpenPath(_) => "before another project opens",
             AfterPrompt::CloseProject => "before the project closes",
         };
-        theme::modal(PROMPT_TITLE).default_width(theme::DIALOG_W_PIVOT_CONVERT).show(ctx, |d| {
+        theme::modal(PROMPT_TITLE).small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
-                ui.add(egui::Label::new(egui::RichText::new(format!("{} Save them {}?", line, then)).color(tk.ink)).wrap());
+                ui.add(egui::Label::new(format!("{} Save them {}?", line, then)).wrap());
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
+            let mut left = egui::Rect::NOTHING;
+            d.footer_left(
+                |ui| {
+                    let n = theme::danger_button(ui, "Don't save");
+                    left = n.rect;
+                    dont = n.clicked();
+                },
+                |ui| {
                     let s = theme::primary_button(ui, "Save");
                     rects.buttons.push(("Save".to_string(), s.rect));
                     save = s.clicked();
-                    let n = ui.button("Don't save");
-                    rects.buttons.push(("Don't save".to_string(), n.rect));
-                    dont = n.clicked();
-                    let c = ui.button("Cancel");
+                    let c = ui.button(kit::words::CANCEL);
                     rects.buttons.push(("Cancel".to_string(), c.rect));
                     cancel = c.clicked();
-                });
-            });
+                },
+            );
+            rects.buttons.push(("Don't save".to_string(), left));
         });
+        cancel |= !open;
         self.project.rects = rects;
         if save {
             self.project.prompt = None;
@@ -1030,26 +1023,26 @@ impl MicroParquetApp {
 
     /// The recent projects, as a list.
     pub(crate) fn render_project_recent_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
         let mut rects = ProjectRects::default();
         let mut chosen: Option<PathBuf> = None;
-        let mut close = false;
+        let (mut open, mut close) = (true, false);
         let recent = self.settings.recent_projects.clone();
         let title = format!("{}  {}", theme::ph::CLOCK_COUNTER_CLOCKWISE, RECENT_TITLE);
-        theme::modal(&title).default_width(theme::DIALOG_W_PIVOT_CONVERT).show(ctx, |d| {
-            d.body(|ui| {
+        theme::modal(&title).medium().open(&mut open).show(ctx, |d| {
+            d.body_scroll(|ui| {
                 if recent.is_empty() {
-                    ui.label(egui::RichText::new("No recent projects yet. Save a project and it is listed here.").color(tk.muted));
+                    kit::empty(ui, "No recent projects yet. Save a project and it is listed here.");
                 }
                 for p in &recent {
                     let path = PathBuf::from(p);
-                    let b = ui.button(project_name(&path));
-                    rects.buttons.push((project_name(&path), b.rect));
-                    if b.clicked() {
-                        chosen = Some(path.clone());
-                    }
-                    ui.add(egui::Label::new(egui::RichText::new(p).size(theme::TEXT_LABEL).color(tk.muted)).wrap());
-                    ui.add_space(theme::SPACE_XS);
+                    let name = project_name(&path);
+                    kit::list_row(ui, &name, p, None, |ui| {
+                        let b = ui.button("Open");
+                        rects.buttons.push((name.clone(), b.rect));
+                        if b.clicked() {
+                            chosen = Some(path.clone());
+                        }
+                    });
                 }
             });
             d.footer(|ui| {
@@ -1060,6 +1053,7 @@ impl MicroParquetApp {
                 });
             });
         });
+        close |= !open;
         self.project.rects = rects;
         if let Some(p) = chosen {
             self.active_tool = ActiveToolModal::None;

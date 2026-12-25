@@ -292,6 +292,10 @@ pub mod words {
         pub const FY_STARTS: &str = "Fiscal year starts";
         pub const WEEK_STARTS: &str = "Week starts";
         pub const CALENDAR_NOTE: &str = "Used by Split date, the date parts of pivots, charts and filters, and the Calendar sort order. A step keeps the calendar it was made with, so a change here does not change steps you already have.";
+        pub const CALENDAR_DEFAULTS: &str = "Back to January and Saturday";
+        pub const CALENDAR_WEEKS: &str = "Week of year: W01 is the week that contains 1 January, so it can start in December. Fiscal year: FY2026 with a January start, FY2026-27 with any other.";
+        pub const OPEN_FOLDER: &str = "Open folder";
+        pub const ABOUT_FONTS: &str = "Source Sans 3 and JetBrains Mono, both under the SIL Open Font License 1.1 (OFL). The licence texts are in assets/fonts and THIRD_PARTY_NOTICES.md.";
         pub const AS_OF_NONE: &str = "Not set: the model has no calendar yet.";
         pub const AS_OF_NOTE: &str = "The date the model reports as of: balances, windows and the status bar use it. It is saved in the project.";
         pub const AS_OF_BUTTON: &str = "Change the as-of date\u{2026}";

@@ -1,6 +1,7 @@
 //! Screen module `sort`: the multi-level sort editor (Phase 3 T2).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 /// State of the sort editor.
 #[derive(Default)]
@@ -123,7 +124,6 @@ impl MicroParquetApp {
         self.jobs.submit(key, "Values of a column", false, move |ctx| compute_pivot_values(req, ctx).map(|r| JobOutput::PivotValues(Box::new(r))));
     }
 
-    #[allow(unused_variables)]
     pub(crate) fn render_sort_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
         let mut close_modal = false;
         let mut apply = false;
@@ -132,12 +132,18 @@ impl MicroParquetApp {
         let saved_lists = self.sort_lists.lists.clone();
         let builtin = self.builtin_orders();
         let before: Vec<String> = self.sort.levels.iter().map(|l| l.column.clone()).collect();
+        let mut open = true;
+        let problem = sort_problem(&self.sort.levels);
+        let made = problem.clone().map_or_else(|| Ok(TransformStep::SortRows { levels: self.sort.levels.clone() }), Err);
+        let view = self.live_step(ctx, made);
         theme::modal(if editing.is_some() { "\u{E444}  Edit sort" } else { "\u{E444}  Sort rows" })
-            .default_width(theme::DIALOG_W_SORT)
+            .medium()
+            .beside(self.table_beside())
+            .open(&mut open)
             .show(ctx, |d| {
                 d.body(|ui| {
-                    ui.label("Rows are ordered by level 1, then level 2 for ties, and so on. Blanks are always last.");
-                    ui.add_space(theme::SPACE_S);
+                    kit::note(ui, "Rows are ordered by level 1, then level 2 for ties, and so on. Blanks are always last.");
+                    kit::gap(ui);
                     let mut remove: Option<usize> = None;
                     let mut swap: Option<(usize, usize)> = None;
                     let n = self.sort.levels.len();
@@ -164,8 +170,7 @@ impl MicroParquetApp {
                                     ui.selectable_value(&mut l.order, o.clone(), o.label());
                                 }
                             });
-                            crate::ui::kit::controls::radio_value(ui, &mut l.descending, false, "Lowest first");
-                            crate::ui::kit::controls::radio_value(ui, &mut l.descending, true, "Highest first");
+                            crate::ui::kit::buttons::segmented_control(ui, &mut l.descending, &[(false, "Lowest first"), (true, "Highest first")]);
                             if ui.add_enabled(i > 0, egui::Button::new(theme::ph::ARROW_UP)).on_hover_text("Move up").clicked() {
                                 swap = Some((i, i - 1));
                             }
@@ -190,28 +195,22 @@ impl MicroParquetApp {
                             self.sort.levels.push(SortLevel { column, descending: false, ..Default::default() });
                         }
                     }
-                    let problem = sort_problem(&self.sort.levels);
-                    if let Some(p) = &problem {
-                        theme::warning_label(ui, p);
-                    }
+                    kit::gap(ui);
+                    view.show_with(ui, |r| format!("{} rows, in the new order", kit::number(r.rows_after)));
                 });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        let problem = sort_problem(&self.sort.levels);
-                        let ok = ui
-                            .add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "\u{E182}  Apply sort"))
-                            .inner;
-                        if ok.clicked() {
-                            apply = true;
+                d.footer_left(
+                    |ui| {
+                        if editing.is_some() {
+                            remove_sort = theme::danger_button(ui, "Remove sort").clicked();
+                        } else {
+                            kit::note(ui, kit::words::UNDO);
                         }
-                        if editing.is_some() && theme::danger_button(ui, "Remove sort").clicked() {
-                            remove_sort = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
+                    },
+                    |ui| {
+                        apply = kit::main_button(ui, "Apply sort", problem.as_deref());
+                        close_modal = ui.button(kit::words::CANCEL).clicked();
+                    },
+                );
             });
         // W0 auto order: a level whose column was just picked (or added) and has no order chosen
         let changed: Vec<(usize, String)> = self
@@ -238,6 +237,6 @@ impl MicroParquetApp {
             self.clear_sort();
             close_modal = true;
         }
-        ModalOutcome { close: close_modal, step: None }
+        ModalOutcome { close: close_modal || !open, step: None }
     }
 }

@@ -67,15 +67,24 @@ pub(crate) fn stack_lazy(
             match schema.get(name) {
                 Some(own) if own == dt => exprs.push(col(name.clone())),
                 Some(_) => exprs.push(col(name.clone()).cast(dt.clone())),
-                None => exprs.push(lit(NULL).cast(dt.clone()).alias(name.clone())),
+                None => exprs.push(on_every_row(lit(NULL).cast(dt.clone()), &schema).alias(name.clone())),
             }
         }
         if include_source_col {
-            exprs.push(lit(fname).alias(source_col.clone()));
+            exprs.push(on_every_row(lit(fname), &schema).alias(source_col.clone()));
         }
         lfs.push(sub_lf.select(exprs));
     }
     concat(&lfs, UnionArgs::default()).context("Failed to stack files vertically")
+}
+
+/// One value on every row of a part. A bare value read on its own (a row count does that) comes back as a single row, not one
+/// for each row of the part, so it hangs on a real column.
+fn on_every_row(value: Expr, schema: &Schema) -> Expr {
+    match schema.iter_names().next() {
+        Some(real) => when(col(real.clone()).is_null()).then(value.clone()).otherwise(value),
+        None => value,
+    }
 }
 
 /// Append: `under`'s rows below `top`'s, columns matched by name (one missing from a table is blank for its rows).
@@ -98,7 +107,7 @@ pub(crate) fn append_lazy(mut top: LazyFrame, mut under: LazyFrame) -> Result<La
     let part = |lf: LazyFrame, schema: &Schema| {
         let exprs: Vec<Expr> = order
             .iter()
-            .map(|(n, t)| if schema.contains(n) { col(n.clone()).cast(t.clone()) } else { lit(NULL).cast(t.clone()).alias(n.clone()) })
+            .map(|(n, t)| if schema.contains(n) { col(n.clone()).cast(t.clone()) } else { on_every_row(lit(NULL).cast(t.clone()), schema).alias(n.clone()) })
             .collect();
         lf.select(exprs)
     };
@@ -145,5 +154,26 @@ fn declared_orders(step: &TransformStep) -> Vec<(String, crate::sort_lists::Sort
             Err(_) => Vec::new(),
         },
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count(lf: LazyFrame) -> Option<u32> {
+        lf.select([len().alias("n")]).collect().ok()?.column("n").ok()?.u32().ok()?.get(0)
+    }
+
+    /// 3 rows on 2 rows is 5, also when only the rows are counted (it said 3: one for the whole first table).
+    #[test]
+    fn an_appended_table_counts_every_row() {
+        let top = df!("k" => [1i64, 2, 3], "b" => [1i64, 2, 3]).unwrap();
+        let under = df!("k" => [4i64, 5], "n" => [7i64, 8]).unwrap();
+        let lf = append_lazy(top.lazy(), under.lazy()).unwrap();
+        assert_eq!(count(lf.clone()), Some(5));
+        let only = lf.clone().select([col("n")]).collect().unwrap();
+        assert_eq!((only.height(), only.column("n").unwrap().null_count()), (5, 3));
+        assert_eq!(lf.collect().unwrap().shape(), (5, 3));
     }
 }

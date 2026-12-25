@@ -2,6 +2,7 @@
 //! results each frame. All Polars work runs in `micro_parquet::tab_jobs`.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 /// Carried from a refresh that a newer one replaced, so the newer one still does that work.
 #[derive(Default, Clone)]
@@ -74,20 +75,11 @@ impl MicroParquetApp {
         }
         let mut quit = false;
         let mut stay = false;
-        theme::modal("Export in progress \u{2014} cancel and quit?").show(ctx, |d| {
+        theme::modal("Export in progress \u{2014} cancel and quit?").small().show(ctx, |d| {
             d.body(|ui| {
-                ui.label("The export is stopped and its unfinished file is deleted; no partial file is left.");
+                ui.add(egui::Label::new("The export is stopped and its unfinished file is deleted; no partial file is left.").wrap());
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if theme::primary_button(ui, "Cancel export and quit").clicked() {
-                        quit = true;
-                    }
-                    if ui.button("Keep working").clicked() {
-                        stay = true;
-                    }
-                });
-            });
+            d.footer_left(|ui| quit = theme::danger_button(ui, "Cancel export and quit").clicked(), |ui| stay = kit::main_button(ui, "Keep working", None));
         });
         if quit {
             self.quit_guard = false;
@@ -156,6 +148,7 @@ impl MicroParquetApp {
                     JobKind::ModelRows => self.status_message = msg.clone(),
                     JobKind::ProjectCheck => self.status_message = format!("The project's files could not be checked: {}", msg),
                     JobKind::PickerValues => self.picker_failed(msg.clone()),
+                    JobKind::WindowPreview => self.window_preview.fail(msg.clone()),
                     JobKind::ChartPickerValues => self.chart_picker_failed(msg.clone()),
                     JobKind::Dq => self.dq_failed(msg.clone()),
                     JobKind::Chart => {
@@ -453,6 +446,7 @@ impl MicroParquetApp {
                     self.apply_pivot_values(*r)
                 }
             }
+            JobOutput::WindowPreview(r) => self.window_preview.take(*r),
             JobOutput::QuickStats(r) => self.apply_quick_stats(*r),
             JobOutput::ColumnStats(r) => {
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == r.tab_id) {

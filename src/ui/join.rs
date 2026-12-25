@@ -1,6 +1,7 @@
 //! Screen module `join` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct JoinState {
@@ -20,6 +21,13 @@ impl Default for JoinState {
             keys_input: String::new(),
             keep_first: false,
         }
+    }
+}
+
+impl JoinState {
+    /// The key columns as typed.
+    fn keys(&self) -> Vec<String> {
+        self.keys_input.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
     }
 }
 
@@ -49,122 +57,94 @@ impl MicroParquetApp {
         self.active_tool = ActiveToolModal::JoinTabs;
     }
 
-    #[allow(unused_variables)]
-    pub(crate) fn render_join_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E2E2} Merge (Join)")
-            .collapsible(false)
-            .show(ctx, |dlg| {
-                dlg.body(|ui| {
-                    if self.tabs.len() < 2 {
-                        ui.label("Open at least two tables to merge them.");
-                    } else {
-                        let left_title = self
-                            .tabs
-                            .get(self.join.left_tab)
-                            .map(|t| t.title.clone())
-                            .unwrap_or_default();
-                        let right_title = self
-                            .tabs
-                            .get(self.join.right_tab)
-                            .map(|t| t.title.clone())
-                            .unwrap_or_default();
-                        let tab_titles: Vec<(usize, String)> = self
-                            .tabs
-                            .iter()
-                            .enumerate()
-                            .map(|(i, t)| (i, t.title.clone()))
-                            .collect();
+    /// The merged table the window makes: its title, its source and its number formats.
+    fn join_source(&self) -> Option<(String, TabSource, HashMap<String, ColumnFormatSpec>)> {
+        let (l, r) = (self.tabs.get(self.join.left_tab)?, self.tabs.get(self.join.right_tab)?);
+        let source = TabSource::JoinedTabs {
+            left_source: Box::new(l.source.clone()),
+            left_steps: l.steps.clone(),
+            right_source: Box::new(r.source.clone()),
+            right_steps: r.steps.clone(),
+            join_kind: self.join.kind,
+            join_keys: self.join.keys(),
+            right_cols_to_keep: Vec::new(),
+            keep_first_duplicate_right: self.join.keep_first,
+        };
+        Some((format!("Join({}+{})", l.title, r.title), source, l.col_formats.clone()))
+    }
 
-                        ui.horizontal(|ui| {
-                            ui.label("Left table:");
-                            crate::ui::kit::controls::combo::from_id_salt("jn_l")
-                                .selected_text(&left_title)
-                                .show_ui(ui, |ui| {
-                                    for (i, title) in &tab_titles {
-                                        ui.selectable_value(&mut self.join.left_tab, *i, title);
-                                    }
-                                });
-                            ui.label("Right table:");
-                            crate::ui::kit::controls::combo::from_id_salt("jn_r")
-                                .selected_text(&right_title)
-                                .show_ui(ui, |ui| {
-                                    for (i, title) in &tab_titles {
-                                        ui.selectable_value(
-                                            &mut self.join.right_tab,
-                                            *i,
-                                            title,
-                                        );
-                                    }
-                                });
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Join type:");
-                            crate::ui::kit::controls::combo::from_id_salt("jn_kind")
-                                .selected_text(self.join.kind.label())
-                                .show_ui(ui, |ui| {
-                                    for k in [
-                                        SqlJoinKind::Left,
-                                        SqlJoinKind::Inner,
-                                        SqlJoinKind::Full,
-                                        SqlJoinKind::Anti,
-                                        SqlJoinKind::Semi,
-                                    ] {
-                                        ui.selectable_value(&mut self.join.kind, k, k.label());
-                                    }
-                                });
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Key column(s), a comma between:");
-                            ui.text_edit_singleline(&mut self.join.keys_input);
-                        });
-                        crate::ui::kit::controls::checkbox(ui, &mut self.join.keep_first, "Keep first row per key")
-                            .on_hover_text("Off: a key repeated in the right table is an error. On: the first right row per key is used and the status bar shows how many were dropped.");
-                    }
-                });
-                dlg.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if self.tabs.len() >= 2 {
-                            if ui.add_enabled_ui(!self.join.keys_input.trim().is_empty() && self.join.left_tab != self.join.right_tab, |ui| theme::primary_button(ui, "\u{E3FE} Merge into a new table")).inner.on_disabled_hover_text("Pick two different tables and type the column they share").clicked() {
-                                let (Some(l_tab), Some(r_tab)) = (
-                                    self.tabs.get(self.join.left_tab).cloned(),
-                                    self.tabs.get(self.join.right_tab).cloned(),
-                                ) else {
-                                    self.status_message =
-                                        "Join: the selected left or right tab no longer exists. Pick both tabs again.".to_string();
-                                    return;
-                                };
-                                let keys: Vec<String> = self
-                                    .join.keys_input
-                                    .split(',')
-                                    .map(|s| s.trim().to_string())
-                                    .filter(|s| !s.is_empty())
-                                    .collect();
-                                self.create_tab_from_source(
-                                    format!("Join({}+{})", l_tab.title, r_tab.title),
-                                    TabSource::JoinedTabs {
-                                        left_source: Box::new(l_tab.source),
-                                        left_steps: l_tab.steps,
-                                        right_source: Box::new(r_tab.source),
-                                        right_steps: r_tab.steps,
-                                        join_kind: self.join.kind,
-                                        join_keys: keys,
-                                        right_cols_to_keep: Vec::new(),
-                                        keep_first_duplicate_right: self.join.keep_first,
-                                    },
-                                    Vec::new(),
-                                    l_tab.col_formats,
-                                );
-                                close_modal = true;
-                            }
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
+    pub(crate) fn render_join_modal(&mut self, ctx: &egui::Context, _avail_cols: Vec<String>) -> ModalOutcome {
+        let mut close_modal = false;
+        let mut merge = false;
+        const TWO_TABLES: &str = "Open at least two tables to merge them.";
+        const PICK_TWO: &str = "Pick two different tables.";
+        const PICK_KEY: &str = "Pick the column both tables share.";
+        let mut open = true;
+        let source = self.join_source();
+        let made = if self.tabs.len() < 2 { Err(TWO_TABLES.to_string()) } else if self.join.left_tab == self.join.right_tab { Err(PICK_TWO.to_string()) } else if self.join.keys().is_empty() { Err(PICK_KEY.to_string()) } else { source.ok_or_else(|| PICK_TWO.to_string()) };
+        let view = self.live(ctx, made.clone().map(|(_, s, _)| micro_parquet::window_preview::Outcome::Table(Box::new(s))));
+        let titles: Vec<(usize, String)> = self.tabs.iter().enumerate().map(|(i, t)| (i, t.title.clone())).collect();
+        let title_of = |i: usize| titles.get(i).map(|(_, t)| t.clone()).unwrap_or_default();
+        let (left_name, right_name) = (title_of(self.join.left_tab), title_of(self.join.right_tab));
+        let names = |i: usize| -> Vec<String> { self.tabs.get(i).map(|t| t.available_columns()).unwrap_or_default() };
+        let theirs = names(self.join.right_tab);
+        let shared: Vec<String> = names(self.join.left_tab).into_iter().filter(|c| theirs.contains(c)).collect();
+        let kinds = [SqlJoinKind::Left, SqlJoinKind::Inner, SqlJoinKind::Full, SqlJoinKind::Anti, SqlJoinKind::Semi].map(|k| (k, k.label().to_string()));
+        theme::modal("\u{E2E2} Merge (Join)").large().open(&mut open).show(ctx, |d| {
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::side_by_side(ui, 2, |cols| {
+                        if let [a, b] = cols {
+                            kit::choice_box(a, "jn_l", "Left table", &mut self.join.left_tab, &titles);
+                            kit::choice_box(b, "jn_r", "Right table", &mut self.join.right_tab, &titles);
                         }
                     });
-                });
+                    kit::gap(ui);
+                    kit::choice_box(ui, "jn_kind", "Rows to keep", &mut self.join.kind, &kinds);
+                    kit::gap(ui);
+                    kit::mono_box(ui, "Key column(s), a comma between", &mut self.join.keys_input);
+                    if !shared.is_empty() {
+                        ui.add_space(theme::AC_LABEL_GAP);
+                        kit::note(ui, "In both tables. Click to use as a key:");
+                        let mut keys = self.join.keys();
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = egui::vec2(theme::AC_CHIP_GAP, theme::AC_CHIP_GAP);
+                            for c in &shared {
+                                let on = keys.contains(c);
+                                if ui.add(egui::Button::selectable(on, theme::mono(c).size(theme::AC_SMALL))).clicked() {
+                                    if on {
+                                        keys.retain(|k| k != c);
+                                    } else {
+                                        keys.push(c.clone());
+                                    }
+                                    self.join.keys_input = keys.join(", ");
+                                }
+                            }
+                        });
+                    }
+                    kit::gap(ui);
+                    crate::ui::kit::controls::checkbox(ui, &mut self.join.keep_first, "Keep first row per key")
+                        .on_hover_text("Off: a key repeated in the right table is an error. On: the first right row per key is used and the status bar shows how many were dropped.");
+                },
+                |ui| view.show_with(ui, |r| format!("{} rows. {left_name} and {right_name} together.", kit::number(r.rows_after))),
+            );
+            d.footer_note(kit::words::NEW_TAB, |ui| {
+                if kit::main_button(ui, "Merge into a new table", made.as_ref().err().map(String::as_str)) {
+                    merge = true;
+                    close_modal = true;
+                }
+                if ui.button(kit::words::CANCEL).clicked() {
+                    close_modal = true;
+                }
             });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+        });
+        if merge {
+            if let Ok((title, source, formats)) = made {
+                self.create_tab_from_source(title, source, Vec::new(), formats);
+            }
+        }
+        ModalOutcome { close: close_modal || !open, step: None }
     }
 }

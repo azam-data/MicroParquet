@@ -6,6 +6,7 @@
 
 use crate::ui::chart::ChartRects;
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::charts::gallery::{apply_card, fit_columns, Card};
 use micro_parquet::charts::data::ChartData;
 use micro_parquet::charts::library;
@@ -205,45 +206,39 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_chart_save_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
-        let mut close = false;
-        let mut save = false;
+        let (mut open, mut close, mut save) = (true, false, false);
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let mut name = self.chart_save.name.clone();
         let confirm = self.chart_save.confirm_replace;
         let message = self.chart_save.message.clone();
         let dir = self.charts_dir();
         let title = format!("{}  Save chart", theme::ph::FLOPPY_DISK);
-        theme::modal(&title).default_width(theme::DIALOG_W_SORT).show(ctx, |d| {
+        theme::modal(&title).small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
-                ui.label(format!("Saved in {}", dir.display()));
-                ui.horizontal(|ui| {
-                    ui.label("Name");
-                    let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(theme::PDF_TITLE_FIELD_W));
-                    rects.push(("Name".to_string(), r.rect));
-                });
+                let r = kit::text_box(ui, "Name", &mut name);
+                rects.push(("Name".to_string(), r.rect));
+                kit::note(ui, format!("Saved in {}", dir.display()));
                 if confirm {
-                    ui.label(egui::RichText::new("A chart with this name is saved already. Save again to replace it.").color(tk.warning));
+                    kit::gap(ui);
+                    kit::strip(ui, kit::Tone::Look, "A chart with this name is saved already. Save again to replace it.");
                 }
                 if let Some((bad, m)) = &message {
-                    ui.label(egui::RichText::new(m).color(if *bad { tk.danger } else { tk.success }));
+                    kit::gap(ui);
+                    kit::strip(ui, if *bad { kit::Tone::Stopped } else { kit::Tone::Good }, m);
                 }
             });
             d.footer(|ui| {
-                ui.horizontal(|ui| {
-                    let b = theme::primary_button(ui, if confirm { "Replace" } else { "Save" });
+                ui.horizontal_wrapped(|ui| {
+                    let b = ui.add_enabled_ui(!name.trim().is_empty(), |ui| theme::primary_button(ui, if confirm { "Replace" } else { "Save chart" })).inner.on_disabled_hover_text("Give the chart a name.");
                     rects.push(("Save".to_string(), b.rect));
-                    if b.clicked() {
-                        save = true;
-                    }
-                    let b = ui.button("Cancel");
+                    save = b.clicked();
+                    let b = ui.button(kit::words::CANCEL);
                     rects.push(("Cancel".to_string(), b.rect));
-                    if b.clicked() {
-                        close = true;
-                    }
+                    close = b.clicked();
                 });
             });
         });
+        close |= !open;
         if name != self.chart_save.name {
             self.chart_save.name = name.clone();
             self.chart_save.confirm_replace = false;
@@ -285,51 +280,46 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_chart_open_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
-        let mut close = false;
+        let (mut stay, mut close) = (true, false);
         let mut open: Option<std::path::PathBuf> = None;
         let mut delete: Option<(String, std::path::PathBuf)> = None;
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let items = self.chart_open.items.clone();
         let message = self.chart_open.message.clone();
+        let asked = self.chart_open.confirm_delete.clone();
         let dir = self.charts_dir();
         let title = format!("{}  Open saved chart", theme::ph::FOLDER_OPEN);
-        theme::modal(&title).default_width(theme::DIALOG_W_SORT).show(ctx, |d| {
-            d.body(|ui| {
-                ui.label(egui::RichText::new(format!("Charts in {}", dir.display())).color(tk.muted));
+        theme::modal(&title).medium().open(&mut stay).show(ctx, |d| {
+            d.body_scroll(|ui| {
+                if let Some((bad, m)) = &message {
+                    kit::strip(ui, if *bad { kit::Tone::Stopped } else { kit::Tone::Good }, m);
+                }
                 if items.is_empty() {
-                    ui.label("No saved chart yet. Make one in the Chart tab and choose \"Save chart\u{2026}\".");
+                    kit::empty(ui, "No saved chart yet. Make one in the Chart tab and choose \"Save chart\u{2026}\".");
                 }
                 for (name, path) in &items {
-                    ui.horizontal(|ui| {
+                    let sure = asked.as_deref() == Some(name.as_str());
+                    kit::list_row(ui, name, if sure { "Press Delete again to delete it. This cannot be undone." } else { "" }, sure.then_some(kit::Tone::Look), |ui| {
                         let b = ui.button("Open");
                         rects.push((format!("Open {name}"), b.rect));
                         if b.clicked() {
                             open = Some(path.clone());
                         }
-                        let b = ui.button("Delete");
+                        let b = if sure { theme::danger_button(ui, "Delete") } else { ui.button("Delete") };
                         rects.push((format!("Delete {name}"), b.rect));
                         if b.clicked() {
                             delete = Some((name.clone(), path.clone()));
                         }
-                        ui.label(name);
                     });
                 }
-                if let Some(n) = &self.chart_open.confirm_delete {
-                    ui.label(egui::RichText::new(format!("Delete '{}'? Click Delete again to confirm.", n)).color(tk.warning));
-                }
-                if let Some((bad, m)) = &message {
-                    ui.add(egui::Label::new(egui::RichText::new(m).color(if *bad { tk.danger } else { tk.success })).wrap());
-                }
             });
-            d.footer(|ui| {
+            d.footer_note(&format!("Charts in {}", dir.display()), |ui| {
                 let b = ui.button("Close");
                 rects.push(("Close".to_string(), b.rect));
-                if b.clicked() {
-                    close = true;
-                }
+                close = b.clicked();
             });
         });
+        close |= !stay;
         if let Some((name, path)) = delete {
             if self.chart_open.confirm_delete.as_deref() == Some(name.as_str()) {
                 match std::fs::remove_file(&path) {
@@ -449,9 +439,7 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_chart_book_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
-        let mut close = false;
-        let mut write = false;
+        let (mut open, mut close, mut write) = (true, false, false);
         let mut rects: Vec<(String, egui::Rect)> = Vec::new();
         let mut entries = self.chart_book.entries.clone();
         let mut snaps = self.chart_book.snaps.clone();
@@ -459,70 +447,81 @@ impl MicroParquetApp {
         let mut swap: Option<(usize, usize)> = None;
         let message = self.chart_book.message.clone();
         let dir = self.charts_dir();
-        let any = snaps.iter().any(|e| e.checked) || entries.iter().any(|e| e.checked && e.problem.is_none());
+        let count = snaps.iter().filter(|e| e.checked).count() + entries.iter().filter(|e| e.checked && e.problem.is_none()).count();
+        // the first ticked chart as the book prints it; a saved chart has no picture until the book is worked out
+        let first = snaps.iter().find(|e| e.checked).map(|e| (e.name.clone(), e.data.clone(), e.opts.clone()));
         let heading = format!("{}  Chart book (HTML)", theme::ph::FILES);
-        theme::modal(&heading).default_width(theme::DIALOG_W_SORT).show(ctx, |d| {
-            d.body(|ui| {
-                ui.label(egui::RichText::new("One web page with the charts you have open, written exactly as they are on screen (their own scale, decimals and colours, in the light theme).").color(tk.muted));
-                ui.horizontal(|ui| {
-                    ui.label("Title");
-                    let r = ui.add(egui::TextEdit::singleline(&mut title).desired_width(theme::CHART_REF_LABEL_W * 2.0));
+        theme::modal(&heading).large().open(&mut open).show(ctx, |d| {
+            d.split(
+                None,
+                true,
+                |ui| {
+                    let r = kit::text_box(ui, "Title of the page", &mut title);
                     rects.push(("Title".to_string(), r.rect));
-                });
-                ui.add_space(theme::SPACE_XS);
-                ui.label(theme::semibold("Open charts"));
-                if snaps.is_empty() {
-                    ui.label(egui::RichText::new("No chart is open. Make one in the Chart tab, or choose \"Open as tab\", then come back.").color(tk.muted));
-                }
-                let last = snaps.len().saturating_sub(1);
-                for (i, e) in snaps.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        let r = crate::ui::kit::controls::checkbox(ui, &mut e.checked, &e.name);
-                        rects.push((format!("Snapshot {i}"), r.rect));
-                        let b = ui.add_enabled(i > 0, egui::Button::new("\u{2191}")).on_hover_text("Move up");
-                        rects.push((format!("Up {i}"), b.rect));
-                        if b.clicked() {
-                            swap = Some((i, i - 1));
-                        }
-                        let b = ui.add_enabled(i < last, egui::Button::new("\u{2193}")).on_hover_text("Move down");
-                        rects.push((format!("Down {i}"), b.rect));
-                        if b.clicked() {
-                            swap = Some((i, i + 1));
-                        }
-                    });
-                }
-                ui.add_space(theme::SPACE_XS);
-                ui.label(theme::semibold("Saved charts on the active tab"));
-                ui.label(egui::RichText::new(format!("Calculated again on the active tab, so tick them only for the tab they were made for. Saved charts are in {}", dir.display())).size(theme::TEXT_LABEL).color(tk.muted));
-                if entries.is_empty() {
-                    ui.label(egui::RichText::new("No saved chart yet.").color(tk.muted));
-                }
-                for (i, e) in entries.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
+                    kit::gap(ui);
+                    kit::label(ui, "Open charts, as they are on screen");
+                    if snaps.is_empty() {
+                        kit::note(ui, "No chart is open. Make one in the Chart tab, or choose \"Open as tab\", then come back.");
+                    }
+                    let last = snaps.len().saturating_sub(1);
+                    for (i, e) in snaps.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            let r = crate::ui::kit::controls::checkbox(ui, &mut e.checked, &e.name);
+                            rects.push((format!("Snapshot {i}"), r.rect));
+                            let b = kit::small_button(ui, "\u{2191}", i > 0, "Already first").on_hover_text("Move up");
+                            rects.push((format!("Up {i}"), b.rect));
+                            if b.clicked() {
+                                swap = Some((i, i - 1));
+                            }
+                            let b = kit::small_button(ui, "\u{2193}", i < last, "Already last").on_hover_text("Move down");
+                            rects.push((format!("Down {i}"), b.rect));
+                            if b.clicked() {
+                                swap = Some((i, i + 1));
+                            }
+                        });
+                    }
+                    kit::gap(ui);
+                    kit::label(ui, "Saved charts on the active tab");
+                    kit::note(ui, format!("Worked out again on the active tab, so tick them only for the tab they were made for. They are in {}", dir.display()));
+                    if entries.is_empty() {
+                        kit::note(ui, "No saved chart yet.");
+                    }
+                    for (i, e) in entries.iter_mut().enumerate() {
                         let r = ui.add_enabled_ui(e.problem.is_none(), |ui| crate::ui::kit::controls::checkbox(ui, &mut e.checked, &e.name)).inner;
                         rects.push((format!("Chart {i}"), r.rect));
                         if let Some(p) = &e.problem {
-                            ui.label(egui::RichText::new(format!("not used: {p}")).size(theme::TEXT_LABEL).color(tk.warning));
+                            kit::note(ui, format!("Not used: {p}"));
                         }
-                    });
-                }
-                if let Some((bad, m)) = &message {
-                    ui.add(egui::Label::new(egui::RichText::new(m).color(if *bad { tk.danger } else { tk.success })).wrap());
-                }
-            });
-            d.footer(|ui| {
-                let b = ui.add_enabled(any, egui::Button::new("Write chart book\u{2026}"));
+                    }
+                },
+                |ui| {
+                    kit::label(ui, kit::words::PREVIEW);
+                    if let Some((bad, m)) = &message {
+                        kit::strip(ui, if *bad { kit::Tone::Stopped } else { kit::Tone::Good }, m);
+                    } else if count == 0 {
+                        kit::strip(ui, kit::Tone::Look, "Tick at least one chart for the book.");
+                    } else {
+                        kit::strip(ui, kit::Tone::Good, &format!("One web page with {count} chart{}, in the light theme", if count == 1 { "" } else { "s" }));
+                    }
+                    kit::gap(ui);
+                    if let Some((name, data, opts)) = &first {
+                        kit::label(ui, &format!("First chart: {name}"));
+                        egui::Frame::NONE.fill(egui::Color32::WHITE).show(ui, |ui| {
+                            crate::ui::chart_render::show_chart_with(ui, egui::Id::unique("chart_book_first"), data, opts, Some(theme::BOOK_PREVIEW_H), None);
+                        });
+                    }
+                },
+            );
+            d.footer_note("One file that opens in any browser, also offline.", |ui| {
+                let b = ui.add_enabled_ui(count > 0, |ui| theme::primary_button(ui, "Write chart book\u{2026}")).inner.on_disabled_hover_text("Tick at least one chart for the book.");
                 rects.push(("Write chart book".to_string(), b.rect));
-                if b.clicked() {
-                    write = true;
-                }
+                write = b.clicked();
                 let b = ui.button("Close");
                 rects.push(("Close".to_string(), b.rect));
-                if b.clicked() {
-                    close = true;
-                }
+                close = b.clicked();
             });
         });
+        close |= !open;
         if let Some((a, b)) = swap {
             snaps.swap(a, b);
         }

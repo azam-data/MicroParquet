@@ -1,6 +1,7 @@
 //! Screen module `status` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 
 /// What the status bar drew in its last frame (tests read it).
 /// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
@@ -61,6 +62,8 @@ pub(crate) struct LineChip {
     /// The "Replace with spaces" button may follow.
     pub can_clean: bool,
 }
+
+const MESSAGES_TITLE: &str = "Messages";
 
 impl MicroParquetApp {
     /// "⚠ 34 line breaks" before the tab cleans them, "34 line breaks cleaned (step 1)" after, and the
@@ -512,64 +515,54 @@ impl MicroParquetApp {
         if !self.row_details_open {
             return;
         }
-        let tk = theme::active_tokens(self.dark_mode);
         let Some(rc) = self.tabs.get(self.active_tab).and_then(|t| t.row_check.clone()) else {
             self.row_details_open = false;
             return;
         };
-        let mut close = false;
-        let mut clean = false;
+        let (mut open, mut close, mut clean) = (true, false, false);
         let can_clean = rc.multiline_records > 0 && !self.tabs.get(self.active_tab).is_some_and(Self::tab_cleans_line_breaks);
-        theme::modal("Row count details").default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
-            d.body(|ui| {
-                ui.label(
-                    rc.status_text()
-                        .map(|t| theme::icons_in_text(&t))
-                        .unwrap_or_default(),
-                );
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{} records contain line breaks inside quotes ({} extra lines); {} records have another number of fields than the header.",
-                        format_with_commas(rc.multiline_records as f64, 0),
-                        format_with_commas(rc.explained_lines as f64, 0),
-                        format_with_commas(rc.malformed_records as f64, 0)
-                    ))
-                    .color(tk.muted),
-                );
-                ui.add_space(theme::SPACE_S);
+        theme::modal("Row count details").medium().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.body_scroll(|ui| {
+                if let Some(t) = rc.status_text() {
+                    ui.label(theme::icons_in_text(&t));
+                    kit::gap(ui);
+                }
+                if rc.multiline_records > 0 {
+                    kit::strip(ui, kit::Tone::Look, &format!("{} records have a line break inside quotes ({} extra lines).", format_with_commas(rc.multiline_records as f64, 0), format_with_commas(rc.explained_lines as f64, 0)));
+                }
+                if rc.malformed_records > 0 {
+                    kit::strip(ui, kit::Tone::Stopped, &format!("{} records have another number of fields than the header.", format_with_commas(rc.malformed_records as f64, 0)));
+                }
                 if rc.details.is_empty() {
-                    ui.label("No single line stands out. Check the separator, title lines and encoding.");
+                    kit::note(ui, "No single line stands out. Check the separator, title lines and encoding.");
+                    return;
                 }
-                for e in &rc.details {
-                    let what = match e.issue {
-                        micro_parquet::models::LineIssue::QuotedLineBreak => format!("record over {} lines (line break inside quotes)", e.span),
-                        micro_parquet::models::LineIssue::WrongFieldCount => format!("did not parse: {} fields, the header has {}", e.fields, e.expected_fields),
-                    };
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(theme::mono_semibold(format!("Line {}", format_with_commas(e.line as f64, 0))));
-                        ui.label(egui::RichText::new(what).color(tk.muted));
-                    });
-                    ui.label(theme::mono(e.text.clone()));
-                    ui.add_space(theme::SPACE_XS);
-                }
-                let shown = rc.details.len();
-                let total = rc.multiline_records + rc.malformed_records;
+                kit::gap(ui);
+                let rows: Vec<Vec<kit::Cell>> = rc
+                    .details
+                    .iter()
+                    .map(|e| {
+                        let what = match e.issue {
+                            micro_parquet::models::LineIssue::QuotedLineBreak => kit::Cell::toned(format!("One record over {} lines", e.span), kit::Tone::Look),
+                            micro_parquet::models::LineIssue::WrongFieldCount => kit::Cell::toned(format!("{} fields, the header has {}", e.fields, e.expected_fields), kit::Tone::Stopped),
+                        };
+                        vec![kit::Cell::number(format_with_commas(e.line as f64, 0)), what, kit::Cell::mono(e.text.clone())]
+                    })
+                    .collect();
+                kit::grid(ui, &["Line", "What", "The line in the file"], &rows, None);
+                let (shown, total) = (rc.details.len(), rc.multiline_records + rc.malformed_records);
                 if total > shown {
-                    ui.label(egui::RichText::new(format!("Showing the first {} of {}.", shown, format_with_commas(total as f64, 0))).color(tk.muted));
+                    kit::note(ui, format!("Showing the first {} of {}.", shown, format_with_commas(total as f64, 0)));
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if can_clean && ui.button("Replace with spaces").on_hover_text("Adds the step \"Clean line breaks\" for all text columns").clicked() {
-                        clean = true;
-                        close = true;
-                    }
-                    if ui.button("Close").clicked() {
-                        close = true;
-                    }
-                });
+            d.footer_note(if can_clean { "Replacing adds a step you can undo." } else { "" }, |ui| {
+                if can_clean {
+                    clean = kit::main_button(ui, "Replace with spaces", None);
+                }
+                close = ui.button("Close").clicked();
             });
         });
+        close |= clean || !open;
         if clean {
             self.replace_line_breaks_with_spaces();
         }
@@ -594,32 +587,21 @@ impl MicroParquetApp {
         if !self.messages_open {
             return;
         }
-        let tk = theme::active_tokens(self.dark_mode);
-        let mut close = false;
-        theme::modal("Messages").default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
-            d.body(|ui| {
-                if self.status_log.is_empty() {
-                    ui.label(egui::RichText::new("No messages yet.").color(tk.muted));
-                }
-                for (time, text) in self.status_log.iter().rev() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(theme::mono(time.clone()).color(tk.muted));
-                        ui.label(theme::icons_in_text(text));
-                    });
-                    ui.separator();
-                }
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Close").clicked() {
-                        close = true;
-                    }
+        let mut open = true;
+        theme::drawer(ctx, MESSAGES_TITLE, &mut open, |ui| {
+            if self.status_log.is_empty() {
+                kit::empty(ui, "No messages yet.");
+            }
+            for (time, text) in self.status_log.iter().rev() {
+                egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, theme::LIST_ROW_PAD_Y)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    kit::note(ui, time.clone());
+                    ui.add(egui::Label::new(theme::icons_in_text(text)).wrap());
                 });
-            });
+                ui.separator();
+            }
         });
-        if close {
-            self.messages_open = false;
-        }
+        self.messages_open = open;
     }
 }
 

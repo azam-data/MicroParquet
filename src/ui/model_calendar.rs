@@ -305,9 +305,9 @@ impl MicroParquetApp {
         let candidates = self.model_date_link_candidates();
         let links: Vec<DateLink> = self.project.model.calendar.as_ref().map(|c| c.date_links.clone()).unwrap_or_default();
         let error = self.project.model_ui.cal.error.clone();
-        theme::modal(crate::ui::model_flow::MODEL_SETUP_TITLE).default_width(theme::DIALOG_W_MODEL_FLOW).show(ctx, |d| {
-            d.body(|ui| {
-                self.model_flow_header(ui, micro_parquet::workspace::ModelStep::Calendar);
+        let mut nav = self.flow_nav(micro_parquet::workspace::ModelStep::Calendar);
+        crate::ui::model_flow::setup_window(nav.current).show(ctx, |d| {
+            d.split(Some(theme::NAV_W), false, |ui| nav.draw(ui), |ui| {
                 let mut checked = on;
                 let r = crate::ui::kit::controls::checkbox(ui, &mut checked, "Use one calendar for the whole project");
                 rects.checkbox = Some(r.rect);
@@ -408,15 +408,14 @@ impl MicroParquetApp {
                     }
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
+            d.footer_note(crate::ui::model_flow::SAVED_WITH, |ui| {
                     self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::Calendar);
                     let c = ui.button("Close");
                     rects.buttons.push(("Close".to_string(), c.rect));
                     close = c.clicked();
-                });
             });
         });
+        self.flow_done(nav);
         self.project.model_ui.cal.rects = rects;
         match turn {
             Some(true) => self.model_calendar_on(),
@@ -461,9 +460,9 @@ impl MicroParquetApp {
                 AsOf::Latest => None,
             },
         );
-        theme::modal(crate::ui::model_flow::MODEL_SETUP_TITLE).default_width(theme::DIALOG_W_MODEL_FLOW).show(ctx, |d| {
-            d.body(|ui| {
-                self.model_flow_header(ui, micro_parquet::workspace::ModelStep::AsOf);
+        let mut nav = self.flow_nav(micro_parquet::workspace::ModelStep::AsOf);
+        crate::ui::model_flow::setup_window(nav.current).show(ctx, |d| {
+            d.split(Some(theme::NAV_W), false, |ui| nav.draw(ui), |ui| {
                 if !has_calendar {
                     ui.add(egui::Label::new(egui::RichText::new("The as-of date is read from the date-linked tabs. Turn on the model calendar and link a date column first (the Calendar step).").color(tk.ink)).wrap());
                     return;
@@ -512,15 +511,14 @@ impl MicroParquetApp {
                     rects.preview = Some(r.rect);
                 }
             });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
+            d.footer_note(crate::ui::model_flow::SAVED_WITH, |ui| {
                     self.model_flow_footer(ui, micro_parquet::workspace::ModelStep::AsOf);
                     let c = ui.button("Close");
                     rects.buttons.push(("Close".to_string(), c.rect));
                     close = c.clicked();
-                });
             });
         });
+        self.flow_done(nav);
         self.project.model_ui.cal.rects = rects;
         if text.is_empty() {
             if let AsOf::Date(t) = &self.project.model.as_of {
