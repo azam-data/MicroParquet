@@ -151,7 +151,7 @@ enum Ic {
 enum Look {
     Plain,
     Primary,
-    /// The accented pill (PDF publication).
+    /// The "Bring data in" choice pointed at or just picked (the owner's choice: the prototype always colours PDF publication).
     Accent,
 }
 
@@ -196,7 +196,7 @@ impl<'a> Btn<'a> {
         self
     }
     fn family(&self) -> egui::FontFamily {
-        if self.look == Look::Plain { theme::family_medium() } else { theme::family_semibold() }
+        if self.pill || self.look == Look::Plain { theme::family_medium() } else { theme::family_semibold() }
     }
     fn size_of(&self, ui: &egui::Ui) -> egui::Vec2 {
         let s = self.text;
@@ -216,6 +216,7 @@ impl<'a> Btn<'a> {
         let c = &h.c;
         let (fill, stroke, ink) = match (self.look, enabled) {
             (_, false) => (c.surface, c.border, c.muted),
+            (Look::Plain, _) if hot && self.pill => (h.subtle, c.accent, c.accent),
             (Look::Plain, _) => (if hot { c.hover } else { c.surface }, if hot { c.border_strong } else { c.border }, c.text),
             (Look::Primary, _) => (if hot { h.accent_hover } else { c.accent }, if hot { h.accent_hover } else { c.accent }, h.on_brand),
             (Look::Accent, _) => (if hot { c.accent_soft } else { h.subtle }, c.accent, c.accent),
@@ -426,21 +427,28 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
         ui.painter().galley(egui::pos2(left, y), lg, c.muted);
         y += lh + theme::HOME_LABEL_GAP;
         let pad = theme::HOME_BTN_PAD_PILL;
-        let pills: [(Ic, &str, HomeAction, Look, &str); 10] = [
-            (Ic::E(emoji::PAGE), w::PILL_CSV, HomeAction::OpenFile, Look::Plain, w::PILL_CSV_TIP),
-            (Ic::E(emoji::BAR_CHART), w::PILL_EXCEL, HomeAction::OpenExcel, Look::Plain, w::PILL_EXCEL_TIP),
-            (Ic::P(theme::ph::BRACKETS_CURLY), w::PILL_JSON, HomeAction::OpenJson, Look::Plain, w::PILL_JSON_TIP),
-            (Ic::E(emoji::GLOBE), w::PILL_HTML, HomeAction::OpenHtml, Look::Plain, w::PILL_HTML_TIP),
-            (Ic::E(emoji::TABS), w::PILL_PDF, HomeAction::OpenPdf, Look::Accent, w::PILL_PDF_TIP),
-            (Ic::E(emoji::CLIPBOARD), w::PILL_PASTE, HomeAction::PasteClipboard, Look::Plain, w::PILL_PASTE_TIP),
-            (Ic::E(emoji::DIVIDERS), w::PILL_APPEND, HomeAction::AppendFolder, Look::Plain, w::PILL_APPEND_TIP),
-            (Ic::P(theme::ph::STACK), w::PILL_STACK, HomeAction::Stack, Look::Plain, w::PILL_STACK_TIP),
-            (Ic::P(theme::ph::ARROWS_LEFT_RIGHT), w::PILL_BATCH, HomeAction::Batch, Look::Plain, w::PILL_BATCH_TIP),
-            (Ic::E(emoji::BOLT), w::PILL_DIRECT, HomeAction::DirectConvert, Look::Plain, w::PILL_DIRECT_TIP),
+        let pills: [(Ic, &str, HomeAction, &str); 10] = [
+            (Ic::E(emoji::PAGE), w::PILL_CSV, HomeAction::OpenFile, w::PILL_CSV_TIP),
+            (Ic::E(emoji::BAR_CHART), w::PILL_EXCEL, HomeAction::OpenExcel, w::PILL_EXCEL_TIP),
+            (Ic::P(theme::ph::BRACKETS_CURLY), w::PILL_JSON, HomeAction::OpenJson, w::PILL_JSON_TIP),
+            (Ic::E(emoji::GLOBE), w::PILL_HTML, HomeAction::OpenHtml, w::PILL_HTML_TIP),
+            (Ic::E(emoji::TABS), w::PILL_PDF, HomeAction::OpenPdf, w::PILL_PDF_TIP),
+            (Ic::E(emoji::CLIPBOARD), w::PILL_PASTE, HomeAction::PasteClipboard, w::PILL_PASTE_TIP),
+            (Ic::E(emoji::DIVIDERS), w::PILL_APPEND, HomeAction::AppendFolder, w::PILL_APPEND_TIP),
+            (Ic::P(theme::ph::STACK), w::PILL_STACK, HomeAction::Stack, w::PILL_STACK_TIP),
+            (Ic::P(theme::ph::ARROWS_LEFT_RIGHT), w::PILL_BATCH, HomeAction::Batch, w::PILL_BATCH_TIP),
+            (Ic::E(emoji::BOLT), w::PILL_DIRECT, HomeAction::DirectConvert, w::PILL_DIRECT_TIP),
         ];
+        // the choice just picked keeps the colour until something else is clicked or Home is left
+        let pick_id = egui::Id::unique("home_bring_pick");
+        let frame = ui.ctx().cumulative_frame_nr();
+        let picked: Option<String> = ui.ctx().data(|d| d.get_temp::<(String, u64)>(pick_id)).filter(|(_, at)| frame.saturating_sub(*at) <= 1).map(|(l, _)| l);
+        let picked = picked.filter(|_| !ui.input(|i| i.pointer.any_pressed()));
+        let mut keep = picked.clone();
         let mut x = left;
         let mut row_h = 0.0_f32;
-        for (icon, label, act, look, tip) in pills {
+        for (icon, label, act, tip) in pills {
+            let look = if picked.as_deref() == Some(label) { Look::Accent } else { Look::Plain };
             let b = Btn::new(label, look, pad).pill().large();
             let b = match icon {
                 Ic::P(g) => b.icon(g),
@@ -454,9 +462,18 @@ fn render_home_page(ui: &mut egui::Ui, state: &mut crate::ui::shell6::Shell6Ui, 
             row_h = sz.y;
             if b.show_at(ui, egui::Rect::from_min_size(egui::pos2(x, y), sz), &h).on_hover_text(tip).clicked() {
                 action = Some(act);
+                keep = Some(label.to_string());
             }
             x += sz.x + gap;
         }
+        ui.ctx().data_mut(|d| match keep {
+            Some(l) => {
+                d.insert_temp(pick_id, (l, frame));
+            }
+            None => {
+                d.remove::<(String, u64)>(pick_id);
+            }
+        });
         y += row_h + theme::HOME_ROW_GAP;
         let explore = Btn::new(w::AUTO_EXPLORE, Look::Primary, pad).icon(theme::ph::SPARKLE).large().off((!has_tables).then_some(w::AUTO_EXPLORE_OFF));
         let ex = explore.size_of(ui);

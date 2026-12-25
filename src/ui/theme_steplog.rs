@@ -49,6 +49,9 @@ pub const SLOG_SNUG: f32 = 1.375;
 pub const SLOG_GUTTER_W: f32 = 34.375;
 pub const SLOG_GUTTER_PAD_X: f32 = 6.25;
 pub const SLOG_GUTTER_TEXT: f32 = 12.0;
+/// The step numbers beside the line numbers (the owner's wish, not in the prototype): "Step 12", 10.5 px, in the accent.
+pub const SLOG_STEPNO_W: f32 = 50.0;
+pub const SLOG_STEPNO_TEXT: f32 = 10.5;
 /// `.ide-editor-wrap`: JetBrains Mono 12.5 px, line height 1.6; `.ide-textarea`: padding 12 px 14 px.
 pub const SLOG_CODE_TEXT: f32 = 12.5;
 pub const SLOG_CODE_LINE: f32 = 1.6;

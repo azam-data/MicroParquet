@@ -1,0 +1,16 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 22,
+  "name": "run2",
+  "run": {
+    "behaviour_file": "",
+    "blank_maturity_on": false,
+    "cutoff": "",
+    "inputs": [],
+    "mode": "PrincipalAndInterest",
+    "scenario": "Base",
+    "tool": "irrbb_ladder"
+  },
+  "sources": []
+}

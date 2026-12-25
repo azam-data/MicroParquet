@@ -1,0 +1,22 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 22,
+  "name": "run5",
+  "run": {
+    "source": "",
+    "spec": {
+      "balance_col": "",
+      "daily": false,
+      "date_col": "",
+      "end": "",
+      "income": 0.0,
+      "other_investable": 0.0,
+      "product_col": "",
+      "start": "",
+      "zero_fill_missing_days": false
+    },
+    "tool": "mudaraba"
+  },
+  "sources": []
+}

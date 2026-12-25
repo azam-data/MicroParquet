@@ -178,6 +178,27 @@ pub fn read_log(text: &str, need_format: bool) -> anyhow::Result<Log> {
     Ok(out)
 }
 
+/// The step numbers of a log text as it stands in the editor: (line, number). A table's steps count from 1 after its
+/// `Data.Table` line, as the Steps panel and the messages count them; another page's commands count from 1 for that page.
+pub fn step_numbers(text: &str) -> Vec<(usize, usize)> {
+    let mut step = 0;
+    let mut pages: std::collections::BTreeMap<&'static str, usize> = Default::default();
+    let mut out = Vec::new();
+    for call in syntax::read_calls_while_typing(text) {
+        if call.command == TABLE {
+            step = 0;
+            continue;
+        }
+        let n = match super::guide_pages::page_of(&call.command) {
+            Some(page) => pages.entry(page).or_default(),
+            None => &mut step,
+        };
+        *n += 1;
+        out.push((call.line, *n));
+    }
+    out
+}
+
 /// Reads the tables' sections of a log or recipe text (see `read_log`); another page's command is refused, since a recipe
 /// holds only a table's steps.
 pub fn read_sections(text: &str, need_format: bool) -> anyhow::Result<Vec<Section>> {

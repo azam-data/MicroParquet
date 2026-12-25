@@ -2318,6 +2318,8 @@ define_transform_step! {
     Unpivot { columns: Vec<String>, others: bool },
     FillDown { column: String },
     ConvertToDate { columns: Vec<String>, order: crate::table_steps::DateOrder },
+    /// A column's values as another type (the type icon of a Data heading, `change_type`).
+    ChangeType { columns: Vec<String>, to: crate::change_type::NewType },
     SplitColumn { column: String, delimiter: String, parts: u32 },
     BinColumn { column: String, new_col: String, edges: Vec<f64> },
     IndexColumn { new_col: String, start: i64, step: i64 },

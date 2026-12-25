@@ -445,6 +445,19 @@ pub static COMMANDS: &[CommandGuide] = &[
         errors: &[NO_COLUMN, "Set to Date stopped: a value is not a date."],
     },
     CommandGuide {
+        name: "Table.ChangeType",
+        kind: "ChangeType",
+        fixed: &[],
+        by_place: 2,
+        args: &[
+            arg!("columns", "list of columns", "The columns to change."),
+            arg!("to", "Text, Whole, Decimal or Date", "The new type. For a text date use Table.SetToDate, which says how the dates are written."),
+        ],
+        about: "Changes the type of columns: text, whole number, decimal number or date. A value that does not fit stops the step.",
+        example: r#"Table.ChangeType(Prev, ["Term Months"], "Text")"#,
+        errors: &[NO_COLUMN, "Change type stopped: a value does not fit the new type, for example 2.5 as a whole number."],
+    },
+    CommandGuide {
         name: "Table.SplitColumn",
         kind: "SplitColumn",
         fixed: &[],

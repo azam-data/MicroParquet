@@ -82,7 +82,7 @@ pub(crate) fn paint_type_badge(ui: &mut egui::Ui, dt: &polars::prelude::DataType
 }
 
 /// [`paint_type_badge`] with its own side padding and the gap after it.
-pub(crate) fn paint_type_badge_sized(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens, pad_x: f32, gap: f32, size: f32) {
+pub(crate) fn paint_type_badge_sized(ui: &mut egui::Ui, dt: &polars::prelude::DataType, tk: &theme::Tokens, pad_x: f32, gap: f32, size: f32) -> egui::Rect {
     let (inner_w, words) = match type_badge(dt) {
         TypeBadge::Words(w) => (ui.fonts_mut(|f| f.layout_no_wrap(w.to_owned(), egui::FontId::monospace(size), tk.muted).size().x), Some(w)),
         TypeBadge::Calendar | TypeBadge::Clock => (crate::ui::emoji::width(size), None),
@@ -100,6 +100,7 @@ pub(crate) fn paint_type_badge_sized(ui: &mut egui::Ui, dt: &polars::prelude::Da
         }
     }
     ui.add_space(gap);
+    r
 }
 
 /// Where one cell of the grid's heading block was laid out and what it may paint (tests check that
@@ -469,7 +470,9 @@ impl MicroParquetApp {
                     }
                     None => (String::new(), String::new()),
                 };
-                column_min_width(c.name().as_str(), &sel, &sum, &samples, &m)
+                let w = column_min_width(c.name().as_str(), &sel, &sum, &samples, &m);
+                // centred: the badge's room is kept on both sides of the name, so the name can stand in the middle
+                if centred { w.max(micro_parquet::table_layout::FontMetrics::header(&m, c.name().as_str()) + 2.0 * (type_badge_width_sized(&ctx, c.dtype(), theme::TYPE_BADGE_PAD_X, theme::TYPE_BADGE_GAP, theme::TYPE_BADGE_TEXT) + theme::TYPE_BADGE_GAP)) } else { w }
             })
             .collect();
         let row_no_width = EguiMetrics { ctx: &ctx, mono_cells: true };
@@ -553,15 +556,17 @@ impl MicroParquetApp {
                                     } else {
                                         egui::Layout::left_to_right(egui::Align::Center)
                                     };
-                                    // centred: the badge and name are one block, its width measured in the last frame
-                                    let width_id = egui::Id::unique(("grid_head_w", tab_id, name.as_str()));
-                                    let head_w = if centred { ui.data(|d| d.get_temp::<f32>(width_id)).unwrap_or(0.0) } else { 0.0 };
-                                    let mut drawn_w = head_w;
                                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), |ui| {
+                                        // centred: the badge sits at the left edge and the name is centred over its values
                                         if centred {
-                                            ui.add_space(((rect.width() - head_w) * theme::HALF).max(0.0));
+                                            ui.add_space(theme::TYPE_BADGE_GAP);
+                                            paint_type_badge(ui, c.dtype(), &tk);
+                                            let free = ui.available_rect_before_wrap();
+                                            let g = egui::WidgetText::from(one_size(theme::bold(name.clone())).color(tk.ink)).into_galley(ui, Some(egui::TextWrapMode::Truncate), free.width(), egui::TextStyle::Body);
+                                            let x = (rect.center().x - g.size().x * theme::HALF).max(free.left());
+                                            ui.painter().galley(egui::pos2(x, rect.center().y - g.size().y * theme::HALF), g, tk.ink);
+                                            return;
                                         }
-                                        let start = ui.cursor().left();
                                         // The sort mark ("1 up-arrow") sits at the cell's edge.
                                         if let Some((level, desc)) = sort_marks.get(&name) {
                                             ui.label(
@@ -580,14 +585,9 @@ impl MicroParquetApp {
                                             paint_type_badge(ui, c.dtype(), &tk);
                                         } else {
                                             paint_type_badge(ui, c.dtype(), &tk);
-                                            let r = ui.add(egui::Label::new(one_size(theme::bold(name.clone())).color(tk.ink)).truncate());
-                                            drawn_w = r.rect.right() - start;
+                                            ui.add(egui::Label::new(one_size(theme::bold(name.clone())).color(tk.ink)).truncate());
                                         }
                                     });
-                                    if centred && (drawn_w - head_w).abs() > 0.5 {
-                                        ui.data_mut(|d| d.insert_temp(width_id, drawn_w));
-                                        ui.ctx().request_repaint();
-                                    }
                                     resp.clone().on_hover_text(format!("{}  \u{b7}  {:?}", name, c.dtype()));
                                     if resp.clicked() {
                                         action = Some(GridAction::Select(name.clone()));

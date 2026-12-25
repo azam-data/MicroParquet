@@ -217,16 +217,26 @@ pub(crate) fn render_grid6(ui: &mut egui::Ui, g: &Grid6, dark: bool) -> Option<G
                             let caret = ui.interact(caret_rect, ui.scope_id().with(("hdr6_caret", name.as_str())), egui::Sense::click());
                             paint_caret(&ui.painter().with_clip_rect(limit), caret_rect.center(), theme::DP_HEAD_CARET * z, if caret.hovered() { c.text } else { c.muted });
                             let inner = egui::Rect::from_min_max(egui::pos2(head.left() + pad, head.top()), egui::pos2(caret_rect.left() - (theme::DP_HEAD_CARET_GAP * z), head.top() + name_h));
-                            ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                            let badge = ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                                 ui.set_clip_rect(inner.intersect(limit));
                                 ui.spacing_mut().item_spacing.x = 0.0;
-                                paint_type_badge_sized(ui, s.dtype(), theme::tokens(dark), theme::DP_BADGE_PAD_X * z, theme::DP_HEAD_GAP * z, theme::TYPE_BADGE_TEXT * z);
+                                let badge = paint_type_badge_sized(ui, s.dtype(), theme::tokens(dark), theme::DP_BADGE_PAD_X * z, theme::DP_HEAD_GAP * z, theme::TYPE_BADGE_TEXT * z);
                                 let mut title = name.clone();
                                 if let Some((level, desc)) = g.sort_marks.get(&name) {
                                     title = format!("{} {}{}", title, if *desc { "\u{25bc}" } else { "\u{25b2}" }, if g.sort_marks.len() > 1 { level.to_string() } else { String::new() });
                                 }
                                 ui.add(egui::Label::new(egui::RichText::new(title).font(egui::FontId::new(theme::DP_TEXT * z, theme::family_semibold())).color(if is_sel { c.accent } else { c.text })).truncate().selectable(false));
-                            });
+                                badge
+                            }).inner;
+                            // the type icon opens the list of types, as in Power Query (the owner's wish, not in the prototype)
+                            let type_btn = ui.interact(badge.intersect(inner), ui.scope_id().with(("hdr6_type", name.as_str())), egui::Sense::click());
+                            if type_btn.hovered() {
+                                ui.painter().with_clip_rect(limit).rect_stroke(badge, theme::TYPE_BADGE_RADIUS, theme::line(c.accent), egui::StrokeKind::Middle);
+                            }
+                            let type_btn = type_btn.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(super::column_menu::words::TYPE_ICON_TIP);
+                            if type_btn.clicked() {
+                                super::column_menu::open_types(&ctx, tab_id, &name, egui::pos2(badge.left(), badge.bottom() + theme::RIBBON_MENU_DROP));
+                            }
                             let profile = g.profile.and_then(|p| p.as_ref().ok()).and_then(|p| p.iter().find(|p| p.name == name));
                             let line_x = egui::Rangef::new(head.left() + pad, head.right() - pad);
                             let under_name = head.top() + name_h - theme::DP_HEAD_PAD_Y * z;

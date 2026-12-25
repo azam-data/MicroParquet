@@ -289,6 +289,15 @@ Can stop with:
   - A column it names is not in the table at this step: pick it again, or check an earlier rename.
   - Set to Date stopped: a value is not a date.
 
+Table.ChangeType(Prev, columns, to)
+Changes the type of columns: text, whole number, decimal number or date. A value that does not fit stops the step.
+  columns (list of columns; required): The columns to change.
+  to (Text, Whole, Decimal or Date; required): The new type. For a text date use Table.SetToDate, which says how the dates are written.
+Example: Table.ChangeType(Prev, ["Term Months"], "Text")
+Can stop with:
+  - A column it names is not in the table at this step: pick it again, or check an earlier rename.
+  - Change type stopped: a value does not fit the new type, for example 2.5 as a whole number.
+
 Table.SplitColumn(Prev, column, delimiter, parts)
 Splits a text column into numbered columns. A value with more parts than columns stops the step.
   column (text column; required): The column to split.

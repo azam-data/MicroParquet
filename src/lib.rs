@@ -35,6 +35,7 @@ pub mod ecl;
 pub mod edition;
 pub mod explore;
 pub mod change;
+pub mod change_type;
 pub mod engine;
 pub mod file_format;
 pub mod forecast;

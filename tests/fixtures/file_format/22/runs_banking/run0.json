@@ -1,0 +1,23 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 22,
+  "name": "run0",
+  "run": {
+    "source": "",
+    "spec": {
+      "bal_col": "",
+      "beta_file": null,
+      "cutoff_date": "",
+      "floor_pct": null,
+      "mat_col": "",
+      "product_col": null,
+      "rate_col": "",
+      "reprice_col": null,
+      "shock_bps": 0.0,
+      "side_col": null
+    },
+    "tool": "repricing_gap"
+  },
+  "sources": []
+}

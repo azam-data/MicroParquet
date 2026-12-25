@@ -486,6 +486,9 @@ pub mod words {
     /// v6 E2: the step log editor (prototype `renderIdeModal` for 'steps', `renderStepLogSidebar`, `validateStepScript`,
     /// `replayStepLog`).
     pub mod steplog {
+        pub fn step_no(n: usize) -> String {
+            format!("Step {n}")
+        }
         pub const BADGE: &str = "Project step log";
         pub const TITLE: &str = "Every change in this project, on every page";
         pub const CHECK: &str = "\u{2713} Check";

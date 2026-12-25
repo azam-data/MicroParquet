@@ -67,11 +67,13 @@ pub(crate) struct StepEditor {
     pub job: Option<micro_parquet::jobs::JobId>,
     /// v6 P3: the Python editor is open on a Python chart.
     pub py_chart: Option<super::python_editor::PyChart>,
+    /// The text the step numbers were read from, and the numbers: (line, number).
+    pub numbers: (String, Vec<(usize, usize)>),
 }
 
 impl StepEditor {
     pub(crate) fn new(kind: Kind, text: String) -> Self {
-        StepEditor { kind, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None }
+        StepEditor { kind, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None, numbers: Default::default() }
     }
 
     /// Unsaved text matters only in the step log editor; the SQL editor keeps its query for the table when it closes.
@@ -813,7 +815,13 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
 fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String], tables: &[(String, Vec<String>)], m: &Mc) {
     let c = &m.c;
     let line = t::SLOG_CODE_TEXT * t::SLOG_CODE_LINE;
-    let gutter = egui::Rect::from_min_size(r.min, egui::vec2(t::SLOG_GUTTER_W, r.height()));
+    // the step log also shows each step's number
+    let stepno_w = if ed.kind == Kind::Steps { t::SLOG_STEPNO_W } else { 0.0 };
+    let gutter_w = t::SLOG_GUTTER_W + stepno_w;
+    if ed.kind == Kind::Steps && ed.numbers.0 != ed.text {
+        ed.numbers = (ed.text.clone(), slog::step_numbers(&ed.text));
+    }
+    let gutter = egui::Rect::from_min_size(r.min, egui::vec2(gutter_w, r.height()));
     ui.painter().rect_filled(gutter, 0.0, c.elevated);
     ui.painter().vline(gutter.right() - 0.5, gutter.y_range(), egui::Stroke::new(1.0_f32, c.border));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
@@ -862,8 +870,15 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
                 s.format.line_height = Some(line);
             }
             let g = ui.fonts_mut(|f| f.layout_job(job));
-            let (gr, _) = ui.allocate_exact_size(egui::vec2(t::SLOG_GUTTER_W, g.size().y + 2.0 * t::SLOG_CODE_PAD.y), egui::Sense::hover());
-            ui.painter().galley(egui::pos2(gr.right() - t::SLOG_GUTTER_PAD_X, gr.top() + t::SLOG_CODE_PAD.y), g, c.muted);
+            let (gr, _) = ui.allocate_exact_size(egui::vec2(gutter_w, g.size().y + 2.0 * t::SLOG_CODE_PAD.y), egui::Sense::hover());
+            ui.painter().galley(egui::pos2(gr.left() + t::SLOG_GUTTER_W - t::SLOG_GUTTER_PAD_X, gr.top() + t::SLOG_CODE_PAD.y), g, c.muted);
+            for (at, n) in ed.numbers.1.iter().filter(|_| stepno_w > 0.0) {
+                let y = gr.top() + t::SLOG_CODE_PAD.y + (*at as f32 - 0.5) * line;
+                if ui.is_rect_visible(egui::Rect::from_center_size(egui::pos2(gr.center().x, y), egui::vec2(gr.width(), line))) {
+                    let sg = galley(ui, &w::step_no(*n), t::SLOG_STEPNO_TEXT, theme::family_medium(), c.accent, None);
+                    ui.painter().galley(egui::pos2(gr.right() - t::SLOG_GUTTER_PAD_X - sg.size().x, y - sg.size().y * 0.5), sg, c.accent);
+                }
+            }
             egui::ScrollArea::horizontal().id_salt("slog_scroll_h").auto_shrink([false, true]).show(ui, |ui| {
                 let kind = ed.kind;
                 let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, _wrap: f32| {
@@ -879,8 +894,9 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
                 let out = egui::TextEdit::multiline(&mut ed.text)
                         .id(text_id)
                         .font(egui::FontId::new(t::SLOG_CODE_TEXT, egui::FontFamily::Monospace))
-                        .frame(egui::Frame::NONE)
-                        .margin(egui::epaint::MarginF32::symmetric(t::SLOG_CODE_PAD.x, t::SLOG_CODE_PAD.y))
+                        // the frame carries the padding: egui 0.38 ignores `margin` when a frame is given, which left the lines 12 px
+                        // above their numbers
+                        .frame(egui::Frame::NONE.inner_margin(egui::epaint::MarginF32::symmetric(t::SLOG_CODE_PAD.x, t::SLOG_CODE_PAD.y)))
                         .desired_width(f32::INFINITY)
                         .desired_rows(((r.height() - 2.0 * t::SLOG_CODE_PAD.y) / line).floor().max(1.0) as usize)
                         .lock_focus(true)
@@ -933,7 +949,7 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
                 let y = if below + box_h > r.bottom() && top - box_h >= r.top() { top - box_h } else { below };
                 egui::pos2(x.min(r.right() - t::SLOG_AC_W - t::SLOG_AC_GAP).max(r.left()), y.min(r.bottom() - box_h).max(r.top()))
             }
-            None => r.min + egui::vec2(t::SLOG_GUTTER_W, 0.0),
+            None => r.min + egui::vec2(gutter_w, 0.0),
         };
         let mut clicked = None;
         egui::Area::new(egui::Id::unique("slog_ac")).order(egui::Order::Tooltip).fixed_pos(at).show(ui.ctx(), |ui| {

@@ -77,7 +77,6 @@ fn paint_xs(ui: &egui::Ui, rect: egui::Rect, label: &str, style: Style, on: bool
             let text = if dark { theme::RIBBON_PRIMARY_DARK_TEXT } else { egui::Color32::WHITE };
             (fill, fill, text, if dark { theme::family_semibold() } else { theme::family_medium() })
         }
-        Style::Accent => (if hovered && enabled { c.hover } else { c.surface }, c.accent, c.accent, theme::family_medium()),
         Style::Plain => {
             let hover = hovered && enabled;
             (if hover { c.hover } else { c.surface }, if on { c.accent } else if hover { c.border_strong } else { c.border }, c.text, theme::family_medium())

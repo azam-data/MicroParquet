@@ -1,0 +1,21 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 22,
+  "name": "run3",
+  "run": {
+    "behaviour_file": "",
+    "beta_file": "",
+    "blank_maturity_on": false,
+    "compounding": "Annual",
+    "cutoff": "",
+    "inputs": [],
+    "mode": "PrincipalAndInterest",
+    "nii_floor_pct": null,
+    "post_shock_floor_pct": null,
+    "tier1": 0.0,
+    "tool": "irrbb_six",
+    "view": "Results"
+  },
+  "sources": []
+}
