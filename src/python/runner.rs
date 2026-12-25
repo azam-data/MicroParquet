@@ -27,7 +27,7 @@ pub const HELPER_NAMES: [&str; 2] = ["pivotry", "microparquet"];
 const KEEP_OUTPUT: usize = 20_000;
 
 /// The helper module the script imports. `_setup` is called by the runner before the script.
-const HELPER_PY: &str = r#""""The app's helper for Python steps: the table the step runs on, and where the result goes."""
+pub(super) const HELPER_PY: &str = r#""""The app's helper for Python steps: the table the step runs on, and where the result goes."""
 import polars as _pl
 
 _input = None
@@ -243,7 +243,7 @@ pub(crate) fn run_in_pack(script: &str, table: &DataFrame, tables: &[(String, Da
 }
 
 /// Where runs keep their files: one folder per script and table under the system's temporary folder.
-fn work_root() -> PathBuf {
+pub fn work_root() -> PathBuf {
     std::env::temp_dir().join(format!("{}-python", crate::edition::APP_NAME.to_lowercase()))
 }
 
@@ -319,24 +319,30 @@ fn read_chart(work: &Path, chart: bool) -> Result<Option<(Picture, DataFrame)>> 
     if !png_path.is_file() {
         bail!("The script ran but drew no chart. Draw it with matplotlib or seaborn and end with pivotry.show(fig).");
     }
-    let size = std::fs::metadata(&png_path).map(|m| m.len()).unwrap_or(0);
+    let picture = read_picture(&png_path)?;
+    let numbers = read_parquet(&work.join("numbers.parquet")).context("The chart's numbers could not be read")?;
+    Ok(Some((picture, numbers)))
+}
+
+/// A picture Python saved, when it is not too big to keep.
+pub(super) fn read_picture(png_path: &Path) -> Result<Picture> {
+    let size = std::fs::metadata(png_path).map(|m| m.len()).unwrap_or(0);
     if size > MAX_PICTURE_BYTES {
         bail!("The chart's picture is {:.0} MB; the biggest one that is kept is {:.0} MB. Make the figure smaller (figsize) and run it again.", size as f64 / 1e6, MAX_PICTURE_BYTES as f64 / 1e6);
     }
-    let png = std::fs::read(&png_path).context("The chart's picture could not be read")?;
+    let png = std::fs::read(png_path).context("The chart's picture could not be read")?;
     let (w, h) = ::image::load_from_memory_with_format(&png, ::image::ImageFormat::Png).map(|i| (i.width(), i.height())).context("The chart's picture is not a PNG the app can read")?;
-    let numbers = read_parquet(&work.join("numbers.parquet")).context("The chart's numbers could not be read")?;
-    Ok(Some((Picture { png, w, h }, numbers)))
+    Ok(Picture { png, w, h })
 }
 
-fn parquet_bytes(table: &DataFrame) -> Result<Vec<u8>> {
+pub(super) fn parquet_bytes(table: &DataFrame) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     let mut df = table.clone();
     ParquetWriter::new(&mut buf).finish(&mut df).context("The table could not be written for Python")?;
     Ok(buf)
 }
 
-fn read_parquet(path: &Path) -> Result<DataFrame> {
+pub(super) fn read_parquet(path: &Path) -> Result<DataFrame> {
     let f = std::fs::File::open(path).with_context(|| format!("{} is missing", path.display()))?;
     ParquetReader::new(f).finish().context("The result is not a table Parquet can read")
 }
@@ -369,23 +375,35 @@ fn prepare(work: &Path, script: &str, input: &[u8], others: &[(String, Vec<u8>)]
     Ok(())
 }
 
-/// Starts Python on `run.py`, reads what it prints, and stops it at the time limit or when cancelled.
-fn spawn_and_wait(exe: &Path, work: &Path, limit: Duration, cancelled: &dyn Fn() -> bool) -> std::result::Result<(Option<i32>, String), RunError> {
-    let plain = |message: String, printed: String| RunError { line: None, message, printed };
-    let mut cmd = Command::new(exe);
+/// What to say when Python does not start.
+pub(super) fn blocked(exe: &Path) -> String {
+    format!("{COULD_NOT_START} (it may be blocked on this computer). Ask IT to allow {}. Everything else in the app works without it.", exe.display())
+}
+
+/// How every Python of the app is started.
+pub(super) fn settings(cmd: &mut Command, work: &Path) {
     // -I: ignore the user's own Python settings and folders; -X utf8: text files and printing in UTF-8
-    cmd.args(["-I", "-X", "utf8"]).arg(work.join("run.py")).current_dir(work).stdin(Stdio::null())
+    cmd.args(["-I", "-X", "utf8"])
+        .current_dir(work)
         // v6 P3: matplotlib draws without a window, and keeps its font list beside the runs (made once, not per run)
         .env("MPLBACKEND", "Agg")
-        .env("MPLCONFIGDIR", work.parent().unwrap_or(work).join("matplotlib")).stdout(Stdio::piped()).stderr(Stdio::piped());
+        .env("MPLCONFIGDIR", work.parent().unwrap_or(work).join("matplotlib"));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         // no console window flashes up
         cmd.creation_flags(0x0800_0000);
     }
+}
+
+/// Starts Python on `run.py`, reads what it prints, and stops it at the time limit or when cancelled.
+fn spawn_and_wait(exe: &Path, work: &Path, limit: Duration, cancelled: &dyn Fn() -> bool) -> std::result::Result<(Option<i32>, String), RunError> {
+    let plain = |message: String, printed: String| RunError { line: None, message, printed };
+    let mut cmd = Command::new(exe);
+    settings(&mut cmd, work);
+    cmd.arg(work.join("run.py")).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|_| {
-        plain(format!("{COULD_NOT_START} (it may be blocked on this computer). Ask IT to allow {}. Everything else in the app works without it.", exe.display()), String::new())
+        plain(blocked(exe), String::new())
     })?;
     // each pipe is read on its own thread; after a stop the reads are not waited for long (a process Python started
     // may still hold the pipe open)

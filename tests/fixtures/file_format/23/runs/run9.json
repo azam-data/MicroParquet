@@ -1,0 +1,178 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 23,
+  "name": "run9",
+  "run": {
+    "pivot": {
+      "PivotTable": {
+        "column_totals": true,
+        "columns": [
+          "Open Date · MonthYear"
+        ],
+        "data_tab": "loans",
+        "date_fields": [
+          {
+            "calendar": {
+              "fy_start_month": 1,
+              "week_start": "Sat"
+            },
+            "column": "Open Date",
+            "name": "Open Date · MonthYear",
+            "part": "MonthYear"
+          },
+          {
+            "calendar": {
+              "fy_start_month": 1,
+              "week_start": "Sat"
+            },
+            "column": "Open Date",
+            "name": "Open Date · FiscalYear",
+            "part": "FiscalYear"
+          }
+        ],
+        "display": {
+          "collapsed": [
+            [
+              "Dhaka",
+              null
+            ]
+          ],
+          "data_bars": true,
+          "heatmap": true,
+          "hide_repeats": true,
+          "spark_field": "Branch",
+          "sparklines": true,
+          "totals_top": true
+        },
+        "field_orders": [
+          {
+            "field": "Branch",
+            "order": "Tenor"
+          }
+        ],
+        "filters": [
+          {
+            "field": "Branch",
+            "values": [
+              "Dhaka",
+              null
+            ]
+          }
+        ],
+        "layout": {
+          "Nested": {
+            "blank_line_after_group": true
+          }
+        },
+        "model_fields": [
+          {
+            "column": "Region",
+            "data_tab": "loans",
+            "link_name": "Loans → Branches",
+            "lookup_tab": "branches",
+            "name": "Branches · Region"
+          }
+        ],
+        "row_totals": false,
+        "rows": [
+          "Branch",
+          "Branches · Region"
+        ],
+        "sort_by_value": {
+          "descending": true,
+          "value_index": 1
+        },
+        "subtotals": true,
+        "values": [
+          {
+            "agg": "Sum",
+            "field": "Balance",
+            "look": {
+              "decimals": 1,
+              "scale": "Lakh",
+              "show_as": "PctOfRowTotal"
+            },
+            "weight_col": null
+          },
+          {
+            "agg": "Count",
+            "field": "Balance",
+            "look": {
+              "decimals": 1,
+              "scale": "Lakh",
+              "show_as": "PctOfRowTotal"
+            },
+            "weight_col": null
+          },
+          {
+            "agg": "CountDistinct",
+            "field": "Balance",
+            "look": {
+              "decimals": 1,
+              "scale": "Lakh",
+              "show_as": "PctOfRowTotal"
+            },
+            "weight_col": null
+          },
+          {
+            "agg": "Average",
+            "field": "Balance",
+            "look": {
+              "decimals": 1,
+              "scale": "Lakh",
+              "show_as": "PctOfRowTotal"
+            },
+            "weight_col": null
+          },
+          {
+            "agg": "Min",
+            "field": "Balance",
+            "look": {
+              "decimals": 1,
+              "scale": "Lakh",
+              "show_as": "PctOfRowTotal"
+            },
+            "weight_col": null
+          },
+          {
+            "agg": "Max",
+            "field": "Balance",
+            "look": {
+              "decimals": 1,
+              "scale": "Lakh",
+              "show_as": "PctOfRowTotal"
+            },
+            "weight_col": null
+          },
+          {
+            "agg": "WeightedAvg",
+            "field": "Balance",
+            "look": {
+              "decimals": 1,
+              "scale": "Lakh",
+              "show_as": "PctOfRowTotal"
+            },
+            "weight_col": null
+          },
+          {
+            "agg": "WeightedAvg",
+            "field": "Rate",
+            "time": {
+              "agg": "AverageBalance",
+              "partial": "FullPeriod",
+              "shift": "Sply",
+              "show": "PercentChange",
+              "smooth": "Moving3",
+              "window": "Ytd"
+            },
+            "weight_col": "Balance"
+          }
+        ]
+      }
+    },
+    "source": "loans",
+    "tool": "pivot_tab"
+  },
+  "sources": []
+}

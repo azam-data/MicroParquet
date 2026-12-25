@@ -10,7 +10,7 @@ use polars::prelude::*;
 
 fn sample_mpproj_json() -> serde_json::Value {
     serde_json::json!({
-        "project_version": 21,
+        "project_version": 23,
         "app_version": "1.14.0",
         "model": serde_json::to_value(micro_parquet::model::Model::default()).expect("empty model"),
         "dashboard": null,
@@ -20,6 +20,7 @@ fn sample_mpproj_json() -> serde_json::Value {
         "viewer_only": false,
         "visual_only_tabs": [],
         "step_log": [],
+        "saved_code": [],
         "saved_at": "2026-12-01 00:00:00",
         "active_tab": "t1",
         "tabs": [

@@ -2318,6 +2318,8 @@ define_transform_step! {
     Unpivot { columns: Vec<String>, others: bool },
     FillDown { column: String },
     ConvertToDate { columns: Vec<String>, order: crate::table_steps::DateOrder },
+    /// A column's values as another type (the type icon of a Data heading, `change_type`).
+    ChangeType { columns: Vec<String>, to: crate::change_type::NewType },
     SplitColumn { column: String, delimiter: String, parts: u32 },
     BinColumn { column: String, new_col: String, edges: Vec<f64> },
     IndexColumn { new_col: String, start: i64, step: i64 },
@@ -2727,7 +2729,6 @@ pub struct TabState {
     pub slice_offset: usize,
     pub viewport_limit: usize,
     pub cached_slice: DataFrame,
-    pub sql_scratchpad: String,
     /// Values of the tab's source that could not be converted to their column type.
     pub parse_failures: Vec<ParseFailure>,
     /// For a joined tab: rows and control sum against the left table, and dropped duplicates.
@@ -2926,7 +2927,6 @@ impl TabState {
             slice_offset: 0,
             viewport_limit: 100,
             cached_slice: DataFrame::empty(),
-            sql_scratchpad: "SELECT * FROM self LIMIT 100".to_string(),
             parse_failures: Vec::new(),
             join_status: None,
             totals: Default::default(),

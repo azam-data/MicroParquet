@@ -67,14 +67,25 @@ pub(crate) struct StepEditor {
     pub job: Option<micro_parquet::jobs::JobId>,
     /// v6 P3: the Python editor is open on a Python chart.
     pub py_chart: Option<super::python_editor::PyChart>,
+    /// The text the step numbers were read from, and the numbers: (line, number).
+    pub numbers: (String, Vec<(usize, usize)>),
+    /// The saved code this is (`None`: new, and kept under `draft` once it is changed), and the table it is for.
+    pub note: Option<String>,
+    pub draft: String,
+    pub table: (u64, String),
+    /// The saved code list: the row being renamed and its new name, and the row that asks whether to delete.
+    pub renaming: Option<(String, String)>,
+    pub deleting: Option<String>,
+    /// What the result pane says before a run.
+    pub first_pane: Pane,
 }
 
 impl StepEditor {
     pub(crate) fn new(kind: Kind, text: String) -> Self {
-        StepEditor { kind, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None }
+        StepEditor { kind, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None, numbers: Default::default(), note: None, draft: String::new(), table: Default::default(), renaming: None, deleting: None, first_pane: Pane::Intro }
     }
 
-    /// Unsaved text matters only in the step log editor; the SQL editor keeps its query for the table when it closes.
+    /// Unsaved text matters only in the step log editor; the other two keep their code in the project when they close.
     pub(crate) fn dirty(&self) -> bool {
         self.kind == Kind::Steps && self.text != self.shown
     }
@@ -112,6 +123,10 @@ pub(crate) enum Act {
     SaveChart,
     /// v6 P6: open the Python help.
     PythonHelp,
+    ExportJupyter,
+    /// The saved code list's buttons, and the notebook's.
+    Code(super::saved_code::CodeAct),
+    Notebook(super::notebook::NbAct),
 }
 
 const KEYWORDS: &[&str] = &["Table", "Text", "Data", "Bank", "Step", "Check", "Model", "Measure", "Pivot", "Visual", "Kpi", "Dashboard", "Report"];
@@ -452,17 +467,10 @@ impl MicroParquetApp {
         if ed.kind != Kind::Steps {
             return match act {
                 Act::Close => {
-                    if ed.kind == Kind::Sql {
-                        self.sql_editor_keep(&ed.text);
-                    } else {
-                        if let Some(id) = ed.job {
-                            self.jobs.cancel(id);
-                        }
-                        // a Python chart's script is kept by Save Chart, not as the editor's own script
-                        if ed.py_chart.is_none() {
-                            self.python_editor_keep(&ed.text);
-                        }
+                    if let Some(id) = ed.job {
+                        self.jobs.cancel(id);
                     }
+                    self.code_keep();
                     self.shell6.step_editor = None;
                 }
                 Act::Helper => {
@@ -471,6 +479,8 @@ impl MicroParquetApp {
                     }
                 }
                 Act::Insert(s) => self.step_editor_insert(ctx, &s),
+                Act::Code(a) => self.code_act(a),
+                Act::Notebook(a) => self.notebook_act(ctx, a),
                 other if ed.kind == Kind::Sql => self.sql_editor_act(ctx, &other, &ed.text),
                 Act::Cancel => {
                     self.python_editor_act(ctx, &Act::Cancel, &ed.text);
@@ -529,13 +539,18 @@ impl MicroParquetApp {
             }
             Act::Insert(s) => self.step_editor_insert(ctx, &s),
             Act::Paste => {}
-            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart | Act::PythonHelp => {}
+            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart | Act::PythonHelp | Act::ExportJupyter | Act::Code(_) | Act::Notebook(_) => {}
         }
     }
 
     /// Puts `s` in the text at the cursor.
     fn step_editor_insert(&mut self, ctx: &egui::Context, s: &str) {
         if let Some(e) = self.shell6.step_editor.as_mut() {
+            if let (Kind::Python, Some(nb)) = (e.kind, self.shell6.notebook.as_mut()) {
+                nb.insert(ctx, s);
+                e.text = nb.script();
+                return;
+            }
             let id = egui::Id::unique("slog_text");
             let at = egui::TextEdit::load_state(ctx, id).and_then(|st| st.cursor.char_range()).map(|r| r.primary.index.0).unwrap_or_else(|| e.text.chars().count());
             let byte = e.text.char_indices().nth(at).map_or(e.text.len(), |(b, _)| b);
@@ -578,6 +593,12 @@ impl MicroParquetApp {
             self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| (t.title.clone(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect())).collect()
         };
         let counts = slog::page_counts(&self.project.step_log);
+        let codes = (ed.kind != Kind::Steps && ed.py_chart.is_none()).then(|| self.code_list(ed.kind));
+        let mut nb = (ed.kind == Kind::Python).then(|| self.shell6.notebook.take().unwrap_or_default());
+        if let Some(nb) = &mut nb {
+            nb.read(&ed.text);
+            nb.poll();
+        }
         let mut rects = Vec::new();
         egui::Area::new(egui::Id::unique("slog_dialog")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
             ui.set_clip_rect(rect.expand(f32::from(m.shadow_lg.blur) + f32::from(m.shadow_lg.offset[1])));
@@ -588,8 +609,12 @@ impl MicroParquetApp {
             let bar = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), t::SLOG_BAR_H));
             toolbar(ui, bar, &ed, &m, &mut acts, &mut rects);
             let body = egui::Rect::from_min_max(egui::pos2(rect.left(), bar.bottom()), rect.max);
-            body_ui(ui, body, &mut ed, &counts, &columns, &m, &mut acts, &mut rects);
+            body_ui(ui, body, &mut ed, nb.as_mut(), codes.as_ref(), &counts, &columns, &m, &mut acts, &mut rects);
         });
+        if let Some(mut nb) = nb {
+            ed.text = nb.script();
+            self.shell6.notebook = Some(nb);
+        }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || (outside && !ed.dirty()) {
             acts.push(Act::Close);
         }
@@ -624,6 +649,7 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
         let mut v = vec![
             Some((y::IMPORT, Look::Plain, Act::ImportSql, None)),
             Some((y::EXPORT, Look::Plain, Act::ExportSql, None)),
+            Some((y::EXPORT_JUPYTER, Look::Plain, Act::ExportJupyter, None)),
             None,
             Some((w::TIDY, Look::Plain, Act::Tidy, None)),
             Some((w::COPY, Look::Plain, Act::Copy, None)),
@@ -732,11 +758,14 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
 }
 
 #[allow(clippy::too_many_arguments)]
-fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(String, usize)], columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, nb: Option<&mut super::notebook::Notebook>, codes: Option<&super::saved_code::CodeList>, counts: &[(String, usize)], columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
     let c = &m.c;
     // the pages list
-    let side = egui::Rect::from_min_size(body.min, egui::vec2(if ed.kind != Kind::Steps { 0.0 } else { t::SLOG_SIDE_W }, body.height()));
-    if ed.kind == Kind::Steps {
+    let side = egui::Rect::from_min_size(body.min, egui::vec2(if ed.kind == Kind::Steps { t::SLOG_SIDE_W } else if codes.is_some() { t::CODE_SIDE_W } else { 0.0 }, body.height()));
+    if let Some(list) = codes {
+        super::saved_code::side(ui, side, ed, list, m, acts, rects);
+    }
+    if side.width() > 0.0 {
         ui.painter().vline(side.right() - 0.5, side.y_range(), egui::Stroke::new(1.0_f32, c.border));
     }
     let steps_side = ed.kind == Kind::Steps;
@@ -796,7 +825,10 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
         }
         v
     });
-    editor(ui, code, ed, &names, columns, m);
+    match nb {
+        Some(nb) => super::notebook::body(ui, code, ed, nb, columns, m, acts, rects),
+        None => editor(ui, code, ed, &names, columns, m),
+    }
     rects.push(("editor".to_string(), code));
     if ed.helper {
         let row = egui::Rect::from_min_max(egui::pos2(mid.left(), code.bottom()), egui::pos2(mid.right(), code.bottom() + t::SLOG_SPLIT));
@@ -813,7 +845,13 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(
 fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String], tables: &[(String, Vec<String>)], m: &Mc) {
     let c = &m.c;
     let line = t::SLOG_CODE_TEXT * t::SLOG_CODE_LINE;
-    let gutter = egui::Rect::from_min_size(r.min, egui::vec2(t::SLOG_GUTTER_W, r.height()));
+    // the step log also shows each step's number
+    let stepno_w = if ed.kind == Kind::Steps { t::SLOG_STEPNO_W } else { 0.0 };
+    let gutter_w = t::SLOG_GUTTER_W + stepno_w;
+    if ed.kind == Kind::Steps && ed.numbers.0 != ed.text {
+        ed.numbers = (ed.text.clone(), slog::step_numbers(&ed.text));
+    }
+    let gutter = egui::Rect::from_min_size(r.min, egui::vec2(gutter_w, r.height()));
     ui.painter().rect_filled(gutter, 0.0, c.elevated);
     ui.painter().vline(gutter.right() - 0.5, gutter.y_range(), egui::Stroke::new(1.0_f32, c.border));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)));
@@ -823,30 +861,13 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
     let text_id = egui::Id::unique("slog_text");
     // E3: the keys that choose a suggestion are taken before the text box sees them (Escape closes the suggestions, not the
     // editor)
-    let mut accept: Option<usize> = None;
     // E4: Ctrl+Enter runs the query (the prototype's `handleIdeKeydown`)
     if ed.kind != Kind::Steps && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
         ed.run_now = true;
     }
-    if let Some(ac) = ed.ac.clone() {
-        let n = ac.items.len();
-        ui.input_mut(|i| {
-            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
-                ed.ac_pick = (ed.ac_pick + 1) % n;
-            }
-            if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
-                ed.ac_pick = (ed.ac_pick + n - 1) % n;
-            }
-            if i.consume_key(egui::Modifiers::NONE, egui::Key::Tab) || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) {
-                accept = Some(ed.ac_pick.min(n - 1));
-            }
-            if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
-                ed.ac_off = Some(ac.start);
-            }
-        });
-    }
-    if let Some(i) = accept {
-        accept_suggestion(ui.ctx(), ed, i);
+    if let Some(i) = suggestion_keys(ui, ed) {
+        let (text, ac) = (&mut ed.text, &mut ed.ac);
+        accept_suggestion(ui.ctx(), text, ac, text_id, i);
     }
     let mut after: Option<(egui::Rect, Option<usize>, bool)> = None;
     let mut galley_at: Option<(std::sync::Arc<egui::Galley>, egui::Pos2)> = None;
@@ -862,8 +883,15 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
                 s.format.line_height = Some(line);
             }
             let g = ui.fonts_mut(|f| f.layout_job(job));
-            let (gr, _) = ui.allocate_exact_size(egui::vec2(t::SLOG_GUTTER_W, g.size().y + 2.0 * t::SLOG_CODE_PAD.y), egui::Sense::hover());
-            ui.painter().galley(egui::pos2(gr.right() - t::SLOG_GUTTER_PAD_X, gr.top() + t::SLOG_CODE_PAD.y), g, c.muted);
+            let (gr, _) = ui.allocate_exact_size(egui::vec2(gutter_w, g.size().y + 2.0 * t::SLOG_CODE_PAD.y), egui::Sense::hover());
+            ui.painter().galley(egui::pos2(gr.left() + t::SLOG_GUTTER_W - t::SLOG_GUTTER_PAD_X, gr.top() + t::SLOG_CODE_PAD.y), g, c.muted);
+            for (at, n) in ed.numbers.1.iter().filter(|_| stepno_w > 0.0) {
+                let y = gr.top() + t::SLOG_CODE_PAD.y + (*at as f32 - 0.5) * line;
+                if ui.is_rect_visible(egui::Rect::from_center_size(egui::pos2(gr.center().x, y), egui::vec2(gr.width(), line))) {
+                    let sg = galley(ui, &w::step_no(*n), t::SLOG_STEPNO_TEXT, theme::family_medium(), c.accent, None);
+                    ui.painter().galley(egui::pos2(gr.right() - t::SLOG_GUTTER_PAD_X - sg.size().x, y - sg.size().y * 0.5), sg, c.accent);
+                }
+            }
             egui::ScrollArea::horizontal().id_salt("slog_scroll_h").auto_shrink([false, true]).show(ui, |ui| {
                 let kind = ed.kind;
                 let mut layouter = |ui: &egui::Ui, s: &dyn egui::TextBuffer, _wrap: f32| {
@@ -879,8 +907,9 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
                 let out = egui::TextEdit::multiline(&mut ed.text)
                         .id(text_id)
                         .font(egui::FontId::new(t::SLOG_CODE_TEXT, egui::FontFamily::Monospace))
-                        .frame(egui::Frame::NONE)
-                        .margin(egui::epaint::MarginF32::symmetric(t::SLOG_CODE_PAD.x, t::SLOG_CODE_PAD.y))
+                        // the frame carries the padding: egui 0.38 ignores `margin` when a frame is given, which left the lines 12 px
+                        // above their numbers
+                        .frame(egui::Frame::NONE.inner_margin(egui::epaint::MarginF32::symmetric(t::SLOG_CODE_PAD.x, t::SLOG_CODE_PAD.y)))
                         .desired_width(f32::INFINITY)
                         .desired_rows(((r.height() - 2.0 * t::SLOG_CODE_PAD.y) / line).floor().max(1.0) as usize)
                         .lock_focus(true)
@@ -918,6 +947,40 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
         .filter(|c| ed.ac_off != Some(c.start)),
         _ => None,
     };
+    let word = galley_at.as_ref().zip(now.as_ref()).map(|((g, pos), ac)| g.pos_from_cursor(egui::text::CCursor::new(ac.start)).translate(pos.to_vec2()));
+    if let Some(i) = suggestion_box(ui, ed, now, r, word, m) {
+        let (text, ac) = (&mut ed.text, &mut ed.ac);
+        accept_suggestion(ui.ctx(), text, ac, text_id, i);
+        ui.ctx().memory_mut(|mem| mem.request_focus(text_id));
+    }
+}
+
+/// E3: the keys that choose a suggestion, taken before the text box sees them (Escape closes the suggestions, not the editor).
+/// Gives the one that was accepted.
+pub(super) fn suggestion_keys(ui: &mut egui::Ui, ed: &mut StepEditor) -> Option<usize> {
+    let ac = ed.ac.clone()?;
+    let n = ac.items.len();
+    let mut accept = None;
+    ui.input_mut(|i| {
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+            ed.ac_pick = (ed.ac_pick + 1) % n;
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+            ed.ac_pick = (ed.ac_pick + n - 1) % n;
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::Tab) || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) {
+            accept = Some(ed.ac_pick.min(n - 1));
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+            ed.ac_off = Some(ac.start);
+        }
+    });
+    accept
+}
+
+/// Shows the suggestions `now` by the word at `word`, inside `r`; gives the one that was clicked.
+pub(super) fn suggestion_box(ui: &egui::Ui, ed: &mut StepEditor, now: Option<complete::Completion>, r: egui::Rect, word: Option<egui::Rect>, m: &Mc) -> Option<usize> {
+    let c = &m.c;
     if now.as_ref().map(|c| &c.items) != ed.ac.as_ref().map(|c| &c.items) {
         ed.ac_pick = 0;
     }
@@ -926,14 +989,13 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
         // G4: the box opens under the word being typed, and stays inside the editor (above the line when there is no room below)
         let row_h = line_h(t::SLOG_AC_TEXT) + 2.0 * t::SLOG_AC_ROW_PAD.y;
         let box_h = 2.0 * t::SLOG_AC_PAD + 2.0 + line_h(t::SLOG_AC_LABEL) + 2.0 * t::SLOG_AC_LABEL_PAD.y + ac.items.len() as f32 * row_h;
-        let at = match &galley_at {
-            Some((g, pos)) => {
-                let cur = g.pos_from_cursor(egui::text::CCursor::new(ac.start));
-                let (x, below, top) = (pos.x + cur.left(), pos.y + cur.bottom() + t::SLOG_AC_GAP, pos.y + cur.top() - t::SLOG_AC_GAP);
+        let at = match word {
+            Some(cur) => {
+                let (x, below, top) = (cur.left(), cur.bottom() + t::SLOG_AC_GAP, cur.top() - t::SLOG_AC_GAP);
                 let y = if below + box_h > r.bottom() && top - box_h >= r.top() { top - box_h } else { below };
                 egui::pos2(x.min(r.right() - t::SLOG_AC_W - t::SLOG_AC_GAP).max(r.left()), y.min(r.bottom() - box_h).max(r.top()))
             }
-            None => r.min + egui::vec2(t::SLOG_GUTTER_W, 0.0),
+            None => r.min,
         };
         let mut clicked = None;
         egui::Area::new(egui::Id::unique("slog_ac")).order(egui::Order::Tooltip).fixed_pos(at).show(ui.ctx(), |ui| {
@@ -964,32 +1026,28 @@ fn editor(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, names: &[String
                 y = row.bottom();
             }
         });
-        if let Some(i) = clicked {
-            accept_suggestion(ui.ctx(), ed, i);
-            ui.ctx().memory_mut(|mem| mem.request_focus(text_id));
-        }
+        return clicked;
     }
+    None
 }
 
 /// Puts suggestion `i` in place of the word typed so far and the cursor after it.
-fn accept_suggestion(ctx: &egui::Context, ed: &mut StepEditor, i: usize) {
-    let Some(ac) = ed.ac.clone() else { return };
+pub(super) fn accept_suggestion(ctx: &egui::Context, text: &mut String, offered: &mut Option<complete::Completion>, id: egui::Id, i: usize) {
+    let Some(ac) = offered.clone() else { return };
     let Some(item) = ac.items.get(i) else { return };
-    let id = egui::Id::unique("slog_text");
     let Some(mut st) = egui::TextEdit::load_state(ctx, id) else { return };
     let Some(cur) = st.cursor.char_range().map(|r| r.primary.index.0) else { return };
-    let chars: Vec<char> = ed.text.chars().collect();
+    let chars: Vec<char> = text.chars().collect();
     let (start, cur) = (ac.start.min(chars.len()), cur.min(chars.len()));
     if start > cur {
         return;
     }
-    let mut text: String = chars[..start].iter().collect();
+    *text = chars[..start].iter().collect();
     text.push_str(item);
     text.extend(chars[cur..].iter());
-    ed.text = text;
     st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(start + item.chars().count()))));
     st.store(ctx, id);
-    ed.ac = None;
+    *offered = None;
     ctx.request_repaint();
 }
 

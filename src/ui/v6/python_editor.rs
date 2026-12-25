@@ -149,8 +149,7 @@ pub(super) fn highlight(text: &str, dark: bool, ink: egui::Color32) -> egui::tex
 }
 
 impl MicroParquetApp {
-
-    /// Opens the editor on the script kept from last time. Python is looked for now (files only, nothing is started);
+    /// Opens the editor on the table's saved notebook, or a new one. Python is looked for now (files only, nothing is started);
     /// when it cannot be used the pane says what failed and what to ask IT, and the rest of the app carries on.
     pub(crate) fn open_python_editor(&mut self) {
         let Some(tab) = self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)) else {
@@ -159,13 +158,13 @@ impl MicroParquetApp {
         };
         let rows = format_with_commas(tab.cached_slice.height() as f64, 0);
         let ready = w::ready(&tab.title, &rows);
-        let ed = StepEditor::new(Kind::Python, self.shell6.python_script.clone());
-        let pc = PyCols::of(tab);
-        self.python_editor_show(ed, ready, &pc);
+        let ed = StepEditor::new(Kind::Python, syntax::STARTER.to_string());
+        let (pc, id, title) = (PyCols::of(tab), tab.id, tab.title.clone());
+        self.python_editor_show(ed, ready, &pc, id, &title);
     }
 
     /// Opens the editor with its pane (Python is looked for now, files only) and snippets made from `cols`.
-    fn python_editor_show(&mut self, mut ed: StepEditor, ready: String, pc: &PyCols) {
+    fn python_editor_show(&mut self, mut ed: StepEditor, ready: String, pc: &PyCols, table: u64, title: &str) {
         ed.pane = match python::message(&python::check()) {
             None => Pane::Ready(ready),
             Some(why) => Pane::Message { ok: false, text: why },
@@ -175,7 +174,7 @@ impl MicroParquetApp {
         if let Some((name, _)) = self.linked_tables_for_editor().first() {
             ed.snippets.push((super::words::sqleditor::read_linked(name), format!("other = pivotry.table({})\nprint(other.head())", quoted(name))));
         }
-        self.shell6.step_editor = Some(ed);
+        self.code_begin(ed, table, title);
     }
 
     /// v6 P3: the editor on a Python chart: the script of visual `visual`, or (with `None`) a new chart of the first table,
@@ -208,21 +207,17 @@ impl MicroParquetApp {
         let text = if text.is_empty() { chart_starter(&pc) } else { text };
         let mut ed = StepEditor::new(Kind::Python, text);
         ed.py_chart = Some(target);
-        self.python_editor_show(ed, ready, &pc);
+        let title = tab.title.clone();
+        self.python_editor_show(ed, ready, &pc, table_id, &title);
     }
 
     /// The table tab a run reads: the chart's table for a Python chart, else the open table.
-    fn python_table_tab(&self) -> Option<u64> {
+    pub(super) fn python_table_tab(&self) -> Option<u64> {
         match self.shell6.step_editor.as_ref().and_then(|e| e.py_chart) {
             Some(PyChart::New(t)) => Some(t),
             Some(PyChart::Visual(v)) => self.chart_tabs.get(&v).and_then(|i| i.source_tab),
             None => self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| t.id),
         }
-    }
-
-    /// The script is kept when the editor closes, so nothing typed is lost.
-    pub(crate) fn python_editor_keep(&mut self, text: &str) {
-        self.shell6.python_script = text.to_string();
     }
 
     pub(crate) fn python_editor_act(&mut self, ctx: &egui::Context, act: &Act, text: &str) {
@@ -244,7 +239,8 @@ impl MicroParquetApp {
             }
             Act::PythonHelp => self.shell6.python_help = true,
             Act::ImportSql => self.python_import(),
-            Act::ExportSql => self.python_export(text),
+            Act::ExportSql => self.python_export(text, false),
+            Act::ExportJupyter => self.python_export(text, true),
             Act::Tidy => {
                 if let Some(e) = self.shell6.step_editor.as_mut() {
                     e.text = syntax::tidy(text);
@@ -275,9 +271,7 @@ impl MicroParquetApp {
         let exec = tab.exec_steps.min(tab.steps.len());
         let steps = if chart { tab.steps[..exec].to_vec() } else { tab.steps.clone() };
         let (tab_id, source, script, temp) = (tab.id, tab.source.clone(), text.to_string(), self.paths.temp_dir.clone());
-        if !in_chart {
-            self.python_editor_keep(text);
-        }
+        self.code_keep();
         self.step_editor_busy(w::BUSY);
         let id = self.jobs.submit(micro_parquet::jobs::JobKey::unique(micro_parquet::jobs::JobKind::StepLog), "Running the Python script", true, move |ctx| {
             let result = python::runner::preview_on_tab(&source, &steps, &script, &temp, chart, &|| ctx.is_cancelled());
@@ -290,7 +284,13 @@ impl MicroParquetApp {
 
     /// The run came back: show it, and keep a good run as Save asked: the next step of the table it ran on, a new Python chart
     /// of that table, or the script of the Python chart.
-    pub(crate) fn python_editor_done(&mut self, tab_id: u64, script: String, save: PySave, result: Result<PythonPreview, RunError>) {
+    pub(crate) fn python_editor_done(&mut self, tab_id: u64, script: String, save: PySave, mut result: Result<PythonPreview, RunError>) {
+        if let Err(e) = &mut result {
+            // the script's line, said as the notebook shows it
+            if let Some((cell, line)) = e.line.and_then(|l| micro_parquet::saved_code::locate(&script, l)) {
+                e.message.push_str(&w::in_cell(cell, line));
+            }
+        }
         if let Some(e) = self.shell6.step_editor.as_mut() {
             e.job = None;
         }
@@ -344,25 +344,38 @@ impl MicroParquetApp {
         }
     }
 
+    /// A `.py` or Jupyter file opens as a notebook of its own; on a chart it takes the script's place.
     fn python_import(&mut self) {
-        let Some(path) = self.pick_file("Python", &["py", "txt"]) else { return };
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                if let Some(e) = self.shell6.step_editor.as_mut() {
-                    e.text = text;
-                }
-                self.step_editor_say(true, w::imported(&path.display().to_string()));
+        let Some(path) = self.pick_file("Python or Jupyter", &["ipynb", "py", "txt"]) else { return };
+        let jupyter = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ipynb"));
+        let read = std::fs::read_to_string(&path).map_err(anyhow::Error::from).and_then(|t| if jupyter { python::ipynb::read(&t).map(|(c, note)| (micro_parquet::saved_code::script_of(&c), note)) } else { Ok((t, None)) });
+        match read {
+            Ok((text, note)) => {
+                self.code_import(&path, text);
+                self.step_editor_say(true, format!("{}{}", w::imported(&path.display().to_string()), note.map(|n| format!(" {n}")).unwrap_or_default()));
             }
-            Err(e) => self.step_editor_say(false, format!("Could not read {}: {e}", path.display())),
+            Err(e) => self.step_editor_say(false, format!("Could not read {}: {e:#}", path.display())),
         }
     }
 
-    fn python_export(&mut self, text: &str) {
-        let name = format!("{}_transform.py", micro_parquet::edition::APP_NAME.to_lowercase());
-        let spec = crate::ui::save_dialog::SaveSpec::new("Python (*.py)", "py", &name);
+    /// The notebook as a Python script, or (`jupyter`) as a Jupyter file with what its cells showed.
+    fn python_export(&mut self, text: &str, jupyter: bool) {
+        let name = self.shell6.step_editor.as_ref().and_then(|e| e.note.clone()).unwrap_or_else(|| format!("{}_transform", micro_parquet::edition::APP_NAME.to_lowercase()));
+        let name: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
+        let (kind, ext) = if jupyter { ("Jupyter notebook (*.ipynb)", "ipynb") } else { ("Python (*.py)", "py") };
+        let table = self.python_table_tab().and_then(|id| self.tabs.iter().find(|t| t.id == id)).map(|t| t.title.clone()).unwrap_or_default();
+        let body = match (jupyter, &self.shell6.notebook) {
+            (true, Some(nb)) => nb.to_jupyter(&table),
+            _ => Ok(text.to_string()),
+        };
+        let body = match body {
+            Ok(b) => b,
+            Err(e) => return self.step_editor_say(false, format!("{e:#}")),
+        };
+        let spec = crate::ui::save_dialog::SaveSpec::new(kind, ext, format!("{name}.{ext}"));
         if let Some(p) = crate::ui::save_dialog::choose_save_path(&spec) {
-            match std::fs::write(&p, text) {
-                Ok(()) => self.step_editor_say(true, w::exported(&p.display().to_string())),
+            match std::fs::write(&p, body) {
+                Ok(()) => self.step_editor_say(true, if jupyter { w::exported_jupyter(&p.display().to_string(), &table) } else { w::exported(&p.display().to_string()) }),
                 Err(e) => self.step_editor_say(false, format!("Could not write {}: {e}", p.display())),
             }
         }
@@ -377,7 +390,7 @@ pub(super) fn pane_meta(pane: &Pane) -> String {
             Err(_) => String::new(),
         },
         Pane::Busy(_) => String::new(),
-        _ => crate::ui::v6::words::sqleditor::RES_META.to_string(),
+        _ => w::RES_META.to_string(),
     }
 }
 

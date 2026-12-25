@@ -25,6 +25,7 @@ pub mod pivots_inspector;
 pub mod pivots_new;
 pub mod pivots_popovers;
 pub mod pivots_promote;
+pub mod notebook;
 pub mod page_tabs;
 pub mod report;
 pub mod report_format;
@@ -39,6 +40,7 @@ pub mod ribbon;
 pub mod project_name;
 pub mod quick_analytics;
 pub mod rail;
+pub mod saved_code;
 pub mod settings;
 pub mod python_editor;
 pub mod chart_gallery;
@@ -395,6 +397,8 @@ pub mod words {
     pub mod sqleditor {
         pub const BADGE: &str = "SQL IDE";
         pub const TITLE: &str = "Polars Local SQL Editor";
+        /// What a table without saved code starts with.
+        pub const STARTER: &str = "SELECT * FROM self LIMIT 100";
         pub const IMPORT: &str = "Import .sql";
         pub const EXPORT: &str = "Export .sql";
         pub const RUN: &str = "\u{25b6} Run Query";
@@ -433,8 +437,10 @@ pub mod words {
     pub mod pyeditor {
         pub const BADGE: &str = "Python IDE";
         pub const TITLE: &str = "Polars / Pandas Script Editor";
-        pub const IMPORT: &str = "Import .py";
+        pub const RES_META: &str = "All cells, from the top";
+        pub const IMPORT: &str = "Import .py / .ipynb";
         pub const EXPORT: &str = "Export .py";
+        pub const EXPORT_JUPYTER: &str = "Export .ipynb";
         pub const HELP: &str = "Python help";
         pub const RUN: &str = "\u{25b6} Run Script";
         pub const CANCEL: &str = "\u{25a0} Cancel";
@@ -449,7 +455,7 @@ pub mod words {
             format!("Ran Python script: {first}")
         }
         pub fn ready(table: &str, rows: &str) -> String {
-            format!("Ready. The script runs on the open table \"{table}\" ({rows} rows) as df, in Python from the Python pack. Tables linked in the Model are pivotry.table(\"tab name\"). Hand back the result with pivotry.output(df).")
+            format!("Ready. The open table \"{table}\" ({rows} rows) is df, in Python from the Python pack. Tables linked in the Model are pivotry.table(\"tab name\").\n\nWhile you work, run the cells: each shows its result under it. Run Script runs all the cells from the top in a fresh Python and shows here what Save as Step would keep: what is handed to pivotry.output(...), or df.")
         }
         pub fn meta(ms: u128, total: usize, shown: usize, reused: bool) -> String {
             let again = if reused { " \u{b7} same as the last run" } else { "" };
@@ -457,6 +463,12 @@ pub mod words {
         }
         pub fn exported(path: &str) -> String {
             format!("Exported the script to {path}.")
+        }
+        pub fn exported_jupyter(path: &str, table: &str) -> String {
+            format!("Exported the notebook to {path}. To run it in Jupyter, export the table as {table}.parquet into the same folder.")
+        }
+        pub fn in_cell(cell: usize, line: usize) -> String {
+            format!(" (cell {cell} from the top, its line {line})")
         }
         pub fn imported(path: &str) -> String {
             format!("Imported {path}. Press Run Script.")
@@ -483,9 +495,76 @@ pub mod words {
         }
     }
 
+    /// The Python editor's cells.
+    pub mod notebook {
+        pub const ADD_CODE: &str = "+ Code";
+        pub const ADD_TEXT: &str = "+ Text";
+        pub const RUN_CELL: &str = "Run cell";
+        pub const RUN_ALL: &str = "Run all cells";
+        pub const STOP: &str = "Stop";
+        pub const RESTART: &str = "Restart Python";
+        pub const UNDO_DELETE: &str = "Undo delete";
+        pub const RUN_CELL_TIP: &str = "Run this cell (Shift+Enter runs it and goes to the next, Ctrl+Enter stays)";
+        pub const RUN_ALL_TIP: &str = "Run every code cell from the top, in the Python that is open";
+        pub const RESTART_TIP: &str = "Close Python and start it again: every variable is forgotten and the table is read afresh";
+        pub const NOT_RUNNING: &str = "No cell is running.";
+        pub const UP: &str = "Move up";
+        pub const DOWN: &str = "Move down";
+        pub const TO_TEXT: &str = "Make this a text cell";
+        pub const TO_CODE: &str = "Make this a code cell";
+        pub const DELETE: &str = "Delete this cell";
+        pub const EMPTY_TEXT: &str = "Text cell. Double-click to write.";
+        pub const OFF: &str = "Python starts with the first cell you run";
+        pub const STARTING: &str = "Starting Python\u{2026}";
+        pub const READY: &str = "Python is ready";
+        pub const RUNNING: &str = "Running\u{2026}";
+        pub const CLOSED: &str = "Python is closed";
+        pub const STALE: &str = "The table has changed since Python read it. Press Restart Python to use it as it is now.";
+        pub const NO_CODE: &str = "There is no code cell to run.";
+        pub fn table_meta(shown: usize, total: usize, columns: usize) -> String {
+            let first = if total > shown { format!("First {shown} of ") } else { String::new() };
+            format!("{first}{total} rows, {columns} columns")
+        }
+        pub fn error_at(line: usize, message: &str) -> String {
+            format!("Line {line}: {message}")
+        }
+    }
+
+    /// The list of saved queries and notebooks beside the SQL and Python editors.
+    pub mod savedcode {
+        pub const TITLE: &str = "Saved code";
+        pub const USED: &str = "Used in steps and charts";
+        pub const NEW: &str = "+ New";
+        pub const RENAME: &str = "Rename";
+        pub const DUPLICATE: &str = "Duplicate";
+        pub const DELETE: &str = "Delete\u{2026}";
+        pub const DELETE_NOW: &str = "Delete";
+        pub const KEEP: &str = "Keep";
+        pub const MORE: &str = "Rename, duplicate or delete";
+        pub const NOT_SAVED: &str = "New, not saved yet";
+        pub const USED_TIP: &str = "Open a copy. The step or chart itself does not change.";
+        pub const NOTE: &str = "Saved in the project file. What you type is kept by itself.";
+        pub const NOTE_NO_PROJECT: &str = "Save your work as a project to keep this code.";
+        pub fn draft(table: &str, sql: bool) -> String {
+            format!("{table} {}", if sql { "query" } else { "notebook" })
+        }
+        pub fn copy_of(name: &str) -> String {
+            format!("{name} copy")
+        }
+        pub fn step(table: &str, n: usize) -> String {
+            format!("{table}, step {n}")
+        }
+        pub fn what(sql: bool) -> &'static str {
+            if sql { "SQL query" } else { "Python notebook" }
+        }
+    }
+
     /// v6 E2: the step log editor (prototype `renderIdeModal` for 'steps', `renderStepLogSidebar`, `validateStepScript`,
     /// `replayStepLog`).
     pub mod steplog {
+        pub fn step_no(n: usize) -> String {
+            format!("Step {n}")
+        }
         pub const BADGE: &str = "Project step log";
         pub const TITLE: &str = "Every change in this project, on every page";
         pub const CHECK: &str = "\u{2713} Check";

@@ -62,8 +62,10 @@ pub struct Shell6Ui {
     /// v6 E2: the step log editor, while it is open, and where its buttons were drawn (for the tests).
     pub step_editor: Option<crate::ui::v6::step_editor::StepEditor>,
     pub step_editor_rects: Vec<(String, egui::Rect)>,
-    /// v6 P2: the Python editor's script, kept while the app runs (it goes into the project only as a step).
-    pub python_script: String,
+    /// The Python editor's cells with what they showed, and their running Python; kept while the editor is closed.
+    pub notebook: Option<crate::ui::v6::notebook::Notebook>,
+    /// The saved code each table's editor was last on, by kind and tab.
+    pub code_last: std::collections::HashMap<(bool, u64), String>,
     /// v6 P4: the Python packages dialog, while it is open.
     pub python_packages: Option<crate::ui::v6::python_packages::PackagesDialog>,
     /// v6 P6: the Python help dialog is open.
@@ -145,7 +147,8 @@ impl Default for Shell6Ui {
             report_dialog: None,
             step_editor: None,
             step_editor_rects: Vec::new(),
-            python_script: micro_parquet::python::syntax::STARTER.to_string(),
+            notebook: None,
+            code_last: Default::default(),
             python_packages: None,
             python_help: false,
             data: Default::default(),

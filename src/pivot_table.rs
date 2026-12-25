@@ -1088,9 +1088,9 @@ pub fn pivot_rows_of(steps: &[TransformStep], steps_run: usize) -> PivotRows {
                     return no(format!("a step after the pivot rounds '{}', a row field of the pivot.", column));
                 }
             }
-            TransformStep::ConvertToNumber { columns } => {
+            TransformStep::ConvertToNumber { columns } | TransformStep::ChangeType { columns, .. } => {
                 if let Some(l) = labels.iter().find(|l| columns.contains(l)) {
-                    return no(format!("a step after the pivot sets '{}', a row field of the pivot, to Number.", l));
+                    return no(format!("a step after the pivot sets '{}', a row field of the pivot, to another type.", l));
                 }
                 later_made.extend(columns.iter().cloned());
             }
@@ -1219,7 +1219,7 @@ fn track_pivot_totals(steps: &[TransformStep]) -> PivotTracking {
                     t.lost = true;
                 }
             }
-            TransformStep::ConvertToNumber { columns } => {
+            TransformStep::ConvertToNumber { columns } | TransformStep::ChangeType { columns, .. } => {
                 if columns.iter().any(|c| labels.contains(c)) {
                     t.lost = true;
                 }

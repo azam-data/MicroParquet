@@ -250,6 +250,24 @@ pub fn read_calls(text: &str) -> anyhow::Result<Vec<Call>> {
     }
 }
 
+/// The calls that can be read while the text is being typed: a line with a mistake is skipped instead of stopping. Only for
+/// showing step numbers; running or saving always uses `read_calls`.
+pub fn read_calls_while_typing(text: &str) -> Vec<Call> {
+    let mut r = Reader { text, pos: 0 };
+    let mut calls = Vec::new();
+    loop {
+        r.skip_space();
+        if r.pos >= text.len() {
+            return calls;
+        }
+        let from = r.pos;
+        match r.call() {
+            Ok(c) => calls.push(c),
+            Err(_) => r.pos = text[from..].find('\n').map_or(text.len(), |n| from + n + 1),
+        }
+    }
+}
+
 /// True when `s` can be written without quotes as a record name.
 fn is_plain_name(s: &str) -> bool {
     s.chars().next().is_some_and(is_word_start) && s.chars().all(is_word_char) && !matches!(s, "true" | "false" | "none")

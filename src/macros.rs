@@ -1073,7 +1073,17 @@ pub fn generate_python_polars_code(
                 ));
             }
             s @ (TransformStep::ChangeCase { .. } | TransformStep::TrimText { .. } | TransformStep::FormulaColumn { .. } | TransformStep::CheckTotal { .. }) => py.push_str(&crate::text_steps::python(s)),
-            s @ (crate::table_steps::table_step!()) => py.push_str(&crate::table_steps::python(s)),
+            s @ (crate::table_steps::table_step!()) => {
+                if matches!(s, TransformStep::ChangeType { .. }) {
+                    if !py.contains("def _mp_amount") {
+                        py.push_str(PY_AMOUNT_HELPER);
+                    }
+                    if !py.contains("def _mp_change_type") {
+                        py.push_str(crate::change_type::PY_CHANGE_TYPE_HELPER);
+                    }
+                }
+                py.push_str(&crate::table_steps::python(s));
+            }
             TransformStep::CleanLineBreaks { columns, trim_all } => {
                 let list = if columns.is_empty() {
                     "[c for c, t in lf.collect_schema().items() if t == pl.String]".to_string()

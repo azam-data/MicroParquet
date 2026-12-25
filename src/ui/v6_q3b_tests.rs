@@ -2,6 +2,7 @@
 //! measures that name their table or are worked out from another page, KPI cards of formula measures, Chart this result, Send
 //! to report, the status bar's Model link, and a dimmed ribbon button that now says why when pressed.
 
+use micro_parquet::change_type::PICKS;
 use crate::ui::prelude::*;
 use crate::ui::render_tests::screen;
 use crate::ui::render_tests_p4::Rig;
@@ -89,15 +90,15 @@ fn q3b_heading_menu_has_the_prototypes_lines_and_they_run() {
     // v6 T1: Fill Down and Unpivot Other Columns run; Remove refuses nothing here (no control column)
     assert_eq!(r.app.column_pick_block("Balance", ColPick::FillDown), None);
     assert_eq!(r.app.column_pick_block("Balance", ColPick::Unpivot), None);
-    assert!(r.app.column_pick_block("Balance", ColPick::ToNumber).is_some_and(|m| m.contains("not text")));
-    assert!(r.app.column_pick_block("Amount_Text", ColPick::ToNumber).is_none());
+    assert!(r.app.column_pick_block("Balance", ColPick::Type(PICKS[0])).is_some_and(|m| m.contains("already")));
+    assert!(r.app.column_pick_block("Amount_Text", ColPick::Type(PICKS[0])).is_none());
     let ctx = r.ctx.clone();
     r.app.run_column_pick(&ctx, "Balance", ColPick::FillDown);
     assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::FillDown { column }) if column == "Balance"));
     // Sort Descending, Change Type ▸ Number, Remove Column: one step each
     r.app.run_column_pick(&ctx, "Balance", ColPick::SortDesc);
     assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::SortRows { levels }) if levels.len() == 1 && levels[0].column == "Balance"), "{:?}", r.app.tabs[0].steps);
-    r.app.run_column_pick(&ctx, "Amount_Text", ColPick::ToNumber);
+    r.app.run_column_pick(&ctx, "Amount_Text", ColPick::Type(PICKS[0]));
     assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::ConvertToNumber { columns }) if columns == &vec!["Amount_Text".to_string()]));
     r.app.run_column_pick(&ctx, "Segment_Code", ColPick::Remove);
     assert!(matches!(r.app.tabs[0].steps.last(), Some(TransformStep::SelectAndReorderColumns { cols }) if !cols.contains(&"Segment_Code".to_string()) && cols.len() == 4));
@@ -113,7 +114,7 @@ fn q3b_heading_menu_has_the_prototypes_lines_and_they_run() {
 fn q3b_text_to_number_on_words_stops_and_names_the_value() {
     let mut r = rig("q3b_to_number");
     let ctx = r.ctx.clone();
-    r.app.run_column_pick(&ctx, "Branch", ColPick::ToNumber);
+    r.app.run_column_pick(&ctx, "Branch", ColPick::Type(PICKS[0]));
     pump(&mut r, "the step runs", &|r| r.app.tabs[0].page_error.is_some());
     let e = r.app.tabs[0].page_error.clone().unwrap_or_default();
     assert!(e.contains("'Branch' has 'Gulshan' in row 1") && e.contains("no value was turned blank"), "{e}");
