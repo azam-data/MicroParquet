@@ -229,8 +229,10 @@ pub fn export_layout_pdf(title: &str, l: &ChartLayout, dest: &std::path::Path) -
 }
 
 fn circle(c: Pos2, r: f32) -> Vec<Pos2> {
-    (0..24).map(|k| {
-        let a = std::f32::consts::TAU * k as f32 / 24.0;
+    // a large ring (a donut's) needs more sides than a dot to look round
+    let sides = (r * 2.0).clamp(24.0, 180.0) as usize;
+    (0..sides).map(|k| {
+        let a = std::f32::consts::TAU * k as f32 / sides as f32;
         Pos2::new(c.x + r * a.cos(), c.y + r * a.sin())
     }).collect()
 }

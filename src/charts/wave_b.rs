@@ -327,7 +327,7 @@ pub fn wave_b_echarts_option(chart: &WaveBChart, dark: bool) -> JsonValue {
 pub fn layout_wave_b(chart: &WaveBChart, width: f32, height: f32, dark: bool) -> ChartLayout {
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width.max(240.0), height.max(180.0)));
     let mut out = blank_layout(rect, dark);
-    let pal = active_palette(dark);
+    let pal = super::wave_a::drawing_palette(dark);
     let ink = rgb32(pal.text.primary);
     let muted = rgb32(pal.text.secondary);
     let good = rgb32(pal.status.good.fg);

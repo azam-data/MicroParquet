@@ -75,11 +75,37 @@ pub fn pin_validated_palette_for_tests() {
     VALIDATED_PALETTE_PINNED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+thread_local! {
+    /// The colours of the slide deck being drawn (`with_deck_palette`).
+    static DECK_PALETTE: std::cell::Cell<Option<[u32; 8]>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` with the charts in a deck's eight colours, on this thread only: what a slide, its PowerPoint chart and its PDF draw with.
+/// A colour picked by hand for a name, and the house colours, still come first.
+pub fn with_deck_palette<R>(palette: [u32; 8], f: impl FnOnce() -> R) -> R {
+    struct Back(Option<[u32; 8]>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            DECK_PALETTE.with(|p| p.set(self.0));
+        }
+    }
+    let _back = Back(DECK_PALETTE.with(|p| p.replace(Some(palette))));
+    f()
+}
+
+/// The deck's colours while a slide is drawn.
+pub fn deck_palette() -> Option<[u32; 8]> {
+    DECK_PALETTE.with(|p| p.get())
+}
+
 /// Returns the series colour for `slot`. MicroParquet keeps the validated 8-colour palette until a custom theme is picked; Pivotry
 /// always follows its theme (R8), so its first series is the brand colour (teal by default) like the rest of the app.
 pub fn series_colour(slot: usize, dark: bool) -> Option<u32> {
     if slot >= SLOTS {
         return None;
+    }
+    if let Some(p) = deck_palette() {
+        return Some(p[slot % p.len()]);
     }
     if crate::design::is_custom_theme_active() || (!crate::edition::HAS_BANKING && !VALIDATED_PALETTE_PINNED.load(std::sync::atomic::Ordering::Relaxed)) {
         let pal = crate::design::active_palette(dark);
@@ -461,6 +487,8 @@ pub mod proto {
     pub const PAD_B: f32 = 52.0;
     /// The value axis runs to 1.15 × the largest value (1.12 on horizontal bars).
     pub const HEADROOM: f64 = 1.15;
+    /// On a slide a combo's bars leave this much room for its line and the line's values.
+    pub const COMBO_ROOM: f64 = 1.35;
     pub const HEADROOM_BAR: f64 = 1.12;
     /// `barW = Math.min(48, stepX * 0.56)`, `rx="4"`, at least 3 high.
     pub const BAR_MAX_W: f32 = 48.0;

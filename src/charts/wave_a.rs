@@ -15,6 +15,17 @@ fn rgb32(c: Rgb) -> Color32 {
     Color32::from_rgb(c.r, c.g, c.b)
 }
 
+/// The app's light or dark colours, with the deck's while a slide is drawn (`tokens::with_deck_palette`).
+pub(crate) fn drawing_palette(dark: bool) -> crate::design::Palette {
+    let mut pal = active_palette(dark);
+    if let Some(deck) = super::tokens::deck_palette() {
+        let of = |c: u32| Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8);
+        pal.brand.brand = of(deck[0]);
+        pal.data.series = deck.map(of);
+    }
+    pal
+}
+
 fn rgba32(c: Rgb, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, a)
 }
@@ -171,7 +182,7 @@ pub(crate) fn ring_tris(c: Pos2, r_out: f32, r_in: f32, f0: f32, f1: f32) -> Vec
 /// Lays out any OB3b Wave A chart into a native `ChartLayout` using DS1 palette tokens.
 pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout {
     let mut out = blank_layout(rect, dark);
-    let pal = active_palette(dark);
+    let pal = drawing_palette(dark);
     let ink = rgb32(pal.text.primary);
     let ink2 = rgb32(pal.text.secondary);
     let grid = rgba32(pal.lines.border_subtle, 155);
@@ -462,7 +473,7 @@ pub fn layout_wave_a(chart: &WaveAChart, rect: Rect, dark: bool) -> ChartLayout 
 
 /// Generates an ECharts JSON option for any OB3b Wave A chart using the active DS1 palette.
 pub fn wave_a_echarts_option(chart: &WaveAChart, dark: bool) -> JsonValue {
-    let pal = active_palette(dark);
+    let pal = drawing_palette(dark);
     let colors: Vec<String> = pal.data.series.iter().map(|c| c.hex()).collect();
     match chart {
         WaveAChart::Combo { title, categories, bar_label, bar_values, line_label, line_values } => json!({

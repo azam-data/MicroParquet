@@ -117,7 +117,9 @@ impl LabelPlan {
 /// The note under a chart that left labels out (v6 V2, the prototype's words): "3 labels hidden to avoid overlap · point to a
 /// bar for its value".
 pub fn dropped_note(n: usize) -> Option<String> {
-    (n > 0).then(|| format!("{} label{} {} \u{b7} point to a bar for its value", n, if n == 1 { "" } else { "s" }, HIDDEN_WORDS))
+    // nobody can point at a printed slide
+    let hint = if super::tokens::deck_palette().is_some() { "" } else { " \u{b7} point to a bar for its value" };
+    (n > 0).then(|| format!("{} label{} {}{}", n, if n == 1 { "" } else { "s" }, HIDDEN_WORDS, hint))
 }
 
 /// The words of the note that says labels were left out.

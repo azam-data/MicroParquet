@@ -70,6 +70,7 @@ fn ob3a_five_level_nested_pivot_indents_all_five_levels_and_exports() {
         nested: Some(nested),
         notes: vec![],
         kinds: vec![],
+        shape: Default::default(),
     }));
 
     let pdf_path = std::env::temp_dir().join("mp_ob3a_5level_pivot.pdf");

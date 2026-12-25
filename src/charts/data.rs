@@ -6,7 +6,7 @@ use super::spec::{ChartAgg, ChartSpec, Transform, WaterfallMode};
 use anyhow::{bail, Result};
 
 /// One measure's numbers, in the shape of the chart's categories and series.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct MeasureData {
     pub name: String,
     /// `[series][category]`; `None` where the group has no value.
@@ -16,14 +16,14 @@ pub struct MeasureData {
 }
 
 /// One small multiple: the facet value and its own chart table.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FacetData {
     pub name: String,
     pub data: Box<ChartData>,
 }
 
 /// One point of a scatter or bubble chart.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ScatterPoint {
     pub x: f64,
     pub y: f64,
@@ -33,7 +33,7 @@ pub struct ScatterPoint {
 }
 
 /// A histogram: equal bins from the 1st to the 99th percentile (as in the Phase 5 column inspector).
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Histogram {
     /// `bins + 1` edges.
     pub edges: Vec<f64>,
@@ -44,7 +44,7 @@ pub struct Histogram {
 }
 
 /// The five numbers of a box plot (whiskers reach the furthest value within 1.5 × the interquartile range).
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct BoxStat {
     pub category: String,
     pub n: u64,
@@ -59,7 +59,7 @@ pub struct BoxStat {
 }
 
 /// The calculated chart. The primary measure is `values` / `rows`; further measures are in `extra`.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct ChartData {
     pub spec: ChartSpec,
     /// In chart order; "Other" (when there is one) is last.

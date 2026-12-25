@@ -208,7 +208,7 @@ pub fn resolve(chart: &SavedExtendedChart, cols: &[(String, DataType)], roles: &
 // ------------------------------------------------------------------------------------------------ the numbers
 
 /// The category forms' numbers.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct ExtractedPairs {
     pub cats: Vec<String>,
     pub v1: Vec<f64>,
@@ -221,14 +221,14 @@ pub struct ExtractedPairs {
 }
 
 /// A form's drawing, without its title.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Drawing {
     A(WaveAChart),
     B(WaveBChart),
 }
 
 /// The numbers of an extended chart: what the studio, a tile, the report and the exports draw.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ExtendedData {
     pub chart: SavedExtendedChart,
     pub pairs: ExtractedPairs,
