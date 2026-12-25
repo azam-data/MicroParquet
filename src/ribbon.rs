@@ -491,8 +491,8 @@ mod tests {
         let reach = reachable_commands();
         let kinds = crate::models::step_kind_names();
         // 26 kinds in MicroParquet (the plan's count) and 16 in Pivotry, plus the Python step (v6 P2) and the case, trim,
-        // formula column and check total steps (v6 G3a); `Unavailable` (another edition's step) is made by no one
-        assert_eq!(kinds.len(), if cfg!(feature = "banking") { 43 } else { 33 }, "{kinds:?}");
+        // formula column and check total steps (v6 G3a), and Change Type; `Unavailable` (another edition's step) is made by no one
+        assert_eq!(kinds.len(), if cfg!(feature = "banking") { 44 } else { 34 }, "{kinds:?}");
         for k in kinds {
             let id = step_kind_command(k).unwrap_or_else(|| panic!("step kind {k} has no way in from the ribbon"));
             assert!(reach.contains(&id), "step kind {k}: {id:?} is not on the ribbon");
