@@ -1,10 +1,10 @@
 //! The shell's pages, Author/Viewer mode and the studio insert guard, for both Pivotry and MicroParquet.
 //!
-//! Rail flow (v6 S1, nine pages):
+//! Rail flow (v6 S1, and Slides since):
 //! - Home
 //! - Prepare: Data, Model, Measures
 //! - Analyse: Pivots, Visuals, KPIs
-//! - Present: Dashboard, Report
+//! - Present: Dashboard, Report, Slides
 
 use crate::dashboard::DashItemKind;
 use serde::{Deserialize, Serialize};

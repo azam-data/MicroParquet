@@ -414,7 +414,7 @@ pub const COMMANDS: &[Command] = &[
     #[cfg(not(feature = "banking"))]
     c(I::About, "About Pivotry", G::Help, "version data folder path", N::Nothing),
     c(I::Settings, "Settings\u{2026}", G::Workspace, "preferences options units numbers decimals crore display calendar fiscal colours sort lists toolbar panels", N::Nothing),
-    // the rail's nine pages, with the prototype's names (v6 S4)
+    // the rail's pages, with the prototype's names (v6 S4)
     c(I::GoHome, "Go to Home", G::Workspace, "start open recent project import stack batch welcome switch page", N::Nothing),
     c(I::GoData, "Go to Data", G::Workspace, "source files steps sql columns tables grid switch page", N::Nothing),
     c(I::GoModel, "Go to Model", G::Workspace, "relationships links key check calendar as of star schema switch page", N::Nothing),

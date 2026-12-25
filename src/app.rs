@@ -811,7 +811,7 @@ impl MicroParquetApp {
         self.render_right_panel(ui);
         theme::set_central_area(ctx, ui.available_rect_before_wrap());
 
-        // Central workspace: the shell's nine pages (Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report).
+        // Central workspace: the shell's pages (Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report, Slides).
         let tk = theme::active_tokens(self.dark_mode);
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_CENTRAL))
