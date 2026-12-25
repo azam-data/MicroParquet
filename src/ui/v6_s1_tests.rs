@@ -52,13 +52,13 @@ impl Rig {
 }
 
 #[test]
-fn s1_the_rail_has_nine_pages_in_three_groups_and_viewer_keeps_dashboard_kpis_and_report() {
+fn s1_the_rail_has_ten_pages_in_three_groups_and_viewer_keeps_dashboard_kpis_report_and_slides() {
     let labels: Vec<&str> = Panel6::ALL.iter().map(|p| p.label()).collect();
-    assert_eq!(labels, ["Home", "Data", "Model", "Measures", "Pivots", "Visuals", "KPIs", "Dashboard", "Report"]);
+    assert_eq!(labels, ["Home", "Data", "Model", "Measures", "Pivots", "Visuals", "KPIs", "Dashboard", "Report", "Slides"]);
     let analyse: Vec<Panel6> = Panel6::ALL.into_iter().filter(|p| p.group() == RailGroup::Analyse).collect();
     assert_eq!(analyse, [Panel6::Pivots, Panel6::Visuals, Panel6::Kpis]);
     let viewer: Vec<Panel6> = Panel6::ALL.into_iter().filter(|p| p.visible_in(AppMode::Viewer)).collect();
-    assert_eq!(viewer, [Panel6::Kpis, Panel6::DashboardStudio, Panel6::ReportStudio]);
+    assert_eq!(viewer, [Panel6::Kpis, Panel6::DashboardStudio, Panel6::ReportStudio, Panel6::Slides]);
 }
 
 #[test]

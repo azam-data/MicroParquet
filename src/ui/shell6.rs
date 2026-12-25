@@ -25,6 +25,8 @@ pub struct Shell6UndoSnapshot {
     pub model: Option<crate::ui::change::ModelUndoState>,
     /// v6 V1: every visual's chart (chart tab id, spec) as it was (`None`: this step did not touch the visuals).
     pub visuals: Option<Vec<(u64, micro_parquet::charts::spec::ChartSpec)>>,
+    /// The project's decks as they were (`None`: this step did not touch them).
+    pub slides: Option<micro_parquet::slides::SlideBook>,
 }
 
 #[derive(Debug)]
@@ -113,6 +115,9 @@ pub struct Shell6Ui {
     /// v6 V1: the Visuals page (inspector tab, field list, the boxes being typed in, the pop-out).
     pub visuals_page: crate::ui::v6::visuals_inspector::VisualsPageUi,
     pub kpis_page: crate::ui::v6::kpis::KpisPageUi,
+    /// The project's decks, and what the Slides page holds while it is open.
+    pub slides: micro_parquet::slides::SlideBook,
+    pub slides_page: crate::ui::v6::slides::SlidesPageUi,
     pub report_live_values: std::collections::HashMap<String, String>,
     pub report_live_sig: String,
     pub report_live_loading: bool,
@@ -180,6 +185,8 @@ impl Default for Shell6Ui {
             pivots_page: Default::default(),
             visuals_page: Default::default(),
             kpis_page: Default::default(),
+            slides: Default::default(),
+            slides_page: Default::default(),
             report_live_values: std::collections::HashMap::new(),
             report_live_sig: String::new(),
             report_live_loading: false,
@@ -201,6 +208,7 @@ impl Shell6Ui {
             dashboard: None,
             model: None,
             visuals: None,
+            slides: None,
         }
     }
 
@@ -365,7 +373,7 @@ pub fn view_for_panel(p: Panel6) -> Option<View> {
         Panel6::Model => Some(View::Model),
         Panel6::Visuals => Some(View::Report),
         Panel6::DashboardStudio => Some(View::Dashboard),
-        Panel6::Home | Panel6::Measures | Panel6::Pivots | Panel6::Kpis | Panel6::ReportStudio => None,
+        Panel6::Home | Panel6::Measures | Panel6::Pivots | Panel6::Kpis | Panel6::ReportStudio | Panel6::Slides => None,
     }
 }
 

@@ -20,6 +20,7 @@ pub enum RailIcon {
     Kpis,
     Dashboard,
     Report,
+    Slides,
     AskAi,
 }
 
@@ -34,6 +35,7 @@ pub fn panel_icon(p: Panel6) -> RailIcon {
         Panel6::Kpis => RailIcon::Kpis,
         Panel6::DashboardStudio => RailIcon::Dashboard,
         Panel6::ReportStudio => RailIcon::Report,
+        Panel6::Slides => RailIcon::Slides,
     }
 }
 
@@ -49,6 +51,7 @@ pub fn panel_tip(p: Panel6) -> &'static str {
         Panel6::Kpis => "KPI cards",
         Panel6::DashboardStudio => "Dashboard Studio",
         Panel6::ReportStudio => "Report Studio",
+        Panel6::Slides => "Slides",
     }
 }
 
@@ -114,6 +117,14 @@ pub fn paint_rail_icon(p: &egui::Painter, r: egui::Rect, icon: RailIcon, colour:
             line(&[(14.0, 2.0), (14.0, 8.0), (20.0, 8.0)]);
             line(&[(9.0, 13.0), (15.0, 13.0)]);
             line(&[(9.0, 17.0), (15.0, 17.0)]);
+        }
+        RailIcon::Slides => {
+            rect(3.0, 4.0, 18.0, 12.0, 1.5);
+            line(&[(12.0, 16.0), (12.0, 19.0)]);
+            line(&[(8.0, 21.0), (12.0, 19.0), (16.0, 21.0)]);
+            line(&[(7.5, 12.5), (7.5, 10.5)]);
+            line(&[(12.0, 12.5), (12.0, 7.5)]);
+            line(&[(16.5, 12.5), (16.5, 9.0)]);
         }
         RailIcon::AskAi => {
             closed(&[(12.0, 3.0), (13.9, 8.1), (19.0, 10.0), (13.9, 11.9), (12.0, 17.0), (10.1, 11.9), (5.0, 10.0), (10.1, 8.1)]);

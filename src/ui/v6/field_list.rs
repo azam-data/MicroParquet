@@ -99,10 +99,16 @@ pub(crate) fn drop_on(ui: &egui::Ui, rect: egui::Rect, radius: f32, m: &Mc) -> O
 
 /// The name of what is dragged, at the pointer.
 pub(crate) fn drag_label(ctx: &egui::Context, m: &Mc) {
-    let (Some(d), Some(at)) = (egui::DragAndDrop::payload::<Drag>(ctx), ctx.input(|i| i.pointer.interact_pos())) else { return };
+    if let Some(d) = egui::DragAndDrop::payload::<Drag>(ctx) {
+        label_at_pointer(ctx, &d.label, m);
+    }
+}
+
+pub(crate) fn label_at_pointer(ctx: &egui::Context, label: &str, m: &Mc) {
+    let Some(at) = ctx.input(|i| i.pointer.interact_pos()) else { return };
     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
     egui::Area::new(egui::Id::unique("field_drag_label")).order(egui::Order::Tooltip).interactable(false).fade_in(false).fixed_pos(at + theme::FIELD_DRAG_OFFSET).show(ctx, |ui| {
-        let g = galley(ui, &d.label, theme::PIV_CHIP_TEXT, theme::family_medium(), m.c.accent, None);
+        let g = galley(ui, label, theme::PIV_CHIP_TEXT, theme::family_medium(), m.c.accent, None);
         let (r, _) = ui.allocate_exact_size(g.size() + 2.0 * theme::PIV_CHIP_PAD, egui::Sense::hover());
         ui.painter().rect(r, egui::epaint::CornerRadiusF32::same(theme::PIV_CHIP_RADIUS), m.c.accent_soft, theme::line(m.c.accent), egui::StrokeKind::Inside);
         ui.painter().galley(r.min + theme::PIV_CHIP_PAD, g, m.c.accent);

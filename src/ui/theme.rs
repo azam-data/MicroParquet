@@ -1965,6 +1965,7 @@ pub use crate::ui::theme_visuals::*;
 pub use crate::ui::theme_kpis::*;
 /// v6 R1: the Report page sizes and paper colours (`REP_*`).
 pub use crate::ui::theme_report::*;
+pub use crate::ui::theme_slides::*;
 /// v6 B1: the Dashboard page sizes (`DASH_*`).
 pub use crate::ui::theme_dashboard::*;
 /// The Sources and next month page sizes (`SRC_*`).

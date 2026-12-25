@@ -330,6 +330,7 @@ pub mod theme_measures;
 pub mod theme_pdf;
 pub mod theme_pivots;
 pub mod theme_report;
+pub mod theme_slides;
 pub mod theme_sources;
 pub mod theme_steps;
 pub mod theme_steplog;

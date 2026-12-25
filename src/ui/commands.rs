@@ -139,6 +139,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::GoMeasures => ph::CALCULATOR,
         CommandId::GoKpis => ph::GAUGE,
         CommandId::GoReport => ph::FILE_TEXT,
+        CommandId::GoSlides => ph::PRESENTATION_CHART,
         CommandId::ImportPdf => ph::FILE_PDF,
         CommandId::AutoExplore => ph::LIGHTNING,
         CommandId::WhatsNew => ph::INFO,
@@ -561,6 +562,7 @@ impl MicroParquetApp {
             CommandId::GoKpis => self.activate_panel6(Panel6::Kpis),
             CommandId::GoDashboard => self.activate_panel6(Panel6::DashboardStudio),
             CommandId::GoReport => self.activate_panel6(Panel6::ReportStudio),
+            CommandId::GoSlides => self.activate_panel6(Panel6::Slides),
             CommandId::ImportPdf => self.open_pdf_wizard(),
             CommandId::AutoExplore => {
                 self.explore_tab(self.table_to_explore().unwrap_or(self.active_tab));

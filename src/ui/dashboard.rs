@@ -67,6 +67,16 @@ pub enum PageAct {
     OpenSource(String),
 }
 
+/// Writes debug text straight into a hash, with no string in between.
+pub(crate) struct HashWriter<'a>(pub(crate) &'a mut std::collections::hash_map::DefaultHasher);
+
+impl std::fmt::Write for HashWriter<'_> {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        std::hash::Hasher::write(self.0, s.as_bytes());
+        Ok(())
+    }
+}
+
 /// One item's latest numbers.
 #[derive(Default, Clone)]
 pub struct ItemView {
@@ -398,14 +408,6 @@ impl MicroParquetApp {
         use std::fmt::Write as _;
         use std::hash::{Hash, Hasher};
 
-        struct HashWriter<'a>(&'a mut DefaultHasher);
-        impl std::fmt::Write for HashWriter<'_> {
-            fn write_str(&mut self, s: &str) -> std::fmt::Result {
-                self.0.write(s.as_bytes());
-                Ok(())
-            }
-        }
-
         let dash = self.project.dashboard.as_ref()?;
         let page_idx = self.dashboard_ui.page.min(dash.pages.len().saturating_sub(1));
         let page = dash.pages.get(page_idx)?;
@@ -417,24 +419,31 @@ impl MicroParquetApp {
         let _ = write!(HashWriter(&mut h), "{:?}", page.items);
         let _ = write!(HashWriter(&mut h), "{:?}", page.filters);
         let _ = write!(HashWriter(&mut h), "{:?}", page.state);
-        self.project.keys.len().hash(&mut h);
-        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.measures);
-        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.as_of);
-        let _ = write!(HashWriter(&mut h), "{:?}", self.project.model.what_if.scope());
-        self.tabs.len().hash(&mut h);
+        self.dash_inputs_hash(&mut h);
+        Some(h.finish())
+    }
+
+    /// What every item reads besides itself: the tables with their steps, the chart tabs, the measures and the as-of date.
+    pub(crate) fn dash_inputs_hash(&self, h: &mut std::collections::hash_map::DefaultHasher) {
+        use std::fmt::Write as _;
+        use std::hash::Hash;
+        self.project.keys.len().hash(h);
+        let _ = write!(HashWriter(h), "{:?}", self.project.model.measures);
+        let _ = write!(HashWriter(h), "{:?}", self.project.model.as_of);
+        let _ = write!(HashWriter(h), "{:?}", self.project.model.what_if.scope());
+        self.tabs.len().hash(h);
         for t in &self.tabs {
-            t.id.hash(&mut h);
-            t.exec_steps.hash(&mut h);
-            t.steps.len().hash(&mut h);
-            t.title.hash(&mut h);
-            let _ = write!(HashWriter(&mut h), "{:?}", t.source);
+            t.id.hash(h);
+            t.exec_steps.hash(h);
+            t.steps.len().hash(h);
+            t.title.hash(h);
+            let _ = write!(HashWriter(h), "{:?}", t.source);
             let n = t.exec_steps.min(t.steps.len());
-            let _ = write!(HashWriter(&mut h), "{:?}", &t.steps[..n]);
+            let _ = write!(HashWriter(h), "{:?}", &t.steps[..n]);
             if let Some(ct) = self.chart_tabs.get(&t.id) {
-                let _ = write!(HashWriter(&mut h), "{:?}", ct);
+                let _ = write!(HashWriter(h), "{:?}", ct);
             }
         }
-        Some(h.finish())
     }
 
     /// Called every frame: the items of the open page and the values of its filters are calculated again when what they read changed.
@@ -463,22 +472,9 @@ impl MicroParquetApp {
             if matches!(item.kind, DashItemKind::Text(_) | DashItemKind::Image(_)) {
                 continue;
             }
-            let view = self.dashboard_ui.items.entry(item.id.clone()).or_default().clone();
             let Ok(res) = self.dash_resolve(item) else { continue };
             let (picks, _) = self.dash_picks_for(page, res.data_tab.as_deref(), &item.id);
-            let drill: Vec<String> = page.state.drill_of(&item.id).to_vec();
-            let sig = self.dash_item_sig(&res, &picks, &drill);
-            if view.sig == sig || view.pending.as_deref() == Some(sig.as_str()) {
-                continue;
-            }
-            let req = ItemRequest { item_id: item.id.clone(), source: res.source, picks, drill, temp_dir: self.paths.temp_dir.clone() };
-            if let Some(v) = self.dashboard_ui.items.get_mut(&item.id) {
-                v.pending = Some(sig.clone());
-                v.scale = res.scale;
-            }
-            let scope = scope_of(&item.id);
-            self.dashboard_ui.scopes.insert(scope, item.id.clone());
-            self.jobs.submit(JobKey::tab(JobKind::DashItem, scope), "Calculating the dashboard item", false, move |ctx| dash_item_job(req, sig, ctx));
+            self.dash_request(&item.id, res, picks, page.state.drill_of(&item.id).to_vec());
         }
         for f in &page.filters {
             let Some(idx) = self.dash_index_of_key(&f.tab) else { continue };
@@ -497,6 +493,21 @@ impl MicroParquetApp {
             self.dashboard_ui.scopes.insert(scope, f.id.clone());
             self.jobs.submit(JobKey::tab(JobKind::DashValues, scope), "Reading the values of the filter", false, move |ctx| dash_values_job(base, steps, filter, sig, temp, ctx));
         }
+    }
+
+    /// Asks the worker for one item's numbers when the ones there are out of date; they land in `dashboard_ui.items` under `id`.
+    pub(crate) fn dash_request(&mut self, id: &str, res: Resolved, picks: Vec<(PageFilter, Vec<String>)>, drill: Vec<String>) {
+        let sig = self.dash_item_sig(&res, &picks, &drill);
+        let view = self.dashboard_ui.items.entry(id.to_string()).or_default();
+        if view.sig == sig || view.pending.as_deref() == Some(sig.as_str()) {
+            return;
+        }
+        view.pending = Some(sig.clone());
+        view.scale = res.scale;
+        let req = ItemRequest { item_id: id.to_string(), source: res.source, picks, drill, temp_dir: self.paths.temp_dir.clone() };
+        let scope = scope_of(id);
+        self.dashboard_ui.scopes.insert(scope, id.to_string());
+        self.jobs.submit(JobKey::tab(JobKind::DashItem, scope), "Calculating the dashboard item", false, move |ctx| dash_item_job(req, sig, ctx));
     }
 
     /// DS6.2: Generates an offline, reconciled starter dashboard from tab `idx` with 1-step undo. R2: the profile is worked out

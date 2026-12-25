@@ -91,6 +91,14 @@ impl MicroParquetApp {
         self.send_visual(&v, to_dashboard);
     }
 
+    /// "Send to Slides" from the Visuals or Pivots page: the same tab, on a new last slide.
+    pub(crate) fn send_tab_to_slides(&mut self, id: u64) {
+        let Some(title) = self.tabs.iter().find(|t| t.id == id).map(|t| t.title.clone()) else { return };
+        let key = self.model_ensure_key(id);
+        let kind = if self.chart_tabs.contains_key(&id) { DashItemKind::Chart(key) } else { DashItemKind::Pivot(key) };
+        self.send_to_slides(kind, &title);
+    }
+
     /// "Send to ▸ Report": a new block after the selected one (else at the end). A saved extended chart must name its table and
     /// columns (it does once it was saved or added to a dashboard with the table open); a form the PDF can't draw is refused here.
     pub(crate) fn send_visual_to_report(&mut self, v: &VisualRef) -> Result<String, String> {

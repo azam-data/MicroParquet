@@ -24,6 +24,10 @@ pub enum Kind {
 pub enum PictureAt {
     Dashboard { page: String, item: String },
     ReportLogo,
+    /// The logo of a deck of the Slides page.
+    DeckLogo { deck: String },
+    /// A picture on a slide.
+    Slide { item: String },
 }
 
 /// The result of checking next month's place of one row.
@@ -125,6 +129,18 @@ pub fn rows(project: &Project, project_dir: &Path) -> Vec<Row> {
     }
     if let Some(spec) = project.report_design.as_ref().and_then(|r| r.logo.as_ref()) {
         picture(spec, PictureAt::ReportLogo, "Report logo".to_string());
+    }
+    for d in &project.slides.decks {
+        if let Some(spec) = &d.logo {
+            picture(spec, PictureAt::DeckLogo { deck: d.id.clone() }, format!("Logo of the deck {}", d.name));
+        }
+        for s in &d.slides {
+            for (_, it) in s.items() {
+                if let crate::slides::What::Item(DashItemKind::Image(spec)) = &it.what {
+                    picture(spec, PictureAt::Slide { item: it.id.clone() }, format!("Deck {}", d.name));
+                }
+            }
+        }
     }
     out
 }
@@ -250,6 +266,17 @@ fn put_picture(project: &mut Project, at: &PictureAt, spec: ImageSpec) {
                 r.logo = Some(spec);
             }
         }
+        PictureAt::DeckLogo { deck } => {
+            if let Some(d) = project.slides.decks.iter_mut().find(|d| &d.id == deck) {
+                d.logo = Some(spec);
+            }
+        }
+        PictureAt::Slide { item } => {
+            let found = project.slides.decks.iter_mut().flat_map(|d| d.slides.iter_mut()).flat_map(|s| s.items.iter_mut().flatten()).find(|i| &i.id == item);
+            if let Some(i) = found {
+                i.what = crate::slides::What::Item(DashItemKind::Image(spec));
+            }
+        }
     }
 }
 
@@ -261,7 +288,9 @@ pub fn worked_out_again(project: &Project) -> Vec<(&'static str, usize)> {
     let measures = project.model.measures.len() + project.model.formula_measures.len();
     let (pages, cards) = project.dashboard.as_ref().map(|d| (d.pages.len(), d.pages.iter().map(|p| p.items.len()).sum())).unwrap_or((0, 0));
     let blocks = project.report_design.as_ref().map(|r| r.blocks.len()).unwrap_or(0);
-    [("Tables and pivots", tables), ("Charts", charts), ("Measures", measures), ("Dashboard pages", pages), ("Dashboard cards", cards), ("Report blocks", blocks)].into_iter().filter(|(_, n)| *n > 0).collect()
+    // a frozen deck keeps its numbers
+    let slides = project.slides.decks.iter().filter(|d| d.frozen.is_none()).map(|d| d.slides.len()).sum();
+    [("Tables and pivots", tables), ("Charts", charts), ("Measures", measures), ("Dashboard pages", pages), ("Dashboard cards", cards), ("Report blocks", blocks), ("Slides", slides)].into_iter().filter(|(_, n)| *n > 0).collect()
 }
 
 /// A table's size before and after, for the confirmation.

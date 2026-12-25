@@ -201,6 +201,14 @@ impl MicroParquetApp {
         self.apply(Change::pages(Panel6::DashboardStudio, label, snap));
     }
 
+    /// A change to the decks (`before`: as they were).
+    pub(crate) fn apply_slides_change(&mut self, label: impl Into<String>, before: micro_parquet::slides::SlideBook) {
+        let mut snap = self.shell6.capture_undo_snapshot();
+        snap.slides = Some(before);
+        self.project.dirty = true;
+        self.apply(Change::pages(Panel6::Slides, label, snap));
+    }
+
     /// v6 M1: the model's links, as-of date and calendar settings as they are now.
     pub(crate) fn model_undo_state(&self) -> ModelUndoState {
         let m = &self.project.model;

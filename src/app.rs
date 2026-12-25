@@ -842,6 +842,10 @@ impl MicroParquetApp {
                             self.render_report_page6(ui);
                             return;
                         }
+                        micro_parquet::shell6::Panel6::Slides => {
+                            self.render_slides_page(ui);
+                            return;
+                        }
                         // R6: the Dashboard panel before a project is open says so, instead of showing the data tab
                         micro_parquet::shell6::Panel6::DashboardStudio if self.ws.view != micro_parquet::workspace::View::Dashboard => {
                             let hint = micro_parquet::workspace::dashboard_needs_project_hint();
@@ -1545,8 +1549,8 @@ impl MicroParquetApp {
         }
         let as_of_col = self.report_as_of_column().ok();
         if let Some(tab) = self.report_data_tab_index().and_then(|i| self.tabs.get(i)) {
-            // R13: also with no measures, for the as-of date the report's header reads from the data
-            if !self.project.model.formula_measures.is_empty() || !self.shell6.report.blocks.is_empty() {
+            // R13: also with no measures, for the as-of date the report's header (and the footer of the slides) reads from the data
+            if !self.project.model.formula_measures.is_empty() || !self.shell6.report.blocks.is_empty() || self.shell6.active_panel == micro_parquet::shell6::Panel6::Slides {
                 let n = tab.exec_steps.min(tab.steps.len());
                 let sig = format!("{}:{}:{}:{:?}:{:?}:{:?}", tab.id, n, tab.total_rows, &tab.steps[..n], self.project.model.formula_measures, as_of_col);
                 if self.shell6.report_live_sig != sig && !self.shell6.report_live_loading {

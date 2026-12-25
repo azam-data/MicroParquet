@@ -276,7 +276,7 @@ fn check(ui: &egui::Ui, r: egui::Rect, on: bool, m: &Mc) {
 /// A labelled range (`flex justify-between text-[11px] mb-1` over `<input type="range" class="w-full accent-[var(--accent)]">`): the
 /// label in muted semibold, the value in bold mono, the track and thumb. Returns the new value while it is dragged or clicked.
 #[allow(clippy::too_many_arguments)]
-fn slider(ui: &mut egui::Ui, w: f32, id: &str, label: &str, value_text: &str, value: f32, min: f32, max: f32, step: f32, m: &Mc, rects: &mut Vec<(String, egui::Rect)>) -> Option<f32> {
+pub(crate) fn slider(ui: &mut egui::Ui, w: f32, id: &str, label: &str, value_text: &str, value: f32, min: f32, max: f32, step: f32, m: &Mc, rects: &mut Vec<(String, egui::Rect)>) -> Option<f32> {
     let c = &m.c;
     let lg = galley(ui, label, theme::DASH_INSP_SLIDER_TEXT, theme::family_semibold(), c.muted, None);
     let vg = galley(ui, value_text, theme::DASH_INSP_SLIDER_TEXT, theme::family_mono_semibold(), c.text, None);

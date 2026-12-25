@@ -48,11 +48,13 @@ pub enum Panel6 {
     Kpis,
     DashboardStudio,
     ReportStudio,
+    /// The Slides page: PowerPoint decks from the project's charts, tables and KPI cards.
+    Slides,
 }
 
 impl Panel6 {
-    /// The nine pages, in rail order.
-    pub const ALL: [Panel6; 9] = [
+    /// The ten pages, in rail order.
+    pub const ALL: [Panel6; 10] = [
         Panel6::Home,
         Panel6::Data,
         Panel6::Model,
@@ -62,6 +64,7 @@ impl Panel6 {
         Panel6::Kpis,
         Panel6::DashboardStudio,
         Panel6::ReportStudio,
+        Panel6::Slides,
     ];
 
     pub fn label(self) -> &'static str {
@@ -75,6 +78,7 @@ impl Panel6 {
             Panel6::Kpis => "KPIs",
             Panel6::DashboardStudio => "Dashboard",
             Panel6::ReportStudio => "Report",
+            Panel6::Slides => "Slides",
         }
     }
 
@@ -83,7 +87,7 @@ impl Panel6 {
             Panel6::Home => RailGroup::Top,
             Panel6::Data | Panel6::Model | Panel6::Measures => RailGroup::Prepare,
             Panel6::Pivots | Panel6::Visuals | Panel6::Kpis => RailGroup::Analyse,
-            Panel6::DashboardStudio | Panel6::ReportStudio => RailGroup::Present,
+            Panel6::DashboardStudio | Panel6::ReportStudio | Panel6::Slides => RailGroup::Present,
         }
     }
 
@@ -98,14 +102,15 @@ impl Panel6 {
             Panel6::Kpis => "The KPI cards of the project's dashboard",
             Panel6::DashboardStudio => "Interactive dashboards with grid or free layout, filters, cross-filtering, and Present mode",
             Panel6::ReportStudio => "Paginated A4/Letter paper reports with headers, footers, page numbers, and repeating tables",
+            Panel6::Slides => "PowerPoint decks made from the project's charts, tables and KPI cards",
         }
     }
 
-    /// Viewer mode shows only the Dashboard, the KPIs and the Report (read-only) for managers.
+    /// Viewer mode shows only the Dashboard, the KPIs, the Report and the Slides (read-only) for managers.
     pub fn visible_in(self, mode: AppMode) -> bool {
         match mode {
             AppMode::Author => true,
-            AppMode::Viewer => matches!(self, Panel6::DashboardStudio | Panel6::Kpis | Panel6::ReportStudio),
+            AppMode::Viewer => matches!(self, Panel6::DashboardStudio | Panel6::Kpis | Panel6::ReportStudio | Panel6::Slides),
         }
     }
 

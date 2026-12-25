@@ -141,6 +141,8 @@ pub enum Act {
     Explore,
     ExploreAdd,
     Export(crate::ui::dashboard_export::ExportFormat),
+    /// The Slides page opens with its Build window.
+    AsSlides,
     PowerBiTheme,
     ImportBlueprint,
     HouseColours,
@@ -727,6 +729,12 @@ impl MicroParquetApp {
                 }
             }
             Act::ImportBlueprint => self.open_blueprint_importer(),
+            Act::AsSlides => {
+                self.slides_open_build(false);
+                if !self.shell6.mode.is_read_only() {
+                    self.activate_panel6(micro_parquet::shell6::Panel6::Slides);
+                }
+            }
             Act::Export(f) => self.dashboard_ui.export = Some(crate::ui::dashboard_export::ExportDlg { format: f, ..Default::default() }),
             Act::PowerBiTheme => self.import_powerbi_theme(ctx),
             Act::HouseColours => self.open_settings(Some(micro_parquet::workspace::SettingsSection::Colours)),

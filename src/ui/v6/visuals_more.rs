@@ -80,6 +80,16 @@ impl MicroParquetApp {
                             }
                             self.shell6.charts_abc.status = Some(self.status_message.clone());
                         }
+                        crate::ui::charts_abc::ChartsAbcAction::AddToSlides(chart) => {
+                            match self.pin_extended_chart(chart, data.as_ref()) {
+                                Ok(chart) => {
+                                    let title = chart.title.clone();
+                                    self.send_to_slides(micro_parquet::dashboard::DashItemKind::Extended(chart), &title);
+                                }
+                                Err(e) => self.status_message = e,
+                            }
+                            self.shell6.charts_abc.status = Some(self.status_message.clone());
+                        }
                         crate::ui::charts_abc::ChartsAbcAction::AddToReport(chart) => {
                             match self.pin_extended_chart(chart, data.as_ref()) {
                                 Ok(chart) => self.send_visual(&crate::ui::library::VisualRef::Extended(chart), false),
