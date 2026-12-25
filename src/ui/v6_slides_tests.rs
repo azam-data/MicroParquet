@@ -336,6 +336,8 @@ fn slides_a_frozen_deck_keeps_its_numbers_when_the_data_changes() {
     // the table behind it goes
     r.app.tabs.retain(|t| t.title != "Depositors");
     r.app.active_tab = 0;
+    // worked out afresh, as after the project is opened again
+    r.app.shell6.slides_page.work = Default::default();
     r.draw(5);
     assert_eq!(table_of(&r, 2, 0), before);
     act(&mut r, Act::Freeze(false));

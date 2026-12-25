@@ -39,3 +39,5 @@ The page is built to that sample. The owner also said: fixed layouts are right, 
 
 ## Tests
 - `tests/slides_files.rs` (files), the tests in `src/slides/`, `src/ui/v6_slides_tests.rs` (clicks and pictures).
+- Proved by breaking the code once: "Other" without its filter fails `slides_a_long_table_adds_up_the_rest_and_show_only_filters_every_item`;
+  a frozen deck that reads the live numbers fails `slides_a_frozen_deck_keeps_its_numbers_when_the_data_changes`.
