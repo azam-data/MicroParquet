@@ -521,10 +521,6 @@ pub const SCHEMA_DIALOG_MIN_W: f32 = 640.0;
 /// The size of the schema dialog's own native window, and the smallest it can be made.
 pub const SCHEMA_POPOUT_SIZE: [f32; 2] = [1100.0, 800.0];
 pub const SCHEMA_POPOUT_MIN_SIZE: [f32; 2] = [640.0, 480.0];
-/// The chart's own window: its size when it opens and the least it can be made.
-/// The product and weight fields of the Mudaraba parameter editor.
-pub const MUD_PRODUCT_FIELD_W: f32 = 110.0;
-pub const MUD_WEIGHT_FIELD_W: f32 = 60.0;
 /// The pivot builder's own window (Phase 9 P1): where it opens the first time, and the least it can be made.
 pub const PIVOT_POPOUT_SIZE: [f32; 2] = [1280.0, 800.0];
 pub const PIVOT_POPOUT_MIN_SIZE: [f32; 2] = [760.0, 520.0];
@@ -703,9 +699,6 @@ pub const RADIUS_BAR: f32 = 3.0;
 pub const ROUNDING_TAB_TOP: egui::epaint::CornerRadiusF32 = egui::epaint::CornerRadiusF32 { nw: RADIUS_CONTROL, ne: RADIUS_CONTROL, sw: 0.0, se: 0.0 };
 pub const ROUNDING_BAR_TOP: egui::epaint::CornerRadiusF32 = egui::epaint::CornerRadiusF32 { nw: RADIUS_BAR, ne: RADIUS_BAR, sw: 0.0, se: 0.0 };
 // dialogs: widths (the schema dialog's is above) and the lists inside them
-pub const DIALOG_W_SORT: f32 = 700.0;
-/// The Links and Key check dialogs (Phase 9 M0): a share of the pivot builder's width, the width of a combo box, how many lines of a list.
-pub const MODEL_DIALOG_SHARE: f32 = 0.8;
 pub const MODEL_COMBO_W: f32 = 190.0;
 /// The cell of a data tab's title in the date-link rows of Model > Calendar..., so every box has one width and one left edge.
 pub const MODEL_LINK_TITLE_W: f32 = 170.0;
@@ -722,14 +715,8 @@ pub const MEASURE_TEST_W: f32 = 90.0;
 pub const MEASURE_VALUE_W: f32 = 130.0;
 pub const MEASURE_DAYCOUNT_W: f32 = 240.0;
 pub const MODEL_LIST_LINES: usize = 8;
-/// The width of the PDF export dialog's title box.
-pub const PDF_TITLE_FIELD_W: f32 = 320.0;
-pub const DIALOG_W_ABOUT: f32 = 560.0;
-pub const DIALOG_W_FILTER: f32 = 640.0;
-pub const DIALOG_W_TOOL: f32 = 680.0;
 pub const DIALOG_W_PIVOT: f32 = 720.0;
 pub const DIALOG_W_PIVOT_CONVERT: f32 = 520.0;
-pub const DIALOG_W_PYTHON: f32 = 760.0;
 // The pivot builder (Phase 4 V1), after docs/design/Pivot.dc.html.
 pub const DIALOG_W_PIVOT_BUILDER: f32 = 1100.0;
 pub const DIALOG_MIN_W_PIVOT_BUILDER: f32 = 700.0;
@@ -780,41 +767,22 @@ pub const PIVOT_GAP: f32 = 12.0;
 pub const SHADE_AMBER_STRENGTH: f32 = 0.22;
 /// How much of the danger colour tints a breached limit in the liquidity gap ladder.
 pub const SHADE_DANGER_STRENGTH: f32 = 0.18;
-pub const MIGRATION_DIALOG_W: f32 = 640.0;
-pub const GAP_DIALOG_W: f32 = 940.0;
-pub const CURVES_DIALOG_W: f32 = 860.0;
 pub const CURVES_LIST_W: f32 = 270.0;
-pub const CURVES_BODY_MIN_H: f32 = 300.0;
 pub const GAP_COMBO_W: f32 = 150.0;
-pub const GAP_COMBO_NARROW_W: f32 = 120.0;
 /// The column and default choices of the IRRBB tools' dialogs.
 pub const CF_COMBO_W: f32 = 160.0;
 pub const CF_DEFAULT_W: f32 = 130.0;
-pub const CF_WIDE_W: f32 = 150.0;
-pub const CF_DIALOG_W: f32 = 1040.0;
-pub const BEHAVIOUR_DIALOG_W: f32 = 1100.0;
 pub const BEHAVIOUR_CELL_W: f32 = 80.0;
-pub const BEHAVIOUR_SOURCE_W: f32 = 320.0;
-pub const MIGRATION_COMBO_W: f32 = 200.0;
 pub const PIVOT_CHIP_MENU_W: f32 = 24.0;
 /// The height of a row of the Banking and Export menus (compact, so the Banking menu fits a 686 pt window).
 pub const MENU_ROW_H: f32 = 24.0;
-/// The combo boxes of the LCR / NSFR dialog: the map file and the balance sign.
-pub const LIQ_MAP_COMBO_W: f32 = 225.0;
-pub const LIQ_SIGN_COMBO_W: f32 = 270.0;
 pub const LIST_MAX_H_S: f32 = 120.0;
 pub const LIST_MAX_H_M: f32 = 180.0;
 pub const LIST_MAX_H_L: f32 = 240.0;
-pub const PYTHON_PREVIEW_MAX_H: f32 = 360.0;
 // input fields
 pub const FIELD_W_S: f32 = 90.0;
-/// The conditional-column dialog: a column picker, the operator list, "value / column".
-pub const COND_COMBO_W: f32 = 140.0;
 pub const COND_OP_W: f32 = 150.0;
 pub const COND_KIND_W: f32 = 70.0;
-/// The Rate profile dialog: the preset picker, and how many band labels its preview lists.
-pub const RATE_PRESET_W: f32 = 220.0;
-pub const RATE_LABELS_SHOWN: usize = 24;
 /// The Rate profile's start / end / step fields (percent): how fast a drag changes them and
 /// what they may be.
 pub const RATE_DRAG_SPEED: f64 = 0.1;
@@ -823,7 +791,6 @@ pub const RATE_PCT_RANGE: std::ops::RangeInclusive<f64> = 0.0..=100.0;
 pub const RATE_STEP_RANGE: std::ops::RangeInclusive<f64> = 0.01..=50.0;
 /// The width the conditional-column rows wrap at, and room for the dialog's scroll bar.
 pub const COND_BODY_W: f32 = 720.0;
-pub const DIALOG_SCROLL_BAR_ALLOWANCE: f32 = 16.0;
 /// (egui 0.38 counts a text box's inner margins in its width; 0.29 added them on top: 130 + 2 × 4)
 pub const FIELD_W_VALUE: f32 = 138.0;
 /// A value box in a narrow panel (the chart studio's "Add a filter" row, W9).
@@ -840,8 +807,6 @@ pub const FIELD_W_COLUMN: f32 = 160.0;
 pub const FIELD_W_SORT_COLUMN: f32 = 180.0;
 /// The order choice (Natural, a list, Tenor) of a sort level.
 pub const FIELD_W_SORT_ORDER: f32 = 120.0;
-/// The name, columns and several-lines boxes of the custom sort-list manager.
-pub const FIELD_W_SORT_LIST: f32 = 300.0;
 pub const SQL_EDITOR_MIN_ROWS: usize = 8;
 /// The history drop-down's row, the error box's height and the characters of a history entry.
 pub const SQL_HISTORY_H: f32 = 28.0;
@@ -1814,8 +1779,6 @@ pub const HINT_CARD_W: f32 = 196.0;
 /// The share of the window's height above an empty screen's content.
 pub const HINT_TOP_SHARE: f32 = 0.2;
 pub const TEXT_HINT_TITLE: f32 = 20.0;
-/// The model's step flow: the strip of steps above a dialog's body.
-pub const STEPPER_GAP: f32 = 4.0;
 // v6 S3: the Settings dialog, from the prototype's `openSettingsModal` (the page's 1 rem is 12.5 px).
 /// `#semi-dialog`: `w-[78vw] max-w-[1180px] h-[76vh] max-h-[820px]`.
 pub const SET_DIALOG_VW: f32 = 0.78;
@@ -1848,8 +1811,6 @@ pub const TILE_PANEL_W: f32 = 236.0;
 /// The tinted search box: its width, and the rows of the empty search.
 pub const SEARCH_BIG_MIN_W: f32 = 260.0;
 pub const MARGIN_RAIL: egui::epaint::MarginF32 = egui::epaint::MarginF32 { left: 6.0, right: 6.0, top: 10.0, bottom: 8.0 };
-/// The model's set-up window: the same width at every step.
-pub const DIALOG_W_MODEL_FLOW: f32 = DIALOG_W_PIVOT_BUILDER * MODEL_DIALOG_SHARE;
 
 // v6 M1: the Model page, from the prototype's `renderModelWorkspace`, `drawModelConnectors` and `openRelationshipDialog`
 // (Pivotry-v6.html; the page's 1 rem is 12.5 px, so `px-4` = 12.5).

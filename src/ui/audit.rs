@@ -1,6 +1,8 @@
 //! Screen module `audit` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{footer, need, need_date, settle, Pressed};
+use crate::ui::window_kit as kit;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct AuditState {
@@ -37,64 +39,65 @@ impl Default for AuditState {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_audit_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E40C} Core Banking Dirty Data & Ghost Account Auditor")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Open Date:");
-                        ui.text_edit_singleline(&mut self.audit.opn_col);
-                        ui.label("Maturity Date:");
-                        ui.text_edit_singleline(&mut self.audit.mat_col);
+    fn audit_step(&self, cols: &[String]) -> Result<TransformStep, String> {
+        let s = &self.audit;
+        need(cols, &[("open date", &s.opn_col), ("maturity date", &s.mat_col), ("close date", &s.cls_col), ("status", &s.stat_col), ("balance", &s.bal_col), ("interest rate", &s.rate_col)])?;
+        need_date(&self.buckets.cutoff)?;
+        self.tool_step(&ActiveToolModal::BankingAudit).ok_or_else(|| "Choose the columns first.".to_string())
+    }
+
+    pub(crate) fn render_audit_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
+        let mut pressed = Pressed::default();
+        if self.editing.is_none() {
+            let s = &mut self.audit;
+            settle(&mut s.opn_col, &cols, &["opndat", "open"]);
+            settle(&mut s.mat_col, &cols, &["matdat", "matur"]);
+            settle(&mut s.cls_col, &cols, &["clsdat", "clos"]);
+            settle(&mut s.stat_col, &cols, &["acstat", "status"]);
+            settle(&mut s.bal_col, &cols, &["balance", "outstanding", "amount"]);
+            settle(&mut s.rate_col, &cols, &["rate"]);
+        }
+        let made = self.audit_step(&cols);
+        let problem = made.as_ref().err().cloned();
+        let view = self.live_step(ctx, made.clone());
+        theme::modal("Dirty-data auditor").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.audit;
+            let cutoff = &mut self.buckets.cutoff;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::side_by_side(ui, 3, |c| {
+                        kit::column_box(&mut c[0], "aud_opn", "Open date", &mut s.opn_col, &cols, None);
+                        kit::column_box(&mut c[1], "aud_mat", "Maturity date", &mut s.mat_col, &cols, None);
+                        kit::column_box(&mut c[2], "aud_cls", "Close date", &mut s.cls_col, &cols, None);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Close Date:");
-                        ui.text_edit_singleline(&mut self.audit.cls_col);
-                        ui.label("Status (Acstat):");
-                        ui.text_edit_singleline(&mut self.audit.stat_col);
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "aud_stat", "Status", &mut s.stat_col, &cols, None);
+                        kit::mono_box(&mut c[1], "Codes of an active account", &mut s.active_statuses);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Balance Col:");
-                        ui.text_edit_singleline(&mut self.audit.bal_col);
-                        ui.label("Int Rate Col:");
-                        ui.text_edit_singleline(&mut self.audit.rate_col);
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "aud_bal", "Balance", &mut s.bal_col, &cols, None);
+                        kit::column_box(&mut c[1], "aud_rate", "Interest rate", &mut s.rate_col, &cols, None);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Reporting Cutoff Date (YYYY-MM-DD):");
-                        ui.text_edit_singleline(&mut self.buckets.cutoff);
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 3, |c| {
+                        kit::mono_box(&mut c[0], "Cutoff date (YYYY-MM-DD)", cutoff);
+                        kit::number_box(&mut c[1], "Flag a rate below", &mut s.rate_min, f64::MIN..=f64::MAX, 0.1, " %"); // not a size: drag speed
+                        kit::number_box(&mut c[2], "or above", &mut s.rate_max, f64::MIN..=f64::MAX, 0.1, " %"); // not a size: drag speed
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Active status codes (comma-separated, any case):");
-                        ui.text_edit_singleline(&mut self.audit.active_statuses);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Rate outlier below %:");
-                        ui.add(egui::DragValue::new(&mut self.audit.rate_min).speed(0.1)); // not a size: drag speed
-                        ui.label("or above %:");
-                        ui.add(egui::DragValue::new(&mut self.audit.rate_max).speed(0.1)); // not a size: drag speed
-                    });
-                    ui.label("Audit_Exception_Flag shows the first flag; Audit_All_Flags lists every flag that applies.");
-                    crate::ui::kit::controls::checkbox(ui, 
-                        &mut self.audit.only_exceptions,
-                        "Show Exception Rows Only (Filter out 'OK' accounts)",
-                    );
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E3FE} Run Audit into New Exception Tab").clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::BankingAudit).map(|s| (s, true));
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-            });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+                    kit::gap(ui);
+                    crate::ui::kit::controls::checkbox(ui, &mut s.only_exceptions, "Keep only the rows with a problem");
+                    kit::gap(ui);
+                    kit::note(ui, "Audit_Exception_Flag has the first problem of a row; Audit_All_Flags lists them all. Put a comma between the codes; capitals do not matter.");
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::NEW_TAB, "Run audit", problem.as_deref(), None);
+        });
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: if pressed.main { made.ok().map(|s| (s, true)) } else { None } }
     }
 }

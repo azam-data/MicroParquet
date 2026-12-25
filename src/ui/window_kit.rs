@@ -19,6 +19,7 @@ pub mod words {
     pub const PREVIEW: &str = "PREVIEW OF THE RESULT";
     pub const WORKING: &str = "Working it out\u{2026}";
     pub const NONE: &str = "(none)";
+    pub const CHOOSE: &str = "Choose\u{2026}";
     pub const CANCEL: &str = "Cancel";
 }
 
@@ -328,18 +329,19 @@ pub fn number_box<N: egui::emath::Numeric>(ui: &mut egui::Ui, name: &str, value:
 /// A list of columns over the full width, with a search box when it is long. `none` is the words for "no column", when that is a choice.
 pub fn column_box(ui: &mut egui::Ui, id: &str, name: &str, value: &mut String, columns: &[String], none: Option<&str>) -> egui::Response {
     label(ui, name);
-    let shown = if value.is_empty() { none.unwrap_or(words::NONE).to_string() } else { value.clone() };
+    let shown = if value.is_empty() { none.unwrap_or(words::CHOOSE).to_string() } else { value.clone() };
     let w = ui.available_width();
     crate::ui::colpick::SearchCombo::from_id_salt(id)
         .width(w)
         .selected_text(shown)
         .show_ui(ui, columns.len(), |ui, q| {
-            if let Some(n) = none {
+            if let Some(n) = none.filter(|_| q.is_empty()) {
                 ui.selectable_value(value, String::new(), n);
             }
             for c in columns.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                 ui.selectable_value(value, c.clone(), c);
             }
+            crate::ui::colpick::no_match(ui, q, columns.iter().any(|c| crate::ui::colpick::hit(q, c)));
         })
         .response
 }

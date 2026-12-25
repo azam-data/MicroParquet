@@ -2,8 +2,9 @@
 //! overdue-since date or days-past-due column, an optional override grade column and the cutoff
 //! date make the step that adds `Overdue_Months`, `CL_Objective`, `CL_Final` and `CL_Rule_File`.
 
-use crate::ui::pick::{col_combo, field_label, guess_column, text_combo, DialogRects};
 use crate::ui::prelude::*;
+use crate::ui::pick::{choices, footer, guess_column, notes, DialogRects, Pressed};
+use crate::ui::window_kit as kit;
 use micro_parquet::overdue::load_overdue_rules;
 
 pub const OVERDUE_TITLE: &str = "Classify by overdue (BRPD 15/2024)";
@@ -129,110 +130,67 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_classify_overdue_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let mut step: Option<(TransformStep, bool)> = None;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  {}", theme::ph::BANK, OVERDUE_TITLE);
+        let mut open = true;
+        let mut pressed = Pressed::default();
         let mut rects = DialogRects::default();
         self.refresh_overdue_categories();
-        let problem = self.classify_overdue_step().err();
-        let names: Vec<String> = match &self.overdue.categories {
-            Some((_, Ok(n))) => n.clone(),
+        let made = self.classify_overdue_step();
+        let problem = made.as_ref().err().cloned();
+        let names: Vec<(String, String)> = match &self.overdue.categories {
+            Some((_, Ok(n))) => n.iter().map(|n| (n.clone(), n.clone())).collect(),
             _ => Vec::new(),
         };
-        theme::modal(&title).default_width(theme::DIALOG_W_TOOL).show(ctx, |d| {
-            d.header(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Cutoff date (YYYY-MM-DD)");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.overdue.cutoff).desired_width(theme::CF_DEFAULT_W));
-                    rects.controls.push(("Cutoff date".to_string(), r.rect));
-                });
-                if let Some(p) = &problem {
-                    theme::error_label(ui, p);
-                }
-            });
-            d.body_scroll(|ui| {
-                let s = &mut self.overdue;
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Loan category");
-                    let a = crate::ui::kit::controls::radio_value(ui, &mut s.category_by_col, false, "Same for every row:");
-                    rects.controls.push(("Same category".to_string(), a.rect));
-                    ui.add_enabled_ui(!s.category_by_col, |ui| {
-                        let r = text_combo(ui, "ov_fixed", &mut s.fixed_category, &names, theme::CF_COMBO_W);
-                        rects.controls.push(("Fixed category".to_string(), r));
-                    });
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_space(theme::SPACE_L);
-                    let b = crate::ui::kit::controls::radio_value(ui, &mut s.category_by_col, true, "From the column:");
-                    rects.controls.push(("Category from column".to_string(), b.rect));
-                    ui.add_enabled_ui(s.category_by_col, |ui| {
-                        let r = col_combo(ui, "ov_cat", &mut s.category_col, &cols, false);
-                        rects.controls.push(("Category column".to_string(), r));
-                    });
-                });
-                ui.add_space(theme::SPACE_S);
-                ui.horizontal_wrapped(|ui| {
-                    field_label(ui, &tk, "Overdue period");
-                    let a = crate::ui::kit::controls::radio_value(ui, &mut s.use_dpd, false, "Overdue-since date column:");
-                    rects.controls.push(("Use overdue-since".to_string(), a.rect));
-                    ui.add_enabled_ui(!s.use_dpd, |ui| {
-                        let r = col_combo(ui, "ov_since", &mut s.since_col, &cols, false);
-                        rects.controls.push(("Overdue-since column".to_string(), r));
-                    });
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_space(theme::SPACE_L);
-                    let b = crate::ui::kit::controls::radio_value(ui, &mut s.use_dpd, true, "Days-past-due column:");
-                    rects.controls.push(("Use days past due".to_string(), b.rect));
-                    ui.add_enabled_ui(s.use_dpd, |ui| {
-                        let r = col_combo(ui, "ov_dpd", &mut s.dpd_col, &cols, false);
-                        rects.controls.push(("Days-past-due column".to_string(), r));
-                    });
-                });
-                ui.add_space(theme::SPACE_S);
-                ui.horizontal_wrapped(|ui| {
-                    let c = crate::ui::kit::controls::checkbox(ui, &mut s.override_on, "Override grade column (the worse grade wins):");
-                    rects.controls.push(("Override".to_string(), c.rect));
-                    ui.add_enabled_ui(s.override_on, |ui| {
-                        let r = col_combo(ui, "ov_over", &mut s.override_col, &cols, false);
-                        rects.controls.push(("Override column".to_string(), r));
-                    });
-                });
-                ui.horizontal_wrapped(|ui| {
-                    let c = crate::ui::kit::controls::checkbox(ui, &mut s.amount_on, "Overdue amount column (an amount above 0 needs a date):");
-                    rects.controls.push(("Overdue amount".to_string(), c.rect));
-                    ui.add_enabled_ui(s.amount_on, |ui| {
-                        let r = col_combo(ui, "ov_amt", &mut s.amount_col, &cols, false);
-                        rects.controls.push(("Overdue amount column".to_string(), r));
-                    });
-                });
-                ui.add_space(theme::SPACE_S);
-                let notes = ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    let muted = |t: &str| egui::Label::new(egui::RichText::new(t).color(tk.muted).size(theme::TEXT_LABEL)).wrap();
-                    ui.add(muted("Overdue months are complete calendar months from the overdue-since date to the cutoff (31 Jan + 1 month is the end of February). With days past due, the overdue-since date is the cutoff less those days. A blank date or blank days past due counts as not overdue (STD-0)."));
-                    ui.add(muted("The grade is the worse of the overdue grade and the override grade. The thresholds come from the dated rule file portable_data/rules/cl_overdue; the loan category codes from portable_data/loan_category_map.json; the grade codes are those of cl_code_map.json, so the Provision step and the CL migration matrix run on CL_Final."));
-                });
-                rects.notes = notes.response.rect;
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Classify by overdue")).inner;
-                    rects.buttons.push(("Classify by overdue".to_string(), b.rect));
-                    if b.clicked() {
-                        step = self.classify_overdue_step().ok().map(|s| (s, false));
-                        close = true;
+        let view = self.live_step(ctx, made.clone());
+        let title = format!("{}  {}", theme::ph::BANK, OVERDUE_TITLE);
+        theme::modal(&title).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.overdue;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    let mut put = |name: &str, r: egui::Rect| rects.controls.push((name.to_string(), r));
+                    put("Cutoff date", kit::mono_box(ui, "Cutoff date (YYYY-MM-DD)", &mut s.cutoff).rect);
+                    kit::gap(ui);
+                    let at = choices(ui, "Loan category", &mut s.category_by_col, &[(false, "The same for every row"), (true, "From a column")]);
+                    for (name, r) in ["Same category", "Category from column"].iter().zip(at) {
+                        put(name, r);
                     }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
+                    if s.category_by_col {
+                        put("Category column", kit::column_box(ui, "ov_cat", "Column of the category", &mut s.category_col, &cols, None).rect);
+                    } else {
+                        put("Fixed category", kit::choice_box(ui, "ov_fixed", "Category", &mut s.fixed_category, &names).rect);
                     }
-                });
-            });
+                    kit::gap(ui);
+                    let at = choices(ui, "How long a loan is overdue", &mut s.use_dpd, &[(false, "From an overdue-since date"), (true, "From days past due")]);
+                    for (name, r) in ["Use overdue-since", "Use days past due"].iter().zip(at) {
+                        put(name, r);
+                    }
+                    if s.use_dpd {
+                        put("Days-past-due column", kit::column_box(ui, "ov_dpd", "Days past due", &mut s.dpd_col, &cols, None).rect);
+                    } else {
+                        put("Overdue-since column", kit::column_box(ui, "ov_since", "Overdue since", &mut s.since_col, &cols, None).rect);
+                    }
+                    kit::gap(ui);
+                    put("Override", crate::ui::kit::controls::checkbox(ui, &mut s.override_on, "A grade given by hand counts when it is worse").rect);
+                    if s.override_on {
+                        put("Override column", kit::column_box(ui, "ov_over", "Column of that grade", &mut s.override_col, &cols, None).rect);
+                    }
+                    put("Overdue amount", crate::ui::kit::controls::checkbox(ui, &mut s.amount_on, "Check: an overdue amount above 0 needs a date").rect);
+                    if s.amount_on {
+                        put("Overdue amount column", kit::column_box(ui, "ov_amt", "Overdue amount", &mut s.amount_col, &cols, None).rect);
+                    }
+                    kit::gap(ui);
+                    rects.notes = notes(ui, &[
+                        "Months are complete calendar months from the overdue-since date to the cutoff (31 Jan + 1 month is the end of February). With days past due, that date is the cutoff less those days. A blank counts as not overdue (STD-0).",
+                        "The thresholds come from the dated rule file portable_data/rules/cl_overdue, the category codes from portable_data/loan_category_map.json. CL_Final uses the grade codes of cl_code_map.json, so the provision and the CL migration matrix run on it.",
+                    ]);
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::UNDO, "Classify by overdue", problem.as_deref(), None);
         });
+        rects.buttons = pressed.rects;
         self.overdue.rects = rects;
-        ModalOutcome { close, step }
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: if pressed.main { made.ok().map(|s| (s, false)) } else { None } }
     }
 }

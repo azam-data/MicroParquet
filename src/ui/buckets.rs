@@ -1,6 +1,8 @@
 //! Screen module `buckets` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{footer, need, need_date, settle, Pressed};
+use crate::ui::window_kit as kit;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct BucketState {
@@ -42,168 +44,114 @@ impl Default for BucketState {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_buckets_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E108} Maturity Bucketer & Custom Preset Creator")
-            .collapsible(false)
-            .default_width(theme::DIALOG_W_TOOL)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Maturity Date Column:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("alm_mat")
-                            .selected_text(&self.buckets.mat_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.buckets.mat_col, c.clone(), c);
-                                }
-                            });
-                        ui.label("Cutoff Date (YYYY-MM-DD):");
-                        ui.text_edit_singleline(&mut self.buckets.cutoff);
-                    });
+    fn bucket_step(&self, cols: &[String]) -> Result<TransformStep, String> {
+        let s = &self.buckets;
+        need(cols, &[("maturity date", &s.mat_col)])?;
+        need_date(&s.cutoff)?;
+        if s.new_col.trim().is_empty() {
+            return Err("Type the name of the new column.".to_string());
+        }
+        let step = self.tool_step(&ActiveToolModal::MaturityBucket).ok_or_else(|| "Choose a set of buckets.".to_string())?;
+        // a set that is being typed is shown before it is saved
+        Ok(match step {
+            TransformStep::MaturityBucket { mat_col, cutoff_date, null_as_sight, new_col, .. } if s.show_custom_creator => TransformStep::MaturityBucket { mat_col, cutoff_date, bucket_def: s.draft.clone(), null_as_sight, new_col },
+            step => step,
+        })
+    }
 
-                    let selected_name = self
-                        .buckets.presets
-                        .get(self.buckets.selected_preset_idx)
-                        .map(|p| p.name.clone())
-                        .unwrap_or_else(|| "Select Preset".to_string());
-
-                    ui.horizontal(|ui| {
-                        ui.label("Bucketing Preset:");
-                        crate::ui::kit::controls::combo::from_id_salt("alm_preset_combo")
-                            .selected_text(&selected_name)
-                            .show_ui(ui, |ui| {
-                                for (idx, preset) in self.buckets.presets.iter().enumerate() {
-                                    ui.selectable_value(
-                                        &mut self.buckets.selected_preset_idx,
-                                        idx,
-                                        &preset.name,
-                                    );
-                                }
-                            });
-
-                        if ui
-                            .button(if self.buckets.show_custom_creator {
-                                "\u{E13C} Hide Custom Creator"
-                            } else {
-                                "\u{E3D4} Create Custom Preset (e.g. c-m-b-1)"
-                            })
-                            .clicked()
-                        {
-                            self.buckets.show_custom_creator = !self.buckets.show_custom_creator;
-                        }
-                    });
-
-                    // Custom Maturity Bucket Preset Creator Drawer
-                    if self.buckets.show_custom_creator {
-                        ui.separator();
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.strong("\u{E5D4} Custom Maturity Bucket Preset Creator");
-                            ui.horizontal(|ui| {
-                                ui.label("Custom Preset Name:");
-                                ui.text_edit_singleline(&mut self.buckets.draft.name);
-                            });
-
-                            let mut remove_rule = None;
-                            for (r_idx, rule) in
-                                self.buckets.draft.rules.iter_mut().enumerate()
-                            {
-                                ui.horizontal(|ui| {
-                                    ui.label("Up to Days:");
-                                    ui.add(
-                                        egui::DragValue::new(&mut rule.max_days)
-                                            .range(1..=36500),
-                                    );
-                                    ui.label("Bucket Label:");
-                                    ui.text_edit_singleline(&mut rule.label);
-                                    if ui.small_button("\u{E4F6}").clicked() {
-                                        remove_rule = Some(r_idx);
-                                    }
-                                });
-                            }
-                            if let Some(ri) = remove_rule {
-                                if self.buckets.draft.rules.len() > 1 {
-                                    self.buckets.draft.rules.remove(ri);
-                                }
-                            }
-                            if ui.small_button("\u{E3D4} Add Day Threshold Row").clicked() {
-                                let next_days = self
-                                    .buckets.draft
-                                    .rules
-                                    .last()
-                                    .map(|r| r.max_days + 30)
-                                    .unwrap_or(30);
-                                self.buckets.draft.rules.push(BucketRuleItem {
-                                    max_days: next_days,
-                                    label: format!("Up to {} Days", next_days),
-                                });
-                            }
-
-                            ui.horizontal(|ui| {
-                                ui.label("Above Max Days Label:");
-                                ui.text_edit_singleline(
-                                    &mut self.buckets.draft.overflow_label,
-                                );
-                            });
-                            ui.horizontal(|ui| {
-                                ui.label("Overdue (<0 Days) Label:");
-                                ui.text_edit_singleline(
-                                    &mut self.buckets.draft.overdue_label,
-                                );
-                            });
-                            ui.horizontal(|ui| {
-                                ui.label("Null Matdat (Sight) Label:");
-                                ui.text_edit_singleline(
-                                    &mut self.buckets.draft.null_sight_label,
-                                );
-                            });
-
-                            if ui.button("\u{E248} Save Custom Preset to Dropdown").clicked()
-                                && !self.buckets.draft.name.trim().is_empty()
-                            {
-                                if let Ok(_) = CustomBucketDef::save_custom_preset(
-                                    &self.paths.buckets_file,
-                                    self.buckets.draft.clone(),
-                                ) {
-                                    self.buckets.presets = CustomBucketDef::load_all_presets(
-                                        &self.paths.buckets_file,
-                                    );
-                                    self.buckets.selected_preset_idx =
-                                        self.buckets.presets.len().saturating_sub(1);
-                                    self.buckets.show_custom_creator = false;
-                                    self.status_message = format!(
-                                        "Saved custom bucket preset '{}'.",
-                                        self.buckets.draft.name
-                                    );
-                                }
-                            }
-                        });
-                        ui.separator();
+    /// The boxes of a new set of buckets. True when it is to be saved.
+    fn bucket_set_editor(ui: &mut egui::Ui, draft: &mut CustomBucketDef) -> bool {
+        kit::text_box(ui, "Name of the new set", &mut draft.name);
+        kit::gap(ui);
+        let mut remove = None;
+        let count = draft.rules.len();
+        kit::side_by_side(ui, 2, |c| {
+            kit::label(&mut c[0], "Up to (days)");
+            kit::label(&mut c[1], "Name of the bucket");
+        });
+        for (i, rule) in draft.rules.iter_mut().enumerate() {
+            kit::side_by_side(ui, 2, |c| {
+                let w = c[0].available_width();
+                c[0].add_sized(egui::vec2(w, theme::CONTROL_H), egui::DragValue::new(&mut rule.max_days).range(1..=36500)); // not a size: days
+                c[1].with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if kit::small_button(ui, "Remove", count > 1, "A set needs at least one bucket.").clicked() {
+                        remove = Some(i);
                     }
-
-                    crate::ui::kit::controls::checkbox(ui, 
-                        &mut self.buckets.null_sight,
-                        "Treat Null Maturity Dates (e.g. Current/Savings) as Sight/Overnight",
-                    );
-                    ui.horizontal(|ui| {
-                        ui.label("Output Bucket Column Name:");
-                        ui.text_edit_singleline(&mut self.buckets.new_col);
-                    });
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E182} Generate Maturity Buckets").clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::MaturityBucket).map(|s| (s, false));
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
+                    ui.add(egui::TextEdit::singleline(&mut rule.label).desired_width(f32::INFINITY));
                 });
             });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+        }
+        if let Some(i) = remove {
+            draft.rules.remove(i);
+        }
+        if theme::xs_button(ui, "+ Add bucket").clicked() {
+            let next = draft.rules.last().map(|r| r.max_days + 30).unwrap_or(30);
+            draft.rules.push(BucketRuleItem { max_days: next, label: format!("Up to {next} Days") });
+        }
+        kit::gap(ui);
+        kit::side_by_side(ui, 3, |c| {
+            kit::text_box(&mut c[0], "Longer than all of them", &mut draft.overflow_label);
+            kit::text_box(&mut c[1], "Overdue", &mut draft.overdue_label);
+            kit::text_box(&mut c[2], "No maturity (sight)", &mut draft.null_sight_label);
+        });
+        kit::gap(ui);
+        kit::small_button(ui, "Save the set", !draft.name.trim().is_empty(), "Type a name first.").clicked()
+    }
+
+    fn save_bucket_set(&mut self) {
+        match CustomBucketDef::save_custom_preset(&self.paths.buckets_file, self.buckets.draft.clone()) {
+            Ok(_) => {
+                self.buckets.presets = CustomBucketDef::load_all_presets(&self.paths.buckets_file);
+                self.buckets.selected_preset_idx = self.buckets.presets.len().saturating_sub(1);
+                self.buckets.show_custom_creator = false;
+                self.status_message = format!("Saved the set of buckets '{}'.", self.buckets.draft.name);
+            }
+            Err(e) => self.status_message = format!("Could not save the set of buckets: {e:#}"),
+        }
+    }
+
+    pub(crate) fn render_buckets_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
+        let mut pressed = Pressed::default();
+        let mut save = false;
+        if self.editing.is_none() {
+            settle(&mut self.buckets.mat_col, &cols, &["matdat", "matur"]);
+        }
+        let made = self.bucket_step(&cols);
+        let view = self.live_step(ctx, made.clone());
+        let problem = if self.buckets.show_custom_creator { Some("Save the new set first, or close it.".to_string()) } else { made.as_ref().err().cloned() };
+        theme::modal("Maturity bucketer").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.buckets;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "alm_mat", "Maturity date", &mut s.mat_col, &cols, None);
+                        kit::mono_box(&mut c[1], "Cutoff date (YYYY-MM-DD)", &mut s.cutoff);
+                    });
+                    kit::gap(ui);
+                    let sets: Vec<(usize, String)> = s.presets.iter().enumerate().map(|(i, p)| (i, p.name.clone())).collect();
+                    ui.add_enabled_ui(!s.show_custom_creator, |ui| kit::choice_box(ui, "alm_preset_combo", "Buckets", &mut s.selected_preset_idx, &sets));
+                    if theme::xs_button(ui, if s.show_custom_creator { "Close the new set" } else { "New set\u{2026}" }).clicked() {
+                        s.show_custom_creator = !s.show_custom_creator;
+                    }
+                    kit::gap(ui);
+                    if s.show_custom_creator {
+                        save = Self::bucket_set_editor(ui, &mut s.draft);
+                        kit::gap(ui);
+                    }
+                    kit::mono_box(ui, "Name of the new column", &mut s.new_col);
+                    kit::gap(ui);
+                    crate::ui::kit::controls::checkbox(ui, &mut s.null_sight, "A blank maturity (current, savings) counts as sight");
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::UNDO, "Add bucket column", problem.as_deref(), None);
+        });
+        if save {
+            self.save_bucket_set();
+        }
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: if pressed.main { made.ok().map(|s| (s, false)) } else { None } }
     }
 }

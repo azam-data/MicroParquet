@@ -2,6 +2,8 @@
 //! the account key, balance and CL status columns (and a segment), and build the matrix in a new tab.
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{choices, footer, notes, Pressed};
+use crate::ui::window_kit as kit;
 use micro_parquet::banking::{ClMigrationSpec, MigrationBasis, MigrationMeasure, MIGRATION_ALL_SEGMENTS, MIGRATION_CLOSED_COL};
 
 /// What the dialog drew, for the render tests.
@@ -70,9 +72,7 @@ impl MicroParquetApp {
 
     /// The columns both months have.
     fn migration_common_columns(&self) -> Vec<String> {
-        let a = self.tabs.get(self.cl_migration.prev_tab).map(|t| t.available_columns()).unwrap_or_default();
-        let b = self.tabs.get(self.cl_migration.curr_tab).map(|t| t.available_columns()).unwrap_or_default();
-        a.into_iter().filter(|c| b.contains(c)).collect()
+        crate::ui::pick::common_columns(&self.tabs, self.cl_migration.prev_tab, self.cl_migration.curr_tab)
     }
 
     /// Chooses columns that exist in both months, keeping the user's choice when it still does.
@@ -154,124 +154,71 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_cl_migration_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  CL migration matrix", theme::ph::ARROWS_LEFT_RIGHT);
+        let mut open = true;
+        let mut pressed = Pressed::default();
         let mut rects = MigrationRects::default();
-        let mut build = false;
         // columns may have changed (another tab chosen)
         self.pick_migration_columns();
-        let problem = self.cl_migration_source().err();
-        theme::modal(&title).default_width(theme::MIGRATION_DIALOG_W).show(ctx, |d| {
-            d.body(|ui| {
-                if self.tabs.len() < 2 {
-                    ui.label("Open the previous month and the current month in two tabs first.");
-                    return;
-                }
-                let titles: Vec<(usize, String)> = self.tabs.iter().enumerate().map(|(i, t)| (i, t.title.clone())).collect();
-                let common = self.migration_common_columns();
-                let grid = egui::Grid::new("cl_migration_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    let mut combo = |ui: &mut egui::Ui, label: &str, id: &str, current: String, options: Vec<(usize, String)>, pick: &mut dyn FnMut(usize)| {
-                        ui.label(label);
-                        let r = crate::ui::kit::controls::combo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(current).show_ui(ui, |ui| {
-                            for (i, text) in &options {
-                                if ui.selectable_label(false, text).clicked() {
-                                    pick(*i);
-                                }
-                            }
+        let made = self.cl_migration_source();
+        let problem = made.as_ref().err().cloned();
+        let formats = self.migration_formats();
+        let view = self.live_result(ctx, made.as_ref().map(|(_, s)| (s.clone(), formats.clone())).map_err(String::clone));
+        let titles: Vec<(usize, String)> = self.tabs.iter().enumerate().map(|(i, t)| (i, t.title.clone())).collect();
+        let common = self.migration_common_columns();
+        let title = format!("{}  CL migration matrix", theme::ph::ARROWS_LEFT_RIGHT);
+        theme::modal(&title).large().open(&mut open).show(ctx, |d| {
+            let s = &mut self.cl_migration;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if titles.len() < 2 {
+                        kit::strip(ui, kit::Tone::Look, "Open the previous month and the current month in two tabs first.");
+                        return;
+                    }
+                    let grid = ui.scope(|ui| {
+                        let mut put = |name: &str, r: egui::Response| rects.combos.push((name.to_string(), r.rect));
+                        kit::side_by_side(ui, 2, |c| {
+                            put("Previous-month tab:", kit::choice_box(&mut c[0], "clm_prev", "Previous month", &mut s.prev_tab, &titles));
+                            put("Current-month tab:", kit::choice_box(&mut c[1], "clm_curr", "Current month", &mut s.curr_tab, &titles));
                         });
-                        rects.combos.push((label.to_string(), r.response.rect));
-                        ui.end_row();
-                    };
-                    let prev_title = titles.get(self.cl_migration.prev_tab).map(|t| t.1.clone()).unwrap_or_default();
-                    let curr_title = titles.get(self.cl_migration.curr_tab).map(|t| t.1.clone()).unwrap_or_default();
-                    let mut new_prev = self.cl_migration.prev_tab;
-                    let mut new_curr = self.cl_migration.curr_tab;
-                    combo(ui, "Previous-month tab:", "clm_prev", prev_title, titles.clone(), &mut |i| new_prev = i);
-                    combo(ui, "Current-month tab:", "clm_curr", curr_title, titles.clone(), &mut |i| new_curr = i);
-                    let opts: Vec<(usize, String)> = common.iter().cloned().enumerate().collect();
-                    let mut key = self.cl_migration.key_col.clone();
-                    let mut bal = self.cl_migration.bal_col.clone();
-                    let mut cl = self.cl_migration.cl_col.clone();
-                    let mut seg = self.cl_migration.segment_col.clone();
-                    combo(ui, "Account key:", "clm_key", key.clone(), opts.clone(), &mut |i| key = common[i].clone());
-                    combo(ui, "Balance:", "clm_bal", bal.clone(), opts.clone(), &mut |i| bal = common[i].clone());
-                    combo(ui, "CL status:", "clm_cl", cl.clone(), opts.clone(), &mut |i| cl = common[i].clone());
-                    let mut seg_opts: Vec<(usize, String)> = vec![(usize::MAX, "(none)".to_string())];
-                    seg_opts.extend(opts.iter().cloned());
-                    let seg_shown = if seg.is_empty() { "(none)".to_string() } else { seg.clone() };
-                    combo(ui, "Segment (optional):", "clm_seg", seg_shown, seg_opts, &mut |i| seg = if i == usize::MAX { String::new() } else { common[i].clone() });
-                    self.cl_migration.prev_tab = new_prev;
-                    self.cl_migration.curr_tab = new_curr;
-                    self.cl_migration.key_col = key;
-                    self.cl_migration.bal_col = bal;
-                    self.cl_migration.cl_col = cl;
-                    self.cl_migration.segment_col = seg;
-                    ui.label("Show:");
-                    ui.horizontal(|ui| {
-                        crate::ui::kit::controls::radio_value(ui, &mut self.cl_migration.measure, MigrationMeasure::Balance, "Balance (BDT)");
-                        crate::ui::kit::controls::radio_value(ui, &mut self.cl_migration.measure, MigrationMeasure::Count, "Number of accounts");
+                        kit::gap(ui);
+                        kit::side_by_side(ui, 2, |c| {
+                            put("Account key:", kit::column_box(&mut c[0], "clm_key", "Account key", &mut s.key_col, &common, None));
+                            put("Balance:", kit::column_box(&mut c[1], "clm_bal", "Balance", &mut s.bal_col, &common, None));
+                        });
+                        kit::gap(ui);
+                        kit::side_by_side(ui, 2, |c| {
+                            put("CL status:", kit::column_box(&mut c[0], "clm_cl", "CL status", &mut s.cl_col, &common, None));
+                            put("Segment (optional):", kit::column_box(&mut c[1], "clm_seg", "Segment (optional)", &mut s.segment_col, &common, Some(kit::words::NONE)));
+                        });
+                        kit::gap(ui);
+                        choices(ui, "Show", &mut s.measure, &[(MigrationMeasure::Balance, "Balance (BDT)"), (MigrationMeasure::Count, "Number of accounts")]);
+                        kit::gap(ui);
+                        choices(ui, "Balance of", &mut s.balance_basis, &[(MigrationBasis::Previous, "Previous month"), (MigrationBasis::Current, "Current month")]);
+                        kit::gap(ui);
+                        crate::ui::kit::controls::checkbox(ui, &mut s.pct_of_row, "As % of the previous grade's row total");
                     });
-                    ui.end_row();
-                    ui.label("Balance basis:");
-                    ui.horizontal(|ui| {
-                        crate::ui::kit::controls::radio_value(ui, &mut self.cl_migration.balance_basis, MigrationBasis::Previous, "Previous month (default)");
-                        crate::ui::kit::controls::radio_value(ui, &mut self.cl_migration.balance_basis, MigrationBasis::Current, "Current month");
-                    });
-                    ui.end_row();
-                    ui.label("");
-                    crate::ui::kit::controls::checkbox(ui, &mut self.cl_migration.pct_of_row, "As % of the previous grade's row total");
-                    ui.end_row();
-                });
-                rects.grid = grid.response.rect;
-                if let Some(p) = &problem {
-                    ui.add_space(theme::SPACE_S);
-                    theme::error_label(ui, p);
-                }
-                ui.add_space(theme::SPACE_S);
-                let legend = ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(format!(
-                                "Rows: last month's grade; columns: this month's grade and {}. Upgrades are green, downgrades amber. New accounts use this month's balance and closed ones last month's; the rest follow the basis above (row \"{}\"). With a segment there is one block per segment and a last block \"{}\".",
-                                MIGRATION_CLOSED_COL,
-                                micro_parquet::banking::migration_prev_total_label(self.cl_migration.balance_basis),
-                                MIGRATION_ALL_SEGMENTS
-                            ))
-                            .color(tk.muted)
-                            .size(theme::TEXT_LABEL),
-                        )
-                        .wrap(),
-                    );
-                });
-                rects.legend = legend.response.rect;
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if self.tabs.len() >= 2 {
-                        let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Build migration matrix")).inner;
-                        rects.buttons.push(("Build migration matrix".to_string(), b.rect));
-                        if b.clicked() {
-                            build = true;
-                        }
-                    }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
-            });
+                    rects.grid = grid.response.rect;
+                    kit::gap(ui);
+                    let blocks = if s.segment_col.is_empty() { String::new() } else { format!("One block for each segment, and a last block \"{MIGRATION_ALL_SEGMENTS}\".") };
+                    rects.legend = notes(ui, &[
+                        &format!("Rows are last month's grades, columns this month's and {MIGRATION_CLOSED_COL}. Upgrades are green, downgrades amber."),
+                        &format!("New accounts use this month's balance and closed ones last month's; the rest use the month chosen above (row \"{}\").", micro_parquet::banking::migration_prev_total_label(s.balance_basis)),
+                        &blocks,
+                    ]);
+                },
+                |ui| view.show_with(ui, |r| format!("{} rows", kit::number(r.rows_after))),
+            );
+            pressed = footer(d, kit::words::NEW_TAB, "Build migration matrix", problem.as_deref(), None);
         });
+        rects.buttons = pressed.rects;
         self.cl_migration.rects = rects;
-        if build {
-            if let Ok((title, source)) = self.cl_migration_source() {
-                let formats = self.migration_formats();
+        if pressed.main {
+            if let Ok((title, source)) = made {
                 self.create_tab_from_source_with(title, source, Vec::new(), formats, None);
-                close = true;
             }
         }
-        ModalOutcome { close, step: None }
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: None }
     }
 }

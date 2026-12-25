@@ -1,6 +1,8 @@
 //! Screen module `provision` (moved out of main.rs by Phase 3 R1).
 
 use crate::ui::prelude::*;
+use crate::ui::pick::{footer, need, need_date, settle, settle_optional, Pressed};
+use crate::ui::window_kit as kit;
 
 /// State of this screen (moved out of `MicroParquetApp` by R1).
 pub struct ProvisionState {
@@ -28,67 +30,59 @@ impl Default for ProvisionState {
 }
 
 impl MicroParquetApp {
-    #[allow(unused_variables)]
-    pub(crate) fn render_provision_modal(&mut self, ctx: &egui::Context, avail_cols: Vec<String>) -> ModalOutcome {
-        let mut close_modal = false;
-        let mut step_to_apply: Option<(TransformStep, bool)> = None;
-        theme::modal("\u{E0B4} Bangladesh Bank CL Provision & BFP Calculator")
-            .collapsible(false)
-            .show(ctx, |d| {
-                d.body(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Outstanding Balance Col:");
-                        crate::ui::colpick::SearchCombo::from_id_salt("ln_bal")
-                            .selected_text(&self.provision.bal_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.provision.bal_col, c.clone(), c);
-                                }
-                            });
-                        ui.label("CL Status Col (UC/SMA/SS/DF/BL):");
-                        crate::ui::colpick::SearchCombo::from_id_salt("ln_cl")
-                            .selected_text(&self.provision.cl_col)
-                            .show_ui(ui, avail_cols.len(), |ui, pick_q| {
-                                for c in avail_cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                    ui.selectable_value(&mut self.provision.cl_col, c.clone(), c);
-                                }
-                            });
+    fn provision_step(&self, cols: &[String]) -> Result<TransformStep, String> {
+        let s = &self.provision;
+        need(cols, &[("outstanding balance", &s.bal_col), ("CL status", &s.cl_col)])?;
+        if !s.cutoff.trim().is_empty() {
+            need_date(&s.cutoff)?;
+        }
+        self.tool_step(&ActiveToolModal::LoanProvision).ok_or_else(|| "Choose the columns first.".to_string())
+    }
+
+    pub(crate) fn render_provision_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
+        let mut pressed = Pressed::default();
+        if self.editing.is_none() {
+            let s = &mut self.provision;
+            settle(&mut s.bal_col, &cols, &["balance", "outstanding", "amount"]);
+            settle(&mut s.cl_col, &cols, &["cl_final", "cl_status", "classif", "cl status"]);
+            for c in [&mut s.seg_col, &mut s.susp_col, &mut s.sec_col, &mut s.coll_type_col] {
+                settle_optional(c, &cols);
+            }
+        }
+        let made = self.provision_step(&cols);
+        let problem = made.as_ref().err().cloned();
+        let view = self.live_step(ctx, made.clone());
+        theme::modal("Loan provision and BFP").large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            let s = &mut self.provision;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "ln_bal", "Outstanding balance", &mut s.bal_col, &cols, None);
+                        kit::column_box(&mut c[1], "ln_cl", "CL status (UC, SMA, SS, DF, BL)", &mut s.cl_col, &cols, None);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Optional Segment/Sector Col:");
-                        ui.text_edit_singleline(&mut self.provision.seg_col);
+                    kit::gap(ui);
+                    let none = Some(kit::words::NONE);
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "ln_seg", "Segment or sector (optional)", &mut s.seg_col, &cols, none);
+                        kit::column_box(&mut c[1], "ln_susp", "Interest suspense (optional)", &mut s.susp_col, &cols, none);
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Optional Interest Suspense Col:");
-                        ui.text_edit_singleline(&mut self.provision.susp_col);
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        kit::column_box(&mut c[0], "ln_sec", "Eligible security (optional)", &mut s.sec_col, &cols, none);
+                        kit::column_box(&mut c[1], "ln_coll", "Collateral type (optional)", &mut s.coll_type_col, &cols, none);
                     });
-                    // one label and box per row: two pairs on a row ran past the dialog's right edge
-                    ui.horizontal(|ui| {
-                        ui.label("Optional Eligible Security Col:");
-                        ui.text_edit_singleline(&mut self.provision.sec_col);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Optional Collateral Type Col:");
-                        ui.text_edit_singleline(&mut self.provision.coll_type_col);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Cutoff Date (YYYY-MM-DD, blank = today):");
-                        ui.text_edit_singleline(&mut self.provision.cutoff);
-                    });
-                    ui.label("Rates, CL codes and segments come from cl_code_map.json, segment_map.json and provision_rules.json in portable_data.");
-                });
-                d.footer(|ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary_button(ui, "\u{E182} Calculate CL Provision & BFP").clicked() {
-                            step_to_apply = self.tool_step(&ActiveToolModal::LoanProvision).map(|s| (s, false));
-                            close_modal = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-            });
-        ModalOutcome { close: close_modal, step: step_to_apply }
+                    kit::gap(ui);
+                    kit::mono_box(ui, "Cutoff date (YYYY-MM-DD, blank = today)", &mut s.cutoff);
+                    kit::gap(ui);
+                    kit::note(ui, "BFP = the base for provision. Rates, CL codes and segments come from cl_code_map.json, segment_map.json and provision_rules.json in portable_data.");
+                },
+                |ui| view.show(ui),
+            );
+            pressed = footer(d, kit::words::UNDO, "Calculate provision", problem.as_deref(), None);
+        });
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: if pressed.main { made.ok().map(|s| (s, false)) } else { None } }
     }
 }

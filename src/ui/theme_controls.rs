@@ -178,3 +178,8 @@ pub const SCHEMA_SAMPLE_PT: f32 = 11.0;
 pub const DASH_SCROLL_DORMANT: f32 = 0.35;
 /// The columns list's frame top and bottom: a 1 px border and a 1 px inner margin on each side.
 pub const SCHEMA_LIST_EDGE: f32 = 4.0;
+
+/// The picture of a yield curve in its window (window guide): its height, its line and its dots.
+pub const CURVE_PICTURE_H: f32 = 200.0;
+pub const CURVE_LINE_W: f32 = 1.8;
+pub const CURVE_DOT_R: f32 = 2.5;

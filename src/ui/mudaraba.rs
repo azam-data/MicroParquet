@@ -4,7 +4,9 @@
 //! Supervisory Committee must have approved; a shipped file is a sample and the dialog says so.
 
 use crate::ui::prelude::*;
-use micro_parquet::islamic::{load_psr, save_psr_new, MudarabaSpec, PsrFile, Weightage, MUDARABA_COLUMNS};
+use crate::ui::pick::{choices, footer, sample_strip, Pressed};
+use crate::ui::window_kit as kit;
+use micro_parquet::islamic::{load_psr, save_psr_new, MudarabaSpec, PsrFile, Weightage};
 use micro_parquet::rules::RuleFile;
 
 #[derive(Clone, Debug, Default)]
@@ -146,193 +148,161 @@ impl MicroParquetApp {
         Ok(("Mudaraba profit distribution".to_string(), TabSource::MudarabaPool { source: Box::new(tab.source.clone()), steps: tab.steps[..exec].to_vec(), spec }))
     }
 
-    pub(crate) fn render_mudaraba_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
-        let tk = *theme::tokens(self.dark_mode);
-        let mut rects = MudRects::default();
-        let mut close = false;
-        let mut build = false;
-        self.refresh_mud_params();
-        let problem = self.mudaraba_source().err();
-        let sample = matches!(&self.mud.params, Some((_, Ok(f))) if f.meta.sample);
-        let title = format!("{}  Mudaraba profit distribution", theme::ph::SCALES);
-        theme::modal(&title).default_width(theme::MIGRATION_DIALOG_W).fill_height().show(ctx, |d| {
-            d.header(|ui| {
-                if sample {
-                    let r = ui.scope(|ui| theme::warning_label(ui, "Sample parameters: the PSR file in use is marked sample. The method, the weightages and the PSR must be those approved by the bank's Shariah Supervisory Committee before the figures are used."));
-                    rects.banner = Some(r.response.rect);
-                }
-            });
-            d.body_scroll(|ui| {
-                egui::Grid::new("mud_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    let pick = |ui: &mut egui::Ui, label: &str, id: &str, cur: &mut String, rects: &mut MudRects| {
-                        ui.label(label);
-                        let shown = if cur.is_empty() { "Choose\u{2026}".to_string() } else { cur.clone() };
-                        let r = crate::ui::colpick::SearchCombo::from_id_salt(id).width(theme::MIGRATION_COMBO_W).selected_text(shown).show_ui(ui, cols.len(), |ui, pick_q| {
-                            for c in cols.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                                ui.selectable_value(cur, c.clone(), c);
-                            }
-                        });
-                        rects.combos.push((label.trim_end_matches(':').to_string(), r.response.rect));
-                        ui.end_row();
-                    };
-                    pick(ui, "Product code:", "mud_prod", &mut self.mud.product_col, &mut rects);
-                    pick(ui, "Balance:", "mud_bal", &mut self.mud.balance_col, &mut rects);
-                    ui.label("The balance is:");
-                    ui.horizontal(|ui| {
-                        crate::ui::kit::controls::radio_value(ui, &mut self.mud.daily, false, "the average of the period");
-                        crate::ui::kit::controls::radio_value(ui, &mut self.mud.daily, true, "a daily balance (average = sum \u{f7} days; every day needed)");
-                    });
-                    ui.end_row();
-                    if self.mud.daily {
-                        pick(ui, "Day of the balance:", "mud_day", &mut self.mud.date_col, &mut rects);
-                        ui.label("");
-                        let z = crate::ui::kit::controls::checkbox(ui, &mut self.mud.zero_fill, "Count missing days as zero balance").on_hover_text("Off: a product with a missing day stops the run. On: those days count as 0 and the table lists each product with its zero-filled days.");
-                        rects.buttons.push(("Count missing days as zero balance".to_string(), z.rect));
-                        ui.end_row();
-                    }
-                    let field = |ui: &mut egui::Ui, label: &str, text: &mut String, rects: &mut MudRects| {
-                        ui.label(label);
-                        let r = ui.add(egui::TextEdit::singleline(text).desired_width(theme::MIGRATION_COMBO_W));
-                        rects.fields.push((label.trim_end_matches(':').to_string(), r.rect));
-                        ui.end_row();
-                    };
-                    field(ui, "Period start (YYYY-MM-DD):", &mut self.mud.start, &mut rects);
-                    field(ui, "Period end (YYYY-MM-DD):", &mut self.mud.end, &mut rects);
-                    field(ui, "Investment income of the period:", &mut self.mud.income, &mut rects);
-                    field(ui, "Other investable funds:", &mut self.mud.other, &mut rects);
-                });
-                ui.add_space(theme::SPACE_S);
-                let card = theme::card(ui, "Parameters in force (read from the file)", |ui| match &self.mud.params {
-                    Some((_, Ok(f))) => {
-                        ui.add(egui::Label::new(format!("{} as of {}: CRR {}%, depositors' PSR {}%, {} weightage(s).", f.meta.file, f.meta.as_of.format("%Y-%m-%d"), f.data.crr_pct, f.data.psr_pct, f.data.weightages.len())).wrap());
-                        ui.add(egui::Label::new(egui::RichText::new(format!("Source: {}", f.meta.source)).color(tk.muted).size(theme::TEXT_LABEL)).wrap());
-                        let list: Vec<String> = f.data.weightages.iter().map(|w| format!("{} {}", w.product, w.weight)).collect();
-                        ui.add(egui::Label::new(egui::RichText::new(format!("Weightages: {}", list.join(", "))).color(tk.muted).size(theme::TEXT_LABEL)).wrap());
-                    }
-                    Some((_, Err(e))) => {
-                        theme::error_label(ui, e);
-                    }
-                    None => {}
-                });
-                rects.params = Some(card);
-                // "Edit parameters…": the numbers in a form; saving writes a NEW file dated today (never overwrites)
-                let today = chrono::Local::now().date_naive();
-                let mut save = false;
-                let mut stop = false;
-                let mut open_edit = false;
-                if self.mud.edit.is_none() {
-                    let b = ui.button("Edit parameters\u{2026}").on_hover_text("Type new numbers; they are saved as a new file dated today, and the old files stay.");
-                    rects.buttons.push(("Edit parameters\u{2026}".to_string(), b.rect));
-                    open_edit = b.clicked();
-                } else if let Some(draft) = self.mud.edit.as_mut() {
-                    theme::card(ui, "Edit parameters (saved as a new file dated today)", |ui| {
-                        egui::Grid::new("mud_psr_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                            for (label, text) in [("CRR (%):", &mut draft.crr), ("Depositors' PSR (%):", &mut draft.psr), ("Source (who approved):", &mut draft.source)] {
-                                ui.label(label);
-                                let r = ui.add(egui::TextEdit::singleline(text).desired_width(theme::MIGRATION_COMBO_W));
-                                rects.fields.push((label.trim_end_matches(':').to_string(), r.rect));
-                                ui.end_row();
-                            }
-                        });
-                        ui.label(egui::RichText::new("Weightage of each product (product code, weight):").color(tk.muted).size(theme::TEXT_LABEL));
-                        let mut remove: Option<usize> = None;
-                        for (i, (p, w)) in draft.weightages.iter_mut().enumerate() {
-                            ui.horizontal(|ui| {
-                                let a = ui.add(egui::TextEdit::singleline(p).desired_width(theme::MUD_PRODUCT_FIELD_W));
-                                let b = ui.add(egui::TextEdit::singleline(w).desired_width(theme::MUD_WEIGHT_FIELD_W));
-                                rects.fields.push((format!("Product {}", i + 1), a.rect));
-                                rects.fields.push((format!("Weight {}", i + 1), b.rect));
-                                let x = ui.small_button("\u{d7}").on_hover_text("Remove this product");
-                                rects.buttons.push((format!("Remove {}", i + 1), x.rect));
-                                if x.clicked() {
-                                    remove = Some(i);
-                                }
-                            });
-                        }
-                        if let Some(i) = remove {
-                            draft.weightages.remove(i);
-                        }
-                        ui.horizontal_wrapped(|ui| {
-                            let add = ui.button("+ Add product");
-                            rects.buttons.push(("+ Add product".to_string(), add.rect));
-                            if add.clicked() {
-                                draft.weightages.push((String::new(), String::new()));
-                            }
-                            let label = format!("Save as psr_{}.json", today.format("%Y-%m-%d"));
-                            let s = theme::primary_button(ui, &label);
-                            rects.buttons.push(("Save new file".to_string(), s.rect));
-                            save = s.clicked();
-                            let c = ui.button("Cancel edit");
-                            rects.buttons.push(("Cancel edit".to_string(), c.rect));
-                            stop = c.clicked();
-                        });
-                        ui.add(egui::Label::new(egui::RichText::new(format!("The new file applies to periods ending on or after {}; earlier periods keep the file in force then. An existing file of that date is never overwritten.", today.format("%Y-%m-%d"))).color(tk.muted).size(theme::TEXT_LABEL)).wrap());
-                        if let Some((bad, m)) = &draft.message {
-                            if *bad {
-                                theme::error_label(ui, m);
-                            } else {
-                                ui.label(m.as_str());
-                            }
-                        }
-                    });
-                }
-                if open_edit {
-                    let cur = match &self.mud.params {
-                        Some((_, Ok(f))) => Some(f.data.clone()),
-                        _ => None,
-                    };
-                    self.mud.edit = Some(PsrDraft::from_file(cur.as_ref()));
-                }
-                if stop {
-                    self.mud.edit = None;
-                }
-                if save {
-                    let result = self.mud.edit.as_ref().map(|d| d.to_file().and_then(|f| save_psr_new(today, &f, &d.source).map_err(|e| format!("{:#}", e))));
-                    match result {
-                        Some(Ok(path)) => {
-                            self.status_message = format!("Saved the parameters as {}.", path.display());
-                            self.mud.edit = None;
-                            self.mud.params = None;
-                        }
-                        Some(Err(e)) => {
-                            if let Some(d) = self.mud.edit.as_mut() {
-                                d.message = Some((true, e));
-                            }
-                        }
-                        None => {}
-                    }
-                }
-                if let Some(p) = &problem {
-                    ui.add_space(theme::SPACE_S);
-                    theme::error_label(ui, p);
-                }
-                ui.add_space(theme::SPACE_S);
-                ui.add(egui::Label::new(egui::RichText::new(format!("The tab has {} columns: {}. A product with no weightage in the file stops the run and is named.", MUDARABA_COLUMNS.len(), MUDARABA_COLUMNS.join(", "))).color(tk.muted).size(theme::TEXT_LABEL)).wrap());
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Build distribution")).inner;
-                    rects.buttons.push(("Build distribution".to_string(), b.rect));
-                    if b.clicked() {
-                        build = true;
-                    }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
-                    }
-                });
-            });
+    fn mudaraba_formats() -> HashMap<String, ColumnFormatSpec> {
+        let fmt = |d| ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: d };
+        let rate = ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 4 };
+        [("Average balance", fmt(2)), ("Weighted balance", fmt(2)), ("Profit", fmt(6)), ("Weightage", fmt(2)), ("Indicative rate % p.a.", rate)].into_iter().map(|(k, v)| (k.to_string(), v)).collect()
+    }
+
+    /// The parameters in force, and the boxes of new ones: they are saved as a new file dated today, never over an old one.
+    fn mudaraba_parameters(&mut self, ui: &mut egui::Ui, rects: &mut MudRects) {
+        let today = chrono::Local::now().date_naive();
+        kit::label(ui, "Parameters in force");
+        let shown = ui.scope(|ui| match &self.mud.params {
+            Some((_, Ok(f))) => {
+                kit::note(ui, format!("{} as of {}: CRR {}%, depositors' PSR {}%, {} weightage(s).", f.meta.file, f.meta.as_of.format("%Y-%m-%d"), f.data.crr_pct, f.data.psr_pct, f.data.weightages.len()));
+                let list: Vec<String> = f.data.weightages.iter().map(|w| format!("{} {}", w.product, w.weight)).collect();
+                kit::note(ui, format!("Weightages: {}", list.join(", ")));
+                kit::note(ui, format!("Source: {}", f.meta.source));
+            }
+            Some((_, Err(e))) => kit::strip(ui, kit::Tone::Stopped, e),
+            None => {}
         });
+        rects.params = Some(shown.response.rect);
+        let Some(draft) = self.mud.edit.as_mut() else {
+            let b = theme::xs_button(ui, "New parameters\u{2026}").on_hover_text("Type new numbers; they are saved as a new file dated today, and the old files stay.");
+            rects.buttons.push(("Edit parameters\u{2026}".to_string(), b.rect));
+            if b.clicked() {
+                let cur = match &self.mud.params {
+                    Some((_, Ok(f))) => Some(f.data.clone()),
+                    _ => None,
+                };
+                self.mud.edit = Some(PsrDraft::from_file(cur.as_ref()));
+            }
+            return;
+        };
+        kit::gap(ui);
+        kit::side_by_side(ui, 2, |c| {
+            rects.fields.push(("CRR (%)".to_string(), kit::mono_box(&mut c[0], "CRR (%)", &mut draft.crr).rect));
+            rects.fields.push(("Depositors' PSR (%)".to_string(), kit::mono_box(&mut c[1], "Depositors' PSR (%)", &mut draft.psr).rect));
+        });
+        kit::gap(ui);
+        rects.fields.push(("Source (who approved)".to_string(), kit::text_box(ui, "Source (who approved)", &mut draft.source).rect));
+        kit::gap(ui);
+        let mut remove: Option<usize> = None;
+        kit::side_by_side(ui, 2, |c| {
+            kit::label(&mut c[0], "Product code");
+            kit::label(&mut c[1], "Weightage");
+        });
+        for (i, (p, w)) in draft.weightages.iter_mut().enumerate() {
+            kit::side_by_side(ui, 2, |c| {
+                let a = c[0].add(egui::TextEdit::singleline(p).desired_width(f32::INFINITY));
+                rects.fields.push((format!("Product {}", i + 1), a.rect));
+                c[1].with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let x = theme::xs_button(ui, "Remove");
+                    rects.buttons.push((format!("Remove {}", i + 1), x.rect));
+                    if x.clicked() {
+                        remove = Some(i);
+                    }
+                    let b = ui.add(egui::TextEdit::singleline(w).desired_width(f32::INFINITY));
+                    rects.fields.push((format!("Weight {}", i + 1), b.rect));
+                });
+            });
+        }
+        if let Some(i) = remove {
+            draft.weightages.remove(i);
+        }
+        let (mut save, mut stop) = (false, false);
+        ui.horizontal_wrapped(|ui| {
+            let mut button = |ui: &mut egui::Ui, name: &str, text: &str| {
+                let r = theme::xs_button(ui, text);
+                rects.buttons.push((name.to_string(), r.rect));
+                r.clicked()
+            };
+            if button(ui, "+ Add product", "+ Add product") {
+                draft.weightages.push((String::new(), String::new()));
+            }
+            save = button(ui, "Save new file", &format!("Save as psr_{}.json", today.format("%Y-%m-%d")));
+            stop = button(ui, "Cancel edit", "Close the new parameters");
+        });
+        kit::note(ui, format!("The new file applies to periods ending on or after {}; earlier periods keep the file in force then. An existing file of that date is never overwritten.", today.format("%Y-%m-%d")));
+        if let Some((bad, m)) = &draft.message {
+            kit::strip(ui, if *bad { kit::Tone::Stopped } else { kit::Tone::Good }, m);
+        }
+        if save {
+            match draft.to_file().and_then(|f| save_psr_new(today, &f, &draft.source).map_err(|e| format!("{:#}", e))) {
+                Ok(path) => {
+                    self.status_message = format!("Saved the parameters as {}.", path.display());
+                    self.mud.edit = None;
+                    self.mud.params = None;
+                }
+                Err(e) => draft.message = Some((true, e)),
+            }
+        } else if stop {
+            self.mud.edit = None;
+        }
+    }
+
+    pub(crate) fn render_mudaraba_modal(&mut self, ctx: &egui::Context, cols: Vec<String>) -> ModalOutcome {
+        let mut open = true;
+        let mut pressed = Pressed::default();
+        let mut rects = MudRects::default();
+        self.refresh_mud_params();
+        let made = self.mudaraba_source();
+        let problem = made.as_ref().err().cloned();
+        let sample = matches!(&self.mud.params, Some((_, Ok(f))) if f.meta.sample);
+        let view = self.live_result(ctx, made.as_ref().map(|(_, s)| (s.clone(), Self::mudaraba_formats())).map_err(String::clone));
+        let title = format!("{}  Mudaraba profit distribution", theme::ph::SCALES);
+        theme::modal(&title).large().beside(self.table_beside()).open(&mut open).show(ctx, |d| {
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if sample {
+                        rects.banner = Some(sample_strip(ui, "The PSR file in use is a sample. The method, the weightages and the PSR must be those approved by the bank's Shariah Supervisory Committee before the figures are used."));
+                    }
+                    let m = &mut self.mud;
+                    kit::side_by_side(ui, 2, |c| {
+                        rects.combos.push(("Product code".to_string(), kit::column_box(&mut c[0], "mud_prod", "Product code", &mut m.product_col, &cols, None).rect));
+                        rects.combos.push(("Balance".to_string(), kit::column_box(&mut c[1], "mud_bal", "Balance", &mut m.balance_col, &cols, None).rect));
+                    });
+                    kit::gap(ui);
+                    let at = choices(ui, "The balance is", &mut m.daily, &[(false, "The average of the period"), (true, "A daily balance")]);
+                    for (name, r) in ["Average of the period", "Daily balance"].iter().zip(at) {
+                        rects.buttons.push((name.to_string(), r));
+                    }
+                    if m.daily {
+                        kit::note(ui, "Average = sum \u{f7} days, so every day of the period is needed.");
+                        rects.combos.push(("Day of the balance".to_string(), kit::column_box(ui, "mud_day", "Day of the balance", &mut m.date_col, &cols, None).rect));
+                        let z = crate::ui::kit::controls::checkbox(ui, &mut m.zero_fill, "Count missing days as zero balance").on_hover_text("Off: a product with a missing day stops the run. On: those days count as 0 and the table lists each product with its zero-filled days.");
+                        rects.buttons.push(("Count missing days as zero balance".to_string(), z.rect));
+                    }
+                    let mut pair = |ui: &mut egui::Ui, boxes: [(&str, &str, &mut String); 2]| {
+                        kit::gap(ui);
+                        kit::side_by_side(ui, 2, |c| {
+                            for (ui, (name, label, value)) in c.iter_mut().zip(boxes) {
+                                rects.fields.push((name.to_string(), kit::mono_box(ui, label, value).rect));
+                            }
+                        });
+                    };
+                    pair(ui, [("Period start (YYYY-MM-DD)", "Period start (YYYY-MM-DD)", &mut m.start), ("Period end (YYYY-MM-DD)", "Period end (YYYY-MM-DD)", &mut m.end)]);
+                    pair(ui, [("Investment income of the period", "Investment income", &mut m.income), ("Other investable funds", "Other investable funds", &mut m.other)]);
+                    kit::gap(ui);
+                    self.mudaraba_parameters(ui, &mut rects);
+                    kit::gap(ui);
+                    kit::note(ui, "A product with no weightage in the file stops the run and is named.");
+                },
+                |ui| view.show_with(ui, |r| format!("{} rows", kit::number(r.rows_after))),
+            );
+            pressed = footer(d, kit::words::NEW_TAB, "Build distribution", problem.as_deref(), None);
+        });
+        rects.buttons.append(&mut pressed.rects);
         self.mud.rects = rects;
-        if build {
-            if let Ok((title, source)) = self.mudaraba_source() {
-                let fmt = |d| ColumnFormatSpec { fmt_type: MetricFormatType::StandardCommas, decimals: d };
-                let formats: HashMap<String, ColumnFormatSpec> = [("Average balance", fmt(2)), ("Weighted balance", fmt(2)), ("Profit", fmt(6)), ("Weightage", fmt(2)), ("Indicative rate % p.a.", ColumnFormatSpec { fmt_type: MetricFormatType::PercentAsIs, decimals: 4 })].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-                self.create_tab_from_source_with(title, source, Vec::new(), formats, None);
-                close = true;
+        if pressed.main {
+            if let Ok((title, source)) = made {
+                self.create_tab_from_source_with(title, source, Vec::new(), Self::mudaraba_formats(), None);
             }
         }
-        ModalOutcome { close, step: None }
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: None }
     }
 }

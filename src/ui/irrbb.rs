@@ -4,6 +4,8 @@
 
 use crate::ui::cashflow_ladder::{cf_lines_ui, last_month_end, refresh_behaviour, CfLine, CfLineRects, CfTabs};
 use crate::ui::prelude::*;
+use crate::ui::pick::{file_box, footer, notes, sample_strip, Pressed};
+use crate::ui::window_kit as kit;
 use micro_parquet::behaviour::{list_behaviour_files, BehaviourFile};
 use micro_parquet::betas::{betas_dir, list_beta_files, load_beta_rows};
 use micro_parquet::cashflow::CashFlowMode;
@@ -152,137 +154,85 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn render_irrbb_modal(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
-        let mut close = false;
-        let mut build = false;
-        let tk = *theme::tokens(self.dark_mode);
-        let title = format!("{}  IRRBB (six scenarios)", theme::ph::CHART_LINE);
+        let mut open = true;
+        let mut pressed = Pressed::default();
         let mut rects = IrrbbRects::default();
         self.refresh_irrbb_shocks();
         let sel = self.irrbb.behaviour_sel.clone();
         refresh_behaviour(&sel, &mut self.irrbb.behaviour);
-        let problem = self.irrbb_sources().err();
-        let sample = matches!(&self.irrbb.shocks, Some((_, Ok(f))) if f.meta.sample);
-        let shock_line = match &self.irrbb.shocks {
+        let made = self.irrbb_sources();
+        let problem = made.as_ref().err().cloned();
+        let (sample, shock_line) = match &self.irrbb.shocks {
             Some((_, Ok(f))) => {
                 let sizes: Vec<String> = f.data.currencies.iter().map(|c| format!("{}: parallel {} bp, short {} bp, long {} bp", c.currency, c.parallel_bp, c.short_bp, c.long_bp)).collect();
-                format!("Shocks: {} ({}). {}. Outlier test: {}% of Tier 1.", f.meta.file, f.meta.source, sizes.join("; "), f.data.outlier_pct)
+                (f.meta.sample, format!("Shocks: {} ({}). {}. Outlier test: {}% of Tier 1.", f.meta.file, f.meta.source, sizes.join("; "), f.data.outlier_pct))
             }
-            _ => String::new(),
+            _ => (false, String::new()),
         };
-        theme::modal(&title).default_width(theme::CF_DIALOG_W).fill_height().show(ctx, |d| {
-            d.header(|ui| {
-                if sample {
-                    let r = ui.scope(|ui| theme::warning_label(ui, "Sample parameters: the shock file in use is marked sample. Confirm its numbers before they go into a return."));
-                    rects.banner = r.response.rect;
-                }
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new("Cutoff date (YYYY-MM-DD)").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.irrbb.cutoff).desired_width(theme::CF_DEFAULT_W));
-                    rects.header.push(("Cutoff date".to_string(), r.rect));
-                    ui.label(egui::RichText::new("Tier 1 capital (BDT)").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.irrbb.tier1).desired_width(theme::CF_DEFAULT_W));
-                    rects.header.push(("Tier 1 capital".to_string(), r.rect));
-                    ui.label(egui::RichText::new("Cash-flow mode").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = crate::ui::kit::controls::combo::from_id_salt("irrbb_mode").width(theme::CF_WIDE_W).selected_text(self.irrbb.mode.label()).show_ui(ui, |ui| {
-                        for m in [CashFlowMode::PrincipalAndInterest, CashFlowMode::PrincipalOnly] {
-                            ui.selectable_value(&mut self.irrbb.mode, m, m.label());
-                        }
-                    });
-                    rects.header.push(("Cash-flow mode".to_string(), r.response.rect));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new("Curve rates are").color(tk.muted).size(theme::TEXT_LABEL));
-                    let r = crate::ui::kit::controls::combo::from_id_salt("irrbb_comp").width(theme::CF_COMBO_W * 2.0).selected_text(self.irrbb.compounding.label()).show_ui(ui, |ui| {
-                        for c in [Compounding::Annual, Compounding::Continuous] {
-                            ui.selectable_value(&mut self.irrbb.compounding, c, c.label());
-                        }
-                    });
-                    rects.header.push(("Compounding".to_string(), r.response.rect));
-                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.irrbb.post_floor_on, "Post-shock floor (%)");
-                    rects.header.push(("Post-shock floor".to_string(), r.rect));
-                    let r = ui.add_enabled(self.irrbb.post_floor_on, egui::TextEdit::singleline(&mut self.irrbb.post_floor).desired_width(theme::BEHAVIOUR_CELL_W));
-                    rects.header.push(("Post-shock floor value".to_string(), r.rect));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new("Behaviour profile").color(tk.muted).size(theme::TEXT_LABEL));
-                    let files = self.irrbb.behaviour_files.clone();
-                    let shown = if self.irrbb.behaviour_sel.is_empty() { "(none)".to_string() } else { self.irrbb.behaviour_sel.clone() };
-                    let r = crate::ui::kit::controls::combo::from_id_salt("irrbb_behaviour").width(theme::CF_WIDE_W).selected_text(shown).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.irrbb.behaviour_sel, String::new(), "(none)");
-                        for f in &files {
-                            ui.selectable_value(&mut self.irrbb.behaviour_sel, f.clone(), f.as_str());
-                        }
-                    });
-                    rects.header.push(("Behaviour profile".to_string(), r.response.rect));
-                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.irrbb.blank_on, "Treat blank maturity as O/N");
-                    rects.header.push(("Blank maturity".to_string(), r.rect));
-                    ui.label(egui::RichText::new("Beta file (\u{394}NII)").color(tk.muted).size(theme::TEXT_LABEL));
-                    let files = self.irrbb.beta_files.clone();
-                    let shown = if self.irrbb.beta_sel.is_empty() { "(none)".to_string() } else { self.irrbb.beta_sel.clone() };
-                    let r = crate::ui::kit::controls::combo::from_id_salt("irrbb_beta").width(theme::CF_WIDE_W).selected_text(shown).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.irrbb.beta_sel, String::new(), "(none)");
-                        for f in &files {
-                            ui.selectable_value(&mut self.irrbb.beta_sel, f.clone(), f.as_str());
-                        }
-                    });
-                    rects.header.push(("Beta file".to_string(), r.response.rect));
-                    let r = crate::ui::kit::controls::checkbox(ui, &mut self.irrbb.nii_floor_on, "\u{394}NII rate floor (%)");
-                    rects.header.push(("NII floor".to_string(), r.rect));
-                    let r = ui.add_enabled(self.irrbb.nii_floor_on, egui::TextEdit::singleline(&mut self.irrbb.nii_floor).desired_width(theme::BEHAVIOUR_CELL_W));
-                    rects.header.push(("NII floor value".to_string(), r.rect));
-                });
-                if let Some(p) = &problem {
-                    theme::error_label(ui, p);
-                }
-            });
-            d.body_scroll(|ui| {
-                if self.tabs.is_empty() {
-                    ui.label("Open a tab with assets or liabilities first.");
-                    return;
-                }
-                let titles: Vec<String> = self.tabs.iter().map(|t| t.title.clone()).collect();
-                let columns: Vec<Vec<String>> = self.tabs.iter().map(|t| t.available_columns()).collect();
-                let mut lines = std::mem::take(&mut self.irrbb.lines);
-                cf_lines_ui(ui, &mut lines, &CfTabs { titles: &titles, columns: &columns }, &mut rects.lines);
-                self.irrbb.lines = lines;
-                ui.add_space(theme::SPACE_S);
-                let notes = ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    let muted = |t: &str| egui::Label::new(egui::RichText::new(t).color(tk.muted).size(theme::TEXT_LABEL)).wrap();
-                    if !shock_line.is_empty() {
-                        ui.add(muted(&shock_line));
+        // the last tab is the one that opens in front: the results
+        let results = made.as_ref().map_err(String::clone).and_then(|t| t.last().map(|(_, s)| (s.clone(), Self::irrbb_formats())).ok_or_else(|| "Nothing to work out yet.".to_string()));
+        let view = self.live_result(ctx, results);
+        let titles: Vec<String> = self.tabs.iter().map(|t| t.title.clone()).collect();
+        let columns: Vec<Vec<String>> = self.tabs.iter().map(|t| t.available_columns()).collect();
+        let title = format!("{}  IRRBB (six scenarios)", theme::ph::CHART_LINE);
+        theme::modal(&title).large().open(&mut open).show(ctx, |d| {
+            let g = &mut self.irrbb;
+            d.split(
+                None,
+                true,
+                |ui| {
+                    if sample {
+                        rects.banner = sample_strip(ui, "The shock file in use is a sample. Confirm its numbers before they go into a return.");
                     }
-                    ui.add(muted("Six scenarios (BB \u{a7}14.2): parallel up and down, short up and down, steepener and flattener. EVE change = the present value of the net cash flow of each bucket, discounted at its midpoint with e^(\u{2212}R\u{b7}t), after the shock minus before it; R comes from the yield curve of the same currency dated on or before the cutoff (Banking \u{25b8} Treasury & ALM \u{25b8} Yield curves), linearly interpolated. Loss is the largest fall in EVE, as a percentage of Tier 1; a loss of 15% of Tier 1 or more makes the bank an outlier (BB \u{a7}13.1)."));
-                    ui.add(muted("\u{394}NII uses the repricing date, the beta file (up and down) and the rate floor of the interest rate shock tool, with the scenario's shock at each row's repricing time, for the year ahead. Each currency runs with its own curve and shocks; the loss of a scenario adds each currency's loss with no offsets (BB \u{a7}15.32). Amounts are BDT or BDT-equivalent: there is no currency conversion."));
-                });
-                rects.notes = notes.response.rect;
-            });
-            d.footer(|ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if !self.tabs.is_empty() {
-                        let b = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, "Run IRRBB")).inner;
-                        rects.buttons.push(("Run IRRBB".to_string(), b.rect));
-                        if b.clicked() {
-                            build = true;
-                        }
+                    if titles.is_empty() {
+                        kit::strip(ui, kit::Tone::Look, "Open a tab with assets or liabilities first.");
+                        return;
                     }
-                    let c = ui.button("Cancel");
-                    rects.buttons.push(("Cancel".to_string(), c.rect));
-                    if c.clicked() {
-                        close = true;
+                    let mut put = |name: &str, r: egui::Rect| rects.header.push((name.to_string(), r));
+                    kit::side_by_side(ui, 2, |c| {
+                        put("Cutoff date", kit::mono_box(&mut c[0], "Cutoff date (YYYY-MM-DD)", &mut g.cutoff).rect);
+                        put("Tier 1 capital", kit::mono_box(&mut c[1], "Tier 1 capital (BDT)", &mut g.tier1).rect);
+                    });
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        put("Cash-flow mode", kit::choice_box(&mut c[0], "irrbb_mode", "Cash flows", &mut g.mode, &[CashFlowMode::PrincipalAndInterest, CashFlowMode::PrincipalOnly].map(|m| (m, m.label().to_string()))).rect);
+                        put("Compounding", kit::choice_box(&mut c[1], "irrbb_comp", "Curve rates are", &mut g.compounding, &[Compounding::Annual, Compounding::Continuous].map(|m| (m, m.label().to_string()))).rect);
+                    });
+                    kit::gap(ui);
+                    kit::side_by_side(ui, 2, |c| {
+                        put("Behaviour profile", file_box(&mut c[0], "irrbb_behaviour", "Behaviour profile", &mut g.behaviour_sel, &g.behaviour_files).rect);
+                        put("Beta file", file_box(&mut c[1], "irrbb_beta", "Beta file (for \u{394}NII)", &mut g.beta_sel, &g.beta_files).rect);
+                    });
+                    kit::gap(ui);
+                    put("Blank maturity", crate::ui::kit::controls::checkbox(ui, &mut g.blank_on, "A blank maturity counts as O/N").rect);
+                    put("Post-shock floor", crate::ui::kit::controls::checkbox(ui, &mut g.post_floor_on, "A shocked rate does not fall below a floor").rect);
+                    if g.post_floor_on {
+                        put("Post-shock floor value", kit::mono_box(ui, "Floor of the shocked rate (%)", &mut g.post_floor).rect);
                     }
-                });
-            });
+                    put("NII floor", crate::ui::kit::controls::checkbox(ui, &mut g.nii_floor_on, "The \u{394}NII rate does not fall below a floor").rect);
+                    if g.nii_floor_on {
+                        put("NII floor value", kit::mono_box(ui, "Floor of the \u{394}NII rate (%)", &mut g.nii_floor).rect);
+                    }
+                    kit::gap(ui);
+                    cf_lines_ui(ui, &mut g.lines, &CfTabs { titles: &titles, columns: &columns }, &mut rects.lines);
+                    kit::gap(ui);
+                    rects.notes = notes(ui, &[
+                        &shock_line,
+                        "Six scenarios (BB \u{a7}14.2): parallel up and down, short up and down, steepener and flattener. The EVE change is the present value of each bucket's net cash flow, discounted at its midpoint with e^(\u{2212}R\u{b7}t), after the shock less before it. R comes from the yield curve of the same currency dated on or before the cutoff, interpolated. Loss is the largest fall in EVE as a % of Tier 1; 15% or more makes the bank an outlier (BB \u{a7}13.1).",
+                        "\u{394}NII uses the repricing date, the beta file and the floor of the rate shock tool, with the scenario's shock at each row's repricing time, for the year ahead. Each currency runs with its own curve and shocks; the losses of the currencies are added with no offsets (BB \u{a7}15.32). There is no currency conversion.",
+                    ]);
+                },
+                |ui| view.show_with(ui, |r| format!("Results: {} rows", kit::number(r.rows_after))),
+            );
+            pressed = footer(d, "Opens two new tabs. Nothing else changes.", "Run IRRBB", problem.as_deref(), None);
         });
+        rects.buttons = pressed.rects;
         self.irrbb.rects = rects;
-        if build {
-            if let Ok(tabs) = self.irrbb_sources() {
-                for (title, source) in tabs {
-                    self.create_tab_from_source_with(title, source, Vec::new(), Self::irrbb_formats(), None);
-                }
-                close = true;
+        if pressed.main {
+            for (title, source) in made.unwrap_or_default() {
+                self.create_tab_from_source_with(title, source, Vec::new(), Self::irrbb_formats(), None);
             }
         }
-        ModalOutcome { close, step: None }
+        ModalOutcome { close: pressed.main || pressed.cancel || !open, step: None }
     }
 }
