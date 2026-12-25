@@ -42,7 +42,7 @@ fn b2_sheet_names_are_legal_and_unique() {
 #[test]
 fn b2_table_rows_keep_numbers_and_gaps() {
     let df = df!("Branch" => ["Gulshan", "Motijheel"], "Balance" => [Some(12.5f64), None]).unwrap();
-    let data = ItemData::Table(Box::new(TableData { df, label_columns: 1, nested: None, notes: vec!["Month-end".into()], kinds: vec![] }));
+    let data = ItemData::Table(Box::new(TableData { df, label_columns: 1, nested: None, notes: vec!["Month-end".into()], kinds: vec![], shape: Default::default() }));
     let rows = tile_rows(&data).unwrap().unwrap();
     assert_eq!(rows[0], vec![Cell::Text("Branch".into()), Cell::Text("Balance".into())]);
     assert_eq!(rows[1], vec![Cell::Text("Gulshan".into()), Cell::Num(12.5)]);

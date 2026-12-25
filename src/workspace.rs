@@ -114,7 +114,7 @@ pub fn workflow_of(id: CommandId) -> &'static str {
         I::Audit => "Analyse",
         I::ToggleChart => "Visualise",
         I::Settings | I::TogglePanel => "Settings",
-        I::GoHome | I::GoData | I::GoModel | I::GoMeasures | I::GoPivots | I::GoVisuals | I::GoKpis | I::GoDashboard | I::GoReport | I::AutoExplore | I::SendToReport | I::ToggleAnalytics | I::QuickAnalytics => "Workspace",
+        I::GoHome | I::GoData | I::GoModel | I::GoMeasures | I::GoPivots | I::GoVisuals | I::GoKpis | I::GoDashboard | I::GoReport | I::GoSlides | I::AutoExplore | I::SendToReport | I::ToggleAnalytics | I::QuickAnalytics => "Workspace",
         _ => match c.group {
             CommandGroup::File => "File",
             CommandGroup::Edit | CommandGroup::Transform => "Data",
@@ -307,7 +307,7 @@ pub const VISUALS_PAGE_COMMANDS: [CommandId; 5] = [CommandId::ExportChartHtml, C
 pub const MODEL_PAGE_COMMANDS: [CommandId; 6] = [CommandId::ModelSetup, CommandId::ModelLinks, CommandId::ModelKeyCheck, CommandId::ModelCalendar, CommandId::ModelAsOf, CommandId::ModelMeasures];
 
 /// The nine rail pages as commands, in rail order (v6 S4: the search can take you to every page).
-pub const GO_COMMANDS: [CommandId; 9] = [
+pub const GO_COMMANDS: [CommandId; 10] = [
     CommandId::GoHome,
     CommandId::GoData,
     CommandId::GoModel,
@@ -317,6 +317,7 @@ pub const GO_COMMANDS: [CommandId; 9] = [
     CommandId::GoKpis,
     CommandId::GoDashboard,
     CommandId::GoReport,
+    CommandId::GoSlides,
 ];
 
 /// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar and

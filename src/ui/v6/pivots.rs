@@ -81,6 +81,7 @@ pub(crate) enum PivotAct {
     Promote,
     ToDashboard,
     ToReport,
+    ToSlides,
     Copy,
     Export(words::CommandIdWord),
     NewPivot,
@@ -184,7 +185,7 @@ impl MicroParquetApp {
         let text_w = |ui: &egui::Ui, t: &str| galley(ui, t, theme::PIV_CHECK_TEXT, theme::family_medium(), c.text, None).size().x;
         let check_w: f32 = checks.iter().map(|(t, _)| theme::VIS_CHECK + theme::VIS_CHECK_GAP + text_w(ui, t) + theme::PIV_TOOLBAR_GAP * 2.0).sum();
         let left_w = seg_width(ui, &labels) + button_size(ui, totals, true).x + button_size(ui, words::FOLD_ALL, true).x + 3.0 * theme::PIV_TOOLBAR_GAP + check_w;
-        let right_w: f32 = [words::EXPORT, words::SORT_LISTS, words::COPY, words::TO_REPORT, words::TO_DASHBOARD, words::PROMOTE].iter().map(|l| button_size(ui, l, true).x + theme::PIV_RIGHT_GAP).sum();
+        let right_w: f32 = [words::EXPORT, words::SORT_LISTS, words::COPY, super::slides::words::SEND, words::TO_REPORT, words::TO_DASHBOARD, words::PROMOTE].iter().map(|l| button_size(ui, l, true).x + theme::PIV_RIGHT_GAP).sum();
         let need = left_w + right_w + 3.0 * theme::PIV_TOOLBAR_PAD_X;
         let mut row = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::top_down(egui::Align::Min)));
         row.set_clip_rect(bar.intersect(ui.clip_rect()));
@@ -255,10 +256,11 @@ impl MicroParquetApp {
 
         // the right group, from the right edge
         let mut rx = bar.right() - theme::PIV_TOOLBAR_PAD_X;
-        let items: [(&str, Look, PivotAct, Option<&str>); 6] = [
+        let items: [(&str, Look, PivotAct, Option<&str>); 7] = [
             (words::EXPORT, Look::Plain, PivotAct::Export(words::CommandIdWord::Xlsx), empty_why),
             (words::SORT_LISTS, Look::Plain, PivotAct::SortLists, None),
             (words::COPY, Look::Plain, PivotAct::Copy, empty_why),
+            (super::slides::words::SEND, Look::Plain, PivotAct::ToSlides, empty_why),
             (words::TO_REPORT, Look::Plain, PivotAct::ToReport, empty_why),
             (words::TO_DASHBOARD, Look::Plain, PivotAct::ToDashboard, empty_why),
             (words::PROMOTE, Look::Primary, PivotAct::Promote, empty_why),
@@ -268,7 +270,7 @@ impl MicroParquetApp {
             let r = egui::Rect::from_min_size(egui::pos2(rx - size.x, cy - size.y * 0.5), size);
             rx = r.left() - theme::PIV_RIGHT_GAP;
             // the changes of other pages need Author mode too
-            let why = why.or(if read_only && matches!(act, PivotAct::ToDashboard | PivotAct::ToReport | PivotAct::Promote) { Some(words::READ_ONLY) } else { None });
+            let why = why.or(if read_only && matches!(act, PivotAct::ToDashboard | PivotAct::ToReport | PivotAct::ToSlides | PivotAct::Promote) { Some(words::READ_ONLY) } else { None });
             let resp = button(ui, r, label, look, true, why, m);
             rects.push((label.to_string(), r));
             if label == words::SORT_LISTS {
@@ -447,6 +449,11 @@ impl MicroParquetApp {
             PivotAct::Promote => self.promote_active_pivot(),
             PivotAct::ToDashboard => self.send_active_pivot(true),
             PivotAct::ToReport => self.send_active_pivot(false),
+            PivotAct::ToSlides => {
+                if let Some(id) = self.tabs.get(self.active_tab).map(|t| t.id) {
+                    self.send_tab_to_slides(id);
+                }
+            }
             // Q3b: copy in place (run_command took the window to the Data page, the command's home there)
             PivotAct::Copy => match self.command_unavailable(CommandId::CopyTable) {
                 Some(why) => self.status_message = why,

@@ -21,6 +21,7 @@ pub mod words {
     pub const EXPORT_TITLE: &str = "Export";
     pub const HTML: &str = "HTML (offline, interactive)";
     pub const PPTX: &str = "PowerPoint (.pptx)";
+    pub const AS_SLIDES: &str = "Arrange as slides\u{2026}";
     pub const PDF: &str = "PDF";
     pub const EXCEL: &str = "Excel (one sheet per tile)";
     pub const JSON_OUT: &str = "Export JSON blueprint";
@@ -96,20 +97,112 @@ pub enum Menu {
 
 /// One line of a menu.
 #[derive(Clone, Default)]
-struct Line {
-    label: String,
-    hint: String,
-    off: Option<&'static str>,
-    on: bool,
-    sep: bool,
+pub(crate) struct Line {
+    pub label: String,
+    pub hint: String,
+    pub off: Option<&'static str>,
+    pub on: bool,
+    pub sep: bool,
 }
 
-fn line(label: impl Into<String>) -> Line {
+pub(crate) fn line(label: impl Into<String>) -> Line {
     Line { label: label.into(), ..Default::default() }
 }
 
-fn sep() -> Line {
+pub(crate) fn sep() -> Line {
     Line { sep: true, ..Default::default() }
+}
+
+/// A menu of lines under `anchor` (the prototype's `popMenu`): the line picked this frame, and whether the menu closes.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn pop_menu(ctx: &egui::Context, id: &str, anchor: egui::Rect, w: f32, title: Option<&str>, lines: &[Line], m: &Mc, rects: &mut Vec<(String, egui::Rect)>) -> (Option<usize>, bool) {
+    let c = &m.c;
+    let screen = ctx.content_rect();
+    let row_h = theme::TEXT_RIBBON_MENU * theme::SHELL_LINE + 2.0 * theme::RIBBON_MENU_ITEM_PAD.y;
+    let x = anchor.left().min(screen.right() - w - theme::RIBBON_MENU_SCREEN_PAD).max(screen.left());
+    let y = anchor.bottom() + theme::RIBBON_MENU_DROP;
+    let max_h = (screen.bottom() - y - theme::RIBBON_MENU_SCREEN_PAD).max(row_h * 3.0);
+    let mut picked = None;
+    let area = egui::Area::new(egui::Id::unique(("dash6_pop", id))).order(egui::Order::Foreground).fade_in(false).fixed_pos(egui::pos2(x, y)).show(ctx, |ui| {
+        egui::Frame::NONE.fill(c.surface).stroke(theme::line(c.border)).corner_radius(theme::RIBBON_MENU_RADIUS).shadow(m.shadow_lg).inner_margin(theme::RIBBON_MENU_PAD).show(ui, |ui| {
+            let inner_w = w - 2.0 * theme::RIBBON_MENU_PAD - 2.0;
+            ui.set_width(inner_w);
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            if let Some(t) = title {
+                let g = caps(ui, t, theme::TEXT_RIBBON_MENU_TITLE, c.muted);
+                let th = g.size().y + 2.0 * theme::RIBBON_MENU_TITLE_PAD.y;
+                let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w, th + 1.0), egui::Sense::hover());
+                ui.painter().galley(egui::pos2(r.left() + theme::RIBBON_MENU_TITLE_PAD.x, r.top() + theme::RIBBON_MENU_TITLE_PAD.y), g, c.muted);
+                ui.painter().hline(r.x_range(), r.bottom() - 0.5, theme::line(c.border));
+                ui.add_space(theme::RIBBON_MENU_TITLE_GAP);
+            }
+            // the list's own height (a scroll area sizes itself from last frame's list, too short when the list just grew)
+            let tall: f32 = lines.iter().map(|l| if l.sep { 1.0 + 2.0 * theme::RIBBON_MENU_SEP_MARGIN } else { row_h }).sum();
+            egui::ScrollArea::vertical().id_salt(("dash6_pop_scroll", id)).max_height(max_h).min_scrolled_height(tall.min(max_h)).auto_shrink([false, true]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                for (i, l) in lines.iter().enumerate() {
+                    if l.sep {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w, 1.0 + 2.0 * theme::RIBBON_MENU_SEP_MARGIN), egui::Sense::hover());
+                        ui.painter().hline(r.x_range(), r.center().y, theme::line(c.border));
+                        continue;
+                    }
+                    let text_w = inner_w - 2.0 * theme::RIBBON_MENU_ITEM_PAD.x;
+                    let ink = if l.off.is_some() { c.muted } else { c.text };
+                    // a line that starts with one of the prototype's emojis (the bookmark) shows it as a colour picture
+                    let (lead, label) = match crate::ui::emoji::lead(&l.label) {
+                        Some((ch, rest)) => (Some(ch), rest.to_string()),
+                        None => (None, l.label.clone()),
+                    };
+                    let ew = if lead.is_some() { crate::ui::emoji::width(theme::TEXT_RIBBON_MENU) + theme::EMOJI_GAP } else { 0.0 };
+                    let mut job = egui::text::LayoutJob::simple(label, egui::FontId::proportional(theme::TEXT_RIBBON_MENU), ink, text_w - ew);
+                    for s in &mut job.sections {
+                        s.format.line_height = Some(theme::TEXT_RIBBON_MENU * theme::SHELL_LINE);
+                        if l.on {
+                            s.format.font_id.family = theme::family_semibold();
+                        }
+                    }
+                    let g = ui.fonts_mut(|f| f.layout_job(job));
+                    let h = (g.size().y + 2.0 * theme::RIBBON_MENU_ITEM_PAD.y).max(row_h);
+                    let (r, resp) = ui.allocate_exact_size(egui::vec2(inner_w, h), if l.off.is_some() { egui::Sense::hover() } else { egui::Sense::click() });
+                    if l.on {
+                        ui.painter().rect_filled(r, theme::RIBBON_MENU_ITEM_RADIUS, c.accent_soft);
+                    } else if resp.hovered() && l.off.is_none() {
+                        ui.painter().rect_filled(r, theme::RIBBON_MENU_ITEM_RADIUS, c.hover);
+                    }
+                    ui.painter().galley(egui::pos2(r.left() + theme::RIBBON_MENU_ITEM_PAD.x + ew, r.top() + theme::RIBBON_MENU_ITEM_PAD.y), g, ink);
+                    if let Some(ch) = lead {
+                        let side = crate::ui::emoji::width(theme::TEXT_RIBBON_MENU);
+                        crate::ui::emoji::paint(ui, ch, egui::Rect::from_min_size(egui::pos2(r.left() + theme::RIBBON_MENU_ITEM_PAD.x, r.top() + theme::RIBBON_MENU_ITEM_PAD.y + (theme::TEXT_RIBBON_MENU * theme::SHELL_LINE - side) * 0.5), egui::vec2(side, side)));
+                    }
+                    if !l.hint.is_empty() {
+                        let hg = galley(ui, &l.hint, theme::TEXT_RIBBON_MENU, egui::FontFamily::Proportional, c.muted, None);
+                        ui.painter().galley(egui::pos2(r.right() - theme::RIBBON_MENU_ITEM_PAD.x - hg.size().x, r.top() + theme::RIBBON_MENU_ITEM_PAD.y), hg, c.muted);
+                    }
+                    rects.push((l.label.clone(), r));
+                    match l.off {
+                        Some(why) if !why.is_empty() => {
+                            resp.on_hover_text(why);
+                        }
+                        Some(_) => {}
+                        None => {
+                            if resp.clicked() {
+                                picked = Some(i);
+                            }
+                        }
+                    }
+                }
+            });
+        })
+        .response
+        .rect
+    });
+    // the card as drawn this frame
+    let card = area.inner;
+    rects.push(("Menu".into(), card));
+    let (pressed, pos) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.interact_pos()));
+    let outside = pressed && pos.is_some_and(|p| !card.contains(p) && !anchor.contains(p));
+    let close = picked.is_some() || outside || ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    (picked, close)
 }
 
 impl MicroParquetApp {
@@ -148,15 +241,16 @@ impl MicroParquetApp {
             }
             Menu::Export => {
                 use crate::ui::dashboard_export::ExportFormat as F;
-                let lines = vec![line(words::HTML), line(words::PPTX), line(words::PDF), line(words::EXCEL), sep(), line(words::JSON_OUT), line(words::JSON_IN)];
+                let lines = vec![line(words::HTML), Line { hint: "Slides".into(), ..line(words::AS_SLIDES) }, line(words::PPTX), line(words::PDF), line(words::EXCEL), sep(), line(words::JSON_OUT), line(words::JSON_IN)];
                 if let Some(i) = self.dash_pop(ctx, "Export", anchor, theme::DASH_MENU_W_EXPORT, Some(words::EXPORT_TITLE), &lines, m) {
-                    // the separator is line 4, so the two JSON lines are 5 and 6
+                    // the separator is line 5, so the two JSON lines are 6 and 7
                     acts.push(match i {
                         0 => Act::Export(F::Html),
-                        1 => Act::Export(F::Pptx),
-                        2 => Act::Export(F::Pdf),
-                        3 => Act::Export(F::Excel),
-                        6 => Act::ImportBlueprint,
+                        1 => Act::AsSlides,
+                        2 => Act::Export(F::Pptx),
+                        3 => Act::Export(F::Pdf),
+                        4 => Act::Export(F::Excel),
+                        7 => Act::ImportBlueprint,
                         _ => Act::Export(F::Json),
                     });
                 }
@@ -312,92 +406,8 @@ impl MicroParquetApp {
     /// card and its button, or Esc, closes it.
     #[allow(clippy::too_many_arguments)]
     fn dash_pop(&mut self, ctx: &egui::Context, id: &str, anchor: egui::Rect, w: f32, title: Option<&str>, lines: &[Line], m: &Mc) -> Option<usize> {
-        let c = &m.c;
-        let screen = ctx.content_rect();
-        let row_h = theme::TEXT_RIBBON_MENU * theme::SHELL_LINE + 2.0 * theme::RIBBON_MENU_ITEM_PAD.y;
-        let x = anchor.left().min(screen.right() - w - theme::RIBBON_MENU_SCREEN_PAD).max(screen.left());
-        let y = anchor.bottom() + theme::RIBBON_MENU_DROP;
-        let max_h = (screen.bottom() - y - theme::RIBBON_MENU_SCREEN_PAD).max(row_h * 3.0);
-        let mut picked = None;
-        let area = egui::Area::new(egui::Id::unique(("dash6_pop", id))).order(egui::Order::Foreground).fade_in(false).fixed_pos(egui::pos2(x, y)).show(ctx, |ui| {
-            egui::Frame::NONE.fill(c.surface).stroke(theme::line(c.border)).corner_radius(theme::RIBBON_MENU_RADIUS).shadow(m.shadow_lg).inner_margin(theme::RIBBON_MENU_PAD).show(ui, |ui| {
-                let inner_w = w - 2.0 * theme::RIBBON_MENU_PAD - 2.0;
-                ui.set_width(inner_w);
-                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                if let Some(t) = title {
-                    let g = caps(ui, t, theme::TEXT_RIBBON_MENU_TITLE, c.muted);
-                    let th = g.size().y + 2.0 * theme::RIBBON_MENU_TITLE_PAD.y;
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w, th + 1.0), egui::Sense::hover());
-                    ui.painter().galley(egui::pos2(r.left() + theme::RIBBON_MENU_TITLE_PAD.x, r.top() + theme::RIBBON_MENU_TITLE_PAD.y), g, c.muted);
-                    ui.painter().hline(r.x_range(), r.bottom() - 0.5, theme::line(c.border));
-                    ui.add_space(theme::RIBBON_MENU_TITLE_GAP);
-                }
-                // the list's own height (a scroll area sizes itself from last frame's list, too short when the list just grew)
-                let tall: f32 = lines.iter().map(|l| if l.sep { 1.0 + 2.0 * theme::RIBBON_MENU_SEP_MARGIN } else { row_h }).sum();
-                egui::ScrollArea::vertical().id_salt(("dash6_pop_scroll", id)).max_height(max_h).min_scrolled_height(tall.min(max_h)).auto_shrink([false, true]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-                    for (i, l) in lines.iter().enumerate() {
-                        if l.sep {
-                            let (r, _) = ui.allocate_exact_size(egui::vec2(inner_w, 1.0 + 2.0 * theme::RIBBON_MENU_SEP_MARGIN), egui::Sense::hover());
-                            ui.painter().hline(r.x_range(), r.center().y, theme::line(c.border));
-                            continue;
-                        }
-                        let text_w = inner_w - 2.0 * theme::RIBBON_MENU_ITEM_PAD.x;
-                        let ink = if l.off.is_some() { c.muted } else { c.text };
-                        // a line that starts with one of the prototype's emojis (the bookmark) shows it as a colour picture
-                        let (lead, label) = match crate::ui::emoji::lead(&l.label) {
-                            Some((ch, rest)) => (Some(ch), rest.to_string()),
-                            None => (None, l.label.clone()),
-                        };
-                        let ew = if lead.is_some() { crate::ui::emoji::width(theme::TEXT_RIBBON_MENU) + theme::EMOJI_GAP } else { 0.0 };
-                        let mut job = egui::text::LayoutJob::simple(label, egui::FontId::proportional(theme::TEXT_RIBBON_MENU), ink, text_w - ew);
-                        for s in &mut job.sections {
-                            s.format.line_height = Some(theme::TEXT_RIBBON_MENU * theme::SHELL_LINE);
-                            if l.on {
-                                s.format.font_id.family = theme::family_semibold();
-                            }
-                        }
-                        let g = ui.fonts_mut(|f| f.layout_job(job));
-                        let h = (g.size().y + 2.0 * theme::RIBBON_MENU_ITEM_PAD.y).max(row_h);
-                        let (r, resp) = ui.allocate_exact_size(egui::vec2(inner_w, h), if l.off.is_some() { egui::Sense::hover() } else { egui::Sense::click() });
-                        if l.on {
-                            ui.painter().rect_filled(r, theme::RIBBON_MENU_ITEM_RADIUS, c.accent_soft);
-                        } else if resp.hovered() && l.off.is_none() {
-                            ui.painter().rect_filled(r, theme::RIBBON_MENU_ITEM_RADIUS, c.hover);
-                        }
-                        ui.painter().galley(egui::pos2(r.left() + theme::RIBBON_MENU_ITEM_PAD.x + ew, r.top() + theme::RIBBON_MENU_ITEM_PAD.y), g, ink);
-                        if let Some(ch) = lead {
-                            let side = crate::ui::emoji::width(theme::TEXT_RIBBON_MENU);
-                            crate::ui::emoji::paint(ui, ch, egui::Rect::from_min_size(egui::pos2(r.left() + theme::RIBBON_MENU_ITEM_PAD.x, r.top() + theme::RIBBON_MENU_ITEM_PAD.y + (theme::TEXT_RIBBON_MENU * theme::SHELL_LINE - side) * 0.5), egui::vec2(side, side)));
-                        }
-                        if !l.hint.is_empty() {
-                            let hg = galley(ui, &l.hint, theme::TEXT_RIBBON_MENU, egui::FontFamily::Proportional, c.muted, None);
-                            ui.painter().galley(egui::pos2(r.right() - theme::RIBBON_MENU_ITEM_PAD.x - hg.size().x, r.top() + theme::RIBBON_MENU_ITEM_PAD.y), hg, c.muted);
-                        }
-                        self.dashboard_ui.rects.push((l.label.clone(), r));
-                        match l.off {
-                            Some(why) if !why.is_empty() => {
-                                resp.on_hover_text(why);
-                            }
-                            Some(_) => {}
-                            None => {
-                                if resp.clicked() {
-                                    picked = Some(i);
-                                }
-                            }
-                        }
-                    }
-                });
-            })
-            .response
-            .rect
-        });
-        // the card as drawn this frame
-        let card = area.inner;
-        self.dashboard_ui.rects.push(("Menu".into(), card));
-        let (pressed, pos) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.interact_pos()));
-        let outside = pressed && pos.is_some_and(|p| !card.contains(p) && !anchor.contains(p));
-        if picked.is_some() || outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        let (picked, close) = pop_menu(ctx, id, anchor, w, title, lines, m, &mut self.dashboard_ui.rects);
+        if close {
             self.dashboard_ui.v6.menu = None;
         }
         picked

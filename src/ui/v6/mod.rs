@@ -42,6 +42,11 @@ pub mod quick_analytics;
 pub mod rail;
 pub mod saved_code;
 pub mod settings;
+pub mod slides;
+pub mod slides_numbers;
+pub mod slides_panel;
+pub mod slides_present;
+pub mod slides_windows;
 pub mod python_editor;
 pub mod chart_gallery;
 pub mod import_windows;
@@ -382,11 +387,11 @@ pub mod words {
         pub const WHATS_NEW_TITLE: &str = "What's new in this version";
         pub const WHATS_NEW_HEAD: &str = "What this version does";
         pub const ADDED: [(&str, &str); 6] = [
-            ("Nine pages", "Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard and Report, in the order the work goes."),
+            ("Ten pages", "Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report and Slides, in the order the work goes."),
             ("Bring data in", "CSV, Parquet, Excel, JSON, web tables, PDF publications, the clipboard or a whole folder. Your files are never changed."),
             ("Rates are averaged, not added", "A rate column is a balance-weighted average in every pivot, chart, card and report."),
             ("Every change is a step", "Each one can be undone, edited and replayed on next month's file. The step log shows them all."),
-            ("Send your work on", "Dashboards go to PowerPoint, PDF, Excel or one offline web page; reports to PDF."),
+            ("Send your work on", "Dashboards go to PowerPoint, PDF, Excel or one offline web page; reports to PDF; slide decks to PowerPoint or PDF."),
             ("Everything stays on this computer", "Nothing is sent anywhere, and Python is only needed for Python features."),
         ];
     }

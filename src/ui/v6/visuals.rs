@@ -107,6 +107,7 @@ pub(crate) enum VisAct {
     CopyJson,
     ToDashboard,
     ToReport,
+    ToSlides,
     Chart(ChartAction),
     Inspector(crate::ui::v6::visuals_inspector::InsAct),
     /// v6 P3: "+ Python Chart", and Edit Python Script in a Python chart's inspector.
@@ -331,7 +332,7 @@ impl MicroParquetApp {
         let popped = self.tabs.get(self.active_tab).is_some_and(|t| self.shell6.visuals_page.popped.contains(&t.id));
         let other_off = |act: &VisAct| -> Option<&'static str> {
             match act {
-                VisAct::ToDashboard | VisAct::ToReport if read_only => Some(words::READ_ONLY),
+                VisAct::ToDashboard | VisAct::ToReport | VisAct::ToSlides if read_only => Some(words::READ_ONLY),
                 VisAct::PopOut if !can_pop => Some(words::CANT_POP),
                 VisAct::PopOut if popped => Some(words::POPPED),
                 _ if spec.is_some_and(|s| vis::missing(s).is_some()) && !matches!(act, VisAct::CopyJson) => Some(words::BLANK_OFF),
@@ -341,7 +342,8 @@ impl MicroParquetApp {
         };
         let python = spec.is_some_and(|s| s.python.is_some());
         let mut rx = bar.right() - theme::VIS_TOOLBAR_PAD_X;
-        let items: [(&str, Look, VisAct); 5] = [
+        let items: [(&str, Look, VisAct); 6] = [
+            (super::slides::words::SEND, Look::Plain, VisAct::ToSlides),
             (words::TO_REPORT, Look::Plain, VisAct::ToReport),
             (words::TO_DASHBOARD, Look::Primary, VisAct::ToDashboard),
             (words::COPY_JSON, Look::Plain, VisAct::CopyJson),
@@ -693,6 +695,7 @@ impl MicroParquetApp {
                         None => {}
                     },
                     VisAct::ToDashboard | VisAct::ToReport => self.send_tab(id, act == VisAct::ToDashboard),
+                    VisAct::ToSlides => self.send_tab_to_slides(id),
                     VisAct::Export(E::Book) => self.run_command(ctx, CommandId::ChartBook),
                     VisAct::Export(E::Pptx) => self.run_command(ctx, CommandId::ExportTabPptx),
                     VisAct::Export(E::Png) => self.visual_export_png(id),

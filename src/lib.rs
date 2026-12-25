@@ -101,6 +101,7 @@ pub mod saved_code;
 pub mod schema_templates;
 pub mod settings;
 pub mod shell6;
+pub mod slides;
 pub mod target;
 pub mod whatif;
 pub mod window_preview;

@@ -108,11 +108,31 @@ pub(crate) struct BulletPart {
     hi: f64,
 }
 
+/// The room a chart has, which decides how its names and ticks are written. `FULL` is a chart alone on a dashboard's slide.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ChartRoom {
+    /// The width of the category axis, in points: the frame less the value axis.
+    pub(crate) axis_w: f32,
+    /// The height of the plot, in points.
+    pub(crate) plot_h: f64,
+    /// The size of the chart's text.
+    pub(crate) pt: f32,
+    /// Write each bar's value at its end, as the app draws it.
+    pub(crate) values: bool,
+    /// A chart on a slide of the Slides page: names on two lines before they are cut, the first bar of a lying chart on top, and a
+    /// combo's line above its bars.
+    pub(crate) deck: bool,
+}
+
+impl ChartRoom {
+    pub(crate) const FULL: ChartRoom = ChartRoom { axis_w: CHART_AXIS_W_PT, plot_h: PLOT_H_PT, pt: CHART_TEXT_PT, values: false, deck: false };
+}
+
 /// The height of the plot of a slide chart, in points: the chart frame less the axis and its title.
 const PLOT_H_PT: f64 = ((SLIDE_H - 2 * MARGIN - TITLE_H - FOOT_H) / 12_700) as f64 - 50.0;
 
 /// The targets of a bullet over its bars as dark ticks (`bullet::OfficeTick`); the value axis says what they are.
-fn with_ticks(mut part: ChartPart, b: &crate::charts::bullet::Bullet, div: f64, dec: usize) -> ChartPart {
+fn with_ticks(mut part: ChartPart, b: &crate::charts::bullet::Bullet, div: f64, dec: usize, room: &ChartRoom) -> ChartPart {
     let targets: Vec<Option<f64>> = b.targets.iter().map(|t| scaled(*t, div)).collect();
     let unit = part.unit.clone();
     let note = b.note(|v| format!("{} {unit}", format_with_commas(v / div, dec)).trim_end().to_string());
@@ -124,9 +144,9 @@ fn with_ticks(mut part: ChartPart, b: &crate::charts::bullet::Bullet, div: f64, 
     if targets.iter().all(|t| t.is_none()) {
         return part;
     }
-    part.bullet = Some(BulletPart { tick: crate::charts::bullet::office_tick(targets.len(), PLOT_H_PT, lo, hi), lo, hi });
+    part.bullet = Some(BulletPart { tick: crate::charts::bullet::office_tick(targets.len(), room.plot_h, lo, hi), lo, hi });
     part.series.push(Series { name: b.name(), values: targets, colour: 0xffffff, points: Vec::new(), hidden: true });
-    part.fit.major = Some(step);
+    part.fit.major = part.fit.major.or(Some(step));
     part
 }
 
@@ -143,6 +163,14 @@ pub(crate) struct AxisFit {
     pub(crate) major: Option<f64>,
     /// The value axis's number format when it carries a unit.
     pub(crate) numfmt: Option<String>,
+    /// The size of the chart's text in points (0: the usual 12).
+    pub(crate) pt: f32,
+    /// The number format of the values written at the bars' ends or beside the line, by axis; empty writes none.
+    pub(crate) values: [String; 2],
+    /// The highest value of the first axis; `None` leaves it to PowerPoint.
+    pub(crate) top: Option<f64>,
+    /// The first category of a lying chart is at its top.
+    pub(crate) first_on_top: bool,
 }
 
 /// The size of the text in a slide chart (its `defRPr sz`), in points.
@@ -153,18 +181,29 @@ const CHART_AXIS_W_PT: f32 = ((SLIDE_W - 2 * MARGIN) / 12_700) as f32 - 60.0;
 const CHART_NAMES_SHARE: f32 = 0.3;
 
 /// Applies the v6 V2 rule to a slide chart whose amounts were divided by `div`.
-fn fit_axes(mut part: ChartPart, div: f64) -> ChartPart {
+fn fit_axes(mut part: ChartPart, div: f64, room: &ChartRoom) -> ChartPart {
     use crate::charts::layout::{ApproxMeasure, Measure};
     if part.kind == "donut" || part.mini || part.categories.is_empty() {
         return part;
     }
+    part.fit.pt = room.pt;
+    part.fit.values = value_formats(&part, room);
     let m = ApproxMeasure;
-    let wf = |s: &str| -> f32 { m.size(s, CHART_TEXT_PT, false).x };
+    let wf = |s: &str| -> f32 { m.size(s, room.pt, false).x };
     if part.horizontal {
-        part.fit.shown = part.categories.iter().map(|c| crate::charts::catlabels::fit_label(c, CHART_AXIS_W_PT * CHART_NAMES_SHARE, &wf)).collect();
+        part.fit.shown = part.categories.iter().map(|c| crate::charts::catlabels::fit_label(c, room.axis_w * CHART_NAMES_SHARE, &wf)).collect();
+        part.fit.skip = 1;
+        part.fit.first_on_top = room.deck;
+    } else if room.deck && part.categories.iter().all(|c| {
+        let each = room.axis_w / part.categories.len() as f32 - 6.0;
+        let lines = crate::charts::axis::wrap_text(c, each, &wf);
+        lines.len() <= 2 && lines.iter().all(|l| wf(l) <= each)
+    }) {
+        // PowerPoint writes a name on two lines by itself
+        part.fit.shown = part.categories.clone();
         part.fit.skip = 1;
     } else {
-        let pl = crate::charts::catlabels::plan(&part.categories, CHART_AXIS_W_PT / part.categories.len() as f32, &wf, CHART_TEXT_PT);
+        let pl = crate::charts::catlabels::plan(&part.categories, room.axis_w / part.categories.len() as f32, &wf, room.pt);
         part.fit.shown = pl.labels;
         part.fit.skip = pl.step;
     }
@@ -175,14 +214,37 @@ fn fit_axes(mut part: ChartPart, div: f64) -> ChartPart {
         part.fit.major = Some(0.2);
         return part;
     }
+    if room.deck && part.second_kind == "line" && part.grouping == "clustered" {
+        let hi = part.series.iter().enumerate().filter(|(i, _)| !part.secondary.contains(i)).flat_map(|(_, s)| s.values.iter().flatten()).fold(0.0f64, |a, v| a.max(*v));
+        let (ticks, step) = crate::charts::axis::nice_ticks(0.0, hi * crate::charts::tokens::proto::COMBO_ROOM, 6);
+        if let Some(top) = ticks.last().copied().filter(|t| *t > 0.0) {
+            (part.fit.top, part.fit.major) = (Some(top), Some(step));
+        }
+    }
     let suffix = crate::numfmt::chart_suffix(div);
     if suffix.is_empty() || part.unit == "%" {
         return part;
     }
     let (step, d) = round_step(&part, false);
     part.fit.numfmt = Some(format!("{}\"{}\"", with_decimals(d), suffix));
-    part.fit.major = Some(step);
+    part.fit.major = part.fit.major.or(Some(step));
     part
+}
+
+/// The number formats of the values at the bars' ends (and beside the second axis's line), where they have the room.
+fn value_formats(part: &ChartPart, room: &ChartRoom) -> [String; 2] {
+    if !room.values || part.mini || part.horizontal && part.categories.len() > 12 || part.grouping == "stacked" || part.grouping == "percentStacked" || part.bullet.is_some() {
+        return Default::default();
+    }
+    let bars = part.series.iter().enumerate().filter(|(i, _)| !part.secondary.contains(i)).count().max(1);
+    [false, true].map(|second| {
+        let vals: Vec<f64> = part.series.iter().enumerate().filter(|(i, s)| part.secondary.contains(i) == second && !s.hidden).flat_map(|(_, s)| s.values.iter().flatten().copied()).collect();
+        let top = vals.iter().fold(0.0f64, |a, v| a.max(v.abs()));
+        let d = if vals.iter().all(|v| v.fract() == 0.0) || top >= 1000.0 { 0 } else if top >= 100.0 { 1 } else { 2 };
+        let width = vals.iter().map(|v| text_w(&crate::models::format_with_commas(*v, d), room.pt, false) / 12_700.0).fold(0.0, f32::max);
+        let each = room.axis_w / (part.categories.len().max(1) * if second { 1 } else { bars }) as f32;
+        if vals.is_empty() || (!part.horizontal && width + 4.0 > each) { String::new() } else { with_decimals(d) }
+    })
 }
 
 /// A number format with thousands separators and `d` decimals.
@@ -257,7 +319,7 @@ fn table_of_chart(c: &ChartData, scale: &(f64, usize, String), why: &str) -> Bod
     Body::Table { head, rows, indent: vec![0; n], bold: vec![false; n], note: Some(why.to_string()) }
 }
 
-fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
+pub(crate) fn chart_body(c: &ChartData, scale: &(f64, usize, String), room: &ChartRoom) -> Body {
     // v6 P3: a Python chart goes on the slide as its picture (the same one the app and the PDF show)
     if let Some(p) = &c.picture {
         return match p.png() {
@@ -313,14 +375,15 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
             };
             let grouping = if kind == "area" && grouping == "clustered" { "standard" } else { grouping };
             let (div0, _) = measure_scale(spec, 0, scale);
-            let part = fit_axes(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: if line.is_some() { "line" } else { "" }, fit: AxisFit::default(), bullet: None }, div0);
+            let part = fit_axes(ChartPart { kind, grouping, horizontal: spec.horizontal && kind == "bar", categories: c.categories.clone(), series, unit: units[0].clone(), numfmt: if units[0] == "%" { "#,##0.0" } else { money_fmt(&units[0]) }, secondary, unit2, mini: false, second_kind: if line.is_some() { "line" } else { "" }, fit: AxisFit::default(), bullet: None }, div0, room);
             Body::Chart(match &bullet {
-                Some(b) => with_ticks(part, b, div0, measure_scale(spec, 0, scale).1),
+                Some(b) => with_ticks(part, b, div0, measure_scale(spec, 0, scale).1, room),
                 None => part,
             })
         }
         ChartKind::Donut => {
             let (div, _) = measure_scale(spec, 0, scale);
+            let fit = AxisFit { pt: room.pt, values: if room.values { ["0%".to_string(), String::new()] } else { Default::default() }, ..AxisFit::default() };
             let row = c.values.first().cloned().unwrap_or_default();
             Body::Chart(ChartPart {
                 kind: "donut",
@@ -332,13 +395,13 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                 numfmt: money_fmt(&measure_unit(spec, 0, scale)),
                 secondary: Vec::new(),
                 unit2: String::new(),
-                mini: false, second_kind: "", fit: AxisFit::default(), bullet: None,
+                mini: false, second_kind: "", fit, bullet: None,
             })
         }
         ChartKind::Histogram => match &c.hist {
             Some(h) => {
                 let cats: Vec<String> = h.counts.iter().enumerate().map(|(i, _)| format!("{} \u{2013} {}", format_with_commas(h.edges[i], 2), format_with_commas(h.edges.get(i + 1).copied().unwrap_or(h.edges[i]), 2))).collect();
-                Body::Chart(fit_axes(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), points: Vec::new(), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "", fit: AxisFit::default(), bullet: None }, 1.0))
+                Body::Chart(fit_axes(ChartPart { kind: "bar", grouping: "clustered", horizontal: false, categories: cats, series: vec![Series { name: "Count".into(), values: h.counts.iter().map(|n| Some(*n as f64)).collect(), colour: colour_of(0), points: Vec::new(), hidden: false }], unit: plain("Count"), numfmt: "#,##0", secondary: Vec::new(), unit2: String::new(), mini: false, second_kind: "", fit: AxisFit::default(), bullet: None }, 1.0, room))
             }
             None => Body::Note("The histogram has no bins.".into()),
         },
@@ -372,7 +435,7 @@ fn chart_body(c: &ChartData, scale: &(f64, usize, String)) -> Body {
                     secondary: Vec::new(),
                     unit2: String::new(),
                     mini: false, second_kind: "", fit: AxisFit::default(), bullet: None,
-                }, div))
+                }, div, room))
             }
         },
         ChartKind::Heatmap => {
@@ -464,7 +527,7 @@ fn kpi_body(k: &crate::kpi::KpiValue, spec: &KpiSpec, default_unit: KpiUnit) -> 
 
 pub(crate) fn body_for(data: &ItemData, scale: &(f64, usize, String), kpi: &Option<(KpiSpec, KpiUnit)>) -> Body {
     match data {
-        ItemData::Chart(c) => chart_body(c, scale),
+        ItemData::Chart(c) => chart_body(c, scale, &ChartRoom::FULL),
         ItemData::Table(t) => table_body(t, scale),
         ItemData::Kpi(k) => match kpi {
             Some((spec, unit)) => kpi_body(k, spec, *unit),
@@ -498,7 +561,7 @@ pub(crate) fn body_for(data: &ItemData, scale: &(f64, usize, String), kpi: &Opti
 /// line on the right axis, Funnel = ranked bars lying down (largest on top), Radar = a radar chart, Pareto = ranked columns with the
 /// running share in % on the right axis, Slope = one line per category from the first value to the second. Numbers are the ones the
 /// app and the PDF draw, as they are (no scaling), so the slide agrees with the dashboard.
-fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
+pub(crate) fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
     use crate::charts::extended::Cell;
     let (p, c) = (&e.pairs, &e.chart);
     let fallback = |why: &str| {
@@ -586,20 +649,20 @@ fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
 
 // ------------------------------------------------------------------------------------------------ XML
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-fn hex6(c: u32) -> String {
+pub(crate) fn hex6(c: u32) -> String {
     format!("{:06X}", c & 0xffffff)
 }
 
-const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
-const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const NS_P: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
-const NS_C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+pub(crate) const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+pub(crate) const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const NS_P: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
+pub(crate) const NS_C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+pub(crate) const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
 fn col_letter(i: usize) -> char {
     (b'A' + i as u8) as char
@@ -609,7 +672,8 @@ fn str_cache(vals: &[String]) -> String {
     format!("<c:ptCount val=\"{}\"/>{}", vals.len(), vals.iter().enumerate().map(|(i, v)| format!("<c:pt idx=\"{}\"><c:v>{}</c:v></c:pt>", i, esc(v))).collect::<String>())
 }
 
-fn chart_xml(c: &ChartPart) -> String {
+pub(crate) fn chart_xml(c: &ChartPart) -> String {
+    let size = if c.fit.pt > 0.0 { (c.fit.pt * 100.0) as u32 } else { 1200 };
     let n = c.categories.len();
     let cat_ref = format!("Sheet1!$A$2:$A${}", n + 1);
     let ser_xml = |i: usize, s: &Series, kind: &str| -> String {
@@ -631,14 +695,28 @@ fn chart_xml(c: &ChartPart) -> String {
             Some(b) if s.hidden => format!("<c:errBars><c:errBarType val=\"both\"/><c:errValType val=\"fixedVal\"/><c:noEndCap val=\"1\"/><c:val val=\"{}\"/><c:spPr><a:ln w=\"{}\" cap=\"flat\"><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill></a:ln></c:spPr></c:errBars>", b.tick.reach, (b.tick.height_pt * 12_700.0) as i64, hex6(b.tick.colour)),
             _ => String::new(),
         };
+        let fmt = &c.fit.values[usize::from(c.secondary.contains(&i))];
+        let values = if fmt.is_empty() || s.hidden {
+            String::new()
+        } else {
+            let (place, percent) = match kind {
+                "bar" => ("<c:dLblPos val=\"outEnd\"/>", false),
+                "line" => ("<c:dLblPos val=\"t\"/>", false),
+                "donut" => ("", true),
+                _ => ("", false),
+            };
+            let ink = if percent { "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill>" } else { "" };
+            format!("<c:dLbls><c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"{}\" b=\"1\">{ink}</a:defRPr></a:pPr><a:endParaRPr lang=\"en-US\"/></a:p></c:txPr>{place}<c:showLegendKey val=\"0\"/><c:showVal val=\"{}\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"{}\"/><c:showBubbleSize val=\"0\"/></c:dLbls>", esc(fmt), size - 100, u8::from(!percent), u8::from(percent))
+        };
         let pts: String = s.values.iter().enumerate().filter_map(|(k, v)| v.map(|x| format!("<c:pt idx=\"{}\"><c:v>{}</c:v></c:pt>", k, x))).collect();
         format!(
-            "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:strRef><c:f>Sheet1!${col}$1</c:f><c:strCache>{name}</c:strCache></c:strRef></c:tx>{sp}{dpts}{ticks}<c:cat><c:strRef><c:f>{cat_ref}</c:f><c:strCache>{cats}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!${col}$2:${col}${last}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"{n}\"/>{pts}</c:numCache></c:numRef></c:val>{smooth}</c:ser>",
+            "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:strRef><c:f>Sheet1!${col}$1</c:f><c:strCache>{name}</c:strCache></c:strRef></c:tx>{sp}{dpts}{values}{ticks}<c:cat><c:strRef><c:f>{cat_ref}</c:f><c:strCache>{cats}</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!${col}$2:${col}${last}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"{n}\"/>{pts}</c:numCache></c:numRef></c:val>{smooth}</c:ser>",
             i = i,
             col = col,
             name = str_cache(&[s.name.clone()]),
             sp = sp,
             dpts = dpts,
+            values = values,
             ticks = ticks,
             cat_ref = cat_ref,
             cats = str_cache(if c.fit.shown.len() == n { &c.fit.shown } else { &c.categories }),
@@ -668,11 +746,19 @@ fn chart_xml(c: &ChartPart) -> String {
         String::new()
     } else {
         let (cat_pos, val_pos) = if c.horizontal { ("l", "b") } else { ("b", "l") };
-        let title = |u: &str| if u.is_empty() || c.mini { String::new() } else { format!("<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1100\" b=\"0\"/><a:t>{}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>", esc(u)) };
+        let title = |u: &str| if u.is_empty() || c.mini { String::new() } else { format!("<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"{}\" b=\"0\"/><a:t>{}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>", size - 100, esc(u)) };
         let del = if c.mini { 1 } else { 0 };
         let grid = if c.mini { String::new() } else { "<c:majorGridlines><c:spPr><a:ln w=\"6350\"><a:solidFill><a:srgbClr val=\"E1E0D9\"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>".to_string() };
         // a bullet's axis is fixed: the width of its ticks is a share of it
-        let ends = c.bullet.as_ref().map(|b| format!("<c:max val=\"{}\"/><c:min val=\"{}\"/>", b.hi, b.lo)).unwrap_or_default();
+        // bars and areas start at zero: left to itself, PowerPoint starts higher when the values are close, and a small difference looks large
+        let from_zero = |second: bool| c.series.iter().enumerate().filter(|(i, _)| c.secondary.contains(i) == second).all(|(_, s)| s.values.iter().flatten().all(|v| *v >= 0.0));
+        let zero = !c.mini && matches!(c.kind, "bar" | "area");
+        let ends = match &c.bullet {
+            Some(b) => format!("<c:max val=\"{}\"/><c:min val=\"{}\"/>", b.hi, b.lo),
+            None => format!("{}{}", c.fit.top.map(|t| format!("<c:max val=\"{t}\"/>")).unwrap_or_default(), if zero && from_zero(false) { "<c:min val=\"0\"/>" } else { "" }),
+        };
+        let ends2 = if zero && from_zero(true) { "<c:min val=\"0\"/>" } else { "" };
+        let (turn, cross) = if c.horizontal && c.fit.first_on_top { ("maxMin", "max") } else { ("minMax", "autoZero") };
         let (numfmt, step) = match &c.fit.numfmt {
             Some(f) => (f.clone(), c.fit.major),
             None => {
@@ -681,7 +767,7 @@ fn chart_xml(c: &ChartPart) -> String {
             }
         };
         let mut x = format!(
-            "<c:catAx><c:axId val=\"111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{cp}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:crossAx val=\"112\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/>{skip}<c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"112\"/><c:scaling><c:orientation val=\"minMax\"/>{ends}</c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{vp}\"/>{grid}{title}<c:numFmt formatCode=\"{fmt}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"111\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/>{major}</c:valAx>",
+            "<c:catAx><c:axId val=\"111\"/><c:scaling><c:orientation val=\"{turn}\"/></c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{cp}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:crossAx val=\"112\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/>{skip}<c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"112\"/><c:scaling><c:orientation val=\"minMax\"/>{ends}</c:scaling><c:delete val=\"{del}\"/><c:axPos val=\"{vp}\"/>{grid}{title}<c:numFmt formatCode=\"{fmt}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"111\"/><c:crosses val=\"{cross}\"/><c:crossBetween val=\"between\"/>{major}</c:valAx>",
             del = del,
             cp = cat_pos,
             vp = val_pos,
@@ -694,7 +780,7 @@ fn chart_xml(c: &ChartPart) -> String {
         if !second.is_empty() {
             let (fmt2, step2) = plain_axis(c, true, if c.unit2 == "%" { "#,##0.0" } else if c.unit2.is_empty() { "#,##0" } else { "#,##0.00" });
             x.push_str(&format!(
-                "<c:catAx><c:axId val=\"113\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"b\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"114\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"114\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"r\"/>{}<c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"113\"/><c:crosses val=\"max\"/><c:crossBetween val=\"between\"/><c:majorUnit val=\"{}\"/></c:valAx>",
+                "<c:catAx><c:axId val=\"113\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"b\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"114\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"114\"/><c:scaling><c:orientation val=\"minMax\"/>{ends2}</c:scaling><c:delete val=\"0\"/><c:axPos val=\"r\"/>{}<c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"113\"/><c:crosses val=\"max\"/><c:crossBetween val=\"between\"/><c:majorUnit val=\"{}\"/></c:valAx>",
                 title(&c.unit2),
                 fmt2,
                 step2
@@ -705,13 +791,13 @@ fn chart_xml(c: &ChartPart) -> String {
     let hide_legend = c.mini || (c.series.len() == 1 && c.kind != "donut") || c.series.iter().any(|s| s.hidden);
     let legend = if hide_legend { String::new() } else { "<c:legend><c:legendPos val=\"b\"/><c:overlay val=\"0\"/></c:legend>".to_string() };
     format!(
-        "{XML}<c:chartSpace xmlns:c=\"{NS_C}\" xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\"><c:roundedCorners val=\"0\"/><c:chart><c:autoTitleDeleted val=\"1\"/><c:plotArea><c:layout/>{groups}{axes}</c:plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"1200\"/></a:pPr><a:endParaRPr lang=\"en-US\"/></a:p></c:txPr><c:externalData r:id=\"rId1\"><c:autoUpdate val=\"0\"/></c:externalData></c:chartSpace>"
+        "{XML}<c:chartSpace xmlns:c=\"{NS_C}\" xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\"><c:roundedCorners val=\"0\"/><c:chart><c:autoTitleDeleted val=\"1\"/><c:plotArea><c:layout/>{groups}{axes}</c:plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"{size}\"/></a:pPr><a:endParaRPr lang=\"en-US\"/></a:p></c:txPr><c:externalData r:id=\"rId1\"><c:autoUpdate val=\"0\"/></c:externalData></c:chartSpace>"
     )
 }
 
 /// The workbook behind a chart: the categories in column A, one series per column from B, the header in row 1 (what the chart's
 /// `Sheet1!$B$2:$B$n` references point at).
-fn workbook(c: &ChartPart) -> Result<Vec<u8>> {
+pub(crate) fn workbook(c: &ChartPart) -> Result<Vec<u8>> {
     let mut wb = rust_xlsxwriter::Workbook::new();
     let ws = wb.add_worksheet();
     ws.set_name("Sheet1")?;
@@ -742,7 +828,7 @@ fn text_box(id: usize, name: &str, x: i64, y: i64, w: i64, h: i64, paras: &str) 
     )
 }
 
-fn para(text: &str, size: u32, bold: bool, colour: Option<u32>, algn: &str) -> String {
+pub(crate) fn para(text: &str, size: u32, bold: bool, colour: Option<u32>, algn: &str) -> String {
     let fill = colour.map(|c| format!("<a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill>", hex6(c))).unwrap_or_default();
     format!("<a:p><a:pPr algn=\"{}\"/><a:r><a:rPr lang=\"en-US\" sz=\"{}\" b=\"{}\" dirty=\"0\">{}</a:rPr><a:t>{}</a:t></a:r></a:p>", algn, size, bold as u8, fill, esc(text))
 }
@@ -761,7 +847,7 @@ const TABLE_W: i64 = SLIDE_W - 2 * MARGIN;
 const TABLE_H: i64 = SLIDE_H - MARGIN - TITLE_H - MARGIN / 2 - FOOT_H;
 
 /// The width of a text on a slide, in EMU. PowerPoint draws it in its own font, so this is a careful guess: a wide letter for each.
-fn text_w(t: &str, pt: f32, bold: bool) -> f32 {
+pub(crate) fn text_w(t: &str, pt: f32, bold: bool) -> f32 {
     t.chars().map(|c| if c.is_ascii_digit() || c.is_lowercase() { 0.54 } else if ",. ()'".contains(c) { 0.32 } else { 0.66 }).sum::<f32>() * pt * 12_700.0 * if bold { 1.06 } else { 1.0 }
 }
 
@@ -853,9 +939,9 @@ fn table_frame(id: usize, t: &TablePart) -> String {
     )
 }
 
-fn chart_frame(id: usize, alt: &str, rect: (i64, i64, i64, i64)) -> String {
+pub(crate) fn chart_frame(id: usize, rel: &str, alt: &str, rect: (i64, i64, i64, i64)) -> String {
     format!(
-        "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"{id}\" name=\"Chart\" descr=\"{alt}\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{w}\" cy=\"{h}\"/></p:xfrm><a:graphic><a:graphicData uri=\"{NS_C}\"><c:chart xmlns:c=\"{NS_C}\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+        "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"{id}\" name=\"Chart\" descr=\"{alt}\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{w}\" cy=\"{h}\"/></p:xfrm><a:graphic><a:graphicData uri=\"{NS_C}\"><c:chart xmlns:c=\"{NS_C}\" r:id=\"{rel}\"/></a:graphicData></a:graphic></p:graphicFrame>",
         id = id,
         alt = esc(alt),
         x = rect.0,
@@ -890,7 +976,7 @@ fn rag_hex(r: crate::target::Rag) -> u32 {
     }
 }
 
-fn shape_xml(id: usize, name: &str, descr: &str, geom: &str, av: &str, rect: (i64, i64, i64, i64), fill: Option<(u32, u32)>, flip_v: bool) -> String {
+pub(crate) fn shape_xml(id: usize, name: &str, descr: &str, geom: &str, av: &str, rect: (i64, i64, i64, i64), fill: Option<(u32, u32)>, flip_v: bool) -> String {
     let fill = match fill {
         Some((c, alpha)) => format!("<a:solidFill><a:srgbClr val=\"{:06X}\"><a:alpha val=\"{}\"/></a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln>", c, alpha),
         None => "<a:ln w=\"28575\"><a:solidFill><a:srgbClr val=\"0B0B0B\"/></a:solidFill></a:ln>".to_string(),
@@ -964,7 +1050,7 @@ fn slides_of(s: &PptxSlide, background: bool) -> Vec<SlideOut> {
     match body {
         Body::Chart(c) => {
             let alt = format!("{}: chart of {} categories", s.title, c.categories.len());
-            vec![SlideOut { xml: slide_xml(&s.title, &s.footnote, &chart_frame(4, &alt, (MARGIN, MARGIN + TITLE_H, SLIDE_W - 2 * MARGIN, SLIDE_H - 2 * MARGIN - TITLE_H - FOOT_H)), background), chart: Some(c), image: None }]
+            vec![SlideOut { xml: slide_xml(&s.title, &s.footnote, &chart_frame(4, "rId2", &alt, (MARGIN, MARGIN + TITLE_H, SLIDE_W - 2 * MARGIN, SLIDE_H - 2 * MARGIN - TITLE_H - FOOT_H)), background), chart: Some(c), image: None }]
         }
         Body::Table { head, rows, indent, bold, note } => {
             let parts = table_parts(&head, &rows, &indent, &bold);
@@ -1022,7 +1108,7 @@ fn slides_of(s: &PptxSlide, background: bool) -> Vec<SlideOut> {
             // the sparkline is a small native line chart on the card, bottom right
             let (body, chart) = match spark {
                 Some(c) => {
-                    let frame = chart_frame(5, &format!("{}: the last {} periods", s.title, c.categories.len()), (SLIDE_W - MARGIN - 4_200_000, SLIDE_H - MARGIN - FOOT_H - 1_900_000, 3_800_000, 1_500_000));
+                    let frame = chart_frame(5, "rId2", &format!("{}: the last {} periods", s.title, c.categories.len()), (SLIDE_W - MARGIN - 4_200_000, SLIDE_H - MARGIN - FOOT_H - 1_900_000, 3_800_000, 1_500_000));
                     (format!("{}{}", card, frame), Some(c))
                 }
                 None => (card, None),
@@ -1055,24 +1141,21 @@ fn slides_of(s: &PptxSlide, background: bool) -> Vec<SlideOut> {
 
 pub fn theme_xml() -> String {
     let p = crate::design::active_palette(false);
+    let c = [p.text.primary, p.surfaces.surface, p.text.secondary, p.surfaces.canvas, p.brand.brand, p.data.series[1], p.data.series[2], p.data.series[3], p.data.series[4], p.data.series[5], p.text.link];
+    theme_xml_with(c.map(|c| c.hex_no_hash()), "Segoe UI")
+}
+
+/// A theme of these colours (two darks and lights in turn, six accents, the links) and this font.
+pub(crate) fn theme_xml_with(colours: [String; 11], font: &str) -> String {
     let app = crate::edition::APP_NAME;
+    let font = esc(font);
+    let [dk1, lt1, dk2, lt2, a1, a2, a3, a4, a5, a6, hl] = colours;
     format!(
-        r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="{app}"><a:themeElements><a:clrScheme name="{app}"><a:dk1><a:srgbClr val="{dk1}"/></a:dk1><a:lt1><a:srgbClr val="{lt1}"/></a:lt1><a:dk2><a:srgbClr val="{dk2}"/></a:dk2><a:lt2><a:srgbClr val="{lt2}"/></a:lt2><a:accent1><a:srgbClr val="{a1}"/></a:accent1><a:accent2><a:srgbClr val="{a2}"/></a:accent2><a:accent3><a:srgbClr val="{a3}"/></a:accent3><a:accent4><a:srgbClr val="{a4}"/></a:accent4><a:accent5><a:srgbClr val="{a5}"/></a:accent5><a:accent6><a:srgbClr val="{a6}"/></a:accent6><a:hlink><a:srgbClr val="{hl}"/></a:hlink><a:folHlink><a:srgbClr val="{a6}"/></a:folHlink></a:clrScheme><a:fontScheme name="{app}"><a:majorFont><a:latin typeface="Segoe UI"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Segoe UI"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="{app}"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#,
-        dk1 = p.text.primary.hex_no_hash(),
-        lt1 = p.surfaces.surface.hex_no_hash(),
-        dk2 = p.text.secondary.hex_no_hash(),
-        lt2 = p.surfaces.canvas.hex_no_hash(),
-        a1 = p.brand.brand.hex_no_hash(),
-        a2 = p.data.series[1].hex_no_hash(),
-        a3 = p.data.series[2].hex_no_hash(),
-        a4 = p.data.series[3].hex_no_hash(),
-        a5 = p.data.series[4].hex_no_hash(),
-        a6 = p.data.series[5].hex_no_hash(),
-        hl = p.text.link.hex_no_hash(),
+        r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="{app}"><a:themeElements><a:clrScheme name="{app}"><a:dk1><a:srgbClr val="{dk1}"/></a:dk1><a:lt1><a:srgbClr val="{lt1}"/></a:lt1><a:dk2><a:srgbClr val="{dk2}"/></a:dk2><a:lt2><a:srgbClr val="{lt2}"/></a:lt2><a:accent1><a:srgbClr val="{a1}"/></a:accent1><a:accent2><a:srgbClr val="{a2}"/></a:accent2><a:accent3><a:srgbClr val="{a3}"/></a:accent3><a:accent4><a:srgbClr val="{a4}"/></a:accent4><a:accent5><a:srgbClr val="{a5}"/></a:accent5><a:accent6><a:srgbClr val="{a6}"/></a:accent6><a:hlink><a:srgbClr val="{hl}"/></a:hlink><a:folHlink><a:srgbClr val="{a6}"/></a:folHlink></a:clrScheme><a:fontScheme name="{app}"><a:majorFont><a:latin typeface="{font}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="{font}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="{app}"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#
     )
 }
 
-fn rels(items: &[(&str, &str, &str)]) -> String {
+pub(crate) fn rels(items: &[(&str, &str, &str)]) -> String {
     format!("{XML}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>", items.iter().map(|(id, ty, target)| format!("<Relationship Id=\"{}\" Type=\"{}/{}\" Target=\"{}\"/>", id, REL, ty, target)).collect::<String>())
 }
 

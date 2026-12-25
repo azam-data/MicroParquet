@@ -207,6 +207,10 @@ impl MicroParquetApp {
         if !self.shell6.report.is_blank() {
             format!("{:?}", self.shell6.report).hash(&mut h);
         }
+        // the decks (nothing is hashed without one; which deck is open is not a change)
+        if !self.shell6.slides.decks.is_empty() {
+            format!("{:?}", self.shell6.slides.decks).hash(&mut h);
+        }
         // the tabs sent to the report (nothing is hashed when there are none)
         if !self.project.report_ids.is_empty() {
             let mut ids: Vec<u64> = self.project.report_ids.iter().copied().collect();
@@ -293,6 +297,7 @@ impl MicroParquetApp {
     pub(crate) fn project_request(&mut self, action: AfterPrompt) {
         // code being typed is part of the work
         self.code_keep();
+        self.slides_keep();
         let unsaved = self.project_unsaved() || (!self.project.active && !self.tabs.is_empty() && !matches!(action, AfterPrompt::Quit));
         if unsaved && !(action == AfterPrompt::Quit && self.project.close_confirmed) {
             self.project.prompt = Some(action);
@@ -362,6 +367,8 @@ impl MicroParquetApp {
         self.project.dashboard = None;
         self.shell6.report = Default::default();
         self.shell6.report_selected = None;
+        self.shell6.slides = Default::default();
+        self.shell6.slides_page = Default::default();
         self.shell6.report_errors.clear();
         // the undo steps belong to the project that closed (they would put its report or dashboard back into the next one)
         self.shell6.undo_stack = Default::default();
@@ -468,6 +475,7 @@ impl MicroParquetApp {
     /// when the list is empty or the owner accepts it.
     fn project_write(&mut self, path: PathBuf, after: Option<AfterPrompt>) {
         self.code_keep();
+        self.slides_keep();
         if self.project.saving {
             self.status_message = "The project is being saved. Wait for it to finish.".to_string();
             return;
@@ -506,6 +514,7 @@ impl MicroParquetApp {
         project.dashboard = self.project.dashboard.clone();
         project.extended_charts = self.project.extended_charts.clone();
         project.report_design = (!self.shell6.report.is_blank()).then(|| self.shell6.report.clone());
+        project.slides = self.shell6.slides.clone();
         let mut sent: Vec<String> = b.saved.keys.iter().filter(|(id, _)| self.project.report_ids.contains(id)).map(|(_, k)| k.clone()).collect();
         sent.sort();
         project.report_tabs = sent;
@@ -599,6 +608,7 @@ impl MicroParquetApp {
         self.project.dashboard = draft.project.dashboard.clone();
         self.project.extended_charts = draft.project.extended_charts.clone();
         self.shell6.report = draft.project.report_design.clone().unwrap_or_default();
+        self.shell6.slides = draft.project.slides.clone();
         self.shell6.report_selected = None;
         if let Some(first) = self.project.extended_charts.first().cloned() {
             self.shell6.charts_abc.load_saved_chart(&first);

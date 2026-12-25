@@ -59,7 +59,7 @@ pub(crate) fn accent_ring(m: &Mc) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(a.r(), a.g(), a.b(), if m.dark { 82 } else { 71 })
 }
 
-fn dashed_rect(p: &egui::Painter, r: egui::Rect, stroke: egui::Stroke) {
+pub(crate) fn dashed_rect(p: &egui::Painter, r: egui::Rect, stroke: egui::Stroke) {
     let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     p.extend(egui::Shape::dashed_line(&pts, stroke, theme::DASH_DASH, theme::DASH_DASH));
 }

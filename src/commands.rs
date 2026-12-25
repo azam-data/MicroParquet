@@ -179,6 +179,7 @@ pub enum CommandId {
     GoKpis,
     GoDashboard,
     GoReport,
+    GoSlides,
     ImportPdf,
     AutoExplore,
     WhatsNew,
@@ -413,7 +414,7 @@ pub const COMMANDS: &[Command] = &[
     #[cfg(not(feature = "banking"))]
     c(I::About, "About Pivotry", G::Help, "version data folder path", N::Nothing),
     c(I::Settings, "Settings\u{2026}", G::Workspace, "preferences options units numbers decimals crore display calendar fiscal colours sort lists toolbar panels", N::Nothing),
-    // the rail's nine pages, with the prototype's names (v6 S4)
+    // the rail's pages, with the prototype's names (v6 S4)
     c(I::GoHome, "Go to Home", G::Workspace, "start open recent project import stack batch welcome switch page", N::Nothing),
     c(I::GoData, "Go to Data", G::Workspace, "source files steps sql columns tables grid switch page", N::Nothing),
     c(I::GoModel, "Go to Model", G::Workspace, "relationships links key check calendar as of star schema switch page", N::Nothing),
@@ -423,6 +424,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::GoKpis, "Go to KPIs", G::Workspace, "kpi cards targets red amber green switch page", N::Nothing),
     c(I::GoDashboard, "Go to Dashboard", G::Workspace, "pages board kpi cards text picture present switch page", N::Nothing),
     c(I::GoReport, "Go to Report", G::Workspace, "report studio a4 pdf blocks paginated switch page", N::Nothing),
+    c(I::GoSlides, "Go to Slides", G::Workspace, "powerpoint deck pptx presentation switch page", N::Nothing),
     c(I::ImportPdf, "Import a table from a PDF\u{2026}", G::File, "pdf publication recipe bangladesh bank return mark a table", N::Nothing),
     c(I::AutoExplore, "Auto-Explore this table", G::Workspace, "starter dashboard kpis charts explore", N::Tab),
     c(I::WhatsNew, "What changed in v6", G::Help, "whats new release notes list changes", N::Nothing),

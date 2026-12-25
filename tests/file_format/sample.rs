@@ -14,6 +14,9 @@ use micro_parquet::models::*;
 use micro_parquet::project::*;
 use micro_parquet::report_studio::*;
 use micro_parquet::saved_code::{CodeCell, CodeKind, SavedCode};
+use micro_parquet::charts::data::ChartData;
+use micro_parquet::slides::content::{KpiText, Line, SlideData, TableText};
+use micro_parquet::slides::*;
 use micro_parquet::steps_lang;
 use micro_parquet::tool_runs::*;
 use serde_json::json;
@@ -218,6 +221,44 @@ pub fn dashboard(plain: bool) -> Dashboard {
     }
 }
 
+/// Two decks: one live with every layout, look and kind of item, one frozen with every kind of number it can keep.
+fn slides() -> SlideBook {
+    let mut b = SlideBook::default();
+    b.add_deck("ALCO");
+    let mut list: Vec<Slide> = LayoutKind::ALL.into_iter().map(|l| b.new_slide(l, l.label())).collect();
+    let only = ShowOnly { field: PageFilter { id: "only.s".into(), label: "Region".into(), tab: "loans".into(), field: region().name, model: Some(region()), multi: false }, values: vec!["North".into()] };
+    let kinds: Vec<What> = dashboard(true).pages.remove(0).items.into_iter().filter(|i| !matches!(i.kind, DashItemKind::Text(_))).map(|i| What::Item(i.kind)).chain(WordSize::ALL.map(|size| What::Words { text: "- Total {{Total}}\n**bold**".into(), size })).collect();
+    for (n, what) in kinds.into_iter().enumerate() {
+        let mut i = b.new_item(what);
+        (i.head, i.name, i.long, i.unit) = (n % 2 == 0, (n % 3 == 0).then(|| format!("Item {n}")), if n % 2 == 0 { LongTable::Next } else { LongTable::Top }, (n % 2 == 0).then_some(ItemUnit::Lakh));
+        let four = list.iter_mut().filter(|s| s.layout == LayoutKind::Four || s.layout == LayoutKind::Cards2 || s.layout == LayoutKind::Three || s.layout == LayoutKind::Cards1);
+        if let Some(space) = four.flat_map(|s| s.items.iter_mut()).find(|x| x.is_none()) {
+            *space = Some(i);
+        }
+    }
+    let s = &mut list[2];
+    (s.sub, s.notes, s.filter, s.split, s.title_from, s.left_out) = ("Position".into(), "Say this".into(), Some(only), 40, TitleFrom::Idea(1), true);
+    b.insert(None, list);
+    b.copy_deck();
+    for (n, d) in b.decks.iter_mut().enumerate() {
+        (d.logo, d.show_logo, d.footer, d.look) = (Some(picture()), n == 0, "Treasury".into(), Look::built_in()[n + 1].clone());
+        (d.size, d.cover, d.watermark) = if n == 0 { (SlideSize::Wide, Cover::Colour, Watermark::Draft) } else { (SlideSize::Narrow, Cover::White, Watermark::Confidential) };
+    }
+    let line = |bold| Line { cells: vec!["Dhaka".into(), "5.00".into()], nums: vec![Some(5e7), None], level: 1, bold };
+    let table = TableText { head: vec!["Branch".into(), "Balance (Cr)".into()], names: vec!["Balance".into(), "Share".into()], kinds: vec![CellKind::Plain, CellKind::Share], labels: 1, lines: vec![line(false)], total: Some(line(true)), unit: Some(ItemUnit::Crore), fields: vec!["Branch".into()], rank: vec![0], adds_up: vec![true, false], additive: vec![true, false], measure: "Balance".into(), rate: Some(1), dated: true, notes: vec!["Note".into()], of: vec!["Dhaka".into()] };
+    let chart = ChartData { spec: charts().remove(0), categories: vec!["Dhaka".into()], series: vec!["".into()], values: vec![vec![Some(5e7)]], rows: vec![vec![3]], total_rows: 3, ..Default::default() };
+    let items = [
+        SlideData::Chart { data: Box::new(chart), scale: (1e7, 2, "Cr".into()) },
+        SlideData::Table(Box::new(table)),
+        SlideData::Kpi(KpiText { title: "Total".into(), value: "5.00 Cr".into(), line: "+2% vs last month".into(), dot: Some(ThresholdColour::Green), blank: true }),
+        SlideData::Image(Box::new(picture())),
+        SlideData::Problem("The table is not open.".into()),
+    ];
+    b.decks[1].frozen = Some(FrozenDeck { at: "25 Dec 2026 23:20".into(), as_of: "18 Dec 2026".into(), items: items.into_iter().enumerate().map(|(n, d)| (format!("n{n}"), d)).collect() });
+    b.open = 1;
+    b
+}
+
 fn report() -> ReportDesign {
     let mut kinds: Vec<DesignBlockKind> = DesignBlockKind::starters().to_vec();
     kinds.push(DesignBlockKind::Extended { chart: extended() });
@@ -279,6 +320,7 @@ pub fn project(banking: bool) -> Project {
         p.dashboard = Some(dashboard(false));
         p.report_design = Some(report());
         p.report_tabs = vec!["chart1".into()];
+        p.slides = slides();
         p.extended_charts = vec![extended()];
         p.visual_only_tabs = vec!["chart2".into()];
         p.step_log = vec![LogLine { page: "Data".into(), at: "2026-12-24 10:00:00".into(), who: "sample".into(), change: "Add a filter".into() }];

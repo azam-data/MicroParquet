@@ -398,7 +398,7 @@ impl ItemUnit {
 }
 
 /// What a pivot value column holds, which decides how it is shown.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CellKind {
     /// Money: divided by the item's unit.
     Money,
@@ -413,6 +413,10 @@ pub enum CellKind {
 /// The kind of a pivot value, by the app's rule for charts (`value_kind`): counts whole, averages as they are, shares and ratio measures
 /// as percent, everything else money.
 pub fn cell_kind(v: &PivotValue) -> CellKind {
+    // "% of grand total" and its like are percents, whatever they are a share of
+    if v.look.show_as != crate::models::PivotShowAs::NoCalculation {
+        return CellKind::Share;
+    }
     if let Some(t) = &v.time {
         if t.show == TimeShow::PercentChange {
             return CellKind::Share;
@@ -443,6 +447,7 @@ pub fn heading_with_unit(name: &str, kind: CellKind, unit: ItemUnit) -> String {
     match kind {
         CellKind::Money if unit.short().is_empty() => name.to_string(),
         CellKind::Money => format!("{} ({})", name, unit.short()),
+        CellKind::Share if name.contains('%') => name.to_string(),
         CellKind::Share => format!("{} (%)", name),
         CellKind::Count | CellKind::Plain => name.to_string(),
     }
@@ -1043,6 +1048,47 @@ pub struct TableData {
     pub notes: Vec<String>,
     /// The kind of each value column of `df` (after the label columns), from the pivot's Values.
     pub kinds: Vec<CellKind>,
+    pub shape: TableShape,
+}
+
+/// What a slide needs to know of a pivot to shorten it (the largest rows, the rest added up).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TableShape {
+    /// The Rows fields.
+    pub rows: Vec<String>,
+    /// The value columns that say how large a row is: the first value's Total column, or each of its columns when there is none.
+    pub rank: Vec<usize>,
+    /// For each value column: a share of the column's or of the whole total, so the shares of several rows add up.
+    pub adds_up: Vec<bool>,
+    /// For each value column: a plain sum or count (no share, average or time value), so several rows add up to a part of the total.
+    pub additive: Vec<bool>,
+    /// The first value as it is named ("Balance").
+    pub measure: String,
+    /// The value column with the first rate (over all Columns), when the pivot has one.
+    pub rate: Option<usize>,
+    /// The rows are dates or parts of dates.
+    pub dated: bool,
+}
+
+impl TableShape {
+    fn of(spec: &PivotSpec, build: &crate::pivot_table::PivotBuild, kinds: &[CellKind]) -> TableShape {
+        use crate::models::{PivotAgg, PivotShowAs};
+        let value = |j: &usize| spec.values.get(*j);
+        let first: Vec<usize> = build.col_values.iter().enumerate().filter(|(_, j)| **j == 0).map(|(k, _)| k).collect();
+        let total = if spec.columns.is_empty() || spec.row_totals { first.last().map(|k| vec![*k]) } else { None };
+        let row = spec.rows.first();
+        let is_rate = |j: usize| spec.values.get(j).is_some_and(|v| v.time.is_none() && v.look.show_as == PivotShowAs::NoCalculation) && build.col_values.iter().zip(kinds).any(|(x, k)| *x == j && *k == CellKind::Share);
+        let rate = (0..spec.values.len()).find(|j| is_rate(*j)).filter(|_| spec.columns.is_empty() || spec.row_totals);
+        TableShape {
+            rows: spec.rows.clone(),
+            rank: total.unwrap_or(first),
+            adds_up: build.col_values.iter().map(|j| value(j).is_some_and(|v| matches!(v.look.show_as, PivotShowAs::PctOfGrandTotal | PivotShowAs::PctOfColumnTotal))).collect(),
+            additive: build.col_values.iter().map(|j| value(j).is_some_and(|v| v.time.is_none() && v.look.show_as == PivotShowAs::NoCalculation && matches!(v.agg, PivotAgg::Sum | PivotAgg::Count))).collect(),
+            measure: spec.values.first().map(|v| v.field.clone()).unwrap_or_default(),
+            rate: rate.and_then(|j| build.col_values.iter().rposition(|x| *x == j)),
+            dated: row.is_some_and(|r| spec.date_fields.iter().any(|d| &d.name == r)),
+        }
+    }
 }
 
 /// An item's numbers: what the screen, the HTML file, the PPTX and the PDF all draw.
@@ -1172,8 +1218,9 @@ pub fn compute_item(req: &ItemRequest) -> Result<ItemData> {
                 CellKind::Plain if v.time.is_none() && v.agg != PivotAgg::Formula && is_rate(&v.field) => CellKind::Share,
                 k => k,
             };
-            let kinds = build.col_values.iter().map(|j| spec.values.get(*j).map(kind).unwrap_or(CellKind::Money)).collect();
-            Ok(ItemData::Table(Box::new(TableData { df: build.df, label_columns: build.label_columns, nested, notes: build.warnings, kinds })))
+            let kinds: Vec<CellKind> = build.col_values.iter().map(|j| spec.values.get(*j).map(kind).unwrap_or(CellKind::Money)).collect();
+            let shape = TableShape::of(&spec, &build, &kinds);
+            Ok(ItemData::Table(Box::new(TableData { df: build.df, label_columns: build.label_columns, nested, notes: build.warnings, kinds, shape })))
         }
     }
 }

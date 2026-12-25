@@ -951,6 +951,7 @@ fn no_size_literal_is_left_outside_theme_rs() {
                         | "theme_pdf.rs"
                         | "theme_pivots.rs"
                         | "theme_report.rs"
+                        | "theme_slides.rs"
                         | "theme_sources.rs"
                         | "theme_steps.rs"
                         | "theme_steplog.rs"

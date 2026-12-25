@@ -57,6 +57,14 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] PDF, and the HTML page in your browser: same numbers as the screen.
 - [ ] Save, close the app, open the project again: every page is as you left it, and it says Saved.
 
+## Slides
+- [ ] Slides ▸ Build from the dashboard. A deck appears; its numbers are the dashboard's.
+- [ ] Drag a chart from the list at the left into an empty place. Undo takes it away.
+- [ ] Save as PowerPoint: the file opens without a repair message. Right-click a chart ▸ Edit Data has the numbers; a table can be typed in; notes are under the slides.
+- [ ] The same window, as PDF: every page looks like the screen.
+- [ ] Present: arrow keys turn the slides, Esc ends it.
+- [ ] Load next month's file: the slides show the new numbers and the titles follow.
+
 ## Saved code
 - [ ] SQL editor: write a query, close the editor, save the project, open it again. The query is in the list at the left, under its name.
 

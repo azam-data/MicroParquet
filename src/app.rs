@@ -811,7 +811,7 @@ impl MicroParquetApp {
         self.render_right_panel(ui);
         theme::set_central_area(ctx, ui.available_rect_before_wrap());
 
-        // Central workspace: the shell's nine pages (Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report).
+        // Central workspace: the shell's pages (Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report, Slides).
         let tk = theme::active_tokens(self.dark_mode);
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_CENTRAL))
@@ -840,6 +840,10 @@ impl MicroParquetApp {
                         }
                         micro_parquet::shell6::Panel6::ReportStudio => {
                             self.render_report_page6(ui);
+                            return;
+                        }
+                        micro_parquet::shell6::Panel6::Slides => {
+                            self.render_slides_page(ui);
                             return;
                         }
                         // R6: the Dashboard panel before a project is open says so, instead of showing the data tab
@@ -1545,8 +1549,8 @@ impl MicroParquetApp {
         }
         let as_of_col = self.report_as_of_column().ok();
         if let Some(tab) = self.report_data_tab_index().and_then(|i| self.tabs.get(i)) {
-            // R13: also with no measures, for the as-of date the report's header reads from the data
-            if !self.project.model.formula_measures.is_empty() || !self.shell6.report.blocks.is_empty() {
+            // R13: also with no measures, for the as-of date the report's header (and the footer of the slides) reads from the data
+            if !self.project.model.formula_measures.is_empty() || !self.shell6.report.blocks.is_empty() || self.shell6.active_panel == micro_parquet::shell6::Panel6::Slides {
                 let n = tab.exec_steps.min(tab.steps.len());
                 let sig = format!("{}:{}:{}:{:?}:{:?}:{:?}", tab.id, n, tab.total_rows, &tab.steps[..n], self.project.model.formula_measures, as_of_col);
                 if self.shell6.report_live_sig != sig && !self.shell6.report_live_loading {

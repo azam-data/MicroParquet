@@ -70,6 +70,7 @@ fn ob3a_five_level_nested_pivot_indents_all_five_levels_and_exports() {
         nested: Some(nested),
         notes: vec![],
         kinds: vec![],
+        shape: Default::default(),
     }));
 
     let pdf_path = std::env::temp_dir().join("mp_ob3a_5level_pivot.pdf");
@@ -110,12 +111,12 @@ fn ob3a_five_level_nested_pivot_indents_all_five_levels_and_exports() {
 
 #[test]
 fn ob3a_six_panel_model_viewer_mode_studio_guard_and_global_undo() {
-    assert_eq!(Panel6::ALL.len(), 9, "v6 S1: nine pages");
+    assert_eq!(Panel6::ALL.len(), 10, "nine pages of v6 S1, and Slides");
 
-    // Author sees all 9; Viewer sees only the Dashboard, the KPIs and the Report
+    // Author sees all 10; Viewer sees only the Dashboard, the KPIs, the Report and the Slides
     for p in Panel6::ALL {
         assert!(p.visible_in(AppMode::Author));
-        let viewer_ok = matches!(p, Panel6::DashboardStudio | Panel6::Kpis | Panel6::ReportStudio);
+        let viewer_ok = matches!(p, Panel6::DashboardStudio | Panel6::Kpis | Panel6::ReportStudio | Panel6::Slides);
         assert_eq!(p.visible_in(AppMode::Viewer), viewer_ok);
     }
 

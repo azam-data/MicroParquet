@@ -51,6 +51,7 @@ fn s4_every_rail_page_has_a_search_entry_that_takes_you_there() {
         (CommandId::GoKpis, Panel6::Kpis, "Go to KPIs"),
         (CommandId::GoDashboard, Panel6::DashboardStudio, "Go to Dashboard"),
         (CommandId::GoReport, Panel6::ReportStudio, "Go to Report"),
+        (CommandId::GoSlides, Panel6::Slides, "Go to Slides"),
     ];
     assert_eq!(pages.len(), Panel6::ALL.len(), "one entry per rail page");
     for p in Panel6::ALL {

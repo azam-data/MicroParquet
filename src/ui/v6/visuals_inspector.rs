@@ -685,7 +685,7 @@ impl MicroParquetApp {
 }
 
 /// An even pv-seg switch across `rect` (the inspector's `grid grid-cols-3`). Returns the button clicked.
-fn seg_even(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], c: &super::ShellColours) -> Option<usize> {
+pub(crate) fn seg_even(ui: &mut egui::Ui, id: &str, rect: egui::Rect, items: &[(&str, bool)], c: &super::ShellColours) -> Option<usize> {
     ui.painter().rect(rect, theme::SHELL_SEG_RADIUS, c.elevated, theme::line(c.border), egui::StrokeKind::Middle);
     let inner = rect.shrink(1.0 + theme::SHELL_SEG_PAD);
     let n = items.len().max(1) as f32;

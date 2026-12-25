@@ -44,13 +44,18 @@ pub fn applies(data: &ChartData) -> bool {
         && (data.measure_count() == 1 || vis::is_combo(s) || (vis::is_bullet(s) && data.measure_count() == 2))
 }
 
+/// The eight colours in order: the prototype's teal, or the deck's while a slide is drawn.
+fn palette() -> [u32; 8] {
+    t::deck_palette().unwrap_or(p::TEAL)
+}
+
 /// The colour of category `i` named `name`: the owner's pick, else the prototype's teal palette in order; a Highlight Focus dims
 /// every other one. Editorial Minimal draws every bar in the first colour.
 pub fn item_colour(data: &ChartData, name: &str, i: usize, dark: bool, cm: &super::colours::ColourMap) -> Color32 {
     let base = match cm.picked(name) {
         Some(c) => rgb(c.hex(dark)),
-        None if data.spec.style == Some(StylePreset::EditorialMinimal) => rgb(p::TEAL[0]),
-        None => rgb(p::TEAL[i % p::TEAL.len()]),
+        None if data.spec.style == Some(StylePreset::EditorialMinimal) => rgb(palette()[0]),
+        None => rgb(palette()[i % p::TEAL.len()]),
     };
     match data.spec.highlight.as_deref().filter(|h| !h.is_empty()) {
         Some(h) if h != name => rgb(if dark { p::DIM_DARK } else { p::DIM_LIGHT }),
@@ -88,7 +93,7 @@ pub fn colour_rows(data: &ChartData, dark: bool, cm: &super::colours::ColourMap)
         out.push((LINE_KEY.to_string(), format!("Right Y Line ({name})"), line_colour(dark, cm)));
     }
     if vis::type_of(&data.spec) == Some(VisualType::Line) {
-        let c = data.categories.first().map(|n| item_colour(data, n, 0, dark, cm)).unwrap_or(rgb(p::TEAL[0]));
+        let c = data.categories.first().map(|n| item_colour(data, n, 0, dark, cm)).unwrap_or(rgb(palette()[0]));
         out.push((data.categories.first().cloned().unwrap_or_default(), "Line".to_string(), c));
         return out;
     }
@@ -400,7 +405,8 @@ pub fn layout(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn Measure) 
     }
     // the view box: the prototype's height, as wide as the space; in a narrow, tall space it stays at 55% of the prototype's width
     // and grows taller instead, so that the chart always fills its card (v6 U3)
-    let vw = (p::VIEW_H * body.width() / body.height()).max(p::VIEW_W * p::VIEW_MIN);
+    // on a slide the text keeps its size however small the space is, so the view box is the space itself
+    let vw = if t::deck_palette().is_some() { body.width() } else { (p::VIEW_H * body.width() / body.height()).max(p::VIEW_W * p::VIEW_MIN) };
     let vh = vw * body.height() / body.width();
     let s = body.width() / vw;
     let o = body.min;
@@ -495,7 +501,8 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
     };
     // a reference line past the bars is drawn at its own height, so the axis reaches it
     let span: Vec<f64> = if is_wf { span } else { span.into_iter().chain(spec.ref_lines.iter().filter(|r| r.panel == 0).map(|r| scaled(r.value, vk1, opts))).collect() };
-    let (lo1, hi1) = whole_steps(vk1, range(&span, p::HEADROOM));
+    let deck = t::deck_palette().is_some();
+    let (lo1, hi1) = whole_steps(vk1, range(&span, if combo && deck { p::COMBO_ROOM } else { p::HEADROOM }));
     // the right axis (combo): a rate runs to at least 10%
     let right: Vec<(String, Option<f64>)> = if combo { items(data, 1) } else { Vec::new() };
     let (f2, vk2) = fmt_of(data, 1, opts);
@@ -503,7 +510,7 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
     let (lo2, hi2) = {
         let vs: Vec<f64> = right_vals.iter().flatten().copied().collect();
         let (lo, hi) = whole_steps(vk2, range(&vs, p::HEADROOM));
-        if vk2 == ValueKind::Percent && lo >= 0.0 {
+        if vk2 == ValueKind::Percent && lo >= 0.0 && !deck {
             (0.0, hi.ceil().max(10.0))
         } else {
             (lo, hi)
@@ -615,6 +622,17 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
             if periods.periods && !periods.shows(i) {
                 continue;
             }
+            // on a slide a long name goes on two lines before it is cut
+            if deck && !periods.periods {
+                let fits = |s: &str| pen.m.size(s, pen.pt(p::CATEGORY_PT), false).x;
+                let lines = super::axis::wrap_text(cat, cat_w * pen.s, &fits);
+                if lines.len() == 2 && lines.iter().all(|l| fits(l) <= cat_w * pen.s) {
+                    for (n, l) in lines.iter().enumerate() {
+                        pen.put(l, p::CATEGORY_PT, false, cx, vh - pad_b + p::CATEGORY_DY + n as f32 * p::CATEGORY_PT * 1.2, Align::Middle, pen.text, Role::Category);
+                    }
+                    continue;
+                }
+            }
             let shown = if periods.periods { cat.clone() } else { fit_text(cat, cat_w * pen.s, &|s: &str| pen.m.size(s, pen.pt(p::CATEGORY_PT), false).x) };
             pen.put(&shown, p::CATEGORY_PT, false, cx, vh - pad_b + p::CATEGORY_DY, Align::Middle, pen.text, Role::Category);
         }
@@ -634,7 +652,7 @@ fn columns(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
     }
     let mut markers: Vec<Rect> = Vec::new();
     if !line_pts.is_empty() {
-        let stroke = if is_line { data.categories.first().map(|c| item_colour(data, c, 0, dark, &cm)).unwrap_or(rgb(p::TEAL[0])) } else { line_col };
+        let stroke = if is_line { data.categories.first().map(|c| item_colour(data, c, 0, dark, &cm)).unwrap_or(rgb(palette()[0])) } else { line_col };
         let lw = if preset == StylePreset::EditorialMinimal { p::MINIMAL_LINE_W } else { p::LINE_W };
         for w in line_pts.windows(2) {
             pen.line((w[0].1, w[0].2), (w[1].1, w[1].2), lw, stroke);
@@ -947,6 +965,11 @@ fn hbars(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -
 
 // ------------------------------------------------------------------------------------------ treemap
 
+/// A tile of a slide's treemap too small for the usual two lines, but large enough for a name.
+fn deck_tile(w: f32, h: f32) -> bool {
+    t::deck_palette().is_some() && w > 44.0 && h > 22.0 && (w < 110.0 || h < 52.0)
+}
+
 fn treemap(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32) -> Vec<String> {
     let dark = opts.dark;
     let cm = pen.out.colour_map.clone();
@@ -977,7 +1000,18 @@ fn treemap(pen: &mut Pen, data: &ChartData, opts: &LayoutOpts, vw: f32, vh: f32)
         let r = pen.r(x, y, x + (rw - p::TREE_GAP).max(4.0), y + (rh - p::TREE_GAP).max(4.0));
         pen.rect(r, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 230), p::TREE_RADIUS);
         pen.out.marks.push(Mark { rect: r, kind: MarkKind::Bar, panel: 0, series: 0, category: *i, value: Some(*v), tip: tip(label, &name, Some(*v), f, opts.decimals), slice: None });
-        if rw > 64.0 && rh > 34.0 {
+        if deck_tile(rw, rh) {
+            // a small tile of a slide: the name, and its value when there is a line for it
+            let size = p::TREE_NAME_PT - 1.5;
+            let shown = fit_text(label, (rw - 14.0) * pen.s, &|s: &str| pen.m.size(s, pen.pt(size), true).x);
+            pen.put(&shown, size, true, x + 7.0, y + 15.0, Align::Start, Color32::WHITE, Role::Label);
+            let value = f.text(*v, dec);
+            if rh > 36.0 && pen.w(&value, size, false) <= rw - 14.0 {
+                pen.put(&value, size, false, x + 7.0, y + 28.0, Align::Start, rgb(0xE2E8F0), Role::Label);
+            } else if rw - 24.0 > pen.w(&shown, size, true) + pen.w(&value, size, false) {
+                pen.put(&value, size, false, x + rw - 12.0, y + 15.0, Align::End, rgb(0xE2E8F0), Role::Label);
+            }
+        } else if rw > 64.0 && rh > 34.0 {
             let shown = fit_text(label, (rw - 20.0) * pen.s, &|s: &str| pen.m.size(s, pen.pt(p::TREE_NAME_PT), true).x);
             pen.put(&shown, p::TREE_NAME_PT, true, x + 10.0, y + 22.0, Align::Start, Color32::WHITE, Role::Label);
             pen.put(&f.text(*v, dec), p::TREE_VALUE_PT, false, x + 10.0, y + 38.0, Align::Start, rgb(0xE2E8F0), Role::Label);
