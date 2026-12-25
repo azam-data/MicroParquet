@@ -1,0 +1,20 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 24,
+  "name": "run8",
+  "run": {
+    "keep_first_duplicate_right": false,
+    "keys": [
+      "Branch"
+    ],
+    "kind": "Left",
+    "left": "loans",
+    "right": "branches",
+    "right_cols_to_keep": [
+      "Region"
+    ],
+    "tool": "join"
+  },
+  "sources": []
+}

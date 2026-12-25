@@ -279,6 +279,8 @@ mod v6_v3_tests;
 #[cfg(test)]
 mod v6_v4_tests;
 #[cfg(test)]
+mod v6_slides_tests;
+#[cfg(test)]
 mod v6_r1_tests;
 #[cfg(test)]
 mod v6_r2_tests;

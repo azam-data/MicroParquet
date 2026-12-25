@@ -26,7 +26,7 @@ pub mod words {
     pub const CHECK: &str = "Check slides";
     pub const TOTALS: &str = "Table rows and their totals on the slides";
     pub const SAME: &str = "Same \u{2713}";
-    pub const DIFFERENT: &str = "Different \u{26a0}";
+    pub const DIFFERENT: &str = "Different \u{e4e0}";
     pub const LOOK: &str = "Look at it";
     pub const INFO: &str = "For your information";
     pub const SHOW: &str = "Show";

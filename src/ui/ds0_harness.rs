@@ -176,7 +176,7 @@ fn open_table(app: &mut MicroParquetApp, src: TabSource) {
     open_named(app, if edition::HAS_BANKING { "Loans" } else { "Sales" }, src, Vec::new());
 }
 
-fn open_named(app: &mut MicroParquetApp, title: &str, src: TabSource, steps: Vec<TransformStep>) {
+pub(crate) fn open_named(app: &mut MicroParquetApp, title: &str, src: TabSource, steps: Vec<TransformStep>) {
     app.create_tab_from_source(title.into(), src, steps, std::collections::HashMap::new());
     crate::ui::tests::settle(app);
     assert!(!app.tabs.is_empty(), "tab did not open: {}", app.status_message);

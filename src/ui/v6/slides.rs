@@ -16,10 +16,11 @@ use micro_parquet::slides::{self as deck, spec, Cover, Deck, LayoutKind, LongTab
 
 /// The wording of the page, in one place (the sample's words).
 pub mod words {
+    // (the star is the icon font's sparkle, which the text font does not have)
     pub const NEW_SLIDE: &str = "+ New slide \u{25be}";
     pub const NEW_SLIDE_END: &str = "+ New slide";
     pub const NEW_SLIDE_CAP: &str = "New slide after this one";
-    pub const BUILD: &str = "\u{2726} Build from dashboard\u{2026}";
+    pub const BUILD: &str = "\u{e6a2} Build from dashboard\u{2026}";
     pub const LOGO: &str = "Logo\u{2026}";
     pub const LOGO_TIP: &str = "Picks a picture for the top right of every slide";
     pub const LIVE: &str = "\u{25cf} Live";
@@ -52,7 +53,7 @@ pub mod words {
     pub const START: &str = "Start this deck";
     pub const START_SUB: &str = "The slides use the charts, tables and KPI cards you already have in this project.";
     pub const START_VIEWER: &str = "This deck has no slides.";
-    pub const START_BUILD: &str = "\u{2726} Build from the dashboard";
+    pub const START_BUILD: &str = "\u{e6a2} Build from the dashboard";
     pub const START_BUILD_SUB: &str = "A finished first draft that you can change. The quickest way.";
     pub const START_COPY: &str = "Copy another deck";
     pub const START_COPY_SUB: &str = "Same slides as last month, with this month's numbers.";
