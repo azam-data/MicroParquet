@@ -158,6 +158,8 @@ pub struct Project {
     pub visual_only_tabs: Vec<String>,
     /// v6 F2: every change made to the project, in order (page, time, who, change).
     pub step_log: Vec<crate::change::LogLine>,
+    /// Format 23: the named SQL queries and Python notebooks of the project (the archive in the SQL and Python editors).
+    pub saved_code: Vec<crate::saved_code::SavedCode>,
     /// v6 S3 (format 6): a viewer copy. It opens in Viewer mode, which shows only the Dashboard, KPIs and Report.
     pub viewer_only: bool,
     /// The older format the file had when it was read; `None` for one of this build's format. Not saved.
@@ -167,7 +169,7 @@ pub struct Project {
 
 impl Default for Project {
     fn default() -> Self {
-        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new(), step_log: Vec::new(), viewer_only: false, upgraded_from: None }
+        Self { project_version: PROJECT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_string(), saved_at: String::new(), active_tab: String::new(), tabs: Vec::new(), model: crate::model::Model::default(), dashboard: None, report_tabs: Vec::new(), extended_charts: Vec::new(), report_design: None, visual_only_tabs: Vec::new(), step_log: Vec::new(), saved_code: Vec::new(), viewer_only: false, upgraded_from: None }
     }
 }
 

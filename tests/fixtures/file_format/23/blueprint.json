@@ -1,0 +1,779 @@
+{
+  "dashboard": {
+    "default_kpi_unit": "Lakh",
+    "id": "d1",
+    "pages": [
+      {
+        "allow_overlap": true,
+        "background": null,
+        "filters": [
+          {
+            "field": "Branches · Region",
+            "id": "f1",
+            "label": "Region",
+            "model": {
+              "column": "Region",
+              "data_tab": "loans",
+              "link_name": "Loans → Branches",
+              "lookup_tab": "branches",
+              "name": "Branches · Region"
+            },
+            "multi": true,
+            "tab": "loans"
+          }
+        ],
+        "grid_per_row": 3,
+        "grid_rows": 2,
+        "id": "p1",
+        "items": [
+          {
+            "id": "i0",
+            "immune": true,
+            "kind": {
+              "Chart": "chart1"
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 0",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i1",
+            "immune": true,
+            "kind": {
+              "Pivot": "pivot"
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 1",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i2",
+            "immune": true,
+            "kind": {
+              "Kpi": {
+                "closing_on": "Open Date",
+                "compare": "Sply",
+                "decimals": 2,
+                "good_direction": "Down",
+                "smooth": "Moving6",
+                "source": {
+                  "Value": {
+                    "tab": "loans",
+                    "value": {
+                      "agg": "Sum",
+                      "field": "Balance",
+                      "time": {
+                        "agg": "AverageBalance",
+                        "partial": "FullPeriod",
+                        "shift": "Sply",
+                        "show": "PercentChange",
+                        "smooth": "Moving3",
+                        "window": "Ytd"
+                      },
+                      "weight_col": null
+                    }
+                  }
+                },
+                "sparkline": true,
+                "table_stat": null,
+                "target": {
+                  "bands": {
+                    "amber_within_pct": 10.0,
+                    "green_within_pct": 0.0
+                  },
+                  "source": {
+                    "Fixed": 5.0
+                  }
+                },
+                "thresholds": [
+                  {
+                    "colour": "Red",
+                    "limit": 80.0,
+                    "op": "Above"
+                  }
+                ],
+                "title": "Total",
+                "unit": "Crore",
+                "visual": "Bullet",
+                "window": "Rolling3"
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 2",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i3",
+            "immune": true,
+            "kind": {
+              "Kpi": {
+                "compare": "None",
+                "decimals": 2,
+                "good_direction": "Up",
+                "smooth": "None",
+                "source": {
+                  "Measure": "Total"
+                },
+                "sparkline": false,
+                "table_stat": "Rows",
+                "target": null,
+                "thresholds": [],
+                "title": "",
+                "unit": "Auto",
+                "visual": "Number",
+                "window": "Period"
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 3",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i4",
+            "immune": true,
+            "kind": {
+              "Kpi": {
+                "compare": "None",
+                "decimals": 2,
+                "good_direction": "Up",
+                "smooth": "None",
+                "source": {
+                  "Measure": "Total"
+                },
+                "sparkline": false,
+                "table_stat": "Value",
+                "target": null,
+                "thresholds": [],
+                "title": "",
+                "unit": "Auto",
+                "visual": "Number",
+                "window": "Period"
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 4",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i5",
+            "immune": true,
+            "kind": {
+              "Kpi": {
+                "compare": "None",
+                "decimals": 2,
+                "good_direction": "Up",
+                "smooth": "None",
+                "source": {
+                  "Measure": "Total"
+                },
+                "sparkline": false,
+                "table_stat": "BlankCells",
+                "target": null,
+                "thresholds": [],
+                "title": "",
+                "unit": "Auto",
+                "visual": "Number",
+                "window": "Period"
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 5",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i6",
+            "immune": true,
+            "kind": {
+              "Kpi": {
+                "compare": "None",
+                "decimals": 2,
+                "good_direction": "Up",
+                "smooth": "None",
+                "source": {
+                  "Measure": "Total"
+                },
+                "sparkline": false,
+                "table_stat": {
+                  "TopShare": {
+                    "dim": "Branch",
+                    "k": 3
+                  }
+                },
+                "target": null,
+                "thresholds": [],
+                "title": "",
+                "unit": "Auto",
+                "visual": "Number",
+                "window": "Period"
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 6",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i7",
+            "immune": true,
+            "kind": {
+              "Text": {
+                "align": "Left",
+                "bold": true,
+                "size": "Medium",
+                "text": "Notes"
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 7",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i8",
+            "immune": true,
+            "kind": {
+              "Image": {
+                "file": "logo.png",
+                "h": 1,
+                "name": "logo.png",
+                "png_b64": "aGk=",
+                "w": 1
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 8",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i9",
+            "immune": true,
+            "kind": {
+              "TableChart": {
+                "chart": {
+                  "advanced_json": "{}",
+                  "agg": "Sum",
+                  "annotations": [
+                    {
+                      "category": "Dhaka",
+                      "text": "Moved in March"
+                    }
+                  ],
+                  "average_line": true,
+                  "bar_status": [
+                    {
+                      "category": "Dhaka",
+                      "label": "Below",
+                      "status": "Warning"
+                    }
+                  ],
+                  "bins": 8,
+                  "bullet": true,
+                  "by_value": true,
+                  "category": "Branch",
+                  "category_model": {
+                    "column": "Region",
+                    "data_tab": "loans",
+                    "link_name": "Loans → Branches",
+                    "lookup_tab": "branches",
+                    "name": "Branches · Region"
+                  },
+                  "category_part": {
+                    "calendar": {
+                      "fy_start_month": 1,
+                      "week_start": "Sat"
+                    },
+                    "column": "Open Date",
+                    "name": "Open Date · Quarter",
+                    "part": "Quarter"
+                  },
+                  "colour_map": {
+                    "slots": []
+                  },
+                  "data_table": "Off",
+                  "donut_top": 5,
+                  "drill": [
+                    {
+                      "name": "Branch",
+                      "part": null
+                    },
+                    {
+                      "name": "Open Date · Year",
+                      "part": {
+                        "calendar": {
+                          "fy_start_month": 1,
+                          "week_start": "Sat"
+                        },
+                        "column": "Open Date",
+                        "name": "Open Date · Year",
+                        "part": "Year"
+                      }
+                    },
+                    {
+                      "model": {
+                        "column": "Region",
+                        "data_tab": "loans",
+                        "link_name": "Loans → Branches",
+                        "lookup_tab": "branches",
+                        "name": "Branches · Region"
+                      },
+                      "name": "Branches · Region",
+                      "part": null
+                    }
+                  ],
+                  "drill_path": [
+                    [
+                      "Branch",
+                      "Dhaka"
+                    ]
+                  ],
+                  "facet": "Wing",
+                  "facet_order": null,
+                  "facet_part": null,
+                  "filters": [
+                    {
+                      "column": "Branch",
+                      "op": "InList",
+                      "or_blank": false,
+                      "part": null,
+                      "value": "",
+                      "value2": "",
+                      "values": [
+                        "Dhaka"
+                      ]
+                    }
+                  ],
+                  "footnote": "Made-up numbers",
+                  "forecast": {
+                    "bands": "Both",
+                    "clean_outliers": true,
+                    "good_mape": 10.0,
+                    "horizon": 6,
+                    "model": "Auto",
+                    "overlays": [],
+                    "show": "Total"
+                  },
+                  "highlight": "Dhaka",
+                  "horizontal": true,
+                  "inside_labels": false,
+                  "inside_min_pct": 5.0,
+                  "kind": "Bar",
+                  "labels": {
+                    "decimals": 1,
+                    "mode": "Auto",
+                    "percent": false,
+                    "unit": "AsView"
+                  },
+                  "limit_note": "red ticks: limits",
+                  "limit_ticks": [
+                    {
+                      "breach": "Breach",
+                      "category": "Dhaka",
+                      "panel": 0,
+                      "status": "Critical",
+                      "value": 3.0
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "agg": "WeightedAvg",
+                      "column": "Rate",
+                      "label": "Rate",
+                      "pct": true,
+                      "time": {
+                        "agg": "AverageBalance",
+                        "partial": "FullPeriod",
+                        "shift": "Sply",
+                        "show": "PercentChange",
+                        "smooth": "Moving3",
+                        "window": "Ytd"
+                      },
+                      "transform": "None",
+                      "weight": "Balance"
+                    },
+                    {
+                      "agg": "Sum",
+                      "column": null,
+                      "label": "",
+                      "pct": false,
+                      "transform": "None",
+                      "weight": null
+                    }
+                  ],
+                  "net_marker": false,
+                  "order": "Natural",
+                  "pad_axis_below": false,
+                  "panels": [
+                    {
+                      "kind": "Line",
+                      "measures": [
+                        0
+                      ],
+                      "single": true,
+                      "title": "Rate"
+                    }
+                  ],
+                  "python": {
+                    "last": {
+                      "file": "logo.png",
+                      "h": 1,
+                      "name": "logo.png",
+                      "png_b64": "aGk=",
+                      "w": 1
+                    },
+                    "script": "print(1)",
+                    "tables": [
+                      {
+                        "columns": [
+                          "Balance"
+                        ],
+                        "name": "Loans"
+                      }
+                    ]
+                  },
+                  "ref_bands": [
+                    {
+                      "from": 1.0,
+                      "label": "Core",
+                      "panel": 0,
+                      "status": "Good",
+                      "to": 2.0
+                    }
+                  ],
+                  "ref_lines": [
+                    {
+                      "label": "Good",
+                      "panel": 0,
+                      "status": "Good",
+                      "value": 5.0
+                    },
+                    {
+                      "label": "Warning",
+                      "panel": 0,
+                      "status": "Warning",
+                      "value": 5.0
+                    },
+                    {
+                      "label": "Serious",
+                      "panel": 0,
+                      "status": "Serious",
+                      "value": 5.0
+                    },
+                    {
+                      "label": "Critical",
+                      "panel": 0,
+                      "status": "Critical",
+                      "value": 5.0
+                    }
+                  ],
+                  "scale": "Follow",
+                  "segment_labels": false,
+                  "series": "Wing",
+                  "series_order": null,
+                  "series_part": null,
+                  "size": {
+                    "agg": "WeightedAvg",
+                    "column": "Rate",
+                    "label": "Rate",
+                    "pct": true,
+                    "time": {
+                      "agg": "AverageBalance",
+                      "partial": "FullPeriod",
+                      "shift": "Sply",
+                      "show": "PercentChange",
+                      "smooth": "Moving3",
+                      "window": "Ytd"
+                    },
+                    "transform": "None",
+                    "weight": "Balance"
+                  },
+                  "sort_ascending": true,
+                  "stack": "Grouped",
+                  "stepped": false,
+                  "style": "DenseAnalytical",
+                  "subtitle": "Synthetic",
+                  "takeaway": "Dhaka leads",
+                  "target": {
+                    "bands": {
+                      "amber_within_pct": 10.0,
+                      "green_within_pct": 0.0
+                    },
+                    "direction": "Down",
+                    "label": "Limit",
+                    "show_bands": true,
+                    "unit": "Crore",
+                    "value": 5.0
+                  },
+                  "template": "",
+                  "text_size": "Normal",
+                  "time": {
+                    "agg": "AverageBalance",
+                    "partial": "FullPeriod",
+                    "shift": "Sply",
+                    "show": "PercentChange",
+                    "smooth": "Moving3",
+                    "window": "Ytd"
+                  },
+                  "title": "Balance by branch",
+                  "top_n": 30,
+                  "trend": true,
+                  "value": "Balance",
+                  "value_models": [
+                    {
+                      "column": "Region",
+                      "data_tab": "loans",
+                      "link_name": "Loans → Branches",
+                      "lookup_tab": "branches",
+                      "name": "Branches · Region"
+                    }
+                  ],
+                  "waterfall": "StartStepsEnd",
+                  "weight": "Balance"
+                },
+                "tab": "loans"
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 9",
+            "unit": "Lakh"
+          },
+          {
+            "id": "i10",
+            "immune": true,
+            "kind": {
+              "Extended": {
+                "cat_col": "Branch",
+                "date_col": "Open Date",
+                "end_col": "Maturity",
+                "id": "x1",
+                "kind": "Gauge",
+                "level2_col": "Wing",
+                "rate_cols": [
+                  "Rate"
+                ],
+                "tab": "loans",
+                "target": 7.5,
+                "target_col": "Limit",
+                "title": "Pace",
+                "top_n": 10,
+                "val2_col": "Rate",
+                "val_col": "Balance",
+                "weight_col": "Balance"
+              }
+            },
+            "rect": {
+              "h": 200.0,
+              "w": 300.0,
+              "x": 1.0,
+              "y": 2.0
+            },
+            "span": {
+              "cols": 6,
+              "height": 250
+            },
+            "title_override": "Card 10",
+            "unit": "Lakh"
+          }
+        ],
+        "layout": "Columns",
+        "page_h": 700.0,
+        "state": {
+          "cross": {
+            "dimension": "Branch",
+            "item": "i0",
+            "model": null,
+            "tab": "loans",
+            "value": "Dhaka"
+          },
+          "drill": {
+            "i0": [
+              "Dhaka"
+            ]
+          },
+          "filter_picks": [
+            [
+              "North"
+            ],
+            null,
+            null,
+            null
+          ]
+        },
+        "title": "Overview",
+        "views": [
+          {
+            "cross": {
+              "dimension": "Branch",
+              "item": "i0",
+              "model": null,
+              "tab": "loans",
+              "value": "Dhaka"
+            },
+            "latest": [
+              "f1"
+            ],
+            "name": "Dhaka",
+            "picks": [
+              [
+                "f1",
+                [
+                  "North"
+                ]
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "background": null,
+        "filters": [],
+        "id": "p2",
+        "items": [],
+        "layout": {
+          "Grid": {
+            "per_row": 3
+          }
+        },
+        "state": {
+          "cross": null,
+          "drill": {},
+          "filter_picks": [
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "title": "p2"
+      },
+      {
+        "background": null,
+        "filters": [],
+        "id": "p3",
+        "items": [],
+        "layout": "Free",
+        "state": {
+          "cross": null,
+          "drill": {},
+          "filter_picks": [
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "title": "p3"
+      }
+    ],
+    "template_library": [
+      {
+        "blake3": "ab12",
+        "name": "Board"
+      }
+    ],
+    "title": "Board"
+  },
+  "format": 23,
+  "kind": "pivotry-dashboard-blueprint",
+  "tables": [
+    {
+      "key": "loans",
+      "title": "Loans"
+    },
+    {
+      "key": "chart1",
+      "title": "By branch"
+    },
+    {
+      "key": "pivot",
+      "title": "Mix"
+    }
+  ]
+}

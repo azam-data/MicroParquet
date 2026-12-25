@@ -97,6 +97,7 @@ pub mod sql_run;
 pub mod rules;
 pub mod connectors;
 pub mod samples;
+pub mod saved_code;
 pub mod schema_templates;
 pub mod settings;
 pub mod shell6;

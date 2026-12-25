@@ -1,0 +1,12 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 23,
+  "name": "run6",
+  "run": {
+    "files": [],
+    "include_source_col": false,
+    "tool": "stack"
+  },
+  "sources": []
+}

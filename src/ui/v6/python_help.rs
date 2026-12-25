@@ -7,6 +7,14 @@ use crate::ui::window_kit as kit;
 
 pub mod words {
     pub const TITLE: &str = "Python help";
+    pub const CELLS_HEAD: &str = "Working in cells";
+    pub const CELLS: &[&str] = &[
+        "Shift+Enter runs a cell and goes to the next. Ctrl+Enter runs it and stays. Alt+Enter runs it and adds a cell under it.",
+        "A cell shows what it prints, and its last line when that is a table, a chart or a value. End the line with ; to hide it.",
+        "Python stays open, so a cell can use what the cells before it made. Restart Python forgets it all and reads the table again.",
+        "Run Script, Save as Step and Save as Chart run every cell from the top in a fresh Python, so what you keep does not depend on the order you ran the cells in.",
+        "In a .py file, a line with # %% starts a new cell.",
+    ];
     pub const HELPERS_HEAD: &str = "What a script can use";
     pub const HELPERS: &[(&str, &str)] = &[
         ("df", "The open table, a Polars DataFrame. Change it, or hand back another with pivotry.output(...)."),
@@ -39,6 +47,12 @@ impl MicroParquetApp {
         }
         let (mut open, mut packages) = (true, false);
         theme::drawer(ctx, words::TITLE, &mut open, |ui| {
+            kit::label(ui, words::CELLS_HEAD);
+            for line in words::CELLS {
+                ui.add(egui::Label::new(*line).wrap());
+                ui.add_space(theme::SPACE_S);
+            }
+            kit::gap(ui);
             kit::label(ui, words::HELPERS_HEAD);
             for (name, what) in words::HELPERS {
                 ui.label(theme::mono(*name));

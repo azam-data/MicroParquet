@@ -13,6 +13,7 @@ use micro_parquet::model::*;
 use micro_parquet::models::*;
 use micro_parquet::project::*;
 use micro_parquet::report_studio::*;
+use micro_parquet::saved_code::{CodeCell, CodeKind, SavedCode};
 use micro_parquet::steps_lang;
 use micro_parquet::tool_runs::*;
 use serde_json::json;
@@ -268,6 +269,10 @@ pub fn project(banking: bool) -> Project {
     let mut tabs = vec![loans];
     tabs.extend(runs(banking).into_iter().enumerate().map(|(n, run)| tab(&format!("run{n}"), Recipe::Run(RunRecipe { run, stack_files: Vec::new() }), Vec::new())));
     let mut p = Project { app_version: APP.into(), saved_at: "2026-12-24T10:00:00+06:00".into(), active_tab: "loans".into(), ..Default::default() };
+    p.saved_code = vec![
+        SavedCode { name: "Loans query".into(), kind: CodeKind::Sql, table: "loans".into(), cells: vec![CodeCell::code("SELECT * FROM self")] },
+        SavedCode { name: "Loans notebook".into(), kind: CodeKind::Python, table: "loans".into(), cells: vec![CodeCell::note("# Totals"), CodeCell::code("df.head()")] },
+    ];
     if !banking {
         tabs.extend(charts().into_iter().enumerate().map(|(n, spec)| tab(&format!("chart{n}"), Recipe::Chart(ChartRecipe { source: "loans".into(), spec }), Vec::new())));
         p.model = model();

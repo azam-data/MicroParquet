@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 /// The format this build writes.
-pub const CURRENT: u32 = 22;
+pub const CURRENT: u32 = 23;
 
 /// RELEASE STEP: the format of the first release. `None` while nothing is released: only `CURRENT` opens. At the first release
 /// it becomes `Some(CURRENT's number)` and never changes again (a release tag is refused while it is `None`).
