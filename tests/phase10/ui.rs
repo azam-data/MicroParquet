@@ -7,7 +7,7 @@ fn ui_a_project_without_sent_tabs_writes_an_empty_list() {
     let p = Project::default();
     let text = p.to_json().expect("json");
     assert!(text.contains("\"report_tabs\": []"), "{text}");
-    assert!(text.contains("\"project_version\": 21"), "{text}");
+    assert!(text.contains("\"project_version\": 22"), "{text}");
 }
 
 #[test]
