@@ -119,6 +119,11 @@ impl Walk {
         self.idle();
     }
 
+    /// A click at a place (for a thing with no text of its own to tap).
+    pub fn click(&mut self, at: egui::Pos2) {
+        self.press(at, egui::PointerButton::Primary, 1);
+    }
+
     /// Everything that can be pressed now: the text written on it (or its place), the first one painted first.
     pub fn pressable(&mut self) -> Vec<(String, egui::Rect)> {
         let texts = self.boxes();

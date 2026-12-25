@@ -57,6 +57,9 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] PDF, and the HTML page in your browser: same numbers as the screen.
 - [ ] Save, close the app, open the project again: every page is as you left it, and it says Saved.
 
+## Saved code
+- [ ] SQL editor: write a query, close the editor, save the project, open it again. The query is in the list at the left, under its name.
+
 ## 9. MicroParquet
 - [ ] Parts 1, 2 and 5 again. Money shows in Crore.
 - [ ] Data ▸ Analyse: run the maturity ladder and one report you know. Compare with last month's own figures.
@@ -65,6 +68,8 @@ Projects saved by any earlier test build are refused with a plain message. That 
 ## 10. Only if you use Python
 - [ ] Without the Python pack, everything above works, and the Python editor says in one line what is missing.
 - [ ] Unzip the Python pack beside the app. Python editor ▸ Run Script gives a result; a Python chart draws.
+- [ ] Python editor: add two cells, run them with Shift+Enter, press Stop on a slow one (`import time; time.sleep(30)`), then Restart Python.
+- [ ] Import one of your Jupyter notebooks (.ipynb); export one and open it in Jupyter.
 
 ## 11. A glance in the dark theme
 - [ ] Press the moon and click through the nine pages: nothing is unreadable.

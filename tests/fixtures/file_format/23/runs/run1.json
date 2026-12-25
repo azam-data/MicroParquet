@@ -1,0 +1,23 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 23,
+  "name": "run1",
+  "run": {
+    "curr": "",
+    "prev": "",
+    "spec": {
+      "bal_col": "",
+      "count_col": null,
+      "decimals": 2,
+      "key_cols": [],
+      "material_amount": 50.0,
+      "material_pct": 5.0,
+      "rate_col": null,
+      "scale": "BdtCrore"
+    },
+    "tool": "mom_variance",
+    "view": "Variance"
+  },
+  "sources": []
+}

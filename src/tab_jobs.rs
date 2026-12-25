@@ -359,7 +359,6 @@ fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
         slice_offset: 0,
         viewport_limit: 100,
         cached_slice: slice,
-        sql_scratchpad: "SELECT * FROM self LIMIT 100".to_string(),
         parse_failures,
         join_status: join_stat,
         totals,

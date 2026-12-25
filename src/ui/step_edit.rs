@@ -57,6 +57,7 @@ pub fn step_modal(step: &TransformStep) -> Option<ActiveToolModal> {
         | TransformStep::Unpivot { .. }
         | TransformStep::FillDown { .. }
         | TransformStep::ConvertToDate { .. }
+        | TransformStep::ChangeType { .. }
         | TransformStep::SplitColumn { .. }
         | TransformStep::BinColumn { .. }
         | TransformStep::IndexColumn { .. }

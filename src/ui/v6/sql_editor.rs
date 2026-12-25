@@ -96,24 +96,17 @@ impl MicroParquetApp {
             self.status_message = w::NO_TABLE.to_string();
             return;
         };
-        let text = tab.sql_scratchpad.clone();
         let rows = format_with_commas(tab.cached_slice.height() as f64, 0);
         let pane = Pane::Ready(w::ready(&tab.title, &rows));
         let mut snippets = snippets(&self.sql_columns());
         if let Some((name, _)) = self.linked_tables_for_editor().first() {
             snippets.push((w::read_linked(name), format!("SELECT * FROM {} LIMIT 100;", sql_table_name(name))));
         }
-        let mut ed = StepEditor::new(Kind::Sql, text);
+        let (id, title) = (tab.id, tab.title.clone());
+        let mut ed = StepEditor::new(Kind::Sql, w::STARTER.to_string());
         ed.pane = pane;
         ed.snippets = snippets;
-        self.shell6.step_editor = Some(ed);
-    }
-
-    /// The query is kept on the table when the editor closes, so nothing typed is lost.
-    pub(crate) fn sql_editor_keep(&mut self, text: &str) {
-        if let Some(tab) = self.tabs.get_mut(self.active_tab) {
-            tab.sql_scratchpad = text.to_string();
-        }
+        self.code_begin(ed, id, &title);
     }
 
     pub(crate) fn sql_editor_act(&mut self, ctx: &egui::Context, act: &Act, text: &str) {
@@ -144,7 +137,7 @@ impl MicroParquetApp {
             return self.step_editor_say(false, w::EMPTY);
         }
         let (source, steps, query, temp) = (tab.source.clone(), tab.steps.clone(), text.to_string(), self.paths.temp_dir.clone());
-        self.sql_editor_keep(text);
+        self.code_keep();
         self.step_editor_busy(w::BUSY);
         self.jobs.submit(micro_parquet::jobs::JobKey::unique(micro_parquet::jobs::JobKind::StepLog), "Running the query", true, move |_ctx| {
             let result = sql_run::run_sql_preview(&source, &steps, &query, &temp).map_err(|e| format!("{e:#}"));
@@ -160,9 +153,9 @@ impl MicroParquetApp {
         if text.trim().is_empty() {
             return self.step_editor_say(false, w::EMPTY);
         }
-        self.sql_editor_keep(text);
+        self.code_keep();
         self.step_editor_busy(w::BUSY);
-        self.run_sql_query(new_tab);
+        self.run_sql_query(text, new_tab);
     }
 
     /// The query check came back: say what happened in the editor, if it is open.
@@ -180,9 +173,7 @@ impl MicroParquetApp {
         let Some(path) = self.pick_file("SQL", &["sql", "txt"]) else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
-                if let Some(e) = self.shell6.step_editor.as_mut() {
-                    e.text = text;
-                }
+                self.code_import(&path, text);
                 self.step_editor_say(true, w::imported(&path.display().to_string()));
             }
             Err(e) => self.step_editor_say(false, format!("Could not read {}: {e}", path.display())),
@@ -202,11 +193,11 @@ impl MicroParquetApp {
 
     /// Save as Step / Open Result in New Tab: checks the query on the worker; the step is added when the check passes
     /// (the old SQL side panel's check, kept when the panel was removed in v6 P2).
-    pub(crate) fn run_sql_query(&mut self, new_tab: bool) {
+    pub(crate) fn run_sql_query(&mut self, text: &str, new_tab: bool) {
         let Some(tab) = self.tabs.get(self.active_tab) else {
             return;
         };
-        let query = tab.sql_scratchpad.trim().to_string();
+        let query = text.trim().to_string();
         if query.is_empty() {
             return self.step_editor_say(false, w::EMPTY);
         }

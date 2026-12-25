@@ -1,0 +1,16 @@
+{
+  "app_version": "1.14.0",
+  "files": [],
+  "format": 23,
+  "name": "run5",
+  "run": {
+    "keep_first_duplicate_right": false,
+    "keys": [],
+    "kind": "Left",
+    "left": "",
+    "right": "",
+    "right_cols_to_keep": [],
+    "tool": "join"
+  },
+  "sources": []
+}

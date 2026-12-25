@@ -73,6 +73,7 @@ fn save_chart(r: &mut Rig) -> u64 {
 
 #[test]
 fn p3_new_python_chart_opens_the_editor_on_a_chart_of_the_table_and_runs_saves_and_shows_it() {
+    let _pack = crate::ui::v6_p2_tests::pack_lock();
     // (one test: the pack sits in the data folder, which the tests share)
     let mut r = chart_rig("p3_new", false);
     let ed = r.app.shell6.step_editor.as_ref().expect("+ Python Chart opens the Python editor");
@@ -120,6 +121,7 @@ fn p3_new_python_chart_opens_the_editor_on_a_chart_of_the_table_and_runs_saves_a
 
 #[test]
 fn p3_write_shots() {
+    let _pack = crate::ui::v6_p2_tests::pack_lock();
     if std::env::var("P3_WRITE_SHOTS").is_err() {
         return;
     }
@@ -150,6 +152,7 @@ fn p3_write_shots() {
 /// averaged with the balance as weight, or a plain average (said so) when there is no balance column.
 #[test]
 fn p3_the_starter_never_sums_a_rate() {
+    let _pack = crate::ui::v6_p2_tests::pack_lock();
     use crate::ui::v6::python_editor::{chart_starter, snippets, PyCols};
     use micro_parquet::treat_as::{script_rate, script_value, Roles};
     let of = |cols: &[(&str, bool)]| {

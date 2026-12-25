@@ -92,7 +92,7 @@ fn e4_run_shows_the_rows_with_commas_and_the_count_and_time() {
     assert_eq!(p.rows[0][0], "Gulshan");
     assert!(p.rows[0][1].starts_with("12,500,000."), "{}", p.rows[0][1]);
     assert!(w::meta(p.millis, 3, 3).ends_with("3 rows returned"));
-    assert_eq!(r.app.tabs[0].sql_scratchpad, "SELECT Branch, Balance FROM self ORDER BY Balance DESC", "the table's SQL tab keeps the query");
+    assert_eq!(r.app.project.saved_code[0].cells[0].text, "SELECT Branch, Balance FROM self ORDER BY Balance DESC", "the table's SQL tab keeps the query");
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn e4_tidy_changes_keywords_only_and_escape_closes_keeping_the_query() {
     r.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
     r.draw(3);
     assert!(r.app.shell6.step_editor.is_none(), "Escape closes it");
-    assert_eq!(r.app.tabs[0].sql_scratchpad, "SELECT 'from' FROM self\n\nLIMIT 2\n", "and the table keeps the query");
+    assert_eq!(r.app.project.saved_code[0].cells[0].text, "SELECT 'from' FROM self\n\nLIMIT 2\n", "and the table keeps the query");
 }
 
 #[test]

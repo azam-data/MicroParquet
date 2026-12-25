@@ -118,6 +118,8 @@ pub struct ProjectState {
     pub visual_only_pending: Vec<String>,
     /// v6 F2: the step log (every change, in order), saved in the project file. Only the one change path adds to it.
     pub step_log: Vec<micro_parquet::change::LogLine>,
+    /// The named SQL queries and Python notebooks, saved in the project file.
+    pub saved_code: Vec<micro_parquet::saved_code::SavedCode>,
     /// v6 S3: the project is a viewer copy (it opened in Viewer mode); saving keeps that until the author switches to Author mode.
     pub viewer_only: bool,
     /// Saved Extended Chart Studio charts (Group C), persisted in `.pvproj`/`.mpproj`.
@@ -217,6 +219,10 @@ impl MicroParquetApp {
             ids.sort_unstable();
             ("visual_only", ids).hash(&mut h);
         }
+        // the saved queries and notebooks (nothing is hashed when there are none)
+        if !self.project.saved_code.is_empty() {
+            format!("{:?}", self.project.saved_code).hash(&mut h);
+        }
         format!("{:016x}", h.finish())
     }
 
@@ -285,6 +291,8 @@ impl MicroParquetApp {
 
     /// Does `action`, after asking about unsaved changes when there are some.
     pub(crate) fn project_request(&mut self, action: AfterPrompt) {
+        // code being typed is part of the work
+        self.code_keep();
         let unsaved = self.project_unsaved() || (!self.project.active && !self.tabs.is_empty() && !matches!(action, AfterPrompt::Quit));
         if unsaved && !(action == AfterPrompt::Quit && self.project.close_confirmed) {
             self.project.prompt = Some(action);
@@ -359,6 +367,9 @@ impl MicroParquetApp {
         self.shell6.undo_stack = Default::default();
         self.shell6.proposed.clear();
         self.project.step_log.clear();
+        self.project.saved_code.clear();
+        self.shell6.code_last.clear();
+        self.shell6.notebook = None;
         micro_parquet::python::gate::set_off(false);
         self.project.viewer_only = false;
         self.project.report_ids.clear();
@@ -456,6 +467,7 @@ impl MicroParquetApp {
     /// Builds the project from the open tabs. Tabs that cannot be rebuilt are listed first; the file is written
     /// when the list is empty or the owner accepts it.
     fn project_write(&mut self, path: PathBuf, after: Option<AfterPrompt>) {
+        self.code_keep();
         if self.project.saving {
             self.status_message = "The project is being saved. Wait for it to finish.".to_string();
             return;
@@ -502,6 +514,7 @@ impl MicroParquetApp {
         project.visual_only_tabs = kept;
         self.apply_pending_changes();
         project.step_log = self.project.step_log.clone();
+        project.saved_code = self.project.saved_code.clone();
         project.viewer_only = self.project.viewer_only;
         let draft = SaveDraft { project, excluded: b.saved.excluded, keys: b.saved.keys, path: b.path };
         if draft.excluded.is_empty() {
@@ -595,6 +608,7 @@ impl MicroParquetApp {
         self.project.visual_only_ids.clear();
         self.project.visual_only_pending = draft.project.visual_only_tabs.clone();
         self.project.step_log = draft.project.step_log.clone();
+        self.project.saved_code = draft.project.saved_code.clone();
         self.project.viewer_only = draft.project.viewer_only;
         if draft.project.viewer_only {
             self.set_shell_mode(micro_parquet::shell6::AppMode::Viewer);

@@ -10,8 +10,14 @@ use crate::ui::v6::words::{pyeditor as w, steplog as sw};
 use crate::ui::v6_e2_tests::{rect_of, rig};
 use micro_parquet::commands::CommandId;
 
+/// Held by every test that makes or removes the Python pack: it sits in the data folder, which the tests share.
+pub(crate) fn pack_lock() -> std::sync::MutexGuard<'static, ()> {
+    static PACK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    PACK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The step editor's rig with the Python editor open instead.
-fn py_rig(name: &str, dark: bool) -> Rig {
+pub(crate) fn py_rig(name: &str, dark: bool) -> Rig {
     let mut r = rig(name, dark);
     // no pack left from an earlier run of the tests (the test data folder is kept)
     let _ = std::fs::remove_dir_all(micro_parquet::python::pack_dir());
@@ -24,7 +30,7 @@ fn py_rig(name: &str, dark: bool) -> Rig {
 
 /// Makes the data folder's Python pack from this machine's `python3`, when it has Polars. Then opens the editor again,
 /// so it sees the pack.
-fn with_real_python(r: &mut Rig) -> bool {
+pub(crate) fn with_real_python(r: &mut Rig) -> bool {
     let Ok(out) = std::process::Command::new("python3").args(["-c", "import polars, sys; print(sys.executable)"]).output() else { return false };
     if !out.status.success() || cfg!(windows) {
         eprintln!("no python3 with Polars here: the run part of this test is skipped");
@@ -70,6 +76,7 @@ fn pane(r: &Rig) -> Pane {
 
 #[test]
 fn p2_the_command_and_the_ribbon_open_the_python_editor_with_the_prototypes_buttons() {
+    let _pack = pack_lock();
     let r = py_rig("p2_open", false);
     let ed = r.app.shell6.step_editor.as_ref().expect("Ctrl+K / Python Editor opens it");
     assert_eq!(ed.kind, Kind::Python);
@@ -90,6 +97,7 @@ fn p2_the_command_and_the_ribbon_open_the_python_editor_with_the_prototypes_butt
 #[test]
 fn p2_without_python_it_says_what_failed_then_with_python_run_and_save_as_step_work() {
     // (one test: the pack sits in the data folder, which the tests share)
+    let _pack = pack_lock();
     let mut r = py_rig("p2_run", false);
     if !cfg!(windows) {
         match pane(&r) {
@@ -103,7 +111,7 @@ fn p2_without_python_it_says_what_failed_then_with_python_run_and_save_as_step_w
         r.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
         r.draw(2);
         assert!(r.app.shell6.step_editor.is_none());
-        assert_eq!(r.app.shell6.python_script, "df = df.head(2)\n");
+        assert_eq!(r.app.project.saved_code[0].cells[0].text, "df = df.head(2)\n");
         assert_eq!(r.app.tabs[0].steps.len(), 1, "nothing was added");
         r.app.run_command(&r.ctx, CommandId::PythonEditor);
         r.draw(4);
@@ -146,6 +154,7 @@ fn p2_write_shots() {
     if std::env::var("P2_WRITE_SHOTS").is_err() {
         return;
     }
+    let _pack = pack_lock();
     let py = crate::ui::ds0_harness::python_bin().expect("P2_WRITE_SHOTS=1 needs python3 with numpy and Pillow");
     let out_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/v6-p2-shots").join(micro_parquet::edition::EDITION_ID);
     std::fs::create_dir_all(&out_dir).unwrap();

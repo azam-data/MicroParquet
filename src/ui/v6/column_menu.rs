@@ -7,6 +7,7 @@
 
 use super::ShellColours;
 use crate::ui::prelude::*;
+use micro_parquet::change_type::{self, TypePick};
 use micro_parquet::exporters::CopyKind;
 
 /// Words of the menu (prototype wording first, then the app's extras).
@@ -24,7 +25,7 @@ pub mod words {
     pub const COPY: &str = "Copy";
     pub const COPY_SHOWN: &str = "Copy as shown";
     pub const COPY_RAW: &str = "Copy raw (BDT)";
-    pub const TO_NUMBER: &str = "Number (read the text as numbers)";
+    pub const TYPE_ICON_TIP: &str = "Change the type of this column";
     pub const COLUMNS_TYPES: &str = "Columns and types\u{2026}";
     pub const TYPES_ONE_FILE: &str = "Columns and types works on a table read from one CSV or Parquet file.";
 }
@@ -42,7 +43,8 @@ pub(crate) enum ColPick {
     NextDesc,
     ClearSort,
     Copy(CopyKind),
-    ToNumber,
+    /// Change Type ▸: the column as another type.
+    Type(TypePick),
     ColumnsTypes,
 }
 
@@ -60,6 +62,8 @@ pub(crate) struct ColMenuOpen {
     pub column: String,
     pub pos: egui::Pos2,
     pub sub: bool,
+    /// Opened from the type icon: only the list of types shows.
+    pub types_only: bool,
     /// The frame it opened in: the click that opened it is not a click outside it.
     pub frame: u64,
 }
@@ -70,8 +74,17 @@ fn state_id() -> egui::Id {
 
 /// Opens the menu of `column` with its corner at `pos` (the grid calls this for the ▾ and for a right-click).
 pub(crate) fn open(ctx: &egui::Context, tab_id: u64, column: &str, pos: egui::Pos2) {
+    show(ctx, tab_id, column, pos, false);
+}
+
+/// Opens only the list of types (a click on the heading's type icon, as in Power Query).
+pub(crate) fn open_types(ctx: &egui::Context, tab_id: u64, column: &str, pos: egui::Pos2) {
+    show(ctx, tab_id, column, pos, true);
+}
+
+fn show(ctx: &egui::Context, tab_id: u64, column: &str, pos: egui::Pos2, types_only: bool) {
     let frame = ctx.cumulative_pass_nr();
-    ctx.data_mut(|d| d.insert_temp(state_id(), ColMenuOpen { tab_id, column: column.to_string(), pos, sub: false, frame }));
+    ctx.data_mut(|d| d.insert_temp(state_id(), ColMenuOpen { tab_id, column: column.to_string(), pos, sub: false, types_only, frame }));
 }
 
 /// The open menu, if any.
@@ -108,7 +121,13 @@ fn rows(sorted: bool) -> Vec<Row> {
     v
 }
 
-const SUB_ROWS: [(&str, ColPick); 2] = [(words::TO_NUMBER, ColPick::ToNumber), (words::COLUMNS_TYPES, ColPick::ColumnsTypes)];
+/// The list of types, then the window that sets all columns at once.
+fn type_rows() -> Vec<Row> {
+    let mut v: Vec<Row> = change_type::PICKS.iter().map(|p| Row::Item(p.label(), ColPick::Type(*p))).collect();
+    v.push(Row::Sep);
+    v.push(Row::Item(words::COLUMNS_TYPES, ColPick::ColumnsTypes));
+    v
+}
 
 fn row_h() -> f32 {
     theme::TEXT_RIBBON_MENU * theme::SHELL_LINE + 2.0 * theme::RIBBON_MENU_ITEM_PAD.y
@@ -168,14 +187,13 @@ impl MicroParquetApp {
     /// Why a line of the menu cannot run on `column` now (`None` when it can).
     pub(crate) fn column_pick_block(&self, column: &str, pick: ColPick) -> Option<String> {
         let tab = self.tabs.get(self.active_tab)?;
-        let edits = matches!(pick, ColPick::Filter | ColPick::Remove | ColPick::ToNumber | ColPick::ColumnsTypes | ColPick::SortAsc | ColPick::SortDesc | ColPick::NextAsc | ColPick::NextDesc | ColPick::ClearSort);
+        let edits = matches!(pick, ColPick::Filter | ColPick::Remove | ColPick::Type(_) | ColPick::ColumnsTypes | ColPick::SortAsc | ColPick::SortDesc | ColPick::NextAsc | ColPick::NextDesc | ColPick::ClearSort);
         if edits && self.shell6.mode.is_read_only() {
             return Some("Viewer mode is read-only. Switch to Author mode to edit.".to_string());
         }
         match pick {
-            ColPick::ToNumber => match tab.cached_slice.column(column).map(|s| s.dtype().clone()) {
-                Ok(polars::prelude::DataType::String) => None,
-                Ok(dt) => Some(format!("'{column}' is already {dt}, not text.")),
+            ColPick::Type(p) => match tab.cached_slice.column(column).map(|s| s.dtype().clone()) {
+                Ok(dt) => change_type::step_for(column, &dt, p).err(),
                 Err(_) => Some(format!("'{column}' is not in this table.")),
             },
             ColPick::ColumnsTypes if !matches!(tab.source, TabSource::SingleFile { .. }) => Some(words::TYPES_ONE_FILE.to_string()),
@@ -199,9 +217,12 @@ impl MicroParquetApp {
             ColPick::ClearSort => self.clear_sort(),
             ColPick::Copy(kind) => self.copy_table_as(ctx, kind),
             ColPick::Remove => self.remove_selected_column(column),
-            ColPick::ToNumber => {
-                self.selected_column = Some(column.to_string());
-                self.text_to_number_selected();
+            ColPick::Type(p) => {
+                let Some(dt) = self.tabs.get(self.active_tab).and_then(|t| t.cached_slice.column(column).ok().map(|s| s.dtype().clone())) else { return };
+                match change_type::step_for(column, &dt, p) {
+                    Ok(step) => self.push_step_to_active_tab(step, false),
+                    Err(why) => self.status_message = why,
+                }
             }
             ColPick::ColumnsTypes => self.open_schema_modal_for_active_tab(),
             ColPick::FillDown => self.push_step_to_active_tab(TransformStep::FillDown { column: column.to_string() }, false),
@@ -236,7 +257,7 @@ impl MicroParquetApp {
             clip.galley(egui::pos2(r.left() + theme::RIBBON_MENU_TITLE_PAD.x, r.top() + (th - g.size().y) * theme::HALF), g, c.muted);
             ui.painter().hline(r.x_range(), r.bottom() - 0.5, theme::line(c.border));
             ui.add_space(theme::RIBBON_MENU_TITLE_GAP);
-            for row in rows(sorted) {
+            for row in if open.types_only { type_rows() } else { rows(sorted) } {
                 match row {
                     Row::Sep => separator(ui, &c),
                     Row::Sub(label) => {
@@ -277,7 +298,11 @@ impl MicroParquetApp {
                 x = main.response.rect.left() - theme::COL_MENU_W + theme::RIBBON_MENU_PAD;
             }
             let sub = card(ctx, "v6_column_menu_sub", egui::pos2(x, anchor.top() - theme::RIBBON_MENU_PAD), &c, |ui| {
-                for (label, pick) in SUB_ROWS {
+                for row in type_rows() {
+                    let Row::Item(label, pick) = row else {
+                        separator(ui, &c);
+                        continue;
+                    };
                     let block = self.column_pick_block(&col, pick);
                     let resp = line(ui, label, block.is_none(), false, &c);
                     if resp.clicked() {

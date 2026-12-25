@@ -51,7 +51,7 @@ impl MicroParquetApp {
                 _ => tab.title.clone(),
             };
             let header = micro_parquet::steps_lang::log::write_header(&micro_parquet::steps_lang::log::bare_recipe(&tab.title, Vec::new()), false);
-            let src = card(ui, w, &c, 1, &format!("{} ({})", words::SOURCE, source_name), &header, None, false, false, false);
+            let src = card(ui, w, &c, None, &format!("{} ({})", words::SOURCE, source_name), &header, None, false, false, false);
             card_rects.push(src.rect);
             let src = src.on_hover_text(words::SOURCE_TIP);
             crate::ui::kit::overlays::context_menu_keep_open(&src, |ui| {
@@ -74,7 +74,7 @@ impl MicroParquetApp {
                 if skipped {
                     title = format!("{title} {}", words::OFF);
                 }
-                let resp = card(ui, w, &c, i + 2, &title, &code, note.as_deref(), issue.is_some(), skipped || beyond || unavailable, selected == Some(i));
+                let resp = card(ui, w, &c, Some(i + 1), &title, &code, note.as_deref(), issue.is_some(), skipped || beyond || unavailable, selected == Some(i));
                 card_rects.push(resp.rect);
                 // ✕ on the hovered card
                 if resp.hovered() || ui.rect_contains_pointer(resp.rect) {
@@ -157,7 +157,7 @@ impl MicroParquetApp {
 
 /// One card (`p-2 rounded-lg pv-elevated border`): "n." in the accent and the name, then the written line, cut with "…".
 #[allow(clippy::too_many_arguments)]
-fn card(ui: &mut egui::Ui, w: f32, c: &super::ShellColours, n: usize, title: &str, code: &str, note: Option<&str>, error: bool, dim: bool, selected: bool) -> egui::Response {
+fn card(ui: &mut egui::Ui, w: f32, c: &super::ShellColours, n: Option<usize>, title: &str, code: &str, note: Option<&str>, error: bool, dim: bool, selected: bool) -> egui::Response {
     let danger = theme::tokens(c.dark).danger;
     let pad = theme::DP_CARD_PAD;
     let title_h = theme::DP_CARD_TITLE * theme::DP_LINE;
@@ -171,12 +171,16 @@ fn card(ui: &mut egui::Ui, w: f32, c: &super::ShellColours, n: usize, title: &st
     let p = ui.painter().with_clip_rect(r.shrink(1.0));
     let x0 = r.left() + pad;
     let mut y = r.top() + 1.0 + pad;
-    let num = format!("{n}.");
-    let ng = p.layout_no_wrap(num, egui::FontId::monospace(theme::DP_CARD_NUM), c.accent);
-    let num_w = ng.size().x;
-    p.galley(egui::pos2(x0, y + (title_h - ng.size().y) * 0.5), ng, c.accent);
+    // the step's number, as the messages, the preview of a broken step and the Advanced Step Editor give it; the source is
+    // not a step, so it has none
+    let num_w = n.map_or(0.0, |n| {
+        let ng = p.layout_no_wrap(format!("{n}."), egui::FontId::monospace(theme::DP_CARD_NUM), c.accent);
+        let num_w = ng.size().x;
+        p.galley(egui::pos2(x0, y + (title_h - ng.size().y) * 0.5), ng, c.accent);
+        num_w + theme::DP_CARD_NUM_GAP
+    });
     let title_col = if error { danger } else if dim { c.muted } else { c.text };
-    let tx = x0 + num_w + theme::DP_CARD_NUM_GAP;
+    let tx = x0 + num_w;
     let tg = elided(ui, title, egui::FontId::new(theme::DP_CARD_TITLE, theme::family_medium()), title_col, r.right() - pad - theme::DP_CARD_X - theme::DP_CARD_NUM_GAP - tx);
     p.galley(egui::pos2(tx, y + (title_h - tg.size().y) * 0.5), tg, title_col);
     y += title_h + theme::DP_CARD_CODE_GAP;

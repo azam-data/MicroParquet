@@ -22,6 +22,7 @@ macro_rules! table_step {
             | TransformStep::Unpivot { .. }
             | TransformStep::FillDown { .. }
             | TransformStep::ConvertToDate { .. }
+            | TransformStep::ChangeType { .. }
             | TransformStep::SplitColumn { .. }
             | TransformStep::BinColumn { .. }
             | TransformStep::IndexColumn { .. }
@@ -202,6 +203,7 @@ pub(crate) fn apply(mut lf: LazyFrame, step: &TransformStep) -> Result<LazyFrame
             Ok(lf.with_column(value.forward_fill(None).alias(column.as_str())))
         }
         TransformStep::ConvertToDate { columns, order } => convert_to_date(lf, columns, *order),
+        TransformStep::ChangeType { columns, to } => crate::change_type::apply(lf, columns, *to),
         TransformStep::SplitColumn { column, delimiter, parts } => split_column(lf, column, delimiter, *parts),
         TransformStep::BinColumn { column, new_col, edges } => {
             check_edges(edges)?;
@@ -482,6 +484,7 @@ pub fn kind_label(step: &TransformStep) -> &'static str {
         TransformStep::Unpivot { .. } => "Unpivot",
         TransformStep::FillDown { .. } => "Fill Down",
         TransformStep::ConvertToDate { .. } => "Set to Date",
+        TransformStep::ChangeType { .. } => "Change type",
         TransformStep::SplitColumn { .. } => "Split Column",
         TransformStep::BinColumn { .. } => "Bin / Bucket",
         TransformStep::IndexColumn { .. } => "Index column",
@@ -504,6 +507,7 @@ pub fn short_label(step: &TransformStep) -> String {
         TransformStep::Unpivot { columns, others: false } => format!("Unpivot {}", columns.join(", ")),
         TransformStep::Unpivot { columns, others: true } => format!("Unpivot all but {}", columns.join(", ")),
         TransformStep::FillDown { column } => format!("Fill Down [{column}]"),
+        TransformStep::ChangeType { columns, to } => format!("Change type to {}: {}", to.label(), columns.join(", ")),
         TransformStep::ConvertToDate { columns, order } => format!("Set to Date ({}): {}", order.label(), columns.join(", ")),
         TransformStep::SplitColumn { column, delimiter, parts } => format!("Split [{column}] at '{delimiter}' into {parts}"),
         TransformStep::BinColumn { column, new_col, .. } => format!("+Bin {new_col} from {column}"),
@@ -551,6 +555,7 @@ pub fn python(step: &TransformStep) -> String {
             "_c = pl.col({c})\nif lf.collect_schema()[{c}] == pl.String:\n    _c = pl.when(_c.str.strip_chars() == \"\").then(None).otherwise(_c)\nlf = lf.with_columns(_c.forward_fill().alias({c}))",
             c = py_str(column)
         ),
+        TransformStep::ChangeType { columns, to } => format!("lf = _mp_change_type(lf, {}, \"{to:?}\")", py_list(columns)),
         TransformStep::ConvertToDate { columns, order } => {
             let (separators, joined, format) = match order {
                 DateOrder::Dmy => ("[-.]", "/", "%d/%m/%Y"),

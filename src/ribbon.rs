@@ -71,12 +71,11 @@ pub enum Act {
     Later(Later),
 }
 
-/// How a button looks (prototype classes): pv-btn-xs, pv-btn-primary, or the accent outline of ⚡ Quick Analytics.
+/// How a button looks (prototype classes): pv-btn-xs or pv-btn-primary.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Style {
     Plain,
     Primary,
-    Accent,
 }
 
 /// The width of a menu (popMenu's `w`): 230 unless the prototype gives another.
@@ -254,17 +253,17 @@ fn export_table_lines() -> Vec<Line> {
     v
 }
 
-/// View: the editors, Quick Analytics and Query Dependencies, the grid's check boxes and its zoom. The chart side panel and
+/// View: every button is plain (the owner's choice; the prototype fills the editors and outlines Quick Analytics). The editors, Quick Analytics and Query Dependencies, the grid's check boxes and its zoom. The chart side panel and
 /// Send to report (the old Data toolbar's last group, not in the prototype) are kept at the end so nothing is lost.
 fn view_items() -> Vec<Item> {
     let mut v = vec![
-        primary("SQL Editor", I::SqlEditor),
-        primary("Python Editor", I::PythonEditor),
+        b("SQL Editor", I::SqlEditor),
+        b("Python Editor", I::PythonEditor),
         b("Advanced Step Editor", I::StepEditor),
         Item::Sep,
     ];
     if cfg!(feature = "banking") {
-        v.push(Item::Button { label: "\u{26a1} Quick Analytics", act: Act::Cmd(I::QuickAnalytics), style: Style::Accent });
+        v.push(Item::Button { label: "\u{26a1} Quick Analytics", act: Act::Cmd(I::QuickAnalytics), style: Style::Plain });
     } else {
         // Pivotry has no Analyse tab: the data checks and the variance tools sit with Quick Analytics
         v.push(Item::Menu {
@@ -282,7 +281,7 @@ fn view_items() -> Vec<Item> {
                 Line::Sep,
                 cmd("Saved tool runs\u{2026}", I::SavedRuns),
             ],
-            style: Style::Accent,
+            style: Style::Plain,
         });
     }
     v.extend([
@@ -452,6 +451,8 @@ pub fn step_kind_command(kind: &str) -> Option<CommandId> {
         "Unpivot" => I::Unpivot,
         "FillDown" => I::FillDown,
         "ConvertToDate" => I::DetectTypes,
+        // the type icon of a Data heading, and its column menu; Columns and types is the window for all columns at once
+        "ChangeType" => I::ColumnsTypes,
         "SplitColumn" => I::SplitColumn,
         "BinColumn" => I::BinColumn,
         "IndexColumn" => I::IndexColumn,
@@ -490,8 +491,8 @@ mod tests {
         let reach = reachable_commands();
         let kinds = crate::models::step_kind_names();
         // 26 kinds in MicroParquet (the plan's count) and 16 in Pivotry, plus the Python step (v6 P2) and the case, trim,
-        // formula column and check total steps (v6 G3a); `Unavailable` (another edition's step) is made by no one
-        assert_eq!(kinds.len(), if cfg!(feature = "banking") { 43 } else { 33 }, "{kinds:?}");
+        // formula column and check total steps (v6 G3a), and Change Type; `Unavailable` (another edition's step) is made by no one
+        assert_eq!(kinds.len(), if cfg!(feature = "banking") { 44 } else { 34 }, "{kinds:?}");
         for k in kinds {
             let id = step_kind_command(k).unwrap_or_else(|| panic!("step kind {k} has no way in from the ribbon"));
             assert!(reach.contains(&id), "step kind {k}: {id:?} is not on the ribbon");

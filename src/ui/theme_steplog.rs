@@ -49,6 +49,9 @@ pub const SLOG_SNUG: f32 = 1.375;
 pub const SLOG_GUTTER_W: f32 = 34.375;
 pub const SLOG_GUTTER_PAD_X: f32 = 6.25;
 pub const SLOG_GUTTER_TEXT: f32 = 12.0;
+/// The step numbers beside the line numbers (the owner's wish, not in the prototype): "Step 12", 10.5 px, in the accent.
+pub const SLOG_STEPNO_W: f32 = 50.0;
+pub const SLOG_STEPNO_TEXT: f32 = 10.5;
 /// `.ide-editor-wrap`: JetBrains Mono 12.5 px, line height 1.6; `.ide-textarea`: padding 12 px 14 px.
 pub const SLOG_CODE_TEXT: f32 = 12.5;
 pub const SLOG_CODE_LINE: f32 = 1.6;
@@ -143,3 +146,36 @@ pub const PY_OUT_PAD: f32 = 6.25;
 // v6 P3: a Python chart's picture in the Python editor's result pane (not in the prototype, which has no Python charts)
 /// Share of the result (above the printed output) the picture takes; the numbers behind it are under it.
 pub const PY_CHART_FRAC: f32 = 0.6;
+
+// The saved code list and the notebook's cells (not in the prototype, which has neither; made from the pages list, the
+// buttons and the panes above: `px-3` = 9.375, `py-1` = 3.125, `rounded-lg` = 7.8125)
+/// The list beside the SQL and Python editors, a third wider than the pages list: it holds names.
+pub const CODE_SIDE_W: f32 = 200.0;
+/// Between the list's groups.
+pub const CODE_GROUP_GAP: f32 = 12.5;
+/// The bar over the cells: its height and side padding.
+pub const NB_BAR_H: f32 = 34.0;
+pub const NB_BAR_PAD_X: f32 = 9.375;
+/// The column that says "In [3]", and the text in it.
+pub const NB_PROMPT_W: f32 = 56.0;
+pub const NB_PROMPT_TEXT: f32 = 10.5;
+/// Around the list of cells, and between two cells.
+pub const NB_PAD: f32 = 9.375;
+pub const NB_CELL_GAP: f32 = 9.375;
+/// A cell: its corners, its padding, and the room of its line numbers.
+pub const NB_RADIUS: f32 = 4.6875;
+pub const NB_CELL_PAD: egui::Vec2 = egui::vec2(9.375, 6.25);
+pub const NB_LINENO_W: f32 = 25.0;
+/// The bar at the left of the cell that is chosen.
+pub const NB_MARK_W: f32 = 3.0;
+/// The small buttons at a cell's top right.
+pub const NB_TOOL: f32 = 20.0;
+pub const NB_TOOL_TEXT: f32 = 13.0;
+/// Between a cell and what it shows, and between two results.
+pub const NB_OUT_GAP: f32 = 6.25;
+/// The tallest printed text and table before they scroll.
+pub const NB_TEXT_MAX_H: f32 = 260.0;
+pub const NB_TABLE_ROWS: usize = 10;
+/// Headings of a text cell (levels 1, 2, 3 and below) and its text.
+pub const NB_HEADINGS: [f32; 3] = [18.0, 15.0, 13.0];
+pub const NB_NOTE_TEXT: f32 = 12.5;

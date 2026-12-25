@@ -253,6 +253,10 @@ mod v6_walk_tests;
 #[cfg(test)]
 mod v6_ow_tests;
 #[cfg(test)]
+mod v6_fb_tests;
+#[cfg(test)]
+mod v6_nb_tests;
+#[cfg(test)]
 mod v6_wg_tests;
 #[cfg(test)]
 mod v6_t5_tests;
