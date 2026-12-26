@@ -548,7 +548,7 @@ fn r3_the_irrbb_dialog_fits_takes_its_settings_by_click_and_builds_both_tabs() {
         let p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &irrbb_title(), &what);
         let seen = rig.window_texts(&irrbb_title());
-        for t in ["Cutoff date (YYYY-MM-DD)", "Tier 1 capital (BDT)", "Cash flows", "Curve rates are", "A shocked rate does not fall below a floor", "Behaviour profile", "A blank maturity counts as O/N", "Beta file", "rate does not fall below a floor", "Counts as", "Outstanding amount", "Run IRRBB", "Cancel"] {
+        for t in ["Cutoff date (YYYY-MM-DD)", "Tier 1 capital", "Cash flows", "Curve rates are", "A shocked rate does not fall below a floor", "Behaviour profile", "A blank maturity counts as O/N", "Beta file", "rate does not fall below a floor", "Counts as", "Outstanding amount", "Run IRRBB", "Cancel"] {
             assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         // the fixed header holds every setting; nothing in it passes the dialog's edge or overlaps

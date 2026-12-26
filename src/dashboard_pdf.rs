@@ -383,7 +383,7 @@ pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig,
                     if titled {
                         text(&layer, &fonts.semibold, &it.title, 9.0, l + PAD_MM, t + PAD_MM, ink_pri);
                     }
-                    let unit = if it.scale.2.is_empty() { String::new() } else { format!("BDT {}", it.scale.2) };
+                    let unit = if it.scale.2.is_empty() { String::new() } else { crate::numfmt::with_currency(&it.scale.2) };
                     let opts = LayoutOpts { dark: false, divisor: it.scale.0, decimals: it.scale.1, unit, bare: titled, colours: None };
                     let drawn = draw_chart(&layer, &fonts, c, &opts, ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM + head), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM - head })
                         .with_context(|| format!("The chart '{}' could not be drawn on the PDF page", it.title))?;

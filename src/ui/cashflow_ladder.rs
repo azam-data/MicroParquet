@@ -390,7 +390,7 @@ impl MicroParquetApp {
                     cf_lines_ui(ui, &mut g.lines, &CfTabs { titles: &titles, columns: &columns }, &mut rects.lines);
                     kit::gap(ui);
                     rects.notes = notes(ui, &[
-                        "Each row's cash flows go into the 19 buckets of the Bangladesh Bank IRRBB guideline (Table 3) by years from the cutoff (days \u{f7} 365). Assets are positive, liabilities negative. Amounts are BDT or BDT-equivalent: there is no currency conversion.",
+                        "Each row's cash flows go into the 19 buckets of the Bangladesh Bank IRRBB guideline (Table 3) by years from the cutoff (days \u{f7} 365). Assets are positive, liabilities negative. All amounts must be in one currency: there is no currency conversion.",
                         "Interest of a period is the outstanding \u{d7} rate \u{f7} payments per year; a full period is used for the first period too. A floating row has one flow, on its next repricing date. A matured liability goes to O/N; a matured asset is left out and counted in the last row.",
                         "With a behaviour profile, deposits without a maturity put their core part at the average maturity and the rest in O/N, and loans and term deposits use their prepayment (CPR) and early-redemption (TDRR) rates, scaled by the scenario.",
                     ]);

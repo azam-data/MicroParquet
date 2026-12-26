@@ -331,7 +331,7 @@ impl MicroParquetApp {
                 let tab = &self.tabs[idx];
                 let n = tab.exec_steps.min(tab.steps.len());
                 let money = self.chart_scale_of(&t.chart, Some(tab));
-                let scale = (money.as_ref().map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, money.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string());
+                let scale = (money.as_ref().map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, money.as_ref().map(crate::ui::chart::scale_word).unwrap_or_default());
                 let title = if t.chart.title.is_empty() { tab.title.clone() } else { t.chart.title.clone() };
                 Ok(Resolved { source: ItemSource::Chart { base: tab.source.clone(), steps: tab.steps[..n].to_vec(), spec: t.chart.clone() }, data_tab: Some(t.tab.clone()), scale: Some(scale), title })
             }

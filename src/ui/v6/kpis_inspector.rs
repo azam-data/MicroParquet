@@ -26,7 +26,7 @@ pub mod words {
     pub const NOTE: &str = "Cards made here can be placed on any dashboard page or report. Editing a card here updates it everywhere it is used.";
     pub const COMPARE_ITEMS: [&str; 4] = ["Last month (same measure)", "Same period last year", "Target", "Nothing"];
     pub const RAG_ITEMS: [&str; 3] = ["From the measure's targets", "Custom for this card", "None"];
-    pub const FORMAT_ITEMS: [&str; 5] = ["Follow the units setting", "Plain", "Lakh", "Crore", "Millions"];
+    pub const FORMAT_ITEMS: [&str; 5] = ["Follow the units setting", "Plain", "Lakh", "Crore", "Million"];
     pub const NO_TARGET: &str = "No target";
     pub const TYPE_TARGET: &str = "Type the target number below.";
     pub const MADE_FROM_COLUMN: &str = "Made from a column. Pick a measure to replace it.";

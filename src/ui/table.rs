@@ -202,7 +202,7 @@ pub(crate) fn copy_menu_items(ui: &mut egui::Ui, action: &mut Option<GridAction>
     for (label, kind, tip) in [
         ("Copy", CopyKind::Plain, "Plain numbers in the unit shown, the unit in the header, tab-separated (Ctrl+C)"),
         ("Copy as shown", CopyKind::AsShown, "The text of the cells, with thousands separators and units"),
-        ("Copy raw (BDT)", CopyKind::Raw, "The stored numbers, unscaled"),
+        ("Copy raw", CopyKind::Raw, "The stored numbers, unscaled"),
     ] {
         if ui.button(label).on_hover_text(tip).clicked() {
             *action = Some(GridAction::Copy(kind));

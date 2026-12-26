@@ -232,7 +232,7 @@ impl MicroParquetApp {
                         w.scenarios[i].name = name.clone();
                         w.active = name;
                     }
-                    if ui.button("Copy the IRRBB parallel shock").on_hover_text("Reads the size from the IRRBB shock rule file in force at the as-of date (BDT).").clicked() {
+                    if ui.button("Copy the IRRBB parallel shock").on_hover_text("Reads the size from the IRRBB shock rule file in force at the as-of date.").clicked() {
                         match as_of {
                             None => note = "Set the as-of date in Model first.".into(),
                             Some(d) => match parallel_shock_bp(d, "BDT") {

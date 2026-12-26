@@ -537,7 +537,7 @@ fn the_cl_migration_dialog_picks_the_months_and_columns_and_keeps_everything_ins
         let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &migration_title(), &what);
         let seen = rig.window_texts(&migration_title());
-        for t in ["Previous month", "Current month", "Account key", "Balance", "CL status", "Segment (optional)", "Show", "Balance (BDT)", "Number of accounts", "Balance of", "As % of the previous grade's row total", "Build migration matrix", "Cancel"] {
+        for t in ["Previous month", "Current month", "Account key", "Balance", "CL status", "Segment (optional)", "Show", "Number of accounts", "Balance of", "As % of the previous grade's row total", "Build migration matrix", "Cancel"] {
             assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         // the active tab (Oct) is the current month, the one before it the previous; the columns were guessed
@@ -1917,8 +1917,8 @@ fn k4_ctrl_c_and_the_right_click_menu_copy_the_table_in_three_ways_at_three_size
         let txt = copied_in(&mut rig, vec![egui::Event::Copy]).unwrap_or_else(|| panic!("{what}: Ctrl+C copied nothing"));
         let lines: Vec<&str> = txt.lines().collect();
         let head: Vec<&str> = lines[0].split('\t').collect();
-        assert!(head.contains(&"Balance (BDT M)") && head.contains(&"Rate (%)"), "{what}: {head:?}");
-        let bal = head.iter().position(|c| *c == "Balance (BDT M)").expect("balance");
+        assert!(head.contains(&"Balance (M)") && head.contains(&"Rate (%)"), "{what}: {head:?}");
+        let bal = head.iter().position(|c| *c == "Balance (M)").expect("balance");
         assert_eq!(lines[1].split('\t').nth(bal), Some("0.0001"), "{what}: 100 BDT in Million, plain: {:?}", lines[1]);
         assert!(!txt.contains(" M\t") && !txt.contains(','), "{what}: no suffix, no separators: {txt}");
         assert_eq!(rig.app.status_message.starts_with("Copied 7 rows"), true, "{what}: {}", rig.app.status_message);
@@ -1930,13 +1930,13 @@ fn k4_ctrl_c_and_the_right_click_menu_copy_the_table_in_three_ways_at_three_size
         rig.step(vec![right(true)]);
         rig.step(vec![right(false)]);
         let p = rig.draw(4);
-        for t in ["Copy", "Copy as shown", "Copy raw (BDT)"] {
+        for t in ["Copy", "Copy as shown", "Copy raw"] {
             assert!(p.boxes.iter().any(|(x, _)| x == t), "{what}: the menu has '{t}': {:?}", p.boxes.iter().map(|(x, _)| x.clone()).filter(|x| x.contains("Copy")).collect::<Vec<_>>());
         }
         for (label, check) in [
             ("Copy as shown", Box::new(|t: &str| t.contains("0.00 M") && t.lines().next().is_some_and(|l| l.contains("Balance\t"))) as Box<dyn Fn(&str) -> bool>),
-            ("Copy raw (BDT)", Box::new(|t: &str| t.contains("Balance (BDT)") && t.lines().nth(1).is_some_and(|l| l.contains("\t100\t")))),
-            ("Copy", Box::new(|t: &str| t.contains("Balance (BDT M)"))),
+            ("Copy raw", Box::new(|t: &str| !t.contains("Balance (") && t.lines().nth(1).is_some_and(|l| l.contains("\t100\t")))),
+            ("Copy", Box::new(|t: &str| t.contains("Balance (M)"))),
         ] {
             let p = rig.draw(2);
             let b = match p.boxes.iter().find(|(x, _)| x == label).map(|(_, b)| *b) {

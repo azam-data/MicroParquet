@@ -49,7 +49,7 @@ impl MicroParquetApp {
         let old_rule = format!("Chart: {}", micro_parquet::charts::layout::chart_title(&info.data));
         let src = info.source_tab.and_then(|s| self.tabs.iter().find(|t| t.id == s));
         let scale = self.chart_scale_of(&c.data.spec, src);
-        let (divisor, unit) = (scale.map(|s| s.divisor).unwrap_or(1.0), scale.as_ref().map(scale_word).unwrap_or("").to_string());
+        let (divisor, unit) = (scale.map(|s| s.divisor).unwrap_or(1.0), scale.as_ref().map(scale_word).unwrap_or_default());
         let formats = self.chart_data_formats(&c.data);
         let new_title = format!("Chart: {}", micro_parquet::charts::layout::chart_title(&c.data));
         let old_title = self.tabs[idx].title.clone();

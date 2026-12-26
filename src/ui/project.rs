@@ -775,7 +775,7 @@ impl MicroParquetApp {
             let src_tab = src_id.and_then(|i| self.tabs.iter().find(|t| t.id == i));
             let scale = self.chart_scale_of(&data.spec, src_tab);
             let sig = src_tab.map(|t| micro_parquet::tab_jobs::source_signature(&t.source, &t.steps[..t.exec_steps.min(t.steps.len())])).unwrap_or_default();
-            let info = ChartTabInfo::linked(data, scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or("").to_string(), src_id, sig);
+            let info = ChartTabInfo::linked(data, scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or_default(), src_id, sig);
             self.chart_tabs.insert(id, info);
         }
         self.tabs.push(tab);

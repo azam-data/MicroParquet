@@ -1799,6 +1799,8 @@ pub const SET_BODY_GAP: f32 = 9.375;
 pub const SET_BODY_MAX_W: f32 = 560.0;
 pub const SET_TEXT: f32 = 12.0;
 pub const SET_TEXT_NOTE: f32 = 11.0;
+/// The currency box under "Money shown in" (not in the prototype).
+pub const SET_CURRENCY_W: f32 = 180.0;
 /// House colour swatches: `w-8 h-8 rounded-lg border`, six of them.
 pub const SET_SWATCH: f32 = 25.0;
 pub const SET_SWATCH_RADIUS: f32 = 6.25;

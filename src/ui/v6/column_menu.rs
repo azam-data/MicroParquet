@@ -24,7 +24,7 @@ pub mod words {
     pub const CLEAR_SORT: &str = "Remove sort";
     pub const COPY: &str = "Copy";
     pub const COPY_SHOWN: &str = "Copy as shown";
-    pub const COPY_RAW: &str = "Copy raw (BDT)";
+    pub const COPY_RAW: &str = "Copy raw";
     pub const TYPE_ICON_TIP: &str = "Change the type of this column";
     pub const COLUMNS_TYPES: &str = "Columns and types\u{2026}";
     pub const TYPES_ONE_FILE: &str = "Columns and types works on a table read from one CSV or Parquet file.";

@@ -899,7 +899,9 @@ pub fn export_cl1_xlsx(source: &TabSource, temp_dir: &Path, out_path: &Path, num
     ctx.set_progress(format!("Writing {}\u{2026}", display_name(out_path)), None);
     let df = compile_tab_lazy(source, &[], temp_dir)?.collect()?;
     write_atomic(out_path, ctx, |tmp| crate::cl1::write_cl1_xlsx(&df, template, tmp, num_format, decimals))?;
-    let message = format!("Exported the CL-1 summary to {:?} ({}).", out_path, crate::cl1::unit_line(num_format));
+    let unit = crate::cl1::unit_line(num_format);
+    let unit = if unit.is_empty() { unit } else { format!(" ({unit})") };
+    let message = format!("Exported the CL-1 summary to {:?}{unit}.", out_path);
     Ok(ExportOutcome { message, path_used: None, written: Some(out_path.to_path_buf()) })
 }
 

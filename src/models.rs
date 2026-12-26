@@ -391,11 +391,11 @@ impl NumberDisplayFormat {
         match self {
             NumberDisplayFormat::Raw => "Raw Numbers",
             NumberDisplayFormat::StandardCommas => "Commas (1,234.56)",
-            NumberDisplayFormat::BdtThousand => "BDT Thousand (÷ 1,000)",
-            NumberDisplayFormat::BdtMillion => "BDT Million (÷ 1,000,000)",
-            NumberDisplayFormat::BdtBillion => "BDT Billion (÷ 1,000,000,000)",
-            NumberDisplayFormat::BdtLakh => "BDT Lakh (÷ 100,000)",
-            NumberDisplayFormat::BdtCrore => "BDT Crore (÷ 10,000,000)",
+            NumberDisplayFormat::BdtThousand => "Thousand",
+            NumberDisplayFormat::BdtMillion => "Million",
+            NumberDisplayFormat::BdtBillion => "Billion",
+            NumberDisplayFormat::BdtLakh => "Lakh",
+            NumberDisplayFormat::BdtCrore => "Crore",
         }
     }
 
@@ -471,11 +471,11 @@ impl MetricFormatType {
     pub fn label(&self) -> &'static str {
         match self {
             MetricFormatType::Auto => "Auto (Smart Detect)",
-            MetricFormatType::BdtCrore => "BDT Crore (Cr)",
-            MetricFormatType::BdtLakh => "BDT Lakh (L)",
-            MetricFormatType::BdtThousand => "BDT Thousand (K)",
-            MetricFormatType::BdtMillion => "BDT Million (M)",
-            MetricFormatType::BdtBillion => "BDT Billion (B)",
+            MetricFormatType::BdtCrore => "Crore",
+            MetricFormatType::BdtLakh => "Lakh",
+            MetricFormatType::BdtThousand => "Thousand",
+            MetricFormatType::BdtMillion => "Million",
+            MetricFormatType::BdtBillion => "Billion",
             MetricFormatType::StandardCommas => "Decimal / Commas",
             MetricFormatType::PercentAsIs => "Percent (% as-is, e.g. 8.5%)",
             MetricFormatType::PercentDiv100 => "Percent (÷100 & %, e.g. 0.085 -> 8.5%)",

@@ -511,6 +511,7 @@ impl MicroParquetApp {
         #[cfg(feature = "banking")]
         let rate_presets = RateBandDef::load_all_presets(&paths.rate_bands_file());
         let (settings, settings_note) = micro_parquet::settings::Settings::load(&paths.root_dir);
+        micro_parquet::numfmt::set_currency(&settings.currency);
         let (start_zoom, zoom_note) = settings.start_zoom(theme::UI_ZOOM_DEFAULT);
         let settings_note = match (settings_note, zoom_note) {
             (Some(a), Some(b)) => Some(format!("{} {}", a, b)),
@@ -979,7 +980,7 @@ impl MicroParquetApp {
             let what = match kind {
                 CopyKind::Plain => "plain numbers in the shown unit, the unit in the header",
                 CopyKind::AsShown => "as shown",
-                CopyKind::Raw => "raw BDT numbers",
+                CopyKind::Raw => "raw numbers",
             };
             self.status_message = if (n as usize) < tab.total_rows {
                 format!("Copied {} of the table's {} rows (the rows on this page; {}).", n, format_with_commas(tab.total_rows as f64, 0), what)

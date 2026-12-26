@@ -132,6 +132,7 @@ pub mod words {
     pub const REDO_TIP: &str = "Redo (Ctrl+Y)";
     pub const NOTHING_TO_UNDO: &str = "Nothing to undo on this page";
     pub const NOTHING_TO_REDO: &str = "Nothing to redo on this page";
+    pub const CURRENCY: &str = "Currency";
     pub const UNITS_TIP: &str = "The unit of every money value on screen";
     pub const UNITS_PREFIX: &str = "Units:";
     pub const HOME_TIP: &str = "Home";
@@ -171,9 +172,9 @@ pub mod words {
         match f {
             F::Raw => "Raw",
             F::StandardCommas => "Plain",
-            F::BdtThousand => "Thousands",
-            F::BdtMillion => "Millions",
-            F::BdtBillion => "Billions",
+            F::BdtThousand => "Thousand",
+            F::BdtMillion => "Million",
+            F::BdtBillion => "Billion",
             F::BdtLakh => "Lakh",
             F::BdtCrore => "Crore",
         }
@@ -282,19 +283,21 @@ pub mod words {
         pub const CLASSIC_TIP: &str = "The menu bar and side panel of earlier versions";
         #[cfg(feature = "banking")]
         pub const CLASSIC_DONE: &str = "Switched to Classic layout. Settings \u{25b8} Switch to 6-panel layout brings this one back.";
+        pub const CURRENCY_ROW: &str = "Currency";
+        pub const CURRENCY_HINT: &str = "None, or type USD, BDT…";
         pub const MONEY_IN: &str = "Money shown in";
         pub const DECIMALS: &str = "Decimal places";
-        pub const UNITS_NOTE: &str = "Units change how numbers look, never the data. No currency sign is added.";
+        pub const UNITS_NOTE: &str = "Units change how numbers look, never the data. No currency is shown unless you type one.";
         /// The order and wording of the prototype's units list, with the two the app also has (Raw numbers).
         pub const UNIT_ORDER: [F; 7] = [F::StandardCommas, F::BdtThousand, F::BdtLakh, F::BdtMillion, F::BdtCrore, F::BdtBillion, F::Raw];
         pub fn unit_choice(f: F) -> &'static str {
             match f {
                 F::StandardCommas => "Plain numbers",
-                F::BdtThousand => "Thousands (K)",
-                F::BdtLakh => "Lakh (L)",
-                F::BdtMillion => "Millions (M)",
-                F::BdtCrore => "Crore (Cr)",
-                F::BdtBillion => "Billions (B)",
+                F::BdtThousand => "Thousand",
+                F::BdtLakh => "Lakh",
+                F::BdtMillion => "Million",
+                F::BdtCrore => "Crore",
+                F::BdtBillion => "Billion",
                 F::Raw => "Raw numbers (no commas)",
             }
         }

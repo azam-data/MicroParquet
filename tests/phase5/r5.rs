@@ -159,7 +159,7 @@ fn r5_the_excel_cells_and_merges_are_at_the_positions_of_the_template() {
     assert_eq!(m.len(), 9, "{m:?}");
     let at = |r: &str| cell_text(&sheet, &ss, r).unwrap_or_else(|| panic!("no cell {r}"));
     assert_eq!(at("A1"), t.title);
-    assert_eq!(at("A2"), "Figures in BDT");
+    assert_eq!(cell_text(&sheet, &ss, "A2").unwrap_or_default(), "", "no unit and no typed currency: the unit line is empty");
     assert_eq!(at("A4"), "Loan category");
     for (r, want) in [("B4", "STD"), ("E4", "SMA"), ("H4", "SS"), ("K4", "DF"), ("N4", "B/L"), ("Q4", "Total"), ("B5", "Outstanding"), ("C5", "Base for provision"), ("D5", "Provision required"), ("S5", "Provision required")] {
         assert_eq!(at(r), want, "{r}");
@@ -184,7 +184,7 @@ fn r5_the_excel_cells_and_merges_are_at_the_positions_of_the_template() {
     write_cl1_xlsx(&df, &t, &p2, NumberDisplayFormat::BdtCrore, 2).expect("writes");
     let sheet = unzip_entry(&p2, "xl/worksheets/sheet1.xml");
     let ss = shared_strings(&unzip_entry(&p2, "xl/sharedStrings.xml"));
-    assert_eq!(cell_text(&sheet, &ss, "A2").as_deref(), Some("Figures in BDT Crore"));
+    assert_eq!(cell_text(&sheet, &ss, "A2").as_deref(), Some("Figures in Crore"));
     let v: f64 = cell_text(&sheet, &ss, "Q10").and_then(|x| x.parse().ok()).unwrap_or(f64::NAN);
     assert!((v - 4300.0 / 1e7).abs() < 1e-12, "{v}");
 }
@@ -318,7 +318,7 @@ fn r5_the_tab_source_builds_the_table_and_the_export_job_writes_the_sheet() {
     assert!(out.equals_missing(&frame()), "the tab is the summary table");
     let p = tmp.join("export.xlsx");
     let msg = micro_parquet::jobs::run_inline(|ctx| micro_parquet::tab_jobs::export_cl1_xlsx(&source, &tmp, &p, NumberDisplayFormat::BdtCrore, 2, ctx)).expect("exports");
-    assert!(msg.message.contains("Figures in BDT Crore"), "{}", msg.message);
+    assert!(msg.message.contains("Figures in Crore"), "{}", msg.message);
     let sheet = unzip_entry(&p, "xl/worksheets/sheet1.xml");
     assert!(merges(&sheet).iter().any(|m| m == "B4:D4"));
     // another kind of tab is refused with what to do

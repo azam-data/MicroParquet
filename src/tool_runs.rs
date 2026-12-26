@@ -719,7 +719,7 @@ impl ToolRun {
             ToolRun::IrrbbSix(r) => {
                 let cutoff = chrono::NaiveDate::parse_from_str(r.cutoff.trim(), "%Y-%m-%d").map_err(|_| anyhow!("The saved run's cutoff date '{}' is not YYYY-MM-DD (for example 2026-10-31).", r.cutoff))?;
                 if !(r.tier1.is_finite() && r.tier1 > 0.0) {
-                    bail!("IRRBB: the saved run has no Tier 1 capital. Type it in the dialog (BDT, above 0).");
+                    bail!("IRRBB: the saved run has no Tier 1 capital. Type it in the dialog (above 0).");
                 }
                 let inputs = cf_inputs(&r.inputs, &tab)?;
                 let shocks = crate::rules::load_shocks(cutoff)?;

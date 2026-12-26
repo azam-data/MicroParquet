@@ -505,7 +505,7 @@ fn p2_the_excel_export_keeps_the_pivots_scale_and_says_it_in_the_heading() {
     let out = d.join("crore.xlsx");
     export_selected_tabs_to_xlsx_scaled(&tabs, &out, &d, XlsxScale { num_format: NumberDisplayFormat::BdtCrore, decimals: 2 }).expect("the workbook");
     let strings = unzip_entry(&out, "xl/sharedStrings.xml");
-    assert!(strings.contains("Sum of Balance (BDT Cr)"), "the unit is in the heading: {strings}");
+    assert!(strings.contains("Sum of Balance (Cr)"), "the unit is in the heading: {strings}");
     let sheet = unzip_entry(&out, "xl/worksheets/sheet1.xml");
     let v: f64 = crate::common::cell_value(&sheet, "B2").expect("Conventional's sum").parse().expect("a number");
     assert!((v - 1060.0 / 1.0e7).abs() < 1e-12, "the cell holds the value in Crore, as the flat sheet does: {v}");
@@ -514,5 +514,5 @@ fn p2_the_excel_export_keeps_the_pivots_scale_and_says_it_in_the_heading() {
     let tabs = [ScaledTabToExport { title: "Loans".into(), source: &source, steps: &flat_steps, col_formats: &formats, summary: None, control_col: None }];
     let out2 = d.join("crore_flat.xlsx");
     export_selected_tabs_to_xlsx_scaled(&tabs, &out2, &d, XlsxScale { num_format: NumberDisplayFormat::BdtCrore, decimals: 2 }).expect("the flat workbook");
-    assert!(unzip_entry(&out2, "xl/sharedStrings.xml").contains("Sum of Balance (BDT Cr)"));
+    assert!(unzip_entry(&out2, "xl/sharedStrings.xml").contains("Sum of Balance (Cr)"));
 }

@@ -7,7 +7,7 @@
 //!   header and the values of a column use the same x and the same width.
 //! * Number columns are right-aligned in the header and in the body (they end at the same x); text
 //!   columns are left-aligned in both.
-//! * The unit is stated once, under the title ("Figures in BDT Crore"); no header or cell carries it.
+//! * The unit is stated once, under the title ("Figures in USD Crore"); no header or cell carries it.
 //! * A header wider than its column's values wraps to at most 2 lines. Pivot headers of the form
 //!   "Islami | Sum of Balance" become two levels: "Islami" spans its child columns.
 //! * Columns that do not fit the page width go to further parts, each with the row labels repeated.
@@ -255,21 +255,23 @@ pub struct PdfPart {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PdfTabLayout {
     pub title: String,
-    /// "Figures in BDT Crore", stated once under the title.
+    /// "Figures in USD Crore", stated once under the title.
     pub unit_line: Option<String>,
     pub parts: Vec<PdfPart>,
 }
 
-/// The names of the units a table's money columns are shown in ("BDT Crore"), each with the
+/// The names of the units a table's money columns are shown in ("USD Crore"), each with the
 /// columns that use it.
-fn unit_name(unit: &str) -> &'static str {
-    match unit {
-        "BDT Cr" => "BDT Crore",
-        "BDT L" => "BDT Lakh",
-        "BDT M" => "BDT Million",
-        "BDT K" => "BDT Thousand",
-        _ => "BDT",
-    }
+fn unit_name(scale: &crate::numfmt::MoneyScale) -> String {
+    let word = match scale.suffix {
+        "Cr" => "Crore",
+        "L" => "Lakh",
+        "M" => "Million",
+        "K" => "Thousand",
+        "B" => "Billion",
+        other => other,
+    };
+    crate::numfmt::with_currency(word)
 }
 
 /// A number as the PDF shows it: scaled and with thousands separators, and no unit text.
@@ -408,11 +410,11 @@ pub fn layout_pdf_tab_styled(
     let inner_cap = MAX_COL_MM - 2.0 * PAD_MM;
 
     // the units, each with the columns that use it
-    let mut units: Vec<(&'static str, Vec<String>)> = Vec::new();
+    let mut units: Vec<(String, Vec<String>)> = Vec::new();
     for c in cols {
         if matches!(c.dtype(), DataType::Float64 | DataType::Float32) {
             if let Some(sc) = resolved_scale(c.name().as_str(), col_formats.get(c.name().as_str()), num_format) {
-                let u = unit_name(sc.unit);
+                let u = unit_name(&sc);
                 match units.iter_mut().find(|(n, _)| *n == u) {
                     Some((_, v)) => v.push(c.name().to_string()),
                     None => units.push((u, vec![c.name().to_string()])),

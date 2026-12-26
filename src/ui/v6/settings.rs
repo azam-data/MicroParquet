@@ -270,6 +270,27 @@ impl MicroParquetApp {
                 });
             rects.push(("Money shown in".to_string(), r.response.rect));
         });
+        row(ui, w::CURRENCY_ROW, |ui| {
+            let mut text = self.settings.currency.clone();
+            let edit = egui::TextEdit::singleline(&mut text)
+                .hint_text(w::CURRENCY_HINT)
+                .char_limit(micro_parquet::numfmt::MAX_CURRENCY_CHARS)
+                .desired_width(theme::SET_CURRENCY_W);
+            let r = ui.add(edit);
+            rects.push((w::CURRENCY_ROW.to_string(), r.rect));
+            let was = egui::Id::unique("settings_currency_before");
+            if r.gained_focus() {
+                ui.data_mut(|d| d.insert_temp(was, self.settings.currency.trim().to_string()));
+            }
+            if r.changed() {
+                // the box keeps what is typed (a space between words); what is shown is trimmed
+                self.set_currency(&text);
+                self.settings.currency = text;
+            }
+            if r.lost_focus() && ui.data(|d| d.get_temp::<String>(was)).is_some_and(|b| b != micro_parquet::numfmt::currency()) {
+                self.log_currency();
+            }
+        });
         row(ui, w::DECIMALS, |ui| {
             let mut d = self.global_decimals as u32;
             let r = ui.add(egui::DragValue::new(&mut d).range(0..=6).speed(0.05));

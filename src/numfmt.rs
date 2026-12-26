@@ -134,21 +134,50 @@ pub fn true_tick_decimals(ticks: &[f64]) -> usize {
 }
 
 /// A money scale: the value is divided by `divisor` and shown with `suffix`
-/// ("2.50 Cr"); reports name it in the header with `unit` ("Balance (BDT Cr)").
+/// ("2.50 Cr"); reports name it in the header with `unit` ("Balance (USD Cr)", or "Balance (Cr)" with no currency).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MoneyScale {
     pub divisor: f64,
     pub suffix: &'static str,
-    pub unit: &'static str,
 }
 
-pub const SCALE_THOUSAND: MoneyScale = MoneyScale { divisor: 1_000.0, suffix: "K", unit: "BDT K" };
-pub const SCALE_MILLION: MoneyScale = MoneyScale { divisor: 1_000_000.0, suffix: "M", unit: "BDT M" };
-pub const SCALE_LAKH: MoneyScale = MoneyScale { divisor: 100_000.0, suffix: "L", unit: "BDT L" };
-pub const SCALE_CRORE: MoneyScale = MoneyScale { divisor: 10_000_000.0, suffix: "Cr", unit: "BDT Cr" };
-pub const SCALE_BILLION: MoneyScale = MoneyScale { divisor: 1_000_000_000.0, suffix: "B", unit: "BDT B" };
+pub const SCALE_THOUSAND: MoneyScale = MoneyScale { divisor: 1_000.0, suffix: "K" };
+pub const SCALE_MILLION: MoneyScale = MoneyScale { divisor: 1_000_000.0, suffix: "M" };
+pub const SCALE_LAKH: MoneyScale = MoneyScale { divisor: 100_000.0, suffix: "L" };
+pub const SCALE_CRORE: MoneyScale = MoneyScale { divisor: 10_000_000.0, suffix: "Cr" };
+pub const SCALE_BILLION: MoneyScale = MoneyScale { divisor: 1_000_000_000.0, suffix: "B" };
+
+/// The currency the user typed (Settings, "Money shown in"); empty = none is shown. No currency is ever assumed.
+static CURRENCY: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
+
+/// The longest currency text that is kept.
+pub const MAX_CURRENCY_CHARS: usize = 8;
+
+pub fn set_currency(text: &str) {
+    let clean: String = text.trim().chars().filter(|c| !c.is_control()).take(MAX_CURRENCY_CHARS).collect();
+    *CURRENCY.write().unwrap_or_else(|e| e.into_inner()) = clean;
+}
+
+pub fn currency() -> String {
+    CURRENCY.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// `word` with the currency before it: "USD Crore"; whichever of the two is empty is left out.
+pub fn with_currency(word: &str) -> String {
+    let c = currency();
+    match (c.is_empty(), word.is_empty()) {
+        (true, _) => word.to_string(),
+        (false, true) => c,
+        (false, false) => format!("{c} {word}"),
+    }
+}
 
 impl MoneyScale {
+    /// The unit a column heading names: "Cr", or "USD Cr" once a currency is set.
+    pub fn unit(&self) -> String {
+        with_currency(self.suffix)
+    }
+
     /// `value` divided by the scale, with thousands separators and the suffix: "25.00 M".
     pub fn format(&self, value: f64, decimals: usize) -> String {
         if !value.is_finite() {

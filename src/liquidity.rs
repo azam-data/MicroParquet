@@ -548,24 +548,25 @@ pub fn lines_frame(ev: &Evaluation) -> Result<DataFrame> {
 /// The summary table: the LCR build-up and the NSFR, the minimums and flags, the map file used and
 /// the warnings.
 pub fn summary_frame(ev: &Evaluation, map: &LiqMap, map_file: &str) -> Result<DataFrame> {
-    let mut rows: Vec<(String, Option<f64>, &str, String)> = Vec::new();
-    let mut add = |item: &str, v: Option<f64>, unit: &'static str, note: &str| rows.push((item.to_string(), v, unit, note.to_string()));
+    let mut rows: Vec<(String, Option<f64>, String, String)> = Vec::new();
+    let mut add = |item: &str, v: Option<f64>, unit: &str, note: &str| rows.push((item.to_string(), v, unit.to_string(), note.to_string()));
     let c = &map.caps;
-    add("Level 1 assets (after factors)", Some(ev.l1), "BDT", "");
-    add("Level 2A assets (after factors)", Some(ev.l2a), "BDT", "");
-    add("Level 2B assets (after factors)", Some(ev.l2b), "BDT", "");
-    add("Adjustment for the Level 2B cap", Some(ev.adj15), "BDT", &format!("Level 2B at most {}% of HQLA", c.level2b_max_pct));
-    add("Adjustment for the Level 2 cap", Some(ev.adj40), "BDT", &format!("Level 2 at most {}% of HQLA", c.level2_max_pct));
-    add("HQLA after caps", Some(ev.hqla), "BDT", "");
-    add("Cash outflows (weighted)", Some(ev.outflows), "BDT", "");
-    add("Cash inflows (weighted)", Some(ev.inflows), "BDT", "");
-    add("Inflows counted", Some(ev.inflow_counted), "BDT", &format!("at most {}% of the outflows", c.inflow_cap_pct));
-    add("Net cash outflows", Some(ev.nco), "BDT", "");
+    let cur = crate::numfmt::currency();
+    add("Level 1 assets (after factors)", Some(ev.l1), &cur, "");
+    add("Level 2A assets (after factors)", Some(ev.l2a), &cur, "");
+    add("Level 2B assets (after factors)", Some(ev.l2b), &cur, "");
+    add("Adjustment for the Level 2B cap", Some(ev.adj15), &cur, &format!("Level 2B at most {}% of HQLA", c.level2b_max_pct));
+    add("Adjustment for the Level 2 cap", Some(ev.adj40), &cur, &format!("Level 2 at most {}% of HQLA", c.level2_max_pct));
+    add("HQLA after caps", Some(ev.hqla), &cur, "");
+    add("Cash outflows (weighted)", Some(ev.outflows), &cur, "");
+    add("Cash inflows (weighted)", Some(ev.inflows), &cur, "");
+    add("Inflows counted", Some(ev.inflow_counted), &cur, &format!("at most {}% of the outflows", c.inflow_cap_pct));
+    add("Net cash outflows", Some(ev.nco), &cur, "");
     add("LCR", ev.lcr, "%", if ev.lcr.is_none() { "The net cash outflows are zero: the ratio is not defined" } else { "" });
     add("LCR minimum", Some(c.lcr_min_pct), "%", if c.lcr_test == "greater_than" { "must be greater than" } else { "at least" });
     add("LCR status", None, "", meets(ev.lcr, c.lcr_min_pct, &c.lcr_test));
-    add("Available stable funding", Some(ev.asf), "BDT", "");
-    add("Required stable funding", Some(ev.rsf), "BDT", "");
+    add("Available stable funding", Some(ev.asf), &cur, "");
+    add("Required stable funding", Some(ev.rsf), &cur, "");
     add("NSFR", ev.nsfr, "%", if ev.nsfr.is_none() { "The required stable funding is zero: the ratio is not defined" } else { "" });
     add("NSFR minimum", Some(c.nsfr_min_pct), "%", if c.nsfr_test == "greater_than" { "must be greater than" } else { "at least" });
     add("NSFR status", None, "", meets(ev.nsfr, c.nsfr_min_pct, &c.nsfr_test));
