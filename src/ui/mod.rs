@@ -249,6 +249,8 @@ mod v6_t4_tests;
 #[cfg(test)]
 mod v6_t6_tests;
 #[cfg(test)]
+mod v6_wave_d_tests;
+#[cfg(test)]
 mod v6_walk_tests;
 #[cfg(test)]
 mod v6_ow_tests;

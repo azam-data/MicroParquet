@@ -174,7 +174,8 @@ fn t6_every_form_is_drawn_and_goes_into_excel_with_its_own_numbers() {
     let shots = std::env::var("V6T6_WRITE_SHOTS").ok().map(std::path::PathBuf::from);
     let d = std::env::temp_dir().join(format!("mp_t6_{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
-    for kind in DASHBOARD_FORMS {
+    // Wave D has its own test, tests/v6_wave_d.rs
+    for kind in DASHBOARD_FORMS.into_iter().take(11) {
         let c = SavedExtendedChart { target: Some(8000.0), val_col: if kind == "Gantt" { String::new() } else { "Balance".into() }, ..chart(kind) };
         let e = work(&df, c).unwrap_or_else(|x| panic!("{kind}: {x}"));
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(720.0, 400.0));

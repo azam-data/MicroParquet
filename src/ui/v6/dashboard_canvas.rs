@@ -469,7 +469,7 @@ impl MicroParquetApp {
                 let h = (child.available_height() - theme::SPACE_XS).max(theme::SPACE_L);
                 let rect = child.allocate_exact_size(egui::vec2(child.available_width(), h), egui::Sense::hover()).0;
                 match micro_parquet::charts::extended::extended_layout(e, "", egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), self.dark_mode) {
-                    Ok(layout) => crate::ui::chart_render::paint_layout(&child.painter_at(rect), &crate::ui::chart_render::layout_moved(layout, rect.min.to_vec2())),
+                    Ok(layout) => crate::ui::chart_render::paint_with_tips(child, egui::Id::unique(("extended_tile", tag, &item.id)), rect, layout),
                     Err(msg) => {
                         child.label(egui::RichText::new(msg).color(m.bad));
                     }

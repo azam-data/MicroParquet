@@ -442,6 +442,8 @@ pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig,
                             y += line_mm;
                         }
                     }
+                    // an extended chart is drawn above, from its own layout
+                    Body::Drawing(_) => {}
                     Body::Image { png, w: iw, h: ih, .. } => {
                         if iw > 0 && ih > 0 {
                             let k = (w / iw as f32).min(h / ih as f32);

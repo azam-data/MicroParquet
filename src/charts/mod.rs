@@ -35,4 +35,6 @@ pub mod visual_draw;
 pub mod maps;
 pub mod wave_a;
 pub mod wave_b;
+pub mod wave_d;
+pub mod wave_d_data;
 pub mod xlsx;

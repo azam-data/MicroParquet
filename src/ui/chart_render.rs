@@ -458,6 +458,17 @@ fn paint_hover(ctx: &egui::Context, id: egui::Id, l: &ChartLayout, h: &Hover, po
     box_rect
 }
 
+/// Draws a finished layout (made for a `rect` at 0, 0) in `rect`, and the numbers of the mark under the pointer.
+pub fn paint_with_tips(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, layout: ChartLayout) {
+    let l = layout_moved(layout, rect.min.to_vec2());
+    paint_layout(&ui.painter_at(rect), &l);
+    if let Some(pos) = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p) && ui.rect_contains_pointer(rect)) {
+        if let Some(h) = hit_test(&l, pos) {
+            paint_hover(ui.ctx(), id, &l, &h, pos);
+        }
+    }
+}
+
 /// Draws the chart in the space the ui has (`height` if given), with hover. Facet charts that need more
 /// height than there is make the ui taller (put the chart in a vertical scroll area).
 #[cfg(test)]

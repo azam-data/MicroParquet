@@ -126,6 +126,10 @@ pub struct SavedExtendedChart {
     pub rate_cols: Vec<String>,
     pub weight_col: String,
     pub top_n: Option<usize>,
+    /// Months a Fan Chart looks ahead (3 to 12); blank is 6.
+    pub months_ahead: Option<usize>,
+    /// The map of a Flow Map, by the name of its pack.
+    pub map: String,
     /// The data tab the chart reads, by project key (R3).
     pub tab: String,
 }
