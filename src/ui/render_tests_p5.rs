@@ -238,15 +238,11 @@ fn r1_a_missing_column_is_said_in_the_dialog_and_blocks_the_button() {
 #[test]
 fn r1_the_ladder_is_listed_under_treasury_and_alm_and_found_by_the_search() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::IrrbbLadder), Some("Treasury & ALM"));
+    crate::ui::render_tests_p4::assert_analyse_lists("Treasury & ALM", CommandId::IrrbbLadder);
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["irrbb cash-flow ladder", "irrbb cash flow", "prepayment cpr"] {
         let ranked = rank(q, &entries);
         assert_eq!(COMMANDS[ranked[0]].id, CommandId::IrrbbLadder, "{q}");
-    }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = cf_rig("p5r1c", ppp, w, h);
-        crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Treasury & ALM", "IRRBB cash-flow ladder");
     }
 }
 
@@ -488,16 +484,11 @@ fn gap_preset_p5() -> micro_parquet::models::CustomBucketDef {
 #[test]
 fn r2_the_behaviour_profile_is_listed_under_treasury_and_alm_and_found_by_the_search() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::BehaviourProfile), Some("Treasury & ALM"));
+    crate::ui::render_tests_p4::assert_analyse_lists("Treasury & ALM", CommandId::BehaviourProfile);
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["behaviour profile", "core volatile", "nmd casa"] {
         let ranked = rank(q, &entries);
         assert_eq!(COMMANDS[ranked[0]].id, CommandId::BehaviourProfile, "{q}");
-    }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = bh_rig("p5r2d", ppp, w, h);
-        crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Treasury & ALM", "Behaviour profile");
-        micro_parquet::paths::set_data_dir_override(None);
     }
 }
 
@@ -646,16 +637,11 @@ fn r3_a_small_tier_1_makes_the_bank_an_outlier_and_a_sample_shock_file_shows_the
 #[test]
 fn r3_the_irrbb_tool_is_listed_under_treasury_and_alm_and_found_by_the_search() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::IrrbbSix), Some("Treasury & ALM"));
+    crate::ui::render_tests_p4::assert_analyse_lists("Treasury & ALM", CommandId::IrrbbSix);
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["irrbb six scenarios", "outlier tier 1", "steepener flattener"] {
         let ranked = rank(q, &entries);
         assert_eq!(COMMANDS[ranked[0]].id, CommandId::IrrbbSix, "{q}");
-    }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = irrbb_rig("p5r3c", ppp, w, h);
-        crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Treasury & ALM", "IRRBB (six scenarios)");
-        irrbb_cleanup();
     }
 }
 
@@ -776,17 +762,12 @@ fn r4_a_missing_choice_is_said_in_red_and_blocks_the_button_and_the_step_reopens
 #[test]
 fn r4_the_tool_is_listed_under_loans_and_credit_and_found_by_the_search() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::ClassifyOverdue), Some("Loans & credit"));
+    crate::ui::render_tests_p4::assert_analyse_lists("Loans & credit", CommandId::ClassifyOverdue);
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["classify loans by overdue", "dpd days past due", "overdue months"] {
         let ranked = rank(q, &entries);
         assert_eq!(COMMANDS[ranked[0]].id, CommandId::ClassifyOverdue, "{q}");
     }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = ov_rig("p5r4c", ppp, w, h);
-        crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Loans & credit", "Classify by overdue");
-    }
-    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------ R5: CL-1 summary
@@ -896,18 +877,13 @@ fn r5_a_missing_choice_is_said_in_red_and_a_template_error_is_shown() {
 #[test]
 fn r5_the_tool_is_listed_under_loans_and_credit_and_its_export_under_export() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::Cl1Summary), Some("Loans & credit"));
+    crate::ui::render_tests_p4::assert_analyse_lists("Loans & credit", CommandId::Cl1Summary);
     assert!(in_group(CommandGroup::Export).any(|c| c.id == CommandId::ExportCl1), "the Excel export of the CL-1 summary is in the Export menu");
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["cl-1 summary", "cl1 return"] {
         let ranked = rank(q, &entries);
         assert_eq!(COMMANDS[ranked[0]].id, CommandId::Cl1Summary, "{q}");
     }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = cl1_rig("p5r5c", ppp, w, h);
-        crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Loans & credit", "CL-1 summary");
-    }
-    micro_parquet::paths::set_data_dir_override(None);
 }
 
 // ------------------------------------------------------------------------------ R6: LCR / NSFR
@@ -1021,42 +997,14 @@ fn r6_a_missing_choice_is_said_in_red_and_blocks_the_button() {
 #[test]
 fn r6_the_tool_is_listed_under_treasury_and_alm_and_found_by_the_search() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::Liquidity), Some("Treasury & ALM"));
+    crate::ui::render_tests_p4::assert_analyse_lists("Treasury & ALM", CommandId::Liquidity);
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["lcr nsfr", "liquidity coverage", "net stable funding"] {
         let ranked = rank(q, &entries);
         assert_eq!(COMMANDS[ranked[0]].id, CommandId::Liquidity, "{q}");
     }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = liq_rig("p5r6c", ppp, w, h);
-        crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Treasury & ALM", "LCR / NSFR from GL balances");
-    }
-    micro_parquet::paths::set_data_dir_override(None);
 }
 
-
-#[test]
-fn the_banking_menu_fits_the_window_with_every_entry_on_screen_at_both_scales() {
-    use micro_parquet::commands::*;
-    // every Banking command is under one of the two headings
-    for c in in_group(CommandGroup::Banking) {
-        assert!(banking_section(c.id).is_some(), "{:?} has no heading in the Banking menu", c.id);
-    }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = cl1_rig("p5menu", ppp, w, h);
-        // every Banking command is listed under its heading of the Analyse menu, on screen
-        for c in in_group(CommandGroup::Banking) {
-            let title = c.title.trim_end_matches('\u{2026}');
-            let section = banking_section(c.id).expect("heading");
-            crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, section, title);
-            rig.draw(2);
-            for _ in 0..2 {
-                rig.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
-            }
-        }
-    }
-    micro_parquet::paths::set_data_dir_override(None);
-}
 
 
 // ------------------------------------------------------------------------------ R7: IFRS 9 ECL
@@ -1202,17 +1150,12 @@ fn r7_a_missing_choice_is_said_in_red_and_the_step_reopens_prefilled() {
 #[test]
 fn r7_the_tool_is_listed_under_loans_and_credit_and_found_by_the_search() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::IfrsEcl), Some("Loans & credit"));
+    crate::ui::render_tests_p4::assert_analyse_lists("Loans & credit", CommandId::IfrsEcl);
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["ifrs 9 ecl", "expected credit loss", "stage 2 sicr"] {
         let ranked = rank(q, &entries);
         assert_eq!(COMMANDS[ranked[0]].id, CommandId::IfrsEcl, "{q}");
     }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = ifrs_rig("p5r7d", ppp, w, h);
-        crate::ui::render_tests_p4::assert_analyse_lists(&mut rig, "Loans & credit", "IFRS 9 ECL");
-    }
-    micro_parquet::paths::set_data_dir_override(None);
 }
 } // mod banking_p5_tests
 
@@ -1243,107 +1186,61 @@ fn step_labels(rig: &Rig) -> Vec<String> {
     rig.app.tabs[rig.app.active_tab].steps.iter().map(|s| s.short_label()).collect()
 }
 
-/// Clicks the card of step `i` and returns the buttons drawn for it.
-fn select_step(rig: &mut Rig, i: usize) -> crate::ui::steps::StepsReport {
+/// Right-clicks the card of step `i` and picks `item` of its menu.
+fn step_menu(rig: &mut Rig, i: usize, item: &str) {
     rig.draw(3);
     let rep = crate::ui::steps::steps_report(&rig.ctx).expect("steps report");
-    let card = rep.cards[i];
-    rig.click(egui::pos2(card.left() + 20.0, card.top() + 8.0));
-    assert_eq!(rig.app.selected_step, Some(i), "{}: a click on the card of step {i} selects it", rig.what);
+    // (card 0 is the source)
+    let card = rep.cards[i + 1];
+    let p = crate::ui::render_tests_p8::right_click(rig, card.center());
+    let r = p.boxes.iter().rev().find(|(t, _)| t == item).map(|(_, b)| *b).unwrap_or_else(|| panic!("{}: '{item}' in the menu of step {i}", rig.what));
+    assert!(inside(r, rig.ctx.content_rect()), "{}: '{item}' {r:?} is inside the window", rig.what);
+    crate::ui::render_tests_p8::click_rect(rig, r);
     rig.draw(3);
-    crate::ui::steps::steps_report(&rig.ctx).expect("steps report")
-}
-
-fn press_step_button(rig: &mut Rig, name: &str) {
-    let rep = crate::ui::steps::steps_report(&rig.ctx).expect("steps report");
-    let b = rep.named_buttons.iter().find(|(n, _)| n == name).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: no '{name}' button", rig.what));
-    // the pointer arrives first (a list that is longer than the panel is scrolled up to the button) and the layout settles
-    rig.step(vec![egui::Event::PointerMoved(b.center()), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -150.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
-    rig.draw(4);
-    let rep = crate::ui::steps::steps_report(&rig.ctx).expect("steps report");
-    let b = rep.named_buttons.iter().find(|(n, _)| n == name).map(|(_, r)| *r).unwrap_or(b);
-    rig.click(b.center());
 }
 
 #[test]
-fn c1_every_step_button_does_its_job_when_its_real_rect_is_clicked_and_all_six_fit_in_one_row() {
+fn c1_every_entry_of_a_steps_menu_does_its_job_by_real_clicks() {
+    let breaks = "Clean line breaks (all text columns)";
     for (ppp, w, h) in SCREENS {
         let mut rig = steps_rig("p5c1", ppp, w, h);
         let what = rig.what.clone();
-        let rep = select_step(&mut rig, 1);
-        // six buttons, one row, inside the card and the panel, delete at the right end, no overlaps
-        let names: Vec<&str> = rep.named_buttons.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, vec!["edit", "up", "down", "hide", "duplicate", "delete"], "{what}");
-        let top = rep.named_buttons[0].1.top();
-        for (n, r) in &rep.named_buttons {
-            assert!((r.top() - top).abs() < 1.0 && r.height() <= theme::STEP_BTN_H + 1.0, "{what}: '{n}' {r:?} is in the same row");
-            assert!(r.right() <= rep.cards[1].right() + 0.5 && r.right() <= rep.inner.right() + 0.5 && r.left() >= rep.cards[1].left(), "{what}: '{n}' {r:?} is inside the card {:?}", rep.cards[1]);
-        }
-        for (i, (na, a)) in rep.named_buttons.iter().enumerate() {
-            for (nb, b) in rep.named_buttons.iter().skip(i + 1) {
-                assert!(!a.intersects(*b), "{what}: '{na}' and '{nb}' overlap");
-            }
-        }
-        let delete = rep.named_buttons[5].1;
-        assert!(rep.named_buttons.iter().all(|(_, r)| r.right() <= delete.right() + 0.5), "{what}: delete is at the right end");
-        assert!(rep.cards[1].right() - delete.right() < theme::MARGIN_STEP_ROW.right + 6.0, "{what}: and reaches the card's right margin");
-
-        // move up: step 1 goes first
-        press_step_button(&mut rig, "up");
-        assert_eq!(step_labels(&rig)[0], "Clean line breaks (all text columns)", "{what}: {:?}", step_labels(&rig));
-        // move down: it goes back to second place
-        let _ = select_step(&mut rig, 0);
-        press_step_button(&mut rig, "down");
-        assert_eq!(step_labels(&rig)[1], "Clean line breaks (all text columns)", "{what}: {:?}", step_labels(&rig));
-        // hide: the step is turned off, and on again
-        let _ = select_step(&mut rig, 1);
-        assert!(!rig.app.tabs[rig.app.active_tab].steps[1].is_skipped());
-        press_step_button(&mut rig, "hide");
+        step_menu(&mut rig, 1, "Move up");
+        assert_eq!(step_labels(&rig)[0], breaks, "{what}: {:?}", step_labels(&rig));
+        step_menu(&mut rig, 0, "Move down");
+        assert_eq!(step_labels(&rig)[1], breaks, "{what}: {:?}", step_labels(&rig));
+        // off, and on again
+        step_menu(&mut rig, 1, "Turn off (skip)");
         assert!(rig.app.tabs[rig.app.active_tab].steps[1].is_skipped(), "{what}: the step is off");
-        let _ = select_step(&mut rig, 1);
-        press_step_button(&mut rig, "hide");
+        step_menu(&mut rig, 1, "Turn on");
         assert!(!rig.app.tabs[rig.app.active_tab].steps[1].is_skipped(), "{what}: the step is on again");
-        // duplicate: four steps, the copy next to the original
-        let _ = select_step(&mut rig, 2);
-        press_step_button(&mut rig, "duplicate");
+        // four steps, the copy next to the original
+        step_menu(&mut rig, 2, "Duplicate");
         let labels = step_labels(&rig);
         assert_eq!(labels.len(), 4, "{what}: {labels:?}");
         assert_eq!(labels[2], labels[3], "{what}: {labels:?}");
-        // delete asks first, then removes
-        let _ = select_step(&mut rig, 3);
-        press_step_button(&mut rig, "delete");
-        assert_eq!(rig.app.confirm_delete_step, Some(3), "{what}: asks first");
-        assert_eq!(step_labels(&rig).len(), 4, "{what}: nothing is removed yet");
-        let p = rig.draw(3);
-        click_text(&mut rig, &p, "Delete step?", egui::Rect::EVERYTHING);
-        assert_eq!(step_labels(&rig).len(), 3, "{what}: the step is removed: {:?}", step_labels(&rig));
-        // and "No" keeps it
-        let _ = select_step(&mut rig, 2);
-        press_step_button(&mut rig, "delete");
-        let p = rig.draw(3);
-        click_text(&mut rig, &p, "No", egui::Rect::EVERYTHING);
-        assert_eq!(step_labels(&rig).len(), 3, "{what}: No keeps it");
-        // edit: the step's dialog opens, editing that step
-        let _ = select_step(&mut rig, 0);
-        press_step_button(&mut rig, "edit");
+        // delete, and Undo brings it back
+        step_menu(&mut rig, 3, "Delete");
+        assert_eq!(step_labels(&rig), labels[..3], "{what}: the step is removed");
+        rig.app.undo_steps();
+        assert_eq!(step_labels(&rig), labels, "{what}: Undo brings it back");
+        // the step's dialog opens, editing that step
+        step_menu(&mut rig, 0, "Edit\u{2026}");
         assert_eq!(rig.app.active_tool, ActiveToolModal::CleanLineBreaks, "{what}: the editor of the step opened");
         assert!(rig.app.editing.is_some(), "{what}");
     }
 }
 
 #[test]
-fn c1_the_buttons_of_the_first_and_last_step_say_why_up_and_down_are_off_and_a_click_on_a_button_does_not_select_another_step() {
+fn c1_the_first_step_cannot_move_up_and_the_last_cannot_move_down() {
     let (ppp, w, h) = SCREENS[0];
     let mut rig = steps_rig("p5c1b", ppp, w, h);
-    select_step(&mut rig, 0);
     let before = step_labels(&rig);
-    press_step_button(&mut rig, "up");
+    step_menu(&mut rig, 0, "Move up");
     assert_eq!(step_labels(&rig), before, "the first step cannot move up");
-    select_step(&mut rig, 2);
-    press_step_button(&mut rig, "down");
+    rig.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
+    step_menu(&mut rig, 2, "Move down");
     assert_eq!(step_labels(&rig), before, "the last step cannot move down");
-    // a click on the selected step's button leaves it selected (it is not taken by the card)
-    assert_eq!(rig.app.selected_step, Some(2));
 }
 
 // ------------------------------------------------------------------------------ C1 audit: other rows with buttons

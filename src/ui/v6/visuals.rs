@@ -27,8 +27,6 @@ pub mod words {
     pub const TO_DASHBOARD: &str = "Send to Dashboard";
     pub const TO_REPORT: &str = "Send to Report";
     pub const NEW_VISUAL: &str = "+ New Visual";
-    pub const NEW_VISUAL_PLAIN: &str = "New Visual";
-    pub const NEW_VISUAL_TIP: &str = "A new chart of the first data table, on the Visuals page";
     pub const DRILL_UP: &str = "\u{2191} Drill Up";
     pub const DRILL_MODE: &str = "\u{2193} Turn on Click-to-Drill Down";
     pub const NEXT_LEVEL: &str = "\u{21ca} Go to Next Level in Hierarchy";
@@ -48,6 +46,11 @@ pub mod words {
     pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to change a visual.";
     pub const POPPED: &str = "This visual is in its own window. Close that window to bring it back.";
     pub const CANT_POP: &str = "This screen cannot open another window.";
+    pub const REOPEN: &str = "Reopen";
+    pub const REOPEN_TIP: &str = "Opens the table again on the Data page, so this visual follows it";
+    pub fn source_closed(table: &str) -> String {
+        format!("The source tab '{table}' is closed. Reopen it to change or refresh this visual.")
+    }
     pub const COPIED: &str = "Copied the visual's settings as JSON.";
     pub const EXPORTS: [(Export, &str); 5] = [
         (Export::Html, "HTML (interactive)"),
@@ -115,6 +118,8 @@ pub(crate) enum VisAct {
     EditPython,
     /// v6 Q3: rename the visual (its tab id) in place.
     Rename(u64),
+    /// Opens the closed table a visual (its tab id) is drawn from again.
+    Reopen(u64),
 }
 
 impl MicroParquetApp {
@@ -431,7 +436,7 @@ impl MicroParquetApp {
         let mut extra_y = sy + sg.size().y;
         // the notes of a visual that is not up to date
         let note = if let Some(cl) = &closed_title {
-            Some((format!("The source tab '{cl}' is closed. Reopen it to change or refresh this visual."), c.text2))
+            Some((words::source_closed(cl), c.text2))
         } else {
             error.as_ref().map(|e| (format!("The visual could not be updated from its source tab, so it shows the last numbers: {e}"), m.bad))
         };
@@ -439,6 +444,18 @@ impl MicroParquetApp {
             let ng = galley(ui, &text, theme::VIS_SUBTITLE, theme::family_medium(), col, Some(body.width()));
             ui.painter().galley(egui::pos2(body.left(), extra_y), ng.clone(), col);
             extra_y += ng.size().y;
+            // the closed table of an open project comes back from here
+            let can_reopen = self.chart_tabs.get(&entry.id).and_then(|i| i.closed.as_ref()).is_some_and(|cl| self.chart_tab_can_reopen(cl));
+            if can_reopen && !self.shell6.mode.is_read_only() {
+                let row = egui::Rect::from_min_max(egui::pos2(body.left(), extra_y + theme::VIS_HEAD_GAP), body.max);
+                let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::top_down(egui::Align::Min)));
+                let r = super::settings::pv_button_xs(&mut sub, words::REOPEN, c).on_hover_text(words::REOPEN_TIP);
+                if r.clicked() {
+                    acts.push(VisAct::Reopen(entry.id));
+                }
+                extra_y = r.rect.bottom();
+                rects.push((words::REOPEN.to_string(), r.rect));
+            }
         }
         let chart_rect = egui::Rect::from_min_max(egui::pos2(body.left(), extra_y + theme::VIS_HEAD_GAP), body.max);
         let popped = self.shell6.visuals_page.popped.contains(&entry.id);
@@ -481,6 +498,10 @@ impl MicroParquetApp {
         if let Some(r) = vis::value_of(spec, 1) {
             let what = if vis::is_bullet(spec) { "Target" } else { "Right Y" };
             s.push_str(&format!(" \u{b7} {what}: {} ({})", vis::value_word(spec, &r), vis::agg_word(r.agg)));
+        }
+        // the rows the numbers leave out are always named: the level above says only the last value picked
+        if !spec.filters.is_empty() || spec.drill_path.iter().filter(|(_, v)| v.is_some()).count() > 1 {
+            s.push_str(&format!(" \u{b7} {}", spec.filtered_text()));
         }
         if self.shell6.visuals_page.click_drill {
             s.push_str(&format!(" \u{b7} {}", words::DRILL_HINT));
@@ -594,10 +615,10 @@ impl MicroParquetApp {
                 }
             }
             let resp = resp.on_hover_text(format!("{}\n{}", e.title, super::page_tabs::words::TIP));
-            match super::page_tabs::tab_menu(&resp, !read_only) {
+            match super::page_tabs::tab_menu(&resp, !read_only, &[]) {
                 Some(super::page_tabs::TabMenuPick::Rename) => acts.push(VisAct::Rename(e.id)),
                 Some(super::page_tabs::TabMenuPick::Delete) => acts.push(VisAct::CloseTab(e.tab_idx)),
-                None => {}
+                Some(super::page_tabs::TabMenuPick::More(_)) | None => {}
             }
             if resp.double_clicked() && !read_only {
                 acts.push(VisAct::Rename(e.id));
@@ -648,6 +669,7 @@ impl MicroParquetApp {
                 }
                 self.start_tab_rename(id);
             }
+            VisAct::Reopen(id) => self.chart_tab_reopen(id),
             VisAct::NewVisual => self.new_visual(),
             VisAct::NewPythonChart => self.open_python_chart_editor(None),
             VisAct::EditPython => {

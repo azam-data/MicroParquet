@@ -95,17 +95,17 @@ fn t6_the_real_list_finds_what_a_banker_would_type() {
 }
 
 #[test]
-fn t6_every_toolbar_action_is_in_the_command_list() {
+fn t6_every_action_of_the_menus_is_in_the_command_list() {
     let ids: HashSet<CommandId> = COMMANDS.iter().map(|c| c.id).collect();
     assert_eq!(ids.len(), COMMANDS.len(), "no command is listed twice");
     let titles: HashSet<&str> = COMMANDS.iter().map(|c| c.title).collect();
     assert_eq!(titles.len(), COMMANDS.len(), "titles are unique, so the search can tell them apart");
-    let toolbar = toolbar_commands();
+    let toolbar = micro_parquet::workspace::shell_reachable_commands();
     for id in &toolbar {
-        assert!(ids.contains(id), "{id:?} is on the toolbar but not in the command list");
+        assert!(ids.contains(id), "{id:?} is in the app's menus but not in the command list");
         assert!(command(*id).is_some());
     }
-    // the toolbar of the design: Open / Stack / Batch | Filter / Sort / Columns / Calc column / Pivot
+    // the main buttons of the design: Open / Stack / Batch | Filter / Sort / Columns / Calc column / Pivot
     for want in [
         CommandId::OpenFile, CommandId::Stack, CommandId::Batch, CommandId::Filter, CommandId::Sort,
         CommandId::Columns, CommandId::CalcColumn, CommandId::Pivot,
@@ -121,14 +121,14 @@ fn t6_every_toolbar_action_is_in_the_command_list() {
     ] {
         assert!(banking.contains(&want) && toolbar.contains(&want), "{want:?}");
     }
-    // the hygiene audit and the data-quality scorecard are in Edit ▸ Data checks (F3), not in Banking
+    // the hygiene audit and the data-quality scorecard are Edit commands (F3), not Banking ones
     let edit: Vec<CommandId> = in_group(CommandGroup::Edit).map(|c| c.id).collect();
     #[cfg(feature = "banking")]
     for want in [CommandId::Audit, CommandId::DqScorecard] {
-        assert!(edit.contains(&want) && !banking.contains(&want) && toolbar.contains(&want) && DATA_CHECKS.contains(&want), "{want:?}");
+        assert!(edit.contains(&want) && !banking.contains(&want) && toolbar.contains(&want), "{want:?}");
     }
     #[cfg(not(feature = "banking"))]
-    assert!(edit.contains(&CommandId::DqScorecard) && !banking.contains(&CommandId::DqScorecard) && toolbar.contains(&CommandId::DqScorecard) && DATA_CHECKS.contains(&CommandId::DqScorecard));
+    assert!(edit.contains(&CommandId::DqScorecard) && !banking.contains(&CommandId::DqScorecard) && toolbar.contains(&CommandId::DqScorecard));
     let export: Vec<CommandId> = in_group(CommandGroup::Export).map(|c| c.id).collect();
     for want in [CommandId::ExportParquet, CommandId::ExportCsv, CommandId::ExportXlsx, CommandId::ExportPdf, CommandId::ExportSplit] {
         assert!(export.contains(&want) && toolbar.contains(&want), "{want:?}");
@@ -140,12 +140,6 @@ fn t6_every_toolbar_action_is_in_the_command_list() {
     ] {
         assert!(ids.contains(&want), "{want:?}");
     }
-    // the app draws its toolbar from this list
-    let main = std::fs::read_to_string("src/ui/top_bar.rs").unwrap(); // the single top bar draws it
-    // (the bar is drawn from the view's `view_bar`, whose Data bar a unit test checks against toolbar_buttons(); the menus are File, Settings, Help)
-    assert!(main.contains("view_bar") && main.contains("MENUS"));
-    let ws = std::fs::read_to_string("src/workspace.rs").unwrap();
-    assert!(ws.contains("CommandGroup::Banking") && ws.contains("MenuKind::ShareData"));
 }
 
 #[test]

@@ -29,8 +29,6 @@ pub struct WorkspaceUi {
     pub bar_rects: Vec<(String, egui::Rect)>,
     /// What the Model view drew (tests read it).
     pub model_rects: Vec<(String, egui::Rect)>,
-    /// The "+" of the Report view's tab strip.
-    pub plus_rect: Option<egui::Rect>,
     /// The side panel's hide button (when the panel is shown) or its show arrow (when it is hidden).
     pub panel_toggle_rect: Option<egui::Rect>,
     /// v6 D1: the Data page's ribbon (its tab, the open menu, the Round choices).
@@ -55,7 +53,7 @@ impl MicroParquetApp {
             return false;
         }
         // v6: a pivot lives on the Pivots page only (closing it there deletes it); the Data page lists the tables
-        if view == View::Data && self.use_shell6_rail && self.tab_is_pivot(idx) {
+        if view == View::Data && self.tab_is_pivot(idx) {
             return false;
         }
         ws::tab_in_view(view, self.chart_tabs.contains_key(&t.id), self.tab_is_pivot(idx), self.project.report_ids.contains(&t.id))
@@ -107,10 +105,10 @@ impl MicroParquetApp {
                 if let Some(v) = home {
                     self.ws.view = v;
                     self.settings.last_view = Some(v.label().to_string());
-                    // R6: the rail follows (a pivot opened from Data shows in Visuals, with Visuals lit)
+                    // R6: the rail follows: a pivot opened from Data shows on the Pivots page, a chart on the Visuals page
                     use micro_parquet::shell6::Panel6;
                     if matches!(self.shell6.active_panel, Panel6::Data | Panel6::Visuals) {
-                        self.shell6.active_panel = crate::ui::shell6::panel_from_view(v);
+                        self.shell6.active_panel = if v == View::Report && self.tab_is_pivot(self.active_tab) { Panel6::Pivots } else { crate::ui::shell6::panel_from_view(v) };
                     }
                 }
             }
@@ -140,30 +138,19 @@ impl MicroParquetApp {
         }
     }
 
-    /// "Send to report": the active table shows in the Report view too.
+    /// "Send to report": the active tab goes to the Report page.
     pub(crate) fn send_to_report(&mut self) {
         let Some((id, title)) = self.tabs.get(self.active_tab).map(|t| (t.id, t.title.clone())) else { return };
-        // Q3b: the new shell's Report page is the report studio: the tab goes there as a block (a table prints every row, a
+        // Q3b: the Report page is the report studio: the tab goes there as a block (a table prints every row, a
         // pivot its matrix, a visual its chart), and the Report page opens with it selected. It used to open the Visuals page.
-        if self.use_shell6_rail {
-            if self.chart_tabs.contains_key(&id) || self.tab_is_pivot(self.active_tab) {
-                self.send_tab(id, false);
-            } else if self.data_tab_behind_index(self.active_tab) == Some(self.active_tab) {
-                let key = self.model_ensure_key(id);
-                self.send_visual(&crate::ui::library::VisualRef::Pivot { key, title }, false);
-            } else {
-                self.status_message = format!("'{title}' could not be opened, so it can't go to the report.");
-            }
-            return;
-        }
         if self.chart_tabs.contains_key(&id) || self.tab_is_pivot(self.active_tab) {
-            self.status_message = format!("'{}' is already in the Report view.", title);
-        } else if self.project.report_ids.insert(id) {
-            self.status_message = format!("Sent '{}' to the Report view.", title);
+            self.send_tab(id, false);
+        } else if self.data_tab_behind_index(self.active_tab) == Some(self.active_tab) {
+            let key = self.model_ensure_key(id);
+            self.send_visual(&crate::ui::library::VisualRef::Pivot { key, title }, false);
         } else {
-            self.status_message = format!("'{}' is already in the Report view.", title);
+            self.status_message = format!("'{title}' could not be opened, so it can't go to the report.");
         }
-        self.switch_view(View::Report);
     }
 
     /// Takes a table out of the Report view again (a pivot or a chart tab stays: it is there by what it is).
@@ -176,19 +163,10 @@ impl MicroParquetApp {
     /// Shows the Analytics tab of the right panel, or hides it when it is the one in view.
     pub(crate) fn toggle_analytics(&mut self) {
         use crate::ui::steps::RightTab;
-        if self.use_shell6_rail {
-            // R6: Analytics is a tab of the Data panel's side panel
-            if self.side_panel_panel() && self.side_panel_shown() && self.right_tab == RightTab::Analytics {
-                self.set_side_tab_visible(RightTab::Analytics, false);
-            } else {
-                self.set_side_tab_visible(RightTab::Analytics, true);
-            }
-            return;
-        }
-        if self.ws.view == View::Report && self.side_panel_shown() && self.right_tab == RightTab::Analytics {
+        // R6: Analytics is a tab of the Data panel's side panel
+        if self.side_panel_panel() && self.side_panel_shown() && self.right_tab == RightTab::Analytics {
             self.set_side_tab_visible(RightTab::Analytics, false);
         } else {
-            self.switch_view(View::Report);
             self.set_side_tab_visible(RightTab::Analytics, true);
         }
     }
@@ -196,57 +174,14 @@ impl MicroParquetApp {
     // ------------------------------------------------------------------------------------------ the rail
 
     pub(crate) fn render_rail(&mut self, ui: &mut egui::Ui) {
-        let ctx = &ui.ctx().clone();
-        let tk = theme::active_tokens(self.dark_mode);
-        if self.use_shell6_rail {
-            self.render_v6_rail(ui);
-            return;
-        }
-
-        let mut rects: Vec<(View, egui::Rect)> = Vec::new();
-        let mut go: Option<View> = None;
-        egui::Panel::left("view_rail").exact_size(theme::snap_px(ctx, theme::RAIL_W)).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_RAIL)).show(ui, |ui| {
-            theme::right_border(ui, tk.border);
-            ui.spacing_mut().item_spacing.y = theme::SPACE_XS;
-            for v in View::ALL {
-                let on = self.ws.view == v;
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::RAIL_BTN_W, theme::RAIL_BTN_H), egui::Sense::click());
-                let fill = if on { tk.accent_soft } else if resp.hovered() { tk.zebra } else { egui::Color32::TRANSPARENT };
-                ui.painter().rect_filled(rect, theme::RADIUS_PANEL, fill);
-                let ink = if on { tk.accent } else { tk.muted };
-                let icon = match v {
-                    View::Report => theme::ph::SQUARES_FOUR,
-                    View::Dashboard => theme::ph::PRESENTATION_CHART,
-                    View::Data => theme::ph::TABLE,
-                    View::Model => theme::ph::TREE_STRUCTURE,
-                };
-                ui.painter().text(egui::pos2(rect.center().x, rect.top() + theme::SPACE_L), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(theme::TEXT_RAIL_ICON), ink);
-                let label = if on { theme::semibold(v.label()) } else { egui::RichText::new(v.label()) };
-                let galley = egui::WidgetText::from(label.size(theme::TEXT_LABEL).color(ink)).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
-                ui.painter().galley(egui::pos2(rect.center().x - galley.size().x * theme::HALF, rect.bottom() - galley.size().y - theme::SPACE_XS), galley, ink);
-                rects.push((v, rect));
-                if resp.on_hover_text(v.purpose()).clicked() {
-                    go = Some(v);
-                }
-            }
-            self.render_rail_assistant_button(ui);
-        });
-        self.ws.rail_rects = rects;
-        if let Some(v) = go {
-            self.switch_view(v);
-        }
+        self.render_v6_rail(ui);
     }
 
     // ------------------------------------------------------------------------------------------ hints
 
     /// What an empty view says, or `None` when the view has something to show.
     pub(crate) fn current_hint(&self) -> Option<Hint> {
-        let s = HintState {
-            data_tabs: self.visible_tab_indexes(View::Data).len(),
-            report_tabs: self.visible_tab_indexes(View::Report).len(),
-            project: self.project.active,
-            dashboard: self.project.dashboard.is_some(),
-        };
+        let s = HintState { data_tabs: self.visible_tab_indexes(View::Data).len() };
         ws::empty_hint(self.ws.view, s)
     }
 
@@ -316,7 +251,6 @@ impl MicroParquetApp {
     pub(crate) fn run_hint_action(&mut self, ctx: &egui::Context, a: HintAction) {
         match a {
             HintAction::Run(id) => self.run_command(ctx, id),
-            HintAction::Go(v) => self.switch_view(v),
             HintAction::NewDashboard => self.switch_view(View::Dashboard),
         }
     }

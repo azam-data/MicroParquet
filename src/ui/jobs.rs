@@ -358,6 +358,7 @@ impl MicroParquetApp {
                     tab.summary.entry(name).or_insert(spec);
                 }
                 let explore_now = self.pending_explore.remove(&tab.id);
+                let before = self.tabs.get(self.active_tab).map(|t| t.id);
                 self.tabs.push(tab);
                 self.active_tab = self.tabs.len() - 1;
                 if explore_now {
@@ -377,6 +378,11 @@ impl MicroParquetApp {
                 self.submit_step_counts(self.active_tab);
                 self.submit_nested(self.active_tab);
                 self.notebook_table_ready(opened);
+                // a visual whose closed table was reopened from it stays the one on screen
+                let visual = before.filter(|id| self.chart_tabs.get(id).is_some_and(|i| i.source_tab == Some(opened)));
+                if let Some(i) = visual.and_then(|id| self.tab_position(id)) {
+                    self.active_tab = i;
+                }
             }
             JobOutput::Profile(tab_id, distinct, columns) => {
                 // a newer request (or a refresh) replaced the entry: its own result follows

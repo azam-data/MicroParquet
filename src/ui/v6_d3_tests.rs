@@ -26,7 +26,6 @@ fn deposits() -> DataFrame {
 
 pub(crate) fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let src = parquet_source(&app.paths.root_dir.clone(), "deposits", deposits());
     open_tab(&mut app, src, vec![]);
@@ -110,7 +109,6 @@ fn d3_a_data_check_opens_its_tool_and_the_drawer_steps_aside() {
 #[test]
 fn d3_a_table_without_numbers_says_so_in_plain_words() {
     let mut app = test_app("d3_text_only");
-    app.use_shell6_rail = true;
     let df = DataFrame::new(vec![Series::new("Name".into(), &["a", "b"]).into()]).expect("frame");
     let src = parquet_source(&app.paths.root_dir.clone(), "names", df);
     open_tab(&mut app, src, vec![]);

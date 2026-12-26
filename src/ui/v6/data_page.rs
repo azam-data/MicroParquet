@@ -44,9 +44,9 @@ pub mod words {
 }
 
 impl MicroParquetApp {
-    /// The Data page is the one on screen in the new shell.
+    /// The Data page is the one on screen.
     pub(crate) fn data_page6(&self) -> bool {
-        self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Data
+        self.shell6.active_panel == micro_parquet::shell6::Panel6::Data
     }
 
     /// The Queries & Sources pane (`aside.w-[196px]`): every table of the Data page, its kind and rows; a click opens it,
@@ -203,7 +203,6 @@ impl MicroParquetApp {
         }
         let body = page.available_rect_before_wrap().shrink(theme::DP_CANVAS_PAD);
         let mut ui = page.new_child(egui::UiBuilder::new().max_rect(body).layout(egui::Layout::top_down(egui::Align::Min)));
-        self.render_pivot_bar(&mut ui);
         self.render_mom_commentary(&mut ui);
         // the pager's room is kept under the grid when the table has more than one page
         let paged = self.tabs.get(self.active_tab).map(|t| (t.slice_offset, t.cached_slice.height(), t.total_rows, t.viewport_offset > 0, t.viewport_offset + t.viewport_limit < t.total_rows));
@@ -330,8 +329,7 @@ fn rgb_canvas(dark: bool) -> egui::Color32 {
     theme::rgb(micro_parquet::design::active_palette(dark).surfaces.canvas)
 }
 
-/// The status bar's control item: a click lists the number columns to choose the control column from (new shell only; the
-/// Classic layout keeps its box above the grid). Returns the pick: `Some(None)` = no control column.
+/// The status bar's control item: a click lists the number columns to choose the control column from. Returns the pick: `Some(None)` = no control column.
 pub(crate) fn control_menu(ui: &mut egui::Ui, resp: &egui::Response, tab: &TabState) -> Option<Option<String>> {
     let id = egui::Id::unique("status_control_menu");
     if resp.clicked() {

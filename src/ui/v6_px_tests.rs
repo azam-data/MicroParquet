@@ -67,28 +67,6 @@ fn every_window_pixel_is_painted_dark() {
     assert!(fails.is_empty(), "unpainted window pixels:\n{}", fails.join("\n"));
 }
 
-/// MicroParquet's Classic layout (kept for this release) at App 100% and 125%.
-#[cfg(feature = "banking")]
-#[test]
-fn every_window_pixel_is_painted_in_the_classic_layout() {
-    let mut fails = Vec::new();
-    for zoom in [1.0, 1.25] {
-        let mut r = data_rig("px_classic", 1.0, 1920.0, 1040.0, false);
-        r.app.use_shell6_rail = false;
-        theme::apply_ui_theme(&r.ctx, false, zoom);
-        r.app.ui_zoom = zoom;
-        r.input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1040.0) / zoom));
-        r.draw(3);
-        crate::ui::tests::settle(&mut r.app);
-        let out = r.ctx.run_ui(r.input.clone(), |c| r.app.frame_ui(c));
-        let u = uncovered(&r.ctx, out);
-        if u.count > 0 {
-            fails.push(format!("Classic layout at App {zoom}: {u}"));
-        }
-    }
-    assert!(fails.is_empty(), "unpainted window pixels:\n{}", fails.join("\n"));
-}
-
 /// Whatever is left bare shows the theme's page colour, never eframe's near-black default.
 #[test]
 fn the_window_is_cleared_with_the_page_colour() {
@@ -106,7 +84,6 @@ fn px_write_owner_screen() {
         return;
     };
     let mut app = crate::ui::tests::test_app("px_owner");
-    app.use_shell6_rail = true;
     app.num_format = micro_parquet::edition::default_number_format();
     let src = TabSource::SingleFile { path: csv.clone().into(), is_parquet: false, config: Default::default() };
     let i = crate::ui::tests::open_tab(&mut app, src, vec![]);

@@ -49,7 +49,6 @@ fn press(r: &mut Rig, label: &str) {
 /// December's files next to it.
 fn month_end_rig(name: &str, dark: bool) -> (Rig, std::path::PathBuf) {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let root = app.paths.root_dir.clone();
     let data = root.join("ALCO").join("Nov-2026");

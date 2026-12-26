@@ -38,10 +38,12 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] Double-click a number: its rows open, and they add up to it.
 - [ ] **A file with several month-ends:** Balance shows the last date only, and says so. With Month-Year in Rows, each month has its own balance.
 - [ ] Copy Table and Export ▾ ▸ Copy rich table: paste both into Excel. Same numbers.
+- [ ] Right-click a pivot's tab: Duplicate view makes a copy; Re-run with changes opens the dialog filled in.
 
 ## 6. Visuals and KPIs
 - [ ] + New Visual: branch on X, Balance on Y1, the rate on Y2: bars with a line, the rate on the right side.
 - [ ] The same several-month file: the chart shows the last date only, with a note under it.
+- [ ] In a project, close the table of a chart: the chart says so. Reopen brings the table back.
 - [ ] Pop out: the chart opens in its own window. Drag it to a second screen. Close it: the chart comes back.
 - [ ] KPIs: + KPI from a column, and + New KPI card with your measure. The rate card ends in %.
 

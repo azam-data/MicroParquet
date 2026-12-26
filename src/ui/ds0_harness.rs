@@ -186,7 +186,6 @@ fn setup_screen(stem: &str, dark: bool) -> (MicroParquetApp, egui::Context, egui
     let mut app = test_app(&format!("ds0_{stem}_{}", if dark { "d" } else { "l" }));
     // R19: show the app as a user gets it, not the screen-test defaults: the new shell, the edition's own units and
     // the edition's plain-file rules (test_app pins Crore and the old shell for older screen tests).
-    app.use_shell6_rail = true;
     app.num_format = edition::default_number_format();
     app.plain_time_scope = !edition::HAS_BANKING;
     // U2: a new app starts with the Data side panel folded (the chart-studio screen opens it)

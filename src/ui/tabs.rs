@@ -69,9 +69,7 @@ impl MicroParquetApp {
 
     /// A file was opened from another page (Home, say): the Data page shows it, as in the prototype.
     pub(crate) fn show_opened_file(&mut self) {
-        if self.use_shell6_rail {
-            self.activate_panel6(micro_parquet::shell6::Panel6::Data);
-        }
+        self.activate_panel6(micro_parquet::shell6::Panel6::Data);
     }
 
     /// Opens a CSV, Parquet, Excel (.xlsx), JSON/NDJSON, HTML table, or PDF publication file.
@@ -651,192 +649,24 @@ impl MicroParquetApp {
         }
     }
 
-    /// Tab strip: the active tab is white with a 2 px accent line on top. A tab is one rectangle
-    /// that selects on click, closes on middle click, renames on double click; its cross sits on top
-    /// of it (registered after it, so a click on the cross is the cross's, not the tab's).
-    pub(crate) fn render_tab_strip_panel(&mut self, ui: &mut egui::Ui) {
-        let ctx = &ui.ctx().clone();
-        // v6 D1: the Data page's ribbon sits above its tab strip
-        if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Data {
-            let rects = self.render_data_ribbon(ui);
-            self.ws.bar_rects.extend(rects);
-            // v6 D6: the tables are listed in the Queries & Sources pane, as in the prototype (no tab strip)
-            return;
-        }
-        // the tabs of the view (the Model and Dashboard views have none)
-        let view = self.ws.view;
-        let listed = self.visible_tab_indexes(view);
-        if matches!(view, micro_parquet::workspace::View::Model | micro_parquet::workspace::View::Dashboard) || listed.is_empty() {
-            return;
-        }
-        let tk = theme::active_tokens(self.dark_mode);
-        let mut pick: Option<TabPick> = None;
-        let mut tab_to_close: Option<usize> = None;
-        let mut select: Option<usize> = None;
-        let mut new_tab = false;
-        let mut fresh_shelves = false;
-        let mut start_rename: Option<usize> = None;
-        let mut commit_rename: Option<(u64, Option<String>)> = None;
-        let mut report = TabStripReport::default();
-        let active_before = self.active_tab;
-        let last_active: Option<usize> = ctx.data(|d| d.get_temp(egui::Id::unique("tab_strip_last_active")));
-        // the strip scrolls to the active tab for a few frames after it changes (the first frames do not know the widths yet)
-        let scroll_id = egui::Id::unique("tab_strip_scroll_frames");
-        let mut scroll_frames: u8 = ctx.data(|d| d.get_temp(scroll_id)).unwrap_or(0);
-        if last_active != Some(active_before) {
-            scroll_frames = theme::TAB_SCROLL_FRAMES;
-        }
-        let active_changed = scroll_frames > 0;
-        ctx.data_mut(|d| {
-            d.insert_temp(egui::Id::unique("tab_strip_last_active"), active_before);
-            d.insert_temp(scroll_id, scroll_frames.saturating_sub(1));
-        });
-        egui::Panel::top("tab_strip")
-            .show_separator_line(false)
-            .exact_size(theme::snap_px(ctx, theme::TAB_STRIP_H))
-            .frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_TAB_STRIP))
-            .show(ui, |ui| {
-                theme::bottom_border(ui, tk.border);
-                report.strip = ui.available_rect_before_wrap();
-                egui::ScrollArea::horizontal()
-                    .id_salt("tab_strip_scroll")
-                    .animated(false)
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::BOTTOM), |ui| {
-                            ui.spacing_mut().item_spacing.x = theme::BAR_ITEM_GAP;
-                            for idx in listed.iter().copied() {
-                                let active = idx == self.active_tab;
-                                let (tab_id, title) = match self.tabs.get(idx) {
-                                    Some(t) => (t.id, t.title.clone()),
-                                    None => continue,
-                                };
-                                let renaming = self.tab_rename.as_ref().is_some_and(|r| r.tab_id == tab_id);
-                                let shown = shorten_tab_title(&title);
-                                let rich = if active { theme::semibold(shown.clone()).color(tk.ink) } else { egui::RichText::new(shown.clone()).color(tk.muted) };
-                                let galley = egui::WidgetText::from(rich).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
-                                let pad = theme::margin_tab(active);
-                                let label_w = if renaming { theme::TAB_RENAME_W } else { galley.size().x };
-                                let w = pad.left + label_w + theme::SPACE_S + theme::TAB_CLOSE_SIZE + pad.right * theme::HALF;
-                                let h = (galley.size().y + pad.top + pad.bottom).max(theme::TAB_CLOSE_SIZE + theme::SPACE_S);
-                                let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
-                                // the tab
-                                let painter = ui.painter();
-                                painter.rect(rect, theme::ROUNDING_TAB_TOP, if active { tk.surface } else { egui::Color32::TRANSPARENT }, if active { theme::line(tk.border) } else { egui::Stroke::NONE }, egui::StrokeKind::Middle);
-                                if active {
-                                    painter.hline(rect.x_range(), rect.top() + 1.0, theme::line_thick(tk.accent));
-                                }
-                                let label_rect = egui::Rect::from_min_size(egui::pos2(rect.left() + pad.left, rect.center().y - galley.size().y * theme::HALF), egui::vec2(label_w, galley.size().y));
-                                let close_rect = egui::Rect::from_center_size(egui::pos2(rect.right() - pad.right * theme::HALF - theme::TAB_CLOSE_SIZE * theme::HALF, rect.center().y), egui::vec2(theme::TAB_CLOSE_SIZE, theme::TAB_CLOSE_SIZE));
-                                // the cross: registered after the tab, so it gets the click on it
-                                let close = ui.interact(close_rect, ui.scope_id().with(("tab_close", tab_id)), egui::Sense::click());
-                                if close.hovered() {
-                                    ui.painter().rect_filled(close_rect, theme::RADIUS_CONTROL, tk.zebra);
-                                }
-                                ui.painter().text(close_rect.center(), egui::Align2::CENTER_CENTER, theme::ph::X, egui::FontId::proportional(theme::TEXT_BASE), if close.hovered() { tk.ink } else { tk.ink2 });
-                                let close = close.on_hover_text("Close tab (Ctrl+W)");
-                                if renaming {
-                                    let mut buf = self.tab_rename.as_ref().map(|r| r.text.clone()).unwrap_or_default();
-                                    let edit = ui.put(label_rect, egui::TextEdit::singleline(&mut buf).desired_width(label_w).frame(egui::Frame::NONE));
-                                    if let Some(r) = self.tab_rename.as_mut() {
-                                        r.text = buf.clone();
-                                        if !r.focused {
-                                            edit.request_focus();
-                                            r.focused = true;
-                                        }
-                                    }
-                                    let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                    let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                                    if esc {
-                                        commit_rename = Some((tab_id, None));
-                                    } else if enter || (edit.lost_focus() && !edit.has_focus()) {
-                                        commit_rename = Some((tab_id, Some(buf)));
-                                    }
-                                } else {
-                                    ui.painter().galley(label_rect.min, galley, tk.ink);
-                                }
-                                // events
-                                if close.clicked() {
-                                    tab_to_close = Some(idx);
-                                } else if !renaming {
-                                    if resp.double_clicked() {
-                                        start_rename = Some(idx);
-                                    } else if resp.clicked() {
-                                        select = Some(idx);
-                                    }
-                                    if resp.middle_clicked() {
-                                        tab_to_close = Some(idx);
-                                    }
-                                }
-                                if active && active_changed {
-                                    resp.scroll_to_me(None);
-                                }
-                                let resp = if shown != title { resp.on_hover_text(title.clone()) } else { resp };
-                                crate::ui::kit::overlays::context_menu_keep_open(&resp, |ui| {
-                                    if let Some(p) = self.tab_menu(ui, idx, tab_id) {
-                                        pick = Some(p);
-                                    }
-                                });
-                                report.cells.push(TabCell { index: idx, tab: rect, label: label_rect, close: close_rect, shown, full: title });
-                            }
-                            if view == micro_parquet::workspace::View::Report {
-                                let ctx = ui.ctx().clone();
-                                let plus = crate::ui::kit::overlays::menu_button(ui, theme::ph::PLUS, |ui| {
-                                    // v6 V1: a new visual of the first data table
-                                    if ui.button(format!("{}  {}", theme::ph::CHART_BAR, crate::ui::v6::visuals::words::NEW_VISUAL_PLAIN)).on_hover_text(crate::ui::v6::visuals::words::NEW_VISUAL_TIP).clicked() {
-                                        fresh_shelves = true;
-                                        ui.close();
-                                    }
-                                    for id in [micro_parquet::commands::CommandId::ChartNew, micro_parquet::commands::CommandId::Pivot, micro_parquet::commands::CommandId::SendToReport] {
-                                        self.command_menu_item(ui, &ctx, id);
-                                    }
-                                });
-                                self.ws.plus_rect = Some(plus.response.rect);
-                                plus.response.on_hover_text("A new view from the shelves, a chart, a pivot, or the table you are on");
-                            }
-                            if view == micro_parquet::workspace::View::Data && theme::icon_button(ui, theme::ph::PLUS, "Open a file in a new tab").clicked() {
-                                new_tab = true;
-                            }
-                        });
-                    });
-            });
-        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("tab_strip_report"), report));
-
-        if let Some((tab_id, text)) = commit_rename {
-            self.tab_rename = None;
-            if let Some(t) = text {
-                self.rename_tab(tab_id, &t);
-            }
-        }
-        if let Some(idx) = start_rename {
-            if let Some(t) = self.tabs.get(idx) {
-                self.tab_rename = Some(TabRename { tab_id: t.id, text: t.title.clone(), focused: false });
-            }
-        }
-        if let Some(idx) = select {
-            if idx != self.active_tab {
-                self.active_tab = idx;
-                self.selected_column = None;
-                self.init_tool_defaults_from_active_tab();
-            }
-        }
-        if fresh_shelves {
-            self.new_visual();
-        }
-        if new_tab {
-            self.initiate_file_open(false);
-        }
-        if let Some(p) = pick {
-            self.apply_tab_pick(p);
-        }
-        if let Some(idx) = tab_to_close {
-            self.close_tab_by_user(idx);
-        }
+    /// v6 D1: the Data page's ribbon, under the top bar. The tables are listed in the Queries & Sources pane (v6 D6).
+    pub(crate) fn render_data_ribbon_row(&mut self, ui: &mut egui::Ui) {
+        let rects = self.render_data_ribbon(ui);
+        self.ws.bar_rects.extend(rects);
     }
 }
 
-/// v6 D6: what a table's right-click menu asked for (the tab strip and the Queries & Sources pane share it).
+/// The wording a table's menu and a pivot tab's menu share.
+pub mod words {
+    pub const DUPLICATE: &str = "Duplicate view";
+    pub const DUPLICATE_TIP: &str = "A copy with the same steps, to change on its own";
+    pub const RERUN: &str = "Re-run with changes";
+    pub const RERUN_TIP: &str = "Open the tool's dialog with the inputs of this result";
+    pub const SAVE_RUN: &str = "Save run\u{2026}";
+    pub const SAVE_RUN_TIP: &str = "Save the inputs of this result, to run again from Saved tool runs";
+}
+
+/// v6 D6: what a table's right-click menu asked for (the Queries & Sources pane).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TabPick {
     Rename(usize),
@@ -861,7 +691,7 @@ impl MicroParquetApp {
         if !self.chart_tabs.contains_key(&tab_id) && ui.button(nick::MENU).on_hover_text(nick::TIP).clicked() {
             pick = Some(TabPick::Nickname(tab_id));
         }
-        if ui.button("Duplicate view").clicked() {
+        if ui.button(words::DUPLICATE).on_hover_text(words::DUPLICATE_TIP).clicked() {
             pick = Some(TabPick::Duplicate(idx));
         }
         if self.project.report_ids.contains(&tab_id) {
@@ -878,10 +708,10 @@ impl MicroParquetApp {
         }
         if self.tabs.get(idx).is_some_and(crate::ui::runs::tab_can_be_saved) {
             ui.separator();
-            if ui.button("Re-run with changes").on_hover_text("Open the tool's dialog with the inputs of this result").clicked() {
+            if ui.button(words::RERUN).on_hover_text(words::RERUN_TIP).clicked() {
                 pick = Some(TabPick::Rerun(idx));
             }
-            if ui.button("Save run\u{2026}").on_hover_text("Save the inputs of this result in portable_data/runs").clicked() {
+            if ui.button(words::SAVE_RUN).on_hover_text(words::SAVE_RUN_TIP).clicked() {
                 pick = Some(TabPick::SaveRun(idx));
             }
         }
@@ -936,22 +766,6 @@ pub fn pivot_tab_title(spec: &PivotSpec) -> String {
     }
 }
 
-/// A tab's name shown in the strip: at most 24 characters, the last one "…" when it is longer
-/// (the full name is on hover and in the rename box).
-pub const TAB_TITLE_MAX_CHARS: usize = 24;
-
-pub fn shorten_tab_title(title: &str) -> String {
-    let n = title.chars().count();
-    if n <= TAB_TITLE_MAX_CHARS {
-        title.to_string()
-    } else {
-        let mut s: String = title.chars().take(TAB_TITLE_MAX_CHARS - 1).collect();
-        s = s.trim_end().to_string();
-        s.push('\u{2026}');
-        s
-    }
-}
-
 /// A tab being renamed: its text so far.
 #[derive(Clone, Debug)]
 pub struct TabRename {
@@ -961,54 +775,12 @@ pub struct TabRename {
     pub focused: bool,
 }
 
-/// What the strip drew for one tab, for the render tests.
-/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
-#[cfg_attr(not(test), allow(dead_code))]
-#[derive(Clone, Debug)]
-pub struct TabCell {
-    pub index: usize,
-    pub tab: egui::Rect,
-    pub label: egui::Rect,
-    pub close: egui::Rect,
-    pub shown: String,
-    pub full: String,
-}
-
-/// What the strip drew in its last frame.
-#[derive(Clone, Debug)]
-pub struct TabStripReport {
-    pub strip: egui::Rect,
-    pub cells: Vec<TabCell>,
-}
-
-impl Default for TabStripReport {
-    fn default() -> Self {
-        Self { strip: egui::Rect::NOTHING, cells: Vec::new() }
-    }
-}
-
-#[cfg(test)]
-pub fn tab_strip_report(ctx: &egui::Context) -> Option<TabStripReport> {
-    ctx.data(|d| d.get_temp::<TabStripReport>(egui::Id::unique("tab_strip_report")))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn long_tab_names_are_cut_at_24_characters_with_an_ellipsis() {
-        assert_eq!(shorten_tab_title("Loans"), "Loans");
-        let exactly = "123456789012345678901234";
-        assert_eq!(shorten_tab_title(exactly), exactly, "24 characters fit");
-        let cut = shorten_tab_title("CL migration (Sep 2026 to Oct 2026)");
-        assert!(cut.chars().count() <= 24, "{cut}");
-        assert_eq!(cut, "CL migration (Sep 2026\u{2026}", "the space before the cut is dropped");
-        // a trailing space before the cut does not leave a gap before the ellipsis
-        assert_eq!(shorten_tab_title("1234567890123456789012 abcdef"), "1234567890123456789012\u{2026}");
-        // characters, not bytes
-        let multi = shorten_tab_title(&"\u{e9}".repeat(30));
-        assert_eq!(multi.chars().count(), 24);
+    fn a_pivot_tab_is_named_after_its_first_field() {
         assert_eq!(pivot_tab_title(&PivotSpec { rows: vec!["Segment".into()], columns: vec!["Bank".into()], ..Default::default() }), "Pivot: Segment");
         assert_eq!(pivot_tab_title(&PivotSpec { columns: vec!["Bank".into()], ..Default::default() }), "Pivot: Bank");
         assert_eq!(pivot_tab_title(&PivotSpec::default()), "Pivot");

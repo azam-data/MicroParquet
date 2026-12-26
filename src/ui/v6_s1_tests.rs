@@ -21,7 +21,6 @@ struct Rig {
 impl Rig {
     fn new(name: &str, size: (f32, f32, f32), dashboard: bool) -> Self {
         let mut app = test_app(name);
-        app.use_shell6_rail = true;
         let src = parquet_source(&app.paths.root_dir.clone(), "loans", canonical_frame());
         open_tab(&mut app, src.clone(), vec![]);
         if dashboard {
@@ -163,10 +162,9 @@ fn s1_each_changed_setting_is_one_log_line_and_an_open_dialog_alone_writes_none(
     let a = rig.app.logged_settings();
     let mut b = a.clone();
     b.summary_row = !a.summary_row;
-    b.toolbar_hidden.push("Chart".into());
     let lines = a.lines(&b);
-    assert_eq!(lines.len(), 2, "{lines:?}");
-    assert!(lines[0].ends_with("the summary row") && lines[1] == "Change the toolbar buttons", "{lines:?}");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].ends_with("the summary row"), "{lines:?}");
     assert!(a.lines(&a).is_empty());
     rig.app.ws.settings_open = true;
     rig.draw(3);
@@ -174,6 +172,15 @@ fn s1_each_changed_setting_is_one_log_line_and_an_open_dialog_alone_writes_none(
     rig.app.show_summary_row = !rig.app.show_summary_row;
     rig.draw(1);
     assert!(rig.log().is_empty(), "a change made outside the dialog's frame is not the dialog's");
+}
+
+/// The settings file of a version that still had the Classic layout: its toolbar list is passed over, the rest is read.
+#[test]
+fn settings_of_a_version_with_the_classic_toolbar_still_load() {
+    let root = crate::ui::tests::temp_root("s1_old_settings");
+    std::fs::write(micro_parquet::settings::settings_path(&root), r#"{"toolbar_hidden":["Chart"],"pdf_title":"Pack"}"#).expect("settings.json");
+    let (s, note) = micro_parquet::settings::Settings::load(&root);
+    assert_eq!((s.pdf_title.as_str(), note), ("Pack", None));
 }
 
 #[test]

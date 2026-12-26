@@ -45,7 +45,6 @@ pub(super) fn fill_pivot(app: &mut MicroParquetApp, row: &str, value: &str) {
 
 fn rig(name: &str, page: Panel6, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     app.shell6.rail_collapsed = true;
     app.num_format = NumberDisplayFormat::BdtMillion;

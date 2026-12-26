@@ -202,26 +202,16 @@ fn v2_the_matrix_is_a_tab_source_that_steps_can_follow_and_a_changed_month_chang
 }
 
 #[test]
-fn v2_the_tool_is_a_two_tab_banking_command_under_loans_and_credit_and_the_search_finds_it() {
+fn v2_the_tool_is_a_two_tab_banking_command_in_the_analyse_tab_and_the_search_finds_it() {
     use micro_parquet::commands::*;
     let c = command(CommandId::ClMigration).expect("the command");
     assert_eq!((c.group, c.needs), (CommandGroup::Banking, Needs::TwoTabs));
     assert_eq!(unavailable_reason(c, CommandState { tabs: 1, ..Default::default() }), Some("Needs two open tabs."));
     assert_eq!(unavailable_reason(c, CommandState { tabs: 2, ..Default::default() }), None);
-    assert_eq!(banking_section(CommandId::ClMigration), Some("Loans & credit"));
-    assert_eq!(banking_section(CommandId::Ftp), Some("Treasury & ALM"));
-    assert_eq!(banking_section(CommandId::Filter), None, "only Banking commands have a heading");
-    // every Banking command is under a heading, and the commands of a heading are together
-    let sections: Vec<&str> = in_group(CommandGroup::Banking).map(|c| banking_section(c.id).expect("a heading")).collect();
-    let mut changes = 0;
-    for w in sections.windows(2) {
-        if w[0] != w[1] {
-            changes += 1;
-        }
+    // it is in the Data ribbon's Analyse tab, like every Banking command
+    for c in in_group(CommandGroup::Banking) {
+        assert_eq!(micro_parquet::ribbon::tab_of(c.id), Some(micro_parquet::ribbon::RibbonTab::Analyse), "{:?}", c.id);
     }
-    // Phase 6 added a last heading, "Reports" (report packs)
-    assert_eq!(changes, 3, "Treasury & ALM first, then Loans & credit, then the Islamic window, then Reports: {sections:?}");
-    assert_eq!((sections.first().copied(), sections.last().copied()), (Some("Treasury & ALM"), Some("Reports")));
     // searching for what bankers call it finds it first
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["cl migration", "grade upgrade downgrade", "npl roll"] {

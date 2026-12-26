@@ -4,9 +4,7 @@
   "side_panel_hidden": [
     "SQL"
   ],
-  "toolbar_hidden": [
-    "Sort"
-  ],
+  "currency": "",
   "pdf_title": "Pack",
   "pdf_portrait": true,
   "pdf_legal": true,

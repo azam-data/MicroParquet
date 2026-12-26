@@ -27,49 +27,12 @@ impl Default for MacroState {
     }
 }
 
-/// What the head of one row of the steps list shows.
-pub(crate) struct StepRowSpec<'a> {
-    pub title: &'a str,
-    pub struck: bool,
-    pub title_color: egui::Color32,
-    /// A status word ("Off", "Error", "Not run") and its colour.
-    pub tag: Option<(&'a str, egui::Color32)>,
-    /// The row count ("1,234,567", or "…" while it is being counted).
-    pub count: &'a str,
-    pub detail: &'a str,
-    pub detail_color: egui::Color32,
-    /// The detail is the step's written form (v6 E1): mono, at the prototype's code size.
-    pub code: bool,
-}
-
-/// Where the parts of a step row were drawn.
-/// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
-#[cfg_attr(not(test), allow(dead_code))]
-#[derive(Clone, Copy, Debug)]
-pub struct StepRowRects {
-    pub title: egui::Rect,
-    /// The tag, where it was drawn.
-    pub tag: Option<egui::Rect>,
-    /// The tag is on the title line (it fits there); otherwise it starts the detail line.
-    pub tag_on_title: bool,
-    pub count: egui::Rect,
-    pub detail: egui::Rect,
-    /// The title and the detail line were cut with "…".
-    pub title_cut: bool,
-    pub detail_cut: bool,
-}
-
 /// The steps panel as drawn in the last frame.
 /// Read only by the screen tests (R17: kept out of the zero-warnings count without hiding anything else).
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub struct StepsReport {
-    /// What the panel leaves inside its margins: nothing may reach past its right edge.
-    pub inner: egui::Rect,
-    pub rows: Vec<StepRowRects>,
     pub cards: Vec<egui::Rect>,
-    /// The button rows of the selected step.
-    pub buttons: Vec<egui::Rect>,
     /// Each button of the selected step by name (edit, up, down, hide, duplicate, delete), where it was drawn.
     pub named_buttons: Vec<(String, egui::Rect)>,
 }
@@ -110,66 +73,6 @@ pub fn inspector_report(ctx: &egui::Context) -> Option<InspectorReport> {
 #[cfg(test)]
 pub fn steps_report(ctx: &egui::Context) -> Option<StepsReport> {
     ctx.data(|d| d.get_temp::<StepsReport>(egui::Id::unique("steps_report")))
-}
-
-/// The title line (title, status tag, row count) and the detail line of a step row. The count
-/// is at the right edge. The tag is on the title line only if title, tag and count all fit; if
-/// not, it moves to the front of the detail line. A title or detail that is still too long ends
-/// in "…" and shows its whole text on hover. Nothing passes the width `ui` has.
-pub(crate) fn step_row_head(ui: &mut egui::Ui, s: &StepRowSpec) -> StepRowRects {
-    let tk = *theme::tokens(ui.visuals().dark_mode);
-    let w = ui.available_width();
-    let gap = ui.spacing().item_spacing.x;
-    let width_of = |ui: &egui::Ui, rt: egui::RichText| {
-        egui::WidgetText::from(rt).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x
-    };
-    let mut title_rt = theme::bold(s.title).color(s.title_color);
-    if s.struck {
-        title_rt = title_rt.strikethrough();
-    }
-    let count_rt = theme::mono(s.count).size(theme::TEXT_COUNT).color(tk.muted);
-    let tag_rt = s.tag.map(|(t, c)| theme::semibold(t).size(theme::TEXT_SMALL).color(c));
-    let (title_w, count_w) = (width_of(ui, title_rt.clone()), width_of(ui, count_rt.clone()));
-    let tag_w = tag_rt.as_ref().map_or(0.0, |t| width_of(ui, t.clone()));
-    let tag_on_title = tag_rt.is_some() && title_w + gap + tag_w + gap + count_w <= w;
-    let title_max = (w - count_w - gap - if tag_on_title { tag_w + gap } else { 0.0 }).max(0.0);
-    let mut rects = StepRowRects {
-        title: egui::Rect::NOTHING,
-        tag: None,
-        tag_on_title,
-        count: egui::Rect::NOTHING,
-        detail: egui::Rect::NOTHING,
-        title_cut: title_w > title_max + 0.5,
-        detail_cut: false,
-    };
-    ui.horizontal(|ui| {
-        let r = ui
-            .scope(|ui| {
-                ui.set_max_width(title_max);
-                ui.add(egui::Label::new(title_rt).truncate())
-            })
-            .inner;
-        rects.title = if rects.title_cut { r.clone().on_hover_text(s.title).rect } else { r.rect };
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            rects.count = ui.label(count_rt).rect;
-            if let (true, Some(t)) = (tag_on_title, tag_rt.clone()) {
-                rects.tag = Some(ui.label(t).rect);
-            }
-        });
-    });
-    if !s.detail.is_empty() || (tag_rt.is_some() && !tag_on_title) {
-        let detail_rt = if s.code { theme::mono(s.detail).size(theme::STEP_CODE_SIZE) } else { egui::RichText::new(s.detail).size(theme::TEXT_SMALL) }.color(s.detail_color);
-        ui.horizontal(|ui| {
-            if let (false, Some(t)) = (tag_on_title, tag_rt) {
-                rects.tag = Some(ui.label(t).rect);
-            }
-            let (avail, dw) = (ui.available_width(), width_of(ui, detail_rt.clone()));
-            let r = ui.add(egui::Label::new(detail_rt).truncate());
-            rects.detail_cut = dw > avail + 0.5;
-            rects.detail = if rects.detail_cut { r.on_hover_text(s.detail).rect } else { r.rect };
-        });
-    }
-    rects
 }
 
 const SAVE_MACRO_TITLE: &str = "Save steps as a macro";
@@ -406,13 +309,12 @@ impl MicroParquetApp {
         let n_steps = self.tabs.get(self.active_tab).map(|t| t.steps.len()).unwrap_or(0);
         // v6 D3: in the new shell the Steps and Column tabs are the prototype's 290 px inspector; the SQL, Chart and Analytics
         // tabs need today's 316. A width the owner dragged to (kept in settings.json) wins over both.
-        let min_w = if self.use_shell6_rail && matches!(self.right_tab, RightTab::Steps | RightTab::Column) { theme::INSP_W } else { theme::RIGHT_PANEL_W };
+        let min_w = if matches!(self.right_tab, RightTab::Steps | RightTab::Column) { theme::INSP_W } else { theme::RIGHT_PANEL_W };
         let max_w = (ctx.content_rect().width() * theme::RIGHT_PANEL_MAX_SHARE).max(min_w);
         // the width is ours (the panel is drawn at exactly this width): dragging the left edge sets it
         let width = if self.settings.right_panel_width.is_none() && !self.right_panel_dragging { min_w } else { self.right_panel_w.clamp(min_w, max_w) };
         self.right_panel_w = width;
         let mut grab: Option<egui::Response> = None;
-        let mut hide_panel = false;
         let out = egui::Panel::right("right_panel")
             .show_separator_line(false)
             .exact_size(theme::snap_px(ctx, width))
@@ -420,66 +322,13 @@ impl MicroParquetApp {
             .frame(egui::Frame::NONE.fill(tk.surface))
             .show(ui, |ui| {
                 theme::left_border(ui, tk.border);
-                if self.use_shell6_rail {
-                    // v6 D6: the prototype's switch (`p-2 border-b`, `.pv-seg`), no hide button (the ribbon's Steps & Column hides it)
-                    let head_top = ui.cursor().top();
-                    if let Some(t) = self.side_switch6(ui, &visible, n_steps + 1) {
-                        self.right_tab = t;
-                    }
-                    // the panel is on screen (read by the tests and the hint layout; the ribbon's Steps & Column hides it)
-                    self.ws.panel_toggle_rect = Some(egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), head_top), egui::pos2(ui.max_rect().right(), ui.cursor().top())));
-                } else {
-                    // a thin row with the button that hides the panel, so the tabs below keep their whole width
-                    let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::PANEL_HEAD_H), egui::Sense::hover());
-                    let hide_rect = egui::Rect::from_min_size(egui::pos2(row.right() - theme::PANEL_HEAD_H - theme::SPACE_S, row.top()), egui::Vec2::splat(theme::PANEL_HEAD_H));
-                    let hide = ui.interact(hide_rect, egui::Id::unique("side_panel_hide"), egui::Sense::click()).on_hover_text("Hide the side panel. The page widens to the right edge.");
-                    if hide.hovered() {
-                        ui.painter().rect_filled(hide_rect, theme::RADIUS_CONTROL, tk.grid);
-                    }
-                    ui.painter().text(hide_rect.center(), egui::Align2::CENTER_CENTER, theme::ph::CARET_DOUBLE_RIGHT, egui::FontId::proportional(theme::TEXT_BASE), tk.ink2);
-                    self.ws.panel_toggle_rect = Some(hide_rect);
-                    if hide.clicked() {
-                        hide_panel = true;
-                    }
-                    egui::Frame::NONE
-                        .fill(tk.grid)
-                        .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
-                        .inner_margin(theme::MARGIN_SEGMENTED)
-                        .outer_margin(theme::MARGIN_SEGMENTED_OUTER)
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-                                // v6 D3: the prototype's switch has Steps and Column only; SQL, Chart and Analytics join it while one of them is open
-                                let shown_tabs: Vec<RightTab> = visible.iter().copied().filter(|t| !self.use_shell6_rail || matches!(t, RightTab::Steps | RightTab::Column) || *t == self.right_tab).collect();
-                                let labels: Vec<(RightTab, String)> = shown_tabs.iter().map(|t| (*t, if *t == RightTab::Steps { if self.use_shell6_rail { format!("Steps ({})", n_steps) } else { format!("Steps \u{b7} {}", n_steps) } } else { t.name().to_string() })).collect();
-                                let room = ui.available_width() - (shown_tabs.len() as f32 - 1.0) * theme::SPACE_XS;
-                                let even = room / shown_tabs.len() as f32;
-                                // R6: the new shell's panel has five tabs (Analytics too): each is as wide as its name, and the room
-                                // left is shared; the Classic layout keeps equal tabs
-                                let text_w: Vec<f32> = labels
-                                    .iter()
-                                    .map(|(_, l)| egui::WidgetText::from(theme::semibold(l.clone())).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x + 2.0 * theme::SIDE_TAB_PAD_X)
-                                    .collect();
-                                let spare = (room - text_w.iter().sum::<f32>()).max(0.0) / shown_tabs.len() as f32;
-                                let widths: Vec<f32> = if self.use_shell6_rail { text_w.iter().map(|w| w + spare).collect() } else { vec![even; shown_tabs.len()] };
-                                if self.use_shell6_rail {
-                                    ui.spacing_mut().button_padding.x = theme::SIDE_TAB_PAD_X;
-                                }
-                                for (i, (tab, label)) in labels.into_iter().enumerate() {
-                                    let w = widths.get(i).copied().unwrap_or(even);
-                                    let on = self.right_tab == tab;
-                                    let text = theme::semibold(label).color(if on { tk.ink } else { tk.muted });
-                                    let btn = egui::Button::new(text)
-                                        .fill(if on { tk.surface } else { egui::Color32::TRANSPARENT })
-                                        .stroke(egui::Stroke::NONE)
-                                        .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_CONTROL));
-                                    if ui.add_sized([w, theme::SEGMENT_BTN_H], btn).clicked() {
-                                        self.right_tab = tab;
-                                    }
-                                }
-                            });
-                        });
+                // v6 D6: the prototype's switch (`p-2 border-b`, `.pv-seg`), no hide button (the ribbon's Steps & Column hides it)
+                let head_top = ui.cursor().top();
+                if let Some(t) = self.side_switch6(ui, &visible, n_steps + 1) {
+                    self.right_tab = t;
                 }
+                // the panel is on screen (read by the tests and the hint layout; the ribbon's Steps & Column hides it)
+                self.ws.panel_toggle_rect = Some(egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), head_top), egui::pos2(ui.max_rect().right(), ui.cursor().top())));
                 // the tab under the switch: it scrolls when it is taller than what is left
                 let panel_h = ui.available_height();
                 let tab = self.right_tab;
@@ -515,10 +364,6 @@ impl MicroParquetApp {
                 grab = Some(r);
             });
         let _ = out;
-        if hide_panel {
-            self.show_steps_sidebar = false;
-            ctx.request_repaint();
-        }
         if let Some(r) = grab {
             if r.double_clicked() {
                 self.set_right_panel_width(None);
@@ -576,18 +421,17 @@ impl MicroParquetApp {
         }
     }
 
-    /// R6: the side panel is part of the Data panel and is shown nowhere else (the Classic layout keeps it in Data and Report).
+    /// R6: the side panel is part of the Data panel and is shown nowhere else.
     pub(crate) fn side_panel_panel(&self) -> bool {
-        !self.use_shell6_rail || (self.shell6.active_panel == micro_parquet::shell6::Panel6::Data && self.ws.view == micro_parquet::workspace::View::Data)
+        self.shell6.active_panel == micro_parquet::shell6::Panel6::Data && self.ws.view == micro_parquet::workspace::View::Data
     }
 
-    /// The side-panel tabs that are switched on, in order. In the new shell the panel is in Data only, so it has all of
-    /// its tabs there (Analytics too).
+    /// The side-panel tabs that are switched on, in order.
     pub(crate) fn visible_side_tabs(&self) -> Vec<RightTab> {
         RightTab::ALL
             .iter()
             .copied()
-            .filter(|t| (self.use_shell6_rail || t.in_view(self.ws.view)) && !self.settings.side_panel_hidden.iter().any(|n| n == t.name()))
+            .filter(|t| !self.settings.side_panel_hidden.iter().any(|n| n == t.name()))
             .collect()
     }
 
@@ -788,7 +632,7 @@ impl MicroParquetApp {
 
     /// Whether Undo goes to the pages' stack (outside Data, or with no tab) rather than the active tab's steps.
     fn undo_is_across_panels(&self) -> bool {
-        (self.use_shell6_rail && self.shell6.active_panel != micro_parquet::shell6::Panel6::Data) || self.tabs.is_empty()
+        self.shell6.active_panel != micro_parquet::shell6::Panel6::Data || self.tabs.is_empty()
     }
 
     /// v6 S1: Undo (or Redo) the last change on this page, from Ctrl+Z / Ctrl+Y or the top bar's buttons.
@@ -843,336 +687,9 @@ impl MicroParquetApp {
             });
             return;
         }
-        // v6 D6: the new shell draws the prototype's numbered cards
-        if self.use_shell6_rail {
-            let ctx = ui.ctx().clone();
-            self.render_step_cards6(ui, panel_h, &ctx);
-            return;
-        }
-        let mut open_schema = false;
-        let mut select: Option<usize> = None;
-        let mut do_edit: Option<usize> = None;
-        let mut do_up: Option<usize> = None;
-        let mut do_down: Option<usize> = None;
-        let mut do_skip: Option<usize> = None;
-        let mut do_dup: Option<usize> = None;
-        let mut ask_delete: Option<usize> = None;
-        let mut do_delete: Option<usize> = None;
-        let mut cancel_delete = false;
-        let mut insert_tool: Option<ActiveToolModal> = None;
-        let mut insert_filter = false;
-        let selected = self.selected_step;
-        let confirm = self.confirm_delete_step;
-        let mut row_rects: Vec<StepRowRects> = Vec::new();
-        let mut card_rects: Vec<egui::Rect> = Vec::new();
-        let mut button_rects: Vec<egui::Rect> = Vec::new();
-        let mut named_buttons: Vec<(String, egui::Rect)> = Vec::new();
-        let mut inner_rect = egui::Rect::NOTHING;
-        egui::Frame::NONE.inner_margin(theme::MARGIN_PANEL_STEPS).show(ui, |ui| {
-            inner_rect = ui.available_rect_before_wrap();
-            let Some(tab) = self.tabs.get(self.active_tab) else {
-                return;
-            };
-            let count_text = |c: Option<Option<usize>>| match c.flatten() {
-                Some(n) => format_with_commas(n as f64, 0),
-                None => "\u{2026}".to_string(),
-            };
-            // Source
-            ui.horizontal(|ui| {
-                ui.label(theme::bold("Source").color(tk.ink));
-                if matches!(tab.source, TabSource::SingleFile { .. })
-                    && ui
-                        .small_button("\u{E434} Schema")
-                        .on_hover_text("Schema & Ingestion: column types, Dr/Cr sign and parse failures")
-                        .clicked()
-                {
-                    open_schema = true;
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(theme::mono(count_text(tab.step_counts.first().copied())).size(theme::TEXT_COUNT).color(tk.muted));
-                });
-            });
-            let list_height = (panel_h - theme::MARGIN_PANEL_STEPS.sum().y - theme::STEPS_FOOTER_RESERVE - ui.min_rect().height()).max(theme::STEPS_LIST_MIN_H);
-            egui::ScrollArea::vertical().max_height(list_height).show(ui, |ui| {
-                for (i, step) in tab.steps.iter().enumerate() {
-                    let is_sel = selected == Some(i);
-                    let issue = tab.issues.iter().find(|x| x.index == i);
-                    let skipped = step.is_skipped();
-                    let unavailable = step.is_unavailable();
-                    let beyond = tab.issues.first().is_some_and(|f| i > f.index);
-                    let title_color = if issue.is_some() {
-                        tk.danger
-                    } else if skipped || beyond || unavailable {
-                        tk.muted
-                    } else {
-                        tk.ink
-                    };
-                    let out = ui.horizontal_top(|ui| {
-                        ui.add_space(theme::STEP_LIST_INDENT);
-                        let card = egui::Frame::NONE
-                            .fill(if is_sel { tk.accent_soft } else { egui::Color32::TRANSPARENT })
-                            .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
-                            .inner_margin(theme::MARGIN_STEP_ROW)
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                // (the card sits in a left-to-right row: its lines stack in their own column)
-                                ui.vertical(|ui| {
-                                let tag = if issue.is_some() {
-                                    Some(("Error", tk.danger))
-                                } else if skipped {
-                                    Some(("Off", tk.muted))
-                                } else if unavailable {
-                                    Some(("Banking", tk.muted))
-                                } else if beyond {
-                                    Some(("Not run", tk.muted))
-                                } else {
-                                    None
-                                };
-                                let c = if beyond { None } else { tab.step_counts.get(i + 1).copied() };
-                                // the step's written form, as the prototype's Steps list shows it (v6 E1)
-                                let (detail, code) = if let TransformStep::Unavailable { kind, .. } = step.inner() {
-                                    (format!("Unavailable step (needs the Banking add-on): {}", kind), false)
-                                } else {
-                                    (micro_parquet::steps_lang::write_step(step), true)
-                                };
-                                let spec = StepRowSpec {
-                                    title: step.title(),
-                                    struck: skipped,
-                                    title_color,
-                                    tag,
-                                    count: &count_text(c),
-                                    detail: &detail,
-                                    detail_color: if issue.is_some() { tk.danger } else { tk.muted },
-                                    code,
-                                };
-                                row_rects.push(step_row_head(ui, &spec));
-                                if let Some(x) = issue {
-                                    ui.label(egui::RichText::new(&x.reason).size(theme::TEXT_SMALL).color(tk.danger));
-                                } else if beyond {
-                                    ui.label(
-                                        egui::RichText::new("Not run: an earlier step is broken.")
-                                            .size(theme::TEXT_SMALL)
-                                            .color(tk.muted),
-                                    );
-                                }
-                                if is_sel {
-                                    ui.add_space(theme::SPACE_XS);
-                                    // one row of small icon buttons, delete at the right end; each has a tooltip
-                                    let buttons = ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-                                        ui.spacing_mut().interact_size.y = theme::STEP_BTN_H;
-                                        ui.spacing_mut().button_padding = egui::vec2(theme::SPACE_XS, 2.0);
-                                        let mut small = |ui: &mut egui::Ui, name: &str, icon: &str, color: Option<egui::Color32>, enabled: bool, tip: &str, off_tip: &str| -> egui::Response {
-                                            let mut rt = egui::RichText::new(icon).size(theme::TEXT_SMALL);
-                                            if let Some(c) = color {
-                                                rt = rt.color(c);
-                                            }
-                                            let r = ui.add_enabled(enabled, egui::Button::new(rt).min_size(egui::vec2(theme::STEP_BTN_W, theme::STEP_BTN_H)));
-                                            named_buttons.push((name.to_string(), r.rect));
-                                            r.on_hover_text(tip).on_disabled_hover_text(off_tip)
-                                        };
-                                        if confirm == Some(i) {
-                                            if theme::danger_button(ui, "Delete step?").clicked() {
-                                                do_delete = Some(i);
-                                            }
-                                            if ui.button("No").clicked() {
-                                                cancel_delete = true;
-                                            }
-                                            return;
-                                        }
-                                        let editable = !skipped && !unavailable && crate::ui::step_edit::step_is_editable(step);
-                                        let why = if unavailable {
-                                            "This step needs the Banking add-on to edit; keeping it here preserves it when saving."
-                                        } else if skipped {
-                                            "Turn the step on to edit it."
-                                        } else {
-                                            "Set to Number and SQL steps have no editor: delete the step and add it again."
-                                        };
-                                        if small(ui, "edit", theme::ph::PENCIL_SIMPLE, None, editable, "Edit", why).clicked() {
-                                            do_edit = Some(i);
-                                        }
-                                        if small(ui, "up", theme::ph::ARROW_UP, None, i > 0, "Move up", "Already the first step").clicked() {
-                                            do_up = Some(i);
-                                        }
-                                        if small(ui, "down", theme::ph::ARROW_DOWN, None, i + 1 < tab.steps.len(), "Move down", "Already the last step").clicked() {
-                                            do_down = Some(i);
-                                        }
-                                        let (icon, tip) = if skipped { (theme::ph::EYE, "Turn on") } else { (theme::ph::EYE_SLASH, "Turn off (skip)") };
-                                        if small(ui, "hide", icon, None, !unavailable, tip, "Unavailable steps cannot be toggled here.").clicked() {
-                                            do_skip = Some(i);
-                                        }
-                                        if small(ui, "duplicate", theme::ph::COPY, None, !unavailable, "Duplicate", "Unavailable steps cannot be duplicated.").clicked() {
-                                            do_dup = Some(i);
-                                        }
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            if small(ui, "delete", theme::ph::TRASH, Some(tk.danger), true, "Delete (asks first)", "Delete").clicked() {
-                                                ask_delete = Some(i);
-                                            }
-                                        });
-                                    });
-                                    button_rects.push(buttons.response.rect);
-                                }
-                                });
-                            });
-                        card_rects.push(card.response.rect);
-                        card.response
-                    });
-                    let rect = out.inner.rect;
-                    // A click on the card selects it, unless it is on the step's buttons. (The card's click
-                    // area is not registered over the buttons: a widget added after them would take their
-                    // clicks, which is what made them do nothing.)
-                    let on_buttons = is_sel && button_rects.last().is_some_and(|b| ui.rect_contains_pointer(*b));
-                    if ui.input(|inp| inp.pointer.primary_clicked()) && ui.rect_contains_pointer(rect) && !on_buttons {
-                        select = Some(i);
-                    }
-                    // timeline: dot, and the line down to the next step
-                    let x = rect.left() - theme::STEP_RAIL_X;
-                    let dot_y = rect.top() + theme::STEP_DOT_Y;
-                    let dot_color = if issue.is_some() {
-                        tk.danger
-                    } else if skipped || beyond || unavailable {
-                        tk.muted
-                    } else {
-                        tk.accent
-                    };
-                    let painter = ui.painter();
-                    painter.line_segment(
-                        [egui::pos2(x, dot_y), egui::pos2(x, rect.bottom() + theme::SPACE_XS)],
-                        theme::line_thick(tk.border),
-                    );
-                    painter.circle(egui::pos2(x, dot_y), theme::STEP_DOT_R, tk.surface, theme::line_thick(dot_color));
-                }
-                // The line above the first step starts at the source.
-            });
-
-            // + Insert step after <selected>
-            let label = match selected.and_then(|i| tab.steps.get(i).map(|s| (i, s))) {
-                Some((i, s)) => format!("+ Insert step after \"{}\" ({})", s.title(), i + 1),
-                None => "+ Add step at the end".to_string(),
-            };
-            ui.add_space(theme::SPACE_S);
-            let insert = egui::containers::menu::MenuButton::from_button(egui::Button::new(egui::RichText::new(&label).size(theme::TEXT_SMALL).color(tk.ink2)).truncate()).config(crate::ui::kit::overlays::menu_config()).ui(
-                ui,
-                |ui| {
-                ui.label(theme::label_text("The next step you apply goes here").color(tk.muted));
-                if ui.button(format!("{}  Filter", theme::ph::FUNNEL)).clicked() {
-                    insert_filter = true;
-                    ui.close();
-                }
-                for (icon, name, tool) in [
-                    (theme::ph::CALCULATOR, "Calc column", ActiveToolModal::MathFormula),
-                    (theme::ph::PLUS, "Conditional column", ActiveToolModal::ConditionalCol),
-                    (theme::ph::TABLE, "Pivot", ActiveToolModal::PivotBuilder),
-                    (theme::ph::BUILDINGS, "Normalise names", ActiveToolModal::NormalizeEntity),
-                    (theme::ph::BROOM, "Clean line breaks", ActiveToolModal::CleanLineBreaks),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::CALENDAR, "Maturity buckets", ActiveToolModal::MaturityBucket),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::PERCENT, "Rate profile", ActiveToolModal::RateBand),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::CHART_LINE, "Rate shock", ActiveToolModal::RateShockSim),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::TIMER, "Duration / \u{394}EVE", ActiveToolModal::DurationAnalysis),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::CALCULATOR, "FTP", ActiveToolModal::FtpCurveMap),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::BANK, "Provision", ActiveToolModal::LoanProvision),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::CALENDAR, "Classify by overdue", ActiveToolModal::ClassifyOverdue),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::CHART_LINE, "IFRS 9 ECL", ActiveToolModal::IfrsEcl),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::CREDIT_CARD, "Limits", ActiveToolModal::LoanLimitUtil),
-                    #[cfg(feature = "banking")]
-                    (theme::ph::SHIELD_CHECK, "Hygiene audit", ActiveToolModal::BankingAudit),
-                ] {
-                    if ui.button(format!("{}  {}", icon, name)).clicked() {
-                        insert_tool = Some(tool);
-                        ui.close();
-                    }
-                }
-            },
-            );
-            insert.0.on_hover_text(&label);
-            if tab.history.can_undo() || tab.history.can_redo() {
-                ui.horizontal(|ui| {
-                    if ui.add_enabled(tab.history.can_undo(), egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() {
-                        select = Some(usize::MAX - 1);
-                    }
-                    if ui.add_enabled(tab.history.can_redo(), egui::Button::new("Redo")).on_hover_text("Ctrl+Y").clicked() {
-                        select = Some(usize::MAX);
-                    }
-                });
-            }
-            // the three buttons sit at the foot of the panel when it is tall enough, else right after the rest
-            let left = panel_h - theme::MARGIN_PANEL_STEPS.sum().y - ui.min_rect().height() - theme::PANEL_BTN_H - ui.spacing().item_spacing.y;
-            if left > 0.0 {
-                ui.add_space(left);
-            }
-            ui.horizontal(|ui| {
-                // (the gaps between them are the item spacing: a wider total would push the panel wider)
-                let w = (ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0; // not a size: three buttons, two gaps
-                // egui 0.38 never makes a button narrower than its text and padding: "Save macro" needs the smaller padding to fit
-                ui.spacing_mut().button_padding.x = theme::SPACE_S;
-                if ui.add_sized([w, theme::PANEL_BTN_H], egui::Button::new(theme::semibold("Save macro").size(theme::TEXT_SMALL))).clicked() {
-                    self.active_tool = ActiveToolModal::SaveMacro;
-                }
-                if ui.add_sized([w, theme::PANEL_BTN_H], egui::Button::new(theme::semibold("Load").size(theme::TEXT_SMALL))).clicked() {
-                    self.load_and_apply_macro_interactive(false);
-                }
-                if ui.add_sized([w, theme::PANEL_BTN_H], egui::Button::new(theme::semibold("To .py").size(theme::TEXT_SMALL))).clicked() {
-                    self.prepare_python_preview_for_active_tab();
-                }
-            });
-        });
-
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("steps_report"), StepsReport { inner: inner_rect, rows: row_rects, cards: card_rects, buttons: button_rects, named_buttons }));
-
-        if open_schema {
-            self.open_schema_modal_for_active_tab();
-        }
-        match select {
-            Some(x) if x == usize::MAX - 1 => self.undo_steps(),
-            Some(usize::MAX) => self.redo_steps(),
-            Some(i) => {
-                self.selected_step = Some(i);
-                self.confirm_delete_step = None;
-            }
-            None => {}
-        }
-        if let Some(i) = do_edit {
-            self.edit_step_dialog(i);
-        }
-        if let Some(i) = do_up {
-            self.edit_steps("Step moved up.", |s| micro_parquet::steps_edit::move_up(s, i).map(Some));
-        }
-        if let Some(i) = do_down {
-            self.edit_steps("Step moved down.", |s| micro_parquet::steps_edit::move_down(s, i).map(Some));
-        }
-        if let Some(i) = do_skip {
-            self.edit_steps("Step turned on or off.", |s| micro_parquet::steps_edit::toggle_skip(s, i).map(|_| Some(i)));
-        }
-        if let Some(i) = do_dup {
-            self.edit_steps("Step duplicated.", |s| micro_parquet::steps_edit::duplicate_step(s, i).map(Some));
-        }
-        if let Some(i) = ask_delete {
-            self.confirm_delete_step = Some(i);
-        }
-        if cancel_delete {
-            self.confirm_delete_step = None;
-        }
-        if let Some(i) = do_delete {
-            self.edit_steps("Step deleted.", |s| micro_parquet::steps_edit::delete_step(s, i).map(|_| None));
-        }
-        if insert_filter {
-            self.insert_after = self.selected_step;
-            self.open_filter_editor(None, false);
-        }
-        if let Some(tool) = insert_tool {
-            self.insert_after = self.selected_step;
-            self.init_tool_defaults_from_active_tab();
-            self.active_tool = tool;
-        }
+        // v6 D6: the prototype's numbered cards
+        let ctx = ui.ctx().clone();
+        self.render_step_cards6(ui, panel_h, &ctx);
     }
 }
 
@@ -1182,21 +699,11 @@ pub enum RightTab {
     Steps,
     Column,
     Chart,
-    /// The placeholder pane of the Report view.
     Analytics,
 }
 
 impl RightTab {
     pub const ALL: [RightTab; 4] = [RightTab::Steps, RightTab::Column, RightTab::Chart, RightTab::Analytics];
-
-    /// The tabs a view lists (Analytics belongs to the Report view).
-    pub fn in_view(self, view: micro_parquet::workspace::View) -> bool {
-        use micro_parquet::workspace::View;
-        match self {
-            RightTab::Analytics => view == View::Report,
-            _ => true,
-        }
-    }
 
     /// The name the View menu and settings.json use.
     pub fn name(self) -> &'static str {

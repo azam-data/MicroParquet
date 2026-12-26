@@ -27,7 +27,6 @@ fn deposits() -> DataFrame {
 
 fn rig(name: &str, w: f32, h: f32, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let src = parquet_source(&app.paths.root_dir.clone(), "deposits", deposits());
     open_tab(&mut app, src, vec![]);
@@ -257,7 +256,6 @@ fn d1_write_shots() {
     for dark in [false, true] {
         for tab in RibbonTab::all() {
             let mut app = test_app("d1_shot");
-            app.use_shell6_rail = true;
             app.dark_mode = dark;
             let src = parquet_source(&app.paths.root_dir.clone(), "deposits", deposits());
             open_tab(&mut app, src, vec![]);

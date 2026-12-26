@@ -45,8 +45,6 @@ pub struct ChartState {
     /// "Reset colours" was clicked while the numbers were being calculated again: it is done when they arrive, on
     /// the names they have (the names of the old numbers are about to go).
     pub reset_colours: bool,
-    /// The chart tab the studio is editing (Phase 8 W5): its spec is the studio's, Update puts it back.
-    pub editing: Option<u64>,
     /// The "Filters on this chart" section: the tick list that is open (Phase 8 W10).
     pub filters_ui: crate::ui::chart_filters::ChartFilterState,
 }
@@ -105,7 +103,7 @@ pub struct ClosedSource {
 
 impl Default for ChartState {
     fn default() -> Self {
-        Self { spec: ChartSpec::default(), tab_id: None, tab_key: String::new(), data: None, error: None, busy: false, reset_colours: false, editing: None, token: 0, submitted: None, saved: String::new(), rects: ChartRects::default(), show_table: false, export_message: None, export_path_override: None, no_browser: false, copied_python: None, filters_ui: Default::default() }
+        Self { spec: ChartSpec::default(), tab_id: None, tab_key: String::new(), data: None, error: None, busy: false, reset_colours: false, token: 0, submitted: None, saved: String::new(), rects: ChartRects::default(), show_table: false, export_message: None, export_path_override: None, no_browser: false, copied_python: None, filters_ui: Default::default() }
     }
 }
 
@@ -433,84 +431,6 @@ impl MicroParquetApp {
         self.tabs.get(self.active_tab).is_some_and(|t| self.chart_tabs.contains_key(&t.id))
     }
 
-    /// What fills the main area while a chart tab is active: a Table / Chart toggle and Edit chart, a note when the
-    /// chart is frozen, its source is closed or it could not be calculated again, then the chart.
-    pub(crate) fn render_chart_main(&mut self, ui: &mut egui::Ui) {
-        let Some(id) = self.tabs.get(self.active_tab).map(|t| t.id) else { return };
-        let dark = self.dark_mode;
-        let tk = *theme::tokens(dark);
-        let mut edit = false;
-        let mut reopen = false;
-        let closed = self.chart_tabs.get(&id).and_then(|i| i.closed.clone());
-        let can_reopen = closed.as_ref().is_some_and(|c| self.chart_tab_can_reopen(c));
-        let drill_ctx = self.chart_tab_drill_ctx(id);
-        let mut chart_action: Option<crate::ui::chart_render::ChartAction> = None;
-        self.drill_rects.clear();
-        let Some(info) = self.chart_tabs.get_mut(&id) else { return };
-        let label = if info.show_table { format!("{}  Show chart", egui_phosphor::regular::CHART_BAR) } else { format!("{}  Table", egui_phosphor::regular::TABLE) };
-        ui.horizontal_wrapped(|ui| {
-            let b = ui.button(label);
-            if b.clicked() {
-                info.show_table = !info.show_table;
-            }
-            let e = ui.add_enabled(info.closed.is_none(), egui::Button::new(format!("{}  Edit chart", egui_phosphor::regular::PENCIL_SIMPLE)));
-            let e = if info.closed.is_some() { e.on_disabled_hover_text("The source tab is closed. Reopen it to edit this chart.") } else { e.on_hover_text("Open the chart in the studio on its source tab") };
-            edit = e.clicked();
-        });
-        // what the chart is made from, and what is wrong with it
-        if let Some(c) = &closed {
-            let msg = format!("The source tab '{}' is closed. Reopen it to edit or refresh this chart.", c.title);
-            ui.horizontal_wrapped(|ui| {
-                ui.add(egui::Label::new(egui::RichText::new(msg).color(tk.warning)).wrap());
-                if can_reopen && ui.button("Reopen").clicked() {
-                    reopen = true;
-                }
-            });
-        } else if info.source_tab.is_none() {
-            ui.add(egui::Label::new(egui::RichText::new(crate::ui::chart_tab::OLDER_VERSION_NOTE).color(tk.muted)).wrap());
-        }
-        if let Some(e) = &info.error {
-            ui.add(egui::Label::new(egui::RichText::new(format!("The chart could not be updated from its source tab, so it shows the last numbers: {}", e)).color(tk.danger)).wrap());
-        }
-        let dimmed = info.closed.is_some();
-        // W6: where the chart is in its drill, and the way back
-        let crumb = crate::ui::drill::drill_breadcrumb(ui, dark, &info.data.spec, &mut self.drill_rects);
-        ui.add_space(theme::SPACE_S);
-        let opts = micro_parquet::charts::layout::LayoutOpts { dark, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: false, colours: None };
-        if dimmed {
-            ui.set_opacity(theme::CHART_TAB_DIMMED_OPACITY);
-        }
-        if info.show_table {
-            crate::ui::chart_render::show_table(ui, &info.data, &opts);
-        } else {
-            let data = info.data.clone();
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let avail = ui.available_rect_before_wrap();
-                crate::ui::tile::page_canvas(ui, avail, dark);
-                let pad = micro_parquet::design::spacing::XS;
-                crate::ui::tile::card_frame(dark)
-                    .outer_margin(egui::epaint::MarginF32::same(pad))
-                    .inner_margin(egui::epaint::MarginF32::same(pad))
-                    .show(ui, |ui| {
-                        let h = ui.available_height().max(theme::CHART_MIN_H);
-                        chart_action = crate::ui::chart_render::show_chart_with(ui, egui::Id::unique(("chart_tab", id)), &data, &opts, Some(h), Some(&drill_ctx)).action;
-                    });
-            });
-        }
-        if let Some(depth) = crumb {
-            self.chart_tab_drill_to(id, Some(depth));
-        }
-        if let Some(a) = chart_action {
-            self.chart_tab_chart_action(id, a);
-        }
-        if edit {
-            self.edit_chart_tab(id);
-        }
-        if reopen {
-            self.chart_tab_reopen(id);
-        }
-    }
-
     /// The Chart tab of the side panel: the chart with a "Pop out" button (only where native windows
     /// work), or, while it is in its own window, a note with "Dock back".
     pub(crate) fn render_chart_tab(&mut self, ui: &mut egui::Ui) {
@@ -622,7 +542,6 @@ impl MicroParquetApp {
     /// The controls: the Phase 6 grid (category, series, aggregation, value, type, order, Top N, scale),
     /// the buttons, and the studio sections.
     fn chart_controls(&mut self, ui: &mut egui::Ui, rects: &mut ChartRects, acts: &mut StudioActions) {
-        self.chart_editing_banner(ui, rects);
         let Some(tab) = self.tabs.get(self.active_tab) else {
             return;
         };
@@ -1240,9 +1159,9 @@ impl MicroParquetApp {
     /// studio opens with it, every setting still editable); with several (or no) fitting templates the
     /// gallery's "Banking templates" is shown.
     pub(crate) fn chart_this_result(&mut self) {
-        // Q3b: in the new shell a plain table (not a tool's result) is charted as a new visual of it, on the Visuals page; before,
+        // Q3b: a plain table (not a tool's result) is charted as a new visual of it, on the Visuals page; before,
         // the button was dimmed there and did nothing
-        if self.use_shell6_rail && !self.active_is_result_tab() {
+        if !self.active_is_result_tab() {
             self.new_visual();
             return;
         }

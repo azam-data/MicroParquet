@@ -19,8 +19,7 @@ fn pack() -> Vec<PathBuf> {
 }
 
 fn rig(name: &str) -> Rig {
-    let mut app = crate::ui::tests::test_app(name);
-    app.use_shell6_rail = true;
+    let app = crate::ui::tests::test_app(name);
     let (ctx, input) = screen(1.25, 1536.0, 864.0);
     let mut rig = Rig { app, ctx, input, what: name.to_string() };
     rig.draw(2);

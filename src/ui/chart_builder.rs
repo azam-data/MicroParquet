@@ -63,7 +63,6 @@ impl MicroParquetApp {
         let mut close = !self.command_open && !esc_busy && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let can_pop = !ctx.embed_viewports();
         let tab_title = self.tabs.iter().find(|t| Some(t.id) == self.chart.tab_id).or_else(|| self.tabs.get(self.active_tab)).map(|t| t.title.clone()).unwrap_or_default();
-        let editing = self.chart.editing.is_some();
         let has_data = self.chart.data.is_some();
         let mut rects = ChartBuilderRects::default();
         let (mut forms, mut pop, mut create) = (false, false, false);
@@ -98,11 +97,9 @@ impl MicroParquetApp {
                 });
                 d.footer(|ui| {
                     ui.horizontal(|ui| {
-                        if !editing {
-                            let b = ui.add_enabled_ui(has_data, |ui| theme::primary_button(ui, "Open as chart tab")).inner.on_hover_text("Put this chart on a tab of its own, which dashboards and the report can use");
-                            rects.create = Some(b.rect);
-                            create = b.clicked();
-                        }
+                        let b = ui.add_enabled_ui(has_data, |ui| theme::primary_button(ui, "Open as chart tab")).inner.on_hover_text("Put this chart on a tab of its own, which dashboards and the report can use");
+                        rects.create = Some(b.rect);
+                        create = b.clicked();
                         let b = ui.button("Close");
                         rects.close = Some(b.rect);
                         if b.clicked() {
@@ -131,10 +128,6 @@ impl MicroParquetApp {
         if pop {
             self.chart_popped = true;
             self.chart_pop_requests += 1;
-            close = true;
-        }
-        // an edit of a chart tab that was updated or given up ends the dialog too
-        if editing && self.chart.editing.is_none() {
             close = true;
         }
         ModalOutcome { close, step: None }

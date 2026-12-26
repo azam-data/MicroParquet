@@ -66,59 +66,12 @@ pub(crate) fn rail_rect(rig: &Rig, v: View) -> egui::Rect {
     rig.app.ws.rail_rects.iter().find(|(x, _)| *x == v).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: the rail has {v:?}", rig.what))
 }
 
-/// The texts of the tab strip: what is painted between the top bar and the strip's bottom edge, right of the rail.
-fn strip_texts(p: &Painted) -> Vec<String> {
-    p.boxes.iter().filter(|(_, b)| b.top() >= theme::TOP_BAR_H - 0.5 && b.bottom() <= theme::TOP_BAR_H + theme::TAB_STRIP_H + 0.5 && b.left() >= theme::RAIL_W - 0.5).map(|(t, _)| t.clone()).collect()
-}
-
-fn has_text(texts: &[String], what: &str) -> bool {
-    texts.iter().any(|t| t.trim_start_matches(|c: char| !c.is_alphanumeric()).starts_with(what))
-}
-
 fn click_name(rig: &mut Rig, list: &[(String, egui::Rect)], name: &str) -> Painted {
     let r = rect_in(list, name, &rig.what.clone());
     rig.click_later(r.center())
 }
 
 // ------------------------------------------------------------------------------------------------ the rail and the views
-
-#[test]
-fn ui1_the_rail_switches_views_and_each_view_lists_its_own_tabs_at_three_sizes() {
-    for (ppp, w, h) in SIZES3 {
-        let mut rig = rig_ui("ui1_rail", ppp, w, h);
-        let what = rig.what.clone();
-        // the chart made from the Data view opened in Report
-        assert_eq!(rig.app.view(), View::Report, "{what}: the chart tab became active, so the view followed it");
-        let p = rig.draw(3);
-        let strip = strip_texts(&p);
-        assert!(has_text(&strip, "Chart:") && has_text(&strip, "Other by region"), "{what}: Report lists the chart tab and the pivot tab: {strip:?}");
-        assert!(!has_text(&strip, "Book") && !has_text(&strip, "Other") || has_text(&strip, "Other by region"), "{what}: Report does not list the plain tables: {strip:?}");
-        assert!(!strip.iter().any(|t| t.trim() == "Book"), "{what}: no 'Book' in Report: {strip:?}");
-        // the rail: three buttons, the active one is Report, none outside the rail's column or overlapping
-        assert_eq!(rig.app.ws.rail_rects.len(), 4, "{what}: Report, Dashboard, Data, Model");
-        for (_, r) in &rig.app.ws.rail_rects {
-            assert!(r.left() >= -0.5 && r.right() <= theme::RAIL_W + 0.5 && r.top() >= theme::TOP_BAR_H - 0.5, "{what}: a rail button {r:?} is inside the rail column");
-        }
-        // Data lists every table tab and no chart tab
-        let r = rail_rect(&rig, View::Data);
-        let p = rig.click_later(r.center());
-        assert_eq!(rig.app.view(), View::Data, "{what}: a click on Data");
-        let strip = strip_texts(&p);
-        assert!(has_text(&strip, "Book") && has_text(&strip, "Other"), "{what}: Data lists the tables: {strip:?}");
-        assert!(!has_text(&strip, "Chart:"), "{what}: Data lists no chart tab: {strip:?}");
-        assert!(rig.app.active_tab_in_view(), "{what}: the active tab is one of Data's");
-        // Model has no tab strip
-        let r = rail_rect(&rig, View::Model);
-        let p = rig.click_later(r.center());
-        assert_eq!(rig.app.view(), View::Model, "{what}");
-        assert!(strip_texts(&p).iter().all(|t| !has_text(&[t.clone()], "Book")), "{what}: Model has no tab strip");
-        // back to Report by the command (Ctrl+K "Go to the Report view")
-        rig.app.run_command(&rig.ctx.clone(), CommandId::GoVisuals);
-        rig.draw(3);
-        assert_eq!(rig.app.view(), View::Report, "{what}");
-        assert!(rig.app.active_tab_in_view(), "{what}: a view that does not list the active tab shows one of its own");
-    }
-}
 
 #[test]
 fn ui2_a_banking_command_takes_the_window_to_the_data_view_and_a_command_that_cannot_run_leaves_it_where_it_was() {
@@ -143,53 +96,10 @@ fn ui2_a_banking_command_takes_the_window_to_the_data_view_and_a_command_that_ca
     let _ = input;
 }
 
-#[test]
-fn ui3_send_to_report_shows_a_table_in_both_views_and_remove_takes_it_out_again() {
-    let mut rig = rig_ui("ui3_send", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
-    let what = rig.what.clone();
-    rig.app.switch_view(View::Data);
-    let book_idx = rig.app.tabs.iter().position(|t| t.title == "Book").expect("Book");
-    rig.app.active_tab = book_idx;
-    rig.draw(3);
-    let id = rig.app.tabs[book_idx].id;
-    // the button is on the Data bar and sends the active table
-    assert!(micro_parquet::workspace::view_bar(View::Data).iter().any(|(b, _)| *b == micro_parquet::workspace::BarItem::Cmd(CommandId::SendToReport)), "{what}: the Data bar has Send to report");
-    assert!(!micro_parquet::workspace::view_bar(View::Report).iter().any(|(b, _)| *b == micro_parquet::workspace::BarItem::Cmd(CommandId::SendToReport)), "{what}: and the Report bar does not");
-    rig.app.run_command(&rig.ctx.clone(), CommandId::SendToReport);
-    let p = rig.draw(3);
-    assert!(rig.app.project.report_ids.contains(&id), "{what}");
-    assert_eq!(rig.app.view(), View::Report, "{what}: sending goes to the report");
-    assert!(has_text(&strip_texts(&p), "Book"), "{what}: Book is listed in Report now: {:?}", strip_texts(&p));
-    assert!(rig.app.status_message.contains("Sent 'Book' to the Report view"), "{what}: {}", rig.app.status_message);
-    // still in Data too
-    rig.app.switch_view(View::Data);
-    assert!(rig.app.tab_visible_in(View::Data, book_idx), "{what}");
-    // sending it again, or sending a pivot, says it is there already and changes nothing
-    rig.app.run_command(&rig.ctx.clone(), CommandId::SendToReport);
-    assert!(rig.app.status_message.contains("already in the Report view"), "{what}: {}", rig.app.status_message);
-    assert_eq!(rig.app.project.report_ids.len(), 1, "{what}");
-    // removing it
-    rig.app.remove_from_report(book_idx);
-    assert!(!rig.app.tab_visible_in(View::Report, book_idx), "{what}: gone from Report");
-    assert!(rig.app.tab_visible_in(View::Data, book_idx), "{what}: still in Data");
-}
-
-#[test]
-fn ui4_a_tab_that_is_sent_is_part_of_the_project_and_changes_what_would_be_saved() {
-    let mut rig = rig_ui("ui4_fp", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
-    let book_idx = rig.app.tabs.iter().position(|t| t.title == "Book").expect("Book");
-    rig.app.active_tab = book_idx;
-    let before = rig.app.project_fingerprint();
-    rig.app.send_to_report();
-    assert_ne!(rig.app.project_fingerprint(), before, "a project with a sent tab has changes to save");
-    rig.app.remove_from_report(book_idx);
-    assert_eq!(rig.app.project_fingerprint(), before, "and none once it is taken out again (a project with no sent tab hashes as before)");
-}
-
 // ------------------------------------------------------------------------------------------------ empty screens
 
 #[test]
-fn ui5_every_empty_view_says_what_to_do_and_its_buttons_work() {
+fn ui5_the_empty_data_page_says_what_to_do_and_its_buttons_work() {
     for (ppp, w, h) in SIZES3 {
         let mut app = test_app("ui5_hints");
         let (ctx, input) = screen(ppp, w, h);
@@ -203,21 +113,15 @@ fn ui5_every_empty_view_says_what_to_do_and_its_buttons_work() {
         assert_eq!(names, vec!["Open file\u{2026}", "Stack files\u{2026}", "Batch convert\u{2026}"], "{what}");
         let old: Vec<(String, egui::Rect)> = rig.ctx.data(|d| d.get_temp(egui::Id::unique("empty_state_rects"))).unwrap_or_default();
         assert_eq!(old.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), vec!["open", "stack", "batch"], "{what}");
+        let rail = rail_rect(&rig, View::Data).right() - 0.5;
         for (_, r) in &rig.app.ws.hint_rects {
-            assert!(r.left() >= theme::RAIL_W && r.right() <= rig.ctx.content_rect().right() && r.bottom() <= rig.ctx.content_rect().bottom(), "{what}: a card button {r:?} is inside the window");
+            assert!(r.left() >= rail && r.right() <= rig.ctx.content_rect().right() && r.bottom() <= rig.ctx.content_rect().bottom(), "{what}: a card button {r:?} is inside the window");
         }
         // Stack opens the stack dialog
         let list = rig.app.ws.hint_rects.clone();
         click_name(&mut rig, &list, "Stack files\u{2026}");
         assert_eq!(rig.app.active_tool, ActiveToolModal::StackFiles, "{what}");
         rig.app.active_tool = ActiveToolModal::None;
-        // Report with no data points to the Data view; Go to Data goes there
-        rig.app.switch_view(View::Report);
-        rig.draw(3);
-        assert!(rig.app.ws.hint_rects.iter().any(|(n, _)| n == "Go to Data"), "{what}: {:?}", rig.app.ws.hint_rects);
-        let list = rig.app.ws.hint_rects.clone();
-        click_name(&mut rig, &list, "Go to Data");
-        assert_eq!(rig.app.view(), View::Data, "{what}");
         // v6 M1: the Model page has no empty screen: it draws the open tables and its set-up (src/ui/v6_m1_tests.rs)
     }
 }
@@ -232,7 +136,8 @@ fn ui6_the_empty_search_lists_what_you_used_last_first_then_every_action_and_typ
     rig.app.recent_commands = vec![CommandId::Pivot, CommandId::Sort];
     rig.app.open_command_palette();
     let p = rig.draw(4);
-    let texts: Vec<String> = p.boxes.iter().map(|(t, _)| t.clone()).collect();
+    let area = rig.ctx.memory(|m| m.area_rect(egui::Id::unique("command_palette"))).expect("the search was drawn");
+    let texts: Vec<String> = p.boxes.iter().filter(|(_, b)| area.contains_rect(*b)).map(|(t, _)| t.clone()).collect();
     let pivot = texts.iter().position(|t| t.contains("Pivot")).expect("pivot is listed");
     let sort = texts.iter().position(|t| t.contains("Sort")).expect("sort is listed");
     assert!(pivot < sort, "{what}: the recent commands come first, newest first: {:?}", texts.iter().take(12).collect::<Vec<_>>());
@@ -250,15 +155,12 @@ fn ui6_the_empty_search_lists_what_you_used_last_first_then_every_action_and_typ
     let p = rig.draw(3);
     assert!(p.boxes.iter().any(|(t, _)| t.contains("No matching commands for \"zzzz\"")), "{what}: says nothing matches");
     rig.app.command_query.clear();
-    // the box in the bar is wide and says what it searches
-    let bar = { rig.draw(2); rig.app.ws.bar_rects.clone() };
-    assert!(rect_in(&bar, "Search", &what).width() >= theme::SEARCH_MIN_W, "{what}");
 }
 
 // ------------------------------------------------------------------------------------------------ Settings
 
 #[test]
-fn ui7_one_settings_dialog_holds_units_calendar_and_toolbar_choices_and_saves_the_calendar() {
+fn ui7_one_settings_dialog_holds_units_and_calendar_choices_and_opens_the_as_of_date() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig_ui("ui7_settings", ppp, w, h);
         let what = rig.what.clone();
@@ -278,16 +180,8 @@ fn ui7_one_settings_dialog_holds_units_calendar_and_toolbar_choices_and_saves_th
         for n in ["Fiscal year starts", "Week starts"] {
             assert!(list.iter().any(|(t, _)| t == n), "{what}: Calendar has '{n}'");
         }
-        // Toolbar: switching a button off removes it from the Data bar
         rig.app.switch_view(View::Data);
-        let list = rig.app.ws.settings_rects.clone();
-        click_name(&mut rig, &list, "Toolbar & panels");
         rig.draw(2);
-        let list = rig.app.ws.settings_rects.clone();
-        click_name(&mut rig, &list, "Button Batch");
-        assert!(rig.app.settings.toolbar_hidden.iter().any(|n| n == "Batch"), "{what}");
-        let bar = { rig.draw(2); rig.app.ws.bar_rects.clone() };
-        assert!(!bar.iter().any(|(n, _)| n == "Batch"), "{what}: the Batch button is off the bar");
         // the as-of section opens the set-up at its step
         let list = rig.app.ws.settings_rects.clone();
         click_name(&mut rig, &list, "As-of date");
@@ -301,20 +195,7 @@ fn ui7_one_settings_dialog_holds_units_calendar_and_toolbar_choices_and_saves_th
         assert!(!rig.app.ws.settings_open, "{what}: the dialog closed");
         assert_eq!(rig.app.active_tool, ActiveToolModal::ModelAsOf, "{what}");
         assert_eq!(rig.app.view(), View::Data, "{what}");
-        rig.app.settings.toolbar_hidden.clear();
     }
-}
-
-#[test]
-fn ui8_the_view_menus_are_gone_from_the_bar_and_settings_has_the_theme_and_zoom() {
-    let mut rig = rig_ui("ui8_menus", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
-    let bar = { rig.draw(2); rig.app.ws.bar_rects.clone() };
-    let names: Vec<&str> = bar.iter().map(|(n, _)| n.as_str()).collect();
-    for gone in ["Edit", "View", "Banking", "Charts", "Export", "Model"] {
-        assert!(!names.contains(&gone), "{gone} is not a menu of the bar any more: {names:?}");
-    }
-    assert!(names.contains(&"File") && names.contains(&"Settings") && names.contains(&"Help"), "{names:?}");
-    let _ = &mut rig;
 }
 
 // ------------------------------------------------------------------------------------------------ the model's set-up
@@ -361,17 +242,13 @@ fn ui9_the_model_setup_is_one_window_with_a_strip_of_steps_and_back_and_next() {
 // ------------------------------------------------------------------------------------------------ the right panel
 
 #[test]
-fn ui11_the_right_panel_has_analytics_in_report_only_and_the_analytics_pane_changes_nothing() {
+fn ui11_the_right_panel_has_analytics_and_the_analytics_pane_changes_nothing() {
     let mut rig = rig_ui("ui11_panel", SIZES3[0].0, SIZES3[0].1, SIZES3[0].2);
     let what = rig.what.clone();
-    rig.app.switch_view(View::Report);
-    let report: Vec<&str> = rig.app.visible_side_tabs().iter().map(|t| t.name()).collect();
-    assert!(report.contains(&"Analytics") && !report.contains(&"SQL"), "{what}: {report:?}");
     rig.app.switch_view(View::Data);
     let data: Vec<&str> = rig.app.visible_side_tabs().iter().map(|t| t.name()).collect();
-    assert!(data.contains(&"Chart") && !data.contains(&"SQL") && !data.contains(&"Analytics"), "{what}: v6 P2, the SQL tab is gone: {data:?}");
+    assert!(data.contains(&"Chart") && data.contains(&"Analytics") && !data.contains(&"SQL"), "{what}: v6 P2, the SQL tab is gone: {data:?}");
     // Analytics: the four placeholders, drawn, and no step or setting changed by showing it
-    rig.app.switch_view(View::Report);
     let steps_before: Vec<usize> = rig.app.tabs.iter().map(|t| t.steps.len()).collect();
     rig.app.run_command(&rig.ctx.clone(), CommandId::ToggleAnalytics);
     rig.app.right_tab = crate::ui::steps::RightTab::Analytics;
@@ -408,8 +285,9 @@ fn ui12_the_dashboard_bar_holds_the_prototypes_controls_in_one_row_and_export_op
         let list = dash_rects(&rig);
         let names = ["Bookmarks", "Bookmark", "Aspect", "Layout", "Templates", "Auto-Explore", "Export", "Present", "Add filter"];
         let row = names.map(|n| rect_in(&list, n, &what));
+        let rail = rail_rect(&rig, View::Data).right() - 0.5;
         for r in row {
-            assert!(r.right() <= rig.ctx.content_rect().right() + 0.5 && r.left() >= theme::RAIL_W - 0.5, "{what}: {r:?}");
+            assert!(r.right() <= rig.ctx.content_rect().right() + 0.5 && r.left() >= rail, "{what}: {r:?}");
         }
         assert!(row.windows(2).all(|p| (p[0].center().y - p[1].center().y).abs() < 2.0), "{what}: one row");
         assert!(row.windows(2).all(|p| !p[0].intersects(p[1].shrink(0.5))), "{what}: nothing overlaps");

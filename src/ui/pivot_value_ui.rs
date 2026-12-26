@@ -1,4 +1,4 @@
-//! The settings of one pivot value, shared by the pivot dialog (Classic layout) and the Pivots page's Value Settings box (v6):
+//! The settings of one pivot value, shared by the pivot dialog (a saved pivot's re-run) and the Pivots page's Value Settings box (v6):
 //! the aggregations a field can have, the time options of a time aggregation, and how a changed choice is written back.
 
 use crate::ui::prelude::*;

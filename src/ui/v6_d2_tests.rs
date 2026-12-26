@@ -22,7 +22,6 @@ fn deposits() -> DataFrame {
 
 fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let src = parquet_source(&app.paths.root_dir.clone(), "deposits", deposits());
     open_tab(&mut app, src, vec![]);

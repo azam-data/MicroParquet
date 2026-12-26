@@ -8,7 +8,6 @@ use micro_parquet::design::{derive_palette, Rgb, ThemeSpec};
 
 fn rig(name: &str, folded: bool) -> (MicroParquetApp, egui::Context, egui::RawInput) {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.shell6.rail_collapsed = folded;
     let src = parquet_source(&app.paths.root_dir.clone(), "loans", crate::ui::ds0_harness::canonical_frame());
     open_tab(&mut app, src, vec![]);

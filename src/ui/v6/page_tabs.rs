@@ -1,8 +1,9 @@
 //! v6: what the tab bars of the Pivots and Visuals pages share. A tab is renamed in place (double-click, or right-click ▸ Rename),
-//! and its right-click menu has Rename and Delete. The new name goes through `rename_tab`, the one change path (undo and the step
+//! and its right-click menu has Rename and Delete, and on a pivot what a table's menu has too (nickname, duplicate, its run). The new name goes through `rename_tab`, the one change path (undo and the step
 //! log); dashboard cards and report blocks keep finding the tab, because they name it by its project key, not by its title.
 
 use crate::ui::prelude::*;
+use crate::ui::tabs::TabPick;
 
 /// The wording of the tab menu, in one place.
 pub mod words {
@@ -16,10 +17,13 @@ pub mod words {
 pub(crate) enum TabMenuPick {
     Rename,
     Delete,
+    /// One of the page's own entries.
+    More(TabPick),
 }
 
-/// The right-click menu of a page tab; none in Viewer mode (`can_edit` false).
-pub(crate) fn tab_menu(resp: &egui::Response, can_edit: bool) -> Option<TabMenuPick> {
+/// The right-click menu of a page tab, with the page's own entries (text, tip, what it does) between Rename and Delete; none in
+/// Viewer mode (`can_edit` false).
+pub(crate) fn tab_menu(resp: &egui::Response, can_edit: bool, more: &[(&str, &str, TabPick)]) -> Option<TabMenuPick> {
     let mut pick = None;
     if !can_edit {
         return None;
@@ -28,6 +32,12 @@ pub(crate) fn tab_menu(resp: &egui::Response, can_edit: bool) -> Option<TabMenuP
         if ui.button(words::RENAME).clicked() {
             pick = Some(TabMenuPick::Rename);
             ui.close();
+        }
+        for (text, tip, what) in more {
+            if ui.button(*text).on_hover_text(*tip).clicked() {
+                pick = Some(TabMenuPick::More(*what));
+                ui.close();
+            }
         }
         if ui.button(words::DELETE).clicked() {
             pick = Some(TabMenuPick::Delete);
@@ -46,7 +56,7 @@ impl MicroParquetApp {
     /// Starts renaming the tab `id` in place.
     pub(crate) fn start_tab_rename(&mut self, id: u64) {
         if let Some(idx) = self.tab_position(id) {
-            self.apply_tab_pick(crate::ui::tabs::TabPick::Rename(idx));
+            self.apply_tab_pick(TabPick::Rename(idx));
         }
     }
 

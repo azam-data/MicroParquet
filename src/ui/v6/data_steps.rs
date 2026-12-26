@@ -131,7 +131,7 @@ impl MicroParquetApp {
                 act = Some(CardAct::Pipeline);
             }
         });
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("steps_report"), crate::ui::steps::StepsReport { inner: egui::Rect::NOTHING, rows: Vec::new(), cards: card_rects, buttons: Vec::new(), named_buttons: named }));
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("steps_report"), crate::ui::steps::StepsReport { cards: card_rects, named_buttons: named }));
         match act {
             Some(CardAct::Select(i)) => {
                 self.selected_step = if self.selected_step == Some(i) { None } else { Some(i) };

@@ -1,5 +1,5 @@
 //! v6 Q2: pivots are made and built on the Pivots page. "+ New Pivot" (and Group By, Ctrl+K) makes "Pivot N" there instead of
-//! opening the Classic dialog; the chips open the prototype's boxes; a pivot is not a Data page table; a pivot is renamed and
+//! opening the old dialog; the chips open the prototype's boxes; a pivot is not a Data page table; a pivot is renamed and
 //! deleted from its own tab bar, and a dashboard card keeps finding it after a rename and after the project is saved and reopened.
 //! Every test presses the real buttons. `Q2_WRITE_SHOTS=1` writes pictures to `target/v6-q2-shots/<edition>/`.
 
@@ -39,7 +39,6 @@ fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
 /// The deposits table open in a project, the new shell on the Pivots page with no pivot yet.
 fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     app.shell6.rail_collapsed = true;
     app.num_format = NumberDisplayFormat::BdtMillion;
@@ -90,7 +89,7 @@ fn press_pill(r: &mut Rig, letter: char, field: &str) {
 fn q2_new_pivot_makes_a_pivot_on_the_page_not_the_old_dialog() {
     let mut r = rig("q2_new", false);
     new_pivot(&mut r);
-    assert_eq!(r.app.active_tool, ActiveToolModal::None, "the Classic pivot dialog does not open");
+    assert_eq!(r.app.active_tool, ActiveToolModal::None, "the old pivot dialog does not open");
     assert!(!r.app.pivot_builder.open);
     assert_eq!(r.app.shell6.active_panel, Panel6::Pivots);
     let t = &r.app.tabs[r.app.active_tab];
@@ -244,6 +243,44 @@ fn q2_a_pivot_is_renamed_on_its_tab_and_its_dashboard_card_still_finds_it_after_
     assert!(r.app.tab_is_pivot(i) && !r.app.visible_tab_indexes(View::Data).contains(&i), "a pivot, on the Pivots page only");
     let new_key = r.app.project.keys.get(&t.id).cloned().expect("its key");
     assert_eq!(card_key(&r), Some(new_key), "the dashboard card finds the pivot after reopening");
+}
+
+/// What only the old tab strip offered: a pivot's tab gives a nickname, a copy, its tool again and Save run.
+#[test]
+fn q2_a_pivot_tabs_menu_duplicates_saves_and_re_runs_the_pivot() {
+    use crate::ui::tabs::words as tw;
+    let mut r = rig("q2_menu", false);
+    new_pivot(&mut r);
+    let pick = |r: &mut Rig, tab: &str, item: &str| {
+        r.draw(3);
+        let at = rect(r, tab);
+        let p = crate::ui::render_tests_p8::right_click(r, at.center());
+        for n in [crate::ui::v6::nicknames::words::MENU, tw::DUPLICATE, tw::RERUN, tw::SAVE_RUN] {
+            assert!(p.boxes.iter().any(|(t, _)| t == n), "the menu lists '{n}'");
+        }
+        let b = p.boxes.iter().rev().find(|(t, _)| t == item).map(|(_, b)| *b).expect("the entry");
+        crate::ui::render_tests_p8::click_rect(r, b);
+    };
+    let n = r.app.tabs.len();
+    pick(&mut r, "Pivot Pivot 1", tw::DUPLICATE);
+    pump(&mut r, "the copy", &|r| r.app.tabs.len() == n + 1 && !r.app.jobs.any_busy());
+    assert!(r.app.tab_is_pivot(r.app.active_tab) && r.app.shell6.active_panel == Panel6::Pivots, "the copy is a pivot on the Pivots page");
+    let first = r.app.tabs.iter().position(|t| t.title == "Pivot 1").expect("the first pivot");
+    r.app.active_tab = first;
+    pick(&mut r, "Pivot Pivot 1", tw::SAVE_RUN);
+    assert_eq!(r.app.active_tool, ActiveToolModal::SaveRun);
+    r.app.active_tool = ActiveToolModal::None;
+    // Re-run with changes: the pivot dialog, filled; what it makes opens on the Pivots page
+    pick(&mut r, "Pivot Pivot 1", tw::RERUN);
+    assert_eq!(r.app.active_tool, ActiveToolModal::PivotBuilder, "{}", r.app.status_message);
+    r.draw(6);
+    assert_eq!(r.app.pivot_builder.spec.rows, ["Segment"]);
+    let create = r.app.pivot_builder.rects.buttons.iter().find(|(n, _)| n == "Create pivot tab").map(|(_, b)| *b).expect("the dialog's button");
+    crate::ui::render_tests_p8::click_rect(&mut r, create);
+    pump(&mut r, "the new pivot", &|r| r.app.tabs.len() == n + 2 && !r.app.jobs.any_busy());
+    r.draw(3);
+    assert!(r.app.tab_is_pivot(r.app.active_tab), "the new pivot is in view");
+    assert_eq!(r.app.shell6.active_panel, Panel6::Pivots, "on the Pivots page");
 }
 
 #[test]

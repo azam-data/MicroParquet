@@ -106,7 +106,6 @@ pub mod steps;
 pub mod table;
 pub mod tabs;
 pub mod tile;
-pub mod top_bar;
 pub mod v6;
 pub mod value_picker;
 pub mod zoom;
@@ -338,7 +337,6 @@ pub mod theme_pivots;
 pub mod theme_report;
 pub mod theme_slides;
 pub mod theme_sources;
-pub mod theme_steps;
 pub mod theme_steplog;
 pub mod theme_visuals;
 

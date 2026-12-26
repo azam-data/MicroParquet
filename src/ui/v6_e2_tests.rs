@@ -11,7 +11,6 @@ use polars::prelude::{NamedFrom, Series};
 
 pub(super) fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let df = DataFrame::new(vec![
         Series::new("Branch".into(), &["Gulshan", "Motijheel", "Agrabad"]).into(),
