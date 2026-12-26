@@ -10,7 +10,7 @@ between the cores, it took row group 1, 2, 3… of the *file* for every batch, i
 |---|---|---|
 | Streamed | the file has more row groups than the computer has cores | the row count and total of a table, exports to Parquet and CSV (also one file per branch), formula measures, Burst PDF |
 | A range of rows | the range starts after the first row group, and there are more row groups than columns read or than cores | pages of the grid, Keep rows (a range, the last rows), `LIMIT … OFFSET` in SQL |
-| All at once | never | pivots, charts, other SQL, Excel exports, Python tables |
+| All at once | never | pivots, charts, KPI cards, other SQL, Excel exports, Python tables |
 
 A CSV, and a Parquet file written from a CSV, were always right. The fault is in every release from v1.6.0 to v1.14.0.
 
