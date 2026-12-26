@@ -42,6 +42,8 @@ pub(crate) enum Kind {
 #[derive(Clone, Debug)]
 pub(crate) struct StepEditor {
     pub kind: Kind,
+    /// The Python editor in cells (a notebook) instead of one script.
+    pub notebook: bool,
     /// E4: Ctrl+Enter was pressed in the SQL editor this frame.
     pub run_now: bool,
     /// E4: the SQL editor's snippets (made from the open table).
@@ -76,13 +78,17 @@ pub(crate) struct StepEditor {
     /// The saved code list: the row being renamed and its new name, and the row that asks whether to delete.
     pub renaming: Option<(String, String)>,
     pub deleting: Option<String>,
+    /// What Save said, shown under the list until the text (as it was then) changes.
+    pub said: Option<(String, String)>,
+    /// The table a notebook cell showed, sent on now: the new one is held against it.
+    pub sent: Option<micro_parquet::sql_run::SqlPreview>,
     /// What the result pane says before a run.
     pub first_pane: Pane,
 }
 
 impl StepEditor {
     pub(crate) fn new(kind: Kind, text: String) -> Self {
-        StepEditor { kind, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None, numbers: Default::default(), note: None, draft: String::new(), table: Default::default(), renaming: None, deleting: None, first_pane: Pane::Intro }
+        StepEditor { kind, notebook: false, run_now: false, snippets: Vec::new(), page: "All".to_string(), shown: text.clone(), text, helper: true, pane: Pane::Intro, res_w: t::SLOG_RES_W, ref_h: t::SLOG_REF_H, guide: false, guide_cmd: None, ac: None, ac_pick: 0, ac_off: None, job: None, py_chart: None, numbers: Default::default(), note: None, draft: String::new(), table: Default::default(), renaming: None, deleting: None, said: None, sent: None, first_pane: Pane::Intro }
     }
 
     /// Unsaved text matters only in the step log editor; the other two keep their code in the project when they close.
@@ -127,6 +133,23 @@ pub(crate) enum Act {
     /// The saved code list's buttons, and the notebook's.
     Code(super::saved_code::CodeAct),
     Notebook(super::notebook::NbAct),
+    /// Script (false) or Notebook (true).
+    Style(bool),
+    /// The notebook's code cells as a new script.
+    ToScript,
+    /// Give this table a nickname.
+    Nickname(u64),
+    /// The message over the cells was read.
+    CloseMessage,
+}
+
+/// The tables the helper lists: what the code can read (how it names each, and its columns; the open table first), the open
+/// table's own nickname, and the open tables it can't read yet.
+#[derive(Default)]
+pub(super) struct EditorTables {
+    pub list: Vec<(String, Vec<String>)>,
+    pub own: Option<String>,
+    pub unnamed: Vec<(u64, String)>,
 }
 
 const KEYWORDS: &[&str] = &["Table", "Text", "Data", "Bank", "Step", "Check", "Model", "Measure", "Pivot", "Visual", "Kpi", "Dashboard", "Report"];
@@ -481,6 +504,14 @@ impl MicroParquetApp {
                 Act::Insert(s) => self.step_editor_insert(ctx, &s),
                 Act::Code(a) => self.code_act(a),
                 Act::Notebook(a) => self.notebook_act(ctx, a),
+                Act::Style(notebook) => self.code_style(notebook),
+                Act::ToScript => self.code_to_script(),
+                Act::Nickname(id) => self.open_nickname(id),
+                Act::CloseMessage => {
+                    if let Some(e) = self.shell6.step_editor.as_mut() {
+                        e.pane = e.first_pane.clone();
+                    }
+                }
                 other if ed.kind == Kind::Sql => self.sql_editor_act(ctx, &other, &ed.text),
                 Act::Cancel => {
                     self.python_editor_act(ctx, &Act::Cancel, &ed.text);
@@ -539,14 +570,14 @@ impl MicroParquetApp {
             }
             Act::Insert(s) => self.step_editor_insert(ctx, &s),
             Act::Paste => {}
-            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart | Act::PythonHelp | Act::ExportJupyter | Act::Code(_) | Act::Notebook(_) => {}
+            Act::Run | Act::SaveStep | Act::OpenTab | Act::ImportSql | Act::ExportSql | Act::Cancel | Act::SaveChart | Act::PythonHelp | Act::ExportJupyter | Act::Code(_) | Act::Notebook(_) | Act::Style(_) | Act::ToScript | Act::Nickname(_) | Act::CloseMessage => {}
         }
     }
 
     /// Puts `s` in the text at the cursor.
     fn step_editor_insert(&mut self, ctx: &egui::Context, s: &str) {
         if let Some(e) = self.shell6.step_editor.as_mut() {
-            if let (Kind::Python, Some(nb)) = (e.kind, self.shell6.notebook.as_mut()) {
+            if let (true, Some(nb)) = (e.notebook, self.shell6.notebook.as_mut()) {
                 nb.insert(ctx, s);
                 e.text = nb.script();
                 return;
@@ -578,23 +609,11 @@ impl MicroParquetApp {
             .inner;
         let size = egui::vec2((screen.width() * t::SLOG_W_FRAC).min(screen.width() - 2.0 * t::SLOG_SCRIM_PAD), (screen.height() * t::SLOG_H_FRAC).min(screen.height() - 2.0 * t::SLOG_SCRIM_PAD));
         let rect = egui::Rect::from_center_size(screen.center(), size);
+        let tables = self.editor_tables();
         let Some(mut ed) = self.shell6.step_editor.take() else { return };
-        let columns: Vec<(String, Vec<String>)> = if ed.kind != Kind::Steps {
-            // the query (or script) sees the open table, called self (or df), and every table linked in the Model by its
-            // tab name (v6 G2)
-            let name = if ed.kind == Kind::Sql { "self" } else { "df" };
-            let mut v: Vec<(String, Vec<String>)> = self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| (name.to_string(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect())).into_iter().collect();
-            for (title, cols) in self.linked_tables_for_editor() {
-                let shown = if ed.kind == Kind::Sql { super::sql_editor::sql_table_name(&title) } else { format!("pivotry.table(\"{title}\")") };
-                v.push((shown, cols));
-            }
-            v
-        } else {
-            self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| (t.title.clone(), t.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect())).collect()
-        };
         let counts = slog::page_counts(&self.project.step_log);
-        let codes = (ed.kind != Kind::Steps && ed.py_chart.is_none()).then(|| self.code_list(ed.kind));
-        let mut nb = (ed.kind == Kind::Python).then(|| self.shell6.notebook.take().unwrap_or_default());
+        let codes = (ed.kind != Kind::Steps && ed.py_chart.is_none()).then(|| self.code_list(&ed));
+        let mut nb = ed.notebook.then(|| self.shell6.notebook.take().unwrap_or_default());
         if let Some(nb) = &mut nb {
             nb.read(&ed.text);
             nb.poll();
@@ -609,7 +628,7 @@ impl MicroParquetApp {
             let bar = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), t::SLOG_BAR_H));
             toolbar(ui, bar, &ed, &m, &mut acts, &mut rects);
             let body = egui::Rect::from_min_max(egui::pos2(rect.left(), bar.bottom()), rect.max);
-            body_ui(ui, body, &mut ed, nb.as_mut(), codes.as_ref(), &counts, &columns, &m, &mut acts, &mut rects);
+            body_ui(ui, body, &mut ed, nb.as_mut(), codes.as_ref(), &counts, &tables, &m, &mut acts, &mut rects);
         });
         if let Some(mut nb) = nb {
             ed.text = nb.script();
@@ -623,6 +642,12 @@ impl MicroParquetApp {
         }
         self.shell6.step_editor_rects = rects;
         self.shell6.step_editor = Some(ed);
+        // a name being typed is kept before what the click asked for; closing comes last
+        acts.sort_by_key(|a| match a {
+            Act::Code(super::saved_code::CodeAct::Rename(..)) => 0,
+            Act::Close => 2,
+            _ => 1,
+        });
         for a in acts {
             self.step_editor_act(ctx, a);
         }
@@ -643,13 +668,12 @@ fn read_clipboard_text() -> Result<String, &'static str> {
 fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&'static str>)>> {
     if ed.kind == Kind::Python {
         use crate::ui::v6::words::pyeditor as y;
-        let run = if ed.job.is_some() { Some((y::CANCEL, Look::Primary, Act::Cancel, None)) } else { Some((y::RUN, Look::Primary, Act::Run, None)) };
-        // v6 P3: on a Python chart, Save Chart keeps the script; elsewhere the script is kept as a step or as a new chart
-        let keep = if ed.py_chart.is_some() { vec![Some((y::SAVE_CHART, Look::Plain, Act::SaveChart, None))] } else { vec![Some((y::SAVE_STEP, Look::Plain, Act::SaveStep, None)), Some((y::SAVE_AS_CHART, Look::Plain, Act::SaveChart, None))] };
-        let mut v = vec![
-            Some((y::IMPORT, Look::Plain, Act::ImportSql, None)),
-            Some((y::EXPORT, Look::Plain, Act::ExportSql, None)),
-            Some((y::EXPORT_JUPYTER, Look::Plain, Act::ExportJupyter, None)),
+        let cancel = Some((y::CANCEL, Look::Primary, Act::Cancel, None));
+        let mut v = vec![Some((y::IMPORT, Look::Plain, Act::ImportSql, None)), Some((y::EXPORT, Look::Plain, Act::ExportSql, None))];
+        if ed.notebook {
+            v.push(Some((y::EXPORT_JUPYTER, Look::Plain, Act::ExportJupyter, None)));
+        }
+        v.extend([
             None,
             Some((w::TIDY, Look::Plain, Act::Tidy, None)),
             Some((w::COPY, Look::Plain, Act::Copy, None)),
@@ -657,9 +681,20 @@ fn bar_buttons(ed: &StepEditor) -> Vec<Option<(&'static str, Look, Act, Option<&
             Some((w::HELPER, Look::Plain, Act::Helper, None)),
             Some((y::HELP, Look::Plain, Act::PythonHelp, None)),
             None,
-            run,
-        ];
-        v.extend(keep);
+        ]);
+        if ed.notebook {
+            // the cells run from their own bar; here only a result being sent on can be stopped
+            v.extend(ed.job.is_some().then_some(cancel));
+            v.push(Some((y::TO_SCRIPT, Look::Plain, Act::ToScript, None)));
+            return v;
+        }
+        v.push(if ed.job.is_some() { cancel } else { Some((y::RUN, Look::Primary, Act::Run, None)) });
+        // v6 P3: on a Python chart, Save Chart keeps the script; elsewhere the script is kept as a step or as a new chart
+        if ed.py_chart.is_some() {
+            v.push(Some((y::SAVE_CHART, Look::Plain, Act::SaveChart, None)));
+        } else {
+            v.extend([Some((y::SAVE_STEP, Look::Plain, Act::SaveStep, None)), Some((y::SAVE_AS_CHART, Look::Plain, Act::SaveChart, None))]);
+        }
         return v;
     }
     if ed.kind == Kind::Sql {
@@ -741,15 +776,27 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
     }
     // left: the badge and the title, cut where the buttons start
     let left = bar.left() + t::SLOG_BAR_PAD_X;
+    use crate::ui::v6::words::{pyeditor, sqleditor};
     let (badge_text, title_text) = match ed.kind {
-        Kind::Sql => (crate::ui::v6::words::sqleditor::BADGE, crate::ui::v6::words::sqleditor::TITLE),
-        Kind::Python => (crate::ui::v6::words::pyeditor::BADGE, crate::ui::v6::words::pyeditor::TITLE),
+        Kind::Sql => (sqleditor::BADGE, sqleditor::TITLE),
+        Kind::Python => (pyeditor::BADGE, ""),
         Kind::Steps => (w::BADGE, w::TITLE),
     };
     let bg = galley(ui, badge_text, t::SLOG_BADGE_TEXT, theme::family_semibold(), c.accent, None);
     let badge = egui::Rect::from_min_size(egui::pos2(left, bar.center().y - (bg.size().y + 2.0 * t::SLOG_BADGE_PAD.y) * 0.5), bg.size() + 2.0 * t::SLOG_BADGE_PAD);
     ui.painter().rect_filled(badge, egui::epaint::CornerRadiusF32::same(t::SLOG_BADGE_RADIUS), c.accent_soft);
     ui.painter().galley(badge.min + t::SLOG_BADGE_PAD, bg, c.accent);
+    if ed.kind == Kind::Python && ed.py_chart.is_none() {
+        // the owner's choice over the prototype's title: Script or Notebook
+        let words = [pyeditor::SCRIPT, pyeditor::NOTEBOOK];
+        let size = egui::vec2(super::top_bar::seg_width(ui, &words), super::top_bar::seg_height());
+        let seg = egui::Rect::from_min_size(egui::pos2(badge.right() + t::SLOG_TITLE_GAP, bar.center().y - size.y * 0.5), size);
+        if let Some(i) = super::top_bar::seg(ui, "py_style", seg, &[(words[0], !ed.notebook), (words[1], ed.notebook)], pyeditor::STYLE_TIP, c) {
+            acts.push(Act::Style(i == 1));
+        }
+        rects.push(("style".to_string(), seg));
+        return;
+    }
     let room = x - t::SLOG_BAR_GAP - badge.right() - t::SLOG_TITLE_GAP;
     if room > 0.0 {
         let tg = galley(ui, title_text, t::SLOG_TITLE_TEXT, theme::family_semibold(), c.text, Some(room));
@@ -758,8 +805,9 @@ fn toolbar(ui: &mut egui::Ui, bar: egui::Rect, ed: &StepEditor, m: &Mc, acts: &m
 }
 
 #[allow(clippy::too_many_arguments)]
-fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, nb: Option<&mut super::notebook::Notebook>, codes: Option<&super::saved_code::CodeList>, counts: &[(String, usize)], columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, nb: Option<&mut super::notebook::Notebook>, codes: Option<&super::saved_code::CodeList>, counts: &[(String, usize)], tables: &EditorTables, m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
     let c = &m.c;
+    let columns = tables.list.as_slice();
     // the pages list
     let side = egui::Rect::from_min_size(body.min, egui::vec2(if ed.kind == Kind::Steps { t::SLOG_SIDE_W } else if codes.is_some() { t::CODE_SIDE_W } else { 0.0 }, body.height()));
     if let Some(list) = codes {
@@ -802,20 +850,11 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, nb: Option<
         ui.painter().galley(egui::pos2(side.left() + t::SLOG_SIDE_NOTE_PAD, note_y), ng, c.muted);
     }
 
-    // the result pane on the right, and its splitter
-    let max_res = (body.width() * t::SLOG_RES_MAX_FRAC).max(t::SLOG_RES_MIN_W);
-    ed.res_w = ed.res_w.clamp(t::SLOG_RES_MIN_W, max_res);
-    let res = egui::Rect::from_min_max(egui::pos2(body.right() - ed.res_w, body.top()), body.max);
-    let split = egui::Rect::from_min_max(egui::pos2(res.left() - t::SLOG_SPLIT, body.top()), egui::pos2(res.left(), body.bottom()));
-    let sr = ui.interact(split, ui.scope_id().with("slog_split_col"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeColumn);
-    if sr.dragged() {
-        ed.res_w -= sr.drag_delta().x;
-    }
-    ui.painter().rect_filled(split, 0.0, if sr.hovered() || sr.dragged() { c.accent } else { c.border });
-    result_pane(ui, res, ed, counts, m, acts, rects);
+    // the result pane on the right, and its splitter; a notebook has none: its results are under its cells
+    let split_x = if ed.notebook { body.right() } else { result_side(ui, body, ed, counts, m, acts, rects) };
 
     // the editor and, under it, the helper
-    let mid = egui::Rect::from_min_max(egui::pos2(side.right(), body.top()), egui::pos2(split.left(), body.bottom()));
+    let mid = egui::Rect::from_min_max(egui::pos2(side.right(), body.top()), egui::pos2(split_x, body.bottom()));
     let ref_h = if ed.helper { ed.ref_h.clamp(t::SLOG_REF_MIN_H, (mid.height() * t::SLOG_REF_MAX_FRAC).max(t::SLOG_REF_MIN_H)) } else { 0.0 };
     ed.ref_h = if ed.helper { ref_h } else { ed.ref_h };
     let code = if ed.helper { egui::Rect::from_min_max(mid.min, egui::pos2(mid.right(), mid.bottom() - ref_h - t::SLOG_SPLIT)) } else { mid };
@@ -838,7 +877,7 @@ fn body_ui(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, nb: Option<
         }
         ui.painter().rect_filled(row, 0.0, if rr.hovered() || rr.dragged() { c.accent } else { c.border });
         let pane = egui::Rect::from_min_max(egui::pos2(mid.left(), row.bottom()), mid.max);
-        super::step_editor_helper::helper(ui, pane, ed, columns, m, acts, rects);
+        super::step_editor_helper::helper(ui, pane, ed, tables, m, acts, rects);
     }
 }
 
@@ -1049,6 +1088,22 @@ pub(super) fn accept_suggestion(ctx: &egui::Context, text: &mut String, offered:
     st.store(ctx, id);
     *offered = None;
     ctx.request_repaint();
+}
+
+/// The result pane at the right of `body` and the splitter before it; gives the splitter's left edge.
+fn result_side(ui: &mut egui::Ui, body: egui::Rect, ed: &mut StepEditor, counts: &[(String, usize)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) -> f32 {
+    let c = &m.c;
+    let max_res = (body.width() * t::SLOG_RES_MAX_FRAC).max(t::SLOG_RES_MIN_W);
+    ed.res_w = ed.res_w.clamp(t::SLOG_RES_MIN_W, max_res);
+    let res = egui::Rect::from_min_max(egui::pos2(body.right() - ed.res_w, body.top()), body.max);
+    let split = egui::Rect::from_min_max(egui::pos2(res.left() - t::SLOG_SPLIT, body.top()), egui::pos2(res.left(), body.bottom()));
+    let sr = ui.interact(split, ui.scope_id().with("slog_split_col"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeColumn);
+    if sr.dragged() {
+        ed.res_w -= sr.drag_delta().x;
+    }
+    ui.painter().rect_filled(split, 0.0, if sr.hovered() || sr.dragged() { c.accent } else { c.border });
+    result_pane(ui, res, ed, counts, m, acts, rects);
+    split.left()
 }
 
 fn result_pane(ui: &mut egui::Ui, res: egui::Rect, ed: &StepEditor, counts: &[(String, usize)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {

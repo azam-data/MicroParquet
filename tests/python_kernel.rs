@@ -24,7 +24,7 @@ fn start(exe: PathBuf, name: &str) -> (Kernel, PathBuf) {
     let file = root.join("loans.parquet");
     let mut df = df!("Branch" => ["DHK", "SYL", "CTG"], "Balance" => [100.0, 250.5, 75.25]).unwrap();
     ParquetWriter::new(std::fs::File::create(&file).unwrap()).finish(&mut df).unwrap();
-    let k = Kernel::start(Start { exe, root: root.clone(), source: TabSource::SingleFile { path: file, is_parquet: true, config: Default::default() }, steps: Vec::new(), temp_dir: root.clone() }, Arc::new(|| {}));
+    let k = Kernel::start(Start { exe, root: root.clone(), source: TabSource::SingleFile { path: file, is_parquet: true, config: Default::default() }, own: Some("accounts".into()), steps: Vec::new(), temp_dir: root.clone() }, Arc::new(|| {}));
     (k, root)
 }
 
@@ -59,13 +59,13 @@ fn cells_share_their_variables_and_show_every_kind_of_result() {
     assert_eq!(run(&k, 1, "x = 2\nprint('hi')\nx * 21"), (vec![Output::Text("hi\n".into()), Output::Text("42\n".into())], true));
     // the table made in one cell is there in the next; the last line is shown, unless it ends with ;
     let (out, ok) = run(&k, 2, "top = df.sort('Balance', descending=True).head(x)\ntop");
-    assert!(ok && matches!(&out[..], [Output::Table(t)] if t.total_rows == 2 && t.rows[0] == ["SYL", "250.50"]), "{out:?}");
+    assert!(ok && matches!(&out[..], [Output::Table { table: t, .. }] if t.total_rows == 2 && t.rows[0] == ["SYL", "250.50"]), "{out:?}");
     assert_eq!(run(&k, 3, "top;"), (vec![], true));
     // a chart shows by itself, once, and not the text of its parts
     let (out, _) = run(&k, 4, "import matplotlib.pyplot as plt\nplt.bar(['a'], [1])");
-    assert!(matches!(&out[..], [Output::Picture(p)] if p.w > 400), "{out:?}");
+    assert!(matches!(&out[..], [Output::Picture { picture: p, .. }] if p.w > 400), "{out:?}");
     let (out, _) = run(&k, 5, "fig, ax = plt.subplots()\nax.plot([1, 2])\nplt.show()\npivotry.show(fig, data=top)");
-    assert!(matches!(&out[..], [Output::Picture(_), Output::Table(_)]), "{out:?}");
+    assert!(matches!(&out[..], [Output::Picture { .. }, Output::Table { .. }]), "{out:?}");
     // an error names its line; one in a function of another cell shows the way there
     let (out, ok) = run(&k, 6, "y = 1\ny / 0");
     assert_eq!((out, ok), (vec![Output::Error { line: Some(2), message: "ZeroDivisionError: division by zero".into(), trace: String::new() }], false));
@@ -76,6 +76,12 @@ fn cells_share_their_variables_and_show_every_kind_of_result() {
     assert!(matches!(&out[..], [Output::Error { line: Some(1), message, .. }] if message.contains("command of Jupyter")), "{out:?}");
     // what a library prints straight to the pipe does not break the talk
     assert_eq!(run(&k, 10, "import os\nos.system('echo noise');\nx"), (vec![Output::Text("2\n".into())], true));
+    // the table answers to its nickname too, and a cell may give the name to something else
+    let me = micro_parquet::model::ModelTab { key: "#1".into(), title: "loans.parquet".into(), nickname: Some("accounts".into()), source: TabSource::SingleFile { path: root.join("loans.parquet"), is_parquet: true, config: Default::default() }, steps: vec![] };
+    micro_parquet::model::set_scope(Some(Arc::new(micro_parquet::model::ModelContext { temp_dir: root.clone(), tables: vec![me], ..Default::default() })));
+    assert_eq!(run(&k, 11, "accounts.height"), (vec![Output::Text("3\n".into())], true));
+    run(&k, 12, "accounts = accounts.head(1)");
+    assert_eq!(run(&k, 13, "accounts.height"), (vec![Output::Text("1\n".into())], true));
     drop(k);
     let t = Instant::now();
     while std::fs::read_dir(&root).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("notebook-")) {
@@ -117,4 +123,26 @@ fn a_python_that_cannot_start_says_what_to_ask_it() {
     let (k, _) = start("no-such-python".into(), "none");
     let all = until(&k, |e| matches!(e, Event::Closed(_)));
     assert!(matches!(all.last(), Some(Event::Closed(m)) if m.contains("Ask IT")), "{all:?}");
+}
+
+/// The code that makes one result again, for "Send to".
+#[test]
+fn each_result_knows_the_code_that_makes_it() {
+    let Some(exe) = python() else { return };
+    let (k, _) = start(exe, "keep");
+    let keeps = |out: Vec<Output>| -> Vec<Option<String>> {
+        out.into_iter()
+            .filter_map(|o| match o {
+                Output::Table { keep, .. } | Output::Picture { keep, .. } => Some(keep),
+                _ => None,
+            })
+            .collect()
+    };
+    let some = |s: &str| Some(s.to_string());
+    assert_eq!(keeps(run(&k, 1, "x = 2\ndf.head(\n    x)").0), [some("x = 2\npivotry.output(df.head(\n    x))")]);
+    assert_eq!(keeps(run(&k, 2, "display(df, df.head(1)); y = 1\ndf.tail(1)").0), [some("pivotry.output(df)"), some("pivotry.output(df.head(1))"), some("display(df, df.head(1)); y = 1\npivotry.output(df.tail(1))")]);
+    assert_eq!(keeps(run(&k, 3, "for i in [1, 2]:\n    display(df)").0), [None, None]);
+    let plot = "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([1, 2]);";
+    assert_eq!(keeps(run(&k, 4, plot).0), [Some(format!("{plot}\npivotry.show(plt.gcf())"))]);
+    assert_eq!(keeps(run(&k, 5, "fig, ax = plt.subplots()\npivotry.show(fig, data=df)").0), [some("fig, ax = plt.subplots()\npivotry.show(fig, data=df)"), some("fig, ax = plt.subplots()\npivotry.output(df)")]);
 }

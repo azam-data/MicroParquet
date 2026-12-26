@@ -2,7 +2,8 @@
 //! the guide of each page's commands. Both columns scroll. Which commands and snippets a page has comes from
 //! `steps_lang::complete`, so the panel cannot fall behind the language.
 
-use super::step_editor::{Act, Kind, StepEditor};
+use super::nicknames::words as nick;
+use super::step_editor::{Act, EditorTables, Kind, StepEditor};
 use crate::ui::prelude::*;
 use crate::ui::theme_steplog as t;
 use crate::ui::v6::model::{button, button_size, caps, galley, Mc};
@@ -33,7 +34,7 @@ fn mode_button(ui: &mut egui::Ui, r: egui::Rect, label: &str, on: bool, m: &Mc) 
     }
 }
 
-pub(super) fn helper(ui: &mut egui::Ui, pane: egui::Rect, ed: &StepEditor, columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
+pub(super) fn helper(ui: &mut egui::Ui, pane: egui::Rect, ed: &StepEditor, tables: &EditorTables, m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
     let c = &m.c;
     let hg = galley(ui, w::REF_TITLE, t::SLOG_PANE_HEAD_TEXT, theme::family_semibold(), c.text, None);
     let hs = button_size(ui, w::HIDE, true);
@@ -74,7 +75,7 @@ pub(super) fn helper(ui: &mut egui::Ui, pane: egui::Rect, ed: &StepEditor, colum
         guide_columns(ui, left, right, ed, &commands, m, acts, rects);
     } else {
         snippet_column(ui, left, ed, m, acts, rects);
-        tables_column(ui, right, columns, m, acts);
+        tables_column(ui, right, tables, m, acts, rects);
     }
 }
 
@@ -121,16 +122,25 @@ fn snippet_column(ui: &mut egui::Ui, rect: egui::Rect, ed: &StepEditor, m: &Mc, 
     });
 }
 
-/// The open tables and their columns: a click puts the name in the text.
-fn tables_column(ui: &mut egui::Ui, rect: egui::Rect, columns: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>) {
+/// The tables the code can read and their columns: a click puts the name in the text. Under them the open tables it can't read
+/// yet, each with a button that gives it a nickname.
+fn tables_column(ui: &mut egui::Ui, rect: egui::Rect, tables: &EditorTables, m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) {
     let c = &m.c;
     let heading = caps(ui, w::TABLES, t::SLOG_REF_HEADING, c.muted);
     ui.painter().galley(rect.min, heading.clone(), c.muted);
     let list = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.top() + heading.size().y + t::SLOG_REF_HEADING_MB), rect.max);
     scroll_col(ui, list, "slog_ref_tables", |ui, o| {
         let mut y = o.y;
-        for (table, cols) in columns {
-            let ng = galley(ui, table, t::SLOG_TABLE_NAME, theme::family_mono_semibold(), c.text, Some(list.width()));
+        for (i, (table, cols)) in tables.list.iter().enumerate() {
+            // the open table's nickname stands beside `self`, not as a table of its own
+            if i > 0 && tables.own.as_ref() == Some(table) {
+                continue;
+            }
+            let shown = match (&tables.own, i) {
+                (Some(own), 0) => format!("{table}  ({own})"),
+                _ => table.clone(),
+            };
+            let ng = galley(ui, &shown, t::SLOG_TABLE_NAME, theme::family_mono_semibold(), c.text, Some(list.width()));
             ui.painter().galley(egui::pos2(o.x, y), ng.clone(), c.text);
             y += ng.size().y + t::SLOG_CHIP_GAP;
             let mut x = o.x;
@@ -153,6 +163,18 @@ fn tables_column(ui: &mut egui::Ui, rect: egui::Rect, columns: &[(String, Vec<St
                 row_h = row_h.max(s.y);
             }
             y += row_h + t::SLOG_TABLE_MB;
+        }
+        for (id, title) in &tables.unnamed {
+            let s = button_size(ui, nick::GIVE, true);
+            let g = galley(ui, title, t::SLOG_TABLE_NAME, egui::FontFamily::Proportional, c.muted, Some((list.width() - s.x - t::SLOG_BTN_GAP).max(1.0)));
+            let mid = y + s.y * 0.5;
+            ui.painter().galley(egui::pos2(o.x, mid - g.size().y * 0.5), g.clone(), c.muted);
+            let r = egui::Rect::from_min_size(egui::pos2(o.x + g.size().x + t::SLOG_BTN_GAP, y), s);
+            if button(ui, r, nick::GIVE, crate::ui::v6::model::Look::Plain, true, None, m).on_hover_text(nick::GIVE_TIP).clicked() {
+                acts.push(Act::Nickname(*id));
+            }
+            rects.push((format!("nickname:{title}"), r));
+            y += s.y + t::SLOG_CHIP_GAP;
         }
         y - o.y
     });

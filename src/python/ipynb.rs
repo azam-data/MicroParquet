@@ -152,7 +152,7 @@ fn lines(s: &str) -> Vec<&str> {
 fn output(o: &Output) -> Value {
     match o {
         Output::Text(t) => json!({"output_type": "stream", "name": "stdout", "text": lines(t)}),
-        Output::Table(t) => {
+        Output::Table { table: t, .. } => {
             let cell = |tag: &str, s: &str| format!("<{tag}>{}</{tag}>", s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"));
             let mut html = format!("<table><thead><tr>{}</tr></thead><tbody>", t.columns.iter().map(|c| cell("th", c)).collect::<String>());
             let mut plain = t.columns.join("\t");
@@ -167,7 +167,7 @@ fn output(o: &Output) -> Value {
             }
             json!({"output_type": "display_data", "metadata": {}, "data": {"text/html": [html], "text/plain": lines(&plain)}})
         }
-        Output::Picture(p) => json!({"output_type": "display_data", "metadata": {"image/png": {"width": p.w / 2, "height": p.h / 2}}, "data": {"image/png": crate::templates::base64_encode(&p.png), "text/plain": ["<Figure>"]}}),
+        Output::Picture { picture: p, .. } => json!({"output_type": "display_data", "metadata": {"image/png": {"width": p.w / 2, "height": p.h / 2}}, "data": {"image/png": crate::templates::base64_encode(&p.png), "text/plain": ["<Figure>"]}}),
         Output::Error { message, trace, .. } => {
             let (name, value) = message.split_once(": ").unwrap_or(("Error", message));
             json!({"output_type": "error", "ename": name, "evalue": value, "traceback": if trace.is_empty() { vec![message.as_str()] } else { trace.lines().collect() }})
@@ -220,7 +220,7 @@ mod tests {
     fn a_notebook_goes_out_and_comes_back() {
         let cells = [CodeCell::note("# Totals\nby branch"), CodeCell::code("print('a < b')\ndf.head()"), CodeCell::code("1/0")];
         let table = SqlPreview { columns: vec!["Branch".into()], numeric: vec![false], rows: vec![vec!["A<B".into()]], total_rows: 9, millis: 0 };
-        let out = [Output::Text("a < b\n".into()), Output::Table(table), Output::Picture(Picture { png: vec![1, 2, 3], w: 20, h: 10 })];
+        let out = [Output::Text("a < b\n".into()), Output::Table { table, keep: None }, Output::Picture { picture: Picture { png: vec![1, 2, 3], w: 20, h: 10 }, keep: None }];
         let err = [Output::Error { line: Some(1), message: "ZeroDivisionError: division by zero".into(), trace: String::new() }];
         let text = write(&[CellOut { cell: &cells[0], ran: None, outputs: &[] }, CellOut { cell: &cells[1], ran: Some(1), outputs: &out }, CellOut { cell: &cells[2], ran: Some(2), outputs: &err }], "Loans: Oct").unwrap();
         let v: Value = serde_json::from_str(&text).unwrap();

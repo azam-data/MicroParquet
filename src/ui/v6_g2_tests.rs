@@ -51,10 +51,11 @@ const JOIN: &str = "SELECT m.Region, ROUND(SUM(s.Balance), 2) AS Total\nFROM sel
 #[test]
 fn g2_the_sql_editor_reads_a_linked_table_by_name_and_the_step_keeps_its_name() {
     let mut r = linked_sql_rig("g2_sql", false);
-    assert_eq!(r.app.linked_tables_for_editor(), vec![("Branch master".to_string(), vec!["Branch".to_string(), "Region".to_string()])]);
+    let others = r.app.linked_tables_for_editor();
+    assert_eq!(others.iter().map(|t| (t.title.as_str(), t.columns.join(","))).collect::<Vec<_>>(), vec![("Branch master", "Branch,Region".to_string())]);
     let ed = r.app.shell6.step_editor.as_ref().expect("open");
     assert!(ed.snippets.iter().any(|s| s.0 == w::read_linked("Branch master") && s.1 == "SELECT * FROM \"Branch master\" LIMIT 100;"), "{:?}", ed.snippets);
-    assert!(matches!(&ed.pane, Pane::Ready(s) if s.contains("read by their tab names")), "{:?}", ed.pane);
+    assert!(matches!(&ed.pane, Pane::Ready(s) if s.contains("by its tab name when it is linked")), "{:?}", ed.pane);
     set_text(&mut r, JOIN);
     press(&mut r, w::RUN);
     match pane(&r) {

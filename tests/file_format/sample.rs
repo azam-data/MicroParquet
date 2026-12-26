@@ -110,7 +110,7 @@ pub fn charts() -> Vec<ChartSpec> {
     c.filters = vec![FilterCondition { column: "Branch".into(), op: CondOp::InList, values: vec!["Dhaka".into()], ..Default::default() }];
     c.bullet = true;
     c.value_models = vec![region()];
-    c.python = Some(PythonChart { script: "print(1)".into(), tables: vec![micro_parquet::linked_tables::StepTable { name: "Loans".into(), columns: vec!["Balance".into()] }], last: Some(picture()) });
+    c.python = Some(PythonChart { script: "print(1)".into(), tables: vec![micro_parquet::linked_tables::StepTable { name: "Loans".into(), columns: vec!["Balance".into()], own: false }], last: Some(picture()) });
     all.insert(0, c);
     all
 }
@@ -281,7 +281,7 @@ fn config() -> IngestionConfig {
 }
 
 fn tab(key: &str, recipe: Recipe, steps: Vec<TransformStep>) -> ProjectTab {
-    ProjectTab { key: key.into(), title: key.into(), recipe, steps, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None }
+    ProjectTab { key: key.into(), title: key.into(), nickname: (!matches!(recipe, Recipe::Chart(_))).then(|| format!("nick_{key}")), recipe, steps, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None }
 }
 
 /// A run of each tool of one edition.
@@ -312,7 +312,8 @@ pub fn project(banking: bool) -> Project {
     let mut p = Project { app_version: APP.into(), saved_at: "2026-12-24T10:00:00+06:00".into(), active_tab: "loans".into(), ..Default::default() };
     p.saved_code = vec![
         SavedCode { name: "Loans query".into(), kind: CodeKind::Sql, table: "loans".into(), cells: vec![CodeCell::code("SELECT * FROM self")] },
-        SavedCode { name: "Loans notebook".into(), kind: CodeKind::Python, table: "loans".into(), cells: vec![CodeCell::note("# Totals"), CodeCell::code("df.head()")] },
+        SavedCode { name: "Loans notebook".into(), kind: CodeKind::Notebook, table: "loans".into(), cells: vec![CodeCell::note("# Totals"), CodeCell::code("df.head()")] },
+        SavedCode { name: "Loans script".into(), kind: CodeKind::Script, table: "loans".into(), cells: vec![CodeCell::code("df = df.head()")] },
     ];
     if !banking {
         tabs.extend(charts().into_iter().enumerate().map(|(n, spec)| tab(&format!("chart{n}"), Recipe::Chart(ChartRecipe { source: "loans".into(), spec }), Vec::new())));

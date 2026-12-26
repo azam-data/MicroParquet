@@ -51,6 +51,12 @@ pub(crate) fn with_real_python(r: &mut Rig) -> bool {
     true
 }
 
+/// The Script side of the switch: one text and its live result.
+pub(crate) fn script_style(r: &mut Rig) {
+    r.app.code_style(false);
+    r.draw(4);
+}
+
 fn set_text(r: &mut Rig, text: &str) {
     r.app.shell6.step_editor.as_mut().expect("open").text = text.to_string();
     r.draw(2);
@@ -77,7 +83,8 @@ fn pane(r: &Rig) -> Pane {
 #[test]
 fn p2_the_command_and_the_ribbon_open_the_python_editor_with_the_prototypes_buttons() {
     let _pack = pack_lock();
-    let r = py_rig("p2_open", false);
+    let mut r = py_rig("p2_open", false);
+    script_style(&mut r);
     let ed = r.app.shell6.step_editor.as_ref().expect("Ctrl+K / Python Editor opens it");
     assert_eq!(ed.kind, Kind::Python);
     assert_eq!(ed.text, micro_parquet::python::syntax::STARTER);
@@ -99,6 +106,7 @@ fn p2_without_python_it_says_what_failed_then_with_python_run_and_save_as_step_w
     // (one test: the pack sits in the data folder, which the tests share)
     let _pack = pack_lock();
     let mut r = py_rig("p2_run", false);
+    script_style(&mut r);
     if !cfg!(windows) {
         match pane(&r) {
             Pane::Message { ok: false, text } => assert!(text.contains("Python") && text.ends_with("Everything else in the app works without it."), "{text}"),

@@ -69,7 +69,7 @@ struct Fx {
 fn fx(name: &str, dup: bool) -> Fx {
     let d = dir(name);
     let data = write(&d, "accounts", &accounts());
-    let lookup = ModelTab { key: "t2".into(), title: "Branch master".into(), source: write(&d, "master", &master(dup)), steps: vec![] };
+    let lookup = ModelTab { key: "t2".into(), title: "Branch master".into(), nickname: None, source: write(&d, "master", &master(dup)), steps: vec![] };
     let scope = Some(Arc::new(ModelContext { links: vec![ScopeLink { link: link(), lookup: Some(lookup), refusal: None }], temp_dir: d.clone(), ..Default::default() }));
     Fx { d, data, scope }
 }

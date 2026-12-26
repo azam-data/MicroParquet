@@ -1528,7 +1528,7 @@ fn with_own_table_columns(mut df: DataFrame, data_tab: &str, columns: &[String])
 // Q3b: the project's tables by key and title as a worker sees them (a formula may name its own table)
 // ---------------------------------------------------------------------------
 
-type TableTitles = Option<std::sync::Arc<Vec<(String, String)>>>;
+pub type TableTitles = Option<std::sync::Arc<Vec<(String, String)>>>;
 
 thread_local! {
     static TABLE_TITLES: std::cell::RefCell<TableTitles> = const { std::cell::RefCell::new(None) };

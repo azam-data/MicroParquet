@@ -4,7 +4,7 @@
 //! name (v6 G2, `sql_run`); the engine builds the rows, this file only
 //! lays them out. Save as Step and Open Result in New Tab use the same check and the same change path as the old SQL tab.
 
-use super::step_editor::{Act, Kind, Pane, StepEditor};
+use super::step_editor::{Act, EditorTables, Kind, Pane, StepEditor};
 use crate::ui::prelude::*;
 use crate::ui::theme_steplog as t;
 use crate::ui::v6::model::{galley, line_h, Mc};
@@ -67,11 +67,41 @@ pub(crate) fn sql_table_name(title: &str) -> String {
     }
 }
 
+/// Another table a query or script can read.
+pub(crate) struct OtherTable {
+    pub title: String,
+    pub nickname: Option<String>,
+    pub columns: Vec<String>,
+}
+
+impl OtherTable {
+    pub(crate) fn called(&self) -> &str {
+        self.nickname.as_ref().unwrap_or(&self.title)
+    }
+    pub(crate) fn in_sql(&self) -> String {
+        sql_table_name(self.called())
+    }
+    pub(crate) fn in_python(&self) -> String {
+        self.nickname.clone().unwrap_or_else(|| format!("pivotry.table({})", serde_json::to_string(&self.title).unwrap_or_default()))
+    }
+}
+
+fn columns_of(tab: &TabState) -> Vec<String> {
+    tab.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect()
+}
+
 impl MicroParquetApp {
-    /// v6 G2: the other tables linked in the project's Model (not the open one), by tab name, with their columns: what a
-    /// query or script can read besides `self` / `df`.
-    pub(crate) fn linked_tables_for_editor(&self) -> Vec<(String, Vec<String>)> {
-        let open = self.tabs.get(self.active_tab).map(|t| t.id);
+    /// The table the open SQL or Python editor works on: the one it was opened on, also when a table made from it has come
+    /// to the front since. Without an open editor, the open table.
+    pub(crate) fn code_tab(&self) -> Option<&TabState> {
+        let of_editor = self.shell6.step_editor.as_ref().filter(|e| e.kind != Kind::Steps).and_then(|e| self.tabs.iter().find(|t| t.id == e.table.0));
+        of_editor.or_else(|| self.tabs.get(self.active_tab)).filter(|t| !self.chart_tabs.contains_key(&t.id))
+    }
+
+    /// The other tables a query or script can read besides `self` / `df`: those with a nickname, and (v6 G2) those linked in
+    /// the project's Model.
+    pub(crate) fn linked_tables_for_editor(&self) -> Vec<OtherTable> {
+        let open = self.code_tab().map(|t| t.id);
         let Some(scope) = &self.project.model_ui.scope else { return Vec::new() };
         scope
             .tables
@@ -79,9 +109,32 @@ impl MicroParquetApp {
             .filter_map(|t| {
                 let id = self.model_tab_id(&t.key).filter(|id| Some(*id) != open)?;
                 let tab = self.tabs.iter().find(|x| x.id == id)?;
-                Some((t.title.clone(), tab.cached_slice.get_column_names().iter().map(|c| c.to_string()).collect()))
+                Some(OtherTable { title: t.title.clone(), nickname: t.nickname.clone(), columns: columns_of(tab) })
             })
             .collect()
+    }
+
+    /// What the helper lists and the suggestions offer.
+    pub(super) fn editor_tables(&self) -> EditorTables {
+        let kind = self.shell6.step_editor.as_ref().map_or(Kind::Steps, |e| e.kind);
+        let tables = || self.tabs.iter().filter(|t| !self.chart_tabs.contains_key(&t.id));
+        if kind == Kind::Steps {
+            return EditorTables { list: tables().map(|t| (t.title.clone(), columns_of(t))).collect(), ..Default::default() };
+        }
+        let sql = kind == Kind::Sql;
+        let open = self.code_tab();
+        let own = open.and_then(|t| self.project.nicknames.get(&t.id)).cloned();
+        let mut list: Vec<(String, Vec<String>)> = open.map(|t| (if sql { "self" } else { "df" }.to_string(), columns_of(t))).into_iter().collect();
+        if let (Some(n), Some((_, cols))) = (&own, list.first().cloned()) {
+            list.push((n.clone(), cols));
+        }
+        list.extend(self.linked_tables_for_editor().into_iter().map(|t| (if sql { t.in_sql() } else { t.in_python() }, t.columns)));
+        let read: Vec<u64> = self.project.model_ui.scope.iter().flat_map(|s| &s.tables).filter_map(|t| self.model_tab_id(&t.key)).collect();
+        let unnamed = tables()
+            .filter(|t| open.is_none_or(|o| o.id != t.id) && !read.contains(&t.id) && !self.project.nicknames.contains_key(&t.id) && !matches!(t.source, TabSource::Unavailable { .. }))
+            .map(|t| (t.id, t.title.clone()))
+            .collect();
+        EditorTables { list, own, unnamed }
     }
 
     /// The open table's columns as `(name, is a number, is a date)`.
@@ -99,8 +152,8 @@ impl MicroParquetApp {
         let rows = format_with_commas(tab.cached_slice.height() as f64, 0);
         let pane = Pane::Ready(w::ready(&tab.title, &rows));
         let mut snippets = snippets(&self.sql_columns());
-        if let Some((name, _)) = self.linked_tables_for_editor().first() {
-            snippets.push((w::read_linked(name), format!("SELECT * FROM {} LIMIT 100;", sql_table_name(name))));
+        if let Some(other) = self.linked_tables_for_editor().first() {
+            snippets.push((w::read_linked(other.called()), format!("SELECT * FROM {} LIMIT 100;", other.in_sql())));
         }
         let (id, title) = (tab.id, tab.title.clone());
         let mut ed = StepEditor::new(Kind::Sql, w::STARTER.to_string());
@@ -130,24 +183,25 @@ impl MicroParquetApp {
     }
 
     fn sql_run_query(&mut self, text: &str) {
-        let Some(tab) = self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)) else {
+        let Some(tab) = self.code_tab() else {
             return self.step_editor_say(false, w::NO_TABLE);
         };
         if text.trim().is_empty() {
             return self.step_editor_say(false, w::EMPTY);
         }
         let (source, steps, query, temp) = (tab.source.clone(), tab.steps.clone(), text.to_string(), self.paths.temp_dir.clone());
+        let own = self.project.nicknames.get(&tab.id).cloned();
         self.code_keep();
         self.step_editor_busy(w::BUSY);
         self.jobs.submit(micro_parquet::jobs::JobKey::unique(micro_parquet::jobs::JobKind::StepLog), "Running the query", true, move |_ctx| {
-            let result = sql_run::run_sql_preview(&source, &steps, &query, &temp).map_err(|e| format!("{e:#}"));
+            let result = sql_run::run_sql_preview(&source, &steps, &query, own.as_deref(), &temp).map_err(|e| format!("{e:#}"));
             Ok(micro_parquet::tab_jobs::JobOutput::StepLog(Box::new(StepLogDone::Sql(result))))
         });
     }
 
     /// Save as Step / Open Result in New Tab: the old SQL tab's check, then the step (the answer says in the pane).
     fn sql_add_step(&mut self, text: &str, new_tab: bool) {
-        if self.tabs.get(self.active_tab).is_none_or(|t| self.chart_tabs.contains_key(&t.id)) {
+        if self.code_tab().is_none() {
             return self.step_editor_say(false, w::NO_TABLE);
         }
         if text.trim().is_empty() {
@@ -173,7 +227,7 @@ impl MicroParquetApp {
         let Some(path) = self.pick_file("SQL", &["sql", "txt"]) else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
-                self.code_import(&path, text);
+                self.code_import(&path, text, false);
                 self.step_editor_say(true, w::imported(&path.display().to_string()));
             }
             Err(e) => self.step_editor_say(false, format!("Could not read {}: {e}", path.display())),
@@ -194,14 +248,14 @@ impl MicroParquetApp {
     /// Save as Step / Open Result in New Tab: checks the query on the worker; the step is added when the check passes
     /// (the old SQL side panel's check, kept when the panel was removed in v6 P2).
     pub(crate) fn run_sql_query(&mut self, text: &str, new_tab: bool) {
-        let Some(tab) = self.tabs.get(self.active_tab) else {
+        let Some(tab) = self.code_tab() else {
             return;
         };
         let query = text.trim().to_string();
         if query.is_empty() {
             return self.step_editor_say(false, w::EMPTY);
         }
-        let req = micro_parquet::tab_jobs::SqlCheckRequest { tab_id: tab.id, source: tab.source.clone(), steps: tab.steps.clone(), query, new_tab, temp_dir: self.paths.temp_dir.clone() };
+        let req = micro_parquet::tab_jobs::SqlCheckRequest { tab_id: tab.id, source: tab.source.clone(), steps: tab.steps.clone(), query, own: self.project.nicknames.get(&tab.id).cloned(), new_tab, temp_dir: self.paths.temp_dir.clone() };
         let key = micro_parquet::jobs::JobKey::tab(micro_parquet::jobs::JobKind::SqlCheck, tab.id);
         self.jobs.submit(key, "Checking the query", false, move |ctx| micro_parquet::tab_jobs::check_sql_query(req, ctx).map(|r| micro_parquet::tab_jobs::JobOutput::SqlChecked(Box::new(r))));
         self.status_message = "Checking the query\u{2026}".to_string();

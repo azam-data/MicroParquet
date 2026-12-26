@@ -67,11 +67,17 @@ pub struct Shell6Ui {
     /// The Python editor's cells with what they showed, and their running Python; kept while the editor is closed.
     pub notebook: Option<crate::ui::v6::notebook::Notebook>,
     /// The saved code each table's editor was last on, by kind and tab.
-    pub code_last: std::collections::HashMap<(bool, u64), String>,
+    pub code_last: std::collections::HashMap<(micro_parquet::saved_code::CodeKind, u64), String>,
+    /// The Python editor was last a notebook (else a script): it opens as it was.
+    pub notebook_style: bool,
+    /// Tables a notebook sent on that are still being made, and what to start from each.
+    pub sent_tables: std::collections::HashMap<u64, micro_parquet::step_replay::SendTo>,
     /// v6 P4: the Python packages dialog, while it is open.
     pub python_packages: Option<crate::ui::v6::python_packages::PackagesDialog>,
     /// v6 P6: the Python help dialog is open.
     pub python_help: bool,
+    /// The window that gives a table its nickname, while it is open.
+    pub nickname: Option<crate::ui::v6::nicknames::NickWindow>,
     /// v6 D6: the Data page's Queries & Sources pane and Filter Bar (the ribbon's toggles), and the quick filter's words.
     pub data: crate::ui::v6::data_page::DataPageUi,
     /// The Sources and next month page, while it is open, and the confirmation after "Update all".
@@ -151,11 +157,14 @@ impl Default for Shell6Ui {
             report_pick_logo: false,
             report_dialog: None,
             step_editor: None,
+            notebook_style: true,
+            sent_tables: Default::default(),
             step_editor_rects: Vec::new(),
             notebook: None,
             code_last: Default::default(),
             python_packages: None,
             python_help: false,
+            nickname: None,
             data: Default::default(),
             next_month: None,
             next_month_done: None,
