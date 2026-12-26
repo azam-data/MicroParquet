@@ -63,6 +63,10 @@ features = [
     "concat_str",
 ]
 
+# The same Polars 0.43.1 with one line corrected: large Parquet files were read wrongly (vendor/README.md).
+[patch.crates-io]
+polars-io = { path = "vendor/polars-io" }
+
 [profile.release]
 opt-level = "z"
 lto = "fat"
