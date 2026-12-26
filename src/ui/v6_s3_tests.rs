@@ -336,7 +336,7 @@ fn s3_changing_units_still_goes_through_the_change_path() {
         .last()
         .unwrap()
         .change
-        .contains("Billions"));
+        .contains("Billion"));
 }
 
 #[test]

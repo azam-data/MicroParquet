@@ -63,6 +63,9 @@ fn l3_crore_and_lakh_are_unchanged_and_rates_are_never_scaled() {
     // the menus list the new scales next to Crore and plain numbers
     let labels: Vec<&str> = NumberDisplayFormat::all().iter().map(|f| f.label()).collect();
     assert!(labels.iter().any(|l| l.contains("Thousand")) && labels.iter().any(|l| l.contains("Million")));
+    // the names are the scale words only: no currency and no "divided by"
+    let columns = MetricFormatType::all().iter().map(|f| f.label()).filter(|l| !l.starts_with("Percent"));
+    assert!(labels.iter().copied().chain(columns).all(|l| !l.contains("BDT") && !l.contains('\u{f7}')), "{labels:?}");
     assert!(MetricFormatType::all().contains(&MetricFormatType::BdtMillion));
     assert!(MetricFormatType::all().contains(&MetricFormatType::BdtThousand));
 }

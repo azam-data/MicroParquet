@@ -371,7 +371,7 @@ impl ItemUnit {
             ItemUnit::Million => "Million",
             ItemUnit::Billion => "Billion",
             ItemUnit::Thousand => "Thousand",
-            ItemUnit::Absolute => if crate::edition::HAS_BANKING { "Absolute (BDT)" } else { "Plain numbers" },
+            ItemUnit::Absolute => "Plain numbers",
         }
     }
     pub fn divisor(self) -> f64 {

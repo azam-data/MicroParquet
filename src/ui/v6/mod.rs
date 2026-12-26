@@ -169,9 +169,9 @@ pub mod words {
         match f {
             F::Raw => "Raw",
             F::StandardCommas => "Plain",
-            F::BdtThousand => "Thousands",
-            F::BdtMillion => "Millions",
-            F::BdtBillion => "Billions",
+            F::BdtThousand => "Thousand",
+            F::BdtMillion => "Million",
+            F::BdtBillion => "Billion",
             F::BdtLakh => "Lakh",
             F::BdtCrore => "Crore",
         }
@@ -288,11 +288,11 @@ pub mod words {
         pub fn unit_choice(f: F) -> &'static str {
             match f {
                 F::StandardCommas => "Plain numbers",
-                F::BdtThousand => "Thousands (K)",
-                F::BdtLakh => "Lakh (L)",
-                F::BdtMillion => "Millions (M)",
-                F::BdtCrore => "Crore (Cr)",
-                F::BdtBillion => "Billions (B)",
+                F::BdtThousand => "Thousand",
+                F::BdtLakh => "Lakh",
+                F::BdtMillion => "Million",
+                F::BdtCrore => "Crore",
+                F::BdtBillion => "Billion",
                 F::Raw => "Raw numbers (no commas)",
             }
         }
