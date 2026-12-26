@@ -16,6 +16,7 @@ From this version on, saved projects and macros keep opening: every later Pivotr
 - **Model page** with draggable cards and relationship lines; **Dashboard** on a 12-column grid with Present mode; **Settings** with Viewer mode, Units and Calendar.
 - **Plain numbers.** One place decides every number format and unit; interest-rate columns always average weighted by balance.
 - A **Paste** button for tables from the clipboard.
+- **11 more charts** in Visuals ▸ More charts and maps: Lollipop, Dot Plot, Spine, Bump, Surplus and Deficit, Fan Chart, Dot Strip, Beeswarm, Marimekko, Arc and Flow Map. New offline maps: the 64 districts of Bangladesh and the countries of the world.
 
 ## Download
 

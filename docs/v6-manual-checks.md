@@ -57,6 +57,13 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] PDF, and the HTML page in your browser: same numbers as the screen.
 - [ ] Save, close the app, open the project again: every page is as you left it, and it says Saved.
 
+## More charts
+- [ ] Visuals ▸ More charts and maps, row "Rank, spread, share and flow": try each of the 11 on your own table. The numbers are the ones you know; pointing at a dot, bar or arrow shows them.
+- [ ] Fan Chart on a table with at least 6 month-ends: the black line is your own months, the range starts after the last one.
+- [ ] Flow Map with two columns of district or country names: the arrows go the right way, and names that are not on the map are listed below it.
+- [ ] Add one to a dashboard, a report and the slides, then export PDF and PowerPoint. PowerPoint opens the file without a repair message.
+- [ ] Export Excel from Bump and from Fan Chart: a real Excel chart with the same numbers.
+
 ## Slides
 - [ ] Slides ▸ Build from the dashboard. A deck appears; its numbers are the dashboard's.
 - [ ] Drag a chart from the list at the left into an empty place. Undo takes it away.

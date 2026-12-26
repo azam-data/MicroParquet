@@ -62,6 +62,21 @@ pub fn mark_as(mut spec: ChartSpec, lf: &LazyFrame, roles: &Roles) -> Result<Cha
     Ok(spec)
 }
 
+/// The last date of the rows, overall or for each value of `periods`.
+fn last_day(date: &str, periods: &[(String, String)]) -> Expr {
+    let last = col(date).cast(DataType::Date).max();
+    if periods.is_empty() { last } else { last.over(periods.iter().map(|(c, _)| col(c.as_str())).collect::<Vec<_>>()) }
+}
+
+/// Only the rows of the last date: for a chart that shows nothing but closing balances, so that the rows of the other dates are not
+/// counted as blank.
+pub fn last_rows(lf: LazyFrame, closing: &[ClosingColumn], periods: &[(String, String)]) -> LazyFrame {
+    match closing.first() {
+        Some(c) => lf.filter(col(c.date.as_str()).cast(DataType::Date).eq(last_day(&c.date, periods))),
+        None => lf,
+    }
+}
+
 /// `lf` with each balance blank on every date but the last one its rows have, overall or for each value of `periods` (columns that
 /// split the chart by the date, with the words for the note). The notes are empty when the rows have one date only.
 pub fn on_last_date(lf: LazyFrame, closing: &[ClosingColumn], periods: &[(String, String)]) -> Result<(LazyFrame, Vec<String>)> {
@@ -78,7 +93,7 @@ pub fn on_last_date(lf: LazyFrame, closing: &[ClosingColumn], periods: &[(String
     if dates < 2 {
         return Ok((lf, Vec::new()));
     }
-    let last = if periods.is_empty() { day().max() } else { day().max().over(periods.iter().map(|(c, _)| col(c.as_str())).collect::<Vec<_>>()) };
+    let last = last_day(&date, periods);
     let lf = lf.with_columns(closing.iter().map(|c| when(day().eq(last.clone())).then(col(c.column.as_str())).otherwise(lit(NULL)).alias(c.column.as_str())).collect::<Vec<_>>());
     let names: Vec<&str> = closing.iter().map(|c| c.column.as_str()).collect();
     let when = match periods.first() {
