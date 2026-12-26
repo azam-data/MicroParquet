@@ -12,14 +12,16 @@ pub mod words {
         "Shift+Enter runs a cell and goes to the next. Ctrl+Enter runs it and stays. Alt+Enter runs it and adds a cell under it.",
         "A cell shows what it prints, and its last line when that is a table, a chart or a value. End the line with ; to hide it.",
         "Python stays open, so a cell can use what the cells before it made. Restart Python forgets it all and reads the table again.",
-        "Run Script, Save as Step and Save as Chart run every cell from the top in a fresh Python, so what you keep does not depend on the order you ran the cells in.",
+        "Send to (under a table) opens it as a new tab, with a pivot or a chart if you like; Save as Chart (under a picture) keeps it on the Visuals page. The app runs the cells from the top down to that result in a fresh Python, so what you keep does not depend on the order you ran them in.",
+        "Copy code to Script puts the code cells, without the text, into a new script. Save a script as a step or a chart with the buttons at the top.",
         "In a .py file, a line with # %% starts a new cell.",
     ];
     pub const HELPERS_HEAD: &str = "What a script can use";
     pub const HELPERS: &[(&str, &str)] = &[
         ("df", "The open table, a Polars DataFrame. Change it, or hand back another with pivotry.output(...)."),
         ("pivotry.table()", "The open table again (same as df)."),
-        ("pivotry.table(\"tab name\")", "A table linked in the Model, read by its tab name. The step remembers which tables it read."),
+        ("loans", "Another table by its nickname, a DataFrame like df. Give nicknames under Tables and columns, on the Data page (right-click a table) or while importing."),
+        ("pivotry.table(\"tab name\")", "A table linked in the Model, read by its tab name. A step remembers which tables it read."),
         ("pivotry.output(df)", "Hands the result back. If the script does not call it, df as it ends is the result."),
         ("pivotry.show(fig)", "Python charts only: hands back a matplotlib or seaborn figure as a picture. pivotry.show(fig, data=table) says which numbers sit behind it."),
         ("pl", "Polars, already imported. pandas works too: df.to_pandas() and pl.from_pandas(...)."),

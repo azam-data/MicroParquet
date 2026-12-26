@@ -351,8 +351,16 @@ pub fn validate_link(model: &Model, link: &Link, replacing: Option<usize>, data:
 pub struct ModelTab {
     pub key: String,
     pub title: String,
+    /// The one word SQL and Python can call it by (`linked_tables`).
+    pub nickname: Option<String>,
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
+}
+
+impl ModelTab {
+    pub fn is_called(&self, name: &str) -> bool {
+        self.title == name || self.nickname.as_deref() == Some(name)
+    }
 }
 
 /// A key that has no row in the lookup.
@@ -878,8 +886,8 @@ pub struct ModelContext {
     pub measures: Vec<NamedMeasure>,
     /// The active what-if scenario (Phase 12), when it changes anything.
     pub what_if: Option<crate::whatif::WhatIfScope>,
-    /// v6 G2: every table the model links (`Model::table_keys`), read after its own steps, for SQL and Python steps that
-    /// read another table by its name (`linked_tables`). A tab that is not open is left out.
+    /// v6 G2: every table the model links (`Model::table_keys`) and every table with a nickname, read after its own steps, for
+    /// SQL and Python steps that read another table by its name (`linked_tables`). A tab that is not open is left out.
     pub tables: Vec<ModelTab>,
 }
 

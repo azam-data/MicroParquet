@@ -74,6 +74,8 @@ Projects saved by any earlier test build are refused with a plain message. That 
 
 ## Saved code
 - [ ] SQL editor: write a query, close the editor, save the project, open it again. The query is in the list at the left, under its name.
+- [ ] SQL editor and Python editor: + New, type a name, Save, Rename, Delete. None of them needs a run.
+- [ ] Open a CSV and type a nickname in Columns and types. In the SQL editor of another table: `SELECT * FROM nickname`.
 
 ## 9. MicroParquet
 - [ ] Parts 1, 2 and 5 again. Money shows in Crore.
@@ -84,6 +86,9 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] Without the Python pack, everything above works, and the Python editor says in one line what is missing.
 - [ ] Unzip the Python pack beside the app. Python editor ▸ Run Script gives a result; a Python chart draws.
 - [ ] Python editor: add two cells, run them with Shift+Enter, press Stop on a slow one (`import time; time.sleep(30)`), then Restart Python.
+- [ ] Switch Script / Notebook at the top. In the notebook, send one cell's table to Table, Pivot and Chart, and a picture to a chart.
+- [ ] Notebook ▸ Copy code to Script: only the code comes over, and Run Script gives the same result.
+- [ ] Use a table's nickname in a Python cell: `nickname.head()`.
 - [ ] Import one of your Jupyter notebooks (.ipynb); export one and open it in Jupyter.
 
 ## 11. A glance in the dark theme

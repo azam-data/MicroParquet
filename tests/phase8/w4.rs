@@ -48,7 +48,7 @@ fn rows_hash(source: &TabSource, steps: &[TransformStep], temp: &Path) -> String
 
 fn snap(id: u64, title: &str, source: TabSource, steps: Vec<TransformStep>) -> TabSnapshot {
     let n = steps.len();
-    TabSnapshot { id, key: None, title: title.to_string(), source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
+    TabSnapshot { id, key: None, title: title.to_string(), nickname: None, source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
 }
 
 fn pivot_step() -> TransformStep {
@@ -363,11 +363,11 @@ fn w4_a_tab_that_did_not_open_keeps_its_recipe_when_the_project_is_saved_again()
 
 #[test]
 fn w4_a_newer_project_is_refused_and_the_recent_list_keeps_eight() {
-    let newer = r#"{"project_version": 26, "app_version": "9.9.0", "tabs": []}"#;
+    let newer = r#"{"project_version": 27, "app_version": "9.9.0", "tabs": []}"#;
     let e = Project::from_json(newer, "x.mpproj").err().expect("refused");
     assert!(format!("{e:#}").starts_with("This file was made by a newer version of"), "{e:#}");
     // a version 6 file with a part missing is refused, never filled in with a guess
-    let e = Project::from_json(r#"{"project_version": 25, "tabs": [{"key": "t1", "title": "T", "recipe": {"kind": "file", "source": {"file": {"name": "a.csv"}}}}]}"#, "x.mpproj").err().expect("refused");
+    let e = Project::from_json(r#"{"project_version": 26, "tabs": [{"key": "t1", "title": "T", "recipe": {"kind": "file", "source": {"file": {"name": "a.csv"}}}}]}"#, "x.mpproj").err().expect("refused");
     assert!(format!("{e:#}").starts_with("The project file x.mpproj is not valid: missing field"), "{e:#}");
     assert!(Project::from_json("{ not json", "x.mpproj").is_err());
     let mut recent: Vec<String> = Vec::new();

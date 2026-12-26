@@ -676,6 +676,8 @@ pub struct SqlCheckRequest {
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
     pub query: String,
+    /// The nickname of the tab's own table.
+    pub own: Option<String>,
     /// "New tab" instead of "Apply here".
     pub new_tab: bool,
     pub temp_dir: PathBuf,
@@ -694,10 +696,10 @@ pub struct SqlChecked {
 /// Builds the query as the next step of the tab (on the worker) without reading the data. The
 /// error is the engine's own message, for example an unknown column.
 pub fn check_sql_query(req: SqlCheckRequest, ctx: &JobCtx) -> Result<SqlChecked> {
-    let SqlCheckRequest { tab_id, source, steps, query, new_tab, temp_dir } = req;
+    let SqlCheckRequest { tab_id, source, steps, query, own, new_tab, temp_dir } = req;
     ctx.set_progress("Checking the query…", None);
     let n = steps.len();
-    let step = match crate::sql_run::step_for(&query) {
+    let step = match crate::sql_run::step_for(&query, own.as_deref()) {
         Ok(s) => s,
         Err(e) => return Ok(SqlChecked { tab_id, query, new_tab, error: Some(format!("{e:#}")), tables: Vec::new() }),
     };

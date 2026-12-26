@@ -511,7 +511,7 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
 
     // Pick second sheet ("Detail") — also triggers merged-cell warning modal
     app.pending_xlsx_sheet_pick = None;
-    app.import_xlsx_sheet(multi.clone(), Some("Detail"));
+    app.import_xlsx_sheet(multi.clone(), Some("Detail"), None);
     pump(&mut app, &ctx, &|a| a.tabs.len() == 1);
     assert_eq!(app.tabs.len(), 1);
     assert_eq!(app.tabs[0].import_source_path.as_deref(), Some(multi.as_path()));
@@ -553,7 +553,7 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
     assert_eq!(tab_b.cached_slice.column("Branch").unwrap().str().unwrap().get(0), Some("South"));
 
     // 3. Clipboard paste imports tabular text via connectors::parse_clipboard_table
-    app.import_clipboard_text("City\tDeposit\nDhaka\t500\nSylhet\t300")
+    app.import_clipboard_text("City\tDeposit\nDhaka\t500\nSylhet\t300", None)
         .expect("clipboard import succeeds");
     pump(&mut app, &ctx, &|a| a.tabs.len() == 4);
     assert_eq!(app.tabs.len(), 4);
@@ -575,6 +575,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
         "Region\tBranch\tSegment\tProduct\tQuarter\tAmount\tProfit\n\
          Dhaka\tMotijheel\tRetail\tDeposit\tQ1\t1000\t120\n\
          Chattogram\tAgrabad\tCorp\tLoan\tQ2\t2500\t310",
+        None,
     )
     .expect("import sample table");
     for _ in 0..200 {

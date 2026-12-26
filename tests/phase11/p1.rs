@@ -49,7 +49,7 @@ fn link() -> PlanLink {
 fn plan_scope(dd: &std::path::Path, plan: &DataFrame, measures: Vec<NamedMeasure>) -> Option<Arc<ModelContext>> {
     let base = scope5(dd, "2026-02-28", None, measures)?;
     let mut c = (*base).clone();
-    let table = ModelTab { key: "t4".into(), title: "Budget".into(), source: parquet(dd, "plan", plan), steps: vec![] };
+    let table = ModelTab { key: "t4".into(), title: "Budget".into(), nickname: None, source: parquet(dd, "plan", plan), steps: vec![] };
     let refusal = check_plan(&link(), &table, dd).expect("plan check").refusal("Budget");
     c.plans = vec![ScopePlan { link: link(), table: Some(table), refusal }];
     Some(Arc::new(c))
@@ -144,7 +144,7 @@ fn p1_d_a_month_the_plan_has_no_row_for_is_blank_with_its_reason_never_zero() {
 fn p1_e_a_repeated_month_and_key_is_refused_not_added_up() {
     let dd = dir("p11p1_dup");
     let plan = plan_df(&[("2026-01-15", "A", 90.0, 8.0), ("2026-01-20", "A", 91.0, 8.0), ("2026-01-15", "B", 60.0, 6.0)]);
-    let table = ModelTab { key: "t4".into(), title: "Budget".into(), source: parquet(&dd, "plan_dup", &plan), steps: vec![] };
+    let table = ModelTab { key: "t4".into(), title: "Budget".into(), nickname: None, source: parquet(&dd, "plan_dup", &plan), steps: vec![] };
     let c = check_plan(&link(), &table, &dd).expect("check");
     assert_eq!(c.duplicate_keys, 1);
     let why = c.refusal("Budget").expect("a refusal");

@@ -364,6 +364,7 @@ impl MicroParquetApp {
                     self.explore_tab(self.active_tab);
                 }
                 self.init_tool_defaults_from_active_tab();
+                let opened = self.tabs[self.active_tab].id;
                 // a visual says what was made ("Added 'Visual 1': ..."), not how many rows its table has
                 let said = self.chart_tabs.contains_key(&self.tabs[self.active_tab].id) && self.status_message != crate::ui::tabs::LOADING;
                 if !said {
@@ -375,6 +376,7 @@ impl MicroParquetApp {
                 self.submit_summary(self.active_tab);
                 self.submit_step_counts(self.active_tab);
                 self.submit_nested(self.active_tab);
+                self.notebook_table_ready(opened);
             }
             JobOutput::Profile(tab_id, distinct, columns) => {
                 // a newer request (or a refresh) replaced the entry: its own result follows

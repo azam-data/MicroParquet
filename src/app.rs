@@ -487,6 +487,7 @@ pub struct MicroParquetApp {
 pub struct PendingXlsxSheetPick {
     pub path: PathBuf,
     pub sheets: Vec<micro_parquet::connectors::XlsxSheetInfo>,
+    pub nick: crate::ui::v6::nicknames::NickDraft,
 }
 
 #[derive(Clone, Debug)]
@@ -500,6 +501,7 @@ pub struct ClipboardPasteModal {
     pub open: bool,
     pub text: String,
     pub error: Option<String>,
+    pub nick: crate::ui::v6::nicknames::NickDraft,
 }
 
 impl MicroParquetApp {
@@ -884,6 +886,7 @@ impl MicroParquetApp {
         self.render_next_month(ctx);
         self.render_python_ask(ctx);
         self.render_python_help(ctx);
+        self.render_nickname(ctx);
         self.render_row_details(ctx);
         self.render_messages(ctx);
         self.render_command_palette(ctx);
@@ -1166,12 +1169,12 @@ impl MicroParquetApp {
         match micro_parquet::connectors::list_xlsx_sheets(&path) {
             Ok(sheets) if sheets.len() > 1 => {
                 let n = sheets.len();
-                self.pending_xlsx_sheet_pick = Some(PendingXlsxSheetPick { path, sheets });
+                self.pending_xlsx_sheet_pick = Some(PendingXlsxSheetPick { path, sheets, nick: Default::default() });
                 self.status_message = format!("Workbook has {n} worksheets. Choose one to import.");
             }
             Ok(sheets) => {
                 let first = sheets.first().map(|s| s.name.clone());
-                self.import_xlsx_sheet(path, first.as_deref());
+                self.import_xlsx_sheet(path, first.as_deref(), None);
             }
             Err(e) => {
                 self.status_message = format!("Excel import failed: {e}");
@@ -1181,7 +1184,7 @@ impl MicroParquetApp {
 
     /// Imports a specific worksheet from an `.xlsx` workbook, recording provenance and displaying
     /// any import warnings in a modal dialog.
-    pub(crate) fn import_xlsx_sheet(&mut self, path: PathBuf, sheet_name: Option<&str>) {
+    pub(crate) fn import_xlsx_sheet(&mut self, path: PathBuf, sheet_name: Option<&str>, nick: Option<String>) {
         match micro_parquet::connectors::read_xlsx_sheet(&path, sheet_name) {
             Ok(tbl) => {
                 let stem = path
@@ -1207,8 +1210,9 @@ impl MicroParquetApp {
                     Some(path),
                     Some(tbl.name),
                 ) {
-                    Ok(_) => {
-                        let msg = format!("Loaded Excel '{label}'{warn_txt}.");
+                    Ok(id) => {
+                        let nick_txt = self.nickname_at_import(id, &label, nick);
+                        let msg = format!("Loaded Excel '{label}'{warn_txt}.{nick_txt}");
                         self.shell6.connector_status = Some(msg.clone());
                         self.status_message = msg;
                         if !warnings.is_empty() {
@@ -1226,7 +1230,7 @@ impl MicroParquetApp {
     }
 
     /// Parses delimited text via `connectors::parse_clipboard_table` and opens it as a live tab.
-    pub(crate) fn import_clipboard_text(&mut self, text: &str) -> Result<(), String> {
+    pub(crate) fn import_clipboard_text(&mut self, text: &str, nick: Option<String>) -> Result<(), String> {
         let tbl = micro_parquet::connectors::parse_clipboard_table(text)
             .map_err(|e| format!("Clipboard import failed: {e}"))?;
         let warnings = tbl.warnings;
@@ -1237,8 +1241,9 @@ impl MicroParquetApp {
         };
         let rows = tbl.df.height();
         let cols = tbl.df.width();
-        self.open_in_memory_df_with_source("Clipboard", tbl.df, None, None)?;
-        let msg = format!("Imported clipboard table ({rows} rows x {cols} cols){warn_txt}.");
+        let id = self.open_in_memory_df_with_source("Clipboard", tbl.df, None, None)?;
+        let nick_txt = self.nickname_at_import(id, "Clipboard", nick);
+        let msg = format!("Imported clipboard table ({rows} rows x {cols} cols){warn_txt}.{nick_txt}");
         self.shell6.connector_status = Some(msg.clone());
         self.status_message = msg;
         if !warnings.is_empty() {

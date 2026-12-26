@@ -21,7 +21,7 @@ fn opt_strs(name: &str, v: &[Option<&str>]) -> Series {
 }
 
 pub fn tab(key: &str, title: &str, source: TabSource) -> ModelTab {
-    ModelTab { key: key.into(), title: title.into(), source, steps: vec![] }
+    ModelTab { key: key.into(), title: title.into(), nickname: None, source, steps: vec![] }
 }
 
 fn info(key: &str, title: &str, kind: TabKind, cols: &[(&str, DataType)]) -> TabInfo {
@@ -224,7 +224,7 @@ fn csv_source(path: &Path) -> TabSource {
 }
 
 fn snap(id: u64, key: &str, title: &str, source: TabSource) -> TabSnapshot {
-    TabSnapshot { id, key: Some(key.into()), title: title.into(), source, steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
+    TabSnapshot { id, key: Some(key.into()), title: title.into(), nickname: None, source, steps: vec![], exec_steps: 0, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
 }
 
 struct Rig {
@@ -271,14 +271,14 @@ fn m0_a_project_with_a_model_round_trips_and_every_project_is_version_5() {
     let with = save(&r, &snaps, model.clone(), "with");
     let text = std::fs::read_to_string(&with).expect("text");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 25);
+    assert_eq!(v["project_version"], 26);
     assert_eq!(v["model"]["links"][0]["lookup_tab"], "t2");
     assert_eq!(v["model"]["links"][0]["keys"][0], serde_json::json!({"data": "BRANCH", "lookup": "CODE"}));
     assert_eq!(v["model"]["links"][0]["unmatched_value"], "BAL");
     // save -> open -> save gives the same bytes but saved_at
     let loaded = load_project(&with).expect("opens");
     assert_eq!(loaded.model, model);
-    assert_eq!(loaded.project_version, 25);
+    assert_eq!(loaded.project_version, 26);
     let again = r.root.join("proj/again.mpproj");
     write_project(&again, &loaded).expect("writes again");
     assert_eq!(without_saved_at(&std::fs::read_to_string(&again).expect("again")), without_saved_at(&text), "the same bytes but saved_at");
@@ -286,23 +286,23 @@ fn m0_a_project_with_a_model_round_trips_and_every_project_is_version_5() {
     let without = save(&r, &snaps, Model::default(), "without");
     let t = std::fs::read_to_string(&without).expect("text");
     let v: serde_json::Value = serde_json::from_str(&t).expect("json");
-    assert_eq!(v["project_version"], 25);
+    assert_eq!(v["project_version"], 26);
     assert!(v.get("model").is_some(), "every section is written, empty or not");
     // whatever the version in memory says
     let mut p = load_project(&without).expect("opens");
     p.project_version = 2;
-    assert!(p.to_json().expect("text").contains("\"project_version\": 25"));
+    assert!(p.to_json().expect("text").contains("\"project_version\": 26"));
     assert!(load_project(&without).expect("opens").model.is_empty());
 }
 
 #[test]
 fn m0_any_other_project_version_is_refused_with_one_plain_message() {
     let older = format!("This file was made by an older version of {} and can't be opened.", micro_parquet::edition::APP_NAME);
-    for text in [r#"{"project_version": 1, "tabs": []}"#, r#"{"project_version": 24, "tabs": []}"#, r#"{"tabs": []}"#, r#"{"project_version": "25", "tabs": []}"#] {
+    for text in [r#"{"project_version": 1, "tabs": []}"#, r#"{"project_version": 25, "tabs": []}"#, r#"{"tabs": []}"#, r#"{"project_version": "26", "tabs": []}"#] {
         let e = Project::from_json(text, "x.mpproj").err().expect("refused");
         assert_eq!(format!("{e:#}"), older, "{text}");
     }
-    let e = Project::from_json(r#"{"project_version": 26, "app_version": "9.9.0", "tabs": []}"#, "x.mpproj").err().expect("refused");
+    let e = Project::from_json(r#"{"project_version": 27, "app_version": "9.9.0", "tabs": []}"#, "x.mpproj").err().expect("refused");
     assert_eq!(format!("{e:#}"), format!("This file was made by a newer version of {} and can't be opened. Update the app to open it.", micro_parquet::edition::APP_NAME));
     assert!(micro_parquet::file_format::Formats::APP.check(&serde_json::json!({"project_version": PROJECT_VERSION}), "project_version").is_ok());
 }
@@ -316,7 +316,7 @@ fn open_tabs(project: &Project, pfile: &Path, relinks: BTreeMap<String, PathBuf>
         match opener.prepare(i) {
             Ok(Prepared::Table { source, steps }) => {
                 opener.built(&pt.key, source.clone(), steps.clone());
-                out.push(ModelTab { key: pt.key.clone(), title: pt.title.clone(), source, steps });
+                out.push(ModelTab { key: pt.key.clone(), title: pt.title.clone(), nickname: None, source, steps });
             }
             other => panic!("the tab {} did not open: {:?}", pt.key, other.is_ok()),
         }

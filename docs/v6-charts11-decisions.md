@@ -1,6 +1,6 @@
 # The 11 charts from the roadmap
 
-Project format 25 (the Fan Chart's months ahead and the Flow Map's map). Asked for by the owner on 26 Dec 2026, from the Financial Times'
+Project format 26 (the Fan Chart's months ahead and the Flow Map's map). Asked for by the owner on 26 Dec 2026, from the Financial Times'
 "Visual vocabulary" poster. The poster gave the ideas only: every chart is our own drawing, with none of its pictures or words.
 
 They are in Visuals ▸ More charts and maps, row "Rank, spread, share and flow", in both apps. None of them existed before.

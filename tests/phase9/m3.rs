@@ -37,7 +37,7 @@ pub fn settings(fy_start_month: u32) -> CalendarSettings {
 
 /// The model the worker reads: the data tab t1 "Accounts" (date column "Date") linked to the Calendar t2, as of `as_of`.
 pub fn scope(dd: &std::path::Path, cal: CalendarSettings, as_of: &str, kinds: Vec<ColumnKind>) -> Option<Arc<ModelContext>> {
-    let calendar = ModelTab { key: "t2".into(), title: "Calendar".into(), source: TabSource::Calendar { settings: cal, first_year: 2025, last_year: 2027 }, steps: vec![] };
+    let calendar = ModelTab { key: "t2".into(), title: "Calendar".into(), nickname: None, source: TabSource::Calendar { settings: cal, first_year: 2025, last_year: 2027 }, steps: vec![] };
     Some(Arc::new(ModelContext {
         links: vec![ScopeLink { link: date_link("t1", "Date", "t2"), lookup: Some(calendar), refusal: None }],
         plans: vec![],

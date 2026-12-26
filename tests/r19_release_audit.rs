@@ -98,7 +98,7 @@ fn r19_real_linked_measure_equals_polars_join() {
     let data = compile_tab_lazy(&data_src, &[], &d).expect("plan").collect().expect("read");
     let run = |master_file: &str| -> anyhow::Result<f64> {
         let master_src = csv(&dir.join(master_file));
-        let lookup = ModelTab { key: "t2".into(), title: "Branch master".into(), source: master_src, steps: vec![] };
+        let lookup = ModelTab { key: "t2".into(), title: "Branch master".into(), nickname: None, source: master_src, steps: vec![] };
         let link = Link { data_tab: "t1".into(), lookup_tab: "t2".into(), keys: vec![KeyPair { data: "Brancd".into(), lookup: "Brancd".into() }], unmatched_value: None };
         let scope = Some(Arc::new(ModelContext { links: vec![ScopeLink { link, lookup: Some(lookup), refusal: None }], temp_dir: d.clone(), ..Default::default() }));
         let list = Some(Arc::new(vec![SavedFormulaMeasure { name: "Dhaka balance".into(), formula: "CALCULATE(SUM(Balance), 'Branch master'[Region] = \"Dhaka\")".into(), meta: Default::default() }]));
