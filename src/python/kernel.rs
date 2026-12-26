@@ -28,15 +28,35 @@ pub struct Start {
     pub root: PathBuf,
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
+    /// The table's nickname: a cell can call it that besides `df`.
+    pub own: Option<String>,
     pub temp_dir: PathBuf,
 }
 
-/// What a cell gave: shown under it, in order.
+/// The project as the screen's thread knows it (its tables, links and measures). The notebook's thread reads tables with it:
+/// a thread of its own knows none.
+struct Scopes {
+    model: Option<Arc<crate::model::ModelContext>>,
+    measures: Option<Arc<Vec<crate::model::SavedFormulaMeasure>>>,
+    titles: crate::formula_measures::TableTitles,
+}
+
+impl Scopes {
+    fn now() -> Self {
+        Scopes { model: crate::model::scope(), measures: crate::formula_measures::measures_scope(), titles: crate::formula_measures::table_titles_scope() }
+    }
+    fn with<R>(self, f: impl FnOnce() -> R) -> R {
+        crate::model::with_scope(self.model, || crate::formula_measures::with_measures_scope(self.measures, || crate::formula_measures::with_table_titles_scope(self.titles, f)))
+    }
+}
+
+/// What a cell gave: shown under it, in order. `keep` is the cell's code up to that result, written so that a script which
+/// ends with it hands the table or chart back; `None` when the result was made inside a loop or a function.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Output {
     Text(String),
-    Table(SqlPreview),
-    Picture(Picture),
+    Table { table: SqlPreview, keep: Option<String> },
+    Picture { picture: Picture, keep: Option<String> },
     /// Why the cell stopped, its line in the cell, and Python's own trace when the fault is in code the cell called.
     Error { line: Option<usize>, message: String, trace: String },
 }
@@ -58,7 +78,7 @@ pub enum Event {
 }
 
 enum Cmd {
-    Run(u64, String),
+    Run(u64, String, Scopes),
     Stop,
     Quit,
 }
@@ -80,9 +100,10 @@ impl Kernel {
     pub fn start(s: Start, wake: Arc<dyn Fn() + Send + Sync>) -> Kernel {
         let (tx, commands) = channel();
         let (events, rx) = channel();
+        let scopes = Scopes::now();
         std::thread::spawn(move || {
             let say = Teller { events, wake };
-            if let Err(e) = serve(s, &commands, &say) {
+            if let Err(e) = serve(s, scopes, &commands, &say) {
                 say.tell(Event::Closed(format!("{e:#}")));
             }
         });
@@ -91,7 +112,7 @@ impl Kernel {
 
     /// Runs a cell after the ones that wait. `run` names it in the events.
     pub fn run(&self, run: u64, code: &str) {
-        let _ = self.tx.send(Cmd::Run(run, code.to_string()));
+        let _ = self.tx.send(Cmd::Run(run, code.to_string(), Scopes::now()));
     }
 
     /// Stops the running cell and forgets the waiting ones. The variables stay, unless Python does not answer.
@@ -143,13 +164,13 @@ fn clear_old(root: &Path) {
     }
 }
 
-fn serve(s: Start, commands: &Receiver<Cmd>, say: &Teller) -> anyhow::Result<()> {
+fn serve(s: Start, scopes: Scopes, commands: &Receiver<Cmd>, say: &Teller) -> anyhow::Result<()> {
     use anyhow::Context;
     static NEXT: AtomicU64 = AtomicU64::new(1);
     clear_old(&s.root);
     let work = Work(s.root.join(format!("notebook-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))));
-    let df = crate::engine::compile_tab_lazy(&s.source, &s.steps, &s.temp_dir)
-        .and_then(|lf| lf.collect().map_err(Into::into))
+    let df = scopes
+        .with(|| crate::engine::compile_tab_lazy(&s.source, &s.steps, &s.temp_dir).and_then(|lf| lf.collect().map_err(Into::into)))
         .map_err(|e| anyhow::anyhow!("The table could not be made: {}", crate::engine::friendly_step_error(&e)))?;
     let set_up = || -> anyhow::Result<()> {
         std::fs::create_dir_all(&work.0)?;
@@ -164,14 +185,14 @@ fn serve(s: Start, commands: &Receiver<Cmd>, say: &Teller) -> anyhow::Result<()>
     runner::settings(&mut cmd, &work.0);
     cmd.arg(work.0.join("kernel.py")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|_| anyhow::anyhow!("{}", runner::blocked(&s.exe)))?;
-    let r = talk(&mut child, &work.0, commands, say);
+    let r = talk(&mut child, &work.0, s.own.as_deref(), commands, say);
     let _ = child.kill();
     let _ = child.wait();
     r
 }
 
 /// Passes the cells on until the notebook closes or Python ends.
-fn talk(child: &mut Child, work: &Path, commands: &Receiver<Cmd>, say: &Teller) -> anyhow::Result<()> {
+fn talk(child: &mut Child, work: &Path, own: Option<&str>, commands: &Receiver<Cmd>, say: &Teller) -> anyhow::Result<()> {
     let (Some(mut to), Some(from), Some(mut errs)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
         anyhow::bail!("Python started but the app could not talk to it. Press Restart.");
     };
@@ -241,7 +262,7 @@ fn talk(child: &mut Child, work: &Path, commands: &Receiver<Cmd>, say: &Teller) 
                 }
                 writeln!(to, "{}", serde_json::json!({"op": "stop"}))
             }
-            Ok(Cmd::Run(run, code)) => match tables_for(&code, run, work) {
+            Ok(Cmd::Run(run, code, scopes)) => match scopes.with(|| tables_for(&code, own, run, work)) {
                 Ok(tables) => {
                     waiting.fetch_add(1, Ordering::SeqCst);
                     writeln!(to, "{}", serde_json::json!({"op": "run", "id": run, "code": code, "tables": tables}))
@@ -261,13 +282,19 @@ fn talk(child: &mut Child, work: &Path, commands: &Receiver<Cmd>, say: &Teller) 
     }
 }
 
-/// The linked tables a cell names, written for it to read.
-fn tables_for(code: &str, run: u64, work: &Path) -> anyhow::Result<serde_json::Value> {
-    let saved = crate::linked_tables::record(&crate::linked_tables::names_in_python(code), "Python")?;
+/// The other tables a cell names, written for it to read.
+fn tables_for(code: &str, own: Option<&str>, run: u64, work: &Path) -> anyhow::Result<serde_json::Value> {
+    let saved = crate::linked_tables::record(&crate::linked_tables::names_in_script(code, &crate::linked_tables::model_tables()), own, "Python")?;
     let mut out = serde_json::Map::new();
     for (i, (name, df)) in runner::linked(&saved)?.iter().enumerate() {
-        let path = work.join(format!("table{run}_{i}.parquet"));
-        std::fs::write(&path, runner::parquet_bytes(df)?)?;
+        let path = match df {
+            Some(df) => {
+                let path = work.join(format!("table{run}_{i}.parquet"));
+                std::fs::write(&path, runner::parquet_bytes(df)?)?;
+                path
+            }
+            None => work.join("in.parquet"),
+        };
         out.insert(name.clone(), serde_json::json!(path));
     }
     Ok(serde_json::Value::Object(out))
@@ -279,6 +306,7 @@ fn event_of(line: &str) -> Option<Event> {
     let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string();
     let num = |k: &str| v.get(k).and_then(|x| x.as_u64());
     let run = num("id").unwrap_or_default();
+    let keep = || v.get("keep").and_then(|x| x.as_str()).map(str::to_string);
     let lost = |e: anyhow::Error| Output::Error { line: None, message: format!("The result could not be read: {e:#}"), trace: String::new() };
     Some(match v.get("kind")?.as_str()? {
         "ready" => Event::Ready { rows: num("rows")? as usize },
@@ -289,13 +317,13 @@ fn event_of(line: &str) -> Option<Event> {
             let path = PathBuf::from(text("path"));
             let t = runner::read_parquet(&path).and_then(|df| crate::sql_run::preview_of(&df, num("rows").unwrap_or_default() as usize, 0));
             let _ = std::fs::remove_file(path);
-            Event::Output(run, t.map_or_else(lost, Output::Table))
+            Event::Output(run, t.map_or_else(lost, |table| Output::Table { table, keep: keep() }))
         }
         "picture" => {
             let path = PathBuf::from(text("path"));
             let p = runner::read_picture(&path);
             let _ = std::fs::remove_file(path);
-            Event::Output(run, p.map_or_else(lost, Output::Picture))
+            Event::Output(run, p.map_or_else(lost, |picture| Output::Picture { picture, keep: keep() }))
         }
         "error" => Event::Output(run, Output::Error { line: num("line").map(|l| l as usize), message: text("message"), trace: text("trace") }),
         "done" => Event::Done { run, ok: v.get("ok")?.as_bool()?, millis: num("ms").unwrap_or_default() },

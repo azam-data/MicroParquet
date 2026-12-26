@@ -227,8 +227,8 @@ pub static COMMANDS: &[CommandGuide] = &[
         fixed: &[],
         by_place: 1,
         args: &[
-            arg!("query", "text", "The SQL query. The table before is called self; a table linked in the Model is read by its tab name, in double quotes when it has a space."),
-            arg!("tables", "list of records {name, columns}", = "[]", "The Model tables the query reads, with the columns each had when the step was saved. A table that is gone or has lost a column stops the step."),
+            arg!("query", "text", "The SQL query. The table before is called self; another table is read by its nickname, or by its tab name when the Model links it (in double quotes when it has a space)."),
+            arg!("tables", "list of records {name, columns, own}", = "[]", "The other tables the query reads, with the columns each had when the step was saved; own = true is the table's own nickname. A table that is gone or has lost a column stops the step."),
         ],
         about: "Runs an SQL query on the table (Polars SQL).",
         example: r#"Table.Sql(Prev, "SELECT * FROM self ORDER BY Balance DESC")"#,
@@ -240,8 +240,8 @@ pub static COMMANDS: &[CommandGuide] = &[
         fixed: &[],
         by_place: 1,
         args: &[
-            arg!("script", "text", "The Python script. The table before is df; a table linked in the Model is pivotry.table(\"tab name\"); hand back the result with pivotry.output(...), or leave it in df."),
-            arg!("tables", "list of records {name, columns}", = "[]", "The Model tables the script reads, with the columns each had when the step was saved. A table that is gone or has lost a column stops the step."),
+            arg!("script", "text", "The Python script. The table before is df; another table is its nickname, or pivotry.table(\"tab name\") when the Model links it; hand back the result with pivotry.output(...), or leave it in df."),
+            arg!("tables", "list of records {name, columns, own}", = "[]", "The other tables the script reads, with the columns each had when the step was saved; own = true is the table's own nickname. A table that is gone or has lost a column stops the step."),
         ],
         about: "Runs a Python script on the table with the Python pack (a separate process, Parquet in and out).",
         example: r#"Table.Python(Prev, "df = df.filter(pl.col(\"Balance\") > 0)")"#,

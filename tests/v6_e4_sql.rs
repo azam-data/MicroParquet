@@ -23,9 +23,9 @@ fn csv_tab(name: &str, rows: usize) -> (TabSource, PathBuf) {
 #[test]
 fn the_first_rows_come_back_with_the_count_of_all() {
     let (src, d) = csv_tab("count", 450);
-    let all = run_sql_preview(&src, &[], "SELECT * FROM self", &d).unwrap();
+    let all = run_sql_preview(&src, &[], "SELECT * FROM self", None, &d).unwrap();
     assert_eq!((all.total_rows, all.rows.len()), (450, PREVIEW_ROWS), "the pane shows the first {PREVIEW_ROWS}, the count is of all");
-    let small = run_sql_preview(&src, &[], "SELECT Branch, COUNT(*) AS Accounts, SUM(Balance) AS Total FROM self GROUP BY Branch ORDER BY Branch", &d).unwrap();
+    let small = run_sql_preview(&src, &[], "SELECT Branch, COUNT(*) AS Accounts, SUM(Balance) AS Total FROM self GROUP BY Branch ORDER BY Branch", None, &d).unwrap();
     assert_eq!(small.columns, ["Branch", "Accounts", "Total"]);
     assert_eq!(small.rows.len(), 3);
     assert_eq!(small.rows[0][0], "CTG");
@@ -38,19 +38,19 @@ fn the_first_rows_come_back_with_the_count_of_all() {
 fn the_query_runs_on_the_tabs_steps_not_on_the_file() {
     let (src, d) = csv_tab("steps", 6);
     let steps = vec![TransformStep::FilterRows { column: "Branch".into(), operator: FilterOp::Eq, value: "DHK".into(), keep_matching: true }];
-    let r = run_sql_preview(&src, &steps, "SELECT COUNT(*) AS n FROM self", &d).unwrap();
+    let r = run_sql_preview(&src, &steps, "SELECT COUNT(*) AS n FROM self", None, &d).unwrap();
     assert_eq!(r.rows, vec![vec!["2".to_string()]], "only the rows the steps keep are seen");
 }
 
 #[test]
 fn a_query_that_cannot_run_says_why_in_one_line() {
     let (src, d) = csv_tab("bad", 3);
-    let e = run_sql_preview(&src, &[], "SELECT nosuchcolumn FROM self", &d).unwrap_err().to_string();
+    let e = run_sql_preview(&src, &[], "SELECT nosuchcolumn FROM self", None, &d).unwrap_err().to_string();
     assert!(e.contains("nosuchcolumn") && !e.contains('\n'), "{e}");
-    let e = run_sql_preview(&src, &[], "SELEKT 1", &d).unwrap_err().to_string();
+    let e = run_sql_preview(&src, &[], "SELEKT 1", None, &d).unwrap_err().to_string();
     assert!(!e.is_empty(), "a mistake in the SQL is an error, never an empty result");
-    let e = run_sql_preview(&src, &[], "  \n ", &d).unwrap_err().to_string();
+    let e = run_sql_preview(&src, &[], "  \n ", None, &d).unwrap_err().to_string();
     assert!(e.contains("Type a query first"), "{e}");
-    let e = run_sql_preview(&src, &[], "SELECT * FROM other_table", &d).unwrap_err().to_string();
+    let e = run_sql_preview(&src, &[], "SELECT * FROM other_table", None, &d).unwrap_err().to_string();
     assert!(e.contains("other_table") || e.contains("self"), "{e}");
 }

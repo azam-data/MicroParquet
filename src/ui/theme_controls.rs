@@ -158,6 +158,8 @@ pub const SCHEMA_OPTION_GAP: f32 = 12.5;
 pub const SCHEMA_OPTION_GAP_Y: f32 = 6.25;
 /// Title lines: `w-14`.
 pub const SCHEMA_NUMBER_W: f32 = 43.75;
+/// The nickname box of the import windows.
+pub const NICKNAME_W: f32 = 180.0;
 /// `gap-1.5` between the small buttons.
 pub const SCHEMA_XS_GAP: f32 = 4.6875;
 /// The list: `text-[11.5px]`, cells `p-2`, a select `px-1.5 py-0.5`, the rename box `w-[130px] px-2 py-0.5`.

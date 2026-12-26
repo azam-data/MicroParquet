@@ -113,7 +113,8 @@ impl MicroParquetApp {
                         ui.painter().rect_filled(r, theme::DP_SRC_ITEM_RADIUS, fill);
                         let inner = r.shrink2(egui::vec2(theme::DP_SRC_ITEM_PAD_X, 0.0));
                         let name_font = egui::FontId::new(theme::DP_SRC_NAME_TEXT, if active { theme::family_semibold() } else { egui::FontFamily::Proportional });
-                        let sub = format!("{kind} \u{b7} {rows} {}", words::ROWS);
+                        let nick = self.project.nicknames.get(&t.id).map(|n| format!(" \u{b7} {n}")).unwrap_or_default();
+                        let sub = format!("{kind} \u{b7} {rows} {}{nick}", words::ROWS);
                         let renaming = self.tab_rename.as_ref().is_some_and(|x| x.tab_id == t.id);
                         let name_h = theme::DP_SRC_NAME_TEXT * theme::DP_LINE;
                         let sub_h = theme::DP_SRC_SUB_TEXT * theme::DP_LINE;

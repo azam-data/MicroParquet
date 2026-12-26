@@ -364,6 +364,7 @@ pub(crate) fn schema_modal(rows: usize, columns: usize, parquet: bool) -> Pendin
         is_parquet: parquet,
         popped_out: false,
         applied: None,
+        nick: Default::default(),
     }
 }
 

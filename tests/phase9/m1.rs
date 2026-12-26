@@ -53,7 +53,7 @@ pub struct Fx {
 }
 
 fn tab(key: &str, title: &str, source: TabSource) -> ModelTab {
-    ModelTab { key: key.into(), title: title.into(), source, steps: vec![] }
+    ModelTab { key: key.into(), title: title.into(), nickname: None, source, steps: vec![] }
 }
 
 pub fn fx(name: &str) -> Fx {

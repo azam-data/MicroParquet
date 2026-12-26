@@ -409,7 +409,7 @@
       }
     ]
   },
-  "project_version": 24,
+  "project_version": 25,
   "report_design": null,
   "report_tabs": [],
   "saved_at": "2026-11-25T17:01:09+00:00",
@@ -426,6 +426,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t1",
+      "nickname": null,
       "recipe": {
         "config": {
           "auto_apply": false,
@@ -566,6 +567,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t2",
+      "nickname": null,
       "recipe": {
         "config": {
           "auto_apply": false,
@@ -655,6 +657,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t3",
+      "nickname": null,
       "recipe": {
         "config": {
           "auto_apply": false,
@@ -741,6 +744,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t4",
+      "nickname": null,
       "recipe": {
         "config": {
           "auto_apply": false,
@@ -864,6 +868,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t5",
+      "nickname": null,
       "recipe": {
         "config": {
           "auto_apply": false,
@@ -936,6 +941,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t6",
+      "nickname": null,
       "recipe": {
         "kind": "run",
         "run": {
@@ -958,6 +964,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t7",
+      "nickname": null,
       "recipe": {
         "config": {
           "auto_apply": false,
@@ -1166,6 +1173,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t8",
+      "nickname": null,
       "recipe": {
         "config": {
           "auto_apply": false,
@@ -1335,6 +1343,7 @@
       "col_formats": {},
       "control_col": null,
       "key": "t9",
+      "nickname": null,
       "recipe": {
         "kind": "chart",
         "source": "t1",

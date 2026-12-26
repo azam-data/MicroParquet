@@ -20,7 +20,7 @@ def send(kind, **fields):
         to_app.flush()
 
 
-now = {"id": 0, "busy": False, "sent": 0, "files": 0}
+now = {"name": "", "code": "", "tree": [], "last": None, "id": 0, "busy": False, "sent": 0, "files": 0}
 
 
 class Out(io.TextIOBase):
@@ -80,19 +80,65 @@ def is_table(v):
     return pd is not None and isinstance(v, pd.DataFrame)
 
 
-def show_table(v):
+def kept(how, index=0):
+    """The running cell's code up to the statement that shows this result, ending in the call that hands it back; None when
+    that statement is inside a loop or a function (its line alone does not say which result)."""
+    if now["last"] is not None:
+        stmt = now["last"]
+    else:
+        fr = sys._getframe(1)
+        while fr is not None and fr.f_code.co_filename != now["name"]:
+            fr = fr.f_back
+        if fr is None or fr.f_code.co_name != "<module>":
+            return None
+        stmt = next((s for s in now["tree"] if s.lineno <= fr.f_lineno <= s.end_lineno), None)
+        if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+            return None
+    code, part = now["code"], stmt.value
+    if now["last"] is None:
+        f, args = part.func, part.args
+        ours = isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id in ("pivotry", "microparquet")
+        called = f.attr if ours else f.id if isinstance(f, ast.Name) else ""
+        if called not in ("display", "output", "show") or any(isinstance(a, ast.Starred) for a in args):
+            return None
+        if called == "show" and how == "show":
+            # the call as it stands
+            index = None
+        else:
+            # the numbers given with a chart are its second value
+            at = 1 if called == "show" else index
+            named = [k.value for k in part.keywords if k.arg in ("data", "result")]
+            part = args[at] if at < len(args) else named[0] if named else None
+            if part is None:
+                return None
+    text = ast.get_source_segment(code, part)
+    # what stands before the statement, its own line's part too (a; b)
+    head = "\n".join(code.split("\n")[: stmt.lineno - 1])
+    line = code.split("\n")[stmt.lineno - 1].encode("utf-8")[: stmt.col_offset].decode("utf-8")
+    end = text if index is None else "pivotry.%s(%s)" % (how, text)
+    return (head + "\n" if head else "") + line + end
+
+
+def kept_figure(back):
+    """The whole cell, and then the chart it left open: the last one, or `back` from the end."""
+    head = "" if "plt" in space else "import matplotlib.pyplot as plt\n"
+    fig = "plt.gcf()" if back == 1 else "plt.figure(plt.get_fignums()[-%d])" % back
+    return "%s%s\npivotry.show(%s)" % (head, now["code"].rstrip(), fig)
+
+
+def show_table(v, keep=None):
     t = helper._as_table(v)
     path = new_file("parquet")
     t.head(200).write_parquet(path)
     out.flush()
-    send("table", id=now["id"], path=path, rows=t.height)
+    send("table", id=now["id"], path=path, rows=t.height, keep=keep)
 
 
-def show_picture(fig):
+def show_picture(fig, keep=None):
     path = new_file("png")
     fig.savefig(path, format="png", dpi=fig.dpi * 2, facecolor="white", bbox_inches="tight")
     out.flush()
-    send("picture", id=now["id"], path=path)
+    send("picture", id=now["id"], path=path, keep=keep)
     plt = sys.modules.get("matplotlib.pyplot")
     if plt is not None:
         plt.close(fig)
@@ -111,15 +157,15 @@ def is_drawn(v):
 
 def display(*values):
     """Shows tables, charts and values under the cell."""
-    for v in values:
+    for i, v in enumerate(values):
         if is_table(v):
             try:
-                show_table(v)
+                show_table(v, kept("output", index=i))
                 continue
             except Exception:
                 pass
         if hasattr(v, "savefig"):
-            show_picture(v)
+            show_picture(v, kept("show", index=i))
         elif not is_drawn(v):
             print(repr(v))
 
@@ -134,16 +180,16 @@ def show(fig=None, data=None):
     if not hasattr(fig, "savefig"):
         raise TypeError("show() needs a matplotlib figure (or a seaborn plot), not %s." % type(fig).__name__)
     numbers = None if data is None else helper._as_table(data)
-    show_picture(fig)
+    show_picture(fig, kept("show"))
     if numbers is not None:
-        show_table(numbers)
+        show_table(numbers, kept("output"))
 
 
 def output(result):
     """Shows the result under the cell. Save as Step keeps it."""
     if not is_table(result):
         raise TypeError("output() needs a table (a Polars or pandas DataFrame), not %s." % type(result).__name__)
-    show_table(result)
+    show_table(result, kept("output"))
 
 
 helper._setup(os.path.join(work, "in.parquet"), None, {})
@@ -152,28 +198,34 @@ space = {"__name__": "__main__", "pl": pl, "pivotry": helper, "microparquet": he
 
 
 def run(m):
-    now.update(id=m["id"], sent=0)
-    helper._tables.update(m["tables"])
     name, code = "cell %d" % m["id"], m["code"]
+    now.update(id=m["id"], sent=0, name=name, code=code, tree=[], last=None)
     linecache.cache[name] = (len(code), None, [l + "\n" for l in code.split("\n")], name)
     send("begin", id=m["id"])
     started, ok = time.monotonic(), False
     try:
         now["busy"] = True
+        helper._tables.update(m["tables"])
+        helper._named(code, space)
         tree = ast.parse(code, name)
         last = None
+        now["tree"] = list(tree.body)
         if tree.body and isinstance(tree.body[-1], ast.Expr) and not code.rstrip().endswith(";"):
-            last = ast.Expression(tree.body.pop().value)
+            stmt = tree.body.pop()
+            last = ast.Expression(stmt.value)
         exec(compile(tree, name, "exec"), space)
         if last is not None:
             v = eval(compile(last, name, "eval"), space)
             if v is not None:
                 space["_"] = v
+                now["last"] = stmt
                 display(v)
+                now["last"] = None
         plt = sys.modules.get("matplotlib.pyplot")
         if plt is not None:
-            for n in plt.get_fignums():
-                show_picture(plt.figure(n))
+            left = plt.get_fignums()
+            for i, n in enumerate(left):
+                show_picture(plt.figure(n), kept_figure(len(left) - i))
         now["busy"] = False
         ok = True
     except KeyboardInterrupt:

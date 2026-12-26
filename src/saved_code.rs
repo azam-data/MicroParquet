@@ -1,13 +1,16 @@
-//! The project's saved code: named SQL queries and Python notebooks, kept in the project file as an archive of the code
+//! The project's saved code: named SQL queries, Python notebooks and Python scripts, kept in the project file as an archive of the code
 //! behind its tables and charts. A Python notebook is a list of cells (code or text). As one script its cells are parted by
 //! `# %%` lines, the mark other Python tools use too, so a step, a chart or a `.py` file opens again with its cells.
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CodeKind {
     Sql,
-    Python,
+    /// Python in cells, each with its own result.
+    Notebook,
+    /// One Python text, run from the top.
+    Script,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,14 +35,14 @@ impl CodeCell {
     }
 }
 
-/// One saved query or notebook. The name is its key: no two of one kind share it.
+/// One saved query, notebook or script. The name is its key: no two of one kind share it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct SavedCode {
     pub name: String,
     pub kind: CodeKind,
     /// The name of the table it was last used on: that table's editor opens on it.
     pub table: String,
-    /// A query has one code cell.
+    /// A query or script has one code cell with its whole text.
     pub cells: Vec<CodeCell>,
 }
 
@@ -117,6 +120,12 @@ pub fn cells_of(script: &str) -> Vec<CodeCell> {
         .collect()
 }
 
+/// The code cells alone as one plain script, a blank line between them: no text cells and no `# %%` lines.
+pub fn code_only(cells: &[CodeCell]) -> String {
+    let parts: Vec<&str> = cells.iter().filter(|c| c.kind == CellKind::Code).map(|c| c.text.trim_matches('\n').trim_end()).filter(|t| !t.trim().is_empty()).collect();
+    if parts.is_empty() { String::new() } else { parts.join("\n\n") + "\n" }
+}
+
 /// Which cell line `line` (from 1) of `script` is in, and its line in that cell, both from 1; `None` for a script of one cell.
 pub fn locate(script: &str, line: usize) -> Option<(usize, usize)> {
     let (mut cell, mut at, mut seen, mut any) = (1usize, 0usize, false, false);
@@ -183,10 +192,17 @@ mod tests {
     }
 
     #[test]
+    fn code_cells_become_a_plain_script() {
+        let cells = vec![CodeCell::note("# Notes"), CodeCell::code("x = 1\n\n"), CodeCell::code("  \n"), CodeCell::code("\nfor i in df:\n    print(i)")];
+        assert_eq!(code_only(&cells), "x = 1\n\nfor i in df:\n    print(i)\n");
+        assert_eq!(code_only(&cells[..1]), "");
+    }
+
+    #[test]
     fn names_stay_apart() {
         let all = vec![SavedCode { name: "Loans query".into(), kind: CodeKind::Sql, table: String::new(), cells: vec![] }];
         assert_eq!(free_name(&all, CodeKind::Sql, "loans query"), "loans query 2");
-        assert_eq!(free_name(&all, CodeKind::Python, "Loans query"), "Loans query");
+        assert_eq!(free_name(&all, CodeKind::Script, "Loans query"), "Loans query");
         assert!(check_name(&all, CodeKind::Sql, "Other", "LOANS QUERY").is_err());
         assert!(check_name(&all, CodeKind::Sql, "Loans query", "Loans Query").is_ok());
         assert!(check_name(&all, CodeKind::Sql, "Loans query", " ").is_err());

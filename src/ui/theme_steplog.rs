@@ -153,6 +153,8 @@ pub const PY_CHART_FRAC: f32 = 0.6;
 pub const CODE_SIDE_W: f32 = 200.0;
 /// Between the list's groups.
 pub const CODE_GROUP_GAP: f32 = 12.5;
+/// Between the New, Save, Rename and Delete buttons.
+pub const CODE_BTN_GAP: f32 = 4.0;
 /// The bar over the cells: its height and side padding.
 pub const NB_BAR_H: f32 = 34.0;
 pub const NB_BAR_PAD_X: f32 = 9.375;
