@@ -193,6 +193,7 @@ impl MicroParquetApp {
                         is_parquet: false,
                         popped_out: false,
                         applied: None,
+                        nick: Default::default(),
                     });
                 }
                 (Err(e), _) | (_, Err(e)) => {
@@ -250,6 +251,7 @@ impl MicroParquetApp {
                     is_parquet,
                     popped_out: false,
                     applied: Some(crate::ui::schema::AppliedTemplate { name: template.name.clone(), columns: n, before: detected }),
+                    nick: Default::default(),
                 });
             }
             Err(e) => self.status_message = format!("Error reading CSV preview: {}", e),
@@ -603,6 +605,7 @@ impl MicroParquetApp {
         if let Some(id) = closed_id {
             self.chart_tabs.remove(&id);
             self.project.report_ids.remove(&id);
+            self.project.nicknames.remove(&id);
             self.project.visual_only_ids.remove(&id);
             self.nested_views.remove(&id);
             self.pivot_reports.remove(&id);
@@ -837,6 +840,7 @@ impl MicroParquetApp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TabPick {
     Rename(usize),
+    Nickname(u64),
     Duplicate(usize),
     RemoveFromReport(usize),
     Explore(usize),
@@ -852,6 +856,10 @@ impl MicroParquetApp {
         let mut pick = None;
         if ui.button("Rename").clicked() {
             pick = Some(TabPick::Rename(idx));
+        }
+        use crate::ui::v6::nicknames::words as nick;
+        if !self.chart_tabs.contains_key(&tab_id) && ui.button(nick::MENU).on_hover_text(nick::TIP).clicked() {
+            pick = Some(TabPick::Nickname(tab_id));
         }
         if ui.button("Duplicate view").clicked() {
             pick = Some(TabPick::Duplicate(idx));
@@ -894,6 +902,7 @@ impl MicroParquetApp {
                     self.tab_rename = Some(TabRename { tab_id: t.id, text: t.title.clone(), focused: false });
                 }
             }
+            TabPick::Nickname(id) => self.open_nickname(id),
             TabPick::Duplicate(idx) => {
                 if let Some(orig) = self.tabs.get(idx).cloned() {
                     let mut cloned = orig;

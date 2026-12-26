@@ -170,6 +170,10 @@ pub fn complete_code(lang: Lang, text: &str, cursor: usize, tables: &[(String, V
         words(&mut out, &mut add);
         tables_first(&mut out, &mut add);
     } else {
+        // a table's nickname is a word of its own in a script
+        for (shown, _) in tables.iter().filter(|(s, _)| simple(s)) {
+            add(shown.clone(), &mut out);
+        }
         words(&mut out, &mut add);
         cols_of(&mut out, &mut add);
     }

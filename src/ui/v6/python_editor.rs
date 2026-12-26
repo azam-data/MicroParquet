@@ -171,8 +171,8 @@ impl MicroParquetApp {
         };
         ed.snippets = snippets(pc);
         ed.snippets.insert(0, (w::CHART_SNIPPET.to_string(), chart_starter(pc)));
-        if let Some((name, _)) = self.linked_tables_for_editor().first() {
-            ed.snippets.push((super::words::sqleditor::read_linked(name), format!("other = pivotry.table({})\nprint(other.head())", quoted(name))));
+        if let Some(other) = self.linked_tables_for_editor().first() {
+            ed.snippets.push((super::words::sqleditor::read_linked(other.called()), format!("other = {}\nprint(other.head())", other.in_python())));
         }
         self.code_begin(ed, table, title);
     }
@@ -216,7 +216,7 @@ impl MicroParquetApp {
         match self.shell6.step_editor.as_ref().and_then(|e| e.py_chart) {
             Some(PyChart::New(t)) => Some(t),
             Some(PyChart::Visual(v)) => self.chart_tabs.get(&v).and_then(|i| i.source_tab),
-            None => self.tabs.get(self.active_tab).filter(|t| !self.chart_tabs.contains_key(&t.id)).map(|t| t.id),
+            None => self.code_tab().map(|t| t.id),
         }
     }
 
@@ -256,7 +256,7 @@ impl MicroParquetApp {
 
     /// Run Script, Save as Step or (v6 P3) Save Chart: each runs the script first, so a script that stops is never kept. A script
     /// that calls `pivotry.show` (and every run of a Python chart) runs as a chart.
-    fn python_run(&mut self, text: &str, save: PySave) {
+    pub(super) fn python_run(&mut self, text: &str, save: PySave) {
         let Some(tab) = self.python_table_tab().and_then(|id| self.tabs.iter().find(|t| t.id == id)) else {
             return self.step_editor_say(false, w::NO_TABLE);
         };
@@ -267,14 +267,18 @@ impl MicroParquetApp {
         if save == PySave::Step && python::chart::calls_show(text) {
             return self.step_editor_say(false, w::SHOW_IN_STEP);
         }
-        let chart = in_chart || matches!(save, PySave::NewChart | PySave::Chart(_)) || python::chart::calls_show(text);
+        // a table sent on from a notebook may have charts in the cells before it
+        let new_table = matches!(save, PySave::NewTable(_));
+        let chart = !new_table && (in_chart || matches!(save, PySave::NewChart | PySave::Chart(_)) || python::chart::calls_show(text));
         let exec = tab.exec_steps.min(tab.steps.len());
         let steps = if chart { tab.steps[..exec].to_vec() } else { tab.steps.clone() };
         let (tab_id, source, script, temp) = (tab.id, tab.source.clone(), text.to_string(), self.paths.temp_dir.clone());
+        let own = self.project.nicknames.get(&tab_id).cloned();
+        let notebook = self.shell6.step_editor.as_ref().is_some_and(|e| e.notebook);
         self.code_keep();
-        self.step_editor_busy(w::BUSY);
+        self.step_editor_busy(if notebook { crate::ui::v6::words::notebook::SENDING } else { w::BUSY });
         let id = self.jobs.submit(micro_parquet::jobs::JobKey::unique(micro_parquet::jobs::JobKind::StepLog), "Running the Python script", true, move |ctx| {
-            let result = python::runner::preview_on_tab(&source, &steps, &script, &temp, chart, &|| ctx.is_cancelled());
+            let result = python::runner::preview_on_tab(&source, &steps, &script, own.as_deref(), &temp, chart, &|| ctx.is_cancelled());
             Ok(micro_parquet::tab_jobs::JobOutput::StepLog(Box::new(StepLogDone::Python { tab_id, script, save, result })))
         });
         if let Some(e) = self.shell6.step_editor.as_mut() {
@@ -285,9 +289,12 @@ impl MicroParquetApp {
     /// The run came back: show it, and keep a good run as Save asked: the next step of the table it ran on, a new Python chart
     /// of that table, or the script of the Python chart.
     pub(crate) fn python_editor_done(&mut self, tab_id: u64, script: String, save: PySave, mut result: Result<PythonPreview, RunError>) {
+        let notebook = self.shell6.step_editor.as_ref().is_some_and(|e| e.notebook);
         if let Err(e) = &mut result {
             // the script's line, said as the notebook shows it
-            if let Some((cell, line)) = e.line.and_then(|l| micro_parquet::saved_code::locate(&script, l)) {
+            if !notebook {
+                // a script's lines are its own
+            } else if let Some((cell, line)) = e.line.and_then(|l| micro_parquet::saved_code::locate(&script, l)) {
                 e.message.push_str(&w::in_cell(cell, line));
             }
         }
@@ -296,12 +303,21 @@ impl MicroParquetApp {
         }
         let picture = result.as_ref().ok().and_then(|r| r.picture.as_ref()).map(micro_parquet::charts::picture::image_of);
         let tables = result.as_ref().ok().map(|r| r.tables.clone());
-        self.step_editor_set_pane(Pane::Python(Box::new(PyPane { result, picture: picture.clone() })));
+        if let (true, PySave::NewTable(to), Ok(now)) = (notebook, save, &result) {
+            let step = TransformStep::PythonScript { script, tables: now.tables.clone() };
+            return self.notebook_sent(tab_id, step, now, to);
+        }
+        match &result {
+            // a notebook has no result pane: the message stands over its cells
+            Err(e) if notebook => self.step_editor_say(false, e.message.clone()),
+            _ if notebook => {}
+            _ => self.step_editor_set_pane(Pane::Python(Box::new(PyPane { result, picture: picture.clone() }))),
+        }
         let Some(tables) = tables else { return };
         self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Data, w::ran_line(&script)));
         let last = picture;
         match save {
-            PySave::No => {}
+            PySave::No | PySave::NewTable(_) => {}
             PySave::Step => {
                 let Some(idx) = self.tab_position(tab_id) else { return };
                 let title = self.tabs.get(idx).map(|t| t.title.clone()).unwrap_or_default();
@@ -319,7 +335,7 @@ impl MicroParquetApp {
                 match self.visual_create(idx, title.clone(), spec) {
                     Ok(id) => {
                         self.apply(crate::ui::change::Change::no_undo(micro_parquet::shell6::Panel6::Visuals, format!("New Python chart '{title}'")));
-                        if let Some(e) = self.shell6.step_editor.as_mut() {
+                        if let Some(e) = self.shell6.step_editor.as_mut().filter(|e| !e.notebook) {
                             e.py_chart = Some(PyChart::Visual(id));
                         }
                         self.status_message = w::chart_added(&title);
@@ -344,15 +360,16 @@ impl MicroParquetApp {
         }
     }
 
-    /// A `.py` or Jupyter file opens as a notebook of its own; on a chart it takes the script's place.
+    /// A `.py` file opens as saved code of its own, a Jupyter file as a notebook; on a chart it takes the script's place.
     fn python_import(&mut self) {
         let Some(path) = self.pick_file("Python or Jupyter", &["ipynb", "py", "txt"]) else { return };
         let jupyter = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ipynb"));
         let read = std::fs::read_to_string(&path).map_err(anyhow::Error::from).and_then(|t| if jupyter { python::ipynb::read(&t).map(|(c, note)| (micro_parquet::saved_code::script_of(&c), note)) } else { Ok((t, None)) });
         match read {
             Ok((text, note)) => {
-                self.code_import(&path, text);
-                self.step_editor_say(true, format!("{}{}", w::imported(&path.display().to_string()), note.map(|n| format!(" {n}")).unwrap_or_default()));
+                self.code_import(&path, text, jupyter);
+                let notebook = self.shell6.step_editor.as_ref().is_some_and(|e| e.notebook);
+                self.step_editor_say(true, format!("{}{}", w::imported(&path.display().to_string(), notebook), note.map(|n| format!(" {n}")).unwrap_or_default()));
             }
             Err(e) => self.step_editor_say(false, format!("Could not read {}: {e:#}", path.display())),
         }

@@ -74,6 +74,18 @@ pub enum PySave {
     NewChart,
     /// v6 P3, Save Chart: the script of the Python chart (visual) with this tab id.
     Chart(u64),
+    /// A notebook cell's table, sent on: a new table made with the script as its last step.
+    NewTable(SendTo),
+}
+
+/// Where a notebook cell's table goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendTo {
+    Table,
+    /// The new table, and a new pivot of it.
+    Pivot,
+    /// The new table, and a new chart of it.
+    Chart,
 }
 
 /// The command a step is written with.

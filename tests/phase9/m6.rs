@@ -292,7 +292,7 @@ fn csv_source(path: &Path) -> TabSource {
 
 fn snap(id: u64, key: &str, title: &str, source: TabSource, steps: Vec<TransformStep>) -> TabSnapshot {
     let n = steps.len();
-    TabSnapshot { id, key: Some(key.into()), title: title.into(), source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
+    TabSnapshot { id, key: Some(key.into()), title: title.into(), nickname: None, source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
 }
 
 fn snapshots(data: &Path) -> Vec<TabSnapshot> {
@@ -888,7 +888,7 @@ fn m6_timing_a_pivot_by_a_lookup_field_against_the_same_pivot_by_a_data_column_o
     let data = DataFrame::new(vec![Series::new("Branch".into(), branch.clone()).into(), Series::new("Balance".into(), balance.clone()).into()]).expect("data");
     let with_region = DataFrame::new(vec![Series::new("Branch".into(), branch).into(), Series::new("Region".into(), region).into(), Series::new("Balance".into(), balance).into()]).expect("data with the column");
     let master = DataFrame::new(vec![Series::new("Code".into(), codes.clone()).into(), Series::new("Region".into(), (0..BRANCHES).map(region_of).collect::<Vec<_>>()).into()]).expect("master");
-    let tab = |key: &str, title: &str, source: TabSource| ModelTab { key: key.into(), title: title.into(), source, steps: vec![] };
+    let tab = |key: &str, title: &str, source: TabSource| ModelTab { key: key.into(), title: title.into(), nickname: None, source, steps: vec![] };
     let f = m1::Fx {
         d: d.clone(),
         data: tab("t1", "Accounts", crate::common::parquet(&d, "accounts", &data)),
