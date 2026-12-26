@@ -140,7 +140,7 @@ fn i2_pivot_scale_does_not_change_the_data_only_the_display_and_the_excel_column
     let strings = unzip_entry(&p, "xl/sharedStrings.xml");
     let names: Vec<String> = df.get_column_names().iter().map(|s| s.to_string()).collect();
     assert_eq!(names, vec!["Bank", "Sum of Balance", "W.Avg of Rate by Balance", "Count of Balance"]);
-    assert!(strings.contains("Sum of Balance (BDT Cr)"), "the unit is in the header: {strings}");
+    assert!(strings.contains("Sum of Balance (Cr)"), "the unit is in the header: {strings}");
     assert!(!strings.contains("W.Avg of Rate by Balance (") && !strings.contains("Count of Balance ("), "{strings}");
     close(cell_value(&sheet, "B2").and_then(|v| v.parse().ok()), 30.0, 1e-9, "300,000,000 / 1e7 = 30.00 Cr");
     close(cell_value(&sheet, "B4").and_then(|v| v.parse().ok()), 40.0, 1e-9, "grand total 400,000,000 = 40.00 Cr");
@@ -153,7 +153,7 @@ fn i2_pivot_scale_does_not_change_the_data_only_the_display_and_the_excel_column
     let styles = unzip_entry(&p, "xl/styles.xml");
     close(cell_value(&sheet, "B2").and_then(|v| v.parse().ok()), 300_000_000.0, 1e-6, "raw value under a scaling format");
     assert!(cell_format_code(&sheet, &styles, "B2").ends_with(",,"), "{}", cell_format_code(&sheet, &styles, "B2"));
-    assert!(unzip_entry(&p, "xl/sharedStrings.xml").contains("Sum of Balance (BDT M)"));
+    assert!(unzip_entry(&p, "xl/sharedStrings.xml").contains("Sum of Balance (M)"));
 
     // Thousand: a single ',' ; Plain: nothing, even when the workbook's global scale is Crore
     let (p, _) = write_pivot_xlsx("i2k", PivotScale::Thousand, NumberDisplayFormat::BdtCrore);
@@ -849,7 +849,7 @@ fn i17_every_pdf_column_has_one_x_and_width_for_header_and_values_numbers_end_wh
     for banks in [2usize, 6, 40] {
         let (df, formats) = pivot_for_pdf(banks, PivotScale::Crore);
         let lay = layout_pdf_tab("Exposure", &df, &formats, NumberDisplayFormat::Raw, 2, &[], 5000);
-        assert_eq!(lay.unit_line.as_deref(), Some("Figures in BDT Crore"), "{banks} banks: the unit is stated once under the title");
+        assert_eq!(lay.unit_line.as_deref(), Some("Figures in Crore"), "{banks} banks: the unit is stated once under the title");
         if banks == 40 {
             assert!(lay.parts.len() >= 2, "80 value columns do not fit one page: {} part(s)", lay.parts.len());
         }
@@ -967,8 +967,8 @@ fn i17_the_pdf_file_says_the_unit_once_under_the_title_and_has_no_unit_in_header
     if let Ok(o) = std::process::Command::new("pdftotext").arg("-layout").arg(&p).arg("-").output() {
         if o.status.success() {
             let text = String::from_utf8_lossy(&o.stdout).to_string();
-            assert_eq!(text.matches("Figures in BDT Crore").count(), 1, "{text}");
-            assert!(!text.contains("(BDT Cr)") && !text.contains(" Cr\n") && !text.contains("BDT Cr)"), "{text}");
+            assert_eq!(text.matches("Figures in Crore").count(), 1, "{text}");
+            assert!(!text.contains("(Cr)") && !text.contains(" Cr\n") && !text.contains("BDT Cr)"), "{text}");
             assert!(!text.lines().any(|l| l.trim_end().ends_with(" Cr")), "no unit after a value: {text}");
             assert!(text.contains("Grand total") && text.contains("Sum of Balance"), "{text}");
             if let Ok(dir) = std::env::var("MP_PDF_OUT") {

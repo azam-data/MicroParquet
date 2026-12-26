@@ -159,7 +159,7 @@ impl MicroParquetApp {
         self.project.dirty = true;
         if current.calc_key() == spec.calc_key() && info.next_spec.is_none() {
             info.divisor = scale.map(|s| s.divisor).unwrap_or(1.0);
-            info.unit = scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string();
+            info.unit = scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or_default();
             info.data.spec = spec;
         } else {
             self.chart_tab_set_spec(id, spec);
@@ -742,7 +742,7 @@ impl MicroParquetApp {
             let scale = self.chart_scale_of(&info.data.spec, src);
             if let Some(info) = self.chart_tabs.get_mut(&id) {
                 info.divisor = scale.map(|s| s.divisor).unwrap_or(1.0);
-                info.unit = scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string();
+                info.unit = scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or_default();
             }
         }
     }
@@ -784,7 +784,7 @@ impl MicroParquetApp {
         let sig = micro_parquet::tab_jobs::source_signature(&source, &steps);
         let (data, chart_src) = micro_parquet::project::chart_tab_source(&source, &steps, &spec, &self.paths.temp_dir).map_err(|e| format!("The visual could not be drawn: {e:#}"))?;
         let scale = self.chart_scale(&data.spec);
-        let info = crate::ui::chart::ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string(), Some(src_id), sig);
+        let info = crate::ui::chart::ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or_default(), Some(src_id), sig);
         let formats = self.chart_data_formats(&data);
         let id = self.create_tab_from_source_with(title, chart_src, Vec::new(), formats, None);
         self.chart_tabs.insert(id, info);

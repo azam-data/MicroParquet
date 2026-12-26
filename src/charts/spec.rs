@@ -324,7 +324,7 @@ impl ChartScale {
     pub fn label(&self) -> &'static str {
         match self {
             ChartScale::Follow => "As in View",
-            ChartScale::Plain => "Plain (BDT)",
+            ChartScale::Plain => "Plain",
             ChartScale::Thousand => "Thousand",
             ChartScale::Lakh => "Lakh",
             ChartScale::Million => "Million",

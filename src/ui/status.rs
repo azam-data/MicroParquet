@@ -24,7 +24,7 @@ pub struct StatusReport {
 
 /// v6 S1: the text of the status bar's units menu.
 pub fn units_button_text(f: NumberDisplayFormat) -> String {
-    format!("{} {} {}", crate::ui::v6::words::UNITS_PREFIX, crate::ui::v6::words::unit_short(f), "\u{25be}")
+    format!("{} {} {}", crate::ui::v6::words::UNITS_PREFIX, micro_parquet::numfmt::with_currency(crate::ui::v6::words::unit_short(f)), "\u{25be}")
 }
 
 /// The status bar's last frame.
@@ -106,6 +106,7 @@ impl MicroParquetApp {
         let mut status_zoom = egui::Rect::NOTHING;
         let mut status_units = egui::Rect::NOTHING;
         let mut pick_units: Option<NumberDisplayFormat> = None;
+        let mut pick_currency = false;
         self.log_status_message();
         let mut cancel_job: Option<u64> = None;
         let mut pick_control: Option<Option<String>> = None;
@@ -456,6 +457,15 @@ impl MicroParquetApp {
                                     v.widgets.inactive.corner_radius = egui::epaint::CornerRadiusF32::same(theme::RADIUS_SMALL).into();
                                     v.widgets.hovered.corner_radius = egui::epaint::CornerRadiusF32::same(theme::RADIUS_SMALL).into();
                                     crate::ui::kit::overlays::menu_button(ui, egui::RichText::new(&units_text).size(theme::TEXT_STATUS).color(c.text2), |ui| {
+                                        let cur = match self.settings.currency.as_str() {
+                                            "" => format!("{}\u{2026}", crate::ui::v6::words::CURRENCY),
+                                            c => format!("{}: {c}", crate::ui::v6::words::CURRENCY),
+                                        };
+                                        if ui.button(cur).clicked() {
+                                            pick_currency = true;
+                                            ui.close();
+                                        }
+                                        ui.separator();
                                         for fmt in NumberDisplayFormat::all() {
                                             if ui.selectable_label(self.num_format == *fmt, fmt.label()).clicked() {
                                                 pick_units = Some(*fmt);
@@ -478,6 +488,9 @@ impl MicroParquetApp {
             Some(true) => self.zoom_in(ctx),
             Some(false) => self.zoom_out(ctx),
             None => {}
+        }
+        if pick_currency {
+            self.ws.settings_open = true;
         }
         if let Some(f) = pick_units {
             self.set_units(f);

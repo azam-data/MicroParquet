@@ -282,7 +282,7 @@ pub fn xlsx_scaling(ms: &MoneyScale) -> (f64, &'static str) {
 
 /// A money column of a scaled workbook.
 struct ColScale {
-    unit: &'static str,
+    unit: String,
     /// The cell holds value ÷ this.
     divide: f64,
     /// Appended to the column's number format ("," or ",," for K and M).
@@ -380,7 +380,7 @@ pub fn write_xlsx_tabs_nested(
                 let dec = spec.map(|s| s.decimals).unwrap_or(sc.decimals);
                 let (divide, fmt_suffix) = xlsx_scaling(&ms);
                 let fmt = Format::new().set_num_format(format!("{}{}", xlsx_decimals_format(dec), fmt_suffix));
-                Some(ColScale { unit: ms.unit, divide, fmt_suffix, fmt })
+                Some(ColScale { unit: ms.unit(), divide, fmt_suffix, fmt })
             })
             .collect();
         let nested_view = nested.iter().find(|(t, _)| *t == raw_title).map(|(_, v)| v);
@@ -1305,7 +1305,7 @@ pub enum CopyKind {
     Plain,
     /// "Copy as shown": the text of the grid's cells.
     AsShown,
-    /// "Copy raw (BDT)": the stored numbers, unscaled.
+    /// "Copy raw": the stored numbers, unscaled.
     Raw,
 }
 
@@ -1355,9 +1355,9 @@ pub fn copy_table_text(
                 return clip_text(name);
             }
             let unit = match (kind, shown_in(name, col_formats.get(name), num_format)) {
-                (CopyKind::Plain, ShownIn::Scale(sc)) => Some(sc.unit),
-                (CopyKind::Plain, ShownIn::Percent { .. }) => Some("%"),
-                (CopyKind::Raw, ShownIn::Scale(_)) => Some("BDT"),
+                (CopyKind::Plain, ShownIn::Scale(sc)) => Some(sc.unit()),
+                (CopyKind::Plain, ShownIn::Percent { .. }) => Some("%".to_string()),
+                (CopyKind::Raw, ShownIn::Scale(_)) => Some(crate::numfmt::currency()).filter(|c| !c.is_empty()),
                 _ => None,
             };
             match unit {

@@ -410,10 +410,10 @@ fn fix12_excel_thousands_and_millions_by_format_lakh_and_crore_divided_and_sums_
     let cells = compute_summary(df.clone().lazy(), &effective_specs(&cols, &Default::default(), None)).unwrap();
     let raw_total: f64 = raw.iter().sum();
     for (fmt, unit, divide, code) in [
-        (NumberDisplayFormat::BdtThousand, "BDT K", 1.0, "#,##0.00,"),
-        (NumberDisplayFormat::BdtMillion, "BDT M", 1.0, "#,##0.00,,"),
-        (NumberDisplayFormat::BdtLakh, "BDT L", 100_000.0, "#,##0.00"),
-        (NumberDisplayFormat::BdtCrore, "BDT Cr", 10_000_000.0, "#,##0.00"),
+        (NumberDisplayFormat::BdtThousand, "K", 1.0, "#,##0.00,"),
+        (NumberDisplayFormat::BdtMillion, "M", 1.0, "#,##0.00,,"),
+        (NumberDisplayFormat::BdtLakh, "L", 100_000.0, "#,##0.00"),
+        (NumberDisplayFormat::BdtCrore, "Cr", 10_000_000.0, "#,##0.00"),
     ] {
         let p = d.join(format!("{unit}.xlsx").replace(' ', "_"));
         let tab = XlsxTab { title: "Loans".into(), df: df.clone(), col_formats: Default::default(), summary: cells.clone() };

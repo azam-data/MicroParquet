@@ -392,7 +392,7 @@ impl ItemUnit {
             ItemUnit::Million => "M",
             ItemUnit::Billion => "B",
             ItemUnit::Thousand => "K",
-            ItemUnit::Absolute => if crate::edition::HAS_BANKING { "BDT" } else { "" },
+            ItemUnit::Absolute => "",
         }
     }
 }
@@ -445,8 +445,10 @@ pub fn cell_scale(kind: CellKind, unit: ItemUnit) -> (f64, usize) {
 /// A heading with its unit: "Sum of Balance (Cr)", "Average of Rate", "Share (%)".
 pub fn heading_with_unit(name: &str, kind: CellKind, unit: ItemUnit) -> String {
     match kind {
-        CellKind::Money if unit.short().is_empty() => name.to_string(),
-        CellKind::Money => format!("{} ({})", name, unit.short()),
+        CellKind::Money => match crate::numfmt::with_currency(unit.short()) {
+            u if u.is_empty() => name.to_string(),
+            u => format!("{name} ({u})"),
+        },
         CellKind::Share if name.contains('%') => name.to_string(),
         CellKind::Share => format!("{} (%)", name),
         CellKind::Count | CellKind::Plain => name.to_string(),

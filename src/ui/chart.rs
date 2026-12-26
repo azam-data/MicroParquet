@@ -109,15 +109,15 @@ impl Default for ChartState {
     }
 }
 
-/// The word for a scale in a title: "Crore".
-pub fn scale_word(s: &MoneyScale) -> &'static str {
-    match s.suffix {
+/// The words for a scale in a title: "Crore", or "USD Crore" once a currency is set.
+pub fn scale_word(s: &MoneyScale) -> String {
+    micro_parquet::numfmt::with_currency(match s.suffix {
         "Cr" => "Crore",
         "L" => "Lakh",
         "M" => "Million",
         "K" => "Thousand",
         _ => "",
-    }
+    })
 }
 
 #[cfg(test)]
@@ -399,7 +399,7 @@ impl MicroParquetApp {
         data.spec = self.chart.spec.clone();
         let scale = self.chart_scale(&self.chart.spec);
         let sig = self.tabs.iter().find(|t| Some(t.id) == self.chart.tab_id).map(|t| micro_parquet::tab_jobs::source_signature(&t.source, &t.steps[..t.exec_steps.min(t.steps.len())])).unwrap_or_default();
-        let info = ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or("").to_string(), self.chart.tab_id, sig);
+        let info = ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or_default(), self.chart.tab_id, sig);
         let result = (|| -> anyhow::Result<TabSource> {
             let mut df = chart_table(&data)?;
             std::fs::create_dir_all(&self.paths.temp_dir)?;
@@ -989,7 +989,7 @@ impl MicroParquetApp {
         let mut labels_dont_fit = false;
         let mut switch_horizontal: Option<ChartSpec> = None;
         let scale = self.chart_scale(&self.chart.spec);
-        let unit = scale.as_ref().map(scale_word).filter(|u| !u.is_empty()).map(str::to_string);
+        let unit = scale.as_ref().map(scale_word).filter(|u| !u.is_empty());
         let mut crumb: Option<usize> = None;
         let mut chart_action: Option<crate::ui::chart_render::ChartAction> = None;
         self.drill_rects.clear();
@@ -1095,7 +1095,7 @@ impl MicroParquetApp {
             dark: false,
             divisor: scale.map(|s| s.divisor).unwrap_or(1.0),
             decimals: self.global_decimals,
-            unit: scale.as_ref().map(scale_word).unwrap_or("").to_string(),
+            unit: scale.as_ref().map(scale_word).unwrap_or_default(),
             bare: false,
             colours: Some(self.chart.spec.colour_map.clone()),
         };
@@ -1378,7 +1378,7 @@ impl MicroParquetApp {
             dark: self.dark_mode,
             divisor: scale.map(|s| s.divisor).unwrap_or(1.0),
             decimals: self.global_decimals,
-            unit: scale.as_ref().map(scale_word).unwrap_or("").to_string(),
+            unit: scale.as_ref().map(scale_word).unwrap_or_default(),
             bare: false,
             colours: Some(self.chart.spec.colour_map.clone()),
         };

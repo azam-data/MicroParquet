@@ -117,7 +117,7 @@ impl MicroParquetApp {
         let g = &self.irrbb;
         let inputs = self.cf_inputs(&g.lines)?;
         let cutoff = chrono::NaiveDate::parse_from_str(g.cutoff.trim(), "%Y-%m-%d").map_err(|_| "Type the cutoff date as YYYY-MM-DD (for example 2026-10-31).".to_string())?;
-        let tier1 = parse_amount(&g.tier1).filter(|v| *v > 0.0).ok_or_else(|| "Type the Tier 1 capital in BDT (a number above 0): the outlier test is a percentage of it.".to_string())?;
+        let tier1 = parse_amount(&g.tier1).filter(|v| *v > 0.0).ok_or_else(|| "Type the Tier 1 capital (a number above 0, in the balances' currency): the outlier test is a percentage of it.".to_string())?;
         let shocks = match &g.shocks {
             Some((k, Ok(f))) if *k == g.cutoff.trim() => f.clone(),
             Some((k, Err(e))) if *k == g.cutoff.trim() => return Err(e.clone()),
@@ -191,7 +191,7 @@ impl MicroParquetApp {
                     let mut put = |name: &str, r: egui::Rect| rects.header.push((name.to_string(), r));
                     kit::side_by_side(ui, 2, |c| {
                         put("Cutoff date", kit::mono_box(&mut c[0], "Cutoff date (YYYY-MM-DD)", &mut g.cutoff).rect);
-                        put("Tier 1 capital", kit::mono_box(&mut c[1], "Tier 1 capital (BDT)", &mut g.tier1).rect);
+                        put("Tier 1 capital", kit::mono_box(&mut c[1], "Tier 1 capital", &mut g.tier1).rect);
                     });
                     kit::gap(ui);
                     kit::side_by_side(ui, 2, |c| {

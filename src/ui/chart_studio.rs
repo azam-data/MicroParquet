@@ -396,7 +396,7 @@ impl MicroParquetApp {
                     dark: false,
                     divisor: scale.map(|s| s.divisor).unwrap_or(1.0),
                     decimals: self.global_decimals,
-                    unit: scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string(),
+                    unit: scale.as_ref().map(crate::ui::chart::scale_word).unwrap_or_default(),
                     bare: false,
                     colours: Some(spec.colour_map.clone()),
                 };

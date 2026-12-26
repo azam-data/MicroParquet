@@ -255,7 +255,7 @@ impl IrrbbOutput {
 /// The six scenarios on rows already parsed.
 pub fn run_rows(rows: &[CfRow], spec: &IrrbbSpec) -> Result<IrrbbOutput> {
     if !(spec.tier1.is_finite() && spec.tier1 > 0.0) {
-        bail!("IRRBB: type the Tier 1 capital (above 0), in the same unit as the balances (BDT).");
+        bail!("IRRBB: type the Tier 1 capital (above 0), in the same unit as the balances.");
     }
     crate::rules::check_shocks(&spec.shocks.data, &spec.shocks.meta.file)?;
     let behaviour = spec.behaviour.as_ref().map(|b| &b.1);

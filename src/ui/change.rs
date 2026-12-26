@@ -164,6 +164,23 @@ impl MicroParquetApp {
         self.log_settings_changes(before);
     }
 
+    /// Shows `text` as the currency beside units and headings (empty = none) and keeps it for next time.
+    pub(crate) fn set_currency(&mut self, text: &str) {
+        micro_parquet::numfmt::set_currency(text);
+        self.settings.currency = micro_parquet::numfmt::currency();
+        self.refresh_chart_scales();
+        self.save_settings();
+    }
+
+    /// The step log's line for the currency, written once the box is left (not for every letter).
+    pub(crate) fn log_currency(&mut self) {
+        let line = match micro_parquet::numfmt::currency() {
+            c if c.is_empty() => "Cleared the currency".to_string(),
+            c => format!("Set currency to {c}"),
+        };
+        self.apply(Change::no_undo(self.shell6.active_panel, line));
+    }
+
     /// v6 S1: renames tab `id` (an empty name is no change). Undo takes the old name back.
     pub(crate) fn rename_tab(&mut self, id: u64, name: &str) -> bool {
         let name = name.trim();
