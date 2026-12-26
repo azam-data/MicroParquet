@@ -73,7 +73,7 @@ fn live_app_six_panel_shell_is_wired_into_frame_ui_for_all_panels() {
 }
 
 #[test]
-fn live_charts_abc_studio_renders_all_12_forms_and_exports_html_and_pdf() {
+fn live_charts_abc_studio_renders_every_form_and_exports_html_and_pdf() {
     use crate::ui::charts_abc::{build_extended_chart, ExtendedChartKind};
 
     let mut app = crate::ui::tests::test_app("live_charts_abc");
@@ -88,8 +88,9 @@ fn live_charts_abc_studio_renders_all_12_forms_and_exports_html_and_pdf() {
         .into_iter()
         .chain(ExtendedChartKind::WAVE_B)
         .chain(ExtendedChartKind::WAVE_C)
+        .chain(ExtendedChartKind::WAVE_D)
         .collect();
-    assert_eq!(all_kinds.len(), 12);
+    assert_eq!(all_kinds.len(), 23);
 
     for kind in all_kinds {
         app.shell6.charts_abc.selected = kind;

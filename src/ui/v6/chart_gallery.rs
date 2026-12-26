@@ -51,6 +51,9 @@ pub const GROUPS: &[(&str, &[Item])] = &[
             Item::Form(Form::Pareto),
             Item::Form(Form::SlopeChart),
             Item::Form(Form::SmallMultiples),
+            Item::Form(Form::Lollipop),
+            Item::Form(Form::DotPlot),
+            Item::Form(Form::Spine),
         ],
     ),
     (
@@ -63,16 +66,19 @@ pub const GROUPS: &[(&str, &[Item])] = &[
             Item::Form(Form::Candlestick),
             Item::Form(Form::CalendarHeatmap),
             Item::Form(Form::GanttTimeline),
+            Item::Form(Form::SurplusDeficit),
+            Item::Form(Form::Bump),
+            Item::Form(Form::FanChart),
         ],
     ),
     (
         "What is it made of?",
-        &[Item::Chart("donut"), Item::Chart("treemap"), Item::Chart("waterfall"), Item::Form(Form::Sunburst), Item::Form(Form::Funnel), Item::Chart("sankey")],
+        &[Item::Chart("donut"), Item::Chart("treemap"), Item::Chart("waterfall"), Item::Form(Form::Sunburst), Item::Form(Form::Funnel), Item::Chart("sankey"), Item::Form(Form::Marimekko), Item::Form(Form::Arc)],
     ),
-    ("How are the values spread?", &[Item::Chart("histogram"), Item::Chart("box"), Item::Chart("heatmap")]),
+    ("How are the values spread?", &[Item::Chart("histogram"), Item::Chart("box"), Item::Chart("heatmap"), Item::Form(Form::DotStrip), Item::Form(Form::Beeswarm)]),
     ("Do two things move together?", &[Item::Chart("scatter"), Item::Chart("bubble")]),
     ("One number", &[Item::Form(Form::Gauge)]),
-    ("Maps", &[Item::Form(Form::ChoroplethMap)]),
+    ("Maps", &[Item::Form(Form::ChoroplethMap), Item::Form(Form::FlowMap)]),
 ];
 
 /// The picture of a form that has no drawn thumbnail.
@@ -91,6 +97,17 @@ fn form_icon(f: Form) -> &'static str {
         Form::SlopeChart => ph::TREND_UP,
         Form::GanttTimeline => ph::KANBAN,
         Form::ChoroplethMap => ph::MAP_TRIFOLD,
+        Form::Spine => ph::ALIGN_CENTER_HORIZONTAL,
+        Form::SurplusDeficit => ph::PLUS_MINUS,
+        Form::Lollipop => ph::CHART_BAR_HORIZONTAL,
+        Form::Bump => ph::RANKING,
+        Form::DotPlot => ph::BARBELL,
+        Form::DotStrip => ph::DOTS_SIX,
+        Form::Beeswarm => ph::CIRCLES_THREE,
+        Form::FanChart => ph::BROADCAST,
+        Form::Marimekko => ph::COLUMNS,
+        Form::Arc => ph::RAINBOW,
+        Form::FlowMap => ph::PATH,
     }
 }
 

@@ -115,7 +115,7 @@ fn wave_c_external_map_packs_load_without_binary_bloat_and_flag_unmatched_region
     let packs = discover_map_packs(&root.join("assets/map_packs"));
     let ids: Vec<&str> = packs.iter().map(|p| p.id.as_str()).collect();
     assert!(ids.contains(&"bangladesh_divisions"));
-    assert!(ids.contains(&"world_regions"));
+    assert!(ids.contains(&"bangladesh_districts") && ids.contains(&"world_countries"));
 
     let bd_pack = packs.iter().find(|p| p.id == "bangladesh_divisions").unwrap();
     let geo = load_geojson_file(&bd_pack.path).expect("load Bangladesh divisions GeoJSON");

@@ -574,6 +574,13 @@ fn shapes(out: &mut Out, name: &str, l: &ChartLayout, room: Rect) -> Result<()> 
     Ok(())
 }
 
+/// A drawing without pictures as shapes for another deck's slide; their ids start at `first`.
+pub(crate) fn drawing_xml(name: &str, l: &ChartLayout, room: Rect, first: usize) -> Result<String> {
+    let mut out = Out { next: first - 1, ..Out::default() };
+    shapes(&mut out, name, l, room)?;
+    Ok(out.shapes)
+}
+
 fn rgb_of(c: Color32) -> u32 {
     (u32::from(c.r()) << 16) | (u32::from(c.g()) << 8) | u32::from(c.b())
 }

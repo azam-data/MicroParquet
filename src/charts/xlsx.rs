@@ -1405,15 +1405,26 @@ pub fn add_extended_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extend
     Ok(SheetInfo { sheet: name, charts: 1, note })
 }
 
-/// v6 T6: a form that is not category and value pairs (Gauge, Small Multiples, Sunburst, Calendar, Candlestick, Gantt): its numbers
-/// as a table. Small Multiples also gets a native line chart, one line per panel; the others have no native Excel chart and say so.
+/// v6 T6: a form that is not category and value pairs (Gauge, Small Multiples, Sunburst, Calendar, Candlestick, Gantt, Wave D): its
+/// numbers as a table, and the nearest native chart where there is one; the others say that there is none.
 fn add_own_form_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::ExtendedData) -> Result<SheetInfo> {
     use super::extended::Cell;
     let name = safe_sheet_name(sheet_name);
     let ink = t::ink(false);
     let (head, rows) = super::extended::table(e);
-    let lines = e.chart.kind.trim().eq_ignore_ascii_case("small multiples");
-    let note = if lines { "Small Multiples is drawn as one line chart in Excel, a line for each panel.".to_string() } else { format!("Excel has no {} chart here, so the sheet holds its numbers.", e.chart.kind) };
+    let form = e.chart.kind.trim().to_ascii_lowercase();
+    // the Excel chart nearest to the form, and what the reader must know about it
+    let native = match form.as_str() {
+        "small multiples" => Some((ChartType::Line, "Small Multiples is drawn as one line chart in Excel, a line for each panel.")),
+        "surplus and deficit" => Some((ChartType::Line, "Drawn as lines in Excel, without the filled areas.")),
+        "bump" => Some((ChartType::Line, "The numbers are ranks: 1 is the largest.")),
+        "fan chart" => Some((ChartType::Line, "The ranges are drawn as lines in Excel.")),
+        "lollipop" => Some((ChartType::Bar, "Drawn as bars in Excel.")),
+        "spine" => Some((ChartType::Bar, "Drawn as bars beside each other in Excel.")),
+        "marimekko" => Some((ChartType::ColumnPercentStacked, "Excel's columns all have one width, so they do not show each column's share of the total.")),
+        _ => None,
+    };
+    let note = native.map(|n| n.1.to_string()).unwrap_or_else(|| format!("Excel has no {} chart here, so the sheet holds its numbers.", e.chart.kind));
     let bold = Format::new().set_bold().set_font_name(t::FONT_EXCEL).set_border_bottom(rust_xlsxwriter::FormatBorder::Thin);
     let text = Format::new().set_font_name(t::FONT_EXCEL);
     let num = Format::new().set_num_format("#,##0.00").set_font_name(t::FONT_EXCEL);
@@ -1438,23 +1449,45 @@ fn add_own_form_sheet(wb: &mut Workbook, sheet_name: &str, e: &super::extended::
             };
         }
     }
-    if lines && !rows.is_empty() {
+    if let Some((kind, _)) = native.filter(|_| !rows.is_empty()) {
         let last = top + rows.len() as u32;
-        let mut chart = Chart::new(ChartType::Line);
+        let mut chart = Chart::new(kind);
         for (j, h) in head.iter().enumerate().skip(1) {
             let s = chart.add_series();
             s.set_categories(&range(&name, top + 1, 0, last, 0)).set_values(&range(&name, top + 1, j as u16, last, j as u16)).set_name(&t::tidy(h));
-            s.set_format(&mut line_fmt(t::series_colour((j - 1).min(t::SLOTS - 1), false).unwrap_or(0x2a78d6), 2.0));
+            // a fan's two ranges are pairs of one colour
+            let slot = if form == "fan chart" { [0, 1, 2, 2, 3, 3][(j - 1).min(5)] } else { j - 1 };
+            let colour = t::series_colour(slot.min(t::SLOTS - 1), false).unwrap_or(0x2a78d6);
+            if kind == ChartType::Line {
+                s.set_format(&mut line_fmt(colour, 2.0));
+            } else {
+                s.set_format(ChartFormat::new().set_solid_fill(&ChartSolidFill::new().set_color(rgb(colour))).set_no_border());
+            }
         }
-        let (lo, hi) = ends(rows.iter().flat_map(|r| r.iter().skip(1)).filter_map(|c| if let Cell::Number(v) = c { *v } else { None }));
-        round_axis(chart.y_axis(), lo, hi, ValueKind::Plain);
+        let numbers = || rows.iter().flat_map(|r| r.iter().skip(1)).filter_map(|c| if let Cell::Number(v) = c { *v } else { None });
+        match form.as_str() {
+            "marimekko" => {}
+            "bump" => {
+                chart.y_axis().set_reverse().set_min(1).set_max(numbers().fold(2.0, f64::max)).set_num_format("0");
+            }
+            // lying bars start at the bottom: the largest goes on top
+            "lollipop" | "spine" => {
+                let (lo, hi) = with_zero(numbers());
+                round_axis(chart.x_axis(), lo, hi, ValueKind::Plain);
+                chart.y_axis().set_reverse();
+            }
+            _ => {
+                let (lo, hi) = ends(numbers());
+                round_axis(chart.y_axis(), lo, hi, ValueKind::Plain);
+            }
+        }
         chart.title().set_name(&t::tidy(&e.chart.title)).set_font(&font(t::TITLE_PT as f64 - 1.0, true, ink.ink));
         chart.legend().set_position(ChartLegendPosition::Bottom).set_font(&font(t::label_pt() as f64, false, ink.ink2));
         chart.set_width(720).set_height(432);
         ws.insert_chart(top, head.len() as u16 + 1, &chart).map_err(x)?;
     }
     wb.push_worksheet(ws);
-    Ok(SheetInfo { sheet: name, charts: lines as usize, note: Some(note) })
+    Ok(SheetInfo { sheet: name, charts: native.is_some() as usize, note: Some(note) })
 }
 
 /// A workbook with the one extended chart sheet.

@@ -65,6 +65,8 @@ pub(crate) enum Body {
     Text { text: String, size_hundredths_pt: u32, bold: bool, algn: &'static str },
     /// A picture of the dashboard: one slide with the picture, as wide as it can be.
     Image { png: Vec<u8>, w: u32, h: u32, alt: String },
+    /// A chart PowerPoint has no type for: the app's own drawing as shapes.
+    Drawing(Box<crate::charts::extended::ExtendedData>),
 }
 
 #[derive(Clone)]
@@ -643,6 +645,7 @@ pub(crate) fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
             }
             _ => fallback("it has no panels"),
         },
+        _ if matches!(e.own, Some(crate::charts::extended::Drawing::D(_))) => Body::Drawing(Box::new(e.clone())),
         _ => fallback("this form is not drawn as a PowerPoint chart"),
     }
 }
@@ -1130,6 +1133,13 @@ fn slides_of(s: &PptxSlide, background: bool) -> Vec<SlideOut> {
                 esc(&alt), x, y, pw, ph
             );
             vec![SlideOut { xml: slide_xml(&s.title, &s.footnote, &pic, background), chart: None, image: Some(png) }]
+        }
+        Body::Drawing(e) => {
+            let pt = |v: i64| v as f32 / 12_700.0;
+            let room = egui::Rect::from_min_size(egui::pos2(pt(MARGIN), pt(MARGIN + TITLE_H)), egui::vec2(pt(SLIDE_W - 2 * MARGIN), pt(SLIDE_H - 2 * MARGIN - TITLE_H - FOOT_H)));
+            let shapes = crate::slides::scene::extended_in(&e, room).map_err(anyhow::Error::msg).and_then(|l| crate::slides::pptx::drawing_xml(&format!("{} chart: {}", e.chart.kind, s.title), &l, room, 4));
+            let b = shapes.unwrap_or_else(|m| text_box(4, "Message", MARGIN, MARGIN + TITLE_H, SLIDE_W - 2 * MARGIN, 1_000_000, &para(&format!("{m:#}"), 2000, false, None, "l")));
+            vec![SlideOut { xml: slide_xml(&s.title, &s.footnote, &b, background), chart: None, image: None }]
         }
         Body::Note(m) => {
             let ink_sec = crate::design::active_palette(false).text.secondary.u32_rgb();

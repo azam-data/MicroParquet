@@ -258,6 +258,12 @@ pub fn scaled(mut l: ChartLayout, k: f32, by: Vec2) -> ChartLayout {
     l
 }
 
+/// An extended chart in `rect`, its text large enough for a slide.
+pub(crate) fn extended_in(e: &crate::charts::extended::ExtendedData, rect: Rect) -> Result<ChartLayout, String> {
+    let small = Rect::from_min_size(Pos2::ZERO, rect.size() / CHART_ZOOM);
+    Ok(scaled(crate::charts::extended::extended_layout(e, "", small, false)?, CHART_ZOOM, rect.min.to_vec2()))
+}
+
 /// A chart in `rect` with the deck's colours (call inside `with_deck_palette`); `Err` says why there is none.
 pub fn chart_layout(d: &SlideData, rect: Rect, m: &dyn Measure) -> Result<ChartLayout, String> {
     let small = Rect::from_min_size(Pos2::ZERO, rect.size() / CHART_ZOOM);

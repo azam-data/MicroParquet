@@ -8,6 +8,8 @@ use crate::charts::extended_data as data;
 use crate::charts::layout::ChartLayout;
 use crate::charts::wave_a::{layout_wave_a, wave_a_echarts_option, WaveAChart};
 use crate::charts::wave_b::{day_after, layout_wave_b, wave_b_echarts_option, SlopeSeries, WaveBChart};
+use crate::charts::wave_d::{layout_wave_d, FormD, WaveDChart};
+use crate::charts::wave_d_data as wave_d;
 use crate::project::SavedExtendedChart;
 use crate::treat_as::{Roles, TreatAs};
 use egui::Rect;
@@ -16,7 +18,10 @@ use polars::prelude::*;
 pub use data::{MAX_PERIODS, NO_ROWS, NO_TARGET};
 
 /// The forms a dashboard, a report and the exports can draw: all but the map, whose pack is a file of its own.
-pub const DASHBOARD_FORMS: [&str; 11] = ["Combo", "Funnel", "Gauge", "Radar", "Pareto", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Slope", "Gantt"];
+pub const DASHBOARD_FORMS: [&str; 22] = [
+    "Combo", "Funnel", "Gauge", "Radar", "Pareto", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Slope", "Gantt", "Spine", "Surplus and Deficit", "Lollipop",
+    "Bump", "Dot Plot", "Dot Strip", "Beeswarm", "Fan Chart", "Marimekko", "Arc", "Flow Map",
+];
 /// The map is drawn in the studio only.
 const MAP: &str = "Choropleth Map";
 
@@ -66,10 +71,16 @@ pub struct WellDef {
     pub well: Well,
     pub label: &'static str,
     pub wants: Wants,
+    /// The form is drawn without it; it is never filled in by itself.
+    pub optional: bool,
 }
 
 const fn w(well: Well, label: &'static str, wants: Wants) -> WellDef {
-    WellDef { well, label, wants }
+    WellDef { well, label, wants, optional: false }
+}
+
+const fn may(well: Well, label: &'static str, wants: Wants) -> WellDef {
+    WellDef { well, label, wants, optional: true }
 }
 
 /// The columns a form reads, in the order the studio lists them.
@@ -84,8 +95,21 @@ pub fn wells(kind: &str) -> &'static [WellDef] {
         "sunburst" => const { &[w(Well::Category, "First ring", Any), w(Well::Level2, "Second ring", Any), w(Well::Value, "Value", Number)] },
         "calendar" | "candlestick" => const { &[w(Well::Date, "Date", Wants::Date), w(Well::Value, "Value", Number)] },
         "gantt" => const { &[w(Well::Category, "Task", Any), w(Well::Date, "Start date", Wants::Date), w(Well::End, "End date", Wants::Date)] },
+        "spine" => const { &[w(Well::Category, "Category", Any), w(Well::Level2, "Two sides", Any), w(Well::Value, "Value", Number)] },
+        "surplus and deficit" => const { &[w(Well::Date, "Period", Any), w(Well::Value, "Value", Number), may(Well::Value2, "Compare with", Number)] },
+        "bump" => const { &[w(Well::Category, "Category", Any), w(Well::Date, "Period", Any), w(Well::Value, "Value", Number)] },
+        "dot plot" => const { &[w(Well::Category, "Category", Any), w(Well::Value, "Value", Number), may(Well::Value2, "Second value", Number)] },
+        "beeswarm" => const { &[w(Well::Category, "A dot for each", Any), w(Well::Value, "Value", Number), may(Well::Value2, "Size", Number)] },
+        "fan chart" => const { &[w(Well::Date, "Date", Wants::Date), w(Well::Value, "Value", Number)] },
+        "marimekko" => const { &[w(Well::Category, "Columns", Any), w(Well::Level2, "Parts", Any), w(Well::Value, "Value", Number)] },
+        "flow map" => const { &[w(Well::Category, "From", Any), w(Well::Level2, "To", Any), w(Well::Value, "Value", Number)] },
         _ => const { &[w(Well::Category, "Category", Any), w(Well::Value, "Value", Number)] },
     }
+}
+
+/// Whether the "Top N" choice does something on the form.
+pub fn uses_top_n(kind: &str) -> bool {
+    !matches!(kind.trim().to_ascii_lowercase().as_str(), "surplus and deficit" | "fan chart")
 }
 
 impl SavedExtendedChart {
@@ -116,7 +140,7 @@ impl SavedExtendedChart {
     /// Why the chart cannot be worked out yet: a column of its form that is not picked, or a gauge without a target.
     pub fn missing(&self) -> Option<String> {
         for d in wells(&self.kind) {
-            if !self.column(d.well).trim().is_empty() {
+            if d.optional || !self.column(d.well).trim().is_empty() {
                 continue;
             }
             if d.well == Well::Target {
@@ -142,7 +166,7 @@ fn is_date(t: &DataType) -> bool {
 /// The studio's chart with every column of its form filled in: the ones picked, and for a blank one the first column of the table
 /// that fits. A target is never guessed, nor is a column for a date the table does not have. Rates get their balance column.
 pub fn resolve(chart: &SavedExtendedChart, cols: &[(String, DataType)], roles: &Roles, control: Option<&str>) -> Result<SavedExtendedChart, String> {
-    let mut out = SavedExtendedChart { id: chart.id.clone(), title: chart.title.clone(), kind: chart.kind.clone(), tab: chart.tab.clone(), top_n: chart.top_n, ..Default::default() };
+    let mut out = SavedExtendedChart { id: chart.id.clone(), title: chart.title.clone(), kind: chart.kind.clone(), tab: chart.tab.clone(), top_n: chart.top_n, months_ahead: chart.months_ahead, map: chart.map.clone(), ..Default::default() };
     let numeric: Vec<String> = cols.iter().filter(|(_, t)| t.is_numeric()).map(|(n, _)| n.clone()).collect();
     let weight = |c: &str| crate::measures::rate_weight_column(&numeric, control, c, roles);
     let fits = |t: &DataType, wants: Wants| match wants {
@@ -161,6 +185,7 @@ pub fn resolve(chart: &SavedExtendedChart, cols: &[(String, DataType)], roles: &
         let name = match cols.iter().find(|(n, _)| !picked.is_empty() && n == picked) {
             Some((n, t)) if fits(t, d.wants) => Some(n.clone()),
             Some((n, _)) => return Err(format!("Pick a {} for {} ('{n}' is not one)", word(d.wants), d.label)),
+            None if d.optional => continue,
             None => {
                 let free = |n: &String| !used.contains(n);
                 let first = |ok: &dyn Fn(&String, &DataType) -> bool| cols.iter().find(|(n, t)| free(n) && ok(n, t)).map(|(n, _)| n.clone());
@@ -225,6 +250,7 @@ pub struct ExtractedPairs {
 pub enum Drawing {
     A(WaveAChart),
     B(WaveBChart),
+    D(Box<WaveDChart>),
 }
 
 /// The numbers of an extended chart: what the studio, a tile, the report and the exports draw.
@@ -232,7 +258,8 @@ pub enum Drawing {
 pub struct ExtendedData {
     pub chart: SavedExtendedChart,
     pub pairs: ExtractedPairs,
-    /// The forms that are not category and value pairs (Gauge, Small Multiples, Sunburst, Calendar, Candlestick, Gantt).
+    /// The forms that are not category and value pairs (Gauge, Small Multiples, Sunburst, Calendar, Candlestick, Gantt, and
+    /// all of Wave D).
     pub own: Option<Drawing>,
     /// Rows read (after the tab's steps and the page's filters).
     pub rows: usize,
@@ -243,15 +270,34 @@ pub struct ExtendedData {
 pub fn compute_closing(lf: LazyFrame, chart: &SavedExtendedChart, roles: &crate::treat_as::Roles) -> anyhow::Result<ExtendedData> {
     let schema = lf.clone().collect_schema().map_err(|e| anyhow::anyhow!("The columns of the chart's table could not be read: {e}"))?;
     let used = |w: &[Well]| -> Vec<String> { wells(&chart.kind).iter().filter(|d| w.contains(&d.well)).map(|d| chart.column(d.well).to_string()).filter(|c| !c.is_empty()).collect() };
-    let mut values = used(&[Well::Value, Well::Value2, Well::Target]);
-    if !chart.weight_col.is_empty() && values.iter().any(|c| chart.is_rate(c)) {
+    let shown = used(&[Well::Value, Well::Value2, Well::Target]);
+    let mut values = shown.clone();
+    // the dots of these are the rows themselves: a rate is read as it stands, not averaged
+    let kind = chart.kind.trim().to_ascii_lowercase();
+    let raw = kind == "dot strip" || (kind == "dot plot" && chart.val2_col.is_empty());
+    if !raw && !chart.weight_col.is_empty() && values.iter().any(|c| chart.is_rate(c)) {
         values.push(chart.weight_col.clone());
     }
     let closing = super::closing::columns_of(&schema, roles, values);
     let date = closing.first().map(|c| c.date.clone()).unwrap_or_default();
-    let periods: Vec<(String, String)> = used(&[Well::Category, Well::Level2, Well::Date]).into_iter().filter(|c| *c == date).map(|c| (c, "date".to_string())).collect();
-    let (lf, notes) = super::closing::on_last_date(lf, &closing, &periods)?;
+    let (lf, periods) = if kind == "fan chart" && date == chart.date_col && !date.is_empty() {
+        // a month shows its own closing balance
+        (wave_d::with_month(lf, chart), vec![(wave_d::FAN_MONTH.to_string(), "month".to_string())])
+    } else if used(&[Well::Category, Well::Level2, Well::Date]).contains(&date) {
+        // each date shows its own balance already
+        return compute_extended(lf, chart);
+    } else {
+        (lf, Vec::new())
+    };
+    let (mut lf, notes) = super::closing::on_last_date(lf, &closing, &periods)?;
+    let mut rows = None;
+    if !notes.is_empty() && shown.iter().all(|c| chart.is_rate(c) || closing.iter().any(|x| x.column == *c)) {
+        let seen = lf.clone().select([len().alias("n")]).collect().map_err(|e| anyhow::anyhow!("The rows of the chart's table could not be counted: {e}"))?;
+        rows = Some(seen.column("n")?.cast(&DataType::UInt64)?.u64()?.get(0).unwrap_or(0) as usize);
+        lf = super::closing::last_rows(lf, &closing, &periods);
+    }
     let mut data = compute_extended(lf, chart)?;
+    data.rows = rows.unwrap_or(data.rows);
     data.notes.extend(notes);
     Ok(data)
 }
@@ -286,7 +332,7 @@ pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Re
         }
     }
     let kind = c.kind.trim().to_ascii_lowercase();
-    if matches!(kind.as_str(), "pareto" | "sunburst") && c.is_rate(&c.val_col) {
+    if matches!(kind.as_str(), "pareto" | "sunburst" | "spine" | "marimekko" | "arc" | "flow map") && c.is_rate(&c.val_col) {
         anyhow::bail!("'{}' is a rate, and rates don't add up to a total, so a {} can't show shares of it. Pick an amount.", c.val_col, c.kind);
     }
     let worked = match kind.as_str() {
@@ -296,10 +342,28 @@ pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Re
         "calendar" => data::calendar(lf, &c),
         "candlestick" => data::candles(lf, &c),
         "gantt" => data::gantt(lf, &c),
+        "spine" => wave_d::spine(lf, &c),
+        "surplus and deficit" => wave_d::surplus(lf, &c),
+        "lollipop" => wave_d::lollipop(lf, &c),
+        "bump" => wave_d::bump(lf, &c),
+        "dot plot" => wave_d::dot_plot(lf, &c),
+        "dot strip" => wave_d::strip(lf, &c),
+        "beeswarm" => wave_d::beeswarm(lf, &c),
+        "fan chart" => wave_d::fan(lf, &c),
+        "marimekko" => wave_d::marimekko(lf, &c),
+        "arc" => wave_d::arc(lf, &c),
+        "flow map" => wave_d::flow_map(lf, &c),
         _ => data::pairs(lf, &c),
     }
     .map_err(|e| if e == NO_ROWS { anyhow::anyhow!("No rows are left for the chart '{}' (check the page's filters).", chart.title) } else { anyhow::anyhow!(e) })?;
-    Ok(ExtendedData { chart: chart.clone(), pairs: worked.pairs, own: worked.own, rows: worked.rows, notes: worked.notes })
+    let mut chart = chart.clone();
+    if let Some(Drawing::D(d)) = &worked.own {
+        if let FormD::FlowMap { map, .. } = &d.form {
+            // the map found is kept, so that the chart shows the same one next month
+            chart.map = map.clone();
+        }
+    }
+    Ok(ExtendedData { chart, pairs: worked.pairs, own: worked.own, rows: worked.rows, notes: worked.notes })
 }
 
 // ------------------------------------------------------------------------------------------------ the drawing
@@ -311,6 +375,7 @@ pub fn drawing(data: &ExtendedData, title: &str) -> Result<Drawing, String> {
         match &mut d {
             Drawing::A(WaveAChart::Gauge { title: t, .. } | WaveAChart::SmallMultiples { title: t, .. }) => *t = title,
             Drawing::B(WaveBChart::Sunburst { title: t, .. } | WaveBChart::CalendarHeatmap { title: t, .. } | WaveBChart::Candlestick { title: t, .. } | WaveBChart::GanttTimeline { title: t, .. }) => *t = title,
+            Drawing::D(c) => c.title = title,
             _ => {}
         }
         return Ok(d);
@@ -341,14 +406,17 @@ impl Drawing {
         match self {
             Drawing::A(c) => layout_wave_a(c, rect, dark),
             Drawing::B(c) => layout_wave_b(c, rect.width(), rect.height(), dark),
+            Drawing::D(c) => layout_wave_d(c, rect, dark),
         }
     }
 
-    /// The interactive chart for an HTML file, with what the reader must know (`notes`) under its title.
+    /// The interactive chart for an HTML file, with what the reader must know (`notes`) under its title; nothing for Wave D, whose
+    /// page holds the drawing itself (`svg::layout_page`).
     pub fn echarts(&self, dark: bool, notes: &[String]) -> serde_json::Value {
         let mut o = match self {
             Drawing::A(c) => wave_a_echarts_option(c, dark),
             Drawing::B(c) => wave_b_echarts_option(c, dark),
+            Drawing::D(_) => return serde_json::Value::Null,
         };
         if !notes.is_empty() {
             let title = if o["title"].is_array() { &mut o["title"][0] } else { &mut o["title"] };
@@ -414,7 +482,65 @@ pub fn table(data: &ExtendedData) -> (Vec<String>, Vec<Vec<Cell>>) {
             let rows = tasks.iter().map(|t| vec![text(&t.name), text(&day_after(first_day, t.start_day)), text(&day_after(first_day, t.end_day)), num((t.end_day - t.start_day + 1) as f64)]).collect();
             (head(&[&c.cat_col, &c.date_col, &c.end_col, "Days"]), rows)
         }
+        Some(Drawing::D(d)) => wave_d_table(c, d),
         Some(_) => (Vec::new(), Vec::new()),
+    }
+}
+
+/// The numbers of a Wave D chart.
+fn wave_d_table(c: &SavedExtendedChart, d: &WaveDChart) -> (Vec<String>, Vec<Vec<Cell>>) {
+    let text = |s: &str| Cell::Text(s.to_string());
+    let num = |v: f64| Cell::Number(Some(v));
+    let head = |h: &[&str]| h.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+    let v = d.value_label.as_str();
+    match &d.form {
+        FormD::Spine { left, right, items } => (head(&[&c.cat_col, left, right]), items.iter().map(|i| vec![text(&i.0), num(i.1), num(i.2)]).collect()),
+        FormD::Surplus { base_label, periods, value, base, .. } => {
+            let two = !base_label.is_empty();
+            let mut h = head(&[&c.date_col, v]);
+            if two {
+                h.push(base_label.clone());
+            }
+            (h, periods.iter().enumerate().map(|(i, p)| [text(p), Cell::Number(value[i])].into_iter().chain(two.then(|| Cell::Number(base[i]))).collect()).collect())
+        }
+        FormD::Lollipop { items } => (head(&[&c.cat_col, v]), items.iter().map(|i| vec![text(&i.0), num(i.1)]).collect()),
+        FormD::Bump { periods, lines } => {
+            let h = std::iter::once(c.date_col.clone()).chain(lines.iter().map(|l| l.0.clone())).collect();
+            (h, periods.iter().enumerate().map(|(k, p)| std::iter::once(text(p)).chain(lines.iter().map(|l| Cell::Number(l.1[k].map(|x| x.0 as f64)))).collect()).collect())
+        }
+        FormD::DotPlot { first, second, items, .. } => (head(&[&c.cat_col, first, second]), items.iter().map(|i| vec![text(&i.0), num(i.1), num(i.2)]).collect()),
+        FormD::Strip { lines } => {
+            let rows = lines.iter().flat_map(|(k, dots)| dots.iter().map(move |d| vec![text(k), num(d.lowest), num(d.highest), num(d.rows as f64)])).collect();
+            (head(&[&c.cat_col, &format!("{v}, from"), &format!("{v}, to"), "Rows"]), rows)
+        }
+        FormD::Beeswarm { size_label, dots } => {
+            let mut h = head(&[&c.cat_col, v]);
+            if !size_label.is_empty() {
+                h.push(size_label.clone());
+            }
+            (h, dots.iter().map(|d| [text(&d.name), num(d.value)].into_iter().chain(d.size.map(num)).collect()).collect())
+        }
+        FormD::Fan { periods, actual, point, bands } => {
+            let rows = periods
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let k = i.checked_sub(actual.len());
+                    let band = |j: usize| Cell::Number(k.map(|k| bands[k][j]));
+                    vec![text(p), Cell::Number(actual.get(i).copied()), Cell::Number(k.map(|k| point[k])), band(0), band(1), band(2), band(3)]
+                })
+                .collect();
+            (head(&["Month", v, "Forecast (estimate)", "80% low", "80% high", "95% low", "95% high"]), rows)
+        }
+        FormD::Marimekko { parts, columns } => {
+            let h = std::iter::once(c.cat_col.clone()).chain(parts.iter().cloned()).collect();
+            (h, columns.iter().map(|(k, x)| std::iter::once(text(k)).chain(x.iter().map(|x| num(*x))).collect()).collect())
+        }
+        FormD::Arc { items } => {
+            let total: f64 = items.iter().map(|i| i.1).sum();
+            (head(&[&c.cat_col, v, "% of total"]), items.iter().map(|i| vec![text(&i.0), num(i.1), num(i.1 / total * 100.0)]).collect())
+        }
+        FormD::FlowMap { places, flows, .. } => (head(&[&c.cat_col, &c.level2_col, v]), flows.iter().map(|f| vec![text(&places[f.from].0), text(&places[f.to].0), num(f.value)]).collect()),
     }
 }
 
