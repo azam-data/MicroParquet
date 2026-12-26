@@ -6,7 +6,7 @@ use crate::world::{cell, plain, Outcome, Pages, World};
 use micro_parquet::steps_lang::record_page::{Kind, ListState};
 use micro_parquet::steps_lang::{kpi_cmds, pivot_cmds, visual_cmds};
 use polars::prelude::DataFrame;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// Settings that change only how something looks. A model that adds one nobody asked for is not marked wrong.
 const LOOKS: &[&str] = &["title", "subtitle", "footnote", "takeaway", "style", "labels", "text_size", "display", "decimals", "size", "top_n", "sort_by_value", "field_orders", "order", "by_value", "sort_ascending", "category_part", "time", "sparkline", "layout"];
@@ -62,7 +62,29 @@ fn sorted(v: &Value) -> Value {
     }
 }
 
-fn list(k: &Kind, got: &ListState, want: &ListState) -> Option<String> {
+/// Settings that make no difference to the numbers, taken out: a weight where nothing is weighted, and the column that is counted
+/// when it has no blanks (counting any such column counts the rows).
+fn same_numbers(rec: &Map<String, Value>, full: &[String]) -> Map<String, Value> {
+    let mut m = rec.clone();
+    let settle = |m: &mut Map<String, Value>, column: &str, weight: &str| {
+        let agg = m.get("agg").and_then(Value::as_str).unwrap_or_default().to_string();
+        if agg != "WeightedAvg" {
+            m.insert(weight.into(), Value::Null);
+        }
+        if agg == "Count" && m.get(column).and_then(Value::as_str).is_some_and(|c| full.iter().any(|f| f == c)) {
+            m.insert(column.into(), Value::Null);
+        }
+    };
+    if m.contains_key("agg") {
+        settle(&mut m, "value", "weight");
+    }
+    if let Some(Value::Array(values)) = m.get_mut("values") {
+        values.iter_mut().filter_map(Value::as_object_mut).for_each(|v| settle(v, "field", "weight_col"));
+    }
+    m
+}
+
+fn list(k: &Kind, got: &ListState, want: &ListState, world: &World) -> Option<String> {
     let names = |s: &ListState| {
         let mut v: Vec<String> = s.items.iter().map(|e| e.name.clone()).collect();
         v.sort();
@@ -77,8 +99,10 @@ fn list(k: &Kind, got: &ListState, want: &ListState) -> Option<String> {
         if g.group != w.group {
             return Some(format!("\"{}\" is on another table or page", w.name));
         }
-        for (key, want_v) in &w.rec {
-            let got_v = g.rec.get(key).cloned().unwrap_or_default();
+        let full = world.full_columns(&w.group);
+        let (g_rec, w_rec) = (same_numbers(&g.rec, &full), same_numbers(&w.rec, &full));
+        for (key, want_v) in &w_rec {
+            let got_v = g_rec.get(key).cloned().unwrap_or_default();
             if plain(&got_v) == plain(want_v) {
                 continue;
             }
@@ -147,7 +171,7 @@ pub fn difference(world: &World, task: &Task, got: &Outcome, want: &Outcome) -> 
     if let Some(d) = measures(world, &got.pages, &want.pages)? {
         return Ok(Some(d));
     }
-    Ok(list(&pivot_cmds::KIND, &got.pages.pivots, &want.pages.pivots)
-        .or_else(|| list(&visual_cmds::KIND, &got.pages.visuals, &want.pages.visuals))
-        .or_else(|| list(&kpi_cmds::KIND, &got.pages.kpis, &want.pages.kpis)))
+    Ok(list(&pivot_cmds::KIND, &got.pages.pivots, &want.pages.pivots, world)
+        .or_else(|| list(&visual_cmds::KIND, &got.pages.visuals, &want.pages.visuals, world))
+        .or_else(|| list(&kpi_cmds::KIND, &got.pages.kpis, &want.pages.kpis, world)))
 }

@@ -16,19 +16,20 @@ use std::path::{Path, PathBuf};
 use tasks::Task;
 use world::{Pages, World};
 
-const USAGE: &str = "model_trial check <folder>
+const USAGE: &str = "model_trial check
 model_trial run <folder> <port> <model name> [how many requests]
 model_trial report <folder>";
 
-fn load(folder: &Path) -> anyhow::Result<(World, Vec<Task>)> {
-    let world = World::new(&folder.join("work"))?;
+/// The made-up tables go in this computer's temporary folder: the results folder may be a slow online drive.
+fn load() -> anyhow::Result<(World, Vec<Task>)> {
+    let world = World::new(&std::env::temp_dir().join(format!("model-trial-{}", std::process::id())))?;
     let total = world.frame("Accounts")?.column("Balance")?.f64()?.into_iter().flatten().reduce(|a, b| a + b).context("The made-up balances have no total.")?;
     Ok((world, tasks::all(&format!("{total:.2}"))))
 }
 
 /// Every right answer runs and is graded right; no answer passes for another request on the same table.
-fn check(folder: &Path) -> anyhow::Result<()> {
-    let (world, tasks) = load(folder)?;
+fn check() -> anyhow::Result<()> {
+    let (world, tasks) = load()?;
     let mut bad = 0;
     let mut done = Vec::new();
     for t in &tasks {
@@ -75,7 +76,7 @@ pub fn read_records(path: &Path) -> anyhow::Result<Vec<Record>> {
 
 /// Asks what is not answered yet, and saves each answer as soon as it is graded.
 fn run(folder: &Path, port: u16, name: &str, most: usize) -> anyhow::Result<()> {
-    let (world, tasks) = load(folder)?;
+    let (world, tasks) = load()?;
     let path = folder.join(format!("answers-{name}.jsonl"));
     let old = read_records(&path)?;
     let have: HashSet<usize> = old.iter().map(|r| r.id).collect();
@@ -106,9 +107,11 @@ fn run(folder: &Path, port: u16, name: &str, most: usize) -> anyhow::Result<()> 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map(String::as_str);
+    if arg(0) == Some("check") {
+        return check();
+    }
     let folder = PathBuf::from(arg(1).with_context(|| USAGE)?);
     match arg(0) {
-        Some("check") => check(&folder),
         Some("run") => {
             let port = arg(2).and_then(|p| p.parse().ok()).with_context(|| USAGE)?;
             let most = match arg(4) {

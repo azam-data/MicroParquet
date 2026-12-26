@@ -12,7 +12,7 @@ Session 1 of the plan "Making the app usable by AI agents": can a small model th
 - `world.rs` reads and runs the commands with the app's own reader, page commands and engine.
 - `grade.rs` compares what the commands did, not how they are written: the rows, or the settings of the pivot, chart, card or measure. "Wrong, and the app took it" is the number to watch, as nothing would stop such an answer but the person looking at it.
 
-`model_trial check <folder>` proves the trial itself: every right answer runs and is graded right, and none passes for another request.
+`model_trial check` proves the trial itself: every right answer runs and is graded right, and none passes for another request.
 
 ## Limits
 

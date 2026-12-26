@@ -68,6 +68,12 @@ impl World {
         self.tables.iter().find(|t| key_of(t.name) == key).ok_or_else(|| anyhow::anyhow!("The table is not open."))
     }
 
+    /// The columns of a table that have no blanks (none for a page name).
+    pub fn full_columns(&self, key: &str) -> Vec<String> {
+        let df = self.by_key(key).and_then(|t| self.frame(t.name)).unwrap_or_default();
+        df.get_columns().iter().filter(|c| c.null_count() == 0).map(|c| c.name().to_string()).collect()
+    }
+
     fn need_column(&self, line: usize, key: &str, column: &str) -> anyhow::Result<()> {
         let t = self.by_key(key)?;
         let df = self.frame(t.name)?;
