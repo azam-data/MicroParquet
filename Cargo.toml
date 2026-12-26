@@ -8,6 +8,8 @@ license = "MIT"
 [features]
 default = ["banking"]
 banking = []
+# The local-model trial (tools/model_trial): never on in the apps, so nothing of it is built or shipped with them.
+model_trial = []
 
 [[bin]]
 name = "MicroParquet"
@@ -17,6 +19,11 @@ required-features = ["banking"]
 [[bin]]
 name = "pivotry"
 path = "src/bin/pivotry.rs"
+
+[[example]]
+name = "model_trial"
+path = "tools/model_trial/main.rs"
+required-features = ["model_trial", "banking"]
 
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }

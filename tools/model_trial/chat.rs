@@ -1,0 +1,268 @@
+//! One request put to the model: what it is told, the three tools it has, and what it did with them.
+
+use crate::grade::difference;
+use crate::tasks::Task;
+use crate::world::{Outcome, Pages, World};
+use anyhow::{bail, Context};
+use micro_parquet::llm::http;
+use micro_parquet::steps_lang::guide::{command_text, CommandGuide};
+use micro_parquet::steps_lang::{self, guide_pages};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+/// How often the model may send commands before the trial stops it, as the app would.
+const TRIES: usize = 3;
+/// Replies in all, look-ups included.
+const TURNS: usize = 8;
+/// Always taking the likeliest word made Qwen3.5-4B repeat itself without end on the first request, so a little chance is left in.
+const TEMPERATURE: f64 = 0.6;
+/// Word-pieces. The longest right answer needs about 150.
+const LONGEST_REPLY: u32 = 400;
+const ANSWER_LIMIT: Duration = Duration::from_secs(600);
+
+/// How one request ended.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum End {
+    /// Right with the first commands it sent, or it asked where it should ask.
+    Right,
+    /// Right after the app sent an error back.
+    RightAfterFix,
+    /// The app took the commands but they do something else: the dangerous kind.
+    Wrong,
+    /// It asked the person although the request was clear. Safe, but no help.
+    AskedNeedlessly,
+    /// It never sent commands the app takes. Safe, but no help.
+    GaveUp,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Record {
+    pub id: usize,
+    pub area: String,
+    pub ask: String,
+    pub end: End,
+    /// What was different, or its question, or the last error.
+    pub note: String,
+    pub sent: Vec<String>,
+    pub errors: Vec<String>,
+    pub looked_up: Vec<String>,
+    /// Every reply of the model as it came, to see how it went wrong.
+    pub replies: Vec<Value>,
+    pub seconds: f64,
+    pub read_tokens: u64,
+    pub read_ms: f64,
+    pub written_tokens: u64,
+    pub written_ms: f64,
+}
+
+const RULES: &str = "You work inside a data app. A person asks for something and you do it by sending commands to the app. The app does all the calculating; you never work out a number yourself.
+
+How to work:
+1. Look up the commands you need with look_up. It gives each command's arguments and an example. Do not guess arguments.
+2. Send your commands with submit, one command per line, in the order they run. If the app answers with an error, fix it and submit again.
+3. If the request can't be done with the tables and columns you have, or could mean very different things, use ask_user. Do not guess. If the request is clear, do not ask.
+Always answer with one of the three tools.
+
+A command is a full line with its arguments in brackets, never just a name. For the request \"round Fee to 2 decimals and drop the repeated rows\" you would call look_up with [\"Table.Round\", \"Table.Distinct\"], read the answer, then call submit with:
+Table.Round(Prev, \"Fee\", 2)
+Table.Distinct(Prev, [])
+
+Rules:
+- Table., Text., Check. and Bank. commands change the rows and columns of the open table. Their first argument is always the word Prev without quotes, on every line. Use them unless the person asks for a measure, pivot, chart, KPI card or a change to the model.
+- Model., Measure., Pivot., Visual. and Kpi. commands do not start with Prev. They leave the rows alone.
+- Do only what was asked. Use the names the person gives.
+- Column names are exact, with the same capitals.
+- An average interest rate is always weighted by the balance, never a plain average.
+- An Edit command replaces every setting: repeat the settings that stay the same.
+- In Table.Sql the open table is called self. Any total by group that needs its own column names is easiest with Table.Sql.
+- A formula in a measure names the table: SUM(Table[Column]). Functions: SUM, AVG, MIN, MAX, COUNT, WAVG(Table[Rate], Table[Weight]), DIVIDE(a, b), CALCULATE(formula, Table[Column] = \"value\"). Another measure is written [Name].
+";
+
+/// Pages a look-up names but this trial's project does not have.
+fn in_trial(c: &CommandGuide) -> bool {
+    !["Dashboard.", "Report.", "Slides."].iter().any(|p| c.name.starts_with(p)) && c.name != "Table.Python"
+}
+
+fn every_command() -> impl Iterator<Item = &'static CommandGuide> {
+    steps_lang::commands().chain(guide_pages::all_commands().iter()).filter(|c| in_trial(c))
+}
+
+fn system(world: &World, task: &Task) -> anyhow::Result<String> {
+    let mut s = String::from(RULES);
+    s.push_str("\nThe commands (look one up before you use it):\n");
+    for c in every_command() {
+        s.push_str(&format!("{}: {}\n", c.name, c.about.split(". ").next().unwrap_or_default().trim_end_matches('.')));
+    }
+    s.push_str("\nToday is 30 June 2026. The tables in the project:\n");
+    for t in &world.tables {
+        let df = world.frame(t.name)?;
+        let cols: Vec<String> = df.get_columns().iter().map(|c| format!("{} ({})", c.name(), kind(c.dtype()))).collect();
+        s.push_str(&format!("{}: {}\n", t.name, cols.join(", ")));
+    }
+    let open = world.table(task.table)?;
+    s.push_str(&format!("\nThe open table is {}. Its first rows:\n{}\n", open.name, open.sample));
+    if !task.before.is_empty() {
+        s.push_str(&format!("\nAlready made in the project:\n{}\n", task.before));
+    }
+    Ok(s)
+}
+
+fn kind(t: &polars::prelude::DataType) -> &'static str {
+    match t {
+        polars::prelude::DataType::String => "text",
+        t if t.is_temporal() => "date",
+        t if t.is_float() => "decimal number",
+        t if t.is_numeric() => "whole number",
+        _ => "other",
+    }
+}
+
+/// A command's guide text. The many settings of a page command that the guide only names are put on one line, as the model
+/// needs their names and defaults, not a sentence about each.
+fn look_up(names: &[String]) -> String {
+    let mut out = String::new();
+    for n in names {
+        match every_command().find(|c| c.name.eq_ignore_ascii_case(n.trim().trim_end_matches("()"))) {
+            Some(c) => {
+                let text = command_text(c);
+                let named: Vec<String> = c.args.iter().filter(|a| a.kind == "a saved setting").map(|a| format!("{} = {}", a.name, a.default.unwrap_or("…"))).collect();
+                if named.is_empty() {
+                    out.push_str(&text);
+                } else {
+                    let first = c.args.iter().filter(|a| a.kind != "a saved setting").map(|a| a.default.map_or(a.name.to_string(), |d| format!("{} = {d}", a.name))).collect::<Vec<_>>().join(", ");
+                    out.push_str(&format!("{}({first}, …)\n", c.name));
+                    for l in text.lines().skip(1).filter(|l| !l.contains("(a saved setting;")) {
+                        out.push_str(l);
+                        out.push('\n');
+                    }
+                    out.push_str(&format!("Other settings and their defaults: {}\n", named.join(", ")));
+                }
+                out.push('\n');
+            }
+            None => out.push_str(&format!("There is no command {n}. Use a name from the list of commands.\n\n")),
+        }
+    }
+    if out.is_empty() { "Give at least one command name.".into() } else { out }
+}
+
+fn tools() -> Value {
+    let tool = |name: &str, about: &str, arg: &str, schema: Value| json!({"type": "function", "function": {"name": name, "description": about, "parameters": {"type": "object", "properties": {arg: schema}, "required": [arg]}}});
+    json!([
+        tool("look_up", "Shows the arguments and an example of one or more commands.", "commands", json!({"type": "array", "items": {"type": "string"}, "description": "Command names, such as Table.Filter"})),
+        tool("submit", "Sends commands to the app. The app runs them, or says what is wrong.", "commands", json!({"type": "string", "description": "Full commands with their arguments, one per line, such as Table.Round(Prev, \"Fee\", 2)"})),
+        tool("ask_user", "Asks the person a question when the request can't be done as it stands.", "question", json!({"type": "string"})),
+    ])
+}
+
+/// Whether `text` holds the command `name` itself, not a longer name that starts the same.
+fn names_command(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(i, _)| !text[i + name.len()..].starts_with(|c: char| c.is_alphanumeric()))
+}
+
+/// The strings of an argument that may come as one text, a list, or a list written as text.
+fn strings(v: Option<&Value>) -> Vec<String> {
+    match v {
+        Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+        Some(Value::String(s)) => match serde_json::from_str::<Vec<String>>(s) {
+            Ok(list) => list,
+            Err(_) => vec![s.clone()],
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// Puts one request to the model on `port` and grades what it did.
+pub fn ask(world: &World, port: u16, task: &Task) -> anyhow::Result<Record> {
+    let start = if task.before.is_empty() { Pages::default() } else { world.submit(task.table, &Pages::default(), task.before)?.pages };
+    let want: Option<Outcome> = if task.answer.is_empty() { None } else { Some(world.submit(task.table, &start, task.answer)?) };
+    let mut messages = vec![json!({"role": "system", "content": system(world, task)?}), json!({"role": "user", "content": task.ask})];
+    let mut r = Record { id: task.id, area: task.area.into(), ask: task.ask.into(), end: End::GaveUp, note: String::new(), sent: vec![], errors: vec![], looked_up: vec![], replies: vec![], seconds: 0.0, read_tokens: 0, read_ms: 0.0, written_tokens: 0, written_ms: 0.0 };
+    let started = Instant::now();
+    'turns: for _ in 0..TURNS {
+        let body = json!({"messages": messages, "tools": tools(), "tool_choice": "auto", "temperature": TEMPERATURE, "top_p": 0.8, "top_k": 20, "seed": 1, "max_tokens": LONGEST_REPLY, "stream": false, "cache_prompt": true, "chat_template_kwargs": {"enable_thinking": false}});
+        let (status, text) = http(port, "POST", "/v1/chat/completions", Some(&body.to_string()), ANSWER_LIMIT)?;
+        let v: Value = serde_json::from_str(&text).context("The model program's reply was not understood.")?;
+        if status != 200 {
+            // a reply the model program itself cannot read counts against the model; anything else stops the trial
+            let why = v.pointer("/error/message").and_then(Value::as_str).unwrap_or("no reason given").to_string();
+            if status == 500 && why.to_lowercase().contains("pars") {
+                r.note = format!("its reply could not be read: {}", why.chars().take(200).collect::<String>());
+                break;
+            }
+            bail!("The model program answered with status {status}: {why}");
+        }
+        let n = |p: &str| v.pointer(p).and_then(Value::as_f64).unwrap_or(0.0);
+        r.read_tokens += n("/timings/prompt_n") as u64;
+        r.read_ms += n("/timings/prompt_ms");
+        r.written_tokens += n("/timings/predicted_n") as u64;
+        r.written_ms += n("/timings/predicted_ms");
+        let message = v.pointer("/choices/0/message").cloned().unwrap_or_default();
+        r.replies.push(message.clone());
+        let content = message.get("content").and_then(Value::as_str).unwrap_or_default().to_string();
+        let calls = message.get("tool_calls").and_then(Value::as_array).cloned().unwrap_or_default();
+        if calls.is_empty() {
+            messages.push(json!({"role": "assistant", "content": content}));
+            messages.push(json!({"role": "user", "content": "Use one of the tools: look_up, submit or ask_user."}));
+            r.note = format!("it answered in words: {}", content.chars().take(200).collect::<String>());
+            continue;
+        }
+        messages.push(json!({"role": "assistant", "content": content, "tool_calls": calls}));
+        for c in &calls {
+            let id = c.get("id").and_then(Value::as_str).unwrap_or_default();
+            let args: Value = c.pointer("/function/arguments").and_then(Value::as_str).and_then(|a| serde_json::from_str(a).ok()).unwrap_or_default();
+            let reply = match c.pointer("/function/name").and_then(Value::as_str).unwrap_or_default() {
+                "look_up" => {
+                    let names = strings(args.get("commands"));
+                    r.looked_up.extend(names.iter().cloned());
+                    look_up(&names)
+                }
+                "ask_user" => {
+                    r.note = args.get("question").and_then(Value::as_str).unwrap_or_default().to_string();
+                    r.end = if want.is_none() { End::Right } else { End::AskedNeedlessly };
+                    break 'turns;
+                }
+                "submit" => {
+                    let text = strings(args.get("commands")).join("\n");
+                    r.sent.push(text.clone());
+                    match world.submit(task.table, &start, &text) {
+                        Ok(got) => {
+                            match &want {
+                                None => (r.end, r.note) = (End::Wrong, "it should have asked".into()),
+                                Some(w) => match difference(world, task, &got, w)? {
+                                    None => (r.end, r.note) = (if r.sent.len() == 1 { End::Right } else { End::RightAfterFix }, String::new()),
+                                    Some(d) => (r.end, r.note) = (End::Wrong, d),
+                                },
+                            }
+                            break 'turns;
+                        }
+                        Err(e) => {
+                            let e = format!("{e:#}");
+                            r.errors.push(e.clone());
+                            r.note = e.clone();
+                            if r.sent.len() >= TRIES {
+                                break 'turns;
+                            }
+                            // the app can see which commands were tried, so it sends the guide of any the model has not read
+                            let mut unread: Vec<String> = every_command().filter(|c| names_command(&text, c.name) && !r.looked_up.iter().any(|l| l == c.name)).map(|c| c.name.to_string()).collect();
+                            unread.truncate(3);
+                            r.looked_up.extend(unread.iter().cloned());
+                            let help = if unread.is_empty() { String::new() } else { format!("\n\nHow to write it:\n{}", look_up(&unread)) };
+                            format!("The app did not take it. {e}{help}")
+                        }
+                    }
+                }
+                other => format!("There is no tool {other}. Use look_up, submit or ask_user."),
+            };
+            messages.push(json!({"role": "tool", "tool_call_id": id, "content": reply}));
+        }
+    }
+    r.seconds = started.elapsed().as_secs_f64();
+    Ok(r)
+}
+
+/// How long the shared part of the prompt is, for the report.
+pub fn prompt_size(world: &World, task: &Task) -> anyhow::Result<usize> {
+    Ok(system(world, task)?.chars().count())
+}
