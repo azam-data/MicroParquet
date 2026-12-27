@@ -82,18 +82,96 @@ fn wide() -> String {
 
 const BRANCHES: &str = "Branch_Code,Branch_Name,Region\nDHK,Dhaka Main,Central\nCTG,Agrabad,East\nSYL,Zindabazar,East\nKHL,Khulna Road,South\n";
 
+fn loans() -> String {
+    let mut s = String::from("Loan_No,Zone,Loan_Type,Borrower,Class,Guarantor,Disbursed_On,Due_On,Sanctioned,Outstanding,Overdue,Int_Rate\n");
+    for i in 0..72usize {
+        let class = pick(&["STD", "STD", "SMA", "STD", "SS", "STD", "DF", "STD", "BL"], i * 5 + i / 8);
+        let outstanding = 120_000.0 + ((i * 6133) % 7919) as f64 * 1_045.5;
+        let overdue = if class == "STD" { 0.0 } else { outstanding * (0.05 + ((i * 3) % 7) as f64 * 0.04) };
+        s.push_str(&format!(
+            "LN-{:03},{},{},{},{class},{},{}-{:02}-{:02},{}-{:02}-{:02},{:.0},{outstanding:.2},{overdue:.2},{:.2}\n",
+            201 + i,
+            pick(&["NTH", "STH", "EST", "WST"], i * 3 + i / 5),
+            pick(&["Term Loan", "Cash Credit", "Car Loan", "House Loan"], i + i / 6),
+            pick(&["Individual", "Company", "Farmer"], i * 2 + i / 7),
+            pick(&["Karim", "", "Shirin", "Bashir", ""], i + i / 9),
+            2019 + (i * 3) % 7,
+            (i * 7) % 12 + 1,
+            (i * 11) % 28 + 1,
+            2026 + (i * 5) % 7,
+            (i * 5) % 12 + 1,
+            (i * 13) % 28 + 1,
+            (outstanding * 1.25 / 50_000.0).ceil() * 50_000.0,
+            7.25 + ((i * 11) % 29) as f64 * 0.25,
+        ));
+    }
+    s
+}
+
+fn expenses() -> String {
+    let mut s = String::from("Paid_On,Dept,Category,Vendor,Amount,VAT,Paid_By,Approved\n");
+    for i in 0..64usize {
+        let amount = 850.0 + ((i * 4021) % 6007) as f64 * 9.75;
+        s.push_str(&format!(
+            "2026-{:02}-{:02},{},{},{},{amount:.2},{:.2},{},{}\n",
+            i / 6 % 12 + 1,
+            (i * 9) % 28 + 1,
+            pick(&["IT", "HR", "Admin", "Legal"], i * 3 + i / 5),
+            pick(&["Travel", "Rent", "Stationery", "Repair", "Training"], i * 2 + i / 7),
+            pick(&["Orchid Travels", "Delta Press", "Nova Tech", "Green Office"], i + i / 9),
+            amount * 0.075,
+            pick(&["Cash", "Bank", "Card"], i + i / 4),
+            pick(&["Y", "Y", "N", "Y"], i * 3 + i / 6),
+        ));
+    }
+    s
+}
+
+fn raw() -> String {
+    // like the import table, with other names and habits: slashes in the code, month before day, notes with line breaks left out
+    let mut s = String::from("Zone,Client,Ref,Amt_Text,Value_Date\n");
+    for i in 0..28usize {
+        let k = if i % 9 == 8 { i - 1 } else { i };
+        let zone = if i % 7 == 0 { pick(&["North", "South", "East", "West"], i / 7) } else { "" };
+        s.push_str(&format!("{zone},{},{}/{}/{:02},\"{},{:03}.25\",{:02}-{:02}-2026\n", pick(&["Shapla  Agro ", " Karnaphuli Tex", "Teesta Mills", "bright  Star"], k), pick(&["NTH", "STH", "EST"], k), pick(&["CC", "TL"], k), k % 8 + 1, k % 7 + 2, (k * 173) % 1000, k % 12 + 1, (k * 5) % 15 + 13));
+    }
+    s
+}
+
+fn quarterly() -> String {
+    let mut s = String::from("Dept,Q1,Q2,Q3,Q4\n");
+    for (i, d) in ["IT", "HR", "Admin", "Legal", "Audit"].iter().enumerate() {
+        s.push_str(&format!("{d},{},{},{},{}\n", 210 + i * 17, 195 + i * 23, 240 + i * 11, 225 + i * 31));
+    }
+    s
+}
+
+const ZONES: &str = "Zone_Code,Zone_Name,Manager\nNTH,North Zone,Faria\nSTH,South Zone,Imran\nEST,East Zone,Lubna\nWST,West Zone,Omar\n";
+
+/// Columns that stay text, as when a person sets them so: the app would read these dates and amounts by itself.
+const AS_TEXT: &[&str] = &["Txn_Date", "Amount_Text", "Amt_Text", "Value_Date"];
+
+/// The tables of the first 150 requests.
+pub fn trial(dir: &Path) -> anyhow::Result<Vec<Table>> {
+    make(dir, &[("Accounts", accounts()), ("Import", imported()), ("Sales", sales()), ("Wide", wide()), ("Branches", BRANCHES.to_string())], AS_TEXT)
+}
+
+/// The tables of the 100 requests kept away from training.
+pub fn unseen(dir: &Path) -> anyhow::Result<Vec<Table>> {
+    make(dir, &[("Loans", loans()), ("Expenses", expenses()), ("Raw", raw()), ("Quarterly", quarterly()), ("Zones", ZONES.to_string())], AS_TEXT)
+}
+
 /// Writes the tables as CSV files in `dir` and reads them the way the app opens a file.
-pub fn make(dir: &Path) -> anyhow::Result<Vec<Table>> {
+pub fn make(dir: &Path, tables: &[(&'static str, String)], as_text: &[&str]) -> anyhow::Result<Vec<Table>> {
     std::fs::create_dir_all(dir).with_context(|| format!("The folder {} could not be made.", dir.display()))?;
     let mut out = Vec::new();
-    for (name, text) in [("Accounts", accounts()), ("Import", imported()), ("Sales", sales()), ("Wide", wide()), ("Branches", BRANCHES.to_string())] {
+    for (name, text) in tables {
         let path = dir.join(format!("{name}.csv"));
-        std::fs::write(&path, &text).with_context(|| format!("{} could not be written.", path.display()))?;
+        std::fs::write(&path, text).with_context(|| format!("{} could not be written.", path.display()))?;
         let sample = text.lines().take(5).collect::<Vec<_>>().join("\n");
         let mut source = replay_source(&path, None)?;
-        // the app reads these dates and amounts by itself; here they stay text, as when a person sets the column so
         if let TabSource::SingleFile { config, .. } = &mut source {
-            for c in config.columns.iter_mut().filter(|c| c.name == "Txn_Date" || c.name == "Amount_Text") {
+            for c in config.columns.iter_mut().filter(|c| as_text.contains(&c.name.as_str())) {
                 c.dtype = ColDataType::Utf8;
             }
         }

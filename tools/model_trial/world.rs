@@ -46,10 +46,11 @@ pub fn key_of(table: &str) -> String {
 }
 
 impl World {
-    pub fn new(dir: &Path) -> anyhow::Result<World> {
+    /// `make` writes the tables into the folder it is given.
+    pub fn new(dir: &Path, make: impl FnOnce(&Path) -> anyhow::Result<Vec<Table>>) -> anyhow::Result<World> {
         let temp = dir.join("temp");
         std::fs::create_dir_all(&temp)?;
-        Ok(World { tables: crate::tables::make(&dir.join("tables"))?, temp })
+        Ok(World { tables: make(&dir.join("tables"))?, temp })
     }
 
     pub fn table(&self, name: &str) -> anyhow::Result<&Table> {
@@ -160,11 +161,15 @@ impl World {
             with_table_titles_scope(self.titles(), || {
                 let mut run = MeasureRun::new(name, df.clone(), &key_of(table.name))?;
                 let mut out = vec![run.at(&FilterContext::new())?.as_number()];
-                for c in ["Branch", "Product", "Region", "Channel"] {
-                    let Ok(s) = df.column(c) else { continue };
-                    let mut seen: Vec<String> = s.str()?.into_iter().flatten().map(str::to_string).collect();
+                for s in df.get_columns() {
+                    let (c, Ok(text)) = (s.name().as_str(), s.str()) else { continue };
+                    let mut seen: Vec<String> = text.into_iter().flatten().map(str::to_string).collect();
                     seen.sort();
                     seen.dedup();
+                    // a column of names or numbers of single rows says nothing more
+                    if seen.len() > 12 {
+                        continue;
+                    }
                     for v in seen {
                         let mut ctx = FilterContext::new();
                         ctx.insert(c.to_string(), v);

@@ -1,6 +1,8 @@
 //! The 150 made-up requests and a right answer to each. `trial check` proves every right answer runs in the app and is graded
 //! right, and that the answer to one request is never graded right for another.
 
+use crate::unseen;
+
 /// How the resulting rows are compared.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Rows {
@@ -24,13 +26,13 @@ pub struct Task {
 
 type T = (&'static str, &'static str, &'static str, &'static str);
 
-const FILTER: &str = "Filter and sort";
-const COLUMNS: &str = "Columns";
-const CLEAN: &str = "Cleaning";
-const CALC: &str = "New columns";
-const TOTALS: &str = "Totals and SQL";
-const BANK: &str = "Banking";
-const CHAIN: &str = "Several steps";
+pub const FILTER: &str = "Filter and sort";
+pub const COLUMNS: &str = "Columns";
+pub const CLEAN: &str = "Cleaning";
+pub const CALC: &str = "New columns";
+pub const TOTALS: &str = "Totals and SQL";
+pub const BANK: &str = "Banking";
+pub const CHAIN: &str = "Several steps";
 
 /// (area, table, request, right answer): requests about the rows and columns of a table.
 const STEPS: &[T] = &[
@@ -99,11 +101,11 @@ const STEPS: &[T] = &[
     (CHAIN, "Import", "Fill the Branch blanks from above, then keep only the Dhaka rows.", "Table.FillDown(Prev, \"Branch\")\nTable.Sql(Prev, \"SELECT * FROM self WHERE Branch = 'Dhaka'\")"),
 ];
 
-const MEASURES: &str = "Measures";
-const PIVOTS: &str = "Pivots";
-const VISUALS: &str = "Charts";
-const MODEL: &str = "Model and KPIs";
-const ASK: &str = "Should ask first";
+pub const MEASURES: &str = "Measures";
+pub const PIVOTS: &str = "Pivots";
+pub const VISUALS: &str = "Charts";
+pub const MODEL: &str = "Model and KPIs";
+pub const ASK: &str = "Should ask first";
 
 const M_BAL: &str = r#"Measure.Add("Total Balance", "SUM(Accounts[Balance])")"#;
 const P_BRANCH: &str = r#"Pivot.Add("Branch pivot", "Accounts", rows = ["Branch"], values = [{field = "Balance", agg = "Sum", weight_col = none}])"#;
@@ -205,11 +207,13 @@ const NEW: &[(&str, &str, &str, &str, &str)] = &[
     (ASK, "Sales", "", "Send this table to the printer.", ""),
 ];
 
-/// Every request in order, numbered from 1. `total` is the Balance column's total, which one request quotes.
-pub fn all(total: &str) -> Vec<Task> {
-    let fill = |s: &'static str| -> &'static str {
-        if s.contains("@TOTAL@") { Box::leak(s.replace("@TOTAL@", total).into_boxed_str()) } else { s }
-    };
+fn fill(s: &'static str, word: &str, total: &str) -> &'static str {
+    if s.contains(word) { Box::leak(s.replace(word, total).into_boxed_str()) } else { s }
+}
+
+/// The requests on the tables of the first two runs, numbered from 1. `total` is the Balance column's total, which one request quotes.
+pub fn trial(total: &str) -> Vec<Task> {
+    let fill = |s| fill(s, "@TOTAL@", total);
     let steps = STEPS.iter().map(|(area, table, ask, answer)| {
         let ordered = ["Sort by", "smallest first", "Give me the 10", "largest first. Columns", "sort by balance from"].iter().any(|w| ask.contains(w));
         let rows = if ordered { Rows::InOrder } else if ask.contains("in that order") || ask.contains("to the front") { Rows::ColumnsInOrder } else { Rows::Any };
@@ -221,4 +225,17 @@ pub fn all(total: &str) -> Vec<Task> {
         (*area, *table, *before, *ask, *answer, if ordered { Rows::InOrder } else if ask.contains("to the front") { Rows::ColumnsInOrder } else { Rows::Any })
     });
     steps.chain(pages).chain(new).enumerate().map(|(i, (area, table, before, ask, answer, rows))| Task { id: i + 1, area, table, ask: fill(ask), before, answer: fill(answer), rows }).collect()
+}
+
+/// The numbers of the requests kept away from training start here.
+pub const FIRST_UNSEEN: usize = 201;
+
+/// The requests on tables of their own. `total` is the Outstanding column's total.
+pub fn unseen(total: &str) -> Vec<Task> {
+    let rows = |ask: &str| {
+        let has = |list: &[&str]| list.iter().any(|w| ask.contains(w));
+        if has(unseen::ROWS_IN_ORDER) { Rows::InOrder } else if has(unseen::COLUMNS_IN_ORDER) { Rows::ColumnsInOrder } else { Rows::Any }
+    };
+    let all = unseen::REQUESTS.iter().enumerate();
+    all.map(|(i, (area, table, before, ask, answer))| Task { id: FIRST_UNSEEN + i, area, table, ask: fill(ask, "@LOANS@", total), before, answer: fill(answer, "@LOANS@", total), rows: rows(ask) }).collect()
 }

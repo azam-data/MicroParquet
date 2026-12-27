@@ -8,6 +8,7 @@ mod guard;
 mod report;
 mod tables;
 mod tasks;
+mod unseen;
 mod world;
 
 use anyhow::{bail, Context};
@@ -22,47 +23,60 @@ const USAGE: &str = "model_trial check
 model_trial run <folder> <port> <model name> [how many requests]
 model_trial report <folder>";
 
+/// The requests that share one set of tables.
+struct Part {
+    world: World,
+    tasks: Vec<Task>,
+}
+
 /// The made-up tables go in this computer's temporary folder: the results folder may be a slow online drive.
-fn load() -> anyhow::Result<(World, Vec<Task>)> {
-    let world = World::new(&std::env::temp_dir().join(format!("model-trial-{}", std::process::id())))?;
-    let total = world.frame("Accounts")?.column("Balance")?.f64()?.into_iter().flatten().reduce(|a, b| a + b).context("The made-up balances have no total.")?;
-    Ok((world, tasks::all(&format!("{total:.2}"))))
+fn load() -> anyhow::Result<Vec<Part>> {
+    let dir = std::env::temp_dir().join(format!("model-trial-{}", std::process::id()));
+    let total = |w: &World, table: &str, column: &str| -> anyhow::Result<String> {
+        let sum = w.frame(table)?.column(column)?.f64()?.into_iter().flatten().reduce(|a, b| a + b).with_context(|| format!("{column} has no total."))?;
+        Ok(format!("{sum:.2}"))
+    };
+    let trial = World::new(&dir.join("trial"), tables::trial)?;
+    let unseen = World::new(&dir.join("unseen"), tables::unseen)?;
+    let (a, b) = (total(&trial, "Accounts", "Balance")?, total(&unseen, "Loans", "Outstanding")?);
+    Ok(vec![Part { world: trial, tasks: tasks::trial(&a) }, Part { world: unseen, tasks: tasks::unseen(&b) }])
 }
 
 /// Every right answer runs and is graded right; no answer passes for another request on the same table.
 fn check() -> anyhow::Result<()> {
-    let (world, tasks) = load()?;
     let mut bad = 0;
-    let mut done = Vec::new();
-    for t in &tasks {
-        let run = || -> anyhow::Result<_> {
-            let start = if t.before.is_empty() { Pages::default() } else { world.submit(t.table, &Pages::default(), t.before)?.pages };
-            Ok(if t.answer.is_empty() { None } else { Some(world.submit(t.table, &start, t.answer)?) })
-        };
-        match run() {
-            Ok(Some(o)) => done.push((t, o)),
-            Ok(None) => {}
-            Err(e) => {
-                bad += 1;
-                println!("{} {}: the right answer does not run: {e:#}", t.id, t.ask);
+    for Part { world, tasks } in &load()? {
+        let mut done = Vec::new();
+        for t in tasks {
+            let run = || -> anyhow::Result<_> {
+                let start = if t.before.is_empty() { Pages::default() } else { world.submit(t.table, &Pages::default(), t.before)?.pages };
+                Ok(if t.answer.is_empty() { None } else { Some(world.submit(t.table, &start, t.answer)?) })
+            };
+            match run() {
+                Ok(Some(o)) => done.push((t, o)),
+                Ok(None) => {}
+                Err(e) => {
+                    bad += 1;
+                    println!("{} {}: the right answer does not run: {e:#}", t.id, t.ask);
+                }
             }
         }
-    }
-    for (t, want) in &done {
-        for (o, got) in done.iter().filter(|(o, _)| o.table == t.table && o.before == t.before) {
-            let d = grade::difference(&world, t, got, want)?;
-            if (o.id == t.id) != d.is_none() {
-                bad += 1;
-                println!("{} graded as the answer to {}: {}", o.id, t.id, d.unwrap_or_else(|| "right, but it is another request".into()));
+        for (t, want) in &done {
+            for (o, got) in done.iter().filter(|(o, _)| o.table == t.table && o.before == t.before) {
+                let d = grade::difference(world, t, got, want)?;
+                if (o.id == t.id) != d.is_none() {
+                    bad += 1;
+                    println!("{} graded as the answer to {}: {}", o.id, t.id, d.unwrap_or_else(|| "right, but it is another request".into()));
+                }
             }
+        }
+        if let Some(t) = tasks.first() {
+            println!("{} requests, {} with a right answer, {} where it should ask. The model reads about {} characters first.", tasks.len(), done.len(), tasks.iter().filter(|t| t.answer.is_empty()).count(), chat::prompt_size(world, t)?);
         }
     }
     for p in forgive::problems() {
         bad += 1;
         println!("{p}");
-    }
-    if let Some(t) = tasks.first() {
-        println!("{} requests, {} with a right answer, {} where it should ask. The model reads about {} characters first.", tasks.len(), done.len(), tasks.iter().filter(|t| t.answer.is_empty()).count(), chat::prompt_size(&world, t)?);
     }
     if bad > 0 {
         bail!("{bad} problems in the trial itself.");
@@ -81,8 +95,9 @@ pub fn read_records(path: &Path) -> anyhow::Result<Vec<Record>> {
 }
 
 /// Asks what is not answered yet, and saves each answer as soon as it is graded.
-fn run(folder: &Path, port: u16, name: &str, most: usize) -> anyhow::Result<()> {
-    let (world, tasks) = load()?;
+fn run(folder: &Path, port: u16, name: &str, first: usize, most: usize) -> anyhow::Result<()> {
+    let parts = load()?;
+    let tasks: Vec<(&World, &Task)> = parts.iter().flat_map(|p| p.tasks.iter().map(|t| (&p.world, t))).filter(|(_, t)| t.id >= first).collect();
     let path = folder.join(format!("answers-{name}.jsonl"));
     let old = read_records(&path)?;
     let have: HashSet<usize> = old.iter().map(|r| r.id).collect();
@@ -100,9 +115,9 @@ fn run(folder: &Path, port: u16, name: &str, most: usize) -> anyhow::Result<()> 
     // spread over the areas, so a short run still says something about each
     let step = 37;
     let order = (0..tasks.len()).map(|i| i * step % tasks.len());
-    let left: Vec<&Task> = order.filter_map(|i| tasks.get(i)).take(most).filter(|t| !have.contains(&t.id)).collect();
-    for (i, t) in left.iter().enumerate() {
-        let r = chat::ask(&world, port, t)?;
+    let left: Vec<&(&World, &Task)> = order.filter_map(|i| tasks.get(i)).take(most).filter(|(_, t)| !have.contains(&t.id)).collect();
+    for (i, (world, t)) in left.iter().enumerate() {
+        let r = chat::ask(world, port, t)?;
         println!("{}/{}  {:<16} {:>5.1}s  {}", i + 1, left.len(), format!("{:?}", r.end), r.seconds, t.ask.chars().take(70).collect::<String>());
         writeln!(file, "{}", serde_json::to_string(&r)?)?;
         file.flush()?;
@@ -124,7 +139,7 @@ fn main() -> anyhow::Result<()> {
                 Some(n) => n.parse().context("How many requests must be a whole number.")?,
                 None => usize::MAX,
             };
-            run(&folder, port, arg(3).with_context(|| USAGE)?, most)
+            run(&folder, port, arg(3).with_context(|| USAGE)?, 1, most)
         }
         Some("report") => report::write(&folder),
         _ => bail!("{USAGE}"),
