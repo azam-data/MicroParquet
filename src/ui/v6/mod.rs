@@ -51,6 +51,7 @@ pub mod slides_present;
 pub mod slides_windows;
 pub mod python_editor;
 pub mod chart_gallery;
+pub mod chart_recipes;
 pub mod import_windows;
 pub mod small_window;
 pub mod whats_new;

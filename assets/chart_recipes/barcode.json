@@ -1,0 +1,223 @@
+{
+ "$schema": "https://vega.github.io/schema/vega/v5.json",
+ "usermeta": {
+  "information": {
+   "name": "Barcode plot",
+   "description": "One thin line for each value, so clusters and gaps show at once.",
+   "author": "Andrzej Leszkiewicz"
+  },
+  "license": "MIT, © 2024 Andrzej Leszkiewicz",
+  "source": "https://github.com/avatorl/Deneb-Vega-Templates/blob/main/distribution/barcode-plot.deneb-template.json",
+  "deneb": {
+   "provider": "vega"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Value",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": true
+ },
+ "config": {},
+ "description": "Distribution - Barcode Plot. To show individual values in distribution.",
+ "padding": 15,
+ "autosize": "fit",
+ "background": "white",
+ "signals": [
+  {
+   "name": "width",
+   "value": 400,
+   "update": "containerSize()[0]-30"
+  },
+  {
+   "name": "height",
+   "value": 400,
+   "update": "containerSize()[1]-30"
+  },
+  {
+   "name": "titleText",
+   "value": "Barcode Plot"
+  },
+  {
+   "name": "subTitleText",
+   "value": "To show individual values in distribution"
+  },
+  {
+   "name": "titleOffset",
+   "description": "Blank space between the subtitle and the chart, px",
+   "value": 20
+  },
+  {
+   "name": "subtitlePadding",
+   "description": "Blank space between the title and the subtitle, px",
+   "value": 10
+  },
+  {
+   "name": "subtitleFontSize",
+   "value": 16
+  },
+  {
+   "name": "titleColor",
+   "value": "#333333"
+  },
+  {
+   "name": "barColor1",
+   "init": "pbiColor(0)"
+  },
+  {
+   "name": "barColor2",
+   "init": "pbiColor(2)"
+  },
+  {
+   "name": "labelColor",
+   "value": "#666666"
+  },
+  {
+   "name": "titleFontSize",
+   "value": 24
+  },
+  {
+   "name": "labelFontSize",
+   "value": 24
+  },
+  {
+   "name": "lineWidth",
+   "value": 2
+  },
+  {
+   "name": "lineHeight",
+   "value": 25
+  },
+  {
+   "name": "strokeWidth",
+   "value": 0.05
+  },
+  {
+   "name": "strokeColor",
+   "value": "#FFFFFF"
+  }
+ ],
+ "data": [
+  {
+   "name": "dataset",
+   "transform": [
+    {
+     "type": "collect",
+     "sort": {
+      "field": "__1__",
+      "order": "descending"
+     }
+    }
+   ]
+  }
+ ],
+ "scales": [
+  {
+   "name": "scaleX",
+   "type": "linear",
+   "domain": {
+    "data": "dataset",
+    "fields": [
+     "__1__"
+    ]
+   },
+   "range": "width"
+  },
+  {
+   "name": "scaleY",
+   "type": "band",
+   "domain": {
+    "data": "dataset",
+    "field": "__0__"
+   },
+   "range": "height"
+  }
+ ],
+ "title": {
+  "text": {
+   "signal": "titleText"
+  },
+  "anchor": "start",
+  "offset": {
+   "signal": "titleOffset"
+  },
+  "color": {
+   "signal": "titleColor"
+  },
+  "fontSize": {
+   "signal": "titleFontSize"
+  },
+  "subtitle": {
+   "signal": "subTitleText"
+  },
+  "subtitlePadding": {
+   "signal": "subtitlePadding"
+  },
+  "subtitleFontSize": {
+   "signal": "subtitleFontSize"
+  }
+ },
+ "axes": [
+  {
+   "scale": "scaleY",
+   "orient": "left",
+   "domain": false,
+   "ticks": false,
+   "labelFontSize": {
+    "signal": "labelFontSize"
+   },
+   "labelColor": {
+    "signal": "labelColor"
+   },
+   "labelPadding": 20
+  }
+ ],
+ "marks": [
+  {
+   "name": "rect-value",
+   "type": "rect",
+   "from": {
+    "data": "dataset"
+   },
+   "encode": {
+    "update": {
+     "x": {
+      "scale": "scaleX",
+      "field": "__1__"
+     },
+     "y": {
+      "scale": "scaleY",
+      "field": "__0__",
+      "band": 0.25
+     },
+     "width": {
+      "signal": "lineWidth"
+     },
+     "height": {
+      "signal": "lineHeight"
+     },
+     "strokeWidth": {
+      "signal": "strokeWidth"
+     },
+     "stroke": {
+      "signal": "strokeColor"
+     },
+     "fill": {
+      "signal": "barColor1"
+     }
+    }
+   }
+  }
+ ]
+}

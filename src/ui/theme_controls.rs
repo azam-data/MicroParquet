@@ -99,6 +99,13 @@ pub const GAL_ICON_PT: f32 = 16.0;
 pub const GAL_NOTE_PT: f32 = 10.0;
 /// A text line of the cards (`line-height: 1.5`).
 pub const GAL_LINE: f32 = 1.5;
+
+/// The list of chart recipes: the part with the cards, cards in a row, a card's picture, the picked one's, and the search box.
+pub const REC_LIST_W: f32 = 560.0;
+pub const REC_COLS: usize = 4;
+pub const REC_THUMB_H: f32 = 74.0;
+pub const REC_PICTURE_H: f32 = 190.0;
+pub const REC_SEARCH_W: f32 = 170.0;
 /// What's new (`#drawer-panel` with `p-4 text-[12px]`): a heading's `mb-1.5`, bullets `pl-4 space-y-1`.
 pub const NEW_HEAD_GAP: f32 = 4.6875;
 pub const NEW_BULLET_X: f32 = 12.5;

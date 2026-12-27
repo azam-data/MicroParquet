@@ -281,6 +281,7 @@ pub fn layout_moved(mut l: ChartLayout, delta: egui::Vec2) -> ChartLayout {
                     }
                 }
             }
+            Prim::Flat { tris, outline, .. } => tris.iter_mut().flatten().chain(outline.iter_mut().flatten()).for_each(|v| *v += delta),
             Prim::Circle { c, .. } | Prim::Outline { c, .. } => *c += delta,
             Prim::Image { rect, .. } => *rect = rect.translate(delta),
         }
@@ -304,9 +305,14 @@ pub(crate) fn picture_for_test(name: &str) -> Option<::image::RgbaImage> {
 
 /// v6 P3: a Python chart's picture as a texture, decoded once per picture (kept by the hash of its bytes).
 fn picture_texture(ctx: &egui::Context, pic: &micro_parquet::dashboard::ImageSpec) -> Option<egui::TextureId> {
+    picture_at(ctx, pic, u32::MAX)
+}
+
+/// The picture at most `side` pixels wide and high: one drawn much smaller than it is would lose its thin lines.
+pub(crate) fn picture_at(ctx: &egui::Context, pic: &micro_parquet::dashboard::ImageSpec, side: u32) -> Option<egui::TextureId> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    pic.png_b64.hash(&mut h);
+    (&pic.png_b64, side).hash(&mut h);
     let id = egui::Id::unique(("python_chart_picture", h.finish()));
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return Some(t.id());
@@ -314,6 +320,7 @@ fn picture_texture(ctx: &egui::Context, pic: &micro_parquet::dashboard::ImageSpe
     let img = pic.png().ok().and_then(|b| ::image::load_from_memory(&b).ok())?;
     // a picture larger than the screen's biggest texture is made to fit it (the drawn size is the layout's, not the picture's)
     let max = ctx.input(|i| i.max_texture_side).max(1) as u32;
+    let max = max.min(side.max(1));
     let img = if img.width().max(img.height()) > max { img.resize(max, max, ::image::imageops::FilterType::Triangle) } else { img }.to_rgba8();
     let colour = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
     let name = format!("python-chart-{}", h.finish());
@@ -400,6 +407,18 @@ pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
                 painter.add(egui::Shape::mesh(mesh));
                 i += 1;
             }
+            Prim::Flat { tris, fill, .. } => {
+                let mut mesh = egui::epaint::Mesh::default();
+                for t in tris {
+                    let base = mesh.vertices.len() as u32;
+                    for v in t {
+                        mesh.colored_vertex(*v, *fill);
+                    }
+                    mesh.add_triangle(base, base + 1, base + 2);
+                }
+                painter.add(egui::Shape::mesh(mesh));
+                i += 1;
+            }
             Prim::Circle { c, r, fill, ring } => {
                 if let Some((w, col)) = ring {
                     painter.circle_filled(*c, *r + *w, *col);
@@ -422,9 +441,9 @@ pub fn paint_layout(painter: &egui::Painter, l: &ChartLayout) {
     for t in &l.texts {
         let font = chart_font(t.pt, t.face);
         if t.angle != 0.0 {
-            // an angled category label: turned about its start, the end of it at the tick
+            // turned about the corner it starts at
             let galley = painter.layout_no_wrap(t.text.clone(), font, t.colour);
-            let pos = egui::pos2(t.rect.left(), t.rect.top() + galley.size().x * (-t.angle).sin());
+            let pos = t.turned_corner(galley.size().x, galley.size().y);
             painter.add(egui::epaint::TextShape::new(pos, galley, t.colour).with_angle(t.angle));
         } else if t.text.contains('\n') {
             // a label on two lines: each line centred

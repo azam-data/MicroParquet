@@ -491,7 +491,9 @@ fn outline(p: &Prim) -> Vec<Vec<Pos2>> {
             vec![out]
         }
         Prim::Line { a, b, .. } => vec![vec![*a, *b]],
-        Prim::Tris { tris, .. } => tris.iter().map(|t| t.to_vec()).collect(),
+        // PowerPoint leaves out what two outlines share, so only a single one is given as it is
+        Prim::Flat { outline, .. } if outline.len() == 1 => outline.clone(),
+        Prim::Tris { tris, .. } | Prim::Flat { tris, .. } => tris.iter().map(|t| t.to_vec()).collect(),
         Prim::Circle { c, r, .. } | Prim::Outline { c, r, .. } => vec![ring(*c, *r)],
         Prim::Image { .. } => Vec::new(),
     }
@@ -500,7 +502,7 @@ fn outline(p: &Prim) -> Vec<Vec<Pos2>> {
 /// How a mark is painted: its colour, and the width of its line when it is one (closed or open).
 fn paint(p: &Prim) -> (Color32, Option<(f32, bool)>) {
     match p {
-        Prim::Rect { fill, .. } | Prim::Tris { fill, .. } | Prim::Circle { fill, .. } => (*fill, None),
+        Prim::Rect { fill, .. } | Prim::Tris { fill, .. } | Prim::Flat { fill, .. } | Prim::Circle { fill, .. } => (*fill, None),
         Prim::Line { w, col, .. } => (*col, Some((*w, false))),
         Prim::Outline { w, col, .. } => (*col, Some((*w, true))),
         Prim::Image { .. } => (Color32::TRANSPARENT, None),

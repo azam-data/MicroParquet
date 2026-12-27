@@ -1,0 +1,85 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "Lines in rows",
+   "description": "A small line for each group, one under the other, each with its own scale.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Date",
+    "description": "",
+    "type": "dateTime",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "Amount",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": false
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 44,
+ "mark": {
+  "type": "area",
+  "line": true,
+  "opacity": 0.35
+ },
+ "encoding": {
+  "x": {
+   "field": "__0__",
+   "type": "temporal",
+   "axis": {
+    "title": null,
+    "grid": false
+   }
+  },
+  "y": {
+   "field": "__2__",
+   "type": "quantitative",
+   "axis": null,
+   "scale": {
+    "zero": false
+   }
+  },
+  "row": {
+   "field": "__1__",
+   "type": "nominal",
+   "header": {
+    "title": null,
+    "labelAngle": 0,
+    "labelAlign": "left"
+   },
+   "spacing": 8
+  },
+  "color": {
+   "field": "__1__",
+   "type": "nominal",
+   "legend": null
+  }
+ },
+ "resolve": {
+  "scale": {
+   "y": "independent"
+  }
+ }
+}

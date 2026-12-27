@@ -236,6 +236,7 @@ pub fn scaled(mut l: ChartLayout, k: f32, by: Vec2) -> ChartLayout {
                 *w *= k;
             }
             Prim::Tris { tris, .. } => tris.iter_mut().flatten().for_each(|v| *v = at(*v)),
+            Prim::Flat { tris, outline, .. } => tris.iter_mut().flatten().chain(outline.iter_mut().flatten()).for_each(|v| *v = at(*v)),
             Prim::Circle { c, r, ring, .. } => {
                 *c = at(*c);
                 *r *= k;
