@@ -11,6 +11,9 @@ use crate::dashboard::*;
 use crate::models::*;
 use anyhow::{bail, Result};
 
+/// The size a design's figure is drawn at in the page.
+const FIGURE_SIZE: egui::Vec2 = egui::vec2(260.0, 64.0);
+
 /// The most numbers one item may hold across its states and drill paths.
 pub const MAX_NUMBERS_PER_ITEM: usize = 20_000;
 /// A file that will be emailed may not be bigger than this.
@@ -525,8 +528,10 @@ fn answer_core(a: &Answer, scale: &(f64, usize, String), source: &ItemSource, kp
         ItemData::Image(i) => format!("{{\"p\":[{}],\"d\":[],\"im\":{{\"src\":\"data:image/png;base64,{}\",\"alt\":{}}}}}", picks.join(","), i.png_b64, serde_json::to_string(&i.name).unwrap_or_default()),
         ItemData::Problem(m) => format!("{{\"p\":[{}],\"d\":[],\"x\":{}}}", picks.join(","), serde_json::to_string(m).unwrap_or_default()),
         ItemData::Extended(e) => {
+            // a design's figure is a short card: drawn as one, or its number would shrink to the card's height
+            let figure = matches!(&e.own, Some(crate::charts::extended::Drawing::G(d)) if d.figure);
             // R15: the picture the app and the PDF draw, in the light and the dark look (the page picks one)
-            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(720.0, 432.0));
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, if figure { FIGURE_SIZE } else { egui::vec2(720.0, 432.0) });
             let alt = format!("{} chart: {}", e.chart.kind, e.chart.title);
             let drawn = |dark: bool| crate::charts::extended::extended_layout(e, "", rect, dark).map(|l| crate::charts::svg::layout_svg(&l, &alt));
             match (drawn(false), drawn(true)) {

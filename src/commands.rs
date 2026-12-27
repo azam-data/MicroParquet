@@ -127,6 +127,7 @@ pub enum CommandId {
     DqScorecard,
     // Charts
     ChartNew,
+    DesignGallery,
     ChartThis,
     ChartOpenSaved,
     ChartBook,
@@ -373,6 +374,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::Packs, "Report packs: build and run\u{2026}", G::Banking, "monthly workbook cover slots items alco return pack headless", N::Nothing),
     c(I::TopMovers, "Top movers (biggest monthly changes)\u{2026}", G::Banking, "top movers biggest change month on month gainers losers largest increase decrease account customer gl head balance variance ranking", N::Tab),
     c(I::ChartNew, "New chart\u{2026}", G::Charts, "graph plot gallery visualise visualize studio bar line area donut histogram box scatter bubble heatmap waterfall sankey treemap suggest", N::Tab),
+    c(I::DesignGallery, "Design gallery\u{2026}", G::Charts, "ready-made ready made designs charts pages template dashboard poster story heading", N::Nothing),
     c(I::ChartThis, "Chart this result", G::Charts, "template graph result tab gap ladder bridge irrbb scenarios migration yield curves lcr nsfr ecl", N::ResultTab),
     c(I::ChartOpenSaved, "Open saved chart\u{2026}", G::Charts, "load charts folder json named", N::Tab),
     c(I::ChartBook, "Chart book (HTML)\u{2026}", G::Charts, "html page several charts report alco pack", N::Tab),

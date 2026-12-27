@@ -23,6 +23,7 @@ pub mod picture;
 pub mod python;
 #[cfg(feature = "banking")]
 pub mod samples;
+mod slice;
 pub mod spec;
 pub mod suggest;
 pub mod svg;

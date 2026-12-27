@@ -747,6 +747,7 @@ fn no_size_literal_is_left_outside_theme_rs() {
                         | "theme_slides.rs"
                         | "theme_sources.rs"
                         | "theme_steplog.rs"
+                        | "theme_gallery.rs"
                         | "theme_visuals.rs"
                         | "tests.rs"
                         | "tile.rs"

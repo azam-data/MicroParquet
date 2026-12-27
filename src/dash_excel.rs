@@ -169,10 +169,11 @@ pub fn export_excel(src: &ExportSrc, path: &Path) -> Result<String> {
         for (i, item) in p.items.iter().zip(d) {
             match tile_rows(item)? {
                 Some(rows) => {
-                    let name = sheet_name(&i.title, &used);
+                    let title = crate::dash_export::named(&i.title, item);
+                    let name = sheet_name(&title, &used);
                     used.push(name.clone());
                     let note = if matches!(item, ItemData::Problem(_)) { "Could not be calculated" } else { "" };
-                    contents.push(vec![t(p.title.as_str()), t(i.title.as_str()), t(name.as_str()), t(note)]);
+                    contents.push(vec![t(p.title.as_str()), t(title.as_str()), t(name.as_str()), t(note)]);
                     sheets.push((name, rows));
                 }
                 None => contents.push(vec![t(p.title.as_str()), t(i.title.as_str()), t(""), t("Picture: no numbers")]),

@@ -18,9 +18,9 @@ use polars::prelude::*;
 pub use data::{MAX_PERIODS, NO_ROWS, NO_TARGET};
 
 /// The forms a dashboard, a report and the exports can draw: all but the map, whose pack is a file of its own.
-pub const DASHBOARD_FORMS: [&str; 23] = [
+pub const DASHBOARD_FORMS: [&str; 24] = [
     "Combo", "Funnel", "Gauge", "Radar", "Pareto", "Small Multiples", "Sunburst", "Calendar", "Candlestick", "Slope", "Gantt", "Spine", "Surplus and Deficit", "Lollipop",
-    "Bump", "Dot Plot", "Dot Strip", "Beeswarm", "Fan Chart", "Marimekko", "Arc", "Flow Map", crate::recipes::KIND,
+    "Bump", "Dot Plot", "Dot Strip", "Beeswarm", "Fan Chart", "Marimekko", "Arc", "Flow Map", crate::recipes::KIND, crate::designs::KIND,
 ];
 /// The map is drawn in the studio only.
 const MAP: &str = "Choropleth Map";
@@ -103,15 +103,15 @@ pub fn wells(kind: &str) -> &'static [WellDef] {
         "fan chart" => const { &[w(Well::Date, "Date", Wants::Date), w(Well::Value, "Value", Number)] },
         "marimekko" => const { &[w(Well::Category, "Columns", Any), w(Well::Level2, "Parts", Any), w(Well::Value, "Value", Number)] },
         "flow map" => const { &[w(Well::Category, "From", Any), w(Well::Level2, "To", Any), w(Well::Value, "Value", Number)] },
-        // a recipe lists its own columns (`recipes`)
-        "recipe" => &[],
+        // a recipe and a design list their own columns (`recipes`, `designs`)
+        "recipe" | "design" => &[],
         _ => const { &[w(Well::Category, "Category", Any), w(Well::Value, "Value", Number)] },
     }
 }
 
 /// Whether the "Top N" choice does something on the form.
 pub fn uses_top_n(kind: &str) -> bool {
-    !matches!(kind.trim().to_ascii_lowercase().as_str(), "surplus and deficit" | "fan chart" | "recipe")
+    !matches!(kind.trim().to_ascii_lowercase().as_str(), "surplus and deficit" | "fan chart" | "recipe" | "design")
 }
 
 impl SavedExtendedChart {
@@ -144,6 +144,9 @@ impl SavedExtendedChart {
         if is_recipe(&self.kind) {
             return crate::recipes::data::missing(self);
         }
+        if is_design(&self.kind) {
+            return crate::designs::fit::missing(self);
+        }
         for d in wells(&self.kind) {
             if d.optional || !self.column(d.well).trim().is_empty() {
                 continue;
@@ -168,6 +171,10 @@ fn is_recipe(kind: &str) -> bool {
     kind.trim().eq_ignore_ascii_case(crate::recipes::KIND)
 }
 
+pub fn is_design(kind: &str) -> bool {
+    kind.trim().eq_ignore_ascii_case(crate::designs::KIND)
+}
+
 fn is_date(t: &DataType) -> bool {
     matches!(t, DataType::Date | DataType::Datetime(_, _))
 }
@@ -177,6 +184,9 @@ fn is_date(t: &DataType) -> bool {
 pub fn resolve(chart: &SavedExtendedChart, cols: &[(String, DataType)], roles: &Roles, control: Option<&str>) -> Result<SavedExtendedChart, String> {
     if is_recipe(&chart.kind) {
         return crate::recipes::data::resolve(chart, cols, roles, control);
+    }
+    if is_design(&chart.kind) {
+        return crate::designs::fit::resolve(chart, cols, roles, control);
     }
     let mut out = SavedExtendedChart { id: chart.id.clone(), title: chart.title.clone(), kind: chart.kind.clone(), tab: chart.tab.clone(), top_n: chart.top_n, months_ahead: chart.months_ahead, map: chart.map.clone(), ..Default::default() };
     let numeric: Vec<String> = cols.iter().filter(|(_, t)| t.is_numeric()).map(|(n, _)| n.clone()).collect();
@@ -265,6 +275,8 @@ pub enum Drawing {
     D(Box<WaveDChart>),
     /// A chart recipe with the numbers it was given.
     R(Box<crate::recipes::draw::RecipeDrawing>),
+    /// A ready-made design with the numbers it was given.
+    G(Box<crate::designs::draw::DesignDrawing>),
 }
 
 /// The numbers of an extended chart: what the studio, a tile, the report and the exports draw.
@@ -282,8 +294,8 @@ pub struct ExtendedData {
 
 /// `compute_extended` with every balance read on its last date, never added across dates (`closing`): the way each page works a chart out.
 pub fn compute_closing(lf: LazyFrame, chart: &SavedExtendedChart, roles: &crate::treat_as::Roles) -> anyhow::Result<ExtendedData> {
-    if is_recipe(&chart.kind) {
-        return compute_recipe(lf, chart, roles);
+    if is_recipe(&chart.kind) || is_design(&chart.kind) {
+        return compute_own(lf, chart, roles);
     }
     let schema = lf.clone().collect_schema().map_err(|e| anyhow::anyhow!("The columns of the chart's table could not be read: {e}"))?;
     let used = |w: &[Well]| -> Vec<String> { wells(&chart.kind).iter().filter(|d| w.contains(&d.well)).map(|d| chart.column(d.well).to_string()).filter(|c| !c.is_empty()).collect() };
@@ -325,8 +337,8 @@ pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Re
     if !chart.kind.trim().eq_ignore_ascii_case(MAP) {
         dashboard_form_check(&chart.kind).map_err(anyhow::Error::msg)?;
     }
-    if is_recipe(&chart.kind) {
-        return compute_recipe(lf, chart, &Roles::default());
+    if is_recipe(&chart.kind) || is_design(&chart.kind) {
+        return compute_own(lf, chart, &Roles::default());
     }
     if let Some(why) = chart.missing() {
         anyhow::bail!(why);
@@ -386,12 +398,13 @@ pub fn compute_extended(lf: LazyFrame, chart: &SavedExtendedChart) -> anyhow::Re
     Ok(ExtendedData { chart, pairs: worked.pairs, own: worked.own, rows: worked.rows, notes: worked.notes })
 }
 
-/// A recipe's numbers; the recipe is drawn once to see that it works.
-fn compute_recipe(lf: LazyFrame, chart: &SavedExtendedChart, roles: &Roles) -> anyhow::Result<ExtendedData> {
+/// The numbers of a recipe or a design, which pick their columns by their own names. Each is tried once, to see that it works.
+fn compute_own(lf: LazyFrame, chart: &SavedExtendedChart, roles: &Roles) -> anyhow::Result<ExtendedData> {
     if let Some(why) = chart.missing() {
         anyhow::bail!(why);
     }
-    let worked = crate::recipes::data::compute(lf, chart, roles).map_err(|e| if e == NO_ROWS { anyhow::anyhow!("No rows are left for the chart '{}' (check the page's filters).", chart.title) } else { anyhow::anyhow!(e) })?;
+    let worked = if is_design(&chart.kind) { crate::designs::data::compute(lf, chart, roles) } else { crate::recipes::data::compute(lf, chart, roles) };
+    let worked = worked.map_err(|e| if e == NO_ROWS { anyhow::anyhow!("No rows are left for the chart '{}' (check the page's filters).", chart.title) } else { anyhow::anyhow!(e) })?;
     Ok(ExtendedData { chart: chart.clone(), pairs: worked.pairs, own: worked.own, rows: worked.rows, notes: worked.notes })
 }
 
@@ -406,6 +419,7 @@ pub fn drawing(data: &ExtendedData, title: &str) -> Result<Drawing, String> {
             Drawing::B(WaveBChart::Sunburst { title: t, .. } | WaveBChart::CalendarHeatmap { title: t, .. } | WaveBChart::Candlestick { title: t, .. } | WaveBChart::GanttTimeline { title: t, .. }) => *t = title,
             Drawing::D(c) => c.title = title,
             Drawing::R(c) => c.title = title,
+            Drawing::G(c) => c.title = title,
             _ => {}
         }
         return Ok(d);
@@ -438,16 +452,17 @@ impl Drawing {
             Drawing::B(c) => layout_wave_b(c, rect.width(), rect.height(), dark),
             Drawing::D(c) => layout_wave_d(c, rect, dark),
             Drawing::R(c) => c.layout(rect, dark),
+            Drawing::G(c) => c.layout(rect, dark),
         }
     }
 
-    /// The interactive chart for an HTML file, with what the reader must know (`notes`) under its title; nothing for Wave D and recipes,
+    /// The interactive chart for an HTML file, with what the reader must know (`notes`) under its title; nothing for Wave D, recipes and designs,
     /// whose page holds the drawing itself (`svg::layout_page`).
     pub fn echarts(&self, dark: bool, notes: &[String]) -> serde_json::Value {
         let mut o = match self {
             Drawing::A(c) => wave_a_echarts_option(c, dark),
             Drawing::B(c) => wave_b_echarts_option(c, dark),
-            Drawing::D(_) | Drawing::R(_) => return serde_json::Value::Null,
+            Drawing::D(_) | Drawing::R(_) | Drawing::G(_) => return serde_json::Value::Null,
         };
         if !notes.is_empty() {
             let title = if o["title"].is_array() { &mut o["title"][0] } else { &mut o["title"] };
@@ -464,7 +479,7 @@ pub fn extended_layout(data: &ExtendedData, title: &str, rect: Rect, dark: bool)
     let l = drawing(data, title)?.layout(rect, dark);
     match &l.message {
         // a file never holds a chart's fault in place of the chart
-        Some(why) if is_recipe(&data.chart.kind) && !crate::recipes::draw::for_screen() => Err(why.clone()),
+        Some(why) if (is_recipe(&data.chart.kind) || is_design(&data.chart.kind)) && !crate::recipes::draw::for_screen() => Err(why.clone()),
         _ => Ok(l),
     }
 }
@@ -520,6 +535,7 @@ pub fn table(data: &ExtendedData) -> (Vec<String>, Vec<Vec<Cell>>) {
         }
         Some(Drawing::D(d)) => wave_d_table(c, d),
         Some(Drawing::R(d)) => d.table(),
+        Some(Drawing::G(d)) => d.table(),
         Some(_) => (Vec::new(), Vec::new()),
     }
 }

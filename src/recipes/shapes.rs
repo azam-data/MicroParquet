@@ -1,8 +1,9 @@
 //! What the recipe engine draws, as the app's own shapes: the screen, the PDF, the slides and the web page all draw these.
 //!
-//! The engine answers with SVG text of a known kind (Vega writes it): groups, paths, lines, rectangles, text, clip areas and colour
+//! The engine answers with SVG text of a known kind (Vega writes it, or one of the app's own designs): groups, paths, lines, rectangles, text, clip areas and colour
 //! ramps. Curves become short straight pieces, filled outlines become triangles, and everything is cut to its clip area here.
 
+use super::engine::Kind;
 use crate::charts::layout::{Face, LText, Mark, MarkKind, Prim, Role};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Vec2};
 use serde::Deserialize;
@@ -15,6 +16,11 @@ const BASELINE_EM: f32 = 0.9685;
 const MOST: usize = 60_000;
 /// Colour steps of a ramp.
 const STEPS: usize = 28;
+/// Height of the boxes that stand for a shape under the pointer, and the least width of a line there.
+const TIP_ROW: f32 = 5.0;
+const TIP_LINE: f32 = 8.0;
+/// How much the box behind words hides.
+const HALO: f32 = 0.8;
 
 /// A recipe's drawing, from (0, 0) to `size`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -37,12 +43,12 @@ struct Answer {
 }
 
 /// Reads the engine's answer. `width` measures a text at 100 px.
-pub fn read(answer: &str, width: &dyn Fn(&str, bool) -> f32) -> Result<Picture, String> {
-    let a: Answer = serde_json::from_str(answer).map_err(|_| "The recipe engine gave no drawing.".to_string())?;
+pub fn read(answer: &str, kind: Kind, width: &dyn Fn(&str, bool) -> f32) -> Result<Picture, String> {
+    let a: Answer = serde_json::from_str(answer).map_err(|_| format!("The {} engine gave no drawing.", kind.name()))?;
     if let Some(e) = a.error {
         return Err(e);
     }
-    let mut out = picture(&a.svg, width)?;
+    let mut out = picture(&a.svg, kind, width)?;
     out.notes = a.notes;
     let by = first_shift(&a.svg);
     for (x1, y1, x2, y2, tip) in a.tips {
@@ -566,6 +572,8 @@ fn upright_box(p: &[Pos2]) -> Option<Rect> {
 #[derive(Clone, Debug)]
 struct Ramp {
     round: bool,
+    /// `span` is a place in the picture, not parts of the shape's box.
+    fixed: bool,
     /// x1, y1, x2, y2 of a straight ramp, or the centre and radius of a round one, as parts of the shape's box.
     span: [f32; 4],
     stops: Vec<(f32, Color32)>,
@@ -587,7 +595,7 @@ impl Ramp {
     }
 
     fn at(&self, p: Pos2, room: Rect) -> f32 {
-        let q = vec2((p.x - room.left()) / room.width().max(1e-3), (p.y - room.top()) / room.height().max(1e-3));
+        let q = if self.fixed { p.to_vec2() } else { vec2((p.x - room.left()) / room.width().max(1e-3), (p.y - room.top()) / room.height().max(1e-3)) };
         let [a, b, c, d] = self.span;
         if self.round {
             return (q - vec2(a, b)).length() / c.max(1e-3);
@@ -636,6 +644,8 @@ struct Style {
     stroke_opacity: f32,
     width: f32,
     dash: Vec<f32>,
+    /// The ends of a line are round.
+    round: bool,
     size: f32,
     bold: bool,
     anchor: String,
@@ -646,21 +656,23 @@ struct Pen<'a> {
     ramps: HashMap<String, Ramp>,
     clips: HashMap<String, &'a Node>,
     width: &'a dyn Fn(&str, bool) -> f32,
+    /// One of the app's own designs, which uses a little more than Vega does.
+    design: bool,
 }
 
-fn picture(svg: &str, width: &dyn Fn(&str, bool) -> f32) -> Result<Picture, String> {
-    let odd = || "The recipe's drawing could not be read.".to_string();
+fn picture(svg: &str, kind: Kind, width: &dyn Fn(&str, bool) -> f32) -> Result<Picture, String> {
+    let odd = || format!("The {}'s drawing could not be read.", kind.name());
     let root = tree(svg).filter(|r| r.tag == "svg").ok_or_else(odd)?;
     let side = |k: &str| root.attrs.get(k).and_then(|v| numbers(v).first().copied()).filter(|v| v.is_finite() && *v > 0.0);
     let size = vec2(side("width").ok_or_else(odd)?, side("height").ok_or_else(odd)?);
-    let mut pen = Pen { out: Picture { size, ..Default::default() }, ramps: HashMap::new(), clips: HashMap::new(), width };
+    let mut pen = Pen { out: Picture { size, ..Default::default() }, ramps: HashMap::new(), clips: HashMap::new(), width, design: kind == Kind::Design };
     pen.defs(&root);
-    let style = Style { fill: "none".into(), stroke: "none".into(), opacity: 1.0, fill_opacity: 1.0, stroke_opacity: 1.0, width: 1.0, dash: Vec::new(), size: 11.0, bold: false, anchor: "start".into() };
+    let style = Style { fill: "none".into(), stroke: "none".into(), opacity: 1.0, fill_opacity: 1.0, stroke_opacity: 1.0, width: 1.0, dash: Vec::new(), round: false, size: 11.0, bold: false, anchor: "start".into() };
     // nothing is drawn past the picture's edge
     let edge = vec![vec![vec![Pos2::ZERO, pos2(size.x, 0.0), pos2(size.x, size.y), pos2(0.0, size.y)]]];
     pen.children(&root, Place::HERE, &style, &edge);
     if pen.out.prims.len() + pen.out.texts.len() > MOST {
-        return Err(format!("The recipe draws more than {} shapes, too many to show. Give it fewer rows.", crate::models::format_with_commas(MOST as f64, 0)));
+        return Err(format!("The {} draws more than {} shapes, too many to show. Give it fewer rows.", kind.name(), crate::models::format_with_commas(MOST as f64, 0)));
     }
     Ok(pen.out)
 }
@@ -676,9 +688,13 @@ impl<'a> Pen<'a> {
                 }
                 "linearGradient" | "radialGradient" => {
                     let round = c.tag == "radialGradient";
-                    let stops = c.children.iter().filter_map(|s| Some((s.attrs.get("offset").and_then(|v| numbers(v).first().copied()).unwrap_or(0.0), colour(s.attrs.get("stop-color")?)?))).collect();
+                    let stops = c.children.iter().filter_map(|s| {
+                        let n = |k: &str| s.attrs.get(k).and_then(|v| numbers(v).first().copied().map(|x| if v.contains('%') { x / 100.0 } else { x }));
+                        Some((n("offset").unwrap_or(0.0), faded(colour(s.attrs.get("stop-color")?)?, n("stop-opacity").unwrap_or(1.0))))
+                    }).collect();
                     let span = if round { [v("cx", 0.5), v("cy", 0.5), v("r", 0.5), 0.0] } else { [v("x1", 0.0), v("y1", 0.0), v("x2", 1.0), v("y2", 0.0)] };
-                    self.ramps.insert(id, Ramp { round, span, stops });
+                    let fixed = c.attrs.get("gradientUnits").is_some_and(|u| u == "userSpaceOnUse");
+                    self.ramps.insert(id, Ramp { round, fixed, span, stops });
                 }
                 _ => self.defs(c),
             }
@@ -706,6 +722,7 @@ impl<'a> Pen<'a> {
                 "fill-opacity" => s.fill_opacity = num(v).unwrap_or(1.0),
                 "stroke-opacity" => s.stroke_opacity = num(v).unwrap_or(1.0),
                 "stroke-width" => s.width = num(v).unwrap_or(1.0),
+                "stroke-linecap" => s.round = v == "round",
                 "stroke-dasharray" => s.dash = if v == "none" { Vec::new() } else { numbers(v) },
                 "font-size" => s.size = num(v).unwrap_or(11.0),
                 "font-weight" => s.bold = v == "bold" || num(v).is_some_and(|w| w >= 600.0),
@@ -749,6 +766,9 @@ impl<'a> Pen<'a> {
             "text" => self.text(n, place, &style, clip),
             _ => {
                 let rings = shape(n, place);
+                if self.design {
+                    self.tip(n, &rings, &style, clip, place.scale());
+                }
                 self.shape(n, rings, &style, clip, place.scale());
             }
         }
@@ -769,10 +789,13 @@ impl<'a> Pen<'a> {
             Some(Paint::Plain(c)) => {
                 if let Some(c) = inked(c, s.opacity * s.fill_opacity) {
                     let one = match rings.as_slice() {
-                        [r] => upright_box(&r.pts).zip(room),
+                        [r] => upright_box(&r.pts).or_else(|| (self.design && corner(n, k).is_some()).then_some(whole)).zip(room),
                         _ => None,
                     };
-                    if let Some((centre, r)) = disc {
+                    let soft = one.filter(|_| self.design).and_then(|(b, room)| Some((b, room, corner(n, k)?)));
+                    if let Some((b, _, by)) = soft.filter(|(b, room, _)| room.contains_rect(*b)) {
+                        prims.push(Prim::Rect { rect: b, fill: c, round: [by; 4] });
+                    } else if let Some((centre, r)) = disc {
                         prims.push(Prim::Circle { c: centre, r, fill: c, ring: None });
                     } else if let Some((r, room)) = one {
                         let r = r.intersect(room);
@@ -801,6 +824,14 @@ impl<'a> Pen<'a> {
                         prims.push(Prim::Flat { tris, outline: Vec::new(), fill: c });
                     }
                 }
+                // the strips have hard edges on the screen, as any triangles do
+                if self.design && stroke.is_none() {
+                    for (a, b) in cut_lines(sides(&rings, true), clip) {
+                        if let Some(col) = inked(ramp.colour(ramp.at(a + (b - a) * 0.5, whole)), s.opacity * s.fill_opacity * 0.5) {
+                            prims.push(Prim::Line { a, b, w: 0.6, col });
+                        }
+                    }
+                }
             }
             None => {}
         }
@@ -813,12 +844,23 @@ impl<'a> Pen<'a> {
                         match disc.filter(|_| dash.is_empty()) {
                             Some((c, r)) => prims.push(Prim::Outline { c, r, w: line_w, col }),
                             // the pieces of a wide see-through line would show where they meet, so it is one shape
-                            None if col.a() < 250 && line_w >= 1.5 && dash.iter().sum::<f32>() <= 0.1 => {
+                            None if (col.a() < 250 && line_w >= 1.5 || self.design && line_w >= 2.0) && dash.iter().sum::<f32>() <= 0.1 => {
                                 for r in &rings {
                                     let (tris, edge) = ribbon(r, line_w);
                                     let tris = cut_tris(tris, clip);
                                     if !tris.is_empty() {
+                                        // a hairline of the same colour softens the hard edge, as for a filled shape
+                                        if self.design && col.a() == 255 {
+                                            for (a, b) in cut_lines(sides(&edge, true), clip) {
+                                                prims.push(Prim::Line { a, b, w: 0.6, col });
+                                            }
+                                        }
                                         prims.push(Prim::Flat { tris, outline: cut_rings(&edge, room), fill: col });
+                                    }
+                                    if self.design && s.round && !r.closed && col.a() == 255 {
+                                        for c in [r.pts.first(), r.pts.last()].into_iter().flatten().filter(|p| inside(clip, **p)) {
+                                            prims.push(Prim::Circle { c: *c, r: line_w / 2.0, fill: col, ring: None });
+                                        }
                                     }
                                 }
                             }
@@ -841,6 +883,48 @@ impl<'a> Pen<'a> {
         self.out.prims.extend(prims);
     }
 
+    /// What the pointer says over a shape that has something to say. A shape that is no box or disc gets a row of thin boxes inside it,
+    /// so that its neighbours keep their own.
+    fn tip(&mut self, n: &Node, rings: &[Ring], s: &Style, clip: &Clip, k: f32) {
+        let Some(tip) = n.attrs.get("data-tip") else { return };
+        let edge = Rect::from_min_size(Pos2::ZERO, self.out.size);
+        let whole = Rect::from_points(&rings.iter().flat_map(|r| r.pts.iter().copied()).collect::<Vec<_>>());
+        let room = upright(clip).unwrap_or(edge);
+        let mut put = |rect: Rect, kind: MarkKind| {
+            let rect = rect.intersect(room);
+            if rect.width() > 0.0 && rect.height() > 0.0 {
+                self.out.marks.push(Mark { rect, kind, panel: 0, series: 0, category: 0, value: None, tip: tip.clone(), slice: None });
+            }
+        };
+        if matches!(n.tag.as_str(), "rect" | "circle") {
+            return put(whole, MarkKind::Cell);
+        }
+        let tris: Vec<Tri> = if s.fill == "none" { rings.iter().flat_map(|r| ribbon(r, (s.width * k).max(TIP_LINE)).0).collect() } else { fill(rings) };
+        let rows = ((whole.height() / TIP_ROW).ceil() as usize).clamp(1, 80);
+        let high = whole.height().max(1.0) / rows as f32;
+        for i in 0..rows {
+            let y = whole.top() + (i as f32 + 0.5) * high;
+            let mut spans: Vec<(f32, f32)> = tris
+                .iter()
+                .filter_map(|t| {
+                    let x: Vec<f32> = (0..3).map(|j| (t[j], t[(j + 1) % 3])).filter(|(a, b)| (a.y <= y) != (b.y <= y)).map(|(a, b)| a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)).collect();
+                    (x.len() == 2).then(|| (x[0].min(x[1]), x[0].max(x[1])))
+                })
+                .collect();
+            spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut joined: Vec<(f32, f32)> = Vec::new();
+            for (a, b) in spans {
+                match joined.last_mut() {
+                    Some(l) if a <= l.1 + 0.5 => l.1 = l.1.max(b),
+                    _ => joined.push((a, b)),
+                }
+            }
+            for (a, b) in joined {
+                put(Rect::from_min_max(pos2(a, y - high / 2.0), pos2(b, y + high / 2.0)), MarkKind::Region);
+            }
+        }
+    }
+
     fn text(&mut self, n: &Node, place: Place, s: &Style, clip: &Clip) {
         let Some(Paint::Plain(c)) = self.paint(&s.fill) else { return };
         let c = faded(c, s.opacity * s.fill_opacity);
@@ -850,7 +934,9 @@ impl<'a> Pen<'a> {
         }
         let mut lines: Vec<(Vec2, String)> = Vec::new();
         if n.children.is_empty() {
-            lines.push((Vec2::ZERO, short_number(&n.text)));
+            // Vega places every text by its group; a design writes where it goes
+            let v = |k: &str| n.attrs.get(k).and_then(|v| numbers(v).first().copied()).unwrap_or(0.0);
+            lines.push(if self.design { (vec2(v("x"), v("y")), n.text.clone()) } else { (Vec2::ZERO, short_number(&n.text)) });
         }
         let mut at = Vec2::ZERO;
         for t in n.children.iter().filter(|c| c.tag == "tspan") {
@@ -876,6 +962,10 @@ impl<'a> Pen<'a> {
             let corner = start - down * (BASELINE_EM * pt);
             let rect = Rect::from_points(&[corner, corner + along * w, corner + down * (LINE_EM * pt), corner + along * w + down * (LINE_EM * pt)]);
             let angle = if angle.abs() < 1e-3 { 0.0 } else { angle };
+            // words over a busy place: a soft box in the page's colour behind them
+            if let Some(halo) = n.attrs.get("data-halo").and_then(|h| colour(h)) {
+                self.out.prims.push(Prim::Rect { rect: rect.shrink2(vec2(0.0, rect.height() * 0.12)).expand2(vec2(2.0, 0.0)), fill: faded(halo, HALO), round: [3.0; 4] });
+            }
             self.out.texts.push(LText { text, rect, pt, face: if s.bold { Face::Semibold } else { Face::Regular }, colour: c, role: Role::Label, angle });
         }
     }
@@ -903,18 +993,38 @@ fn shape(n: &Node, place: Place) -> Vec<Ring> {
     match n.tag.as_str() {
         "path" => n.attrs.get("d").map(|d| outline(d, place)).unwrap_or_default(),
         "rect" => {
-            let (x, y, w, h) = (v("x"), v("y"), v("width"), v("height"));
+            let (x, y, w, h) = (v("x"), v("y"), v("width").max(0.0), v("height").max(0.0));
+            let r = v("rx").min(w / 2.0).min(h / 2.0);
+            if r > 0.0 {
+                let (l, t, e, b) = (x + r, y + r, x + w, y + h);
+                let d = format!("M{l} {y}H{0}A{r} {r} 0 0 1 {e} {t}V{1}A{r} {r} 0 0 1 {0} {b}H{l}A{r} {r} 0 0 1 {x} {1}V{t}A{r} {r} 0 0 1 {l} {y}Z", e - r, b - r);
+                return outline(&d, place);
+            }
             vec![Ring { pts: [pos2(x, y), pos2(x + w, y), pos2(x + w, y + h), pos2(x, y + h)].map(|p| place.at(p)).to_vec(), closed: true }]
+        }
+        "circle" => {
+            let (x, y, r) = (v("cx"), v("cy"), v("r"));
+            outline(&format!("M{0} {y}A{r} {r} 0 1 1 {1} {y}A{r} {r} 0 1 1 {0} {y}Z", x - r, x + r), place)
         }
         "line" => vec![Ring { pts: vec![place.at(pos2(v("x1"), v("y1"))), place.at(pos2(v("x2"), v("y2")))], closed: false }],
         _ => Vec::new(),
     }
 }
 
+/// How round the corners of a rectangle are, in the picture's own size.
+fn corner(n: &Node, k: f32) -> Option<f32> {
+    let v = |a: &str| n.attrs.get(a).and_then(|v| numbers(v).first().copied()).unwrap_or(0.0);
+    let r = v("rx").min(v("width") / 2.0).min(v("height") / 2.0) * k;
+    (n.tag == "rect" && r > 0.0).then_some(r)
+}
+
 /// A round symbol: Vega draws one as two half arcs.
 fn disc_of(n: &Node, rings: &[Ring], whole: Rect) -> Option<(Pos2, f32)> {
-    let d = n.attrs.get("d")?;
     let [r] = rings else { return None };
+    if n.tag == "circle" {
+        return (whole.width() > 0.0).then_some((whole.center(), whole.width() / 2.0));
+    }
+    let d = n.attrs.get("d")?;
     let arcs = d.bytes().filter(|b| *b == b'A' || *b == b'a').count();
     let others = d.bytes().filter(|b| b.is_ascii_alphabetic() && !matches!(b, b'A' | b'a' | b'M' | b'Z' | b'z' | b'e')).count();
     let c = whole.center();

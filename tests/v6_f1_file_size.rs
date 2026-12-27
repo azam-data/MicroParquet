@@ -16,7 +16,7 @@ const FAIL_LINES: usize = 2_500;
 /// one, and never add a file.
 const GRANDFATHERED: &[(&str, usize)] = &[
     ("src/banking.rs", 2612),
-    ("src/charts/layout.rs", 2737),
+    ("src/charts/layout.rs", 2716),
     ("src/engine.rs", 4373),
     ("src/models.rs", 3303),
     ("src/pdf_publications.rs", 3071),

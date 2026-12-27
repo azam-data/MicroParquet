@@ -36,7 +36,7 @@ Do this in the last pull request before the first tag, after the last format cha
 | Project (`.mpproj`, `.pvproj`) | Opens, brought up to date in memory | Refused: update the app |
 | Recipe / macro (`.pivlog`, `.mplog`) | Opens, the same way | Refused |
 | Dashboard blueprint (`.json`) | Opens, the same way | Refused |
-| Saved chart, saved run, report pack | Opens, the same way; one with no number is read as the oldest format | Refused |
+| Saved chart, saved run, report pack, a design under Mine | Opens, the same way; one with no number is read as the oldest format | Refused |
 | Settings | Kept. A setting the app no longer has is dropped | Opens; what it doesn't know is dropped. A damaged file is kept as `settings.json.bad` |
 | PDF recipe, schema, sort list, data-quality rules | Kept: no number, so the code must keep reading the old shape (tested) | Opens |
 | Themes, house colours, rates and rule files | Kept: plain files the user edits | Opens |

@@ -79,33 +79,18 @@ pub const STACK_ROW_RADIUS: f32 = 3.125;
 pub const STACK_ROW_GAP: f32 = 3.125;
 /// `text-[11.5px]` lead lines.
 pub const SMALL_LEAD_PT: f32 = 11.5;
-/// The chart gallery (`openChartGallery`): `p-5 space-y-4`; a caption `text-[11px] mb-2`; `grid-cols-6 gap-2`; a card `p-2.5
-/// rounded-lg`, its picture `h-8 rounded mb-1.5`, its name `font-medium` 12 px, its note `text-[10px]`.
-pub const GAL_PAD: f32 = 15.625;
+/// The chart gallery (`openChartGallery`), what is left of it in the design gallery's "All charts" tab: `space-y-4`, `gap-2`; a card
+/// `p-2.5 rounded-lg`, its picture `rounded`, its note `text-[10px]`.
 pub const GAL_GROUP_GAP: f32 = 12.5;
-pub const GAL_CAPTION_PT: f32 = 11.0;
-pub const GAL_CAPTION_GAP: f32 = 6.25;
-pub const GAL_COLS: usize = 6;
 pub const GAL_GAP: f32 = 6.25;
 pub const GAL_CARD_PAD: f32 = 7.8125;
 pub const GAL_CARD_RADIUS: f32 = 6.25;
-pub const GAL_THUMB_H: f32 = 25.0;
 pub const GAL_THUMB_RADIUS: f32 = 3.125;
-pub const GAL_THUMB_GAP: f32 = 4.6875;
-/// A card's picture is a chart of this width to height, drawn this much past the grey box (its own margin falls outside).
-pub const GAL_THUMB_SHAPE: f32 = 2.4;
-pub const GAL_THUMB_BLEED: f32 = 5.0;
 pub const GAL_ICON_PT: f32 = 16.0;
 pub const GAL_NOTE_PT: f32 = 10.0;
 /// A text line of the cards (`line-height: 1.5`).
 pub const GAL_LINE: f32 = 1.5;
 
-/// The list of chart recipes: the part with the cards, cards in a row, a card's picture, the picked one's, and the search box.
-pub const REC_LIST_W: f32 = 560.0;
-pub const REC_COLS: usize = 4;
-pub const REC_THUMB_H: f32 = 74.0;
-pub const REC_PICTURE_H: f32 = 190.0;
-pub const REC_SEARCH_W: f32 = 170.0;
 /// What's new (`#drawer-panel` with `p-4 text-[12px]`): a heading's `mb-1.5`, bullets `pl-4 space-y-1`.
 pub const NEW_HEAD_GAP: f32 = 4.6875;
 pub const NEW_BULLET_X: f32 = 12.5;

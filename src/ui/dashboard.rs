@@ -340,6 +340,9 @@ impl MicroParquetApp {
                 Ok(Resolved { source: ItemSource::Chart { base: tab.source.clone(), steps: tab.steps[..n].to_vec(), spec: t.chart.clone() }, data_tab: Some(t.tab.clone()), scale: Some(scale), title })
             }
             DashItemKind::Extended(c) => {
+                if let Some(u) = c.design.as_ref().filter(|_| c.tab.is_empty()) {
+                    return Err(crate::ui::v6::design_view::needs_of(u));
+                }
                 if c.tab.is_empty() {
                     return Err("This chart was added before charts kept their table. Add it again from the Visuals panel.".to_string());
                 }

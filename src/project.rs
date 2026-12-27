@@ -136,6 +136,8 @@ pub struct SavedExtendedChart {
     pub tab: String,
     /// The recipe of a chart of the "Recipe" form, with its columns; the columns above are blank then.
     pub recipe: Option<crate::recipes::RecipeUse>,
+    /// The ready-made design of a chart of the "Design" form, with its columns; the columns above are blank then.
+    pub design: Option<crate::designs::DesignUse>,
 }
 
 impl SavedExtendedChart {
