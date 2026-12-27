@@ -72,21 +72,21 @@ const DARK: Palette = Palette {
     seq: ["#1C3350", "#25508A", "#3B7BCB", "#77B0F8", "#CFE3FF"],
     on: "#08172B",
 };
-/// Softer than the sample's royal blue (#133B7C), which the owner found harsh (27 Dec 2026).
+/// The owner's pick (27 Dec 2026) in place of the sample's royal blue (#133B7C), which was harsh.
 const BLUE: Palette = Palette {
-    bg: "#3B5680",
-    ink: "#FFFFFF",
-    ink2: "#DCE6F4",
-    mut_: "#BCCBE0",
-    grid: "#516B94",
-    soft: "#6580A8",
-    land: "#466289",
-    edge: "#3B5680",
-    s: ["#FFFFFF", "#8FDCCB", "#FFD27F", "#FFB0A3", "#D3C6FF", "#9BD0FF", "#EBCDA0", "#BCCBE0"],
-    bad: "#FFB0A3",
-    hi: "#FFD27F",
-    seq: ["#4B6893", "#6C8BB8", "#9BB6DC", "#C9DAF1", "#FFFFFF"],
-    on: "#3B5680",
+    bg: "#E8F0FA",
+    ink: "#16325C",
+    ink2: "#3F5677",
+    mut_: "#566B8A",
+    grid: "#CBD9EB",
+    soft: "#BFD0E6",
+    land: "#D5E2F2",
+    edge: "#E8F0FA",
+    s: ["#1F5FAD", "#0E7C66", "#D97706", "#C23643", "#6D4AC4", "#0284C7", "#A16207", "#475569"],
+    bad: "#C23643",
+    hi: "#D97706",
+    seq: ["#C5D9F1", "#9BBDE6", "#6C9FDB", "#2F72C3", "#123F7C"],
+    on: "#FFFFFF",
 };
 
 thread_local! {

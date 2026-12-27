@@ -1575,7 +1575,7 @@ D.stripes = {
       ly = '';
     d.q.forEach((q, i) => {
       const f = (q[1] - d.av) / mx;
-      s += `<rect x="${f1(i * w)}" y="0" width="${(w + 0.4).toFixed(2)}" height="${H - b}" fill="${mix(P.land, f < 0 ? (P.s[0] === '#FFFFFF' ? '#7CC4FF' : P.s[0]) : P.bad, Math.pow(Math.abs(f), 0.7))}"${tip(`${dateText(q[0], d.p)} · ${pc(q[1])}`)}/>`;
+      s += `<rect x="${f1(i * w)}" y="0" width="${(w + 0.4).toFixed(2)}" height="${H - b}" fill="${mix(P.land, f < 0 ? P.s[0] : P.bad, Math.pow(Math.abs(f), 0.7))}"${tip(`${dateText(q[0], d.p)} · ${pc(q[1])}`)}/>`;
       const y = q[0].slice(0, 4);
       if (!m && y !== ly) {
         ly = y;

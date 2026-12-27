@@ -26,7 +26,8 @@ It opens from Visuals ▸ + New Visual, Dashboard ▸ Templates ▸ Ready-made p
 - Vertical space in the card settings: the scroll bar now runs beside the fields, not over them.
 
 ## Not the same as the sample
-- The blue look is a softer, greyer blue than the sample's royal blue: the owner found the first one harsh (27 Dec 2026). Look ▸ Soft blue.
+- The blue look is pale blue cards with dark blue text, not the sample's royal blue with white text: the owner found that harsh and picked this
+  one of three (27 Dec 2026). Look ▸ Pale blue.
 - + New Visual opens the gallery, where a plain chart takes two more clicks: All charts ▸ Use this chart.
 - The window has the app's own window corner, shadow and close button, so it moves and closes like every other window. A click outside does not close it.
 - No light/dark button in the window's head: the app's own is in the top bar.

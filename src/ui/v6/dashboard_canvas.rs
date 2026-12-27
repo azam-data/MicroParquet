@@ -227,7 +227,7 @@ impl MicroParquetApp {
         let p = ui.painter();
         p.add(shadow_sm(m).as_shape(rect, theme::DASH_CARD_RADIUS));
         let border = if (look.selected && look.author) || drop_target { c.accent } else { c.border };
-        // a blue design fills its whole card, its title in white
+        // a blue design fills its whole card, its title in the design's own ink
         let blue = design_of(item).filter(|u| u.look == LookKind::Blue).map(|u| Palette::of(u.look, m.dark));
         let (fill, title_ink, grip_ink) = blue.map_or((c.surface, c.text, c.muted), |p| (colour(p.bg), colour(p.ink), colour(p.ink)));
         p.rect(rect, theme::DASH_CARD_RADIUS, fill, theme::line(border), egui::StrokeKind::Middle);

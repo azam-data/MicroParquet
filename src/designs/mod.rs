@@ -227,7 +227,7 @@ impl LookKind {
     pub fn label(self) -> &'static str {
         match self {
             LookKind::App => "App colours",
-            LookKind::Blue => "Soft blue",
+            LookKind::Blue => "Pale blue",
         }
     }
 }
