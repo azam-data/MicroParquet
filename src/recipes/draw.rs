@@ -23,7 +23,7 @@ const TRIAL: Vec2 = vec2(840.0, 440.0);
 /// A drawing is made for sizes this far apart, so that dragging an edge does not ask for a hundred.
 const GRID: f32 = 10.0;
 /// Drawings kept.
-const KEPT: usize = 40;
+const KEPT: usize = 240;
 
 /// A column of the table a recipe is given.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -127,12 +127,14 @@ impl Look {
     }
 }
 
-type Done = Result<Arc<Picture>, String>;
+pub(crate) type Done = Result<Arc<Picture>, String>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Key {
     drawing: u64,
-    look: Look,
+    /// The colours it is drawn in, as one number.
+    look: u64,
+    dark: bool,
     w: u32,
     h: u32,
 }
@@ -182,6 +184,42 @@ pub(crate) fn for_screen() -> bool {
     SCREEN.with(|s| s.borrow().is_some())
 }
 
+/// The drawing for a room of `size`: the one that fits, or on the screen the nearest one there is while that is being made. `look` is the
+/// colours as one number, and whether the page is dark.
+pub(crate) fn picture(kind: engine::Kind, drawing: u64, look: (u64, bool), size: Vec2, least: Vec2, request: &dyn Fn(u32, u32) -> String) -> Option<Done> {
+    let step = |v: f32, least: f32| ((v / GRID).round() * GRID).clamp(least, 4000.0) as u32;
+    // a small room gets a drawing of the least size in its own shape, made smaller
+    let up = (least.x / size.x).max(least.y / size.y).max(1.0);
+    let key = Key { drawing, look: look.0, dark: look.1, w: step(size.x * up, least.x), h: step(size.y * up, least.y) };
+    {
+        let mut k = kept();
+        if let Some(i) = k.done.iter().position(|d| d.0 == key) {
+            // the ones in use are the last to go
+            let d = k.done.remove(i);
+            let out = d.1.clone();
+            k.done.push(d);
+            return Some(out);
+        }
+    }
+    let Some(ctx) = SCREEN.with(|s| s.borrow().clone()) else {
+        let done = engine::draw(kind, request(key.w, key.h)).map(Arc::new);
+        keep(key, done.clone());
+        return Some(done);
+    };
+    let mut k = kept();
+    if !k.asked.iter().any(|a| a.drawing == key.drawing && a.look == key.look) {
+        k.asked.push(key);
+        drop(k);
+        engine::draw_then(kind, request(key.w, key.h), move |p| {
+            keep(key, p.map(Arc::new));
+            ctx.request_repaint();
+        });
+        k = kept();
+    }
+    let far = |d: &Key| d.w.abs_diff(key.w) + d.h.abs_diff(key.h) + if d.look == key.look { 0 } else { 100_000 };
+    k.done.iter().filter(|d| d.0.drawing == key.drawing && d.0.dark == key.dark).min_by_key(|d| far(&d.0)).map(|d| d.1.clone())
+}
+
 impl RecipeDrawing {
     pub fn new(title: String, text: String, map: BTreeMap<String, usize>, columns: Vec<RecipeColumn>, count: usize) -> RecipeDrawing {
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -220,39 +258,10 @@ impl RecipeDrawing {
         .to_string()
     }
 
-    /// The drawing for a room of `size`: the one that fits, or on the screen the nearest one there is while that is being made.
     fn picture(&self, look: Look, size: Vec2) -> Option<Done> {
-        let step = |v: f32, least: f32| ((v / GRID).round() * GRID).clamp(least, 4000.0) as u32;
-        // a small room gets a drawing of the least size in its own shape, made smaller
-        let up = (LEAST.x / size.x).max(LEAST.y / size.y).max(1.0);
-        let key = Key { drawing: self.key, look, w: step(size.x * up, LEAST.x), h: step(size.y * up, LEAST.y) };
-        {
-            let mut k = kept();
-            if let Some(i) = k.done.iter().position(|d| d.0 == key) {
-                // the ones in use are the last to go
-                let d = k.done.remove(i);
-                let out = d.1.clone();
-                k.done.push(d);
-                return Some(out);
-            }
-        }
-        let Some(ctx) = SCREEN.with(|s| s.borrow().clone()) else {
-            let done = engine::draw(self.request(&look, key.w, key.h)).map(Arc::new);
-            keep(key, done.clone());
-            return Some(done);
-        };
-        let mut k = kept();
-        if !k.asked.iter().any(|a| a.drawing == key.drawing && a.look == key.look) {
-            k.asked.push(key);
-            drop(k);
-            engine::draw_then(self.request(&look, key.w, key.h), move |p| {
-                keep(key, p.map(Arc::new));
-                ctx.request_repaint();
-            });
-            k = kept();
-        }
-        let far = |d: &Key| d.w.abs_diff(key.w) + d.h.abs_diff(key.h) + if d.look == key.look { 0 } else { 100_000 };
-        k.done.iter().filter(|d| d.0.drawing == key.drawing && d.0.look.dark == look.dark).min_by_key(|d| far(&d.0)).map(|d| d.1.clone())
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        look.hash(&mut h);
+        picture(engine::Kind::Recipe, self.key, (h.finish(), look.dark), size, LEAST, &|w, h| self.request(&look, w, h))
     }
 
     /// Draws the recipe in `rect`, under the chart's title; an empty title takes no space.
@@ -309,6 +318,15 @@ pub(crate) fn trial(d: &RecipeDrawing) -> Result<Vec<String>, String> {
 
 /// Puts the drawing in the middle of `room`, as large as fits.
 fn put(out: &mut ChartLayout, p: &Picture, room: Rect, look: &Look) {
+    place(out, p, room, &|l| readable(l, look));
+}
+
+/// The same for a drawing whose colours are the app's own.
+pub(crate) fn put_as_drawn(out: &mut ChartLayout, p: &Picture, room: Rect) {
+    place(out, p, room, &|_| {});
+}
+
+fn place(out: &mut ChartLayout, p: &Picture, room: Rect, look: &dyn Fn(&mut ChartLayout)) {
     let k = (room.width() / p.size.x).min(room.height() / p.size.y);
     // a drawing with a size of its own is not blown up without end
     let k = k.min(2.5);
@@ -316,7 +334,7 @@ fn put(out: &mut ChartLayout, p: &Picture, room: Rect, look: &Look) {
     let mut l = ChartLayout::blank(Rect::from_min_size(Pos2::ZERO, p.size), out.surface);
     l.prims = p.prims.clone();
     l.texts = p.texts.clone();
-    readable(&mut l, look);
+    look(&mut l);
     let l = crate::slides::scene::scaled(l, k, by.to_vec2());
     let of = |r: Rect| Rect::from_min_max(by + r.min.to_vec2() * k, by + r.max.to_vec2() * k);
     out.prims.extend(l.prims);

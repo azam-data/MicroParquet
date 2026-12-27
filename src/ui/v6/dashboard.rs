@@ -133,6 +133,12 @@ pub enum Act {
     Title(String, String),
     Text(String, TextSpec),
     Unit(String, Option<ItemUnit>),
+    /// A design card's columns, rows or look.
+    Design(String, micro_parquet::designs::DesignUse),
+    /// Another design for a design card, from the gallery.
+    ChangeDesign(String),
+    /// The gallery on one of its tabs.
+    Gallery(super::gallery::GalleryTab),
     Add(DashItemKind),
     AddFilter(PageFilter),
     RemoveFilter(usize),
@@ -675,6 +681,20 @@ impl MicroParquetApp {
                     it.unit = u;
                 }
             }
+            Act::Design(id, u) => {
+                if let Some(DashItemKind::Extended(c)) = dash.pages[pi].items.iter_mut().find(|i| i.id == id).map(|i| &mut i.kind) {
+                    c.design = Some(u);
+                }
+            }
+            Act::ChangeDesign(id) => {
+                if let Some(DashItemKind::Extended(c)) = dash.pages[pi].items.iter().find(|i| i.id == id).map(|i| &i.kind) {
+                    if let Some(u) = &c.design {
+                        let table = self.design_table_of(&c.tab).map(|t| t.tab);
+                        self.open_gallery_for(u, table, super::gallery::Replaces::Card(id));
+                    }
+                }
+            }
+            Act::Gallery(tab) => self.open_gallery(tab),
             Act::Add(kind) => self.dash_add_item(dash, pi, kind),
             Act::AddFilter(f) => match dash.pages[pi].add_filter(f) {
                 Ok(()) => self.dashboard_ui.notice.clear(),

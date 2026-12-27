@@ -8,6 +8,7 @@ use micro_parquet::dash_columns::CardSpan;
 use micro_parquet::dashboard::*;
 use micro_parquet::dates::{CalendarSettings, DateFieldRef, DatePart};
 use micro_parquet::kpi::*;
+use micro_parquet::designs::{DesignPick, DesignUse, LookKind, OnlyRows};
 use micro_parquet::measures::*;
 use micro_parquet::model::*;
 use micro_parquet::models::*;
@@ -129,10 +130,14 @@ fn chart_recipe() -> RecipeUse {
     }
 }
 
+fn design() -> DesignUse {
+    DesignUse { id: "packed".into(), picks: vec![DesignPick { role: "n".into(), column: "Branch".into() }], only: Some(OnlyRows { column: "Wing".into(), value: "Main".into() }), look: LookKind::Blue }
+}
+
 fn extended() -> SavedExtendedChart {
     SavedExtendedChart {
         id: "x1".into(), title: "Pace".into(), kind: "Gauge".into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Rate".into(), date_col: "Open Date".into(), end_col: "Maturity".into(),
-        level2_col: "Wing".into(), target_col: "Limit".into(), target: Some(7.5), rate_cols: vec!["Rate".into()], weight_col: "Balance".into(), top_n: Some(10), months_ahead: Some(9), map: "bangladesh_divisions".into(), tab: "loans".into(), recipe: Some(chart_recipe()),
+        level2_col: "Wing".into(), target_col: "Limit".into(), target: Some(7.5), rate_cols: vec!["Rate".into()], weight_col: "Balance".into(), top_n: Some(10), months_ahead: Some(9), map: "bangladesh_divisions".into(), tab: "loans".into(), recipe: Some(chart_recipe()), design: Some(design()),
     }
 }
 

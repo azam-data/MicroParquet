@@ -25,6 +25,8 @@ tap Promote to Chart
 wait 300
 page Visuals
 tap + New Visual
+tap All charts
+tap Use this chart
 tap Search fields…
 type Segment
 drag Segment => Drop field or click X…

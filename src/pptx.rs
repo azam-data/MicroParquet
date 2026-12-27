@@ -645,7 +645,7 @@ pub(crate) fn extended_body(e: &crate::charts::extended::ExtendedData) -> Body {
             }
             _ => fallback("it has no panels"),
         },
-        _ if matches!(e.own, Some(crate::charts::extended::Drawing::D(_) | crate::charts::extended::Drawing::R(_))) => Body::Drawing(Box::new(e.clone())),
+        _ if matches!(e.own, Some(crate::charts::extended::Drawing::D(_) | crate::charts::extended::Drawing::R(_) | crate::charts::extended::Drawing::G(_))) => Body::Drawing(Box::new(e.clone())),
         _ => fallback("this form is not drawn as a PowerPoint chart"),
     }
 }

@@ -88,13 +88,35 @@ impl MicroParquetApp {
         });
     }
 
+    /// One page of its own as a file: a design of the Visuals page.
+    pub(crate) fn export_one_page(&mut self, page: DashPage, format: ExportFormat) -> Result<(), String> {
+        let title = page.title.clone();
+        let base = self.project.dashboard.clone().unwrap_or_default();
+        let src = self.dash_export_src_of(Dashboard { pages: vec![page], title: title.clone(), ..base })?;
+        let name = format!("{}.{}", micro_parquet::charts::echarts::file_stem(&title), format.extension());
+        let picked = self.dashboard_ui.export_tab_path.take().or_else(|| rfd::FileDialog::new().add_filter(format.label(), &[format.extension()]).set_file_name(&name).set_title("Export the design").save_file());
+        let Some(path) = picked else { return Ok(()) };
+        self.jobs.submit(JobKey::unique(JobKind::Export), format!("Writing the {}", format.label()), true, move |ctx| {
+            ctx.check()?;
+            let message = match format {
+                ExportFormat::Html => write_html(&path, &prepare_html(&src)?)?,
+                ExportFormat::Pptx => export_pptx(&src, false, &path)?,
+                ExportFormat::Pdf => export_pdf(&src, &path)?.0,
+                ExportFormat::Excel => micro_parquet::dash_excel::export_excel(&src, &path)?,
+                ExportFormat::Json => anyhow::bail!("A design has no JSON file."),
+            };
+            Ok(JobOutput::Exported(ExportOutcome { message, path_used: None, written: Some(path) }))
+        });
+        Ok(())
+    }
+
     fn dash_export_src_of(&self, dash: Dashboard) -> Result<ExportSrc, String> {
         let mut pages = Vec::new();
         for page in &dash.pages {
             let rects = item_rects(page).map_err(|e| format!("{:#}", e))?;
             let mut items = Vec::new();
             for (item, rect) in page.items.iter().zip(rects) {
-                let res = self.dash_resolve(item).map_err(|e| format!("The item '{}' on the page '{}' can't be exported: {}", item.title_override.clone().unwrap_or_else(|| "Item".into()), page.title, e))?;
+                let res = self.dash_resolve(item).map_err(|e| format!("The item '{}' on the page '{}' can't be exported: {}", item.title_override.clone().unwrap_or_else(|| if let DashItemKind::Extended(c) = &item.kind { c.title.clone() } else { "Item".into() }), page.title, e))?;
                 let (picks, _) = self.dash_picks_for(page, res.data_tab.as_deref(), &item.id);
                 let (scale, kpi) = match &item.kind {
                     DashItemKind::Chart(_) | DashItemKind::TableChart(_) => (res.scale.clone().unwrap_or_else(|| unit_scale(ItemUnit::default())), None),

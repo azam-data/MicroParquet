@@ -45,11 +45,14 @@ impl MicroParquetApp {
         ui.painter().vline(side.left() + 0.5, side.y_range(), theme::line(c.border));
         self.dashboard_ui.rects.push(("Card inspector".into(), side));
         let inner = side.shrink(theme::DASH_INSP_PAD);
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
+        // the scroll bar runs in the padding beside the fields, not over them
+        let scroll = egui::Rect::from_min_max(inner.min, egui::pos2(side.right(), inner.bottom()));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(scroll).layout(egui::Layout::top_down(egui::Align::Min)));
         child.set_clip_rect(side.intersect(ui.clip_rect()));
         egui::ScrollArea::vertical().id_salt("dash6_insp").auto_shrink([false, false]).show(&mut child, |ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             let w = inner.width();
+            ui.set_max_width(w);
             // the head
             let tg = galley(ui, words::TITLE, theme::DASH_INSP_TITLE, theme::family_semibold(), c.text, None);
             let size_text = match (item, page.layout) {
@@ -116,7 +119,7 @@ impl MicroParquetApp {
         // the title
         label(ui, words::CARD_TITLE);
         // the title the card shows (its own, else its source's name)
-        let mut title = super::dashboard_canvas::card_title(it, self.dash_resolve(it).ok().as_ref());
+        let mut title = super::dashboard_canvas::card_title(it, self.dash_resolve(it).ok().as_ref(), self.dashboard_ui.items.get(&it.id).and_then(|v| v.data.as_ref()));
         let before = title.clone();
         let fh = line_h(theme::DASH_INSP_TEXT) + 2.0 * theme::DASH_INSP_INPUT_PAD.y + 2.0;
         let (r, _) = ui.allocate_exact_size(egui::vec2(w, fh), egui::Sense::hover());
@@ -242,6 +245,23 @@ impl MicroParquetApp {
                 }
                 self.dashboard_ui.rects.push(("Item unit".into(), r));
                 ui.add_space(theme::DASH_INSP_GAP);
+            }
+            DashItemKind::Extended(chart) if chart.design.is_some() => {
+                let bh = button_size(ui, "X", true).y;
+                let (r, _) = ui.allocate_exact_size(egui::vec2(w, bh), egui::Sense::hover());
+                self.dashboard_ui.rects.push(("Change design".into(), r));
+                if left_button(ui, r, super::design_view::words::CHANGE, m).clicked() {
+                    acts.push(Act::ChangeDesign(it.id.clone()));
+                }
+                ui.add_space(theme::DASH_INSP_GAP);
+                if !chart.tab.is_empty() {
+                    let mut rects = std::mem::take(&mut self.dashboard_ui.rects);
+                    if let Some(u) = self.design_side(ui, chart, m, &mut rects) {
+                        acts.push(Act::Design(it.id.clone(), u));
+                    }
+                    self.dashboard_ui.rects = rects;
+                    ui.add_space(theme::DASH_INSP_GAP);
+                }
             }
             _ => {}
         }

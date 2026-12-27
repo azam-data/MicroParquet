@@ -2,8 +2,8 @@
 
 Project format 28 (a chart keeps its recipe). Asked for by the owner on 26 Dec 2026: read Deneb-style recipes, offline.
 
-A recipe is a chart written as text in **Vega or Vega-Lite**. Visuals ▸ More charts and maps ▸ Pick a recipe opens the list (also + New Visual ▸
-Charts from a recipe). 16 come with the app; the user's own are opened from a file or pasted, and kept in `chart_recipes` next to the program.
+A recipe is a chart written as text in **Vega or Vega-Lite**. Its list is the Recipes tab of the design gallery (+ New Visual, or More charts and maps ▸
+Pick a recipe). 16 come with the app; the user's own are opened from a file or pasted, and kept in `chart_recipes` next to the program.
 
 ## How they are drawn
 - By the real Vega (6.4.5) and Vega-Lite (6.5.0), inside a small script engine (QuickJS). The first plan was our own reader of the common part

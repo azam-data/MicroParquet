@@ -27,6 +27,10 @@ pub enum InspectorTab {
 /// What the page keeps between frames.
 #[derive(Debug, Default)]
 pub struct VisualsPageUi {
+    /// The design on show (by its id among the project's charts), in place of a visual.
+    pub design: Option<String>,
+    /// The design being renamed in its tab, and what is typed.
+    pub design_name: Option<(String, String)>,
     pub tab: InspectorTab,
     pub tree_folded: bool,
     /// The date columns whose parts are open and the linked tables that are folded, by name (as on the Pivots page).

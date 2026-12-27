@@ -396,7 +396,9 @@ pub fn export_dashboard_pdf_with_config(plan: &DashPdfPlan, cfg: &PdfPageConfig,
                     // the same Wave A/B layout as the tile in the app, laid out in points and always light
                     let area = ChartArea { left_mm: l + PAD_MM, top_mm: from_top(t + PAD_MM), width_mm: w - 2.0 * PAD_MM, height_mm: h - 2.0 * PAD_MM };
                     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(area.width_mm / MM_PER_PT, area.height_mm / MM_PER_PT));
-                    let layout = crate::charts::extended::extended_layout(e, &it.title, rect, false).map_err(anyhow::Error::msg).with_context(|| format!("The chart '{}' could not be drawn on the PDF page", it.title))?;
+                    // a ready-made design is drawn as on the screen and made smaller with its page, so that its words keep their room
+                    let k = if crate::charts::extended::is_design(&e.chart.kind) { (s / MM_PER_PT).min(1.0) } else { 1.0 };
+                    let layout = crate::charts::extended::extended_layout(e, &it.title, egui::Rect::from_min_size(rect.min, rect.size() / k), false).map(|l| if k < 1.0 { crate::slides::scene::scaled(l, k, egui::Vec2::ZERO) } else { l }).map_err(anyhow::Error::msg).with_context(|| format!("The chart '{}' could not be drawn on the PDF page", it.title))?;
                     crate::charts::pdf::draw_layout(&layer, &fonts, &layout, area);
                 }
                 other => match body_for(other, &it.scale, &it.kpi) {

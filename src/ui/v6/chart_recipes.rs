@@ -1,11 +1,12 @@
-//! The list of chart recipes: those of the app and the user's own, each with its picture; what the picked one needs; and the two ways
+//! The gallery's "Recipes" tab: the chart recipes of the app and the user's own, each with its picture; what the picked one needs; and the two ways
 //! to bring one in (a file, or pasted text). The chosen recipe goes to "More charts and maps", where its columns are picked.
 
+use super::gallery::{small, GalleryUi, Room};
+use super::gallery_parts::{cards, note, put, Caption, Pic};
+use super::model::Mc;
 use crate::app::{ActiveToolModal, MicroParquetApp};
 use crate::ui::charts_abc::ExtendedChartKind;
 use crate::ui::theme;
-use crate::ui::window_kit as kit;
-use crate::ui::ModalOutcome;
 use eframe::egui;
 use micro_parquet::recipes::library::{self, Entry, Home};
 use micro_parquet::recipes::{read, RecipeInfo, Takes};
@@ -13,35 +14,29 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 
 pub mod words {
-    pub const TITLE: &str = "Chart recipes";
-    pub const NOTE: &str = "Opens under More charts, where you pick the columns.";
-    pub const USE: &str = "Use this recipe";
     pub const OPEN: &str = "Open a recipe file\u{2026}";
     pub const PASTE: &str = "Paste a recipe";
     pub const READING: &str = "Reading the recipes\u{2026}";
     pub const NONE_FOUND: &str = "No recipe has that in its name or description.";
-    pub const PICK: &str = "Click a recipe to see what it needs.";
     pub const SAFE: &str = "A recipe is a chart written as text (Vega or Vega-Lite, as in Deneb for Power BI). It is drawn inside the app: it can't use the internet, open files or run programs.";
     pub const STILL: &str = "It has parts that answer to the mouse. They are drawn as they are at the start.";
     pub const YOURS: &str = "Your own recipe";
     pub const DELETE: &str = "Delete";
+    pub const PASTE_BOX: &str = "The recipe's text";
     pub const PASTE_HINT: &str = "Paste the whole text of the recipe here (it starts with {).";
 }
 
-/// Where the last frame drew the window's controls and buttons, for the tests.
-#[derive(Clone, Debug, Default)]
-#[cfg_attr(not(test), allow(dead_code))]
-pub struct Rects {
-    pub controls: Vec<(String, egui::Rect)>,
-    pub buttons: Vec<(String, egui::Rect)>,
-}
+/// Lines of the box a recipe is pasted in.
+const PASTE_ROWS: usize = 18;
+/// The recipes' paper is white in both themes, with the sample's ink (`#0F172A`, `#475569`).
+const PAPER_INK: &str = "#0F172A";
+const PAPER_INK2: &str = "#475569";
 
 /// The window's state while it is open, and the recipes once read.
 #[derive(Debug, Default)]
 pub struct ChartRecipesUi {
     entries: Option<Vec<Entry>>,
     coming: Option<Receiver<Vec<Entry>>>,
-    search: String,
     picked: Option<Home>,
     /// The text box of a pasted recipe is open.
     pasting: bool,
@@ -49,8 +44,6 @@ pub struct ChartRecipesUi {
     message: Option<String>,
     /// The folder of the user's recipes, when a test has its own.
     pub folder: Option<PathBuf>,
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub rects: Rects,
 }
 
 impl ChartRecipesUi {
@@ -102,7 +95,6 @@ impl ChartRecipesUi {
                     entries.insert(0, Entry { home: home.clone(), info });
                 }
                 self.picked = Some(home);
-                self.search.clear();
                 self.pasting = false;
                 self.pasted.clear();
                 self.message = None;
@@ -111,26 +103,24 @@ impl ChartRecipesUi {
         }
     }
 
+    /// How many there are, for the tab.
+    pub fn count(&self) -> usize {
+        self.entries.as_ref().map_or(library::bundled().len(), Vec::len)
+    }
+
+    /// Why no recipe can be used now.
+    pub fn off(&self) -> Option<&'static str> {
+        match (self.pasting, self.entry()) {
+            (true, _) => self.pasted.trim().is_empty().then_some("Paste a recipe first."),
+            (false, None) => Some("Click a recipe first."),
+            _ => None,
+        }
+    }
+
     fn entry(&self) -> Option<&Entry> {
         let home = self.picked.as_ref()?;
         self.entries.as_ref()?.iter().find(|e| e.home == *home)
     }
-}
-
-fn card(ui: &mut egui::Ui, w: f32, e: &Entry, on: bool) -> egui::Response {
-    let c = super::shell_colours(ui.visuals().dark_mode);
-    let text_h = theme::TEXT_CONTROL * theme::GAL_LINE;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 2.0 * theme::GAL_CARD_PAD + theme::REC_THUMB_H + theme::GAL_THUMB_GAP + text_h), egui::Sense::click());
-    let border = if on || resp.hovered() { c.accent } else { c.border };
-    ui.painter().rect(rect, theme::GAL_CARD_RADIUS, c.surface, theme::line(border), egui::StrokeKind::Inside);
-    let inner = rect.shrink(theme::GAL_CARD_PAD);
-    let thumb = egui::Rect::from_min_size(inner.min, egui::vec2(inner.width(), theme::REC_THUMB_H));
-    picture(ui, thumb, &e.info);
-    let mut job = egui::text::LayoutJob::single_section(e.info.name.clone(), egui::TextFormat { font_id: egui::FontId::new(theme::TEXT_CONTROL, theme::family_medium()), color: c.text, ..Default::default() });
-    job.wrap = egui::text::TextWrapping { max_width: inner.width(), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
-    let g = ui.fonts_mut(|f| f.layout_job(job));
-    ui.painter().galley(egui::pos2(inner.left(), thumb.bottom() + theme::GAL_THUMB_GAP), g, c.text);
-    resp.on_hover_text(&e.info.name)
 }
 
 /// The recipe's small picture, whole, on white: recipes are drawn for a white page.
@@ -148,18 +138,27 @@ fn picture(ui: &egui::Ui, room: egui::Rect, info: &RecipeInfo) {
     ui.painter().image(tex, egui::Rect::from_center_size(room.center(), size * k), egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
 }
 
-/// What the picked recipe is and what it needs.
-fn details(ui: &mut egui::Ui, e: &Entry) {
-    let tk = *theme::tokens(ui.visuals().dark_mode);
+/// What the picked recipe needs, under its picture.
+fn details(ui: &mut egui::Ui, e: &Entry, m: &Mc) {
     let i = &e.info;
-    let small = |t: String| egui::RichText::new(t).size(theme::AC_SMALL).color(tk.muted);
-    ui.label(theme::semibold(&i.name).size(theme::AC_TEXT).color(tk.ink));
-    if i.picture.is_some() {
-        let room = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::REC_PICTURE_H), egui::Sense::hover()).0;
-        picture(ui, room, i);
+    let mut line = |t: &str, ink| {
+        put(ui, t, theme::DG_FIELD_TEXT, egui::FontFamily::Proportional, ink, theme::DG_LINE);
+    };
+    line("Columns it needs", m.c.text2);
+    for f in &i.fields {
+        let kind = match f.takes {
+            Takes::Any => "any column",
+            Takes::Number => "a number",
+            Takes::Date => "a date",
+        };
+        let about = if f.about.is_empty() { String::new() } else { format!(". {}", f.about) };
+        line(&format!("{}: {kind}{}{about}", f.label, if f.optional { " (may be left out)" } else { "" }), m.c.text);
     }
-    if !i.about.is_empty() {
-        ui.add(egui::Label::new(egui::RichText::new(&i.about).size(theme::AC_TEXT)).wrap());
+    if i.every_row {
+        line("It counts or averages by itself, so it is given the table's rows (10,000 at most).", m.c.muted);
+    }
+    if i.still {
+        line(words::STILL, m.c.muted);
     }
     let mut by: Vec<String> = Vec::new();
     if matches!(e.home, Home::File(_)) {
@@ -172,138 +171,97 @@ fn details(ui: &mut egui::Ui, e: &Entry) {
         by.push(format!("Licence: {}", i.licence));
     }
     if !by.is_empty() {
-        ui.add(egui::Label::new(small(by.join(" \u{b7} "))).wrap());
-    }
-    kit::gap(ui);
-    kit::label(ui, "Columns it needs");
-    for f in &i.fields {
-        let kind = match f.takes {
-            Takes::Any => "any column",
-            Takes::Number => "a number",
-            Takes::Date => "a date",
-        };
-        let about = if f.about.is_empty() { String::new() } else { format!(". {}", f.about) };
-        ui.add(egui::Label::new(egui::RichText::new(format!("{}: {kind}{}{about}", f.label, if f.optional { " (may be left out)" } else { "" })).size(theme::AC_TEXT)).wrap());
-    }
-    if i.every_row {
-        kit::note(ui, "It counts or averages by itself, so it is given the table's rows (10,000 at most).");
-    }
-    if i.still {
-        kit::note(ui, words::STILL);
+        line(&by.join(" \u{b7} "), m.c.muted);
     }
 }
 
 impl MicroParquetApp {
-    pub(crate) fn render_chart_recipes_modal(&mut self, ctx: &egui::Context) -> ModalOutcome {
+    /// The gallery's "Recipes" tab: the recipes with their pictures, and the picked one large with what it needs.
+    pub(super) fn gallery_recipes(&mut self, l: &mut egui::Ui, r: &mut egui::Ui, g: &mut GalleryUi, room: &mut Room) {
+        let m = room.m;
         let s = &mut self.shell6.chart_recipes;
-        s.load(ctx);
-        let mut open = true;
-        let mut rects = Rects::default();
-        let mut picked = None;
-        let mut use_now = false;
-        let mut open_file = false;
-        let mut delete = None;
-        let (mut main, mut cancel) = (false, false);
-        let mut foot = Vec::new();
-        // what each part of the window drew, put together afterwards
-        let was_pasting = s.pasting;
-        let mut paste_pressed = false;
-        let mut right_rects = Rects::default();
-        theme::modal(words::TITLE).large().open(&mut open).show(ctx, |d| {
-            let chosen = s.entry().cloned();
-            let entries = &s.entries;
-            let (search, pasted) = (&mut s.search, &mut s.pasted);
-            let message = s.message.clone();
-            d.split(
-                Some(theme::REC_LIST_W),
-                true,
-                |ui| {
-                    ui.horizontal(|ui| {
-                        let r = ui.add(egui::TextEdit::singleline(search).hint_text("Search").desired_width(theme::REC_SEARCH_W));
-                        rects.controls.push(("Search".into(), r.rect));
-                        let b = kit::small_button(ui, words::OPEN, true, "");
-                        rects.buttons.push((words::OPEN.into(), b.rect));
-                        open_file = b.clicked();
-                        let b = kit::small_button(ui, words::PASTE, true, "");
-                        rects.buttons.push((words::PASTE.into(), b.rect));
-                        paste_pressed = b.clicked();
-                    });
-                    kit::gap(ui);
-                    let Some(entries) = entries else {
-                        kit::empty(ui, words::READING);
-                        return;
-                    };
-                    let want = search.trim().to_lowercase();
-                    let shown: Vec<&Entry> = entries.iter().filter(|e| want.is_empty() || format!("{} {} {}", e.info.name, e.info.about, e.info.author).to_lowercase().contains(&want)).collect();
-                    if shown.is_empty() {
-                        kit::empty(ui, words::NONE_FOUND);
-                    }
-                    let cols = theme::REC_COLS;
-                    let w = ((ui.available_width() - (cols as f32 - 1.0) * theme::GAL_GAP) / cols as f32).floor();
-                    for row in shown.chunks(cols) {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = theme::GAL_GAP;
-                            for e in row {
-                                let r = card(ui, w, e, chosen.as_ref().is_some_and(|c| c.home == e.home));
-                                rects.controls.push((e.info.name.clone(), r.rect));
-                                use_now |= r.double_clicked();
-                                if r.clicked() {
-                                    picked = Some(e.home.clone());
-                                }
-                            }
-                        });
-                    }
-                },
-                |ui| {
-                    if let Some(m) = &message {
-                        kit::strip(ui, kit::Tone::Stopped, m);
-                        kit::gap(ui);
-                    }
-                    if was_pasting {
-                        kit::label(ui, words::PASTE);
-                        let r = ui.add(egui::TextEdit::multiline(pasted).hint_text(words::PASTE_HINT).code_editor().desired_rows(18).desired_width(f32::INFINITY));
-                        right_rects.controls.push((words::PASTE.into(), r.rect));
-                    } else if let Some(e) = &chosen {
-                        details(ui, e);
-                        if let Home::File(p) = &e.home {
-                            kit::gap(ui);
-                            let b = kit::small_button(ui, words::DELETE, true, "");
-                            right_rects.buttons.push((words::DELETE.into(), b.rect));
-                            if b.on_hover_text("Takes it out of this list. Charts made with it keep working.").clicked() {
-                                delete = Some(p.clone());
-                            }
-                        }
-                    } else {
-                        kit::note(ui, words::PICK);
-                        kit::note(ui, words::SAFE);
-                    }
-                },
-            );
-            let problem = match (was_pasting, &chosen) {
-                (true, _) => pasted.trim().is_empty().then_some("Paste a recipe first."),
-                (false, None) => Some("Click a recipe first."),
-                _ => None,
-            };
-            d.footer_note(words::NOTE, |ui| {
-                let r = ui.add_enabled_ui(problem.is_none(), |ui| theme::primary_button(ui, words::USE)).inner;
-                foot.push((words::USE.to_string(), r.rect));
-                main = r.on_disabled_hover_text(problem.unwrap_or_default()).clicked();
-                cancel = ui.button(kit::words::CANCEL).clicked();
-            });
+        s.load(l.ctx());
+        let (mut open_file, mut paste) = (false, false);
+        let mut search = std::mem::take(&mut g.search);
+        super::gallery::bar(l, &mut search, room, |ui, room| {
+            open_file = small(ui, words::OPEN, room);
+            paste = small(ui, words::PASTE, room);
         });
-        rects.controls.append(&mut right_rects.controls);
-        rects.buttons.append(&mut right_rects.buttons);
-        rects.buttons.append(&mut foot);
-        if paste_pressed {
+        g.search = search;
+        let mut picked = None;
+        egui::ScrollArea::vertical().id_salt(("dg_recipes", g.opened)).auto_shrink([false, false]).show(l, |ui| {
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            ui.add_space(theme::DG_LIST_TOP);
+            let Some(entries) = &s.entries else {
+                note(ui, words::READING, m);
+                return;
+            };
+            let shown: Vec<&Entry> = entries.iter().filter(|e| super::gallery::found(&g.search, &[&e.info.name, &e.info.about, &e.info.author])).collect();
+            if shown.is_empty() {
+                note(ui, words::NONE_FOUND, m);
+            }
+            let caps: Vec<Caption> = shown.iter().map(|e| Caption { name: e.info.name.clone(), ..Default::default() }).collect();
+            let on = shown.iter().position(|e| Some(&e.home) == s.picked.as_ref());
+            let hit = cards(ui, 2, &Pic { shape: theme::DG_PIC, pad: theme::DG_PIC_PAD }, &caps, on, m, &mut room.rects, &mut |ui, i, r| picture(ui, r, &shown[i].info));
+            picked = hit.one.map(|i| (shown[i].home.clone(), hit.twice));
+            ui.add_space(theme::DG_SIDE - theme::DG_GAP);
+        });
+        if let Some((home, twice)) = picked {
+            s.picked = Some(home);
+            s.pasting = false;
+            s.message = None;
+            if twice {
+                room.acts.push(super::gallery::Do::UseRecipe);
+            }
+        }
+        if paste {
             s.pasting = !s.pasting;
             s.message = None;
         }
-        s.rects = rects;
-        if let Some(h) = picked {
-            s.picked = Some(h);
-            s.pasting = false;
-            s.message = None;
+        // the first recipe is on show until another is picked
+        if s.picked.is_none() {
+            s.picked = s.entries.as_ref().and_then(|e| e.first()).map(|e| e.home.clone());
         }
+        let mut delete = None;
+        egui::ScrollArea::vertical().id_salt(("dg_recipe", g.opened)).auto_shrink([false, false]).show(r, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(theme::DG_RIGHT_PAD.x as i8, theme::DG_RIGHT_PAD.y as i8)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                if let Some(e) = &s.message {
+                    put(ui, e, theme::DG_FIELD_TEXT, egui::FontFamily::Proportional, m.bad, theme::DG_LINE);
+                    ui.add_space(theme::DG_RIGHT_GAP);
+                }
+                if s.pasting {
+                    let b = ui.add(egui::TextEdit::multiline(&mut s.pasted).hint_text(words::PASTE_HINT).code_editor().desired_rows(PASTE_ROWS).desired_width(f32::INFINITY));
+                    room.rects.push((words::PASTE_BOX.into(), b.rect));
+                    ui.add_space(theme::DG_RIGHT_GAP);
+                    note(ui, words::SAFE, m);
+                } else if let Some(e) = s.entry() {
+                    let (ink, ink2) = (micro_parquet::designs::draw::colour(PAPER_INK), micro_parquet::designs::draw::colour(PAPER_INK2));
+                    let round = egui::epaint::CornerRadiusF32::same(theme::DG_PAPER_RADIUS);
+                    egui::Frame::new().fill(egui::Color32::WHITE).stroke(theme::line(m.c.border)).corner_radius(round).inner_margin(theme::DG_PAPER_PAD).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                        put(ui, &e.info.name, theme::DG_SAY, theme::family_bold(), ink, theme::DG_SAY_LINE);
+                        ui.add_space(theme::DG_SUB_TOP);
+                        if !e.info.about.is_empty() {
+                            put(ui, &e.info.about, theme::DG_SUB, egui::FontFamily::Proportional, ink2, theme::DG_LINE);
+                        }
+                        ui.add_space(theme::DG_SUB_BOTTOM);
+                        let (at, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::DG_DRAWING_MIN), egui::Sense::hover());
+                        picture(ui, at, &e.info);
+                    });
+                    ui.add_space(theme::DG_RIGHT_GAP);
+                    details(ui, e, m);
+                    if let Home::File(p) = &e.home {
+                        ui.add_space(theme::DG_RIGHT_GAP);
+                        if small(ui, words::DELETE, room) {
+                            delete = Some(p.clone());
+                        }
+                    }
+                    ui.add_space(theme::DG_RIGHT_GAP);
+                    note(ui, words::SAFE, m);
+                }
+            });
+        });
         if open_file {
             #[cfg(not(test))]
             if let Some(p) = rfd::FileDialog::new().add_filter("Chart recipe", &["json"]).pick_file() {
@@ -321,17 +279,18 @@ impl MicroParquetApp {
                 Err(e) => s.message = Some(e),
             }
         }
-        if (main || use_now) && s.pasting {
+    }
+
+    /// "Use this recipe"; a pasted one is kept among the user's own first. True when the window closes.
+    pub(super) fn gallery_use_recipe(&mut self) -> bool {
+        let s = &mut self.shell6.chart_recipes;
+        if s.pasting {
             let text = s.pasted.clone();
             s.bring_in(read(&text, "Pasted recipe"));
         }
-        if main || use_now {
-            if let Some(info) = s.entry().filter(|_| !s.pasting).map(|e| e.info.clone()) {
-                self.use_recipe(&info);
-                return ModalOutcome { close: true, step: None };
-            }
-        }
-        ModalOutcome { close: !open || cancel, step: None }
+        let Some(info) = s.entry().filter(|_| !s.pasting).map(|e| e.info.clone()) else { return false };
+        self.use_recipe(&info);
+        true
     }
 
     /// Puts the recipe on "More charts and maps", with the first columns that fit.

@@ -165,8 +165,6 @@ pub enum ActiveToolModal {
     SplitDate,
     /// New chart: the chart gallery (Phase 7 C2).
     ChartGallery,
-    /// The list of chart recipes (`ui/v6/chart_recipes.rs`).
-    ChartRecipes,
     /// U3: the chart studio as a dialog of its own (like the pivot builder), never the side panel.
     ChartBuilder,
     /// Charts ▸ Save chart (Phase 7 C2).
@@ -1350,7 +1348,8 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn upsert_extended_chart(&mut self, chart: micro_parquet::project::SavedExtendedChart) {
-        if let Some(existing) = self.project.extended_charts.iter_mut().find(|c| c.id == chart.id || c.title == chart.title) {
+        // (the designs of the gallery are kept in the same list; a chart never takes the place of one)
+        if let Some(existing) = self.project.extended_charts.iter_mut().filter(|c| !micro_parquet::charts::extended::is_design(&c.kind)).find(|c| c.id == chart.id || c.title == chart.title) {
             *existing = chart;
         } else {
             self.project.extended_charts.push(chart);

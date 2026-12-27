@@ -25,6 +25,8 @@ pub struct Shell6UndoSnapshot {
     pub model: Option<crate::ui::change::ModelUndoState>,
     /// v6 V1: every visual's chart (chart tab id, spec) as it was (`None`: this step did not touch the visuals).
     pub visuals: Option<Vec<(u64, micro_parquet::charts::spec::ChartSpec)>>,
+    /// The project's extended charts, its designs among them, as they were (`None`: this step did not touch them).
+    pub extended: Option<Vec<micro_parquet::project::SavedExtendedChart>>,
     /// The project's decks as they were (`None`: this step did not touch them).
     pub slides: Option<micro_parquet::slides::SlideBook>,
 }
@@ -130,6 +132,8 @@ pub struct Shell6Ui {
     pub connector_status: Option<String>,
     pub charts_abc: crate::ui::charts_abc::ChartsAbcUi,
     pub chart_recipes: crate::ui::v6::chart_recipes::ChartRecipesUi,
+    /// The design gallery, and what it worked out.
+    pub gallery: crate::ui::v6::gallery::GalleryUi,
     /// R4: the date column a plain table's balances close on, picked by the user (by tab id); none = chosen from the column names.
     pub shelf_date_cols: std::collections::BTreeMap<u64, String>,
     /// Undo/redo across Measures, Visuals shelves, Report studio and Dashboard studio. Only `MicroParquetApp::apply` pushes to it.
@@ -203,6 +207,7 @@ impl Default for Shell6Ui {
             connector_status: None,
             charts_abc: crate::ui::charts_abc::ChartsAbcUi::default(),
             chart_recipes: Default::default(),
+            gallery: Default::default(),
             shelf_date_cols: std::collections::BTreeMap::new(),
             undo_stack: micro_parquet::change::UndoStack::default(),
             proposed: Vec::new(),
@@ -219,6 +224,7 @@ impl Shell6Ui {
             dashboard: None,
             model: None,
             visuals: None,
+            extended: None,
             slides: None,
         }
     }
