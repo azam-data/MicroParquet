@@ -351,6 +351,9 @@ impl MicroParquetApp {
                     }
                     kit::note(ui, format!("Worked out again from the new files: {}", worked.join(" \u{00b7} ")));
                 }
+                if let Some(n) = self.split_check_lines().filter(|n| *n > 0) {
+                    kit::strip(ui, kit::Tone::Look, &super::split_tables::check_says(n));
+                }
                 kit::gap(ui);
                 kit::label(ui, &format!("{} {} now read from next month's place", n, if n == 1 { "file is" } else { "files are" }));
                 for c in &done.changes {

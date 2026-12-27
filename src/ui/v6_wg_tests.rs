@@ -41,6 +41,7 @@ fn windows() -> Vec<CommandId> {
         CommandId::DqScorecard,
         CommandId::MomVariance,
         CommandId::TopMovers,
+        CommandId::SplitTables,
         CommandId::ChartBook,
         CommandId::ChartOpenSaved,
         CommandId::ProjectRecent,

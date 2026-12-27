@@ -263,6 +263,8 @@ mod v6_nick_tests;
 #[cfg(test)]
 mod v6_wg_tests;
 #[cfg(test)]
+mod v6_split_tests;
+#[cfg(test)]
 mod v6_t5_tests;
 #[cfg(test)]
 mod v6_u2_tests;
@@ -424,6 +426,7 @@ impl MicroParquetApp {
             ActiveToolModal::DqScorecard => self.render_dq_modal(ctx, cols),
             ActiveToolModal::MomVariance => self.render_mom_modal(ctx, cols),
             ActiveToolModal::TopMovers => self.render_movers_modal(ctx, cols),
+            ActiveToolModal::SplitTables => self.render_split_tables_modal(ctx),
             ActiveToolModal::Packs => self.render_packs_modal(ctx, cols),
             ActiveToolModal::SaveRun => self.render_save_run_modal(ctx, cols),
             ActiveToolModal::SavedRuns => self.render_saved_runs_modal(ctx, cols),

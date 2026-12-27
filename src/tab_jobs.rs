@@ -170,6 +170,8 @@ pub fn dash_values_job(base: TabSource, steps: Vec<TransformStep>, filter: crate
 pub fn source_signature(source: &TabSource, steps: &[TransformStep]) -> String {
     let stamp = match source {
         TabSource::SingleFile { path, .. } => crate::project::file_stamp(path).map(|(s, m)| format!("{s}|{m}")).unwrap_or_default(),
+        // a split reads its file again when it changed in place, so its charts must too
+        TabSource::SplitTable { base, .. } => return format!("{:?}|{}", source, source_signature(base, steps)),
         _ => String::new(),
     };
     format!("{:?}|{:?}|{}", source, steps, stamp)
@@ -288,7 +290,7 @@ fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
     ctx.check()?;
     // 3/3 Checking: rows against the file's lines, the join and the balances.
     ctx.set_stage(2);
-    let row_check = match source_row_check(&source, &temp_dir) {
+    let row_check = match source_row_check(crate::split_tables::file_behind(&source), &temp_dir) {
         Ok(c) => c,
         Err(e) => {
             count_note.push_str(&format!(

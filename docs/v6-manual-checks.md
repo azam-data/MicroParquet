@@ -72,6 +72,12 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] Present: arrow keys turn the slides, Esc ends it.
 - [ ] Load next month's file: the slides show the new numbers and the titles follow.
 
+## Split into master tables
+- [ ] Open your 33-column CSV, save the project, Data ▸ Home ▸ Split into masters…. Are the branch, GL, customer and product columns recognised? Tick the ones that are missing (such as the account title).
+- [ ] Split table. The main table has the same number of rows and the same total as the full table. A pivot of the main table by Branch Name gives the same numbers as before.
+- [ ] Look at the Split check: IDs with two names, blank IDs, "007" and "7".
+- [ ] Sources and next month: give next month's file. New branches are in the Branch master, and the pivot still works.
+
 ## Saved code
 - [ ] SQL editor: write a query, close the editor, save the project, open it again. The query is in the list at the left, under its name.
 - [ ] SQL editor and Python editor: + New, type a name, Save, Rename, Delete. None of them needs a run.
