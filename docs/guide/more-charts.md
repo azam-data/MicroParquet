@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-Charts for rank, spread, share and flow. Find them in Visuals Studio: **+ New Visual ▸ All charts**, or **More charts…** on the Build tab, under "Rank, spread, share and flow".
+Charts for rank, spread, share and flow. Find them in Visuals Studio: **+ New Visual**, then **More charts… ▸ All charts** on the Build tab, under "Rank, spread, share and flow".
 
 | Chart | Shows | Notes |
 | --- | --- | --- |

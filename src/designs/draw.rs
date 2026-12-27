@@ -297,6 +297,11 @@ impl DesignDrawing {
         out
     }
 
+    /// How far the drawing in a room of this size reached past its edge, where it is cut (nothing should).
+    pub fn past(&self, size: Vec2) -> Option<f32> {
+        Some(self.picture(self.look, false, size, false)?.ok()?.past)
+    }
+
     fn shapes(&self, out: &mut ChartLayout, room: Rect, dark: bool) {
         let ink = colour(Palette::of(self.look, dark).ink2);
         let said = |out: &mut ChartLayout, text: String| {

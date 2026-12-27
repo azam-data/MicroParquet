@@ -10,7 +10,7 @@ When you want a finished-looking chart or page without building it.
 
 ## 3. How to use it
 
-1. Open a table. Open the gallery from **Visuals Studio ▸ + New Visual**, from **Dashboard Studio ▸ Templates ▸ Ready-made pages / Ready-made charts**, or with Ctrl+K ▸ "Design gallery".
+1. Open a table. Open the gallery from **Visuals Studio ▸ + New Visual ▸ More charts…**, from **Dashboard Studio ▸ Templates ▸ Ready-made pages / Ready-made charts**, or with Ctrl+K ▸ "Design gallery".
 2. Tabs: **Designs**, **Whole pages**, **All charts** (plain charts) and **Recipes** ([Chart recipes](chart-recipes.md)). The small pictures show made-up numbers; the large one shows your table.
 3. Press **Add to Visuals**, **Add to Dashboard** or **Add as a dashboard page**.
 4. To change a design later, open its card's settings: **Change design…** swaps it in the same place. **Look** is App colours or Pale blue.

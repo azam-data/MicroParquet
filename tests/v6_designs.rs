@@ -156,3 +156,118 @@ fn a_design_of_mine_is_kept_read_and_deleted_and_a_damaged_file_is_passed_over()
     assert_eq!(mine(&dir).len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The sample with other numbers: each name, and each row, has its own size, so that any group can be the tallest or the smallest.
+fn uneven(df: &DataFrame, id: &str, seed: u64) -> DataFrame {
+    use std::hash::{Hash, Hasher};
+    let size = |what: &str| {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (seed, what).hash(&mut h);
+        (h.finish() % 1000) as f64 / 1000.0
+    };
+    let names: Vec<Vec<String>> = df.get_columns().iter().filter(|c| c.dtype().is_string()).map(|c| c.str().unwrap().iter().map(|v| v.unwrap_or_default().to_string()).collect()).collect();
+    // a floor stays under its ceiling, and the lowest under the highest
+    let together = matches!(id, "corridor" | "market");
+    let mut columns = df
+        .get_columns()
+        .iter()
+        .map(|c| {
+            // hours, days and steps stay whole numbers
+            if !c.dtype().is_float() || c.f64().unwrap().iter().flatten().all(|v| v.fract() == 0.0 && v.abs() <= 400.0) {
+                return c.clone();
+            }
+            let name = if together { "" } else { c.name().as_str() };
+            let of = |i: usize| names.iter().map(|n| 30.0_f64.powf(size(&format!("{} {}", name, n[i])) - 0.5)).product::<f64>().clamp(0.05, 20.0) * (0.7 + 0.6 * size(&format!("{name} {i}")));
+            // a rate stays a rate; in every third set all of them are nearly the same
+            let most = c.f64().unwrap().max().unwrap_or(0.0);
+            let v: Vec<Option<f64>> = c.f64().unwrap().iter().enumerate().map(|(i, v)| v.map(|v| if most >= 100.0 { v * of(i) } else if seed % 3 == 2 { most * (0.5 + 0.001 * of(i)) } else { v * of(i).clamp(0.3, 3.0) })).collect();
+            Series::new(c.name().clone(), v)
+        })
+        .collect::<Vec<Series>>();
+    if id == "bridge" {
+        // the last row is what the others come to
+        let mut v: Vec<f64> = columns[1].f64().unwrap().into_no_null_iter().collect();
+        let n = v.len() - 1;
+        v[n] = v[..n].iter().sum();
+        columns[1] = Series::new(columns[1].name().clone(), v);
+    }
+    DataFrame::new(columns).unwrap()
+}
+
+/// How far a drawing reaches past its room, and what does.
+fn past(l: &micro_parquet::charts::layout::ChartLayout, room: egui::Rect) -> (f32, String) {
+    use micro_parquet::charts::layout::Prim;
+    let mut worst = (0.0_f32, String::new());
+    let mut see = |r: egui::Rect, what: &dyn Fn() -> String| {
+        let by = (room.left() - r.left()).max(room.top() - r.top()).max(r.right() - room.right()).max(r.bottom() - room.bottom());
+        if by > worst.0 {
+            worst = (by, what());
+        }
+    };
+    for p in &l.prims {
+        let r = match p {
+            Prim::Rect { rect, .. } | Prim::Image { rect, .. } => *rect,
+            Prim::Line { a, b, .. } => egui::Rect::from_two_pos(*a, *b),
+            Prim::Tris { tris, .. } | Prim::Flat { tris, .. } => egui::Rect::from_points(&tris.iter().flatten().copied().collect::<Vec<_>>()),
+            Prim::Circle { c, r, .. } | Prim::Outline { c, r, .. } => egui::Rect::from_center_size(*c, egui::Vec2::splat(2.0 * r)),
+        };
+        if r.is_finite() {
+            see(r, &|| format!("{p:?}").chars().take(60).collect());
+        }
+    }
+    for t in &l.texts {
+        see(t.rect, &|| t.text.clone());
+    }
+    worst
+}
+
+/// The owner's find (27 Dec 2026): the tallest ridge had no top. Whatever the numbers are, a design keeps inside its room.
+#[test]
+fn no_design_is_cut_off_whatever_its_numbers_are() {
+    let bad = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    std::thread::scope(|s| {
+        for part in designs::all().chunks(10) {
+            let bad = &bad;
+            s.spawn(move || {
+                for d in part {
+                    let df = samples::table(&d.table).unwrap();
+                    for seed in 0..9 {
+                        // numbers that a design refuses (a bridge that does not add up) are not drawn at all
+                        let numbers = if seed == 0 { df.clone() } else { uneven(&df, &d.id, seed) };
+                        let Ok(data) = run(numbers, sample_use(&d.id)) else { continue };
+                        let Some(micro_parquet::charts::extended::Drawing::G(g)) = &data.own else { panic!("no design") };
+                        for (w, h) in [(484.0, 330.0), (1300.0, 600.0), (700.0, 700.0)] {
+                            let room = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
+                            let l = g.body(room, false);
+                            assert!(l.message.is_none() && !l.prims.is_empty(), "{}: {:?}", d.id, l.message);
+                            let (mut by, mut what) = past(&l, room);
+                            if let Some(cut) = g.past(room.size()).filter(|c| *c > by) {
+                                (by, what) = (cut, "a shape".to_string());
+                            }
+                            let mut b = bad.lock().unwrap();
+                            let now: &mut (f32, String) = b.entry(d.id.clone()).or_default();
+                            if by > now.0 {
+                                *now = (by, format!("{what} at {w} by {h}, numbers {seed}"));
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let bad: Vec<_> = bad.into_inner().unwrap().into_iter().filter(|(_, (by, _))| *by > 2.0).collect();
+    assert!(bad.is_empty(), "cut off: {bad:#?}");
+}
+
+/// The most money in the far north: its spike needs the room over the map.
+#[test]
+fn a_tall_spike_in_the_north_is_whole() {
+    let df = df!("District" => ["Panchagarh", "Dhaka", "Rangpur"], "Balance" => [90.0e7, 20.0e7, 80.0e7]).unwrap();
+    let u = designs::fit::pick(designs::find("map").unwrap(), &designs::fit::profile(df.clone().lazy()).unwrap(), &roles()).expect("fits");
+    let data = run(df, u).unwrap();
+    let Some(micro_parquet::charts::extended::Drawing::G(g)) = &data.own else { panic!("no design") };
+    for (w, h) in [(484.0, 330.0), (1300.0, 600.0), (500.0, 800.0)] {
+        let cut = g.past(egui::vec2(w, h)).expect("drawn");
+        assert!(cut < 1.0, "{cut} points cut at {w} by {h}");
+    }
+}

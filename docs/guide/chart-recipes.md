@@ -10,7 +10,7 @@ You have a recipe you like, or you want a chart the app does not have.
 
 ## 3. How to use it
 
-1. Open **Visuals Studio ▸ + New Visual ▸ Recipes**, or under More charts press **Pick a recipe**.
+1. Open **Visuals Studio ▸ + New Visual ▸ More charts… ▸ Recipes**, or under More charts press **Pick a recipe**.
 2. Click a recipe to see what it needs. For your own, press **Open a recipe file…** or **Paste a recipe**.
 3. Press **Use this recipe**, then pick your columns.
 

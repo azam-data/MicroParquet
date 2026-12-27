@@ -10,7 +10,7 @@ Plots the stored curves by date: the latest curve in blue with markers, the olde
 
 ## 3. Before you start
 
-- Import or type at least one curve in Data ▸ Analyse ▸ Treasury & ALM ▸ Yield curves (see [Yield curves](yield-curves.md)). This template reads the curve store, not a tab: choose it from Visuals Studio ▸ + New Visual ▸ All charts ▸ "Banking templates".
+- Import or type at least one curve in Data ▸ Analyse ▸ Treasury & ALM ▸ Yield curves (see [Yield curves](yield-curves.md)). This template reads the curve store, not a tab: choose it from Visuals Studio ▸ More charts… ▸ All charts ▸ "Banking templates".
 
 ## 4. Columns you need
 
@@ -20,7 +20,7 @@ Plots the stored curves by date: the latest curve in blue with markers, the olde
 
 ## 5. Step by step
 
-1. Choose Visuals Studio ▸ + New Visual ▸ All charts ▸ "Banking templates" ▸ "Yield curves".
+1. Choose Visuals Studio ▸ More charts… ▸ All charts ▸ "Banking templates" ▸ "Yield curves".
 2. Find the latest curve (blue) and compare its end with the older ones.
 3. Change anything you like in the studio (type, order, scale, titles, reference lines); a takeaway you type replaces the finding as the title.
 4. Export to HTML (a page that works offline), Export to Excel (a native chart beside the numbers) or Copy as Python from the buttons under the chart; a report pack can carry the chart too.
@@ -57,7 +57,7 @@ The title the template writes (a fixed rule, no AI): **The curve rose by 80 bp a
 ## 9. Common messages and fixes
 
 - "Yield curves: the curve store has no curve. Import or type a curve in Data ▸ Analyse ▸ Treasury & ALM ▸ Yield curves first."
-- "Yield curves are charted from the curve store: use Visuals Studio ▸ + New Visual ▸ All charts ▸ Banking templates ▸ Yield curves."
+- "Yield curves are charted from the curve store: use Visuals Studio ▸ More charts… ▸ All charts ▸ Banking templates ▸ Yield curves."
 
 ## 10. Limits and assumptions
 

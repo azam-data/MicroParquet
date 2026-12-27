@@ -126,7 +126,6 @@ impl MicroParquetApp {
     // ----------------------------------------------------------------------------- the gallery
 
     pub(crate) fn open_chart_gallery(&mut self) {
-        // v6 V1: only the Visuals page's "More charts…" sends the card to a visual (it sets `gallery_for` after opening)
         self.open_gallery(crate::ui::v6::gallery::GalleryTab::Charts);
     }
 
