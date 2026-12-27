@@ -559,193 +559,196 @@ impl MicroParquetApp {
             Some(d) => d.categories.clone(),
             None => Vec::new(),
         };
-        let combo_w = theme::CHART_COMBO_W;
         // ---- the shape of the chosen form
         let shaped = matches!(spec.kind, ChartKind::Bar | ChartKind::Area | ChartKind::Line | ChartKind::Histogram | ChartKind::Bubble | ChartKind::Waterfall);
         if shaped {
-            egui::Grid::new("chart_shape").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
+            ui.scope(|ui| {
+                let mut flow = kit::Flow::new();
                 if spec.kind == ChartKind::Bar {
-                    ui.label("Layout");
-                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_layout").width(combo_w).selected_text(if spec.horizontal { "Bars (horizontal)" } else { "Columns" }).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut spec.horizontal, false, "Columns");
-                        ui.selectable_value(&mut spec.horizontal, true, "Bars (horizontal)");
+                    flow.cell(ui, "Layout", |ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt("chart_layout").width(ui.available_width()).selected_text(if spec.horizontal { "Bars (horizontal)" } else { "Columns" }).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut spec.horizontal, false, "Columns");
+                            ui.selectable_value(&mut spec.horizontal, true, "Bars (horizontal)");
                     });
                     rects.fields.push(("Layout".to_string(), r.response.rect));
-                    ui.end_row();
+                    });
                 }
                 if matches!(spec.kind, ChartKind::Bar | ChartKind::Area) {
-                    ui.label("Series");
-                    let text = match spec.stack {
-                        Stack::Grouped => "Side by side",
-                        Stack::Stacked => "Stacked",
-                        Stack::Percent => "100% stacked",
-                    };
-                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_stack").width(combo_w).selected_text(text).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut spec.stack, Stack::Grouped, "Side by side");
-                        ui.selectable_value(&mut spec.stack, Stack::Stacked, "Stacked");
-                        ui.selectable_value(&mut spec.stack, Stack::Percent, "100% stacked");
+                    flow.cell(ui, "Series", |ui| {
+                        let text = match spec.stack {
+                            Stack::Grouped => "Side by side",
+                            Stack::Stacked => "Stacked",
+                            Stack::Percent => "100% stacked",
+                        };
+                        let r = crate::ui::kit::controls::combo::from_id_salt("chart_stack").width(ui.available_width()).selected_text(text).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut spec.stack, Stack::Grouped, "Side by side");
+                            ui.selectable_value(&mut spec.stack, Stack::Stacked, "Stacked");
+                            ui.selectable_value(&mut spec.stack, Stack::Percent, "100% stacked");
                     });
                     rects.fields.push(("Stack".to_string(), r.response.rect));
-                    ui.end_row();
+                    });
                 }
                 if spec.kind == ChartKind::Line {
-                    ui.label("Line");
-                    let r = crate::ui::kit::controls::checkbox(ui, &mut spec.stepped, "Stepped");
-                    rects.fields.push(("Stepped".to_string(), r.rect));
-                    ui.end_row();
+                    flow.cell(ui, "Line", |ui| {
+                        let r = crate::ui::kit::controls::checkbox(ui, &mut spec.stepped, "Stepped");
+                        rects.fields.push(("Stepped".to_string(), r.rect));
+                    });
                 }
                 if spec.kind == ChartKind::Histogram {
-                    ui.label("Bins");
-                    let mut bins = spec.bins.unwrap_or(micro_parquet::column_stats::HISTOGRAM_BINS);
-                    let r = ui.add(egui::DragValue::new(&mut bins).range(2..=100).speed(0.2)); // not a size: a drag speed
-                    rects.fields.push(("Bins".to_string(), r.rect));
-                    spec.bins = Some(bins);
-                    ui.end_row();
+                    flow.cell(ui, "Bins", |ui| {
+                        let mut bins = spec.bins.unwrap_or(micro_parquet::column_stats::HISTOGRAM_BINS);
+                        let r = ui.add(egui::DragValue::new(&mut bins).range(2..=100).speed(0.2)); // not a size: a drag speed
+                        rects.fields.push(("Bins".to_string(), r.rect));
+                        spec.bins = Some(bins);
+                    });
                 }
                 if spec.kind == ChartKind::Bubble {
-                    ui.label("Size");
-                    let shown = spec.size.as_ref().and_then(|m| m.column.clone()).unwrap_or_else(|| "(choose)".to_string());
-                    let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_size").width(combo_w).selected_text(shown).show_ui(ui, numeric.len(), |ui, pick_q| {
-                        for c in numeric.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
-                            if ui.selectable_label(spec.size.as_ref().and_then(|m| m.column.as_ref()) == Some(c), c).clicked() {
-                                spec.size = Some(MeasureSpec { column: Some(c.clone()), ..Default::default() });
+                    flow.cell(ui, "Size", |ui| {
+                        let shown = spec.size.as_ref().and_then(|m| m.column.clone()).unwrap_or_else(|| "(choose)".to_string());
+                        let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_size").width(ui.available_width()).selected_text(shown).show_ui(ui, numeric.len(), |ui, pick_q| {
+                            for c in numeric.iter().filter(|pick_c| crate::ui::colpick::hit(pick_q, pick_c)) {
+                                if ui.selectable_label(spec.size.as_ref().and_then(|m| m.column.as_ref()) == Some(c), c).clicked() {
+                                    spec.size = Some(MeasureSpec { column: Some(c.clone()), ..Default::default() });
+                                }
                             }
-                        }
                     });
                     rects.fields.push(("Size".to_string(), r.response.rect));
-                    ui.end_row();
+                    });
                 }
                 if spec.kind == ChartKind::Waterfall {
-                    ui.label("Steps");
-                    let text = match spec.waterfall {
-                        micro_parquet::charts::spec::WaterfallMode::StartStepsEnd => "First = start, last = end",
-                        micro_parquet::charts::spec::WaterfallMode::StartSteps => "First = start, end calculated",
-                    };
-                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_wf").width(combo_w).selected_text(text).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut spec.waterfall, micro_parquet::charts::spec::WaterfallMode::StartStepsEnd, "First = start, last = end");
-                        ui.selectable_value(&mut spec.waterfall, micro_parquet::charts::spec::WaterfallMode::StartSteps, "First = start, end calculated");
+                    flow.cell(ui, "Steps", |ui| {
+                        let text = match spec.waterfall {
+                            micro_parquet::charts::spec::WaterfallMode::StartStepsEnd => "First = start, last = end",
+                            micro_parquet::charts::spec::WaterfallMode::StartSteps => "First = start, end calculated",
+                        };
+                        let r = crate::ui::kit::controls::combo::from_id_salt("chart_wf").width(ui.available_width()).selected_text(text).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut spec.waterfall, micro_parquet::charts::spec::WaterfallMode::StartStepsEnd, "First = start, last = end");
+                            ui.selectable_value(&mut spec.waterfall, micro_parquet::charts::spec::WaterfallMode::StartSteps, "First = start, end calculated");
                     });
                     rects.fields.push(("Waterfall steps".to_string(), r.response.rect));
-                    ui.end_row();
+                    });
                 }
+                flow.end(ui);
             });
         }
         // ---- titles and look
-        let h = egui::CollapsingHeader::new("Titles and look").id_salt("chart_look").show(ui, |ui| {
-            egui::Grid::new("chart_look_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
+        let h = kit::fold(ui, "chart_look", "Titles and look", |ui| {
+            ui.scope(|ui| {
+                let mut flow = kit::Flow::new();
                 for (label, key, field) in [("Title", "Title", &mut spec.title), ("Subtitle", "Subtitle", &mut spec.subtitle), ("Takeaway", "Takeaway", &mut spec.takeaway), ("Footnote", "Footnote", &mut spec.footnote)] {
-                    ui.label(label);
-                    let hint = if key == "Takeaway" { "replaces the title" } else { "automatic" };
-                    let r = ui.add(egui::TextEdit::singleline(field).hint_text(hint).desired_width(theme::CHART_TEXT_FIELD_W));
-                    rects.fields.push((key.to_string(), r.rect));
-                    ui.end_row();
+                    flow.cell(ui, label, |ui| {
+                        let hint = if key == "Takeaway" { "replaces the title" } else { "automatic" };
+                        let r = ui.add(egui::TextEdit::singleline(field).hint_text(hint).desired_width(f32::INFINITY));
+                        rects.fields.push((key.to_string(), r.rect));
+                    });
                 }
-                ui.label("Highlight");
-                let shown = spec.highlight.clone().unwrap_or_else(|| "(none)".to_string());
-                let r = crate::ui::kit::controls::combo::from_id_salt("chart_highlight").width(combo_w).selected_text(shown).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut spec.highlight, None, "(none)");
-                    for n in names.iter().take(60) {
-                        ui.selectable_value(&mut spec.highlight, Some(n.clone()), n);
-                    }
+                flow.cell(ui, "Highlight", |ui| {
+                    let shown = spec.highlight.clone().unwrap_or_else(|| "(none)".to_string());
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_highlight").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut spec.highlight, None, "(none)");
+                        for n in names.iter().take(60) {
+                            ui.selectable_value(&mut spec.highlight, Some(n.clone()), n);
+                        }
                 });
                 rects.fields.push(("Highlight".to_string(), r.response.rect));
-                ui.end_row();
+                });
                 // ---- text size: labels, ticks, axis names and legend (titles keep their size)
-                ui.label("Text size");
-                let r = crate::ui::kit::controls::combo::from_id_salt("chart_text_size").width(combo_w).selected_text(spec.text_size.label()).show_ui(ui, |ui| {
-                    for z in micro_parquet::charts::spec::TextSize::all() {
-                        ui.selectable_value(&mut spec.text_size, *z, z.label());
-                    }
+                flow.cell(ui, "Text size", |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_text_size").width(ui.available_width()).selected_text(spec.text_size.label()).show_ui(ui, |ui| {
+                        for z in micro_parquet::charts::spec::TextSize::all() {
+                            ui.selectable_value(&mut spec.text_size, *z, z.label());
+                        }
                 });
                 rects.fields.push(("Text size".to_string(), r.response.rect));
-                ui.end_row();
+                });
                 // ---- colours: clear the stored colour map and give the names the slots in their current order
-                ui.label("Colours");
-                let r = ui.button("Reset colours").on_hover_text("Clears the stored colours and the colours you picked, and gives the names the colours 1, 2, 3\u{2026} in their current order. House colours stay.");
-                rects.fields.push(("Reset colours".to_string(), r.rect));
-                if r.clicked() {
-                    // done on the numbers the chart has now (after the calculation in progress, if there is one), not on `spec`
-                    self.chart_reset_colours();
-                    spec.colour_map = self.chart.spec.colour_map.clone();
-                    ui.ctx().request_repaint();
-                }
-                ui.end_row();
-                // ---- data labels: which, how many decimals, which unit, and the % of share views
-                ui.label("Data labels");
-                let r = crate::ui::kit::controls::combo::from_id_salt("chart_labels_mode").width(combo_w).selected_text(spec.labels.mode.label()).show_ui(ui, |ui| {
-                    for m in micro_parquet::charts::spec::LabelMode::all() {
-                        ui.selectable_value(&mut spec.labels.mode, *m, m.label());
+                flow.cell(ui, "Colours", |ui| {
+                    let r = ui.button("Reset colours").on_hover_text("Clears the stored colours and the colours you picked, and gives the names the colours 1, 2, 3\u{2026} in their current order. House colours stay.");
+                    rects.fields.push(("Reset colours".to_string(), r.rect));
+                    if r.clicked() {
+                        // done on the numbers the chart has now (after the calculation in progress, if there is one), not on `spec`
+                        self.chart_reset_colours();
+                        spec.colour_map = self.chart.spec.colour_map.clone();
+                        ui.ctx().request_repaint();
                     }
+                });
+                // ---- data labels: which, how many decimals, which unit, and the % of share views
+                flow.cell(ui, "Data labels", |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_labels_mode").width(ui.available_width()).selected_text(spec.labels.mode.label()).show_ui(ui, |ui| {
+                        for m in micro_parquet::charts::spec::LabelMode::all() {
+                            ui.selectable_value(&mut spec.labels.mode, *m, m.label());
+                        }
                 });
                 rects.fields.push(("Data labels".to_string(), r.response.rect));
-                ui.end_row();
-                ui.label("Label decimals");
-                let mut custom = spec.labels.decimals.is_some();
-                let mut d = spec.labels.decimals.unwrap_or(self.global_decimals).min(4);
-                ui.horizontal(|ui| {
-                    let c = crate::ui::kit::controls::checkbox(ui, &mut custom, "");
-                    rects.fields.push(("Label decimals set".to_string(), c.rect));
-                    let r = ui.add_enabled(custom, egui::DragValue::new(&mut d).range(0..=4).speed(0.2)); // not a size: a drag speed
-                    rects.fields.push(("Label decimals".to_string(), r.rect));
-                    if !custom {
-                        ui.label(egui::RichText::new("the view's").size(theme::TEXT_LABEL).color(tk.muted));
-                    }
+                });
+                flow.cell(ui, "Label decimals", |ui| {
+                    let mut custom = spec.labels.decimals.is_some();
+                    let mut d = spec.labels.decimals.unwrap_or(self.global_decimals).min(4);
+                    ui.horizontal(|ui| {
+                        let c = crate::ui::kit::controls::checkbox(ui, &mut custom, "");
+                        rects.fields.push(("Label decimals set".to_string(), c.rect));
+                        let r = ui.add_enabled(custom, egui::DragValue::new(&mut d).range(0..=4).speed(0.2)); // not a size: a drag speed
+                        rects.fields.push(("Label decimals".to_string(), r.rect));
+                        if !custom {
+                            ui.label(egui::RichText::new("the view's").size(theme::TEXT_LABEL).color(tk.muted));
+                        }
                 });
                 spec.labels.decimals = custom.then_some(d);
-                ui.end_row();
-                ui.label("Label unit");
-                let r = crate::ui::kit::controls::combo::from_id_salt("chart_labels_unit").width(combo_w).selected_text(spec.labels.unit.label()).show_ui(ui, |ui| {
-                    for u in micro_parquet::charts::spec::LabelUnit::all() {
-                        ui.selectable_value(&mut spec.labels.unit, *u, u.label());
-                    }
+                });
+                flow.cell(ui, "Label unit", |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_labels_unit").width(ui.available_width()).selected_text(spec.labels.unit.label()).show_ui(ui, |ui| {
+                        for u in micro_parquet::charts::spec::LabelUnit::all() {
+                            ui.selectable_value(&mut spec.labels.unit, *u, u.label());
+                        }
                 });
                 rects.fields.push(("Label unit".to_string(), r.response.rect));
-                ui.end_row();
-                ui.label("Percent labels");
-                let r = crate::ui::kit::controls::checkbox(ui, &mut spec.labels.percent, "On share views");
-                rects.fields.push(("Percent labels".to_string(), r.rect));
-                ui.end_row();
+                });
+                flow.cell(ui, "Percent labels", |ui| {
+                    let r = crate::ui::kit::controls::checkbox(ui, &mut spec.labels.percent, "On share views");
+                    rects.fields.push(("Percent labels".to_string(), r.rect));
+                });
                 // ---- the value of each segment inside it, for stacked and 100% stacked columns and bars (Phase 8 W11)
                 let stacked_bar = spec.kind == ChartKind::Bar && matches!(spec.stack, Stack::Stacked | Stack::Percent);
-                ui.label("Segment labels");
-                let r = ui.add_enabled_ui(stacked_bar, |ui| {
-                    crate::ui::kit::controls::combo::from_id_salt("chart_segment_labels").width(combo_w).selected_text(if spec.inside_labels { "On" } else { "Off" }).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut spec.inside_labels, false, "Off");
-                        ui.selectable_value(&mut spec.inside_labels, true, "On");
-                    })
+                flow.cell(ui, "Segment labels", |ui| {
+                    let r = ui.add_enabled_ui(stacked_bar, |ui| {
+                        crate::ui::kit::controls::combo::from_id_salt("chart_segment_labels").width(ui.available_width()).selected_text(if spec.inside_labels { "On" } else { "Off" }).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut spec.inside_labels, false, "Off");
+                            ui.selectable_value(&mut spec.inside_labels, true, "On");
+                        })
                 });
                 rects.fields.push(("Segment labels".to_string(), r.response.rect));
                 if !stacked_bar {
                     r.response.on_disabled_hover_text("Segment labels are for stacked and 100% stacked columns and bars. Choose Stacked or 100% stacked under Series.");
                 }
-                ui.end_row();
+                });
                 if spec.inside_labels && stacked_bar {
-                    ui.label("Hide below");
-                    ui.horizontal(|ui| {
-                        let r = ui.add(egui::DragValue::new(&mut spec.inside_min_pct).range(0.0..=50.0).speed(0.2).suffix(" % of the bar")); // not a size: a drag speed
-                        rects.fields.push(("Hide below".to_string(), r.rect));
+                    flow.cell(ui, "Hide below", |ui| {
+                        ui.horizontal(|ui| {
+                            let r = ui.add(egui::DragValue::new(&mut spec.inside_min_pct).range(0.0..=50.0).speed(0.2).suffix(" % of the bar")); // not a size: a drag speed
+                            rects.fields.push(("Hide below".to_string(), r.rect));
                     });
-                    ui.end_row();
+                    });
                 }
                 // ---- the chart's data printed with it, on a PDF page and in the HTML page (Phase 8 W11)
                 let table_reason = spec.data_table_reason();
-                ui.label("Data table");
-                let r = ui.add_enabled_ui(table_reason.is_none(), |ui| {
-                    crate::ui::kit::controls::combo::from_id_salt("chart_data_table").width(combo_w).selected_text(spec.data_table.label()).show_ui(ui, |ui| {
-                        for d in micro_parquet::charts::spec::DataTable::all() {
-                            ui.selectable_value(&mut spec.data_table, d, d.label());
-                        }
-                    })
+                flow.cell(ui, "Data table", |ui| {
+                    let r = ui.add_enabled_ui(table_reason.is_none(), |ui| {
+                        crate::ui::kit::controls::combo::from_id_salt("chart_data_table").width(ui.available_width()).selected_text(spec.data_table.label()).show_ui(ui, |ui| {
+                            for d in micro_parquet::charts::spec::DataTable::all() {
+                                ui.selectable_value(&mut spec.data_table, d, d.label());
+                            }
+                        })
                 });
                 rects.fields.push(("Data table".to_string(), r.response.rect));
                 if let Some(why) = &table_reason {
                     r.response.on_disabled_hover_text(why.clone());
                 }
-                ui.end_row();
+                });
+                flow.end(ui);
             });
             ui.label(egui::RichText::new("The takeaway is your sentence for the title. The rest of the chart is de-emphasised around the highlight.").size(theme::TEXT_LABEL).color(tk.muted));
         });
-        rects.fields.push(("Titles and look".to_string(), h.header_response.rect));
+        rects.fields.push(("Titles and look".to_string(), h));
         // ---- the colour of each item (Phase 8 W7): a swatch opens the picker
         {
             use micro_parquet::charts::colours::{colour_names_of, house, Colour};
@@ -753,7 +756,7 @@ impl MicroParquetApp {
             let cm = self.chart.data.as_ref().map(|d| d.spec.colour_map.clone()).unwrap_or_else(|| spec.colour_map.clone());
             let dark = self.dark_mode;
             let mut open_for: Option<String> = None;
-            let h = egui::CollapsingHeader::new(format!("Colours ({})", item_names.len())).id_salt("chart_colours").show(ui, |ui| {
+            let h = kit::fold(ui, "chart_colours", &format!("Colours ({})", item_names.len()), |ui| {
                 if item_names.is_empty() {
                     ui.add(egui::Label::new(egui::RichText::new("This chart draws one colour for everything. Choose a Series to colour its items one by one.").size(theme::TEXT_LABEL).color(tk.muted)).wrap());
                 }
@@ -782,7 +785,7 @@ impl MicroParquetApp {
                     ui.label(egui::RichText::new("Right-click a mark and choose Colour\u{2026} to pick a colour too. Reset colours is under Titles and look.").size(theme::TEXT_LABEL).color(tk.muted));
                 }
             });
-            rects.fields.push(("Colours".to_string(), h.header_response.rect));
+            rects.fields.push(("Colours".to_string(), h));
             if let Some(n) = open_for {
                 self.open_colour_picker(crate::ui::colour_picker::PickTarget::Studio, &n);
             }
@@ -790,7 +793,7 @@ impl MicroParquetApp {
         // ---- the values the chart keeps: tick lists of its fields, and filters on any column (Phase 8 W10)
         self.studio_filters_section(ui, spec, avail, rects);
         // ---- reference lines
-        let h = egui::CollapsingHeader::new(format!("Reference lines ({})", spec.ref_lines.len())).id_salt("chart_refs").show(ui, |ui| {
+        let h = kit::fold(ui, "chart_refs", &format!("Reference lines ({})", spec.ref_lines.len()), |ui| {
             let mut remove: Option<usize> = None;
             for (i, rl) in spec.ref_lines.iter_mut().enumerate() {
                 ui.horizontal_wrapped(|ui| {
@@ -804,7 +807,7 @@ impl MicroParquetApp {
                         }
                     });
                     rects.fields.push((format!("Line {i} status"), r.response.rect));
-                    let r = ui.button("Remove");
+                    let r = theme::xs_button(ui, "Remove");
                     rects.fields.push((format!("Line {i} remove"), r.rect));
                     if r.clicked() {
                         remove = Some(i);
@@ -814,17 +817,17 @@ impl MicroParquetApp {
             if let Some(i) = remove {
                 spec.ref_lines.remove(i);
             }
-            let b = ui.button("Add reference line");
+            let b = theme::xs_button(ui, "Add reference line");
             rects.fields.push(("Add reference line".to_string(), b.rect));
             if b.clicked() {
                 spec.ref_lines.push(RefLine { value: 0.0, label: String::new(), status: Status::Critical, panel: 0 });
             }
             ui.label(egui::RichText::new("A limit, minimum or outlier line: solid, in its status colour, with the status written beside it.").size(theme::TEXT_LABEL).color(tk.muted));
         });
-        rects.fields.push(("Reference lines".to_string(), h.header_response.rect));
+        rects.fields.push(("Reference lines".to_string(), h));
         // ---- notes on the chart (Phase 13)
         let cats: Vec<String> = self.chart.data.as_ref().map(|d| d.categories.clone()).unwrap_or_default();
-        let h = egui::CollapsingHeader::new(format!("Notes ({})", spec.annotations.len())).id_salt("chart_notes").show(ui, |ui| {
+        let h = kit::fold(ui, "chart_notes", &format!("Notes ({})", spec.annotations.len()), |ui| {
             let mut remove: Option<usize> = None;
             for (i, n) in spec.annotations.iter_mut().enumerate() {
                 ui.horizontal_wrapped(|ui| {
@@ -843,7 +846,7 @@ impl MicroParquetApp {
                     rects.fields.push((format!("Note {i} category"), r.response.rect));
                     let r = ui.add(egui::TextEdit::singleline(&mut n.text).hint_text("e.g. Policy rate cut").desired_width(theme::CHART_REF_LABEL_W));
                     rects.fields.push((format!("Note {i} text"), r.rect));
-                    let r = ui.button("Remove");
+                    let r = theme::xs_button(ui, "Remove");
                     rects.fields.push((format!("Note {i} remove"), r.rect));
                     if r.clicked() {
                         remove = Some(i);
@@ -854,7 +857,7 @@ impl MicroParquetApp {
                 spec.annotations.remove(i);
             }
             let full = spec.annotations.len() >= micro_parquet::charts::spec::MAX_NOTES;
-            let b = ui.add_enabled(!full, egui::Button::new("Add note"));
+            let b = ui.add_enabled_ui(!full, |ui| theme::xs_button(ui, "Add note")).inner;
             rects.fields.push(("Add note".to_string(), b.rect));
             if b.clicked() {
                 spec.annotations.push(micro_parquet::charts::spec::ChartNote { category: cats.first().cloned().unwrap_or_default(), text: String::new() });
@@ -864,17 +867,18 @@ impl MicroParquetApp {
             }
             ui.label(egui::RichText::new("A numbered marker over the category, and the text under the chart. Notes go with the chart into PowerPoint, PDF, HTML and Excel (PowerPoint and Excel show the numbers in the footnote only).").size(theme::TEXT_LABEL).color(tk.muted));
         });
-        rects.fields.push(("Notes".to_string(), h.header_response.rect));
+        rects.fields.push(("Notes".to_string(), h));
         // ---- measures, panels and the facet
-        let h = egui::CollapsingHeader::new(format!("Measures and panels ({})", spec.measure_list().len())).id_salt("chart_measures").show(ui, |ui| {
-            egui::Grid::new("chart_measures_grid").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
-                ui.label("Show as");
-                let cur = spec.measures.first().map(|m| m.transform).unwrap_or(Transform::None);
-                let mut now = cur;
-                let r = crate::ui::kit::controls::combo::from_id_salt("chart_transform").width(combo_w).selected_text(cur.label()).show_ui(ui, |ui| {
-                    for t in [Transform::None, Transform::ShareOfTotal, Transform::ShareOfCategory, Transform::ShareOfSeries, Transform::RunningSum] {
-                        ui.selectable_value(&mut now, t, t.label());
-                    }
+        let h = kit::fold(ui, "chart_measures", &format!("Measures and panels ({})", spec.measure_list().len()), |ui| {
+            ui.scope(|ui| {
+                let mut flow = kit::Flow::new();
+                flow.cell(ui, "Show as", |ui| {
+                    let cur = spec.measures.first().map(|m| m.transform).unwrap_or(Transform::None);
+                    let mut now = cur;
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_transform").width(ui.available_width()).selected_text(cur.label()).show_ui(ui, |ui| {
+                        for t in [Transform::None, Transform::ShareOfTotal, Transform::ShareOfCategory, Transform::ShareOfSeries, Transform::RunningSum] {
+                            ui.selectable_value(&mut now, t, t.label());
+                        }
                 });
                 rects.fields.push(("Show as".to_string(), r.response.rect));
                 if now != cur {
@@ -883,31 +887,32 @@ impl MicroParquetApp {
                     }
                     spec.measures[0].transform = now;
                 }
-                ui.end_row();
-                ui.label("Small multiples");
-                let shown = spec.facet.clone().unwrap_or_else(|| "(none)".to_string());
-                let parts = self.chart_date_parts();
-                let groups = self.chart_model_groups();
-                let warning = theme::tokens(self.dark_mode).warning;
-                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_facet").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
-                    if q.is_empty() {
-                        ui.selectable_value(&mut spec.facet, None, "(none)");
-                    }
-                    for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c) && **c != spec.category && spec.series.as_deref() != Some(c.as_str()) && !spec.drill.iter().any(|l| l.name == **c)) {
-                        ui.selectable_value(&mut spec.facet, Some(c.clone()), c);
-                    }
-                    // W2: a date part as the panels ("Open Date › Year")
-                    if let Some(f) = crate::ui::chart::date_part_items(ui, &parts, spec.facet.as_deref()) {
-                        spec.facet = Some(f.name.clone());
-                        spec.facet_part = Some(f);
-                    }
-                    if let Some(f) = crate::ui::chart::model_items(ui, &groups, spec.facet.as_deref(), warning) {
-                        spec.facet = Some(f.name.clone());
-                        spec.facet_model = Some(f);
-                    }
+                });
+                flow.cell(ui, "Small multiples", |ui| {
+                    let shown = spec.facet.clone().unwrap_or_else(|| "(none)".to_string());
+                    let parts = self.chart_date_parts();
+                    let groups = self.chart_model_groups();
+                    let warning = theme::tokens(self.dark_mode).warning;
+                    let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_facet").width(ui.available_width()).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                        if q.is_empty() {
+                            ui.selectable_value(&mut spec.facet, None, "(none)");
+                        }
+                        for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c) && **c != spec.category && spec.series.as_deref() != Some(c.as_str()) && !spec.drill.iter().any(|l| l.name == **c)) {
+                            ui.selectable_value(&mut spec.facet, Some(c.clone()), c);
+                        }
+                        // W2: a date part as the panels ("Open Date › Year")
+                        if let Some(f) = crate::ui::chart::date_part_items(ui, &parts, spec.facet.as_deref()) {
+                            spec.facet = Some(f.name.clone());
+                            spec.facet_part = Some(f);
+                        }
+                        if let Some(f) = crate::ui::chart::model_items(ui, &groups, spec.facet.as_deref(), warning) {
+                            spec.facet = Some(f.name.clone());
+                            spec.facet_model = Some(f);
+                        }
                 });
                 rects.fields.push(("Facet".to_string(), r.response.rect));
-                ui.end_row();
+                });
+                flow.end(ui);
             });
             // extra measures: each its own panel on the shared x-axis (never a second axis)
             let mut remove: Option<usize> = None;
@@ -916,7 +921,7 @@ impl MicroParquetApp {
                 let m = &mut spec.measures[k + 1];
                 ui.horizontal_wrapped(|ui| {
                     let shown = m.column.clone().unwrap_or_else(|| "(choose)".to_string());
-                    let r = crate::ui::colpick::SearchCombo::from_id_salt(("chart_m_col", k)).width(combo_w).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                    let r = crate::ui::colpick::SearchCombo::from_id_salt(("chart_m_col", k)).width(theme::CHART_COMBO_W).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
                         for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
                             ui.selectable_value(&mut m.column, Some(c.clone()), c);
                         }
@@ -928,7 +933,7 @@ impl MicroParquetApp {
                         }
                     });
                     rects.fields.push((format!("Measure {} aggregation", k + 2), r.response.rect));
-                    let r = ui.button("Remove");
+                    let r = theme::xs_button(ui, "Remove");
                     rects.fields.push((format!("Measure {} remove", k + 2), r.rect));
                     if r.clicked() {
                         remove = Some(k + 1);
@@ -941,7 +946,7 @@ impl MicroParquetApp {
                     spec.measures.clear();
                 }
             }
-            let b = ui.add_enabled(spec.measure_list().len() < micro_parquet::charts::tokens::MAX_PANELS, egui::Button::new("Add measure"));
+            let b = ui.add_enabled_ui(spec.measure_list().len() < micro_parquet::charts::tokens::MAX_PANELS, |ui| theme::xs_button(ui, "Add measure")).inner;
             rects.fields.push(("Add measure".to_string(), b.rect));
             if b.clicked() {
                 if spec.measures.is_empty() {
@@ -952,7 +957,7 @@ impl MicroParquetApp {
             }
             ui.label(egui::RichText::new("Two measures of different scale become linked panels on one shared x-axis: there is no dual axis.").size(theme::TEXT_LABEL).color(tk.muted));
         });
-        rects.fields.push(("Measures and panels".to_string(), h.header_response.rect));
+        rects.fields.push(("Measures and panels".to_string(), h));
         // ---- drill levels (W6)
         self.studio_drill_section(ui, spec, avail, rects);
         // the primary measure's column, aggregation and weight stay what the controls above say
@@ -964,7 +969,7 @@ impl MicroParquetApp {
         }
         // ---- advanced options: JSON merged over the ECharts option of the HTML page
         let label = if spec.advanced_json.trim().is_empty() { "Advanced options (HTML only)".to_string() } else { "Advanced options (HTML only, set)".to_string() };
-        let h = egui::CollapsingHeader::new(label).id_salt("chart_advanced").show(ui, |ui| {
+        let h = kit::fold(ui, "chart_advanced", &label, |ui| {
             ui.label(egui::RichText::new("JSON merged over the chart's ECharts option, for what the controls cannot do. It changes the HTML page only: the chart in the app and the Excel chart ignore it.").size(theme::TEXT_LABEL).color(tk.muted));
             let r = ui.add(egui::TextEdit::multiline(&mut spec.advanced_json).font(egui::TextStyle::Monospace).desired_rows(6).desired_width(f32::INFINITY).lock_focus(true).hint_text("{ \"legend\": { \"show\": false } }"));
             rects.fields.push(("Advanced options".to_string(), r.rect));
@@ -983,7 +988,7 @@ impl MicroParquetApp {
             });
             ui.label(egui::RichText::new(format!("Every option is listed in the ECharts option reference: {}", micro_parquet::charts::echarts::ECHARTS_OPTION_REFERENCE)).size(theme::TEXT_LABEL).color(tk.muted));
         });
-        rects.fields.push(("Advanced options header".to_string(), h.header_response.rect));
+        rects.fields.push(("Advanced options header".to_string(), h));
     }
 
 }
@@ -1011,7 +1016,7 @@ impl MicroParquetApp {
         let top = spec.drill.first().cloned().unwrap_or_else(|| DrillLevel { name: spec.category.clone(), part: spec.category_part.clone(), model: spec.category_model.clone() });
         let mut levels: Vec<DrillLevel> = if spec.drill.is_empty() { vec![top.clone()] } else { spec.drill.clone() };
         let before = levels.clone();
-        let h = egui::CollapsingHeader::new(format!("Drill levels ({})", levels.len().saturating_sub(1))).id_salt("chart_drill").show(ui, |ui| {
+        let h = kit::fold(ui, "chart_drill", &format!("Drill levels ({})", levels.len().saturating_sub(1)), |ui| {
             ui.label(egui::RichText::new(format!("1. {} (the Category)", shown(&top))).color(tk.muted));
             let (mut remove, mut up, mut down): (Option<usize>, Option<usize>, Option<usize>) = (None, None, None);
             let n = levels.len();
@@ -1028,7 +1033,7 @@ impl MicroParquetApp {
                     if b.clicked() {
                         down = Some(i);
                     }
-                    let b = ui.button("Remove");
+                    let b = theme::xs_button(ui, "Remove");
                     rects.fields.push((format!("Level {} remove", i + 1), b.rect));
                     if b.clicked() {
                         remove = Some(i);
@@ -1076,7 +1081,7 @@ impl MicroParquetApp {
             }
             ui.label(egui::RichText::new("Click a mark to go one level down; right-click it for Show rows. The breadcrumb above the chart goes back.").size(theme::TEXT_LABEL).color(tk.muted));
         });
-        rects.fields.push(("Drill levels".to_string(), h.header_response.rect));
+        rects.fields.push(("Drill levels".to_string(), h));
         if levels != before {
             let top_changed = levels.first() != before.first();
             // a single level is no drill; the Category stays what it is

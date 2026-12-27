@@ -95,6 +95,10 @@ pub struct Dialog<'a> {
     chip: Option<String>,
     /// The prototype's large window: a fixed share of the screen, so its buttons never jump.
     large: bool,
+    /// The large window at its greatest size, whatever share of the screen that is.
+    roomy: bool,
+    /// The large window grown to the whole area (the builders' "Bigger" button).
+    full: bool,
 }
 
 /// A title without the icon the old windows wrote before it (the prototype's titles have none).
@@ -104,7 +108,7 @@ pub fn plain_title(title: &str) -> &str {
 
 /// The modal window every dialog uses.
 pub fn modal<'a>(title: &str) -> Dialog<'a> {
-    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false, subtitle: None, title_pt: DIALOG_TITLE_PT, beside: None, chip: None, large: false }
+    Dialog { title: title.to_string(), width: DIALOG_DEFAULT_W, collapsible: false, resizable: None, open: None, min_width: 0.0, fill_height: false, subtitle: None, title_pt: DIALOG_TITLE_PT, beside: None, chip: None, large: false, roomy: false, full: false }
 }
 
 /// Tells the dialog log (what the layout tests read) that a prototype dialog was drawn in `window`.
@@ -164,6 +168,14 @@ impl<'a> Dialog<'a> {
         self.large = true;
         self
     }
+    /// A builder's window: the large window at its greatest size (1180 × 820) also where that is more than its share of the
+    /// screen, as on a laptop; over the whole screen when `full` (the "Bigger" button).
+    pub fn builder(mut self, full: bool) -> Self {
+        self.large = true;
+        self.roomy = true;
+        self.full = full;
+        self
+    }
     /// Small grey text to the right of the title.
     pub fn beside(mut self, text: impl Into<String>) -> Self {
         self.beside = Some(text.into());
@@ -195,12 +207,20 @@ impl<'a> Dialog<'a> {
         let footer_h = ctx.data(|d| d.get_temp::<f32>(footer_id)).unwrap_or(DIALOG_FOOTER_H);
         let overhead = ctx.data(|d| d.get_temp::<f32>(overhead_id)).unwrap_or_else(dialog_overhead_estimate);
         let screen = ctx.content_rect().size();
-        let height = if self.large { (screen.y * AC_VH).min(AC_MAX_H).min(bounds.height()) } else { bounds.height() };
+        let share = if self.roomy { egui::Vec2::splat(1.0) } else { egui::vec2(AC_VW, AC_VH) };
+        let height = if self.large && !self.full { (screen.y * share.y).min(AC_MAX_H).min(bounds.height()) } else { bounds.height() };
         let lay = dialog_layout(height, overhead, spacing_y, footer_h);
         // never wider than the area: wide content scrolls sideways inside the dialog
         // (egui's window width is the content's: the frame's two margins come on top)
         let max_inner_w = bounds.width() - 2.0 * SPACE_M;
-        let width = if self.large { (screen.x * AC_VW).min(AC_MAX_W) - 2.0 * SPACE_M - 2.0 * LINE_W } else { self.width }.min(max_inner_w);
+        let width = if self.full {
+            max_inner_w
+        } else if self.large {
+            (screen.x * share.x).min(AC_MAX_W) - 2.0 * SPACE_M - 2.0 * LINE_W
+        } else {
+            self.width
+        }
+        .min(max_inner_w);
         // egui 0.38 sizes a window by its outer edge: the widths given below add the frame's margins and lines
         let frame_w = 2.0 * SPACE_M + 2.0 * LINE_W;
         let title = self.title.clone();
@@ -216,8 +236,10 @@ impl<'a> Dialog<'a> {
         // v6 RS: the prototype's frame (`#semi-dialog`): no egui title bar; a header row with the title on the left, a ghost ✕ on
         // the right when the dialog can be closed, a rule under it; `rounded-xl`, `--shadow-lg`, over the `.pv-scrim` tint
         let dark = ctx.global_style().visuals.dark_mode;
+        // (egui keeps a window's size by its id: over the whole screen it is another one, so that it comes back to its usual size)
+        let window_id = egui::Id::unique(self.title.as_str());
         let mut window = egui::Window::new(self.title.as_str())
-            .id(egui::Id::unique(self.title.as_str()))
+            .id(if self.full { window_id.with("full") } else { window_id })
             .title_bar(false)
             .collapsible(false)
             .frame(egui::Frame::window(&ctx.global_style()).inner_margin(egui::epaint::MarginF32::ZERO).corner_radius(DIALOG_RADIUS));
@@ -577,6 +599,29 @@ pub struct DialogUi<'a> {
     large: bool,
 }
 
+fn halves(ui: &egui::Ui, whole: egui::Rect, left_w: f32, canvas: bool) -> (egui::Rect, egui::Rect) {
+    let tk = tokens(ui.visuals().dark_mode);
+    let mid = whole.left() + left_w;
+    let (l, r) = (egui::Rect::from_min_max(whole.min, egui::pos2(mid, whole.bottom())), egui::Rect::from_min_max(egui::pos2(mid, whole.top()), whole.max));
+    if canvas {
+        ui.painter().rect_filled(r, 0.0, tk.bg);
+    }
+    ui.painter().vline(mid, whole.y_range(), egui::Stroke::new(LINE_W, tk.border));
+    (l, r)
+}
+
+/// A window's middle divided into its settings (`left_w` wide) and the canvas beside them, with the line between.
+pub fn two_parts(ui: &egui::Ui, whole: egui::Rect, left_w: f32) -> (egui::Rect, egui::Rect) {
+    halves(ui, whole, left_w, true)
+}
+
+/// One part of a window's middle: `add` in `rect`, `pad` from its edges, scrolling when it is taller.
+pub fn part<R>(ui: &mut egui::Ui, id: &str, rect: egui::Rect, pad: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect.shrink(pad)).layout(egui::Layout::top_down(egui::Align::Min)));
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).show(&mut child, add).inner
+}
+
 impl DialogUi<'_> {
     /// v6 RS: buttons in the header row, right-aligned (the prototype puts a dialog's main buttons there, the main one last).
     /// `add` places them right to left: the first one added is the rightmost.
@@ -616,38 +661,23 @@ impl DialogUi<'_> {
         out.inner
     }
 
-    /// The middle of a large window in two parts, from edge to edge, with a line between: `left` is `left_w` wide (half when
-    /// `None`), `right` stands on the canvas colour when `canvas` (the preview side). Each part scrolls on its own.
-    pub fn split(&mut self, left_w: Option<f32>, canvas: bool, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
-        let tk = tokens(self.ui.visuals().dark_mode);
+    /// The middle of the window from edge to edge, down to the footer's rule: the place `two_parts` divides.
+    pub fn whole_middle(&mut self) -> egui::Rect {
         let at = self.ui.cursor().min;
         let inner = egui::Rect::from_min_size(at, egui::vec2(self.ui.available_width(), self.body_max_h));
         self.ui.allocate_rect(inner, egui::Sense::hover());
-        // over the margin of the dialog's content, down to the footer's rule
-        let whole = egui::Rect::from_min_max(inner.min - egui::Vec2::splat(SPACE_M), egui::pos2(inner.right() + SPACE_M, inner.bottom() + self.ui.spacing().item_spacing.y));
-        let mid = left_w.map_or(whole.center().x, |w| whole.left() + w);
-        let (l, r) = (egui::Rect::from_min_max(whole.min, egui::pos2(mid, whole.bottom())), egui::Rect::from_min_max(egui::pos2(mid, whole.top()), whole.max));
-        if canvas {
-            self.ui.painter().rect_filled(r, 0.0, tk.bg);
-        }
-        self.ui.painter().vline(mid, whole.y_range(), egui::Stroke::new(LINE_W, tk.border));
-        let part = |ui: &mut egui::Ui, id: &str, rect: egui::Rect, pad: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
-            let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect.shrink(pad)).layout(egui::Layout::top_down(egui::Align::Min)));
-            child.set_clip_rect(rect.intersect(ui.clip_rect()));
-            egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).show(&mut child, |ui| add(ui));
-        };
-        let (mut left, mut right) = (Some(left), Some(right));
-        part(self.ui, "dialog_left", l, if left_w.is_some() { NAV_PAD } else { AC_PAD }, &mut |ui| {
-            if let Some(f) = left.take() {
-                f(ui)
-            }
-        });
-        part(self.ui, "dialog_right", r, AC_PAD, &mut |ui| {
-            if let Some(f) = right.take() {
-                f(ui)
-            }
-        });
         self.body = Some(inner);
+        // over the margin of the dialog's content
+        egui::Rect::from_min_max(inner.min - egui::Vec2::splat(SPACE_M), egui::pos2(inner.right() + SPACE_M, inner.bottom() + self.ui.spacing().item_spacing.y))
+    }
+
+    /// The middle of a large window in two parts, from edge to edge, with a line between: `left` is `left_w` wide (half when
+    /// `None`), `right` stands on the canvas colour when `canvas` (the preview side). Each part scrolls on its own.
+    pub fn split(&mut self, left_w: Option<f32>, canvas: bool, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
+        let whole = self.whole_middle();
+        let (l, r) = halves(self.ui, whole, left_w.unwrap_or(whole.width() * 0.5), canvas);
+        part(self.ui, "dialog_left", l, if left_w.is_some() { NAV_PAD } else { AC_PAD }, left);
+        part(self.ui, "dialog_right", r, AC_PAD, right);
     }
 
     /// The rectangle the content added since `top`.

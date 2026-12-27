@@ -180,10 +180,11 @@ fn assert_layout(rig: &Rig, p: &Painted) {
         }
         assert!(p.boxes.iter().any(|(t, bx)| t == area.title() && inside(*bx, a)), "{what}: the title '{}' is inside its area", area.title());
     }
-    assert!(inside(b.toggles, b.right), "{what}: the toggles {:?} are inside the right side {:?}", b.toggles, b.right);
+    // the options stand under the field list (on a small screen the left part scrolls, so its height is not checked)
+    assert!(b.toggles.left() >= b.fields.left() - 0.5 && b.toggles.right() <= b.fields.right() + 0.5, "{what}: the options {:?} are inside the left side {:?}", b.toggles, b.fields);
+    assert!(b.toggles.top() >= b.fields_list.bottom() - 0.5, "{what}: the options {:?} are under the field list {:?}", b.toggles, b.fields_list);
     assert!(inside(b.preview, b.right), "{what}: the preview {:?} is inside the right side {:?}", b.preview, b.right);
-    // (U2: the areas may share one row, so the toggles follow every area)
-    assert!(b.preview.top() >= b.toggles.bottom() - 0.5 && Area::ALL.iter().all(|a| b.toggles.top() >= b.areas[a.index()].bottom() - 0.5), "{what}: areas, toggles and preview follow one another without overlap");
+    assert!(Area::ALL.iter().all(|a| b.preview.top() >= b.areas[a.index()].bottom() - 0.5), "{what}: the preview is under every area");
     assert!(inside(b.preview_scroll, b.preview), "{what}: the scrolling preview {:?} is inside its card {:?}", b.preview_scroll, b.preview);
     for (area, name, c) in &b.chips {
         assert!(inside(*c, b.areas[area.index()]), "{what}: the chip '{name}' {c:?} is inside its area {:?}", b.areas[area.index()]);
@@ -215,7 +216,7 @@ fn the_pivot_dialog_lists_the_fields_with_badges_and_keeps_every_panel_inside_th
         let what = rig.what.clone();
         // the fields, the search box and the design's wording
         assert!(p.boxes.iter().any(|(t, _)| t.contains("Search 35 fields")), "{what}: the search box counts the fields");
-        for t in ["FIELDS", "Filters", "Columns", "Rows", "Values", "Row totals", "Column totals", "Subtotals", "Show values as: No calculation", "Preview", "Create pivot tab", "Cancel", "Bucket", "Bank", "Balance", "Rate"] {
+        for t in ["Fields", "Filters", "Columns", "Rows", "Values", "Row totals", "Column totals", "Subtotals", "Show values as", "No calculation", "Scale", "Sort rows", "PREVIEW OF THE RESULT", "Create pivot tab", "Cancel", "Bucket", "Bank", "Balance", "Rate"] {
             assert!(p.boxes.iter().any(|(x, _)| x.contains(t)), "{what}: '{t}' is in the dialog");
         }
         // type badges: Aa for text, # for numbers
@@ -459,7 +460,7 @@ fn a_pivot_step_opens_in_the_builder_prefilled_and_saving_replaces_it_in_place()
 }
 
 #[test]
-fn a_pivot_that_cannot_be_built_says_why_in_the_footer_and_the_button_stays_off() {
+fn a_pivot_that_cannot_be_built_says_why_over_the_preview_and_the_button_stays_off() {
     for (ppp, w, h) in SCREENS {
         let mut rig = Rig::new("p4v1h", ppp, w, h, 0);
         rig.open_pivot();
@@ -473,7 +474,7 @@ fn a_pivot_that_cannot_be_built_says_why_in_the_footer_and_the_button_stays_off(
         let p = rig.draw(8);
         assert!(matches!(rig.app.pivot_builder.preview, Some(Err(_))), "{what}");
         assert!(rig.app.pivot_builder_step().is_none(), "{what}: no step for a pivot that failed");
-        assert!(p.boxes.iter().any(|(t, bx)| t.contains("needs a number column") && inside(*bx, rig.rects().footer_text)), "{what}: the footer says why: {:?}", p.boxes.iter().filter(|(t, _)| t.contains("number")).collect::<Vec<_>>());
+        assert!(p.boxes.iter().any(|(t, bx)| t.contains("needs a number column") && inside(*bx, rig.rects().preview)), "{what}: the preview says why: {:?}", p.boxes.iter().filter(|(t, _)| t.contains("number")).collect::<Vec<_>>());
         assert_layout(&rig, &p);
         let tabs = rig.app.tabs.len();
         let create = rig.rects().buttons.iter().find(|(n, _)| n == "Create pivot tab").map(|(_, r)| *r).expect("the button");

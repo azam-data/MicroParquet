@@ -123,7 +123,9 @@ fn u3_the_chart_button_opens_a_dialog_of_its_own_and_never_the_data_side_panel()
             assert!(!s.app.side_panel_shown(), "{what}: the Data side panel stays folded");
             let rep = assert_dialog_fits(&s.ctx, &chart_builder_title(), &what);
             let screen = s.ctx.content_rect();
-            assert!(rep.window.width() > 0.85 * screen.width(), "{what}: the dialog is as wide as the pivot builder: {:?} in {screen:?}", rep.window);
+            // the window guide's large window (docs/v6-old-builders-decisions.md)
+            let large = theme::AC_MAX_W.min(rep.bounds.width());
+            assert!((rep.window.width() - large).abs() < 4.0, "{what}: the dialog is the guide's large window ({large}): {:?} in {screen:?}", rep.window);
             // the controls and the chart are inside the dialog
             let cat = p.boxes.iter().find(|(t, _)| t == "Category (X)").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the studio's controls are drawn"));
             assert!(inside(cat, rep.window), "{what}: the controls are in the dialog: {cat:?} in {:?}", rep.window);
@@ -133,6 +135,18 @@ fn u3_the_chart_button_opens_a_dialog_of_its_own_and_never_the_data_side_panel()
             let open = s.app.chart_builder_rects.create.unwrap_or_else(|| panic!("{what}: 'Open as chart tab' is drawn"));
             assert!(inside(open, rep.window), "{what}: 'Open as chart tab' is in the dialog");
             s.picture(&format!("{}_chart_dialog", size.3));
+            // Bigger chart gives it the whole screen, and the same button gives the usual size back
+            let big = s.app.chart_builder_rects.big.unwrap_or_else(|| panic!("{what}: 'Bigger chart' is drawn"));
+            s.click(big.center());
+            s.draw(4);
+            let grown = assert_dialog_fits(&s.ctx, &chart_builder_title(), &what).window;
+            let plot2 = s.app.chart.rects.plot.unwrap_or_else(|| panic!("{what}: the bigger chart is drawn"));
+            assert!(grown.width() > 0.9 * screen.width() && plot2.area() >= plot.area(), "{what}: the chart grows: {plot:?} -> {plot2:?}");
+            s.picture(&format!("{}_chart_dialog_big", size.3));
+            let back = s.app.chart_builder_rects.big.unwrap_or_else(|| panic!("{what}: 'Smaller window' is drawn"));
+            s.click(back.center());
+            s.draw(4);
+            assert!((assert_dialog_fits(&s.ctx, &chart_builder_title(), &what).window.width() - large).abs() < 4.0, "{what}: the usual size again");
             // the button again closes it
             s.app.run_command(&s.ctx.clone(), CommandId::ToggleChart);
             s.draw(2);

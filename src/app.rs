@@ -278,6 +278,8 @@ pub struct MicroParquetApp {
     pub(crate) chart_popped: bool,
     /// U3: the chart dialog is to open as soon as no other dialog is open (a gallery card closes the gallery first).
     pub(crate) chart_builder_next: bool,
+    /// The chart window has the whole screen ("Bigger chart").
+    pub(crate) chart_builder_big: bool,
     /// What the chart dialog drew (the render tests read it).
     pub(crate) chart_builder_rects: crate::ui::chart_builder::ChartBuilderRects,
     /// How many times the chart was popped out (the render tests read it: a backend without windows docks it back at once).
@@ -545,6 +547,7 @@ impl MicroParquetApp {
             show_steps_sidebar: false,
             chart_popped: false,
             chart_builder_next: false,
+            chart_builder_big: false,
             chart_builder_rects: Default::default(),
             chart_pop_requests: 0,
             chart_tabs: HashMap::new(),

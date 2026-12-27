@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 pub mod words {
     pub const UNDO: &str = "Adds a step you can undo.";
+    pub const EDIT: &str = "Changes this step. You can undo it.";
     pub const NEW_TAB: &str = "Opens in a new tab. Nothing else changes.";
     pub const PREVIEW: &str = "PREVIEW OF THE RESULT";
     pub const WORKING: &str = "Working it out\u{2026}";
@@ -328,6 +329,82 @@ pub fn side_by_side(ui: &mut egui::Ui, n: usize, add: impl FnOnce(&mut [egui::Ui
     });
 }
 
+/// Labelled boxes two to a line, one after the other: a form whose boxes come and go keeps its lines full.
+#[derive(Default)]
+pub struct Flow {
+    /// The place of the line's first box, while its second is still to come.
+    first: Option<egui::Rect>,
+    begun: bool,
+}
+
+impl Flow {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The next box, under its label. It has half of the width.
+    pub fn cell<R>(&mut self, ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+        if self.first.is_none() && std::mem::replace(&mut self.begun, true) {
+            gap(ui);
+        }
+        let w = ((ui.available_width() - theme::AC_GRID_GAP) / 2.0).max(0.0);
+        let at = self.first.map_or(ui.cursor().min, |f| egui::pos2(f.right() + theme::AC_GRID_GAP, f.top()));
+        let mut child = ui.new_child(egui::UiBuilder::new().id_salt(name).max_rect(egui::Rect::from_min_size(at, egui::vec2(w, f32::INFINITY))).layout(egui::Layout::top_down(egui::Align::Min)));
+        label(&mut child, name);
+        let r = add(&mut child);
+        let place = egui::Rect::from_min_size(at, egui::vec2(w, child.min_rect().height()));
+        match self.first.take() {
+            None => self.first = Some(place),
+            Some(f) => self.line(ui, f.union(place)),
+        }
+        r
+    }
+
+    fn line(&mut self, ui: &mut egui::Ui, place: egui::Rect) {
+        ui.allocate_rect(place, egui::Sense::hover());
+    }
+
+    /// Ends the form: a box that stands alone keeps its half.
+    pub fn end(&mut self, ui: &mut egui::Ui) {
+        if let Some(f) = self.first.take() {
+            self.line(ui, f);
+        }
+    }
+}
+
+/// A group of settings that folds: a line, its name with the mark that says whether it is open, then what `add` draws. It starts
+/// folded. Returns the place of its name.
+pub fn fold(ui: &mut egui::Ui, id: &str, name: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Rect {
+    let ink = sheet::ink_of(ui.visuals().dark_mode);
+    let open_id = egui::Id::unique(("window_fold", id));
+    let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), theme::FOLD_H), egui::Sense::click());
+    ui.painter().hline(rect.x_range(), rect.top(), theme::line(ink.border));
+    let colour = if r.hovered() || open { ink.accent } else { ink.text };
+    let mark = if open { theme::ph::CARET_DOWN } else { theme::ph::CARET_RIGHT };
+    ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, mark, egui::FontId::proportional(theme::AC_SMALL), ink.muted);
+    ui.painter().text(rect.left_center() + egui::vec2(theme::FOLD_MARK_W, 0.0), egui::Align2::LEFT_CENTER, name, egui::FontId::new(theme::AC_TABLE_TEXT, theme::family_semibold()), colour);
+    let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, name));
+    if r.clicked() {
+        ui.data_mut(|d| d.insert_temp(open_id, !open));
+    }
+    if open {
+        ui.push_id(id, add);
+        gap(ui);
+    }
+    rect
+}
+
+/// A white card on a window's canvas.
+pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let ink = sheet::ink_of(ui.visuals().dark_mode);
+    egui::Frame::NONE.fill(ink.surface).stroke(theme::line(ink.border)).corner_radius(theme::AC_CARD_RADIUS).inner_margin(theme::AC_CARD_PAD).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui)
+    })
+}
+
 /// One line with its parts from the right (add the last one first), as high as a button. A plain right-to-left layout would take all the
 /// height that is left and stand in the middle of it.
 pub fn from_right<R>(ui: &mut egui::Ui, height: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
@@ -346,7 +423,6 @@ pub fn mono_box(ui: &mut egui::Ui, name: &str, value: &mut String) -> egui::Resp
 }
 
 /// A number in a full-width box; `suffix` is its unit.
-#[cfg(feature = "banking")]
 pub fn number_box<N: egui::emath::Numeric>(ui: &mut egui::Ui, name: &str, value: &mut N, range: std::ops::RangeInclusive<N>, speed: f64, suffix: &str) -> egui::Response {
     label(ui, name);
     let w = ui.available_width();
