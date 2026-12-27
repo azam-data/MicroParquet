@@ -1208,7 +1208,7 @@ D.race = {
       if (!m)
         s +=
           `<circle cx="${f1(X(0))}" cy="${f1(Y(f))}" r="${on ? 6 : 4}" fill="${c}"/><circle cx="${f1(X(d.ds.length - 1))}" cy="${f1(Y(z))}" r="${on ? 10 : 4}" fill="${c}"/>` +
-          (on ? T(X(d.ds.length - 1), Y(z) + 4, z, { c: P.bg === '#133B7C' ? P.bg : P.bg, a: 'middle', w: 800, s: 11 }) : '') +
+          (on ? T(X(d.ds.length - 1), Y(z) + 4, z, { c: P.bg, a: 'middle', w: 800, s: 11 }) : '') +
           T(l - 14, Y(f) + 4, `${cut(q.k, l - 34, 12)}  ${f}`, { c: on ? P.ink : P.mut, a: 'end', w: on ? 700 : 400, s: 12 }) +
           T(W - rr + (on ? 16 : 14), Y(z) + 4, on ? cut(q.k, rr - 18, 12) : `${z}  ${cut(q.k, rr - 34, 12)}`, { c: on ? P.ink : P.mut, w: on ? 700 : 400, s: 12 });
     });

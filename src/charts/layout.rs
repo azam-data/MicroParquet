@@ -5,6 +5,7 @@
 //! (docs/phase7-spec.md) is applied here: bars at most 24 px, 4 px rounded data-ends, 2 px gaps,
 //! one zero baseline, horizontal-only grids, selective labels with collision checks, the legend rules.
 
+pub use super::slice::SliceShape;
 use super::axis::{padded_floor, fit_text, nice_ticks, value_text, wrap_text, ValueKind, MINUS};
 use super::colours::{single_colour, Colour, ColourMap};
 use super::data::{collapse_series, heatmap, waterfall_from_data, ChartData, HeatFill, StepKind, WaterfallStep};
@@ -159,17 +160,6 @@ pub enum MarkKind {
     Box,
     /// A piece of a shape that is no box: the pointer reads it, and no frame is drawn round it.
     Region,
-}
-
-/// The shape of a donut slice, for hit-testing by angle.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SliceShape {
-    pub centre: Pos2,
-    pub r_in: f32,
-    pub r_out: f32,
-    /// Radians, clockwise from 12 o'clock.
-    pub a0: f32,
-    pub a1: f32,
 }
 
 /// A thing the pointer can hover: its rectangle and what its tooltip says.
@@ -2626,19 +2616,6 @@ pub struct Hover {
     pub cross: Option<(f32, f32, f32)>,
 }
 
-fn in_slice(s: &SliceShape, p: Pos2) -> bool {
-    let d = p - s.centre;
-    let r = d.length();
-    if r < s.r_in || r > s.r_out {
-        return false;
-    }
-    let mut ang = d.x.atan2(-d.y);
-    if ang < 0.0 {
-        ang += std::f32::consts::TAU;
-    }
-    ang >= s.a0 && ang <= s.a1
-}
-
 /// The mark (or crosshair) under `pos`: the hit target is larger than the mark. Marks win over crosshairs.
 pub fn hit_test(l: &ChartLayout, pos: Pos2) -> Option<Hover> {
     if l.message.is_some() {
@@ -2647,7 +2624,7 @@ pub fn hit_test(l: &ChartLayout, pos: Pos2) -> Option<Hover> {
     let mut best: Option<(f32, &Mark)> = None;
     for m in &l.marks {
         let hit = match &m.slice {
-            Some(s) => in_slice(s, pos),
+            Some(s) => s.holds(pos),
             None => m.rect.expand(t::HIT_SLOP_PX).contains(pos),
         };
         if hit {
@@ -2692,7 +2669,7 @@ pub fn hit_target(l: &ChartLayout, pos: Pos2) -> Option<HitTarget> {
     let mut best: Option<(f32, &Mark)> = None;
     for m in &l.marks {
         let hit = match &m.slice {
-            Some(s) => in_slice(s, pos),
+            Some(s) => s.holds(pos),
             None => m.rect.expand(t::HIT_SLOP_PX).contains(pos),
         };
         if hit {

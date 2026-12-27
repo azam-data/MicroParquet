@@ -220,14 +220,14 @@ pub enum LookKind {
     /// The app's own, light or dark with the page.
     #[default]
     App,
-    RoyalBlue,
+    Blue,
 }
 
 impl LookKind {
     pub fn label(self) -> &'static str {
         match self {
             LookKind::App => "App colours",
-            LookKind::RoyalBlue => "Royal blue",
+            LookKind::Blue => "Soft blue",
         }
     }
 }

@@ -239,7 +239,7 @@ fn look_field(ui: &mut egui::Ui, g: &mut GalleryUi, room: &mut Room) {
     ui.painter().galley(r.min, t, m.c.text2);
     let b = egui::Rect::from_min_max(r.min + egui::vec2(0.0, top), r.max);
     room.rects.push((format!("Pick {}", parts::LOOK), b));
-    let items = [LookKind::App, LookKind::RoyalBlue].map(|l| (l, l.label().to_string()));
+    let items = [LookKind::App, LookKind::Blue].map(|l| (l, l.label().to_string()));
     if let Some(l) = select(ui, "dg page look", b, g.base.look.label(), &items, &g.base.look, theme::DG_FIELD_TEXT, theme::DG_SELECT_PAD, None, m) {
         g.base.look = l;
     }

@@ -53,7 +53,7 @@ fn every_design_draws_its_sample() {
                     let mut data = run(samples::table(&d.table).unwrap(), sample_use(&d.id)).unwrap_or_else(|e| panic!("{}: {e}", d.id));
                     let (say, _) = words(&data);
                     assert!(!say.is_empty(), "{}", d.id);
-                    for (look, dark) in [(designs::LookKind::App, false), (designs::LookKind::App, true), (designs::LookKind::RoyalBlue, false)] {
+                    for (look, dark) in [(designs::LookKind::App, false), (designs::LookKind::App, true), (designs::LookKind::Blue, false)] {
                         if let Some(micro_parquet::charts::extended::Drawing::G(g)) = &mut data.own {
                             g.look = look;
                         }
@@ -144,7 +144,7 @@ fn a_design_of_mine_is_kept_read_and_deleted_and_a_damaged_file_is_passed_over()
     use micro_parquet::designs::gallery::{forget, keep, mine};
     let dir = std::env::temp_dir().join(format!("designs-mine-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let u = DesignUse { look: designs::LookKind::RoyalBlue, ..sample_use("packed") };
+    let u = DesignUse { look: designs::LookKind::Blue, ..sample_use("packed") };
     let a = keep(&dir, "My balls", &u).unwrap();
     assert_eq!(keep(&dir, "My balls", &u).unwrap(), a, "the same design is kept once");
     let b = keep(&dir, "My balls", &sample_use("wall")).unwrap();

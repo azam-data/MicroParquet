@@ -262,7 +262,7 @@ fn designs_write_the_pictures() {
         r.app.design_to_dashboard(made).expect("a card");
         save(&mut r, "dashboard");
         gallery(&mut r, GalleryTab::Pages);
-        r.app.shell6.gallery.base.look = LookKind::RoyalBlue;
+        r.app.shell6.gallery.base.look = LookKind::Blue;
         press(&mut r, words::ADD_PAGE);
         save(&mut r, "page-blue");
         r.app.dashboard_ui.v6.menu = Some(crate::ui::v6::dashboard_menus::Menu::Templates);

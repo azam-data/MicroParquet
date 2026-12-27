@@ -327,7 +327,7 @@ impl MicroParquetApp {
 /// What the change to a design did, for Undo and the step log.
 pub(crate) fn change_label(was: &DesignUse, now: &DesignUse) -> String {
     if was.look != now.look {
-        return format!("Design look: {}", if now.look == LookKind::RoyalBlue { LookKind::RoyalBlue.label() } else { LookKind::App.label() });
+        return format!("Design look: {}", if now.look == LookKind::Blue { LookKind::Blue.label() } else { LookKind::App.label() });
     }
     if was.only != now.only {
         return match now.only.as_ref().filter(|o| !o.column.is_empty()) {

@@ -640,7 +640,7 @@
                 "date_col": "Open Date",
                 "design": {
                   "id": "packed",
-                  "look": "royal_blue",
+                  "look": "blue",
                   "only": {
                     "column": "Wing",
                     "value": "Main"
@@ -867,7 +867,7 @@
       "date_col": "Open Date",
       "design": {
         "id": "packed",
-        "look": "royal_blue",
+        "look": "blue",
         "only": {
           "column": "Wing",
           "value": "Main"
@@ -1790,7 +1790,7 @@
               "date_col": "Open Date",
               "design": {
                 "id": "packed",
-                "look": "royal_blue",
+                "look": "blue",
                 "only": {
                   "column": "Wing",
                   "value": "Main"
@@ -2642,7 +2642,7 @@
                       "date_col": "Open Date",
                       "design": {
                         "id": "packed",
-                        "look": "royal_blue",
+                        "look": "blue",
                         "only": {
                           "column": "Wing",
                           "value": "Main"
@@ -3865,7 +3865,7 @@
                       "date_col": "Open Date",
                       "design": {
                         "id": "packed",
-                        "look": "royal_blue",
+                        "look": "blue",
                         "only": {
                           "column": "Wing",
                           "value": "Main"

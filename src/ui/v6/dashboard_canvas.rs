@@ -227,8 +227,8 @@ impl MicroParquetApp {
         let p = ui.painter();
         p.add(shadow_sm(m).as_shape(rect, theme::DASH_CARD_RADIUS));
         let border = if (look.selected && look.author) || drop_target { c.accent } else { c.border };
-        // a Royal blue design fills its whole card, its title in white
-        let blue = design_of(item).filter(|u| u.look == LookKind::RoyalBlue).map(|u| Palette::of(u.look, m.dark));
+        // a blue design fills its whole card, its title in white
+        let blue = design_of(item).filter(|u| u.look == LookKind::Blue).map(|u| Palette::of(u.look, m.dark));
         let (fill, title_ink, grip_ink) = blue.map_or((c.surface, c.text, c.muted), |p| (colour(p.bg), colour(p.ink), colour(p.ink)));
         p.rect(rect, theme::DASH_CARD_RADIUS, fill, theme::line(border), egui::StrokeKind::Middle);
         if look.selected && look.author {
@@ -388,8 +388,8 @@ impl MicroParquetApp {
     pub(crate) fn dash_item_body(&mut self, child: &mut egui::Ui, page: &DashPage, item: &DashItem, resolved: &Result<Resolved, String>, default_unit: KpiUnit, tag: &str, m: &Mc, acts: &mut Vec<PageAct>) {
         let c = &m.c;
         let body = child.max_rect();
-        // a fault on a Royal blue card is written in the card's own ink
-        let bad = design_of(item).filter(|u| u.look == LookKind::RoyalBlue).map_or(m.bad, |u| colour(Palette::of(u.look, m.dark).ink));
+        // a fault on a blue card is written in the card's own ink
+        let bad = design_of(item).filter(|u| u.look == LookKind::Blue).map_or(m.bad, |u| colour(Palette::of(u.look, m.dark).ink));
         match &item.kind {
             DashItemKind::Text(t) => {
                 let family = if t.bold { theme::family_semibold() } else { egui::FontFamily::Proportional };

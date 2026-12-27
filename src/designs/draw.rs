@@ -72,20 +72,21 @@ const DARK: Palette = Palette {
     seq: ["#1C3350", "#25508A", "#3B7BCB", "#77B0F8", "#CFE3FF"],
     on: "#08172B",
 };
+/// Softer than the sample's royal blue (#133B7C), which the owner found harsh (27 Dec 2026).
 const BLUE: Palette = Palette {
-    bg: "#133B7C",
+    bg: "#3B5680",
     ink: "#FFFFFF",
-    ink2: "#D6E4F8",
-    mut_: "#AFC7EA",
-    grid: "#2B5597",
-    soft: "#3C68AD",
-    land: "#214C90",
-    edge: "#133B7C",
-    s: ["#FFFFFF", "#6FD9C6", "#FFC857", "#FF9A8B", "#C7B6FF", "#7CC4FF", "#E9C28B", "#A9BEDD"],
-    bad: "#FF9A8B",
-    hi: "#FFC857",
-    seq: ["#244F93", "#3F72BC", "#74A4E4", "#B3D2FA", "#FFFFFF"],
-    on: "#133B7C",
+    ink2: "#DCE6F4",
+    mut_: "#BCCBE0",
+    grid: "#516B94",
+    soft: "#6580A8",
+    land: "#466289",
+    edge: "#3B5680",
+    s: ["#FFFFFF", "#8FDCCB", "#FFD27F", "#FFB0A3", "#D3C6FF", "#9BD0FF", "#EBCDA0", "#BCCBE0"],
+    bad: "#FFB0A3",
+    hi: "#FFD27F",
+    seq: ["#4B6893", "#6C8BB8", "#9BB6DC", "#C9DAF1", "#FFFFFF"],
+    on: "#3B5680",
 };
 
 thread_local! {
@@ -101,7 +102,7 @@ pub fn colour(hex: &str) -> Color32 {
 impl Palette {
     pub fn of(look: LookKind, dark: bool) -> &'static Palette {
         match (look, dark) {
-            (LookKind::RoyalBlue, _) => &BLUE,
+            (LookKind::Blue, _) => &BLUE,
             (LookKind::App, true) => &DARK,
             (LookKind::App, false) => &LIGHT,
         }
@@ -227,7 +228,7 @@ impl DesignDrawing {
         let p = Palette::of(self.look, dark);
         let mut out = ChartLayout::blank(rect, colour(p.bg));
         out.dark = dark;
-        if self.look == LookKind::RoyalBlue {
+        if self.look == LookKind::Blue {
             out.prims.push(Prim::Rect { rect, fill: colour(p.bg), round: [6.0; 4] });
         }
         if self.figure {

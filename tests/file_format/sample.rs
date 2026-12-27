@@ -131,7 +131,7 @@ fn chart_recipe() -> RecipeUse {
 }
 
 fn design() -> DesignUse {
-    DesignUse { id: "packed".into(), picks: vec![DesignPick { role: "n".into(), column: "Branch".into() }], only: Some(OnlyRows { column: "Wing".into(), value: "Main".into() }), look: LookKind::RoyalBlue }
+    DesignUse { id: "packed".into(), picks: vec![DesignPick { role: "n".into(), column: "Branch".into() }], only: Some(OnlyRows { column: "Wing".into(), value: "Main".into() }), look: LookKind::Blue }
 }
 
 fn extended() -> SavedExtendedChart {

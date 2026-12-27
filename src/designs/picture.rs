@@ -15,10 +15,10 @@ use std::sync::Arc;
 /// The page is laid out at this size and made smaller to fit its place: the small picture of the list, and the large one.
 const SMALL: Vec2 = vec2(400.0, 250.0);
 pub const LARGE: Vec2 = vec2(1130.0, 700.0);
-/// The page's own ground: light, dark, and under the Royal blue cards.
+/// The page's own ground: light, dark, and under the blue cards.
 const GROUND_LIGHT: &str = "#EEF2F7";
 const GROUND_DARK: &str = "#0B1117";
-const GROUND_BLUE: &str = "#0E2F66";
+const GROUND_BLUE: &str = "#2E4569";
 /// Around a card's content, and the room its heading takes.
 const PAD: f32 = 14.0;
 const HEAD: f32 = 26.0;
@@ -34,7 +34,7 @@ pub struct Shown {
 
 pub fn ground(look: LookKind, dark: bool) -> Color32 {
     colour(match (look, dark) {
-        (LookKind::RoyalBlue, _) => GROUND_BLUE,
+        (LookKind::Blue, _) => GROUND_BLUE,
         (_, true) => GROUND_DARK,
         _ => GROUND_LIGHT,
     })
