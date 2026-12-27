@@ -39,6 +39,9 @@ Projects saved by any earlier test build are refused with a plain message. That 
 - [ ] **A file with several month-ends:** Balance shows the last date only, and says so. With Month-Year in Rows, each month has its own balance.
 - [ ] Copy Table and Export ▾ ▸ Copy rich table: paste both into Excel. Same numbers.
 - [ ] Right-click a pivot's tab: Duplicate view makes a copy; Re-run with changes opens the dialog filled in.
+- [ ] In that dialog press Bigger preview, then Show fields. Pop out opens its own window; Dock brings it back.
+- [ ] Open an old project with a "Group/Pivot" or "+Math" step, press Edit on the step: the preview shows the result; Save step changes it in place.
+- [ ] Data ▸ View ▸ Chart panel, then Chart forms… and a form: the Chart window opens. Try Bigger chart and Open as chart tab.
 
 ## 6. Visuals and KPIs
 - [ ] + New Visual: branch on X, Balance on Y1, the rate on Y2: bars with a line, the rate on the right side.

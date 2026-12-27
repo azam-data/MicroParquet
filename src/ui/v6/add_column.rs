@@ -29,7 +29,7 @@ fn heading(kind: CommandId) -> &'static str {
 }
 
 pub(crate) struct Ink {
-    surface: egui::Color32,
+    pub(crate) surface: egui::Color32,
     elevated: egui::Color32,
     canvas: egui::Color32,
     pub(crate) border: egui::Color32,

@@ -632,14 +632,8 @@ pub const MEASURE_TEST_W: f32 = 90.0;
 pub const MEASURE_VALUE_W: f32 = 130.0;
 pub const MEASURE_DAYCOUNT_W: f32 = 240.0;
 pub const MODEL_LIST_LINES: usize = 8;
-pub const DIALOG_W_PIVOT: f32 = 720.0;
-pub const DIALOG_W_PIVOT_CONVERT: f32 = 520.0;
 // The pivot builder (Phase 4 V1), after docs/design/Pivot.dc.html.
 pub const DIALOG_W_PIVOT_BUILDER: f32 = 1100.0;
-pub const DIALOG_MIN_W_PIVOT_BUILDER: f32 = 700.0;
-/// U2: the builder opens as wide as the window allows, up to this (a laptop at 125% is about 1,230 pt wide), so the preview
-/// has the room; `DIALOG_W_PIVOT_BUILDER` stays the base other dialogs are sized from.
-pub const DIALOG_W_PIVOT_BUILDER_OPEN: f32 = 1600.0;
 /// U2: the four areas sit in one row when each plain area gets at least this; Values gets `PIVOT_VALUES_SHARE` times as much.
 pub const PIVOT_AREA_ONE_ROW_MIN_W: f32 = 170.0;
 pub const PIVOT_VALUES_SHARE: f32 = 1.5;
@@ -647,9 +641,6 @@ pub const PIVOT_VALUES_SHARE: f32 = 1.5;
 pub const PIVOT_PLAIN_AREAS: f32 = 3.0;
 /// U2 checks: the share of the window the pivot preview is at least as wide as.
 pub const PIVOT_PREVIEW_MIN_SHARE: f32 = 0.55;
-pub const PIVOT_FIELDS_W: f32 = 240.0;
-/// The field list takes at most this share of the dialog's width.
-pub const PIVOT_FIELDS_MAX_SHARE: f32 = 0.35;
 pub const PIVOT_FIELD_ROW_H: f32 = 28.0;
 pub const PIVOT_BADGE_W: f32 = 26.0;
 pub const PIVOT_BADGE_H: f32 = 18.0;
@@ -661,9 +652,6 @@ pub const PIVOT_PREVIEW_ROW_H: f32 = 28.0;
 pub const PIVOT_PREVIEW_LABEL_W: f32 = 190.0;
 pub const PIVOT_POPUP_W: f32 = 300.0;
 pub const PIVOT_POPUP_LIST_H: f32 = 220.0;
-pub const PIVOT_COMBO_W: f32 = 130.0;
-/// The pivot's Layout box ("Nested (Excel style)").
-pub const PIVOT_COMBO_LAYOUT_W: f32 = 160.0;
 pub const PIVOT_COMBO_AGG_W: f32 = 104.0;
 /// The aggregation box of a value that has a time aggregation ("Period amount (YTD balance)").
 pub const PIVOT_COMBO_TIME_W: f32 = 196.0;
@@ -677,8 +665,6 @@ pub const PIVOT_AGG_LIST_H: f32 = 460.0;
 pub const PIVOT_AGG_LIST_MARGIN: f32 = 24.0;
 pub const PIVOT_AGG_LIST_MIN_H: f32 = 120.0;
 pub const PIVOT_COMBO_WEIGHT_W: f32 = 120.0;
-pub const PIVOT_COMBO_SORT_W: f32 = 210.0;
-pub const PIVOT_FOOTER_BUTTONS_W: f32 = 250.0;
 pub const PIVOT_GAP: f32 = 12.0;
 /// How much of the warning colour tints a downgrade in the CL migration matrix (green uses `success_soft`).
 pub const SHADE_AMBER_STRENGTH: f32 = 0.22;
@@ -1854,6 +1840,8 @@ pub use crate::ui::theme_slides::*;
 pub use crate::ui::theme_dashboard::*;
 /// The Sources and next month page sizes (`SRC_*`).
 pub use crate::ui::theme_sources::*;
+/// The older builders (chart window, pivot builder, group and summarise).
+pub use crate::ui::theme_builders::*;
 /// v6 D6: the Data page body sizes (`DP_*`).
 pub use crate::ui::theme_controls::*;
 pub use crate::ui::theme_dialog::*;

@@ -12,6 +12,7 @@
 use crate::ui::chart::ChartRects;
 use crate::ui::filter::picker_selection;
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use crate::ui::value_picker::{picker_body_single, picker_body_with, picker_order, PickerPanel};
 use micro_parquet::charts::spec::ChartSpec;
 use micro_parquet::dates::{DateFieldRef, DatePart};
@@ -216,7 +217,7 @@ impl MicroParquetApp {
         };
 
         let n = spec.filters.len();
-        let h = egui::CollapsingHeader::new(format!("{} ({})", FILTERS_TITLE, n)).id_salt("chart_filters").show(ui, |ui| {
+        let h = kit::fold(ui, "chart_filters", &format!("{} ({})", FILTERS_TITLE, n), |ui| {
             ui.add(egui::Label::new(egui::RichText::new("Tick the values the chart keeps. The tab is not changed.").size(theme::TEXT_LABEL).color(tk.muted)).wrap());
             // ---- the category, the series and the panels
             for (label, key) in &fields {
@@ -412,7 +413,7 @@ impl MicroParquetApp {
                 }
             }
         });
-        rects.fields.push((FILTERS_TITLE.to_string(), h.header_response.rect));
+        rects.fields.push((FILTERS_TITLE.to_string(), h));
         if let Some(i) = remove {
             let gone = FieldKey::of_condition(&spec.filters[i]);
             spec.filters.remove(i);

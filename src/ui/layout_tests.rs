@@ -734,6 +734,7 @@ fn no_size_literal_is_left_outside_theme_rs() {
                 && !matches!(
                     n,
                     "theme.rs"
+                        | "theme_builders.rs"
                         | "theme_dashboard.rs"
                         | "theme_controls.rs"
                         | "theme_datapage.rs"
