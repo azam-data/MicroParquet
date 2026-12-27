@@ -99,6 +99,34 @@ Pivot.Add(\"Fees by city\", \"Fees\", rows = [\"City\"], values = [{field = \"Fe
 Visual.Add(\"Fee chart\", \"Fees\", category = \"City\", value = \"Fee\", agg = \"Sum\")
 ";
 
+/// What a trained model is told: the same rules in fewer words, as the examples it learned from show the rest.
+const SHORT_RULES: &str = "You work inside a data app. A person asks for something and you do it by sending commands to the app. The app does all the calculating; you never work out a number yourself.
+
+1. Look up the commands you need with look_up, all in one go.
+2. Send them with submit, one per line, in the order they run. If the app answers with an error, fix it and submit again.
+3. Use ask_user, and send no commands, when a needed fact is missing: no column holds it, a word such as good has no rule, the table does not have the period to compare with, or a data app can't do it. Never put another column in its place and never invent a rule. When the names and values are given, do not ask.
+
+Rules:
+- Do all of what was asked and nothing more. Use names letter for letter.
+- Table., Text., Check. and Bank. commands change the open table; their first argument is Prev. Model., Measure., Pivot., Visual. and Kpi. commands leave the rows alone and have no Prev.
+- Table.SelectColumns lists every column that stays. An Edit command repeats the settings that stay.
+- An average interest rate is weighted by the balance.
+- Totals by group as a table: Table.Sql on self, with AS for each name. A pivot, chart or measure with a name of its own: Pivot.Add, Visual.Add, Measure.Add.
+- In a measure, leave kind out unless the person names one.
+";
+
+/// How much the model is told before the request.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Told {
+    /// Rules with examples, and a line about each command: for a model nobody has trained.
+    All,
+    /// Short rules and the commands' names: what the training examples are written with.
+    Short,
+}
+
+/// Commands kept for files of older versions. A trained model is not shown them.
+const OLD: &[&str] = &["Table.FilterColumn", "Table.Group"];
+
 /// Pages a look-up names but this trial's project does not have.
 fn in_trial(c: &CommandGuide) -> bool {
     !["Dashboard.", "Report.", "Slides."].iter().any(|p| c.name.starts_with(p)) && c.name != "Table.Python"
@@ -108,11 +136,34 @@ fn every_command() -> impl Iterator<Item = &'static CommandGuide> {
     steps_lang::commands().chain(guide_pages::all_commands().iter()).filter(|c| in_trial(c))
 }
 
-fn system(world: &World, task: &Task) -> anyhow::Result<String> {
-    let mut s = String::from(RULES);
-    s.push_str("\nThe commands (look one up before you use it):\n");
-    for c in every_command() {
-        s.push_str(&format!("{}: {}\n", c.name, c.about.split(". ").next().unwrap_or_default().trim_end_matches('.')));
+/// The commands by page, names only.
+fn names() -> String {
+    let mut pages: Vec<(&str, Vec<&str>)> = Vec::new();
+    for c in every_command().filter(|c| !OLD.contains(&c.name)) {
+        let Some((page, name)) = c.name.split_once('.') else { continue };
+        match pages.iter_mut().find(|p| p.0 == page) {
+            Some(p) => p.1.push(name),
+            None => pages.push((page, vec![name])),
+        }
+    }
+    pages.iter().map(|(page, names)| format!("{page}. {}\n", names.join(", "))).collect()
+}
+
+pub fn system(world: &World, table: &str, before: &str, told: Told) -> anyhow::Result<String> {
+    let mut s = String::new();
+    match told {
+        Told::All => {
+            s.push_str(RULES);
+            s.push_str("\nThe commands (look one up before you use it):\n");
+            for c in every_command() {
+                s.push_str(&format!("{}: {}\n", c.name, c.about.split(". ").next().unwrap_or_default().trim_end_matches('.')));
+            }
+        }
+        Told::Short => {
+            s.push_str(SHORT_RULES);
+            s.push_str("\nThe commands, by page:\n");
+            s.push_str(&names());
+        }
     }
     s.push_str("\nToday is 30 June 2026. The tables in the project:\n");
     for t in &world.tables {
@@ -120,10 +171,10 @@ fn system(world: &World, task: &Task) -> anyhow::Result<String> {
         let cols: Vec<String> = df.get_columns().iter().map(|c| format!("{} ({})", c.name(), kind(c.dtype()))).collect();
         s.push_str(&format!("{}: {}\n", t.name, cols.join(", ")));
     }
-    let open = world.table(task.table)?;
+    let open = world.table(table)?;
     s.push_str(&format!("\nThe open table is {}. Its first rows:\n{}\n", open.name, open.sample));
-    if !task.before.is_empty() {
-        s.push_str(&format!("\nAlready made in the project:\n{}\n", task.before));
+    if !before.is_empty() {
+        s.push_str(&format!("\nAlready made in the project:\n{before}\n"));
     }
     Ok(s)
 }
@@ -140,7 +191,7 @@ fn kind(t: &polars::prelude::DataType) -> &'static str {
 
 /// A command's guide text. The many settings of a page command that the guide only names are put on one line, as the model
 /// needs their names and defaults, not a sentence about each.
-fn look_up(names: &[String]) -> String {
+pub fn look_up(names: &[String]) -> String {
     let mut out = String::new();
     for n in names {
         match every_command().find(|c| c.name.eq_ignore_ascii_case(n.trim().trim_end_matches("()"))) {
@@ -166,13 +217,28 @@ fn look_up(names: &[String]) -> String {
     if out.is_empty() { "Give at least one command name.".into() } else { out }
 }
 
-fn tools() -> Value {
+pub fn tools() -> Value {
     let tool = |name: &str, about: &str, arg: &str, schema: Value| json!({"type": "function", "function": {"name": name, "description": about, "parameters": {"type": "object", "properties": {arg: schema}, "required": [arg]}}});
     json!([
         tool("look_up", "Shows the arguments and an example of one or more commands.", "commands", json!({"type": "array", "items": {"type": "string"}, "description": "Command names, such as Table.Filter"})),
         tool("submit", "Sends commands to the app. The app runs them, or says what is wrong.", "commands", json!({"type": "string", "description": "Full commands with their arguments, one per line, such as Table.Round(Prev, \"Fee\", 2)"})),
         tool("ask_user", "Asks the person a question when the request can't be done as it stands.", "question", json!({"type": "string"})),
     ])
+}
+
+/// What the model gets back for commands the app did not take. The app can see which commands were tried, so it sends the guide
+/// of any the model has not read.
+pub fn refused(why: &str, text: &str, looked_up: &mut Vec<String>) -> String {
+    let mut unread: Vec<String> = every_command().filter(|c| names_command(text, c.name) && !looked_up.iter().any(|l| l == c.name)).map(|c| c.name.to_string()).collect();
+    unread.truncate(3);
+    looked_up.extend(unread.iter().cloned());
+    let help = if unread.is_empty() { String::new() } else { format!("\n\nHow to write it:\n{}", look_up(&unread)) };
+    format!("The app did not take it. {why}{help}")
+}
+
+/// The commands `text` uses, in the order of the guide.
+pub fn used(text: &str) -> Vec<String> {
+    every_command().filter(|c| names_command(text, c.name)).map(|c| c.name.to_string()).collect()
 }
 
 /// Whether `text` holds the command `name` itself, not a longer name that starts the same.
@@ -193,10 +259,10 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 }
 
 /// Puts one request to the model on `port` and grades what it did.
-pub fn ask(world: &World, port: u16, task: &Task) -> anyhow::Result<Record> {
+pub fn ask(world: &World, port: u16, task: &Task, told: Told) -> anyhow::Result<Record> {
     let start = if task.before.is_empty() { Pages::default() } else { world.submit(task.table, &Pages::default(), task.before)?.pages };
     let want: Option<Outcome> = if task.answer.is_empty() { None } else { Some(world.submit(task.table, &start, task.answer)?) };
-    let mut messages = vec![json!({"role": "system", "content": system(world, task)?}), json!({"role": "user", "content": task.ask})];
+    let mut messages = vec![json!({"role": "system", "content": system(world, task.table, task.before, told)?}), json!({"role": "user", "content": task.ask})];
     let mut r = Record { id: task.id, area: task.area.into(), ask: task.ask.into(), end: End::GaveUp, note: String::new(), sent: vec![], errors: vec![], looked_up: vec![], replies: vec![], seconds: 0.0, read_tokens: 0, read_ms: 0.0, written_tokens: 0, written_ms: 0.0 };
     let started = Instant::now();
     'turns: for _ in 0..TURNS {
@@ -263,12 +329,7 @@ pub fn ask(world: &World, port: u16, task: &Task) -> anyhow::Result<Record> {
                             if r.sent.len() >= TRIES {
                                 break 'turns;
                             }
-                            // the app can see which commands were tried, so it sends the guide of any the model has not read
-                            let mut unread: Vec<String> = every_command().filter(|c| names_command(&text, c.name) && !r.looked_up.iter().any(|l| l == c.name)).map(|c| c.name.to_string()).collect();
-                            unread.truncate(3);
-                            r.looked_up.extend(unread.iter().cloned());
-                            let help = if unread.is_empty() { String::new() } else { format!("\n\nHow to write it:\n{}", look_up(&unread)) };
-                            format!("The app did not take it. {e}{help}")
+                            refused(&e, &text, &mut r.looked_up)
                         }
                     }
                 }
@@ -282,6 +343,6 @@ pub fn ask(world: &World, port: u16, task: &Task) -> anyhow::Result<Record> {
 }
 
 /// How long the shared part of the prompt is, for the report.
-pub fn prompt_size(world: &World, task: &Task) -> anyhow::Result<usize> {
-    Ok(system(world, task)?.chars().count())
+pub fn prompt_size(world: &World, task: &Task, told: Told) -> anyhow::Result<usize> {
+    Ok(system(world, task.table, task.before, told)?.chars().count())
 }

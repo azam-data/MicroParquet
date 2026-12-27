@@ -23,3 +23,16 @@ Right out of 100: Qwen3.5-9B 71, Qwen3.5-4B 64, MiniCPM5-2B 45. Wrong but taken 
 - **Right numbers under another name are counted apart,** neither right nor wrong.
 - **50 new requests**, scored apart from the old 100. The kinder reader and the instructions were written from the misses in the old 100, so only the new 50 show what a new request would get.
 - **Three corrections to the trial:** the answer to request 52 used a HAVING filter that the app's SQL got wrong; Amount_Text in the Import table was read as a number, so there was nothing to turn into one; a pivot with nothing across the top is no longer marked wrong for its right-hand total setting.
+
+## Training, round 1
+
+The second run gave 73% for both the 4B and the 9B. The owner chose to train the 4B, in rounds, until it is dependable.
+
+- **"Dependable" is taken as** about 90% right on requests the model has never seen, and no more than about 3% wrong but taken by the app. This line is a proposal, not the owner's.
+- **100 new test requests on other tables** (`unseen.rs`) judge every round. They are never trained on, and nothing is tuned to them. The untrained 4B answers the same 100 for comparison.
+- **The examples are made by code, not by another model:** 6,000 requests on 96 made-up projects, with the kinds of request and faults seen in runs 1 and 2 (totals as a table, rates weighted by balance, asking when a fact is missing). The app runs every answer before it is used; about 1% are dropped. For about 640 a second way of doing the same must give the same rows; the others rest on the template being right.
+- **One way of working is taught:** look up all the commands at once, submit, stop. About 1 in 18 examples shows a mistake and the app's error, so that the model learns to correct itself. The mistake itself is not taught.
+- **Shorter instructions for the trained model.** The examples carry the rest, and each request is read faster. The untrained model keeps the long ones.
+- **LoRA (rank 16) with plain transformers and peft, own loop.** It could be tried here without a graphics card; Unsloth could not. The model's own weights stay in fp16, as the T4 has no bf16: over two examples the 4B's largest value was 122, far from fp16's limit of 65,504. If the card still gives broken numbers the script says so and uses bf16.
+- **Trained by the clock:** the script measures its speed and takes as many examples as fit in 2.5 hours, since a free session ends after about 4 hours 20 minutes.
+- **The finished file is made like the untrained one** (Q4_K_M, with the same published table of which weights matter), so the two compare fairly.

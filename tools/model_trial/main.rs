@@ -1,10 +1,11 @@
-//! The local-model trial (session 1 of the plan): 150 made-up requests put to an untrained model, graded by the app's own
-//! reader and engine. A tool for the trial only: it is not part of either app. How to run it: tools/model_trial/README.md.
+//! The local-model trial (session 1 of the plan): 250 made-up requests put to a small model, graded by the app's own
+//! reader and engine, and the examples the model is trained on. A tool for the trial only: it is not part of either app. How to run it: tools/model_trial/README.md.
 
 mod chat;
 mod forgive;
 mod grade;
 mod guard;
+mod lessons;
 mod report;
 mod tables;
 mod tasks;
@@ -12,7 +13,7 @@ mod unseen;
 mod world;
 
 use anyhow::{bail, Context};
-use chat::Record;
+use chat::{Record, Told};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,8 @@ use tasks::Task;
 use world::{Pages, World};
 
 const USAGE: &str = "model_trial check
-model_trial run <folder> <port> <model name> [how many requests]
+model_trial run <folder> <port> <model name> <all|short> <every|unseen> [how many requests]
+model_trial lessons <folder>
 model_trial report <folder>";
 
 /// The requests that share one set of tables.
@@ -71,7 +73,7 @@ fn check() -> anyhow::Result<()> {
             }
         }
         if let Some(t) = tasks.first() {
-            println!("{} requests, {} with a right answer, {} where it should ask. The model reads about {} characters first.", tasks.len(), done.len(), tasks.iter().filter(|t| t.answer.is_empty()).count(), chat::prompt_size(world, t)?);
+            println!("{} requests, {} with a right answer, {} where it should ask. The model reads about {} characters first.", tasks.len(), done.len(), tasks.iter().filter(|t| t.answer.is_empty()).count(), chat::prompt_size(world, t, Told::All)?);
         }
     }
     for p in forgive::problems() {
@@ -95,7 +97,7 @@ pub fn read_records(path: &Path) -> anyhow::Result<Vec<Record>> {
 }
 
 /// Asks what is not answered yet, and saves each answer as soon as it is graded.
-fn run(folder: &Path, port: u16, name: &str, first: usize, most: usize) -> anyhow::Result<()> {
+fn run(folder: &Path, port: u16, name: &str, told: Told, first: usize, most: usize) -> anyhow::Result<()> {
     let parts = load()?;
     let tasks: Vec<(&World, &Task)> = parts.iter().flat_map(|p| p.tasks.iter().map(|t| (&p.world, t))).filter(|(_, t)| t.id >= first).collect();
     let path = folder.join(format!("answers-{name}.jsonl"));
@@ -117,7 +119,7 @@ fn run(folder: &Path, port: u16, name: &str, first: usize, most: usize) -> anyho
     let order = (0..tasks.len()).map(|i| i * step % tasks.len());
     let left: Vec<&(&World, &Task)> = order.filter_map(|i| tasks.get(i)).take(most).filter(|(_, t)| !have.contains(&t.id)).collect();
     for (i, (world, t)) in left.iter().enumerate() {
-        let r = chat::ask(world, port, t)?;
+        let r = chat::ask(world, port, t, told)?;
         println!("{}/{}  {:<16} {:>5.1}s  {}", i + 1, left.len(), format!("{:?}", r.end), r.seconds, t.ask.chars().take(70).collect::<String>());
         writeln!(file, "{}", serde_json::to_string(&r)?)?;
         file.flush()?;
@@ -135,11 +137,26 @@ fn main() -> anyhow::Result<()> {
     match arg(0) {
         Some("run") => {
             let port = arg(2).and_then(|p| p.parse().ok()).with_context(|| USAGE)?;
-            let most = match arg(4) {
+            let told = match arg(4) {
+                Some("all") => Told::All,
+                Some("short") => Told::Short,
+                _ => bail!("{USAGE}"),
+            };
+            let first = match arg(5) {
+                Some("every") => 1,
+                Some("unseen") => tasks::FIRST_UNSEEN,
+                _ => bail!("{USAGE}"),
+            };
+            let most = match arg(6) {
                 Some(n) => n.parse().context("How many requests must be a whole number.")?,
                 None => usize::MAX,
             };
-            run(&folder, port, arg(3).with_context(|| USAGE)?, 1, most)
+            run(&folder, port, arg(3).with_context(|| USAGE)?, told, first, most)
+        }
+        Some("lessons") => {
+            let parts = load()?;
+            let trial: Vec<&str> = parts.iter().flat_map(|p| p.tasks.iter().map(|t| t.ask)).collect();
+            lessons::write(&folder, &trial)
         }
         Some("report") => report::write(&folder),
         _ => bail!("{USAGE}"),

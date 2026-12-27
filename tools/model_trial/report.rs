@@ -2,6 +2,7 @@
 
 use crate::chat::{End, Record};
 use crate::read_records;
+use crate::tasks::FIRST_UNSEEN;
 use anyhow::Context;
 use std::path::Path;
 
@@ -12,9 +13,6 @@ fn percent(n: usize, of: usize) -> String {
 fn is_right(r: &Record) -> bool {
     matches!(r.end, End::Right | End::RightAfterFix)
 }
-
-/// Requests from here on were added after the first run, so nothing was tuned to them.
-const FIRST_NEW: usize = 101;
 
 fn middle(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
@@ -31,7 +29,7 @@ pub fn write(folder: &Path) -> anyhow::Result<()> {
         }
     }
     models.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut out = String::from("# Trial results\n\nMade-up requests put to untrained models, graded by the app's own code.\n\n| | ");
+    let mut out = String::from("# Trial results\n\nMade-up requests, graded by the app's own code. No model was trained on any of them. The app's side was improved from what went wrong in the earlier 150; nothing at all was tuned to the unseen 100.\n\n| | ");
     out.push_str(&models.iter().map(|m| m.0.as_str()).collect::<Vec<_>>().join(" | "));
     out.push_str(&format!(" |\n|---|{}\n", "---:|".repeat(models.len())));
     let mut row = |title: &str, f: &dyn Fn(&[Record]) -> String| {
@@ -40,12 +38,15 @@ pub fn write(folder: &Path) -> anyhow::Result<()> {
     row("Requests answered", &|r| r.len().to_string());
     row("**Right in all**", &|r| format!("**{}**", percent(r.iter().filter(|x| is_right(x)).count(), r.len())));
     row("Right numbers, other name or setting", &|r| r.iter().filter(|x| x.end == End::OtherName).count().to_string());
-    let part = |r: &[Record], new: bool| {
-        let of: Vec<&Record> = r.iter().filter(|x| (x.id >= FIRST_NEW) == new).collect();
-        format!("{} of {}", of.iter().filter(|x| is_right(x)).count(), of.len())
+    let part = |r: &[Record], unseen: bool, yes: &dyn Fn(&Record) -> bool| {
+        let of: Vec<&Record> = r.iter().filter(|x| (x.id >= FIRST_UNSEEN) == unseen).collect();
+        if of.is_empty() { "-".into() } else { format!("{} of {}", of.iter().filter(|x| yes(x)).count(), of.len()) }
     };
-    row("Right in the 100 requests of the first run", &|r| part(r, false));
-    row("Right in the 50 new requests", &|r| part(r, true));
+    let took_wrong = |x: &Record| x.end == End::Wrong;
+    row("**Unseen requests: right**", &|r| part(r, true, &is_right));
+    row("**Unseen requests: wrong, and the app took it**", &|r| part(r, true, &took_wrong));
+    row("Earlier requests: right", &|r| part(r, false, &is_right));
+    row("Earlier requests: wrong, and the app took it", &|r| part(r, false, &took_wrong));
     let ends = [("Right the first time", End::Right), ("Right after the app sent an error", End::RightAfterFix), ("Wrong, and the app took it", End::Wrong), ("Asked when it need not", End::AskedNeedlessly), ("Gave up (nothing changed)", End::GaveUp)];
     for (title, end) in ends {
         row(title, &|r| r.iter().filter(|x| x.end == end).count().to_string());
