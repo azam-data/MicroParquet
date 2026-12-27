@@ -491,6 +491,7 @@ fn s3_write_the_pictures() {
         let p = bar(&r, "Projects").unwrap().center();
         r.step(vec![egui::Event::PointerMoved(p)]);
         r.click(p);
+        r.input.time = Some(r.input.time.unwrap_or(0.0) + 1.0);
         for _ in 0..4 {
             r.input.time = Some(r.input.time.unwrap_or(0.0) + 0.25);
             r.draw(2);
@@ -500,6 +501,7 @@ fn s3_write_the_pictures() {
         r.app.project.active = true;
         r.app.project.path = Some(r.app.paths.root_dir.join("ALCO Pack.mpproj"));
         r.app.open_viewer_copy();
+        r.input.time = Some(r.input.time.unwrap_or(0.0) + 1.0);
         for _ in 0..4 {
             r.input.time = Some(r.input.time.unwrap_or(0.0) + 0.25);
             r.draw(2);
