@@ -34,7 +34,9 @@ Summarises a table the way Excel's pivot does: the Rows you pick go down the sid
 3. Click a value chip for **Value Settings**: the calculation (Sum, Count, Count distinct, Average, Min, Max or W.Avg with its weight column), **Show Values As**, **Scale Unit** and decimals.
 4. Click a Rows or Columns chip to set its order (Natural, one of your lists, Tenor or by value; see [custom sort lists](custom-sort-lists.md)). Click a Filters chip to tick the values to keep. Rows not ticked are left out before anything is added up.
 5. Under **Options**: row totals, column totals, subtotals (two Rows fields or more) and a blank line after each group.
-6. Above the table: **Compact**, **Outline** or **Tabular** layout ([Nested layout](pivot-nested.md)), totals at the top or bottom, Expand / Collapse All, Repeat Labels, Data Bars, Heatmap and Sparklines.
+6. Above the table: **Compact**, **Outline** or **Tabular** layout ([Nested layout](pivot-nested.md)), totals at the top or bottom, Expand / Collapse All, Repeat Labels, Data Bars, Heatmap and Sparklines. The older pivot window can also be [popped out](pivot-popout.md).
+
+In that older window (right-click a pivot's tab, **Re-run with changes**) a date column has a **Date parts** line with "Add to Rows", "Add to Columns" and "Add to Filters". In a project, the aggregation box also has the group **Measures ›**, and a lookup field lists "(no match)" for keys the lookup does not have.
 7. Double-click a cell to open the rows behind it. **Export** writes Excel, CSV, Parquet, PDF or PowerPoint. **Send to Dashboard**, **Send to Report**, **Send to Slides** and **Promote to Chart** reuse the pivot.
 8. In a project that has a model, the field list also shows linked tables, calendar fields and **Measures** (see [Links between tabs](model-links.md), [Time intelligence](time-intelligence.md) and [Measures and ratios](measures-and-ratios.md)).
 

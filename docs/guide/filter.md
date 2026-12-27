@@ -31,7 +31,7 @@ Keeps or removes rows that meet one or more conditions (equals, greater than, be
 2. In "Filter rows" choose "Rows must meet": "all conditions (and)" or "any condition (or)".
 3. Pick a column, a condition and a value; click "+ Add condition" for more. For "equals", "does not equal", "is in list" and "is not in list" the value box is a picker: click "pick values" (or "3 of 42 selected") and tick the values from the column's own list, with the number of rows of each, counted over the whole tab as it stands before this filter. Use "Search values", "Select all listed" (the values on the list, or the search results, not the ones left off it) and "Clear"; "(blank)" is an entry of its own and adds the blank rows. One value stores "equals", several store "is in list" ("is not in list" when you started from "does not equal"). A value with a comma in it, such as "Khulna, West", is one value. A column with more than 1,000 values lists the 1,000 most frequent with the note "Showing 1,000 of N; search to find others"; the search looks through all of them.
 4. Under "Matching rows" choose "Keep them" or "Delete them".
-5. Under "Matching rows" choose "Keep them" or "Delete them".
+5. A Date or Date-time column also has **By**: Date, Year, Month-Year, Year-Quarter, Month, Quarter or Day name. A blank date does not meet a date condition. The chart's own "Filters on this chart" work the same way ([Chart](chart.md)).
 6. Click "Apply filter", or "Open in new tab".
 7. To change it later, click the filter chip above the table, or Edit on the step, then "Save filter". "Remove this condition" takes one condition out; removing the last one removes the filter.
 

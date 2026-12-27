@@ -5,7 +5,7 @@ One short note for each tool, in plain English. Most notes say what the tool doe
 ## Finding your way
 
 - **Rail (left):** Home, Data Studio, Data Model, Measures, Pivot Studio, Visuals Studio, KPI cards, Dashboard Studio, Report Studio and Slides. **Ask AI** at the foot opens the offline assistant.
-- **Data Studio tabs:** Home, Rows & Columns, Transform, Add Column, View and Share (MicroParquet also has Analyse, for the banking tools). In these notes "Data ▸ Share ▸ Export table" means: Data Studio, tab Share, menu Export table.
+- **Data Studio tabs:** Home, Rows & Columns, Transform, Add Column, Analyse, View and Share (Analyse holds the banking tools and is in MicroParquet only). In these notes "Data ▸ Share ▸ Export table" means: Data Studio, tab Share, menu Export table.
 - **Top bar:** Projects, Save, Undo, Redo, Search (Ctrl+K), theme and Settings.
 - **Ctrl+K** finds any command by name.
 - **Settings:** Display, Units, Calendar, As-of date, House colours, Sort lists, Toolbar & panels, Edition and About.
@@ -22,7 +22,7 @@ Ctrl+= , Ctrl+- and Ctrl+0 change the size of everything. So does the "App" zoom
 
 Money is shown in the unit and currency you choose ([Units and currency](units-and-currency.md)). Rates are in percent (9.5 means 9.5%). Shocks are in basis points. Dates in bank files are normally day/month/year.
 
-## Data and analysis
+## Data preparation
 
 - [Columns and types (types, Dr/Cr, masking)](schema-ingestion.md): how a file is read when you open it.
 - [Stack](stack.md): several files of the same layout, one under the other.
@@ -62,7 +62,44 @@ Money is shown in the unit and currency you choose ([Units and currency](units-a
 - [Python editor, Python charts and Python packages](python-editor.md): scripts as steps and charts, asking before a project runs Python, adding libraries offline.
 - [Assistant (offline help)](assistant.md): a side panel in every view that answers from this guide book, names its sections and never calculates; an optional local model.
 
-## The model
+## Treasury & ALM
+
+MicroParquet only: these are on Data ▸ Analyse.
+
+- [Maturity bucketer](maturity-bucketer.md): residual maturity buckets (SLP, LCR, your own).
+- [Rate profile](rate-profile.md): put a rate column into bands.
+- [Liquidity gap ladder](gap-ladder.md): inflows, outflows, net and cumulative gap by bucket, with limits.
+- [Behaviour profile](behaviour-profile.md): core and volatile parts of current and savings deposits, CPR and TDRR, saved as a dated file.
+- [IRRBB cash-flow ladder](irrbb-cashflow-ladder.md): dated cash flows in the 19 Bangladesh Bank IRRBB buckets, by currency.
+- [IRRBB (six scenarios)](irrbb-six-scenarios.md): ΔEVE, loss as a share of Tier 1, the outlier test and ΔNII in the six Bangladesh Bank scenarios.
+- [LCR / NSFR](lcr-nsfr.md): liquidity coverage and net stable funding ratios from GL balances, through a map file.
+- [Interest-rate shock / ΔNII](rate-shock-nii.md): one-year earnings sensitivity.
+- [Duration, DV01 and ΔEVE](duration-dv01-eve.md): economic-value sensitivity.
+- [FTP curve mapper](ftp-curve-mapper.md): funds-transfer-pricing rate, spread and margin.
+- [Yield curves](yield-curves.md): dated curves for FTP, edited and imported.
+
+## Loans & credit
+
+MicroParquet only.
+
+- [BB classified-loan provisioning](cl-provisioning.md): grade, base for provision and required provision.
+- [Classify by overdue](classify-by-overdue.md): the classification grade from the overdue period (BRPD 15/2024), with an override.
+- [CL-1 summary](cl1-summary.md): loans by category and grade group in the layout of a template, with an Excel export.
+- [IFRS 9 ECL](ifrs9-ecl.md): stage 1, 2 or 3 and the expected credit loss of each loan, with a summary against the regulatory provision.
+- [Limit utilisation](limit-utilisation.md): limit use, over-limit and undrawn commitment.
+- [Hygiene (dirty data / ghost) audit](hygiene-audit.md): ghost accounts, date, rate and balance problems.
+- [Period reconcile](period-reconcile.md): two-period variance and CL migration.
+- [CL migration matrix](cl-migration.md): last month's grade against this month's.
+
+### Islamic window
+
+- [Mudaraba profit distribution](mudaraba-profit-distribution.md): the Islamic window's weightage and PSR calculation, with parameters from a file.
+
+### Banking chart templates
+
+One note for each banking chart template: [gap ladder](chart-gap-ladder.md), [repricing gap](chart-repricing-gap.md), [NII bridge](chart-nii-bridge.md), [CL migration](chart-cl-migration.md), [classified trend](chart-classified-trend.md), [IRRBB scenarios](chart-irrbb-scenarios.md), [yield curves](chart-yield-curves.md), [LCR / NSFR](chart-lcr-nsfr.md), [ECL by stage](chart-ecl-by-stage.md), [deposit / loan mix](chart-deposit-mix.md), [rate profile](chart-rate-profile.md), [behaviour profile](chart-behaviour-profile.md), [data quality](chart-data-quality.md).
+
+## The model (Phase 9)
 
 - [Pivot builder in its own window](pivot-popout.md): Pop out the pivot dialog to a window of its own, with a larger preview; the same state, never a copy.
 - [Nested pivot layout](pivot-nested.md): Excel's Compact form: one "Row Labels" column, bold subtotals on the parent lines, indented children.
@@ -74,7 +111,7 @@ Money is shown in the unit and currency you choose ([Units and currency](units-a
 - [Measures and ratios](measures-and-ratios.md): named measures, CASA ratio, ADR, yield, cost of funds and NIM with a day count; rename a measure and everything follows.
 - [A monthly model, start to finish](monthly-model.md): one worked project and the monthly routine.
 
-## Dashboards and reports
+## Dashboards and reports (Phase 10)
 
 - [Dashboards](dashboards.md): pages of charts, pivots and cards that read the project's tabs.
 - [KPI cards](dashboard-kpi-cards.md): one number for the as-of month, its change, limits and trend line.
