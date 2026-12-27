@@ -16,7 +16,7 @@ pub(crate) fn agg_choices(ui: &mut egui::Ui, numeric: bool, time_choices: bool, 
         return drawn;
     }
     if is_measure {
-        ui.label(egui::RichText::new("A named measure: edit it in Model \u{25b8} Measures\u{2026}").color(muted));
+        ui.label(egui::RichText::new("A named measure: edit it with Ctrl+K \u{25b8} Model measures").color(muted));
         return drawn;
     }
     for a in PivotAgg::all() {

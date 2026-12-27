@@ -103,7 +103,7 @@ fn w0_view_calendar_opens_the_settings_page_and_saves_by_real_clicks_at_three_si
         let mut rig = rig8("p8w0cal", ppp, w, h, book8());
         let what = rig.what.clone();
         menu_item(&mut rig, "View", "Calendar");
-        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::Calendar, "{what}: View ▸ Calendar… opens the page in Settings");
+        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::Calendar, "{what}: Settings \u{25b8} Calendar opens the page in Settings");
         let p = rig.draw(4);
         let r = assert_dialog_fits(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE, &what);
         assert_no_overlap(&dialog_texts(&mut rig, &p, r.window), &what);
@@ -255,7 +255,7 @@ fn w1_split_date_from_the_column_panel_and_the_edit_menu_by_real_clicks_at_three
         let month = p.boxes.iter().filter(|(t, b)| t == "Month" && b.top() > col_box.top()).map(|(_, b)| *b).last().unwrap_or_else(|| panic!("{what}: Month is listed under Not dates"));
         let p = click_rect(&mut rig, month);
         assert_eq!(rig.app.split_date.column, "Month", "{what}");
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("'Month' is text. Set it to Date in Schema & Ingestion (D/M/Y) first.")), "{what}: the message");
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("'Month' is text. Set it to Date in Columns and types (D/M/Y) first.")), "{what}: the message");
         let b = split_button(&rig, "Add");
         click_rect(&mut rig, b);
         assert_eq!(rig.app.active_tool, ActiveToolModal::SplitDate, "{what}: nothing is added for a text column");

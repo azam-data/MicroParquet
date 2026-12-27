@@ -523,7 +523,7 @@ impl MicroParquetApp {
                     );
                     ui.add_space(theme::SPACE_S);
                     if infos.is_empty() {
-                        let m = ui.add(egui::Label::new(egui::RichText::new("No data tab has a date link yet. Turn on the calendar and link a tab's date column in Model \u{25b8} Calendar\u{2026}.").color(tk.ink)).wrap());
+                        let m = ui.add(egui::Label::new(egui::RichText::new("No data tab has a date link yet. Turn on the calendar and link a tab's date column in Data Model \u{25b8} Calendar set-up.").color(tk.ink)).wrap());
                         rects.message = Some(m.rect);
                         return;
                     }
@@ -594,7 +594,7 @@ impl MicroParquetApp {
                 ui.add_space(theme::SPACE_S);
                 ui.label(egui::RichText::new("COLUMNS").size(theme::TEXT_LABEL).color(tk.muted).strong());
                 if tabs.is_empty() {
-                    let m = ui.add(egui::Label::new(egui::RichText::new("No data tab has a date link yet. Turn on the calendar and link a tab's date column in Model \u{25b8} Calendar\u{2026}.").color(tk.ink)).wrap());
+                    let m = ui.add(egui::Label::new(egui::RichText::new("No data tab has a date link yet. Turn on the calendar and link a tab's date column in Data Model \u{25b8} Calendar set-up.").color(tk.ink)).wrap());
                     rects.message = Some(m.rect);
                     return;
                 }

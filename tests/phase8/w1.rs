@@ -64,7 +64,7 @@ fn w1_a_datetime_column_gives_the_parts_of_its_date() {
 fn w1_a_text_date_column_and_a_name_that_exists_are_refused() {
     let df = date_tab();
     let e = run_steps("w1_text", &df, &[split("Open Text", &[DatePart::Year], CalendarSettings::default(), "")]).expect_err("text is refused");
-    assert!(format!("{e:#}").contains("'Open Text' is text. Set it to Date in Schema & Ingestion (D/M/Y) first."), "{e:#}");
+    assert!(format!("{e:#}").contains("'Open Text' is text. Set it to Date in Columns and types (D/M/Y) first."), "{e:#}");
     // a column called "Open Date Year" already
     let steps = vec![TransformStep::RenameColumn { old_name: "Branch".into(), new_name: "Open Date Year".into() }, split("Open Date", &[DatePart::Year, DatePart::Month], CalendarSettings::default(), "")];
     let e = run_steps("w1_clash", &df, &steps).expect_err("the name is taken");

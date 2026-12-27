@@ -22,7 +22,7 @@ pub(crate) fn ensure_date(mut lf: LazyFrame, col_name: &str) -> Result<LazyFrame
         DataType::Date => Ok(lf),
         DataType::Datetime(_, _) => Ok(lf.with_column(col(col_name).cast(DataType::Date))),
         other => bail!(
-            "Column '{}' is {}, not a date. Set it to a Date type in the Schema & Ingestion settings.",
+            "Column '{}' is {}, not a date. Set it to a Date type in the Columns and types window.",
             col_name,
             other
         ),
@@ -2522,7 +2522,7 @@ pub fn apply_ftp_dated_curves(
     let mut sorted: Vec<&crate::curves::YieldCurve> = curves.iter().collect();
     sorted.sort_by_key(|c| c.date);
     let Some(earliest) = sorted.first().copied() else {
-        bail!("There are no yield curves in portable_data/curves. Add a curve in Banking > Yield curves, dated on or before the deals' open dates.");
+        bail!("There are no yield curves in portable_data/curves. Add a curve in Data \u{25b8} Analyse \u{25b8} Treasury & ALM \u{25b8} Yield curves, dated on or before the deals' open dates.");
     };
     match mode {
         FtpCurveMode::Inline => bail!("FTP: this step uses the curve typed in it, not the curve store."),
@@ -2554,7 +2554,7 @@ pub fn apply_ftp_dated_curves(
             if n > 0 && !use_earliest_for_older {
                 let first = cnt.column("first")?.i32()?.get(0).and_then(|d| NaiveDate::from_ymd_opt(1970, 1, 1).and_then(|e| e.checked_add_signed(chrono::Duration::days(d as i64))));
                 bail!(
-                    "FTP: {} deal(s) were opened before the earliest yield curve ({}){}. Add an earlier curve in Banking > Yield curves, or use the earliest curve for older deals.",
+                    "FTP: {} deal(s) were opened before the earliest yield curve ({}){}. Add an earlier curve in Data \u{25b8} Analyse \u{25b8} Treasury & ALM \u{25b8} Yield curves, or use the earliest curve for older deals.",
                     n,
                     earliest.date,
                     first.map(|f| format!(", the oldest on {}", f)).unwrap_or_default()

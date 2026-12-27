@@ -706,7 +706,7 @@ impl MicroParquetApp {
                                 let list = if i == 0 { &charts } else { &tables };
                                 let r = crate::ui::kit::overlays::menu_button(ui, if i == 0 { "Add chart" } else { "Add table" }, |ui| {
                                     if list.is_empty() {
-                                        ui.label("None is open. Make one in the Report view first.");
+                                        ui.label("None is open. Make one in Report Studio first.");
                                     }
                                     for (key, title, chart) in list.iter().copied() {
                                         if ui.button(title).clicked() {

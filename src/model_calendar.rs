@@ -15,7 +15,7 @@ pub const CALENDAR_TITLE: &str = "Calendar";
 /// The Calendar column a date link joins to.
 pub const CALENDAR_DATE: &str = "Date";
 /// What the steps panel of the Calendar tab says.
-pub const CALENDAR_NOTE: &str = "This tab is made by the model calendar. Change it in Model \u{25b8} Calendar\u{2026}";
+pub const CALENDAR_NOTE: &str = "This tab is made by the model calendar. Change it in Data Model \u{25b8} Calendar set-up";
 /// The years a calendar may cover: whole years from 1 January to 31 December, so YTD and same period last year always have them.
 pub const MIN_YEAR: i32 = 1900;
 pub const MAX_YEAR: i32 = 2200;

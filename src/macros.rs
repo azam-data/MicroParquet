@@ -455,7 +455,7 @@ def _mp_amount(v, col, sign, acc, as_int=False):
                 break
     if marker is not None and sign == "Unset":
         raise ValueError(
-            f"Column '{col}' has Dr/Cr amounts. Choose 'Dr is +' or 'Cr is +' for it in Schema & Ingestion."
+            f"Column '{col}' has Dr/Cr amounts. Choose 'Dr is +' or 'Cr is +' for it in Columns and types."
         )
     s = _mp_strip_currency(s.strip())
     if s == "-":
@@ -571,7 +571,7 @@ fn py_escape(s: &str) -> String {
 /// Why the Python export is refused when columns are PII-masked.
 pub fn python_pii_refusal(masked_columns: &[String]) -> String {
     format!(
-        "Python export refused: column(s) {} are PII-masked. The app masks them with this install's secret key, which a Python script cannot reproduce, so the script would write the real names and account numbers. Remove the masks in Schema & Ingestion to export a script, or export the masked data from the app instead.",
+        "Python export refused: column(s) {} are PII-masked. The app masks them with this install's secret key, which a Python script cannot reproduce, so the script would write the real names and account numbers. Remove the masks in Columns and types to export a script, or export the masked data from the app instead.",
         masked_columns.join(", ")
     )
 }
@@ -736,7 +736,7 @@ pub fn generate_python_polars_code(
     // Reverse sign (Phase 11): the number columns flipped after typing, zero kept as zero.
     let flips: Vec<String> = ingestion.kept().filter(|c| c.reverse_sign).map(|c| py_escape(&c.name)).collect();
     if !flips.is_empty() {
-        py.push_str("# 2b2. Reverse the sign of columns (Schema & Ingestion, \"Reverse sign\")\n");
+        py.push_str("# 2b2. Reverse the sign of columns (Columns and types, \"Reverse sign\")\n");
         py.push_str("lf = lf.with_columns([\n");
         for n in &flips {
             py.push_str(&format!("    pl.when(pl.col(\"{n}\") == 0).then(pl.col(\"{n}\")).otherwise(-pl.col(\"{n}\")).alias(\"{n}\"),\n"));
@@ -747,7 +747,7 @@ pub fn generate_python_polars_code(
     // The schema's "Rename to" names, applied after typing and before any step (Phase 6 U1).
     let renames = ingestion.rename_pairs();
     if !renames.is_empty() {
-        py.push_str("# 2c. Rename columns (Schema & Ingestion, \"Rename to\")\n");
+        py.push_str("# 2c. Rename columns (Columns and types, \"Rename to\")\n");
         py.push_str("lf = lf.rename({\n");
         for (old, new) in &renames {
             py.push_str(&format!("    \"{}\": \"{}\",\n", py_escape(old), py_escape(new)));
@@ -758,7 +758,7 @@ pub fn generate_python_polars_code(
     let dropped = ingestion.dropped_names();
     if !dropped.is_empty() {
         let quoted: Vec<String> = dropped.iter().map(|n| format!("\"{}\"", py_escape(n))).collect();
-        py.push_str("# 2d. Leave out columns (Schema & Ingestion, not kept)\n");
+        py.push_str("# 2d. Leave out columns (Columns and types, not kept)\n");
         py.push_str(&format!("lf = lf.drop([{}])\n\n", quoted.join(", ")));
     }
 

@@ -198,9 +198,9 @@ fn m2_a_date_link_on_a_text_column_is_refused_with_the_phase_8_message() {
     let df = DataFrame::new(vec![Series::new("Open Date".into(), ["31/01/2026", "28/02/2026"]).into(), Series::new("Balance".into(), [1.0, 2.0]).into()]).expect("text dates");
     let src = parquet(&dd, "t", &df);
     let e = snapshot_counts(compile_tab_lazy(&src, &[], &dd).expect("tab"), "Open Date").err().expect("refused");
-    assert_eq!(format!("{e:#}"), "'Open Date' is text. Set it to Date in Schema & Ingestion (D/M/Y) first.");
+    assert_eq!(format!("{e:#}"), "'Open Date' is text. Set it to Date in Columns and types (D/M/Y) first.");
     let e = snapshot_counts(compile_tab_lazy(&src, &[], &dd).expect("tab"), "Balance").err().expect("refused");
-    assert_eq!(format!("{e:#}"), "'Balance' is a number, not a date. Set it to Date in Schema & Ingestion (D/M/Y) first.");
+    assert_eq!(format!("{e:#}"), "'Balance' is a number, not a date. Set it to Date in Columns and types (D/M/Y) first.");
 }
 
 fn counts(v: &[(&str, usize)]) -> Vec<(NaiveDate, usize)> {

@@ -245,7 +245,7 @@ impl MicroParquetApp {
             }
             ui.label(theme::semibold("Measures it moves").color(tk.muted));
             if measures.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new("Add measures in Model > Measures first.").color(tk.muted)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new("Add measures with Ctrl+K \u{25b8} Model measures first.").color(tk.muted)).wrap());
             }
             for (name, vol, rate) in measures.iter() {
                 let cur = w.role_of(name);

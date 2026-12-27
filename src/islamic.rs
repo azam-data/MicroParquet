@@ -197,7 +197,7 @@ pub fn build_mudaraba(df: &DataFrame, spec: &MudarabaSpec, params: &RuleFile<Psr
     let bal_c = col(&spec.balance_col, "balance")?;
     let dt = bal_c.dtype();
     if !(dt.is_numeric() || matches!(dt, DataType::Decimal(..))) {
-        bail!("Mudaraba: the balance column '{}' is {}, not a number. Set its type in Schema & Ingestion.", spec.balance_col, dt);
+        bail!("Mudaraba: the balance column '{}' is {}, not a number. Set its type in Columns and types.", spec.balance_col, dt);
     }
     let bal = bal_c.cast(&DataType::Float64)?;
     // average balance of each product, in the order the products first appear
@@ -217,7 +217,7 @@ pub fn build_mudaraba(df: &DataFrame, spec: &MudarabaSpec, params: &RuleFile<Psr
         let before = c.null_count();
         let as_date = c.cast(&DataType::Date).map_err(|_| anyhow!("Mudaraba: the date column '{}' is {}, not a date. Dates are YYYY-MM-DD.", dc, c.dtype()))?;
         if as_date.null_count() > before {
-            bail!("Mudaraba: {} value(s) of the date column '{}' are not dates (YYYY-MM-DD). Fix them in Schema & Ingestion.", as_date.null_count() - before, dc);
+            bail!("Mudaraba: {} value(s) of the date column '{}' are not dates (YYYY-MM-DD). Fix them in Columns and types.", as_date.null_count() - before, dc);
         }
         Some(as_date.cast(&DataType::Int32)?.i32()?.into_iter().collect())
     } else {

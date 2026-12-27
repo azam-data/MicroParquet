@@ -330,7 +330,7 @@ pub fn classify_df(df: &DataFrame, spec: &OverdueSpec, rules: &RuleFile<OverdueF
             let c = df.column(sc)?;
             match c.dtype() {
                 DataType::Date | DataType::Datetime(_, _) => {}
-                other => bail!("Classify by overdue: the overdue-since column '{}' is {}, not a date. Set it to a Date type in the Schema & Ingestion settings.", sc, other),
+                other => bail!("Classify by overdue: the overdue-since column '{}' is {}, not a date. Set it to a Date type in the Columns and types window.", sc, other),
             }
             let days = c.cast(&DataType::Date)?.cast(&DataType::Int32)?;
             for (i, d) in days.i32()?.into_iter().enumerate() {
@@ -346,7 +346,7 @@ pub fn classify_df(df: &DataFrame, spec: &OverdueSpec, rules: &RuleFile<OverdueF
             need(dc, "days past due")?;
             let c = df.column(dc)?;
             if !c.dtype().is_numeric() {
-                bail!("Classify by overdue: the days-past-due column '{}' is {}, not a number. Set it to a number in the Schema & Ingestion settings.", dc, c.dtype());
+                bail!("Classify by overdue: the days-past-due column '{}' is {}, not a number. Set it to a number in the Columns and types window.", dc, c.dtype());
             }
             let v = c.cast(&DataType::Float64)?;
             for (i, d) in v.f64()?.into_iter().enumerate() {
@@ -403,7 +403,7 @@ pub fn classify_df(df: &DataFrame, spec: &OverdueSpec, rules: &RuleFile<OverdueF
             need(ac, "overdue amount")?;
             let c = df.column(ac)?;
             if !c.dtype().is_numeric() {
-                bail!("Classify by overdue: the overdue amount column '{}' is {}, not a number. Set it to a number in the Schema & Ingestion settings.", ac, c.dtype());
+                bail!("Classify by overdue: the overdue amount column '{}' is {}, not a number. Set it to a number in the Columns and types window.", ac, c.dtype());
             }
             Some(c.cast(&DataType::Float64)?.f64()?.into_iter().collect())
         }

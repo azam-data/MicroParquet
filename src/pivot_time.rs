@@ -65,14 +65,14 @@ fn context_of(spec: &PivotSpec) -> Result<(std::sync::Arc<ModelContext>, model::
         bail!("{}", model::outside_project_message("the date link of this pivot's tab"));
     };
     if spec.data_tab.is_empty() {
-        bail!("Pivot: '{}' needs a date-linked data tab. Save the tabs as a project, turn on the calendar and link this tab's date column (Model \u{25b8} Calendar\u{2026}), then pick the aggregation again.", first);
+        bail!("Pivot: '{}' needs a date-linked data tab. Save the tabs as a project, turn on the calendar and link this tab's date column (Data Model \u{25b8} Calendar set-up), then pick the aggregation again.", first);
     }
     let Some(cal) = ctx.calendar.clone() else {
-        bail!("Pivot: '{}' needs the model calendar. Turn it on and link this tab's date column in Model \u{25b8} Calendar\u{2026}.", first);
+        bail!("Pivot: '{}' needs the model calendar. Turn it on and link this tab's date column in Data Model \u{25b8} Calendar set-up.", first);
     };
     let title = cal.title_of(&spec.data_tab);
     let Some(link) = cal.date_links.iter().find(|l| l.data_tab == spec.data_tab).cloned() else {
-        bail!("Pivot: '{}' needs a date link, and '{}' has none. Pick its date column in Model \u{25b8} Calendar\u{2026}.", first, title);
+        bail!("Pivot: '{}' needs a date link, and '{}' has none. Pick its date column in Data Model \u{25b8} Calendar set-up.", first, title);
     };
     Ok((ctx, cal, link))
 }
@@ -125,7 +125,7 @@ fn res_cis(res: &Res) -> Vec<usize> {
 
 fn column_check(schema: &Schema, who: &str, column: &str, agg: TimeAgg) -> Result<()> {
     let Some(dt) = schema.get(column) else {
-        bail!("Pivot: the measure '{}' reads the column '{}', which this tab no longer has. Edit it in Model \u{25b8} Measures\u{2026}.", who, column);
+        bail!("Pivot: the measure '{}' reads the column '{}', which this tab no longer has. Edit it with Ctrl+K \u{25b8} Model measures.", who, column);
     };
     if agg.needs_number() && !dtype_is_number(dt) {
         bail!("Pivot: the measure '{}' needs a number column, but '{}' is not one. Set it to a number in the schema.", who, column);
@@ -156,7 +156,7 @@ fn resolve_value(spec: &PivotSpec, j: usize, ctx: &ModelContext, schema: &Schema
         return Ok(Res::Single(comps.len() - 1));
     }
     let Some(m) = ctx.measures.iter().find(|m| m.name() == v.field) else {
-        bail!("Pivot: the measure '{}' is not in the model of this project. Add it in Model \u{25b8} Measures\u{2026} or remove it from Values.", v.field);
+        bail!("Pivot: the measure '{}' is not in the model of this project. Add it with Ctrl+K \u{25b8} Model measures or remove it from Values.", v.field);
     };
     if m.tab() != spec.data_tab {
         bail!("Pivot: the measure '{}' belongs to another tab. Measures can only be used on the tab they are made for.", v.field);
@@ -172,13 +172,13 @@ fn resolve_measure(m: &crate::measures::NamedMeasure, ctx: &ModelContext, schema
         }
         crate::measures::NamedMeasure::Plan { name, plan_tab, column, agg, show, actual, tab } => {
             let Some(sp) = ctx.plans.iter().find(|p| p.link.data_tab == *tab && p.link.plan_tab == *plan_tab) else {
-                bail!("Pivot: the measure '{}' needs the plan table linked to this tab. Open Model \u{25b8} Links \u{25b8} Budget and target tables and link it.", name);
+                bail!("Pivot: the measure '{}' needs the plan table linked to this tab. Press Ctrl+K, choose Model links, then Add budget table, and link it.", name);
             };
             if let Some(r) = &sp.refusal {
                 bail!("Pivot: {}", r);
             }
             if sp.table.is_none() {
-                bail!("Pivot: the plan table of '{}' is not open. Open it (or Model \u{25b8} Links) to use the measure.", name);
+                bail!("Pivot: the plan table of '{}' is not open. Open it (or use Ctrl+K \u{25b8} Model links) to use the measure.", name);
             }
             plans.push(PlanComp { plan_tab: plan_tab.clone(), column: column.clone() });
             let pc = plans.len() - 1;
@@ -186,7 +186,7 @@ fn resolve_measure(m: &crate::measures::NamedMeasure, ctx: &ModelContext, schema
                 None
             } else {
                 let Some(a) = ctx.measures.iter().find(|x| x.name() == actual.as_str()) else {
-                    bail!("Pivot: the measure '{}' is set against '{}', which is not in the model. Edit it in Model \u{25b8} Measures\u{2026}.", name, actual);
+                    bail!("Pivot: the measure '{}' is set against '{}', which is not in the model. Edit it with Ctrl+K \u{25b8} Model measures.", name, actual);
                 };
                 if a.is_plan() {
                     bail!("Pivot: the measure '{}' is set against '{}', which is itself a plan measure.", name, actual);
@@ -200,7 +200,7 @@ fn resolve_measure(m: &crate::measures::NamedMeasure, ctx: &ModelContext, schema
                 let mut out = Vec::new();
                 for term in terms {
                     let Some(b) = ctx.measures.iter().find(|x| x.name() == term.measure) else {
-                        bail!("Pivot: the ratio '{}' uses the measure '{}', which is not in the model. Edit the ratio in Model \u{25b8} Measures\u{2026}.", name, term.measure);
+                        bail!("Pivot: the ratio '{}' uses the measure '{}', which is not in the model. Edit the ratio with Ctrl+K \u{25b8} Model measures.", name, term.measure);
                     };
                     if numerator_side && annualise.is_some() {
                         if let crate::measures::NamedMeasure::Base { aggregation, .. } = b {
@@ -238,7 +238,7 @@ fn plan_series_of(ctx: &ModelContext, spec: &PivotSpec, pc: &PlanComp, who: &str
     let pschema = plf.collect_schema().with_context(|| format!("Pivot: the plan table '{}' could not be read", table.title))?;
     model::plan_columns_ok(link, &pschema, &table.title)?;
     match pschema.get(pc.column.as_str()) {
-        None => bail!("Pivot: the plan table '{}' has no column '{}' (used by '{}'). Edit the measure in Model \u{25b8} Measures\u{2026}.", table.title, pc.column, who),
+        None => bail!("Pivot: the plan table '{}' has no column '{}' (used by '{}'). Edit the measure with Ctrl+K \u{25b8} Model measures.", table.title, pc.column, who),
         Some(dt) if !dtype_is_number(dt) => bail!("Pivot: the plan column '{}' of '{}' is not a number. Set it to a number in the schema.", pc.column, table.title),
         _ => {}
     }
@@ -338,12 +338,12 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
     let nc = spec.columns.len();
     let fields: Vec<&String> = spec.rows.iter().chain(spec.columns.iter()).collect();
     if let Some(f) = spec.date_fields.iter().filter(|d| !(cal.tab.is_empty() && d.column == link.column)).find(|d| fields.iter().any(|x| **x == d.name) || spec.filters.iter().any(|x| x.field == d.name)) {
-        bail!("Pivot: a time aggregation takes its period from the Calendar fields (Model \u{25b8} Calendar\u{2026}), and '{}' is a date part of the tab's own column. Use the Calendar field instead.", crate::dates::picker_label(&f.column, f.part));
+        bail!("Pivot: a time aggregation takes its period from the Calendar fields (Data Model \u{25b8} Calendar set-up), and '{}' is a date part of the tab's own column. Use the Calendar field instead.", crate::dates::picker_label(&f.column, f.part));
     }
     let cal_names = calendar_fields(spec, &cal);
     let cal_at: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| cal_names.contains(f.as_str())).map(|(i, _)| i).collect();
     let Some(as_of) = cal.as_of else {
-        bail!("Pivot: the as-of date is not known yet (the dates of the tabs are still being read). Open the pivot again in a moment, or set the date in Model \u{25b8} As-of date\u{2026}.");
+        bail!("Pivot: the as-of date is not known yet (the dates of the tabs are still being read). Open the pivot again in a moment, or set the date in Data Model \u{25b8} Reporting As-Of Date.");
     };
     // the tab's snapshot dates: its dates after its steps and before the cell's filters
     let counts = snapshot_counts(lf.clone(), &link.column).with_context(|| format!("Pivot: the date link of '{}' ('{}')", title, link.column))?;
@@ -370,13 +370,13 @@ pub fn fill_time_cells(lf: LazyFrame, spec: &PivotSpec, schema: &Schema, levels:
         }
     } else if !cal_at.is_empty() {
         let Some(sl) = ctx.links.iter().find(|l| l.link.data_tab == spec.data_tab && l.link.lookup_tab == cal.tab) else {
-            bail!("Pivot: the calendar link of '{}' is not part of the model. Open Model \u{25b8} Calendar\u{2026}.", title);
+            bail!("Pivot: the calendar link of '{}' is not part of the model. Open Data Model \u{25b8} Calendar set-up.", title);
         };
         if let Some(r) = &sl.refusal {
             bail!("Pivot: {}", r);
         }
         let Some(ct) = &sl.lookup else {
-            bail!("Pivot: the Calendar tab is not open. Open Model \u{25b8} Calendar\u{2026} to make it again.");
+            bail!("Pivot: the Calendar tab is not open. Open Data Model \u{25b8} Calendar set-up to make it again.");
         };
         let mut clf = crate::engine::compile_tab_lazy(&ct.source, &ct.steps, &ctx.temp_dir).context("Pivot: the Calendar could not be read")?;
         let cschema = clf.collect_schema().context("Pivot: the Calendar's columns could not be read")?;

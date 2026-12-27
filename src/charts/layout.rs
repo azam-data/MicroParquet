@@ -777,7 +777,7 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
     }
     // the reasons there is nothing to draw
     if data.spec.kind.html_only() {
-        b.out.message = Some(format!("{} charts are drawn in a web page: click \"Preview in browser\" in the Chart tab, or use Export \u{25b8} Chart to HTML. Choose another form to see this chart here.", data.spec.kind.label()));
+        b.out.message = Some(format!("{} charts are drawn in a web page: click \"Preview in browser\" in the Chart tab, or use Ctrl+K \u{25b8} Chart to HTML. Choose another form to see this chart here.", data.spec.kind.label()));
     } else if let Some(r) = data.empty_reason() {
         b.out.message = Some(format!("No data to chart: {}.", r));
     } else if let Some(m) = data.non_finite() {
