@@ -30,7 +30,6 @@ impl Shot {
     fn new(name: &str, size: (f32, f32, f32, &str), dark: bool) -> Shot {
         let (ppp, w, h, label) = size;
         let mut app = test_app(&format!("u3_{name}_{label}_{dark}"));
-        app.use_shell6_rail = true;
         app.num_format = micro_parquet::edition::default_number_format();
         app.plain_time_scope = !micro_parquet::edition::HAS_BANKING;
         app.dark_mode = dark;

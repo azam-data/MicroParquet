@@ -6,7 +6,7 @@
 //! step log. Every chip can be taken out, the last one too: a pivot with no fields is blank (U2). A field is dragged onto a well, and
 //! a chip within its well or onto another one (`field_list`).
 //!
-//! What the Classic layout's pivot dialog had beyond the prototype is here too, in its look: a date column's parts, the columns of
+//! What the old pivot dialog had beyond the prototype is here too, in its look: a date column's parts, the columns of
 //! the tables the data tab is linked to, the measures, an Options well (row and column totals, subtotals, a blank line after each
 //! group), and the boxes a chip opens (`pivots_popovers`).
 

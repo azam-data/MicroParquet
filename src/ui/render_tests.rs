@@ -52,7 +52,6 @@ fn check_report(ctx: &egui::Context, r: theme::DialogReport, what: &str) {
     assert!(inside(area, screen), "{what}: the area {area:?} is inside the window {screen:?}");
     // the area is the window less the top bar, the tab strip and the status bar: it covers the right panel
     assert!((area.width() - screen.width()).abs() < 0.5, "{what}: the area spans the window's width (the right panel too): {area:?}");
-    // (the shorter of the two top bars: the new shell's, which is also the title bar, and the Classic one)
     assert!(area.top() >= theme::SHELL_TOP_BAR_H.min(theme::TOP_BAR_H) + theme::TAB_STRIP_H - 0.5, "{what}: the area starts under the top bar and tab strip: {area:?}");
     assert!(area.bottom() <= screen.bottom() - theme::STATUS_BAR_H + 0.5, "{what}: the area ends above the status bar: {area:?}");
     assert!(inside(r.bounds, area.shrink(theme::DIALOG_EDGE)) && (r.bounds.width() - (area.width() - 32.0)).abs() < 0.6, "{what}: bounds are the area less 16 px: {:?}", r.bounds);
@@ -128,7 +127,7 @@ fn schema_preview_headings_never_pass_the_cards_right_edge_at_both_scales() {
 
 #[test]
 fn a_modal_dialog_may_cover_the_right_panel_and_the_schema_dialog_is_not_squeezed() {
-    // 105%: the 1280x720 px window is 1219x686 pt; the right panel is 316 wide
+    // 105%: the 1280x720 px window is 1219x686 pt; the right panel is 290 wide
     let (ppp, w, h) = (1.05, 1219.05, 685.71);
     let mut app = test_app("r1cover");
     let src = parquet_source(&app.paths.root_dir.clone(), "loans", loans_frame());
@@ -140,7 +139,7 @@ fn a_modal_dialog_may_cover_the_right_panel_and_the_schema_dialog_is_not_squeeze
     let area = theme::dialog_area(&ctx);
     let central = theme::central_area(&ctx);
     assert!((area.width() - 1219.05).abs() < 0.5 && (r.bounds.width() - (1219.05 - 32.0)).abs() < 0.6, "the dialog may be {} wide at most: {:?}", 1219.05 - 32.0, r.bounds);
-    assert!(central.right() < area.right() - theme::RIGHT_PANEL_W + 1.0, "the right panel lies beside the central area: {central:?}");
+    assert!(central.right() < area.right() - theme::INSP_W + 1.0, "the right panel lies beside the central area: {central:?}");
     // the Schema dialog asks for 1120 + the frame: it gets it, more than the 871 the central area would allow
     assert!(r.window.width() > 1000.0 && r.window.width() <= 1187.5, "{:?}", r.window);
     assert!(r.window.right() > central.right(), "it covers the right panel: dialog {:?}, central area {central:?}", r.window);
@@ -300,7 +299,7 @@ fn the_main_tables_heading_block_stays_inside_its_frame_and_clear_of_the_right_p
         let screen_rect = ctx.content_rect();
         // the right panel is what lies between the central area and the window's right edge
         let right_panel = egui::Rect::from_min_max(egui::pos2(area.right(), area.top()), egui::pos2(screen_rect.right(), screen_rect.bottom()));
-        assert!(right_panel.width() >= theme::RIGHT_PANEL_W - 1.0, "ppp {ppp} {w}x{h}: right panel {right_panel:?}");
+        assert!(right_panel.width() >= theme::INSP_W - 1.0, "ppp {ppp} {w}x{h}: right panel {right_panel:?}");
         // at the start, in the middle and at the far end of 40 columns
         for x in [0.0f32, 900.0, 2400.0, 99_999.0] {
             crate::ui::table::request_grid_scroll(&ctx, id, x);
@@ -308,20 +307,18 @@ fn the_main_tables_heading_block_stays_inside_its_frame_and_clear_of_the_right_p
             let what = format!("ppp {ppp} {w}x{h} scrolled to {x}");
             let rep = crate::ui::table::grid_report(&ctx, id).unwrap_or_else(|| panic!("{what}: the table was not drawn"));
             assert_eq!(rep.header.len(), 39 + 1, "{what}");
-            assert_eq!(rep.selector.len(), 40, "{what}: a selector under every heading");
             assert_eq!(rep.summary.len(), 40, "{what}: a summary under every heading");
             let frame = assert_grid_inside_frame(&rep, &what);
             assert!(inside(frame, area), "{what}: the frame {frame:?} is inside the area {area:?}");
-            for (kind, cells) in [("heading", &rep.header), ("selector", &rep.selector), ("summary", &rep.summary)] {
+            for (kind, cells) in [("heading", &rep.header), ("summary", &rep.summary)] {
                 for (name, c) in cells {
                     assert!(!c.clip.intersects(right_panel) || c.clip.intersect(right_panel).width() < 0.5, "{what}: {kind} '{name}' may paint {:?} over the right panel {right_panel:?}", c.clip);
                 }
             }
-            // the three bands of a column are stacked: name, selector, summary
+            // the summary of a column is in line with its heading
             for i in 0..rep.header.len() {
-                let (h, s, m) = (rep.header[i].1.layout, rep.selector[i].1.layout, rep.summary[i].1.layout);
-                assert!((h.left() - s.left()).abs() < 0.5 && (h.left() - m.left()).abs() < 0.5 && (h.width() - m.width()).abs() < 0.5, "{what}: column {i} bands line up");
-                assert!(h.bottom() <= s.top() + 0.5 && s.bottom() <= m.top() + 0.5, "{what}: column {i} bands are stacked");
+                let (h, m) = (rep.header[i].1.layout, rep.summary[i].1.layout);
+                assert!((h.left() - m.left()).abs() < 0.5 && (h.width() - m.width()).abs() < 0.5, "{what}: column {i} bands line up");
             }
         }
     }
@@ -353,8 +350,6 @@ fn the_heading_block_stays_put_while_the_rows_scroll_up_and_down() {
             assert!((b.top() - a.top()).abs() < 0.5 && (b.bottom() - a.bottom()).abs() < 0.5, "ppp {ppp}: heading {i} moved from {b:?} to {a:?}");
             let (b, a) = (before.summary[i].1.layout, after.summary[i].1.layout);
             assert!((b.top() - a.top()).abs() < 0.5, "ppp {ppp}: summary {i} moved from {b:?} to {a:?}");
-            let (b, a) = (before.selector[i].1.layout, after.selector[i].1.layout);
-            assert!((b.top() - a.top()).abs() < 0.5, "ppp {ppp}: selector {i} moved from {b:?} to {a:?}");
         }
     }
 }
@@ -855,7 +850,7 @@ fn the_pop_out_window_has_the_same_header_and_cards_at_its_default_and_maximised
 
 // -------------------------------------------------------------------- part 4, item 2: steps panel
 
-use crate::ui::steps::{step_row_head, steps_report, StepRowSpec};
+use crate::ui::steps::steps_report;
 
 fn right_panel_rect(ctx: &egui::Context) -> egui::Rect {
     let area = theme::dialog_area(ctx);
@@ -891,27 +886,10 @@ fn nothing_in_the_steps_panel_passes_its_inner_width_at_both_scales() {
                 }
                 let what = format!("ppp {ppp} {w}x{h}, selected {sel:?}, confirm {confirm}");
                 let rep = steps_report(&ctx).unwrap_or_else(|| panic!("{what}: no steps report"));
-                assert_eq!(rep.rows.len(), n, "{what}");
+                assert_eq!(rep.cards.len(), n + 1, "{what}: the source and the steps");
                 let panel = right_panel_rect(&ctx);
-                if ppp > 1.0 && sel.is_none() && !confirm {
-                    eprintln!("{what}: panel {panel:?} inner {:?}", rep.inner);
-                    for (i, r) in rep.rows.iter().enumerate() {
-                        eprintln!("  step {i}: card {:?} title {:?} tag {:?} (on title {}) count {:?} detail {:?} cut {}/{}", rep.cards[i], r.title, r.tag, r.tag_on_title, r.count, r.detail, r.title_cut, r.detail_cut);
-                    }
-                }
-                assert!(rep.inner.right() <= panel.right() + 0.5 && rep.inner.left() >= panel.left(), "{what}: inner {:?} in panel {panel:?}", rep.inner);
-                for (i, r) in rep.rows.iter().enumerate() {
-                    for (name, b) in [("title", Some(r.title)), ("count", Some(r.count)), ("detail", Some(r.detail)), ("tag", r.tag)].into_iter().filter_map(|(n, b)| b.map(|b| (n, b))) {
-                        if b.is_positive() {
-                            assert!(b.right() <= rep.inner.right() + 0.5 && b.left() >= rep.inner.left() - 0.5, "{what}: step {i} {name} {b:?} passes the panel's inner width {:?}", rep.inner);
-                        }
-                    }
-                    // the title and the count never overlap
-                    assert!(r.title.right() <= r.count.left() + 0.5, "{what}: step {i} title {:?} overlaps the count {:?}", r.title, r.count);
-                    assert!(r.count.right() <= rep.inner.right() + 0.5);
-                }
-                for c in rep.cards.iter().chain(rep.buttons.iter()) {
-                    assert!(c.right() <= rep.inner.right() + 0.5, "{what}: {c:?} passes {:?}", rep.inner);
+                for c in rep.cards.iter().chain(rep.named_buttons.iter().map(|(_, r)| r)) {
+                    assert!(c.right() <= panel.right() + 0.5 && c.left() >= panel.left(), "{what}: {c:?} is in the panel {panel:?}");
                 }
                 // every text painted in the panel is inside the inner width
                 let p = p.expect("frames");
@@ -921,68 +899,6 @@ fn nothing_in_the_steps_panel_passes_its_inner_width_at_both_scales() {
                     }
                 }
             }
-        }
-    }
-}
-
-#[test]
-fn a_60_character_title_and_a_7_digit_count_keep_the_tag_off_the_title_line_and_end_in_an_ellipsis() {
-    use crate::ui::layout_tests::collect_painted;
-    let title60 = "T".repeat(60);
-    for (ppp, w, h) in [(1.05, 1219.05, 685.71), (0.8, 1600.0, 900.0)] {
-        let (ctx, input) = screen(ppp, w, h);
-        let tk = *theme::tokens(false);
-        let mut app = test_app("p4row");
-        let _ = &mut app;
-        // the width a panel gives a step row (316 less the margins, the rail and the card padding)
-        let row_w = theme::RIGHT_PANEL_W - 2.0 * 16.0 - theme::STEP_LIST_INDENT - 16.0;
-        for (title, tag, count, detail) in [
-            (title60.as_str(), Some(("Off", tk.muted)), "1,234,567", "Rename A_long_old_name_here -> and_an_even_longer_new_name_for_it_still"),
-            ("Filter", Some(("Not run", tk.muted)), "1,234,567", "Branch = DHK"),
-            ("Conditional column", Some(("Error", tk.danger)), "1,234,567", "x"),
-            ("Filter", None, "…", ""),
-        ] {
-            let mut rects = None;
-            let mut p = None;
-            for _ in 0..3 {
-                let out = ctx.run_ui(input.clone(), |c| {
-                    egui::CentralPanel::default().show(c, |ui| {
-                        ui.allocate_ui(egui::vec2(row_w, 200.0), |ui| {
-                            let spec = StepRowSpec { title, struck: false, title_color: tk.ink, tag, count, detail, detail_color: tk.muted, code: false };
-                            ui.set_width(row_w);
-                            rects = Some((ui.min_rect(), step_row_head(ui, &spec)));
-                        });
-                    });
-                });
-                p = Some(collect_painted(&out.shapes));
-            }
-            let ((area, r), p) = (rects.expect("rects"), p.expect("p"));
-            let what = format!("ppp {ppp}, title '{}' count {count}", &title[..title.len().min(12)]);
-            let right = area.left() + row_w;
-            assert!(r.title.right() <= r.count.left() + 0.5, "{what}: {:?} {:?}", r.title, r.count);
-            assert!(r.count.right() <= right + 0.5, "{what}: count {:?} passes {right}", r.count);
-            assert!(r.detail.right() <= right + 0.5 || !r.detail.is_positive(), "{what}: detail {:?} passes {right}", r.detail);
-            assert!(r.title.right() <= right + 0.5);
-            if let Some(t) = r.tag {
-                assert!(t.right() <= right + 0.5, "{what}: tag {t:?}");
-                if r.tag_on_title {
-                    assert!(t.right() <= r.count.left() + 0.5 && t.left() >= r.title.right() - 0.5, "{what}: tag between title and count");
-                } else {
-                    assert!(t.top() >= r.title.bottom() - 0.5, "{what}: the tag moved to the detail line {t:?} under the title {:?}", r.title);
-                }
-            }
-            match title.len() {
-                60 => {
-                    assert!(r.title_cut && !r.tag_on_title, "{what}: the long title is cut and gives its tag to the detail line");
-                    assert!(r.detail_cut, "{what}: the long detail is cut as well");
-                    // what is painted ends in an ellipsis
-                    let shown = p.shown.iter().find(|(t, _)| t.starts_with("TTT")).map(|(t, _)| t.clone()).expect("title painted");
-                    assert!(shown.ends_with('\u{2026}') && shown.len() < 60, "{what}: shown '{shown}'");
-                }
-                6 if count != "\u{2026}" => assert!(!r.title_cut && r.tag_on_title, "{what}: 'Filter' + 'Not run' + 1,234,567 fit in {row_w} on one line: {r:?}"),
-                _ => {}
-            }
-            eprintln!("{what}: row {row_w} wide: title {:?} tag {:?} on title {} count {:?} detail {:?} cut {}/{}", r.title, r.tag, r.tag_on_title, r.count, r.detail, r.title_cut, r.detail_cut);
         }
     }
 }

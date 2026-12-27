@@ -110,7 +110,7 @@ fn c8_every_screenshot_the_chart_notes_name_exists_and_the_readme_lists_the_note
     for (n, _) in expected() {
         assert!(readme.contains(n), "the README lists {n}");
     }
-    assert!(readme.contains("charts.md") && readme.contains("Charts, Export and Help"));
+    assert!(readme.contains("charts.md") && readme.contains("Analyse, View and Share"));
     // the primer names every form of the studio
     let primer = read("charts.md");
     for f in ["column", "grouped", "stacked", "percent", "bar", "line", "stepped", "area", "stacked-area", "scatter", "bubble", "histogram", "box", "waterfall", "heatmap", "donut", "linked-panels", "small-multiples"] {

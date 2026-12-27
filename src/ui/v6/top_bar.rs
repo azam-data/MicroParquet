@@ -10,8 +10,7 @@ use crate::ui::emoji;
 use crate::ui::prelude::*;
 use micro_parquet::commands::CommandId;
 use micro_parquet::shell6::AppMode;
-use crate::ui::top_bar::BarRects;
-use micro_parquet::workspace::MenuKind;
+use micro_parquet::workspace::{PROJECT_MENU, PROJECT_MENU_LABEL};
 
 /// Whether the work is saved: a project with no changes, a project with changes, or open tables that are no project yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,20 +55,6 @@ pub fn own_title_bar(b: egui::ViewportBuilder) -> egui::ViewportBuilder {
     }
 }
 
-/// Turns the system frame off for the new shell and back on for the Classic layout (Windows and Linux).
-pub fn sync_window_frame(ctx: &egui::Context, own_bar: bool) {
-    if !WINDOW_BUTTONS {
-        return;
-    }
-    let id = egui::Id::unique("shell_own_title_bar");
-    // the window starts with its frame off (`own_title_bar`)
-    let now = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
-    if now != own_bar {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!own_bar));
-        ctx.data_mut(|d| d.insert_temp(id, own_bar));
-    }
-}
-
 fn toggle_maximised(ctx: &egui::Context) {
     let maximised = ctx.input(|i| i.viewport().maximized).unwrap_or(false);
     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximised));
@@ -84,6 +69,9 @@ fn text(ui: &egui::Ui, s: &str, size: f32, family: egui::FontFamily, colour: egu
 fn name_box_h() -> f32 {
     theme::TEXT_SHELL_NAME * theme::SHELL_LINE + 2.0 * theme::SHELL_NAME_PAD.y + 2.0
 }
+
+/// A drawn item of the bar and where it is (tests check that none overlap).
+pub type BarRects = Vec<(String, egui::Rect)>;
 
 /// A pv-btn-xs (Projects ▾, Save): 11 px medium on the surface, a 1 px border, 5 px corners; the border darkens on hover.
 fn xs_button<'a>(ctx: &egui::Context, label: &str, c: &super::ShellColours) -> egui::Button<'a> {
@@ -253,7 +241,6 @@ impl MicroParquetApp {
 
     pub(crate) fn render_shell_top_bar(&mut self, ui: &mut egui::Ui) -> BarRects {
         let ctx = &ui.ctx().clone();
-        sync_window_frame(ctx, true);
         window_edges(ctx);
         let c = super::shell_colours(self.dark_mode);
         let mut rects: BarRects = Vec::new();
@@ -301,7 +288,7 @@ impl MicroParquetApp {
                 let save = self.save_state();
                 let save_g = save.map(|s| text(ui, s.label(), theme::TEXT_SHELL_SAVE, theme::family_medium(), c.muted));
                 let pill_w = save_g.as_ref().map_or(0.0, |g| theme::SHELL_SAVE_DOT + theme::SHELL_SAVE_DOT_GAP + g.size().x);
-                let projects_text = format!("{} \u{25be}", MenuKind::Project.label());
+                let projects_text = format!("{} \u{25be}", PROJECT_MENU_LABEL);
                 let save_text = format!("{} {}", emoji::SAVE, w::SAVE);
                 let projects_w = if author { xs_button_w(ui, &projects_text) } else { 0.0 };
                 let save_w = if author { xs_button_w(ui, &save_text) } else { 0.0 };
@@ -366,7 +353,7 @@ impl MicroParquetApp {
                         .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                             ui.spacing_mut().button_padding = theme::SHELL_BTN_PAD;
                             ui.spacing_mut().interact_size.y = 0.0;
-                            egui::containers::menu::MenuButton::from_button(xs_button(ctx, &projects_text, &c).min_size(r.size())).config(crate::ui::kit::overlays::menu_config()).ui(ui, |ui| self.draw_menu_entries(ui, ctx, MenuKind::Project)).0.on_hover_text(w::PROJECTS_TIP)
+                            egui::containers::menu::MenuButton::from_button(xs_button(ctx, &projects_text, &c).min_size(r.size())).config(crate::ui::kit::overlays::menu_config()).ui(ui, |ui| self.projects_menu(ui, ctx)).0.on_hover_text(w::PROJECTS_TIP)
                         })
                         .inner;
                     rects.push(("Projects".to_string(), resp.rect));
@@ -586,22 +573,26 @@ impl MicroParquetApp {
         }
     }
 
+    /// The Projects menu of the top bar: projects, direct convert, quit.
+    fn projects_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.spacing_mut().interact_size.y = theme::MENU_ROW_H;
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (i, group) in PROJECT_MENU.iter().enumerate() {
+            if i > 0 {
+                ui.separator();
+            }
+            for id in *group {
+                self.command_menu_item(ui, ctx, *id);
+            }
+        }
+    }
+
     /// The settings menu of the top bar.
     fn shell_settings_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.spacing_mut().interact_size.y = theme::MENU_ROW_H;
         self.command_menu_item(ui, ctx, CommandId::Settings);
         let zoom_title = format!("Zoom  {}", crate::ui::zoom::percent_text(self.ui_zoom));
         crate::ui::kit::overlays::menu_button(ui, zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
-        #[cfg(feature = "banking")]
-        {
-            ui.separator();
-            if ui.button("Switch to Classic layout").on_hover_text("The menu bar and side panel of earlier versions").clicked() {
-                ui.close();
-                self.use_shell6_rail = false;
-                self.show_steps_sidebar = true;
-                self.status_message = "Switched to Classic layout. Settings \u{25b8} Switch to 6-panel layout brings this one back.".to_string();
-            }
-        }
         ui.separator();
         if ui.button(format!("{}  Assistant (F1)", theme::ph::CHAT_CIRCLE_TEXT)).clicked() {
             ui.close();

@@ -49,7 +49,6 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
 #[test]
 fn live_app_six_panel_shell_is_wired_into_frame_ui_for_all_panels() {
     let mut app = crate::ui::tests::test_app("live_shell6");
-    app.use_shell6_rail = true;
     app.shell6.rail_collapsed = false;
     let (ctx, input) = screen(1.0, 1280.0, 720.0);
     theme::apply_ui_theme(&ctx, false, 1.0);
@@ -77,7 +76,6 @@ fn live_charts_abc_studio_renders_every_form_and_exports_html_and_pdf() {
     use crate::ui::charts_abc::{build_extended_chart, ExtendedChartKind};
 
     let mut app = crate::ui::tests::test_app("live_charts_abc");
-    app.use_shell6_rail = true;
     app.activate_panel6(Panel6::Visuals);
     app.shell6.charts_abc.open = true;
 
@@ -169,7 +167,6 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
     }
 
     let mut app = crate::ui::tests::test_app("group_a_50k");
-    app.use_shell6_rail = true;
     let pq_path = app.paths.temp_dir.join("group_a_50k.parquet");
     std::fs::create_dir_all(&app.paths.temp_dir).unwrap();
     ParquetWriter::new(std::fs::File::create(&pq_path).unwrap())
@@ -566,7 +563,6 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
     use micro_parquet::shell6::{AppMode, Panel6};
 
     let mut app = crate::ui::tests::test_app("group_f_shell");
-    app.use_shell6_rail = true;
     let ctx = egui::Context::default();
     crate::ui::theme::load_fonts(&ctx);
 
@@ -683,18 +679,6 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
             }
         }
     }
-
-    // 4. Classic layout switch works cleanly
-    app.use_shell6_rail = false;
-    ctx.set_pixels_per_point(1.0);
-    let out = ctx.run_ui(
-        egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
-            ..Default::default()
-        },
-        |c| app.frame_ui(c),
-    );
-    assert!(!out.shapes.is_empty(), "Classic layout must render cleanly");
 }
 
 #[test]
@@ -757,7 +741,6 @@ fn a_pdf_table_shows_its_numbers_plain_not_in_the_global_crore_scale() {
     use micro_parquet::models::{format_metric_value, NumberDisplayFormat};
     use polars::prelude::*;
     let mut app = crate::ui::tests::test_app("pdf_plain_numbers");
-    app.use_shell6_rail = true;
     let (ctx, input) = screen(1.0, 1280.0, 720.0);
     theme::apply_ui_theme(&ctx, false, 1.0);
     let df = df!("Bank" => &["A", "B"], "June, 2026" => &[1234.5, 20.25]).expect("df");

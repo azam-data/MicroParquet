@@ -429,26 +429,6 @@ impl MicroParquetApp {
             self.assistant.setup_open = !self.assistant.setup_open;
         }
     }
-
-    /// The Classic layout rail's "Ask" button, at the foot of the rail (the v6 rail has its own Ask AI, `ui::v6::rail`).
-    pub(crate) fn render_rail_assistant_button(&mut self, ui: &mut egui::Ui) {
-        let tk = *theme::tokens(self.dark_mode);
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-            let on = self.assistant.open;
-            let (rect, resp) = ui.allocate_exact_size(egui::vec2(theme::RAIL_BTN_W.min(ui.available_width()), theme::RAIL_BTN_H), egui::Sense::click());
-            let fill = if on { tk.accent_soft } else if resp.hovered() { tk.zebra } else { egui::Color32::TRANSPARENT };
-            ui.painter().rect_filled(rect, theme::RADIUS_PANEL, fill);
-            let ink = if on { tk.accent } else { tk.muted };
-            ui.painter().text(egui::pos2(rect.center().x, rect.top() + theme::SPACE_L), egui::Align2::CENTER_CENTER, theme::ph::CHAT_CIRCLE_TEXT, egui::FontId::proportional(theme::TEXT_RAIL_ICON), ink);
-            let label = if on { theme::semibold("Ask") } else { egui::RichText::new("Ask") };
-            let galley = egui::WidgetText::from(label.size(theme::TEXT_LABEL).color(ink)).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
-            ui.painter().galley(egui::pos2(rect.center().x - galley.size().x * theme::HALF, rect.bottom() - galley.size().y - theme::SPACE_XS), galley, ink);
-            self.assistant.rail_rect = Some(rect);
-            if resp.on_hover_text("Ask the assistant (F1): answers from the guide book, offline").clicked() {
-                self.toggle_assistant();
-            }
-        });
-    }
 }
 
 /// A section's text in the reading pane: bullets, small monospace for tables and code, plain words otherwise.

@@ -664,19 +664,6 @@ fn r27_reset_colours_works_every_time_after_open_saved_chart() {
 }
 
 #[test]
-fn r27_reset_colours_works_every_time_on_a_chart_tab() {
-    let mut rig = colour_rig("r27tab");
-    rig.app.chart_open_as_chart_tab();
-    pump(&mut rig, "chart tab", &|r| r.app.chart_tabs.len() == 1);
-    rig.draw(6);
-    pump(&mut rig, "the studio follows the chart tab", &chart_ready);
-    // on the chart tab the studio charts the tab's own table (Month, Product, Sum of Balance)
-    let cols: Vec<String> = rig.app.tabs[rig.app.active_tab].available_columns();
-    assert!(cols.iter().any(|c| c == "Month") && cols.iter().any(|c| c == "Product"), "{cols:?}");
-    reset_route(&mut rig, "chart tab");
-}
-
-#[test]
 fn r27_reset_colours_works_every_time_for_every_series_form() {
     use micro_parquet::charts::spec::Stack;
     for (name, kind, stack) in [("stacked", ChartKind::Bar, Stack::Stacked), ("percent", ChartKind::Bar, Stack::Percent), ("line", ChartKind::Line, Stack::Grouped), ("area", ChartKind::Area, Stack::Stacked)] {
@@ -725,59 +712,5 @@ fn r27_reset_colours_works_every_time_while_a_slow_worker_recalculates() {
     }
 }
 
-#[test]
-fn r27_on_a_chart_tab_the_reset_recolours_the_chart_that_is_shown() {
-    use crate::ui::chart_render::last_shown;
-    let mut rig = colour_rig("r27tabshown");
-    let mut cm = micro_parquet::charts::colours::ColourMap::default();
-    cm.assign_all(&["Savings", "Current", "Term deposits"]);
-    set_spec(&mut rig, &|s| s.colour_map = cm.clone());
-    rig.app.chart_open_as_chart_tab();
-    pump(&mut rig, "chart tab", &|r| r.app.chart_tabs.len() == 1);
-    rig.draw(6);
-    let id = *rig.app.chart_tabs.keys().next().expect("the chart tab");
-    let shown = |rig: &Rig| -> Vec<(String, u32)> {
-        last_shown(&rig.ctx, egui::Id::unique(("chart_tab", id))).expect("the chart tab is drawn").layout.legend.iter().map(|l| (l.name.clone(), ((l.colour.r() as u32) << 16) | ((l.colour.g() as u32) << 8) | l.colour.b() as u32)).collect()
-    };
-    let slot = |i: usize| micro_parquet::charts::tokens::series_colour(i, false).expect("slot");
-    // the shown chart has the order the studio chart left it in; each reset gives its names 1, 2, 3 in their order
-    for round in 0..3 {
-        click_reset_colours(&mut rig);
-        let now = shown(&rig);
-        assert_eq!(now.len(), 3, "round {round}: {now:?}");
-        for (i, (name, colour)) in now.iter().enumerate() {
-            assert_eq!(*colour, slot(i), "round {round}: '{name}' is the colour of slot {} on the chart tab", i + 1);
-        }
-        // the colours are painted into another order, as an older chart or a saved one has them
-        let mut other = micro_parquet::charts::colours::ColourMap::default();
-        other.assign_all(&["Term deposits", "Current", "Savings"]);
-        rig.app.chart_tabs.get_mut(&id).expect("info").data.spec.colour_map = other;
-        rig.draw(3);
-        assert_ne!(shown(&rig).iter().map(|x| x.1).collect::<Vec<_>>(), (0..3).map(slot).collect::<Vec<_>>(), "round {round}: the map was changed");
-    }
-}
-
 // ------------------------------------------------------------------------------------------------ small fixes: the menus are plain text
 
-#[test]
-fn r28_all_seven_menus_are_plain_text_at_the_three_window_sizes() {
-    use crate::ui::render_tests_p7::SIZES3;
-    for (ppp, w, h) in SIZES3 {
-        let mut rig = chart_rig_with("r28menus", bdt(), ppp, w, h);
-        let what = rig.what.clone();
-        let p = rig.draw(4);
-        let bar_h = crate::theme::TOP_BAR_H;
-        let mut xs = Vec::new();
-        for name in crate::ui::top_bar::MENUS {
-            // the text of the button is the name and nothing else: no icon, no caret
-            let hit: Vec<&(String, egui::Rect)> = p.boxes.iter().filter(|(t, b)| t.trim() == name && b.bottom() <= bar_h).collect();
-            assert_eq!(hit.len(), 1, "{what}: one button reads exactly '{name}' in the bar: {:?}", p.boxes.iter().filter(|(t, b)| t.contains(name) && b.bottom() <= bar_h).collect::<Vec<_>>());
-            assert_eq!(hit[0].0, name, "{what}: '{name}' has no icon or caret around it");
-            xs.push(hit[0].1.left());
-        }
-        assert!(xs.windows(2).all(|w| w[0] < w[1]), "{what}: the menus keep their order, none overlapping: {xs:?}");
-        // none of the caret and icon glyphs the three menus used to carry is in the bar
-        let glyphs = [crate::theme::ph::CARET_DOWN, crate::theme::ph::BANK, crate::theme::ph::EXPORT];
-        assert!(!p.boxes.iter().any(|(t, b)| b.bottom() <= bar_h && b.left() < xs[xs.len() - 1] + 60.0 && glyphs.iter().any(|g| t.contains(g) && crate::ui::top_bar::MENUS.iter().any(|m| t.contains(m)))), "{what}: no menu carries an icon or a caret");
-    }
-}

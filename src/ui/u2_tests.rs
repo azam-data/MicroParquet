@@ -11,7 +11,6 @@ use crate::ui::render_tests::{inside, screen};
 use crate::ui::render_tests_r::dump_output;
 use crate::ui::steps::RightTab;
 use crate::ui::tests::{open_tab, parquet_source, settle, test_app};
-use micro_parquet::commands::CommandId;
 use micro_parquet::shell6::Panel6;
 use std::path::PathBuf;
 
@@ -31,7 +30,6 @@ impl Shot {
     fn new(name: &str, size: (f32, f32, f32, &str), dark: bool) -> Shot {
         let (ppp, w, h, label) = size;
         let mut app = test_app(&format!("u2_{name}_{label}_{dark}"));
-        app.use_shell6_rail = true;
         app.num_format = micro_parquet::edition::default_number_format();
         app.plain_time_scope = !micro_parquet::edition::HAS_BANKING;
         app.show_steps_sidebar = false;
@@ -140,9 +138,7 @@ fn u2_the_pivot_builder_gives_the_preview_the_dialogs_width_and_bigger_preview_g
         for dark in darks() {
             let mut s = Shot::new("pivot", size, dark);
             let what = s.what.clone();
-            // v6 Q2: the pivot dialog is the Classic layout's (the new shell builds pivots on the Pivots page)
-            s.app.use_shell6_rail = false;
-            s.app.run_command(&s.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut s.app);
             s.draw(4);
             s.app.add_pivot_field(category_col(), Area::Rows);
             s.app.add_pivot_field(value_col(), Area::Values);

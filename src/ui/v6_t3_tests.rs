@@ -113,7 +113,6 @@ fn book() -> DataFrame {
 
 fn rig(name: &str, width: f32, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     app.shell6.rail_collapsed = true;
     app.num_format = NumberDisplayFormat::BdtMillion;

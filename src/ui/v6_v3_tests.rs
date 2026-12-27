@@ -47,7 +47,6 @@ fn cards(r: &Rig) -> Vec<KpiCard> {
 /// KPIs page open with the numbers worked out.
 pub(super) fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     app.shell6.rail_collapsed = true;
     let (ctx, input) = screen(size.0, size.1, size.2);
@@ -277,7 +276,6 @@ fn v3_viewer_mode_has_no_inspector_and_no_buttons_that_change_and_refuses_edits(
 #[test]
 fn v3_kpi_from_a_column_works_on_a_plain_file_and_refuses_what_it_cannot_read() {
     let mut app = test_app("v3_plain");
-    app.use_shell6_rail = true;
     app.open_quick_kpi();
     assert!(app.shell6.kpis_page.quick.is_none(), "no table open: no dialog");
     assert!(app.status_message.contains("Open a table first"), "{}", app.status_message);

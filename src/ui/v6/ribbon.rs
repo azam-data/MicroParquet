@@ -8,7 +8,7 @@
 
 use super::ShellColours;
 use crate::ui::prelude::*;
-use crate::ui::top_bar::BarRects;
+use super::top_bar::BarRects;
 use micro_parquet::commands::CommandId;
 use micro_parquet::ribbon::{self as rb, Act, Item, Line, MenuSize, RibbonTab, Style};
 use micro_parquet::round::{RoundMode, MAX_PLACES};

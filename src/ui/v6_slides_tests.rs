@@ -80,7 +80,6 @@ struct Keys {
 /// page is open with no deck.
 fn rig(name: &str, dark: bool) -> (Rig, Keys) {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     app.shell6.rail_collapsed = true;
     let (ctx, input) = screen(1.0, 1536.0, 864.0);

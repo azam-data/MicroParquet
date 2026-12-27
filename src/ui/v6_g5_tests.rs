@@ -7,8 +7,7 @@ use crate::ui::tests::test_app;
 use micro_parquet::shell6::Panel6;
 
 fn home(name: &str) -> Rig {
-    let mut app = test_app(name);
-    app.use_shell6_rail = true;
+    let app = test_app(name);
     let (ctx, input) = screen(1.0, 1229.0, 820.0);
     theme::apply_ui_theme(&ctx, false, 1.0);
     let mut rig = Rig { app, ctx, input, what: name.to_string() };

@@ -210,6 +210,11 @@ impl MicroParquetApp {
     pub(crate) fn prefill_run(&mut self, run: &ToolRun) -> Result<(), String> {
         let names = run.source_names();
         let idx = self.tab_indices(&names)?;
+        // the Pivots and Visuals pages keep their own item active, so the dialog opens over the Data page, on the run's table
+        use micro_parquet::workspace::View;
+        if idx.iter().any(|i| self.tab_visible_in(View::Data, *i)) {
+            self.switch_view(View::Data);
+        }
         #[cfg(feature = "banking")]
         let first = idx.first().copied();
         match run {

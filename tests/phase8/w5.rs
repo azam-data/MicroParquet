@@ -115,13 +115,6 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_and_every_other_command_is_as_
     for id in &transform {
         assert!(greyed.contains(id), "{id:?} is a Transform command");
     }
-    // the Edit menu's own step commands, and the toolbar's Transform buttons, are greyed
-    for id in EDIT_MENU.iter().filter(|id| !matches!(id, CommandId::Undo | CommandId::Redo | CommandId::JoinTabs | CommandId::CopyTable)) {
-        assert!(greyed.contains(id), "{id:?} is in the Edit menu");
-    }
-    for id in TOOLBAR_BUTTONS_TRANSFORM {
-        assert!(greyed.contains(id), "{id:?} is a toolbar button");
-    }
     assert_eq!(greyed.len(), if cfg!(feature = "banking") { 36 } else { 28 }, "{greyed:?}");
     // with no tab open the older reason stays
     let none = CommandState { tabs: 0, chart_tab: true, ..Default::default() };

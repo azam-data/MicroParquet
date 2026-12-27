@@ -12,8 +12,7 @@ use micro_parquet::pdf_table_maker::MarkedArea;
 const WEEKLY: &str = "tests/fixtures/pdf/22 november 2026.pdf";
 
 fn to_mark(name: &str, w: f32, h: f32) -> Rig {
-    let mut app = crate::ui::tests::test_app(name);
-    app.use_shell6_rail = true;
+    let app = crate::ui::tests::test_app(name);
     let (ctx, input) = screen(1.25, w, h);
     let mut rig = Rig { app, ctx, input, what: name.to_string() };
     rig.draw(2);

@@ -49,7 +49,6 @@ fn lookup(name: &str, rows: usize) -> DataFrame {
 /// The Data page with the prototype's three tables open, the deposits table active.
 pub(crate) fn data_rig(name: &str, ppp: f32, w: f32, h: f32, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     // the real app's start: the edition's money format and App 100%, not the screen tests' Crore
     app.num_format = micro_parquet::edition::default_number_format();
     app.ui_zoom = 1.0;

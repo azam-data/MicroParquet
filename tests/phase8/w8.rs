@@ -425,7 +425,7 @@ fn w8_the_notes_that_phase_8_changed_say_what_the_code_now_does() {
         assert!(filter.contains(s), "filter.md says '{s}'");
     }
     let chart = read("chart.md");
-    for s in ["Edit chart", "Update chart tab", "Filters on this chart", "Segment labels", "Hide below", "Data table", "Below the chart", "Beside the chart", "Drill levels", "Colours", "date-grouping.md", "drill-down.md", "colours.md"] {
+    for s in ["the chart on the Visuals page", "Filters on this chart", "Segment labels", "Hide below", "Data table", "Below the chart", "Beside the chart", "Drill levels", "Colours", "date-grouping.md", "drill-down.md", "colours.md"] {
         assert!(chart.contains(s), "chart.md says '{s}'");
     }
     let charts = read("charts.md");

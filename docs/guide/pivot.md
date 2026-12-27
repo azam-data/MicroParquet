@@ -29,7 +29,7 @@ Summarises a table the way Excel's pivot does: the Rows you pick go down the sid
 
 ## 5. Step by step
 
-1. Open the tab and click the Pivot button of the toolbar (if it is not there, tick View ▸ Toolbar buttons ▸ "Pivot"; in a narrow window it is under the » button) (or press Ctrl+K and type "pivot"). The dialog "Pivot table" opens; its title line says which tab and step it works on.
+1. Open the tab and go to the Pivots page and press + New Pivot (or press Ctrl+K and type "pivot"). The fields are in the panel on the right. The steps below show the older "Pivot table" dialog, which takes the same choices and still opens when a saved pivot is run again with changes.
 2. Find fields in the list under FIELDS (type "Search N fields…" to narrow it). The badge shows the type: Aa text, # number, D date. A date column has a "Date parts" expander under it: open it and use the "…" menu of "› Month" (or Year, Quarter, Month-Year, Day name …) to choose Add to Rows, Add to Columns or Add to Filters (not Values). The field is called "Open Date · Month", takes the calendar of View ▸ Calendar…, and lists its values in calendar order, with "(blank)" last. See [Date grouping](date-grouping.md).
 3. Drag a field into Rows, Columns, Values or Filters, or click the three dots beside the field and choose "Add to Rows", "Add to Columns", "Add to Values" or "Add to Filters". The cross on a chip removes the field.
 4. For each Values field choose the aggregation on its chip: Sum, Count, Count distinct, Average, Min, Max or W.Avg (then choose the weight column after "by").

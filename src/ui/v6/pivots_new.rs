@@ -1,6 +1,6 @@
 //! v6: "+ New Pivot" (the prototype's `addNewPivotTab`): a pivot tab named "Pivot N" is made from a table, blank, and
-//! built in the Pivots page's inspector. The pivot dialog of the Classic layout is not
-//! opened in the new shell: every way in (the button, the Data ribbon's Group By, Ctrl+K, a hint card) comes here.
+//! built in the Pivots page's inspector: every way in (the button, the Data ribbon's Group By, Ctrl+K, a hint card) comes here.
+//! The old pivot dialog opens only to re-run a saved pivot with changes.
 //!
 //! A pivot tab is the data tab's source and steps with the pivot step after them; the data tab it was made from is found again by
 //! those (`pivot_origin_tab`), so its model links, date link and measures are offered while the pivot is edited.

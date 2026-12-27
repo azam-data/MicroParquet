@@ -6,6 +6,7 @@
 
 use super::model::{button, button_size, colours, galley, Look, Mc};
 use super::top_bar::{seg, seg_height, seg_width};
+use crate::ui::tabs::TabPick;
 use crate::ui::prelude::*;
 use micro_parquet::commands::CommandId;
 use micro_parquet::models::PivotLayout;
@@ -89,6 +90,8 @@ pub(crate) enum PivotAct {
     CloseTab(usize),
     /// Rename the tab with this id in place.
     Rename(u64),
+    /// An entry of the tab's right-click menu that a table's menu has too.
+    Tab(TabPick),
     Inspector(crate::ui::v6::pivots_inspector::InspectorAct),
 }
 
@@ -388,9 +391,11 @@ impl MicroParquetApp {
                 }
             }
             let resp = resp.on_hover_text(format!("{}\n{}", e.title, super::page_tabs::words::TIP));
-            match super::page_tabs::tab_menu(&resp, !read_only) {
+            let more = self.pivot_tab_menu(e.tab_idx, id);
+            match super::page_tabs::tab_menu(&resp, !read_only, &more) {
                 Some(super::page_tabs::TabMenuPick::Rename) => acts.push(PivotAct::Rename(id)),
                 Some(super::page_tabs::TabMenuPick::Delete) => acts.push(PivotAct::CloseTab(e.tab_idx)),
+                Some(super::page_tabs::TabMenuPick::More(p)) => acts.push(PivotAct::Tab(p)),
                 None => {}
             }
             if resp.double_clicked() && !read_only {
@@ -488,8 +493,21 @@ impl MicroParquetApp {
                 }
                 self.start_tab_rename(id);
             }
+            PivotAct::Tab(p) => self.apply_tab_pick(p),
             PivotAct::Inspector(a) => self.apply_inspector_act(a),
         }
+    }
+
+    /// What a pivot tab's right-click menu has besides Rename and Delete: the entries of a table's menu that fit a pivot.
+    fn pivot_tab_menu(&self, idx: usize, id: u64) -> Vec<(&'static str, &'static str, TabPick)> {
+        use crate::ui::tabs::words as tw;
+        use crate::ui::v6::nicknames::words as nick;
+        let mut v = vec![(nick::MENU, nick::TIP, TabPick::Nickname(id)), (tw::DUPLICATE, tw::DUPLICATE_TIP, TabPick::Duplicate(idx))];
+        if self.tabs.get(idx).is_some_and(crate::ui::runs::tab_can_be_saved) {
+            v.push((tw::RERUN, tw::RERUN_TIP, TabPick::Rerun(idx)));
+            v.push((tw::SAVE_RUN, tw::SAVE_RUN_TIP, TabPick::SaveRun(idx)));
+        }
+        v
     }
 
     /// Changes what is drawn on the active pivot: one change, with undo and the step log. Nothing about its numbers changes.

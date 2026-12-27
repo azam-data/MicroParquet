@@ -279,12 +279,6 @@ pub mod words {
         pub const COMPACT: &str = "Compact";
         pub const COMFORTABLE: &str = "Comfortable";
         pub const DESIGN_KIT: &str = "Design kit\u{2026}";
-        #[cfg(feature = "banking")]
-        pub const CLASSIC: &str = "Classic layout";
-        #[cfg(feature = "banking")]
-        pub const CLASSIC_TIP: &str = "The menu bar and side panel of earlier versions";
-        #[cfg(feature = "banking")]
-        pub const CLASSIC_DONE: &str = "Switched to Classic layout. Settings \u{25b8} Switch to 6-panel layout brings this one back.";
         pub const CURRENCY_ROW: &str = "Currency";
         pub const CURRENCY_HINT: &str = "None, or type USD, BDT…";
         pub const MONEY_IN: &str = "Money shown in";
@@ -321,7 +315,6 @@ pub mod words {
         pub const NEW_LIST: &str = "+ New list";
         pub const SUMMARY_STRIP: &str = "Show the summary strip";
         pub const TABS_HEAD: &str = "TABS OF THE SIDE PANEL";
-        pub const BUTTONS_HEAD: &str = "TOOLBAR BUTTONS (DATA VIEW)";
         pub const EDITION_NOTE: &str = "The same shell runs both apps. This one is chosen when the program is built, so it is shown here and cannot be switched.";
         pub const EDITION_PIVOTRY: &str = "Pivotry (teal)";
         pub const EDITION_MP: &str = "MicroParquet (royal blue)";

@@ -273,6 +273,10 @@ impl MicroParquetApp {
         self.switch_view(view);
         if self.ws.view == view {
             self.active_tab = i;
+            // a pivot is shown on the Pivots page; the Visuals page would pick a chart instead
+            if view == View::Report && self.tab_is_pivot(i) {
+                self.shell6.active_panel = micro_parquet::shell6::Panel6::Pivots;
+            }
         }
     }
 

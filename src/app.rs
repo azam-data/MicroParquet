@@ -315,7 +315,6 @@ pub struct MicroParquetApp {
     /// OB3a/OB3c/OB3d live 6-panel shell state (Home, Data, Model, Measures, Visuals, Dashboard studio, Report studio).
     pub(crate) shell6: ui::shell6::Shell6Ui,
     /// When true (default in the desktop app), renders the 6-panel collapsible labelled rail and full 6-panel workspace.
-    pub(crate) use_shell6_rail: bool,
     /// R4: outside a project, a table with a snapshot date column gets Closing balance and Average balance without Model ▸ Calendar
     /// (`ui::visuals_shelf`). On in both apps since the final check (24 Dec 2026); off only in the tests of the Phase 9 rule.
     pub(crate) plain_time_scope: bool,
@@ -542,7 +541,7 @@ impl MicroParquetApp {
             global_decimals: 2,
             parquet_dialect: ParquetDialect::ArchiveZstd,
             export_csv_mdy: false,
-            // U2: the Data side panel starts folded; adding a step or clicking a column opens it (the Classic layout opens it)
+            // U2: the Data side panel starts folded; adding a step or clicking a column opens it
             show_steps_sidebar: false,
             chart_popped: false,
             chart_builder_next: false,
@@ -565,7 +564,6 @@ impl MicroParquetApp {
             assistant: ui::assistant::AssistantUi { open: settings.assistant_open, ..Default::default() },
             ws: ui::shell::WorkspaceUi { view: settings.last_view.as_deref().and_then(micro_parquet::workspace::View::from_name).unwrap_or_default(), ..Default::default() },
             shell6: ui::shell6::Shell6Ui::default(),
-            use_shell6_rail: true,
             plain_time_scope: true,
             row_details_open: false,
             status_log: Vec::new(),
@@ -793,20 +791,12 @@ impl MicroParquetApp {
         self.handle_drill_back_key(ctx);
         self.handle_tab_shortcuts(ctx);
         self.sync_view();
-        // R6: the new shell has the prototype's top bar and a toolbar row in the Data, Visuals and Model panels; the
-        // Classic layout (MicroParquet only, for one release) keeps the menu bar.
-        let bar_h = if self.use_shell6_rail {
-            self.ws.bar_rects = self.render_shell_top_bar(ui);
-            theme::SHELL_TOP_BAR_H
-        } else {
-            self.ws.bar_rects = self.render_top_bar(ui);
-            theme::TOP_BAR_H
-        };
+        self.ws.bar_rects = self.render_shell_top_bar(ui);
         self.render_status_bar(ui);
         self.render_rail(ui);
-        // the tabs belong to the Data page (v6 V1: Visuals has its own tab bar under the visual)
-        if !self.use_shell6_rail || matches!(self.shell6.active_panel, micro_parquet::shell6::Panel6::Data) {
-            self.render_tab_strip_panel(ui);
+        // the Data page's ribbon
+        if matches!(self.shell6.active_panel, micro_parquet::shell6::Panel6::Data) {
+            self.render_data_ribbon_row(ui);
         }
         self.render_sources_pane(ui);
         // Modal dialogs may cover the right panel: their area is the window less the top bar, the
@@ -815,7 +805,7 @@ impl MicroParquetApp {
         // (a dialog may cover the rail, and in the Model view, which has no tab strip, it still stays clear of that strip's place)
         let mut area = ui.available_rect_before_wrap();
         area.set_left(ctx.content_rect().left());
-        area.set_top(area.top().max(bar_h + theme::TAB_STRIP_H));
+        area.set_top(area.top().max(theme::SHELL_TOP_BAR_H + theme::TAB_STRIP_H));
         theme::set_dialog_area(ctx, area);
         self.render_assistant_panel(ui);
         self.render_right_panel(ui);
@@ -826,44 +816,42 @@ impl MicroParquetApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_CENTRAL))
             .show(ui, |ui| {
-                if self.use_shell6_rail {
-                    match self.shell6.active_panel {
-                        micro_parquet::shell6::Panel6::Home => {
-                            self.render_home_live(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Measures => {
-                            self.render_measures_live(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Pivots => {
-                            self.render_pivots_page(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Kpis => {
-                            self.render_kpis_page(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Visuals => {
-                            self.render_visuals_page6(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::ReportStudio => {
-                            self.render_report_page6(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Slides => {
-                            self.render_slides_page(ui);
-                            return;
-                        }
-                        // R6: the Dashboard panel before a project is open says so, instead of showing the data tab
-                        micro_parquet::shell6::Panel6::DashboardStudio if self.ws.view != micro_parquet::workspace::View::Dashboard => {
-                            let hint = micro_parquet::workspace::dashboard_needs_project_hint();
-                            self.render_hint(ui, &hint);
-                            return;
-                        }
-                        _ => {}
+                match self.shell6.active_panel {
+                    micro_parquet::shell6::Panel6::Home => {
+                        self.render_home_live(ui);
+                        return;
                     }
+                    micro_parquet::shell6::Panel6::Measures => {
+                        self.render_measures_live(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::Pivots => {
+                        self.render_pivots_page(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::Kpis => {
+                        self.render_kpis_page(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::Visuals => {
+                        self.render_visuals_page6(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::ReportStudio => {
+                        self.render_report_page6(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::Slides => {
+                        self.render_slides_page(ui);
+                        return;
+                    }
+                    // R6: the Dashboard panel before a project is open says so, instead of showing the data tab
+                    micro_parquet::shell6::Panel6::DashboardStudio if self.ws.view != micro_parquet::workspace::View::Dashboard => {
+                        let hint = micro_parquet::workspace::dashboard_needs_project_hint();
+                        self.render_hint(ui, &hint);
+                        return;
+                    }
+                    _ => {}
                 }
                 if self.ws.view == micro_parquet::workspace::View::Model {
                     self.render_model_page(ui);
@@ -909,74 +897,6 @@ impl MicroParquetApp {
 }
 
 impl MicroParquetApp {
-    pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> egui::Response {
-        use micro_parquet::commands::{CommandGroup, CommandId};
-        crate::ui::kit::overlays::menu_button(ui, "File", |ui| {
-            for c in micro_parquet::commands::in_group(CommandGroup::File) {
-                if matches!(c.id, CommandId::ProjectNew | CommandId::SaveMacro | CommandId::Quit) {
-                    ui.separator();
-                }
-                if c.id == CommandId::ProjectRecent {
-                    // the last projects, newest first (the same list is in Ctrl+K as "Open recent project…")
-                    let recent = self.settings.recent_projects.clone();
-                    crate::ui::kit::overlays::menu_button(ui, format!("{}  Open recent project", ui::commands::command_icon(c.id)), |ui| {
-                        if recent.is_empty() {
-                            ui.add_enabled(false, egui::Button::new("No recent projects"));
-                        }
-                        for p in &recent {
-                            let path = PathBuf::from(p);
-                            if ui.button(micro_parquet::project::project_name(&path)).on_hover_text(p).clicked() {
-                                ui.close();
-                                self.project_request(ui::project::AfterPrompt::OpenPath(path));
-                            }
-                        }
-                    });
-                    continue;
-                }
-                self.command_menu_item(ui, ctx, c.id);
-            }
-        })
-        .response
-    }
-
-    /// The Settings menu: the dialog, the theme and the zoom. Everything else is a section of the dialog.
-    pub(crate) fn settings_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> egui::Response {
-        crate::ui::kit::overlays::menu_button(ui, "Settings", |ui| {
-            self.command_menu_item(ui, ctx, micro_parquet::commands::CommandId::Settings);
-            ui.separator();
-            let theme_label = if self.dark_mode { "Switch to Light Theme" } else { "Switch to Dark Theme" };
-            if ui.button(format!("{}  {}", if self.dark_mode { theme::ph::SUN } else { theme::ph::MOON }, theme_label)).clicked() {
-                self.dark_mode = !self.dark_mode;
-                theme::apply_ui_theme(ctx, self.dark_mode, self.ui_zoom);
-            }
-            let zoom_title = format!("Zoom  {}", ui::zoom::percent_text(self.ui_zoom));
-            crate::ui::kit::overlays::menu_button(ui, zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
-            #[cfg(feature = "banking")]
-            {
-                ui.separator();
-                let layout_label = if self.use_shell6_rail {
-                    "Switch to Classic layout"
-                } else {
-                    "Switch to 6-panel layout"
-                };
-                if ui.button(layout_label).clicked() {
-                    self.use_shell6_rail = !self.use_shell6_rail;
-                    // U2: the Classic layout keeps its side panel open, as it always was
-                    if !self.use_shell6_rail {
-                        self.show_steps_sidebar = true;
-                    }
-                    self.status_message = if self.use_shell6_rail {
-                        "Switched to 6-panel layout.".to_string()
-                    } else {
-                        "Switched to Classic layout.".to_string()
-                    };
-                    ui.close();
-                }
-            }
-        })
-        .response
-    }
-
     /// Copies the rows on the page to the clipboard, tab-separated (K4).
     pub(crate) fn copy_table_as(&mut self, ctx: &egui::Context, kind: CopyKind) {
         if let Some(tab) = self.tabs.get(self.active_tab) {
@@ -1009,65 +929,6 @@ impl MicroParquetApp {
         if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
             self.copy_table_as(ctx, CopyKind::Plain);
         }
-    }
-
-    /// A flat toolbar button for a command, always with its label; greyed with the reason when it cannot run.
-    pub(crate) fn toolbar_button(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, id: micro_parquet::commands::CommandId) -> egui::Response {
-        let reason = self.command_unavailable(id);
-        let btn = ui
-            .add_enabled_ui(reason.is_none(), |ui| theme::flat_button(ui, ui::commands::command_icon(id), ui::commands::toolbar_label(id)))
-            .inner;
-        let btn = match reason {
-            Some(r) => btn.on_disabled_hover_text(r),
-            None => btn,
-        };
-        if btn.clicked() {
-            self.run_command(ctx, id);
-        }
-        btn
-    }
-
-    /// The search box on the right of the toolbar ("Search actions and columns", Ctrl K).
-    pub(crate) fn command_box(&mut self, ui: &mut egui::Ui, width: f32) -> egui::Response {
-        let tk = *theme::tokens(self.dark_mode);
-        let resp = egui::Frame::NONE
-            .fill(tk.accent_soft)
-            .stroke(theme::line(tk.accent_soft_border))
-            .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
-            .inner_margin(theme::MARGIN_SEARCH_BOX)
-            .show(ui, |ui| {
-                ui.set_width((width - theme::SEARCH_FRAME_PAD).max(0.0));
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(theme::ph::MAGNIFYING_GLASS).color(tk.accent));
-                    let hint = if width >= theme::SEARCH_LONG_HINT_W { "Search actions, columns, help\u{2026}" } else { "Search\u{2026}" };
-                    ui.add(egui::Label::new(egui::RichText::new(hint).color(tk.accent)).truncate());
-                    // a very narrow box keeps the icon and "Search…"; the Ctrl K badge needs room
-                    if width >= theme::SEARCH_BADGE_MIN_W {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            egui::Frame::NONE
-                                .fill(tk.surface)
-                                .stroke(theme::line(tk.border))
-                                .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_SMALL))
-                                .inner_margin(theme::MARGIN_KEYCAP)
-                                .show(ui, |ui| {
-                                    ui.label(theme::mono("Ctrl K").size(theme::TEXT_KEYCAP).color(tk.muted));
-                                });
-                        });
-                    }
-                });
-            })
-            .response
-            .interact(egui::Sense::click());
-        self.command_box_rect = resp.rect;
-        if resp.clicked() {
-            // the box opens the search and closes it again
-            if self.command_open {
-                self.command_open = false;
-            } else {
-                self.open_command_palette();
-            }
-        }
-        resp
     }
 
     /// Shows the data folder in the system's file manager.
@@ -1853,7 +1714,7 @@ pub(crate) fn report_item_id(block: &str) -> String {
 }
 
 impl MicroParquetApp {
-    /// The active tab as the Data and Visuals views show it (a hint when the view has none).
+    /// The active tab as the Data page shows it (a hint when the view has none).
     fn render_main_tab_content(&mut self, ui: &mut egui::Ui) {
         if !self.active_tab_in_view() {
             // a view with nothing to show says what to do next
@@ -1867,18 +1728,7 @@ impl MicroParquetApp {
             self.render_unavailable_main(ui);
             return;
         }
-        if self.active_is_chart_tab() {
-            self.render_chart_main(ui);
-            return;
-        }
-        if self.data_page6() {
-            self.render_data_body6(ui);
-            return;
-        }
-        self.render_pivot_bar(ui);
-        self.render_filter_bar(ui);
-        self.render_mom_commentary(ui);
-        self.render_table_area(ui);
+        self.render_data_body6(ui);
     }
 }
 

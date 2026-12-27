@@ -411,7 +411,6 @@ pub fn settings() -> micro_parquet::settings::Settings {
         right_panel_width: Some(320.0),
         default_zoom: Some(1.25),
         side_panel_hidden: vec!["SQL".into()],
-        toolbar_hidden: vec!["Sort".into()],
         pdf_title: "Pack".into(),
         pdf_portrait: true,
         pdf_legal: true,

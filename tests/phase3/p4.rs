@@ -307,10 +307,10 @@ fn p4_6_presets_are_saved_in_portable_data_and_come_back_and_the_step_survives_a
 }
 
 #[test]
-fn p4_6_the_rate_profile_is_in_the_banking_menu_and_found_by_the_search() {
+fn p4_6_the_rate_profile_is_in_the_analyse_tab_and_found_by_the_search() {
     use micro_parquet::commands::*;
     assert!(in_group(CommandGroup::Banking).any(|c| c.id == CommandId::RateProfile));
-    assert!(toolbar_commands().contains(&CommandId::RateProfile));
+    assert_eq!(micro_parquet::ribbon::tab_of(CommandId::RateProfile), Some(micro_parquet::ribbon::RibbonTab::Analyse));
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["rate profile", "rate band", "rate bands"] {
         let r = rank(q, &entries);

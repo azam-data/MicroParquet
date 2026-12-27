@@ -298,7 +298,7 @@ fn d1_renaming_a_source_tab_keeps_the_item_and_a_closed_one_says_source_tab_remo
     rig.app.dashboard_ui.open = true;
     let p = rig.draw(4);
     assert!(p.boxes.iter().any(|(t, _)| t == "Source tab removed"), "{what}: 'Source tab removed' on the item: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-    // the tab strip's Dashboard entry brings it back from a tab
+    // the rail's Dashboard entry brings it back from a tab
     rig.app.dashboard_ui.open = false;
     rig.draw(3);
     // (feedback round: the dashboard is a view of its own, reached from the left rail)

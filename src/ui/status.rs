@@ -191,7 +191,7 @@ impl MicroParquetApp {
                             theme::clipped_label(ui, egui::RichText::new(format!("{}  {}", theme::ph::WARNING, msg)).color(tk.warning), w)
                                 .on_hover_text(format!("{msg}: a step after the pivot (SQL, another group or pivot, a banking tool) changed its rows, so the pivot's subtotal and Grand total rows can no longer be told apart. The Rows count, the control total and the summary row may count them twice."));
                         }
-                        if tab.control_col.is_none() && self.use_shell6_rail && room_for(ui, status_text_w(ui, crate::ui::v6::data_page::words::CONTROL_NONE)) {
+                        if tab.control_col.is_none() && room_for(ui, status_text_w(ui, crate::ui::v6::data_page::words::CONTROL_NONE)) {
                             let r = ui.add(egui::Label::new(crate::ui::v6::data_page::words::CONTROL_NONE).sense(egui::Sense::click())).on_hover_text(crate::ui::v6::data_page::words::CONTROL_TIP);
                             pick_control = crate::ui::v6::data_page::control_menu(ui, &r, tab);
                         }
@@ -208,11 +208,9 @@ impl MicroParquetApp {
                             ui.spacing_mut().item_spacing.x = theme::STATUS_CONTROL_GAP;
                             let ctl = theme::clipped_label(ui, egui::RichText::new(format!("Control [{}]:", col_name)), bar_w * theme::STATUS_LABEL_SHARE)
                                 .on_hover_text(col_name.clone());
-                            // v6 D6: the control column is chosen here (the Classic layout keeps its box above the grid)
-                            if self.use_shell6_rail {
-                                let ctl = ui.interact(ctl.rect, egui::Id::unique("status_control"), egui::Sense::click()).on_hover_text(crate::ui::v6::data_page::words::CONTROL_TIP);
-                                pick_control = crate::ui::v6::data_page::control_menu(ui, &ctl, tab);
-                            }
+                            // v6 D6: the control column is chosen here
+                            let ctl = ui.interact(ctl.rect, egui::Id::unique("status_control"), egui::Sense::click()).on_hover_text(crate::ui::v6::data_page::words::CONTROL_TIP);
+                            pick_control = crate::ui::v6::data_page::control_menu(ui, &ctl, tab);
                             // in the column's own display format, with thousands separators ("44,940.64 Cr")
                             let spec = tab.col_formats.get(col_name.as_str());
                             let scale = micro_parquet::models::resolved_scale(col_name, spec, self.num_format);
@@ -648,13 +646,9 @@ fn delta_pill(ui: &mut egui::Ui, text: &str, fill: egui::Color32, ink: egui::Col
 }
 
 impl MicroParquetApp {
-    /// Q3b: the status bar's "Model: 1 link" and as-of date open the Model page (the new shell's page; the Classic layout's view).
+    /// Q3b: the status bar's "Model: 1 link" and as-of date open the Model page.
     /// It used to set the old view only, which the new shell does not show, so the click did nothing.
     pub(crate) fn open_model_page(&mut self) {
-        if self.use_shell6_rail {
-            self.activate_panel6(micro_parquet::shell6::Panel6::Model);
-        } else {
-            self.switch_view(micro_parquet::workspace::View::Model);
-        }
+        self.activate_panel6(micro_parquet::shell6::Panel6::Model);
     }
 }

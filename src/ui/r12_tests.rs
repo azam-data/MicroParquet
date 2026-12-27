@@ -35,7 +35,6 @@ fn sum(df: &DataFrame, pred: polars::prelude::Expr, e: polars::prelude::Expr) ->
 /// A project with a data tab, a chart tab and a pivot tab (by branch), and two formula measures. Returns the three keys.
 pub(crate) fn rig(name: &str) -> (Rig, String, String, String) {
     let mut app = crate::ui::tests::test_app(name);
-    app.use_shell6_rail = true;
     let src = crate::ui::tests::parquet_source(&app.paths.root_dir.clone(), "accounts", accounts());
     crate::ui::tests::open_tab(&mut app, src.clone(), vec![]);
     let base_id = app.tabs[0].id;

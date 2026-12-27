@@ -62,7 +62,6 @@ pub(crate) struct LoggedSettings {
     pub decimals: usize,
     pub summary_row: bool,
     pub calendar: micro_parquet::dates::CalendarSettings,
-    pub toolbar_hidden: Vec<String>,
 }
 
 impl LoggedSettings {
@@ -80,9 +79,6 @@ impl LoggedSettings {
         }
         if self.calendar != after.calendar {
             v.push(format!("Set the calendar: {}", after.calendar.status_line()));
-        }
-        if self.toolbar_hidden != after.toolbar_hidden {
-            v.push("Change the toolbar buttons".to_string());
         }
         v
     }
@@ -144,7 +140,6 @@ impl MicroParquetApp {
             decimals: self.global_decimals,
             summary_row: self.show_summary_row,
             calendar: self.settings.calendar,
-            toolbar_hidden: self.settings.toolbar_hidden.clone(),
         }
     }
 

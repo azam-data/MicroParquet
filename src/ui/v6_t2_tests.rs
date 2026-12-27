@@ -10,7 +10,6 @@ use micro_parquet::model::AsOf;
 #[test]
 fn t2_refresh_reads_the_file_again_and_takes_the_control_total_again() {
     let mut app = test_app("t2_refresh");
-    app.use_shell6_rail = true;
     let dir = app.paths.root_dir.clone();
     let frame = |v: &[f64]| df!("Balance" => v.to_vec()).expect("frame");
     let src = parquet_source(&dir, "loans", frame(&[100.0, 200.0]));

@@ -18,7 +18,6 @@ fn steps() -> Vec<TransformStep> {
 
 fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let df = DataFrame::new(vec![
         Series::new("Branch".into(), &["Gulshan", "Motijheel", "Agrabad"]).into(),
@@ -45,7 +44,6 @@ fn e1_each_step_shows_its_written_form() {
     for line in [r#"Table.Round(Prev, "Balance", 2)"#, r#"Table.RenameColumn(Prev, "Rate_Pct", "Rate")"#, r#"Table.RoundUp(Prev, "Rate", 1, off = true)"#] {
         assert!(p.boxes.iter().any(|(t, _)| t == line), "'{line}' is under its step: {:?}", p.boxes.iter().map(|(t, _)| t).filter(|t| t.contains("Prev")).collect::<Vec<_>>());
     }
-    assert_eq!(theme::STEP_CODE_SIZE, 10.0, "text-[10px]");
 }
 
 #[test]

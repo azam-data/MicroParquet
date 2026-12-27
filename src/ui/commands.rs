@@ -155,34 +155,6 @@ pub fn command_icon(id: CommandId) -> &'static str {
     }
 }
 
-/// The short toolbar text of a command.
-pub fn toolbar_label(id: CommandId) -> &'static str {
-    match id {
-        CommandId::OpenFile => "Open",
-        CommandId::Stack => "Stack",
-        CommandId::Batch => "Batch",
-        CommandId::Filter => "Filter",
-        CommandId::Sort => "Sort",
-        CommandId::Columns => "Columns",
-        CommandId::CalcColumn => "Calc column",
-        CommandId::Pivot => "Pivot",
-        #[cfg(feature = "banking")]
-        CommandId::RateProfile => "Rate profile",
-        CommandId::ToggleChart => "Chart",
-        CommandId::SendToReport => "Send to report",
-        CommandId::ToggleAnalytics => "Analytics",
-        CommandId::QuickAnalytics => "Quick Analytics",
-        CommandId::Dashboard => "Dashboard",
-        CommandId::ModelSetup => "Set up the model",
-        CommandId::ModelLinks => "Links",
-        CommandId::ModelKeyCheck => "Key check",
-        CommandId::ModelCalendar => "Calendar",
-        CommandId::ModelAsOf => "As-of date",
-        CommandId::ModelMeasures => "Measures",
-        other => cmds::command(other).map(|c| c.title).unwrap_or(""),
-    }
-}
-
 /// One line of the search results.
 struct Item {
     /// A command, or `None` for a column, a field of another table or a measure.
@@ -296,8 +268,8 @@ impl MicroParquetApp {
                 return Some(why);
             }
         }
-        // Q3b: in the new shell "Chart this result" also charts a plain table (as a new visual)
-        if id == CommandId::ChartThis && self.use_shell6_rail && !self.active_is_result_tab() {
+        // Q3b: "Chart this result" also charts a plain table (as a new visual)
+        if id == CommandId::ChartThis && !self.active_is_result_tab() {
             return if self.shell6.mode.is_read_only() { Some(crate::ui::v6::visuals::words::READ_ONLY.to_string()) } else if self.table_to_start_from().is_none() { Some(crate::ui::v6::visuals::words::NEED_TABLE.to_string()) } else { None };
         }
         if id == CommandId::ExportTabPptx && !(self.active_is_chart_tab() || self.tab_is_pivot(self.active_tab)) {
@@ -374,14 +346,9 @@ impl MicroParquetApp {
                 self.active_tool = ActiveToolModal::ManageColumns;
             }
             CommandId::CalcColumn => self.open_data_tool(CommandId::CalcColumn),
-            // v6: a pivot is made and built on the Pivots page, never in the Classic layout's dialog
-            CommandId::Pivot if self.use_shell6_rail => {
-                self.new_pivot();
-            }
+            // v6: a pivot is made and built on the Pivots page
             CommandId::Pivot => {
-                self.init_tool_defaults_from_active_tab();
-                self.open_pivot_builder(None, false);
-                self.active_tool = ActiveToolModal::PivotBuilder;
+                self.new_pivot();
             }
             CommandId::Conditional => self.open_conditional(),
             CommandId::Normaliser => self.active_tool = ActiveToolModal::NormalizeEntity,

@@ -190,7 +190,7 @@ fn u3_the_pivot_field_menu_has_the_order_choice_and_a_suggested_list_is_preselec
     for (ppp, w, h) in SCREENS {
         let mut rig = term_rig("p6u3c", ppp, w, h);
         let what = rig.what.clone();
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(8);
         // adding "Term Period" to Rows pre-selects the list suggested for it
         rig.app.add_pivot_field("Term Period", crate::ui::pivot_builder::Area::Rows);
@@ -486,7 +486,7 @@ fn u2_the_right_panel_is_dragged_to_a_width_clamped_saved_and_reset_by_a_double_
         let mut rig = term_rig("p6u2a", ppp, w, h);
         let what = rig.what.clone();
         rig.draw(6);
-        assert!((rig.app.right_panel_w - theme::RIGHT_PANEL_W).abs() < 1.0, "{what}: starts at today's width: {}", rig.app.right_panel_w);
+        assert!((rig.app.right_panel_w - theme::INSP_W).abs() < 1.0, "{what}: starts at today's width: {}", rig.app.right_panel_w);
         // dragging the left edge to 500 pt gives 500
         let right = rig.ctx.content_rect().right();
         let y = rig.ctx.content_rect().center().y;
@@ -506,7 +506,7 @@ fn u2_the_right_panel_is_dragged_to_a_width_clamped_saved_and_reset_by_a_double_
         // and a drag below today's width is clamped to it
         let edge = panel_edge(&rig);
         drag(&mut rig, edge, egui::pos2(right - 100.0, y));
-        assert!((rig.app.right_panel_w - theme::RIGHT_PANEL_W).abs() < 1.5, "{what}: not narrower than today's width: {}", rig.app.right_panel_w);
+        assert!((rig.app.right_panel_w - theme::INSP_W).abs() < 1.5, "{what}: not narrower than today's width: {}", rig.app.right_panel_w);
         // 500 again, then a double click on the edge resets it
         let edge = panel_edge(&rig);
         drag(&mut rig, edge, egui::pos2(right - 500.0, y));
@@ -515,7 +515,7 @@ fn u2_the_right_panel_is_dragged_to_a_width_clamped_saved_and_reset_by_a_double_
         rig.click(edge);
         rig.click(edge);
         rig.draw(4);
-        assert!((rig.app.right_panel_w - theme::RIGHT_PANEL_W).abs() < 1.5, "{what}: a double click resets it: {}", rig.app.right_panel_w);
+        assert!((rig.app.right_panel_w - theme::INSP_W).abs() < 1.5, "{what}: a double click resets it: {}", rig.app.right_panel_w);
         assert_eq!(Settings::load(&rig.app.paths.root_dir).0.right_panel_width, None, "{what}: and the setting is cleared");
     }
     micro_parquet::paths::set_data_dir_override(None);
@@ -575,18 +575,15 @@ fn u2_the_tabs_fit_one_row_and_a_tab_with_30_steps_scrolls_to_the_last_step_whic
             if width == 0.0 {
                 assert!((rig.app.right_panel_w - rig.ctx.content_rect().width() / 2.0).abs() < 1.5, "{what}: {}", rig.app.right_panel_w);
             }
-            // "Steps · 30", "Column" and "Chart" in one row, inside the panel, not overlapping (v6 P2: the SQL tab is gone)
-            let boxes: Vec<(String, egui::Rect)> = ["Steps \u{b7} 30", "Column", "Chart"].iter().map(|t| (t.to_string(), p.boxes.iter().find(|(x, bx)| x == t && bx.left() >= panel_left).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab '{t}' is shown")))).collect();
+            // "Steps (31)" (the source and 30 steps) and "Column" in one row, inside the panel, not overlapping
+            let boxes: Vec<(String, egui::Rect)> = ["Steps (31)", "Column"].iter().map(|t| (t.to_string(), p.boxes.iter().find(|(x, bx)| x == t && bx.left() >= panel_left).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab '{t}' is shown")))).collect();
             for (n, b) in &boxes {
                 assert!(b.left() >= panel_left - 0.5 && b.right() <= rig.ctx.content_rect().right() + 0.5, "{what}: '{n}' {b:?} is inside the panel");
             }
-            assert!(boxes.iter().all(|(_, b)| (b.center().y - boxes[0].1.center().y).abs() < 1.0), "{what}: one row: {boxes:?}");
-            assert!(boxes[0].1.right() <= boxes[1].1.left() && boxes[1].1.right() <= boxes[2].1.left(), "{what}: no overlap: {boxes:?}");
+            assert!((boxes[0].1.center().y - boxes[1].1.center().y).abs() < 1.0 && boxes[0].1.right() <= boxes[1].1.left(), "{what}: one row, no overlap: {boxes:?}");
             // the list is taller than the panel: it has a scroll area, and scrolling reaches step 30
             let rep = right_panel_report(&rig.ctx).expect("panel report");
             assert_eq!(rep.tab, RightTab::Steps, "{what}");
-            let steps = steps_report(&rig.ctx).expect("steps report");
-            let last = steps.rows.last().map(|r| r.title).expect("rows");
             let pos = rig.ctx.content_rect().center() + egui::vec2(rig.ctx.content_rect().width() / 2.0 - rig.app.right_panel_w / 2.0, 0.0);
             for _ in 0..60 {
                 rig.step(vec![egui::Event::PointerMoved(pos), egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, -6.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE }]);
@@ -594,8 +591,9 @@ fn u2_the_tabs_fit_one_row_and_a_tab_with_30_steps_scrolls_to_the_last_step_whic
             rig.draw(4);
             let steps = steps_report(&rig.ctx).expect("steps report");
             let rep = right_panel_report(&rig.ctx).expect("panel report");
-            let last_row = steps.rows.iter().rev().find(|r| r.title.is_positive()).map(|r| r.title).unwrap_or(last);
+            let last_row = *steps.cards.last().expect("cards");
             assert!(last_row.bottom() <= rep.scroll.bottom() + 1.0 && last_row.top() >= rep.scroll.top() - 1.0, "{what}: the last step {last_row:?} is in view {:?}", rep.scroll);
+            rig.app.selected_step = None;
             rig.click(last_row.center());
             assert_eq!(rig.app.selected_step, Some(29), "{what}: the last step was clicked");
         }
@@ -815,8 +813,8 @@ fn u6_the_default_zoom_runs_from_50_to_200_percent_in_5_percent_steps() {
         let mut rig = term_rig("p6u6e", ppp, w, h);
         let what = rig.what.clone();
         // Settings > Zoom > Default zoom > 60%
-        let p = rig.draw(3);
-        let view = p.boxes.iter().find(|(t, b)| t == "Settings" && b.top() < theme::TOP_BAR_H).map(|(_, b)| *b).expect("Settings");
+        rig.draw(3);
+        let view = rig.app.ws.bar_rects.iter().find(|(n, _)| n == "Settings").map(|(_, b)| *b).expect("Settings");
         rig.click(view.center());
         let p = rig.draw(3);
         let zoom = p.boxes.iter().find(|(t, _)| t.starts_with("Zoom  ")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Settings has Zoom"));
@@ -914,15 +912,8 @@ fn u4_about_has_the_version_build_date_capabilities_folder_key_and_fonts_and_fit
     for (ppp, w, h) in SCREENS {
         let mut rig = term_rig("p6u4c", ppp, w, h);
         let what = rig.what.clone();
-        // Help > About MicroParquet by clicks
-        let p = rig.draw(3);
-        let help = p.boxes.iter().find(|(t, _)| t == "Help").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the Help menu"));
-        rig.click(help.center());
-        let p = rig.draw(3);
-        let about_label = format!("About {}", micro_parquet::edition::APP_NAME);
-        let about = p.boxes.iter().find(|(t, _)| t.contains(&about_label)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Help lists About"));
-        rig.click(about.center());
-        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::About, "{what}: Help > About opens the page in Settings");
+        rig.app.run_command(&rig.ctx.clone(), CommandId::About);
+        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::About, "{what}: About opens the page in Settings");
         let p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE, &what);
         let a = rig.app.about_rects;
@@ -1504,7 +1495,7 @@ fn right_click(rig: &mut Rig, pos: egui::Pos2) -> Painted {
 }
 
 fn tab_rect(rig: &Rig, idx: usize) -> egui::Rect {
-    crate::ui::tabs::tab_strip_report(&rig.ctx).expect("the strip").cells[idx].tab
+    rig.app.shell6.data.source_rects.iter().find(|(i, _)| *i == idx).map(|(_, r)| *r).expect("the table in the Sources list")
 }
 
 fn runs_button(rig: &Rig, name: &str) -> egui::Rect {
@@ -2368,41 +2359,7 @@ fn e1_edit_parameters_saves_a_new_file_dated_today_and_never_overwrites() {
 // ------------------------------------------------------------------------------------------ F2
 
 fn tab_label_boxes(p: &Painted) -> Vec<(String, egui::Rect)> {
-    ["Column", "Chart"].iter().filter_map(|n| p.boxes.iter().find(|(t, b)| t == n && b.height() < 24.0 && b.top() < 150.0).map(|(t, b)| (t.clone(), *b))).chain(p.boxes.iter().filter(|(t, b)| t.starts_with("Steps \u{b7} ") && b.top() < 150.0).map(|(t, b)| (t.clone(), *b))).collect()
-}
-
-#[test]
-fn f2_four_tab_labels_fit_one_row_at_the_panels_minimum_width_at_both_scales() {
-    for (ppp, w, h) in SCREENS {
-        let mut rig = chart_rig("p6f2a", ppp, w, h);
-        let what = rig.what.clone();
-        // many steps: "Steps · 99" is the widest label
-        rig.app.right_tab = RightTab::Steps;
-        let p = rig.draw(6);
-        assert_eq!(rig.app.right_panel_w, theme::RIGHT_PANEL_W, "{what}: the minimum width");
-        let screen = rig.ctx.content_rect();
-        let mut labels = tab_label_boxes(&p);
-        assert_eq!(labels.len(), 3, "{what}: all three tab labels are drawn (v6 P2: no SQL tab): {labels:?}");
-        labels.sort_by(|a, b| a.1.left().partial_cmp(&b.1.left()).unwrap_or(std::cmp::Ordering::Equal));
-        let names: Vec<&str> = labels.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(&names[1..], &["Column", "Chart"], "{what}");
-        assert!(names[0].starts_with("Steps"), "{what}");
-        let top = labels[0].1.top();
-        for (n, b) in &labels {
-            assert!((b.top() - top).abs() < 3.0, "{what}: '{n}' is in the same row: {b:?}");
-            assert!(b.left() >= screen.right() - theme::RIGHT_PANEL_W && b.right() <= screen.right(), "{what}: '{n}' {b:?} is inside the panel");
-            assert!(b.height() < 24.0, "{what}: '{n}' is on one line, not wrapped or cut: {b:?}");
-        }
-        for pair in labels.windows(2) {
-            assert!(pair[0].1.right() <= pair[1].1.left() + 0.5, "{what}: {:?} and {:?} do not overlap", pair[0], pair[1]);
-        }
-        // the widest label: a tab of 99 steps
-        let step = TransformStep::FilterRows { column: "Term Period".into(), operator: FilterOp::IsNotNull, value: String::new(), keep_matching: true };
-        rig.app.tabs[0].steps = vec![step; 99];
-        let p = rig.draw(4);
-        let b = p.boxes.iter().find(|(t, _)| t == "Steps \u{b7} 99").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the label with 99 steps"));
-        assert!(b.height() < 24.0 && b.right() <= screen.right(), "{what}: {b:?}");
-    }
+    ["Column", "Chart"].iter().filter_map(|n| p.boxes.iter().find(|(t, b)| t == n && b.height() < 24.0 && b.top() < 150.0).map(|(t, b)| (t.clone(), *b))).chain(p.boxes.iter().filter(|(t, b)| t.starts_with("Steps (") && b.top() < 150.0).map(|(t, b)| (t.clone(), *b))).collect()
 }
 
 #[test]
@@ -2434,7 +2391,7 @@ fn f2_view_side_panel_switches_tabs_on_and_off_saves_them_and_hiding_all_hides_t
         let (again, _) = micro_parquet::settings::Settings::load(&rig.app.paths.root_dir);
         assert_eq!(again.side_panel_hidden, vec!["Column".to_string()], "{what}");
         // hiding all three hides the panel (v6 P2: the SQL tab is gone)
-        for t in [RightTab::Steps, RightTab::Chart] {
+        for t in [RightTab::Steps, RightTab::Chart, RightTab::Analytics] {
             rig.app.set_side_tab_visible(t, false);
         }
         rig.draw(4);
@@ -2503,150 +2460,7 @@ fn f2_the_chart_tab_has_a_pop_out_button_only_where_windows_work_and_the_window_
 
 // ------------------------------------------------------------------------------------------ F3
 
-fn bar_box(p: &Painted, text: &str) -> Option<egui::Rect> {
-    let in_bar = |b: &egui::Rect| b.top() < theme::TOP_BAR_H;
-    p.boxes.iter().find(|(t, b)| t.trim() == text.trim() && in_bar(b)).or_else(|| p.boxes.iter().find(|(t, b)| matches!(text, "Banking" | "Export") && t.contains(text) && in_bar(b))).map(|(_, b)| *b)
-}
-
-#[cfg(feature = "banking")]
-#[test]
-fn f3_the_menus_are_file_edit_view_banking_export_help_and_edit_has_undo_redo_the_transforms_and_data_checks() {
-    for (ppp, w, h) in SCREENS {
-        let mut rig = term_rig("p6f3a", ppp, w, h);
-        let what = rig.what.clone();
-        let p = rig.draw(4);
-        // left to right: Mark, File, Settings, Help, then the Data toolbar (buttons and the Prepare, Analyse and Share menus)
-        let at = |rig: &Rig, n: &str| rig.app.ws.bar_rects.iter().find(|(x, _)| x == n).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: the bar has {n}: {:?}", rig.what, rig.app.ws.bar_rects.iter().map(|b| b.0.clone()).collect::<Vec<_>>()));
-        let xs: Vec<f32> = ["File", "Settings", "Help", "Prepare", "Analyse", "Share"].iter().map(|n| at(&rig, n).left()).collect();
-        assert!(xs.windows(2).all(|w| w[0] < w[1]), "{what}: the order of the menus: {xs:?}");
-        assert!(bar_box(&p, "More").is_none() && bar_box(&p, "Edit").is_none() && bar_box(&p, "View").is_none(), "{what}: no More, Edit or View menu any more");
-        // Prepare: Undo, Redo, the transforms
-        let click_bar = |rig: &mut Rig, n: &str| -> Painted {
-            let r = at(rig, n);
-            pclick(rig, r);
-            rig.draw(3)
-        };
-        let p = click_bar(&mut rig, "Prepare");
-        for want in ["Undo", "Redo", "Conditional column", "Counterparty name normaliser", "Clean line breaks"] {
-            assert!(p.boxes.iter().any(|(t, _)| t.contains(want)), "{what}: Prepare lists '{want}'");
-        }
-        // Analyse: Data checks holds the auditor and the scorecard
-        let _ = click_bar(&mut rig, "Prepare");
-        let p = click_bar(&mut rig, "Analyse");
-        assert!(!p.boxes.iter().any(|(t, _)| t.contains("hygiene") || t.contains("dirty-data")), "{what}: the auditor is under Data checks");
-        let dc = p.boxes.iter().find(|(t, _)| t.trim() == "Data checks").map(|(_, b)| *b).expect("Data checks");
-        pclick(&mut rig, dc);
-        let p = rig.draw(3);
-        let audit = p.boxes.iter().find(|(t, _)| t.contains("dirty-data auditor")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: Data checks lists the hygiene audit"));
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("Data-quality scorecard")), "{what}: and the scorecard");
-        pclick(&mut rig, audit);
-        rig.draw(3);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::BankingAudit, "{what}: Edit > Data checks > the auditor opens it");
-        rig.app.active_tool = ActiveToolModal::None;
-        // the scorecard through the same menu
-        let _ = click_bar(&mut rig, "Analyse");
-        let p = rig.draw(3);
-        let dc = p.boxes.iter().find(|(t, _)| t.trim() == "Data checks").map(|(_, b)| *b).expect("Data checks");
-        pclick(&mut rig, dc);
-        let p = rig.draw(3);
-        let sc = p.boxes.iter().find(|(t, _)| t.contains("Data-quality scorecard")).map(|(_, b)| *b).expect("scorecard");
-        pclick(&mut rig, sc);
-        rig.draw(3);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::DqScorecard, "{what}: and the scorecard");
-        rig.app.active_tool = ActiveToolModal::None;
-        // Ctrl+K finds both
-        let entries: Vec<micro_parquet::commands::Entry> = micro_parquet::commands::COMMANDS.iter().map(|c| micro_parquet::commands::Entry { label: c.title, words: c.words, recent: None }).collect();
-        for (q, id) in [("hygiene audit", CommandId::Audit), ("data checks", CommandId::DqScorecard), ("data quality", CommandId::DqScorecard)] {
-            let top: Vec<CommandId> = micro_parquet::commands::rank(q, &entries).iter().take(3).map(|i| micro_parquet::commands::COMMANDS[*i].id).collect();
-            assert!(top.contains(&id), "{what}: Ctrl+K '{q}' finds {id:?}: {top:?}");
-        }
-        micro_parquet::paths::set_data_dir_override(None);
-    }
-}
-
-#[test]
-fn f3_view_toolbar_buttons_switch_each_button_off_and_on_and_are_saved() {
-    // (a wide window, so that every button is on the bar before one is switched off)
-    for (ppp, w, h) in [(1.0, 2400.0, 800.0), (0.8, 2600.0, 900.0)] {
-        let mut rig = term_rig("p6f3b", ppp, w, h);
-        let what = rig.what.clone();
-        let icon = |id: CommandId| crate::ui::commands::command_icon(id).to_string();
-        let p = rig.draw(4);
-        for id in micro_parquet::commands::toolbar_buttons() {
-            assert!(p.boxes.iter().any(|(t, b)| b.top() < theme::TOP_BAR_H && (t.trim() == icon(id) || t.contains(crate::ui::commands::toolbar_label(id)))), "{what}: {id:?} is on the bar");
-        }
-        // (the View menu is gone: the buttons are switched in Settings, Toolbar & panels)
-        rig.app.open_settings(Some(micro_parquet::workspace::SettingsSection::Toolbar));
-        rig.draw(4);
-        for id in micro_parquet::commands::toolbar_buttons() {
-            let n = crate::ui::commands::toolbar_label(id);
-            assert!(rig.app.ws.settings_rects.iter().any(|(t, _)| *t == format!("Button {n}")), "{what}: Settings has a box for '{n}'");
-        }
-        // untick Pivot and Chart
-        for n in ["Pivot", "Chart"] {
-            let b = rig.app.ws.settings_rects.iter().find(|(t, _)| *t == format!("Button {n}")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: {n}"));
-            pclick(&mut rig, b);
-            rig.draw(3);
-        }
-        assert_eq!(rig.app.settings.toolbar_hidden, vec!["Pivot".to_string(), "Chart".to_string()], "{what}");
-        rig.app.active_tool = ActiveToolModal::None;
-        rig.app.ws.settings_open = false;
-        rig.ctx.request_repaint();
-        let p = rig.draw(4);
-        let has_icon = |id: CommandId| p.boxes.iter().any(|(t, b)| b.top() < theme::TOP_BAR_H && (t.trim() == icon(id) || t.trim().ends_with(&format!("  {}", crate::ui::commands::toolbar_label(id))) || t.trim() == crate::ui::commands::toolbar_label(id)));
-        assert!(!has_icon(CommandId::Pivot) && !has_icon(CommandId::ToggleChart), "{what}: Pivot and Chart are off the bar");
-        assert!(has_icon(CommandId::Filter) && has_icon(CommandId::Sort), "{what}: the others stay");
-        #[cfg(feature = "banking")]
-        assert!(has_icon(CommandId::RateProfile), "{what}: RateProfile stays");
-        let (again, _) = micro_parquet::settings::Settings::load(&rig.app.paths.root_dir);
-        assert_eq!(again.toolbar_hidden, vec!["Pivot".to_string(), "Chart".to_string()], "{what}: saved in settings.json");
-        micro_parquet::paths::set_data_dir_override(None);
-    }
-}
-
 impl Rig {
-}
-
-#[test]
-fn j1_buttons_keep_their_labels_at_both_scales_and_at_1000_px_the_rightmost_fold_into_the_overflow_menu_with_labels() {
-    for (ppp, w, h) in [(1.05, 1219.05, 685.71), (0.8, 1600.0, 900.0), (1.0, 1000.0, 686.0)] {
-        let mut rig = term_rig("p6j1", ppp, w, h);
-        let what = rig.what.clone();
-        let p = rig.draw(6);
-        let all = micro_parquet::commands::toolbar_buttons();
-        let label_of = |id: CommandId| crate::ui::commands::toolbar_label(id);
-        let painted = |p: &Painted, id: CommandId| p.boxes.iter().any(|(t, b)| b.top() < theme::TOP_BAR_H && t.trim_start_matches(|c: char| !c.is_alphanumeric()).trim() == label_of(id));
-        // the shown buttons are a front part of the list, all labelled
-        let shown: Vec<bool> = all.iter().map(|id| painted(&p, *id)).collect();
-        let n_shown = shown.iter().filter(|s| **s).count();
-        assert!(shown.iter().take(n_shown).all(|s| *s) && n_shown >= 3, "{what}: the buttons shown are the first ones, with their labels: {shown:?}");
-        for n in ["File", "Settings", "Help"] {
-            assert!(bar_box(&p, n).is_some(), "{what}: menu {n}");
-        }
-        assert!(!p.boxes.iter().any(|(t, b)| b.top() < theme::TOP_BAR_H && all.iter().any(|id| t.trim() == crate::ui::commands::command_icon(*id))), "{what}: no icon-only button");
-        let folded: Vec<CommandId> = all.iter().zip(&shown).filter(|(_, s)| !**s).map(|(id, _)| *id).collect();
-        let over = bar_box(&p, "\u{bb}");
-        // (the menus and Send to report fold too, so » can be there with every button of the old list shown)
-        assert!(over.is_some() || folded.is_empty(), "{what}: » whenever a button is folded");
-        if let Some(over) = over {
-            // the overflow menu lists the folded buttons by their labels, and a click runs one
-            pclick(&mut rig, over);
-            let p = rig.draw(3);
-            for id in &folded {
-                assert!(p.boxes.iter().any(|(t, b)| b.top() > theme::TOP_BAR_H && t.ends_with(label_of(*id))), "{what}: the overflow menu has '{}'", label_of(*id));
-            }
-            let chart = p.boxes.iter().filter(|(t, b)| b.top() > theme::TOP_BAR_H && t.ends_with("Chart")).map(|(_, b)| *b).last();
-            if let (Some(item), true) = (chart, folded.contains(&CommandId::ToggleChart)) {
-                pclick(&mut rig, item);
-                rig.draw(3);
-                assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: the folded Chart button ran");
-            }
-        }
-        if w < 1100.0 {
-            assert!(!folded.is_empty(), "{what}: at 1000 px something is folded");
-        }
-        micro_parquet::paths::set_data_dir_override(None);
-    }
 }
 
 #[cfg(feature = "banking")]

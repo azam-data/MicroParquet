@@ -147,7 +147,6 @@ fn pump(r: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
 /// The prototype's measures over the deposits, the Measures page open, the list's values worked out.
 fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     app.shell6.rail_collapsed = true;
     app.num_format = NumberDisplayFormat::BdtMillion;
