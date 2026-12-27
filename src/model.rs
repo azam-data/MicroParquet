@@ -330,7 +330,7 @@ pub fn validate_link(model: &Model, link: &Link, replacing: Option<usize>, data:
         if d.1 != l.1 {
             if type_word(&d.1) != type_word(&l.1) {
                 bail!(
-                    "'{}' is {} in '{}' and {} in '{}'. Set both to text in Schema & Ingestion first.",
+                    "'{}' is {} in '{}' and {} in '{}'. Set both to text in Columns and types first.",
                     k.data,
                     type_word(&d.1),
                     data.title,
@@ -338,7 +338,7 @@ pub fn validate_link(model: &Model, link: &Link, replacing: Option<usize>, data:
                     lookup.title
                 );
             }
-            bail!("'{}' is {} in '{}' and {} in '{}'. Set both to the same type in Schema & Ingestion first.", k.data, d.1, data.title, l.1, lookup.title);
+            bail!("'{}' is {} in '{}' and {} in '{}'. Set both to the same type in Columns and types first.", k.data, d.1, data.title, l.1, lookup.title);
         }
     }
     Ok(())
@@ -351,8 +351,16 @@ pub fn validate_link(model: &Model, link: &Link, replacing: Option<usize>, data:
 pub struct ModelTab {
     pub key: String,
     pub title: String,
+    /// The one word SQL and Python can call it by (`linked_tables`).
+    pub nickname: Option<String>,
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
+}
+
+impl ModelTab {
+    pub fn is_called(&self, name: &str) -> bool {
+        self.title == name || self.nickname.as_deref() == Some(name)
+    }
 }
 
 /// A key that has no row in the lookup.
@@ -492,9 +500,9 @@ impl KeyCheck {
 /// "'Branch master' has 3 duplicate keys. Open Model ▸ Key check to see them." (what a lookup field of a broken link says)
 pub fn broken_message(lookup_title: &str, status: &LinkStatus) -> String {
     if let LinkStatus::Failed(why) = status {
-        return format!("The link to '{}' can't be used. {}. Open Model \u{25b8} Key check to see it.", lookup_title, LinkStatus::cant_check(why));
+        return format!("The link to '{}' can't be used. {}. Press Ctrl+K and open Model key check to see it.", lookup_title, LinkStatus::cant_check(why));
     }
-    format!("'{}' has {}. Open Model \u{25b8} Key check to see {}.", lookup_title, status.reason(), if matches!(status, LinkStatus::Broken(r) if r.len() == 1 && r[0].starts_with("1 ")) { "it" } else { "them" })
+    format!("'{}' has {}. Press Ctrl+K and open Model key check to see {}.", lookup_title, status.reason(), if matches!(status, LinkStatus::Broken(r) if r.len() == 1 && r[0].starts_with("1 ")) { "it" } else { "them" })
 }
 
 /// The open line with the broken links: "9 tabs opened; link 'Accounts → Branch master' is broken: 3 duplicate keys".
@@ -588,7 +596,7 @@ fn open_pair(link: &Link, data: &ModelTab, lookup: &ModelTab, temp_dir: &Path) -
         let d = dc.iter().find(|c| c.0 == k.data).ok_or_else(|| anyhow!("'{}' has no column '{}'", data.title, k.data))?;
         let l = lc.iter().find(|c| c.0 == k.lookup).ok_or_else(|| anyhow!("'{}' has no column '{}'", lookup.title, k.lookup))?;
         if !key_types_agree(&d.1, &l.1) {
-            bail!("'{}' is {} in '{}' and {} in '{}' now. Set both to the same type in Schema & Ingestion first", k.data, type_word(&d.1), data.title, type_word(&l.1), lookup.title);
+            bail!("'{}' is {} in '{}' and {} in '{}' now. Set both to the same type in Columns and types first", k.data, type_word(&d.1), data.title, type_word(&l.1), lookup.title);
         }
         ds.push(d.1 == DataType::String);
         ls.push(l.1 == DataType::String);
@@ -878,8 +886,8 @@ pub struct ModelContext {
     pub measures: Vec<NamedMeasure>,
     /// The active what-if scenario (Phase 12), when it changes anything.
     pub what_if: Option<crate::whatif::WhatIfScope>,
-    /// v6 G2: every table the model links (`Model::table_keys`), read after its own steps, for SQL and Python steps that
-    /// read another table by its name (`linked_tables`). A tab that is not open is left out.
+    /// v6 G2: every table the model links (`Model::table_keys`) and every table with a nickname, read after its own steps, for
+    /// SQL and Python steps that read another table by its name (`linked_tables`). A tab that is not open is left out.
     pub tables: Vec<ModelTab>,
 }
 
@@ -994,7 +1002,7 @@ pub fn with_lookup_columns(lf: LazyFrame, wants: &[LookupWant], what: &str) -> R
             bail!("{}", outside_project_message(&link_name));
         };
         let Some(sl) = ctx.links.iter().find(|l| (&l.link.data_tab, &l.link.lookup_tab) == (&id.0, &id.1)) else {
-            bail!("{}: the link '{}' is not in this project's model. Add it in Model \u{25b8} Links, or remove the field.", what, link_name);
+            bail!("{}: the link '{}' is not in this project's model. Add it with Ctrl+K \u{25b8} Model links, or remove the field.", what, link_name);
         };
         if let Some(r) = &sl.refusal {
             bail!("{}", r);
@@ -1014,9 +1022,9 @@ fn join_lookup(lf: LazyFrame, schema: &Schema, sl: &ScopeLink, lookup: &ModelTab
     let (mut ds, mut ls) = (Vec::new(), Vec::new());
     for k in &link.keys {
         let d = schema.get(k.data.as_str()).ok_or_else(|| anyhow!("{}: there is no column '{}' at this step, and the link '{}' needs it.", what, k.data, group[0].field.link_name))?;
-        let l = lschema.get(k.lookup.as_str()).ok_or_else(|| anyhow!("{}: '{}' has no column '{}'. Open Model \u{25b8} Key check to see the link.", what, lookup.title, k.lookup))?;
+        let l = lschema.get(k.lookup.as_str()).ok_or_else(|| anyhow!("{}: '{}' has no column '{}'. Press Ctrl+K and open Model key check to see the link.", what, lookup.title, k.lookup))?;
         if !key_types_agree(d, l) {
-            bail!("{}: '{}' is {} in the data and {} in '{}'. Set both to the same type in Schema & Ingestion first.", what, k.data, type_word(d), type_word(l), lookup.title);
+            bail!("{}: '{}' is {} in the data and {} in '{}'. Set both to the same type in Columns and types first.", what, k.data, type_word(d), type_word(l), lookup.title);
         }
         ds.push(*d == DataType::String);
         ls.push(*l == DataType::String);
@@ -1228,17 +1236,17 @@ pub fn check_plan(link: &PlanLink, plan: &ModelTab, temp_dir: &Path) -> Result<P
 /// The plan table's month column is a date and its key columns exist, with the same types as the data tab's columns where those are known.
 pub fn plan_columns_ok(link: &PlanLink, schema: &Schema, title: &str) -> Result<()> {
     let Some(dt) = schema.get(link.month_column.as_str()) else {
-        bail!("'{}' has no column '{}'. Open Model \u{25b8} Links and pick the month column again.", title, link.month_column);
+        bail!("'{}' has no column '{}'. Press Ctrl+K and open Model links and pick the month column again.", title, link.month_column);
     };
     if !matches!(dt, DataType::Date | DataType::Datetime(..)) {
-        bail!("The month column '{}' of '{}' is {}, not a date. Set it to a date type in Schema & Ingestion (a month such as 2026-07-31 or 31/07/2026).", link.month_column, title, type_word(dt));
+        bail!("The month column '{}' of '{}' is {}, not a date. Set it to a date type in Columns and types (a month such as 2026-07-31 or 31/07/2026).", link.month_column, title, type_word(dt));
     }
     if link.keys.is_empty() {
         bail!("The plan link of '{}' has no key columns. Pick the columns that name a line of the plan (for example Product).", title);
     }
     for k in &link.keys {
         if schema.get(k.lookup.as_str()).is_none() {
-            bail!("'{}' has no column '{}'. Open Model \u{25b8} Links and pick the key column again.", title, k.lookup);
+            bail!("'{}' has no column '{}'. Press Ctrl+K and open Model links and pick the key column again.", title, k.lookup);
         }
     }
     Ok(())

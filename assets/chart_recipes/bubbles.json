@@ -1,0 +1,100 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "Bubble plot",
+   "description": "Two amounts against each other for each group, with a third as the size of the bubble.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Across",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "Up",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   },
+   {
+    "key": "__3__",
+    "name": "Bubble size",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": false
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 300,
+ "layer": [
+  {
+   "mark": {
+    "type": "circle",
+    "opacity": 0.45,
+    "stroke": "white"
+   },
+   "encoding": {
+    "size": {
+     "field": "__3__",
+     "type": "quantitative",
+     "scale": {
+      "range": [
+       30,
+       2200
+      ]
+     }
+    }
+   }
+  },
+  {
+   "mark": {
+    "type": "text",
+    "baseline": "middle"
+   },
+   "encoding": {
+    "text": {
+     "field": "__0__",
+     "type": "nominal"
+    }
+   }
+  }
+ ],
+ "encoding": {
+  "x": {
+   "field": "__1__",
+   "type": "quantitative",
+   "scale": {
+    "zero": false,
+    "padding": 30
+   }
+  },
+  "y": {
+   "field": "__2__",
+   "type": "quantitative",
+   "scale": {
+    "zero": false,
+    "padding": 30
+   }
+  }
+ }
+}

@@ -53,6 +53,17 @@ pub fn layout_svg(l: &ChartLayout, alt: &str) -> String {
                 let c = paint(*fill);
                 let _ = write!(o, "<path d=\"{d}\" fill=\"{c}\" stroke=\"{c}\" stroke-width=\"0.3\"/>");
             }
+            Prim::Flat { tris, outline, fill } => {
+                let shapes: Vec<&[Pos2]> = if outline.is_empty() { tris.iter().map(|t| t.as_slice()).collect() } else { outline.iter().map(|r| r.as_slice()).collect() };
+                let mut d = String::new();
+                for s in shapes {
+                    for (i, p) in s.iter().enumerate() {
+                        let _ = write!(d, "{}{} {}", if i == 0 { 'M' } else { 'L' }, n(p.x), n(p.y));
+                    }
+                    d.push('Z');
+                }
+                let _ = write!(o, "<path d=\"{d}\" fill=\"{}\"/>", paint(*fill));
+            }
             Prim::Circle { c, r, fill, ring } => {
                 if let Some((w, col)) = ring {
                     let _ = write!(o, "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\"/>", n(c.x), n(c.y), n(*r + *w), paint(*col));
@@ -74,8 +85,8 @@ pub fn layout_svg(l: &ChartLayout, alt: &str) -> String {
             Face::Regular => "",
         };
         if t.angle != 0.0 {
-            // an angled category label: it ends at the right of its box and runs up to the right
-            let p = Pos2::new(t.rect.left(), t.rect.bottom());
+            let size = t.turned_size();
+            let p = t.turned_base(size.x, size.y);
             let _ = write!(o, "<text x=\"{x}\" y=\"{y}\" font-size=\"{}\" fill=\"{}\"{weight} transform=\"rotate({} {x} {y})\">{}</text>", n(t.pt), paint(t.colour), n(t.angle.to_degrees()), esc(&t.text), x = n(p.x), y = n(p.y));
             continue;
         }
@@ -93,4 +104,26 @@ pub fn layout_svg(l: &ChartLayout, alt: &str) -> String {
     }
     o.push_str("</svg>");
     o
+}
+
+/// A web page with one drawing: it needs no other file, no script and no network. Resting the pointer on a mark shows its numbers.
+pub fn layout_page(l: &ChartLayout, title: &str, notes: &[String]) -> String {
+    let mut spots = String::new();
+    for m in &l.marks {
+        let r = m.rect.expand(1.0);
+        let _ = write!(spots, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"transparent\"><title>{}</title></rect>", n(r.min.x), n(r.min.y), n(r.width()), n(r.height()), esc(&m.tip));
+    }
+    // a line chart has a strip for each period, from half way to the one before to half way to the next
+    for (i, c) in l.crosshairs.iter().enumerate() {
+        let left = i.checked_sub(1).and_then(|k| l.crosshairs.get(k)).map(|b| (b.x + c.x) / 2.0).unwrap_or(c.x - 4.0);
+        let right = l.crosshairs.get(i + 1).map(|b| (b.x + c.x) / 2.0).unwrap_or(c.x + 4.0);
+        let _ = write!(spots, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"transparent\"><title>{}</title></rect>", n(left), n(c.y0), n(right - left), n(c.y1 - c.y0), esc(&c.tip));
+    }
+    let svg = layout_svg(l, title).replace("</svg>", &format!("{spots}</svg>"));
+    let notes: String = notes.iter().map(|x| format!("<p>{}</p>", esc(x))).collect();
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"/>\n<title>{0}</title>\n<style>body{{margin:0 auto;padding:24px;max-width:1200px;background:{1};color:#475569;font-family:system-ui,sans-serif;font-size:13px}}svg{{width:100%;height:auto;max-height:85vh}}p{{margin:4px 0}}</style>\n</head>\n<body>\n{svg}\n{notes}\n</body>\n</html>\n",
+        esc(title),
+        paint(l.surface)
+    )
 }

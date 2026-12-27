@@ -491,7 +491,9 @@ fn outline(p: &Prim) -> Vec<Vec<Pos2>> {
             vec![out]
         }
         Prim::Line { a, b, .. } => vec![vec![*a, *b]],
-        Prim::Tris { tris, .. } => tris.iter().map(|t| t.to_vec()).collect(),
+        // PowerPoint leaves out what two outlines share, so only a single one is given as it is
+        Prim::Flat { outline, .. } if outline.len() == 1 => outline.clone(),
+        Prim::Tris { tris, .. } | Prim::Flat { tris, .. } => tris.iter().map(|t| t.to_vec()).collect(),
         Prim::Circle { c, r, .. } | Prim::Outline { c, r, .. } => vec![ring(*c, *r)],
         Prim::Image { .. } => Vec::new(),
     }
@@ -500,7 +502,7 @@ fn outline(p: &Prim) -> Vec<Vec<Pos2>> {
 /// How a mark is painted: its colour, and the width of its line when it is one (closed or open).
 fn paint(p: &Prim) -> (Color32, Option<(f32, bool)>) {
     match p {
-        Prim::Rect { fill, .. } | Prim::Tris { fill, .. } | Prim::Circle { fill, .. } => (*fill, None),
+        Prim::Rect { fill, .. } | Prim::Tris { fill, .. } | Prim::Flat { fill, .. } | Prim::Circle { fill, .. } => (*fill, None),
         Prim::Line { w, col, .. } => (*col, Some((*w, false))),
         Prim::Outline { w, col, .. } => (*col, Some((*w, true))),
         Prim::Image { .. } => (Color32::TRANSPARENT, None),
@@ -572,6 +574,13 @@ fn shapes(out: &mut Out, name: &str, l: &ChartLayout, room: Rect) -> Result<()> 
     (out.next, out.rel) = (inner.next, inner.rel);
     out.images.extend(inner.images);
     Ok(())
+}
+
+/// A drawing without pictures as shapes for another deck's slide; their ids start at `first`.
+pub(crate) fn drawing_xml(name: &str, l: &ChartLayout, room: Rect, first: usize) -> Result<String> {
+    let mut out = Out { next: first - 1, ..Out::default() };
+    shapes(&mut out, name, l, room)?;
+    Ok(out.shapes)
 }
 
 fn rgb_of(c: Color32) -> u32 {

@@ -62,6 +62,7 @@ fn ow_the_import_windows_share_the_small_frame_and_esc_closes_them() {
     w.r.app.pending_xlsx_sheet_pick = Some(crate::app::PendingXlsxSheetPick {
         path: "Deposits.xlsx".into(),
         sheets: ["Deposits", "Notes"].map(|n| micro_parquet::connectors::XlsxSheetInfo { name: n.into(), target_xml: String::new() }).to_vec(),
+        nick: Default::default(),
     });
     let (d, p) = check_frame(&mut w, "Select Excel Worksheet", "Cancel", None);
     small(&d);

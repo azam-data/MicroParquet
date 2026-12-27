@@ -24,7 +24,6 @@ fn deposits() -> DataFrame {
 
 fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let src = parquet_source(&app.paths.root_dir.clone(), "deposits", deposits());
     open_tab(&mut app, src, vec![]);
@@ -173,7 +172,6 @@ fn d5_write_shots() {
     for dark in [false, true] {
         for (name, open) in [("Share-export-table-menu", Some(0usize)), ("Share-export-tabs-menu", Some(1)), ("Share-export-tabs-picker", None)] {
             let mut app = test_app("d5_shot");
-            app.use_shell6_rail = true;
             app.dark_mode = dark;
             let src = parquet_source(&app.paths.root_dir.clone(), "deposits", deposits());
             open_tab(&mut app, src, vec![]);

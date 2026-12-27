@@ -12,7 +12,7 @@ Compares two months by product (and, if you like, segment): the balance of each 
 
 ## 3. Before you start
 
-- Open last month's file and this month's file in two tabs, with the same column names (Schema & Ingestion can rename columns).
+- Open last month's file and this month's file in two tabs, with the same column names (Columns and types can rename columns).
 - The balance and the rate must be numbers. The rate is in percent (9.5 = 9.5%).
 - Every row with a balance needs a rate, if you choose a rate column: the interest would be wrong otherwise, so the tool stops and says how many rows.
 - Keys must not be blank.
@@ -28,11 +28,11 @@ Compares two months by product (and, if you like, segment): the balance of each 
 
 ## 5. Step by step
 
-1. Banking ▸ Treasury & ALM ▸ "MoM variance and commentary…" (Ctrl+K: "MoM variance"). It needs two open tabs.
+1. MicroParquet: Data ▸ Analyse ▸ Reports ▸ "MoM variance and commentary…". Pivotry: Data ▸ View ▸ Quick Analytics ▸ the same name. (Ctrl+K: "MoM variance".) It needs two open tabs.
 2. Choose "Previous-month tab" and "Current-month tab".
 3. Choose "Key" (and "Second key (optional)"), "Balance", and "Rate % (optional)".
-4. "Material when the balance moves by" takes an amount in the unit you choose (50 Crore is the default) "or by this share of last month" (5% is the default). A product is material when either is reached.
-5. Choose "Build MoM variance". Two tabs open: "MoM commentary" and "MoM variance".
+4. "Material when it moves by" takes an amount ("Scale" sets its unit; 50 Crore is the default) or a percent of last month (5% is the default). A product is material when either is reached.
+5. Click "Build MoM variance". Three tabs open: "MoM commentary", "MoM variance" and "MoM bridge".
 6. On the commentary tab, the text box above the table holds the sentences; "Copy" puts them on the clipboard.
 7. Both tabs export like any tab, and can be items of a report pack (see [Report packs](report-packs.md)).
 
@@ -88,7 +88,7 @@ Test: `guide_mom_variance`
 ## 9. Common messages and fixes
 
 - "MoM variance: the previous month has no key column 'X'." Choose columns both months have, or rename them first.
-- "… the balance column 'Balance' of the current month is Text, not a number." Set its type in Schema & Ingestion.
+- "… the balance column 'Balance' of the current month is Text, not a number." Set its type in Columns and types.
 - "N row(s) of the previous month have a blank key." Fill or filter them out.
 - "N row(s) of the current month have a balance but no rate." Fill the rate or filter those rows; interest would be wrong otherwise.
 - "Choose two different tabs." The previous and current month cannot be the same tab.

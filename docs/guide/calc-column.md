@@ -26,11 +26,11 @@ Adds a column that is the result of one arithmetic operation: a column plus, min
 
 ## 5. Step by step
 
-1. Open the tab and click the Calc column button on the toolbar (or Ctrl+K: "calc").
-2. In "Add Mathematical Calculated Column" type "New Column Name:".
-3. Pick the left column and the operator.
-4. Either type "Scalar Value (e.g. 10000000):" or tick "Use Another Column" and pick the right column.
-5. Click "Add Calculated Column".
+1. Open the tab and choose Data ▸ Add Column ▸ "fx Calculated Column" (or Ctrl+K: "calc").
+2. In "Calculated column" type the "New column name".
+3. Pick the "Column" and the "Operation".
+4. Choose "A number" and type it, or choose "Another column" and pick the "Second column". The preview at the right shows the first rows.
+5. Click "Add column" ("Save step" when you edit an older step).
 
 ## 6. What you get
 

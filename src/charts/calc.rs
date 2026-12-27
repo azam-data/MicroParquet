@@ -267,10 +267,10 @@ fn compute_time_chart(lf: LazyFrame, spec: &ChartSpec) -> Result<ChartData> {
         bail!("Chart: time values can't be split into small multiples or sized yet. Remove the facet and the size, or use an ordinary aggregation.");
     }
     if !spec.date_fields().is_empty() {
-        bail!("Chart: a time value takes its period from a Calendar field (Model \u{25b8} Calendar\u{2026}), and '{}' is a date part of the tab's own column. Use the Calendar field instead.", spec.date_fields().first().map(|f| f.name.clone()).unwrap_or_default());
+        bail!("Chart: a time value takes its period from a Calendar field (Data Model \u{25b8} Calendar set-up), and '{}' is a date part of the tab's own column. Use the Calendar field instead.", spec.date_fields().first().map(|f| f.name.clone()).unwrap_or_default());
     }
     if spec.data_tab.is_empty() {
-        bail!("Chart: a time value needs a date-linked data tab in a project. Save the tabs as a project, turn on the calendar and link this tab's date column (Model \u{25b8} Calendar\u{2026}).");
+        bail!("Chart: a time value needs a date-linked data tab in a project. Save the tabs as a project, turn on the calendar and link this tab's date column (Data Model \u{25b8} Calendar set-up).");
     }
     if spec.category.trim().is_empty() {
         bail!("Chart: choose a category (a Calendar field such as Calendar \u{203a} Month-Year) for the time values.");
@@ -718,7 +718,7 @@ fn compute_facets(lf: LazyFrame, spec: &ChartSpec, facet: &str) -> Result<Vec<Fa
 fn number_column(lf: &LazyFrame, schema: &Schema, name: &str, what: &str) -> Result<Vec<Option<f64>>> {
     let Some(dt) = schema.get(name) else { bail!("Chart: the {} column '{}' was not found. Choose another column.", what, name) };
     if !crate::chart::is_number(dt) {
-        bail!("Chart: the {} column '{}' is {}, not a number. Set it to a number in Schema & Ingestion, or choose another column.", what, name, crate::chart::type_word(dt));
+        bail!("Chart: the {} column '{}' is {}, not a number. Set it to a number in Columns and types, or choose another column.", what, name, crate::chart::type_word(dt));
     }
     let df = lf.clone().select([col(name).cast(DataType::Float64).alias("__x")]).collect().with_context(|| format!("Chart: could not read '{}'", name))?;
     let v: Vec<Option<f64>> = df.column("__x")?.f64()?.into_iter().collect();

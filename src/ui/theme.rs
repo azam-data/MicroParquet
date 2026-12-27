@@ -461,14 +461,7 @@ pub const TEXT_HOME_SAMPLE_NAME: f32 = 12.5;
 pub const HOME_BP_SM: f32 = 640.0;
 pub const HOME_BP_MD: f32 = 768.0;
 pub const HOME_BP_LG: f32 = 1024.0;
-/// R6: the padding at each side of a side-panel tab's name in the new shell (five tabs share the panel).
-pub const SIDE_TAB_PAD_X: f32 = 4.0;
 pub const TAB_STRIP_H: f32 = 40.0;
-/// The cross of a tab: its square hit area, and the width of the rename box.
-pub const TAB_CLOSE_SIZE: f32 = 22.0;
-pub const TAB_RENAME_W: f32 = 160.0;
-/// For how many frames the strip keeps scrolling to a tab that became active.
-pub const TAB_SCROLL_FRAMES: u8 = 4;
 /// One half, for centring.
 pub const HALF: f32 = 0.5;
 /// The most decimal places a report can show.
@@ -550,64 +543,9 @@ pub const SCHEMA_COL_MIN_W: f32 = 60.0;
 /// The Crore divisor and the width of a forecast overlay's month box (Analytics pane).
 pub const FORECAST_CRORE: f64 = 10_000_000.0;
 pub const FORECAST_MONTH_W: f32 = 60.0;
-/// Top bar pieces.
-pub const APP_MARK_SIZE: f32 = 18.0;
-pub const APP_MARK_RADIUS: f32 = 4.0;
 
-/// The app logo (assets/icon/microparquet.svg): a navy tile with three rising column-planks, drawn
-/// in a 1024-unit design square. The menu-bar mark paints it with these; the window and taskbar
-/// icon is the rendered `assets/icon/icon_256.rgba`.
-pub const LOGO_TILE: Color32 = hex(0x1F3A5F);
-pub const LOGO_PLANKS: [Color32; 3] = [hex(0x9CC3F0), hex(0xFFFFFF), hex(0x5B9BE6)];
-const LOGO_UNITS: f32 = 1024.0;
-const LOGO_PLANK_X: [f32; 3] = [175.0, 417.0, 659.0];
-const LOGO_PLANK_W: f32 = 190.0;
-const LOGO_PLANK_TOP: [f32; 3] = [470.0, 340.0, 210.0];
-const LOGO_PLANK_BASE: f32 = 820.0;
-const LOGO_PLANK_ROUND: f32 = 34.0;
 /// Side of the window icon (`assets/icon/icon_256.rgba`, RGBA, 4 bytes a pixel).
 pub const APP_ICON_SIDE: u32 = 256;
-
-/// Paints the app logo in `rect` (a square): three rising planks for MicroParquet,
-/// or the deep-teal 2x2 pivot grid for Pivotry.
-pub fn paint_app_logo(painter: &egui::Painter, rect: egui::Rect) {
-    let s = rect.width() / LOGO_UNITS;
-    #[cfg(feature = "banking")]
-    {
-        painter.rect_filled(rect, APP_MARK_RADIUS, LOGO_TILE);
-        for i in 0..3 {
-            let plank = egui::Rect::from_min_max(
-                rect.min + egui::vec2(LOGO_PLANK_X[i] * s, LOGO_PLANK_TOP[i] * s),
-                rect.min + egui::vec2((LOGO_PLANK_X[i] + LOGO_PLANK_W) * s, LOGO_PLANK_BASE * s),
-            );
-            painter.rect_filled(plank, LOGO_PLANK_ROUND * s, LOGO_PLANKS[i]);
-        }
-    }
-    #[cfg(not(feature = "banking"))]
-    {
-        let bg = active_tokens(false).accent;
-        painter.rect_filled(rect, APP_MARK_RADIUS, bg);
-        let r = 52.0 * s;
-        let cells: [(f32, f32, f32, f32, Color32); 4] = [
-            (196.0, 216.0, 472.0, 492.0, Color32::WHITE),
-            (196.0, 532.0, 472.0, 808.0, hex(0x99F6E4)),
-            (512.0, 532.0, 788.0, 808.0, hex(0x5EEAD4)),
-            (542.0, 198.0, 806.0, 462.0, Color32::WHITE),
-        ];
-        for (x0, y0, x1, y1, col) in cells {
-            let cell = egui::Rect::from_min_max(
-                rect.min + egui::vec2(x0 * s, y0 * s),
-                rect.min + egui::vec2(x1 * s, y1 * s),
-            );
-            painter.rect_filled(cell, r, col);
-        }
-        let inner = egui::Rect::from_min_max(
-            rect.min + egui::vec2(626.0 * s, 282.0 * s),
-            rect.min + egui::vec2(722.0 * s, 378.0 * s),
-        );
-        painter.rect_filled(inner, 22.0 * s, bg);
-    }
-}
 
 /// The window and taskbar icon (replaces eframe's default "e").
 pub fn app_icon() -> egui::IconData {
@@ -622,24 +560,6 @@ pub fn app_icon() -> egui::IconData {
     }
 }
 pub const TEXT_MARK: f32 = 11.0;
-pub const TEXT_KEYCAP: f32 = 11.0;
-pub const BAR_ITEM_GAP: f32 = 2.0;
-/// Side padding of the buttons in the top bar (the default is 12), so more groups fit.
-pub const BAR_BUTTON_PAD_X: f32 = 8.0;
-pub const BAR_SEPARATOR_W: f32 = 17.0;
-pub const BAR_SEPARATOR_H: f32 = 20.0;
-/// Added to a measured button width, so a rounding difference never makes two items touch.
-pub const BAR_WIDTH_SLACK: f32 = 2.0;
-/// The command search box: preferred, smallest, and the icon-only width.
-pub const SEARCH_MAX_W: f32 = 360.0;
-pub const SEARCH_MIN_W: f32 = 120.0;
-pub const SEARCH_ICON_W: f32 = 44.0;
-/// The box's own side padding (10 + 10); egui adds nothing for the border.
-pub const SEARCH_FRAME_PAD: f32 = 20.0;
-/// From this width the box also shows its "Ctrl K" badge.
-pub const SEARCH_BADGE_MIN_W: f32 = 170.0;
-/// From this width the box says "Search actions and columns"; narrower it says "Search…".
-pub const SEARCH_LONG_HINT_W: f32 = 260.0;
 
 
 // ---- Window, scale, lines, radii and the remaining layout sizes (Phase 3 fixes, part 2, item 8).
@@ -693,10 +613,7 @@ pub fn line_thick(color: Color32) -> Stroke {
 }
 pub const RADIUS_SMALL: f32 = 4.0;
 pub const RADIUS_PILL: f32 = 10.0;
-pub const RADIUS_CHIP: f32 = 14.0;
 pub const RADIUS_BAR: f32 = 3.0;
-/// Rounded at the top only: the tabs and the histogram bars.
-pub const ROUNDING_TAB_TOP: egui::epaint::CornerRadiusF32 = egui::epaint::CornerRadiusF32 { nw: RADIUS_CONTROL, ne: RADIUS_CONTROL, sw: 0.0, se: 0.0 };
 pub const ROUNDING_BAR_TOP: egui::epaint::CornerRadiusF32 = egui::epaint::CornerRadiusF32 { nw: RADIUS_BAR, ne: RADIUS_BAR, sw: 0.0, se: 0.0 };
 // dialogs: widths (the schema dialog's is above) and the lists inside them
 pub const MODEL_COMBO_W: f32 = 190.0;
@@ -715,14 +632,8 @@ pub const MEASURE_TEST_W: f32 = 90.0;
 pub const MEASURE_VALUE_W: f32 = 130.0;
 pub const MEASURE_DAYCOUNT_W: f32 = 240.0;
 pub const MODEL_LIST_LINES: usize = 8;
-pub const DIALOG_W_PIVOT: f32 = 720.0;
-pub const DIALOG_W_PIVOT_CONVERT: f32 = 520.0;
 // The pivot builder (Phase 4 V1), after docs/design/Pivot.dc.html.
 pub const DIALOG_W_PIVOT_BUILDER: f32 = 1100.0;
-pub const DIALOG_MIN_W_PIVOT_BUILDER: f32 = 700.0;
-/// U2: the builder opens as wide as the window allows, up to this (a laptop at 125% is about 1,230 pt wide), so the preview
-/// has the room; `DIALOG_W_PIVOT_BUILDER` stays the base other dialogs are sized from.
-pub const DIALOG_W_PIVOT_BUILDER_OPEN: f32 = 1600.0;
 /// U2: the four areas sit in one row when each plain area gets at least this; Values gets `PIVOT_VALUES_SHARE` times as much.
 pub const PIVOT_AREA_ONE_ROW_MIN_W: f32 = 170.0;
 pub const PIVOT_VALUES_SHARE: f32 = 1.5;
@@ -730,9 +641,6 @@ pub const PIVOT_VALUES_SHARE: f32 = 1.5;
 pub const PIVOT_PLAIN_AREAS: f32 = 3.0;
 /// U2 checks: the share of the window the pivot preview is at least as wide as.
 pub const PIVOT_PREVIEW_MIN_SHARE: f32 = 0.55;
-pub const PIVOT_FIELDS_W: f32 = 240.0;
-/// The field list takes at most this share of the dialog's width.
-pub const PIVOT_FIELDS_MAX_SHARE: f32 = 0.35;
 pub const PIVOT_FIELD_ROW_H: f32 = 28.0;
 pub const PIVOT_BADGE_W: f32 = 26.0;
 pub const PIVOT_BADGE_H: f32 = 18.0;
@@ -744,9 +652,6 @@ pub const PIVOT_PREVIEW_ROW_H: f32 = 28.0;
 pub const PIVOT_PREVIEW_LABEL_W: f32 = 190.0;
 pub const PIVOT_POPUP_W: f32 = 300.0;
 pub const PIVOT_POPUP_LIST_H: f32 = 220.0;
-pub const PIVOT_COMBO_W: f32 = 130.0;
-/// The pivot's Layout box ("Nested (Excel style)").
-pub const PIVOT_COMBO_LAYOUT_W: f32 = 160.0;
 pub const PIVOT_COMBO_AGG_W: f32 = 104.0;
 /// The aggregation box of a value that has a time aggregation ("Period amount (YTD balance)").
 pub const PIVOT_COMBO_TIME_W: f32 = 196.0;
@@ -760,8 +665,6 @@ pub const PIVOT_AGG_LIST_H: f32 = 460.0;
 pub const PIVOT_AGG_LIST_MARGIN: f32 = 24.0;
 pub const PIVOT_AGG_LIST_MIN_H: f32 = 120.0;
 pub const PIVOT_COMBO_WEIGHT_W: f32 = 120.0;
-pub const PIVOT_COMBO_SORT_W: f32 = 210.0;
-pub const PIVOT_FOOTER_BUTTONS_W: f32 = 250.0;
 pub const PIVOT_GAP: f32 = 12.0;
 /// How much of the warning colour tints a downgrade in the CL migration matrix (green uses `success_soft`).
 pub const SHADE_AMBER_STRENGTH: f32 = 0.22;
@@ -905,8 +808,6 @@ pub fn palette_shadow() -> egui::Shadow {
 }
 // paddings
 pub const MARGIN_CENTRAL: egui::epaint::MarginF32 = egui::epaint::MarginF32 { left: 16.0, right: 16.0, top: 14.0, bottom: 8.0 };
-pub const MARGIN_SEARCH_BOX: egui::epaint::MarginF32 = egui::epaint::MarginF32::symmetric(10.0, 6.0);
-pub const MARGIN_KEYCAP: egui::epaint::MarginF32 = egui::epaint::MarginF32::symmetric(5.0, 1.0);
 pub const MARGIN_STATUS_BAR: egui::epaint::MarginF32 = egui::epaint::MarginF32::symmetric(12.0, 0.0);
 pub const STATUS_ITEM_GAP: f32 = 12.0;
 /// The longest a long item of the status bar (a note, a chip) may be, as a share of the bar.
@@ -924,36 +825,16 @@ pub const MARGIN_CHIP_ZERO: egui::epaint::MarginF32 = egui::epaint::MarginF32::s
 pub const MARGIN_CHIP_PILL: egui::epaint::MarginF32 = egui::epaint::MarginF32::symmetric(8.0, 1.0);
 pub const MARGIN_EDIT_BANNER: egui::epaint::MarginF32 = egui::epaint::MarginF32::symmetric(12.0, 6.0);
 pub const EDIT_BANNER_GAP: f32 = 6.0;
-pub const MARGIN_TAB_STRIP: egui::epaint::MarginF32 = egui::epaint::MarginF32 { left: 12.0, right: 12.0, top: 0.0, bottom: 0.0 };
-pub fn margin_tab(active: bool) -> egui::epaint::MarginF32 {
-    egui::epaint::MarginF32::symmetric(14.0, if active { 7.0 } else { 5.0 })
-}
 // right panel
-pub const MARGIN_SEGMENTED: egui::epaint::MarginF32 = egui::epaint::MarginF32::same(3.0);
-pub const MARGIN_SEGMENTED_OUTER: egui::epaint::MarginF32 = egui::epaint::MarginF32 { left: 14.0, right: 14.0, top: 12.0, bottom: 4.0 };
-pub const SEGMENT_BTN_H: f32 = 30.0;
-/// The thin row above the side panel's tabs that holds the hide button.
-pub const PANEL_HEAD_H: f32 = 22.0;
 /// The arrow that brings a hidden side panel back, at the page's right edge.
 pub const SHOW_ARROW_W: f32 = 24.0;
 pub const SHOW_ARROW_H: f32 = 44.0;
-pub const PANEL_BTN_H: f32 = 32.0;
 pub const WIDE_BTN_H: f32 = 34.0;
 pub const MARGIN_PANEL_STEPS: egui::epaint::MarginF32 = egui::epaint::MarginF32::symmetric(16.0, 8.0);
 pub const MARGIN_PANEL_COLUMN: egui::epaint::MarginF32 = egui::epaint::MarginF32::symmetric(16.0, 14.0);
 pub const TEXT_COUNT: f32 = 11.0;
 /// What a blank (null) cell of the table shows, in the muted colour. Exports are not affected.
 pub const BLANK_CELL: &str = "\u{2013}";
-pub const STEPS_FOOTER_RESERVE: f32 = 110.0;
-/// The icon buttons of a selected step: edit, up, down, hide, duplicate, delete.
-pub const STEP_BTN_W: f32 = 28.0;
-pub const STEP_BTN_H: f32 = 24.0;
-pub const STEPS_LIST_MIN_H: f32 = 100.0;
-pub const STEP_LIST_INDENT: f32 = 26.0;
-pub const MARGIN_STEP_ROW: egui::epaint::MarginF32 = egui::epaint::MarginF32 { left: 8.0, right: 8.0, top: 3.0, bottom: 8.0 };
-pub const STEP_RAIL_X: f32 = 18.0;
-pub const STEP_DOT_Y: f32 = 12.0;
-pub const STEP_DOT_R: f32 = 6.0;
 pub const MARGIN_TILE: egui::epaint::MarginF32 = egui::epaint::MarginF32::same(10.0);
 pub const TILE_W: f32 = 118.0;
 pub const HISTOGRAM_H: f32 = 70.0;
@@ -1323,19 +1204,6 @@ pub fn danger_button(ui: &mut egui::Ui, text: impl Into<String>) -> Response {
         egui::Button::new(RichText::new(text).color(tk.danger).family(family_semibold()))
             .stroke(Stroke::new(1.0_f32, tk.danger))
             .corner_radius(RADIUS_CONTROL),
-    )
-}
-
-/// Flat toolbar / panel button with an icon and a label.
-pub fn flat_button(ui: &mut egui::Ui, icon: &str, label: &str) -> Response {
-    let tk = t(ui);
-    let text = if label.is_empty() { icon.to_string() } else { format!("{}  {}", icon, label) };
-    ui.add(
-        egui::Button::new(RichText::new(text).color(tk.ink))
-            .fill(Color32::TRANSPARENT)
-            .stroke(Stroke::NONE)
-            .corner_radius(RADIUS_CONTROL)
-            .min_size(egui::vec2(0.0, 34.0)),
     )
 }
 
@@ -1799,6 +1667,8 @@ pub const SET_BODY_GAP: f32 = 9.375;
 pub const SET_BODY_MAX_W: f32 = 560.0;
 pub const SET_TEXT: f32 = 12.0;
 pub const SET_TEXT_NOTE: f32 = 11.0;
+/// The currency box under "Money shown in" (not in the prototype).
+pub const SET_CURRENCY_W: f32 = 180.0;
 /// House colour swatches: `w-8 h-8 rounded-lg border`, six of them.
 pub const SET_SWATCH: f32 = 25.0;
 pub const SET_SWATCH_RADIUS: f32 = 6.25;
@@ -1960,6 +1830,7 @@ pub use crate::ui::theme_measures::*;
 pub use crate::ui::theme_pdf::*;
 pub use crate::ui::theme_pivots::*;
 /// v6 V1: the Visuals page sizes (`VIS_*`).
+pub use crate::ui::theme_gallery::*;
 pub use crate::ui::theme_visuals::*;
 /// v6 V3: the KPIs page sizes (`KPIS_*`).
 pub use crate::ui::theme_kpis::*;
@@ -1970,9 +1841,9 @@ pub use crate::ui::theme_slides::*;
 pub use crate::ui::theme_dashboard::*;
 /// The Sources and next month page sizes (`SRC_*`).
 pub use crate::ui::theme_sources::*;
+/// The older builders (chart window, pivot builder, group and summarise).
+pub use crate::ui::theme_builders::*;
 /// v6 D6: the Data page body sizes (`DP_*`).
 pub use crate::ui::theme_controls::*;
 pub use crate::ui::theme_dialog::*;
 pub use crate::ui::theme_datapage::*;
-/// v6 E1: the Steps list sizes (`STEP_CODE_SIZE`).
-pub use crate::ui::theme_steps::*;

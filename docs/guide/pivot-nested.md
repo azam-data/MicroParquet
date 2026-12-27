@@ -11,11 +11,10 @@ Shows a pivot with several Rows fields the way Excel's Compact form does: one "R
 
 ## 3. How to use it
 
-1. In the Pivot dialog (docked or in its own window), put two or more fields in Rows and pick **Layout ▸ Nested (Excel style)**. "Side by side" is the old layout and the default.
-2. Tick **Blank line after each group** if you want an empty line after each top-level group.
-3. Press Create pivot tab. The tab shows "Row Labels" with the parents in bold and the children indented one step a level.
-4. To change the layout of a pivot tab that exists, use the Layout box in the bar above its table. Nothing is calculated again and Undo takes it back.
-5. **Show rows** (double-click, or right-click ▸ Show rows) on a parent line opens every row of that group, with the pivot's filters. On a child or a value cell it works as before.
+1. On the Pivots page put two or more fields in Rows and pick **Compact** (nested) above the table. **Tabular** (side by side) is the other common layout.
+2. Under **Options**, turn on the blank line after each group if you want one.
+3. To go back, pick **Tabular** above the table. Nothing is calculated again and Undo takes it back.
+4. Double-click a value cell to see its rows. On a parent line this gives every row of that group, with the pivot's filters.
 
 ![The pivot dialog with the Nested layout and the blank line chosen](img/pivot-layout-dialog.png)
 ![The same, dark](img/pivot-layout-dialog-dark.png)

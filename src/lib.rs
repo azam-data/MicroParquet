@@ -29,6 +29,7 @@ pub mod dash_export;
 pub mod dashboard_pdf;
 pub mod dates;
 pub mod design;
+pub mod designs;
 pub mod dq;
 #[cfg(feature = "banking")]
 pub mod ecl;
@@ -58,6 +59,7 @@ pub mod model_calendar;
 pub mod models;
 pub mod models_pivot;
 pub mod numfmt;
+pub mod recipes;
 pub mod quick_analytics;
 mod table_fit;
 pub mod treat_as;
@@ -92,6 +94,7 @@ pub mod report_studio;
 pub mod report_text;
 pub mod steps_lang;
 pub mod step_replay;
+pub mod split_tables;
 pub mod sql_run;
 #[cfg(feature = "banking")]
 pub mod rules;

@@ -25,19 +25,19 @@ pub const MAX_TASKS: usize = 40;
 /// One value of one group, kept so that groups can be added together later: a sum, or a weighted average as its two sums.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Part {
-    num: f64,
+    pub(super) num: f64,
     den: f64,
     pos: i64,
     neg: i64,
 }
 
 impl Part {
-    fn plus(self, o: Part) -> Part {
+    pub(super) fn plus(self, o: Part) -> Part {
         Part { num: self.num + o.num, den: self.den + o.den, pos: self.pos + o.pos, neg: self.neg + o.neg }
     }
 
     /// The number, or `None` for a rate whose balances add to zero or have both signs (as `summary::weighted_rate_exprs`).
-    fn value(self, rate: bool) -> Option<f64> {
+    pub(crate) fn value(self, rate: bool) -> Option<f64> {
         if !rate {
             return Some(self.num);
         }
@@ -45,14 +45,14 @@ impl Part {
     }
 }
 
-struct Group {
-    keys: Vec<String>,
-    parts: Vec<Part>,
+pub(crate) struct Group {
+    pub(crate) keys: Vec<String>,
+    pub(crate) parts: Vec<Part>,
 }
 
 /// The groups of `lf` by `keys` (text; a date as YYYY-MM-DD) with the parts of each value column. Rows with a blank key, or with a
 /// blank first value when `first_needed`, are left out and counted: `(groups, rows read, rows left out)`.
-fn groups(lf: LazyFrame, c: &SavedExtendedChart, keys: &[&str], values: &[&str], first_needed: bool) -> Result<(Vec<Group>, usize, usize), String> {
+pub(crate) fn groups(lf: LazyFrame, c: &SavedExtendedChart, keys: &[&str], values: &[&str], first_needed: bool) -> Result<(Vec<Group>, usize, usize), String> {
     let schema = lf.clone().collect_schema().map_err(|e| format!("The columns of the table could not be read: {e}"))?;
     let number = |name: &str| {
         let v = col(name).cast(DataType::Float64);
@@ -145,19 +145,19 @@ pub(crate) struct Worked {
     pub notes: Vec<String>,
 }
 
-fn left_out(notes: &mut Vec<String>, n: usize, what: &str) {
+pub(crate) fn left_out(notes: &mut Vec<String>, n: usize, what: &str) {
     if n > 0 {
         notes.push(format!("{} rows with a blank {what} left out", crate::models::format_with_commas(n as f64, 0)));
     }
 }
 
-fn no_rate(notes: &mut Vec<String>, n: usize, what: &str) {
+pub(crate) fn no_rate(notes: &mut Vec<String>, n: usize, what: &str) {
     if n > 0 {
         notes.push(format!("{n} {what} left out: no average rate (their balances are zero, or of both signs)"));
     }
 }
 
-const NO_NUMBERS: &str = "No category has a number to draw: every average rate is missing (the balances are zero, or of both signs).";
+pub(super) const NO_NUMBERS: &str = "No category has a number to draw: every average rate is missing (the balances are zero, or of both signs).";
 
 /// The category forms (Combo, Funnel, Radar, Pareto, Slope, and the map's regions): one or two values per category.
 pub(crate) fn pairs(lf: LazyFrame, c: &SavedExtendedChart) -> Result<Worked, String> {
@@ -227,18 +227,24 @@ fn month_of(s: &str) -> Option<NaiveDate> {
     ["%d %b-%Y", "%d %b %Y", "%d %B %Y", "%d %B-%Y", "%d %b-%y", "%d %b %y", "%d %Y-%m", "%d %m/%Y"].iter().find_map(|f| NaiveDate::parse_from_str(&format!("01 {s}"), f).ok())
 }
 
-/// Small Multiples: one panel per category, one point per period of the period column. Nothing is added up across periods.
-pub(crate) fn panels(lf: LazyFrame, c: &SavedExtendedChart) -> Result<Worked, String> {
-    let (gs, rows, blank) = groups(lf, c, &[&c.cat_col, &c.date_col], &[&c.val_col], true)?;
-    let rate = c.is_rate(&c.val_col);
-    let mut names: Vec<String> = gs.iter().map(|g| g.keys[1].clone()).collect();
+/// The periods of a chart, in time order.
+pub(super) struct Timeline {
+    pub periods: Vec<String>,
+    /// Where each period sits, 0 to 1 (dates by their real distance).
+    pub at: Vec<f64>,
+    /// The place of each period, by its text in the table.
+    pub place: BTreeMap<String, usize>,
+}
+
+/// Puts the values of a period column in time order: dates and months by the calendar, anything else by its text.
+pub(super) fn timeline(mut names: Vec<String>, column: &str, form: &str) -> Result<Timeline, String> {
     names.sort();
     names.dedup();
     if names.len() > MAX_PERIODS {
-        return Err(format!("'{}' has {} different values, and a small panel draws up to {MAX_PERIODS}. Filter the table, or pick a month column.", c.date_col, crate::models::format_with_commas(names.len() as f64, 0)));
+        return Err(format!("'{column}' has {} different values, and a {form} chart draws up to {MAX_PERIODS}. Filter the table, or pick a month column.", crate::models::format_with_commas(names.len() as f64, 0)));
     }
     if names.len() < 2 {
-        return Err(format!("'{}' has one value only ({}). Small Multiples needs at least two periods.", c.date_col, names.first().map(String::as_str).unwrap_or("")));
+        return Err(format!("'{column}' has one value only ({}). {form} needs at least two periods.", names.first().map(String::as_str).unwrap_or("")));
     }
     let dates: Option<Vec<NaiveDate>> = names.iter().map(|n| day(n).or_else(|| month_of(n))).collect();
     let mut order: Vec<usize> = (0..names.len()).collect();
@@ -254,11 +260,20 @@ pub(crate) fn panels(lf: LazyFrame, c: &SavedExtendedChart) -> Result<Worked, St
         }
         None => (0..names.len()).map(|i| i as f64 / last).collect(),
     };
-    let place: BTreeMap<&str, usize> = order.iter().enumerate().map(|(k, i)| (names[*i].as_str(), k)).collect();
+    let periods = order.iter().map(|i| day(&names[*i]).map(day_text).unwrap_or_else(|| names[*i].clone())).collect();
+    let place = order.iter().enumerate().map(|(k, i)| (names[*i].clone(), k)).collect();
+    Ok(Timeline { periods, at, place })
+}
+
+/// Small Multiples: one panel per category, one point per period of the period column. Nothing is added up across periods.
+pub(crate) fn panels(lf: LazyFrame, c: &SavedExtendedChart) -> Result<Worked, String> {
+    let (gs, rows, blank) = groups(lf, c, &[&c.cat_col, &c.date_col], &[&c.val_col], true)?;
+    let rate = c.is_rate(&c.val_col);
+    let Timeline { periods, at, place } = timeline(gs.iter().map(|g| g.keys[1].clone()).collect(), &c.date_col, "Small Multiples")?;
     let mut by: BTreeMap<String, Vec<Option<Part>>> = BTreeMap::new();
     for g in &gs {
         if let Some(k) = place.get(g.keys[1].as_str()) {
-            by.entry(g.keys[0].clone()).or_insert_with(|| vec![None; names.len()])[*k] = Some(g.parts[0]);
+            by.entry(g.keys[0].clone()).or_insert_with(|| vec![None; periods.len()])[*k] = Some(g.parts[0]);
         }
     }
     let mut list: Vec<(String, Vec<Option<Part>>)> = by.into_iter().collect();
@@ -269,7 +284,7 @@ pub(crate) fn panels(lf: LazyFrame, c: &SavedExtendedChart) -> Result<Worked, St
         let size = |v: &[Option<Part>]| v.iter().rev().flatten().next().and_then(|p| p.value(rate)).unwrap_or(0.0);
         list.sort_by(|a, b| size(&b.1).total_cmp(&size(&a.1)).then_with(|| a.0.cmp(&b.0)));
         let tail = list.split_off(n);
-        let sum = (0..names.len()).map(|k| tail.iter().filter_map(|t| t.1[k]).reduce(Part::plus)).collect();
+        let sum = (0..periods.len()).map(|k| tail.iter().filter_map(|t| t.1[k]).reduce(Part::plus)).collect();
         let name = other_name(list.iter().any(|l| l.0 == OTHER));
         list.push((name, sum));
         notes.push(format!("Top {n} (latest period) + Other ({} categories combined)", tail.len()));
@@ -279,14 +294,13 @@ pub(crate) fn panels(lf: LazyFrame, c: &SavedExtendedChart) -> Result<Worked, St
     if panels.iter().all(|(_, v)| v.iter().all(Option::is_none)) {
         return Err(NO_NUMBERS.to_string());
     }
-    let periods = order.iter().map(|i| day(&names[*i]).map(day_text).unwrap_or_else(|| names[*i].clone())).collect();
     let cols = (panels.len() as f64).sqrt().ceil() as usize;
     let own = WaveAChart::SmallMultiples { title: String::new(), periods, at, panels, cols };
     Ok(Worked { pairs: Default::default(), own: Some(Drawing::A(own)), rows, notes })
 }
 
 /// The name of the combined tail: a table with its own category "Other" keeps the two apart.
-fn other_name(taken: bool) -> String {
+pub(super) fn other_name(taken: bool) -> String {
     if taken { format!("{OTHER} (combined)") } else { OTHER.to_string() }
 }
 

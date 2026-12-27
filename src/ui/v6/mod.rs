@@ -25,7 +25,9 @@ pub mod pivots_inspector;
 pub mod pivots_new;
 pub mod pivots_popovers;
 pub mod pivots_promote;
+pub mod nicknames;
 pub mod notebook;
+pub mod notebook_send;
 pub mod page_tabs;
 pub mod report;
 pub mod report_format;
@@ -49,6 +51,13 @@ pub mod slides_present;
 pub mod slides_windows;
 pub mod python_editor;
 pub mod chart_gallery;
+pub mod chart_recipes;
+pub mod design_view;
+pub mod design_work;
+pub mod gallery;
+pub mod gallery_designs;
+pub mod gallery_pages;
+pub mod gallery_parts;
 pub mod import_windows;
 pub mod small_window;
 pub mod whats_new;
@@ -56,6 +65,7 @@ pub mod python_ask;
 pub mod python_help;
 pub mod python_packages;
 pub mod sources;
+pub mod split_tables;
 pub mod sql_editor;
 pub mod step_editor;
 pub mod step_editor_dash;
@@ -130,6 +140,7 @@ pub mod words {
     pub const REDO_TIP: &str = "Redo (Ctrl+Y)";
     pub const NOTHING_TO_UNDO: &str = "Nothing to undo on this page";
     pub const NOTHING_TO_REDO: &str = "Nothing to redo on this page";
+    pub const CURRENCY: &str = "Currency";
     pub const UNITS_TIP: &str = "The unit of every money value on screen";
     pub const UNITS_PREFIX: &str = "Units:";
     pub const HOME_TIP: &str = "Home";
@@ -169,9 +180,9 @@ pub mod words {
         match f {
             F::Raw => "Raw",
             F::StandardCommas => "Plain",
-            F::BdtThousand => "Thousands",
-            F::BdtMillion => "Millions",
-            F::BdtBillion => "Billions",
+            F::BdtThousand => "Thousand",
+            F::BdtMillion => "Million",
+            F::BdtBillion => "Billion",
             F::BdtLakh => "Lakh",
             F::BdtCrore => "Crore",
         }
@@ -274,25 +285,21 @@ pub mod words {
         pub const COMPACT: &str = "Compact";
         pub const COMFORTABLE: &str = "Comfortable";
         pub const DESIGN_KIT: &str = "Design kit\u{2026}";
-        #[cfg(feature = "banking")]
-        pub const CLASSIC: &str = "Classic layout";
-        #[cfg(feature = "banking")]
-        pub const CLASSIC_TIP: &str = "The menu bar and side panel of earlier versions";
-        #[cfg(feature = "banking")]
-        pub const CLASSIC_DONE: &str = "Switched to Classic layout. Settings \u{25b8} Switch to 6-panel layout brings this one back.";
+        pub const CURRENCY_ROW: &str = "Currency";
+        pub const CURRENCY_HINT: &str = "None, or type USD, BDT…";
         pub const MONEY_IN: &str = "Money shown in";
         pub const DECIMALS: &str = "Decimal places";
-        pub const UNITS_NOTE: &str = "Units change how numbers look, never the data. No currency sign is added.";
+        pub const UNITS_NOTE: &str = "Units change how numbers look, never the data. No currency is shown unless you type one.";
         /// The order and wording of the prototype's units list, with the two the app also has (Raw numbers).
         pub const UNIT_ORDER: [F; 7] = [F::StandardCommas, F::BdtThousand, F::BdtLakh, F::BdtMillion, F::BdtCrore, F::BdtBillion, F::Raw];
         pub fn unit_choice(f: F) -> &'static str {
             match f {
                 F::StandardCommas => "Plain numbers",
-                F::BdtThousand => "Thousands (K)",
-                F::BdtLakh => "Lakh (L)",
-                F::BdtMillion => "Millions (M)",
-                F::BdtCrore => "Crore (Cr)",
-                F::BdtBillion => "Billions (B)",
+                F::BdtThousand => "Thousand",
+                F::BdtLakh => "Lakh",
+                F::BdtMillion => "Million",
+                F::BdtCrore => "Crore",
+                F::BdtBillion => "Billion",
                 F::Raw => "Raw numbers (no commas)",
             }
         }
@@ -314,7 +321,6 @@ pub mod words {
         pub const NEW_LIST: &str = "+ New list";
         pub const SUMMARY_STRIP: &str = "Show the summary strip";
         pub const TABS_HEAD: &str = "TABS OF THE SIDE PANEL";
-        pub const BUTTONS_HEAD: &str = "TOOLBAR BUTTONS (DATA VIEW)";
         pub const EDITION_NOTE: &str = "The same shell runs both apps. This one is chosen when the program is built, so it is shown here and cannot be switched.";
         pub const EDITION_PIVOTRY: &str = "Pivotry (teal)";
         pub const EDITION_MP: &str = "MicroParquet (royal blue)";
@@ -415,7 +421,7 @@ pub mod words {
         pub const NO_TABLE: &str = "Open a table first. The query runs on the open table, which it calls self.";
         pub const EMPTY: &str = "Type a query first. The table is called self, for example SELECT * FROM self LIMIT 100.";
         pub fn ready(table: &str, rows: &str) -> String {
-            format!("Ready. The query runs on the open table \"{table}\" ({rows} rows), which it calls self. Tables linked in the Model are read by their tab names (see Tables and columns).")
+            format!("Ready. The query runs on the open table \"{table}\" ({rows} rows), which it calls self. Another table is read by its nickname, or by its tab name when it is linked in the Model (see Tables and columns).")
         }
         /// v6 G2: the snippet that reads a table linked in the Model.
         pub fn read_linked(table: &str) -> String {
@@ -441,8 +447,16 @@ pub mod words {
     /// v6 P2: the full-screen Python editor (prototype `renderIdeModal` for 'python').
     pub mod pyeditor {
         pub const BADGE: &str = "Python IDE";
-        pub const TITLE: &str = "Polars / Pandas Script Editor";
-        pub const RES_META: &str = "All cells, from the top";
+        /// Script | Notebook, in place of the prototype's title (the owner's choice).
+        pub const SCRIPT: &str = "Script";
+        pub const NOTEBOOK: &str = "Notebook";
+        pub const STYLE_TIP: &str = "Script: one text with its live result beside it. Notebook: cells, each with its result under it.";
+        pub const TO_SCRIPT: &str = "Copy code to Script";
+        pub const NO_CODE: &str = "This notebook has no code cells to copy yet.";
+        pub const RES_META: &str = "Ctrl+Enter runs";
+        pub fn to_script(name: &str) -> String {
+            format!("This is the new script \"{name}\": the notebook's code cells, without its text. The notebook stays as it was.\n\nPress Run Script to check it. To say which table Save as Step keeps, end the script with pivotry.output(table); without that line it keeps df.")
+        }
         pub const IMPORT: &str = "Import .py / .ipynb";
         pub const EXPORT: &str = "Export .py";
         pub const EXPORT_JUPYTER: &str = "Export .ipynb";
@@ -460,7 +474,7 @@ pub mod words {
             format!("Ran Python script: {first}")
         }
         pub fn ready(table: &str, rows: &str) -> String {
-            format!("Ready. The open table \"{table}\" ({rows} rows) is df, in Python from the Python pack. Tables linked in the Model are pivotry.table(\"tab name\").\n\nWhile you work, run the cells: each shows its result under it. Run Script runs all the cells from the top in a fresh Python and shows here what Save as Step would keep: what is handed to pivotry.output(...), or df.")
+            format!("Ready. The open table \"{table}\" ({rows} rows) is df, in Python from the Python pack. Another table is read by its nickname, or as pivotry.table(\"tab name\") when it is linked in the Model (see Tables and columns).\n\nRun Script runs the whole script in a fresh Python and shows here what Save as Step would keep: what is handed to pivotry.output(...), or df.")
         }
         pub fn meta(ms: u128, total: usize, shown: usize, reused: bool) -> String {
             let again = if reused { " \u{b7} same as the last run" } else { "" };
@@ -475,8 +489,8 @@ pub mod words {
         pub fn in_cell(cell: usize, line: usize) -> String {
             format!(" (cell {cell} from the top, its line {line})")
         }
-        pub fn imported(path: &str) -> String {
-            format!("Imported {path}. Press Run Script.")
+        pub fn imported(path: &str, notebook: bool) -> String {
+            format!("Imported {path}. {}", if notebook { "Press Run all cells." } else { "Press Run Script." })
         }
         pub fn step_added(table: &str) -> String {
             format!("Added the script as the next step of \"{table}\". It runs again whenever the steps before it change.")
@@ -526,6 +540,25 @@ pub mod words {
         pub const CLOSED: &str = "Python is closed";
         pub const STALE: &str = "The table has changed since Python read it. Press Restart Python to use it as it is now.";
         pub const NO_CODE: &str = "There is no code cell to run.";
+        pub const CLOSE_MESSAGE: &str = "Close this message";
+        // what can be done with a cell's result
+        pub const SEND: &str = "Send to:";
+        pub const TO_TABLE: &str = "Table";
+        pub const TO_PIVOT: &str = "Pivot";
+        pub const TO_CHART: &str = "Chart";
+        pub const TO_TABLE_TIP: &str = "Open this table as a new tab. It stays live: the notebook's code down to here becomes its last step.";
+        pub const TO_PIVOT_TIP: &str = "Open this table as a new tab and start a pivot from it";
+        pub const TO_CHART_TIP: &str = "Open this table as a new tab and start a chart from it";
+        pub const PICTURE_TIP: &str = "Keep this chart on the Visuals page, for dashboards, reports and slides";
+        pub const NOT_ALONE: &str = "This was made inside a loop or a function. Put it alone on the last line of a cell to send it.";
+        pub const SENDING: &str = "Running the notebook from the top down to this result\u{2026}";
+        pub const DIFFERENT: &str = "It is not the same as the table shown under the cell: the app ran the cells from the top, and you may have run them in another order or changed one since. Check it on the Data page before you use it. (A pivot or chart was not started.)";
+        pub fn sent_title(table: &str) -> String {
+            format!("{table} result")
+        }
+        pub fn sent(title: &str) -> String {
+            format!("Added the table \"{title}\" to the Data page.")
+        }
         pub fn table_meta(shown: usize, total: usize, columns: usize) -> String {
             let first = if total > shown { format!("First {shown} of ") } else { String::new() };
             format!("{first}{total} rows, {columns} columns")
@@ -537,6 +570,7 @@ pub mod words {
 
     /// The list of saved queries and notebooks beside the SQL and Python editors.
     pub mod savedcode {
+        use micro_parquet::saved_code::CodeKind;
         pub const TITLE: &str = "Saved code";
         pub const USED: &str = "Used in steps and charts";
         pub const NEW: &str = "+ New";
@@ -545,13 +579,34 @@ pub mod words {
         pub const DELETE: &str = "Delete\u{2026}";
         pub const DELETE_NOW: &str = "Delete";
         pub const KEEP: &str = "Keep";
+        pub const SAVE: &str = "Save";
+        pub const DELETE_BUTTON: &str = "Delete";
+        pub const NEW_TIP: &str = "Start new code. It is saved at once; type its name.";
+        pub const SAVE_TIP: &str = "Keep what you have typed. Ctrl+S saves the project file.";
+        pub const NOTHING_TO_DELETE: &str = "This code is not saved yet, so there is nothing to delete.";
+        pub fn saved(name: &str, in_project: bool) -> String {
+            format!("Saved \"{name}\". {}", if in_project { "Save the project (Ctrl+S) to write it to the file." } else { "Save your work as a project (Ctrl+S) to keep it after you close the app." })
+        }
         pub const MORE: &str = "Rename, duplicate or delete";
         pub const NOT_SAVED: &str = "New, not saved yet";
         pub const USED_TIP: &str = "Open a copy. The step or chart itself does not change.";
         pub const NOTE: &str = "Saved in the project file. What you type is kept by itself.";
         pub const NOTE_NO_PROJECT: &str = "Save your work as a project to keep this code.";
-        pub fn draft(table: &str, sql: bool) -> String {
-            format!("{table} {}", if sql { "query" } else { "notebook" })
+        /// The name new code gets by itself.
+        pub fn draft(table: &str, kind: CodeKind) -> String {
+            format!("{table} {}", word(kind))
+        }
+        /// The script made of a notebook's code cells.
+        pub fn script_of(notebook: &str) -> String {
+            let stem = notebook.strip_suffix(word(CodeKind::Notebook)).map(str::trim_end).filter(|s| !s.is_empty()).unwrap_or(notebook);
+            format!("{stem} {}", word(CodeKind::Script))
+        }
+        fn word(kind: CodeKind) -> &'static str {
+            match kind {
+                CodeKind::Sql => "query",
+                CodeKind::Notebook => "notebook",
+                CodeKind::Script => "script",
+            }
         }
         pub fn copy_of(name: &str) -> String {
             format!("{name} copy")
@@ -559,8 +614,12 @@ pub mod words {
         pub fn step(table: &str, n: usize) -> String {
             format!("{table}, step {n}")
         }
-        pub fn what(sql: bool) -> &'static str {
-            if sql { "SQL query" } else { "Python notebook" }
+        pub fn what(kind: CodeKind) -> &'static str {
+            match kind {
+                CodeKind::Sql => "SQL query",
+                CodeKind::Notebook => "Python notebook",
+                CodeKind::Script => "Python script",
+            }
         }
     }
 

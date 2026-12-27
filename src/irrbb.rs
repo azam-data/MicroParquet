@@ -93,7 +93,7 @@ pub fn pick_curve<'a>(curves: &'a [YieldCurve], currency: &str, cutoff: NaiveDat
     let want = currency.trim().to_uppercase();
     let mine: Vec<&YieldCurve> = curves.iter().filter(|c| c.currency.trim().to_uppercase() == want).collect();
     if mine.is_empty() {
-        bail!("IRRBB: there is no {} yield curve in portable_data/curves. Add a {} curve in Banking > Yield curves, dated on or before the cutoff {}.", want, want, cutoff.format("%Y-%m-%d"));
+        bail!("IRRBB: there is no {} yield curve in portable_data/curves. Add a {} curve in Data \u{25b8} Analyse \u{25b8} Treasury & ALM \u{25b8} Yield curves, dated on or before the cutoff {}.", want, want, cutoff.format("%Y-%m-%d"));
     }
     mine.iter().filter(|c| c.date <= cutoff).max_by_key(|c| c.date).copied().ok_or_else(|| {
         let earliest = mine.iter().map(|c| c.date).min().map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default();
@@ -255,7 +255,7 @@ impl IrrbbOutput {
 /// The six scenarios on rows already parsed.
 pub fn run_rows(rows: &[CfRow], spec: &IrrbbSpec) -> Result<IrrbbOutput> {
     if !(spec.tier1.is_finite() && spec.tier1 > 0.0) {
-        bail!("IRRBB: type the Tier 1 capital (above 0), in the same unit as the balances (BDT).");
+        bail!("IRRBB: type the Tier 1 capital (above 0), in the same unit as the balances.");
     }
     crate::rules::check_shocks(&spec.shocks.data, &spec.shocks.meta.file)?;
     let behaviour = spec.behaviour.as_ref().map(|b| &b.1);

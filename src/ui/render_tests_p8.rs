@@ -70,8 +70,9 @@ pub(crate) fn assert_not_clipped(p: &Painted, area: egui::Rect, what: &str) {
     }
 }
 
-fn bar_box(p: &Painted, text: &str) -> Option<egui::Rect> {
-    p.boxes.iter().find(|(t, b)| t.trim() == text && b.top() < theme::TOP_BAR_H).map(|(_, b)| *b)
+/// The top bar's Projects menu button.
+fn projects_button(rig: &Rig) -> egui::Rect {
+    rig.app.ws.bar_rects.iter().find(|(n, _)| n == "Projects").map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: the Projects menu", rig.what))
 }
 
 pub(crate) fn click_rect(rig: &mut Rig, r: egui::Rect) -> Painted {
@@ -79,28 +80,20 @@ pub(crate) fn click_rect(rig: &mut Rig, r: egui::Rect) -> Painted {
     rig.click_later(r.center())
 }
 
-/// Clicks the menu `menu` of the top bar, then its item whose text contains `item`.
+/// Runs the command whose title contains `item` (`menu` "Model": one of the model's).
 pub(crate) fn menu_item(rig: &mut Rig, menu: &str, item: &str) -> Painted {
-    let p = rig.draw(3);
-    let Some(b) = bar_box(&p, menu) else {
-        // UI revamp: the old Edit / View / Model menus are gone from the bar; their entries are commands (menus of the view's toolbar and
-        // Ctrl+K). The dialog tests only need the command, so it is run by its title; the bar and the palette have their own tests.
-        let want = item.to_lowercase();
-        let cmd = micro_parquet::commands::COMMANDS
-            .iter()
-            .find(|c| c.title.to_lowercase().contains(&want) && (menu != "Model" || c.group == micro_parquet::commands::CommandGroup::Model))
-            .unwrap_or_else(|| panic!("{}: no command '{item}' for the old menu '{menu}'", rig.what));
-        let ctx = rig.ctx.clone();
-        // (a model or Data command takes the window to its view; these tests look at the tab behind the dialog, so the view stays)
-        let view = rig.app.view();
-        rig.app.run_command(&ctx, cmd.id);
-        rig.app.switch_view(view);
-        return rig.draw(3);
-    };
-    let p = click_rect(rig, b);
-    // the menu is painted last: its item is the last text that says it
-    let it = p.boxes.iter().rev().find(|(t, bx)| t.contains(item) && bx.top() > b.bottom() - 1.0).map(|(_, r)| *r).unwrap_or_else(|| panic!("{}: '{item}' is in the {menu} menu", rig.what));
-    click_rect(rig, it)
+    // the dialog tests only need the command, so it is run by its title; the ribbon and the search have their own tests
+    let want = item.to_lowercase();
+    let cmd = micro_parquet::commands::COMMANDS
+        .iter()
+        .find(|c| c.title.to_lowercase().contains(&want) && (menu != "Model" || c.group == micro_parquet::commands::CommandGroup::Model))
+        .unwrap_or_else(|| panic!("{}: no command '{item}' of the group '{menu}'", rig.what));
+    let ctx = rig.ctx.clone();
+    // (a model or Data command takes the window to its view; these tests look at the tab behind the dialog, so the view stays)
+    let view = rig.app.view();
+    rig.app.run_command(&ctx, cmd.id);
+    rig.app.switch_view(view);
+    rig.draw(3)
 }
 
 #[test]
@@ -110,7 +103,7 @@ fn w0_view_calendar_opens_the_settings_page_and_saves_by_real_clicks_at_three_si
         let mut rig = rig8("p8w0cal", ppp, w, h, book8());
         let what = rig.what.clone();
         menu_item(&mut rig, "View", "Calendar");
-        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::Calendar, "{what}: View ▸ Calendar… opens the page in Settings");
+        assert!(rig.app.ws.settings_open && rig.app.ws.settings_section == micro_parquet::workspace::SettingsSection::Calendar, "{what}: Settings \u{25b8} Calendar opens the page in Settings");
         let p = rig.draw(4);
         let r = assert_dialog_fits(&rig.ctx, crate::ui::v6::settings::SETTINGS_TITLE, &what);
         assert_no_overlap(&dialog_texts(&mut rig, &p, r.window), &what);
@@ -146,7 +139,7 @@ fn w0_a_field_added_to_a_pivot_a_chart_or_a_sort_takes_calendar_or_ranges() {
         let mut rig = rig8("p8w0auto", ppp, w, h, book8());
         let what = rig.what.clone();
         // pivot: Month to Rows, Band to Columns, Branch to Rows (Branch stays natural)
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(6);
         rig.app.add_pivot_field("Month", crate::ui::pivot_builder::Area::Rows);
         rig.app.add_pivot_field("Band", crate::ui::pivot_builder::Area::Columns);
@@ -262,7 +255,7 @@ fn w1_split_date_from_the_column_panel_and_the_edit_menu_by_real_clicks_at_three
         let month = p.boxes.iter().filter(|(t, b)| t == "Month" && b.top() > col_box.top()).map(|(_, b)| *b).last().unwrap_or_else(|| panic!("{what}: Month is listed under Not dates"));
         let p = click_rect(&mut rig, month);
         assert_eq!(rig.app.split_date.column, "Month", "{what}");
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("'Month' is text. Set it to Date in Schema & Ingestion (D/M/Y) first.")), "{what}: the message");
+        assert!(p.boxes.iter().any(|(t, _)| t.contains("'Month' is text. Set it to Date in Columns and types (D/M/Y) first.")), "{what}: the message");
         let b = split_button(&rig, "Add");
         click_rect(&mut rig, b);
         assert_eq!(rig.app.active_tool, ActiveToolModal::SplitDate, "{what}: nothing is added for a text column");
@@ -289,7 +282,7 @@ fn w1_split_date_from_the_column_panel_and_the_edit_menu_by_real_clicks_at_three
         assert!(p.boxes.iter().any(|(t, _)| t.contains("a column 'Open Date Year' already exists. Change the prefix")), "{what}: the clash is named");
         // a pivot of a part lists it in Calendar order without any choice (the order the step declares)
         rig.app.active_tool = ActiveToolModal::None;
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(4);
         rig.app.add_pivot_field("Open Date Month", crate::ui::pivot_builder::Area::Rows);
         assert_eq!(rig.app.pivot_builder.spec.field_orders.first().map(|o| o.order.clone()), Some(SortOrder::Calendar { week_start: Weekday::Sat }), "{what}: known at once from the steps");
@@ -307,7 +300,7 @@ fn w2_the_pivot_expander_adds_a_date_part_by_real_clicks_at_three_sizes() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig8("p8w2piv", ppp, w, h, book8());
         let what = rig.what.clone();
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         let p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &format!("{}  Pivot table", theme::ph::TABLE), &what);
         let g = rig.app.pivot_builder.rects.clone();
@@ -483,7 +476,7 @@ fn w3_the_number_the_bands_tick_box_is_off_and_works_by_a_real_click_at_three_si
         let labels: Vec<String> = tab.cached_slice.column("Rate_Band").expect("bands").str().expect("text").into_iter().flatten().map(str::to_string).collect();
         assert_eq!(labels, vec![format!("8%{en}9%"), format!("8%{en}9%"), "0%".to_string(), format!("10%{en}11%")], "{what}");
         // a pivot of the band column takes the band order at once
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(4);
         rig.app.add_pivot_field("Rate_Band", crate::ui::pivot_builder::Area::Rows);
         match rig.app.pivot_builder.spec.field_orders.first().map(|o| o.order.clone()) {
@@ -530,10 +523,10 @@ fn tick(rig: &mut Rig) {
     rig.draw(2);
 }
 
-/// Clicks the File menu, then its item that ends with `exact`.
+/// Clicks the Projects menu, then its item that ends with `exact`.
 fn file_item(rig: &mut Rig, exact: &str) -> Painted {
-    let p = rig.draw(3);
-    let b = bar_box(&p, "File").unwrap_or_else(|| panic!("{}: the File menu", rig.what));
+    rig.draw(3);
+    let b = projects_button(rig);
     let p = click_rect(rig, b);
     let it = p
         .boxes
@@ -541,7 +534,7 @@ fn file_item(rig: &mut Rig, exact: &str) -> Painted {
         .rev()
         .find(|(t, bx)| t.trim().ends_with(exact) && bx.top() > b.bottom() - 1.0)
         .map(|(_, r)| *r)
-        .unwrap_or_else(|| panic!("{}: '{exact}' is in the File menu: {:?}", rig.what, p.boxes.iter().filter(|(_, bx)| bx.top() > b.bottom()).map(|(t, _)| t.clone()).collect::<Vec<_>>()));
+        .unwrap_or_else(|| panic!("{}: '{exact}' is in the Projects menu: {:?}", rig.what, p.boxes.iter().filter(|(_, bx)| bx.top() > b.bottom()).map(|(t, _)| t.clone()).collect::<Vec<_>>()));
     assert!(inside(it, rig.ctx.content_rect()), "{}: the menu item '{exact}' {it:?} is inside the window", rig.what);
     click_rect(rig, it)
 }
@@ -598,19 +591,19 @@ fn sources_title() -> String {
 }
 
 #[test]
-fn w4_the_file_menu_saves_closes_and_opens_a_project_by_real_clicks_at_three_sizes() {
+fn w4_the_projects_menu_saves_closes_and_opens_a_project_by_real_clicks_at_three_sizes() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = proj_rig("p8w4a", ppp, w, h);
         let what = rig.what.clone();
         let root = rig.app.paths.root_dir.clone();
         three_tabs(&mut rig);
         let pfile = root.join("proj").join("Treasury.mpproj");
-        // the six entries are in the File menu, and Ctrl+K finds them
-        let p = rig.draw(3);
-        let b = bar_box(&p, "File").expect("File");
+        // the six entries are in the Projects menu, and Ctrl+K finds them
+        rig.draw(3);
+        let b = projects_button(&rig);
         let p = click_rect(&mut rig, b);
-        for item in ["New project", "Open project\u{2026}", "Open recent project", "Save project", "Save project as\u{2026}", "Close project"] {
-            assert!(p.boxes.iter().any(|(t, bx)| t.trim().ends_with(item) && inside(*bx, rig.ctx.content_rect())), "{what}: '{item}' is in the File menu");
+        for item in ["New project", "Open project\u{2026}", "Open recent project\u{2026}", "Save project", "Save project as\u{2026}", "Close project"] {
+            assert!(p.boxes.iter().any(|(t, bx)| t.trim().ends_with(item) && inside(*bx, rig.ctx.content_rect())), "{what}: '{item}' is in the Projects menu");
         }
         rig.step(vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
         rig.draw(2);
@@ -648,6 +641,8 @@ fn w4_the_file_menu_saves_closes_and_opens_a_project_by_real_clicks_at_three_siz
         let want = titles_and_hashes(&rig);
         let (want_chart, want_active) = (rig.app.chart_tabs.values().next().map(|i| serde_json::to_value(&i.data.spec).expect("json")), rig.app.active_tab);
 
+        // (over the Data page: the Visuals page behind the dialog cuts its own texts)
+        rig.app.activate_panel6(micro_parquet::shell6::Panel6::Data);
         // Open project…: the Sources dialog comes first and nothing has run yet (the tabs of the session are still there)
         let before_titles: Vec<String> = rig.app.tabs.iter().map(|t| t.title.clone()).collect();
         rig.app.project.test_pick = Some(pfile.clone());
@@ -723,6 +718,8 @@ fn w4_the_sources_dialog_relinks_by_browse_and_look_in_folder_and_a_tab_that_fai
         wait_saved(&mut rig);
         assert!(pfile.exists(), "{what}: {}", rig.app.status_message);
         let original = std::fs::read_to_string(&pfile).expect("project text");
+        // (the Visuals page behind the dialog cuts its own texts)
+        rig.app.activate_panel6(micro_parquet::shell6::Panel6::Data);
         // this month's file: another place, one more column, other rows
         let moved = root.join("moved");
         std::fs::create_dir_all(&moved).expect("folder");
@@ -839,13 +836,14 @@ fn w4_unsaved_changes_ask_save_dont_save_or_cancel_on_a_real_close_request_and_o
         rig.app.project.close_confirmed = false;
 
         // Open recent project: the list of the File menu, and a click on a name opens its Sources dialog
-        let p = rig.draw(3);
-        let b = bar_box(&p, "File").expect("File");
+        rig.draw(3);
+        let b = projects_button(&rig);
         let p = click_rect(&mut rig, b);
-        let sub = p.boxes.iter().rev().find(|(t, bx)| t.trim().ends_with("Open recent project") && bx.top() > b.bottom() - 1.0).map(|(_, r)| *r).expect("the submenu");
-        let p = click_rect(&mut rig, sub);
-        let name = p.boxes.iter().rev().find(|(t, bx)| t == "Quit" && bx.top() > b.bottom()).map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the recent list names the project"));
-        click_rect(&mut rig, name);
+        let item = p.boxes.iter().rev().find(|(t, bx)| t.trim().ends_with("Open recent project\u{2026}") && bx.top() > b.bottom() - 1.0).map(|(_, r)| *r).expect("the menu's entry");
+        click_rect(&mut rig, item);
+        assert_eq!(rig.app.active_tool, ActiveToolModal::ProjectRecent, "{what}");
+        rig.draw(3);
+        click_button(&mut rig, "Quit");
         assert_eq!(rig.app.active_tool, ActiveToolModal::ProjectSources, "{what}");
         rig.draw(3);
         assert_dialog_fits(&rig.ctx, &sources_title(), &what);
@@ -948,7 +946,6 @@ fn w4_a_file_that_changed_since_the_project_was_saved_is_said_in_the_status_line
 
 // ================================================================================ W5: linked, editable chart tabs
 
-use micro_parquet::charts::layout::chart_title;
 
 /// The box of a text that ends with `text` (a button with its icon).
 pub(crate) fn text_box(p: &Painted, text: &str) -> Option<egui::Rect> {
@@ -1010,65 +1007,7 @@ fn w5_a_filter_on_the_source_updates_the_chart_tab_to_equal_a_new_chart() {
 }
 
 #[test]
-fn w5_edit_chart_opens_the_studio_on_the_source_and_update_keeps_one_chart_tab_with_the_new_numbers() {
-    for (ppp, w, h) in SIZES3 {
-        let mut rig = proj_rig("p8w5b", ppp, w, h);
-        let what = rig.what.clone();
-        three_tabs(&mut rig);
-        let id = chart_tab_id(&rig);
-        let title = rig.app.tabs.iter().find(|t| t.id == id).expect("tab").title.clone();
-        let src_id = rig.app.tabs[0].id;
-        assert!(title.contains("Sum of Balance") && !title.contains("Sum of Sum"), "{what}: {title}");
-        // the chart tab: its main area has Edit chart, and the steps panel is read-only
-        rig.app.active_tab = rig.app.tabs.iter().position(|t| t.id == id).expect("idx");
-        rig.app.set_side_tab_visible(crate::ui::steps::RightTab::Steps, true);
-        let p = rig.draw(3);
-        assert!(has_text(&p, "This tab draws a chart of 'Book'. Change the data on that tab, or use Edit chart.") || has_text(&p, "This tab draws a chart of"), "{what}: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-        let b = text_box(&p, "Edit chart").unwrap_or_else(|| panic!("{what}: the Edit chart button"));
-        let p = click_rect(&mut rig, b);
-        // the studio is on the source tab, with the chart tab's spec and its banner
-        assert_eq!(rig.app.tabs[rig.app.active_tab].id, src_id, "{what}: the studio opens on the source");
-        assert_eq!(rig.app.chart.editing, Some(id), "{what}");
-        assert_eq!(rig.app.chart.spec, rig.app.chart_tabs[&id].data.spec, "{what}: the studio has the chart tab's chart");
-        let p = if has_text(&p, "Editing chart tab") { p } else { rig.draw(3) };
-        assert!(has_text(&p, &format!("Editing chart tab '{}'", title)), "{what}: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-        assert!(text_box(&p, "Update chart tab").is_some() && text_box(&p, "Open as new chart tab").is_some(), "{what}");
-        // the owner's case: Sum of Balance, never Sum of Sum of Balance
-        pump_until(&mut rig, "the studio chart", &|r| !r.app.chart.busy && r.app.chart.data.is_some());
-        let names = rig.app.chart.data.as_ref().expect("data").measure_names.clone();
-        assert_eq!(names, vec!["Sum of Balance".to_string()], "{what}");
-        // another aggregation, then Update chart tab by a real click
-        let mut spec = rig.app.chart.spec.clone();
-        spec.agg = ChartAgg::Average;
-        rig.app.chart_set_spec(spec);
-        pump_until(&mut rig, "the new studio chart", &|r| !r.app.chart.busy && r.app.chart.data.as_ref().is_some_and(|d| d.spec.agg == ChartAgg::Average));
-        let p = rig.draw(3);
-        let b = text_box(&p, "Update chart tab").unwrap_or_else(|| panic!("{what}: Update chart tab"));
-        click_rect(&mut rig, b);
-        assert_eq!(rig.app.chart.editing, None, "{what}");
-        pump_chart_tab(&mut rig);
-        assert_eq!((rig.app.chart_tabs.len(), rig.app.tabs.len()), (1, 3), "{what}: one chart tab");
-        let info = &rig.app.chart_tabs[&id];
-        assert_eq!(info.data.spec.agg, ChartAgg::Average, "{what}");
-        let want = fresh_chart(&rig, &info.data.spec);
-        assert_eq!(info.data.values, want.values, "{what}: the new numbers");
-        assert_eq!(info.data.measure_names, vec!["Average of Balance".to_string()], "{what}");
-        // the title follows the rule it had ("Chart: " and the chart's title), not "Sum of Sum"
-        let t = rig.app.tabs.iter().find(|t| t.id == id).expect("tab").title.clone();
-        assert_eq!(t, format!("Chart: {}", chart_title(&info.data)), "{what}");
-        assert!(t.contains("Average of Balance") && !t.contains("Sum of Sum"), "{what}: {t}");
-        // Open as new chart tab leaves the first one as it is
-        rig.app.edit_chart_tab(id);
-        let p = rig.draw(3);
-        let b = text_box(&p, "Open as new chart tab").unwrap_or_else(|| panic!("{what}: Open as new chart tab"));
-        click_rect(&mut rig, b);
-        pump_until(&mut rig, "the new chart tab", &|r| r.app.chart_tabs.len() == 2 && r.app.tabs.len() == 4);
-        assert_eq!(rig.app.chart_tabs[&id].data.spec.agg, ChartAgg::Average, "{what}: the first chart tab is as it was");
-    }
-}
-
-#[test]
-fn w5_closing_the_source_dims_the_chart_with_a_message_and_reopen_restores_it() {
+fn w5_closing_the_source_says_so_on_the_visuals_page_and_reopen_brings_it_back() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = proj_rig("p8w5c", ppp, w, h);
         let what = rig.what.clone();
@@ -1081,48 +1020,40 @@ fn w5_closing_the_source_dims_the_chart_with_a_message_and_reopen_restores_it() 
         wait_saved(&mut rig);
         let src_title = rig.app.tabs[0].title.clone();
         let kept = rig.app.chart_tabs[&id].data.clone();
-        // the chart as it is drawn while its source is open, and when it is closed: its labels' glyphs fade by the dim factor
         rig.app.active_tab = rig.app.tabs.iter().position(|t| t.id == id).expect("the chart tab");
-        let p = rig.draw(3);
-        // (the side panel's studio draws the same category labels, so the chart's title is the text to read: it is drawn once)
-        let alpha_of = |p: &Painted, label: &str| {
-            let all: Vec<f32> = p.alpha.iter().filter(|(t, _)| t == label).map(|(_, a)| *a as f32).collect();
-            assert_eq!(all.len(), 1, "{what}: the chart tab draws '{label}' once: {all:?}");
-            all[0]
-        };
-        let label = chart_title(&kept);
-        let open_alpha = alpha_of(&p, &label);
-        assert!(open_alpha > 200.0, "{what}: an open source draws the chart's labels opaque: {open_alpha}");
+        rig.draw(3);
+        let reopen = |r: &Rig| r.app.ws.hint_rects.iter().find(|(n, _)| n == crate::ui::v6::visuals::words::REOPEN).map(|(_, b)| *b);
+        assert_eq!(rig.app.shell6.active_panel, micro_parquet::shell6::Panel6::Visuals, "{what}: a chart is drawn on the Visuals page");
+        assert!(reopen(&rig).is_none(), "{what}: nothing to reopen while the source is open");
         rig.app.close_tab(0);
         rig.app.active_tab = rig.app.tabs.iter().position(|t| t.id == id).expect("the chart tab");
         let p = rig.draw(3);
-        let dim = crate::ui::theme::CHART_TAB_DIMMED_OPACITY;
-        assert!(dim < 1.0 && dim > 0.0);
-        let shut_alpha = alpha_of(&p, &label);
-        assert!((shut_alpha - open_alpha * dim).abs() <= 3.0, "{what}: a closed source dims the chart to {dim}: alpha {open_alpha} became {shut_alpha}");
-        let msg = format!("The source tab '{}' is closed. Reopen it to edit or refresh this chart.", src_title);
+        let msg = crate::ui::v6::visuals::words::source_closed(&src_title);
         assert!(has_text(&p, &msg), "{what}: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
         let info = &rig.app.chart_tabs[&id];
         assert!(info.source_tab.is_none() && info.closed.is_some(), "{what}");
         assert_eq!((info.data.categories.clone(), info.data.values.clone()), (kept.categories, kept.values), "{what}: the chart keeps its last data");
-        // Edit chart is not offered while the source is closed
-        rig.app.edit_chart_tab(id);
-        assert_eq!(rig.app.chart.editing, None, "{what}");
         // Reopen is not offered outside a project
         rig.app.project.active = false;
-        let p = rig.draw(3);
-        assert!(text_box(&p, "Reopen").is_none(), "{what}");
+        rig.draw(3);
+        assert!(reopen(&rig).is_none(), "{what}: not outside a project");
         rig.app.project.active = true;
-        let p = rig.draw(3);
-        let b = text_box(&p, "Reopen").unwrap_or_else(|| panic!("{what}: Reopen"));
+        // nor in Viewer mode
+        rig.app.shell6.mode = micro_parquet::shell6::AppMode::Viewer;
+        rig.draw(3);
+        assert!(reopen(&rig).is_none(), "{what}: not in Viewer mode");
+        rig.app.shell6.mode = micro_parquet::shell6::AppMode::Author;
+        rig.draw(3);
+        let b = reopen(&rig).unwrap_or_else(|| panic!("{what}: Reopen"));
+        assert!(inside(b, rig.ctx.content_rect()), "{what}: {b:?}");
         let n = rig.app.tabs.len();
         click_rect(&mut rig, b);
         pump_until(&mut rig, "the source tab is open again", &|r| r.app.tabs.len() == n + 1);
         let info = &rig.app.chart_tabs[&id];
         assert!(info.closed.is_none() && info.source_tab.is_some(), "{what}");
         let p = rig.draw(3);
-        assert!(!has_text(&p, "is closed. Reopen it"), "{what}: the message goes");
-        assert_eq!(alpha_of(&p, &label), open_alpha, "{what}: Reopen draws the chart as it was, no longer dimmed");
+        assert!(!has_text(&p, &msg) && reopen(&rig).is_none(), "{what}: the message goes");
+        assert_eq!(rig.app.tabs[rig.app.active_tab].id, id, "{what}: the visual stays in view");
         // the chart is as it was: the source has the same steps, so nothing is calculated again
         tick(&mut rig);
         tick(&mut rig);
@@ -1133,41 +1064,6 @@ fn w5_closing_the_source_dims_the_chart_with_a_message_and_reopen_restores_it() 
 
 fn kept_values(rig: &Rig, id: u64) -> Vec<Vec<Option<f64>>> {
     rig.app.chart_tabs[&id].data.values.clone()
-}
-
-#[test]
-fn w5_a_chart_tab_of_an_older_version_stays_as_it_was_and_edit_chart_opens_it_on_its_own_table() {
-    for (ppp, w, h) in SIZES3 {
-        let mut rig = proj_rig("p8w5d", ppp, w, h);
-        let what = rig.what.clone();
-        three_tabs(&mut rig);
-        let id = chart_tab_id(&rig);
-        // a Phase 7 chart tab knew no source tab
-        let sig = {
-            let i = rig.app.chart_tabs.get_mut(&id).expect("info");
-            i.source_tab = None;
-            i.source_sig.clear();
-            i.data.clone()
-        };
-        rig.app.active_tab = rig.app.tabs.iter().position(|t| t.id == id).expect("idx");
-        rig.app.set_side_tab_visible(crate::ui::steps::RightTab::Steps, true);
-        // the source changes: the frozen chart is not calculated again
-        let cond = FilterCondition { column: "Branch".into(), op: CondOp::Equals, value: "Ctg".into(), ..Default::default() };
-        rig.app.tabs[0].steps.push(TransformStep::FilterGroup { conditions: vec![cond], join: GroupJoin::And, keep_matching: false });
-        tick(&mut rig);
-        tick(&mut rig);
-        assert!(!rig.app.jobs.kind_busy(micro_parquet::jobs::JobKind::ChartTab), "{what}");
-        assert_eq!(rig.app.chart_tabs[&id].data.values, sig.values, "{what}: frozen");
-        let p = rig.draw(3);
-        assert!(has_text(&p, crate::ui::chart_tab::OLDER_VERSION_NOTE), "{what}: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>());
-        let b = text_box(&p, "Edit chart").unwrap_or_else(|| panic!("{what}: Edit chart"));
-        click_rect(&mut rig, b);
-        // the studio is on the chart tab's own table, and only "Open as new chart tab" is offered
-        assert_eq!(rig.app.tabs[rig.app.active_tab].id, id, "{what}");
-        assert_eq!(rig.app.chart.editing, Some(id), "{what}");
-        let p = rig.draw(3);
-        assert!(text_box(&p, "Open as new chart tab").is_some() && text_box(&p, "Update chart tab").is_none(), "{what}");
-    }
 }
 
 #[test]
@@ -1233,13 +1129,10 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_in_the_edit_menu_and_ctrl_k_by
         let id = chart_tab_id(&rig);
         let chart_idx = rig.app.tabs.iter().position(|t| t.id == id).expect("the chart tab");
         let src_title = rig.app.tabs[0].title.clone();
-        let note = format!("This tab draws a chart of '{}'. Change the data on that tab, or use Edit chart.", src_title);
+        let note = format!("This tab draws a chart of '{}'. Change the data on that table, or the chart on the Visuals page.", src_title);
         rig.app.active_tab = chart_idx;
-        // the steps panel says it, and the greyed commands say the same
-        rig.app.set_side_tab_visible(crate::ui::steps::RightTab::Steps, true);
-        let p = rig.draw(3);
-        let panel = count_text(&p, &note);
-        assert_eq!(panel, 1, "{what}: the steps panel's note {note:?}");
+        // the greyed commands say it
+        rig.draw(3);
         assert_eq!(rig.app.chart_tab_steps_note().as_deref(), Some(note.as_str()), "{what}");
         let (steps_before, tabs_before) = (rig.app.tabs.iter().map(|t| t.steps.len()).collect::<Vec<_>>(), rig.app.tabs.len());
         for (cid, _) in STEP_COMMANDS_P8 {
@@ -1275,7 +1168,7 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_in_the_edit_menu_and_ctrl_k_by
         let p = rig.draw(3);
         let row = text_box(&p, "Split date\u{2026}").unwrap_or_else(|| panic!("{what}: the Split date row: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>()));
         let short = micro_parquet::commands::CHART_TAB_STEP_REASON;
-        let why = text_box(&p, short).unwrap_or_else(|| panic!("{what}: the short reason {short:?} on the row"));
+        let why = p.boxes.iter().find(|(t, b)| t == short && b.top() < row.bottom() && b.bottom() > row.top()).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the short reason {short:?} on the row"));
         assert!(row.right() <= why.left() + 0.5 || row.bottom() <= why.top() || why.bottom() <= row.top(), "{what}: the title {row:?} and the reason {why:?} do not overlap");
         let area = rig.ctx.memory(|m| m.area_rect(egui::Id::unique("command_palette"))).expect("the search was drawn");
         assert!(inside(row, area) && inside(why, area), "{what}: the row is inside the search {area:?}");
@@ -1291,7 +1184,7 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_in_the_edit_menu_and_ctrl_k_by
         assert!(glyphs.iter().any(|(t, _)| t.contains("Split date")) && glyphs.iter().any(|(t, _)| t == short), "{what}: the search's own texts: {glyphs:?}");
         assert_no_overlap(&glyphs, &what);
         let tip = hover_at(&mut rig, row.center());
-        assert_eq!(count_text(&tip, &note), panel + 1, "{what}: the tooltip of the row is the note");
+        assert_eq!(count_text(&tip, &note), 1, "{what}: the tooltip of the row is the note");
         click_rect(&mut rig, row);
         assert_eq!(rig.app.status_message, note, "{what}: a click says why");
         assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}");
@@ -1619,11 +1512,11 @@ fn pump_chart_tab_depth(rig: &mut Rig, depth: usize) {
 
 fn tab_mark(rig: &Rig, id: u64, category: &str) -> egui::Rect {
     let i = category_index(&rig.app.chart_tabs[&id].data.categories, category, &rig.what);
-    mark_rect(rig, egui::Id::unique(("chart_tab", id)), i)
+    mark_rect(rig, egui::Id::unique(("visual", id)), i)
 }
 
 #[test]
-fn w6_a_chart_tab_drills_by_click_goes_back_by_breadcrumb_and_key_reopens_at_its_level_and_greys_its_menu_when_its_source_is_closed() {
+fn w6_a_chart_tab_drills_by_click_goes_back_by_button_and_key_reopens_at_its_level_and_greys_its_menu_when_its_source_is_closed() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = proj_rig("p8w6b", ppp, w, h);
         let what = rig.what.clone();
@@ -1634,11 +1527,10 @@ fn w6_a_chart_tab_drills_by_click_goes_back_by_breadcrumb_and_key_reopens_at_its
         rig.draw(4);
         assert_eq!(rig.app.chart_tabs[&id].data.spec.depth(), 0);
         assert!(rig.app.chart_tabs[&id].data.spec.has_drill(), "{what}: the chart tab keeps the drill levels");
-        let p = rig.draw(3);
-        assert_eq!(breadcrumb(&rig).iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), vec!["Level 0"], "{what}");
-        assert!(has_text(&p, "All"), "{what}");
 
         // a click on Dhaka: the chart tab is calculated again from its source, one level down
+        rig.app.shell6.visuals_page.click_drill = true;
+        rig.draw(2);
         let r = tab_mark(&rig, id, "Dhaka");
         click_rect(&mut rig, r);
         assert!(rig.app.chart_tabs[&id].next_spec.as_ref().is_some_and(|s| s.depth() == 1), "{what}: asked for the next level");
@@ -1650,18 +1542,18 @@ fn w6_a_chart_tab_drills_by_click_goes_back_by_breadcrumb_and_key_reopens_at_its
         assert_eq!((info.data.categories.clone(), info.data.values.clone(), info.data.spec.category.clone()), (want.categories.clone(), want.values.clone(), "Month".to_string()), "{what}: the chart tab equals a new chart at that level");
         assert_eq!(info.data.values.iter().flatten().flatten().sum::<f64>(), 1000.0, "{what}");
         let p = rig.draw(3);
-        assert!(has_text(&p, "Filtered: Branch = Dhaka"), "{what}: the subtitle says the path");
-        assert_eq!(breadcrumb(&rig).iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), vec!["Level 0", "Level 1"], "{what}");
+        assert!(has_text(&p, "X: Month (Dhaka)"), "{what}: the subtitle says the path");
         let t = rig.app.tabs[idx(&rig)].title.clone();
         assert!(t.contains("by Month"), "{what}: the tab's title follows its chart: {t}");
 
-        // the second level, then back by the breadcrumb and by the Back key
+        // the second level (the subtitle names every level picked), then back by Drill Up and by the Back key
         let r = tab_mark(&rig, id, "Jan");
         click_rect(&mut rig, r);
         pump_chart_tab_depth(&mut rig, 2);
         assert_eq!(rig.app.chart_tabs[&id].data.spec.category, "Band", "{what}");
-        let crumb = breadcrumb(&rig).iter().find(|(n, _)| n == "Level 1").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the crumb"));
-        click_rect(&mut rig, crumb);
+        assert!(has_text(&rig.draw(3), "Filtered: Branch = Dhaka, Month = Jan"), "{what}");
+        let up = rig.app.ws.hint_rects.iter().find(|(n, _)| n == crate::ui::v6::visuals::words::DRILL_UP).map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: Drill Up"));
+        click_rect(&mut rig, up);
         pump_chart_tab_depth(&mut rig, 1);
         key_press(&mut rig, egui::Key::Backspace);
         pump_chart_tab_depth(&mut rig, 0);
@@ -1738,10 +1630,11 @@ pub(crate) fn show_field(rig: &mut Rig, name: &str) -> egui::Rect {
         let screen = rig.ctx.content_rect();
         let (lo, hi) = (screen.top() + 90.0, screen.bottom() - 45.0);
         let found = rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
+        // (at least a point: the wheel does not carry a smaller one)
         let delta = match found {
             Some(r) if r.top() >= lo && r.bottom() <= hi => return r,
-            Some(r) if r.bottom() > hi => -(r.bottom() - hi).min(200.0),
-            Some(r) => (lo - r.top()).min(200.0),
+            Some(r) if r.bottom() > hi => -(r.bottom() - hi).clamp(1.0, 200.0),
+            Some(r) => (lo - r.top()).clamp(1.0, 200.0),
             None => -200.0,
         };
         let x = rig.app.chart.rects.controls.map(|c| c.center().x).unwrap_or(screen.right() - 100.0);
@@ -3128,6 +3021,22 @@ fn studio_segment_outcomes(rig: &Rig, min_pct: f64) -> (usize, usize, usize) {
 }
 
 /// The same for the chart drawn under `id` (the studio's, or a chart tab's).
+/// The visual `id` drawn on its own in a window of `rig`'s size (its own window does this), under the id that comes back.
+fn draw_alone(rig: &mut Rig, id: u64, w: f32, h: f32) -> egui::Id {
+    let alone = egui::Id::unique(("alone", id));
+    let info = &rig.app.chart_tabs[&id];
+    let data = info.data.clone();
+    let opts = micro_parquet::charts::layout::LayoutOpts { dark: rig.app.dark_mode, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: false, colours: None };
+    let (ctx, input) = screen(rig.ctx.pixels_per_point(), w, h);
+    for _ in 0..3 {
+        let _ = ctx.run_ui(input.clone(), |ui| {
+            crate::ui::chart_render::show_chart_with(ui, alone, &data, &opts, Some(h * 0.7), None);
+        });
+    }
+    rig.ctx = ctx;
+    alone
+}
+
 fn segment_outcomes(rig: &Rig, id: egui::Id, min_pct: f64) -> (usize, usize, usize) {
     let shown = crate::ui::chart_render::last_shown(&rig.ctx, id).unwrap_or_else(|| panic!("{}: the chart is drawn", rig.what));
     let l = &shown.layout;
@@ -3228,16 +3137,17 @@ fn w11_the_studio_options_are_clicked_on_and_the_stacked_chart_labels_its_segmen
             let id = chart_tab_id(&rig);
             rig.app.active_tab = rig.app.tabs.iter().position(|t| t.id == id).expect("the chart tab");
             rig.draw(4);
-            let tab_id = egui::Id::unique(("chart_tab", id));
+            segment_outcomes(&rig, egui::Id::unique(("visual", id)), 5.0);
+            let tab_id = draw_alone(&mut rig, id, w * 0.8, h);
             assert_eq!(rig.app.chart_tabs[&id].data.spec.inside_labels, true, "{what}");
             assert_eq!(rig.app.chart_tabs[&id].data.spec.data_table, micro_parquet::charts::spec::DataTable::Below, "{what}");
             let n = segment_outcomes(&rig, tab_id, 5.0);
             assert!(n.2 > 0 && n.0 + n.1 > 0, "{what}: some segments are labelled and some are not: {n:?}");
             seen = (seen.0 + n.0, seen.1 + n.1, seen.2 + n.2);
             // a bigger share to hide leaves fewer labels
-            rig.app.chart_tabs.get_mut(&id).expect("tab").data.spec.inside_min_pct = 40.0;
-            rig.draw(3);
-            let m = segment_outcomes(&rig, tab_id, 40.0);
+            rig.app.chart_tabs.get_mut(&id).expect("tab").data.spec.inside_min_pct = 99.0;
+            let tab_id = draw_alone(&mut rig, id, w * 0.8, h);
+            let m = segment_outcomes(&rig, tab_id, 99.0);
             assert!(m.0 + m.1 < n.0 + n.1, "{what}: a bigger share hides more: {m:?} against {n:?}");
         }
     }
@@ -3274,7 +3184,7 @@ pub(crate) fn styled(rig: &mut Rig, dark: bool) {
 /// Writes `docs/guide/img/<name>[-dark].png`: the part `crop` (in points) of the frame as it is drawn now.
 pub(crate) fn shoot(rig: &mut Rig, name: &str, dark: bool, crop: egui::Rect) {
     rig.step(vec![egui::Event::PointerMoved(egui::pos2(2.0, 2.0))]);
-    rig.draw(3);
+    for _ in 0..6 { rig.input.time = Some(rig.ctx.input(|i| i.time) + 0.5); rig.draw(1); } // let a window finish fading in
     shoot_held(rig, name, dark, crop);
 }
 
@@ -3341,7 +3251,7 @@ fn w8_pictures_of_the_pivot_date_expander_and_the_filter_by_choice() {
         // the pivot: the parts of Open Date open, Month in Rows, Balance in Values, the preview in calendar order
         let mut rig = shot_rig("p8w8b", dark);
         let what = rig.what.clone();
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(6);
         let exp = rig.app.pivot_builder.rects.expanders.iter().find(|(n, _)| n == "Open Date").map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the expander"));
         click_rect(&mut rig, exp);
@@ -3540,7 +3450,7 @@ fn w8_pictures_of_the_segment_labels_straight_turned_and_left_out() {
             let id = chart_tab_id(&rig);
             rig.app.active_tab = rig.app.tabs.iter().position(|t| t.id == id).expect("the chart tab");
             rig.draw(4);
-            let tab_id = egui::Id::unique(("chart_tab", id));
+            let tab_id = draw_alone(&mut rig, id, w * 0.8, h);
             let n = segment_outcomes(&rig, tab_id, 5.0);
             all_three &= n.0 > 0 && n.1 > 0 && n.2 > 0;
             let shown = crate::ui::chart_render::last_shown(&rig.ctx, tab_id).expect("the chart");

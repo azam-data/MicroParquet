@@ -139,7 +139,7 @@ impl MicroParquetApp {
                     rects.notes = notes(ui, &[
                         &layout,
                         "One row for each loan category, one group of columns for each grade (STD is STD-0, STD-1 and STD-2), then the total. Base for provision and required provision come from the Loan provision step.",
-                        "To write the form: Export \u{25b8} Export the CL-1 summary to Excel\u{2026}",
+                        "To write the form: Data \u{25b8} Share \u{25b8} Export table \u{25b8} CL-1 workbook (Excel)",
                     ]);
                 },
                 |ui| view.show_with(ui, |r| format!("{} rows", kit::number(r.rows_after))),
@@ -163,7 +163,7 @@ impl MicroParquetApp {
             return;
         };
         if !matches!(tab.source, TabSource::Cl1Summary { .. }) {
-            self.status_message = "The active tab is not a CL-1 summary. Build one first (Banking \u{25b8} Loans & credit \u{25b8} CL-1 summary), then export it.".to_string();
+            self.status_message = "The active tab is not a CL-1 summary. Build one first (Data \u{25b8} Analyse \u{25b8} Loans & credit \u{25b8} CL-1 summary), then export it.".to_string();
             return;
         }
         let Some(out_path) = crate::ui::save_dialog::choose_save_path(&crate::ui::save_dialog::SaveSpec::new("Excel workbook (*.xlsx)", "xlsx", micro_parquet::paths::default_export_file_name(&tab.title, "xlsx"))) else {

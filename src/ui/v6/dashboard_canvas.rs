@@ -9,9 +9,12 @@ use super::dashboard::{words, Act, CardDrag, CardResize};
 use super::model::{button, button_size, colours, galley, line_h, Look, Mc};
 use crate::ui::dashboard::{PageAct, Resolved};
 use crate::ui::prelude::*;
+use micro_parquet::charts::extended::Drawing;
 use micro_parquet::charts::spec::ChartSpec;
 use micro_parquet::dash_columns::{self as cols, Aspect};
 use micro_parquet::dashboard::*;
+use micro_parquet::designs::draw::{colour, Palette};
+use micro_parquet::designs::LookKind;
 use micro_parquet::kpi::*;
 
 /// How a card is drawn this frame.
@@ -36,10 +39,23 @@ pub(crate) fn grid_max_w(page: &DashPage) -> f32 {
     }
 }
 
-/// The card's title: the one typed, else what its source is called.
-pub(crate) fn card_title(item: &DashItem, resolved: Option<&Resolved>) -> String {
+/// The design a card shows, if it shows one.
+pub(crate) fn design_of(item: &DashItem) -> Option<&micro_parquet::designs::DesignUse> {
+    match &item.kind {
+        DashItemKind::Extended(c) => c.design.as_ref(),
+        _ => None,
+    }
+}
+
+/// The card's title: the one typed, else what a design says of its numbers, else what its source is called.
+pub(crate) fn card_title(item: &DashItem, resolved: Option<&Resolved>, data: Option<&ItemData>) -> String {
     if let Some(t) = item.title_override.as_ref().filter(|t| !t.trim().is_empty()) {
         return t.clone();
+    }
+    if let Some(ItemData::Extended(e)) = data {
+        if let Some(Drawing::G(d)) = &e.own {
+            return d.say.clone();
+        }
     }
     match &item.kind {
         DashItemKind::Text(_) => words::TEXT_CARD.to_string(),
@@ -211,7 +227,10 @@ impl MicroParquetApp {
         let p = ui.painter();
         p.add(shadow_sm(m).as_shape(rect, theme::DASH_CARD_RADIUS));
         let border = if (look.selected && look.author) || drop_target { c.accent } else { c.border };
-        p.rect(rect, theme::DASH_CARD_RADIUS, c.surface, theme::line(border), egui::StrokeKind::Middle);
+        // a blue design fills its whole card, its title in the design's own ink
+        let blue = design_of(item).filter(|u| u.look == LookKind::Blue).map(|u| Palette::of(u.look, m.dark));
+        let (fill, title_ink, grip_ink) = blue.map_or((c.surface, c.text, c.muted), |p| (colour(p.bg), colour(p.ink), colour(p.ink)));
+        p.rect(rect, theme::DASH_CARD_RADIUS, fill, theme::line(border), egui::StrokeKind::Middle);
         if look.selected && look.author {
             p.rect_stroke(rect.expand(1.0), theme::DASH_CARD_RADIUS + 1.0, egui::Stroke::new(theme::DASH_RING_W, accent_ring(m)), egui::StrokeKind::Middle);
         }
@@ -222,7 +241,7 @@ impl MicroParquetApp {
             self.dashboard_ui.rects.push((format!("Item {}", item.id), rect));
         }
         let resolved = self.dash_resolve(item);
-        let title = card_title(item, resolved.as_ref().ok());
+        let title = card_title(item, resolved.as_ref().ok(), self.dashboard_ui.items.get(&item.id).and_then(|v| v.data.as_ref()));
         // the head: grip and title on the left, the buttons on the right (shown on hover)
         let inner = rect.shrink(theme::DASH_CARD_PAD);
         let head_h = button_size(ui, "X", true).y;
@@ -245,13 +264,13 @@ impl MicroParquetApp {
         // the buttons show on hover only; the title gets the whole head until then (the prototype keeps their room while they are
         // invisible, which cuts the title of a narrow card to a letter)
         let title_right = if hovered { right - theme::DASH_CARD_HEAD_GAP } else { head.right() };
-        let grip = galley(ui, theme::ph::DOTS_SIX_VERTICAL, theme::DASH_CARD_GRIP, theme::family_semibold(), c.muted, None);
+        let grip = galley(ui, theme::ph::DOTS_SIX_VERTICAL, theme::DASH_CARD_GRIP, theme::family_semibold(), grip_ink, None);
         let gx = head.left();
-        ui.painter().galley(egui::pos2(gx, head.center().y - grip.size().y * theme::HALF), grip.clone(), c.muted);
+        ui.painter().galley(egui::pos2(gx, head.center().y - grip.size().y * theme::HALF), grip.clone(), grip_ink);
         let tx = gx + grip.size().x + theme::DASH_CARD_GRIP_GAP;
-        let tg = galley(ui, &title, theme::DASH_CARD_TITLE, theme::family_semibold(), c.text, Some((title_right - tx).max(1.0)));
+        let tg = galley(ui, &title, theme::DASH_CARD_TITLE, theme::family_semibold(), title_ink, Some((title_right - tx).max(1.0)));
         let title_rect = egui::Rect::from_min_size(egui::pos2(tx, head.center().y - tg.size().y * theme::HALF), tg.size());
-        ui.painter().galley(title_rect.min, tg, c.text);
+        ui.painter().galley(title_rect.min, tg, title_ink);
         if look.tag.is_empty() {
             self.dashboard_ui.rects.push((format!("Title {}", item.id), title_rect));
         }
@@ -369,6 +388,8 @@ impl MicroParquetApp {
     pub(crate) fn dash_item_body(&mut self, child: &mut egui::Ui, page: &DashPage, item: &DashItem, resolved: &Result<Resolved, String>, default_unit: KpiUnit, tag: &str, m: &Mc, acts: &mut Vec<PageAct>) {
         let c = &m.c;
         let body = child.max_rect();
+        // a fault on a blue card is written in the card's own ink
+        let bad = design_of(item).filter(|u| u.look == LookKind::Blue).map_or(m.bad, |u| colour(Palette::of(u.look, m.dark).ink));
         match &item.kind {
             DashItemKind::Text(t) => {
                 let family = if t.bold { theme::family_semibold() } else { egui::FontFamily::Proportional };
@@ -409,11 +430,12 @@ impl MicroParquetApp {
         match (resolved, &view.data, &view.error) {
             (Err(e), _, _) => {
                 // a card that waits for its measure says what to do, in the muted colour (it is not broken)
-                let colour = if matches!(item.kind, DashItemKind::Kpi(_)) { c.muted } else { m.bad };
-                child.add(egui::Label::new(egui::RichText::new(e.clone()).size(theme::DASH_KPI_LINE).color(colour)).wrap());
+                let waits = design_of(item).is_some() && item.source_key().is_none_or(str::is_empty);
+                let ink = if waits || matches!(item.kind, DashItemKind::Kpi(_)) { c.muted } else { bad };
+                child.add(egui::Label::new(egui::RichText::new(e.clone()).size(theme::DASH_KPI_LINE).color(ink)).wrap());
             }
             (_, _, Some(e)) => {
-                child.add(egui::Label::new(egui::RichText::new(format!("Could not be calculated: {}", e)).size(theme::DASH_KPI_LINE).color(m.bad)).wrap());
+                child.add(egui::Label::new(egui::RichText::new(format!("Could not be calculated: {}", e)).size(theme::DASH_KPI_LINE).color(bad)).wrap());
             }
             (_, None, None) => {
                 if tabs_ok {
@@ -422,7 +444,7 @@ impl MicroParquetApp {
                 }
             }
             (_, Some(ItemData::Problem(p)), _) => {
-                child.add(egui::Label::new(egui::RichText::new(p.clone()).size(theme::DASH_KPI_LINE).color(m.bad)).wrap());
+                child.add(egui::Label::new(egui::RichText::new(p.clone()).size(theme::DASH_KPI_LINE).color(bad)).wrap());
             }
             (Ok(res), Some(ItemData::Chart(data)), _) => {
                 let (divisor, decimals, unit) = view.scale.clone().unwrap_or((1.0, 2, String::new()));
@@ -468,10 +490,15 @@ impl MicroParquetApp {
             (_, Some(ItemData::Extended(e)), _) => {
                 let h = (child.available_height() - theme::SPACE_XS).max(theme::SPACE_L);
                 let rect = child.allocate_exact_size(egui::vec2(child.available_width(), h), egui::Sense::hover()).0;
-                match micro_parquet::charts::extended::extended_layout(e, "", egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), self.dark_mode) {
-                    Ok(layout) => crate::ui::chart_render::paint_layout(&child.painter_at(rect), &crate::ui::chart_render::layout_moved(layout, rect.min.to_vec2())),
+                if let Some(Drawing::G(d)) = &e.own {
+                    // what the design says is the card's title: the drawing alone
+                    super::gallery_parts::drawing(child, egui::Id::unique(("design_tile", tag, &item.id)), rect, d, self.dark_mode);
+                    return;
+                }
+                match micro_parquet::recipes::draw::on_screen(&child.ctx().clone(), || micro_parquet::charts::extended::extended_layout(e, "", egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), self.dark_mode)) {
+                    Ok(layout) => crate::ui::chart_render::paint_with_tips(child, egui::Id::unique(("extended_tile", tag, &item.id)), rect, layout),
                     Err(msg) => {
-                        child.label(egui::RichText::new(msg).color(m.bad));
+                        child.label(egui::RichText::new(msg).color(bad));
                     }
                 }
             }
@@ -584,7 +611,7 @@ impl MicroParquetApp {
         let pad = theme::DASH_CANVAS_PAD;
         let w = (area.width() - 2.0 * pad).min(grid_max_w(page)).max(1.0);
         let resolved = self.dash_resolve(item);
-        let title = card_title(item, resolved.as_ref().ok());
+        let title = card_title(item, resolved.as_ref().ok(), self.dashboard_ui.items.get(&item.id).and_then(|v| v.data.as_ref()));
         let back_sz = button_size(ui, words::BACK, true);
         let tg = galley(ui, &title, theme::DASH_FOCUS_TITLE, theme::family_semibold(), c.text, Some((w - 2.0 * theme::DASH_FOCUS_PAD - back_sz.x - 80.0).max(1.0)));
         let head_h = tg.size().y.max(back_sz.y);

@@ -54,15 +54,18 @@ fn l3_crore_and_lakh_are_unchanged_and_rates_are_never_scaled() {
     assert_eq!(format_metric_value(9.5, "Int Rate", None, NumberDisplayFormat::BdtMillion, 2), "9.50%");
     assert!(resolved_scale("Int Rate", None, NumberDisplayFormat::BdtMillion).is_none());
     assert!(resolved_scale("Tenor_Days", None, NumberDisplayFormat::BdtMillion).is_none());
-    assert_eq!(resolved_scale("Balance", None, NumberDisplayFormat::BdtMillion).unwrap().unit, "BDT M");
+    assert_eq!(resolved_scale("Balance", None, NumberDisplayFormat::BdtMillion).unwrap().unit(), "M");
     assert_eq!(
-        resolved_scale("Balance", Some(&spec(MetricFormatType::BdtLakh)), NumberDisplayFormat::BdtMillion).unwrap().unit,
-        "BDT L",
+        resolved_scale("Balance", Some(&spec(MetricFormatType::BdtLakh)), NumberDisplayFormat::BdtMillion).unwrap().unit(),
+        "L",
         "a column's own format wins over the global scale"
     );
     // the menus list the new scales next to Crore and plain numbers
     let labels: Vec<&str> = NumberDisplayFormat::all().iter().map(|f| f.label()).collect();
     assert!(labels.iter().any(|l| l.contains("Thousand")) && labels.iter().any(|l| l.contains("Million")));
+    // the names are the scale words only: no currency and no "divided by"
+    let columns = MetricFormatType::all().iter().map(|f| f.label()).filter(|l| !l.starts_with("Percent"));
+    assert!(labels.iter().copied().chain(columns).all(|l| !l.contains("BDT") && !l.contains('\u{f7}')), "{labels:?}");
     assert!(MetricFormatType::all().contains(&MetricFormatType::BdtMillion));
     assert!(MetricFormatType::all().contains(&MetricFormatType::BdtThousand));
 }
@@ -99,8 +102,8 @@ fn l3_excel_headers_name_the_scale_and_values_are_in_that_scale() {
     write_xlsx_tabs(vec![tab], vec![], &p, 1000, Some(XlsxScale { num_format: NumberDisplayFormat::BdtMillion, decimals: 2 })).unwrap();
     let strings = unzip_entry(&p, "xl/sharedStrings.xml");
     let sheet = unzip_entry(&p, "xl/worksheets/sheet1.xml");
-    assert!(strings.contains("Balance (BDT M)"), "{strings}");
-    assert!(strings.contains(">Int Rate<") && !strings.contains("Int Rate (BDT"), "the rate column is not scaled");
+    assert!(strings.contains("Balance (M)"), "{strings}");
+    assert!(strings.contains(">Int Rate<") && !strings.contains("Int Rate ("), "the rate column is not scaled");
     assert!(strings.contains(">Actnum<"));
     // Millions (fix 12): the raw BDT under a format that shows 25.00 and -5.00; the rate stays 9.5
     assert!(sheet.contains("<v>25000000</v>"), "{sheet}");
@@ -119,7 +122,7 @@ fn l3_excel_headers_name_the_scale_and_values_are_in_that_scale() {
         Some(XlsxScale { num_format: NumberDisplayFormat::BdtMillion, decimals: 2 }),
     )
     .unwrap();
-    assert!(unzip_entry(&p2, "xl/sharedStrings.xml").contains("Balance (BDT Cr)"));
+    assert!(unzip_entry(&p2, "xl/sharedStrings.xml").contains("Balance (Cr)"));
     assert!(unzip_entry(&p2, "xl/worksheets/sheet1.xml").contains("<v>2.5</v>"));
     std::fs::remove_dir_all(&d).ok();
 }
@@ -131,7 +134,7 @@ fn l3_plain_scale_and_the_old_export_keep_raw_values_and_names() {
     export_tabs_to_xlsx(vec![("Loans".into(), frame())], vec![], &p).unwrap();
     let strings = unzip_entry(&p, "xl/sharedStrings.xml");
     let sheet = unzip_entry(&p, "xl/worksheets/sheet1.xml");
-    assert!(strings.contains(">Balance<") && !strings.contains("(BDT"), "{strings}");
+    assert!(strings.contains(">Balance<") && !strings.contains("Balance ("), "{strings}");
     assert!(sheet.contains("<v>25000000</v>"), "{sheet}");
     // plain commas in the scaled export: nothing is divided
     let p2 = d.join("plain.xlsx");
@@ -144,7 +147,7 @@ fn l3_plain_scale_and_the_old_export_keep_raw_values_and_names() {
     )
     .unwrap();
     assert!(unzip_entry(&p2, "xl/worksheets/sheet1.xml").contains("<v>25000000</v>"));
-    assert!(!unzip_entry(&p2, "xl/sharedStrings.xml").contains("(BDT"));
+    assert!(!unzip_entry(&p2, "xl/sharedStrings.xml").contains("Balance ("));
     std::fs::remove_dir_all(&d).ok();
 }
 
@@ -160,14 +163,14 @@ fn l3_pdf_shows_the_scale_in_the_header() {
     use micro_parquet::pdf_layout::layout_pdf_tab;
     let m = NumberDisplayFormat::BdtMillion;
     let lay = layout_pdf_tab("Loans", &frame(), &HashMap::new(), m, 2, &[], 100);
-    assert_eq!(lay.unit_line.as_deref(), Some("Figures in BDT Million"));
+    assert_eq!(lay.unit_line.as_deref(), Some("Figures in Million"));
     let headers: Vec<String> = lay.parts.iter().flat_map(|p| p.header.iter().flat_map(|h| h.lines.iter().map(|l| l.text.clone()))).collect();
-    assert!(headers.iter().any(|h| h == "Balance") && !headers.iter().any(|h| h.contains("BDT") || h.contains('(')), "{headers:?}");
+    assert!(headers.iter().any(|h| h == "Balance") && !headers.iter().any(|h| h.contains('(')), "{headers:?}");
     // a column in its own scale: the unit line names it
     let mut formats = HashMap::new();
     formats.insert("Balance".to_string(), spec(MetricFormatType::BdtCrore));
     let lay = layout_pdf_tab("Loans", &frame(), &formats, NumberDisplayFormat::Raw, 2, &[], 100);
-    assert_eq!(lay.unit_line.as_deref(), Some("Figures in BDT Crore"));
+    assert_eq!(lay.unit_line.as_deref(), Some("Figures in Crore"));
     let raw = layout_pdf_tab("Loans", &frame(), &HashMap::new(), NumberDisplayFormat::Raw, 2, &[], 100);
     assert_eq!(raw.unit_line, None, "nothing is scaled, so there is no unit to state");
     std::fs::remove_dir_all(&d).ok();

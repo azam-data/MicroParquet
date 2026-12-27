@@ -224,7 +224,7 @@ pub fn build_cl1_frame(df: &DataFrame, spec: &Cl1Spec, template: &Cl1Template, c
         };
         let c = df.column(&col).map_err(|_| anyhow!("{}: the column '{}' for '{}' was not found. Choose it again.", who, col, m.label))?;
         if !c.dtype().is_numeric() {
-            bail!("{}: the column '{}' for '{}' is {}, not a number. Set it to a number in the Schema & Ingestion settings.", who, col, m.label, c.dtype());
+            bail!("{}: the column '{}' for '{}' is {}, not a number. Set it to a number in the Columns and types window.", who, col, m.label, c.dtype());
         }
         let c = c.cast(&DataType::Float64)?;
         let mut vals = vec![0.0; height];
@@ -285,19 +285,23 @@ pub fn cl1_lazy(lf: LazyFrame, spec: &Cl1Spec, template: &Cl1Template) -> Result
 
 // --------------------------------------------------------------------------------- the Excel layout
 
-fn unit_name(ms: Option<crate::models::MoneyScale>) -> &'static str {
-    match ms.map(|m| m.suffix) {
-        Some("Cr") => "BDT Crore",
-        Some("L") => "BDT Lakh",
-        Some("M") => "BDT Million",
-        Some("K") => "BDT Thousand",
-        _ => "BDT",
-    }
+fn unit_name(ms: Option<crate::models::MoneyScale>) -> String {
+    let word = match ms.map(|m| m.suffix) {
+        Some("Cr") => "Crore",
+        Some("L") => "Lakh",
+        Some("M") => "Million",
+        Some("K") => "Thousand",
+        _ => "",
+    };
+    crate::numfmt::with_currency(word)
 }
 
-/// The unit line under the title ("Figures in BDT Crore").
+/// The unit line under the title ("Figures in USD Crore"); empty with no scale and no currency.
 pub fn unit_line(num_format: crate::models::NumberDisplayFormat) -> String {
-    format!("Figures in {}", unit_name(num_format.scale()))
+    match unit_name(num_format.scale()) {
+        u if u.is_empty() => u,
+        u => format!("Figures in {u}"),
+    }
 }
 
 /// The Excel column letters of a 0-based column.

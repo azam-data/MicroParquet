@@ -11,7 +11,6 @@ use micro_parquet::shell6::Panel6;
 
 fn home_rig(name: &str, ppp: f32, w: f32, h: f32, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let (ctx, input) = screen(ppp, w, h);
     theme::apply_ui_theme(&ctx, dark, 1.0);

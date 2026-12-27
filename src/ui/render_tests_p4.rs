@@ -146,7 +146,7 @@ impl Rig {
     }
 
     fn open_pivot(&mut self) -> Painted {
-        self.app.run_command(&self.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut self.app);
         assert_eq!(self.app.active_tool, ActiveToolModal::PivotBuilder, "{}: Ctrl+K / the Transform button opens the builder", self.what);
         self.draw(8)
     }
@@ -180,14 +180,17 @@ fn assert_layout(rig: &Rig, p: &Painted) {
         }
         assert!(p.boxes.iter().any(|(t, bx)| t == area.title() && inside(*bx, a)), "{what}: the title '{}' is inside its area", area.title());
     }
-    assert!(inside(b.toggles, b.right), "{what}: the toggles {:?} are inside the right side {:?}", b.toggles, b.right);
+    // the options stand under the field list (on a small screen the left part scrolls, so its height is not checked)
+    assert!(b.toggles.left() >= b.fields.left() - 0.5 && b.toggles.right() <= b.fields.right() + 0.5, "{what}: the options {:?} are inside the left side {:?}", b.toggles, b.fields);
+    assert!(b.toggles.top() >= b.fields_list.bottom() - 0.5, "{what}: the options {:?} are under the field list {:?}", b.toggles, b.fields_list);
     assert!(inside(b.preview, b.right), "{what}: the preview {:?} is inside the right side {:?}", b.preview, b.right);
-    // (U2: the areas may share one row, so the toggles follow every area)
-    assert!(b.preview.top() >= b.toggles.bottom() - 0.5 && Area::ALL.iter().all(|a| b.toggles.top() >= b.areas[a.index()].bottom() - 0.5), "{what}: areas, toggles and preview follow one another without overlap");
+    assert!(Area::ALL.iter().all(|a| b.preview.top() >= b.areas[a.index()].bottom() - 0.5), "{what}: the preview is under every area");
     assert!(inside(b.preview_scroll, b.preview), "{what}: the scrolling preview {:?} is inside its card {:?}", b.preview_scroll, b.preview);
     for (area, name, c) in &b.chips {
         assert!(inside(*c, b.areas[area.index()]), "{what}: the chip '{name}' {c:?} is inside its area {:?}", b.areas[area.index()]);
-        assert!(p.boxes.iter().filter(|(t, bx)| t == name && overlap(*bx, *c)).all(|(_, bx)| inside(*bx, *c)), "{what}: the name '{name}' is inside its chip {c:?}");
+        // (the page behind the dialog can draw the same name in the same place)
+        let mut names = p.boxes.iter().filter(|(t, bx)| t == name && overlap(*bx, *c)).peekable();
+        assert!(names.peek().is_none() || names.any(|(_, bx)| inside(*bx, *c)), "{what}: the name '{name}' is inside its chip {c:?}");
     }
     for (name, row) in &b.field_rows {
         assert!(row.width() <= b.fields.width() + 0.5, "{what}: the row of '{name}' {row:?} is not wider than the list {:?}", b.fields);
@@ -213,7 +216,7 @@ fn the_pivot_dialog_lists_the_fields_with_badges_and_keeps_every_panel_inside_th
         let what = rig.what.clone();
         // the fields, the search box and the design's wording
         assert!(p.boxes.iter().any(|(t, _)| t.contains("Search 35 fields")), "{what}: the search box counts the fields");
-        for t in ["FIELDS", "Filters", "Columns", "Rows", "Values", "Row totals", "Column totals", "Subtotals", "Show values as: No calculation", "Preview", "Create pivot tab", "Cancel", "Bucket", "Bank", "Balance", "Rate"] {
+        for t in ["Fields", "Filters", "Columns", "Rows", "Values", "Row totals", "Column totals", "Subtotals", "Show values as", "No calculation", "Scale", "Sort rows", "PREVIEW OF THE RESULT", "Create pivot tab", "Cancel", "Bucket", "Bank", "Balance", "Rate"] {
             assert!(p.boxes.iter().any(|(x, _)| x.contains(t)), "{what}: '{t}' is in the dialog");
         }
         // type badges: Aa for text, # for numbers
@@ -457,7 +460,7 @@ fn a_pivot_step_opens_in_the_builder_prefilled_and_saving_replaces_it_in_place()
 }
 
 #[test]
-fn a_pivot_that_cannot_be_built_says_why_in_the_footer_and_the_button_stays_off() {
+fn a_pivot_that_cannot_be_built_says_why_over_the_preview_and_the_button_stays_off() {
     for (ppp, w, h) in SCREENS {
         let mut rig = Rig::new("p4v1h", ppp, w, h, 0);
         rig.open_pivot();
@@ -471,7 +474,7 @@ fn a_pivot_that_cannot_be_built_says_why_in_the_footer_and_the_button_stays_off(
         let p = rig.draw(8);
         assert!(matches!(rig.app.pivot_builder.preview, Some(Err(_))), "{what}");
         assert!(rig.app.pivot_builder_step().is_none(), "{what}: no step for a pivot that failed");
-        assert!(p.boxes.iter().any(|(t, bx)| t.contains("needs a number column") && inside(*bx, rig.rects().footer_text)), "{what}: the footer says why: {:?}", p.boxes.iter().filter(|(t, _)| t.contains("number")).collect::<Vec<_>>());
+        assert!(p.boxes.iter().any(|(t, bx)| t.contains("needs a number column") && inside(*bx, rig.rects().preview)), "{what}: the preview says why: {:?}", p.boxes.iter().filter(|(t, _)| t.contains("number")).collect::<Vec<_>>());
         assert_layout(&rig, &p);
         let tabs = rig.app.tabs.len();
         let create = rig.rects().buttons.iter().find(|(n, _)| n == "Create pivot tab").map(|(_, r)| *r).expect("the button");
@@ -481,10 +484,9 @@ fn a_pivot_that_cannot_be_built_says_why_in_the_footer_and_the_button_stays_off(
 }
 
 #[test]
-fn the_pivot_builder_is_in_the_transform_menu_the_search_and_the_insert_menu_and_old_pivot_steps_keep_their_dialog() {
+fn the_pivot_command_is_in_the_search_and_old_pivot_steps_keep_their_dialog() {
     let cmd = micro_parquet::commands::command(CommandId::Pivot).expect("the command");
     assert!(cmd.title.to_lowercase().contains("pivot"), "{}", cmd.title);
-    assert!(micro_parquet::commands::TOOLBAR_BUTTONS_TRANSFORM.contains(&CommandId::Pivot));
     // an old GroupByPivot step still opens the older dialog (it has no totals or columns to edit)
     let old = TransformStep::GroupByPivot { group_cols: vec!["Bucket".into()], pivot_col: None, aggs: vec![], sort_by_col: None, top_n: None };
     assert_eq!(crate::ui::step_edit::step_modal(&old), Some(ActiveToolModal::GroupByPivot));
@@ -537,7 +539,7 @@ fn the_cl_migration_dialog_picks_the_months_and_columns_and_keeps_everything_ins
         let _p = rig.draw(6);
         let r = assert_dialog_fits(&rig.ctx, &migration_title(), &what);
         let seen = rig.window_texts(&migration_title());
-        for t in ["Previous month", "Current month", "Account key", "Balance", "CL status", "Segment (optional)", "Show", "Balance (BDT)", "Number of accounts", "Balance of", "As % of the previous grade's row total", "Build migration matrix", "Cancel"] {
+        for t in ["Previous month", "Current month", "Account key", "Balance", "CL status", "Segment (optional)", "Show", "Number of accounts", "Balance of", "As % of the previous grade's row total", "Build migration matrix", "Cancel"] {
             assert!(seen.iter().any(|x| x.contains(t)), "{what}: '{t}' is in the dialog: {seen:?}");
         }
         // the active tab (Oct) is the current month, the one before it the previous; the columns were guessed
@@ -631,11 +633,11 @@ fn the_cl_migration_tab_shades_upgrades_green_and_downgrades_amber_on_the_right_
 }
 
 #[test]
-fn the_banking_menu_has_two_headings_and_lists_the_new_tool_under_loans_and_credit() {
+fn the_analyse_tab_lists_the_cl_migration_matrix_under_loans_and_credit() {
     for (ppp, w, h) in SCREENS {
-        let mut rig = migration_rig("p4v2c", ppp, w, h);
+        let rig = migration_rig("p4v2c", ppp, w, h);
         let what = rig.what.clone();
-        assert_analyse_lists(&mut rig, "Loans & credit", "CL migration matrix");
+        assert_analyse_lists("Loans & credit", CommandId::ClMigration);
         // the item is not greyed: two tabs are open
         assert!(rig.app.command_unavailable(CommandId::ClMigration).is_none(), "{what}");
     }
@@ -686,17 +688,14 @@ fn gap_rig(name: &str, ppp: f32, w: f32, h: f32, limits: Option<f64>) -> Rig {
     Rig { app, ctx, input, what: format!("ppp {ppp} {w}x{h}") }
 }
 
-/// The Analyse menu lists `tool` under the heading `section`: opens the menu, opens the section, and finds the tool on screen.
-pub(crate) fn assert_analyse_lists(rig: &mut Rig, section: &str, tool: &str) {
-    let what = rig.what.clone();
-    rig.draw(4);
-    let bar = rig.app.ws.bar_rects.iter().find(|(n, _)| n == "Analyse").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the Analyse menu is in the bar: {:?}", rig.app.ws.bar_rects.iter().map(|b| b.0.clone()).collect::<Vec<_>>()));
-    let p = crate::ui::render_tests_p8::click_rect(rig, bar);
-    let head = p.boxes.iter().rev().find(|(t, b)| t.contains(section) && b.top() > bar.bottom() - 1.0).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the heading '{section}' in the Analyse menu"));
-    let p = crate::ui::render_tests_p8::click_rect(rig, head);
-    let item = p.boxes.iter().rev().find(|(t, _)| t.contains(tool)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: '{tool}' under '{section}' in the Analyse menu"));
-    let screen = rig.ctx.content_rect();
-    assert!(item.left() >= screen.left() && item.right() <= screen.right() && item.bottom() <= screen.bottom(), "{what}: '{tool}' {item:?} is on screen");
+/// The Data ribbon's Analyse tab lists the command `id` in its menu `section`.
+pub(crate) fn assert_analyse_lists(section: &str, id: CommandId) {
+    use micro_parquet::ribbon::{items, Act, Item, Line, RibbonTab};
+    let listed = items(RibbonTab::Analyse).iter().any(|i| match i {
+        Item::Menu { title, lines, .. } => *title == section && lines.iter().any(|l| matches!(l, Line::Item(_, Act::Cmd(c)) if *c == id)),
+        _ => false,
+    });
+    assert!(listed, "{id:?} is under '{section}' in the Data ribbon's Analyse tab");
 }
 
 #[test]
@@ -809,15 +808,11 @@ fn a_breached_limit_tints_its_row_in_the_danger_colour_under_the_right_headings(
 #[test]
 fn the_gap_ladder_is_listed_under_treasury_and_alm_and_found_by_the_search() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::GapLadder), Some("Treasury & ALM"));
+    assert_analyse_lists("Treasury & ALM", CommandId::GapLadder);
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["gap ladder", "slp cumulative", "liquidity gap"] {
         let ranked = rank(q, &entries);
         assert_eq!(COMMANDS[ranked[0]].id, CommandId::GapLadder, "{q}");
-    }
-    for (ppp, w, h) in SCREENS {
-        let mut rig = gap_rig("p4v3c", ppp, w, h, None);
-        assert_analyse_lists(&mut rig, "Treasury & ALM", "Liquidity gap ladder");
     }
 }
 
@@ -1030,7 +1025,7 @@ fn tab_last_step(rig: &Rig) -> usize {
 #[test]
 fn yield_curves_is_a_banking_command_under_treasury_and_alm_and_the_search_finds_it() {
     use micro_parquet::commands::*;
-    assert_eq!(banking_section(CommandId::YieldCurves), Some("Treasury & ALM"));
+    assert_analyse_lists("Treasury & ALM", CommandId::YieldCurves);
     let entries: Vec<Entry> = COMMANDS.iter().map(|c| Entry { label: c.title, words: c.words, recent: None }).collect();
     for q in ["yield curves", "dated curve", "curve csv"] {
         let ranked = rank(q, &entries);
@@ -1517,10 +1512,6 @@ fn tabs_rig(name: &str, ppp: f32, w: f32, h: f32, extra_tabs: &[&str]) -> Rig {
     rig
 }
 
-fn strip(rig: &Rig) -> crate::ui::tabs::TabStripReport {
-    crate::ui::tabs::tab_strip_report(&rig.ctx).expect("the strip was drawn")
-}
-
 fn press_key(rig: &mut Rig, key: egui::Key, modifiers: egui::Modifiers) {
     let ev = |pressed| egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers };
     rig.step(vec![egui::Event::ModifiersChanged(modifiers), ev(true)]);
@@ -1529,52 +1520,7 @@ fn press_key(rig: &mut Rig, key: egui::Key, modifiers: egui::Modifiers) {
 }
 
 #[test]
-fn i16_clicking_the_cross_of_a_tab_closes_it_and_the_neighbour_is_selected() {
-    for (ppp, w, h) in SCREENS {
-        let mut rig = tabs_rig("pr6i16a", ppp, w, h, &["Second", "Third"]);
-        let what = rig.what.clone();
-        assert_eq!(rig.app.tabs.len(), 3, "{what}");
-        assert_eq!(rig.app.active_tab, 2, "{what}: the newest tab is active");
-        // close the middle tab by clicking the real cross rectangle
-        let r = strip(&rig);
-        assert_eq!(r.cells.len(), 3, "{what}");
-        let cross = r.cells[1].close;
-        assert!(inside(cross, r.cells[1].tab), "{what}: the cross {cross:?} is inside its tab {:?}", r.cells[1].tab);
-        rig.click_later(cross.center());
-        assert_eq!(rig.app.tabs.len(), 2, "{what}: the click on the cross closed the tab");
-        assert_eq!(rig.app.tabs[1].title, "Third", "{what}: the right one was closed");
-        assert_eq!(rig.app.active_tab, 1, "{what}: the active tab is still the same tab (Third)");
-        // closing the ACTIVE tab selects its neighbour (the one that took its place, or the new last)
-        let r = strip(&rig);
-        rig.click_later(r.cells[1].close.center());
-        assert_eq!(rig.app.tabs.len(), 1, "{what}");
-        assert_eq!(rig.app.active_tab, 0, "{what}: the last tab was closed, the new last one is active");
-        // closing the first of two: the tab that took its place
-        let mut rig = tabs_rig("pr6i16b", ppp, w, h, &["Second", "Third"]);
-        rig.app.active_tab = 0;
-        rig.draw(3);
-        let r = strip(&rig);
-        rig.click_later(r.cells[0].close.center());
-        assert_eq!(rig.app.tabs.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), vec!["Second", "Third"], "{what}");
-        assert_eq!(rig.app.active_tab, 0, "{what}: the neighbour (Second) is active");
-        // a click on the tab itself selects it and does not close it
-        let r = strip(&rig);
-        rig.click_later(egui::pos2(r.cells[1].label.center().x, r.cells[1].tab.center().y));
-        assert_eq!((rig.app.tabs.len(), rig.app.active_tab), (2, 1), "{what}");
-        // closing the last tab shows the start screen
-        let r = strip(&rig);
-        rig.click_later(r.cells[1].close.center());
-        let r = strip(&rig);
-        rig.click_later(r.cells[0].close.center());
-        assert!(rig.app.tabs.is_empty(), "{what}");
-        let p = rig.draw(4);
-        assert!(p.boxes.iter().any(|(t, _)| t.contains("Open") || t.contains("open")), "{what}: the start screen is drawn");
-        assert_eq!(rig.app.active_tab, 0, "{what}");
-    }
-}
-
-#[test]
-fn i16_ctrl_w_and_the_middle_button_close_a_tab() {
+fn i16_ctrl_w_closes_the_active_tab() {
     for (ppp, w, h) in SCREENS {
         let mut rig = tabs_rig("pr6i16c", ppp, w, h, &["Second", "Third"]);
         let what = rig.what.clone();
@@ -1592,16 +1538,8 @@ fn i16_ctrl_w_and_the_middle_button_close_a_tab() {
         assert_eq!(rig.app.tabs.len(), 2, "{what}: not while a dialog is open");
         rig.app.active_tool = ActiveToolModal::None;
         rig.draw(3);
-        // a middle click on a tab (not the active one) closes it and keeps the active tab
-        let r = strip(&rig);
-        let pos = egui::pos2(r.cells[0].label.center().x, r.cells[0].tab.center().y);
-        let mid = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed, modifiers: egui::Modifiers::NONE };
-        rig.step(vec![egui::Event::PointerMoved(pos), mid(true)]);
-        rig.step(vec![mid(false)]);
-        rig.draw(3);
-        assert_eq!(rig.app.tabs.len(), 1, "{what}: the middle click closed the tab");
-        assert_eq!(rig.app.tabs[0].title, "Second", "{what}");
-        assert_eq!(rig.app.active_tab, 0, "{what}");
+        press_key(&mut rig, egui::Key::W, egui::Modifiers::COMMAND);
+        assert_eq!(rig.app.tabs[0].title, "Loans", "{what}");
         // Ctrl+W on the last tab: the start screen
         press_key(&mut rig, egui::Key::W, egui::Modifiers::COMMAND);
         assert!(rig.app.tabs.is_empty(), "{what}");
@@ -1609,72 +1547,12 @@ fn i16_ctrl_w_and_the_middle_button_close_a_tab() {
     }
 }
 
-const LONG: &str = "Exposure by counterparty and sector, Bangladesh Bank return, October 2026";
-
-fn assert_strip_fits(rig: &Rig, what: &str) {
-    let r = strip(rig);
-    assert!(!r.cells.is_empty(), "{what}");
-    let screen = rig.ctx.content_rect();
-    for c in &r.cells {
-        assert!(c.shown.chars().count() <= 24, "{what}: '{}' is at most 24 characters", c.shown);
-        assert!(inside(c.label, c.tab), "{what}: the label {:?} of '{}' is inside its tab {:?}", c.label, c.shown, c.tab);
-        assert!(inside(c.close, c.tab), "{what}: the cross {:?} is inside the tab {:?}", c.close, c.tab);
-        assert!(!c.label.intersects(c.close) || c.label.intersect(c.close).width() < 0.5, "{what}: the label and the cross of '{}' do not overlap", c.shown);
-        assert!(c.tab.top() >= r.strip.top() - 0.5 && c.tab.bottom() <= r.strip.bottom() + 0.5, "{what}: the tab {:?} is inside the strip {:?} vertically", c.tab, r.strip);
-    }
-    // the tab that is active is in view
-    let active = r.cells.iter().find(|c| c.index == rig.app.active_tab).expect("the active tab");
-    assert!(active.tab.left() >= screen.left() - 0.5 && active.tab.right() <= screen.right() + 0.5, "{what}: the active tab {:?} is within the window {:?}", active.tab, screen);
-}
-
 #[test]
-fn i18_tab_names_are_cut_at_24_characters_with_the_full_name_on_hover_and_no_label_overflows() {
-    for (ppp, w, h) in SCREENS {
-        let names = [LONG, "Loans", "CL migration (Sep 2026 to Oct 2026)", "Pivot: Segment", "Deposits by branch and product", LONG, "Short", "Another quite long tab name indeed"];
-        let mut rig = tabs_rig("pr6i18a", ppp, w, h, &names);
-        let what = rig.what.clone();
-        assert_strip_fits(&rig, &what);
-        let r = strip(&rig);
-        for c in &r.cells {
-            if c.full.chars().count() > 24 {
-                assert!(c.shown.ends_with('\u{2026}') && c.full.starts_with(c.shown.trim_end_matches('\u{2026}')), "{what}: '{}' is the start of '{}'", c.shown, c.full);
-            } else {
-                assert_eq!(c.shown, c.full, "{what}");
-            }
-        }
-        // the painted text is the shortened name, never the long one
-        let p = rig.draw(2);
-        assert!(!p.boxes.iter().any(|(t, bx)| t.contains("Bangladesh Bank return") && bx.top() < 100.0 && bx.top() > 40.0), "{what}: the long name is not painted in the strip");
-        // each active tab in turn stays in view and inside its strip
-        for i in 0..rig.app.tabs.len() {
-            rig.app.active_tab = i;
-            rig.draw(4);
-            assert_strip_fits(&rig, &format!("{what} (tab {i} active)"));
-        }
-        // the full name is on hover
-        let r = strip(&rig);
-        let c = r.cells.iter().find(|c| c.full.starts_with(LONG) && inside(c.tab, rig.ctx.content_rect())).expect("a long tab in view");
-        let at = c.tab.center();
-        let full_name = c.full.clone();
-        rig.input.time = Some(10.0);
-        rig.step(vec![egui::Event::PointerMoved(at)]);
-        // the pointer stays still while the clock runs: the tooltip appears
-        let mut p = rig.step(vec![]);
-        for t in [11.0, 12.0, 13.0, 14.0] {
-            rig.input.time = Some(t);
-            p = rig.step(vec![]);
-        }
-        assert!(p.boxes.iter().any(|(t, _)| *t == full_name), "{what}: the whole name is the tooltip: {:?}", p.boxes.iter().filter(|(t, _)| t.contains("Exposure")).collect::<Vec<_>>());
-    }
-}
-
-#[test]
-fn i18_a_double_click_renames_a_tab_enter_keeps_escape_cancels_and_a_pivot_tab_is_named_after_its_row_field() {
+fn i18_a_double_click_in_the_sources_list_renames_a_tab_enter_keeps_and_escape_cancels() {
     for (ppp, w, h) in SCREENS {
         let mut rig = tabs_rig("pr6i18b", ppp, w, h, &["Second"]);
         let what = rig.what.clone();
-        let r = strip(&rig);
-        let at = egui::pos2(r.cells[1].label.center().x, r.cells[1].tab.center().y);
+        let at = rig.app.shell6.data.source_rects.iter().find(|(i, _)| *i == 1).map(|(_, r)| r.center()).expect("the second table in the Sources list");
         // double click: two clicks 0.1 s apart
         let click_at = |rig: &mut Rig, t: f64| {
             rig.input.time = Some(t);
@@ -1704,11 +1582,6 @@ fn i18_a_double_click_renames_a_tab_enter_keeps_escape_cancels_and_a_pivot_tab_i
         rig.draw(4);
         assert_eq!(rig.app.tabs[1].title, "ALCO October", "{what}: Escape leaves the name as it was");
         assert!(rig.app.tab_rename.is_none(), "{what}");
-        // the full title is kept when it is longer than the strip shows
-        rig.app.tabs[1].title = LONG.to_string();
-        rig.draw(3);
-        assert_strip_fits(&rig, &what);
-        assert_eq!(strip(&rig).cells[1].full, LONG);
     }
 }
 
@@ -1729,7 +1602,6 @@ fn i18_a_new_pivot_tab_is_named_pivot_and_its_first_row_field() {
         rig.draw(6);
         assert_eq!(rig.app.tabs.len(), 2, "{what}");
         assert_eq!(rig.app.tabs[1].title, "Pivot: Bank", "{what}");
-        assert_strip_fits(&rig, &what);
     }
 }
 
@@ -1748,52 +1620,7 @@ fn total_of(rig: &Rig, col: &str) -> f64 {
 }
 
 #[test]
-fn i19_edit_pivot_reopens_the_dialog_filled_and_saves_into_the_same_tab() {
-    for (ppp, w, h) in SCREENS {
-        let spec = PivotSpec { rows: vec!["Bucket".into()], values: vec![sum_balance()], row_totals: true, column_totals: true, ..Default::default() };
-        let mut rig = pivot_tab_rig("pr6i19", ppp, w, h, spec.clone());
-        let what = rig.what.clone();
-        assert_eq!(rig.app.tabs.len(), 2, "{what}");
-        assert_eq!(rig.app.tabs[1].title, "Pivot: Bucket", "{what}");
-        let before_cols: Vec<String> = rig.app.tabs[1].cached_slice.get_column_names().iter().map(|s| s.to_string()).collect();
-        assert_eq!(before_cols, vec!["Bucket", "Sum of Balance"], "{what}");
-        // the bar is there with the button, inside the window
-        let bar = rig.app.pivot_bar.rects.clone();
-        assert!(bar.edit.is_positive() && inside(bar.edit, bar.bar) && inside(bar.bar, rig.ctx.content_rect()), "{what}: the Edit pivot button {:?} is in the bar {:?}", bar.edit, bar.bar);
-        // another tab has no such bar
-        rig.app.active_tab = 0;
-        rig.draw(3);
-        assert!(!rig.app.pivot_bar.rects.edit.is_positive(), "{what}: no bar on a table tab");
-        rig.app.active_tab = 1;
-        rig.draw(3);
-        let tabs_before = rig.app.tabs.len();
-        let steps_before = rig.app.tabs[1].steps.len();
-        // click the button: the dialog opens filled with the tab's pivot, editing that step
-        rig.click(rig.app.pivot_bar.rects.edit.center());
-        assert_eq!(rig.app.active_tool, ActiveToolModal::PivotBuilder, "{what}");
-        assert!(rig.app.editing.is_some(), "{what}: it edits the step in place");
-        rig.draw(8);
-        assert_eq!(rig.app.pivot_builder.spec, spec, "{what}: prefilled with Rows, Columns, Values, Filters and Scale of the tab");
-        // add Bank to Columns and save
-        rig.app.pivot_builder.spec.columns = vec!["Bank".into()];
-        rig.app.pivot_builder.spec.values.iter_mut().for_each(|v| v.look.scale = PivotScale::Crore);
-        rig.draw(8);
-        let save = rig.rects().buttons.iter().find(|(n, _)| n == "Save changes").map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: Save changes"));
-        rig.click(save.center());
-        rig.draw(8);
-        assert_eq!(rig.app.tabs.len(), tabs_before, "{what}: no new tab");
-        assert_eq!(rig.app.tabs[1].steps.len(), steps_before, "{what}: the step was replaced, not added");
-        assert_eq!(rig.app.tabs[1].title, "Pivot: Bucket", "{what}: the tab keeps its name");
-        let after_cols: Vec<String> = rig.app.tabs[1].cached_slice.get_column_names().iter().map(|s| s.to_string()).collect();
-        assert_eq!(after_cols, vec!["Bucket", "Conventional", "Islami", "Total"], "{what}: the output changed");
-        assert_eq!(rig.app.tabs[1].steps[0].as_pivot_spec().map(|s| (s.columns, s.values[0].look.scale)), Some((vec!["Bank".to_string()], PivotScale::Crore)), "{what}");
-        assert_eq!(rig.app.active_tool, ActiveToolModal::None, "{what}");
-        assert!(rig.app.pivot_bar.rects.edit.is_positive(), "{what}: the bar is still there");
-    }
-}
-
-#[test]
-fn i20_a_filters_field_gets_a_picker_above_the_pivot_that_limits_it_in_place() {
+fn i20_a_filters_field_limits_the_pivot_in_place_and_undo_takes_it_back() {
     use micro_parquet::tab_jobs::PIVOT_FILTER_VALUES_MAX;
     assert!(PIVOT_FILTER_VALUES_MAX >= 100);
     // the label: All by default, then the first value and how many more
@@ -1813,49 +1640,20 @@ fn i20_a_filters_field_gets_a_picker_above_the_pivot_that_limits_it_in_place() {
         };
         let mut rig = pivot_tab_rig("pr6i20", ppp, w, h, spec);
         let what = rig.what.clone();
-        let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, bx)| t == "Bank: All" && inside(*bx, rig.app.pivot_bar.rects.bar)), "{what}: the picker says All");
         close_enough(total_of(&rig, "Sum of Balance"), 1300.0, &what);
         assert!(!rig.app.tabs[1].cached_slice.get_column_names().iter().any(|n| n.as_str() == "Bank"), "{what}: the filter field is not a column");
-        // open the checklist
-        let chip = rig.app.pivot_bar.rects.chips[0].1;
-        rig.click(chip.center());
-        rig.draw(8);
-        let popup = rig.app.pivot_bar.rects.popup;
-        assert!(popup.is_positive() && inside(popup, rig.ctx.content_rect()), "{what}: the checklist {popup:?} is in the window");
-        let p = rig.draw(2);
-        for t in ["Values of Bank", "All", "Conventional", "Islami", "Done"] {
-            assert!(p.boxes.iter().any(|(x, bx)| x == t && inside(*bx, popup)), "{what}: '{t}' is in the checklist");
-        }
-        assert!(p.boxes.iter().any(|(t, _)| t.starts_with("2 of 2")), "{what}: both ticked at the start");
-        // untick Islami: the pivot is limited to Conventional's totals, in place
+        // Islami unticked: the pivot is limited to Conventional's totals, in place
         let tabs = rig.app.tabs.len();
-        let isl = p.boxes.iter().find(|(t, bx)| t == "Islami" && inside(*bx, popup)).map(|(_, b)| *b).expect("the Islami row");
-        rig.click(isl.center());
+        rig.app.set_pivot_filter_values("Bank", vec![Some("Conventional".into())]);
         rig.draw(8);
         assert_eq!(rig.app.tabs.len(), tabs, "{what}: no new tab");
         assert_eq!(rig.app.tabs[1].steps.len(), 1, "{what}");
         assert_eq!(rig.app.tabs[1].steps[0].as_pivot_spec().map(|s| s.filters), Some(vec![PivotFilter { field: "Bank".into(), values: vec![Some("Conventional".into())] }]), "{what}");
         close_enough(total_of(&rig, "Sum of Balance"), 800.0, &what);
-        let p = rig.draw(2);
-        assert!(p.boxes.iter().any(|(t, _)| t == "Bank: Conventional"), "{what}: the picker shows the selection");
-        // the search narrows the list
-        rig.app.pivot_bar.popup.as_mut().expect("open").search = "isl".into();
-        let p = rig.draw(3);
-        let popup = rig.app.pivot_bar.rects.popup;
-        assert!(!p.boxes.iter().any(|(t, bx)| t == "Conventional" && inside(*bx, popup)) && p.boxes.iter().any(|(t, bx)| t == "Islami" && inside(*bx, popup)), "{what}: the search shows only Islami");
-        // tick Islami again: All
-        rig.app.pivot_bar.popup.as_mut().expect("open").search.clear();
-        let p = rig.draw(3);
-        let isl = p.boxes.iter().find(|(t, bx)| t == "Islami" && inside(*bx, rig.app.pivot_bar.rects.popup)).map(|(_, b)| *b).expect("the Islami row");
-        rig.click(isl.center());
-        rig.draw(8);
-        assert_eq!(rig.app.tabs[1].steps[0].as_pivot_spec().map(|s| s.filters), Some(vec![PivotFilter { field: "Bank".into(), values: vec![] }]), "{what}: all ticked is All");
-        close_enough(total_of(&rig, "Sum of Balance"), 1300.0, &what);
-        // undo takes the filter step back to the one before
+        // undo takes the filter back
         rig.app.undo_steps();
         rig.draw(6);
-        close_enough(total_of(&rig, "Sum of Balance"), 800.0, &what);
+        close_enough(total_of(&rig, "Sum of Balance"), 1300.0, &what);
     }
 }
 
@@ -1917,8 +1715,8 @@ fn k4_ctrl_c_and_the_right_click_menu_copy_the_table_in_three_ways_at_three_size
         let txt = copied_in(&mut rig, vec![egui::Event::Copy]).unwrap_or_else(|| panic!("{what}: Ctrl+C copied nothing"));
         let lines: Vec<&str> = txt.lines().collect();
         let head: Vec<&str> = lines[0].split('\t').collect();
-        assert!(head.contains(&"Balance (BDT M)") && head.contains(&"Rate (%)"), "{what}: {head:?}");
-        let bal = head.iter().position(|c| *c == "Balance (BDT M)").expect("balance");
+        assert!(head.contains(&"Balance (M)") && head.contains(&"Rate (%)"), "{what}: {head:?}");
+        let bal = head.iter().position(|c| *c == "Balance (M)").expect("balance");
         assert_eq!(lines[1].split('\t').nth(bal), Some("0.0001"), "{what}: 100 BDT in Million, plain: {:?}", lines[1]);
         assert!(!txt.contains(" M\t") && !txt.contains(','), "{what}: no suffix, no separators: {txt}");
         assert_eq!(rig.app.status_message.starts_with("Copied 7 rows"), true, "{what}: {}", rig.app.status_message);
@@ -1930,13 +1728,13 @@ fn k4_ctrl_c_and_the_right_click_menu_copy_the_table_in_three_ways_at_three_size
         rig.step(vec![right(true)]);
         rig.step(vec![right(false)]);
         let p = rig.draw(4);
-        for t in ["Copy", "Copy as shown", "Copy raw (BDT)"] {
+        for t in ["Copy", "Copy as shown", "Copy raw"] {
             assert!(p.boxes.iter().any(|(x, _)| x == t), "{what}: the menu has '{t}': {:?}", p.boxes.iter().map(|(x, _)| x.clone()).filter(|x| x.contains("Copy")).collect::<Vec<_>>());
         }
         for (label, check) in [
             ("Copy as shown", Box::new(|t: &str| t.contains("0.00 M") && t.lines().next().is_some_and(|l| l.contains("Balance\t"))) as Box<dyn Fn(&str) -> bool>),
-            ("Copy raw (BDT)", Box::new(|t: &str| t.contains("Balance (BDT)") && t.lines().nth(1).is_some_and(|l| l.contains("\t100\t")))),
-            ("Copy", Box::new(|t: &str| t.contains("Balance (BDT M)"))),
+            ("Copy raw", Box::new(|t: &str| !t.contains("Balance (") && t.lines().nth(1).is_some_and(|l| l.contains("\t100\t")))),
+            ("Copy", Box::new(|t: &str| t.contains("Balance (M)"))),
         ] {
             let p = rig.draw(2);
             let b = match p.boxes.iter().find(|(x, _)| x == label).map(|(_, b)| *b) {
@@ -1960,7 +1758,7 @@ fn k4_ctrl_c_and_the_right_click_menu_copy_the_table_in_three_ways_at_three_size
 }
 
 #[test]
-fn k5_the_summary_row_and_the_status_bar_warn_when_a_step_hides_a_pivots_total_rows() {
+fn k5_the_status_bar_warns_when_a_step_hides_a_pivots_total_rows() {
     let warn = micro_parquet::pivot_table::PIVOT_TOTALS_WARNING;
     for (ppp, w, h) in SCREENS3 {
         let pivot = TransformStep::from_pivot_spec(micro_parquet::models::PivotSpec {
@@ -1976,7 +1774,7 @@ fn k5_the_summary_row_and_the_status_bar_warn_when_a_step_hides_a_pivots_total_r
             let (ctx, input) = screen(ppp, w, h);
             Rig { app, ctx, input, what: format!("ppp {ppp} {w}x{h}") }
         };
-        // SQL after the pivot: the warning in the status bar and above the summary row
+        // SQL after the pivot: the warning in the status bar
         let mut rig = make("pr6k5a", TransformStep::SqlQuery { query: "SELECT * FROM self".into(), tables: vec![] });
         let what = rig.what.clone();
         rig.app.show_summary_row = true;
@@ -1984,7 +1782,6 @@ fn k5_the_summary_row_and_the_status_bar_warn_when_a_step_hides_a_pivots_total_r
         let bar_top = crate::ui::status::status_report(&rig.ctx).expect("status bar").bar.top();
         let hits: Vec<_> = p.boxes.iter().filter(|(t, _)| t.contains(warn)).map(|(_, b)| *b).collect();
         assert!(hits.iter().any(|b| b.top() >= bar_top - 1.0), "{what}: the status bar warns: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).filter(|t| t.contains("Pivot")).collect::<Vec<_>>());
-        assert!(hits.iter().any(|b| b.bottom() < bar_top && b.width() > 100.0), "{what}: the summary row warns: {hits:?}");
         // Calc column after the pivot: the totals are still recognised, no warning
         let mut rig = make("pr6k5b", TransformStep::MathFormula { new_col: "Half".into(), left_col: "Sum of Balance".into(), op: micro_parquet::models::MathOp::Mul, right_is_col: false, right_val_or_col: "0.5".into() });
         rig.app.show_summary_row = true;

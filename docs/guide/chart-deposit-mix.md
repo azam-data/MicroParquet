@@ -22,7 +22,7 @@ Shows how a book's mix changed: stacked columns of product by month (the total o
 
 ## 5. Step by step
 
-1. Open the tab and choose Charts ▸ "Chart this result". The chart's own table (month, product, amount) opens as the tab "Chart: deposit mix".
+1. Open the tab and choose Data ▸ View ▸ "Chart this result". The chart's own table (month, product, amount) opens as the tab "Chart: deposit mix".
 2. Change anything you like in the studio (type, order, scale, titles, reference lines); a takeaway you type replaces the finding as the title.
 3. Export to HTML (a page that works offline), Export to Excel (a native chart beside the numbers) or Copy as Python from the buttons under the chart; a report pack can carry the chart too.
 

@@ -1,0 +1,96 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "From low to high",
+   "description": "A bar from one number to another for each group, such as the lowest and highest rate.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Low",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "High",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": false
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 300,
+ "layer": [
+  {
+   "mark": {
+    "type": "bar",
+    "height": 8,
+    "cornerRadius": 4,
+    "opacity": 0.35
+   },
+   "encoding": {
+    "x2": {
+     "field": "__2__"
+    }
+   }
+  },
+  {
+   "mark": {
+    "type": "point",
+    "filled": true,
+    "size": 70
+   }
+  },
+  {
+   "mark": {
+    "type": "point",
+    "filled": true,
+    "size": 70
+   },
+   "encoding": {
+    "x": {
+     "field": "__2__",
+     "type": "quantitative"
+    }
+   }
+  }
+ ],
+ "encoding": {
+  "x": {
+   "field": "__1__",
+   "type": "quantitative",
+   "scale": {
+    "zero": false
+   },
+   "axis": {
+    "title": null
+   }
+  },
+  "y": {
+   "field": "__0__",
+   "type": "nominal",
+   "axis": {
+    "title": null
+   }
+  }
+ }
+}

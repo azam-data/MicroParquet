@@ -3,15 +3,14 @@
 //! A chart tab draws a chart of a *source* tab. It remembers the source (`ChartTabInfo::source_tab`), what the source
 //! looked like when the chart was drawn (`source_sig`) and the chart's own `ChartSpec` (`data.spec`). When the source's
 //! steps, filters or file change, the chart is calculated again on the worker from the source, never from the chart's
-//! own table, so "Sum of Sum of Balance" cannot happen. "Edit chart" opens the studio on the source with the chart tab's
-//! spec; "Update chart tab" puts the studio's spec back into the chart tab, which is then calculated again.
+//! own table, so "Sum of Sum of Balance" cannot happen. The Visuals page draws and edits it.
 
 use crate::ui::chart::{scale_word, ChartTabInfo, ClosedSource};
 use crate::ui::prelude::*;
 use micro_parquet::tab_jobs::{chart_tab_job, source_signature, ChartTabCalc, ChartTabRequest};
 
 /// What a chart tab made by Phase 7 (it knows no source tab) says.
-pub const OLDER_VERSION_NOTE: &str = "Made by an older version; Edit chart opens it on its own table";
+pub const OLDER_VERSION_NOTE: &str = "Made by an older version: it keeps its last numbers. Make it again on the Visuals page to follow its table";
 
 impl MicroParquetApp {
     /// Called every frame: a chart tab whose source changed is calculated again on the worker.
@@ -49,7 +48,7 @@ impl MicroParquetApp {
         let old_rule = format!("Chart: {}", micro_parquet::charts::layout::chart_title(&info.data));
         let src = info.source_tab.and_then(|s| self.tabs.iter().find(|t| t.id == s));
         let scale = self.chart_scale_of(&c.data.spec, src);
-        let (divisor, unit) = (scale.map(|s| s.divisor).unwrap_or(1.0), scale.as_ref().map(scale_word).unwrap_or("").to_string());
+        let (divisor, unit) = (scale.map(|s| s.divisor).unwrap_or(1.0), scale.as_ref().map(scale_word).unwrap_or_default());
         let formats = self.chart_data_formats(&c.data);
         let new_title = format!("Chart: {}", micro_parquet::charts::layout::chart_title(&c.data));
         let old_title = self.tabs[idx].title.clone();
@@ -133,87 +132,6 @@ impl MicroParquetApp {
         self.status_message = format!("Reopening '{}'.", c.title);
     }
 
-    /// "Edit chart": the studio opens on the source tab with the chart tab's spec (a chart tab of an older version has
-    /// no source: the studio opens on its own table).
-    pub(crate) fn edit_chart_tab(&mut self, chart_tab: u64) {
-        let Some(info) = self.chart_tabs.get(&chart_tab) else { return };
-        let spec = info.next_spec.clone().unwrap_or_else(|| info.data.spec.clone());
-        let linked = info.source_tab.is_some();
-        if let Some(c) = &info.closed {
-            self.status_message = format!("The source tab '{}' is closed. Reopen it to edit this chart.", c.title);
-            return;
-        }
-        let target = info.source_tab.unwrap_or(chart_tab);
-        let Some(idx) = self.tabs.iter().position(|t| t.id == target) else {
-            self.status_message = "The source tab is still being opened. Try again in a moment.".to_string();
-            return;
-        };
-        self.active_tab = idx;
-        self.chart_attach_tab_pub();
-        if linked {
-            self.chart_set_spec(spec);
-        }
-        self.chart.editing = Some(chart_tab);
-        self.open_chart_builder();
-    }
-
-    /// "Update chart tab": the studio's chart replaces the chart tab's own; the tab is calculated again from the source.
-    pub(crate) fn update_chart_tab(&mut self) {
-        let Some(id) = self.chart.editing.take() else { return };
-        let spec = self.chart.spec.clone();
-        let Some(idx) = self.tabs.iter().position(|t| t.id == id) else { return };
-        let Some(info) = self.chart_tabs.get_mut(&id) else { return };
-        info.data.spec = spec;
-        info.source_sig.clear();
-        info.pending_sig = None;
-        info.error = None;
-        self.active_tab = idx;
-        self.status_message = "Updating the chart tab\u{2026}".to_string();
-    }
-
-    /// "Open as new chart tab": the studio's chart in a tab of its own; the chart tab being edited stays as it was.
-    pub(crate) fn editing_open_as_new_chart_tab(&mut self) {
-        self.chart.editing = None;
-        self.chart_open_as_chart_tab();
-    }
-
-    /// The line over the studio while a chart tab is being edited.
-    pub(crate) fn chart_editing_banner(&mut self, ui: &mut egui::Ui, rects: &mut crate::ui::chart::ChartRects) {
-        let Some(id) = self.chart.editing else { return };
-        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else {
-            self.chart.editing = None;
-            return;
-        };
-        let title = tab.title.clone();
-        let linked = self.chart_tabs.get(&id).is_some_and(|i| i.source_tab.is_some());
-        let tk = *theme::tokens(self.dark_mode);
-        let mut update = false;
-        let mut new_tab = false;
-        egui::Frame::NONE.fill(tk.accent_soft).corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL)).inner_margin(theme::MARGIN_STEP_ROW).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(egui::RichText::new(format!("Editing chart tab '{}'", title)).color(tk.ink)).wrap());
-            if !linked {
-                ui.add(egui::Label::new(egui::RichText::new(OLDER_VERSION_NOTE).color(tk.muted)).wrap());
-            }
-            ui.horizontal_wrapped(|ui| {
-                if linked {
-                    let b = ui.button("Update chart tab");
-                    rects.fields.push(("Update chart tab".to_string(), b.rect));
-                    update = b.clicked();
-                }
-                let b = ui.button("Open as new chart tab");
-                rects.fields.push(("Open as new chart tab".to_string(), b.rect));
-                new_tab = b.clicked();
-            });
-        });
-        ui.add_space(theme::SPACE_S);
-        if update {
-            self.update_chart_tab();
-        } else if new_tab {
-            self.editing_open_as_new_chart_tab();
-        }
-    }
-
     /// What the steps panel says on a chart tab (its steps are the source tab's, so they are not listed).
     pub(crate) fn chart_tab_steps_note(&self) -> Option<String> {
         let id = self.tabs.get(self.active_tab)?.id;
@@ -224,7 +142,7 @@ impl MicroParquetApp {
             _ => None,
         };
         Some(match name {
-            Some(n) => format!("This tab draws a chart of '{}'. Change the data on that tab, or use Edit chart.", n),
+            Some(n) => format!("This tab draws a chart of '{}'. Change the data on that table, or the chart on the Visuals page.", n),
             None => OLDER_VERSION_NOTE.to_string(),
         })
     }

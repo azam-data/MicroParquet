@@ -311,7 +311,7 @@ impl MicroParquetApp {
                     rects.notes = notes(ui, &[
                         &limits_line,
                         "Inflows are the amounts of asset rows, outflows those of liability rows, by the bucket of their maturity. Percentages are of total assets. The cumulative gap is the running sum of the net gap.",
-                        "A behaviour profile (Treasury & ALM \u{25b8} Behaviour profile) puts the volatile part of each deposit product in the first bucket and its core part in the bucket of its average maturity.",
+                        "A behaviour profile (Data \u{25b8} Analyse \u{25b8} Treasury & ALM \u{25b8} Behaviour profile) puts the volatile part of each deposit product in the first bucket and its core part in the bucket of its average maturity.",
                     ]);
                 },
                 |ui| view.show_with(ui, |r| format!("{} rows", kit::number(r.rows_after))),

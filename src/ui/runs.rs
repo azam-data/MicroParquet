@@ -86,6 +86,10 @@ fn opened_from_file(t: &TabState, name: &str) -> bool {
 
 /// A tab a run can be saved from: a result of a tool, or a pivot made into a new tab.
 pub fn tab_can_be_saved(tab: &TabState) -> bool {
+    // a split belongs to its project, which keeps it whole: a run would hold one of its tables without the others
+    if matches!(tab.source, TabSource::SplitTable { .. }) {
+        return false;
+    }
     !matches!(tab.source, TabSource::SingleFile { .. }) || tab.steps.last().is_some_and(|s| matches!(s.inner(), TransformStep::GroupByPivot { .. } | TransformStep::PivotTable { .. }))
 }
 
@@ -206,11 +210,16 @@ impl MicroParquetApp {
     pub(crate) fn prefill_run(&mut self, run: &ToolRun) -> Result<(), String> {
         let names = run.source_names();
         let idx = self.tab_indices(&names)?;
+        // the Pivots and Visuals pages keep their own item active, so the dialog opens over the Data page, on the run's table
+        use micro_parquet::workspace::View;
+        if idx.iter().any(|i| self.tab_visible_in(View::Data, *i)) {
+            self.switch_view(View::Data);
+        }
         #[cfg(feature = "banking")]
         let first = idx.first().copied();
         match run {
             // the model's Calendar is made by Model > Calendar, not run again from a dialog
-            ToolRun::Calendar(_) => return Err("The Calendar is made by the model. Change it in Model \u{25b8} Calendar\u{2026}".to_string()),
+            ToolRun::Calendar(_) => return Err("The Calendar is made by the model. Change it in Data Model \u{25b8} Calendar set-up".to_string()),
             #[cfg(feature = "banking")]
             ToolRun::GapLadder(r) => {
                 self.active_tab = first.unwrap_or(self.active_tab);
@@ -434,6 +443,7 @@ impl MicroParquetApp {
                 s.schema_path = None;
                 self.active_tool = ActiveToolModal::StackFiles;
             }
+            ToolRun::Split(_) => return Err("A split into master tables is kept in its project, not as a saved run.".to_string()),
             ToolRun::PivotTab(r) => {
                 self.active_tab = idx[0];
                 self.init_tool_defaults_from_active_tab();

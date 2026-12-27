@@ -221,7 +221,7 @@ fn strs(t: Template, df: &DataFrame, col: &str) -> Result<Vec<Option<String>>> {
 fn nums(t: Template, df: &DataFrame, col: &str) -> Result<Vec<Option<f64>>> {
     let c = df.column(col).map_err(|_| missing(t, col))?;
     if !(c.dtype().is_numeric() || matches!(c.dtype(), DataType::Decimal(..))) {
-        bail!("{}: the column '{}' is {}, not a number. Set it to a number in Schema & Ingestion first.", t.name(), col, c.dtype());
+        bail!("{}: the column '{}' is {}, not a number. Set it to a number in Columns and types first.", t.name(), col, c.dtype());
     }
     Ok(c.cast(&DataType::Float64)?.f64()?.into_iter().collect())
 }
@@ -452,7 +452,7 @@ fn prepare_inner(t: Template, df: &DataFrame, ctx: &Ctx) -> Result<Prepared> {
         Template::RateProfile => rate_profile(df),
         Template::BehaviourProfile => behaviour(df),
         Template::DataQuality => data_quality(df, ctx),
-        Template::YieldCurves => bail!("Yield curves are charted from the curve store: use Charts \u{25b8} New chart \u{25b8} Banking templates \u{25b8} Yield curves."),
+        Template::YieldCurves => bail!("Yield curves are charted from the curve store: use Visuals Studio \u{25b8} + New Visual \u{25b8} All charts \u{25b8} Banking templates \u{25b8} Yield curves."),
     }
 }
 
@@ -1306,7 +1306,7 @@ fn deposit_mix(df: &DataFrame) -> Result<Prepared> {
 
 fn rate_profile(df: &DataFrame) -> Result<Prepared> {
     let t = Template::RateProfile;
-    let band_c = rate_band_col(df).ok_or_else(|| anyhow!("{}: the tab has no rate-band column. Add one with Banking \u{25b8} Rate profile (rate bands) first.", t.name()))?;
+    let band_c = rate_band_col(df).ok_or_else(|| anyhow!("{}: the tab has no rate-band column. Add one with Data \u{25b8} Analyse \u{25b8} Treasury & ALM \u{25b8} Rate profile first.", t.name()))?;
     let bal_c = amount_col(df).ok_or_else(|| anyhow!("{}: the tab has no balance column (a number column called balance, outstanding or amount).", t.name()))?;
     let bands = strs(t, df, &band_c)?;
     let bal = nums(t, df, &bal_c)?;
@@ -1461,7 +1461,7 @@ impl From<&crate::curves::YieldCurve> for CurveInput {
 pub fn yield_curves(curves: &[CurveInput]) -> Result<Prepared> {
     let t = Template::YieldCurves;
     if curves.is_empty() {
-        bail!("{}: the curve store has no curve. Import or type a curve in Banking \u{25b8} Yield curves first.", t.name());
+        bail!("{}: the curve store has no curve. Import or type a curve in Data \u{25b8} Analyse \u{25b8} Treasury & ALM \u{25b8} Yield curves first.", t.name());
     }
     let mut curves: Vec<&CurveInput> = curves.iter().collect();
     curves.sort_by_key(|c| c.date);

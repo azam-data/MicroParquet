@@ -36,6 +36,7 @@ _done = False
 _chart = None
 _numbers = None
 _shown = False
+_wanted_chart = False
 
 
 _tables = {}
@@ -48,14 +49,22 @@ def _setup(input_path, output_path, tables, chart_path=None, numbers_path=None):
 
 
 def table(name=None):
-    """The table this step runs on (table() or table("self")), or a table linked in the project's Model by its tab name,
-    as a Polars DataFrame."""
+    """The table this step runs on (table() or table("self")), or another table by its nickname (or, when it
+    is linked in the project's Model, its tab name), as a Polars DataFrame."""
     if name is None or name == "self":
         return _pl.read_parquet(_input)
     if name in _tables:
         return _pl.read_parquet(_tables[name])
     known = ", ".join('"%s"' % n for n in sorted(_tables)) or "none"
-    raise ValueError('There is no table called "%s" here. Write table() for the open table, or the tab name of a table linked in the Model (read with this step: %s). Save the step again after linking a table.' % (name, known))
+    raise ValueError('There is no table called "%s" here. Write table() for the open table, the nickname of another table, or the tab name of a table linked in the Model (read with this step: %s). Save the step again after naming or linking a table.' % (name, known))
+
+
+def _named(code, space):
+    """Each table the code calls by a nickname is a variable of that name, unless the code has one already."""
+    import re
+    for name in _tables:
+        if name.isidentifier() and name not in space and re.search(r"(?<![\"'.\w])%s(?![\"'\w])" % name, code):
+            space[name] = table(name)
 
 
 def output(result):
@@ -120,9 +129,11 @@ def _numbers_of(fig):
 def show(fig=None, data=None):
     """Hands back a chart: the matplotlib (or seaborn) figure as a sharp picture (twice its size), with the numbers
     behind it. Give data=<table> to say which numbers; without it the lines and bars of the figure are read."""
-    global _shown
+    global _shown, _wanted_chart
     if _chart is None:
-        raise RuntimeError("pivotry.show() makes a chart, and this script runs as a step. Use it in a Python chart (Visuals).")
+        # a step may hold the charts of the cells before it, as long as it hands back a table
+        _wanted_chart = True
+        return
     import matplotlib
     import matplotlib.pyplot as _plt
     if fig is None:
@@ -158,10 +169,15 @@ helper._setup(cfg["input"], cfg["output"], cfg["tables"], cfg.get("chart"), cfg.
 with open(cfg["script"], encoding="utf-8") as f:
     src = f.read()
 ns = {"__name__": "__main__", "pl": pl, "pivotry": helper, "microparquet": helper}
+# what display() shows under a cell is printed in a script
+ns["display"] = lambda *values: [print(v) for v in values] and None
 try:
     ns["df"] = helper.table()
+    helper._named(src, ns)
     exec(compile(src, "script.py", "exec"), ns)
     if not helper._done:
+        if helper._wanted_chart:
+            raise RuntimeError("pivotry.show() makes a chart, and this script runs as a step. Use it in a Python chart (Visuals).")
         if "df" not in ns:
             raise NameError("the script deleted df and did not call pivotry.output(...)")
         helper.output(ns["df"])
@@ -180,6 +196,9 @@ except BaseException as e:
     traceback.print_exc()
     fail(line, type(e).__name__, str(e))
 "#;
+
+/// A table a script reads by name; `None` is the script's own table under its nickname.
+pub type NamedTable = (String, Option<DataFrame>);
 
 /// What a good run gives back.
 #[derive(Debug, Clone)]
@@ -228,12 +247,12 @@ impl std::error::Error for RunError {}
 
 /// Runs `script` on `table` with the pack's Python. `cancelled` is asked while it runs; a true answer stops it.
 /// `tables` are the model tables the script may read by name (v6 G2).
-pub fn run_script(script: &str, table: &DataFrame, tables: &[(String, DataFrame)], cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
+pub fn run_script(script: &str, table: &DataFrame, tables: &[NamedTable], cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
     run_in_pack(script, table, tables, false, cancelled)
 }
 
 /// `run_script` for a step (`chart` false) or a chart (`chart` true: the script must call `pivotry.show`).
-pub(crate) fn run_in_pack(script: &str, table: &DataFrame, tables: &[(String, DataFrame)], chart: bool, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
+pub(crate) fn run_in_pack(script: &str, table: &DataFrame, tables: &[NamedTable], chart: bool, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
     let plain = |message: String| RunError { line: None, message, printed: String::new() };
     let exe = match pack::check() {
         PackStatus::Ready { exe, .. } => exe,
@@ -248,20 +267,20 @@ pub fn work_root() -> PathBuf {
 }
 
 /// The run itself, with the Python, folder and time limit given (tests use a made-up Python).
-pub fn run_with(exe: &Path, root: &Path, script: &str, table: &DataFrame, tables: &[(String, DataFrame)], limit: Duration, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
+pub fn run_with(exe: &Path, root: &Path, script: &str, table: &DataFrame, tables: &[NamedTable], limit: Duration, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
     run_mode(exe, root, script, table, tables, limit, false, cancelled)
 }
 
 /// `run_with` for a step or (v6 P3) a chart.
 #[allow(clippy::too_many_arguments)]
-pub fn run_mode(exe: &Path, root: &Path, script: &str, table: &DataFrame, tables: &[(String, DataFrame)], limit: Duration, chart: bool, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
+pub fn run_mode(exe: &Path, root: &Path, script: &str, table: &DataFrame, tables: &[NamedTable], limit: Duration, chart: bool, cancelled: &dyn Fn() -> bool) -> std::result::Result<RunResult, RunError> {
     let plain = |message: String| RunError { line: None, message, printed: String::new() };
     if script.trim().is_empty() {
         return Err(plain("Type a script first. The table is in df; hand back the result with pivotry.output(df).".to_string()));
     }
     let started = Instant::now();
     let input = parquet_bytes(table).map_err(|e| plain(format!("{e:#}")))?;
-    let others: Vec<(String, Vec<u8>)> = tables.iter().map(|(n, t)| parquet_bytes(t).map(|b| (n.clone(), b))).collect::<Result<_>>().map_err(|e| plain(format!("{e:#}")))?;
+    let others: Vec<(String, Option<Vec<u8>>)> = tables.iter().map(|(n, t)| t.as_ref().map(parquet_bytes).transpose().map(|b| (n.clone(), b))).collect::<Result<_>>().map_err(|e| plain(format!("{e:#}")))?;
     let mut h = blake3::Hasher::new();
     h.update(if chart { b"chart\0" } else { b"step\0\0" });
     h.update(script.as_bytes());
@@ -271,7 +290,7 @@ pub fn run_mode(exe: &Path, root: &Path, script: &str, table: &DataFrame, tables
         h.update(&[0]);
         h.update(n.as_bytes());
         h.update(&[0]);
-        h.update(b);
+        h.update(b.as_deref().unwrap_or(b"own"));
     }
     let key = h.finalize().to_hex().to_string();
     let work = root.join(&key[..24]);
@@ -347,7 +366,7 @@ pub(super) fn read_parquet(path: &Path) -> Result<DataFrame> {
     ParquetReader::new(f).finish().context("The result is not a table Parquet can read")
 }
 
-fn prepare(work: &Path, script: &str, input: &[u8], others: &[(String, Vec<u8>)], chart: bool) -> Result<()> {
+fn prepare(work: &Path, script: &str, input: &[u8], others: &[(String, Option<Vec<u8>>)], chart: bool) -> Result<()> {
     if work.exists() {
         std::fs::remove_dir_all(work).context("an old run's folder could not be cleared")?;
     }
@@ -358,8 +377,14 @@ fn prepare(work: &Path, script: &str, input: &[u8], others: &[(String, Vec<u8>)]
     std::fs::write(work.join("run.py"), RUN_PY)?;
     let mut tables = serde_json::Map::new();
     for (i, (name, bytes)) in others.iter().enumerate() {
-        let path = work.join(format!("table{i}.parquet"));
-        std::fs::write(&path, bytes)?;
+        let path = match bytes {
+            Some(b) => {
+                let path = work.join(format!("table{i}.parquet"));
+                std::fs::write(&path, b)?;
+                path
+            }
+            None => work.join("in.parquet"),
+        };
         tables.insert(name.clone(), serde_json::json!(path));
     }
     let (chart_path, numbers_path) = if chart { (serde_json::json!(work.join("chart.png")), serde_json::json!(work.join("numbers.parquet"))) } else { (serde_json::Value::Null, serde_json::Value::Null) };
@@ -472,10 +497,10 @@ pub struct PythonPreview {
 
 /// The editor's Run: makes the tab's table from its file and steps, runs `script` on it and gives the first rows. With `chart`
 /// (v6 P3) the script must end with `pivotry.show(fig)`, and the preview is its picture and numbers.
-pub fn preview_on_tab(source: &crate::models::TabSource, steps: &[crate::models::TransformStep], script: &str, temp_dir: &Path, chart: bool, cancelled: &dyn Fn() -> bool) -> std::result::Result<PythonPreview, RunError> {
+pub fn preview_on_tab(source: &crate::models::TabSource, steps: &[crate::models::TransformStep], script: &str, own: Option<&str>, temp_dir: &Path, chart: bool, cancelled: &dyn Fn() -> bool) -> std::result::Result<PythonPreview, RunError> {
     let plain = |message: String| RunError { line: None, message, printed: String::new() };
     let df = crate::engine::compile_tab_lazy(source, steps, temp_dir).and_then(|lf| lf.collect().map_err(Into::into)).map_err(|e| plain(format!("The table could not be made: {}", crate::engine::friendly_step_error(&e))))?;
-    let saved = crate::linked_tables::record(&crate::linked_tables::names_in_python(script), "Python").map_err(|e| plain(format!("{e:#}")))?;
+    let saved = crate::linked_tables::record(&crate::linked_tables::names_in_script(script, &crate::linked_tables::model_tables()), own, "Python").map_err(|e| plain(format!("{e:#}")))?;
     let others = linked(&saved).map_err(|e| plain(format!("{e:#}")))?;
     let r = run_in_pack(script, &df, &others, chart, cancelled)?;
     let (shown, picture) = match &r.chart {
@@ -487,10 +512,12 @@ pub fn preview_on_tab(source: &crate::models::TabSource, steps: &[crate::models:
 }
 
 /// The saved model tables of a Python step, read again and made (`linked_tables::resolve` refuses a gone or changed one).
-pub(crate) fn linked(saved: &[crate::linked_tables::StepTable]) -> Result<Vec<(String, DataFrame)>> {
+pub(crate) fn linked(saved: &[crate::linked_tables::StepTable]) -> Result<Vec<NamedTable>> {
+    let own = saved.iter().filter(|s| s.own).map(|s| Ok((s.name.clone(), None)));
     crate::linked_tables::resolve(saved, "Python")?
         .into_iter()
-        .map(|(n, lf)| lf.collect().map(|df| (n.clone(), df)).with_context(|| format!("Python: the table '{n}' could not be made")))
+        .map(|(n, lf)| lf.collect().map(|df| (n.clone(), Some(df))).with_context(|| format!("Python: the table '{n}' could not be made")))
+        .chain(own)
         .collect()
 }
 

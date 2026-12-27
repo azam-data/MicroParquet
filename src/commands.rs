@@ -75,6 +75,7 @@ pub enum CommandId {
     FillDown,
     DetectTypes,
     SplitColumn,
+    SplitTables,
     BinColumn,
     IndexColumn,
     DuplicateColumn,
@@ -126,6 +127,7 @@ pub enum CommandId {
     DqScorecard,
     // Charts
     ChartNew,
+    DesignGallery,
     ChartThis,
     ChartOpenSaved,
     ChartBook,
@@ -312,6 +314,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::ToggleQuality, "Show or hide column quality", G::View, "valid empty blank error line heading", N::Nothing),
     c(I::ToggleDistribution, "Show or hide column distribution", G::View, "distinct unique values heading", N::Nothing),
     c(I::ToggleFormulaBar, "Show or hide the Formula Bar", G::View, "fx step code", N::Nothing),
+    c(I::SplitTables, "Split into master tables\u{2026}", G::Transform, "master branch gl customer product dimension lookup normalise star schema link id name address smaller redundant repeated columns", N::Tab),
     c(I::AppendTabs, "Append another tab\u{2026}", G::Transform, "union stack rows under", N::TwoTabs),
     c(I::RemoveBlankRows, "Remove blank rows", G::Transform, "empty", N::Tab),
     c(I::RemoveDuplicates, "Remove duplicate rows", G::Transform, "distinct unique repeat", N::Tab),
@@ -371,6 +374,7 @@ pub const COMMANDS: &[Command] = &[
     c(I::Packs, "Report packs: build and run\u{2026}", G::Banking, "monthly workbook cover slots items alco return pack headless", N::Nothing),
     c(I::TopMovers, "Top movers (biggest monthly changes)\u{2026}", G::Banking, "top movers biggest change month on month gainers losers largest increase decrease account customer gl head balance variance ranking", N::Tab),
     c(I::ChartNew, "New chart\u{2026}", G::Charts, "graph plot gallery visualise visualize studio bar line area donut histogram box scatter bubble heatmap waterfall sankey treemap suggest", N::Tab),
+    c(I::DesignGallery, "Design gallery\u{2026}", G::Charts, "ready-made ready made designs charts pages template dashboard poster story heading", N::Nothing),
     c(I::ChartThis, "Chart this result", G::Charts, "template graph result tab gap ladder bridge irrbb scenarios migration yield curves lcr nsfr ecl", N::ResultTab),
     c(I::ChartOpenSaved, "Open saved chart\u{2026}", G::Charts, "load charts folder json named", N::Tab),
     c(I::ChartBook, "Chart book (HTML)\u{2026}", G::Charts, "html page several charts report alco pack", N::Tab),
@@ -394,9 +398,9 @@ pub const COMMANDS: &[Command] = &[
     c(I::ZoomSetDefault, "Set the current zoom as the default", G::View, "start up scale percent remember save", N::Nothing),
     c(I::ScaleCrore, "Show money in Crore", G::View, "scale cr 10000000", N::Nothing),
     c(I::ScaleLakh, "Show money in Lakh", G::View, "scale lac 100000", N::Nothing),
-    c(I::ScaleMillion, "Show money in Millions", G::View, "scale mn m 1000000", N::Nothing),
-    c(I::ScaleThousand, "Show money in Thousands", G::View, "scale k 1000", N::Nothing),
-    c(I::ScaleBillion, "Show money in Billions", G::View, "scale bn b 1000000000", N::Nothing),
+    c(I::ScaleMillion, "Show money in Million", G::View, "scale mn m 1000000", N::Nothing),
+    c(I::ScaleThousand, "Show money in Thousand", G::View, "scale k 1000", N::Nothing),
+    c(I::ScaleBillion, "Show money in Billion", G::View, "scale bn b 1000000000", N::Nothing),
     c(I::ScalePlain, "Show money as plain numbers with commas", G::View, "scale commas", N::Nothing),
     c(I::ScaleRaw, "Show money as raw numbers", G::View, "scale unformatted", N::Nothing),
     c(I::DecimalsUp, "More decimal places", G::View, "precision", N::Nothing),
@@ -439,50 +443,6 @@ pub const COMMANDS: &[Command] = &[
     c(I::ModelMeasures, "Model measures\u{2026}", G::Model, "measure nim yield cost of funds ratio average daily balance", N::Nothing),
 ];
 
-/// The heading a Banking command is listed under in the menu (the Banking menu lists them in
-/// order, so the commands of one heading are next to each other).
-pub fn banking_section(id: CommandId) -> Option<&'static str> {
-    match id {
-        #[cfg(feature = "banking")]
-        CommandId::Buckets
-        | CommandId::GapLadder
-        | CommandId::IrrbbLadder
-        | CommandId::IrrbbSix
-        | CommandId::Liquidity
-        | CommandId::BehaviourProfile
-        | CommandId::RateProfile
-        | CommandId::RateShock
-        | CommandId::Duration
-        | CommandId::Ftp
-        | CommandId::YieldCurves => Some("Treasury & ALM"),
-        CommandId::MomVariance => {
-            if cfg!(feature = "banking") {
-                Some("Treasury & ALM")
-            } else {
-                Some("Variance & reports")
-            }
-        }
-        #[cfg(feature = "banking")]
-        CommandId::Provision
-        | CommandId::ClassifyOverdue
-        | CommandId::IfrsEcl
-        | CommandId::Cl1Summary
-        | CommandId::Limits
-        | CommandId::Reconcile
-        | CommandId::ClMigration => Some("Loans & credit"),
-        #[cfg(feature = "banking")]
-        CommandId::Mudaraba => Some("Islamic window"),
-        CommandId::Packs | CommandId::TopMovers => {
-            if cfg!(feature = "banking") {
-                Some("Reports")
-            } else {
-                Some("Variance & reports")
-            }
-        }
-        _ => None,
-    }
-}
-
 pub fn command(id: CommandId) -> Option<&'static Command> {
     COMMANDS.iter().find(|c| c.id == id)
 }
@@ -490,42 +450,6 @@ pub fn command(id: CommandId) -> Option<&'static Command> {
 /// The commands of one group, in menu order.
 pub fn in_group(group: CommandGroup) -> impl Iterator<Item = &'static Command> {
     COMMANDS.iter().filter(move |c| c.group == group)
-}
-
-/// The toolbar: groups of buttons (File / Edit / View / Banking / Export / Help are menus that never fold).
-pub const TOOLBAR_BUTTONS_FILE: &[CommandId] = &[I::OpenFile, I::Stack, I::Batch];
-#[cfg(feature = "banking")]
-pub const TOOLBAR_BUTTONS_TRANSFORM: &[CommandId] = &[I::Filter, I::Sort, I::Columns, I::CalcColumn, I::Pivot, I::RateProfile];
-#[cfg(not(feature = "banking"))]
-pub const TOOLBAR_BUTTONS_TRANSFORM: &[CommandId] = &[I::Filter, I::Sort, I::Columns, I::CalcColumn, I::Pivot];
-pub const TOOLBAR_BUTTONS_VIEW: &[CommandId] = &[I::ToggleChart];
-/// The items of the Edit menu below Undo and Redo (Undo and Redo come first).
-pub const EDIT_MENU: &[CommandId] = &[I::Undo, I::Redo, I::Conditional, I::Normaliser, I::CleanBreaks, I::SplitDate, I::JoinTabs, I::CopyTable];
-/// Edit ▸ "Data checks".
-#[cfg(feature = "banking")]
-pub const DATA_CHECKS: &[CommandId] = &[I::Audit, I::DqScorecard];
-#[cfg(not(feature = "banking"))]
-pub const DATA_CHECKS: &[CommandId] = &[I::DqScorecard];
-
-/// Every toolbar button in the order the bar draws them.
-pub fn toolbar_buttons() -> Vec<CommandId> {
-    let mut v: Vec<CommandId> = Vec::new();
-    v.extend_from_slice(TOOLBAR_BUTTONS_FILE);
-    v.extend_from_slice(TOOLBAR_BUTTONS_TRANSFORM);
-    v.extend_from_slice(TOOLBAR_BUTTONS_VIEW);
-    v
-}
-
-/// Every command the toolbar can reach: its buttons, the Edit menu and its Data checks, and the
-/// Banking and Export menus.
-pub fn toolbar_commands() -> Vec<CommandId> {
-    let mut v = toolbar_buttons();
-    v.extend_from_slice(EDIT_MENU);
-    v.extend_from_slice(DATA_CHECKS);
-    v.extend(in_group(CommandGroup::Banking).map(|c| c.id));
-    v.extend(in_group(CommandGroup::Charts).map(|c| c.id));
-    v.extend(in_group(CommandGroup::Export).map(|c| c.id));
-    v
 }
 
 /// What the app looks like right now, as far as availability goes.

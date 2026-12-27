@@ -23,8 +23,8 @@ pub struct Settings {
     pub default_zoom: Option<f32>,
     /// The tabs of the side panel the owner switched off in View ▸ Side panel (their names: Steps, Column, SQL, Chart).
     pub side_panel_hidden: Vec<String>,
-    /// The toolbar buttons the owner switched off in View ▸ Toolbar buttons (their names as the bar shows them).
-    pub toolbar_hidden: Vec<String>,
+    /// The currency shown beside units and headings ("USD"); empty = none.
+    pub currency: String,
     /// The PDF export dialog's last choices (L2): the heading ("" = none), upright pages, Legal paper.
     pub pdf_title: String,
     pub pdf_portrait: bool,

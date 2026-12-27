@@ -3,7 +3,8 @@
 
 use crate::engine::{apply_steps_to, compile_tab_lazy};
 use crate::jobs::JobCtx;
-use crate::models::{TabSource, TransformStep};
+use crate::models::{format_with_commas, TabSource, TransformStep};
+use crate::split_tables::{findings, heads, SplitSpec};
 use anyhow::Result;
 use polars::prelude::*;
 use std::path::PathBuf;
@@ -19,6 +20,8 @@ pub enum Outcome {
     Table(Box<TabSource>),
     /// A table on its own (a tool's result): none of its columns is marked as new.
     Result(Box<TabSource>),
+    /// A master table of a split (`split_tables`): the full table, its steps, the split and the master's place in it.
+    Master(Box<(TabSource, Vec<TransformStep>, SplitSpec, usize)>),
     /// One file for each value of a column: the values, largest first, with their rows (`exporters::split_and_export_by_column`).
     Files { column: String },
 }
@@ -43,6 +46,8 @@ pub struct Shown {
     pub new_columns: Vec<String>,
     pub rows_before: usize,
     pub rows_after: usize,
+    /// What a person should look at before pressing the button.
+    pub notes: Vec<String>,
 }
 
 pub struct PreviewResult {
@@ -79,11 +84,36 @@ fn files_of(lf: LazyFrame, column: &str) -> LazyFrame {
         .sort([FILE_ROWS], SortMultipleOptions::default().with_order_descending(true).with_maintain_order(true))
 }
 
+/// A master: its first rows, or the lines of its split check when there is something to look at.
+fn master(base: &TabSource, steps: &[TransformStep], spec: &SplitSpec, at: usize, temp_dir: &std::path::Path) -> Result<Shown> {
+    let f = findings(base, steps, spec, at, temp_dir, PREVIEW_ROWS)?;
+    let n = |v: usize| format_with_commas(v as f64, 0);
+    let ids = |v: usize, one: &str, many: &str| if v == 1 { format!("1 ID {one}") } else { format!("{} IDs {many}", n(v)) };
+    let mut notes = Vec::new();
+    if f.ids_with_two_values > 0 {
+        notes.push(format!("{} different values. The value on most rows is used. The others are listed below and in the Split check table.", ids(f.ids_with_two_values, "has", "have")));
+    }
+    if f.blank_id_rows > 0 {
+        notes.push(format!("{} with a blank ID: {} in the main table, but without the details that move to this master.", if f.blank_id_rows == 1 { "1 row".to_string() } else { format!("{} rows", n(f.blank_id_rows)) }, if f.blank_id_rows == 1 { "it stays" } else { "they stay" }));
+    }
+    if f.look_alike_ids > 0 {
+        notes.push(format!("{} another one, such as 007 and 7. They are kept as separate IDs.", ids(f.look_alike_ids, "looks like", "look like")));
+    }
+    if f.ids * 2 > f.rows {
+        notes.push("More than half of the rows have an ID of their own, so this master table saves little.".to_string());
+    }
+    let rows = if f.check.height() > 0 { f.check.drop(heads::MASTER)? } else { f.table };
+    Ok(Shown { rows, new_columns: Vec::new(), rows_before: f.rows, rows_after: f.ids, notes })
+}
+
 /// Works the preview out. A step the engine refuses is said in its own words.
 pub fn compute(req: PreviewRequest, ctx: &JobCtx) -> Result<PreviewResult> {
     ctx.check()?;
     let token = req.token;
     let work = || -> Result<Shown> {
+        if let Outcome::Master(m) = &req.outcome {
+            return master(&m.0, &m.1, &m.2, m.3, &req.temp_dir);
+        }
         let before = compile_tab_lazy(&req.source, &req.steps, &req.temp_dir)?;
         let mut old = before.clone();
         let old = old.collect_schema()?;
@@ -96,6 +126,7 @@ pub fn compute(req: PreviewRequest, ctx: &JobCtx) -> Result<PreviewResult> {
                 let lf = compile_tab_lazy(source, &[], &req.temp_dir)?;
                 (lf.clone(), lf)
             }
+            Outcome::Master(_) => return Ok(Shown { rows: DataFrame::empty(), new_columns: Vec::new(), rows_before: 0, rows_after: 0, notes: Vec::new() }),
             Outcome::Files { column } => {
                 let lf = files_of(before.clone(), column);
                 (lf.clone(), lf)
@@ -108,7 +139,7 @@ pub fn compute(req: PreviewRequest, ctx: &JobCtx) -> Result<PreviewResult> {
         let rows_after = count(after)?;
         let alone = matches!(req.outcome, Outcome::Result(_) | Outcome::Files { .. });
         let new_columns = rows.get_column_names().iter().filter(|n| !alone && old.get(n).is_none()).map(|n| n.to_string()).collect();
-        Ok(Shown { rows, new_columns, rows_before, rows_after })
+        Ok(Shown { rows, new_columns, rows_before, rows_after, notes: Vec::new() })
     };
     let shown = work();
     ctx.check()?;

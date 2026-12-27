@@ -8,15 +8,18 @@ use micro_parquet::dash_columns::CardSpan;
 use micro_parquet::dashboard::*;
 use micro_parquet::dates::{CalendarSettings, DateFieldRef, DatePart};
 use micro_parquet::kpi::*;
+use micro_parquet::designs::{DesignPick, DesignUse, LookKind, OnlyRows};
 use micro_parquet::measures::*;
 use micro_parquet::model::*;
 use micro_parquet::models::*;
 use micro_parquet::project::*;
+use micro_parquet::recipes::{RecipeField, RecipePick, RecipeUse, Takes};
 use micro_parquet::report_studio::*;
 use micro_parquet::saved_code::{CodeCell, CodeKind, SavedCode};
 use micro_parquet::charts::data::ChartData;
 use micro_parquet::slides::content::{KpiText, Line, SlideData, TableText};
 use micro_parquet::slides::*;
+use micro_parquet::split_tables::{MasterSpec, SplitPart, SplitSpec};
 use micro_parquet::steps_lang;
 use micro_parquet::tool_runs::*;
 use serde_json::json;
@@ -110,7 +113,7 @@ pub fn charts() -> Vec<ChartSpec> {
     c.filters = vec![FilterCondition { column: "Branch".into(), op: CondOp::InList, values: vec!["Dhaka".into()], ..Default::default() }];
     c.bullet = true;
     c.value_models = vec![region()];
-    c.python = Some(PythonChart { script: "print(1)".into(), tables: vec![micro_parquet::linked_tables::StepTable { name: "Loans".into(), columns: vec!["Balance".into()] }], last: Some(picture()) });
+    c.python = Some(PythonChart { script: "print(1)".into(), tables: vec![micro_parquet::linked_tables::StepTable { name: "Loans".into(), columns: vec!["Balance".into()], own: false }], last: Some(picture()) });
     all.insert(0, c);
     all
 }
@@ -119,10 +122,22 @@ fn picture() -> ImageSpec {
     ImageSpec { name: "logo.png".into(), png_b64: "aGk=".into(), w: 1, h: 1, file: "logo.png".into() }
 }
 
+fn chart_recipe() -> RecipeUse {
+    let field = |key: &str, takes: Takes| RecipeField { key: key.into(), label: "Group".into(), about: "Any column".into(), takes, total: takes == Takes::Number, optional: takes == Takes::Date };
+    RecipeUse {
+        name: "Bars".into(), author: "A".into(), licence: "MIT".into(), text: "{\"mark\":\"bar\"}".into(), fields: vec![field("a", Takes::Any), field("b", Takes::Number), field("c", Takes::Date)], every_row: true,
+        picks: vec![RecipePick { field: "a".into(), column: "Branch".into(), total: false }, RecipePick { field: "b".into(), column: "Balance".into(), total: true }],
+    }
+}
+
+fn design() -> DesignUse {
+    DesignUse { id: "packed".into(), picks: vec![DesignPick { role: "n".into(), column: "Branch".into() }], only: Some(OnlyRows { column: "Wing".into(), value: "Main".into() }), look: LookKind::Blue }
+}
+
 fn extended() -> SavedExtendedChart {
     SavedExtendedChart {
         id: "x1".into(), title: "Pace".into(), kind: "Gauge".into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Rate".into(), date_col: "Open Date".into(), end_col: "Maturity".into(),
-        level2_col: "Wing".into(), target_col: "Limit".into(), target: Some(7.5), rate_cols: vec!["Rate".into()], weight_col: "Balance".into(), top_n: Some(10), tab: "loans".into(),
+        level2_col: "Wing".into(), target_col: "Limit".into(), target: Some(7.5), rate_cols: vec!["Rate".into()], weight_col: "Balance".into(), top_n: Some(10), months_ahead: Some(9), map: "bangladesh_divisions".into(), tab: "loans".into(), recipe: Some(chart_recipe()), design: Some(design()),
     }
 }
 
@@ -281,7 +296,7 @@ fn config() -> IngestionConfig {
 }
 
 fn tab(key: &str, recipe: Recipe, steps: Vec<TransformStep>) -> ProjectTab {
-    ProjectTab { key: key.into(), title: key.into(), recipe, steps, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None }
+    ProjectTab { key: key.into(), title: key.into(), nickname: (!matches!(recipe, Recipe::Chart(_))).then(|| format!("nick_{key}")), recipe, steps, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None }
 }
 
 /// A run of each tool of one edition.
@@ -289,12 +304,23 @@ pub fn runs(banking: bool) -> Vec<ToolRun> {
     let names: &[&str] = if banking {
         &["repricing_gap", "gap_ladder", "irrbb_ladder", "irrbb_six", "cl_migration", "mudaraba", "cl1_summary", "liquidity", "ecl_summary"]
     } else {
-        &["calendar", "mom_variance", "dq_scorecard", "top_movers", "period_reconcile", "join", "stack", "pivot_tab"]
+        &["calendar", "mom_variance", "dq_scorecard", "top_movers", "period_reconcile", "join", "stack", "split", "pivot_tab"]
     };
     let mut v: Vec<ToolRun> = names.iter().map(|t| serde_json::from_value(json!({ "tool": t })).unwrap_or_else(|e| panic!("{t}: {e}"))).collect();
     if !banking {
         v.push(ToolRun::Join(JoinRun { left: "loans".into(), right: "branches".into(), keys: vec!["Branch".into()], right_cols_to_keep: vec!["Region".into()], ..Default::default() }));
         v.push(ToolRun::PivotTab(PivotTabRun { source: "loans".into(), pivot: Some(TransformStep::from_pivot_spec(pivot())) }));
+        let master = MasterSpec { name: "Branch master".into(), keys: vec!["Branch".into()], columns: vec!["Region".into()] };
+        for part in [SplitPart::Main, SplitPart::Master(0), SplitPart::Check] {
+            v.push(ToolRun::Split(SplitRun {
+                files: vec![StackFileRun { path: "/data/loans.csv".into(), is_parquet: false, config: config() }],
+                stacked: true,
+                include_source_col: true,
+                steps: steps(false),
+                spec: SplitSpec { masters: vec![master.clone()] },
+                part,
+            }));
+        }
     }
     v
 }
@@ -312,7 +338,8 @@ pub fn project(banking: bool) -> Project {
     let mut p = Project { app_version: APP.into(), saved_at: "2026-12-24T10:00:00+06:00".into(), active_tab: "loans".into(), ..Default::default() };
     p.saved_code = vec![
         SavedCode { name: "Loans query".into(), kind: CodeKind::Sql, table: "loans".into(), cells: vec![CodeCell::code("SELECT * FROM self")] },
-        SavedCode { name: "Loans notebook".into(), kind: CodeKind::Python, table: "loans".into(), cells: vec![CodeCell::note("# Totals"), CodeCell::code("df.head()")] },
+        SavedCode { name: "Loans notebook".into(), kind: CodeKind::Notebook, table: "loans".into(), cells: vec![CodeCell::note("# Totals"), CodeCell::code("df.head()")] },
+        SavedCode { name: "Loans script".into(), kind: CodeKind::Script, table: "loans".into(), cells: vec![CodeCell::code("df = df.head()")] },
     ];
     if !banking {
         tabs.extend(charts().into_iter().enumerate().map(|(n, spec)| tab(&format!("chart{n}"), Recipe::Chart(ChartRecipe { source: "loans".into(), spec }), Vec::new())));
@@ -389,7 +416,6 @@ pub fn settings() -> micro_parquet::settings::Settings {
         right_panel_width: Some(320.0),
         default_zoom: Some(1.25),
         side_panel_hidden: vec!["SQL".into()],
-        toolbar_hidden: vec!["Sort".into()],
         pdf_title: "Pack".into(),
         pdf_portrait: true,
         pdf_legal: true,

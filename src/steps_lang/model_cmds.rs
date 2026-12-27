@@ -162,7 +162,7 @@ pub fn diff(before: &ModelState, after: &ModelState, names: &Names) -> anyhow::R
     }
     match (&before.calendar, &after.calendar) {
         (Some(b), Some(a)) if b != a => out.push(write_calendar(a)?),
-        (None, Some(_)) | (Some(_), None) => anyhow::bail!("The calendar was turned on or off: that is done in Model \u{25b8} Set up \u{25b8} Calendar, not by a command."),
+        (None, Some(_)) | (Some(_), None) => anyhow::bail!("The calendar was turned on or off: that is done in Data Model \u{25b8} Calendar set-up, not by a command."),
         _ => {}
     }
     Ok(out)
@@ -259,7 +259,7 @@ pub fn apply(s: &mut ModelState, call: &Call, names: &Names) -> anyhow::Result<(
         }
         gp::MODEL_CALENDAR => {
             let Some(c) = s.calendar.as_mut() else {
-                anyhow::bail!("Line {line}: the project has no calendar yet. Turn it on in Model \u{25b8} Set up \u{25b8} Calendar, then set its fiscal year.");
+                anyhow::bail!("Line {line}: the project has no calendar yet. Turn it on in Data Model \u{25b8} Calendar set-up, then set its fiscal year.");
             };
             if let Some(m) = pages::opt_text(call, &f, "year_starts")? {
                 let Some(i) = MONTHS_LONG.iter().position(|n| n.eq_ignore_ascii_case(m.trim())) else {

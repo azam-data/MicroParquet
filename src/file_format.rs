@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 /// The format this build writes.
-pub const CURRENT: u32 = 24;
+pub const CURRENT: u32 = 29;
 
 /// RELEASE STEP: the format of the first release. `None` while nothing is released: only `CURRENT` opens. At the first release
 /// it becomes `Some(CURRENT's number)` and never changes again (a release tag is refused while it is `None`).
@@ -153,6 +153,8 @@ pub enum Part {
     Run,
     Steps,
     Schema,
+    /// A design of the gallery that the user kept.
+    Extended,
 }
 
 impl Part {
@@ -164,6 +166,7 @@ impl Part {
             Part::Chart => (tab(json!({"recipe": {"kind": "chart", "spec": v}})), "/tabs/0/recipe/spec"),
             Part::Run => (tab(json!({"recipe": {"kind": "run", "run": v}})), "/tabs/0/recipe/run"),
             Part::Steps => (tab(json!({"steps": v})), "/tabs/0/steps"),
+            Part::Extended => (json!({"extended_charts": [v]}), "/extended_charts/0"),
             Part::Schema => (tab(json!({"recipe": {"kind": "file", "config": v}})), "/tabs/0/recipe/config"),
         }
     }

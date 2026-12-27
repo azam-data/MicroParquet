@@ -3,6 +3,7 @@
 //! names on the x-axis; "Open chart data as tab".
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::chart::{chart_table, ChartAgg, ChartData, ChartKind, ChartScale, ChartSpec, DEFAULT_TOP_N};
 use micro_parquet::models::MoneyScale;
 
@@ -45,8 +46,6 @@ pub struct ChartState {
     /// "Reset colours" was clicked while the numbers were being calculated again: it is done when they arrive, on
     /// the names they have (the names of the old numbers are about to go).
     pub reset_colours: bool,
-    /// The chart tab the studio is editing (Phase 8 W5): its spec is the studio's, Update puts it back.
-    pub editing: Option<u64>,
     /// The "Filters on this chart" section: the tick list that is open (Phase 8 W10).
     pub filters_ui: crate::ui::chart_filters::ChartFilterState,
 }
@@ -105,19 +104,19 @@ pub struct ClosedSource {
 
 impl Default for ChartState {
     fn default() -> Self {
-        Self { spec: ChartSpec::default(), tab_id: None, tab_key: String::new(), data: None, error: None, busy: false, reset_colours: false, editing: None, token: 0, submitted: None, saved: String::new(), rects: ChartRects::default(), show_table: false, export_message: None, export_path_override: None, no_browser: false, copied_python: None, filters_ui: Default::default() }
+        Self { spec: ChartSpec::default(), tab_id: None, tab_key: String::new(), data: None, error: None, busy: false, reset_colours: false, token: 0, submitted: None, saved: String::new(), rects: ChartRects::default(), show_table: false, export_message: None, export_path_override: None, no_browser: false, copied_python: None, filters_ui: Default::default() }
     }
 }
 
-/// The word for a scale in a title: "Crore".
-pub fn scale_word(s: &MoneyScale) -> &'static str {
-    match s.suffix {
+/// The words for a scale in a title: "Crore", or "USD Crore" once a currency is set.
+pub fn scale_word(s: &MoneyScale) -> String {
+    micro_parquet::numfmt::with_currency(match s.suffix {
         "Cr" => "Crore",
         "L" => "Lakh",
         "M" => "Million",
         "K" => "Thousand",
         _ => "",
-    }
+    })
 }
 
 #[cfg(test)]
@@ -399,7 +398,7 @@ impl MicroParquetApp {
         data.spec = self.chart.spec.clone();
         let scale = self.chart_scale(&self.chart.spec);
         let sig = self.tabs.iter().find(|t| Some(t.id) == self.chart.tab_id).map(|t| micro_parquet::tab_jobs::source_signature(&t.source, &t.steps[..t.exec_steps.min(t.steps.len())])).unwrap_or_default();
-        let info = ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or("").to_string(), self.chart.tab_id, sig);
+        let info = ChartTabInfo::linked(data.clone(), scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or_default(), self.chart.tab_id, sig);
         let result = (|| -> anyhow::Result<TabSource> {
             let mut df = chart_table(&data)?;
             std::fs::create_dir_all(&self.paths.temp_dir)?;
@@ -431,84 +430,6 @@ impl MicroParquetApp {
 
     pub(crate) fn active_is_chart_tab(&self) -> bool {
         self.tabs.get(self.active_tab).is_some_and(|t| self.chart_tabs.contains_key(&t.id))
-    }
-
-    /// What fills the main area while a chart tab is active: a Table / Chart toggle and Edit chart, a note when the
-    /// chart is frozen, its source is closed or it could not be calculated again, then the chart.
-    pub(crate) fn render_chart_main(&mut self, ui: &mut egui::Ui) {
-        let Some(id) = self.tabs.get(self.active_tab).map(|t| t.id) else { return };
-        let dark = self.dark_mode;
-        let tk = *theme::tokens(dark);
-        let mut edit = false;
-        let mut reopen = false;
-        let closed = self.chart_tabs.get(&id).and_then(|i| i.closed.clone());
-        let can_reopen = closed.as_ref().is_some_and(|c| self.chart_tab_can_reopen(c));
-        let drill_ctx = self.chart_tab_drill_ctx(id);
-        let mut chart_action: Option<crate::ui::chart_render::ChartAction> = None;
-        self.drill_rects.clear();
-        let Some(info) = self.chart_tabs.get_mut(&id) else { return };
-        let label = if info.show_table { format!("{}  Show chart", egui_phosphor::regular::CHART_BAR) } else { format!("{}  Table", egui_phosphor::regular::TABLE) };
-        ui.horizontal_wrapped(|ui| {
-            let b = ui.button(label);
-            if b.clicked() {
-                info.show_table = !info.show_table;
-            }
-            let e = ui.add_enabled(info.closed.is_none(), egui::Button::new(format!("{}  Edit chart", egui_phosphor::regular::PENCIL_SIMPLE)));
-            let e = if info.closed.is_some() { e.on_disabled_hover_text("The source tab is closed. Reopen it to edit this chart.") } else { e.on_hover_text("Open the chart in the studio on its source tab") };
-            edit = e.clicked();
-        });
-        // what the chart is made from, and what is wrong with it
-        if let Some(c) = &closed {
-            let msg = format!("The source tab '{}' is closed. Reopen it to edit or refresh this chart.", c.title);
-            ui.horizontal_wrapped(|ui| {
-                ui.add(egui::Label::new(egui::RichText::new(msg).color(tk.warning)).wrap());
-                if can_reopen && ui.button("Reopen").clicked() {
-                    reopen = true;
-                }
-            });
-        } else if info.source_tab.is_none() {
-            ui.add(egui::Label::new(egui::RichText::new(crate::ui::chart_tab::OLDER_VERSION_NOTE).color(tk.muted)).wrap());
-        }
-        if let Some(e) = &info.error {
-            ui.add(egui::Label::new(egui::RichText::new(format!("The chart could not be updated from its source tab, so it shows the last numbers: {}", e)).color(tk.danger)).wrap());
-        }
-        let dimmed = info.closed.is_some();
-        // W6: where the chart is in its drill, and the way back
-        let crumb = crate::ui::drill::drill_breadcrumb(ui, dark, &info.data.spec, &mut self.drill_rects);
-        ui.add_space(theme::SPACE_S);
-        let opts = micro_parquet::charts::layout::LayoutOpts { dark, divisor: info.divisor, decimals: info.decimals, unit: info.unit.clone(), bare: false, colours: None };
-        if dimmed {
-            ui.set_opacity(theme::CHART_TAB_DIMMED_OPACITY);
-        }
-        if info.show_table {
-            crate::ui::chart_render::show_table(ui, &info.data, &opts);
-        } else {
-            let data = info.data.clone();
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let avail = ui.available_rect_before_wrap();
-                crate::ui::tile::page_canvas(ui, avail, dark);
-                let pad = micro_parquet::design::spacing::XS;
-                crate::ui::tile::card_frame(dark)
-                    .outer_margin(egui::epaint::MarginF32::same(pad))
-                    .inner_margin(egui::epaint::MarginF32::same(pad))
-                    .show(ui, |ui| {
-                        let h = ui.available_height().max(theme::CHART_MIN_H);
-                        chart_action = crate::ui::chart_render::show_chart_with(ui, egui::Id::unique(("chart_tab", id)), &data, &opts, Some(h), Some(&drill_ctx)).action;
-                    });
-            });
-        }
-        if let Some(depth) = crumb {
-            self.chart_tab_drill_to(id, Some(depth));
-        }
-        if let Some(a) = chart_action {
-            self.chart_tab_chart_action(id, a);
-        }
-        if edit {
-            self.edit_chart_tab(id);
-        }
-        if reopen {
-            self.chart_tab_reopen(id);
-        }
     }
 
     /// The Chart tab of the side panel: the chart with a "Pop out" button (only where native windows
@@ -565,18 +486,20 @@ impl MicroParquetApp {
 
     /// What fills the chart's own window (tests draw it in a headless window of its size).
     pub(crate) fn chart_popout_ui(&mut self, ui: &mut egui::Ui) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            self.render_chart_studio(ui, true);
+        let tk = *theme::tokens(self.dark_mode);
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(tk.surface)).show(ui, |ui| {
+            let whole = ui.max_rect();
+            self.render_chart_studio(ui, Some(whole));
         });
     }
 
     fn render_chart_body(&mut self, ui: &mut egui::Ui) {
-        self.render_chart_studio(ui, false);
+        self.render_chart_studio(ui, None);
     }
 
-    /// The chart studio: the controls and the chart. `wide` puts the controls in a column beside the
-    /// chart (the pop-out window); otherwise the chart is under the controls (the side panel).
-    pub(crate) fn render_chart_studio(&mut self, ui: &mut egui::Ui, wide: bool) {
+    /// The chart studio: the controls and the chart. `whole` is the place of a window's middle: the controls stand in a column
+    /// at its left and the chart on the canvas beside them. Without it (the side panel) the chart is under the controls.
+    pub(crate) fn render_chart_studio(&mut self, ui: &mut egui::Ui, whole: Option<egui::Rect>) {
         if self.tabs.is_empty() {
             return;
         }
@@ -585,21 +508,20 @@ impl MicroParquetApp {
         let pop_button = self.chart.rects.pop_button;
         let mut rects = ChartRects::default();
         let mut acts = StudioActions::default();
-        if wide {
-            ui.horizontal_top(|ui| {
-                ui.allocate_ui_with_layout(egui::vec2(theme::CHART_CONTROLS_W, ui.available_height()), egui::Layout::top_down(egui::Align::Min), |ui| {
-                    egui::ScrollArea::vertical().id_salt("studio_controls").auto_shrink([false, false]).show(ui, |ui| {
-                        self.chart_controls(ui, &mut rects, &mut acts);
-                        self.chart_sections(ui, &mut rects);
-                    });
-                });
-                ui.vertical(|ui| {
-                    self.chart_plot_area(ui, &mut rects);
-                });
+        if let Some(whole) = whole {
+            let (left, right) = theme::two_parts(ui, whole, theme::BUILDER_LEFT_W);
+            theme::part(ui, "studio_controls", left, theme::AC_PREVIEW_GAP, |ui| {
+                self.chart_controls(ui, &mut rects, &mut acts);
+                self.chart_sections(ui, &mut rects);
+            });
+            theme::part(ui, "studio_plot", right, theme::AC_PAD, |ui| {
+                // the chart takes the card's height; what stands under it (advice, notes) scrolls into view
+                let room = right.height() - 2.0 * (theme::AC_PAD + theme::AC_CARD_PAD + theme::LINE_W) - theme::CONTROL_H - theme::SPACE_M;
+                kit::card(ui, |ui| self.chart_plot_area(ui, &mut rects, Some(room)));
             });
         } else {
             self.chart_controls(ui, &mut rects, &mut acts);
-            self.chart_plot_area(ui, &mut rects);
+            self.chart_plot_area(ui, &mut rects, None);
             // under the chart: shape, titles, reference lines, measures (the chart stays where it was)
             ui.add_space(theme::SPACE_S);
             self.chart_sections(ui, &mut rects);
@@ -622,7 +544,6 @@ impl MicroParquetApp {
     /// The controls: the Phase 6 grid (category, series, aggregation, value, type, order, Top N, scale),
     /// the buttons, and the studio sections.
     fn chart_controls(&mut self, ui: &mut egui::Ui, rects: &mut ChartRects, acts: &mut StudioActions) {
-        self.chart_editing_banner(ui, rects);
         let Some(tab) = self.tabs.get(self.active_tab) else {
             return;
         };
@@ -644,261 +565,259 @@ impl MicroParquetApp {
         } else {
             Vec::new()
         };
-        let controls = egui::Grid::new("chart_controls").num_columns(2).spacing(egui::vec2(theme::SPACE_M, theme::SPACE_XS)).show(ui, |ui| {
+        let controls = ui.scope(|ui| {
+            let mut flow = kit::Flow::new();
             let add = |_ui: &mut egui::Ui, name: &str, rects: &mut ChartRects, r: egui::Rect| rects.fields.push((name.to_string(), r));
-            let combo_w = theme::CHART_COMBO_W;
-            ui.label("Category (X)");
-            let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_category").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(&spec.category).show_ui(ui, avail.len(), |ui, q| {
-                for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
-                    ui.selectable_value(&mut spec.category, c.clone(), c);
-                }
-                // W2: the parts of each date column, "Open Date › Quarter"
-                if let Some(f) = date_part_items(ui, &parts, Some(spec.category.as_str())) {
-                    spec.category = f.name.clone();
-                    spec.order = f.sort_order().unwrap_or_default();
-                    spec.by_value = false;
-                    spec.category_part = Some(f);
-                }
-                // M1: the lookup columns of each link, "Branch master › Region"
-                if let Some(f) = model_items(ui, &groups, Some(spec.category.as_str()), warning) {
-                    spec.category = f.name.clone();
-                    spec.category_part = None;
-                    spec.by_value = false;
-                    spec.category_model = Some(f);
-                }
+            flow.cell(ui, "Category (X)", |ui| {
+                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_category").width(ui.available_width()).height(theme::CHART_PICKER_POPUP_H).selected_text(&spec.category).show_ui(ui, avail.len(), |ui, q| {
+                    for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
+                        ui.selectable_value(&mut spec.category, c.clone(), c);
+                    }
+                    // W2: the parts of each date column, "Open Date › Quarter"
+                    if let Some(f) = date_part_items(ui, &parts, Some(spec.category.as_str())) {
+                        spec.category = f.name.clone();
+                        spec.order = f.sort_order().unwrap_or_default();
+                        spec.by_value = false;
+                        spec.category_part = Some(f);
+                    }
+                    // M1: the lookup columns of each link, "Branch master › Region"
+                    if let Some(f) = model_items(ui, &groups, Some(spec.category.as_str()), warning) {
+                        spec.category = f.name.clone();
+                        spec.category_part = None;
+                        spec.by_value = false;
+                        spec.category_model = Some(f);
+                    }
             });
             add(ui, "Category", rects, r.response.rect);
-            ui.end_row();
-            ui.label("Series");
-            let shown = spec.series.clone().unwrap_or_else(|| "(none)".to_string());
-            let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_series").width(combo_w).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
-                if q.is_empty() {
-                    ui.selectable_value(&mut spec.series, None, "(none)");
-                }
-                for c in avail.iter().filter(|c| **c != spec.category && !spec.drill.iter().any(|l| l.name == **c) && crate::ui::colpick::hit(q, c)) {
-                    ui.selectable_value(&mut spec.series, Some(c.clone()), c);
-                }
-                if let Some(f) = date_part_items(ui, &parts, spec.series.as_deref()) {
-                    spec.series = Some(f.name.clone());
-                    spec.series_part = Some(f);
-                }
-                if let Some(f) = model_items(ui, &groups, spec.series.as_deref(), warning) {
-                    spec.series = Some(f.name.clone());
-                    spec.series_model = Some(f);
-                }
+            });
+            flow.cell(ui, "Series", |ui| {
+                let shown = spec.series.clone().unwrap_or_else(|| "(none)".to_string());
+                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_series").width(ui.available_width()).height(theme::CHART_PICKER_POPUP_H).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                    if q.is_empty() {
+                        ui.selectable_value(&mut spec.series, None, "(none)");
+                    }
+                    for c in avail.iter().filter(|c| **c != spec.category && !spec.drill.iter().any(|l| l.name == **c) && crate::ui::colpick::hit(q, c)) {
+                        ui.selectable_value(&mut spec.series, Some(c.clone()), c);
+                    }
+                    if let Some(f) = date_part_items(ui, &parts, spec.series.as_deref()) {
+                        spec.series = Some(f.name.clone());
+                        spec.series_part = Some(f);
+                    }
+                    if let Some(f) = model_items(ui, &groups, spec.series.as_deref(), warning) {
+                        spec.series = Some(f.name.clone());
+                        spec.series_model = Some(f);
+                    }
             });
             add(ui, "Series", rects, r.response.rect);
-            ui.end_row();
-            ui.label("Aggregation");
-            let agg_text = spec.time.map(|t| t.agg.label()).unwrap_or(spec.agg.label());
-            let r = crate::ui::kit::controls::combo::from_id_salt("chart_agg").width(theme::CHART_COMBO_NARROW_W).selected_text(agg_text).show_ui(ui, |ui| {
-                for a in ChartAgg::all() {
-                    if ui.selectable_label(spec.time.is_none() && spec.agg == *a, a.label()).clicked() {
-                        spec.agg = *a;
-                        spec.time = None;
-                    }
-                }
-                if time_choices {
-                    ui.separator();
-                    for t in micro_parquet::models::TimeAgg::all() {
-                        if ui.selectable_label(spec.time.map(|x| x.agg) == Some(*t), t.label()).clicked() {
-                            spec.time = Some(micro_parquet::models::TimeValue { agg: *t, ..spec.time.unwrap_or_default() });
+            });
+            flow.cell(ui, "Aggregation", |ui| {
+                let agg_text = spec.time.map(|t| t.agg.label()).unwrap_or(spec.agg.label());
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_agg").width(ui.available_width()).selected_text(agg_text).show_ui(ui, |ui| {
+                    for a in ChartAgg::all() {
+                        if ui.selectable_label(spec.time.is_none() && spec.agg == *a, a.label()).clicked() {
+                            spec.agg = *a;
+                            spec.time = None;
                         }
                     }
-                }
+                    if time_choices {
+                        ui.separator();
+                        for t in micro_parquet::models::TimeAgg::all() {
+                            if ui.selectable_label(spec.time.map(|x| x.agg) == Some(*t), t.label()).clicked() {
+                                spec.time = Some(micro_parquet::models::TimeValue { agg: *t, ..spec.time.unwrap_or_default() });
+                            }
+                        }
+                    }
             });
             add(ui, "Aggregation", rects, r.response.rect);
-            ui.end_row();
+            });
             if spec.time.is_some() || spec.agg.needs_value() {
-                ui.label("Value");
-                let shown = spec.value.clone().unwrap_or_else(|| "(choose)".to_string());
-                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_value").width(combo_w).selected_text(shown).show_ui(ui, avail.len() + tab_measures.len(), |ui, q| {
-                    for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
-                        if ui.selectable_label(spec.value.as_ref() == Some(c) && spec.time.map(|t| t.agg) != Some(micro_parquet::models::TimeAgg::Measure), c).clicked() {
-                            spec.value = Some(c.clone());
-                            // a column after a measure: back to an ordinary aggregation
-                            if spec.time.is_some_and(|t| t.agg == micro_parquet::models::TimeAgg::Measure) {
-                                spec.time = None;
+                flow.cell(ui, "Value", |ui| {
+                    let shown = spec.value.clone().unwrap_or_else(|| "(choose)".to_string());
+                    let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_value").width(ui.available_width()).selected_text(shown).show_ui(ui, avail.len() + tab_measures.len(), |ui, q| {
+                        for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
+                            if ui.selectable_label(spec.value.as_ref() == Some(c) && spec.time.map(|t| t.agg) != Some(micro_parquet::models::TimeAgg::Measure), c).clicked() {
+                                spec.value = Some(c.clone());
+                                // a column after a measure: back to an ordinary aggregation
+                                if spec.time.is_some_and(|t| t.agg == micro_parquet::models::TimeAgg::Measure) {
+                                    spec.time = None;
+                                }
                             }
                         }
-                    }
-                    if !tab_measures.is_empty() {
-                        ui.separator();
-                        ui.label(egui::RichText::new("Measures").size(theme::TEXT_LABEL).weak());
-                        for m in tab_measures.iter().filter(|m| crate::ui::colpick::hit(q, m)) {
-                            let on = spec.value.as_ref() == Some(m) && spec.time.map(|t| t.agg) == Some(micro_parquet::models::TimeAgg::Measure);
-                            if ui.selectable_label(on, m).clicked() {
-                                spec.value = Some(m.clone());
-                                spec.time = Some(micro_parquet::models::TimeValue { agg: micro_parquet::models::TimeAgg::Measure, ..spec.time.unwrap_or_default() });
+                        if !tab_measures.is_empty() {
+                            ui.separator();
+                            ui.label(egui::RichText::new("Measures").size(theme::TEXT_LABEL).weak());
+                            for m in tab_measures.iter().filter(|m| crate::ui::colpick::hit(q, m)) {
+                                let on = spec.value.as_ref() == Some(m) && spec.time.map(|t| t.agg) == Some(micro_parquet::models::TimeAgg::Measure);
+                                if ui.selectable_label(on, m).clicked() {
+                                    spec.value = Some(m.clone());
+                                    spec.time = Some(micro_parquet::models::TimeValue { agg: micro_parquet::models::TimeAgg::Measure, ..spec.time.unwrap_or_default() });
+                                }
                             }
                         }
-                    }
                 });
                 add(ui, "Value", rects, r.response.rect);
-                ui.end_row();
+                });
             }
             if spec.time.map(|t| t.agg == micro_parquet::models::TimeAgg::WAvgAtClosing).unwrap_or(spec.agg == ChartAgg::WeightedAvg) {
-                ui.label("by");
-                let shown = spec.weight.clone().unwrap_or_else(|| "(choose)".to_string());
-                let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_weight").width(combo_w).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
-                    for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
-                        ui.selectable_value(&mut spec.weight, Some(c.clone()), c);
-                    }
+                flow.cell(ui, "by", |ui| {
+                    let shown = spec.weight.clone().unwrap_or_else(|| "(choose)".to_string());
+                    let r = crate::ui::colpick::SearchCombo::from_id_salt("chart_weight").width(ui.available_width()).selected_text(shown).show_ui(ui, avail.len(), |ui, q| {
+                        for c in avail.iter().filter(|c| crate::ui::colpick::hit(q, c)) {
+                            ui.selectable_value(&mut spec.weight, Some(c.clone()), c);
+                        }
                 });
                 add(ui, "Weight", rects, r.response.rect);
-                ui.end_row();
+                });
             }
             // window, shift, what it shows and the partial period of a time value
             if let Some(mut t) = spec.time {
                 use micro_parquet::models::{Smooth, TimePartial, TimeShift, TimeShow, TimeWindow};
-                ui.label("Window");
-                let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_window").width(theme::CHART_COMBO_NARROW_W).selected_text(t.window.label()).show_ui(ui, |ui| {
-                    for w in TimeWindow::all() {
-                        ui.selectable_value(&mut t.window, *w, w.label());
-                    }
+                flow.cell(ui, "Window", |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_window").width(ui.available_width()).selected_text(t.window.label()).show_ui(ui, |ui| {
+                        for w in TimeWindow::all() {
+                            ui.selectable_value(&mut t.window, *w, w.label());
+                        }
                 });
                 add(ui, "Window", rects, r.response.rect);
-                ui.end_row();
+                });
                 if t.window != TimeWindow::Period {
                     t.smooth = Smooth::None;
                 }
-                ui.label("Moving average");
-                let r = ui.add_enabled_ui(t.window == TimeWindow::Period && t.shift == TimeShift::None, |ui| {
-                    crate::ui::kit::controls::combo::from_id_salt("chart_t_smooth").width(theme::CHART_COMBO_NARROW_W).selected_text(t.smooth.label()).show_ui(ui, |ui| {
-                        for x in Smooth::all() {
-                            ui.selectable_value(&mut t.smooth, *x, x.label());
-                        }
-                    })
+                flow.cell(ui, "Moving average", |ui| {
+                    let r = ui.add_enabled_ui(t.window == TimeWindow::Period && t.shift == TimeShift::None, |ui| {
+                        crate::ui::kit::controls::combo::from_id_salt("chart_t_smooth").width(ui.available_width()).selected_text(t.smooth.label()).show_ui(ui, |ui| {
+                            for x in Smooth::all() {
+                                ui.selectable_value(&mut t.smooth, *x, x.label());
+                            }
+                        })
                 });
                 add(ui, "Moving average", rects, r.inner.response.rect);
-                ui.end_row();
-                ui.label("Shift");
-                let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_shift").width(theme::CHART_COMBO_NARROW_W).selected_text(t.shift.label()).show_ui(ui, |ui| {
-                    for x in TimeShift::all() {
-                        ui.selectable_value(&mut t.shift, *x, x.label());
-                    }
+                });
+                flow.cell(ui, "Shift", |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_shift").width(ui.available_width()).selected_text(t.shift.label()).show_ui(ui, |ui| {
+                        for x in TimeShift::all() {
+                            ui.selectable_value(&mut t.shift, *x, x.label());
+                        }
                 });
                 add(ui, "Shift", rects, r.response.rect);
-                ui.end_row();
+                });
                 if t.shift != TimeShift::None {
                     t.smooth = Smooth::None;
                 }
-                ui.label("Show");
-                let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_show").width(theme::CHART_COMBO_NARROW_W).selected_text(t.show.label()).show_ui(ui, |ui| {
-                    for x in TimeShow::all() {
-                        // a difference or a % change is against the shifted window
-                        if ui.add_enabled(*x == TimeShow::Value || t.shift != TimeShift::None, egui::Button::selectable(t.show == *x, x.label())).clicked() {
-                            t.show = *x;
+                flow.cell(ui, "Show", |ui| {
+                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_t_show").width(ui.available_width()).selected_text(t.show.label()).show_ui(ui, |ui| {
+                        for x in TimeShow::all() {
+                            // a difference or a % change is against the shifted window
+                            if ui.add_enabled(*x == TimeShow::Value || t.shift != TimeShift::None, egui::Button::selectable(t.show == *x, x.label())).clicked() {
+                                t.show = *x;
+                            }
                         }
-                    }
                 });
                 add(ui, "Show", rects, r.response.rect);
-                ui.end_row();
-                ui.label("Partial period");
-                let r = ui.add_enabled_ui(t.shift != TimeShift::None, |ui| {
-                    crate::ui::kit::controls::combo::from_id_salt("chart_t_partial").width(theme::CHART_COMBO_NARROW_W).selected_text(t.partial.label()).show_ui(ui, |ui| {
-                        for x in TimePartial::all() {
-                            ui.selectable_value(&mut t.partial, *x, x.label());
-                        }
-                    })
+                });
+                flow.cell(ui, "Partial period", |ui| {
+                    let r = ui.add_enabled_ui(t.shift != TimeShift::None, |ui| {
+                        crate::ui::kit::controls::combo::from_id_salt("chart_t_partial").width(ui.available_width()).selected_text(t.partial.label()).show_ui(ui, |ui| {
+                            for x in TimePartial::all() {
+                                ui.selectable_value(&mut t.partial, *x, x.label());
+                            }
+                        })
                 });
                 add(ui, "Partial period", rects, r.inner.response.rect);
-                ui.end_row();
+                });
                 if t.shift == TimeShift::None && t.show != TimeShow::Value {
                     t.show = TimeShow::Value;
                 }
                 spec.time = Some(t);
             }
-            ui.label("Type");
-            let r = crate::ui::kit::controls::combo::from_id_salt("chart_kind").width(combo_w).selected_text(spec.kind.label()).show_ui(ui, |ui| {
-                for k in ChartKind::all() {
-                    ui.selectable_value(&mut spec.kind, *k, k.label());
-                }
+            flow.cell(ui, "Type", |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_kind").width(ui.available_width()).selected_text(spec.kind.label()).show_ui(ui, |ui| {
+                    for k in ChartKind::all() {
+                        ui.selectable_value(&mut spec.kind, *k, k.label());
+                    }
             });
             add(ui, "Type", rects, r.response.rect);
-            ui.end_row();
-            ui.label("Order");
-            let order_text = if spec.by_value { "By value".to_string() } else { spec.order.label() };
-            let r = crate::ui::kit::controls::combo::from_id_salt("chart_order").width(theme::CHART_COMBO_NARROW_W).selected_text(order_text).show_ui(ui, |ui| {
-                if ui.selectable_label(!spec.by_value && spec.order.is_natural(), "Natural").clicked() {
-                    spec.order = SortOrder::Natural;
-                    spec.by_value = false;
-                }
-                for l in &order_lists {
-                    let o = SortOrder::from_list(l);
-                    if ui.selectable_label(!spec.by_value && spec.order == o, &l.name).clicked() {
-                        spec.order = o;
+            });
+            flow.cell(ui, "Order", |ui| {
+                let order_text = if spec.by_value { "By value".to_string() } else { spec.order.label() };
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_order").width(ui.available_width()).selected_text(order_text).show_ui(ui, |ui| {
+                    if ui.selectable_label(!spec.by_value && spec.order.is_natural(), "Natural").clicked() {
+                        spec.order = SortOrder::Natural;
                         spec.by_value = false;
                     }
-                }
-                if ui.selectable_label(!spec.by_value && spec.order == SortOrder::Tenor, "Tenor").clicked() {
-                    spec.order = SortOrder::Tenor;
-                    spec.by_value = false;
-                }
-                for o in &builtin {
-                    if ui.selectable_label(!spec.by_value && spec.order == *o, o.label()).clicked() {
-                        spec.order = o.clone();
+                    for l in &order_lists {
+                        let o = SortOrder::from_list(l);
+                        if ui.selectable_label(!spec.by_value && spec.order == o, &l.name).clicked() {
+                            spec.order = o;
+                            spec.by_value = false;
+                        }
+                    }
+                    if ui.selectable_label(!spec.by_value && spec.order == SortOrder::Tenor, "Tenor").clicked() {
+                        spec.order = SortOrder::Tenor;
                         spec.by_value = false;
                     }
-                }
-                if ui.selectable_label(spec.by_value, "By value").clicked() {
-                    spec.by_value = true;
-                }
+                    for o in &builtin {
+                        if ui.selectable_label(!spec.by_value && spec.order == *o, o.label()).clicked() {
+                            spec.order = o.clone();
+                            spec.by_value = false;
+                        }
+                    }
+                    if ui.selectable_label(spec.by_value, "By value").clicked() {
+                        spec.by_value = true;
+                    }
             });
             add(ui, "Order", rects, r.response.rect);
-            ui.end_row();
+            });
             if spec.kind == ChartKind::Donut {
                 // a donut draws every part; "Group small parts" keeps the N largest and puts the rest in "Other"
-                ui.label("Group small parts");
-                ui.horizontal(|ui| {
-                    let r = crate::ui::kit::controls::combo::from_id_salt("chart_donut_group").width(theme::CHART_COMBO_NARROW_W).selected_text(if spec.donut_top.is_some() { "Top N + Other" } else { "Off" }).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut spec.donut_top, None, "Off");
-                        if ui.selectable_label(spec.donut_top.is_some(), "Top N + Other").clicked() && spec.donut_top.is_none() {
-                            spec.donut_top = Some(4);
+                flow.cell(ui, "Group small parts", |ui| {
+                    ui.horizontal(|ui| {
+                        let r = crate::ui::kit::controls::combo::from_id_salt("chart_donut_group").width(ui.available_width()).selected_text(if spec.donut_top.is_some() { "Top N + Other" } else { "Off" }).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut spec.donut_top, None, "Off");
+                            if ui.selectable_label(spec.donut_top.is_some(), "Top N + Other").clicked() && spec.donut_top.is_none() {
+                                spec.donut_top = Some(4);
+                            }
+                        });
+                        add(ui, "Group small parts", rects, r.response.rect);
+                        if let Some(n) = spec.donut_top.as_mut() {
+                            let r = ui.add(egui::DragValue::new(n).range(2..=12).speed(0.2)); // not a size: a drag speed
+                            add(ui, "Group N", rects, r.rect);
                         }
-                    });
-                    add(ui, "Group small parts", rects, r.response.rect);
-                    if let Some(n) = spec.donut_top.as_mut() {
-                        let r = ui.add(egui::DragValue::new(n).range(2..=12).speed(0.2)); // not a size: a drag speed
-                        add(ui, "Group N", rects, r.rect);
-                    }
                 });
-                ui.end_row();
+                });
             } else {
-                ui.label("Top N");
-                let r = ui.add(egui::DragValue::new(&mut spec.top_n).range(1..=500).speed(0.2)); // not a size: a drag speed
-                add(ui, "Top N", rects, r.rect);
-                ui.end_row();
+                flow.cell(ui, "Top N", |ui| {
+                    let r = ui.add(egui::DragValue::new(&mut spec.top_n).range(1..=500).speed(0.2)); // not a size: a drag speed
+                    add(ui, "Top N", rects, r.rect);
+                });
             }
-            ui.label("Scale");
-            let r = crate::ui::kit::controls::combo::from_id_salt("chart_scale").width(theme::CHART_COMBO_NARROW_W).selected_text(spec.scale.label()).show_ui(ui, |ui| {
-                for s in ChartScale::all() {
-                    ui.selectable_value(&mut spec.scale, *s, s.label());
-                }
+            flow.cell(ui, "Scale", |ui| {
+                let r = crate::ui::kit::controls::combo::from_id_salt("chart_scale").width(ui.available_width()).selected_text(spec.scale.label()).show_ui(ui, |ui| {
+                    for s in ChartScale::all() {
+                        ui.selectable_value(&mut spec.scale, *s, s.label());
+                    }
             });
             add(ui, "Scale", rects, r.response.rect);
-            ui.end_row();
-            ui.label("");
-            let b = ui.add_enabled(self.chart.data.is_some(), egui::Button::new("Open chart data as tab"));
-            add(ui, "Open chart data as tab", rects, b.rect);
-            ui.end_row();
-            if b.clicked() {
-                acts.open_tab = true;
-            }
-            ui.label("View");
-            ui.horizontal(|ui| {
-                let b = ui.selectable_label(show_table, "Table");
-                add(ui, "Table", rects, b.rect);
-                if b.clicked() {
-                    show_table = !show_table;
-                }
-                let b = ui.add_enabled(self.chart.data.is_some(), egui::Button::new("Chart tab"));
-                add(ui, "Open as chart tab", rects, b.rect);
-                if b.clicked() {
-                    acts.open_chart_tab = true;
+            });
+            flow.cell(ui, "View", |ui| {
+                    let places = crate::ui::kit::buttons::segments(ui, &mut show_table, &[(false, "Chart"), (true, "Table")]);
+                    for (name, r) in ["Chart", "Table"].into_iter().zip(places) {
+                        add(ui, name, rects, r);
+                    }
+            });
+            flow.end(ui);
+            ui.horizontal_wrapped(|ui| {
+                let ready = self.chart.data.is_some();
+                let b = theme::xs_button_if(ui, "Open chart data as tab", ready);
+                add(ui, "Open chart data as tab", rects, b.rect);
+                acts.open_tab |= b.clicked();
+                // (in the chart window this is its main button)
+                if self.active_tool != ActiveToolModal::ChartBuilder {
+                    let b = theme::xs_button_if(ui, "Open as chart tab", ready);
+                    add(ui, "Open as chart tab", rects, b.rect);
+                    acts.open_chart_tab |= b.clicked();
                 }
             });
-            ui.end_row();
         });
         rects.controls = Some(controls.response.rect);
         self.chart.show_table = show_table;
@@ -935,13 +854,15 @@ impl MicroParquetApp {
         let avail = tab.available_columns();
         let numeric: Vec<String> = tab.cached_slice.get_columns().iter().filter(|c| is_number_type(c.dtype())).map(|c| c.name().to_string()).collect();
         let mut spec = self.chart.spec.clone();
+        kit::gap(ui);
+        kit::label(ui, "Save and export");
         ui.horizontal(|ui| {
-            let b = ui.add_enabled(self.chart.data.is_some(), egui::Button::new("Save chart\u{2026}"));
+            let b = theme::xs_button_if(ui, "Save chart\u{2026}", self.chart.data.is_some());
             rects.fields.push(("Save chart".to_string(), b.rect));
             if b.clicked() {
                 self.open_chart_save();
             }
-            let b = ui.button("Open saved chart\u{2026}");
+            let b = theme::xs_button(ui, "Open saved chart\u{2026}");
             rects.fields.push(("Open saved chart".to_string(), b.rect));
             if b.clicked() {
                 self.open_chart_open();
@@ -949,23 +870,23 @@ impl MicroParquetApp {
         });
         ui.horizontal_wrapped(|ui| {
             let ready = self.chart.data.is_some() && !self.chart.busy;
-            let b = ui.add_enabled(ready, egui::Button::new("Export to HTML\u{2026}"));
+            let b = theme::xs_button_if(ui, "Export to HTML\u{2026}", ready);
             rects.fields.push(("Export to HTML".to_string(), b.rect));
             if b.clicked() {
                 self.chart_export_html();
             }
-            let b = ui.add_enabled(ready, egui::Button::new("Export to Excel\u{2026}"));
+            let b = theme::xs_button_if(ui, "Export to Excel\u{2026}", ready);
             rects.fields.push(("Export to Excel".to_string(), b.rect));
             if b.clicked() {
                 self.chart_export_xlsx();
             }
-            let b = ui.add_enabled(ready, egui::Button::new("Preview in browser"));
+            let b = theme::xs_button_if(ui, "Preview in browser", ready);
             rects.fields.push(("Preview in browser".to_string(), b.rect));
             if b.clicked() {
                 let open = !self.chart.no_browser;
                 self.chart_preview_in_browser(open);
             }
-            let b = ui.add_enabled(ready, egui::Button::new("Copy as Python"));
+            let b = theme::xs_button_if(ui, "Copy as Python", ready);
             rects.fields.push(("Copy as Python".to_string(), b.rect));
             if b.clicked() {
                 self.chart_copy_as_python(ui.ctx());
@@ -983,13 +904,15 @@ impl MicroParquetApp {
     }
 
     /// The title line (what was calculated), then the chart or its table (or why there is none).
-    fn chart_plot_area(&mut self, ui: &mut egui::Ui, rects: &mut ChartRects) {
+    /// `room` is the height it may take; without it the chart is as tall as the side panel's charts.
+    fn chart_plot_area(&mut self, ui: &mut egui::Ui, rects: &mut ChartRects, room: Option<f32>) {
+        let top = ui.cursor().top();
         let tk = *theme::tokens(self.dark_mode);
         let mut new_map: Option<micro_parquet::charts::colours::ColourMap> = None;
         let mut labels_dont_fit = false;
         let mut switch_horizontal: Option<ChartSpec> = None;
         let scale = self.chart_scale(&self.chart.spec);
-        let unit = scale.as_ref().map(scale_word).filter(|u| !u.is_empty()).map(str::to_string);
+        let unit = scale.as_ref().map(scale_word).filter(|u| !u.is_empty());
         let mut crumb: Option<usize> = None;
         let mut chart_action: Option<crate::ui::chart_render::ChartAction> = None;
         self.drill_rects.clear();
@@ -1009,7 +932,7 @@ impl MicroParquetApp {
                     let opts = micro_parquet::charts::layout::LayoutOpts { dark: self.dark_mode, divisor: scale.map(|s| s.divisor).unwrap_or(1.0), decimals: self.global_decimals, unit: String::new(), bare: true, colours: None };
                     crate::ui::chart_render::show_table(ui, d, &opts);
                 } else {
-                    let (plot, map, dont_fit, action) = self.draw_chart_plot(ui, d, scale);
+                    let (plot, map, dont_fit, action) = self.draw_chart_plot(ui, d, scale, room.map(|h| h - (ui.cursor().top() - top)));
                     chart_action = action;
                     rects.plot = Some(plot);
                     new_map = Some(map);
@@ -1095,7 +1018,7 @@ impl MicroParquetApp {
             dark: false,
             divisor: scale.map(|s| s.divisor).unwrap_or(1.0),
             decimals: self.global_decimals,
-            unit: scale.as_ref().map(scale_word).unwrap_or("").to_string(),
+            unit: scale.as_ref().map(scale_word).unwrap_or_default(),
             bare: false,
             colours: Some(self.chart.spec.colour_map.clone()),
         };
@@ -1240,9 +1163,9 @@ impl MicroParquetApp {
     /// studio opens with it, every setting still editable); with several (or no) fitting templates the
     /// gallery's "Banking templates" is shown.
     pub(crate) fn chart_this_result(&mut self) {
-        // Q3b: in the new shell a plain table (not a tool's result) is charted as a new visual of it, on the Visuals page; before,
+        // Q3b: a plain table (not a tool's result) is charted as a new visual of it, on the Visuals page; before,
         // the button was dimmed there and did nothing
-        if self.use_shell6_rail && !self.active_is_result_tab() {
+        if !self.active_is_result_tab() {
             self.new_visual();
             return;
         }
@@ -1259,7 +1182,7 @@ impl MicroParquetApp {
                 [] => {
                     self.chart_attach_tab();
                     self.open_chart_builder();
-                    self.status_message = "No banking template fits this tab, so the studio is open on it. Charts \u{25b8} New chart \u{25b8} Banking templates lists them.".to_string();
+                    self.status_message = "No banking template fits this tab, so the studio is open on it. + New Visual \u{25b8} All charts \u{25b8} Banking templates lists them.".to_string();
                 }
                 _ => self.open_chart_gallery(),
             }
@@ -1373,12 +1296,12 @@ impl MicroParquetApp {
     /// The chart: drawn by the Phase 7 renderer (`chart_render`) in the quick-chart layout (plot and
     /// legend; the title line and notes above are the Phase 6 ones). Returns the chart's rectangle and
     /// the colour map with every series in it, which the caller stores in the spec.
-    fn draw_chart_plot(&self, ui: &mut egui::Ui, d: &ChartData, scale: Option<MoneyScale>) -> (egui::Rect, micro_parquet::charts::colours::ColourMap, bool, Option<crate::ui::chart_render::ChartAction>) {
+    fn draw_chart_plot(&self, ui: &mut egui::Ui, d: &ChartData, scale: Option<MoneyScale>, height: Option<f32>) -> (egui::Rect, micro_parquet::charts::colours::ColourMap, bool, Option<crate::ui::chart_render::ChartAction>) {
         let opts = micro_parquet::charts::layout::LayoutOpts {
             dark: self.dark_mode,
             divisor: scale.map(|s| s.divisor).unwrap_or(1.0),
             decimals: self.global_decimals,
-            unit: scale.as_ref().map(scale_word).unwrap_or("").to_string(),
+            unit: scale.as_ref().map(scale_word).unwrap_or_default(),
             bare: false,
             colours: Some(self.chart.spec.colour_map.clone()),
         };
@@ -1394,7 +1317,9 @@ impl MicroParquetApp {
             &shown
         };
         let drill = self.studio_drill_ctx();
-        let out = crate::ui::chart_render::show_chart_with(ui, egui::Id::unique("chart_plot"), data, &opts, None, Some(&drill));
+        let floor = (theme::CHART_MIN_H * data.spec.panels.len().max(1) as f32).min(theme::CHART_MAX_H);
+        let height = height.map(|h| h.max(floor));
+        let out = crate::ui::chart_render::show_chart_with(ui, egui::Id::unique("chart_plot"), data, &opts, height, Some(&drill));
         let plot = out.layout.panels.first().map(|p| p.plot).unwrap_or(out.rect);
         (plot, out.layout.colour_map.clone(), out.layout.labels_dont_fit, out.action)
     }

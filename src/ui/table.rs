@@ -202,7 +202,7 @@ pub(crate) fn copy_menu_items(ui: &mut egui::Ui, action: &mut Option<GridAction>
     for (label, kind, tip) in [
         ("Copy", CopyKind::Plain, "Plain numbers in the unit shown, the unit in the header, tab-separated (Ctrl+C)"),
         ("Copy as shown", CopyKind::AsShown, "The text of the cells, with thousands separators and units"),
-        ("Copy raw (BDT)", CopyKind::Raw, "The stored numbers, unscaled"),
+        ("Copy raw", CopyKind::Raw, "The stored numbers, unscaled"),
     ] {
         if ui.button(label).on_hover_text(tip).clicked() {
             *action = Some(GridAction::Copy(kind));
@@ -712,140 +712,6 @@ impl MicroParquetApp {
         action
     }
 
-    /// Filter chip bar (one chip per filter step) with the paging controls on the right.
-    pub(crate) fn render_filter_bar(&mut self, ui: &mut egui::Ui) {
-        let tk = *theme::tokens(self.dark_mode);
-        let mut remove_cond: Option<(usize, usize)> = None;
-        let mut edit_step: Option<usize> = None;
-        let mut add_condition = false;
-        let mut page_prev = false;
-        let mut page_next = false;
-        let mut page_first = false;
-        let mut ctrl_changed = false;
-        let mut picked_ctrl: Option<String> = None;
-        if let Some(tab) = self.tabs.get_mut(self.active_tab) {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(theme::semibold("Filters").size(theme::TEXT_SMALL).color(tk.muted));
-                for (i, step) in tab.steps.iter().enumerate() {
-                    let Some((conds, join, keep)) = step.as_filter_group() else {
-                        continue;
-                    };
-                    for (j, c) in conds.iter().enumerate() {
-                        if j > 0 {
-                            ui.label(egui::RichText::new(join.label()).size(theme::TEXT_SMALL).color(tk.muted));
-                        }
-                        let text = if keep { c.describe() } else { format!("delete: {}", c.describe()) };
-                        let (clicked, removed) = theme::chip(ui, &text);
-                        if clicked {
-                            edit_step = Some(i);
-                        }
-                        if removed {
-                            remove_cond = Some((i, j));
-                        }
-                    }
-                }
-                if ui
-                    .add(
-                        egui::Button::new(egui::RichText::new("+ Add condition").size(theme::TEXT_SMALL).color(tk.ink2))
-                            .fill(egui::Color32::TRANSPARENT)
-                            .stroke(theme::line(tk.border))
-                            .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_CHIP)),
-                    )
-                    .clicked()
-                {
-                    add_condition = true;
-                }
-
-                // R6: the paging and the control column go to a row of their own when they do not fit beside the filters
-                // (their width is the one the last frame drew), so nothing is drawn over "Filters" in a narrow panel
-                let right_id = egui::Id::unique("filter_bar_right_w");
-                let right_w: f32 = ui.ctx().data(|d| d.get_temp(right_id)).unwrap_or(0.0);
-                if right_w > 0.0 && ui.available_size_before_wrap().x < right_w {
-                    ui.end_row();
-                }
-                // still too narrow on a row of its own: the two labels go (the boxes keep them as hover text)
-                let compact = right_w > 0.0 && ui.available_width() < right_w;
-                let used = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let can_next = tab.viewport_offset + tab.viewport_limit < tab.total_rows;
-                    if ui.add_enabled(can_next, egui::Button::new(theme::ph::CARET_RIGHT)).on_hover_text("Next page").clicked() {
-                        page_next = true;
-                    }
-                    if ui.add_enabled(tab.viewport_offset > 0, egui::Button::new(theme::ph::CARET_LEFT)).on_hover_text("Previous page").clicked() {
-                        page_prev = true;
-                    }
-                    if ui.add_enabled(tab.viewport_offset > 0, egui::Button::new(theme::ph::SKIP_BACK)).on_hover_text("First page").clicked() {
-                        page_first = true;
-                    }
-                    ui.label(
-                        egui::RichText::new(micro_parquet::table_layout::format_row_range(
-                            tab.slice_offset + 1,
-                            (tab.slice_offset + tab.cached_slice.height()).min(tab.total_rows),
-                            tab.total_rows,
-                        ))
-                        .family(egui::FontFamily::Monospace)
-                        .size(theme::TEXT_MONO)
-                        .color(tk.ink),
-                    );
-                    if !compact {
-                        ui.label(egui::RichText::new("Rows").color(tk.muted));
-                    }
-                    ui.separator();
-                    let current_ctrl = tab.control_col.clone().unwrap_or_else(|| "None".to_string());
-                    let combo = crate::ui::kit::controls::combo::from_id_salt("ctrl_col_selector")
-                        .selected_text(current_ctrl)
-                        .show_ui(ui, |ui| {
-                            for col_series in tab.cached_slice.get_columns() {
-                                let cname = col_series.name().to_string();
-                                let on = tab.control_col.as_deref() == Some(cname.as_str());
-                                if ui.selectable_label(on, &cname).clicked() {
-                                    picked_ctrl = Some(cname);
-                                }
-                            }
-                        });
-                    if compact {
-                        combo.response.on_hover_text("Control column");
-                    } else {
-                        ui.label(egui::RichText::new("Control column").color(tk.muted));
-                    }
-                    ui.min_rect().width()
-                });
-                if !compact {
-                    ui.ctx().data_mut(|d| d.insert_temp(right_id, used.inner + theme::SPACE_S));
-                }
-            });
-        }
-        if let Some(c) = picked_ctrl {
-            ctrl_changed = self.set_control_column(Some(c));
-        }
-        let mut refresh = ctrl_changed;
-        if let Some(tab) = self.tabs.get_mut(self.active_tab) {
-            if page_first {
-                tab.viewport_offset = 0;
-                refresh = true;
-            }
-            if page_prev {
-                tab.viewport_offset = tab.viewport_offset.saturating_sub(tab.viewport_limit);
-                refresh = true;
-            }
-            if page_next && tab.viewport_offset + tab.viewport_limit < tab.total_rows {
-                tab.viewport_offset += tab.viewport_limit;
-                refresh = true;
-            }
-        }
-        if let Some((i, j)) = remove_cond {
-            self.remove_filter_condition(i, j);
-        }
-        if let Some(i) = edit_step {
-            self.open_filter_editor(Some(i), false);
-        } else if add_condition {
-            self.open_filter_editor_to_add();
-        }
-        if refresh {
-            self.refresh_active_tab(ctrl_changed);
-        }
-        ui.add_space(theme::SPACE_M);
-    }
-
     pub(crate) fn render_table_area(&mut self, ui: &mut egui::Ui) {
         // While a refresh runs, the last good page stays on screen, dimmed.
         let updating = self
@@ -922,8 +788,8 @@ impl MicroParquetApp {
                         let drawn = tab.steps.iter().rev().find_map(|s| s.as_pivot_spec()).map(|s| s.display).unwrap_or_default();
                         nested_grid::render_nested_grid(ui, nv, &tab.col_formats, self.num_format, self.global_decimals, tab.id, rows_ui.as_ref(), drawn.data_bars, drawn.heatmap)
                     }
-                    // v6 D6: the new shell draws the prototype's ruled grid
-                    None if self.use_shell6_rail => crate::ui::v6::data_grid::render_grid6(
+                    // v6 D6: the prototype's ruled grid
+                    None => crate::ui::v6::data_grid::render_grid6(
                         ui,
                         &crate::ui::v6::data_grid::Grid6 {
                             // slice-ok: the grid draws the page on screen
@@ -945,19 +811,6 @@ impl MicroParquetApp {
                         },
                         self.dark_mode,
                     ),
-                    None => Self::render_data_grid(
-                        ui,
-                        // slice-ok: the grid draws the page on screen
-                        &tab.cached_slice,
-                        &tab.col_formats,
-                        tab.slice_offset,
-                        self.num_format,
-                        self.global_decimals,
-                        tab.id,
-                        self.selected_column.as_deref(),
-                        &marks,
-                        if self.show_summary_row { Some(&view) } else { None },
-                    ),
                 };
             });
         }
@@ -973,10 +826,8 @@ impl MicroParquetApp {
             None => {}
         }
         // Q3b: the v6 grid's column menu (▾ or right-click on a heading)
-        if self.use_shell6_rail {
-            if let Some((id, sorted)) = self.tabs.get(self.active_tab).map(|t| (t.id, !sort_marks(&t.steps).is_empty())) {
-                self.render_column_menu(ui.ctx(), id, sorted);
-            }
+        if let Some((id, sorted)) = self.tabs.get(self.active_tab).map(|t| (t.id, !sort_marks(&t.steps).is_empty())) {
+            self.render_column_menu(ui.ctx(), id, sorted);
         }
     }
 }

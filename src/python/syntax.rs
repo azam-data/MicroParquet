@@ -8,7 +8,7 @@ pub(crate) const KEYWORDS: &[&str] = &[
     "finally", "raise", "lambda", "class", "pass", "break", "continue", "yield", "global", "assert", "del",
 ];
 /// The prototype's function list.
-const FUNCTIONS: &[&str] = &["pl", "col", "sum", "round", "alias", "group_by", "agg", "sort", "with_columns", "len", "output", "table"];
+pub(crate) const FUNCTIONS: &[&str] = &["pl", "col", "sum", "round", "alias", "group_by", "agg", "sort", "with_columns", "len", "output", "table"];
 
 /// The pieces of `text` with what each one is, in order, covering the whole text.
 pub fn tokens(text: &str) -> Vec<(usize, usize, Tok)> {

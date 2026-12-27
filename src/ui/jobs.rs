@@ -106,7 +106,10 @@ impl MicroParquetApp {
                         self.drop_pending_export();
                         self.status_message = format!("Export stopped: could not check the Text columns: {}", msg);
                     }
-                    JobKind::Load => self.status_message = format!("Pipeline error: {}", msg),
+                    JobKind::Load => {
+                        self.status_message = format!("Pipeline error: {}", msg);
+                        self.split_table_failed(r.key.scope, &msg);
+                    }
                     JobKind::PivotPreview => self.pivot_preview_failed(msg),
                     JobKind::PivotValues => {
                         if self.sort_lists.fill_wait.take().is_some() {
@@ -358,12 +361,14 @@ impl MicroParquetApp {
                     tab.summary.entry(name).or_insert(spec);
                 }
                 let explore_now = self.pending_explore.remove(&tab.id);
+                let before = self.tabs.get(self.active_tab).map(|t| t.id);
                 self.tabs.push(tab);
                 self.active_tab = self.tabs.len() - 1;
                 if explore_now {
                     self.explore_tab(self.active_tab);
                 }
                 self.init_tool_defaults_from_active_tab();
+                let opened = self.tabs[self.active_tab].id;
                 // a visual says what was made ("Added 'Visual 1': ..."), not how many rows its table has
                 let said = self.chart_tabs.contains_key(&self.tabs[self.active_tab].id) && self.status_message != crate::ui::tabs::LOADING;
                 if !said {
@@ -375,6 +380,13 @@ impl MicroParquetApp {
                 self.submit_summary(self.active_tab);
                 self.submit_step_counts(self.active_tab);
                 self.submit_nested(self.active_tab);
+                self.notebook_table_ready(opened);
+                self.split_table_ready(opened);
+                // a visual whose closed table was reopened from it stays the one on screen
+                let visual = before.filter(|id| self.chart_tabs.get(id).is_some_and(|i| i.source_tab == Some(opened)));
+                if let Some(i) = visual.and_then(|id| self.tab_position(id)) {
+                    self.active_tab = i;
+                }
             }
             JobOutput::Profile(tab_id, distinct, columns) => {
                 // a newer request (or a refresh) replaced the entry: its own result follows

@@ -68,6 +68,7 @@ pub fn home_view(id: CommandId) -> Option<View> {
         | I::DirectConvert
         | I::Batch
         | I::Stack
+        | I::SplitTables
         | I::SaveMacro
         | I::LoadMacro
         | I::LoadMacroNewTab
@@ -131,171 +132,18 @@ pub fn workflow_of(id: CommandId) -> &'static str {
 
 // ------------------------------------------------------------------------------------------------- the bar
 
-/// The menus under the view's toolbar buttons.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum MenuKind {
-    /// Data view: clean and reshape the table.
-    Prepare,
-    /// Data view: the single-table banking tools and the data checks.
-    Analyse,
-    /// Data view: write the table out.
-    ShareData,
-    /// Report view: charts.
-    Visualise,
-    /// Report view: write the charts, pivots and pages out.
-    ShareReport,
-    /// R7: the new shell's first toolbar menu (the old File menu): projects, direct convert, quit.
-    Project,
-}
-
-impl MenuKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            MenuKind::Prepare => "Prepare",
-            MenuKind::Analyse => "Analyse",
-            MenuKind::ShareData | MenuKind::ShareReport => "Share",
-            MenuKind::Visualise => "Visualise",
-            MenuKind::Project => "Projects",
-        }
-    }
-}
-
-/// One line of a menu.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum MenuEntry {
-    Cmd(CommandId),
-    /// A sub-menu: its name and the commands in it.
-    Sub(&'static str, Vec<CommandId>),
-    Separator,
-}
-
-/// What a menu lists, in order.
-pub fn menu_entries(kind: MenuKind) -> Vec<MenuEntry> {
-    use CommandId as I;
-    #[cfg(feature = "banking")]
-    use MenuEntry::{Cmd, Separator, Sub};
-    #[cfg(not(feature = "banking"))]
-    use MenuEntry::{Cmd, Separator};
-    match kind {
-        MenuKind::Prepare => vec![
-            Cmd(I::Conditional),
-            Cmd(I::CleanBreaks),
-            Cmd(I::SplitDate),
-            Cmd(I::Normaliser),
-            Cmd(I::JoinTabs),
-            Separator,
-            Cmd(I::Undo),
-            Cmd(I::Redo),
-            Cmd(I::CopyTable),
-            Separator,
-            Cmd(I::SaveMacro),
-            Cmd(I::LoadMacro),
-            Cmd(I::LoadMacroNewTab),
-        ],
-        MenuKind::Analyse => {
-            #[cfg(feature = "banking")]
-            {
-                let mut sections: Vec<(&'static str, Vec<CommandId>)> = Vec::new();
-                for c in cmds::in_group(CommandGroup::Banking) {
-                    let name = cmds::banking_section(c.id).unwrap_or("Other");
-                    match sections.iter_mut().find(|(n, _)| *n == name) {
-                        Some((_, v)) => v.push(c.id),
-                        None => sections.push((name, vec![c.id])),
-                    }
-                }
-                let mut v: Vec<MenuEntry> = sections.into_iter().map(|(n, ids)| Sub(n, ids)).collect();
-                v.push(Separator);
-                v.push(Sub("Data checks", cmds::DATA_CHECKS.to_vec()));
-                v.push(Cmd(I::SavedRuns));
-                v
-            }
-            #[cfg(not(feature = "banking"))]
-            {
-                let mut v: Vec<MenuEntry> = cmds::in_group(CommandGroup::Banking).map(|c| Cmd(c.id)).collect();
-                v.push(Separator);
-                v.extend(cmds::DATA_CHECKS.iter().copied().map(Cmd));
-                v.push(Cmd(I::SavedRuns));
-                v
-            }
-        }
-        MenuKind::ShareData => vec![
-            Cmd(I::ExportParquet),
-            Cmd(I::ExportCsv),
-            Cmd(I::ExportXlsx),
-            #[cfg(feature = "banking")]
-            Cmd(I::ExportCl1),
-            Cmd(I::ExportPdf),
-            Cmd(I::ExportSplit),
-            Cmd(I::PythonExport),
-            Separator,
-            Cmd(I::ParquetArchive),
-            Cmd(I::ParquetSnappy),
-        ],
-        MenuKind::Project => vec![
-            Cmd(I::ProjectNew),
-            Cmd(I::ProjectOpen),
-            Cmd(I::ProjectRecent),
-            Cmd(I::ProjectSave),
-            Cmd(I::ProjectSaveAs),
-            Cmd(I::ProjectClose),
-            Cmd(I::ProjectNextMonth),
-            Separator,
-            Cmd(I::DirectConvert),
-            Separator,
-            Cmd(I::Quit),
-        ],
-        MenuKind::Visualise => vec![Cmd(I::ChartNew), Cmd(I::ChartThis), Cmd(I::ChartOpenSaved), Cmd(I::ChartBook)],
-        MenuKind::ShareReport => vec![Cmd(I::ExportChartHtml), Cmd(I::ExportChartXlsx), Cmd(I::ExportXlsx), Cmd(I::ExportPdf), Separator, Cmd(I::ExportTabPptx), Cmd(I::Dashboard)],
-    }
-}
-
-/// An item of a view's toolbar: a button for a command, or a menu.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum BarItem {
-    Cmd(CommandId),
-    Menu(MenuKind),
-}
-
-/// A toolbar item and the group it is drawn in (groups are separated by a thin line).
-pub type BarEntry = (BarItem, usize);
-
-/// The toolbar of a view, in drawing order. Buttons fold from the right into "»" when the window is narrow.
-pub fn view_bar(view: View) -> Vec<BarEntry> {
-    use BarItem::{Cmd, Menu};
-    use CommandId as I;
-    match view {
-        View::Data => {
-            // the menus come right after the file buttons, so a narrow window folds the buttons that have a shortcut elsewhere first
-            let mut v: Vec<BarEntry> = crate::commands::TOOLBAR_BUTTONS_FILE.iter().map(|id| (Cmd(*id), 0)).collect();
-            v.push((Menu(MenuKind::Prepare), 1));
-            v.push((Menu(MenuKind::Analyse), 1));
-            v.push((Menu(MenuKind::ShareData), 1));
-            v.extend(crate::commands::TOOLBAR_BUTTONS_TRANSFORM.iter().map(|id| (Cmd(*id), 2)));
-            v.push((Cmd(I::ToggleChart), 3));
-            v.push((Cmd(I::SendToReport), 3));
-            v
-        }
-        View::Report => vec![
-            (Menu(MenuKind::Visualise), 0),
-            (Cmd(I::ToggleChart), 0),
-            (Cmd(I::Pivot), 1),
-            (Menu(MenuKind::ShareReport), 2),
-            (Cmd(I::ToggleAnalytics), 3),
-        ],
-        View::Dashboard => vec![],
-        View::Model => vec![(Cmd(I::ModelSetup), 0), (Cmd(I::ModelLinks), 1), (Cmd(I::ModelKeyCheck), 1), (Cmd(I::ModelCalendar), 1), (Cmd(I::ModelAsOf), 1), (Cmd(I::ModelMeasures), 1)],
-    }
-}
+/// The label of the top bar's Projects menu.
+pub const PROJECT_MENU_LABEL: &str = "Projects";
+/// What the Projects menu lists, in order; a line separates the groups.
+pub const PROJECT_MENU: &[&[CommandId]] = &[
+    &[CommandId::ProjectNew, CommandId::ProjectOpen, CommandId::ProjectRecent, CommandId::ProjectSave, CommandId::ProjectSaveAs, CommandId::ProjectClose, CommandId::ProjectNextMonth],
+    &[CommandId::DirectConvert],
+    &[CommandId::Quit],
+];
 
 /// v6 S1: the commands of the top bar: the Projects menu, Save, Undo and Redo, the theme and the settings menu.
 pub fn shell_top_bar_commands() -> Vec<CommandId> {
-    let mut v: Vec<CommandId> = menu_entries(MenuKind::Project)
-        .into_iter()
-        .filter_map(|e| match e {
-            MenuEntry::Cmd(id) => Some(id),
-            _ => None,
-        })
-        .collect();
+    let mut v: Vec<CommandId> = PROJECT_MENU.concat();
     v.extend([CommandId::ProjectSave, CommandId::Undo, CommandId::Redo, CommandId::ToggleTheme, CommandId::Settings, CommandId::About]);
     v
 }
@@ -303,7 +151,7 @@ pub fn shell_top_bar_commands() -> Vec<CommandId> {
 /// v6 M1: the set-up commands the Model page reaches: New Connection and the link cards (Links), Open key check…, Calendar set-up…,
 /// the as-of box and the six set-up steps (each opens its step), Step-by-step set-up….
 /// v6 V1: the commands the Visuals page's toolbar and inspector reach (its Export menu and "More charts…", the gallery).
-pub const VISUALS_PAGE_COMMANDS: [CommandId; 5] = [CommandId::ExportChartHtml, CommandId::ExportChartXlsx, CommandId::ExportTabPptx, CommandId::ChartBook, CommandId::ChartNew];
+pub const VISUALS_PAGE_COMMANDS: [CommandId; 6] = [CommandId::ExportChartHtml, CommandId::ExportChartXlsx, CommandId::ExportTabPptx, CommandId::ChartBook, CommandId::ChartNew, CommandId::DesignGallery];
 pub const MODEL_PAGE_COMMANDS: [CommandId; 6] = [CommandId::ModelSetup, CommandId::ModelLinks, CommandId::ModelKeyCheck, CommandId::ModelCalendar, CommandId::ModelAsOf, CommandId::ModelMeasures];
 
 /// The nine rail pages as commands, in rail order (v6 S4: the search can take you to every page).
@@ -335,9 +183,6 @@ pub fn shell_reachable_commands() -> Vec<CommandId> {
     v
 }
 
-/// The items of the Settings menu (the menu also holds the zoom, toolbar and side-panel choices, which are not commands).
-pub const SETTINGS_MENU: &[CommandId] = &[CommandId::Settings, CommandId::ToggleTheme];
-
 /// Commands that have no button or menu entry: they are found with Ctrl+K and set in the Settings dialog (Units & numbers, Display).
 pub const SETTINGS_ONLY: &[CommandId] = &[
     CommandId::ScaleCrore,
@@ -359,35 +204,6 @@ pub const SETTINGS_ONLY: &[CommandId] = &[
     CommandId::CalendarSettings,
     CommandId::HouseColours,
 ];
-
-/// Every command a person can reach without Ctrl+K: the File, Settings and Help menus, each view's toolbar and its menus.
-pub fn reachable_commands() -> Vec<CommandId> {
-    let mut v: Vec<CommandId> = Vec::new();
-    v.extend(cmds::in_group(CommandGroup::File).map(|c| c.id));
-    v.extend_from_slice(SETTINGS_MENU);
-    v.extend(cmds::in_group(CommandGroup::Help).map(|c| c.id));
-    v.extend(GO_COMMANDS);
-    v.extend([CommandId::ImportPdf, CommandId::AutoExplore, CommandId::WhatsNew]);
-    // v6 D1: the Data ribbon of the new shell
-    v.extend(crate::ribbon::reachable_commands());
-    for view in View::ALL {
-        for (item, _) in view_bar(view) {
-            match item {
-                BarItem::Cmd(id) => v.push(id),
-                BarItem::Menu(m) => {
-                    for e in menu_entries(m) {
-                        match e {
-                            MenuEntry::Cmd(id) => v.push(id),
-                            MenuEntry::Sub(_, ids) => v.extend(ids),
-                            MenuEntry::Separator => {}
-                        }
-                    }
-                }
-            }
-        }
-    }
-    v
-}
 
 // ------------------------------------------------------------------------------------------------- settings
 
@@ -579,7 +395,6 @@ pub fn first_open_step(steps: &[StepInfo]) -> ModelStep {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum HintAction {
     Run(CommandId),
-    Go(View),
     /// A dashboard in the project (made when there is none).
     NewDashboard,
 }
@@ -606,10 +421,6 @@ pub struct Hint {
 pub struct HintState {
     /// Tabs of the Data view.
     pub data_tabs: usize,
-    /// Tabs of the Report view.
-    pub report_tabs: usize,
-    pub project: bool,
-    pub dashboard: bool,
 }
 
 fn card(title: &'static str, body: &'static str, button: &'static str, action: HintAction) -> HintCard {
@@ -636,19 +447,6 @@ pub fn empty_hint(view: View, s: HintState) -> Option<Hint> {
                 card("Stack several files", "Months or branches in separate files, joined into one table", "Stack files\u{2026}", HintAction::Run(CommandId::Stack)),
                 card("Convert a folder", "Many CSV files to Parquet in one go", "Batch convert\u{2026}", HintAction::Run(CommandId::Batch)),
             ],
-        }),
-        View::Report if s.report_tabs == 0 => Some(Hint {
-            title: "Nothing in the report yet",
-            line: if s.data_tabs == 0 { "Open a file in the Data view first; then a pivot, a chart or a dashboard can be made from it." } else { "Make a pivot or a chart from your data, or send a table here as it is." },
-            cards: if s.data_tabs == 0 {
-                vec![card("Open a file", "Start in the Data view", "Go to Data", HintAction::Go(View::Data))]
-            } else {
-                vec![
-                    card("Pivot", "Group and total the table in the Data view", "New pivot\u{2026}", HintAction::Run(CommandId::Pivot)),
-                    card("Chart", "Bars, lines, waterfall and banking templates", "New chart\u{2026}", HintAction::Run(CommandId::ChartNew)),
-                    card("Send a table", "Show the table you are working on in the report", "Send to report", HintAction::Run(CommandId::SendToReport)),
-                ]
-            },
         }),
         _ => None,
     }
@@ -711,75 +509,6 @@ mod tests {
         assert!(!tab_in_view(View::Data, true, false, false) && tab_in_view(View::Report, true, false, false), "a chart tab is in the report only");
         assert!(tab_in_view(View::Data, false, false, true) && tab_in_view(View::Report, false, false, true), "a table sent to the report is in both");
         assert!(!tab_in_view(View::Model, false, true, true));
-    }
-
-    #[test]
-    fn no_command_is_lost() {
-        let reach: HashSet<CommandId> = reachable_commands().into_iter().chain(SETTINGS_ONLY.iter().copied()).collect();
-        for c in cmds::COMMANDS {
-            assert!(reach.contains(&c.id), "{:?} ({}) is on no menu or toolbar and not in the Settings dialog", c.id, c.title);
-        }
-    }
-
-    #[test]
-    fn a_menu_has_at_most_eight_top_level_entries_and_no_command_twice() {
-        for kind in [MenuKind::Prepare, MenuKind::Analyse, MenuKind::ShareData, MenuKind::Visualise, MenuKind::ShareReport] {
-            let entries = menu_entries(kind);
-            let mut seen = HashSet::new();
-            let mut top = 0;
-            for e in &entries {
-                match e {
-                    MenuEntry::Cmd(id) => {
-                        top += 1;
-                        assert!(seen.insert(*id), "{:?} twice in {:?}", id, kind);
-                    }
-                    MenuEntry::Sub(name, ids) => {
-                        top += 1;
-                        assert!(!ids.is_empty() && ids.len() <= 12, "{name}: {} entries", ids.len());
-                        for id in ids {
-                            assert!(seen.insert(*id), "{:?} twice in {:?}", id, kind);
-                        }
-                    }
-                    MenuEntry::Separator => {}
-                }
-            }
-            // (the Prepare and Share menus group their items with separators: about eight in a group, thirteen at most in all)
-            assert!(top <= 13, "{kind:?}: {top} entries");
-        }
-        assert!(menu_entries(MenuKind::Analyse).iter().filter(|e| !matches!(e, MenuEntry::Separator)).count() <= 8, "the Analyse menu is short: the long banking list is in sub-menus");
-    }
-
-    #[cfg(feature = "banking")]
-    #[test]
-    fn the_analyse_menu_keeps_the_banking_sections_in_order() {
-        let entries = menu_entries(MenuKind::Analyse);
-        let subs: Vec<&str> = entries.iter().filter_map(|e| if let MenuEntry::Sub(n, _) = e { Some(*n) } else { None }).collect();
-        assert_eq!(subs, vec!["Treasury & ALM", "Loans & credit", "Islamic window", "Reports", "Data checks"]);
-        // every banking command is in a sub-menu
-        for c in cmds::in_group(CommandGroup::Banking) {
-            assert!(entries.iter().any(|e| matches!(e, MenuEntry::Sub(_, ids) if ids.contains(&c.id))), "{:?}", c.id);
-        }
-    }
-
-    #[test]
-    fn each_view_bar_has_groups_in_order_and_commands_that_exist() {
-        for v in View::ALL {
-            let bar = view_bar(v);
-            // (the Dashboard view draws its own toolbar)
-            assert!(!bar.is_empty() || v == View::Dashboard, "{v:?}");
-            assert!(bar.windows(2).all(|w| w[0].1 <= w[1].1), "{v:?}: groups in order");
-            for (item, _) in &bar {
-                if let BarItem::Cmd(id) = item {
-                    assert!(cmds::command(*id).is_some(), "{id:?}");
-                }
-            }
-        }
-        // the Data bar keeps every button the old bar had, in the same order
-        let data: Vec<CommandId> = view_bar(View::Data).iter().filter_map(|(i, _)| if let BarItem::Cmd(id) = i { Some(*id) } else { None }).collect();
-        for id in cmds::toolbar_buttons() {
-            assert!(data.contains(&id), "{id:?}");
-        }
-        assert!(data.contains(&CommandId::SendToReport), "Send to report is on the Data bar");
     }
 
     #[test]
@@ -847,13 +576,8 @@ mod tests {
         let none = HintState::default();
         let data = empty_hint(View::Data, none).expect("an empty Data view has a hint");
         assert_eq!(data.cards.iter().map(|c| c.action).collect::<Vec<_>>(), vec![HintAction::Run(CommandId::OpenFile), HintAction::Run(CommandId::Stack), HintAction::Run(CommandId::Batch)]);
-        assert!(empty_hint(View::Data, HintState { data_tabs: 1, ..none }).is_none(), "a Data view with a table has no hint");
-        let rep = empty_hint(View::Report, none).expect("report");
-        assert_eq!(rep.cards[0].action, HintAction::Go(View::Data), "with no data the report points to the Data view");
-        let rep = empty_hint(View::Report, HintState { data_tabs: 2, ..none }).expect("report with data");
-        assert!(rep.cards.iter().any(|c| c.action == HintAction::Run(CommandId::SendToReport)));
-        assert!(empty_hint(View::Report, HintState { report_tabs: 1, ..none }).is_none());
-        assert!(empty_hint(View::Report, HintState { dashboard: true, ..none }).is_some(), "the dashboard is its own view: an empty Report still says what to do");
+        assert!(empty_hint(View::Data, HintState { data_tabs: 1 }).is_none(), "a Data view with a table has no hint");
+        assert!(empty_hint(View::Report, none).is_none(), "the Visuals and Report pages say it themselves");
         assert!(empty_hint(View::Dashboard, none).is_none(), "the Dashboard view has its own empty-page cards");
         assert!(empty_hint(View::Model, none).is_none(), "v6 M1: the Model page draws its tables and set-up, empty or not");
         for v in View::ALL {

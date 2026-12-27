@@ -5,6 +5,7 @@
 //! (docs/phase7-spec.md) is applied here: bars at most 24 px, 4 px rounded data-ends, 2 px gaps,
 //! one zero baseline, horizontal-only grids, selective labels with collision checks, the legend rules.
 
+pub use super::slice::SliceShape;
 use super::axis::{padded_floor, fit_text, nice_ticks, value_text, wrap_text, ValueKind, MINUS};
 use super::colours::{single_colour, Colour, ColourMap};
 use super::data::{collapse_series, heatmap, waterfall_from_data, ChartData, HeatFill, StepKind, WaterfallStep};
@@ -93,6 +94,28 @@ pub struct LText {
     pub angle: f32,
 }
 
+impl LText {
+    /// Where the upper left corner of a turned text `w` wide and `h` high is, before it is turned.
+    pub fn turned_corner(&self, w: f32, h: f32) -> Pos2 {
+        let (s, c) = self.angle.sin_cos();
+        let least = |a: f32, b: f32| a.min(0.0) + b.min(0.0);
+        self.rect.min - vec2(least(w * c, -h * s), least(w * s, h * c))
+    }
+
+    /// Where the baseline of a turned text starts.
+    pub fn turned_base(&self, w: f32, h: f32) -> Pos2 {
+        let (s, c) = self.angle.sin_cos();
+        self.turned_corner(w, h) + vec2(-s, c) * (self.pt * 0.95)
+    }
+
+    /// The size of a turned text, from the box around it: for the drawings that cannot measure text.
+    pub fn turned_size(&self) -> Vec2 {
+        let (s, c) = (self.angle.sin().abs(), self.angle.cos().abs());
+        let h = self.pt * 1.257;
+        vec2(if c > s { (self.rect.width() - h * s) / c } else { (self.rect.height() - h * c) / s }, h)
+    }
+}
+
 /// A label inside a stacked segment (Phase 8 W11), as the layout decided it: the renderers that cannot measure text (the HTML page,
 /// the workbook) read these decisions. A segment with no entry has no label (too small, or below the share asked for).
 #[derive(Clone, Debug, PartialEq)]
@@ -115,6 +138,10 @@ pub enum Prim {
     Line { a: Pos2, b: Pos2, w: f32, col: Color32 },
     /// Filled triangles (areas, donut slices): no anti-aliased seams.
     Tris { tris: Vec<[Pos2; 3]>, fill: Color32 },
+    /// A filled shape in exactly this colour: a see-through one is not shaded from top to bottom as an area chart is. `outline` is the
+    /// same shape by its edges (what is inside a hole's turn is left out), for the files that fill outlines by themselves; empty when
+    /// only the triangles are known.
+    Flat { tris: Vec<[Pos2; 3]>, outline: Vec<Vec<Pos2>>, fill: Color32 },
     /// A disc, with an optional ring (width, colour) outside it.
     Circle { c: Pos2, r: f32, fill: Color32, ring: Option<(f32, Color32)> },
     /// A circle outline (a breach ring).
@@ -131,17 +158,8 @@ pub enum MarkKind {
     Cell,
     Slice,
     Box,
-}
-
-/// The shape of a donut slice, for hit-testing by angle.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SliceShape {
-    pub centre: Pos2,
-    pub r_in: f32,
-    pub r_out: f32,
-    /// Radians, clockwise from 12 o'clock.
-    pub a0: f32,
-    pub a1: f32,
+    /// A piece of a shape that is no box: the pointer reads it, and no frame is drawn round it.
+    Region,
 }
 
 /// A thing the pointer can hover: its rectangle and what its tooltip says.
@@ -619,6 +637,7 @@ impl ChartLayout {
                 Prim::Rect { rect, fill, round } => json!({"k": "rect", "r": rc(*rect), "fill": col(*fill), "round": round}),
                 Prim::Line { a, b, w, col: c } => json!({"k": "line", "a": pt(*a), "b": pt(*b), "w": w, "col": col(*c)}),
                 Prim::Tris { tris, fill } => json!({"k": "tris", "tris": tris.iter().map(|t| json!([pt(t[0]), pt(t[1]), pt(t[2])])).collect::<Vec<_>>(), "fill": col(*fill)}),
+                Prim::Flat { tris, fill, .. } => json!({"k": "flat", "tris": tris.iter().map(|t| json!([pt(t[0]), pt(t[1]), pt(t[2])])).collect::<Vec<_>>(), "fill": col(*fill)}),
                 Prim::Circle { c, r, fill, ring } => json!({"k": "circle", "c": pt(*c), "r": r, "fill": col(*fill), "ring": ring.map(|(w, rc_)| json!({"w": w, "col": col(rc_)}))}),
                 Prim::Outline { c, r, w, col: cl } => json!({"k": "outline", "c": pt(*c), "r": r, "w": w, "col": col(*cl)}),
                 Prim::Image { rect, pic } => json!({"k": "image", "r": rc(*rect), "png": pic.png_b64}),
@@ -758,7 +777,7 @@ fn layout_chart_inner(data: &ChartData, rect: Rect, opts: &LayoutOpts, m: &dyn M
     }
     // the reasons there is nothing to draw
     if data.spec.kind.html_only() {
-        b.out.message = Some(format!("{} charts are drawn in a web page: click \"Preview in browser\" in the Chart tab, or use Export \u{25b8} Chart to HTML. Choose another form to see this chart here.", data.spec.kind.label()));
+        b.out.message = Some(format!("{} charts are drawn in a web page: click \"Preview in browser\" in the Chart tab, or use Ctrl+K \u{25b8} Chart to HTML. Choose another form to see this chart here.", data.spec.kind.label()));
     } else if let Some(r) = data.empty_reason() {
         b.out.message = Some(format!("No data to chart: {}.", r));
     } else if let Some(m) = data.non_finite() {
@@ -2597,19 +2616,6 @@ pub struct Hover {
     pub cross: Option<(f32, f32, f32)>,
 }
 
-fn in_slice(s: &SliceShape, p: Pos2) -> bool {
-    let d = p - s.centre;
-    let r = d.length();
-    if r < s.r_in || r > s.r_out {
-        return false;
-    }
-    let mut ang = d.x.atan2(-d.y);
-    if ang < 0.0 {
-        ang += std::f32::consts::TAU;
-    }
-    ang >= s.a0 && ang <= s.a1
-}
-
 /// The mark (or crosshair) under `pos`: the hit target is larger than the mark. Marks win over crosshairs.
 pub fn hit_test(l: &ChartLayout, pos: Pos2) -> Option<Hover> {
     if l.message.is_some() {
@@ -2618,7 +2624,7 @@ pub fn hit_test(l: &ChartLayout, pos: Pos2) -> Option<Hover> {
     let mut best: Option<(f32, &Mark)> = None;
     for m in &l.marks {
         let hit = match &m.slice {
-            Some(s) => in_slice(s, pos),
+            Some(s) => s.holds(pos),
             None => m.rect.expand(t::HIT_SLOP_PX).contains(pos),
         };
         if hit {
@@ -2629,7 +2635,7 @@ pub fn hit_test(l: &ChartLayout, pos: Pos2) -> Option<Hover> {
         }
     }
     if let Some((_, m)) = best {
-        return Some(Hover { tip: m.tip.clone(), rect: Some(m.rect), cross: None });
+        return Some(Hover { tip: m.tip.clone(), rect: (m.kind != MarkKind::Region).then_some(m.rect), cross: None });
     }
     // a line chart: the crosshair of the nearest category, inside its plot
     let mut near: Option<(f32, &Crosshair)> = None;
@@ -2663,7 +2669,7 @@ pub fn hit_target(l: &ChartLayout, pos: Pos2) -> Option<HitTarget> {
     let mut best: Option<(f32, &Mark)> = None;
     for m in &l.marks {
         let hit = match &m.slice {
-            Some(s) => in_slice(s, pos),
+            Some(s) => s.holds(pos),
             None => m.rect.expand(t::HIT_SLOP_PX).contains(pos),
         };
         if hit {

@@ -102,7 +102,7 @@ impl MicroParquetApp {
 
     /// The tab (by its id) that has this project key.
     pub(crate) fn model_tab_id(&self, key: &str) -> Option<u64> {
-        self.project.keys.iter().find(|(_, k)| k.as_str() == key).map(|(id, _)| *id).filter(|id| self.tabs.iter().any(|t| t.id == *id))
+        self.project.keys.iter().find(|(_, k)| k.as_str() == key).map(|(id, _)| *id).or_else(|| key.strip_prefix('#')?.parse().ok()).filter(|id| self.tabs.iter().any(|t| t.id == *id))
     }
 
     /// The project key of a tab; a tab that has none yet gets the next one (the same numbering a save gives).
@@ -132,8 +132,12 @@ impl MicroParquetApp {
         } else {
             TabKind::Table
         };
-        let key = self.project.keys.get(&id).cloned().unwrap_or_else(|| format!("#{}", id));
-        Some(TabInfo { key, title: t.title.clone(), kind, columns: t.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().clone())).collect() })
+        Some(TabInfo { key: self.model_key(id), title: t.title.clone(), kind, columns: t.cached_slice.get_columns().iter().map(|c| (c.name().to_string(), c.dtype().clone())).collect() })
+    }
+
+    /// The key a tab has in the model: its project key, or one made of its id.
+    fn model_key(&self, id: u64) -> String {
+        self.project.keys.get(&id).cloned().unwrap_or_else(|| format!("#{id}"))
     }
 
     pub(crate) fn model_worker_tab(&self, key: &str) -> Option<ModelTab> {
@@ -143,7 +147,7 @@ impl MicroParquetApp {
             return None;
         }
         let n = t.exec_steps.min(t.steps.len());
-        Some(ModelTab { key: key.to_string(), title: t.title.clone(), source: t.source.clone(), steps: t.steps[..n].to_vec() })
+        Some(ModelTab { key: key.to_string(), title: t.title.clone(), nickname: self.project.nicknames.get(&id).cloned(), source: t.source.clone(), steps: t.steps[..n].to_vec() })
     }
 
     /// "Accounts" for a tab key, or the key and "(not open)".
@@ -252,10 +256,18 @@ impl MicroParquetApp {
         // Auto-Explore makes (R4); a project calendar, when there is one, wins
         let plain = if self.plain_time_scope && self.project.model.calendar.is_none() { self.plain_scope_parts() } else { None };
         let in_project = self.project.active && !(self.project.model.all_links().is_empty() && self.project.model.plans.is_empty());
-        if !in_project && plain.is_none() {
-            self.project.model_ui.scope = None;
+        // the tables with a nickname, in tab order: SQL and Python read them linked or not
+        let named: Vec<String> = self.tabs.iter().filter(|t| self.project.nicknames.contains_key(&t.id)).map(|t| self.model_key(t.id)).collect();
+        // with nothing but nicknames the workers get the tables and no model: everything else reads as it does without one
+        let only_names = !in_project && plain.is_none();
+        if only_names && named.is_empty() {
+            let had = self.project.model_ui.scope.take().is_some();
             self.project.model_ui.scope_fp = 0;
             model::set_scope(None);
+            if had {
+                // the last nickname or link is gone: a step that read a table by it says so
+                self.refresh_table_readers();
+            }
             return;
         }
         let links = if in_project { self.project.model.all_links() } else { Vec::new() };
@@ -267,14 +279,15 @@ impl MicroParquetApp {
             parts.push((l.clone(), lookup, refusal));
         }
         // the model calendar, the as-of date and the column tags: what the time aggregations and the stock warning read (M3)
-        let calendar = self.project.model.calendar.as_ref().filter(|c| !c.tab.is_empty()).map(|c| model::CalendarScope {
+        let calendar = self.project.model.calendar.as_ref().filter(|c| !only_names && !c.tab.is_empty()).map(|c| model::CalendarScope {
             settings: c.settings,
             tab: c.tab.clone(),
             date_links: c.date_links.clone(),
             as_of: self.model_as_of().map(|(d, _)| d),
             titles: c.date_links.iter().map(|l| (l.data_tab.clone(), self.model_tab_title(&l.data_tab).trim_end_matches(" (not open)").to_string())).collect(),
         });
-        let mut kinds = if self.project.active { self.project.model.column_kinds.clone() } else { Vec::new() };
+        let has_model = self.project.active && !only_names;
+        let mut kinds = if has_model { self.project.model.column_kinds.clone() } else { Vec::new() };
         let (calendar, plain_kinds) = match plain {
             Some((c, k)) if calendar.is_none() => (Some(c), k),
             _ => (calendar, Vec::new()),
@@ -285,14 +298,20 @@ impl MicroParquetApp {
                 kinds.push(k);
             }
         }
-        let measures = if self.project.active { self.project.model.measures.clone() } else { Default::default() };
-        let what_if = if self.project.active { self.project.model.what_if.scope() } else { Default::default() };
+        let measures = if has_model { self.project.model.measures.clone() } else { Default::default() };
+        let what_if = if has_model { self.project.model.what_if.scope() } else { Default::default() };
         // the budget and target tables (Phase 11): each with the plan table as the worker reads it
         let plan_parts: Vec<(model::PlanLink, Option<ModelTab>)> = if in_project { self.project.model.plans.iter().map(|p| (p.clone(), self.model_worker_tab(&p.plan_tab))).collect() } else { Vec::new() };
         // v6 G2: every table the model links, for SQL and Python steps that read one by name
-        let tables: Vec<ModelTab> = if in_project { self.project.model.table_keys().iter().filter_map(|k| self.model_worker_tab(k)).collect() } else { Vec::new() };
+        let mut keys = if in_project { self.project.model.table_keys() } else { Vec::new() };
+        for k in named {
+            if !keys.contains(&k) {
+                keys.push(k);
+            }
+        }
+        let tables: Vec<ModelTab> = keys.iter().filter_map(|k| self.model_worker_tab(k)).collect();
         let fp = fingerprint(&(
-            tables.iter().map(|t| (t.key.clone(), t.title.clone(), micro_parquet::steps_edit::pipeline_hash(&t.source, &t.steps))).collect::<Vec<_>>(),
+            tables.iter().map(|t| (t.key.clone(), t.title.clone(), t.nickname.clone(), micro_parquet::steps_edit::pipeline_hash(&t.source, &t.steps))).collect::<Vec<_>>(),
             plan_parts.iter().map(|(l, k)| (format!("{:?}", l), k.as_ref().map(|k| micro_parquet::steps_edit::pipeline_hash(&k.source, &k.steps)))).collect::<Vec<_>>(),
             parts.iter().map(|(l, k, r)| (format!("{:?}", l), k.as_ref().map(|k| micro_parquet::steps_edit::pipeline_hash(&k.source, &k.steps)), r.clone())).collect::<Vec<_>>(),
             self.paths.temp_dir.clone(),
@@ -336,6 +355,14 @@ impl MicroParquetApp {
             }
         }
         model::set_scope(self.project.model_ui.scope.clone());
+    }
+
+    /// A table whose SQL or Python step reads another table is worked out again.
+    fn refresh_table_readers(&mut self) {
+        let stale: Vec<usize> = (0..self.tabs.len()).filter(|i| self.tabs[*i].steps.iter().any(micro_parquet::linked_tables::step_reads_tables)).collect();
+        for i in stale {
+            self.refresh_tab_at(i, false, None);
+        }
     }
 
     // ---------------------------------------------------------------------------- the checks

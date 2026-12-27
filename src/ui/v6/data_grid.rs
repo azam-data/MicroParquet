@@ -2,8 +2,8 @@
 //! with one heading row (type badge, name, ▾ for the column's menu), one quiet summary row (Σ, "Count · 36 ▾") and compact rows
 //! with a line under each row and between columns. The selected column is tinted. Sizes are `DP_*` in the theme.
 //!
-//! The Classic layout (MicroParquet) keeps its own grid (`table.rs`). The cell texts, the summary values and the menus are the
-//! same functions both grids call, so the numbers never differ.
+//! The import dialog's preview is drawn by `table.rs`. The cell texts, the summary values and the menus are the same functions
+//! both grids call, so the numbers never differ.
 
 use super::ShellColours;
 use crate::ui::prelude::*;

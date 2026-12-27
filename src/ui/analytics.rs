@@ -232,7 +232,7 @@ impl MicroParquetApp {
                         w.scenarios[i].name = name.clone();
                         w.active = name;
                     }
-                    if ui.button("Copy the IRRBB parallel shock").on_hover_text("Reads the size from the IRRBB shock rule file in force at the as-of date (BDT).").clicked() {
+                    if ui.button("Copy the IRRBB parallel shock").on_hover_text("Reads the size from the IRRBB shock rule file in force at the as-of date.").clicked() {
                         match as_of {
                             None => note = "Set the as-of date in Model first.".into(),
                             Some(d) => match parallel_shock_bp(d, "BDT") {
@@ -245,7 +245,7 @@ impl MicroParquetApp {
             }
             ui.label(theme::semibold("Measures it moves").color(tk.muted));
             if measures.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new("Add measures in Model > Measures first.").color(tk.muted)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new("Add measures with Ctrl+K \u{25b8} Model measures first.").color(tk.muted)).wrap());
             }
             for (name, vol, rate) in measures.iter() {
                 let cur = w.role_of(name);

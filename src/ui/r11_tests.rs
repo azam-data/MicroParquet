@@ -42,7 +42,6 @@ fn pump(rig: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
 
 fn linked_rig(name: &str) -> Rig {
     let mut app = crate::ui::tests::test_app(name);
-    app.use_shell6_rail = true;
     let root = app.paths.root_dir.clone();
     crate::ui::tests::open_tab(&mut app, crate::ui::tests::parquet_source(&root, "accounts", accounts()), vec![]);
     let (ctx, input) = screen(1.25, 1536.0, 864.0);

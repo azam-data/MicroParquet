@@ -46,7 +46,6 @@ fn pump(rig: &mut Rig, what: &str, done: &dyn Fn(&Rig) -> bool) {
 /// The new shell on the Data page with "alco_deposits" open as table t1 of a project.
 fn rig(name: &str) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     let src = parquet_source(&app.paths.root_dir.clone(), "alco_deposits", deposits());
     open_tab(&mut app, src, vec![]);
     if let Some(t) = app.tabs.get_mut(0) {

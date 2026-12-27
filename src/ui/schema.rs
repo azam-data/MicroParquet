@@ -40,6 +40,8 @@ pub struct PendingCsvModal {
     /// A saved schema was applied to this file when it opened (Phase 6 U1): the dialog says so
     /// and offers Undo.
     pub applied: Option<AppliedTemplate>,
+    /// What SQL and Python will call the table.
+    pub nick: crate::ui::v6::nicknames::NickDraft,
 }
 
 /// Several saved schemas match the file that was opened: the choice is asked for.
@@ -265,6 +267,11 @@ impl MicroParquetApp {
             self.pending_csv_modal = Some(modal);
         } else if action_apply_to_tab {
             if let Some(idx) = modal.target_tab {
+                if let Some((id, title)) = self.tabs.get(idx).map(|t| (t.id, t.title.clone())) {
+                    if let Err(why) = self.set_nickname(id, &title, modal.nick.nick()) {
+                        self.status_message = why;
+                    }
+                }
                 self.apply_schema_to_tab(idx, modal.config);
             }
         } else if action_open_tab {
@@ -278,8 +285,8 @@ impl MicroParquetApp {
             let mut steps = Vec::new();
             hoist_clean_line_breaks(&mut config, modal.is_parquet, &mut steps);
             self.show_opened_file();
-            self.create_tab_from_source(
-                title,
+            let id = self.create_tab_from_source_with(
+                title.clone(),
                 TabSource::SingleFile {
                     path: modal.csv_path,
                     is_parquet: modal.is_parquet,
@@ -287,7 +294,9 @@ impl MicroParquetApp {
                 },
                 steps,
                 HashMap::new(),
+                None,
             );
+            self.nickname_at_import(id, &title, modal.nick.nick());
         } else if action_direct_convert {
             if let Some(out_dir) = rfd::FileDialog::new().pick_folder() {
                 let stem = modal
@@ -399,7 +408,7 @@ impl MicroParquetApp {
                 self.show_opened_file();
                 self.create_tab_from_source(title, TabSource::SingleFile { path, is_parquet: true, config: IngestionConfig::default() }, Vec::new(), HashMap::new());
             } else if let (Ok(preview_df), Ok(config)) = (preview_csv_raw(&path, 5), auto_detect_smart_schema(&path)) {
-                self.pending_csv_modal = Some(PendingCsvModal { csv_path: path, raw_preview_df: preview_df, config, direct_convert_only: direct, target_tab: None, parse_failures: Vec::new(), is_parquet: false, popped_out: false, applied: None });
+                self.pending_csv_modal = Some(PendingCsvModal { csv_path: path, raw_preview_df: preview_df, config, direct_convert_only: direct, target_tab: None, parse_failures: Vec::new(), is_parquet: false, popped_out: false, applied: None, nick: Default::default() });
             }
         } else if !cancel {
             self.template_pick = Some(pick);
@@ -486,6 +495,7 @@ impl MicroParquetApp {
                     is_parquet: *is_parquet,
                     popped_out: false,
                     applied: None,
+                    nick: crate::ui::v6::nicknames::NickDraft { text: self.project.nicknames.get(&tab.id).cloned().unwrap_or_default(), problem: None },
                 });
             }
             Err(e) => self.status_message = format!("Error reading the file preview: {:#}", e),
@@ -533,7 +543,7 @@ pub const PREVIEW_GRID: u64 = u64::MAX;
 /// What stops the schema being applied: the typed separator, or a column name. `None` when nothing does.
 pub fn schema_problem(modal: &PendingCsvModal) -> Option<String> {
     let sep = (!modal.is_parquet).then(|| micro_parquet::schema_templates::separator_problem(modal.config.separator)).flatten();
-    sep.or_else(|| modal.config.rename_problems().first().map(|(i, why)| format!("Column {}: {}", i + 1, why)))
+    sep.or_else(|| modal.nick.problem.clone()).or_else(|| modal.config.rename_problems().first().map(|(i, why)| format!("Column {}: {}", i + 1, why)))
 }
 
 /// Where the three cards of the schema dialog were drawn (tests check how they share the height).
@@ -571,6 +581,11 @@ impl MicroParquetApp {
             ui.set_min_height(inner_h);
             ui.label(theme::caption(words::READING).color(tk.muted));
             self.reading_options(ui, modal, reread);
+            if !modal.direct_convert_only {
+                let file = modal.csv_path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                let own = modal.target_tab.and_then(|i| self.tabs.get(i)).map(|t| t.id);
+                crate::ui::v6::nicknames::nickname_row(ui, &mut modal.nick, &file, &self.nickname_others(own));
+            }
             ui.cursor().top() - top - ui.spacing().item_spacing.y
         });
         let mut right_ui = ui.new_child(egui::UiBuilder::new().max_rect(card_at(top.x + left_w + gap_x, right_w)).layout(egui::Layout::top_down(egui::Align::Min)));

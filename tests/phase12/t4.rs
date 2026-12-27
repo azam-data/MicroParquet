@@ -59,7 +59,7 @@ fn run(spec: KpiSpec, name: &str) -> Result<KpiValue, String> {
     ];
     let sc = scope5(&dd, "2026-02-28", None, measures).map(|b| {
         let mut c = (*b).clone();
-        let table = ModelTab { key: "t4".into(), title: "Budget".into(), source: parquet(&dd, "plan", &plan_df()), steps: vec![] };
+        let table = ModelTab { key: "t4".into(), title: "Budget".into(), nickname: None, source: parquet(&dd, "plan", &plan_df()), steps: vec![] };
         let refusal = check_plan(&link(), &table, &dd).expect("plan check").refusal("Budget");
         c.plans = vec![ScopePlan { link: link(), table: Some(table), refusal }];
         Arc::new(c)

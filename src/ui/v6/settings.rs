@@ -246,16 +246,6 @@ impl MicroParquetApp {
                 self.kit_gallery.open = true;
                 self.ws.settings_open = false;
             }
-            #[cfg(feature = "banking")]
-            if pv_button_xs(ui, w::CLASSIC, c)
-                .on_hover_text(w::CLASSIC_TIP)
-                .clicked()
-            {
-                self.use_shell6_rail = false;
-                self.show_steps_sidebar = true;
-                self.ws.settings_open = false;
-                self.status_message = w::CLASSIC_DONE.to_string();
-            }
         });
     }
 
@@ -269,6 +259,27 @@ impl MicroParquetApp {
                     }
                 });
             rects.push(("Money shown in".to_string(), r.response.rect));
+        });
+        row(ui, w::CURRENCY_ROW, |ui| {
+            let mut text = self.settings.currency.clone();
+            let edit = egui::TextEdit::singleline(&mut text)
+                .hint_text(w::CURRENCY_HINT)
+                .char_limit(micro_parquet::numfmt::MAX_CURRENCY_CHARS)
+                .desired_width(theme::SET_CURRENCY_W);
+            let r = ui.add(edit);
+            rects.push((w::CURRENCY_ROW.to_string(), r.rect));
+            let was = egui::Id::unique("settings_currency_before");
+            if r.gained_focus() {
+                ui.data_mut(|d| d.insert_temp(was, self.settings.currency.trim().to_string()));
+            }
+            if r.changed() {
+                // the box keeps what is typed (a space between words); what is shown is trimmed
+                self.set_currency(&text);
+                self.settings.currency = text;
+            }
+            if r.lost_focus() && ui.data(|d| d.get_temp::<String>(was)).is_some_and(|b| b != micro_parquet::numfmt::currency()) {
+                self.log_currency();
+            }
         });
         row(ui, w::DECIMALS, |ui| {
             let mut d = self.global_decimals as u32;
@@ -528,38 +539,15 @@ impl MicroParquetApp {
     fn settings_toolbar(&mut self, ui: &mut egui::Ui, c: &ShellColours, rects: Rects) {
         let r = crate::ui::kit::controls::checkbox(ui, &mut self.show_summary_row, w::SUMMARY_STRIP);
         rects.push(("Summary row".to_string(), r.rect));
-        // two columns, so the whole section is in view without scrolling: the side panel's tabs, then the Data view's buttons
-        ui.columns(2, |cols| {
-            let ui = &mut cols[0];
-            ui.label(theme::label_text(w::TABS_HEAD).color(c.muted));
-            for t in crate::ui::steps::RightTab::ALL {
-                let mut on = !self
-                    .settings
-                    .side_panel_hidden
-                    .iter()
-                    .any(|n| n == t.name());
-                let r = crate::ui::kit::controls::checkbox(ui, &mut on, t.name());
-                rects.push((format!("Tab {}", t.name()), r.rect));
-                if r.changed() {
-                    self.set_side_tab_visible(t, on);
-                }
+        ui.label(theme::label_text(w::TABS_HEAD).color(c.muted));
+        for t in crate::ui::steps::RightTab::ALL {
+            let mut on = !self.settings.side_panel_hidden.iter().any(|n| n == t.name());
+            let r = crate::ui::kit::controls::checkbox(ui, &mut on, t.name());
+            rects.push((format!("Tab {}", t.name()), r.rect));
+            if r.changed() {
+                self.set_side_tab_visible(t, on);
             }
-            let ui = &mut cols[1];
-            ui.label(theme::label_text(w::BUTTONS_HEAD).color(c.muted));
-            for id in micro_parquet::commands::toolbar_buttons() {
-                let name = crate::ui::commands::toolbar_label(id);
-                let mut on = !self.settings.toolbar_hidden.iter().any(|n| n == name);
-                let r = crate::ui::kit::controls::checkbox(ui, &mut on, name);
-                rects.push((format!("Button {name}"), r.rect));
-                if r.changed() {
-                    self.settings.toolbar_hidden.retain(|n| n != name);
-                    if !on {
-                        self.settings.toolbar_hidden.push(name.to_string());
-                    }
-                    self.save_settings();
-                }
-            }
-        });
+        }
     }
 
     /// About: the version, what the app is, its data folder, the masking key and the fonts.

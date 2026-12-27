@@ -21,7 +21,7 @@ Shows a deposit's balance history as a line with the core level as a shaded band
 
 ## 5. Step by step
 
-1. Open the history tab and choose Charts ▸ "Chart this result".
+1. Open the history tab and choose Data ▸ View ▸ "Chart this result".
 2. Change anything you like in the studio (type, order, scale, titles, reference lines); a takeaway you type replaces the finding as the title.
 3. Export to HTML (a page that works offline), Export to Excel (a native chart beside the numbers) or Copy as Python from the buttons under the chart; a report pack can carry the chart too.
 

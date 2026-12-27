@@ -33,6 +33,9 @@ pub const VIS_HEAD_GAP: f32 = 6.25;
 /// v6 T6: a column picker of "More charts and maps", and the box a gauge's target is typed in.
 pub const MORE_CHARTS_WELL_W: f32 = 150.0;
 pub const MORE_CHARTS_TARGET_W: f32 = 110.0;
+pub const MORE_CHARTS_H: f32 = 300.0;
+/// The forms with a row, a ring or a map to show need more height.
+pub const MORE_CHARTS_TALL_H: f32 = 440.0;
 /// The data table drawer: `h-[155px] mt-3 rounded-xl p-2.5`, `text-[11.5px]`, cells `p-1.5`.
 pub const VIS_TABLE_H: f32 = 155.0;
 pub const VIS_TABLE_TOP: f32 = 9.375;

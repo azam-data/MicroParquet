@@ -170,6 +170,8 @@ pub fn dash_values_job(base: TabSource, steps: Vec<TransformStep>, filter: crate
 pub fn source_signature(source: &TabSource, steps: &[TransformStep]) -> String {
     let stamp = match source {
         TabSource::SingleFile { path, .. } => crate::project::file_stamp(path).map(|(s, m)| format!("{s}|{m}")).unwrap_or_default(),
+        // a split reads its file again when it changed in place, so its charts must too
+        TabSource::SplitTable { base, .. } => return format!("{:?}|{}", source, source_signature(base, steps)),
         _ => String::new(),
     };
     format!("{:?}|{:?}|{}", source, steps, stamp)
@@ -288,7 +290,7 @@ fn load_tab_staged(req: LoadRequest, ctx: &JobCtx) -> Result<LoadedTab> {
     ctx.check()?;
     // 3/3 Checking: rows against the file's lines, the join and the balances.
     ctx.set_stage(2);
-    let row_check = match source_row_check(&source, &temp_dir) {
+    let row_check = match source_row_check(crate::split_tables::file_behind(&source), &temp_dir) {
         Ok(c) => c,
         Err(e) => {
             count_note.push_str(&format!(
@@ -676,6 +678,8 @@ pub struct SqlCheckRequest {
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
     pub query: String,
+    /// The nickname of the tab's own table.
+    pub own: Option<String>,
     /// "New tab" instead of "Apply here".
     pub new_tab: bool,
     pub temp_dir: PathBuf,
@@ -694,10 +698,10 @@ pub struct SqlChecked {
 /// Builds the query as the next step of the tab (on the worker) without reading the data. The
 /// error is the engine's own message, for example an unknown column.
 pub fn check_sql_query(req: SqlCheckRequest, ctx: &JobCtx) -> Result<SqlChecked> {
-    let SqlCheckRequest { tab_id, source, steps, query, new_tab, temp_dir } = req;
+    let SqlCheckRequest { tab_id, source, steps, query, own, new_tab, temp_dir } = req;
     ctx.set_progress("Checking the query…", None);
     let n = steps.len();
-    let step = match crate::sql_run::step_for(&query) {
+    let step = match crate::sql_run::step_for(&query, own.as_deref()) {
         Ok(s) => s,
         Err(e) => return Ok(SqlChecked { tab_id, query, new_tab, error: Some(format!("{e:#}")), tables: Vec::new() }),
     };
@@ -892,12 +896,14 @@ pub fn export_tabs_xlsx(
 #[cfg(feature = "banking")]
 pub fn export_cl1_xlsx(source: &TabSource, temp_dir: &Path, out_path: &Path, num_format: NumberDisplayFormat, decimals: usize, ctx: &JobCtx) -> Result<ExportOutcome> {
     let TabSource::Cl1Summary { template, .. } = source else {
-        anyhow::bail!("Open a CL-1 summary tab first (Banking \u{25b8} Loans & credit \u{25b8} CL-1 summary), then export it.");
+        anyhow::bail!("Open a CL-1 summary tab first (Data \u{25b8} Analyse \u{25b8} Loans & credit \u{25b8} CL-1 summary), then export it.");
     };
     ctx.set_progress(format!("Writing {}\u{2026}", display_name(out_path)), None);
     let df = compile_tab_lazy(source, &[], temp_dir)?.collect()?;
     write_atomic(out_path, ctx, |tmp| crate::cl1::write_cl1_xlsx(&df, template, tmp, num_format, decimals))?;
-    let message = format!("Exported the CL-1 summary to {:?} ({}).", out_path, crate::cl1::unit_line(num_format));
+    let unit = crate::cl1::unit_line(num_format);
+    let unit = if unit.is_empty() { unit } else { format!(" ({unit})") };
+    let message = format!("Exported the CL-1 summary to {:?}{unit}.", out_path);
     Ok(ExportOutcome { message, path_used: None, written: Some(out_path.to_path_buf()) })
 }
 

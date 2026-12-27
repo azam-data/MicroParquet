@@ -182,6 +182,8 @@ pub enum ActiveToolModal {
     MomVariance,
     /// Top movers (Phase 13).
     TopMovers,
+    /// Split into master tables.
+    SplitTables,
     /// Report packs (Phase 6 P2).
     Packs,
     /// "Save run" of a result tab (Phase 6 P1).
@@ -274,6 +276,8 @@ pub struct MicroParquetApp {
     pub(crate) chart_popped: bool,
     /// U3: the chart dialog is to open as soon as no other dialog is open (a gallery card closes the gallery first).
     pub(crate) chart_builder_next: bool,
+    /// The chart window has the whole screen ("Bigger chart").
+    pub(crate) chart_builder_big: bool,
     /// What the chart dialog drew (the render tests read it).
     pub(crate) chart_builder_rects: crate::ui::chart_builder::ChartBuilderRects,
     /// How many times the chart was popped out (the render tests read it: a backend without windows docks it back at once).
@@ -311,7 +315,6 @@ pub struct MicroParquetApp {
     /// OB3a/OB3c/OB3d live 6-panel shell state (Home, Data, Model, Measures, Visuals, Dashboard studio, Report studio).
     pub(crate) shell6: ui::shell6::Shell6Ui,
     /// When true (default in the desktop app), renders the 6-panel collapsible labelled rail and full 6-panel workspace.
-    pub(crate) use_shell6_rail: bool,
     /// R4: outside a project, a table with a snapshot date column gets Closing balance and Average balance without Model ▸ Calendar
     /// (`ui::visuals_shelf`). On in both apps since the final check (24 Dec 2026); off only in the tests of the Phase 9 rule.
     pub(crate) plain_time_scope: bool,
@@ -393,6 +396,7 @@ pub struct MicroParquetApp {
     pub packs: PacksState,
     pub mom: MomState,
     pub movers: MoversState,
+    pub split: crate::ui::v6::split_tables::SplitState,
     pub dq: DqState,
     #[cfg(feature = "banking")]
     pub mud: MudState,
@@ -487,6 +491,7 @@ pub struct MicroParquetApp {
 pub struct PendingXlsxSheetPick {
     pub path: PathBuf,
     pub sheets: Vec<micro_parquet::connectors::XlsxSheetInfo>,
+    pub nick: crate::ui::v6::nicknames::NickDraft,
 }
 
 #[derive(Clone, Debug)]
@@ -500,6 +505,7 @@ pub struct ClipboardPasteModal {
     pub open: bool,
     pub text: String,
     pub error: Option<String>,
+    pub nick: crate::ui::v6::nicknames::NickDraft,
 }
 
 impl MicroParquetApp {
@@ -509,6 +515,7 @@ impl MicroParquetApp {
         #[cfg(feature = "banking")]
         let rate_presets = RateBandDef::load_all_presets(&paths.rate_bands_file());
         let (settings, settings_note) = micro_parquet::settings::Settings::load(&paths.root_dir);
+        micro_parquet::numfmt::set_currency(&settings.currency);
         let (start_zoom, zoom_note) = settings.start_zoom(theme::UI_ZOOM_DEFAULT);
         let settings_note = match (settings_note, zoom_note) {
             (Some(a), Some(b)) => Some(format!("{} {}", a, b)),
@@ -519,6 +526,7 @@ impl MicroParquetApp {
             .unwrap_or_default();
         // what an earlier run left of the chart studio's temporary files
         micro_parquet::charts::echarts::clean_chart_temp(&paths.temp_dir);
+        micro_parquet::split_tables::clean_old_copies(&paths.temp_dir, None);
         let mut app = Self {
             jobs: JobQueue::new(move || egui_ctx.request_repaint()),
             tab_id_counter: 0,
@@ -533,10 +541,11 @@ impl MicroParquetApp {
             global_decimals: 2,
             parquet_dialect: ParquetDialect::ArchiveZstd,
             export_csv_mdy: false,
-            // U2: the Data side panel starts folded; adding a step or clicking a column opens it (the Classic layout opens it)
+            // U2: the Data side panel starts folded; adding a step or clicking a column opens it
             show_steps_sidebar: false,
             chart_popped: false,
             chart_builder_next: false,
+            chart_builder_big: false,
             chart_builder_rects: Default::default(),
             chart_pop_requests: 0,
             chart_tabs: HashMap::new(),
@@ -556,7 +565,6 @@ impl MicroParquetApp {
             assistant: ui::assistant::AssistantUi { open: settings.assistant_open, ..Default::default() },
             ws: ui::shell::WorkspaceUi { view: settings.last_view.as_deref().and_then(micro_parquet::workspace::View::from_name).unwrap_or_default(), ..Default::default() },
             shell6: ui::shell6::Shell6Ui::default(),
-            use_shell6_rail: true,
             plain_time_scope: true,
             row_details_open: false,
             status_log: Vec::new(),
@@ -611,6 +619,7 @@ impl MicroParquetApp {
             packs: PacksState::default(),
             mom: MomState::default(),
             movers: MoversState::default(),
+            split: Default::default(),
             dq: DqState::default(),
             #[cfg(feature = "banking")]
             mud: MudState::default(),
@@ -783,20 +792,12 @@ impl MicroParquetApp {
         self.handle_drill_back_key(ctx);
         self.handle_tab_shortcuts(ctx);
         self.sync_view();
-        // R6: the new shell has the prototype's top bar and a toolbar row in the Data, Visuals and Model panels; the
-        // Classic layout (MicroParquet only, for one release) keeps the menu bar.
-        let bar_h = if self.use_shell6_rail {
-            self.ws.bar_rects = self.render_shell_top_bar(ui);
-            theme::SHELL_TOP_BAR_H
-        } else {
-            self.ws.bar_rects = self.render_top_bar(ui);
-            theme::TOP_BAR_H
-        };
+        self.ws.bar_rects = self.render_shell_top_bar(ui);
         self.render_status_bar(ui);
         self.render_rail(ui);
-        // the tabs belong to the Data page (v6 V1: Visuals has its own tab bar under the visual)
-        if !self.use_shell6_rail || matches!(self.shell6.active_panel, micro_parquet::shell6::Panel6::Data) {
-            self.render_tab_strip_panel(ui);
+        // the Data page's ribbon
+        if matches!(self.shell6.active_panel, micro_parquet::shell6::Panel6::Data) {
+            self.render_data_ribbon_row(ui);
         }
         self.render_sources_pane(ui);
         // Modal dialogs may cover the right panel: their area is the window less the top bar, the
@@ -805,7 +806,7 @@ impl MicroParquetApp {
         // (a dialog may cover the rail, and in the Model view, which has no tab strip, it still stays clear of that strip's place)
         let mut area = ui.available_rect_before_wrap();
         area.set_left(ctx.content_rect().left());
-        area.set_top(area.top().max(bar_h + theme::TAB_STRIP_H));
+        area.set_top(area.top().max(theme::SHELL_TOP_BAR_H + theme::TAB_STRIP_H));
         theme::set_dialog_area(ctx, area);
         self.render_assistant_panel(ui);
         self.render_right_panel(ui);
@@ -816,44 +817,42 @@ impl MicroParquetApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(tk.bg).inner_margin(theme::MARGIN_CENTRAL))
             .show(ui, |ui| {
-                if self.use_shell6_rail {
-                    match self.shell6.active_panel {
-                        micro_parquet::shell6::Panel6::Home => {
-                            self.render_home_live(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Measures => {
-                            self.render_measures_live(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Pivots => {
-                            self.render_pivots_page(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Kpis => {
-                            self.render_kpis_page(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Visuals => {
-                            self.render_visuals_page6(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::ReportStudio => {
-                            self.render_report_page6(ui);
-                            return;
-                        }
-                        micro_parquet::shell6::Panel6::Slides => {
-                            self.render_slides_page(ui);
-                            return;
-                        }
-                        // R6: the Dashboard panel before a project is open says so, instead of showing the data tab
-                        micro_parquet::shell6::Panel6::DashboardStudio if self.ws.view != micro_parquet::workspace::View::Dashboard => {
-                            let hint = micro_parquet::workspace::dashboard_needs_project_hint();
-                            self.render_hint(ui, &hint);
-                            return;
-                        }
-                        _ => {}
+                match self.shell6.active_panel {
+                    micro_parquet::shell6::Panel6::Home => {
+                        self.render_home_live(ui);
+                        return;
                     }
+                    micro_parquet::shell6::Panel6::Measures => {
+                        self.render_measures_live(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::Pivots => {
+                        self.render_pivots_page(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::Kpis => {
+                        self.render_kpis_page(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::Visuals => {
+                        self.render_visuals_page6(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::ReportStudio => {
+                        self.render_report_page6(ui);
+                        return;
+                    }
+                    micro_parquet::shell6::Panel6::Slides => {
+                        self.render_slides_page(ui);
+                        return;
+                    }
+                    // R6: the Dashboard panel before a project is open says so, instead of showing the data tab
+                    micro_parquet::shell6::Panel6::DashboardStudio if self.ws.view != micro_parquet::workspace::View::Dashboard => {
+                        let hint = micro_parquet::workspace::dashboard_needs_project_hint();
+                        self.render_hint(ui, &hint);
+                        return;
+                    }
+                    _ => {}
                 }
                 if self.ws.view == micro_parquet::workspace::View::Model {
                     self.render_model_page(ui);
@@ -884,6 +883,7 @@ impl MicroParquetApp {
         self.render_next_month(ctx);
         self.render_python_ask(ctx);
         self.render_python_help(ctx);
+        self.render_nickname(ctx);
         self.render_row_details(ctx);
         self.render_messages(ctx);
         self.render_command_palette(ctx);
@@ -898,74 +898,6 @@ impl MicroParquetApp {
 }
 
 impl MicroParquetApp {
-    pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> egui::Response {
-        use micro_parquet::commands::{CommandGroup, CommandId};
-        crate::ui::kit::overlays::menu_button(ui, "File", |ui| {
-            for c in micro_parquet::commands::in_group(CommandGroup::File) {
-                if matches!(c.id, CommandId::ProjectNew | CommandId::SaveMacro | CommandId::Quit) {
-                    ui.separator();
-                }
-                if c.id == CommandId::ProjectRecent {
-                    // the last projects, newest first (the same list is in Ctrl+K as "Open recent project…")
-                    let recent = self.settings.recent_projects.clone();
-                    crate::ui::kit::overlays::menu_button(ui, format!("{}  Open recent project", ui::commands::command_icon(c.id)), |ui| {
-                        if recent.is_empty() {
-                            ui.add_enabled(false, egui::Button::new("No recent projects"));
-                        }
-                        for p in &recent {
-                            let path = PathBuf::from(p);
-                            if ui.button(micro_parquet::project::project_name(&path)).on_hover_text(p).clicked() {
-                                ui.close();
-                                self.project_request(ui::project::AfterPrompt::OpenPath(path));
-                            }
-                        }
-                    });
-                    continue;
-                }
-                self.command_menu_item(ui, ctx, c.id);
-            }
-        })
-        .response
-    }
-
-    /// The Settings menu: the dialog, the theme and the zoom. Everything else is a section of the dialog.
-    pub(crate) fn settings_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> egui::Response {
-        crate::ui::kit::overlays::menu_button(ui, "Settings", |ui| {
-            self.command_menu_item(ui, ctx, micro_parquet::commands::CommandId::Settings);
-            ui.separator();
-            let theme_label = if self.dark_mode { "Switch to Light Theme" } else { "Switch to Dark Theme" };
-            if ui.button(format!("{}  {}", if self.dark_mode { theme::ph::SUN } else { theme::ph::MOON }, theme_label)).clicked() {
-                self.dark_mode = !self.dark_mode;
-                theme::apply_ui_theme(ctx, self.dark_mode, self.ui_zoom);
-            }
-            let zoom_title = format!("Zoom  {}", ui::zoom::percent_text(self.ui_zoom));
-            crate::ui::kit::overlays::menu_button(ui, zoom_title, |ui| self.zoom_menu_contents(ui, ctx));
-            #[cfg(feature = "banking")]
-            {
-                ui.separator();
-                let layout_label = if self.use_shell6_rail {
-                    "Switch to Classic layout"
-                } else {
-                    "Switch to 6-panel layout"
-                };
-                if ui.button(layout_label).clicked() {
-                    self.use_shell6_rail = !self.use_shell6_rail;
-                    // U2: the Classic layout keeps its side panel open, as it always was
-                    if !self.use_shell6_rail {
-                        self.show_steps_sidebar = true;
-                    }
-                    self.status_message = if self.use_shell6_rail {
-                        "Switched to 6-panel layout.".to_string()
-                    } else {
-                        "Switched to Classic layout.".to_string()
-                    };
-                    ui.close();
-                }
-            }
-        })
-        .response
-    }
-
     /// Copies the rows on the page to the clipboard, tab-separated (K4).
     pub(crate) fn copy_table_as(&mut self, ctx: &egui::Context, kind: CopyKind) {
         if let Some(tab) = self.tabs.get(self.active_tab) {
@@ -976,7 +908,7 @@ impl MicroParquetApp {
             let what = match kind {
                 CopyKind::Plain => "plain numbers in the shown unit, the unit in the header",
                 CopyKind::AsShown => "as shown",
-                CopyKind::Raw => "raw BDT numbers",
+                CopyKind::Raw => "raw numbers",
             };
             self.status_message = if (n as usize) < tab.total_rows {
                 format!("Copied {} of the table's {} rows (the rows on this page; {}).", n, format_with_commas(tab.total_rows as f64, 0), what)
@@ -998,65 +930,6 @@ impl MicroParquetApp {
         if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
             self.copy_table_as(ctx, CopyKind::Plain);
         }
-    }
-
-    /// A flat toolbar button for a command, always with its label; greyed with the reason when it cannot run.
-    pub(crate) fn toolbar_button(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, id: micro_parquet::commands::CommandId) -> egui::Response {
-        let reason = self.command_unavailable(id);
-        let btn = ui
-            .add_enabled_ui(reason.is_none(), |ui| theme::flat_button(ui, ui::commands::command_icon(id), ui::commands::toolbar_label(id)))
-            .inner;
-        let btn = match reason {
-            Some(r) => btn.on_disabled_hover_text(r),
-            None => btn,
-        };
-        if btn.clicked() {
-            self.run_command(ctx, id);
-        }
-        btn
-    }
-
-    /// The search box on the right of the toolbar ("Search actions and columns", Ctrl K).
-    pub(crate) fn command_box(&mut self, ui: &mut egui::Ui, width: f32) -> egui::Response {
-        let tk = *theme::tokens(self.dark_mode);
-        let resp = egui::Frame::NONE
-            .fill(tk.accent_soft)
-            .stroke(theme::line(tk.accent_soft_border))
-            .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_PANEL))
-            .inner_margin(theme::MARGIN_SEARCH_BOX)
-            .show(ui, |ui| {
-                ui.set_width((width - theme::SEARCH_FRAME_PAD).max(0.0));
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(theme::ph::MAGNIFYING_GLASS).color(tk.accent));
-                    let hint = if width >= theme::SEARCH_LONG_HINT_W { "Search actions, columns, help\u{2026}" } else { "Search\u{2026}" };
-                    ui.add(egui::Label::new(egui::RichText::new(hint).color(tk.accent)).truncate());
-                    // a very narrow box keeps the icon and "Search…"; the Ctrl K badge needs room
-                    if width >= theme::SEARCH_BADGE_MIN_W {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            egui::Frame::NONE
-                                .fill(tk.surface)
-                                .stroke(theme::line(tk.border))
-                                .corner_radius(egui::epaint::CornerRadiusF32::same(theme::RADIUS_SMALL))
-                                .inner_margin(theme::MARGIN_KEYCAP)
-                                .show(ui, |ui| {
-                                    ui.label(theme::mono("Ctrl K").size(theme::TEXT_KEYCAP).color(tk.muted));
-                                });
-                        });
-                    }
-                });
-            })
-            .response
-            .interact(egui::Sense::click());
-        self.command_box_rect = resp.rect;
-        if resp.clicked() {
-            // the box opens the search and closes it again
-            if self.command_open {
-                self.command_open = false;
-            } else {
-                self.open_command_palette();
-            }
-        }
-        resp
     }
 
     /// Shows the data folder in the system's file manager.
@@ -1166,12 +1039,12 @@ impl MicroParquetApp {
         match micro_parquet::connectors::list_xlsx_sheets(&path) {
             Ok(sheets) if sheets.len() > 1 => {
                 let n = sheets.len();
-                self.pending_xlsx_sheet_pick = Some(PendingXlsxSheetPick { path, sheets });
+                self.pending_xlsx_sheet_pick = Some(PendingXlsxSheetPick { path, sheets, nick: Default::default() });
                 self.status_message = format!("Workbook has {n} worksheets. Choose one to import.");
             }
             Ok(sheets) => {
                 let first = sheets.first().map(|s| s.name.clone());
-                self.import_xlsx_sheet(path, first.as_deref());
+                self.import_xlsx_sheet(path, first.as_deref(), None);
             }
             Err(e) => {
                 self.status_message = format!("Excel import failed: {e}");
@@ -1181,7 +1054,7 @@ impl MicroParquetApp {
 
     /// Imports a specific worksheet from an `.xlsx` workbook, recording provenance and displaying
     /// any import warnings in a modal dialog.
-    pub(crate) fn import_xlsx_sheet(&mut self, path: PathBuf, sheet_name: Option<&str>) {
+    pub(crate) fn import_xlsx_sheet(&mut self, path: PathBuf, sheet_name: Option<&str>, nick: Option<String>) {
         match micro_parquet::connectors::read_xlsx_sheet(&path, sheet_name) {
             Ok(tbl) => {
                 let stem = path
@@ -1207,8 +1080,9 @@ impl MicroParquetApp {
                     Some(path),
                     Some(tbl.name),
                 ) {
-                    Ok(_) => {
-                        let msg = format!("Loaded Excel '{label}'{warn_txt}.");
+                    Ok(id) => {
+                        let nick_txt = self.nickname_at_import(id, &label, nick);
+                        let msg = format!("Loaded Excel '{label}'{warn_txt}.{nick_txt}");
                         self.shell6.connector_status = Some(msg.clone());
                         self.status_message = msg;
                         if !warnings.is_empty() {
@@ -1226,7 +1100,7 @@ impl MicroParquetApp {
     }
 
     /// Parses delimited text via `connectors::parse_clipboard_table` and opens it as a live tab.
-    pub(crate) fn import_clipboard_text(&mut self, text: &str) -> Result<(), String> {
+    pub(crate) fn import_clipboard_text(&mut self, text: &str, nick: Option<String>) -> Result<(), String> {
         let tbl = micro_parquet::connectors::parse_clipboard_table(text)
             .map_err(|e| format!("Clipboard import failed: {e}"))?;
         let warnings = tbl.warnings;
@@ -1237,8 +1111,9 @@ impl MicroParquetApp {
         };
         let rows = tbl.df.height();
         let cols = tbl.df.width();
-        self.open_in_memory_df_with_source("Clipboard", tbl.df, None, None)?;
-        let msg = format!("Imported clipboard table ({rows} rows x {cols} cols){warn_txt}.");
+        let id = self.open_in_memory_df_with_source("Clipboard", tbl.df, None, None)?;
+        let nick_txt = self.nickname_at_import(id, "Clipboard", nick);
+        let msg = format!("Imported clipboard table ({rows} rows x {cols} cols){warn_txt}.{nick_txt}");
         self.shell6.connector_status = Some(msg.clone());
         self.status_message = msg;
         if !warnings.is_empty() {
@@ -1473,7 +1348,8 @@ impl MicroParquetApp {
     }
 
     pub(crate) fn upsert_extended_chart(&mut self, chart: micro_parquet::project::SavedExtendedChart) {
-        if let Some(existing) = self.project.extended_charts.iter_mut().find(|c| c.id == chart.id || c.title == chart.title) {
+        // (the designs of the gallery are kept in the same list; a chart never takes the place of one)
+        if let Some(existing) = self.project.extended_charts.iter_mut().filter(|c| !micro_parquet::charts::extended::is_design(&c.kind)).find(|c| c.id == chart.id || c.title == chart.title) {
             *existing = chart;
         } else {
             self.project.extended_charts.push(chart);
@@ -1840,7 +1716,7 @@ pub(crate) fn report_item_id(block: &str) -> String {
 }
 
 impl MicroParquetApp {
-    /// The active tab as the Data and Visuals views show it (a hint when the view has none).
+    /// The active tab as the Data page shows it (a hint when the view has none).
     fn render_main_tab_content(&mut self, ui: &mut egui::Ui) {
         if !self.active_tab_in_view() {
             // a view with nothing to show says what to do next
@@ -1854,18 +1730,7 @@ impl MicroParquetApp {
             self.render_unavailable_main(ui);
             return;
         }
-        if self.active_is_chart_tab() {
-            self.render_chart_main(ui);
-            return;
-        }
-        if self.data_page6() {
-            self.render_data_body6(ui);
-            return;
-        }
-        self.render_pivot_bar(ui);
-        self.render_filter_bar(ui);
-        self.render_mom_commentary(ui);
-        self.render_table_area(ui);
+        self.render_data_body6(ui);
     }
 }
 

@@ -120,6 +120,8 @@ pub struct ProjectState {
     pub step_log: Vec<micro_parquet::change::LogLine>,
     /// The named SQL queries and Python notebooks, saved in the project file.
     pub saved_code: Vec<micro_parquet::saved_code::SavedCode>,
+    /// The nickname of each table that has one, by tab id: what SQL and Python call it (also with no project open).
+    pub nicknames: HashMap<u64, String>,
     /// v6 S3: the project is a viewer copy (it opened in Viewer mode); saving keeps that until the author switches to Author mode.
     pub viewer_only: bool,
     /// Saved Extended Chart Studio charts (Group C), persisted in `.pvproj`/`.mpproj`.
@@ -177,6 +179,10 @@ impl MicroParquetApp {
         for t in &self.tabs {
             t.id.hash(&mut h);
             t.title.hash(&mut h);
+            // (nothing is hashed for a table without a nickname)
+            if let Some(n) = self.project.nicknames.get(&t.id) {
+                n.hash(&mut h);
+            }
             // what the tab is made from, not the files' sizes and dates: a data file that changes is not a change to the project
             // (a chart tab's own table is made again from its source, so it is left out)
             if !self.chart_tabs.contains_key(&t.id) {
@@ -242,6 +248,7 @@ impl MicroParquetApp {
                 id: t.id,
                 key: self.project.keys.get(&t.id).cloned(),
                 title: t.title.clone(),
+                nickname: self.project.nicknames.get(&t.id).cloned(),
                 source: t.source.clone(),
                 steps: t.steps.clone(),
                 exec_steps: t.exec_steps,
@@ -361,6 +368,7 @@ impl MicroParquetApp {
         self.chart_tabs.clear();
         self.project.keys.clear();
         self.project.kept.clear();
+        self.project.nicknames.clear();
         self.project.opening = None;
         self.project.model = micro_parquet::model::Model::default();
         self.shell6.reset_measures_ui();
@@ -610,7 +618,8 @@ impl MicroParquetApp {
         self.shell6.report = draft.project.report_design.clone().unwrap_or_default();
         self.shell6.slides = draft.project.slides.clone();
         self.shell6.report_selected = None;
-        if let Some(first) = self.project.extended_charts.first().cloned() {
+        self.shell6.visuals_page.design = None;
+        if let Some(first) = self.project.extended_charts.iter().find(|c| !micro_parquet::charts::extended::is_design(&c.kind)).cloned() {
             self.shell6.charts_abc.load_saved_chart(&first);
         }
         self.project.report_ids.clear();
@@ -714,6 +723,9 @@ impl MicroParquetApp {
         let tab = TabState::unavailable(id, pt.title.clone(), reason.to_string(), Vec::new());
         self.tabs.push(tab);
         self.project.keys.insert(id, pt.key.clone());
+        if let Some(n) = &pt.nickname {
+            self.project.nicknames.insert(id, n.clone());
+        }
         if self.project.report_pending.contains(&pt.key) {
             self.project.report_ids.insert(id);
         }
@@ -747,6 +759,9 @@ impl MicroParquetApp {
         let control = (pt.control_col != tab.control_col && pt.control_col.as_ref().is_none_or(has)).then(|| pt.control_col.clone());
         let id = tab.id;
         self.project.keys.insert(id, pt.key.clone());
+        if let Some(n) = &pt.nickname {
+            self.project.nicknames.insert(id, n.clone());
+        }
         if self.project.report_pending.contains(&pt.key) {
             self.project.report_ids.insert(id);
         }
@@ -761,7 +776,7 @@ impl MicroParquetApp {
             let src_tab = src_id.and_then(|i| self.tabs.iter().find(|t| t.id == i));
             let scale = self.chart_scale_of(&data.spec, src_tab);
             let sig = src_tab.map(|t| micro_parquet::tab_jobs::source_signature(&t.source, &t.steps[..t.exec_steps.min(t.steps.len())])).unwrap_or_default();
-            let info = ChartTabInfo::linked(data, scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or("").to_string(), src_id, sig);
+            let info = ChartTabInfo::linked(data, scale.map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, scale.as_ref().map(scale_word).unwrap_or_default(), src_id, sig);
             self.chart_tabs.insert(id, info);
         }
         self.tabs.push(tab);

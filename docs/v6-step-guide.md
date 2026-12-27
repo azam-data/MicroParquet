@@ -135,8 +135,8 @@ Can stop with:
 
 Table.Sql(Prev, query, tables = [])
 Runs an SQL query on the table (Polars SQL).
-  query (text; required): The SQL query. The table before is called self; a table linked in the Model is read by its tab name, in double quotes when it has a space.
-  tables (list of records {name, columns}; default []): The Model tables the query reads, with the columns each had when the step was saved. A table that is gone or has lost a column stops the step.
+  query (text; required): The SQL query. The table before is called self; another table is read by its nickname, or by its tab name when the Model links it (in double quotes when it has a space).
+  tables (list of records {name, columns, own}; default []): The other tables the query reads, with the columns each had when the step was saved; own = true is the table's own nickname. A table that is gone or has lost a column stops the step.
 Example: Table.Sql(Prev, "SELECT * FROM self ORDER BY Balance DESC")
 Can stop with:
   - The query has a mistake: the message names it.
@@ -144,8 +144,8 @@ Can stop with:
 
 Table.Python(Prev, script, tables = [])
 Runs a Python script on the table with the Python pack (a separate process, Parquet in and out).
-  script (text; required): The Python script. The table before is df; a table linked in the Model is pivotry.table("tab name"); hand back the result with pivotry.output(...), or leave it in df.
-  tables (list of records {name, columns}; default []): The Model tables the script reads, with the columns each had when the step was saved. A table that is gone or has lost a column stops the step.
+  script (text; required): The Python script. The table before is df; another table is its nickname, or pivotry.table("tab name") when the Model links it; hand back the result with pivotry.output(...), or leave it in df.
+  tables (list of records {name, columns, own}; default []): The other tables the script reads, with the columns each had when the step was saved; own = true is the table's own nickname. A table that is gone or has lost a column stops the step.
 Example: Table.Python(Prev, "df = df.filter(pl.col(\"Balance\") > 0)")
 Can stop with:
   - Python is not installed or cannot start: the message says what to ask IT.
@@ -493,7 +493,7 @@ Can stop with:
 The Model, Measures, Pivots, Visuals, KPIs, Dashboard and Report pages are written as commands too, Page.Command(…), without Prev: together they are the page as it is now (the step log editor shows them, and Apply changes makes the page match them). Tables are named by their tab name. A change on those pages is the commands between the page before and after it.
 
 Model.Link(data_tab, lookup_tab, keys = …, unmatched_value = none, at = none)
-Links a data table to a lookup table by key columns (Model ▸ + Link).
+Links a data table to a lookup table by key columns (Data Model ▸ + New Connection).
   data_tab (table name; required): The data table (many rows per key).
   lookup_tab (table name; required): The lookup table (one row per key).
   keys (list of records {data, lookup}; required): The key columns: data is the data table's column, lookup the lookup table's.
@@ -506,7 +506,7 @@ Can stop with:
   - A key column is not in its table, or the two key columns hold different types.
 
 Model.EditLink(data_tab, lookup_tab, keys = …, unmatched_value = none)
-Changes the key columns of a link (Model ▸ Edit Relationship).
+Changes the key columns of a link (Data Model ▸ Edit Relationship).
   data_tab (table name; required): The data table of the link to change.
   lookup_tab (table name; required): The lookup table of the link to change.
   keys (list of records {data, lookup}; required): The key columns from now on.
@@ -526,23 +526,23 @@ Can stop with:
   - The two tables are not linked.
 
 Model.AsOf(date)
-Sets the model's as-of date (Model ▸ As-of date).
+Sets the model's as-of date (Data Model ▸ Reporting As-Of Date).
   date (D/M/Y date, or "latest"; required): The date the model's balances are read on; "latest": the latest date in the data.
 Example: Model.AsOf("31/12/2026")
 Can stop with:
   - The date is not a D/M/Y date.
 
 Model.Calendar(year_starts = none, week_starts = none)
-Sets the calendar's fiscal year start and week start (Model ▸ Fiscal year start). The project must have a calendar.
+Sets the calendar's fiscal year start and week start (Data Model ▸ Fiscal Year Start). The project must have a calendar.
   year_starts (month name or none; default none): The first month of the fiscal year, e.g. "July"; none: as it is.
   week_starts (day name or none; default none): The first day of the week, e.g. "Saturday"; none: as it is.
 Example: Model.Calendar(year_starts = "July", week_starts = "Saturday")
 Can stop with:
-  - The project has no calendar yet: turn it on in Model ▸ Set up ▸ Calendar.
+  - The project has no calendar yet: turn it on in Data Model ▸ Calendar set-up.
   - The month or day name is not one the app knows.
 
 Model.Plan(data_tab, plan_tab, month_column, keys = [], at = none)
-Links a budget or target table to a data table by month and keys (Model ▸ Set up ▸ Plans).
+Links a budget or target table to a data table by month and keys (Ctrl+K ▸ Model links ▸ Add budget table).
   data_tab (table name; required): The data table the budget or target belongs to.
   plan_tab (table name; required): The plan table (one row per month and key).
   month_column (column; required): The plan table's month column.
@@ -574,7 +574,7 @@ Can stop with:
   - The plan table is not linked to that data table.
 
 Model.ColumnKind(table, column, kind)
-Tags a column as a balance or a flow (Model ▸ Set up ▸ Columns), so time values add it up the right way.
+Tags a column as a balance or a flow (Ctrl+K ▸ Model measures ▸ Columns), so time values add it up the right way.
   table (table name; required): The data table.
   column (column; required): A number column of it.
   kind ("Balance", "Flow", "YtdBalance" or none; required): What the column is: a balance on a date, an amount in a period, a year-to-date balance; none: untagged.

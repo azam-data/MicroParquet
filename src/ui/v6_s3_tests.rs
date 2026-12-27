@@ -13,7 +13,6 @@ const SIZES: [(f32, f32, f32); 2] = [(1.25, 1229.0, 820.0), (1.0, 800.0, 560.0)]
 
 fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let (ctx, input) = screen(size.0, size.1, size.2);
     theme::apply_ui_theme(&ctx, dark, 1.0);
@@ -336,7 +335,7 @@ fn s3_changing_units_still_goes_through_the_change_path() {
         .last()
         .unwrap()
         .change
-        .contains("Billions"));
+        .contains("Billion"));
 }
 
 #[test]

@@ -110,17 +110,10 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_and_every_other_command_is_as_
             assert_eq!(a, b, "{:?}: a command that adds no step is as it was on a chart tab", c.id);
         }
     }
-    // every Transform command that changes the tab's own steps is on the list (a join opens a tab and Copy changes nothing)
-    let transform: Vec<CommandId> = in_group(CommandGroup::Transform).map(|c| c.id).filter(|id| !matches!(id, CommandId::JoinTabs | CommandId::AppendTabs | CommandId::CopyTable)).collect();
+    // every Transform command that changes the tab's own steps is on the list (a join and a split open tabs and Copy changes nothing)
+    let transform: Vec<CommandId> = in_group(CommandGroup::Transform).map(|c| c.id).filter(|id| !matches!(id, CommandId::JoinTabs | CommandId::AppendTabs | CommandId::SplitTables | CommandId::CopyTable)).collect();
     for id in &transform {
         assert!(greyed.contains(id), "{id:?} is a Transform command");
-    }
-    // the Edit menu's own step commands, and the toolbar's Transform buttons, are greyed
-    for id in EDIT_MENU.iter().filter(|id| !matches!(id, CommandId::Undo | CommandId::Redo | CommandId::JoinTabs | CommandId::CopyTable)) {
-        assert!(greyed.contains(id), "{id:?} is in the Edit menu");
-    }
-    for id in TOOLBAR_BUTTONS_TRANSFORM {
-        assert!(greyed.contains(id), "{id:?} is a toolbar button");
     }
     assert_eq!(greyed.len(), if cfg!(feature = "banking") { 36 } else { 28 }, "{greyed:?}");
     // with no tab open the older reason stays

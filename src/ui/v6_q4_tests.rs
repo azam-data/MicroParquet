@@ -13,7 +13,6 @@ use polars::prelude::{NamedFrom, Series};
 
 fn rig(name: &str, w: f32) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     let df = DataFrame::new(vec![Series::new("Branch".into(), &["Gulshan", "Agrabad"]).into()]).expect("frame");
     let src = parquet_source(&app.paths.root_dir.clone(), "deposits", df);
     open_tab(&mut app, src, vec![]);

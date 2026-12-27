@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-Opens the rows behind a number as a normal tab in the Data view, with the filter step visible, so they can be sorted, exported or changed. It works on **KPI cards**, on **pivot cells** of a base measure, and on **every kind of dashboard item**. The rows add up to the number shown.
+Opens the rows behind a number as a normal tab on the Data page, with the filter step visible, so they can be sorted, exported or changed. It works on **KPI cards**, on **pivot cells** of a base measure, and on **every kind of dashboard item**. The rows add up to the number shown.
 
 ## 2. When to use it
 
@@ -15,7 +15,7 @@ Opens the rows behind a number as a normal tab in the Data view, with the filter
 1. In the **dashboard**: double-click a KPI card; double-click a value cell of a pivot item (a nested parent line gives its whole group); right-click a chart mark ▸ **Show rows**.
 2. In a **pivot** or **chart tab**: use "Show rows" on a cell or a mark ([Drill-down and Show rows](drill-down.md)).
 3. The dashboard's page filters, the cross-filter and the item's drill path are applied, so the rows match what the item shows.
-4. The rows tab opens in the Data view. Export it like any tab.
+4. The rows tab opens on the Data page. Export it like any tab.
 
 ## 4. Example
 

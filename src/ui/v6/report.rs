@@ -1117,7 +1117,7 @@ fn chart_block(ui: &mut egui::Ui, id: &str, w: f32, bx: &BlockCtx) {
         }
         (Some(ItemData::Extended(e)), _) => {
             let rect = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover()).0;
-            match micro_parquet::charts::extended::extended_layout(e, &e.chart.title, egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), false) {
+            match micro_parquet::recipes::draw::on_screen(ui.ctx(), || micro_parquet::charts::extended::extended_layout(e, &e.chart.title, egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size()), false)) {
                 Ok(layout) => crate::ui::chart_render::paint_layout(&ui.painter_at(rect), &crate::ui::chart_render::layout_moved(layout, rect.min.to_vec2())),
                 Err(m) => say(ui, &m, bx.ink.bad),
             }

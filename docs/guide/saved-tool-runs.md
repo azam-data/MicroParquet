@@ -26,11 +26,11 @@ Keeps everything you gave a tool (the cutoff date, which column is the balance, 
 
 ## 5. Step by step
 
-1. Make the result tab with its tool (for example Banking ▸ Treasury & ALM ▸ "Liquidity gap ladder").
+1. Make the result tab with its tool (for example Data ▸ Analyse ▸ Treasury & ALM ▸  "Liquidity gap ladder").
 2. Right-click the result tab's name and choose "Save run…" (Ctrl+K: "Saved tool runs" lists the saved ones).
 3. Type a name (no `/ \ : * ? " < > |`) and choose "Save". The file is `portable_data/runs/<name>.json`. A name that exists asks you to choose "Replace".
 4. A run also keeps a blake3 hash of every rule, curve, profile and parameter file it read. When you re-run it, a file that has changed since (or is gone) is named in the status bar: the numbers may differ from last time. The dialog still opens.
-5. To use it again, open File ▸ "Saved tool runs…" (Ctrl+K: "Saved tool runs") and choose "Re-run with changes" next to the run. Or right-click a result tab and choose "Re-run with changes" to repeat that tab with other inputs.
+5. To use it again, choose Data ▸ Share ▸ Macros ▸ "Saved tool runs…" (Ctrl+K: "Saved tool runs") and choose "Re-run with changes" next to the run. Or right-click a result tab and choose "Re-run with changes" to repeat that tab with other inputs.
 6. The tool's dialog opens with the saved inputs. Change the cutoff date (or anything else) and run the tool as usual.
 
 ## 6. What you get

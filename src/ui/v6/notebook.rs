@@ -1,7 +1,6 @@
 //! The Python editor's cells, as in Jupyter: code and text cells, each result under its cell, and one Python that stays open
-//! between them (`python::kernel`), with Stop and Restart. The notebook as one script (`saved_code::script_of`) is what Run
-//! Script, Save as Step and Save as Chart run from the top in a clean Python, so a kept result never depends on the order the
-//! cells were run in. What the cells showed lives only here and in an exported Jupyter file, never in the project file.
+//! between them (`python::kernel`), with Stop and Restart. A result sent on (`notebook_send`) is made again from the top in a
+//! clean Python, so a kept result never depends on the order the cells were run in. What the cells showed lives only here and in an exported Jupyter file, never in the project file.
 
 use super::step_editor::{accept_suggestion, suggestion_box, suggestion_keys, Act, StepEditor};
 use crate::ui::prelude::*;
@@ -10,6 +9,7 @@ use crate::ui::v6::model::{button, button_size, galley, line_h, Look, Mc};
 use crate::ui::v6::words::notebook as w;
 use micro_parquet::dashboard::ImageSpec;
 use micro_parquet::python::kernel::{add_output, Event, Kernel, Output, Start};
+use micro_parquet::step_replay::PySave;
 use micro_parquet::python::{self, ipynb, PackStatus};
 use micro_parquet::saved_code::{cells_of, script_of, CellKind, CodeCell};
 use micro_parquet::steps_lang::complete::Completion;
@@ -77,6 +77,8 @@ pub(crate) enum NbAct {
     RunAll,
     Stop,
     Restart,
+    /// Send output `1` of cell `0` on, kept as `2` says.
+    Send(u64, usize, PySave),
 }
 
 fn text_id(cell: u64) -> egui::Id {
@@ -202,8 +204,8 @@ impl Notebook {
                 }
                 Event::Output(id, o) => {
                     if let Some(c) = cell(&mut self.cells, id).and_then(|i| self.cells.get_mut(i)) {
-                        if let Output::Picture(p) = &o {
-                            c.pictures.push((c.outputs.len(), micro_parquet::charts::picture::image_of(p)));
+                        if let Output::Picture { picture, .. } = &o {
+                            c.pictures.push((c.outputs.len(), micro_parquet::charts::picture::image_of(picture)));
                         }
                         add_output(&mut c.outputs, o);
                     }
@@ -262,6 +264,7 @@ impl MicroParquetApp {
                     k.stop();
                 }
             }
+            NbAct::Send(cell, n, save) => self.notebook_send(cell, n, save),
             NbAct::Restart => {
                 if let Some(nb) = self.shell6.notebook.as_mut() {
                     nb.close(Python::Off);
@@ -291,12 +294,8 @@ impl MicroParquetApp {
 
     /// The table the notebook reads: its tab, its file and the steps that make it.
     fn notebook_table(&self) -> Option<(u64, micro_parquet::models::TabSource, Vec<TransformStep>)> {
-        let id = self.python_table_tab()?;
-        let tab = self.tabs.iter().find(|t| t.id == id)?;
-        // a chart reads its table as it is shown; a step comes after all the steps
-        let chart = self.shell6.step_editor.as_ref().is_some_and(|e| e.py_chart.is_some());
-        let n = if chart { tab.exec_steps.min(tab.steps.len()) } else { tab.steps.len() };
-        Some((id, tab.source.clone(), tab.steps.iter().take(n).cloned().collect()))
+        let tab = self.code_tab()?;
+        Some((tab.id, tab.source.clone(), tab.steps.clone()))
     }
 
     fn table_mark(&self) -> String {
@@ -307,6 +306,7 @@ impl MicroParquetApp {
         let mark = self.table_mark();
         let table = self.notebook_table();
         let temp_dir = self.paths.temp_dir.clone();
+        let own = table.as_ref().and_then(|t| self.project.nicknames.get(&t.0)).cloned();
         let Some(nb) = self.shell6.notebook.as_mut() else { return false };
         let exe = match python::check() {
             PackStatus::Ready { exe, .. } => exe,
@@ -320,7 +320,7 @@ impl MicroParquetApp {
             return false;
         };
         let ctx = ctx.clone();
-        nb.kernel = Some(Kernel::start(Start { exe, root: python::runner::work_root(), source, steps, temp_dir }, Arc::new(move || ctx.request_repaint())));
+        nb.kernel = Some(Kernel::start(Start { exe, root: python::runner::work_root(), source, steps, own, temp_dir }, Arc::new(move || ctx.request_repaint())));
         nb.python = Python::Starting;
         nb.read_at = mark;
         nb.stale = false;
@@ -353,6 +353,20 @@ pub(super) fn body(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, nb: &m
         let room = egui::Rect::from_min_max(egui::pos2(r.left() + t::NB_PAD, top + t::NB_PAD), egui::pos2(r.right() - t::NB_PAD, r.bottom()));
         top = boxed(ui, room, text, fill, ink);
     }
+    if let Some((text, fill, ink, close)) = super::notebook_send::message(&ed.pane, m) {
+        // what the app says about the notebook (a result kept, a file read), until it is closed
+        let room = egui::Rect::from_min_max(egui::pos2(r.left() + t::NB_PAD, top + t::NB_PAD), egui::pos2(r.right() - t::NB_PAD - t::NB_TOOL, r.bottom()));
+        let from = top + t::NB_PAD;
+        top = boxed(ui, room, text, fill, ink);
+        rects.push(("message".to_string(), egui::Rect::from_min_max(room.min, egui::pos2(room.right(), top))));
+        if close {
+            let x = egui::Rect::from_min_size(egui::pos2(room.right(), from), egui::Vec2::splat(t::NB_TOOL));
+            if small(ui, x, theme::ph::X, w::CLOSE_MESSAGE, usize::MAX, m) {
+                acts.push(Act::CloseMessage);
+            }
+            rects.push((w::CLOSE_MESSAGE.to_string(), x));
+        }
+    }
     let list = egui::Rect::from_min_max(egui::pos2(r.left(), top), r.max);
     keys(ui, nb, acts);
     let accept = suggestion_keys(ui, ed);
@@ -363,6 +377,7 @@ pub(super) fn body(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, nb: &m
     child.set_clip_rect(list.intersect(ui.clip_rect()));
     let mut offer: Option<(Completion, egui::Rect)> = None;
     let mut tool: Option<(usize, Tool)> = None;
+    let sending = ed.job.is_some();
     egui::ScrollArea::vertical().id_salt(("nb_scroll", &nb.session)).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
         ui.add_space(t::NB_PAD);
@@ -371,7 +386,7 @@ pub(super) fn body(ui: &mut egui::Ui, r: egui::Rect, ed: &mut StepEditor, nb: &m
             let focus = nb.cells.get(i).is_some_and(|c| nb.focus == Some(c.id));
             let count = nb.cells.len();
             let Some(c) = nb.cells.get_mut(i) else { continue };
-            let seen = ui.push_id(("nb", c.id), |ui| cell(ui, i, c, on, focus, count, tables, m, acts, rects)).inner;
+            let seen = ui.push_id(("nb", c.id), |ui| cell(ui, i, c, on, focus, count, sending, tables, m, acts, rects)).inner;
             if focus {
                 nb.focus = None;
             }
@@ -525,7 +540,7 @@ struct Seen {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn cell(ui: &mut egui::Ui, i: usize, cell: &mut Cell, on: bool, focus: bool, count: usize, tables: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) -> Seen {
+fn cell(ui: &mut egui::Ui, i: usize, cell: &mut Cell, on: bool, focus: bool, count: usize, sending: bool, tables: &[(String, Vec<String>)], m: &Mc, acts: &mut Vec<Act>, rects: &mut Vec<(String, egui::Rect)>) -> Seen {
     let c = &m.c;
     let mut seen = Seen::default();
     let left = ui.cursor().left();
@@ -565,6 +580,7 @@ fn cell(ui: &mut egui::Ui, i: usize, cell: &mut Cell, on: bool, focus: bool, cou
             })
             .inner;
         rects.push((format!("out:{i}:{n}"), r));
+        super::notebook_send::row(&mut col, o, cell.id, n, sending, m, acts, rects);
     }
     let bottom = col.min_rect().bottom().max(frame.bottom());
     // the prompt, and the bar that marks the chosen cell
@@ -737,7 +753,7 @@ fn output(ui: &mut egui::Ui, o: &Output, picture: Option<&ImageSpec>, m: &Mc) ->
     let width = ui.available_width();
     match o {
         Output::Text(s) => printed(ui, s, c.text2),
-        Output::Table(p) => {
+        Output::Table { table: p, .. } => {
             let row = line_h(t::SQL_TABLE_TEXT) + 2.0 * t::SQL_CELL_PAD;
             let bar = ui.spacing().scroll.bar_width + ui.spacing().scroll.bar_inner_margin;
             let (r, _) = ui.allocate_exact_size(egui::vec2(width, row * (p.rows.len().min(t::NB_TABLE_ROWS) + 1) as f32 + bar), egui::Sense::hover());
@@ -747,7 +763,7 @@ fn output(ui: &mut egui::Ui, o: &Output, picture: Option<&ImageSpec>, m: &Mc) ->
             ui.painter().galley(egui::pos2(line.left(), line.bottom() - g.size().y), g, c.muted);
             r
         }
-        Output::Picture(_) => {
+        Output::Picture { .. } => {
             let Some(spec) = picture else { return egui::Rect::NOTHING };
             // drawn at twice its size, so it is sharp; never wider than the cell
             let (pw, ph) = (spec.w as f32 * 0.5, spec.h as f32 * 0.5);

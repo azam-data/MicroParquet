@@ -22,10 +22,10 @@ Cleans counterparty and customer names so the same company written in different 
 
 ## 5. Step by step
 
-1. Open the tab, then choose Edit ▸ "Counterparty name normaliser…" (Ctrl+K: "normaliser").
-2. In "Counterparty Entity Name Normalizer" pick the "Source Name Column (e.g. Acttit):".
-3. Check "New Normalized Column:" (default Normalized_Entity).
-4. Click "Normalize Counterparty Names".
+1. Open the tab, then choose Data ▸ Transform ▸ "Normalise names" (Ctrl+K: "normaliser").
+2. In the window "Normalise names" pick "Column with the names".
+3. Check "New column" (default Normalized_Entity).
+4. Click "Normalise names".
 
 ## 6. What you get
 

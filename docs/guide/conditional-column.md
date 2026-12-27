@@ -13,7 +13,7 @@ Adds a column whose value depends on tests of other columns: IF a test is true T
 ## 3. Before you start
 
 - Open the tab. Know the exact tests in order: the first test that is true wins, so put the most specific test first.
-- Decide whether the new column is text or a number (tick "Output as Numeric (Float64)" only if every THEN value and the ELSE value are numbers).
+- Decide whether the new column is text or a number (tick "The result is a number" only if every THEN value and the ELSE value are numbers).
 
 ## 4. Columns you need
 
@@ -27,14 +27,14 @@ Adds a column whose value depends on tests of other columns: IF a test is true T
 
 ## 5. Step by step
 
-1. Open the tab, then choose Edit ▸ "Conditional column (IF / ELSE)…" (Ctrl+K: "conditional").
-2. In "Add Conditional Column (IF / ELSE IF / ELSE)" type "New Column Name:".
-3. For the first rule choose the column, the comparison, the value (or switch it to another column) and the "THEN" value. For "== (Equals)", "!= (Not Equals)", "In List" and "Not in List" the value is picked from the column's own list (with the number of rows of each, over the whole tab before this step): tick one value for equals, several for "In List". A value with a comma in it is one value. There is no "(blank)" entry: blanks have their own result (step 6). With "Fall through" a blank row is not in a list, so "Not in List" gives it the THEN value (as the filter keeps it).
-4. Click "Add ELSE IF Branch" for each further rule.
-5. Type "ELSE (Fallback Value):".
+1. Open the tab, then choose Data ▸ Add Column ▸ "IF/ELSE Conditional" (Ctrl+K: "conditional").
+2. In the window "Conditional Column (IF / ELSE)" type the "New Column Name".
+3. For the first rule choose the column, the comparison, the value (or switch it to another column) and the "THEN" value. For "== (Equals)", "!= (Not Equals)", "In List" and "Not in List" the value is picked from the column's own list (with the number of rows of each, over the whole tab before this step): tick one value for equals, several for "In List". A value with a comma in it is one value. There is no "(blank)" entry: blanks have their own result (step 6). With "no match (try the next rule)" a blank row is not in a list, so "Not in List" gives it the THEN value (as the filter keeps it).
+4. Click "+ Add Clause" for each further rule.
+5. Fill "ELSE (Fallback Output)".
 6. Under "If either side of a rule is blank, the result is:" choose "no match (try the next rule)" (default, what older macros do) or "this value" with the value to give.
-7. Tick "Output as Numeric (Float64)" if the result is a number.
-8. Click "Add Column".
+7. Tick "The result is a number" if it is a number.
+8. Click "Add column".
 
 ## 6. What you get
 
@@ -74,7 +74,7 @@ Test: `guide_conditional_column`
 
 - A red error on the step naming both columns and their types when a number is compared with text: make both sides the same type (Set to Number, or compare with a text value).
 - "Column 'X' was not found" after a rename: use Edit on the step.
-- Numeric output with a text THEN value: the step fails; tick "Output as Numeric (Float64)" only for numbers.
+- Numeric output with a text THEN value: the step fails; tick "The result is a number" only for numbers.
 
 ## 10. Limits and assumptions
 

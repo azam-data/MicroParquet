@@ -31,6 +31,130 @@ pub struct GeoFeature {
     pub properties: BTreeMap<String, String>,
     /// Outer rings of one or more polygons as `(lon, lat)` pairs.
     pub polygons: Vec<Vec<(f64, f64)>>,
+    /// Each ring's fill as triangles (indexes into the ring), worked out once when the pack is read.
+    pub fills: Vec<Vec<[usize; 3]>>,
+}
+
+impl GeoFeature {
+    /// Whether `place` is this region: its name or one of the other names in the pack's `aliases` ("Barisal|Barishal"), in any case.
+    pub fn is_called(&self, place: &str) -> bool {
+        let same = |n: &str| n.trim().to_lowercase() == place.trim().to_lowercase();
+        same(&self.name) || self.properties.get("aliases").is_some_and(|a| a.split('|').any(same))
+    }
+
+    /// The middle of the region's largest part, as `(lon, lat)`: where a name or the end of an arrow goes.
+    pub fn centre(&self) -> (f64, f64) {
+        let mut best = (0.0, (0.0, 0.0));
+        for ring in &self.polygons {
+            let (mut area, mut x, mut y) = (0.0, 0.0, 0.0);
+            for i in 0..ring.len() {
+                let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+                let cross = a.0 * b.1 - b.0 * a.1;
+                area += cross;
+                x += (a.0 + b.0) * cross;
+                y += (a.1 + b.1) * cross;
+            }
+            if area.abs() > best.0 {
+                best = (area.abs(), (x / (3.0 * area), y / (3.0 * area)));
+            }
+        }
+        best.1
+    }
+}
+
+/// A ring cut into triangles by clipping its ears. A ring that crosses itself is filled as far as it can be.
+pub(crate) fn triangles(ring: &[(f64, f64)]) -> Vec<[usize; 3]> {
+    let cross = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+    let mut left: Vec<usize> = (0..ring.len()).collect();
+    if ring.len() > 1 && ring.first() == ring.last() {
+        left.pop();
+    }
+    let area: f64 = (0..left.len()).map(|i| { let (a, b) = (ring[i], ring[(i + 1) % left.len()]); a.0 * b.1 - b.0 * a.1 }).sum();
+    if area < 0.0 {
+        left.reverse();
+    }
+    let mut out = Vec::with_capacity(left.len());
+    let (mut i, mut missed) = (0usize, 0usize);
+    while left.len() > 3 && missed <= left.len() {
+        let n = left.len();
+        i %= n;
+        let (p, q, r) = (left[(i + n - 1) % n], left[i], left[(i + 1) % n]);
+        let (a, b, c) = (ring[p], ring[q], ring[r]);
+        let turn = cross(a, b, c);
+        let inside = |k: &usize| {
+            let v = ring[*k];
+            v != a && v != b && v != c && cross(a, b, v) >= 0.0 && cross(b, c, v) >= 0.0 && cross(c, a, v) >= 0.0
+        };
+        if turn >= 0.0 && (turn == 0.0 || !left.iter().any(inside)) {
+            if turn > 0.0 {
+                out.push([p, q, r]);
+            }
+            left.remove(i);
+            i = i.saturating_sub(1);
+            missed = 0;
+        } else {
+            i += 1;
+            missed += 1;
+        }
+    }
+    if let [p, q, r] = left[..] {
+        out.push([p, q, r]);
+    }
+    out
+}
+
+/// Fits a map's `(min_lon, min_lat, max_lon, max_lat)` into `plot`, in the middle: a degree of longitude is drawn as wide as it is at
+/// the map's own latitude, so a country keeps its shape.
+pub fn projection(bbox: (f64, f64, f64, f64), plot: Rect) -> impl Fn((f64, f64)) -> Pos2 {
+    let (min_lon, min_lat, max_lon, max_lat) = bbox;
+    let squeeze = ((min_lat + max_lat) / 2.0).to_radians().cos().max(0.2);
+    let (w, h) = (((max_lon - min_lon) * squeeze).max(1e-6), (max_lat - min_lat).max(1e-6));
+    let scale = (plot.width() as f64 / w).min(plot.height() as f64 / h);
+    let x0 = plot.center().x as f64 - w * scale / 2.0;
+    let y0 = plot.center().y as f64 - h * scale / 2.0;
+    move |(lon, lat)| pos2((x0 + (lon - min_lon) * squeeze * scale) as f32, (y0 + (max_lat - lat) * scale) as f32)
+}
+
+/// Where the app keeps its map packs: one folder for the screen, the dashboard and the exports.
+fn packs_dir() -> PathBuf {
+    crate::models::portable_root_dir().join("map_packs")
+}
+
+/// The packs of the app's folder, or those of the source tree when it has none (a developer's run).
+pub fn packs() -> Vec<MapPackInfo> {
+    let own = discover_map_packs(&packs_dir());
+    if own.is_empty() { discover_map_packs(Path::new("assets/map_packs")) } else { own }
+}
+
+/// A pack's name for people: "bangladesh_districts" is "Bangladesh districts".
+pub fn pack_title(id: &str) -> String {
+    let s = id.replace('_', " ");
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// The pack named `id`, or in plain words why there is none.
+pub fn load_pack(id: &str) -> Result<GeoFeatureCollection> {
+    match packs().into_iter().find(|p| p.id == id) {
+        Some(p) => load_geojson_file(&p.path),
+        None => bail!("The map '{id}' is not in the app's map_packs folder. Copy its .geojson file there, or pick another map."),
+    }
+}
+
+/// Copies a map file picked by the user into the app's map folder, so that a saved chart finds it again. Returns the pack's name.
+pub fn keep_pack(path: &Path) -> Result<String> {
+    let geo = load_geojson_file(path)?;
+    let dir = packs_dir();
+    let to = dir.join(format!("{}.geojson", geo.map_name));
+    if to.exists() {
+        if std::fs::read(&to).ok() != std::fs::read(path).ok() {
+            bail!("A map named '{}' is already there. Rename the file, then import it again.", geo.map_name);
+        }
+        return Ok(geo.map_name);
+    }
+    std::fs::create_dir_all(&dir).with_context(|| format!("The folder {} could not be made", dir.display()))?;
+    std::fs::copy(path, &to).with_context(|| format!("The map could not be copied to {}", dir.display()))?;
+    Ok(geo.map_name)
 }
 
 /// Parsed offline GeoJSON boundary pack.
@@ -172,6 +296,7 @@ pub fn parse_geojson_str(map_name: &str, json_str: &str) -> Result<GeoFeatureCol
             features.push(GeoFeature {
                 name,
                 properties: props,
+                fills: polygons.iter().map(|p| triangles(p)).collect(),
                 polygons,
             });
         }
@@ -227,6 +352,12 @@ pub fn join_choropleth_data(
     geo: &GeoFeatureCollection,
 ) -> ChoroplethJoinReport {
     let mut canonical_by_lower: BTreeMap<String, String> = BTreeMap::new();
+    for f in &geo.features {
+        for other in f.properties.get("aliases").map(|a| a.split('|')).into_iter().flatten() {
+            canonical_by_lower.entry(other.trim().to_lowercase()).or_insert_with(|| f.name.clone());
+        }
+    }
+    // a region's own name wins over another region's alias
     for f in &geo.features {
         canonical_by_lower.insert(f.name.to_lowercase(), f.name.clone());
     }
@@ -357,12 +488,7 @@ pub fn layout_choropleth(
     });
 
     let plot = Rect::from_min_max(pos2(20.0, 42.0), pos2(rect.max.x - 20.0, rect.max.y - 24.0));
-    let (min_lon, min_lat, max_lon, max_lat) = geo.bbox;
-    let lon_span = (max_lon - min_lon).max(1e-6);
-    let lat_span = (max_lat - min_lat).max(1e-6);
-    let scale = (plot.width() as f64 / lon_span).min(plot.height() as f64 / lat_span);
-    let x_off = plot.min.x as f64 + (plot.width() as f64 - lon_span * scale) * 0.5;
-    let y_off = plot.min.y as f64 + (plot.height() as f64 - lat_span * scale) * 0.5;
+    let at = projection(geo.bbox, plot);
 
     let min_v = report.matched.values().copied().fold(f64::INFINITY, f64::min);
     let max_v = report.matched.values().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -387,45 +513,28 @@ pub fn layout_choropleth(
             rgb32(pal.surfaces.canvas)
         };
 
-        for ring in &feat.polygons {
-            let pts: Vec<Pos2> = ring
-                .iter()
-                .map(|&(lon, lat)| {
-                    let sx = (x_off + (lon - min_lon) * scale) as f32;
-                    let sy = (y_off + (max_lat - lat) * scale) as f32;
-                    pos2(sx, sy)
-                })
-                .collect();
-            if pts.len() >= 3 {
-                let min_x = pts.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
-                let max_x = pts.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
-                let min_y = pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
-                let max_y = pts.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
-                out.prims.push(Prim::Rect {
-                    rect: Rect::from_min_max(pos2(min_x, min_y), pos2(max_x, max_y)),
-                    fill,
-                    round: [2.0; 4],
-                });
-                for win in pts.windows(2) {
-                    out.prims.push(Prim::Line {
-                        a: win[0],
-                        b: win[1],
-                        w: 1.0,
-                        col: border_col,
-                    });
-                }
-                let cx = (min_x + max_x) * 0.5;
-                let cy = (min_y + max_y) * 0.5;
-                out.texts.push(LText {
-                    rect: Rect::from_center_size(pos2(cx, cy), vec2(56.0, 12.0)),
-                    text: feat.name.clone(),
-                    pt: 9.0,
-                    face: Face::Regular,
-                    colour: rgb32(pal.text.primary),
-                    angle: 0.0,
-                    role: Role::Category,
-                });
+        let mut width = 0.0_f32;
+        for (ring, tris) in feat.polygons.iter().zip(&feat.fills) {
+            let pts: Vec<Pos2> = ring.iter().map(|p| at(*p)).collect();
+            let (lo, hi) = pts.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), p| (a.min(p.x), b.max(p.x)));
+            width = width.max(hi - lo);
+            out.prims.push(Prim::Tris { tris: tris.iter().map(|t| t.map(|i| pts[i])).collect(), fill });
+            for win in pts.windows(2) {
+                out.prims.push(Prim::Line { a: win[0], b: win[1], w: 1.0, col: border_col });
             }
+        }
+        // a name is written where it fits its region
+        let w = feat.name.chars().count() as f32 * 9.0 * 0.5;
+        if width >= w * 0.9 {
+            out.texts.push(LText {
+                rect: Rect::from_center_size(at(feat.centre()), vec2(w, 12.0)),
+                text: feat.name.clone(),
+                pt: 9.0,
+                face: Face::Regular,
+                colour: rgb32(pal.text.primary),
+                angle: 0.0,
+                role: Role::Category,
+            });
         }
     }
 

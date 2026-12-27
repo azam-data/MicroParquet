@@ -13,6 +13,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::DirectConvert => ph::LIGHTNING,
         CommandId::Batch => ph::ARROWS_CLOCKWISE,
         CommandId::Stack => ph::STACK,
+        CommandId::SplitTables => ph::TREE_STRUCTURE,
         CommandId::SaveMacro => ph::FLOPPY_DISK,
         CommandId::LoadMacro | CommandId::LoadMacroNewTab => ph::PLAY,
         CommandId::PythonExport => ph::FILE_PY,
@@ -105,7 +106,7 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::SqlEditor => ph::TERMINAL_WINDOW,
         CommandId::PythonEditor => ph::CODE,
         CommandId::ToggleChart => ph::CHART_BAR,
-        CommandId::ChartNew | CommandId::ChartThis => ph::CHART_BAR,
+        CommandId::ChartNew | CommandId::DesignGallery | CommandId::ChartThis => ph::CHART_BAR,
         CommandId::ChartOpenSaved => ph::FOLDER_OPEN,
         CommandId::ChartBook => ph::FILES,
         CommandId::Dashboard => ph::CHART_BAR,
@@ -151,34 +152,6 @@ pub fn command_icon(id: CommandId) -> &'static str {
         CommandId::ModelCalendar => ph::CALENDAR,
         CommandId::ModelAsOf => ph::CLOCK,
         CommandId::ModelMeasures => ph::CALCULATOR,
-    }
-}
-
-/// The short toolbar text of a command.
-pub fn toolbar_label(id: CommandId) -> &'static str {
-    match id {
-        CommandId::OpenFile => "Open",
-        CommandId::Stack => "Stack",
-        CommandId::Batch => "Batch",
-        CommandId::Filter => "Filter",
-        CommandId::Sort => "Sort",
-        CommandId::Columns => "Columns",
-        CommandId::CalcColumn => "Calc column",
-        CommandId::Pivot => "Pivot",
-        #[cfg(feature = "banking")]
-        CommandId::RateProfile => "Rate profile",
-        CommandId::ToggleChart => "Chart",
-        CommandId::SendToReport => "Send to report",
-        CommandId::ToggleAnalytics => "Analytics",
-        CommandId::QuickAnalytics => "Quick Analytics",
-        CommandId::Dashboard => "Dashboard",
-        CommandId::ModelSetup => "Set up the model",
-        CommandId::ModelLinks => "Links",
-        CommandId::ModelKeyCheck => "Key check",
-        CommandId::ModelCalendar => "Calendar",
-        CommandId::ModelAsOf => "As-of date",
-        CommandId::ModelMeasures => "Measures",
-        other => cmds::command(other).map(|c| c.title).unwrap_or(""),
     }
 }
 
@@ -295,12 +268,12 @@ impl MicroParquetApp {
                 return Some(why);
             }
         }
-        // Q3b: in the new shell "Chart this result" also charts a plain table (as a new visual)
-        if id == CommandId::ChartThis && self.use_shell6_rail && !self.active_is_result_tab() {
+        // Q3b: "Chart this result" also charts a plain table (as a new visual)
+        if id == CommandId::ChartThis && !self.active_is_result_tab() {
             return if self.shell6.mode.is_read_only() { Some(crate::ui::v6::visuals::words::READ_ONLY.to_string()) } else if self.table_to_start_from().is_none() { Some(crate::ui::v6::visuals::words::NEED_TABLE.to_string()) } else { None };
         }
         if id == CommandId::ExportTabPptx && !(self.active_is_chart_tab() || self.tab_is_pivot(self.active_tab)) {
-            return Some("Open a chart tab or a pivot tab first: the slide shows that one. A plain table goes to PowerPoint from the Dashboard view.".to_string());
+            return Some("Open a chart tab or a pivot tab first: the slide shows that one. A plain table goes to PowerPoint from Dashboard Studio.".to_string());
         }
         cmds::command(id).and_then(|c| cmds::unavailable_reason(c, self.command_state())).map(|r| self.full_reason_of(r))
     }
@@ -373,14 +346,9 @@ impl MicroParquetApp {
                 self.active_tool = ActiveToolModal::ManageColumns;
             }
             CommandId::CalcColumn => self.open_data_tool(CommandId::CalcColumn),
-            // v6: a pivot is made and built on the Pivots page, never in the Classic layout's dialog
-            CommandId::Pivot if self.use_shell6_rail => {
-                self.new_pivot();
-            }
+            // v6: a pivot is made and built on the Pivots page
             CommandId::Pivot => {
-                self.init_tool_defaults_from_active_tab();
-                self.open_pivot_builder(None, false);
-                self.active_tool = ActiveToolModal::PivotBuilder;
+                self.new_pivot();
             }
             CommandId::Conditional => self.open_conditional(),
             CommandId::Normaliser => self.active_tool = ActiveToolModal::NormalizeEntity,
@@ -395,6 +363,7 @@ impl MicroParquetApp {
                 self.active_tool = ActiveToolModal::CleanLineBreaks;
             }
             CommandId::JoinTabs => self.open_join(),
+            CommandId::SplitTables => self.open_split_tables(),
             CommandId::ColumnsTypes => self.open_schema_modal_for_active_tab(),
             CommandId::TextToNumber => self.text_to_number_selected(),
             CommandId::Round => self.open_round_menu(),
@@ -537,6 +506,7 @@ impl MicroParquetApp {
             CommandId::CalendarSettings => self.open_calendar_settings(),
             CommandId::HouseColours => self.open_house_colours(),
             CommandId::ChartNew => self.open_chart_gallery(),
+            CommandId::DesignGallery => self.open_gallery(crate::ui::v6::gallery::GalleryTab::Designs),
             CommandId::ChartThis => self.chart_this_result(),
             CommandId::ChartOpenSaved => self.open_chart_open(),
             CommandId::ChartBook => self.open_chart_book(),

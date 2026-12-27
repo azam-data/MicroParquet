@@ -1,0 +1,80 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "Connected scatter plot",
+   "description": "How two amounts moved together over time, as a path from the first date to the last.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Date",
+    "description": "",
+    "type": "dateTime",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Across",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "Up",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": false
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 300,
+ "mark": {
+  "type": "line",
+  "point": true
+ },
+ "encoding": {
+  "x": {
+   "field": "__1__",
+   "type": "quantitative",
+   "scale": {
+    "zero": false
+   }
+  },
+  "y": {
+   "field": "__2__",
+   "type": "quantitative",
+   "scale": {
+    "zero": false
+   }
+  },
+  "order": {
+   "field": "__0__",
+   "type": "temporal"
+  },
+  "tooltip": [
+   {
+    "field": "__0__",
+    "type": "temporal"
+   },
+   {
+    "field": "__1__",
+    "type": "quantitative"
+   },
+   {
+    "field": "__2__",
+    "type": "quantitative"
+   }
+  ]
+ }
+}

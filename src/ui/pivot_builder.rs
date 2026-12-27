@@ -4,6 +4,7 @@
 //! worker thread computes.
 
 use crate::ui::prelude::*;
+use crate::ui::window_kit as kit;
 use micro_parquet::models::{TimeAgg, TimeValue};
 use micro_parquet::pivot_table::{pivot_column_formats, BLANK_LABEL};
 use std::collections::HashSet;
@@ -87,14 +88,14 @@ pub struct PivotRects {
     pub buttons: Vec<(String, egui::Rect)>,
     /// The "Dock" button the app window shows while the builder is in its own window.
     pub note_dock: egui::Rect,
-    /// The Layout box, and the "Blank line after each group" box of the Nested layout (Phase 9 P2).
-    pub layout_combo: egui::Rect,
+    /// The Layout switch (Side by side, Nested), and the "Blank line after each group" box of the Nested layout (Phase 9 P2).
+    pub layout_choices: Vec<egui::Rect>,
     pub blank_line: egui::Rect,
     /// The aggregation box of each chip of Values, by its position (Phase 9 M3).
     pub agg_combos: Vec<(usize, egui::Rect)>,
     /// The warnings above the preview (Phase 9 M3).
     pub warnings: Vec<egui::Rect>,
-    /// U2: the "Bigger preview" / "Show fields" button in the row under the title.
+    /// U2: the "Bigger preview" / "Show fields" button in the header.
     pub fold: egui::Rect,
 }
 
@@ -119,7 +120,7 @@ impl Default for PivotRects {
             footer_text: n,
             buttons: Vec::new(),
             note_dock: n,
-            layout_combo: n,
+            layout_choices: Vec::new(),
             blank_line: n,
             agg_combos: Vec::new(),
             warnings: Vec::new(),
@@ -668,11 +669,25 @@ impl MicroParquetApp {
         Some(TransformStep::from_pivot_spec(s.clone()))
     }
 
-    /// The text under the title and in the footer.
-    fn pivot_hint(&self) -> String {
+    /// Why there is no pivot to make yet: the reason on the greyed main button.
+    fn pivot_problem(&self) -> Option<String> {
+        let s = &self.pivot_builder.spec;
+        if s.values.is_empty() || (s.rows.is_empty() && s.columns.is_empty()) {
+            return Some(micro_parquet::tab_jobs::PIVOT_EMPTY_HINT.to_string());
+        }
         match &self.pivot_builder.preview {
-            Some(Err(e)) => e.clone(),
-            _ => "Row labels keep their natural order (01 \u{2192} 09), never sorted by size unless you choose Sort rows by a value.".to_string(),
+            Some(Ok(_)) => None,
+            Some(Err(e)) => Some(e.clone()),
+            None => Some(kit::words::WORKING.to_string()),
+        }
+    }
+
+    /// What the main button does to the file, at the left of the footer.
+    fn pivot_note(&self) -> &'static str {
+        match (self.editing.is_some(), self.pivot_builder.new_tab) {
+            (true, _) => kit::words::EDIT,
+            (false, true) => kit::words::NEW_TAB,
+            (false, false) => kit::words::UNDO,
         }
     }
 
@@ -694,61 +709,60 @@ impl MicroParquetApp {
         }
     }
 
-    /// The row under the title bar: the tab on the left, Pop out (docked) or Dock (in its own window) on the right.
-    fn pivot_header_row(&mut self, ui: &mut egui::Ui, subtitle: &str, can_pop: bool, rects: &mut PivotRects, acts: &mut PivotActs) {
-        let tk = *theme::tokens(self.dark_mode);
+    /// The buttons of the header, from the right: Pop out (docked) or Dock (in its own window), and Bigger preview.
+    fn pivot_header_buttons(&mut self, ui: &mut egui::Ui, can_pop: bool, rects: &mut PivotRects, acts: &mut PivotActs) {
         let popped = self.pivot_builder.popped;
-        ui.horizontal(|ui| {
-            // the layout of the pivot (Phase 9 P2), at the left of the row: it is how the tab shows the pivot, not a setting of its numbers
-            self.pivot_layout_controls(ui, rects);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if can_pop || popped {
-                    let (name, label, tip) = if popped {
-                        ("Dock", format!("{} Dock", egui_phosphor::regular::ARROW_SQUARE_IN), "Put the builder back inside the app window, as it is")
-                    } else {
-                        ("Pop out", format!("{} Pop out", egui_phosphor::regular::ARROW_SQUARE_OUT), "Show the builder in its own window, which you can move to another monitor or make bigger")
-                    };
-                    let b = ui.button(label).on_hover_text(tip);
-                    rects.buttons.push((name.to_string(), b.rect));
-                    if b.clicked() {
-                        acts.toggle_pop = true;
-                    }
-                }
-                // U2 (left of Pop out, which stays at the right edge): the preview can have the whole dialog; the same button brings the fields back
-                let folded = self.pivot_builder.settings_folded;
-                let (label, tip) = if folded {
-                    (format!("{} Show fields", egui_phosphor::regular::ARROWS_IN), "Show the field list, the areas and the totals again")
-                } else {
-                    (format!("{} Bigger preview", egui_phosphor::regular::ARROWS_OUT), "Fold the field list, the areas and the totals away so the preview fills the dialog")
-                };
-                let b = ui.button(label).on_hover_text(tip);
-                rects.fold = b.rect;
-                if b.clicked() {
-                    self.pivot_builder.settings_folded = !folded;
-                }
-                ui.add(egui::Label::new(egui::RichText::new(subtitle).color(tk.muted)).truncate());
-            });
-        });
+        if can_pop || popped {
+            let (name, tip) = if popped { ("Dock", "Put the builder back inside the app window, as it is") } else { ("Pop out", "Show the builder in its own window, which you can move to another monitor or make bigger") };
+            let b = theme::xs_button(ui, name).on_hover_text(tip);
+            rects.buttons.push((name.to_string(), b.rect));
+            if b.clicked() {
+                acts.toggle_pop = true;
+            }
+        }
+        // U2: the preview can have the whole screen; the same button brings the fields back
+        let folded = self.pivot_builder.settings_folded;
+        let (label, tip) = if folded { ("Show fields", "Show the field list, the areas and the totals again") } else { ("Bigger preview", "Fold the field list, the areas and the totals away so the preview fills the screen") };
+        let b = theme::xs_button(ui, label).on_hover_text(tip);
+        rects.fold = b.rect;
+        if b.clicked() {
+            self.pivot_builder.settings_folded = !folded;
+        }
     }
 
-    /// "Layout" with its box (Side by side, Nested (Excel style)) and, for Nested, "Blank line after each group" (Phase 9 P2).
-    fn pivot_layout_controls(&mut self, ui: &mut egui::Ui, rects: &mut PivotRects) {
+    /// The buttons of the footer, from the right: Create pivot tab (Save changes), Cancel. The same docked and in its own window.
+    fn pivot_footer_buttons(&mut self, ui: &mut egui::Ui, rects: &mut PivotRects, acts: &mut PivotActs) {
+        let step = self.pivot_builder_step();
+        let label = if self.editing.is_some() { "Save changes" } else { "Create pivot tab" };
+        let create = ui.add_enabled_ui(step.is_some(), |ui| theme::primary_button(ui, label)).inner.on_disabled_hover_text(self.pivot_problem().unwrap_or_default());
+        rects.buttons.push((label.to_string(), create.rect));
+        if let Some(s) = step.filter(|_| create.clicked()) {
+            acts.step = Some((s, self.pivot_builder.new_tab));
+            acts.close = true;
+        }
+        let cancel = ui.button(kit::words::CANCEL);
+        rects.buttons.push((kit::words::CANCEL.to_string(), cancel.rect));
+        if cancel.clicked() {
+            acts.close = true;
+        }
+    }
+
+    /// The layout of the pivot, beside the preview's heading: Side by side or Nested, and the blank lines of Nested.
+    fn pivot_layout_switch(&mut self, ui: &mut egui::Ui, rects: &mut PivotRects) {
         let s = &mut self.pivot_builder.spec;
-        ui.label("Layout");
-        let nested_now = s.layout.is_nested();
-        let combo = crate::ui::kit::controls::combo::from_id_salt("pivot_layout").width(theme::PIVOT_COMBO_LAYOUT_W).selected_text(s.layout.label()).show_ui(ui, |ui| {
-            if ui.selectable_label(!nested_now, PivotLayout::SideBySide.label()).clicked() {
-                s.layout = PivotLayout::SideBySide;
-            }
-            if ui.selectable_label(nested_now, PivotLayout::Nested { blank_line_after_group: false }.label()).clicked() && !nested_now {
-                s.layout = PivotLayout::Nested { blank_line_after_group: false };
-            }
-        });
-        rects.layout_combo = combo.response.rect;
-        combo.response.on_hover_text("Nested puts all Rows fields in one column with each group's subtotal on its own line, as Excel's Compact form. The preview below and the tab show it the same way; exports of the data stay flat. Side by side previews the flat table.");
+        // how the tab shows the pivot, not a setting of its numbers (Phase 9 P2)
+        let before = s.layout.is_nested();
+        let mut nested = before;
+        let flat = PivotLayout::SideBySide;
+        let deep = PivotLayout::Nested { blank_line_after_group: false };
+        rects.layout_choices = crate::ui::kit::buttons::segments(ui, &mut nested, &[(false, flat.label()), (true, deep.label())]);
+        if nested != before {
+            s.layout = if nested { deep } else { flat };
+        }
         if s.layout.is_nested() {
             let mut on = s.layout.blank_line();
-            let b = crate::ui::kit::controls::checkbox(ui, &mut on, "Blank line after each group");
+            let b = crate::ui::kit::controls::checkbox(ui, &mut on, "Blank line after each group")
+                .on_hover_text("Nested puts all Rows fields in one column with each group's subtotal on its own line, as Excel's Compact form. Exports of the data stay flat.");
             rects.blank_line = b.rect;
             if b.changed() {
                 s.layout = PivotLayout::Nested { blank_line_after_group: on };
@@ -756,41 +770,34 @@ impl MicroParquetApp {
         }
     }
 
-    /// The footer: the hint, Cancel and Create pivot tab (Save changes). The same docked and in its own window.
-    fn pivot_footer_row(&mut self, ui: &mut egui::Ui, rects: &mut PivotRects, acts: &mut PivotActs) {
-        let tk = *theme::tokens(self.dark_mode);
-        let editing = self.editing.is_some();
-        let can_create = self.pivot_builder_step().is_some();
-        // left to right in both places: a dialog's own footer runs from the right
-        let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
-        ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            let hint = self.pivot_hint();
-            let room = (ui.available_width() - theme::PIVOT_FOOTER_BUTTONS_W - theme::PIVOT_GAP).max(0.0);
-            let r = ui
-                .allocate_ui_with_layout(egui::vec2(room, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    // guidance before any field is placed is grey; only a real error is red
-                    let color = if matches!(&self.pivot_builder.preview, Some(Err(e)) if e != micro_parquet::tab_jobs::PIVOT_EMPTY_HINT) { tk.danger } else { tk.muted };
-                    ui.add(egui::Label::new(egui::RichText::new(hint).color(color)).truncate());
-                })
-                .response;
-            rects.footer_text = r.rect;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let label = if editing { "Save changes" } else { "Create pivot tab" };
-                let create = ui.add_enabled_ui(can_create, |ui| theme::primary_button(ui, label)).inner;
-                rects.buttons.push((label.to_string(), create.rect));
-                if create.clicked() {
-                    if let Some(s) = self.pivot_builder_step() {
-                        acts.step = Some((s, self.pivot_builder.new_tab));
-                        acts.close = true;
-                    }
-                }
-                let cancel = ui.button("Cancel");
-                rects.buttons.push(("Cancel".to_string(), cancel.rect));
-                if cancel.clicked() {
-                    acts.close = true;
-                }
-            });
+    /// The options under the field list: the totals, and how the values are shown.
+    fn pivot_options(&mut self, ui: &mut egui::Ui) {
+        let s = &mut self.pivot_builder.spec;
+        ui.horizontal_wrapped(|ui| {
+            crate::ui::kit::controls::checkbox(ui, &mut s.row_totals, "Row totals");
+            crate::ui::kit::controls::checkbox(ui, &mut s.column_totals, "Column totals");
+            crate::ui::kit::controls::checkbox(ui, &mut s.subtotals, "Subtotals");
         });
+        kit::gap(ui);
+        // both set every value alike, and show the first one's choice
+        let look = shared_look(s);
+        kit::side_by_side(ui, 2, |c| {
+            option_list(&mut c[0], "pivot_show_as", "Show values as", look.show_as.label(), PivotShowAs::all().iter().map(|a| (a.label().to_string(), *a == look.show_as, *a)), |a| s.values.iter_mut().for_each(|v| v.look.show_as = a));
+            option_list(&mut c[1], "pivot_scale", "Scale", look.scale.label(), PivotScale::all().iter().map(|a| (a.label().to_string(), *a == look.scale, *a)), |a| s.values.iter_mut().for_each(|v| v.look.scale = a));
+        });
+        kit::gap(ui);
+        let by = |b: PivotSortByValue| format!("{} {}", s.values.get(b.value_index).map(|v| v.label()).unwrap_or_default(), if b.descending { "(high to low)" } else { "(low to high)" });
+        let natural = "Natural order".to_string();
+        let now = s.sort_by_value;
+        let mut orders = vec![(natural.clone(), now.is_none(), None)];
+        for value_index in 0..s.values.len() {
+            for descending in [true, false] {
+                let b = PivotSortByValue { value_index, descending };
+                orders.push((by(b), now == Some(b), Some(b)));
+            }
+        }
+        let shown = now.map_or(natural, by);
+        option_list(ui, "pivot_sort", "Sort rows", &shown, orders.into_iter(), |o| s.sort_by_value = o).on_hover_text("Natural order keeps row labels as 01 \u{2192} 09, never sorted by size.");
     }
 
     pub(crate) fn render_pivot_builder(&mut self, ctx: &egui::Context, _cols: Vec<String>) -> ModalOutcome {
@@ -821,22 +828,20 @@ impl MicroParquetApp {
         self.pivot_builder.menu_open = false;
         let subtitle = self.pivot_subtitle();
         let can_pop = !ctx.embed_viewports();
-        let tk = *theme::tokens(self.dark_mode);
-        let _ = tk;
         let title = format!("{}  Pivot table", theme::ph::TABLE);
         let mut rects = PivotRects::default();
-        theme::modal(&title)
-            .default_width(theme::DIALOG_W_PIVOT_BUILDER_OPEN)
-            .min_width(theme::DIALOG_MIN_W_PIVOT_BUILDER)
-            .fill_height()
-            .show(ctx, |d| {
-                d.header(|ui| self.pivot_header_row(ui, &subtitle, can_pop, &mut rects, acts));
-                let body_h = d.body_max_h();
-                d.body_scroll(|ui| {
-                    self.pivot_builder_body(ui, body_h, &mut rects);
-                });
-                d.footer(|ui| self.pivot_footer_row(ui, &mut rects, acts));
-            });
+        let mut open = true;
+        // "Bigger preview" also gives the window the whole screen
+        theme::modal(&title).builder(self.pivot_builder.settings_folded).beside(subtitle).open(&mut open).show(ctx, |d| {
+            d.header_buttons(|ui| self.pivot_header_buttons(ui, can_pop, &mut rects, acts));
+            let whole = d.whole_middle();
+            self.pivot_builder_body(d.ui, whole, &mut rects);
+            let note = self.pivot_note();
+            let mut said = egui::Rect::NOTHING;
+            d.footer_left(|ui| said = footer_words(ui, note), |ui| self.pivot_footer_buttons(ui, &mut rects, acts));
+            rects.footer_text = said;
+        });
+        acts.close |= !open;
         self.pivot_builder.rects = rects;
         self.pivot_builder.esc_busy = self.pivot_esc_holders(ctx) || self.pivot_builder.menu_open;
     }
@@ -905,13 +910,27 @@ impl MicroParquetApp {
         self.pivot_builder.menu_open = false;
         let subtitle = self.pivot_subtitle();
         let mut rects = PivotRects::default();
-        egui::Panel::top("pivot_popout_header").show(ui, |ui| self.pivot_header_row(ui, &subtitle, true, &mut rects, acts));
-        egui::Panel::bottom("pivot_popout_footer").show(ui, |ui| self.pivot_footer_row(ui, &mut rects, acts));
-        egui::CentralPanel::default().show(ui, |ui| {
-            let body_h = ui.available_height();
-            egui::ScrollArea::vertical().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible).show(ui, |ui| {
-                self.pivot_builder_body(ui, body_h, &mut rects);
+        let right = egui::Layout::right_to_left(egui::Align::Center);
+        egui::Panel::top("pivot_popout_header").show(ui, |ui| {
+            kit::from_right(ui, theme::DIALOG_HEADER_H, |ui| {
+                self.pivot_header_buttons(ui, true, &mut rects, acts);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| footer_words(ui, &subtitle));
             });
+        });
+        egui::Panel::bottom("pivot_popout_footer").show(ui, |ui| {
+            ui.add_space(theme::SPACE_S);
+            let row = egui::vec2(ui.available_width(), theme::CONTROL_H);
+            ui.allocate_ui_with_layout(row, right, |ui| {
+                self.pivot_footer_buttons(ui, &mut rects, acts);
+                let note = self.pivot_note();
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| rects.footer_text = footer_words(ui, note));
+            });
+            ui.add_space(theme::SPACE_S);
+        });
+        let surface = theme::tokens(self.dark_mode).surface;
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(surface)).show(ui, |ui| {
+            let whole = ui.max_rect();
+            self.pivot_builder_body(ui, whole, &mut rects);
         });
         self.pivot_builder.rects = rects;
         self.pivot_builder.esc_busy = self.pivot_esc_holders(ctx) || self.pivot_builder.menu_open;
@@ -920,14 +939,11 @@ impl MicroParquetApp {
     /// While the builder is in its own window, the app window says so and can take it back (the window may be on another monitor,
     /// or lost behind another program).
     fn pivot_popout_note(&mut self, ctx: &egui::Context, acts: &mut PivotActs) {
-        let tk = *theme::tokens(self.dark_mode);
         let mut dock = egui::Rect::NOTHING;
-        theme::modal(PIVOT_POPOUT_NOTE_TITLE).default_width(theme::DIALOG_W_PIVOT_CONVERT).show(ctx, |d| {
-            d.body(|ui| {
-                ui.add(egui::Label::new(egui::RichText::new("The pivot builder is in its own window.").color(tk.muted)).wrap());
-            });
+        theme::modal(PIVOT_POPOUT_NOTE_TITLE).small().show(ctx, |d| {
+            d.body(|ui| kit::empty(ui, "The pivot builder is in its own window. Dock brings it back here, as it is."));
             d.footer(|ui| {
-                let b = ui.button("Dock");
+                let b = theme::primary_button(ui, "Dock");
                 dock = b.rect;
                 if b.clicked() {
                     acts.toggle_pop = true;
@@ -982,40 +998,44 @@ impl MicroParquetApp {
         self.apply_modal_outcome(None, outcome);
     }
 
-    fn pivot_builder_body(&mut self, ui: &mut egui::Ui, body_h: f32, rects: &mut PivotRects) {
+    /// The builder's middle: the fields and the options at the left; the areas and the preview on the canvas beside them.
+    fn pivot_builder_body(&mut self, ui: &mut egui::Ui, whole: egui::Rect, rects: &mut PivotRects) {
         let tk = *theme::tokens(self.dark_mode);
-        let total_w = ui.available_width();
-        let fields_w = theme::PIVOT_FIELDS_W.min(total_w * theme::PIVOT_FIELDS_MAX_SHARE);
-        let right_w = (total_w - fields_w - theme::PIVOT_GAP - theme::SPACE_M).max(0.0);
-        rects.body = ui.max_rect();
-        let h = body_h.max(theme::PIVOT_PREVIEW_MIN_H);
+        rects.body = whole;
         if self.pivot_builder.settings_folded {
-            // U2: the preview alone, as wide and tall as the dialog's middle
-            let out = ui.allocate_ui_with_layout(egui::vec2(total_w, h), egui::Layout::top_down(egui::Align::Min), |ui| {
-                self.pivot_preview(ui, (h - theme::SPACE_XS).max(theme::PIVOT_PREVIEW_MIN_H), &tk, rects);
+            // U2: the preview alone
+            ui.painter().rect_filled(whole, 0.0, tk.bg);
+            rects.right = whole;
+            self.pivot_part(ui, "pivot_right", whole, theme::AC_PAD, |app, ui, h| app.pivot_preview(ui, h, &tk, rects));
+        } else {
+            let (left, right) = theme::two_parts(ui, whole, theme::BUILDER_LEFT_W);
+            (rects.fields, rects.right) = (left, right);
+            self.pivot_part(ui, "pivot_left", left, theme::AC_CARD_PAD, |app, ui, h| {
+                // the list has the height the options leave it (their height is the last frame's)
+                let options_id = egui::Id::unique(("pivot_options_h", app.pivot_builder.popped));
+                let options_h = ui.data(|d| d.get_temp::<f32>(options_id)).unwrap_or(theme::PIVOT_OPTIONS_H);
+                app.pivot_fields_panel(ui, h - options_h - theme::AC_FIELD_GAP, rects);
+                kit::gap(ui);
+                let from = ui.cursor().min;
+                app.pivot_options(ui);
+                rects.toggles = egui::Rect::from_min_max(from, egui::pos2(ui.max_rect().right(), ui.min_rect().bottom()));
+                ui.data_mut(|d| d.insert_temp(options_id, rects.toggles.height()));
             });
-            rects.right = out.response.rect;
-            self.pivot_filter_popup(ui.ctx(), rects);
-            return;
+            self.pivot_part(ui, "pivot_right", right, theme::AC_PAD, |app, ui, h| app.pivot_right_panel(ui, h, &tk, rects));
         }
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = theme::PIVOT_GAP;
-            let left = ui.allocate_ui_with_layout(egui::vec2(fields_w, h), egui::Layout::top_down(egui::Align::Min), |ui| {
-                self.pivot_fields_panel(ui, h, rects);
-            });
-            rects.fields = left.response.rect;
-            let right = ui.allocate_ui_with_layout(egui::vec2(right_w, h), egui::Layout::top_down(egui::Align::Min), |ui| {
-                self.pivot_right_panel(ui, h, &tk, rects);
-            });
-            rects.right = right.response.rect;
-        });
         self.pivot_filter_popup(ui.ctx(), rects);
+    }
+
+    /// One part of the middle, which scrolls when its content is taller; `add` gets the height it has.
+    fn pivot_part(&mut self, ui: &mut egui::Ui, id: &str, place: egui::Rect, pad: f32, add: impl FnOnce(&mut Self, &mut egui::Ui, f32)) {
+        theme::part(ui, id, place, pad, |ui| add(self, ui, place.height() - 2.0 * pad));
     }
 
     fn pivot_fields_panel(&mut self, ui: &mut egui::Ui, h: f32, rects: &mut PivotRects) {
         let tk = *theme::tokens(self.dark_mode);
-        ui.label(egui::RichText::new("FIELDS").size(theme::TEXT_LABEL).color(tk.muted).strong());
+        let top = ui.cursor().top();
         let n = self.pivot_builder.fields.len();
+        kit::label(ui, "Fields");
         ui.add(
             egui::TextEdit::singleline(&mut self.pivot_builder.search)
                 .hint_text(format!("{}  Search {} fields\u{2026}", theme::ph::MAGNIFYING_GLASS, n))
@@ -1023,8 +1043,7 @@ impl MicroParquetApp {
         );
         let q = self.pivot_builder.search.trim().to_lowercase();
         let list: Vec<(String, FieldKind)> = self.pivot_builder.fields.iter().filter(|(name, _)| q.is_empty() || name.to_lowercase().contains(&q)).cloned().collect();
-        let used_h = ui.min_rect().height();
-        let list_h = (h - used_h - theme::SPACE_M).max(theme::PIVOT_FIELD_ROW_H);
+        let list_h = (h - (ui.cursor().top() - top)).max(theme::PIVOT_FIELDS_MIN_LINES * theme::PIVOT_FIELD_ROW_H);
         let w = ui.available_width();
         let out = egui::ScrollArea::vertical().id_salt("pivot_fields").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_width(w - theme::SPACE_M);
@@ -1041,6 +1060,7 @@ impl MicroParquetApp {
                             self.pivot_builder.expanded.remove(name);
                         } else {
                             self.pivot_builder.expanded.insert(name.clone());
+                            opened(ui, r.rect);
                         }
                     }
                     if open {
@@ -1077,6 +1097,7 @@ impl MicroParquetApp {
                         self.pivot_builder.expanded.remove(&key);
                     } else {
                         self.pivot_builder.expanded.insert(key.clone());
+                        opened(ui, r.rect);
                     }
                 }
                 if open {
@@ -1096,13 +1117,14 @@ impl MicroParquetApp {
                 let key = "Measures \u{203a}".to_string();
                 let open = !q.is_empty() || self.pivot_builder.expanded.contains(&key);
                 let text = format!("{}  {}", if open { theme::ph::CARET_DOWN } else { theme::ph::CARET_RIGHT }, key);
-                let r = ui.add(egui::Button::new(egui::RichText::new(text).size(theme::TEXT_LABEL).color(tk.muted)).frame(false)).on_hover_text("The measures of this tab (Model \u{25b8} Measures\u{2026}) and the formula measures of the project. They go to Values.");
+                let r = ui.add(egui::Button::new(egui::RichText::new(text).size(theme::TEXT_LABEL).color(tk.muted)).frame(false)).on_hover_text("The measures of this tab (Ctrl+K \u{25b8} Model measures) and the formula measures of the project. They go to Values.");
                 rects.expanders.push((key.clone(), r.rect));
                 if r.clicked() {
                     if self.pivot_builder.expanded.contains(&key) {
                         self.pivot_builder.expanded.remove(&key);
                     } else {
                         self.pivot_builder.expanded.insert(key.clone());
+                        opened(ui, r.rect);
                     }
                 }
                 if open {
@@ -1169,7 +1191,7 @@ impl MicroParquetApp {
         // a field of a broken link is greyed, and says why on hover
         let refusal = model.and_then(|(_, why)| why);
         let ink = if refusal.is_some() { tk.muted } else { tk.ink };
-        let label = ui.put(name_rect, egui::Label::new(egui::RichText::new(shown).color(ink)).truncate().selectable(false));
+        let label = ui.scope_builder(egui::UiBuilder::new().max_rect(name_rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| ui.add(egui::Label::new(egui::RichText::new(shown).color(ink)).truncate().selectable(false))).inner;
         if let Some(why) = refusal {
             label.on_hover_text(why);
         }
@@ -1178,6 +1200,9 @@ impl MicroParquetApp {
             // a button as small as its cell: the default minimum size would push the row wider
             ui.spacing_mut().interact_size = egui::vec2(theme::PIVOT_CHIP_MENU_W, theme::PIVOT_FIELD_ROW_H);
             ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
+            // (a bare "\u{2026}": it gets its box under the pointer)
+            let quiet = &mut ui.visuals_mut().widgets.inactive;
+            (quiet.weak_bg_fill, quiet.bg_stroke) = (egui::Color32::TRANSPARENT, egui::Stroke::NONE);
             let mut draw_menu = |ui: &mut egui::Ui| {
             let menu = crate::ui::kit::overlays::menu_button(ui, theme::ph::DOTS_THREE, |ui| {
                 // a date part is a label: Rows, Columns or Filters (W2)
@@ -1276,7 +1301,9 @@ impl MicroParquetApp {
         let gap = theme::PIVOT_GAP;
         let w = ui.available_width();
         let unit = ((w - theme::PIVOT_PLAIN_AREAS * gap) / (theme::PIVOT_PLAIN_AREAS + theme::PIVOT_VALUES_SHARE)).max(0.0);
-        let rows_of_areas: Vec<Vec<(Area, f32)>> = if unit >= theme::PIVOT_AREA_ONE_ROW_MIN_W {
+        // (a weighted average's chip carries two boxes: Values then needs half of the width)
+        let value_w = self.pivot_builder.spec.values.iter().map(|v| value_chip_fixed_width(v.agg, v.time)).fold(0.0, f32::max) + theme::PIVOT_CHIP_NAME_MIN_W;
+        let rows_of_areas: Vec<Vec<(Area, f32)>> = if unit >= theme::PIVOT_AREA_ONE_ROW_MIN_W && unit * theme::PIVOT_VALUES_SHARE >= value_w {
             vec![vec![(Area::Filters, unit), (Area::Columns, unit), (Area::Rows, unit), (Area::Values, unit * theme::PIVOT_VALUES_SHARE)]]
         } else {
             let cell_w = ((w - gap) / 2.0).max(0.0);
@@ -1291,34 +1318,6 @@ impl MicroParquetApp {
                 }
             });
         }
-        // totals, show values as, scale, sort: groups of controls packed into rows by their width
-        // (a combo box does not wrap by itself); U2: one row on a laptop
-        let start_toggles = ui.cursor().top();
-        let avail = ui.available_width();
-        let widths = [self.toggle_group_width(ui, 0), self.toggle_group_width(ui, 1), self.toggle_group_width(ui, 2), self.toggle_group_width(ui, 3)];
-        let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
-        let mut used = 0.0;
-        for (g, gw) in widths.iter().enumerate() {
-            let need = if rows.last().map(|r| r.is_empty()).unwrap_or(true) { *gw } else { used + theme::SPACE_M + *gw };
-            if need > avail && !rows.last().map(|r| r.is_empty()).unwrap_or(true) {
-                rows.push(Vec::new());
-                used = *gw;
-            } else {
-                used = need;
-            }
-            if let Some(r) = rows.last_mut() {
-                r.push(g);
-            }
-        }
-        for row in rows {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = theme::SPACE_M;
-                for g in row {
-                    self.toggle_group(ui, g);
-                }
-            });
-        }
-        rects.toggles = egui::Rect::from_min_max(egui::pos2(ui.min_rect().left(), start_toggles), egui::pos2(ui.min_rect().left() + avail.min(ui.min_rect().width()), ui.cursor().top() - ui.spacing().item_spacing.y));
         // the preview takes what is left
         let used = ui.cursor().top() - start;
         let preview_h = (h - used - gap).max(theme::PIVOT_PREVIEW_MIN_H);
@@ -1330,7 +1329,7 @@ impl MicroParquetApp {
         let hovered = egui::DragAndDrop::has_payload_of_type::<String>(ui.ctx());
         let stroke = if hovered { theme::line(tk.accent) } else { theme::line(tk.border) };
         // U2: a tighter box (8 pt above and below, 8 pt between lines), so the preview under the areas has the room
-        let frame = egui::Frame::NONE.fill(tk.zebra).stroke(stroke).corner_radius(theme::RADIUS_PANEL).inner_margin(egui::epaint::MarginF32::symmetric(theme::SPACE_M, theme::SPACE_S));
+        let frame = egui::Frame::NONE.fill(tk.surface).stroke(stroke).corner_radius(theme::PIV_WELL_RADIUS).inner_margin(egui::epaint::MarginF32::symmetric(theme::SPACE_M, theme::SPACE_S));
         let mut remove: Option<usize> = None;
         let mut open_popup: Option<String> = None;
         let (zone, dropped) = ui.dnd_drop_zone::<String, ()>(frame, |ui| {
@@ -1338,7 +1337,7 @@ impl MicroParquetApp {
             ui.set_min_size(egui::vec2((w - 2.0 * theme::SPACE_M - 2.0).max(0.0), theme::PIVOT_AREA_MIN_H - 2.0 * theme::SPACE_M));
             ui.set_max_width((w - 2.0 * theme::SPACE_M - 2.0).max(0.0));
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(area.title()).color(tk.ink).strong());
+                ui.label(crate::ui::v6::add_column::small_bold(area.title(), tk.ink2));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add(egui::Label::new(egui::RichText::new(area.hint()).size(theme::TEXT_LABEL).color(tk.muted)).truncate());
                 });
@@ -1458,7 +1457,7 @@ impl MicroParquetApp {
         let mut weight = v.weight_col.clone();
         let mut removed = false;
         let (rect, _) = ui.allocate_exact_size(egui::vec2(w, theme::PIVOT_CHIP_H), egui::Sense::hover());
-        ui.painter().rect(rect, theme::RADIUS_CONTROL, tk.surface, theme::line(tk.accent_soft_border), egui::StrokeKind::Middle);
+        ui.painter().rect_filled(rect, theme::PIV_CHIP_RADIUS, tk.accent_soft);
         let inner = egui::Rect::from_min_max(egui::pos2(rect.left() + theme::SPACE_S, rect.top()), egui::pos2(rect.right() - theme::SPACE_XS, rect.bottom()));
         let fixed = value_chip_fixed_width(agg, time);
         let label_w = (inner.width() - fixed).max(0.0);
@@ -1469,10 +1468,10 @@ impl MicroParquetApp {
                 ui.add(egui::Label::new(egui::RichText::new(&v.field).font(egui::FontId::new(theme::TEXT_BASE, theme::family_semibold())).color(tk.accent_dark)).truncate());
             });
             // the list opens under the box and must end inside the window: it scrolls when the room is short
-            let list_h = (ui.ctx().content_rect().bottom() - ui.cursor().top() - theme::PIVOT_AGG_LIST_MARGIN).clamp(theme::PIVOT_AGG_LIST_MIN_H, theme::PIVOT_AGG_LIST_H);
+            let list_h = (ui.ctx().content_rect().bottom() - ui.max_rect().bottom() - theme::PIVOT_AGG_LIST_MARGIN).clamp(theme::PIVOT_AGG_LIST_MIN_H, theme::PIVOT_AGG_LIST_H);
             let box_w = if time.is_some() { theme::PIVOT_COMBO_TIME_W } else { theme::PIVOT_COMBO_AGG_W };
             let shown = crate::ui::pivot_value_ui::agg_shown(agg, time);
-            let combo = crate::ui::kit::controls::combo::from_id_salt(("pivot_agg", i)).width(box_w - ui.spacing().interact_size.y).height(list_h).selected_text(shown).show_ui(ui, |ui| {
+            let combo = crate::ui::kit::controls::combo::from_id_salt(("pivot_agg", i)).width(box_w).height(list_h).selected_text(shown).show_ui(ui, |ui| {
                 let _ = crate::ui::pivot_value_ui::agg_choices(ui, numeric, time_choices, &mut agg, &mut time, tk.muted);
             });
             agg_rect = combo.response.rect;
@@ -1503,7 +1502,7 @@ impl MicroParquetApp {
             if crate::ui::pivot_value_ui::is_wavg(agg, time) {
                 ui.label(egui::RichText::new("by").color(tk.muted));
                 let shown = weight.clone().unwrap_or_else(|| "choose".to_string());
-                crate::ui::colpick::SearchCombo::from_id_salt(("pivot_weight", i)).width(theme::PIVOT_COMBO_WEIGHT_W - ui.spacing().interact_size.y).selected_text(shown).show_ui(ui, numbers.len(), |ui, q| {
+                crate::ui::colpick::SearchCombo::from_id_salt(("pivot_weight", i)).width(theme::PIVOT_COMBO_WEIGHT_W).selected_text(shown).show_ui(ui, numbers.len(), |ui, q| {
                     for n in numbers.iter().filter(|n| crate::ui::colpick::hit(q, n)) {
                         ui.selectable_value(&mut weight, Some(n.clone()), n.as_str());
                     }
@@ -1526,54 +1525,47 @@ impl MicroParquetApp {
     }
 
     fn pivot_preview(&mut self, ui: &mut egui::Ui, h: f32, tk: &theme::Tokens, rects: &mut PivotRects) {
-        let frame = egui::Frame::NONE.stroke(theme::line(tk.border)).corner_radius(theme::RADIUS_PANEL).inner_margin(0.0);
         let w = ui.available_width();
         let out = ui.allocate_ui_with_layout(egui::vec2(w, h), egui::Layout::top_down(egui::Align::Min), |ui| {
-            frame.show(ui, |ui| {
-                ui.set_width((w - 2.0).max(0.0));
-                ui.spacing_mut().item_spacing.y = 0.0;
-                // the header of the preview
-                let caption = match &self.pivot_builder.preview {
-                    Some(Ok(_)) => {
-                        let s = &self.pivot_builder.spec;
-                        let what = s.values.iter().map(|v| v.label()).collect::<Vec<_>>().join(", ");
-                        let shown = self.pivot_builder.preview_total_rows.min(self.pivot_preview_limit());
-                        format!("{} \u{b7} {} \u{b7} first {} of {} rows", what, shared_look(s).scale.label(), shown, self.pivot_builder.preview_total_rows)
-                    }
-                    Some(Err(_)) => "no table yet".to_string(),
-                    None => "computing\u{2026}".to_string(),
-                };
-                egui::Frame::NONE.fill(tk.zebra).inner_margin(egui::epaint::MarginF32::symmetric(theme::SPACE_M, theme::SPACE_S)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("Preview").color(tk.ink).strong());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add(egui::Label::new(egui::RichText::new(caption).size(theme::TEXT_LABEL).color(tk.muted)).truncate());
-                        });
-                    });
-                });
-                ui.separator();
-                // what the numbers need to be read with: the stock warning (Phase 9 M3)
-                for w in self.pivot_builder.preview_warnings.clone() {
-                    let r = ui.add(egui::Label::new(egui::RichText::new(format!("{}  {}", theme::ph::WARNING, w)).size(theme::TEXT_LABEL).color(tk.warning)).wrap());
-                    rects.warnings.push(r.rect);
+            let bottom = ui.max_rect().bottom();
+            let caption = match &self.pivot_builder.preview {
+                Some(Ok(_)) => {
+                    let s = &self.pivot_builder.spec;
+                    let what = s.values.iter().map(|v| v.label()).collect::<Vec<_>>().join(", ");
+                    let shown = self.pivot_builder.preview_total_rows.min(self.pivot_preview_limit());
+                    format!("{} \u{b7} {} \u{b7} first {} of {} rows", what, shared_look(s).scale.label(), shown, self.pivot_builder.preview_total_rows)
                 }
-                let left = ui.available_height().min(h);
-                let area_h = (left - theme::SPACE_XS).max(theme::DATA_ROW_H);
+                Some(Err(_)) => String::new(),
+                None => kit::words::WORKING.to_string(),
+            };
+            ui.horizontal(|ui| {
+                ui.label(crate::ui::v6::add_column::small_bold(kit::words::PREVIEW, tk.muted));
+                self.pivot_layout_switch(ui, rects);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(caption).size(theme::TEXT_LABEL).color(tk.muted)).truncate());
+                });
+            });
+            // what the numbers need to be read with: the stock warning (Phase 9 M3)
+            for w in self.pivot_builder.preview_warnings.clone() {
+                let from = ui.cursor().min;
+                kit::strip(ui, kit::Tone::Look, &w);
+                rects.warnings.push(egui::Rect::from_min_max(from, egui::pos2(ui.max_rect().right(), ui.min_rect().bottom())));
+            }
+            if let Some(Err(e)) = &self.pivot_builder.preview {
+                // before any field is placed there is nothing wrong yet: only a real fault is red
+                kit::strip(ui, if e == micro_parquet::tab_jobs::PIVOT_EMPTY_HINT { kit::Tone::Look } else { kit::Tone::Stopped }, e);
+                return;
+            }
+            egui::Frame::NONE.fill(tk.surface).stroke(theme::line(tk.border)).corner_radius(theme::AC_CARD_RADIUS).inner_margin(theme::LINE_W).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let area_h = (bottom - ui.cursor().top() - 2.0 * theme::LINE_W).max(theme::DATA_ROW_H);
                 let out = egui::ScrollArea::both().id_salt("pivot_preview").max_height(area_h).auto_shrink([false, false]).show(ui, |ui| match &self.pivot_builder.preview {
                     Some(Ok(df)) => match (&self.pivot_builder.preview_nested, matches!(self.pivot_builder.spec.layout, PivotLayout::Nested { .. })) {
                         (Some(view), true) => self.pivot_preview_nested_grid(ui, view, tk),
                         _ => self.pivot_preview_grid(ui, df, tk),
                     },
-                    Some(Err(e)) => {
-                        ui.add_space(theme::SPACE_S);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(egui::RichText::new(e).color(tk.muted));
-                        });
-                    }
-                    None => {
-                        ui.add_space(theme::SPACE_S);
-                        ui.label(egui::RichText::new("Computing the preview\u{2026}").color(tk.muted));
-                    }
+                    _ => {}
                 });
                 rects.preview_scroll = out.inner_rect;
             });
@@ -1614,6 +1606,7 @@ impl MicroParquetApp {
             if let Some(f) = fill {
                 ui.painter().rect_filled(row, 0.0, f);
             }
+            ui.painter().hline(row.x_range(), row.bottom() - theme::LINE_W, theme::line(tk.border));
             let mut x = row.left();
             for (c, t) in texts.iter().enumerate() {
                 let cell = egui::Rect::from_min_size(egui::pos2(x, row.top()), egui::vec2(widths[c], row.height()));
@@ -1644,7 +1637,7 @@ impl MicroParquetApp {
         draw_row(ui, None, &names, true, Some(tk.zebra), true);
         for (r, row) in cells.iter().enumerate() {
             let total = has_total_row && r == last;
-            let fill = if total { Some(tk.accent_soft) } else if r % 2 == 1 { Some(tk.zebra) } else { None };
+            let fill = if total { Some(tk.accent_soft) } else { None };
             draw_row(ui, Some(r), row, false, fill, total);
         }
     }
@@ -1683,6 +1676,7 @@ impl MicroParquetApp {
             if let Some(f) = fill {
                 ui.painter().rect_filled(row, 0.0, f);
             }
+            ui.painter().hline(row.x_range(), row.bottom() - theme::LINE_W, theme::line(tk.border));
             let mut x = row.left();
             for c in 0..widths.len() {
                 let cell = egui::Rect::from_min_size(egui::pos2(x, row.top()), egui::vec2(widths[c], row.height()));
@@ -1856,85 +1850,33 @@ impl MicroParquetApp {
     }
 }
 
-impl MicroParquetApp {
-    /// The width of a group of the toggles row: 0 the three totals boxes, 1 show values as,
-    /// 2 scale, 3 sort rows.
-    /// The width a group of options takes: the totals' three boxes, or one box that carries its own name ("Scale: As in View").
-    fn toggle_group_width(&self, ui: &egui::Ui, g: usize) -> f32 {
-        let text_w = |t: &str| ui.fonts_mut(|f| f.layout_no_wrap(t.to_string(), egui::FontId::new(theme::TEXT_BASE, egui::FontFamily::Proportional), egui::Color32::WHITE).size().x);
-        let check = |t: &str| text_w(t) + ui.spacing().icon_width + ui.spacing().icon_spacing;
-        match g {
-            0 => check("Row totals") + check("Column totals") + check("Subtotals") + 2.0 * theme::SPACE_S,
-            _ => self.option_combo_w(ui, g),
-        }
-    }
+/// The words at the left of the footer (or of the header, in the builder's own window), cut when the room is short.
+fn footer_words(ui: &mut egui::Ui, words: &str) -> egui::Rect {
+    let muted = theme::muted(ui);
+    ui.add(egui::Label::new(egui::RichText::new(words).size(theme::AC_TABLE_TEXT).color(muted)).truncate()).rect
+}
 
-    /// U2: what an option's box shows, its name first, so no label beside it takes the row's room.
-    fn option_text(&self, g: usize) -> String {
-        let s = &self.pivot_builder.spec;
-        match g {
-            1 => format!("Show values as: {}", shared_look(s).show_as.label()),
-            2 => format!("Scale: {}", shared_look(s).scale.label()),
-            _ => {
-                let order = match s.sort_by_value {
-                    None => "Natural order".to_string(),
-                    Some(b) => format!("{} {}", s.values.get(b.value_index).map(|v| v.label()).unwrap_or_default(), if b.descending { "(high to low)" } else { "(low to high)" }),
-                };
-                format!("Sort rows: {order}")
-            }
-        }
-    }
+/// A group of fields was opened: its heading goes to the top of the list, so that its fields are in view.
+fn opened(ui: &egui::Ui, heading: egui::Rect) {
+    ui.scroll_to_rect_animation(heading, Some(egui::Align::Min), egui::style::ScrollAnimation::none());
+}
 
-    /// The width of an option's box (egui's box width includes its arrow): its text, the arrow and the padding.
-    fn option_combo_w(&self, ui: &egui::Ui, g: usize) -> f32 {
-        let w = ui.fonts_mut(|f| f.layout_no_wrap(self.option_text(g), egui::FontId::new(theme::TEXT_BASE, egui::FontFamily::Proportional), egui::Color32::WHITE).size().x);
-        w.max(theme::PIVOT_COMBO_AGG_W) + ui.spacing().interact_size.y + theme::SPACE_S
-    }
-
-    /// One group of options. U2: each box carries its own name ("Scale: As in View"), so the four groups fit one row on a
-    /// laptop.
-    fn toggle_group(&mut self, ui: &mut egui::Ui, g: usize) {
-        let text = if g == 0 { String::new() } else { self.option_text(g) };
-        let combo_w = if g == 0 { 0.0 } else { self.option_combo_w(ui, g) };
-        let s = &mut self.pivot_builder.spec;
-        ui.spacing_mut().item_spacing.x = theme::SPACE_S;
-        match g {
-            0 => {
-                crate::ui::kit::controls::checkbox(ui, &mut s.row_totals, "Row totals");
-                crate::ui::kit::controls::checkbox(ui, &mut s.column_totals, "Column totals");
-                crate::ui::kit::controls::checkbox(ui, &mut s.subtotals, "Subtotals");
+/// A list under its label over the full width: (words, chosen now, value) for each choice. A click always sets, also on the
+/// choice shown, as the values may differ from the first one.
+fn option_list<T>(ui: &mut egui::Ui, id: &str, name: &str, shown: &str, choices: impl Iterator<Item = (String, bool, T)>, mut set: impl FnMut(T)) -> egui::Response {
+    kit::label(ui, name);
+    let w = ui.available_width();
+    crate::ui::kit::controls::combo::from_id_salt(id)
+        .width(w)
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for (words, on, value) in choices {
+                if ui.selectable_label(on, words).clicked() {
+                    set(value);
+                }
             }
-            1 => {
-                let mut chosen = shared_look(s).show_as;
-                crate::ui::kit::controls::combo::from_id_salt("pivot_show_as").width(combo_w).selected_text(text).show_ui(ui, |ui| {
-                    for a in PivotShowAs::all() {
-                        if ui.selectable_value(&mut chosen, *a, a.label()).clicked() {
-                            s.values.iter_mut().for_each(|v| v.look.show_as = *a);
-                        }
-                    }
-                });
-            }
-            2 => {
-                let mut chosen = shared_look(s).scale;
-                crate::ui::kit::controls::combo::from_id_salt("pivot_scale").width(combo_w).selected_text(text).show_ui(ui, |ui| {
-                    for a in PivotScale::all() {
-                        if ui.selectable_value(&mut chosen, *a, a.label()).clicked() {
-                            s.values.iter_mut().for_each(|v| v.look.scale = *a);
-                        }
-                    }
-                });
-            }
-            _ => {
-                crate::ui::kit::controls::combo::from_id_salt("pivot_sort").width(combo_w).selected_text(text).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut s.sort_by_value, None, "Natural order");
-                    for (i, v) in s.values.clone().iter().enumerate() {
-                        ui.selectable_value(&mut s.sort_by_value, Some(PivotSortByValue { value_index: i, descending: true }), format!("{} (high to low)", v.label()));
-                        ui.selectable_value(&mut s.sort_by_value, Some(PivotSortByValue { value_index: i, descending: false }), format!("{} (low to high)", v.label()));
-                    }
-                });
-            }
-        }
-    }
+        })
+        .response
 }
 
 fn chip_text_w(ui: &egui::Ui, text: &str, size: f32, family: egui::FontFamily) -> f32 {
@@ -1972,7 +1914,7 @@ fn simple_chip_width(ui: &egui::Ui, name: &str, extra: &str) -> f32 {
 /// small second text, and a remove button. Returns (clicked, removed, the chip's rectangle).
 fn simple_chip(ui: &mut egui::Ui, name: &str, extra: &str, w: f32, tk: &theme::Tokens) -> (bool, bool, egui::Rect) {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, theme::PIVOT_CHIP_H), egui::Sense::click());
-    ui.painter().rect(rect, theme::RADIUS_CONTROL, tk.surface, theme::line(tk.accent_soft_border), egui::StrokeKind::Middle);
+    ui.painter().rect_filled(rect, theme::PIV_CHIP_RADIUS, tk.accent_soft);
     let cross = egui::Rect::from_min_size(egui::pos2(rect.right() - theme::PIVOT_CHIP_MENU_W, rect.top()), egui::vec2(theme::PIVOT_CHIP_MENU_W, rect.height()));
     let mut right = cross.left();
     if !extra.is_empty() {
@@ -1981,7 +1923,9 @@ fn simple_chip(ui: &mut egui::Ui, name: &str, extra: &str, w: f32, tk: &theme::T
         right -= ew + theme::SPACE_S;
     }
     let name_rect = egui::Rect::from_min_max(egui::pos2(rect.left() + theme::SPACE_S, rect.top()), egui::pos2((right - theme::SPACE_XS).max(rect.left() + theme::SPACE_S), rect.bottom()));
-    ui.put(name_rect, egui::Label::new(egui::RichText::new(name).font(egui::FontId::new(theme::TEXT_BASE, theme::family_semibold())).color(tk.accent_dark)).truncate().selectable(false));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(name_rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(name).font(egui::FontId::new(theme::TEXT_BASE, theme::family_semibold())).color(tk.accent_dark)).truncate().selectable(false));
+    });
     let removed = ui
         .put(cross, egui::Button::new(egui::RichText::new(theme::ph::X).size(theme::TEXT_MARK).color(tk.muted)).frame(false))
         .on_hover_text("Remove field")

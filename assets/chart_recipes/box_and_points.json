@@ -1,0 +1,76 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "Box plot with its points",
+   "description": "The middle half of each group as a box, with every value as a point beside it.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Value",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": true
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 300,
+ "layer": [
+  {
+   "mark": {
+    "type": "point",
+    "filled": true,
+    "opacity": 0.25,
+    "size": 14,
+    "yOffset": 14
+   },
+   "encoding": {
+    "color": {
+     "field": "__0__",
+     "type": "nominal",
+     "legend": null
+    }
+   }
+  },
+  {
+   "mark": {
+    "type": "boxplot",
+    "size": 14,
+    "outliers": false
+   }
+  }
+ ],
+ "encoding": {
+  "x": {
+   "field": "__1__",
+   "type": "quantitative",
+   "scale": {
+    "zero": false
+   }
+  },
+  "y": {
+   "field": "__0__",
+   "type": "nominal",
+   "axis": {
+    "title": null
+   }
+  }
+ }
+}

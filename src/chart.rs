@@ -56,7 +56,7 @@ pub fn validate_chart(schema: &Schema, spec: &ChartSpec) -> Result<()> {
         };
         if !is_number(dt) {
             bail!(
-                "Chart: {} needs a number column, but '{}' is {}. Set it to a number in Schema & Ingestion (or with Set to Number), choose another column, or choose Count.",
+                "Chart: {} needs a number column, but '{}' is {}. Set it to a number in Columns and types (or with Set to Number), choose another column, or choose Count.",
                 spec.agg.label(),
                 v,
                 type_word(dt)

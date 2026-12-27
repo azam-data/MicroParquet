@@ -157,3 +157,26 @@ fn d2_a_card_without_a_calendar_link_says_what_to_do_and_an_old_card_loads() {
     let s: KpiSpec = serde_json::from_str(r#"{"title": "CASA"}"#).expect("loads");
     assert_eq!((s.unit, s.decimals, s.compare, s.sparkline, s.thresholds.len()), (KpiUnit::Auto, 2, KpiCompare::None, false, 0));
 }
+
+/// A large Parquet file is stored in many row groups; Polars 0.43.1 read the first ones again for the later ones (vendor/README.md).
+#[test]
+fn d2_a_card_reads_every_row_of_a_file_with_many_row_groups() {
+    let small = month_ends();
+    let day: Vec<String> = small.column("Date").unwrap().cast(&DataType::String).unwrap().str().unwrap().into_no_null_iter().map(|d| d.to_string()).collect();
+    let bal: Vec<f64> = small.column("Balance").unwrap().f64().unwrap().into_no_null_iter().collect();
+    // 400 accounts on every date, 10 rows in each row group: 440 groups, more than any computer's cores
+    let days: Vec<&str> = day.iter().flat_map(|d| std::iter::repeat_n(d.as_str(), 400)).collect();
+    let bals: Vec<f64> = bal.iter().flat_map(|b| std::iter::repeat_n(b / 400.0, 400)).collect();
+    let mut big = DataFrame::new(vec![dates("Date", &days).into(), nums("Balance", &bals)]).expect("data");
+    let dd = dir("p10d2_groups");
+    let path = dd.join("big.parquet");
+    ParquetWriter::new(std::fs::File::create(&path).expect("file")).with_row_group_size(Some(10)).finish(&mut big).expect("parquet");
+    let base = TabSource::SingleFile { path, is_parquet: true, config: Default::default() };
+    let ratio = KpiSpec { source: KpiSource::Measure("Deposits".into()), compare: KpiCompare::PriorPeriod, sparkline: true, ..Default::default() };
+    let one = run("2026-10-31", ratio.clone(), "p10d2_one_group");
+    let sc = crate::p9_m5::scope5(&dd, "2026-10-31", None, vec![deposits()]);
+    let req = KpiRequest { spec: ratio, tab_key: "t1".into(), base, steps: vec![], picks: vec![], temp_dir: dd };
+    let many = with_scope(sc, || compute_kpi(&req)).unwrap_or_else(|e| panic!("{e:#}"));
+    assert_eq!((many.current, many.earlier), (Some(48_250_000_000.0), Some(47_000_000_000.0)));
+    assert_eq!(many.spark, one.spark, "every month of the line");
+}

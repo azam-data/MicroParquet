@@ -28,7 +28,7 @@ fn july_sunday() -> CalendarSettings {
 }
 
 fn calendar_tab(settings: CalendarSettings, first: i32, last: i32) -> ModelTab {
-    ModelTab { key: "t3".into(), title: "Calendar".into(), source: TabSource::Calendar { settings, first_year: first, last_year: last }, steps: vec![] }
+    ModelTab { key: "t3".into(), title: "Calendar".into(), nickname: None, source: TabSource::Calendar { settings, first_year: first, last_year: last }, steps: vec![] }
 }
 
 fn text_at(df: &DataFrame, name: &str, i: usize) -> String {
@@ -198,9 +198,9 @@ fn m2_a_date_link_on_a_text_column_is_refused_with_the_phase_8_message() {
     let df = DataFrame::new(vec![Series::new("Open Date".into(), ["31/01/2026", "28/02/2026"]).into(), Series::new("Balance".into(), [1.0, 2.0]).into()]).expect("text dates");
     let src = parquet(&dd, "t", &df);
     let e = snapshot_counts(compile_tab_lazy(&src, &[], &dd).expect("tab"), "Open Date").err().expect("refused");
-    assert_eq!(format!("{e:#}"), "'Open Date' is text. Set it to Date in Schema & Ingestion (D/M/Y) first.");
+    assert_eq!(format!("{e:#}"), "'Open Date' is text. Set it to Date in Columns and types (D/M/Y) first.");
     let e = snapshot_counts(compile_tab_lazy(&src, &[], &dd).expect("tab"), "Balance").err().expect("refused");
-    assert_eq!(format!("{e:#}"), "'Balance' is a number, not a date. Set it to Date in Schema & Ingestion (D/M/Y) first.");
+    assert_eq!(format!("{e:#}"), "'Balance' is a number, not a date. Set it to Date in Columns and types (D/M/Y) first.");
 }
 
 fn counts(v: &[(&str, usize)]) -> Vec<(NaiveDate, usize)> {
@@ -334,6 +334,7 @@ fn m2_the_calendar_tab_is_saved_as_a_recipe_not_rows_and_the_calendar_the_links_
         id: 1,
         key: Some("t1".into()),
         title: "Accounts".into(),
+        nickname: None,
         source: TabSource::SingleFile { path: csv.clone(), is_parquet: false, config: micro_parquet::engine::auto_detect_smart_schema(&csv).expect("a schema") },
         steps: vec![],
         exec_steps: 0,
@@ -344,7 +345,7 @@ fn m2_the_calendar_tab_is_saved_as_a_recipe_not_rows_and_the_calendar_the_links_
         chart_tab: None,
         kept: None,
     };
-    let calendar = TabSnapshot { id: 2, key: Some("t2".into()), title: "Calendar".into(), source: TabSource::Calendar { settings: july_sunday(), first_year: 2026, last_year: 2027 }, ..accounts.clone() };
+    let calendar = TabSnapshot { id: 2, key: Some("t2".into()), title: "Calendar".into(), nickname: None, source: TabSource::Calendar { settings: july_sunday(), first_year: 2026, last_year: 2027 }, ..accounts.clone() };
     let pfile = root.join("proj/cal.mpproj");
     let mut cache = HashCache::new();
     let mut saved = build_project(&[accounts, calendar], Some(1), &project_dir_of(&pfile), &paths, &mut cache).expect("builds");
@@ -357,7 +358,7 @@ fn m2_the_calendar_tab_is_saved_as_a_recipe_not_rows_and_the_calendar_the_links_
     write_project(&pfile, &saved.project).expect("writes");
     let text = std::fs::read_to_string(&pfile).expect("text");
     let v: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(v["project_version"], 24);
+    assert_eq!(v["project_version"], 29);
     assert_eq!(v["model"]["calendar"]["tab"], "t2");
     assert_eq!(v["model"]["calendar"]["settings"]["fy_start_month"], 7);
     assert_eq!(v["model"]["as_of"]["Date"], "2026-10-31");

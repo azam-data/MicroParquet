@@ -32,15 +32,21 @@ pub(crate) fn test_app(name: &str) -> MicroParquetApp {
     app.jobs = JobQueue::inline();
     // These screen tests were written for Crore figures; the edition default is tested in tests/r5_units.rs.
     app.num_format = NumberDisplayFormat::BdtCrore;
-    app.use_shell6_rail = false;
     // the screen tests were written at App 105%, the default before the egui 0.38 upgrade
     app.ui_zoom = SCREEN_TEST_ZOOM;
-    // the Classic layout opens with its side panel (U2 folds it in the new shell only)
+    // the screen tests were written with the side panel open (U2: the app starts with it folded)
     app.show_steps_sidebar = true;
     // R4: the plain-file balances are opted into by the tests that check them
     app.plain_time_scope = false;
     app.shell6.active_panel = crate::ui::shell6::panel_from_view(app.ws.view);
     app
+}
+
+/// The old pivot dialog on the active table. In the app a saved pivot's "Re-run with changes" opens it; new pivots are built on the Pivots page.
+pub(crate) fn open_pivot_dialog(app: &mut MicroParquetApp) {
+    app.init_tool_defaults_from_active_tab();
+    app.open_pivot_builder(None, false);
+    app.active_tool = ActiveToolModal::PivotBuilder;
 }
 
 fn failing(msg: &'static str) -> impl FnOnce(&micro_parquet::jobs::JobCtx) -> anyhow::Result<JobOutput> + Send {

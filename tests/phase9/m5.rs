@@ -13,7 +13,7 @@ use polars::prelude::*;
 use std::sync::Arc;
 
 fn cal_tab(cal: CalendarSettings) -> ModelTab {
-    ModelTab { key: "t2".into(), title: "Calendar".into(), source: TabSource::Calendar { settings: cal, first_year: 2025, last_year: 2029 }, steps: vec![] }
+    ModelTab { key: "t2".into(), title: "Calendar".into(), nickname: None, source: TabSource::Calendar { settings: cal, first_year: 2025, last_year: 2029 }, steps: vec![] }
 }
 
 /// The model: t1 "Accounts" with its Calendar t2, a lookup t3 on the column `key` (when given), and the measures.
@@ -21,7 +21,7 @@ pub fn scope5(dd: &std::path::Path, as_of: &str, lookup: Option<(&str, &str, Dat
     let cal = settings(1);
     let mut links = vec![ScopeLink { link: date_link("t1", "Date", "t2"), lookup: Some(cal_tab(cal)), refusal: None }];
     if let Some((title, key, df)) = lookup {
-        let tab = ModelTab { key: "t3".into(), title: title.into(), source: parquet(dd, "lookup", &df), steps: vec![] };
+        let tab = ModelTab { key: "t3".into(), title: title.into(), nickname: None, source: parquet(dd, "lookup", &df), steps: vec![] };
         links.push(ScopeLink { link: Link { data_tab: "t1".into(), lookup_tab: "t3".into(), keys: vec![KeyPair { data: key.into(), lookup: key.into() }], unmatched_value: None }, lookup: Some(tab), refusal: None });
     }
     Some(Arc::new(ModelContext {
@@ -281,7 +281,7 @@ fn csv_source(path: &std::path::Path) -> TabSource {
 
 fn snap(id: u64, key: &str, title: &str, source: TabSource, steps: Vec<TransformStep>) -> micro_parquet::project::TabSnapshot {
     let n = steps.len();
-    micro_parquet::project::TabSnapshot { id, key: Some(key.into()), title: title.into(), source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
+    micro_parquet::project::TabSnapshot { id, key: Some(key.into()), title: title.into(), nickname: None, source, steps, exec_steps: n, col_formats: Default::default(), summary: Default::default(), control_col: None, chart: None, chart_tab: None, kept: None }
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn m5_a_project_with_measures_round_trips_and_headless_writes_the_same_pivot_tab
     write_project(&pfile, &saved.project).expect("writes");
     // the measures are in the file and open again unchanged
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&pfile).expect("text")).expect("json");
-    assert_eq!(v["project_version"], 24);
+    assert_eq!(v["project_version"], 29);
     assert_eq!(v["model"]["measures"][3]["kind"], "Ratio");
     assert_eq!(v["model"]["measures"][3]["annualise"], "Actual/365");
     assert_eq!(v["model"]["measures"][0]["sign"], "Minus");

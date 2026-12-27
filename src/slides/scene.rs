@@ -236,6 +236,7 @@ pub fn scaled(mut l: ChartLayout, k: f32, by: Vec2) -> ChartLayout {
                 *w *= k;
             }
             Prim::Tris { tris, .. } => tris.iter_mut().flatten().for_each(|v| *v = at(*v)),
+            Prim::Flat { tris, outline, .. } => tris.iter_mut().flatten().chain(outline.iter_mut().flatten()).for_each(|v| *v = at(*v)),
             Prim::Circle { c, r, ring, .. } => {
                 *c = at(*c);
                 *r *= k;
@@ -258,6 +259,18 @@ pub fn scaled(mut l: ChartLayout, k: f32, by: Vec2) -> ChartLayout {
     l
 }
 
+/// The least room a design's figure needs, unscaled.
+const FIGURE_ROOM: Vec2 = vec2(220.0, 64.0);
+
+/// An extended chart in `rect`, its text large enough for a slide.
+pub(crate) fn extended_in(e: &crate::charts::extended::ExtendedData, rect: Rect) -> Result<ChartLayout, String> {
+    // a design's figure is one number: as large as its room lets it be
+    let figure = matches!(&e.own, Some(crate::charts::extended::Drawing::G(d)) if d.figure);
+    let zoom = if figure { (rect.width() / FIGURE_ROOM.x).min(rect.height() / FIGURE_ROOM.y).max(CHART_ZOOM) } else { CHART_ZOOM };
+    let small = Rect::from_min_size(Pos2::ZERO, rect.size() / zoom);
+    Ok(scaled(crate::charts::extended::extended_layout(e, "", small, false)?, zoom, rect.min.to_vec2()))
+}
+
 /// A chart in `rect` with the deck's colours (call inside `with_deck_palette`); `Err` says why there is none.
 pub fn chart_layout(d: &SlideData, rect: Rect, m: &dyn Measure) -> Result<ChartLayout, String> {
     let small = Rect::from_min_size(Pos2::ZERO, rect.size() / CHART_ZOOM);
@@ -266,7 +279,7 @@ pub fn chart_layout(d: &SlideData, rect: Rect, m: &dyn Measure) -> Result<ChartL
             let opts = LayoutOpts { dark: false, divisor: scale.0, decimals: scale.1, unit: scale.2.clone(), bare: true, colours: None };
             layout_chart(data, small, &opts, m)
         }
-        SlideData::Extended(e) => crate::charts::extended::extended_layout(e, "", small, false)?,
+        SlideData::Extended(e) => return extended_in(e, rect),
         _ => return Err(String::new()),
     };
     Ok(scaled(l, CHART_ZOOM, rect.min.to_vec2()))

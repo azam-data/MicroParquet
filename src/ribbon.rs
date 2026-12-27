@@ -157,6 +157,7 @@ pub fn items(tab: RibbonTab) -> Vec<Item> {
             b("Merge (Join)", I::JoinTabs),
             b("Append (Stack)", I::AppendTabs),
             b("Stack files\u{2026}", I::Stack),
+            b("Split into masters\u{2026}", I::SplitTables),
             b("Batch\u{2026}", I::Batch),
         ],
         RibbonTab::RowsColumns => vec![

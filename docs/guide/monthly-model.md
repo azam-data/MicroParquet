@@ -13,10 +13,10 @@ Walks through one synthetic project that has everything of the model: a month-en
 
 The monthly routine:
 
-1. **Open last month's project** (File ▸ Open project…). The Sources dialog lists each file with its place.
+1. **Open last month's project** (Projects ▸ Open project…). The Sources dialog lists each file with its place.
 2. **Relink the files.** "Look in folder…" finds this month's files by name; "Browse…" relinks one. The columns are checked against the saved names ([Projects](projects.md)).
-3. **Read Key check** (Model ▸ Key check…). Every link should say OK. A new branch code or product shows as unmatched with its rows and sum; fix the master, or add it, before you report.
-4. **Check the as-of date** (Model ▸ As-of date…). "Latest data" is the latest date of all tabs. If Accounts ends 31 Oct and the trial balance ends 24 Nov, the dialog says so; set 31 Oct to report October.
+3. **Read Key check** (Data Model ▸ Open key check…). Every link should say OK. A new branch code or product shows as unmatched with its rows and sum; fix the master, or add it, before you report.
+4. **Check the as-of date** (Data Model ▸ Reporting As-Of Date). "Latest data" is the latest date of all tabs. If Accounts ends 31 Oct and the trial balance ends 24 Nov, the dialog says so; set 31 Oct to report October.
 5. Read the five pivot tabs below. Each is a pivot step on its tab, so they are built again from the new files.
 
 ![The Sources dialog, where the files are relinked](img/sources-dialog.png)

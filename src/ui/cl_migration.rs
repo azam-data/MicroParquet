@@ -193,7 +193,7 @@ impl MicroParquetApp {
                             put("Segment (optional):", kit::column_box(&mut c[1], "clm_seg", "Segment (optional)", &mut s.segment_col, &common, Some(kit::words::NONE)));
                         });
                         kit::gap(ui);
-                        choices(ui, "Show", &mut s.measure, &[(MigrationMeasure::Balance, "Balance (BDT)"), (MigrationMeasure::Count, "Number of accounts")]);
+                        choices(ui, "Show", &mut s.measure, &[(MigrationMeasure::Balance, "Balance"), (MigrationMeasure::Count, "Number of accounts")]);
                         kit::gap(ui);
                         choices(ui, "Balance of", &mut s.balance_basis, &[(MigrationBasis::Previous, "Previous month"), (MigrationBasis::Current, "Current month")]);
                         kit::gap(ui);

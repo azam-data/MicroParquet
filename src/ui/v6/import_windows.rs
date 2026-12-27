@@ -3,6 +3,7 @@
 
 use crate::ui::prelude::*;
 use crate::ui::theme;
+use crate::ui::v6::nicknames::nickname_row;
 use crate::ui::v6::small_window::esc_closes;
 
 mod words {
@@ -30,19 +31,22 @@ const PASTE_ROWS: usize = 10;
 impl MicroParquetApp {
     /// Which sheet of an Excel file to open (Group E).
     pub(crate) fn render_xlsx_sheet_picker(&mut self, ctx: &egui::Context) {
-        let Some(pick) = self.pending_xlsx_sheet_pick.clone() else {
+        let Some(mut pick) = self.pending_xlsx_sheet_pick.clone() else {
             return;
         };
         let mut chosen: Option<String> = None;
         let mut cancel = esc_closes(ctx);
         let mut open = true;
         let file_name = pick.path.file_name().and_then(|s| s.to_str()).unwrap_or("workbook.xlsx");
+        let others = self.nickname_others(None);
         theme::modal(words::SHEETS_TITLE).small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
                 ui.add(egui::Label::new(words::sheets_lead(file_name, pick.sheets.len())).wrap());
+                nickname_row(ui, &mut pick.nick, file_name, &others);
                 ui.add_space(theme::SPACE_XS);
                 for s in &pick.sheets {
-                    if ui.add(egui::Button::new(&s.name).min_size(egui::vec2(ui.available_width(), 0.0))).clicked() {
+                    let open = ui.add_enabled(pick.nick.problem.is_none(), egui::Button::new(&s.name).min_size(egui::vec2(ui.available_width(), 0.0)));
+                    if open.clicked() {
                         chosen = Some(s.name.clone());
                     }
                 }
@@ -55,10 +59,13 @@ impl MicroParquetApp {
         });
         if let Some(sheet) = chosen {
             self.pending_xlsx_sheet_pick = None;
-            self.import_xlsx_sheet(pick.path, Some(&sheet));
+            let nick = pick.nick.nick();
+            self.import_xlsx_sheet(pick.path, Some(&sheet), nick);
         } else if cancel || !open {
             self.pending_xlsx_sheet_pick = None;
             self.status_message = words::SHEETS_CANCELLED.to_string();
+        } else {
+            self.pending_xlsx_sheet_pick = Some(pick);
         }
     }
 
@@ -97,6 +104,7 @@ impl MicroParquetApp {
         let mut do_import = false;
         let mut cancel = esc_closes(ctx);
         let mut open = true;
+        let others = self.nickname_others(None);
         theme::modal(words::PASTE_TITLE).small().open(&mut open).show(ctx, |d| {
             d.body(|ui| {
                 ui.add(egui::Label::new(words::PASTE_LEAD).wrap());
@@ -107,23 +115,26 @@ impl MicroParquetApp {
                         .desired_width(f32::INFINITY)
                         .hint_text(words::PASTE_HINT),
                 );
+                nickname_row(ui, &mut self.clipboard_paste_modal.nick, "Clipboard", &others);
                 if let Some(err) = &self.clipboard_paste_modal.error {
                     theme::error_label(ui, err);
                 }
             });
             d.footer(|ui| {
                 ui.horizontal_wrapped(|ui| {
-                    do_import = theme::primary_button(ui, words::IMPORT).clicked();
+                    do_import = crate::ui::window_kit::main_button(ui, words::IMPORT, self.clipboard_paste_modal.nick.problem.as_deref());
                     cancel |= ui.button(words::CANCEL).clicked();
                 });
             });
         });
         if do_import {
             let txt = self.clipboard_paste_modal.text.clone();
-            match self.import_clipboard_text(&txt) {
+            let nick = self.clipboard_paste_modal.nick.nick();
+            match self.import_clipboard_text(&txt, nick) {
                 Ok(()) => {
                     self.clipboard_paste_modal.open = false;
                     self.clipboard_paste_modal.text.clear();
+                    self.clipboard_paste_modal.nick = Default::default();
                     self.clipboard_paste_modal.error = None;
                 }
                 Err(e) => {

@@ -29,7 +29,7 @@ fn new_app(name: &str) -> MicroParquetApp {
 pub(super) struct Walk {
     pub r: Rig,
     vars: Vec<(String, String)>,
-    out: PathBuf,
+    pub out: PathBuf,
     log: bool,
 }
 

@@ -49,7 +49,6 @@ pub(super) fn ready(r: &Rig) -> bool {
 /// The deposits table and a new visual of it, the Visuals page open.
 pub(super) fn rig(name: &str, size: (f32, f32, f32), dark: bool) -> (Rig, u64) {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     app.shell6.rail_collapsed = true;
     app.num_format = NumberDisplayFormat::BdtMillion;

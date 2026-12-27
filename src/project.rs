@@ -12,7 +12,7 @@
 use crate::chart::ChartSpec;
 use crate::file_format::Formats;
 use crate::models::*;
-use crate::tool_runs::{RunEnv, RunTab, StackFileRun, ToolRun};
+use crate::tool_runs::{RunEnv, RunTab, ToolRun};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -68,7 +68,7 @@ pub struct FileRecipe {
 pub struct RunRecipe {
     /// The tool run; its source names are project tab keys.
     pub run: ToolRun,
-    /// A stack's files (in the order of `run`'s files), with their column names.
+    /// The files of a stack or a split (in the order of `run`'s files), with their column names.
     pub stack_files: Vec<SourceFile>,
 }
 
@@ -92,6 +92,8 @@ pub enum Recipe {
 pub struct ProjectTab {
     pub key: String,
     pub title: String,
+    /// The one word SQL and Python can call the table by (`linked_tables`).
+    pub nickname: Option<String>,
     pub recipe: Recipe,
     /// The tab's own steps (for a file tab all of them; for a tool's result the steps added after it).
     pub steps: Vec<TransformStep>,
@@ -126,8 +128,16 @@ pub struct SavedExtendedChart {
     pub rate_cols: Vec<String>,
     pub weight_col: String,
     pub top_n: Option<usize>,
+    /// Months a Fan Chart looks ahead (3 to 12); blank is 6.
+    pub months_ahead: Option<usize>,
+    /// The map of a Flow Map, by the name of its pack.
+    pub map: String,
     /// The data tab the chart reads, by project key (R3).
     pub tab: String,
+    /// The recipe of a chart of the "Recipe" form, with its columns; the columns above are blank then.
+    pub recipe: Option<crate::recipes::RecipeUse>,
+    /// The ready-made design of a chart of the "Design" form, with its columns; the columns above are blank then.
+    pub design: Option<crate::designs::DesignUse>,
 }
 
 impl SavedExtendedChart {
@@ -397,6 +407,7 @@ pub struct TabSnapshot {
     /// The key the tab has in the project already (`None` = a new tab).
     pub key: Option<String>,
     pub title: String,
+    pub nickname: Option<String>,
     pub source: TabSource,
     pub steps: Vec<TransformStep>,
     /// How many of the steps run (the rest are broken).
@@ -549,12 +560,13 @@ pub fn build_project_progress(tabs: &[TabSnapshot], active: Option<u64>, project
             Ok(recipe) => {
                 // a tab that did not open keeps the recipe it had, as it was written
                 if let Some(k) = &t.kept {
-                    project.tabs.push(ProjectTab { key: keys[i].clone(), title: t.title.clone(), ..k.clone() });
+                    project.tabs.push(ProjectTab { key: keys[i].clone(), title: t.title.clone(), nickname: t.nickname.clone(), ..k.clone() });
                     continue;
                 }
                 project.tabs.push(ProjectTab {
                     key: keys[i].clone(),
                     title: t.title.clone(),
+                    nickname: t.nickname.clone(),
                     recipe,
                     steps: if t.chart_tab.is_some() { Vec::new() } else { t.steps.clone() },
                     col_formats: t.col_formats.iter().map(|(k, v)| (k.clone(), *v)).collect(),
@@ -594,13 +606,11 @@ fn recipe_of(t: &TabSnapshot, key_of_id: &dyn Fn(u64) -> Option<String>, env: &P
             // a tool's result: its run, with the sources named by key; the tab's own steps are kept apart
             let run = ToolRun::from_source(source, &[], env).map_err(|e| format!("{:#}", e))?;
             let mut stack_files = Vec::new();
-            if let ToolRun::Stack(s) = &run {
-                for f in &s.files {
-                    if let Some(why) = temp_file_reason(&f.path, &paths.temp_dir) {
-                        return Err(why);
-                    }
-                    stack_files.push(describe_file(&f.path, f.is_parquet, &f.config, project_dir, cache, progress).map_err(|e| format!("{:#}", e))?);
+            for f in run.files() {
+                if let Some(why) = temp_file_reason(&f.path, &paths.temp_dir) {
+                    return Err(why);
                 }
+                stack_files.push(describe_file(&f.path, f.is_parquet, &f.config, project_dir, cache, progress).map_err(|e| format!("{:#}", e))?);
             }
             Ok(Recipe::Run(RunRecipe { run, stack_files }))
         }
@@ -677,10 +687,7 @@ pub fn read_check(path: &Path, name: &str, columns: &[String], is_parquet: bool,
 pub fn file_uses(tab: &ProjectTab) -> Vec<(&SourceFile, bool, &IngestionConfig)> {
     match &tab.recipe {
         Recipe::File(f) => vec![(&f.source, f.is_parquet, &f.config)],
-        Recipe::Run(r) => match &r.run {
-            ToolRun::Stack(s) => r.stack_files.iter().zip(&s.files).map(|(sf, f)| (sf, f.is_parquet, &f.config)).collect(),
-            _ => Vec::new(),
-        },
+        Recipe::Run(r) => r.stack_files.iter().zip(r.run.files()).map(|(sf, f)| (sf, f.is_parquet, &f.config)).collect(),
         Recipe::Chart(_) => Vec::new(),
     }
 }
@@ -850,16 +857,11 @@ impl Opener {
             }
             Recipe::Run(r) => {
                 let mut run = r.run.clone();
-                if let ToolRun::Stack(s) = &mut run {
-                    let mut files: Vec<StackFileRun> = Vec::new();
-                    for (i, f) in s.files.iter().enumerate() {
-                        let Some(sf) = r.stack_files.get(i) else {
-                            return Err("the stack's files are not all in the project".to_string());
-                        };
-                        let path = self.check_file(sf, f.is_parquet, &f.config)?;
-                        files.push(StackFileRun { path, is_parquet: f.is_parquet, config: f.config.clone() });
-                    }
-                    s.files = files;
+                for (i, f) in run.files_mut().iter_mut().enumerate() {
+                    let Some(sf) = r.stack_files.get(i) else {
+                        return Err("the files it reads are not all in the project".to_string());
+                    };
+                    f.path = self.check_file(sf, f.is_parquet, &f.config)?;
                 }
                 let mut sources = run.to_sources(&self.env).map_err(|e| format!("{:#}", e))?;
                 if sources.is_empty() {
@@ -953,24 +955,39 @@ pub fn export_file_names(titles: &[String]) -> Vec<String> {
 /// A tab that fails stops the run, and nothing is written. Returns the files written.
 /// The model of a project as a headless run reads it (Phase 9 M5): each link's lookup read after its own steps, the key check
 /// done once (a broken link refuses its fields, as in the window), the calendar, the as-of date, the tags and the measures.
-/// `None` for a project with no model.
+/// `None` for a project with no model and no table with a nickname.
 fn headless_scope(project: &Project, opener: &mut Opener, paths: &PortablePaths) -> Result<Option<std::sync::Arc<crate::model::ModelContext>>> {
     use crate::model::*;
     let links = project.model.all_links();
-    if links.is_empty() && project.model.plans.is_empty() {
+    let named: Vec<&String> = project.tabs.iter().filter(|t| t.nickname.is_some()).map(|t| &t.key).collect();
+    let has_model = !(links.is_empty() && project.model.plans.is_empty());
+    if !has_model && named.is_empty() {
         return Ok(None);
+    }
+    // a table with a nickname can be built on another tab (a pivot, a join): that one is made known first. A tab that can't be
+    // opened is left out here; it is named when it is read below.
+    if project.tabs.iter().any(|t| t.nickname.is_some() && matches!(t.recipe, Recipe::Run(_))) {
+        for i in opener.order() {
+            if let (Some(t), Ok(Prepared::Table { source, steps })) = (project.tabs.get(i), opener.prepare(i)) {
+                opener.built(&t.key, source, steps);
+            }
+        }
     }
     let tab_of = |opener: &mut Opener, key: &str| -> Result<ModelTab> {
         let Some(i) = project.tabs.iter().position(|t| t.key == key) else {
             bail!("The model uses the tab '{}', which is not in the project.", key);
         };
-        let title = project.tabs[i].title.clone();
+        let (title, nickname) = (project.tabs[i].title.clone(), project.tabs[i].nickname.clone());
         match opener.prepare(i) {
-            Ok(Prepared::Table { source, steps }) => Ok(ModelTab { key: key.to_string(), title, source, steps }),
+            Ok(Prepared::Table { source, steps }) => Ok(ModelTab { key: key.to_string(), title, nickname, source, steps }),
             Ok(Prepared::Chart { .. }) => bail!("The model uses '{}', which is a chart tab, not a table.", title),
             Err(e) => bail!("The model uses the tab '{}', which could not be opened: {}", title, e),
         }
     };
+    if !has_model {
+        let tables = named.iter().map(|k| tab_of(opener, k)).collect::<Result<Vec<_>>>()?;
+        return Ok(Some(std::sync::Arc::new(ModelContext { temp_dir: paths.temp_dir.clone(), tables, ..Default::default() })));
+    }
     let mut parts: Vec<ScopeLink> = Vec::new();
     for l in &links {
         let lookup = tab_of(opener, &l.lookup_tab)?;
@@ -1017,7 +1034,9 @@ fn headless_scope(project: &Project, opener: &mut Opener, paths: &PortablePaths)
             Err(e) => plans.push(ScopePlan { link: pl.clone(), table: None, refusal: Some(format!("{}", e)) }),
         }
     }
-    let tables = project.model.table_keys().iter().map(|k| tab_of(opener, k)).collect::<Result<Vec<_>>>()?;
+    let mut keys = project.model.table_keys();
+    keys.extend(named.into_iter().filter(|k| !project.model.table_keys().contains(k)).cloned().collect::<Vec<_>>());
+    let tables = keys.iter().map(|k| tab_of(opener, k)).collect::<Result<Vec<_>>>()?;
     Ok(Some(std::sync::Arc::new(ModelContext { links: parts, plans, temp_dir: paths.temp_dir.clone(), calendar, kinds: project.model.column_kinds.clone(), measures: project.model.measures.clone(), what_if: project.model.what_if.scope(), tables })))
 }
 

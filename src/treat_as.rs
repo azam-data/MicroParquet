@@ -97,6 +97,10 @@ impl Roles {
     /// The choices stored in a single file's schema (a dropped column has none). Other sources have none.
     pub fn of_source(source: &crate::models::TabSource) -> Roles {
         let mut out = std::collections::BTreeMap::new();
+        // a split's tables keep the column names of the full table, and so its choices
+        if let crate::models::TabSource::SplitTable { base, .. } = source {
+            return Roles::of_source(base);
+        }
         if let crate::models::TabSource::SingleFile { config, .. } = source {
             for c in config.columns.iter().filter(|c| !c.drop) {
                 if let Some(t) = c.treat_as {

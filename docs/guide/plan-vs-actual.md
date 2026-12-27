@@ -14,8 +14,8 @@ Links a **plan table** (one row per month and key, with an amount such as Budget
 
 1. Prepare the plan table as a tab: a **month column** (a date; any day of the month will do), one to three **key columns** that also exist in the data tab (for example Product), and an **amount column** (Budget). One row for each month and key.
 2. Keep the plan table open as a tab in the project. Its own steps (filters, renames) apply before it is read.
-3. Model ▸ Links ▸ **Add budget table**. Choose the Data tab, the Plan table, the Plan month column and the key pairs, and confirm.
-4. Model ▸ Measures ▸ **Add budget / target**. Choose the Plan table, the amount column, **Months add up as** ("Sum of the months (a flow budget)" for income or cost, "Last month (a closing target)" for a balance target), and **Shows**: Plan, Actual less plan, or % achieved. Choose the actual: a base measure or a ratio of the same tab.
+3. Ctrl+K ▸ Model links… ▸ **Add budget table**. Choose the Data tab, the Plan table, the Plan month column and the key pairs, and confirm.
+4. Ctrl+K ▸ Model measures… ▸ **Add budget / target**. Choose the Plan table, the amount column, **Months add up as** ("Sum of the months (a flow budget)" for income or cost, "Last month (a closing target)" for a balance target), and **Shows**: Plan, Actual less plan, or % achieved. Choose the actual: a base measure or a ratio of the same tab.
 5. Use the measure in a pivot or a chart, split by the plan's keys only (Product). A filter on a key (Product = A) applies to the plan as well as the actual.
 6. Enter budgets with the same sign convention as the measure. "Actual less plan" is not signed by favourability: a cost above budget shows a positive number.
 

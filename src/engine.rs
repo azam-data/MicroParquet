@@ -414,7 +414,7 @@ fn parse_banking_int(raw: &str, sign: SignConvention, accounting_negatives: bool
 
 pub(crate) fn dr_cr_unset_message(col_name: &str) -> String {
     format!(
-        "Column '{}' has Dr/Cr amounts. Choose 'Dr is +' or 'Cr is +' for it in Schema & Ingestion.",
+        "Column '{}' has Dr/Cr amounts. Choose 'Dr is +' or 'Cr is +' for it in Columns and types.",
         col_name
     )
 }
@@ -1273,7 +1273,7 @@ pub fn build_lazy_pipeline(
 /// any step. A name that is empty or used twice stops the load with the reason.
 fn apply_renames(lf: LazyFrame, config: &IngestionConfig) -> Result<LazyFrame> {
     if let Some((_, why)) = config.rename_problems().first() {
-        anyhow::bail!("Schema & Ingestion: {}", why);
+        anyhow::bail!("Columns and types: {}", why);
     }
     let pairs = config.rename_pairs();
     let dropped = config.dropped_names();
@@ -1285,7 +1285,7 @@ fn apply_renames(lf: LazyFrame, config: &IngestionConfig) -> Result<LazyFrame> {
     let schema = lf.collect_schema().context("Could not read the columns to rename them")?;
     for (old, _) in &pairs {
         if schema.get(old.as_str()).is_none() {
-            anyhow::bail!("Schema & Ingestion: the schema renames the column '{}', which is not in the file. Open the Schema dialog and check the names.", old);
+            anyhow::bail!("Columns and types: the schema renames the column '{}', which is not in the file. Open Columns and types and check the names.", old);
         }
     }
     // Reverse sign: -x, with zero kept as zero (never "-0"), on the typed number columns.
@@ -1293,10 +1293,10 @@ fn apply_renames(lf: LazyFrame, config: &IngestionConfig) -> Result<LazyFrame> {
         let mut flips: Vec<Expr> = Vec::new();
         for name in &reversed {
             let Some(dt) = schema.get(*name) else {
-                anyhow::bail!("Schema & Ingestion: Reverse sign is set on the column '{}', which is not in the file. Open the Schema dialog and check it.", name);
+                anyhow::bail!("Columns and types: Reverse sign is set on the column '{}', which is not in the file. Open Columns and types and check it.", name);
             };
             if !dt.is_numeric() {
-                anyhow::bail!("Schema & Ingestion: Reverse sign is set on '{}', which is not a number column ({}). Untick it or change the type.", name, dt);
+                anyhow::bail!("Columns and types: Reverse sign is set on '{}', which is not a number column ({}). Untick it or change the type.", name, dt);
             }
             flips.push(when(col(*name).eq(lit(0))).then(col(*name)).otherwise(col(*name) * lit(-1)).alias(*name));
         }
@@ -1310,11 +1310,11 @@ fn apply_renames(lf: LazyFrame, config: &IngestionConfig) -> Result<LazyFrame> {
         .map(|n| (n.to_string(), renamed.get(n.as_str()).map(|s| s.to_string()).unwrap_or_else(|| n.to_string())))
         .collect();
     if keep.is_empty() {
-        anyhow::bail!("Schema & Ingestion: every column is left out. Keep at least one column.");
+        anyhow::bail!("Columns and types: every column is left out. Keep at least one column.");
     }
     let mut seen = std::collections::HashSet::new();
     if let Some((_, dup)) = keep.iter().find(|(_, n)| !seen.insert(n.clone())) {
-        anyhow::bail!("Schema & Ingestion: after the renames two columns are called '{}'. Change one \"Rename to\".", dup);
+        anyhow::bail!("Columns and types: after the renames two columns are called '{}'. Change one \"Rename to\".", dup);
     }
     // one select: names can swap without clashing, and the column order stays
     let exprs: Vec<Expr> = keep
@@ -1472,7 +1472,7 @@ thread_local! {
 
 fn pii_key_created_note(path: &Path, key: &[u8; 32]) -> String {
     format!(
-        "Created a new PII key (fingerprint {}) at {:?}. Export it (Schema & Ingestion) to keep masks reproducible on another PC or after reinstalling.",
+        "Created a new PII key (fingerprint {}) at {:?}. Export it (Columns and types) to keep masks reproducible on another PC or after reinstalling.",
         pii_key_fingerprint(key),
         path
     )
@@ -1504,7 +1504,7 @@ pub fn take_pii_key_created_note() -> Option<String> {
 fn pii_key_from_bytes(path: &Path, bytes: &[u8]) -> Result<[u8; 32]> {
     <[u8; 32]>::try_from(bytes).map_err(|_| {
         anyhow::anyhow!(
-            "The PII key file {:?} is damaged ({} bytes, expected 32). Import your exported key in Schema & Ingestion, or delete the file to create a new key (masks made with a new key will not match earlier ones).",
+            "The PII key file {:?} is damaged ({} bytes, expected 32). Import your exported key in Columns and types, or delete the file to create a new key (masks made with a new key will not match earlier ones).",
             path,
             bytes.len()
         )
@@ -1563,7 +1563,7 @@ pub fn load_or_create_pii_key(path: &Path) -> Result<([u8; 32], bool)> {
         Ok(bytes) => return Ok((pii_key_from_bytes(path, &bytes)?, false)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => anyhow::bail!(
-            "Could not read the PII key file {:?}: {}. Check the file's permissions, or import your exported key in Schema & Ingestion.",
+            "Could not read the PII key file {:?}: {}. Check the file's permissions, or import your exported key in Columns and types.",
             path,
             e
         ),
@@ -1722,6 +1722,7 @@ pub fn collect_masked_columns(source: &TabSource, out: &mut Vec<String>) {
         #[cfg(feature = "banking")]
         TabSource::Irrbb { inputs, .. } => inputs.iter().for_each(|i| collect_masked_columns(&i.source, out)),
         TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => collect_masked_columns(source, out),
+        TabSource::SplitTable { base, .. } => collect_masked_columns(base, out),
         #[cfg(feature = "banking")]
         TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => collect_masked_columns(source, out),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => {}
@@ -1751,6 +1752,7 @@ pub fn source_masks_pii(source: &TabSource) -> bool {
         #[cfg(feature = "banking")]
         TabSource::Irrbb { inputs, .. } => inputs.iter().any(|i| source_masks_pii(&i.source)),
         TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => source_masks_pii(source),
+        TabSource::SplitTable { base, .. } => source_masks_pii(base),
         #[cfg(feature = "banking")]
         TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => source_masks_pii(source),
         TabSource::Unavailable { .. } | TabSource::Calendar { .. } => false,
@@ -1909,9 +1911,11 @@ pub fn source_parse_failures(source: &TabSource, temp_dir: &Path) -> Result<Vec<
             }
         }
         TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => parts.extend(source_parse_failures(source, temp_dir)?),
+        // said once, on the main table: the masters and the check read the same file
+        TabSource::SplitTable { base, part: crate::split_tables::SplitPart::Main, .. } => parts.extend(source_parse_failures(base, temp_dir)?),
         #[cfg(feature = "banking")]
         TabSource::RepricingGap { source, .. } | TabSource::Cl1Summary { source, .. } | TabSource::Liquidity { source, .. } | TabSource::EclSummary { source, .. } | TabSource::MudarabaPool { source, .. } => parts.extend(source_parse_failures(source, temp_dir)?),
-        TabSource::Calendar { .. } => {}
+        TabSource::Calendar { .. } | TabSource::SplitTable { .. } => {}
         TabSource::Unavailable { reason } => anyhow::bail!("{}", reason),
     }
     let mut merged: Vec<ParseFailure> = Vec::new();
@@ -2099,7 +2103,7 @@ fn parquet_conversion_plan<'a>(
         if parquet_native_type(&label).is_none() {
             anyhow::bail!(
                 "Column '{}' is {} in the Parquet file and cannot be converted or masked. \
-                 Set it back to Text with no mask in Schema & Ingestion.",
+                 Set it back to Text with no mask in Columns and types.",
                 c.name,
                 label
             );
@@ -2557,6 +2561,7 @@ pub fn compile_tab_lazy(
             let curr_lf = compile_tab_lazy(curr_source, curr_steps, temp_dir)?;
             crate::banking::build_cl_migration(prev_lf, curr_lf, spec)?.lazy()
         }
+        TabSource::SplitTable { base, steps, spec, part } => crate::split_tables::table(base, steps, spec, *part, temp_dir)?,
         TabSource::Calendar { settings, first_year, last_year } => crate::model_calendar::calendar_frame(settings, *first_year, *last_year)?.lazy(),
         TabSource::Unavailable { reason } => anyhow::bail!("This tab could not be opened: {}", reason),
     };

@@ -162,7 +162,7 @@ fn p1_pop_out_by_a_real_click_edits_the_same_state_and_apply_makes_the_step_the_
         // the docked dialog, by real clicks
         let mut docked = rig9("p9p1_docked", ppp, w, h);
         let what = docked.what.clone();
-        docked.app.run_command(&docked.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut docked.app);
         docked.draw(8);
         build_pivot(&mut Place::Docked, &mut docked, &what);
         let spec_docked = docked.app.pivot_builder.spec.clone();
@@ -176,7 +176,7 @@ fn p1_pop_out_by_a_real_click_edits_the_same_state_and_apply_makes_the_step_the_
         for (pw, ph) in POPS {
             let what = format!("{what}, window {pw}x{ph}");
             let mut rig = rig9("p9p1_popped", ppp, w, h);
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             assert_eq!(rig.app.active_tool, ActiveToolModal::PivotBuilder, "{what}");
             // Pop out: the docked dialog goes, the app window says where the builder is
@@ -229,7 +229,7 @@ fn p1_the_dock_button_and_the_windows_close_button_dock_the_builder_back_with_ev
         for close_button in [false, true] {
             let mut rig = rig9("p9p1_dock", ppp, w, h);
             let what = format!("{} ({})", rig.what, if close_button { "the window's close button" } else { "Dock" });
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             let mut place = popped(&mut rig, 900.0, 600.0, &what);
             // fields, a value and a filter whose list is still open: nothing is applied
@@ -276,7 +276,7 @@ fn p1_the_dock_button_and_the_windows_close_button_dock_the_builder_back_with_ev
 fn editing_rig(ppp: f32, w: f32, h: f32) -> (Rig, serde_json::Value) {
     let mut rig = rig9("p9p1_edit", ppp, w, h);
     let what = rig.what.clone();
-    rig.app.run_command(&rig.ctx, CommandId::Pivot);
+    crate::ui::tests::open_pivot_dialog(&mut rig.app);
     rig.draw(8);
     build_pivot(&mut Place::Docked, &mut rig, &what);
     let create = button(&rig, "Create pivot tab").expect("Create pivot tab");
@@ -343,7 +343,7 @@ fn p1_the_window_previews_as_many_rows_as_fit_more_than_the_docked_dialog_and_us
     let (w, h) = (1291.0, 700.0);
     // docked: the first 20 rows
     let mut docked = rig9("p9p1_rows_d", ppp, w, h);
-    docked.app.run_command(&docked.ctx, CommandId::Pivot);
+    crate::ui::tests::open_pivot_dialog(&mut docked.app);
     docked.draw(8);
     add_to(&mut Place::Docked, &mut docked, "Branch", "Rows", "docked");
     add_to(&mut Place::Docked, &mut docked, "Balance", "Values", "docked");
@@ -361,7 +361,7 @@ fn p1_the_window_previews_as_many_rows_as_fit_more_than_the_docked_dialog_and_us
     for (pw, ph) in POPS {
         let what = format!("window {pw}x{ph}");
         let mut rig = rig9("p9p1_rows_p", ppp, w, h);
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(8);
         let mut place = popped(&mut rig, pw, ph, &what);
         add_to(&mut place, &mut rig, "Branch", "Rows", &what);
@@ -393,7 +393,7 @@ fn p1_the_window_previews_as_many_rows_as_fit_more_than_the_docked_dialog_and_us
     assert!(big.4 > small.4 && big.4 > d_rects.preview.width(), "and the preview is wider: {got:?}");
     // docked again, it is the docked count
     let mut rig = rig9("p9p1_rows_back", ppp, w, h);
-    rig.app.run_command(&rig.ctx, CommandId::Pivot);
+    crate::ui::tests::open_pivot_dialog(&mut rig.app);
     rig.draw(8);
     let mut place = popped(&mut rig, 1600.0, 1000.0, "back");
     add_to(&mut place, &mut rig, "Branch", "Rows", "back");
@@ -451,7 +451,7 @@ fn p1_the_window_rectangle_is_saved_in_settings_when_the_builder_docks_and_opens
         v.outer_rect = Some(main);
         v.monitor_size = Some(monitor);
     }
-    rig.app.run_command(&rig.ctx, CommandId::Pivot);
+    crate::ui::tests::open_pivot_dialog(&mut rig.app);
     rig.draw(8);
     // the first time: the default size, centred
     pop_out(&mut rig, "first");
@@ -509,7 +509,7 @@ fn p1_where_windows_cannot_open_there_is_no_pop_out_and_a_popped_builder_docks_b
         let mut rig = rig8("p9p1_embedded", ppp, w, h, book9());
         let what = rig.what.clone();
         assert!(rig.ctx.embed_viewports(), "a headless backend embeds its windows");
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         let p = rig.draw(8);
         assert!(button(&rig, "Pop out").is_none(), "{what}: no Pop out where windows cannot open");
         assert!(!p.boxes.iter().any(|(t, _)| t.contains("Pop out")), "{what}");
@@ -525,14 +525,14 @@ fn p1_the_pop_out_button_and_the_windows_header_fit_and_nothing_overlaps_at_thre
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig9("p9p1_fit", ppp, w, h);
         let what = rig.what.clone();
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         let p = rig.draw(8);
         let title = format!("{}  Pivot table", theme::ph::TABLE);
         let r = assert_dialog_fits(&rig.ctx, &title, &what);
         let pop = button(&rig, "Pop out").unwrap_or_else(|| panic!("{what}: Pop out"));
         assert!(inside(pop, r.header.expand2(egui::vec2(0.0, 6.0))), "{what}: Pop out {pop:?} is in the header {:?}", r.header);
         assert!(r.header.right() - pop.right() < 16.0, "{what}: at the right edge of the header: {pop:?} {:?}", r.header);
-        let tab = p.boxes.iter().find(|(t, b)| t == "Deposits" && inside(*b, r.header)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab's name is in the header"));
+        let tab = p.boxes.iter().find(|(t, b)| t == "Deposits" && b.center().y > r.window.top() && b.center().y < r.window.top() + theme::DIALOG_HEADER_H && inside(*b, r.window)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab's name is in the header"));
         assert!(tab.right() <= pop.left() + 0.5, "{what}: the tab's name {tab:?} is left of Pop out {pop:?}");
         let texts = crate::ui::render_tests_p8::dialog_texts(&mut rig, &p, r.window);
         assert_no_overlap(&texts, &what);
@@ -540,7 +540,7 @@ fn p1_the_pop_out_button_and_the_windows_header_fit_and_nothing_overlaps_at_thre
         for (pw, ph) in POPS {
             let what = format!("{what}, window {pw}x{ph}");
             let mut rig = rig9("p9p1_fit_w", ppp, w, h);
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             let mut place = popped(&mut rig, pw, ph, &what);
             add_to(&mut place, &mut rig, "Branch", "Rows", &what);
@@ -583,7 +583,7 @@ fn p1_closing_the_source_tab_with_the_builder_open_behaves_the_same_docked_and_i
         rig.app.create_tab_from_source("Other".into(), src, vec![], std::collections::HashMap::new());
         settle(&mut rig.app);
         rig.app.active_tab = 0;
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(8);
         let mut place = if popped_out { popped(&mut rig, 900.0, 600.0, &what) } else { Place::Docked };
         add_to(&mut place, &mut rig, "Branch", "Rows", &what);
@@ -606,7 +606,7 @@ fn p1_the_note_in_the_app_window_docks_the_builder_by_a_real_click() {
     for (ppp, w, h) in SIZES3 {
         let mut rig = rig9("p9p1_note", ppp, w, h);
         let what = rig.what.clone();
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(8);
         let _place = popped(&mut rig, 900.0, 600.0, &what);
         let p = rig.draw(4);
@@ -676,7 +676,7 @@ fn p1_esc_is_cancel_docked_and_in_the_window_unless_a_text_box_or_an_open_list_h
             // a text box has the keyboard (the field search): Esc is for the text box, not for the builder
             let (mut rig, mut place, step, what) = esc_rig(ppp, w, h, at);
             let p = place.draw(&mut rig, 4);
-            let search = p.boxes.iter().find(|(t, _)| t.contains("fields\u{2026}")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the field search box: {:?}", p.boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>()));
+            let search = p.boxes.iter().rev().find(|(t, _)| t.contains("fields\u{2026}")).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the field search box: {:?}", p.boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>()));
             place.click(&mut rig, search);
             assert!(place.wants_keyboard(&rig), "{what}: the search box has the keyboard");
             place.key(&mut rig, egui::Key::Escape);
@@ -806,22 +806,22 @@ fn p2_the_dialog_chooses_the_layout_and_the_blank_line_and_the_tab_draws_bold_pa
             let mut rig = rig9("p9p2_dialog", ppp, w, h);
             rig.app.dark_mode = dark;
             let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             let mut place = Place::Docked;
             add_to(&mut place, &mut rig, "Product", "Rows", &what);
             add_to(&mut place, &mut rig, "Branch", "Rows", &what);
             add_to(&mut place, &mut rig, "Balance", "Values", &what);
             place.draw(&mut rig, 4);
-            // the Layout box is in the dialog, Side by side, and no blank-line option yet
+            // the Layout switch is in the dialog, Side by side, and no blank-line option yet
             let title = format!("{}  Pivot table", theme::ph::TABLE);
             let r = assert_dialog_fits(&rig.ctx, &title, &what);
             let g = rig.app.pivot_builder.rects.clone();
-            assert!(g.layout_combo.is_positive() && inside(g.layout_combo, r.window), "{what}: the Layout box {:?} is in the dialog {:?}", g.layout_combo, r.window);
+            assert!(g.layout_choices.len() == 2 && g.layout_choices.iter().all(|c| inside(*c, r.window)), "{what}: the Layout switch {:?} is in the dialog {:?}", g.layout_choices, r.window);
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::SideBySide, "{what}: the default is today's layout");
             assert!(!g.blank_line.is_positive(), "{what}: no blank-line option for Side by side");
             // Nested (Excel style), by real clicks
-            pick_in_combo(&mut rig, g.layout_combo, "Nested (Excel style)", &what);
+            click_rect(&mut rig, g.layout_choices[1]);
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::Nested { blank_line_after_group: false }, "{what}");
             let p = rig.draw(4);
             let r = assert_dialog_fits(&rig.ctx, &title, &what);
@@ -837,12 +837,12 @@ fn p2_the_dialog_chooses_the_layout_and_the_blank_line_and_the_tab_draws_bold_pa
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::Nested { blank_line_after_group: true }, "{what}: the blank-line option is on");
             // back to Side by side: the option goes; then Nested again with the option off, then on
             let g = rig.app.pivot_builder.rects.clone();
-            pick_in_combo(&mut rig, g.layout_combo, "Side by side", &what);
+            click_rect(&mut rig, g.layout_choices[0]);
             rig.draw(3);
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::SideBySide, "{what}");
             assert!(!rig.app.pivot_builder.rects.blank_line.is_positive(), "{what}: the option is gone with Side by side");
             let g = rig.app.pivot_builder.rects.clone();
-            pick_in_combo(&mut rig, g.layout_combo, "Nested (Excel style)", &what);
+            click_rect(&mut rig, g.layout_choices[1]);
             rig.draw(3);
             let g = rig.app.pivot_builder.rects.clone();
             click_rect(&mut rig, g.blank_line);
@@ -907,52 +907,41 @@ fn view_lines(rig: &Rig, at: usize) -> Option<usize> {
 }
 
 #[test]
-fn p2_a_pivot_tab_switches_its_layout_from_the_bar_without_rebuilding_the_flat_table_and_undo_takes_it_back_light_and_dark_at_three_sizes() {
+fn p2_a_pivot_tab_switches_its_layout_without_rebuilding_the_flat_table_and_undo_takes_it_back_light_and_dark_at_three_sizes() {
     for (ppp, w, h) in SIZES3 {
         for dark in [false, true] {
             let mut rig = rig9("p9p2_bar", ppp, w, h);
             rig.app.dark_mode = dark;
             let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
             let at = nested_tab(&mut rig, PivotLayout::SideBySide, vec![]);
-            // Side by side with two Rows fields: one column each, a group's line saying Subtotal; the bar offers the layout
+            // Side by side with two Rows fields: one column each, a group's line saying Subtotal
             pump(&mut rig, "the groups", &|r| r.app.nested_views.contains_key(&r.app.tabs[at].id));
-            let p = rig.draw(4);
+            rig.draw(4);
             assert!(report_of(&rig, at).is_some_and(|g| g.lines.iter().any(|l| l.labels.get(1).is_some_and(|x| x == "Subtotal"))), "{what}: the groups are drawn");
-            let bar = rig.app.pivot_bar.rects.clone();
-            assert!(bar.layout.is_positive() && inside(bar.layout, bar.bar), "{what}: the Layout box {:?} is in the bar {:?}", bar.layout, bar.bar);
-            assert!(!bar.blank_line.is_positive(), "{what}: no blank-line option for Side by side");
-            assert!(p.boxes.iter().any(|(t, b)| t == "Side by side" && inside(*b, bar.bar)), "{what}: it says Side by side");
             // a marker no refresh would leave: the switch does not rebuild the flat table
             rig.app.tabs[at].total_rows = 777_777;
-            pick_in_combo(&mut rig, bar.layout, "Nested (Excel style)", &what);
+            rig.app.set_pivot_layout(PivotLayout::Nested { blank_line_after_group: false });
             pump(&mut rig, "the nested view", &|r| view_lines(r, at) == Some(154) && r.app.nested_views.get(&r.app.tabs[at].id).is_some_and(|c| matches!(&c.state, crate::ui::pivot_layout::NestedState::Ready(v) if v.layout.is_nested())));
             assert_eq!(tab_layout(&rig, at), PivotLayout::Nested { blank_line_after_group: false }, "{what}: the step has the layout");
             assert_eq!(rig.app.tabs[at].total_rows, 777_777, "{what}: the flat table was not rebuilt");
             assert_eq!(view_lines(&rig, at), Some(3 + 150 + 1), "{what}: 3 parents, 150 children and the Grand total");
             let rep = report_of(&rig, at).unwrap_or_else(|| panic!("{what}: the Nested grid is drawn"));
             assert_eq!(rep.header.first().map(|h| h.0.as_str()), Some("Row Labels"), "{what}");
-            let bar = rig.app.pivot_bar.rects.clone();
-            assert!(bar.blank_line.is_positive() && inside(bar.blank_line, bar.bar), "{what}: the blank-line option {:?} is in the bar {:?}", bar.blank_line, bar.bar);
-            // the blank-line option, by a real click: 3 more lines, still no rebuild
-            click_rect(&mut rig, bar.blank_line);
+            // the blank-line option: 3 more lines, still no rebuild
+            rig.app.set_pivot_layout(PivotLayout::Nested { blank_line_after_group: true });
             pump(&mut rig, "the view with blank lines", &|r| view_lines(r, at) == Some(3 + 150 + 3 + 1));
             assert_eq!(tab_layout(&rig, at), PivotLayout::Nested { blank_line_after_group: true }, "{what}");
             assert_eq!(rig.app.tabs[at].total_rows, 777_777, "{what}: still not rebuilt");
-            // nothing overlaps or is cut in the bar and the grid
+            // nothing overlaps or is cut in the grid
             let p = rig.draw(3);
-            let bar = rig.app.pivot_bar.rects.clone();
             let area = |a: egui::Rect| p.glyphs.iter().filter(|(_, b)| inside(*b, a)).cloned().collect::<Vec<_>>();
-            assert_no_overlap(&area(bar.bar), &what);
-            assert_not_clipped(&p, bar.bar, &what);
             let frame = report_of(&rig, at).and_then(|r| r.frame).expect("the frame");
             assert_no_overlap(&area(frame), &what);
             assert_not_clipped(&p, frame, &what);
-            // back to Side by side by the box
-            let bar = rig.app.pivot_bar.rects.clone();
-            pick_in_combo(&mut rig, bar.layout, "Side by side", &what);
+            // back to Side by side
+            rig.app.set_pivot_layout(PivotLayout::SideBySide);
             pump(&mut rig, "side by side again", &|r| r.app.nested_views.get(&r.app.tabs[at].id).is_some_and(|c| matches!(&c.state, crate::ui::pivot_layout::NestedState::Ready(v) if !v.layout.is_nested())));
             assert_eq!(tab_layout(&rig, at), PivotLayout::SideBySide, "{what}");
-            assert!(!rig.app.pivot_bar.rects.blank_line.is_positive(), "{what}: no blank-line option");
             assert_eq!(rig.app.tabs[at].total_rows, 777_777, "{what}: never rebuilt by the three switches");
             // undo takes the switches back one at a time (an undo rebuilds the tab, as every undo does)
             rig.app.undo_steps();
@@ -1072,28 +1061,21 @@ fn p2_with_steps_after_the_pivot_the_tab_shows_the_flat_table_and_says_so_at_thr
     }
 }
 
-/// Picks `item` in the combo box `combo` of the place the builder is drawn in, by real clicks.
-fn pick_in_place(place: &mut Place, rig: &mut Rig, combo: egui::Rect, item: &str, what: &str) {
-    let p = place.click(rig, combo);
-    let at = last_box(&p, item, combo.top()).unwrap_or_else(|| panic!("{what}: '{item}' in the list"));
-    place.click(rig, at);
-    place.draw(rig, 3);
-}
-
 #[test]
 fn p2_the_pop_out_builder_chooses_the_layout_too_and_apply_makes_the_step_the_docked_dialog_makes() {
     for (ppp, w, h) in SIZES3 {
         // the docked dialog's step
         let mut docked = rig9("p9p2_pop_d", ppp, w, h);
         let what = docked.what.clone();
-        docked.app.run_command(&docked.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut docked.app);
         docked.draw(8);
         let mut pl = Place::Docked;
         for (f, a) in [("Product", "Rows"), ("Branch", "Rows"), ("Balance", "Values")] {
             add_to(&mut pl, &mut docked, f, a, &what);
         }
-        let combo = docked.app.pivot_builder.rects.layout_combo;
-        pick_in_place(&mut pl, &mut docked, combo, "Nested (Excel style)", &what);
+        let nested = docked.app.pivot_builder.rects.layout_choices[1];
+        pl.click(&mut docked, nested);
+        docked.draw(3);
         let blank = docked.app.pivot_builder.rects.blank_line;
         click_rect(&mut docked, blank);
         docked.draw(3);
@@ -1106,7 +1088,7 @@ fn p2_the_pop_out_builder_chooses_the_layout_too_and_apply_makes_the_step_the_do
         for (pw, ph) in POPS {
             let what = format!("{what}, window {pw}x{ph}");
             let mut rig = rig9("p9p2_pop_w", ppp, w, h);
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             let mut place = popped(&mut rig, pw, ph, &what);
             for (f, a) in [("Product", "Rows"), ("Branch", "Rows"), ("Balance", "Values")] {
@@ -1115,18 +1097,18 @@ fn p2_the_pop_out_builder_chooses_the_layout_too_and_apply_makes_the_step_the_do
             place.draw(&mut rig, 4);
             let screen2 = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(pw, ph));
             let g = rig.app.pivot_builder.rects.clone();
-            assert!(g.layout_combo.is_positive() && inside(g.layout_combo, screen2), "{what}: the Layout box {:?} is in the window", g.layout_combo);
-            pick_in_place(&mut place, &mut rig, g.layout_combo, "Nested (Excel style)", &what);
+            assert!(g.layout_choices.len() == 2 && g.layout_choices.iter().all(|c| inside(*c, screen2)), "{what}: the Layout switch {:?} is in the window", g.layout_choices);
+            place.click(&mut rig, g.layout_choices[1]);
             let g = rig.app.pivot_builder.rects.clone();
             assert!(g.blank_line.is_positive() && inside(g.blank_line, screen2), "{what}: the blank-line option {:?} is in the window", g.blank_line);
             place.click(&mut rig, g.blank_line);
             place.draw(&mut rig, 3);
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::Nested { blank_line_after_group: true }, "{what}");
-            // the header: the layout controls, the tab's name and Dock, none over another
+            // the header: the tab's name and Dock, none over another
             let p = place.draw(&mut rig, 3);
             let g = rig.app.pivot_builder.rects.clone();
             let dock = button(&rig, "Dock").expect("Dock");
-            assert!(g.blank_line.right() <= dock.left() + 0.5, "{what}: the controls {:?} are left of Dock {dock:?}", g.blank_line);
+            assert!(g.blank_line.top() > dock.bottom(), "{what}: the options {:?} are under the header {dock:?}", g.blank_line);
             let header = egui::Rect::from_min_max(screen2.min, egui::pos2(screen2.right(), g.body.top()));
             let area = p.glyphs.iter().filter(|(_, b)| inside(*b, header)).cloned().collect::<Vec<_>>();
             assert_no_overlap(&area, &what);
@@ -1189,7 +1171,7 @@ fn p2_the_dialogs_preview_shows_the_nested_view_the_tab_shows_docked_and_in_the_
                 let mut rig = rig9("p9p2_prev", ppp, w, h);
                 rig.app.dark_mode = dark;
                 let what = format!("{} {} {}", rig.what, if dark { "dark" } else { "light" }, pop.map(|p| format!("window {}x{}", p.0, p.1)).unwrap_or("docked".into()));
-                rig.app.run_command(&rig.ctx, CommandId::Pivot);
+                crate::ui::tests::open_pivot_dialog(&mut rig.app);
                 rig.draw(8);
                 let mut place = match pop {
                     None => Place::Docked,
@@ -1209,7 +1191,7 @@ fn p2_the_dialogs_preview_shows_the_nested_view_the_tab_shows_docked_and_in_the_
                 // Nested, by a real click: the preview becomes the Nested view, the rest is as it was
                 let spec_before = rig.app.pivot_builder.spec.clone();
                 let g = place.rects(&rig);
-                pick_in_place(&mut place, &mut rig, g.layout_combo, "Nested (Excel style)", &what);
+                place.click(&mut rig, g.layout_choices[1]);
                 let p = wait_in(&mut place, &mut rig, "the Nested preview", &|r| is_nested_preview(r, false));
                 let mut after = rig.app.pivot_builder.spec.clone();
                 after.layout = spec_before.layout;
@@ -1218,7 +1200,7 @@ fn p2_the_dialogs_preview_shows_the_nested_view_the_tab_shows_docked_and_in_the_
                 // drawn: one "Row Labels" column, no column of its own for the Rows fields, the first parent bold, its child one level in
                 let pv = rig.app.pivot_builder.preview_nested.clone().expect("the preview's view");
                 let area = g.preview_scroll;
-                let in_area = |t: &str| p.texts.iter().find(|(x, pos, _)| x == t && area.contains(*pos)).cloned();
+                let in_area = |t: &str| p.texts.iter().rev().find(|(x, pos, _)| x == t && area.contains(*pos)).cloned();
                 assert!(in_area("Row Labels").is_some(), "{what}: the preview has a Row Labels column");
                 assert!(in_area("Product").is_none() && in_area("Branch").is_none(), "{what}: no column of its own for a Rows field");
                 let (parent, child) = (pv.rows[0].label.clone(), pv.rows[1].label.clone());
@@ -1241,10 +1223,10 @@ fn p2_the_dialogs_preview_shows_the_nested_view_the_tab_shows_docked_and_in_the_
                 wait_in(&mut place, &mut rig, "the blank lines", &|r| is_nested_preview(r, true));
                 // Side by side again, then Nested with the option kept
                 let g = place.rects(&rig);
-                pick_in_place(&mut place, &mut rig, g.layout_combo, "Side by side", &what);
+                place.click(&mut rig, g.layout_choices[0]);
                 wait_in(&mut place, &mut rig, "the flat preview again", &|r| r.app.pivot_builder.preview_nested.is_none() && matches!(r.app.pivot_builder.preview, Some(Ok(_))) && r.app.pivot_builder.spec.layout == PivotLayout::SideBySide);
                 let g = place.rects(&rig);
-                pick_in_place(&mut place, &mut rig, g.layout_combo, "Nested (Excel style)", &what);
+                place.click(&mut rig, g.layout_choices[1]);
                 let g = place.rects(&rig);
                 place.click(&mut rig, g.blank_line);
                 wait_in(&mut place, &mut rig, "the Nested preview again", &|r| is_nested_preview(r, true));
@@ -1315,14 +1297,15 @@ fn p2_pictures_of_the_layout_in_the_dialog_and_of_the_nested_tab() {
         rig.ctx.set_embed_viewports(false);
         styled(&mut rig, dark);
         let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(8);
         let mut place = Place::Docked;
         for (f, a) in [("Bank", "Rows"), ("CL status", "Rows"), ("Balance", "Values")] {
             add_to(&mut place, &mut rig, f, a, &what);
         }
-        let combo = rig.app.pivot_builder.rects.layout_combo;
-        pick_in_place(&mut place, &mut rig, combo, "Nested (Excel style)", &what);
+        let nested = rig.app.pivot_builder.rects.layout_choices[1];
+        place.click(&mut rig, nested);
+        rig.draw(3);
         let blank = rig.app.pivot_builder.rects.blank_line;
         click_rect(&mut rig, blank);
         rig.draw(6);
@@ -1336,8 +1319,7 @@ fn p2_pictures_of_the_layout_in_the_dialog_and_of_the_nested_tab() {
         rig.app.show_steps_sidebar = false;
         rig.draw(6);
         let frame = report_of(&rig, 1).and_then(|r| r.frame).expect("the Nested grid");
-        let bar = rig.app.pivot_bar.rects.bar;
-        shoot(&mut rig, "pivot-nested-tab", dark, bar.union(frame).expand(10.0));
+        shoot(&mut rig, "pivot-nested-tab", dark, frame.expand(10.0));
     }
 }
 
@@ -1791,7 +1773,7 @@ fn m0_a_project_with_links_saves_and_opens_and_a_lookup_file_with_a_duplicate_ke
         rig.app.run_command(&rig.ctx, CommandId::ProjectSaveAs);
         pump(&mut rig, "the project is saved", &|r| !r.app.project.saving && pfile.exists());
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&pfile).expect("file")).expect("json");
-        assert_eq!(v["project_version"], 24, "{what}");
+        assert_eq!(v["project_version"], 29, "{what}");
         assert_eq!(v["model"]["links"][0]["data_tab"], "t1", "{what}");
         rig.input.time = Some(rig.input.time.unwrap_or(0.0) + 1.0);
         rig.draw(3);
@@ -1935,7 +1917,7 @@ fn m1_the_pivot_field_list_expands_a_link_and_lookup_fields_go_to_rows_values_an
     for (ppp, w, h) in SIZES3 {
         for dark in [false, true] {
             let (mut rig, what) = m1_rig("p9m1pivot", ppp, w, h, dark);
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             let title = format!("{}  Pivot table", theme::ph::TABLE);
             let mut place = Place::Docked;
@@ -1953,7 +1935,8 @@ fn m1_the_pivot_field_list_expands_a_link_and_lookup_fields_go_to_rows_values_an
             let g = place.rects(&rig);
             for f in ["Branch master \u{b7} Code", "Branch master \u{b7} Region"] {
                 let r = g.field_rows.iter().find(|(n, _)| n == f).map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: '{f}' in {:?}", g.field_rows));
-                assert!(r.top() > expander.top(), "{what}: '{f}' is under its link");
+                let link = g.expanders.iter().find(|(n, _)| n == "Branch master \u{203a}").map(|(_, r)| *r).expect("the open link");
+                assert!(r.top() > link.top(), "{what}: '{f}' is under its link");
                 assert!(inside(r, g.fields_list), "{what}: '{f}' {r:?} is in the list {:?}", g.fields_list);
                 assert!(g.field_menus.iter().any(|(n, m)| n == f && inside(*m, r.expand(1.0))), "{what}: '{f}' has its Add to menu");
             }
@@ -2319,7 +2302,7 @@ fn broken_master() -> DataFrame {
     DataFrame::new(vec![Series::new("Code".into(), codes).into(), Series::new("Region".into(), regions).into()]).expect("master")
 }
 
-const M1_REASON: &str = "'Branch master' has 1 duplicate key. Open Model \u{25b8} Key check to see it.";
+const M1_REASON: &str = "'Branch master' has 1 duplicate key. Press Ctrl+K and open Model key check to see it.";
 
 fn m1_broken_rig(name: &str, ppp: f32, w: f32, h: f32, dark: bool) -> (Rig, String) {
     m1_rig_with(name, ppp, w, h, dark, broken_master(), &|s| matches!(s, LinkStatus::Broken(_)))
@@ -2332,7 +2315,7 @@ fn m1_a_broken_links_fields_are_greyed_with_the_reason_in_the_pivot_list_the_cha
             let (mut rig, what) = m1_broken_rig("p9m1broken", ppp, w, h, dark);
             assert_eq!(model_status(&rig, 0).text(), "Broken: 1 duplicate key", "{what}");
             // the pivot's field list: the link is listed, its fields greyed, the reason under it
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             let mut place = Place::Docked;
             let g = place.rects(&rig);
@@ -2379,6 +2362,7 @@ fn m1_a_broken_links_fields_are_greyed_with_the_reason_in_the_pivot_list_the_cha
             assert!(rig.app.status_message.contains(M1_REASON), "{what}: and the status says it: {}", rig.app.status_message);
             let p = rig.draw(3);
             assert!(painted_has(&p, M1_REASON), "{what}: the screen shows the reason where the pivot's numbers would be");
+            rig.app.activate_panel6(micro_parquet::shell6::Panel6::Data);
             rig.app.active_tab = 0;
             rig.draw(3);
 
@@ -2426,7 +2410,7 @@ fn m1_a_link_whose_tab_is_closed_says_what_it_cant_check_in_its_own_words_in_the
         assert!(painted_has(&p, "Can't check: the tab 'Branch master' is closed."), "{what}: the Key check says it too");
         // a link of the data tab to a lookup that is closed lists no columns, and its fields are refused with the reason
         let groups = rig.app.model_groups_for(rig.app.tabs[0].id);
-        assert_eq!(groups[0].refusal.as_deref(), Some("The link to 'Branch master' can't be used. Can't check: the tab 'Branch master' is closed. Open Model \u{25b8} Key check to see it."), "{what}");
+        assert_eq!(groups[0].refusal.as_deref(), Some("The link to 'Branch master' can't be used. Can't check: the tab 'Branch master' is closed. Press Ctrl+K and open Model key check to see it."), "{what}");
         // the data tab's column that the link needs is gone: the same status in the same words
         let (mut rig, what) = m1_rig("p9m1gone", ppp, w, h, false);
         rig.app.project.model.links[0].keys[0].data = "Branch Code".into();
@@ -2446,7 +2430,7 @@ fn m1_pictures_of_the_pivot_field_list_the_chart_picker_and_the_filter_value_pic
         let (mut rig, what) = m1_rig("p9m1shot1", SHOT_PPP, SHOT_W, SHOT_H, dark);
         rig.ctx.set_embed_viewports(false);
         styled(&mut rig, dark);
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(8);
         let mut place = Place::Docked;
         let expander = place.rects(&rig).expanders.iter().find(|(n, _)| n == "Branch master \u{203a}").map(|(_, r)| *r).expect("the expander");
@@ -2855,7 +2839,7 @@ fn m2_the_calendar_dialog_turns_the_calendar_on_changes_its_settings_makes_date_
             let book = rig.app.tabs[0].title.clone();
             cal_pick(&mut rig, &format!("Date column: {book}"), "Branch");
             let p = rig.draw(3);
-            assert!(painted_has(&p, "'Branch' is text. Set it to Date in Schema & Ingestion (D/M/Y) first."), "{what}: refused in words");
+            assert!(painted_has(&p, "'Branch' is text. Set it to Date in Columns and types (D/M/Y) first."), "{what}: refused in words");
             assert!(rig.app.project.model.calendar.as_ref().expect("calendar").date_links.is_empty(), "{what}: nothing was linked");
             // the date links of the two data tabs
             cal_pick(&mut rig, "Date column: Accounts", "Open Date");
@@ -2942,7 +2926,7 @@ fn m2_the_calendar_tab_says_who_makes_it_takes_no_steps_and_its_fields_serve_a_p
             let cols: Vec<String> = rig.app.tabs[at].cached_slice.get_columns().iter().map(|c| c.name().to_string()).collect();
             assert_eq!(cols.first().map(String::as_str), Some("Date"), "{what}: {cols:?}");
             assert_eq!(&cols[cols.len() - 2..], ["Month end", "Days in month"], "{what}");
-            assert!(painted_has(&p, "This tab is made by the model calendar. Change it in Model \u{25b8} Calendar\u{2026}"), "{what}: the note: {:?}", p.boxes.iter().rev().take(12).map(|b| b.0.clone()).collect::<Vec<_>>());
+            assert!(painted_has(&p, "This tab is made by the model calendar. Change it in Data Model \u{25b8} Calendar set-up"), "{what}: the note: {:?}", p.boxes.iter().rev().take(12).map(|b| b.0.clone()).collect::<Vec<_>>());
             // it takes no step
             rig.app.push_step_to_active_tab(TransformStep::FilterGroup { conditions: vec![], join: micro_parquet::models::GroupJoin::And, keep_matching: true }, false);
             assert!(rig.app.tabs[at].steps.is_empty(), "{what}: the Calendar is read-only");
@@ -2951,7 +2935,7 @@ fn m2_the_calendar_tab_says_who_makes_it_takes_no_steps_and_its_fields_serve_a_p
             // Accounts: a pivot by Calendar > Month-Year, by the field list's clicks
             rig.app.active_tab = 1;
             rig.draw(3);
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             let mut place = Place::Docked;
             let g = place.rects(&rig);
@@ -3181,7 +3165,7 @@ fn m3_tag_gl_balance(rig: &mut Rig) {
 
 fn m3_open_builder_on_gl(rig: &mut Rig) {
     rig.app.active_tab = 2;
-    rig.app.run_command(&rig.ctx, CommandId::Pivot);
+    crate::ui::tests::open_pivot_dialog(&mut rig.app);
     rig.draw(8);
 }
 
@@ -3192,7 +3176,7 @@ fn m3_the_aggregation_choice_in_values_lists_the_time_aggregations_on_a_date_lin
             let (mut rig, what) = m3_rig("p9m3agg", ppp, w, h, dark);
             // a tab with no date link has the old choice only
             rig.app.active_tab = 0;
-            rig.app.run_command(&rig.ctx, CommandId::Pivot);
+            crate::ui::tests::open_pivot_dialog(&mut rig.app);
             rig.draw(8);
             add_to(&mut Place::Docked, &mut rig, "Branch", "Rows", &what);
             add_to(&mut Place::Docked, &mut rig, "Balance", "Values", &what);
@@ -3855,7 +3839,7 @@ fn m5_the_values_list_has_a_measures_group_for_its_own_tab_and_a_measure_goes_to
         rig.draw(3);
         // a pivot on another tab doesn't list them
         rig.app.active_tab = 1;
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(8);
         assert!(!rig.app.pivot_builder.rects.expanders.iter().any(|(n, _)| n == "Measures \u{203a}"), "{what}: Accounts has no measures");
         rig.app.pivot_builder.open = false;
@@ -4071,7 +4055,8 @@ fn m5_a_measure_is_renamed_in_the_dialog_by_real_clicks_and_a_ratio_a_pivot_and_
         pump_until(&mut rig, "the chart tab", &|r| r.app.chart_tabs.len() == 1);
         rig.draw(4);
         let chart_before = rig.app.chart_tabs.values().next().and_then(|i| Some(i.data.values.clone())).expect("the chart tab");
-        // the dialog: Edit, clear the name with Ctrl+A, type the new one, Save
+        // the dialog: Edit, clear the name with Ctrl+A, type the new one, Save (over the Data page: the Visuals page cuts its own texts)
+        rig.app.activate_panel6(micro_parquet::shell6::Panel6::Data);
         menu_item9(&mut rig, "Model", "Measures");
         rig.draw(4);
         mclick(&mut rig, "section", "Measures");
@@ -4147,7 +4132,7 @@ fn p1_picture_of_the_pop_out_window_with_a_pivot_built_in_it() {
         rig.ctx.set_embed_viewports(false);
         styled(&mut rig, dark);
         let what = format!("{} {}", rig.what, if dark { "dark" } else { "light" });
-        rig.app.run_command(&rig.ctx, CommandId::Pivot);
+        crate::ui::tests::open_pivot_dialog(&mut rig.app);
         rig.draw(8);
         pop_out(&mut rig, &what);
         rig.draw(3);

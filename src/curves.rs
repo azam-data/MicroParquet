@@ -231,7 +231,7 @@ impl CurveStore {
         let (used, skipped): (Vec<YieldCurve>, Vec<YieldCurve>) = self.curves.iter().cloned().partition(|c| c.currency.trim().to_uppercase() == want);
         if used.is_empty() && !skipped.is_empty() {
             bail!(
-                "FTP: there is no yield curve in {} in portable_data/curves (found {}). Add a {} curve in Banking > Yield curves, or change the step's currency.",
+                "FTP: there is no yield curve in {} in portable_data/curves (found {}). Add a {} curve in Data \u{25b8} Analyse \u{25b8} Treasury & ALM \u{25b8} Yield curves, or change the step's currency.",
                 want,
                 skipped.iter().map(|c| format!("{} ({})", c.date.format("%Y-%m-%d"), c.currency.trim())).collect::<Vec<_>>().join(", "),
                 want

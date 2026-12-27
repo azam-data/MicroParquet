@@ -205,7 +205,7 @@ impl MicroParquetApp {
                     kit::gap(ui);
                     rects.notes = notes(ui, &[
                         &map_line,
-                        "Each GL balance goes to the lines of the map by its rules. A GL code that is not in the map stops the run. Amounts are BDT.",
+                        "Each GL balance goes to the lines of the map by its rules. A GL code that is not in the map stops the run.",
                         "LCR = HQLA \u{f7} net cash outflows. HQLA is capped as in Basel (Level 2 at 40%, Level 2B at 15%, from the map); inflows count up to 75% of the outflows. NSFR = available \u{f7} required stable funding.",
                     ]);
                 },

@@ -62,7 +62,6 @@ pub(crate) struct LoggedSettings {
     pub decimals: usize,
     pub summary_row: bool,
     pub calendar: micro_parquet::dates::CalendarSettings,
-    pub toolbar_hidden: Vec<String>,
 }
 
 impl LoggedSettings {
@@ -80,9 +79,6 @@ impl LoggedSettings {
         }
         if self.calendar != after.calendar {
             v.push(format!("Set the calendar: {}", after.calendar.status_line()));
-        }
-        if self.toolbar_hidden != after.toolbar_hidden {
-            v.push("Change the toolbar buttons".to_string());
         }
         v
     }
@@ -144,7 +140,6 @@ impl MicroParquetApp {
             decimals: self.global_decimals,
             summary_row: self.show_summary_row,
             calendar: self.settings.calendar,
-            toolbar_hidden: self.settings.toolbar_hidden.clone(),
         }
     }
 
@@ -162,6 +157,23 @@ impl MicroParquetApp {
         self.num_format = f;
         self.refresh_chart_scales();
         self.log_settings_changes(before);
+    }
+
+    /// Shows `text` as the currency beside units and headings (empty = none) and keeps it for next time.
+    pub(crate) fn set_currency(&mut self, text: &str) {
+        micro_parquet::numfmt::set_currency(text);
+        self.settings.currency = micro_parquet::numfmt::currency();
+        self.refresh_chart_scales();
+        self.save_settings();
+    }
+
+    /// The step log's line for the currency, written once the box is left (not for every letter).
+    pub(crate) fn log_currency(&mut self) {
+        let line = match micro_parquet::numfmt::currency() {
+            c if c.is_empty() => "Cleared the currency".to_string(),
+            c => format!("Set currency to {c}"),
+        };
+        self.apply(Change::no_undo(self.shell6.active_panel, line));
     }
 
     /// v6 S1: renames tab `id` (an empty name is no change). Undo takes the old name back.

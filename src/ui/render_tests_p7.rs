@@ -392,12 +392,12 @@ fn c1_the_table_toggle_and_open_as_chart_tab_work_when_their_real_rects_are_clic
         let what = rig.what.clone();
         rig.draw(10);
         assert!(rig.app.chart.rects.plot.is_some(), "{what}: the chart is drawn");
-        // Table toggle: the chart's data as a table (headers painted), then back
+        // the Chart / Table switch: the chart's data as a table (headers painted), then back
         rig.click(field(&rig, "Table").center());
         assert!(rig.app.chart.show_table, "{what}: the Table toggle was clicked");
         let p = rig.draw(3);
         assert!(p.boxes.iter().any(|(t, _)| t == "Term Period") && p.boxes.iter().any(|(t, _)| t == "Rows"), "{what}: the table has its headers: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).take(40).collect::<Vec<_>>());
-        rig.click(field(&rig, "Table").center());
+        rig.click(field(&rig, "Chart").center());
         assert!(!rig.app.chart.show_table, "{what}: back to the chart");
         rig.draw(3);
         // Open as chart tab: a second tab that fills the main area with the chart
@@ -410,16 +410,10 @@ fn c1_the_table_toggle_and_open_as_chart_tab_work_when_their_real_rects_are_clic
         let id = rig.app.tabs[rig.app.active_tab].id;
         let p = rig.draw(3);
         assert!(p.boxes.iter().any(|(t, _)| t.starts_with("Chart: ")), "{what}: the tab is listed in the tab strip");
-        let shown = last_shown(&rig.ctx, egui::Id::unique(("chart_tab", id))).unwrap_or_else(|| panic!("{what}: the chart fills the main area"));
+        let shown = last_shown(&rig.ctx, egui::Id::unique(("visual", id))).unwrap_or_else(|| panic!("{what}: the chart fills the main area"));
         assert_rules(&shown, rig.ctx.content_rect(), &what);
         assert!(shown.rect.width() > 500.0 || w < 1000.0, "{what}: the chart tab is full size, not the side panel's: {:?}", shown.rect);
-        assert!(shown.layout.texts.iter().any(|t| t.role == Role::Title && t.text.starts_with("Sum of Balance by Term Period")), "{what}");
-        // its Table toggle (a real click on the button's text)
-        let (_, tb) = p.boxes.iter().find(|(t, _)| t.ends_with("  Table")).cloned().unwrap_or_else(|| panic!("{what}: the Table button of the chart tab"));
-        rig.click(tb.center());
-        assert!(rig.app.chart_tabs[&id].show_table, "{what}: the chart tab's Table toggle");
-        let p = rig.draw(3);
-        assert!(p.boxes.iter().any(|(t, _)| t == "Rows"), "{what}: the table of the chart tab");
+        assert!(rig.app.tabs[rig.app.active_tab].title.starts_with("Chart: Sum of Balance by Term Period"), "{what}: {}", rig.app.tabs[rig.app.active_tab].title);
         // the chart is kept with the session, and closing the tab forgets the chart
         assert_eq!(rig.app.settings.chart_tabs.len(), 1, "{what}");
         let at = rig.app.active_tab;
@@ -431,7 +425,6 @@ fn c1_the_table_toggle_and_open_as_chart_tab_work_when_their_real_rects_are_clic
 
 // ================================================================================ C2: menu, gallery, studio
 
-use crate::ui::layout_tests::Painted;
 use crate::ActiveToolModal;
 use crate::ui::render_tests::{assert_dialog_fits, inside};
 use micro_parquet::commands::CommandId;
@@ -492,55 +485,18 @@ fn scroll_clear_of_header(rig: &mut Rig, at: egui::Pos2, rect_of: &dyn Fn(&Rig) 
     panic!("{}: {what} could not be scrolled clear of the header", rig.what);
 }
 
-#[test]
-fn c2_the_charts_menu_sits_between_banking_and_export_is_clickable_and_its_items_work() {
-    for (ppp, w, h) in SIZES3 {
-        let mut rig = chart_rig("p7c2menu", ppp, w, h);
-        let what = rig.what.clone();
-        // (the Charts menu is the Visualise menu of the Report toolbar now)
-        rig.draw(4);
-        rig.app.switch_view(micro_parquet::workspace::View::Report);
-        rig.draw(6);
-        let screen = rig.ctx.content_rect();
-        let bar = rig.app.ws.bar_rects.clone();
-        let boxes: Vec<egui::Rect> = ["File", "Settings", "Help", "Visualise"].iter().map(|n| bar.iter().find(|(x, _)| x == n).map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: the menu '{n}' is in the bar: {:?}", bar.iter().map(|b| b.0.clone()).collect::<Vec<_>>()))).collect();
-        for pair in boxes.windows(2) {
-            assert!(pair[0].right() <= pair[1].left() + 0.5, "{what}: the menus follow File, Settings, Help, Visualise without overlap: {boxes:?}");
-        }
-        assert!(boxes.iter().all(|b| inside(*b, screen)), "{what}: no menu folds out of the window: {boxes:?}");
-        // click Visualise by its real rect: its four items
-        pclick(&mut rig, boxes[3]);
-        let p = rig.draw(3);
-        let item = |p: &Painted, t: &str| p.boxes.iter().find(|(x, b)| x.contains(t) && b.top() > theme::TOP_BAR_H - 1.0).map(|(_, b)| *b);
-        for t in ["New chart\u{2026}", "Chart this result", "Open saved chart\u{2026}", "Chart book (HTML)\u{2026}"] {
-            let r = item(&p, t).unwrap_or_else(|| panic!("{what}: the Charts menu lists '{t}'"));
-            assert!(inside(r, screen), "{what}: '{t}' is inside the window");
-        }
-        // on a file tab "Chart this result" says why it is greyed; the others are open
-        assert!(rig.app.command_unavailable(CommandId::ChartThis).is_some(), "{what}");
-        assert!(rig.app.command_unavailable(CommandId::ChartNew).is_none() && rig.app.command_unavailable(CommandId::ChartOpenSaved).is_none() && rig.app.command_unavailable(CommandId::ChartBook).is_none(), "{what}");
-        // New chart… opens the gallery
-        let r = item(&p, "New chart\u{2026}").expect("New chart");
-        pclick(&mut rig, r);
-        rig.draw(4);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::ChartGallery, "{what}: Charts > New chart opens the gallery");
-        // Open saved chart… (second menu pass)
-        rig.app.active_tool = ActiveToolModal::None;
-        rig.draw(3);
-        pclick(&mut rig, boxes[3]);
-        let p = rig.draw(3);
-        let r = item(&p, "Open saved chart\u{2026}").expect("Open saved chart");
-        pclick(&mut rig, r);
-        rig.draw(4);
-        assert_eq!(rig.app.active_tool, ActiveToolModal::ChartOpen, "{what}: Charts > Open saved chart opens the list");
-        // Ctrl+K finds the commands
-        assert!(micro_parquet::commands::command(CommandId::ChartNew).is_some());
-    }
-    micro_parquet::paths::set_data_dir_override(None);
+fn gallery_title() -> String {
+    crate::ui::v6::gallery::words::TITLE.to_string()
 }
 
-fn gallery_title() -> String {
-    "All charts".to_string()
+/// The window without its head and foot, which cover what the list has scrolled under them.
+fn list_room(window: egui::Rect) -> egui::Rect {
+    window.shrink2(egui::vec2(0.0, theme::DG_HEAD_H))
+}
+
+/// A point over the gallery's list, left of the large picture.
+fn in_list(window: egui::Rect) -> egui::Pos2 {
+    egui::pos2(window.left() + window.width() * 0.2, window.center().y)
 }
 
 #[test]
@@ -564,16 +520,17 @@ fn c2_the_gallery_shows_every_chart_once_and_a_click_takes_the_card() {
             }
         }
         // the prototype's headings
-        for t in ["WHICH IS BIGGER?", "Bar", "Grouped bars"] {
+        for t in ["Which is bigger?", "Bar", "Grouped bars"] {
             assert!(p.boxes.iter().any(|(x, _)| x.contains(t)), "{what}: '{t}' is in the gallery");
         }
         assert!(inside(g.close.expect("Close"), dlg.window), "{what}: Close is in the dialog");
         // "Suggest a chart" is under the cards; with nothing picked it says so
-        let (at, win) = (dlg.window.center(), dlg.window);
+        let (at, win) = (in_list(dlg.window), list_room(dlg.window));
         let suggest = |rig: &mut Rig| scroll_into_view(rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.suggest.filter(|r| inside(*r, win)), "Suggest");
         let r = suggest(&mut rig);
         pclick(&mut rig, r);
-        let p = rig.draw(3);
+        // (the list scrolls to the reason)
+        let p = rig.draw(10);
         assert!(p.boxes.iter().any(|(t, _)| t.contains("at least one column")), "{what}: the reason is shown");
         // pick the text and the number column, then Suggest: a sorted bar
         let g = rig.app.chart_gallery.rects.clone();
@@ -601,11 +558,15 @@ fn c2_the_gallery_shows_every_chart_once_and_a_click_takes_the_card() {
             rig.app.run_command(&rig.ctx, CommandId::ChartNew);
             rig.draw(4);
             let dlg = theme::dialog_report(&rig.ctx, &gallery_title()).expect("the dialog");
-            let at = dlg.body.center();
+            let at = in_list(dlg.window);
             // (only a card wholly inside the dialog counts: one cut by the dialog's foot is on screen but not all shown)
-            let win = dlg.window;
+            let win = list_room(dlg.window);
             let r = scroll_into_view(&mut rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.cards.iter().find(|(n, _)| n == id).map(|(_, r)| *r).filter(|r| inside(*r, win)), &format!("the card {id}"));
             assert!(inside(r, dlg.window), "{what}: the card {id} {r:?} is in the dialog {:?}", dlg.window);
+            pclick(&mut rig, r);
+            rig.draw(4);
+            assert_eq!(rig.app.active_tool, ActiveToolModal::ChartGallery, "{what}: a click shows {id} at the right");
+            let r = rig.app.shell6.gallery.rects.iter().find(|(n, _)| n == crate::ui::v6::gallery::words::USE_CHART).map(|x| x.1).expect("Use this chart");
             pclick(&mut rig, r);
             rig.draw(4);
             assert_eq!(rig.app.active_tool, ActiveToolModal::ChartBuilder, "{what}: {id} opens the chart dialog");
@@ -881,9 +842,9 @@ fn c5_the_gallery_lists_the_banking_templates_and_a_click_on_the_gap_ladder_char
             }
         }
         // a card that does not fit this tab says why, and the gallery stays open
-        let at = dlg.body.center();
+        let at = in_list(dlg.window);
         // (in the dialog, not only on screen: the 26 px status bar leaves screen below the dialog)
-        let r = scroll_into_view(&mut rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.templates.iter().find(|(n, _)| n == "irrbb-scenarios").map(|(_, r)| *r).filter(|r| inside(*r, dlg.window)), "the IRRBB card");
+        let r = scroll_into_view(&mut rig, at, &|rig: &Rig| rig.app.chart_gallery.rects.templates.iter().find(|(n, _)| n == "irrbb-scenarios").map(|(_, r)| *r).filter(|r| inside(*r, list_room(dlg.window))), "the IRRBB card");
         assert!(inside(r, dlg.window), "{what}: the IRRBB card is in the dialog");
         pclick(&mut rig, r);
         rig.draw(4);
@@ -919,6 +880,8 @@ fn c5_the_gallery_lists_the_banking_templates_and_a_click_on_the_gap_ladder_char
 fn c5_chart_this_applies_the_one_template_that_fits_and_says_so_when_none_does() {
     let mut rig = chart_rig_with("p7c5this", ladder_table(), 1.05, 1291.0, 700.0);
     rig.draw(6);
+    // a tool's result (a plain file's table goes to the Visuals page instead)
+    rig.app.tabs[0].source = micro_parquet::models::TabSource::Unavailable { reason: String::new() };
     rig.app.chart_this_result();
     settle_tabs(&mut rig, 2);
     rig.draw(4);
@@ -929,6 +892,7 @@ fn c5_chart_this_applies_the_one_template_that_fits_and_says_so_when_none_does()
     // a tab no template fits: the studio opens and the message points at the gallery
     let mut rig = chart_rig("p7c5none", 1.05, 1291.0, 700.0);
     rig.draw(6);
+    rig.app.tabs[0].source = micro_parquet::models::TabSource::Unavailable { reason: String::new() };
     rig.app.chart_this_result();
     assert!(rig.app.status_message.contains("No banking template fits"), "{}", rig.app.status_message);
     micro_parquet::paths::set_data_dir_override(None);

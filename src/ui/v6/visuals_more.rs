@@ -52,16 +52,19 @@ impl MicroParquetApp {
             let c = &self.shell6.charts_abc;
             let data = if !sig.is_empty() && sig == c.sig { c.data.clone() } else { None };
             let data_dir = self.paths.root_dir.clone();
-            let saved_charts = self.project.extended_charts.clone();
+            let saved_charts: Vec<_> = self.project.extended_charts.iter().filter(|c| !micro_parquet::charts::extended::is_design(&c.kind)).cloned().collect();
             // R20: the page scrolls, so the studio is drawn straight onto it
             let chart_action = crate::ui::charts_abc::render_charts_abc_studio(ui, &mut self.shell6.charts_abc, data.as_ref(), &data_dir, &saved_charts);
-            if let Some(act) = chart_action {
+            if chart_action == Some(crate::ui::charts_abc::ChartsAbcAction::PickRecipe) {
+                self.open_gallery(super::gallery::GalleryTab::Recipes);
+            } else if let Some(act) = chart_action {
                 if self.shell6.mode.is_read_only() {
                     let msg = "Viewer mode is read-only. Switch to Author mode to save charts.".to_string();
                     self.shell6.charts_abc.status = Some(msg.clone());
                     self.status_message = msg;
                 } else {
                     match act {
+                        crate::ui::charts_abc::ChartsAbcAction::PickRecipe => {}
                         crate::ui::charts_abc::ChartsAbcAction::SaveToProject(chart) => {
                             // R14: a saved chart keeps the table and the columns the preview drew, so "Send to" works from the library
                             let title = chart.title.clone();

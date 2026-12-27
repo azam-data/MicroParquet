@@ -9,29 +9,15 @@ use crate::ui::tests::{open_tab, parquet_source, test_app};
 use crate::ui::theme;
 use micro_parquet::commands::{self as cmds, CommandGroup, CommandId};
 use micro_parquet::shell6::Panel6;
-use micro_parquet::workspace::{menu_entries, MenuEntry, MenuKind};
 
 fn rig(name: &str) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     let src = parquet_source(&app.paths.root_dir.clone(), if micro_parquet::edition::HAS_BANKING { "loans" } else { "sales" }, canonical_frame());
     open_tab(&mut app, src, vec![]);
     let (ctx, input) = screen(1.25, 1536.0 / 1.25, 864.0 / 1.25);
     let mut rig = Rig { app, ctx, input, what: name.to_string() };
     rig.draw(2);
     rig
-}
-
-fn analyse_commands() -> Vec<CommandId> {
-    let mut v = Vec::new();
-    for e in menu_entries(MenuKind::Analyse) {
-        match e {
-            MenuEntry::Cmd(id) => v.push(id),
-            MenuEntry::Sub(_, ids) => v.extend(ids),
-            MenuEntry::Separator => {}
-        }
-    }
-    v
 }
 
 /// The commands of the ribbon tab `tab` (its buttons and the lines of its menus).
@@ -74,7 +60,6 @@ fn r17_the_analyse_menu_is_in_the_data_toolbar_only_and_holds_every_banking_tool
             assert!(view.contains(&id), "{id:?} is in Pivotry's View ▸ Quick Analytics");
         }
     }
-    let _ = analyse_commands();
 }
 
 #[test]

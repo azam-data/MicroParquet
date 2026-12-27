@@ -312,6 +312,20 @@ pub struct StackRun {
     pub include_source_col: bool,
 }
 
+/// One table of "Split into master tables" (`split_tables`): the files as the full table read them, its steps and the masters. The
+/// whole split is kept with each of its tables, so each can be built without the full table being open.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct SplitRun {
+    pub files: Vec<StackFileRun>,
+    /// The full table was several files stacked (not one file).
+    pub stacked: bool,
+    pub include_source_col: bool,
+    pub steps: Vec<TransformStep>,
+    pub spec: crate::split_tables::SplitSpec,
+    pub part: crate::split_tables::SplitPart,
+}
+
 /// A pivot made into a new tab: the tab it was made from and the pivot step.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -350,6 +364,7 @@ pub enum ToolRun {
     Join(JoinRun),
     Stack(StackRun),
     PivotTab(PivotTabRun),
+    Split(SplitRun),
 }
 
 impl Default for ToolRun {
@@ -390,6 +405,23 @@ fn blank_to_none(s: &Option<String>) -> Option<String> {
 }
 
 impl ToolRun {
+    /// The data files the run reads itself (a stack, a split): a project finds them again and checks them like a table's own file.
+    pub fn files(&self) -> &[StackFileRun] {
+        match self {
+            ToolRun::Stack(r) => &r.files,
+            ToolRun::Split(r) => &r.files,
+            _ => &[],
+        }
+    }
+
+    pub fn files_mut(&mut self) -> &mut [StackFileRun] {
+        match self {
+            ToolRun::Stack(r) => &mut r.files,
+            ToolRun::Split(r) => &mut r.files,
+            _ => &mut [],
+        }
+    }
+
     /// The tool's name as the menus say it.
     pub fn tool_name(&self) -> &'static str {
         match self {
@@ -418,6 +450,7 @@ impl ToolRun {
             ToolRun::PeriodReconcile(_) => "Period reconcile",
             ToolRun::Join(_) => "Join",
             ToolRun::Stack(_) => "Stack",
+            ToolRun::Split(_) => "Split into master tables",
             ToolRun::PivotTab(_) => "Pivot tab",
         }
     }
@@ -500,7 +533,7 @@ impl ToolRun {
                 f(&mut r.left);
                 f(&mut r.right);
             }
-            ToolRun::Stack(_) => {}
+            ToolRun::Stack(_) | ToolRun::Split(_) => {}
             ToolRun::PivotTab(r) => f(&mut r.source),
         }
     }
@@ -646,6 +679,16 @@ impl ToolRun {
                 no_extra_steps(tab_steps)?;
                 Ok(ToolRun::Stack(StackRun { files: files.iter().map(|(p, q, c)| StackFileRun { path: p.clone(), is_parquet: *q, config: c.clone() }).collect(), include_source_col: *include_source_col }))
             }
+            TabSource::SplitTable { base, steps, spec, part } => {
+                no_extra_steps(tab_steps)?;
+                let file = |p: &PathBuf, q: &bool, c: &IngestionConfig| StackFileRun { path: p.clone(), is_parquet: *q, config: c.clone() };
+                let (files, stacked, include_source_col) = match base.as_ref() {
+                    TabSource::SingleFile { path, is_parquet, config } => (vec![file(path, is_parquet, config)], false, false),
+                    TabSource::VerticalStack { files, include_source_col } => (files.iter().map(|(p, q, c)| file(p, q, c)).collect(), true, *include_source_col),
+                    _ => bail!("The full table of this split is not a file."),
+                };
+                Ok(ToolRun::Split(SplitRun { files, stacked, include_source_col, steps: steps.clone(), spec: spec.clone(), part: *part }))
+            }
             TabSource::SingleFile { .. } | TabSource::Unavailable { .. } => bail!("{}", NOT_A_TOOL),
         }
     }
@@ -719,7 +762,7 @@ impl ToolRun {
             ToolRun::IrrbbSix(r) => {
                 let cutoff = chrono::NaiveDate::parse_from_str(r.cutoff.trim(), "%Y-%m-%d").map_err(|_| anyhow!("The saved run's cutoff date '{}' is not YYYY-MM-DD (for example 2026-10-31).", r.cutoff))?;
                 if !(r.tier1.is_finite() && r.tier1 > 0.0) {
-                    bail!("IRRBB: the saved run has no Tier 1 capital. Type it in the dialog (BDT, above 0).");
+                    bail!("IRRBB: the saved run has no Tier 1 capital. Type it in the dialog (above 0).");
                 }
                 let inputs = cf_inputs(&r.inputs, &tab)?;
                 let shocks = crate::rules::load_shocks(cutoff)?;
@@ -827,6 +870,22 @@ impl ToolRun {
                     bail!("The saved stack's file(s) are not there: {}. Pick the files again in the Stack dialog.", missing.join(", "));
                 }
                 Ok(vec![(format!("Stacked ({} files)", r.files.len()), TabSource::VerticalStack { files: r.files.iter().map(|f| (f.path.clone(), f.is_parquet, f.config.clone())).collect(), include_source_col: r.include_source_col })])
+            }
+            ToolRun::Split(r) => {
+                let mut files = r.files.iter().map(|f| (f.path.clone(), f.is_parquet, f.config.clone()));
+                let base = if r.stacked {
+                    TabSource::VerticalStack { files: files.collect(), include_source_col: r.include_source_col }
+                } else {
+                    let (path, is_parquet, config) = files.next().ok_or_else(|| anyhow!("The saved split has no file."))?;
+                    TabSource::SingleFile { path, is_parquet, config }
+                };
+                r.spec.check()?;
+                let title = match r.part {
+                    crate::split_tables::SplitPart::Main => "Main table".to_string(),
+                    crate::split_tables::SplitPart::Master(i) => r.spec.masters.get(i).map(|m| m.name.clone()).ok_or_else(|| anyhow!("The saved split has no master table number {}.", i + 1))?,
+                    crate::split_tables::SplitPart::Check => crate::split_tables::CHECK_TITLE.to_string(),
+                };
+                Ok(vec![(title, TabSource::SplitTable { base: Box::new(base), steps: r.steps.clone(), spec: r.spec.clone(), part: r.part })])
             }
             ToolRun::PivotTab(r) => {
                 let t = tab(&r.source)?;

@@ -67,7 +67,7 @@ impl MicroParquetApp {
             return Some(format!("The source tab '{}' is closed. Reopen it to drill into or filter this chart.", c.title));
         }
         match info.source_tab {
-            None => Some("This chart tab was made by an older version and is never calculated again, so it cannot drill or filter. Use Edit chart.".to_string()),
+            None => Some("This chart tab was made by an older version and is never calculated again, so it cannot drill or filter. Make it again on the Visuals page.".to_string()),
             Some(s) if !self.tabs.iter().any(|t| t.id == s) => Some("The source tab is still being opened. Try again in a moment.".to_string()),
             Some(_) => None,
         }
@@ -330,7 +330,7 @@ impl MicroParquetApp {
         };
         let tab_id = tab.id;
         // v6: from the Pivots page the rows are shown on the Data page once they are open
-        if self.use_shell6_rail && self.shell6.active_panel == micro_parquet::shell6::Panel6::Pivots {
+        if self.shell6.active_panel == micro_parquet::shell6::Panel6::Pivots {
             self.shell6.pivots_page.rows_pending = Some((tab_id, self.tabs.len()));
         }
         match nested_key {

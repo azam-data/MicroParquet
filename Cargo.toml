@@ -46,6 +46,8 @@ lopdf = "0.31"
 egui-phosphor = "0.15"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 zip = { version = "=2.6.1", default-features = false, features = ["deflate"] }
+# Chart recipes: QuickJS runs the Vega drawing engine (src/recipes), with no file, network or browser access.
+rquickjs-core = { version = "0.15", default-features = false, features = ["std"] }
 
 [dependencies.polars]
 version = "0.43"
@@ -70,6 +72,12 @@ features = [
     "concat_str",
 ]
 
+# The same Polars 0.43.1 with one line corrected: large Parquet files were read wrongly (vendor/README.md).
+[patch.crates-io]
+polars-io = { path = "vendor/polars-io" }
+# Polars SQL 0.43.1 with HAVING and ORDER BY on totals corrected (vendor/README.md).
+polars-sql = { path = "vendor/polars-sql" }
+
 [profile.release]
 opt-level = "z"
 lto = "fat"
@@ -86,6 +94,13 @@ opt-level = 3
 
 [profile.release.package.emath]
 opt-level = 3
+
+# Chart recipes: the script engine is a small part of the app, and a recipe is drawn while the user waits.
+[profile.release.package.rquickjs-sys]
+opt-level = 3
+
+[profile.dev.package.rquickjs-sys]
+opt-level = 2
 
 # egui 0.38: epaint asserts (debug builds only) that every frame's texture changes reach a renderer. The headless
 # screen tests run frames with no renderer and drop them, so the check is off for epaint in debug and test builds.

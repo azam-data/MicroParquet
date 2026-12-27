@@ -118,13 +118,13 @@ fn month(lf: LazyFrame, spec: &MomSpec, which: &str) -> Result<Month> {
     }
     let bt = need(&spec.bal_col, "balance")?;
     if !numeric(&bt) {
-        bail!("MoM variance: the balance column '{}' of the {} is {}, not a number. Set it to a number type in Schema & Ingestion.", spec.bal_col, which, bt);
+        bail!("MoM variance: the balance column '{}' of the {} is {}, not a number. Set it to a number type in Columns and types.", spec.bal_col, which, bt);
     }
     let rate = spec.rate_col.as_deref().map(str::trim).filter(|c| !c.is_empty());
     if let Some(r) = rate {
         let rt = need(r, "rate")?;
         if !numeric(&rt) {
-            bail!("MoM variance: the rate column '{}' of the {} is {}, not a number. Set it to a number type in Schema & Ingestion.", r, which, rt);
+            bail!("MoM variance: the rate column '{}' of the {} is {}, not a number. Set it to a number type in Columns and types.", r, which, rt);
         }
     }
     let cnt = spec.count_col.as_deref().map(str::trim).filter(|c| !c.is_empty());

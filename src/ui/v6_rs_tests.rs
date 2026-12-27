@@ -21,7 +21,6 @@ fn deposits() -> DataFrame {
 
 pub(crate) fn rig(name: &str, dark: bool) -> Rig {
     let mut app = test_app(name);
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let src = parquet_source(&app.paths.root_dir.clone(), "alco_deposits", deposits());
     open_tab(&mut app, src, vec![]);
@@ -134,7 +133,6 @@ mod pivot_card {
     /// A pivot of the 60 accounts, sent to the Dashboard; the page is shown.
     fn dashboard_with_a_long_pivot() -> Rig {
         let mut app = test_app("rs_pivot_card");
-        app.use_shell6_rail = true;
         app.shell6.rail_collapsed = true;
         let (ctx, input) = screen(1.0, 1536.0, 864.0);
         theme::apply_ui_theme(&ctx, false, 1.0);

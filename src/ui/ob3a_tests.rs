@@ -49,7 +49,6 @@ fn ob3a_six_panel_shell_renders_in_light_and_dark_at_two_sizes() {
 #[test]
 fn live_app_six_panel_shell_is_wired_into_frame_ui_for_all_panels() {
     let mut app = crate::ui::tests::test_app("live_shell6");
-    app.use_shell6_rail = true;
     app.shell6.rail_collapsed = false;
     let (ctx, input) = screen(1.0, 1280.0, 720.0);
     theme::apply_ui_theme(&ctx, false, 1.0);
@@ -73,11 +72,10 @@ fn live_app_six_panel_shell_is_wired_into_frame_ui_for_all_panels() {
 }
 
 #[test]
-fn live_charts_abc_studio_renders_all_12_forms_and_exports_html_and_pdf() {
+fn live_charts_abc_studio_renders_every_form_and_exports_html_and_pdf() {
     use crate::ui::charts_abc::{build_extended_chart, ExtendedChartKind};
 
     let mut app = crate::ui::tests::test_app("live_charts_abc");
-    app.use_shell6_rail = true;
     app.activate_panel6(Panel6::Visuals);
     app.shell6.charts_abc.open = true;
 
@@ -88,8 +86,9 @@ fn live_charts_abc_studio_renders_all_12_forms_and_exports_html_and_pdf() {
         .into_iter()
         .chain(ExtendedChartKind::WAVE_B)
         .chain(ExtendedChartKind::WAVE_C)
+        .chain(ExtendedChartKind::WAVE_D)
         .collect();
-    assert_eq!(all_kinds.len(), 12);
+    assert_eq!(all_kinds.len(), 23);
 
     for kind in all_kinds {
         app.shell6.charts_abc.selected = kind;
@@ -168,7 +167,6 @@ fn group_a_50k_row_table_measures_charts_and_report_studio_match_full_polars_tab
     }
 
     let mut app = crate::ui::tests::test_app("group_a_50k");
-    app.use_shell6_rail = true;
     let pq_path = app.paths.temp_dir.join("group_a_50k.parquet");
     std::fs::create_dir_all(&app.paths.temp_dir).unwrap();
     ParquetWriter::new(std::fs::File::create(&pq_path).unwrap())
@@ -510,7 +508,7 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
 
     // Pick second sheet ("Detail") — also triggers merged-cell warning modal
     app.pending_xlsx_sheet_pick = None;
-    app.import_xlsx_sheet(multi.clone(), Some("Detail"));
+    app.import_xlsx_sheet(multi.clone(), Some("Detail"), None);
     pump(&mut app, &ctx, &|a| a.tabs.len() == 1);
     assert_eq!(app.tabs.len(), 1);
     assert_eq!(app.tabs[0].import_source_path.as_deref(), Some(multi.as_path()));
@@ -552,7 +550,7 @@ fn group_e_sheet_picker_warnings_clipboard_and_two_sales_xlsx() {
     assert_eq!(tab_b.cached_slice.column("Branch").unwrap().str().unwrap().get(0), Some("South"));
 
     // 3. Clipboard paste imports tabular text via connectors::parse_clipboard_table
-    app.import_clipboard_text("City\tDeposit\nDhaka\t500\nSylhet\t300")
+    app.import_clipboard_text("City\tDeposit\nDhaka\t500\nSylhet\t300", None)
         .expect("clipboard import succeeds");
     pump(&mut app, &ctx, &|a| a.tabs.len() == 4);
     assert_eq!(app.tabs.len(), 4);
@@ -565,7 +563,6 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
     use micro_parquet::shell6::{AppMode, Panel6};
 
     let mut app = crate::ui::tests::test_app("group_f_shell");
-    app.use_shell6_rail = true;
     let ctx = egui::Context::default();
     crate::ui::theme::load_fonts(&ctx);
 
@@ -574,6 +571,7 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
         "Region\tBranch\tSegment\tProduct\tQuarter\tAmount\tProfit\n\
          Dhaka\tMotijheel\tRetail\tDeposit\tQ1\t1000\t120\n\
          Chattogram\tAgrabad\tCorp\tLoan\tQ2\t2500\t310",
+        None,
     )
     .expect("import sample table");
     for _ in 0..200 {
@@ -681,18 +679,6 @@ fn group_f_visuals_shelves_viewer_mode_global_undo_and_all_panels_1536x864() {
             }
         }
     }
-
-    // 4. Classic layout switch works cleanly
-    app.use_shell6_rail = false;
-    ctx.set_pixels_per_point(1.0);
-    let out = ctx.run_ui(
-        egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1536.0, 864.0))),
-            ..Default::default()
-        },
-        |c| app.frame_ui(c),
-    );
-    assert!(!out.shapes.is_empty(), "Classic layout must render cleanly");
 }
 
 #[test]
@@ -755,7 +741,6 @@ fn a_pdf_table_shows_its_numbers_plain_not_in_the_global_crore_scale() {
     use micro_parquet::models::{format_metric_value, NumberDisplayFormat};
     use polars::prelude::*;
     let mut app = crate::ui::tests::test_app("pdf_plain_numbers");
-    app.use_shell6_rail = true;
     let (ctx, input) = screen(1.0, 1280.0, 720.0);
     theme::apply_ui_theme(&ctx, false, 1.0);
     let df = df!("Bank" => &["A", "B"], "June, 2026" => &[1234.5, 20.25]).expect("df");

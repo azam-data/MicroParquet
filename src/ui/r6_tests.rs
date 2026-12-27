@@ -43,7 +43,6 @@ impl Shot {
 fn shot(panel: Panel6, size: (f32, f32, f32, &str), dark: bool) -> Shot {
     let (ppp, w, h, name) = size;
     let mut app = test_app(&format!("r6_{panel:?}_{name}_{dark}"));
-    app.use_shell6_rail = true;
     app.dark_mode = dark;
     let src = parquet_source(&app.paths.root_dir.clone(), if micro_parquet::edition::HAS_BANKING { "loans" } else { "sales" }, canonical_frame());
     open_tab(&mut app, src.clone(), vec![]);

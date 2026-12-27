@@ -273,6 +273,10 @@ impl MicroParquetApp {
         self.switch_view(view);
         if self.ws.view == view {
             self.active_tab = i;
+            // a pivot is shown on the Pivots page; the Visuals page would pick a chart instead
+            if view == View::Report && self.tab_is_pivot(i) {
+                self.shell6.active_panel = micro_parquet::shell6::Panel6::Pivots;
+            }
         }
     }
 
@@ -331,11 +335,14 @@ impl MicroParquetApp {
                 let tab = &self.tabs[idx];
                 let n = tab.exec_steps.min(tab.steps.len());
                 let money = self.chart_scale_of(&t.chart, Some(tab));
-                let scale = (money.as_ref().map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, money.as_ref().map(crate::ui::chart::scale_word).unwrap_or("").to_string());
+                let scale = (money.as_ref().map(|s| s.divisor).unwrap_or(1.0), self.global_decimals, money.as_ref().map(crate::ui::chart::scale_word).unwrap_or_default());
                 let title = if t.chart.title.is_empty() { tab.title.clone() } else { t.chart.title.clone() };
                 Ok(Resolved { source: ItemSource::Chart { base: tab.source.clone(), steps: tab.steps[..n].to_vec(), spec: t.chart.clone() }, data_tab: Some(t.tab.clone()), scale: Some(scale), title })
             }
             DashItemKind::Extended(c) => {
+                if let Some(u) = c.design.as_ref().filter(|_| c.tab.is_empty()) {
+                    return Err(crate::ui::v6::design_view::needs_of(u));
+                }
                 if c.tab.is_empty() {
                     return Err("This chart was added before charts kept their table. Add it again from the Visuals panel.".to_string());
                 }
@@ -699,7 +706,7 @@ impl MicroParquetApp {
                                 let list = if i == 0 { &charts } else { &tables };
                                 let r = crate::ui::kit::overlays::menu_button(ui, if i == 0 { "Add chart" } else { "Add table" }, |ui| {
                                     if list.is_empty() {
-                                        ui.label("None is open. Make one in the Report view first.");
+                                        ui.label("None is open. Make one in Report Studio first.");
                                     }
                                     for (key, title, chart) in list.iter().copied() {
                                         if ui.button(title).clicked() {

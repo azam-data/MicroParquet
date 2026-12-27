@@ -20,22 +20,22 @@ Works out the Liquidity Coverage Ratio (LCR: high-quality liquid assets over net
 | Column role | Required? | Type the app needs | Example values | Notes |
 | --- | --- | --- | --- | --- |
 | GL code | Yes | Text | 101000 | Compared as text (a range of digits compares as numbers). |
-| Balance | Yes | Number (BDT) | -10,000 | Blank or text stops the run. See "Balance sign". |
+| Balance | Yes | Number | -10,000 | Blank or text stops the run. See "Balance sign". |
 | Residual maturity | Only for lines with factors by maturity | Number | 24 | In the unit you choose (Months, Days or Years). Under 6 months, 6 months to under a year, a year or more. |
 
 ## 5. Step by step
 
-1. Open the GL tab. Choose Banking ▸ Treasury & ALM ▸ "LCR / NSFR from GL balances…" (Ctrl+K: "lcr").
-2. Choose the "Liquidity map". A yellow "Sample parameters" line says while the map is a sample.
+1. Open the GL tab. Choose Data ▸ Analyse ▸ Treasury & ALM ▸  "LCR / NSFR from GL balances…" (Ctrl+K: "lcr").
+2. Choose the "Liquidity map". A warning stays while the map is a sample.
 3. Choose the "GL code column" and the "Balance column".
-4. Choose the "Balance sign": "Debit positive, credit negative" (liabilities are negative in the trial balance; the tool turns them) or "Positive on the normal side".
-5. Choose the "Residual maturity column (NSFR)" and its unit if the map has lines by maturity; otherwise "(none)".
-6. Click "Calculate LCR and NSFR". If a GL code is not in the map, the run stops and says how many and the first 10; click "Export unmapped" to save all of them (GL code, balance) as a CSV, add rules for them to the map file and run again.
+4. Choose the "Balance sign" (debit positive and credit negative, so the tool turns liabilities; or positive on the normal side).
+5. Choose the "Residual maturity (for NSFR)" column and "Maturity unit" if the map has lines by maturity.
+6. Click "Calculate LCR and NSFR". If a GL code is not in the map, the run stops and says how many; click "Export unmapped codes" to save them all as a CSV, add rules to the map file and run again.
 7. Two tabs open: "LCR/NSFR lines" and "LCR/NSFR summary".
 
 ## 6. What you get
 
-"LCR/NSFR lines": for each line of the map (and each maturity bucket of a line by maturity that holds something) `Ratio`, `Line`, `Label`, `Kind`, `Residual maturity`, `Amount` (the balances turned to the line's normal side, BDT), `Factor %` and `Weighted amount` (amount × factor). "LCR/NSFR summary": the Level 1, 2A and 2B assets after their factors, the two cap adjustments, `HQLA after caps`, the weighted outflows and inflows, the inflows counted (at most the inflow cap of the outflows), `Net cash outflows`, `LCR`, the minimum and a status ("Meets the minimum", "Below the minimum" or "Not defined" when the denominator is zero), then the same for the NSFR, the map file with its source and, for a sample, a "Sample parameters" row and any warnings.
+"LCR/NSFR lines": for each line of the map (and each maturity bucket of a line by maturity that holds something) `Ratio`, `Line`, `Label`, `Kind`, `Residual maturity`, `Amount` (the balances turned to the line's normal side), `Factor %` and `Weighted amount` (amount × factor). "LCR/NSFR summary": the Level 1, 2A and 2B assets after their factors, the two cap adjustments, `HQLA after caps`, the weighted outflows and inflows, the inflows counted (at most the inflow cap of the outflows), `Net cash outflows`, `LCR`, the minimum and a status ("Meets the minimum", "Below the minimum" or "Not defined" when the denominator is zero), then the same for the NSFR, the map file with its source and, for a sample, a "Sample parameters" row and any warnings.
 
 HQLA caps (Basel): adjustment for the Level 2B cap = the larger of (Level 2B − 15/85 × (Level 1 + Level 2A)) and (Level 2B − 15/60 × Level 1), not below 0; adjustment for the Level 2 cap = (Level 2A + Level 2B − that adjustment − 2/3 × Level 1), not below 0; HQLA = Level 1 + Level 2A + Level 2B − both adjustments. The 15, 40 and the fractions are worked out from the caps of the map. The NSFR must be greater than its minimum; the LCR must be at least its minimum (the map says which).
 
@@ -87,20 +87,20 @@ The summary. Outflows are 500 + 1,000 + 1,000 = 2,500; the inflows of 1,800 are 
 
 | Item | Value | Unit |
 | --- | ---: | --- |
-| Level 1 assets (after factors) | 1,000.00 | BDT |
-| Level 2A assets (after factors) | 340.00 | BDT |
-| Level 2B assets (after factors) | 50.00 | BDT |
-| Adjustment for the Level 2B cap | 0.00 | BDT |
-| Adjustment for the Level 2 cap | 0.00 | BDT |
-| HQLA after caps | 1,390.00 | BDT |
-| Cash outflows (weighted) | 2,500.00 | BDT |
-| Cash inflows (weighted) | 1,800.00 | BDT |
-| Inflows counted | 1,800.00 | BDT |
-| Net cash outflows | 700.00 | BDT |
+| Level 1 assets (after factors) | 1,000.00 | (blank) |
+| Level 2A assets (after factors) | 340.00 | (blank) |
+| Level 2B assets (after factors) | 50.00 | (blank) |
+| Adjustment for the Level 2B cap | 0.00 | (blank) |
+| Adjustment for the Level 2 cap | 0.00 | (blank) |
+| HQLA after caps | 1,390.00 | (blank) |
+| Cash outflows (weighted) | 2,500.00 | (blank) |
+| Cash inflows (weighted) | 1,800.00 | (blank) |
+| Inflows counted | 1,800.00 | (blank) |
+| Net cash outflows | 700.00 | (blank) |
 | LCR | 198.57 | % |
 | LCR minimum | 100.00 | % |
-| Available stable funding | 20,250.00 | BDT |
-| Required stable funding | 3,060.00 | BDT |
+| Available stable funding | 20,250.00 | (blank) |
+| Required stable funding | 3,060.00 | (blank) |
 | NSFR | 661.76 | % |
 | NSFR minimum | 100.00 | % |
 
@@ -120,7 +120,7 @@ Test: `guide_lcr_nsfr`
 
 - The shipped map is a sample with Basel factors and illustrative six-digit GL codes. Never present its ratios as Bangladesh Bank's.
 - A GL code can be mapped to one LCR line and one NSFR line, not to two of the same ratio.
-- Balances are BDT or BDT-equivalent: there is no currency conversion and no split by currency.
+- All balances must be in one currency: there is no currency conversion and no split by currency.
 - Residual maturity is per GL row, so a GL with several maturities needs a row for each (the trial balance by maturity).
 - Contractual cash flows over 30 days are not generated: the outflow and inflow factors are applied to the balances.
 - Alternative liquidity approaches, operational requirements and the Bangladesh Bank reporting forms are not covered.

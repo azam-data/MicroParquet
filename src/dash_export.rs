@@ -71,6 +71,15 @@ fn data_uri(png: &[u8]) -> String {
     format!("data:image/png;base64,{}", crate::templates::base64_encode(png))
 }
 
+/// The page's height with every card on it: a 12-column page may run on below its shape, and a file must not lose its last cards. A page
+/// on a design picture keeps the picture's shape.
+fn whole_height(p: &ExportPageSrc) -> f64 {
+    if p.background.is_some() {
+        return p.page_h;
+    }
+    p.items.iter().map(|i| i.rect.y + i.rect.h).fold(p.page_h, f64::max)
+}
+
 /// Calculates every answer of the file and renders it. An item over the limit stops here with what to cut; the size and the email rule
 /// are applied by the dialog (`gate`) on `parts`.
 pub fn prepare_html(src: &ExportSrc) -> Result<HtmlPrepared> {
@@ -88,12 +97,17 @@ pub fn prepare_html(src: &ExportSrc) -> Result<HtmlPrepared> {
     let looks: Vec<PageLook> = src
         .pages
         .iter()
-        .map(|p| PageLook { page_h: p.page_h, rects: p.items.iter().map(|i| [i.rect.x, i.rect.y, i.rect.w, i.rect.h]).collect(), background: p.background.as_deref().map(data_uri) })
+        .map(|p| PageLook { page_h: whole_height(p), rects: p.items.iter().map(|i| [i.rect.x, i.rect.y, i.rect.w, i.rect.h]).collect(), background: p.background.as_deref().map(data_uri) })
         .collect();
     let template_bytes = looks.iter().filter_map(|l| l.background.as_ref()).map(|b| b.len()).sum();
-    let plan = ReportPlan { title: src.title.clone(), pages, template_bytes, temp_dir: src.temp_dir.clone() };
+    let mut plan = ReportPlan { title: src.title.clone(), pages, template_bytes, temp_dir: src.temp_dir.clone() };
     check_plan(&plan)?;
     let answers = compute_answers(&plan)?;
+    for (item, a) in plan.pages.iter_mut().zip(&answers).flat_map(|(p, a)| p.items.iter_mut().zip(&a.items)) {
+        if let Some(first) = a.answers.first() {
+            item.title = named(&item.title, &first.data);
+        }
+    }
     let json = answers_json_with(&plan, &answers, src.kpi_unit);
     let parts = estimate_page(&plan, json.len(), &looks);
     let has_drill = answers.iter().flat_map(|p| &p.items).any(|i| i.answers.iter().any(|a| !a.path.is_empty()));
@@ -111,6 +125,17 @@ pub fn write_html(path: &Path, p: &HtmlPrepared) -> Result<String> {
 }
 
 // ------------------------------------------------------------------------------------------------ PowerPoint and PDF
+
+/// What an item is called in a file: a design's figure is named by its numbers ("LCR"), unless it was given a name.
+pub(crate) fn named(title: &str, data: &ItemData) -> String {
+    match data {
+        ItemData::Extended(e) if e.chart.title == title => match &e.own {
+            Some(crate::charts::extended::Drawing::G(d)) if d.figure => d.say.clone(),
+            _ => title.to_string(),
+        },
+        _ => title.to_string(),
+    }
+}
 
 pub(crate) fn calculated(src: &ExportSrc) -> Result<Vec<Vec<ItemData>>> {
     let mut out = Vec::new();
@@ -153,7 +178,7 @@ pub fn export_pptx(src: &ExportSrc, use_design: bool, path: &Path) -> Result<Str
     for (p, d) in src.pages.iter().zip(data) {
         for (i, data) in p.items.iter().zip(d) {
             let footnote = foot_with(p, &as_of, &data);
-            slides.push(PptxSlide { title: i.title.clone(), data, scale: i.scale.clone(), kpi: i.kpi.clone(), footnote });
+            slides.push(PptxSlide { title: named(&i.title, &data), data, scale: i.scale.clone(), kpi: i.kpi.clone(), footnote });
         }
     }
     let background = if use_design { src.pages.iter().find_map(|p| p.background.clone()) } else { None };
@@ -175,8 +200,8 @@ pub fn export_pdf(src: &ExportSrc, path: &Path) -> Result<(String, DashPdfReport
         .zip(data)
         .map(|(p, d)| PdfDashPage {
             title: p.title.clone(),
-            page_h: p.page_h,
-            items: p.items.iter().zip(d).map(|(i, data)| PdfDashItem { id: i.id.clone(), title: i.title.clone(), rect: i.rect, data, scale: i.scale.clone(), kpi: i.kpi.clone() }).collect(),
+            page_h: whole_height(p),
+            items: p.items.iter().zip(d).map(|(i, data)| PdfDashItem { id: i.id.clone(), title: named(&i.title, &data), rect: i.rect, data, scale: i.scale.clone(), kpi: i.kpi.clone() }).collect(),
             background: p.background.clone(),
             footer: foot(p, &as_of),
         })
@@ -188,4 +213,31 @@ pub fn export_pdf(src: &ExportSrc, path: &Path) -> Result<(String, DashPdfReport
         msg.push_str(&format!(" {} item(s) don't fit their place on the page: {}", report.cut.len(), report.cut.join(" ")));
     }
     Ok((msg, report))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page of 560 with a card that ends at 1,240.
+    fn long_page(background: Option<Vec<u8>>) -> ExportPageSrc {
+        let item = |y: f64, h: f64| ExportItemSrc {
+            id: "i".into(),
+            title: "T".into(),
+            source: ItemSource::Text(TextSpec::default()),
+            data_tab: None,
+            scale: (1.0, 0, String::new()),
+            kpi: None,
+            rect: DashRect { x: 0.0, y, w: 400.0, h },
+            picks: Vec::new(),
+            drill: Vec::new(),
+        };
+        ExportPageSrc { id: "p".into(), title: "P".into(), page_h: 560.0, items: vec![item(0.0, 300.0), item(900.0, 340.0)], filters: Vec::new(), values: Vec::new(), filter_text: Vec::new(), background }
+    }
+
+    #[test]
+    fn a_page_longer_than_its_shape_is_exported_whole_unless_a_picture_sets_the_shape() {
+        assert_eq!(whole_height(&long_page(None)), 1240.0);
+        assert_eq!(whole_height(&long_page(Some(vec![0]))), 560.0);
+    }
 }
