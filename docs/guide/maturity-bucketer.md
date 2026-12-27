@@ -27,7 +27,7 @@ Puts every row into a remaining-maturity bucket (for example "02. 2 to 7 Days") 
 
 ## 5. Step by step
 
-1. Open a tab with the data, then choose Banking ▾ → "Maturity bucketer (SLP / LCR / custom)…" (or press Ctrl+K and type "maturity").
+1. Open a tab with the data, then choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Maturity bucketer (SLP / LCR / custom)…" (or press Ctrl+K and type "maturity").
 2. In "Maturity Bucketer & Custom Preset Creator", set "Maturity Date Column:".
 3. Type the "Cutoff Date (YYYY-MM-DD):".
 4. Choose a preset in "Bucketing Preset:".

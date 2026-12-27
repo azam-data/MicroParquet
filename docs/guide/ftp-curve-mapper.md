@@ -13,7 +13,7 @@ Gives each deposit or loan a funds-transfer-pricing (FTP) benchmark rate from a 
 ## 3. Before you start
 
 - Open the extract with the open date and maturity date typed as Dates, and the rate as a number in percent.
-- Have the treasury curve ready: either type its points in the dialog (tenor in days, FTP rate in percent), or save dated curves in Banking ▾ → "Yield curves (dated FTP curves)…". The built-in sample curve is only a starting point; replace it with the bank's own.
+- Have the treasury curve ready: either type its points in the dialog (tenor in days, FTP rate in percent), or save dated curves in Data ▸ Analyse ▸ Treasury & ALM ▸ "Yield curves (dated FTP curves)…". The built-in sample curve is only a starting point; replace it with the bank's own.
 - Decide whether the book is liabilities (deposits, borrowings) or assets.
 
 ## 4. Columns you need
@@ -29,7 +29,7 @@ Gives each deposit or loan a funds-transfer-pricing (FTP) benchmark rate from a 
 
 ## 5. Step by step
 
-1. Open the tab, then choose Banking ▾ → "FTP yield curve mapper…" (Ctrl+K: "ftp").
+1. Open the tab, then choose Data ▸ Analyse ▸ Treasury & ALM ▸ "FTP yield curve mapper…" (Ctrl+K: "ftp").
 2. In "Automated FTP Yield Curve Tenor Mapper" pick "Open Date:", "Maturity Date:", "Balance Col:" and "Int Rate Col:".
 3. Tick "Liability Book (Deposits/Borrowings: Spread = FTP Rate - Account Rate)" for deposits and borrowings; leave it unticked for loans.
 4. Under "Yield curve:" choose where the curve comes from:

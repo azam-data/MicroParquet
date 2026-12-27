@@ -12,7 +12,7 @@ The fourth model of the [Forecast](forecasting.md): ARIMA (a model that predicts
 
 ## 3. How to use it
 
-1. Draw the monthly line chart and open Analytics ▸ Forecast ([Forecasting](forecasting.md), steps 1 to 4).
+1. Draw the monthly line chart and open the Analytics panel, card Forecast ([Forecasting](forecasting.md), steps 1 to 4).
 2. Under **Model**, choose "ARIMA" (or "Auto (best back-test)").
 3. Read the note under the chart: it gives the back-test error and says when the result is only a rough guide.
 

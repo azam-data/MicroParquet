@@ -14,7 +14,7 @@ Turns each loan and deposit of the book into dated cash flows from the cutoff da
 
 - Open the asset and liability extracts as tabs. Each needs the outstanding principal as a number, the maturity date as a Date and (when interest counts) the annual rate in percent. Apply filters first, for example one currency or one product group.
 - Decide the cutoff date and whether interest counts: "Principal + interest" (default) or "Principal only".
-- Optional: a behaviour profile saved by Banking ▸ Treasury & ALM ▸ "Behaviour profile" (file `portable_data/behaviour/<YYYY-MM-DD>.json`).
+- Optional: a behaviour profile saved by Data ▸ Analyse ▸ Treasury & ALM ▸ "Behaviour profile" (file `portable_data/behaviour/<YYYY-MM-DD>.json`).
 
 ## 4. Columns you need
 
@@ -33,7 +33,7 @@ Turns each loan and deposit of the book into dated cash flows from the cutoff da
 
 ## 5. Step by step
 
-1. Open the tabs. Choose Banking ▸ Treasury & ALM ▸ "IRRBB cash-flow ladder…" (or Ctrl+K and type "irrbb").
+1. Open the tabs. Choose Data ▸ Analyse ▸ Treasury & ALM ▸ "IRRBB cash-flow ladder…" (or Ctrl+K and type "irrbb").
 2. In the top rows type the "Cutoff date (YYYY-MM-DD)" and choose the "Cash-flow mode", the "Scenario" (Base unless you want the behavioural effect of a shock) and the "Behaviour profile" ("(none)" for contractual cash flows only).
 3. Tick "Treat blank maturity as O/N" (next to "Behaviour profile") only if rows with no maturity date should go in O/N instead of stopping the run. It is off by default.
 4. In the card "Tab 1" choose the "Tab", what it "Counts as", and its columns: "Outstanding amount", "Maturity date" and the optional roles. A column set to "(none)" uses the value in "If no column".

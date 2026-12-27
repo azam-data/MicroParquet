@@ -24,7 +24,7 @@ Joins several files of the same layout one under the other (for example twelve m
 
 ## 5. Step by step
 
-1. Choose File → "Stack / merge several files…" (Ctrl+K: "stack").
+1. Choose Data ▸ Home ▸ "Stack files…", or Home ▸ "Stack / merge files" (Ctrl+K: "stack").
 2. In "Vertical Multi-File Merger / Stacker" click "Add Files to Stack..." and pick the files; "Clear List" empties the list.
 3. Tick "Append 'Source_File' Column to identify origin month/file" if you want it.
 4. Choose how types are decided: "Each file's own detected types (types must agree)", "Apply one schema to every file: the first file's", or "Apply one schema to every file: saved .schema.json" (then "Pick..." the file).

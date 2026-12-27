@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-Adds one column for each part of a date: the year, the quarter, the month, "Jan 2026", the day name and so on. The new columns are ordinary columns, so you can filter, sort, pivot and chart on them. A blank date gives blank parts: never "Unknown", never 0 and never a made-up date. The step keeps the calendar it was made with (the week start and the first month of the fiscal year), so a saved macro gives the same columns next month even if you later change View ▸ Calendar….
+Adds one column for each part of a date: the year, the quarter, the month, "Jan 2026", the day name and so on. The new columns are ordinary columns, so you can filter, sort, pivot and chart on them. A blank date gives blank parts: never "Unknown", never 0 and never a made-up date. The step keeps the calendar it was made with (the week start and the first month of the fiscal year), so a saved macro gives the same columns next month even if you later change Settings ▸ Calendar.
 
 ## 2. When to use it
 
@@ -14,7 +14,7 @@ Adds one column for each part of a date: the year, the quarter, the month, "Jan 
 ## 3. How to use it
 
 1. Open the tab. The date column must be a Date or Datetime. If it is text, set it to Date (D/M/Y) in Schema & Ingestion first.
-2. Choose Edit ▸ "Split date…" (or Ctrl+K and type "split date"). In the Column panel, a Date column also has a "Split date…" button.
+2. Choose Data ▸ Transform ▸ "Split date" (or Ctrl+K and type "split date"). In the Column panel, a Date column also has a "Split date…" button.
 3. Pick the "Date column". Text columns are listed under "Not dates" and refused.
 4. Tick the parts. The default ticks are Year, Quarter, Month, Month-Year and Day name. The other nine are Year-Quarter, Month number, Week of year, Week starting, Day of month, Date, Fiscal year, Fiscal quarter and Fiscal month.
 5. Check "Names start with": the new columns are called "<prefix> <Part>", for example "Open Date Year". The prefix starts as the column's name.

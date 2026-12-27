@@ -10,7 +10,7 @@ Shows how much of a book sits at each interest-rate band: columns of balance by 
 
 ## 3. Before you start
 
-- Put the rate column into bands with Banking ▸ Rate profile first (see [Rate profile](rate-profile.md)).
+- Put the rate column into bands with Data ▸ Analyse ▸ Treasury & ALM ▸ Rate profile first (see [Rate profile](rate-profile.md)).
 
 ## 4. Columns you need
 
@@ -21,7 +21,7 @@ Shows how much of a book sits at each interest-rate band: columns of balance by 
 
 ## 5. Step by step
 
-1. Open the banded tab and choose Charts ▸ "Chart this result".
+1. Open the banded tab and choose Data ▸ View ▸ "Chart this result".
 2. Change anything you like in the studio (type, order, scale, titles, reference lines); a takeaway you type replaces the finding as the title.
 3. Export to HTML (a page that works offline), Export to Excel (a native chart beside the numbers) or Copy as Python from the buttons under the chart; a report pack can carry the chart too.
 
@@ -55,7 +55,7 @@ The title the template writes (a fixed rule, no AI): **62.5% of balances sit at 
 
 ## 9. Common messages and fixes
 
-- "Rate profile: the tab has no rate-band column. Add one with Banking ▸ Rate profile (rate bands) first."
+- "Rate profile: the tab has no rate-band column. Add one with Banking ▸ Rate profile (rate bands) first." (the screen is Data ▸ Analyse ▸ Treasury & ALM ▸ Rate profile)
 
 ## 10. Limits and assumptions
 

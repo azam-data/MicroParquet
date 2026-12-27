@@ -25,7 +25,7 @@ Compares each loan's outstanding balance with its sanctioned limit: utilisation 
 
 ## 5. Step by step
 
-1. Open the tab, then choose Banking ▾ → "Limit utilisation, over-limit and undrawn CCF…" (Ctrl+K: "limit").
+1. Open the tab, then choose Data ▸ Analyse ▸ Loans & credit ▸ "Limit utilisation, over-limit and undrawn CCF…" (Ctrl+K: "limit").
 2. In "Loan Limit Utilization, Over-Limit Audit & Undrawn CCF" pick "Sanctioned Limit Col:" and "Outstanding Balance Col:".
 3. Type "Credit Conversion Factor (CCF % for Undrawn Portion):".
 4. Click "Calculate Limit Utilization & Undrawn CCF".

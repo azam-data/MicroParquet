@@ -28,7 +28,7 @@ Calculates each row's residual years, Macaulay duration, modified duration, DV01
 
 ## 5. Step by step
 
-1. Open the tab, then choose Banking ▾ → "Duration, DV01 and ΔEVE…" (Ctrl+K: "eve").
+1. Open the tab, then choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Duration, DV01 and ΔEVE…" (Ctrl+K: "eve").
 2. In "IRRBB Duration, DV01 & ΔEVE Sensitivity Engine" pick "Balance Col:", "Int Rate / Yield Col (%):", "Maturity Date Col:" and "Asset/Liability Side Col:".
 3. Type "Cutoff Date (YYYY-MM-DD):", "Compounding Frequency per Year (1=Ann, 2=Semi, 4=Qtr, 12=Mo):", "Null Matdat Tenor (Yrs):" and "Parallel Rate Shock for ΔEVE (bps):".
 4. Click "Compute Duration & ΔEVE Columns".

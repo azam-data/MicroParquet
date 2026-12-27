@@ -28,12 +28,12 @@ Summarises the loan book for the Bangladesh Bank CL-1 return: one row for each l
 
 ## 5. Step by step
 
-1. Open the loan tab (with the Provision step applied). Choose Banking ▸ Loans & credit ▸ "CL-1 summary…" (Ctrl+K: "cl-1").
+1. Open the loan tab (with the Provision step applied). Choose Data ▸ Analyse ▸ Loans & credit ▸  "CL-1 summary…" (Ctrl+K: "cl-1").
 2. Read the "Sample parameters" line: the template is a sample until you replace it.
 3. Under "Loan category" choose "Same for every row:" and a category, or "From the column:" and the column.
 4. Choose the "Grade column", then the column for each measure ("Outstanding", "Base for provision", "Provision required").
 5. Click "Build CL-1 summary". The tab "CL-1 summary" opens.
-6. With that tab open, choose Export ▸ "Export the CL-1 summary to Excel…" (Ctrl+K: "cl-1 excel"). The sheet is laid out by the template, in the number scale you chose in the toolbar.
+6. With that tab open, choose Data ▸ Share ▸ Export table ▸ "CL-1 workbook (Excel)" (Ctrl+K: "cl-1 excel"). The sheet is laid out by the template, in the number scale chosen in the "Units" menu.
 
 ## 6. What you get
 
@@ -99,7 +99,7 @@ Test: `guide_cl1_summary`
 ## 10. Limits and assumptions
 
 - The shipped template is a sample, not the Bangladesh Bank form; its categories, groups, measures and positions must be confirmed by the owner.
-- Amounts are BDT as in the tab; there is no currency conversion. The Excel scale is the toolbar scale.
+- Amounts are BDT as in the tab; there is no currency conversion. The Excel scale is the one in the "Units" menu.
 - Steps added to the CL-1 tab afterwards are not in the Excel sheet; the sheet is the summary as built.
 - A coarse grade (STD) goes with the first sub-grade of its class, so a template that splits STD-1 or STD-2 from STD-0 needs `CL_Final`.
 - No ratios, no provision requirement check against the circular: the figures are summed from the columns you choose.

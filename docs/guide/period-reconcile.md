@@ -28,7 +28,7 @@ Compares two periods of the same book (for example September and October) per ac
 ## 5. Step by step
 
 1. Open both periods as tabs.
-2. Choose Banking ▾ → "Two-period variance and CL migration…" (Ctrl+K: "reconcile"). It needs two open tabs.
+2. Choose Data ▸ Analyse ▸ Reports ▸ "Two-period variance and CL migration…" (Ctrl+K: "reconcile"). It needs two open tabs.
 3. In "Two-Period Variance & Loan CL Migration Reconciler" pick "Previous Period Tab:" and "Current Period Tab:".
 4. Pick "Primary Key (e.g. Actnum):" and "Balance Col:".
 5. Optionally pick "Optional Rate Col (Int Rate):" and "Optional Loan CL Col (CL_Status):".

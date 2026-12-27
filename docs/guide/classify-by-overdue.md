@@ -30,7 +30,7 @@ Gives every loan the classification grade its overdue period earns under Banglad
 
 ## 5. Step by step
 
-1. Open the loan tab. Choose Banking ▸ Loans & credit ▸ "Classify by overdue…" (Ctrl+K: "classify" or "overdue").
+1. Open the loan tab. Choose Data ▸ Analyse ▸ Loans & credit ▸  "Classify by overdue…" (Ctrl+K: "classify" or "overdue").
 2. Type the "Cutoff date (YYYY-MM-DD)".
 3. Under "Loan category" choose "Same for every row:" and a category, or "From the column:" and the column.
 4. Under "Overdue period" choose "Overdue-since date column:" or "Days-past-due column:" and the column.

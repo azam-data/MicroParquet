@@ -28,7 +28,7 @@ Lays out the bank's inflows (assets) and outflows (liabilities) by maturity buck
 ## 5. Step by step
 
 1. Open the asset and liability tabs.
-2. Choose Banking ▾ → "Liquidity gap ladder…" (under "Treasury & ALM"; or Ctrl+K and type "gap").
+2. Choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Liquidity gap ladder…" (or Ctrl+K and type "gap").
 3. In "Liquidity gap ladder" set the first line: the "Tab", "Counts as" (Asset / inflow, Liability / outflow, or Side column (A / L)), the "Side column" if you chose that, the "Amount" and the "Maturity date". Click "Add tab" for each further tab and set its line the same way.
 4. Choose "Bucket preset:" and type "Cutoff date (YYYY-MM-DD):".
 5. Leave "Treat a blank maturity as sight" ticked for current and savings accounts, or untick it to put them in the preset's long bucket.
@@ -124,7 +124,7 @@ Test: `guide_gap_ladder`
 ## 10. Limits and assumptions
 
 - Without "Apply behaviour profile" a deposit with no maturity date is placed wholly in the sight bucket (or the long bucket), which overstates the early outflows. With it, only the split of non-maturity deposits (volatile part in the first bucket, core part at its average maturity) changes.
-- The gap ladder has no loan prepayment (CPR), by decision: a CPR in the behaviour profile changes nothing here. A TDRR changes the ladder only when "Stress: early withdrawal (TDRR)" is ticked (it is a stress, not the base case); otherwise every term deposit stays in the bucket of its contractual maturity. With the stress on, the profile must have at least one term deposit with a TDRR above 0, or the ladder is refused. Assets are never stressed, and the total outflow does not change: the money only moves to the first bucket. Use Banking ▸ Treasury & ALM ▸ "IRRBB cash-flow ladder" (or "IRRBB (six scenarios)") when you need them.
+- The gap ladder has no loan prepayment (CPR), by decision: a CPR in the behaviour profile changes nothing here. A TDRR changes the ladder only when "Stress: early withdrawal (TDRR)" is ticked (it is a stress, not the base case); otherwise every term deposit stays in the bucket of its contractual maturity. With the stress on, the profile must have at least one term deposit with a TDRR above 0, or the ladder is refused. Assets are never stressed, and the total outflow does not change: the money only moves to the first bucket. Use Data ▸ Analyse ▸ Treasury & ALM ▸  "IRRBB cash-flow ladder" (or "IRRBB (six scenarios)") when you need them.
 - Contractual maturity only; no prepayment, rollover or off-balance-sheet items unless you add them as rows.
 - One currency at a time: filter the tabs first.
 - The limits are minimum cumulative gaps as a percentage of total assets; other limit types are not checked.

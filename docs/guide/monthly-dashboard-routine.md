@@ -11,12 +11,12 @@ The steps from "the new month's files arrived" to "the pack is in the inbox", us
 
 ## 3. How to use it
 
-1. **File ▸ Open recent project** and open last month's project. The **Sources** dialog lists every file with Found, Changed or Missing.
+1. **Projects ▸ Open recent project** and open last month's project. The **Sources** dialog lists every file with Found, Changed or Missing.
 2. Relink to this month's files: **Look in folder…** for the new folder (it relinks by file name), or **Browse…** one file at a time. A missing column is refused in words; fix the file, not the project.
 3. Press **Open**. The tabs are rebuilt on the worker.
-4. Open **Charts ▸ Dashboard**. Check the as-of date in the model's Calendar (View ▸ Calendar…); the cards and the footnotes show that month.
+4. Open **Dashboard Studio**. Check the as-of date in the model's Calendar (Data Model page); the cards and the footnotes show that month.
 5. Set the page filters you want in the pack, then press **Export…**: HTML report (answer the email question), PowerPoint and PDF, in that order if you need all three.
-6. File ▸ **Save project as…** with this month's name, so last month's stays as it was. Attach the files to the email.
+6. Projects ▸ **Save project as…** with this month's name, so last month's stays as it was. Attach the files to the email.
 
 ## 4. Example
 

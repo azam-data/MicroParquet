@@ -26,7 +26,7 @@ Adds a column that is the result of one arithmetic operation: a column plus, min
 
 ## 5. Step by step
 
-1. Open the tab and click the Calc column button on the toolbar (or Ctrl+K: "calc").
+1. Open the tab and choose Data ▸ Add Column ▸ "fx Calculated Column" (or Ctrl+K: "calc").
 2. In "Calculated column" type the "New column name".
 3. Pick the "Column" and the "Operation".
 4. Choose "A number" and type it, or choose "Another column" and pick the "Second column". The preview at the right shows the first rows.

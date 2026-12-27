@@ -33,7 +33,7 @@ Estimates the one-year change in net interest income (ΔNII) if all rates move i
 
 ## 5. Step by step
 
-1. Open the tab, then choose Banking ▾ → "Interest rate shock / ΔNII…" (Ctrl+K: "nii").
+1. Open the tab, then choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Interest rate shock / ΔNII…" (Ctrl+K: "nii").
 2. In "Interest Rate Shock / ΔNII Sensitivity Simulator" pick "Balance Col:", "Int Rate Col:", "Maturity Date Col:" and "Asset/Liability Side Col:" (or "(none: treat all rows as assets)").
 3. Type "Cutoff Date (YYYY-MM-DD):" and "Parallel Rate Shock (bps, e.g. +100, +200, -150):".
 4. Optional, under "Repricing, pass-through and floor": choose "Repricing Date Col:"; choose a "Beta file:" and its "Product Col:"; tick "Floor the shocked rate at" and type the floor in percent.

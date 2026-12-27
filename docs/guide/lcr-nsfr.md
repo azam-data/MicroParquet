@@ -25,7 +25,7 @@ Works out the Liquidity Coverage Ratio (LCR: high-quality liquid assets over net
 
 ## 5. Step by step
 
-1. Open the GL tab. Choose Banking ▸ Treasury & ALM ▸ "LCR / NSFR from GL balances…" (Ctrl+K: "lcr").
+1. Open the GL tab. Choose Data ▸ Analyse ▸ Treasury & ALM ▸  "LCR / NSFR from GL balances…" (Ctrl+K: "lcr").
 2. Choose the "Liquidity map". A yellow "Sample parameters" line says while the map is a sample.
 3. Choose the "GL code column" and the "Balance column".
 4. Choose the "Balance sign": "Debit positive, credit negative" (liabilities are negative in the trial balance; the tool turns them) or "Positive on the normal side".

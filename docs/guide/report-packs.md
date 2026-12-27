@@ -26,7 +26,7 @@ Turns a monthly report into a file. A pack names the input files it needs (slots
 
 ## 5. Step by step
 
-1. Banking ▸ Reports ▸ "Report packs…" (Ctrl+K: "Report packs").
+1. MicroParquet: Data ▸ Analyse ▸ Reports ▸ "Report packs: build and run…". Pivotry: Data ▸ View ▸ Quick Analytics ▸ "Report packs: build and run…". (Ctrl+K: "Report packs").
 2. Open a file's tab and choose "Add input slot from open tab". The slot keeps the tab's schema and steps; rename it (for example Loans).
 3. Open a result tab (a tool's result or a pivot) and choose "Add item from result tab". The item reads the slots whose tabs it was made from. "Add its table as an item" on a slot row adds the slot's own table.
 4. Rename items and sheets, and move them with the arrows. Tick "Also write a PDF" if you want one; choose the money scale and decimals.

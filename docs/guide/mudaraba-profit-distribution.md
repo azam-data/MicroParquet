@@ -30,7 +30,7 @@ The file `psr_<date>.json` holds `crr_pct`, `psr_pct` and the list of weightages
 
 ## 5. Step by step
 
-1. Open the deposit tab. Choose Banking ▸ Islamic window ▸ "Mudaraba profit distribution…" (Ctrl+K: "Mudaraba").
+1. Open the deposit tab. Choose Data ▸ Analyse ▸ Islamic window ▸ "Mudaraba profit distribution…" (Ctrl+K: "Mudaraba").
 2. Choose "Product code" and "Balance", and say whether the balance is the average of the period or a daily balance.
 3. Type "Period start" and "Period end" (YYYY-MM-DD). The days are end − start + 1.
 4. Type "Investment income of the period" and "Other investable funds".

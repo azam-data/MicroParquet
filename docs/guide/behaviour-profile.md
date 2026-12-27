@@ -27,7 +27,7 @@ Works out how much of each current and savings (non-maturity) deposit product is
 
 ## 5. Step by step
 
-1. Open the history tab. Choose Banking ▸ Treasury & ALM ▸ "Behaviour profile (core and volatile deposits)…" (or Ctrl+K and type "behaviour").
+1. Open the history tab. Choose Data ▸ Analyse ▸ Treasury & ALM ▸  "Behaviour profile (core and volatile deposits)…" (or Ctrl+K and type "behaviour").
 2. Choose the "History tab" and its "Date", "Product" and "Balance" columns, then click "Read history". One line appears for each product.
 3. Set "Look-back (months)" (120 is the guideline's 10 years), "z" (2.33) and the "Profile date (YYYY-MM-DD)" (the file's name; it starts as the last month-end). Type the "Source" of the study.
 4. For each product choose a "Category" (Retail transactional, Retail non-transactional, Wholesale), type its "Average maturity (years)" and choose the "Method": Historical minimum, Volatility, or Typed (then type the "Typed core %").

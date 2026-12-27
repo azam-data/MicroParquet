@@ -1,4 +1,4 @@
-# Saved views of a dashboard page
+# Bookmarks (saved views of a dashboard page)
 
 ## 1. What it does
 
@@ -12,14 +12,14 @@ Saves what a dashboard page's filters were showing (each page filter's picks and
 ## 3. How to use it
 
 1. On the dashboard, set the page's filters as you want them (and click a mark if needed).
-2. In the toolbar's **Views** menu, type a **View name** and choose **Save view**. Saving the same name again replaces it.
-3. To use a view, open **Views** and click its name. The view that matches the page now is ticked. The cross deletes a view.
-4. To make a view always show the newest period, tick **Follow the latest period (Year, Year-Quarter or Month-Year filters)** before saving.
+2. In the Dashboard Studio toolbar press **+ Bookmark**, type a name and press **Save**. Saving the same name again replaces it.
+3. To use it, open **Bookmarks** and click its name. The one that matches the page now is ticked. The same menu deletes a bookmark.
+4. To make a view always show the newest period, tick **Follow the latest period (Year, Year-Quarter or Month-Year slicers)** before saving.
 5. Views are saved with the page, so they are in the project file.
 
 ## 4. Example
 
-Pick Wing = Conventional and Quarter = "2026 Q4", then Save view "Conventional Q4". Move to another wing; click "Conventional Q4" and both filters return. Saved with "Follow the latest period", the Quarter filter picks the newest quarter the data lists next time.
+Pick Wing = Conventional and Quarter = "2026 Q4", then bookmark it as "Conventional Q4". Move to another wing; click "Conventional Q4" and both filters return. Saved with "Follow the latest period", the Quarter filter picks the newest quarter the data lists next time.
 
 ## 5. What it refuses and why
 

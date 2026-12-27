@@ -23,6 +23,7 @@ fn embed_guide() {
     println!("cargo:rerun-if-env-changed=CARGO_FEATURE_BANKING");
     let has_banking = std::env::var_os("CARGO_FEATURE_BANKING").is_some();
     const BANKING_GUIDES: &[&str] = &[
+        "banking-tools.md",
         "behaviour-profile.md",
         "chart-behaviour-profile.md",
         "chart-classified-trend.md",

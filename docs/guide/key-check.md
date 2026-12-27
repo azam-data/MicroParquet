@@ -12,7 +12,7 @@ Checks every link of the model and lists what a banker can fix at the source: lo
 
 ## 3. How to use it
 
-1. **Model ▸ Key check…** shows one section per link. It runs by itself when a link is made or edited, when the project opens, and when either tab's file or steps change.
+1. **Data Model ▸ Open key check…** (or Ctrl+K ▸ Model key check…) shows one section per link. It runs by itself when a link is made or edited, when the project opens, and when either tab's file or steps change.
 2. Read the counts: duplicate keys, blank lookup keys, unmatched keys, blank data keys, matched rows, lookup rows no data row uses.
 3. Choose the value column whose sum is shown beside each unmatched key (it is remembered for the link).
 4. **Show duplicates** opens a tab of the lookup rows whose key repeats, sorted by key, with a "Times" column.

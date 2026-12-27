@@ -28,7 +28,7 @@ Compares two months by product (and, if you like, segment): the balance of each 
 
 ## 5. Step by step
 
-1. Banking ▸ Treasury & ALM ▸ "MoM variance and commentary…" (Ctrl+K: "MoM variance"). It needs two open tabs.
+1. MicroParquet: Data ▸ Analyse ▸ Reports ▸ "MoM variance and commentary…". Pivotry: Data ▸ View ▸ Quick Analytics ▸ the same name. (Ctrl+K: "MoM variance".) It needs two open tabs.
 2. Choose "Previous-month tab" and "Current-month tab".
 3. Choose "Key" (and "Second key (optional)"), "Balance", and "Rate % (optional)".
 4. "Material when the balance moves by" takes an amount in the unit you choose (50 Crore is the default) "or by this share of last month" (5% is the default). A product is material when either is reached.

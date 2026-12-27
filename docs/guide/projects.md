@@ -13,12 +13,12 @@ Saves a working session: the tabs in their order, how each was built (file, step
 ## 3. How to use it
 
 1. Open your files and build the tabs.
-2. File ▸ "Save project as…" and choose a name. The default folder is `portable_data/projects/`. The file is written whole or not at all. The status bar shows "Hashing Loans.csv 40%" while the app fingerprints the files; the window stays usable.
+2. Projects ▸ "Save project as…" and choose a name. The default folder is `portable_data/projects/`. The file is written whole or not at all. The status bar shows "Hashing Loans.csv 40%" while the app fingerprints the files; the window stays usable.
 3. A tab that cannot be rebuilt (for example a SQL result tab) is listed in the dialog and left out, with the reason ("SQL result tab: save its query as a step first").
-4. Later: File ▸ "Open project…" (or "Open recent project", the last 8). The **Sources** dialog comes first, one row per file with its saved path and a status: **Found** (same size and date), **Changed** (the file is there but its size or date differs; both dates are shown) or **Missing**.
+4. Later: Projects ▸ "Open project…" (or "Open recent project", the last 8). The **Sources** dialog comes first, one row per file with its saved path and a status: **Found** (same size and date), **Changed** (the file is there but its size or date differs; both dates are shown) or **Missing**.
 5. "Browse…" relinks one file; "Look in folder…" relinks every missing file by its file name. Relinking to a different file is the monthly workflow. The file's columns are checked against the saved names: an extra column is fine; a missing one refuses that file and lists the columns.
 6. Click "Open". The tabs rebuild on the worker ("Opening 4 of 9: Gap ladder"). A tab that fails opens as a placeholder showing the reason; the others open and your recipe is kept, so saving again does not lose it.
-7. File ▸ "Save project" saves again. The window title reads "MicroParquet v1.8.0 — Month-end — Loans.csv" and a "•" marks unsaved changes. Closing, opening another project or "New project" with unsaved changes asks Save / Don't save / Cancel.
+7. Projects ▸ "Save project" (or the Save button) saves again. The window title reads "MicroParquet v1.8.0 — Month-end — Loans.csv" and a "•" marks unsaved changes. Closing, opening another project or "New project" with unsaved changes asks Save / Don't save / Cancel.
 
 ![The Sources dialog before a project opens](img/sources-dialog.png)
 ![The same, dark](img/sources-dialog-dark.png)
@@ -38,7 +38,7 @@ A project of six kinds of tab (a file, a file with steps, a join, a pivot, a gap
 
 ## 5. What it refuses and why
 
-- A project saved by a newer version: "This project was saved by a newer MicroParquet (v2). Update the app to open it." Unknown fields are ignored.
+- A project saved by a newer version is refused: "Update the app".
 - A file with a missing column: refused, with the list of columns, and the tabs built on it do not open. Nothing is guessed.
 - A second Save while one is running: "The project is being saved. Wait for it to finish."
 - **Privacy.** Treat a `.mpproj` like a macro file: it can contain filter values and SQL. Keep it out of folders the data itself may not go to.
@@ -49,9 +49,8 @@ None. A project is not a script; use "Copy as Python" on a tab, or a macro, for 
 
 ## 7. Saved in
 
-- The `.mpproj` file (JSON, `"project_version": 15`), written where you choose, with a path relative to the project so a project and its files can be moved together.
-- **Only version 15 opens.** Projects and macros saved by any earlier version are refused, not converted. To bring work forward, open the old file in the version that made it and rebuild the steps (or replay an exported step log).
-- **One file format.** Every project is written as `"project_version": 15`, with every section (model, dashboard, report) present even when empty. A file of any other version is refused with "This file was made by an older version of … and can't be opened." (or "…a newer version…, Update the app to open it."). Macro files (`.mpq.json`) carry `"format_version": 15` and follow the same rule.
+- The `.mpproj` file (JSON), written where you choose, with a path relative to the project so a project and its files can be moved together.
+- **Older files keep opening.** A project, macro or recipe saved by this release opens in every later version with nothing lost. A file from a newer version is refused: update the app. Files from earlier test builds are not opened.
 - **The model.** A project that has links, a calendar, column tags, an as-of date or measures keeps them in its `model` section. Open one on this month's files as usual: the open line also says which links are broken ("9 tabs opened; link 'Accounts → Branch master' is broken: 3 duplicate keys"), and the status bar shows "Model: 4 links · 1 broken". Relinking a lookup file to one with a duplicate key makes its link Broken. See [Links between tabs](model-links.md), [Key check](key-check.md) and [A monthly model, start to finish](monthly-model.md).
 - `settings.json`: the last 8 projects.
 - Headless: `MicroParquet --project <file> --export-dir <folder>` opens the project (no relinking: a missing or short file stops the run, naming it) and writes every tab as Parquet. If any tab fails, nothing is written.

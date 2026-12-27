@@ -12,7 +12,7 @@ The third tab of the MoM variance tool, "MoM bridge". It splits the change in in
 ## 3. How to use it
 
 1. Open last month's and this month's tables, with the same column names, balances in BDT and the rate in percent (9.5 = 9.5%).
-2. Banking ▸ Treasury & ALM ▸ "MoM variance and commentary…" ([MoM variance](mom-variance.md)): choose both tabs, the Key, the Balance and the Rate %, and Build.
+2. Open "MoM variance and commentary…" ([MoM variance](mom-variance.md)): choose both tabs, the Key, the Balance and the Rate %, and Build.
 3. Three tabs open; open **MoM bridge**.
 4. To draw it, use the chart studio's waterfall or the NII bridge template ([NII bridge chart](chart-nii-bridge.md)): every export works.
 5. The tab states the three formulas it uses. The earlier MoM variance table keeps its own (joint) mix column, so its numbers are unchanged; the two splits differ by design.

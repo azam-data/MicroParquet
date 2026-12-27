@@ -12,11 +12,11 @@ Gives every date-linked tab one calendar. Its fiscal-year start and week start a
 
 ## 3. How to use it
 
-1. **Model ▸ Calendar…** (in a project): turn the model calendar on. The week start and fiscal-year start are copied from the settings and can be changed for this project.
+1. **Data Model ▸ Calendar set-up…** (in a project; also Ctrl+K ▸ Model calendar…): turn the model calendar on. The week start and fiscal-year start are copied from the settings and can be changed for this project.
 2. For each data tab, pick its date column. It must be a Date or Datetime column: a text column is refused with the Phase 8 message (set it to Date, D/M/Y, in Schema & Ingestion).
-3. A tab "Calendar" appears: every day from 1 January of the first year to 31 December of the last year found in the linked dates, with every date part, "Month end" and "Days in month". It is made by the model; change it in Model ▸ Calendar….
+3. A tab "Calendar" appears: every day from 1 January of the first year to 31 December of the last year found in the linked dates, with every date part, "Month end" and "Days in month". It is made by the model; change it in Calendar set-up….
 4. Under each tab the dialog shows the first and last date, the number of snapshot dates and the **frequency**: Month-end (no month has more than one date) or Daily. A daily tab with months of one date lists them: "Jan–Oct 2025 have one date each; their average balances carry that date forward." A date whose row count is under half the tab's median is listed as **looks incomplete**.
-5. **Model ▸ As-of date…**: "Latest data" (the default) or a date you type (D/M/Y, 2026-11-24 or 24 Nov 2026). When tabs end on different dates the dialog says so: "Accounts ends 31 Oct 2026; GL TB ends 24 Nov 2026." The status bar shows "As of 24 Nov 2026 (latest data)".
+5. **Reporting As-Of Date** on the Data Model page (also Ctrl+K ▸ Set the as-of date…): "Latest data" (the default) or a date you type (D/M/Y, 2026-11-24 or 24 Nov 2026). When tabs end on different dates the dialog says so: "Accounts ends 31 Oct 2026; GL TB ends 24 Nov 2026." The status bar shows "As of 24 Nov 2026 (latest data)".
 6. In the pivot, chart and filter, the fields "Calendar › Month-Year", "Calendar › Fiscal year" and the rest are listed on a date-linked tab, in calendar order.
 
 ![The Calendar dialog](img/model-calendar-dialog.png)

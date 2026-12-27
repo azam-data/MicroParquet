@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-Checks a tab against a set of rules and gives each rule a pass percentage (rows that pass ÷ rows checked), then an overall score (the plain average of those percentages) rated Green, Amber or Red. A control total (the sum of a column against a GL figure you type) is a Pass or a Fail with its difference and is not in the average. For every rule that fails, the dialog lists the first 20 failing rows and can open all of them as a tab. It builds on the hygiene audit of the Banking menu, and the rules are kept in a file so the same checks run every month.
+Checks a tab against a set of rules and gives each rule a pass percentage (rows that pass ÷ rows checked), then an overall score (the plain average of those percentages) rated Green, Amber or Red. A control total (the sum of a column against a GL figure you type) is a Pass or a Fail with its difference and is not in the average. For every rule that fails, the dialog lists the first 20 failing rows and can open all of them as a tab. It builds on the hygiene audit (MicroParquet), and the rules are kept in a file so the same checks run every month.
 
 ## 2. When to use it
 
@@ -27,7 +27,7 @@ Checks a tab against a set of rules and gives each rule a pass percentage (rows 
 
 ## 5. Step by step
 
-1. Open the tab to check. Choose Edit ▸ Data checks ▸ "Data-quality scorecard…" (Ctrl+K: "data quality").
+1. Open the tab to check. MicroParquet: Data ▸ Analyse ▸ Data checks ▸ "Data-quality scorecard…". Pivotry: Data ▸ View ▸ Quick Analytics ▸ "Data-quality scorecard…" (Ctrl+K: "data quality").
 2. Open a saved rule set ("Open a rule set") or build one: choose a "Kind", the column or columns, the limits, and choose "Add rule". "Remove" deletes a rule.
 3. Set "Green from" and "Amber from" (for example 98 and 95). Below Amber is Red. Both are required in the rules file (`green_min` and `amber_min`): a file without them is refused, naming the file and the field, and no default is assumed.
 4. Name the rule set and choose "Save rule set" (`portable_data/dq_rules/<name>.json`).

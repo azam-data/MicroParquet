@@ -25,7 +25,7 @@ Converts every CSV in a folder tree to Parquet (or every Parquet to CSV) and wri
 
 ## 5. Step by step
 
-1. Choose File → "Recursive batch folder mirror…" (Ctrl+K: "batch").
+1. Choose Data ▸ Home ▸ "Batch…", or Home ▸ "Batch folder converter" (Ctrl+K: "batch").
 2. In "Recursive Folder-Tree Mirror Batch Converter" click "1. Input Root Folder..." and "2. Output Root Folder...".
 3. Choose "CSV -> Parquet" or "Parquet -> CSV".
 4. Choose "Smart Safe Auto-Detect (Locks Leading Zeros to Utf8)" or "Apply Saved .schema.json Template" and "Pick .schema.json...".
@@ -74,4 +74,4 @@ Test: `guide_batch`
 
 - Files that fail are logged as ERROR and the batch continues; check the log.
 - One schema strategy for the whole run.
-- The Parquet compression follows the Export menu setting (Archive or Power BI).
+- The Parquet compression follows the last choice made under Data ▸ Share ▸ Export table (archive or Power BI).

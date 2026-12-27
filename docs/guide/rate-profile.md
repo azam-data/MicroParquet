@@ -28,7 +28,7 @@ Puts an interest-rate column (in percent) into bands such as "8%–9%". It gives
 
 ## 5. Step by step
 
-1. Open a tab with the data, then choose Banking ▾ → "Rate profile (rate bands)…" (or Ctrl+K and type "rate band").
+1. Open a tab with the data, then choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Rate profile (rate bands)…" (or Ctrl+K and type "rate band").
 2. In "Rate profile: put a rate column into bands", pick "Rate column (percent):".
 3. Pick a "Preset:" or choose "Fixed width" (fill "Start %", "End %", "Step %") or "Custom edges" (type "Edges (%):", for example 0, 5, 7, 9, 12).
 4. Under "A rate on a band's edge goes to:" choose "the lower band: (a, b], so 9.00 falls in 8%–9%" or "the upper band: [a, b), so 9.00 falls in 9%–10%".

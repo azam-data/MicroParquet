@@ -24,7 +24,7 @@ Replaces every line break inside a text value (a Remarks or address cell that th
 ## 5. Step by step
 
 1. Open the tab. If the status bar shows the chip "⚠ N line breaks · Details", click "Replace with spaces" beside it (or open "Details" and click it there). The chip is never cut or left out, whatever the window size or the length of the last message; it is the last message that is cut (hover for the full text), so the list and the "Replace with spaces" action are always one click away. The step "Clean line breaks" is added for all text columns; the chip then turns grey and reads "N line breaks cleaned (step 1) · Details".
-2. To choose columns, use Edit ▸ "Clean line breaks…" (or Ctrl+K and type "line breaks"). In "Clean line breaks" choose "All text columns" or "Only these columns:" and tick them. Tick "Trim spaces on all text values" if the spaces at the ends of values without a line break should go too (it is off here by default). Then click "Clean line breaks".
+2. To choose columns, choose Data ▸ Transform ▸ "Clean line breaks" (or Ctrl+K and type "line breaks"). In "Clean line breaks" choose "All text columns" or "Only these columns:" and tick them. Tick "Trim spaces on all text values" if the spaces at the ends of values without a line break should go too (it is off here by default). Then click "Clean line breaks".
 3. To change it later, click the step in the Steps panel: its buttons appear in one row (Edit, Move up, Move down, Turn off, Duplicate, and Delete at the right end, which asks first; each has a tooltip). Click Edit. Undo (Ctrl+Z) takes the step away and the note comes back.
 4. Export as usual. The step is recorded, so a saved macro and a batch run repeat it.
 

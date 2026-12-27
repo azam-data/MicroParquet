@@ -28,7 +28,7 @@ Shows how classified-loan grades moved between two month-ends: rows are last mon
 ## 5. Step by step
 
 1. Open both months as tabs (previous month first is convenient).
-2. Choose Banking ▾ → "CL migration matrix…" (under the heading "Loans & credit"; or Ctrl+K and type "migration"). It needs two open tabs.
+2. Choose Data ▸ Analyse ▸ Loans & credit ▸ "CL migration matrix…" (or Ctrl+K and type "migration"). It needs two open tabs.
 3. In "CL migration matrix" choose "Previous-month tab:" and "Current-month tab:".
 4. Choose "Account key:", "Balance:" and "CL status:" (only columns that both tabs have are offered) and, if you want it, "Segment (optional):".
 5. Choose "Show:" "Balance (BDT)" or "Number of accounts". Choose "Balance basis:" "Previous month (default)" or "Current month" (see section 6), and tick "As % of the previous grade's row total" for shares.

@@ -24,12 +24,12 @@ Puts text values in the order a bank reads them, not the order of the alphabet. 
 
 ## 5. Step by step
 
-1. View ▸ "Custom sort lists" (or Ctrl+K: "custom sort lists"). Click "New list".
+1. Settings ▸ "Sort lists" (or Ctrl+K: "custom sort lists"). Click "+ New list".
 2. Type the Name. Add values with "Add value", or paste one per line in "Add several values" and click "Add these lines". "Move up", "Move down" and the cross change the order.
 3. Or open a file, choose a column in "Fill from column" and click "Fill from column": its distinct values arrive in natural order, ready to reorder.
 4. Click "Save list". "Rename" changes the name of the selected list; "Delete" asks first.
 5. In Sort, each level has an "Order" choice: Natural, one of your lists, or Tenor. "Lowest first" follows the list; "Highest first" reverses it.
-6. In the Pivot builder, open the "…" menu of a field in Rows or Columns and choose "Order: Natural / <list> / Tenor / By value".
+6. On the Pivots page, click a field in Rows or Columns and choose "Order: Natural / <list> / Tenor / By value".
 
 ## 6. What you get
 
@@ -96,6 +96,6 @@ Test: `guide_custom_sort_lists`
 - A number without a unit ("5") is not a tenor.
 - In the pivot, "By value" orders the rows by the first value field, high to low, and applies to Rows only.
 - A list matches whole values after trimming spaces; it does not match parts of a value.
-- **Calendar** ranks month names (short and long, any case), day names, Q1–Q4, FQ1–FQ4, W01–W54, "Aug 2026", "2026 Q1" and "FY2026"/"FY2026-27". Day names follow the week start of View ▸ Calendar… (copied into the step): with a Saturday start, Mon, Sat, Fri sorts as Sat, Mon, Fri. See [Calendar settings](calendar-settings.md).
+- **Calendar** ranks month names (short and long, any case), day names, Q1–Q4, FQ1–FQ4, W01–W54, "Aug 2026", "2026 Q1" and "FY2026"/"FY2026-27". Day names follow the week start of Settings ▸ Calendar (copied into the step): with a Saturday start, Mon, Sat, Fri sorts as Sat, Mon, Fri. See [Calendar settings](calendar-settings.md).
 - **Ranges** ranks a label by its first number and its unit (%, Thousand, Lakh, Million, Crore, days, months, years): "Below x" first, an exact "x" before a range that starts at x, "Above x" after the ranges, then "No rate" and anything it cannot read, in natural order. "10%–11%, No rate, 0%, 8%–9%, > 15%, Below 0%" sorts as Below 0%, 0%, 8%–9%, 10%–11%, > 15%, No rate. A column of plain numbers is not Ranges.
 - A pivot, chart or sort picks Calendar or Ranges by itself when a field is added and every label reads (a Split date column states its own order), and stores the choice. Existing pivots, charts and sorts are never re-ordered. "Calendar" and "ranges" are built-in names: a list cannot use them.

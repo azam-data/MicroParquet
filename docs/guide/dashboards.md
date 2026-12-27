@@ -12,9 +12,9 @@ A dashboard is one or more pages of charts, pivots and KPI cards that read the t
 
 ## 3. How to use it
 
-1. Save or open a project first. A dashboard belongs to a project; outside one the Dashboard view says "Dashboards belong to a project. Save or open a project first."
-2. Click **Dashboard** on the left rail (or Ctrl+K, "Dashboard"). The dashboard is a view of its own, beside Report, Data and Model, and has no tab strip.
-3. The Card Inspector on the right adds cards: **+ KPI Metric Card**, **+ KPI from a column…**, **+ Picture** (PNG or JPEG, kept in the project, made smaller than 1600 px on its longest side), **+ Bar Chart Card** (an open visual or pivot) and **+ Dynamic Narrative Card** (a text box: size, bold, left, centre or right). A new page uses the **12-column grid**: drag a card's corner, or use the Inspector's **Width (Grid Columns)** and **Height (Pixels)** sliders; drag a card by its title to move it. **16:9 / 16:10 / 4:3** set the page shape.
+1. Save or open a project first. A dashboard belongs to a project; outside one Dashboard Studio says "Dashboards belong to a project. Save or open a project first."
+2. Click **Dashboard Studio** on the rail at the left (or Ctrl+K, "Dashboard").
+3. The Card Inspector on the right adds cards: **+ KPI Metric Card**, **+ KPI from a column…**, **+ Picture** (PNG or JPEG, kept in the project, made smaller than 1600 px on its longest side), **+ Bar Chart Card** and **+ Pivot Table Card** (an open visual or pivot) and **+ Dynamic Narrative Card** (a text box: size, bold, left, centre or right). A new page uses the **12-column grid**: drag a card's corner, or use the Inspector's **Width (Grid Columns)** and **Height (Pixels)** sliders; drag a card by its title to move it. **16:9 / 16:10 / 4:3** set the page shape.
 4. Right-click a card and choose **Open source** to go to the chart, pivot or table it reads. Point to a card for its buttons: **Immune** (page filters leave it alone), **Focus** (the card alone, Esc to go back) and **✕** (remove). The tab it reads is not touched.
 5. **+ Page** in the pages column makes another page; right-click a page to rename, duplicate, move or delete it.
 6. A pivot card has "Item unit" in the Inspector (Crore, Lakh, Million, Thousand or Absolute). Crore is the default; counts and shares keep their own form.

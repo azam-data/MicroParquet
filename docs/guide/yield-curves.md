@@ -26,7 +26,7 @@ Keeps the treasury yield curves by date, one file per curve in `portable_data/cu
 
 ## 5. Step by step
 
-1. Choose Banking ▾ → "Yield curves (dated FTP curves)…" (under "Treasury & ALM"; or Ctrl+K and type "curves"). It also opens from the "Yield curves…" button of the FTP dialog.
+1. Choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Yield curves (dated FTP curves)…" (or Ctrl+K and type "curves"). It also opens from the "Yield curves…" button of the FTP dialog.
 2. The list on the left shows the curves, newest first, with their currency and number of points; click one to edit it. Files that cannot be used are listed under it in red with the reason.
 3. To make a new curve click "New curve", type the "Date (YYYY-MM-DD):", "Currency:" and "Source:", and fill the points ("Add point" adds a row; the cross removes one).
 4. To import, click "Import CSV…" and choose the file; its points replace the points in the editor. Set the date, then save.

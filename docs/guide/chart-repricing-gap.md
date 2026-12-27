@@ -23,7 +23,7 @@ Shows where repricing risk sits: the gap of each repricing bucket as a column (b
 
 ## 5. Step by step
 
-1. Open the result tab of the tool (below), then choose Charts ▸ "Chart this result" (or Charts ▸ New chart ▸ "Banking templates" and the card). The chart's own table opens as a tab when the chart needs numbers the tab does not hold as columns. Tool: ΔNII repricing summary.
+1. Open the result tab of the tool (below), then choose Data ▸ View ▸ "Chart this result" (or Visuals Studio ▸ + New Visual ▸ All charts ▸ "Banking templates" and the card). The chart's own table opens as a tab when the chart needs numbers the tab does not hold as columns. Tool: ΔNII repricing summary.
 2. Change anything you like in the studio (type, order, scale, titles, reference lines); a takeaway you type replaces the finding as the title.
 3. Export to HTML (a page that works offline), Export to Excel (a native chart beside the numbers) or Copy as Python from the buttons under the chart; a report pack can carry the chart too.
 

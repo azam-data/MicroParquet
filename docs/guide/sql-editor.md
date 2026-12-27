@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on the table of the active tab. The table is called `self`. Inside a project, every table linked in the Model can be read by its tab name too, for example `FROM "Branch master"` (double quotes when the name has spaces); a table that is not linked is not offered, and a missing one is refused in plain words. While you type, a box suggests keywords, table names and columns. "Run Query" shows the first rows on the right; a good query becomes a step ("SQL Query Transform") of the tab, or opens its result in a new tab. (The old SQL tab of the right panel was removed in v6 P2.)
+A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on the table of the active tab. The table is called `self`. Inside a project, every table linked in the Model can be read by its tab name too, for example `FROM "Branch master"` (double quotes when the name has spaces); a table that is not linked is not offered, and a missing one is refused in plain words. While you type, a box suggests keywords, table names and columns. "Run Query" shows the first rows on the right; a good query becomes a step ("SQL Query Transform") of the tab, or opens its result in a new tab. 
 
 ## 2. When to use it
 
@@ -30,6 +30,11 @@ A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on
 3. "▶ Run Query" (Ctrl+Enter) shows the result on the right, with the row count and the time.
 4. "Save as Step" adds it as the next step of this tab; "Open Result in New Tab" opens the result in a new tab.
 5. If the query is wrong, a red box on the right shows the message and no step is added.
+
+**Saved code and nicknames**
+
+- The list under "Saved code" has New, Save, Rename and Delete. Queries are kept in the project file.
+- Give a table a nickname (Columns and types, or right-click the table ▸ Nickname…) and use it as the table's name in SQL. No link in the Model is needed.
 
 ## 6. What you get
 

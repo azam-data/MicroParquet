@@ -13,7 +13,7 @@ Adds four choices to any time value in a pivot or chart: the **window** (the cel
 ## 3. How to use it
 
 1. Link the tab's date column and check the as-of date ([Shared calendar](model-calendar.md)). Every "to date" window is read up to the as-of date.
-2. In the Pivot dialog, on a value of a date-linked tab, press **Time** on its chip. Four rows of choices open: Window, Shift, Show, Partial period. Difference and % change are greyed until you choose a shift.
+2. On the Pivots page, on a value of a date-linked tab, press **Time** on its chip. Four rows of choices open: Window, Shift, Show, Partial period. Difference and % change are greyed until you choose a shift.
 3. For **Period**, put a Calendar field that names one period in Rows or Columns: Year, Year-Quarter, Month-Year, Week starting, Date or Fiscal year. Each cell's period is that field's.
 4. For MTD, QTD or YTD no such field is needed: the anchor is the as-of date. With a period field the anchor is the end of the cell's period (capped at the as-of date).
 5. In the chart studio the same four choices are rows under the aggregation.
