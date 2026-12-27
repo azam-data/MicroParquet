@@ -25,7 +25,7 @@ Draws the liquidity gap ladder the way ALCO reads it: net gap columns by maturit
 
 ## 5. Step by step
 
-1. Open the result tab of the tool (below), then choose Data ▸ View ▸ "Chart this result" (or Visuals Studio ▸ + New Visual ▸ More charts… ▸ All charts ▸ "Banking templates" and the card). The chart's own table opens as a tab when the chart needs numbers the tab does not hold as columns. Tool: Liquidity gap ladder.
+1. Open the result tab of the tool (below), then choose Data ▸ View ▸ "Chart this result" (or Visuals Studio ▸ More charts… ▸ All charts ▸ "Banking templates" and the card). The chart's own table opens as a tab when the chart needs numbers the tab does not hold as columns. Tool: Liquidity gap ladder.
 2. Look at the red ring and its label (if there is one) and the tick it names.
 3. Change anything you like in the studio (type, order, scale, titles, reference lines); a takeaway you type replaces the finding as the title.
 4. Export to HTML (a page that works offline), Export to Excel (a native chart beside the numbers) or Copy as Python from the buttons under the chart; a report pack can carry the chart too.
