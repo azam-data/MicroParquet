@@ -1,0 +1,379 @@
+{
+ "$schema": "https://vega.github.io/schema/vega/v5.json",
+ "usermeta": {
+  "information": {
+   "name": "Violin plot",
+   "description": "How the values of each group are spread: wide where there are many, narrow where there are few.",
+   "author": "Andrzej Leszkiewicz"
+  },
+  "license": "MIT, © 2024 Andrzej Leszkiewicz",
+  "source": "https://github.com/avatorl/Deneb-Vega-Templates/blob/main/distribution/violin-plot.deneb-template.json",
+  "deneb": {
+   "provider": "vega"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Group",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Value",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": true
+ },
+ "config": {},
+ "description": "Distribution - Violin Plot. To show multiple distributions.",
+ "padding": 15,
+ "autosize": "fit",
+ "background": "white",
+ "signals": [
+  {
+   "name": "width",
+   "value": 400,
+   "update": "containerSize()[0]-30"
+  },
+  {
+   "name": "height",
+   "value": 400,
+   "update": "containerSize()[1]-30"
+  },
+  {
+   "name": "titleText",
+   "value": "Violin Plot"
+  },
+  {
+   "name": "subTitleText",
+   "value": "To show complex distribution"
+  },
+  {
+   "name": "titleOffset",
+   "description": "Blank space between the subtitle and the chart, px",
+   "value": 20
+  },
+  {
+   "name": "subtitlePadding",
+   "description": "Blank space between the title and the subtitle, px",
+   "value": 10
+  },
+  {
+   "name": "subtitleFontSize",
+   "value": 16
+  },
+  {
+   "name": "titleColor",
+   "value": "#333333"
+  },
+  {
+   "name": "barColor1",
+   "init": "pbiColor(0)"
+  },
+  {
+   "name": "barColor2",
+   "init": "pbiColor(2)"
+  },
+  {
+   "name": "labelColor",
+   "value": "#666666"
+  },
+  {
+   "name": "titleFontSize",
+   "value": 24
+  },
+  {
+   "name": "labelFontSize",
+   "value": 24
+  },
+  {
+   "name": "labelOffset",
+   "value": 5
+  },
+  {
+   "name": "boxWidth",
+   "init": "50"
+  }
+ ],
+ "data": [
+  {
+   "name": "dataset"
+  },
+  {
+   "name": "density",
+   "source": "dataset",
+   "transform": [
+    {
+     "type": "kde",
+     "field": "__1__",
+     "groupby": [
+      "__0__"
+     ],
+     "bandwidth": {
+      "signal": "0"
+     },
+     "extent": {
+      "signal": "true ? null : [2000, 6500]"
+     }
+    }
+   ]
+  },
+  {
+   "name": "stats",
+   "source": "dataset",
+   "transform": [
+    {
+     "type": "aggregate",
+     "groupby": [
+      "__0__"
+     ],
+     "fields": [
+      "__1__",
+      "__1__",
+      "__1__"
+     ],
+     "ops": [
+      "q1",
+      "median",
+      "q3"
+     ],
+     "as": [
+      "q1",
+      "median",
+      "q3"
+     ]
+    }
+   ]
+  }
+ ],
+ "title": {
+  "text": {
+   "signal": "titleText"
+  },
+  "anchor": "start",
+  "offset": {
+   "signal": "titleOffset"
+  },
+  "color": {
+   "signal": "titleColor"
+  },
+  "fontSize": {
+   "signal": "titleFontSize"
+  },
+  "subtitle": {
+   "signal": "subTitleText"
+  },
+  "subtitlePadding": {
+   "signal": "subtitlePadding"
+  },
+  "subtitleFontSize": {
+   "signal": "subtitleFontSize"
+  }
+ },
+ "scales": [
+  {
+   "name": "layout",
+   "type": "band",
+   "range": "height",
+   "domain": {
+    "data": "dataset",
+    "field": "__0__"
+   }
+  },
+  {
+   "name": "xscale",
+   "type": "linear",
+   "range": "width",
+   "round": true,
+   "domain": {
+    "data": "dataset",
+    "field": "__1__"
+   },
+   "zero": false,
+   "nice": true
+  },
+  {
+   "name": "hscale",
+   "type": "linear",
+   "range": [
+    0,
+    {
+     "signal": "boxWidth"
+    }
+   ],
+   "domain": {
+    "data": "density",
+    "field": "density"
+   }
+  },
+  {
+   "name": "color",
+   "type": "ordinal",
+   "domain": {
+    "data": "dataset",
+    "field": "__0__"
+   },
+   "range": [
+    {
+     "signal": "barColor1"
+    }
+   ]
+  }
+ ],
+ "axes": [
+  {
+   "orient": "bottom",
+   "scale": "xscale",
+   "domain": false,
+   "labelColor": {
+    "signal": "labelColor"
+   },
+   "zindex": 1
+  },
+  {
+   "orient": "left",
+   "scale": "layout",
+   "domain": false,
+   "ticks": false,
+   "labelFontSize": {
+    "signal": "labelFontSize"
+   },
+   "labelColor": {
+    "signal": "labelColor"
+   },
+   "zindex": 1
+  }
+ ],
+ "marks": [
+  {
+   "type": "group",
+   "from": {
+    "facet": {
+     "data": "density",
+     "name": "violin",
+     "groupby": "__0__"
+    }
+   },
+   "encode": {
+    "enter": {
+     "yc": {
+      "scale": "layout",
+      "field": "__0__",
+      "band": 0.5
+     },
+     "height": {
+      "signal": "boxWidth"
+     },
+     "width": {
+      "signal": "width"
+     }
+    }
+   },
+   "data": [
+    {
+     "name": "summary",
+     "source": "stats",
+     "transform": [
+      {
+       "type": "filter",
+       "expr": "datum['__0__'] === parent['__0__']"
+      }
+     ]
+    }
+   ],
+   "marks": [
+    {
+     "type": "area",
+     "from": {
+      "data": "violin"
+     },
+     "encode": {
+      "enter": {
+       "fill": {
+        "scale": "color",
+        "field": {
+         "parent": "__0__"
+        }
+       }
+      },
+      "update": {
+       "x": {
+        "scale": "xscale",
+        "field": "value"
+       },
+       "yc": {
+        "signal": "boxWidth / 2"
+       },
+       "height": {
+        "scale": "hscale",
+        "field": "density"
+       }
+      }
+     }
+    },
+    {
+     "type": "rect",
+     "from": {
+      "data": "summary"
+     },
+     "encode": {
+      "enter": {
+       "fill": {
+        "value": "black"
+       },
+       "height": {
+        "value": 1
+       }
+      },
+      "update": {
+       "x": {
+        "scale": "xscale",
+        "field": "q1"
+       },
+       "x2": {
+        "scale": "xscale",
+        "field": "q3"
+       },
+       "yc": {
+        "signal": "boxWidth / 2"
+       }
+      }
+     }
+    },
+    {
+     "type": "rect",
+     "from": {
+      "data": "summary"
+     },
+     "encode": {
+      "enter": {
+       "fill": {
+        "value": "black"
+       },
+       "width": {
+        "value": 2
+       },
+       "height": {
+        "value": 10
+       }
+      },
+      "update": {
+       "x": {
+        "scale": "xscale",
+        "field": "median"
+       },
+       "yc": {
+        "signal": "boxWidth / 2"
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

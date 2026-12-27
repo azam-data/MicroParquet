@@ -1,0 +1,110 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "Parallel coordinates",
+   "description": "A line for each item across several measures. Each measure has its own scale, from its lowest value to its highest.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Measure",
+    "description": "The positions along the bottom",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Item",
+    "description": "A line for each",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "Value",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": false
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 300,
+ "transform": [
+  {
+   "joinaggregate": [
+    {
+     "op": "min",
+     "field": "__2__",
+     "as": "low"
+    },
+    {
+     "op": "max",
+     "field": "__2__",
+     "as": "high"
+    }
+   ],
+   "groupby": [
+    "__0__"
+   ]
+  },
+  {
+   "calculate": "datum.high > datum.low ? (datum['__2__'] - datum.low) / (datum.high - datum.low) : 0.5",
+   "as": "place"
+  }
+ ],
+ "mark": {
+  "type": "line",
+  "point": true
+ },
+ "encoding": {
+  "x": {
+   "field": "__0__",
+   "type": "nominal",
+   "axis": {
+    "title": null,
+    "labelAngle": 0,
+    "grid": true
+   }
+  },
+  "y": {
+   "field": "place",
+   "type": "quantitative",
+   "axis": {
+    "title": "From lowest to highest",
+    "values": [
+     0,
+     1
+    ],
+    "labelExpr": "datum.value == 0 ? 'Lowest' : 'Highest'"
+   }
+  },
+  "color": {
+   "field": "__1__",
+   "type": "nominal"
+  },
+  "tooltip": [
+   {
+    "field": "__0__",
+    "type": "nominal"
+   },
+   {
+    "field": "__1__",
+    "type": "nominal"
+   },
+   {
+    "field": "__2__",
+    "type": "quantitative"
+   }
+  ]
+ }
+}

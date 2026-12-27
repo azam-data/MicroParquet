@@ -134,6 +134,8 @@ pub struct SavedExtendedChart {
     pub map: String,
     /// The data tab the chart reads, by project key (R3).
     pub tab: String,
+    /// The recipe of a chart of the "Recipe" form, with its columns; the columns above are blank then.
+    pub recipe: Option<crate::recipes::RecipeUse>,
 }
 
 impl SavedExtendedChart {

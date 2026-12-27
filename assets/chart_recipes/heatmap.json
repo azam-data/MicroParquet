@@ -1,0 +1,65 @@
+{
+ "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+ "usermeta": {
+  "information": {
+   "name": "Heatmap",
+   "description": "Two groupings as rows and columns; the darker the cell, the larger the amount.",
+   "author": "Pivotry"
+  },
+  "deneb": {
+   "provider": "vegaLite"
+  },
+  "dataset": [
+   {
+    "key": "__0__",
+    "name": "Across",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__1__",
+    "name": "Down",
+    "description": "",
+    "type": "text",
+    "kind": "column"
+   },
+   {
+    "key": "__2__",
+    "name": "Amount",
+    "description": "",
+    "type": "numeric",
+    "kind": "column"
+   }
+  ],
+  "every_row": false
+ },
+ "data": {
+  "name": "dataset"
+ },
+ "width": 520,
+ "height": 300,
+ "mark": "rect",
+ "encoding": {
+  "x": {
+   "field": "__0__",
+   "type": "nominal",
+   "axis": {
+    "title": null,
+    "labelAngle": 0,
+    "orient": "top"
+   }
+  },
+  "y": {
+   "field": "__1__",
+   "type": "nominal",
+   "axis": {
+    "title": null
+   }
+  },
+  "color": {
+   "field": "__2__",
+   "type": "quantitative"
+  }
+ }
+}

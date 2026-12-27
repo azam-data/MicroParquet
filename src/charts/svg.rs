@@ -53,6 +53,17 @@ pub fn layout_svg(l: &ChartLayout, alt: &str) -> String {
                 let c = paint(*fill);
                 let _ = write!(o, "<path d=\"{d}\" fill=\"{c}\" stroke=\"{c}\" stroke-width=\"0.3\"/>");
             }
+            Prim::Flat { tris, outline, fill } => {
+                let shapes: Vec<&[Pos2]> = if outline.is_empty() { tris.iter().map(|t| t.as_slice()).collect() } else { outline.iter().map(|r| r.as_slice()).collect() };
+                let mut d = String::new();
+                for s in shapes {
+                    for (i, p) in s.iter().enumerate() {
+                        let _ = write!(d, "{}{} {}", if i == 0 { 'M' } else { 'L' }, n(p.x), n(p.y));
+                    }
+                    d.push('Z');
+                }
+                let _ = write!(o, "<path d=\"{d}\" fill=\"{}\"/>", paint(*fill));
+            }
             Prim::Circle { c, r, fill, ring } => {
                 if let Some((w, col)) = ring {
                     let _ = write!(o, "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\"/>", n(c.x), n(c.y), n(*r + *w), paint(*col));
@@ -74,8 +85,8 @@ pub fn layout_svg(l: &ChartLayout, alt: &str) -> String {
             Face::Regular => "",
         };
         if t.angle != 0.0 {
-            // an angled category label: it ends at the right of its box and runs up to the right
-            let p = Pos2::new(t.rect.left(), t.rect.bottom());
+            let size = t.turned_size();
+            let p = t.turned_base(size.x, size.y);
             let _ = write!(o, "<text x=\"{x}\" y=\"{y}\" font-size=\"{}\" fill=\"{}\"{weight} transform=\"rotate({} {x} {y})\">{}</text>", n(t.pt), paint(t.colour), n(t.angle.to_degrees()), esc(&t.text), x = n(p.x), y = n(p.y));
             continue;
         }

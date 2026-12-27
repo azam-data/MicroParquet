@@ -12,6 +12,7 @@ use micro_parquet::measures::*;
 use micro_parquet::model::*;
 use micro_parquet::models::*;
 use micro_parquet::project::*;
+use micro_parquet::recipes::{RecipeField, RecipePick, RecipeUse, Takes};
 use micro_parquet::report_studio::*;
 use micro_parquet::saved_code::{CodeCell, CodeKind, SavedCode};
 use micro_parquet::charts::data::ChartData;
@@ -119,10 +120,18 @@ fn picture() -> ImageSpec {
     ImageSpec { name: "logo.png".into(), png_b64: "aGk=".into(), w: 1, h: 1, file: "logo.png".into() }
 }
 
+fn chart_recipe() -> RecipeUse {
+    let field = |key: &str, takes: Takes| RecipeField { key: key.into(), label: "Group".into(), about: "Any column".into(), takes, total: takes == Takes::Number, optional: takes == Takes::Date };
+    RecipeUse {
+        name: "Bars".into(), author: "A".into(), licence: "MIT".into(), text: "{\"mark\":\"bar\"}".into(), fields: vec![field("a", Takes::Any), field("b", Takes::Number), field("c", Takes::Date)], every_row: true,
+        picks: vec![RecipePick { field: "a".into(), column: "Branch".into(), total: false }, RecipePick { field: "b".into(), column: "Balance".into(), total: true }],
+    }
+}
+
 fn extended() -> SavedExtendedChart {
     SavedExtendedChart {
         id: "x1".into(), title: "Pace".into(), kind: "Gauge".into(), cat_col: "Branch".into(), val_col: "Balance".into(), val2_col: "Rate".into(), date_col: "Open Date".into(), end_col: "Maturity".into(),
-        level2_col: "Wing".into(), target_col: "Limit".into(), target: Some(7.5), rate_cols: vec!["Rate".into()], weight_col: "Balance".into(), top_n: Some(10), months_ahead: Some(9), map: "bangladesh_divisions".into(), tab: "loans".into(),
+        level2_col: "Wing".into(), target_col: "Limit".into(), target: Some(7.5), rate_cols: vec!["Rate".into()], weight_col: "Balance".into(), top_n: Some(10), months_ahead: Some(9), map: "bangladesh_divisions".into(), tab: "loans".into(), recipe: Some(chart_recipe()),
     }
 }
 

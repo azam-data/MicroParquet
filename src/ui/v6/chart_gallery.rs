@@ -79,6 +79,7 @@ pub const GROUPS: &[(&str, &[Item])] = &[
     ("Do two things move together?", &[Item::Chart("scatter"), Item::Chart("bubble")]),
     ("One number", &[Item::Form(Form::Gauge)]),
     ("Maps", &[Item::Form(Form::ChoroplethMap), Item::Form(Form::FlowMap)]),
+    ("Charts from a recipe", &[Item::Form(Form::Recipe)]),
 ];
 
 /// The picture of a form that has no drawn thumbnail.
@@ -108,6 +109,7 @@ fn form_icon(f: Form) -> &'static str {
         Form::Marimekko => ph::COLUMNS,
         Form::Arc => ph::RAINBOW,
         Form::FlowMap => ph::PATH,
+        Form::Recipe => ph::SCROLL,
     }
 }
 
@@ -358,6 +360,12 @@ impl MicroParquetApp {
             self.activate_panel6(micro_parquet::shell6::Panel6::Visuals);
             // these forms are built in Visuals, not in the chart dialog
             self.chart_builder_next = false;
+            if kind == Form::Recipe {
+                // the list of recipes takes this window's place
+                self.active_tool = ActiveToolModal::ChartRecipes;
+                self.chart_gallery.rects = rects;
+                return ModalOutcome { close: false, step: None };
+            }
             close = true;
         }
         #[cfg(feature = "banking")]

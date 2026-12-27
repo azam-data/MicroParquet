@@ -165,6 +165,8 @@ pub enum ActiveToolModal {
     SplitDate,
     /// New chart: the chart gallery (Phase 7 C2).
     ChartGallery,
+    /// The list of chart recipes (`ui/v6/chart_recipes.rs`).
+    ChartRecipes,
     /// U3: the chart studio as a dialog of its own (like the pivot builder), never the side panel.
     ChartBuilder,
     /// Charts ▸ Save chart (Phase 7 C2).

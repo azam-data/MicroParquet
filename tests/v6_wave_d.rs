@@ -365,7 +365,7 @@ fn every_form_is_drawn_at_any_size_and_goes_into_every_file() {
                 let points = l.prims.iter().flat_map(|p| match p {
                     Prim::Rect { rect, .. } => vec![rect.min, rect.max],
                     Prim::Line { a, b, .. } => vec![*a, *b],
-                    Prim::Tris { tris, .. } => tris.iter().flatten().copied().collect(),
+                    Prim::Tris { tris, .. } | Prim::Flat { tris, .. } => tris.iter().flatten().copied().collect(),
                     Prim::Circle { c, .. } | Prim::Outline { c, .. } => vec![*c],
                     Prim::Image { .. } => vec![],
                 });

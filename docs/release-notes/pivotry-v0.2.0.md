@@ -17,6 +17,7 @@ From this version on, saved projects and macros keep opening: every later Pivotr
 - **Plain numbers.** One place decides every number format and unit; interest-rate columns always average weighted by balance.
 - A **Paste** button for tables from the clipboard.
 - **11 more charts** in Visuals ▸ More charts and maps: Lollipop, Dot Plot, Spine, Bump, Surplus and Deficit, Fan Chart, Dot Strip, Beeswarm, Marimekko, Arc and Flow Map. New offline maps: the 64 districts of Bangladesh and the countries of the world.
+- **Chart recipes.** Visuals ▸ More charts ▸ Pick a recipe: 16 ready-made ones (Sankey, violin, heatmap, bubbles and more), or open your own, written in Vega or Vega-Lite as in Deneb for Power BI. They are drawn inside the app, offline. A recipe can't use the internet, open files or run programs, and one that needs something the app doesn't have says what is missing.
 
 ## Download
 

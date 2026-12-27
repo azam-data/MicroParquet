@@ -153,7 +153,12 @@ pub fn draw_layout(layer: &PdfLayerReference, fonts: &ChartPdfFonts, l: &ChartLa
                 layer.set_outline_thickness(*w);
                 layer.add_line(Line { points: vec![(at(*a), false), (at(*b), false)], is_closed: false });
             }
-            Prim::Tris { tris, fill } => {
+            Prim::Flat { outline, fill, .. } if !outline.is_empty() => {
+                layer.set_fill_color(rgb(*fill, surface));
+                let rings = outline.iter().map(|r| r.iter().map(|p| (at(*p), false)).collect()).collect();
+                layer.add_polygon(Polygon { rings, mode: path::PaintMode::Fill, winding_order: path::WindingOrder::NonZero });
+            }
+            Prim::Tris { tris, fill } | Prim::Flat { tris, fill, .. } => {
                 // a hairline in the fill's own colour closes the seams between neighbouring triangles
                 layer.set_outline_color(rgb(*fill, surface));
                 layer.set_outline_thickness(0.3);
@@ -184,12 +189,9 @@ pub fn draw_layout(layer: &PdfLayerReference, fonts: &ChartPdfFonts, l: &ChartLa
         };
         layer.set_fill_color(rgb(t.colour, surface));
         if t.angle != 0.0 {
-            // an angled category label: written along its slope from its start
-            let w = measure.size(&t.text, t.pt, false).x;
-            let (sn, cs) = ((-t.angle).sin(), (-t.angle).cos());
-            let top_left = Pos2::new(t.rect.left(), t.rect.top() + w * sn);
-            let base = Pos2::new(top_left.x + t.pt * 0.95 * sn, top_left.y + t.pt * 0.95 * cs);
-            let p = at(base);
+            // a turned text: written along its slope from its start
+            let size = measure.size(&t.text, t.pt, t.face != super::layout::Face::Regular);
+            let p = at(t.turned_base(size.x, size.y));
             layer.begin_text_section();
             layer.set_font(font, t.pt);
             layer.set_text_matrix(TextMatrix::TranslateRotate(p.x, p.y, (-t.angle).to_degrees()));
