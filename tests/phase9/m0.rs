@@ -89,10 +89,10 @@ fn m0_a_product_master_keyed_by_wing_and_product_code_links_and_a_second_row_mak
     let times: Vec<i64> = (0..2).map(|i| df.column("Times").expect("t").get(i).expect("v").extract::<i64>().expect("n")).collect();
     assert_eq!(times, [2, 2]);
     // what a lookup field would say
-    assert_eq!(broken_message("Product master", &c.status()), "'Product master' has 1 duplicate key. Open Model \u{25b8} Key check to see it.");
+    assert_eq!(broken_message("Product master", &c.status()), "'Product master' has 1 duplicate key. Press Ctrl+K and open Model key check to see it.");
     assert_eq!(
         broken_message("Branch master", &LinkStatus::Broken(vec!["3 duplicate keys".to_string()])),
-        "'Branch master' has 3 duplicate keys. Open Model \u{25b8} Key check to see them."
+        "'Branch master' has 3 duplicate keys. Press Ctrl+K and open Model key check to see them."
     );
 }
 
@@ -196,7 +196,7 @@ fn m0_the_role_type_second_link_and_chart_tab_refusals_give_their_messages() {
     // a different type
     assert_eq!(
         say(&model, &link("t3", "t4"), None, &gl, &numeric),
-        "'Branch Code' is text in 'GL' and a number in 'Branch numbers'. Set both to text in Schema & Ingestion first."
+        "'Branch Code' is text in 'GL' and a number in 'Branch numbers'. Set both to text in Columns and types first."
     );
     // chart tabs and tabs that did not open
     assert!(say(&model, &link("t3", "t5"), None, &gl, &chart).contains("'Chart of Accounts' is a chart tab; a chart tab can't be linked"));

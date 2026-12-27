@@ -93,7 +93,7 @@ pub fn pick_curve<'a>(curves: &'a [YieldCurve], currency: &str, cutoff: NaiveDat
     let want = currency.trim().to_uppercase();
     let mine: Vec<&YieldCurve> = curves.iter().filter(|c| c.currency.trim().to_uppercase() == want).collect();
     if mine.is_empty() {
-        bail!("IRRBB: there is no {} yield curve in portable_data/curves. Add a {} curve in Banking > Yield curves, dated on or before the cutoff {}.", want, want, cutoff.format("%Y-%m-%d"));
+        bail!("IRRBB: there is no {} yield curve in portable_data/curves. Add a {} curve in Data \u{25b8} Analyse \u{25b8} Treasury & ALM \u{25b8} Yield curves, dated on or before the cutoff {}.", want, want, cutoff.format("%Y-%m-%d"));
     }
     mine.iter().filter(|c| c.date <= cutoff).max_by_key(|c| c.date).copied().ok_or_else(|| {
         let earliest = mine.iter().map(|c| c.date).min().map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default();

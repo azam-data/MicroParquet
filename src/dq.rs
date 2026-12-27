@@ -336,7 +336,7 @@ fn numbers(df: &DataFrame, name: &str, what: &str) -> Result<Vec<Option<f64>>> {
     let c = df.column(name).map_err(|_| anyhow!("There is no column '{}' in the table. Choose the column again.", name))?;
     let dt = c.dtype();
     if !(dt.is_numeric() || matches!(dt, DataType::Decimal(..))) {
-        bail!("{}: the column '{}' is {}, not a number. Set its type in Schema & Ingestion.", what, name, dt);
+        bail!("{}: the column '{}' is {}, not a number. Set its type in Columns and types.", what, name, dt);
     }
     Ok(c.cast(&DataType::Float64)?.f64()?.into_iter().map(|v| v.filter(|x| x.is_finite())).collect())
 }
@@ -348,7 +348,7 @@ fn comparable(df: &DataFrame, name: &str) -> Result<(Vec<Option<f64>>, &'static 
         d if d.is_numeric() || matches!(d, DataType::Decimal(..)) => "number",
         DataType::Date => "date",
         DataType::Datetime(..) => "date and time",
-        d => bail!("The column '{}' is {}: a consistency rule compares numbers or dates. Set its type in Schema & Ingestion.", name, d),
+        d => bail!("The column '{}' is {}: a consistency rule compares numbers or dates. Set its type in Columns and types.", name, d),
     };
     let v: Vec<Option<f64>> = match kind {
         "number" => c.cast(&DataType::Float64)?.f64()?.into_iter().collect(),

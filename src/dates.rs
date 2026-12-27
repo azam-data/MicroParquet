@@ -141,7 +141,7 @@ impl CalendarSettings {
     /// A fiscal start outside 1–12 (a hand-edited file) is refused, never clamped.
     pub fn validate(&self) -> Result<()> {
         if !(1..=12).contains(&self.fy_start_month) {
-            anyhow::bail!("The fiscal year start month is {}. It must be 1 (January) to 12 (December). Set it again in View \u{25b8} Calendar\u{2026}.", self.fy_start_month);
+            anyhow::bail!("The fiscal year start month is {}. It must be 1 (January) to 12 (December). Set it again in Settings \u{25b8} Calendar.", self.fy_start_month);
         }
         Ok(())
     }
@@ -516,9 +516,9 @@ pub fn date_from_days(days: i32) -> Option<NaiveDate> {
 pub fn check_date_column(name: &str, dtype: &DataType) -> Result<()> {
     match dtype {
         DataType::Date | DataType::Datetime(_, _) => Ok(()),
-        DataType::String => anyhow::bail!("'{}' is text. Set it to Date in Schema & Ingestion (D/M/Y) first.", name),
-        other if other.is_numeric() => anyhow::bail!("'{}' is a number, not a date. Set it to Date in Schema & Ingestion (D/M/Y) first.", name),
-        other => anyhow::bail!("'{}' is {}, not a date. Set it to Date in Schema & Ingestion (D/M/Y) first.", name, other),
+        DataType::String => anyhow::bail!("'{}' is text. Set it to Date in Columns and types (D/M/Y) first.", name),
+        other if other.is_numeric() => anyhow::bail!("'{}' is a number, not a date. Set it to Date in Columns and types (D/M/Y) first.", name),
+        other => anyhow::bail!("'{}' is {}, not a date. Set it to Date in Columns and types (D/M/Y) first.", name, other),
     }
 }
 

@@ -30,11 +30,11 @@ Maps each loan's CBS classification code to a Bangladesh Bank grade (STD, SMA, S
 
 ## 5. Step by step
 
-1. Open the loan tab, then choose Banking ▾ → "Classified-loan provision and BFP…" (Ctrl+K: "provision").
-2. In "Bangladesh Bank CL Provision & BFP Calculator" pick "Outstanding Balance Col:" and "CL Status Col (UC/SMA/SS/DF/BL):".
-3. Pick the optional columns: "Optional Segment/Sector Col:", "Optional Interest Suspense Col:", "Optional Eligible Security Col:", "Optional Collateral Type Col:".
-4. Type "Cutoff Date (YYYY-MM-DD, blank = today):".
-5. Click "Calculate CL Provision & BFP".
+1. Open the loan tab, then choose Data ▸ Analyse ▸ Loans & credit ▸ "Classified-loan provision and BFP…" (Ctrl+K: "provision").
+2. In the window "Loan provision and BFP" pick "Outstanding balance" and "CL status (UC, SMA, SS, DF, BL)".
+3. Pick the optional columns: "Segment or sector", "Interest suspense", "Eligible security", "Collateral type".
+4. Type the "Cutoff date (YYYY-MM-DD, blank = today)".
+5. Click "Calculate provision".
 
 ## 6. What you get
 

@@ -17,14 +17,14 @@ Colours stay with a name: "TD" is the same colour on every chart. By default the
 3. Choose **Automatic** (the palette slot), one of the **24 swatches** (8 hues in three shades), or type a **hex** (#rrggbb) and click "Use hex".
 4. Read the warnings under the picker. They are warnings, not refusals: the colour is your call.
 5. Tick "Save as house colour" to make the pick count for that name on every chart. Click Done.
-6. View ▸ "House colours…" lists them (swatch, name, hex, Remove), adds a name and changes one by its swatch.
+6. Settings ▸ "House colours" lists them (swatch, name, hex, Remove), adds a name and changes one by its swatch.
 7. "Reset colours" clears the chart's own picks and gives names the palette again. House colours stay.
 
 The colour a name gets: **1.** the chart's own pick, **2.** the house colour, **3.** the automatic palette slot.
 
 ![The colour picker with a warning](img/colour-picker-warning.png)
 ![The same, dark](img/colour-picker-warning-dark.png)
-![View ▸ House colours](img/house-colours.png)
+![Settings ▸ House colours](img/house-colours.png)
 ![The same, dark](img/house-colours-dark.png)
 
 ## 4. Example

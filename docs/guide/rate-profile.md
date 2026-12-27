@@ -12,7 +12,7 @@ Puts an interest-rate column (in percent) into bands such as "8%–9%". It gives
 
 ## 3. Before you start
 
-- Open the extract with the rate column typed as a number (Schema & Ingestion → Decimal). Rates are in percent: 9.5 means 9.5%.
+- Open the extract with the rate column typed as a number (Columns and types → Decimal). Rates are in percent: 9.5 means 9.5%.
 - Decide the bands: a fixed width (for example 0% to 15% by 1%) or your own edges (for example 0, 5, 7, 9, 12).
 - Saved presets are kept in `portable_data/rate_bands.json`.
 
@@ -28,14 +28,14 @@ Puts an interest-rate column (in percent) into bands such as "8%–9%". It gives
 
 ## 5. Step by step
 
-1. Open a tab with the data, then choose Banking ▾ → "Rate profile (rate bands)…" (or Ctrl+K and type "rate band").
-2. In "Rate profile: put a rate column into bands", pick "Rate column (percent):".
-3. Pick a "Preset:" or choose "Fixed width" (fill "Start %", "End %", "Step %") or "Custom edges" (type "Edges (%):", for example 0, 5, 7, 9, 12).
-4. Under "A rate on a band's edge goes to:" choose "the lower band: (a, b], so 9.00 falls in 8%–9%" or "the upper band: [a, b), so 9.00 falls in 9%–10%".
+1. Open a tab with the data, then choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Rate profile (rate bands)…" (or Ctrl+K and type "rate band").
+2. In the window "Rate profile", pick "Rate column (%)".
+3. Under "Bands" pick a "Saved set", "Fixed width" (fill "Start", "End", "Step") or "Custom edges" (type "Edges (%), with commas between them", for example 0, 5, 7, 9, 12).
+4. Under "A rate on the edge of two bands goes to" choose the lower band, so 9.00 falls in 8%–9%, or the upper band, so 9.00 falls in 9%–10%.
 5. Leave "Number the bands (09. 8%–9%)" unticked for plain labels such as "8%–9%". Tick it only if a sheet or macro elsewhere expects the old numbered labels.
-6. Read the band list and the label preview, set "Output column:" (default Rate_Band).
-7. Optional: type a "Name:" and click "Save preset" to keep these bands.
-8. Click "Add Rate Profile".
+6. Read the band list, then set "Name of the new column" (default Rate_Band).
+7. Optional: fill "Name to save it under" and click "Save the set".
+8. Click "Add rate bands".
 
 ## 6. What you get
 

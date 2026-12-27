@@ -12,8 +12,8 @@ Lets you ask "what if deposits grow 5% and rates rise 100 bp?" without touching 
 
 ## 3. How to use it
 
-1. Set the as-of date in Model first, and add the measures in Model ▸ Measures ([Measures and ratios](measures-and-ratios.md)).
-2. Report view ▸ **Analytics** tab ▸ card **What-if**. Click "Start with Base, Optimistic and Stressed", or Add your own. The starter sizes (Base 0 / 0, Optimistic +5% growth, Stressed −10% growth) are assumptions to edit, not regulatory numbers.
+1. Set the as-of date in Model first, and add the measures on the Measures page ([Measures and ratios](measures-and-ratios.md)).
+2. Open the Analytics panel (see [Forecasting](forecasting.md), step 3) ▸ card **What-if**. Click "Start with Base, Optimistic and Stressed", or Add your own. The starter sizes (Base 0 / 0, Optimistic +5% growth, Stressed −10% growth) are assumptions to edit, not regulatory numbers.
 3. For each scenario set **Name**, **Rate shift** (100 bp = 1 percentage point) and **Growth**. "Copy the IRRBB parallel shock" reads the size from the IRRBB shock rule file in force at the as-of date; it is never typed in the program.
 4. Under **Measures it moves** mark each measure: **Volume** (multiplied by 1 + growth) or **Rate** (the shift is added), or "Not changed".
 5. Pick the active **Scenario** ("None (actuals)" switches it off). Pivots, charts, KPI cards and the dashboard now show the scenario, with its label.

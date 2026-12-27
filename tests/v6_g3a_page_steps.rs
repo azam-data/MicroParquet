@@ -70,7 +70,7 @@ fn g3a_model_changes_are_written_as_commands_that_give_exactly_the_change() {
     assert_eq!(pending_id(&s.links[0].data_tab), Some(4));
     // the calendar is turned on and off in its dialog, never by a command
     let e = mo::diff(&model(vec![], AsOf::Latest, None), &model(vec![], AsOf::Latest, cal), &names()).expect_err("refused");
-    assert!(format!("{e:#}").contains("Set up"), "{e:#}");
+    assert!(format!("{e:#}").contains("Calendar set-up"), "{e:#}");
 }
 
 #[test]

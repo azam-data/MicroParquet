@@ -318,13 +318,13 @@ pub fn compute_kpi(req: &KpiRequest) -> Result<KpiValue> {
         bail!("{}", crate::model::outside_project_message("a KPI card"));
     };
     let Some(cal) = ctx.calendar.clone() else {
-        bail!("A KPI card needs the model calendar. Turn it on and link the tab's date column in Model \u{25b8} Calendar\u{2026}.");
+        bail!("A KPI card needs the model calendar. Turn it on and link the tab's date column in Data Model \u{25b8} Calendar set-up.");
     };
     let Some(as_of) = cal.as_of else {
-        bail!("The as-of date is not known yet (the dates of the tabs are still being read). Try again in a moment, or set the date in Model \u{25b8} As-of date\u{2026}.");
+        bail!("The as-of date is not known yet (the dates of the tabs are still being read). Try again in a moment, or set the date in Data Model \u{25b8} Reporting As-Of Date.");
     };
     let Some(link) = cal.date_links.iter().find(|l| l.data_tab == req.tab_key) else {
-        bail!("The tab '{}' is not linked to the calendar. Link its date column in Model \u{25b8} Calendar\u{2026}.", cal.title_of(&req.tab_key));
+        bail!("The tab '{}' is not linked to the calendar. Link its date column in Data Model \u{25b8} Calendar set-up.", cal.title_of(&req.tab_key));
     };
     let field = crate::model::ModelFieldRef::new(&crate::model_calendar::date_link(&req.tab_key, &link.column, &cal.tab), &format!("{} \u{2192} Calendar", cal.title_of(&req.tab_key)), "Calendar", "Month-Year");
     let this = month_start(as_of);
@@ -586,13 +586,13 @@ pub fn kpi_rows(req: &KpiRequest) -> Result<crate::pivot_table::CellRows> {
         bail!("{}", crate::model::outside_project_message("a KPI card"));
     };
     let Some(cal) = ctx.calendar.clone() else {
-        bail!("A KPI card needs the model calendar. Turn it on and link the tab's date column in Model \u{25b8} Calendar\u{2026}.");
+        bail!("A KPI card needs the model calendar. Turn it on and link the tab's date column in Data Model \u{25b8} Calendar set-up.");
     };
     let Some(as_of) = cal.as_of else {
-        bail!("The as-of date is not known yet. Try again in a moment, or set the date in Model \u{25b8} As-of date\u{2026}.");
+        bail!("The as-of date is not known yet. Try again in a moment, or set the date in Data Model \u{25b8} Reporting As-Of Date.");
     };
     let Some(link) = cal.date_links.iter().find(|l| l.data_tab == req.tab_key) else {
-        bail!("The tab '{}' is not linked to the calendar. Link its date column in Model \u{25b8} Calendar\u{2026}.", cal.title_of(&req.tab_key));
+        bail!("The tab '{}' is not linked to the calendar. Link its date column in Data Model \u{25b8} Calendar set-up.", cal.title_of(&req.tab_key));
     };
     let field = crate::model::ModelFieldRef::new(&crate::model_calendar::date_link(&req.tab_key, &link.column, &cal.tab), &format!("{} \u{2192} Calendar", cal.title_of(&req.tab_key)), "Calendar", "Month-Year");
     let period = month_start(as_of).format("%b %Y").to_string();

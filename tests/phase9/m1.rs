@@ -377,7 +377,7 @@ fn m1_a_broken_link_refuses_its_fields_with_the_reason_instead_of_numbers_and_a_
     let region = field(&f, "Region");
     let broken = LinkStatus::Broken(vec!["3 duplicate keys".to_string()]);
     let why = broken.refusal("Branch master").expect("a broken link refuses");
-    assert_eq!(why, "'Branch master' has 3 duplicate keys. Open Model \u{25b8} Key check to see them.");
+    assert_eq!(why, "'Branch master' has 3 duplicate keys. Press Ctrl+K and open Model key check to see them.");
     let e = with_scope(scope_of(&f, Some(why.clone())), || build_pivot(lazy(&f), &pivot_of(&[&region]))).err().expect("refused");
     assert_eq!(format!("{e:#}"), why, "the pivot shows the reason");
     let e = with_scope(scope_of(&f, Some(why.clone())), || compile_tab_lazy(&f.data.source, &[keep(vec![picked(&region, &["Dhaka"], false)])], &f.d).and_then(|lf| Ok(lf.collect()?))).err().expect("refused");
@@ -399,7 +399,7 @@ fn m1_a_broken_link_refuses_its_fields_with_the_reason_instead_of_numbers_and_a_
     assert!(!closed.text().starts_with("Broken"), "it is not the Broken of a checked link");
     assert_eq!(
         closed.refusal("Branch master").as_deref(),
-        Some("The link to 'Branch master' can't be used. Can't check: the tab 'Branch master' is closed. Open Model \u{25b8} Key check to see it.")
+        Some("The link to 'Branch master' can't be used. Can't check: the tab 'Branch master' is closed. Press Ctrl+K and open Model key check to see it.")
     );
     assert_eq!(LinkStatus::Ok.refusal("Branch master"), None);
     assert_eq!(LinkStatus::OkUnmatched(3).refusal("Branch master"), None, "unmatched keys do not break a link");
@@ -656,7 +656,7 @@ fn m1_repeated_keys_at_the_time_of_a_join_are_refused_in_the_key_checks_words_an
     let mut d2 = d2;
     ParquetWriter::new(std::fs::File::create(&path).expect("file")).finish(&mut d2).expect("write");
     let e = in_scope(&f, || build_pivot(lazy(&f), &spec)).err().expect("refused");
-    assert_eq!(format!("{:#}", e), "'Branch master' has 2 duplicate keys. Open Model \u{25b8} Key check to see them.");
+    assert_eq!(format!("{:#}", e), "'Branch master' has 2 duplicate keys. Press Ctrl+K and open Model key check to see them.");
     assert!(take_broken_at_join(std::path::Path::new("/another/apps/temp")).is_empty(), "another app does not take this app's note");
     let broken = take_broken_at_join(&f.d);
     assert_eq!(broken.len(), 1);

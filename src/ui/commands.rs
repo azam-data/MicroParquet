@@ -273,7 +273,7 @@ impl MicroParquetApp {
             return if self.shell6.mode.is_read_only() { Some(crate::ui::v6::visuals::words::READ_ONLY.to_string()) } else if self.table_to_start_from().is_none() { Some(crate::ui::v6::visuals::words::NEED_TABLE.to_string()) } else { None };
         }
         if id == CommandId::ExportTabPptx && !(self.active_is_chart_tab() || self.tab_is_pivot(self.active_tab)) {
-            return Some("Open a chart tab or a pivot tab first: the slide shows that one. A plain table goes to PowerPoint from the Dashboard view.".to_string());
+            return Some("Open a chart tab or a pivot tab first: the slide shows that one. A plain table goes to PowerPoint from Dashboard Studio.".to_string());
         }
         cmds::command(id).and_then(|c| cmds::unavailable_reason(c, self.command_state())).map(|r| self.full_reason_of(r))
     }

@@ -695,14 +695,14 @@ impl MicroParquetApp {
             pick = Some(TabPick::Duplicate(idx));
         }
         if self.project.report_ids.contains(&tab_id) {
-            if ui.button("Remove from report").on_hover_text("The table stays in the Data view").clicked() {
+            if ui.button("Remove from report").on_hover_text("The table stays on the Data page").clicked() {
                 pick = Some(TabPick::RemoveFromReport(idx));
             }
         } else if !self.chart_tabs.contains_key(&tab_id) && !self.tab_is_pivot(idx) {
             if ui.button("Explore this table").on_hover_text("Build a reconciled starter dashboard from this table offline").clicked() {
                 pick = Some(TabPick::Explore(idx));
             }
-            if ui.button("Send to report").on_hover_text("Show this table in the Report view too").clicked() {
+            if ui.button("Send to report").on_hover_text("Show this table in Report Studio too").clicked() {
                 pick = Some(TabPick::SendToReport(idx));
             }
         }

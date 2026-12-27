@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-Two extra choices in the schema dialog that opens with a file (Schema & Ingestion). **Keep** is a box on each column row: a column whose box is cleared is removed from the table, after the renames and before any step, so every later screen sees the narrower table. **Reverse sign** multiplies a number column by -1: advance balances that arrive as negative numbers become positive. A zero stays 0 (never -0).
+Two extra choices in the schema dialog that opens with a file (Columns and types). **Keep** is a box on each column row: a column whose box is cleared is removed from the table, after the renames and before any step, so every later screen sees the narrower table. **Reverse sign** multiplies a number column by -1: advance balances that arrive as negative numbers become positive. A zero stays 0 (never -0).
 
 ## 2. When to use it
 
@@ -12,7 +12,7 @@ Two extra choices in the schema dialog that opens with a file (Schema & Ingestio
 
 ## 3. How to use it
 
-1. Open the file (File ▸ Open). The Schema & Ingestion dialog shows one row per column.
+1. Open the file (Data ▸ Home ▸ Open…). The Columns and types window shows one row per column.
 2. Clear **Keep** on each column you do not want. The column's other choices become inactive.
 3. Tick **Reverse sign** on a number column to flip it. The box is only available when the type is Float64 or Int64: set the type first (hover text says so).
 4. Confirm the dialog as usual. The table opens with the kept columns only, signs already reversed.
@@ -38,4 +38,4 @@ With the schema: in the schema file and in schema templates, in saved macros and
 
 ## 8. Related tools
 
-[Schema & Ingestion](schema-ingestion.md) · [Calc column](calc-column.md) · [Projects](projects.md)
+[Columns and types](schema-ingestion.md) · [Calc column](calc-column.md) · [Projects](projects.md)

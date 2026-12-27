@@ -780,7 +780,7 @@ pub fn check_measure(all: &[NamedMeasure], m: &NamedMeasure) -> Option<String> {
         }
         NamedMeasure::Plan { tab, plan_tab, column, show, actual, .. } => {
             if plan_tab.trim().is_empty() {
-                return Some(format!("'{}': pick the plan table (Model \u{25b8} Links \u{25b8} Budget and target tables first).", name));
+                return Some(format!("'{}': pick the plan table (Ctrl+K \u{25b8} Model links \u{25b8} Add budget table first).", name));
             }
             if column.trim().is_empty() {
                 return Some(format!("'{}': pick the plan's amount column.", name));

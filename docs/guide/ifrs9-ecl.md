@@ -35,11 +35,11 @@ Puts each loan in Stage 1, 2 or 3 and works out its expected credit loss (ECL), 
 
 ## 5. Step by step
 
-1. Open the loan tab. Choose Banking ▸ Loans & credit ▸ "IFRS 9 ECL…" (Ctrl+K: "ifrs 9").
-2. Read the yellow "Sample parameters" line while the parameter file is a sample. Type the "Cutoff date (YYYY-MM-DD)".
-3. Choose the "Segment" (the same for every row, or from a column) and the columns of the roles above. Leave optional roles on "(none)".
-4. Tick or untick "Classified grades (SS, DF, B/L) are Stage 3" (ticked by default; it is the bank policy's choice, because the circular gives no mapping from the classification grades to stages; edit `classified_stage3` in the policy file to change the default).
-5. Click "Calculate IFRS 9 ECL" to add the step. Or choose the "Regulatory provision (summary)" column and click "Calculate ECL and open the summary" to add the step and open the tab "IFRS 9 summary".
+1. Open the loan tab. Choose Data ▸ Analyse ▸ Loans & credit ▸  "IFRS 9 ECL…" (Ctrl+K: "ifrs 9").
+2. A warning stays while the parameter file is a sample. Type the "Cutoff date (YYYY-MM-DD)".
+3. Choose the "Segment" (the same for every row, or from a column) and the columns of the roles above. Leave optional ones empty.
+4. Tick or untick "Classified grades (SS, DF, B/L) are Stage 3" (ticked by default; it is the bank's choice; edit `classified_stage3` in the policy file to change the default).
+5. Click "Calculate IFRS 9 ECL" to add the step. Or choose the "Regulatory provision (summary)" column and click "Calculate ECL and open the summary".
 
 ## 6. What you get
 

@@ -12,7 +12,7 @@ Checks every link of the model and lists what a banker can fix at the source: lo
 
 ## 3. How to use it
 
-1. **Model ▸ Key check…** shows one section per link. It runs by itself when a link is made or edited, when the project opens, and when either tab's file or steps change.
+1. **Data Model ▸ Open key check…** (or Ctrl+K ▸ Model key check…) shows one section per link. It runs by itself when a link is made or edited, when the project opens, and when either tab's file or steps change.
 2. Read the counts: duplicate keys, blank lookup keys, unmatched keys, blank data keys, matched rows, lookup rows no data row uses.
 3. Choose the value column whose sum is shown beside each unmatched key (it is remembered for the link).
 4. **Show duplicates** opens a tab of the lookup rows whose key repeats, sorted by key, with a "Times" column.
@@ -37,7 +37,7 @@ The unmatched keys of the accounts, such as an XX99 with no product row, do not 
 
 ## 5. What it refuses and why
 
-- Duplicate or blank keys in the lookup make the link Broken: a lookup field could not say which row is meant, so no number is given. The message says what to open: "'Product master' has 1 duplicate key. Open Model ▸ Key check to see it."
+- Duplicate or blank keys in the lookup make the link Broken: a lookup field could not say which row is meant, so no number is given. The message says what to open: "'Product master' has 1 duplicate key. Press Ctrl+K and open Model key check to see it."
 - A link whose column is gone says which column and which tab.
 - A tab changed since the link was made says so instead of guessing.
 

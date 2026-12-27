@@ -13,7 +13,7 @@ Uses a part of a date (the year, the month, "Jan 2026", the day name …) as a p
 
 ## 3. How to use it
 
-1. **Pivot.** Open Pivot. In the field list a Date or Datetime column has an expander ("Date parts"). Open it and use the "…" menu of "› Month" to choose Add to Rows, Add to Columns or Add to Filters. A part is not offered for Values. The field is called "Open Date · Month".
+1. **Pivot.** On the Pivots page press + New Pivot. In the field list a Date or Datetime column has an expander ("Date parts"). Open it and use the "…" menu of "› Month" to choose Add to Rows, Add to Columns or Add to Filters. A part is not offered for Values. The field is called "Open Date · Month".
 2. **Chart.** In the Chart tab, open Category, Series or Panels. Under each date column the picker lists "Open Date › Year", "› Quarter", "› Month", "› Month-Year", "› Day name" and the rest.
 3. **Filter.** In Filter, pick a Date column. The "By" choice shows Date (the dates themselves), Year, Month-Year, Year-Quarter, Month, Quarter or Day name, and stays when you change the condition. For comparisons see [Filter](filter.md).
 4. Rows, columns and chart categories are listed in the part's own order (Jan to Dec, Q1 to Q4, Sat to Fri from the calendar's week start), not A to Z. Months of different years are in time order.
@@ -41,7 +41,7 @@ Do not add the three months of one deposit: the 100.00 held at the end of Januar
 
 ## 5. What it refuses and why
 
-- A text column: "'Open Date' is text. Set it to Date in Schema & Ingestion (D/M/Y) first."
+- A text column: "'Open Date' is text. Set it to Date in Columns and types (D/M/Y) first."
 - A table that already has a column called "Open Date · Month": "the table already has a column called … Rename that column, or use it instead of the date field."
 - A date column that is no longer there (a step before removed it): "the date column 'Open Date' … was not found. Remove the field or pick another column."
 

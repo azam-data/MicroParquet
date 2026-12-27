@@ -12,8 +12,8 @@ Treats a balance as what it is, a position on a date, and a flow as an amount in
 ## 3. How to use it
 
 1. Turn on the model calendar and link the tab's date column ([Shared calendar](model-calendar.md)).
-2. **Model ▸ Measures… ▸ Columns**: tag each number column. A name that looks like a balance (Balance, Outstanding) or a flow (Interest, Income, Disbursed) shows a "Suggested" button; nothing is tagged until you click it. A trial balance's income and expense GLs, which add up from the start of the fiscal year, are tagged **YTD balance**.
-3. In the Pivot dialog add the column to Values. The tag sets the aggregation it gets; the aggregation box on the value lists the rest.
+2. Press Ctrl+K, choose **Model measures…**, section **Columns**: tag each number column. A name that looks like a balance (Balance, Outstanding) or a flow (Interest, Income, Disbursed) shows a "Suggested" button; nothing is tagged until you click it. A trial balance's income and expense GLs, which add up from the start of the fiscal year, are tagged **YTD balance**.
+3. On the Pivots page add the column to Values. The tag sets the aggregation it gets; the aggregation box on the value lists the rest.
 4. Put "Calendar › Month-Year" (or Year-Quarter, Fiscal year) in Rows. A heading names what it is: "Closing balance of Balance", "Average of month-ends of Balance", "Total of Interest", "Period amount of Income (YTD)".
 5. A blank cell says why when you point at it: "No balance in Nov 2026 for 'Accounts' (last date 31 Oct 2026)". A blank is never a 0.
 

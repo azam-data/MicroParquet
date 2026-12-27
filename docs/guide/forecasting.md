@@ -13,8 +13,8 @@ Extends a line chart of month-end (or average) balances by 3 to 12 months, with 
 ## 3. How to use it
 
 1. Open a table with a date column and a balance, link the date column in the model if you use the Calendar fields ([Shared calendar](model-calendar.md)).
-2. Report view ▸ Chart tab: draw a **line** chart with a Month-Year Calendar field on the axis and a balance measure (Closing or Average balance). Daily data is rolled up to months by the chart's own aggregation; the forecast starts the month after the last full month.
-3. Open the **Analytics** tab of the side panel, card **Forecast**. Tick "Add a forecast to this chart". If the chart is not a line, "Make it a line chart" does that.
+2. Data ▸ View ▸ Chart panel: draw a **line** chart with a Month-Year Calendar field on the axis and a balance measure (Closing or Average balance). Daily data is rolled up to months by the chart's own aggregation; the forecast starts the month after the last full month.
+3. Open the Analytics panel (MicroParquet: Data ▸ View ▸ Analytics panel; Pivotry: Data ▸ View ▸ Quick Analytics ▸ Analytics panel), card **Forecast**. Tick "Add a forecast to this chart". If the chart is not a line, "Make it a line chart" does that.
 4. Choose **Months ahead** (3 to 12) and the **Model** (Auto is a good first choice).
 5. With a series (Wing, Product), choose "Forecast each, show the total" or "Forecast and show each".
 6. Tick "Set unusual months aside before fitting" if a month was one-off (a large one-day deposit). It is replaced by what its neighbours say for the fit only; the chart still shows the real value, and the unusual months are listed.

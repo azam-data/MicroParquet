@@ -30,12 +30,12 @@ The file `psr_<date>.json` holds `crr_pct`, `psr_pct` and the list of weightages
 
 ## 5. Step by step
 
-1. Open the deposit tab. Choose Banking ▸ Islamic window ▸ "Mudaraba profit distribution…" (Ctrl+K: "Mudaraba").
-2. Choose "Product code" and "Balance", and say whether the balance is the average of the period or a daily balance.
-3. Type "Period start" and "Period end" (YYYY-MM-DD). The days are end − start + 1.
+1. Open the deposit tab. Choose Data ▸ Analyse ▸ Islamic window ▸ "Mudaraba profit distribution…" (Ctrl+K: "Mudaraba").
+2. Choose "Product code" and "Balance", and say what "The balance is": "The average of the period" or "A daily balance".
+3. Type "Period start (YYYY-MM-DD)" and "Period end (YYYY-MM-DD)". The days are end − start + 1.
 4. Type "Investment income of the period" and "Other investable funds".
-5. Read the Parameters box: the file in force, its CRR, PSR and weightages. If it is a sample, the banner says so. To change them, click "Edit parameters…", type the CRR, the depositors' PSR, who approved them (required) and each product's weightage, and click "Save as psr_<today>.json". The new file applies to periods ending on or after today; the old files stay, so earlier periods still use the numbers in force then. A file of today's date that already exists is never overwritten (the dialog says so). The monthly income and the other investable funds stay typed in the dialog.
-6. Choose "Build distribution".
+5. Read "Parameters in force": the file, its CRR, PSR and weightages. A sample says so. To change them click "Edit parameters…", type "CRR (%)", "Depositors' PSR (%)", "Source (who approved)" (required) and each product's weight, then "Save new file". The new file is dated today and applies to periods ending on or after today; old files stay. A file of today's date is never overwritten.
+6. Click "Build distribution".
 
 ## 6. What you get
 

@@ -2302,7 +2302,7 @@ fn broken_master() -> DataFrame {
     DataFrame::new(vec![Series::new("Code".into(), codes).into(), Series::new("Region".into(), regions).into()]).expect("master")
 }
 
-const M1_REASON: &str = "'Branch master' has 1 duplicate key. Open Model \u{25b8} Key check to see it.";
+const M1_REASON: &str = "'Branch master' has 1 duplicate key. Press Ctrl+K and open Model key check to see it.";
 
 fn m1_broken_rig(name: &str, ppp: f32, w: f32, h: f32, dark: bool) -> (Rig, String) {
     m1_rig_with(name, ppp, w, h, dark, broken_master(), &|s| matches!(s, LinkStatus::Broken(_)))
@@ -2410,7 +2410,7 @@ fn m1_a_link_whose_tab_is_closed_says_what_it_cant_check_in_its_own_words_in_the
         assert!(painted_has(&p, "Can't check: the tab 'Branch master' is closed."), "{what}: the Key check says it too");
         // a link of the data tab to a lookup that is closed lists no columns, and its fields are refused with the reason
         let groups = rig.app.model_groups_for(rig.app.tabs[0].id);
-        assert_eq!(groups[0].refusal.as_deref(), Some("The link to 'Branch master' can't be used. Can't check: the tab 'Branch master' is closed. Open Model \u{25b8} Key check to see it."), "{what}");
+        assert_eq!(groups[0].refusal.as_deref(), Some("The link to 'Branch master' can't be used. Can't check: the tab 'Branch master' is closed. Press Ctrl+K and open Model key check to see it."), "{what}");
         // the data tab's column that the link needs is gone: the same status in the same words
         let (mut rig, what) = m1_rig("p9m1gone", ppp, w, h, false);
         rig.app.project.model.links[0].keys[0].data = "Branch Code".into();
@@ -2839,7 +2839,7 @@ fn m2_the_calendar_dialog_turns_the_calendar_on_changes_its_settings_makes_date_
             let book = rig.app.tabs[0].title.clone();
             cal_pick(&mut rig, &format!("Date column: {book}"), "Branch");
             let p = rig.draw(3);
-            assert!(painted_has(&p, "'Branch' is text. Set it to Date in Schema & Ingestion (D/M/Y) first."), "{what}: refused in words");
+            assert!(painted_has(&p, "'Branch' is text. Set it to Date in Columns and types (D/M/Y) first."), "{what}: refused in words");
             assert!(rig.app.project.model.calendar.as_ref().expect("calendar").date_links.is_empty(), "{what}: nothing was linked");
             // the date links of the two data tabs
             cal_pick(&mut rig, "Date column: Accounts", "Open Date");
@@ -2926,7 +2926,7 @@ fn m2_the_calendar_tab_says_who_makes_it_takes_no_steps_and_its_fields_serve_a_p
             let cols: Vec<String> = rig.app.tabs[at].cached_slice.get_columns().iter().map(|c| c.name().to_string()).collect();
             assert_eq!(cols.first().map(String::as_str), Some("Date"), "{what}: {cols:?}");
             assert_eq!(&cols[cols.len() - 2..], ["Month end", "Days in month"], "{what}");
-            assert!(painted_has(&p, "This tab is made by the model calendar. Change it in Model \u{25b8} Calendar\u{2026}"), "{what}: the note: {:?}", p.boxes.iter().rev().take(12).map(|b| b.0.clone()).collect::<Vec<_>>());
+            assert!(painted_has(&p, "This tab is made by the model calendar. Change it in Data Model \u{25b8} Calendar set-up"), "{what}: the note: {:?}", p.boxes.iter().rev().take(12).map(|b| b.0.clone()).collect::<Vec<_>>());
             // it takes no step
             rig.app.push_step_to_active_tab(TransformStep::FilterGroup { conditions: vec![], join: micro_parquet::models::GroupJoin::And, keep_matching: true }, false);
             assert!(rig.app.tabs[at].steps.is_empty(), "{what}: the Calendar is read-only");

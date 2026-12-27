@@ -281,6 +281,6 @@ impl MicroParquetApp {
 
 /// The placeholders of the Analytics pane.
 pub const ANALYTICS_PLACEHOLDERS: &[(&str, &str)] = &[
-    ("Plan vs actual", "Link a budget table in Model, then add a vs-budget measure (Model > Measures); it works in pivots, charts and KPI cards."),
+    ("Plan vs actual", "Link a budget table in Model, then add a vs-budget measure (Ctrl+K \u{25b8} Model measures); it works in pivots, charts and KPI cards."),
     ("Top movers", "Later: the items that moved most between two dates."),
 ];

@@ -351,7 +351,7 @@ pub fn compute(df: &DataFrame, spec: &EclSpec, staging: &RuleFile<StagingRules>,
     let number = |name: &str, what: &str| -> Result<Vec<Option<f64>>> {
         let c = col(name, what)?;
         if !c.dtype().is_numeric() {
-            bail!("{}: the {} column '{}' is {}, not a number. Set it to a number in the Schema & Ingestion settings.", who, what, name, c.dtype());
+            bail!("{}: the {} column '{}' is {}, not a number. Set it to a number in the Columns and types window.", who, what, name, c.dtype());
         }
         Ok(c.cast(&DataType::Float64)?.f64()?.into_iter().map(|v| v.filter(|x| x.is_finite())).collect())
     };
@@ -371,7 +371,7 @@ pub fn compute(df: &DataFrame, spec: &EclSpec, staging: &RuleFile<StagingRules>,
             let epoch = NaiveDate::from_ymd_opt(1970, 1, 1).ok_or_else(|| anyhow!("calendar"))?;
             days.i32()?.into_iter().map(|d| d.and_then(|d| chrono::TimeDelta::try_days(d as i64).and_then(|t| epoch.checked_add_signed(t)))).collect()
         }
-        other => bail!("{}: the maturity column '{}' is {}, not a date. Set it to a Date type in the Schema & Ingestion settings.", who, spec.maturity_col, other),
+        other => bail!("{}: the maturity column '{}' is {}, not a date. Set it to a Date type in the Columns and types window.", who, spec.maturity_col, other),
     };
     // segments
     let seg_names: Vec<String> = params.data.segments.iter().map(|s| s.name.clone()).collect();

@@ -25,12 +25,12 @@ Works out the Liquidity Coverage Ratio (LCR: high-quality liquid assets over net
 
 ## 5. Step by step
 
-1. Open the GL tab. Choose Banking ▸ Treasury & ALM ▸ "LCR / NSFR from GL balances…" (Ctrl+K: "lcr").
-2. Choose the "Liquidity map". A yellow "Sample parameters" line says while the map is a sample.
+1. Open the GL tab. Choose Data ▸ Analyse ▸ Treasury & ALM ▸  "LCR / NSFR from GL balances…" (Ctrl+K: "lcr").
+2. Choose the "Liquidity map". A warning stays while the map is a sample.
 3. Choose the "GL code column" and the "Balance column".
-4. Choose the "Balance sign": "Debit positive, credit negative" (liabilities are negative in the trial balance; the tool turns them) or "Positive on the normal side".
-5. Choose the "Residual maturity column (NSFR)" and its unit if the map has lines by maturity; otherwise "(none)".
-6. Click "Calculate LCR and NSFR". If a GL code is not in the map, the run stops and says how many and the first 10; click "Export unmapped" to save all of them (GL code, balance) as a CSV, add rules for them to the map file and run again.
+4. Choose the "Balance sign" (debit positive and credit negative, so the tool turns liabilities; or positive on the normal side).
+5. Choose the "Residual maturity (for NSFR)" column and "Maturity unit" if the map has lines by maturity.
+6. Click "Calculate LCR and NSFR". If a GL code is not in the map, the run stops and says how many; click "Export unmapped codes" to save them all as a CSV, add rules to the map file and run again.
 7. Two tabs open: "LCR/NSFR lines" and "LCR/NSFR summary".
 
 ## 6. What you get

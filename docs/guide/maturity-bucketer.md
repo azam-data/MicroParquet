@@ -12,7 +12,7 @@ Puts every row into a remaining-maturity bucket (for example "02. 2 to 7 Days") 
 
 ## 3. Before you start
 
-- Open the extract (deposits, loans, investments) with the maturity column typed as a Date in Schema & Ingestion.
+- Open the extract (deposits, loans, investments) with the maturity column typed as a Date in Columns and types.
 - Decide the cutoff date (the reporting date, usually the month end) as YYYY-MM-DD.
 - Pick a preset, or make your own with Create Custom Preset (saved in `portable_data/buckets.json`).
 
@@ -27,18 +27,18 @@ Puts every row into a remaining-maturity bucket (for example "02. 2 to 7 Days") 
 
 ## 5. Step by step
 
-1. Open a tab with the data, then choose Banking ▾ → "Maturity bucketer (SLP / LCR / custom)…" (or press Ctrl+K and type "maturity").
-2. In "Maturity Bucketer & Custom Preset Creator", set "Maturity Date Column:".
-3. Type the "Cutoff Date (YYYY-MM-DD):".
-4. Choose a preset in "Bucketing Preset:".
-5. Tick or untick "Treat Null Maturity Dates (e.g. Current/Savings) as Sight/Overnight". Ticked: a blank maturity goes to the preset's sight bucket. Unticked: it goes to the preset's long bucket.
-6. Check "Output Bucket Column Name:" (default Maturity_Bucket).
-7. Click "Generate Maturity Buckets". The step is added to the tab; open the Steps tab to edit or turn it off.
-8. To make your own preset: click "Create Custom Preset (e.g. c-m-b-1)", enter "Custom Preset Name:", fill the "Up to Days:" / "Bucket Label:" rows ("Add Day Threshold Row" adds one), set "Above Max Days Label:", "Overdue (<0 Days) Label:" and "Null Matdat (Sight) Label:", then "Save Custom Preset to Dropdown".
+1. Open a tab with the data, then choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Maturity bucketer (SLP / LCR / custom)…" (or press Ctrl+K and type "maturity").
+2. In the window "Maturity bucketer", set "Maturity date".
+3. Type the "Cutoff date (YYYY-MM-DD)".
+4. Choose the set under "Buckets".
+5. Tick or untick "A blank maturity (current, savings) counts as sight". Ticked: a blank maturity goes to the sight bucket. Unticked: it goes to the longest bucket.
+6. Check "Name of the new column" (default Maturity_Bucket).
+7. Click "Add bucket column". The step is added to the table; turn it off or edit it in the Steps panel.
+8. To make your own set: click "New set…", type "Name of the new set", fill "Up to (days)" and "Name of the bucket" ("+ Add bucket" adds a row), set the names under "Longer than all of them", "Overdue" and "No maturity (sight)", then "Save the set".
 
 ## 6. What you get
 
-One new text column (default `Maturity_Bucket`). Remaining days = maturity date − cutoff date. A row goes to the first bucket whose "Up to Days" is at least its remaining days (so a deal maturing on the cutoff date plus 7 days is in the 7-day bucket). A negative remaining time gets the overdue label. A blank maturity gets the sight label or the long label (step 5). Anything beyond the last limit gets the "Above Max Days" label. All other columns are unchanged and no row is added or removed.
+One new text column (default `Maturity_Bucket`). Remaining days = maturity date − cutoff date. A row goes to the first bucket whose "Up to (days)" is at least its remaining days (so a deal maturing on the cutoff date plus 7 days is in the 7-day bucket). A negative remaining time gets the overdue label. A blank maturity gets the sight label or the long label (step 5). Anything beyond the last limit gets the "Longer than all of them" label. All other columns are unchanged and no row is added or removed.
 
 ## 7. Check your result
 
@@ -75,7 +75,7 @@ Test: `guide_maturity_bucketer`
 ## 9. Common messages and fixes
 
 - "Column 'X' was not found. Check the date column chosen in this step." The column was renamed or dropped before this step. Pick the column again (Edit on the step).
-- "Column 'X' is String, not a date. Set it to a Date type in the Schema & Ingestion settings." Re-open the file and set the column type to a Date format, or add Set to Number / date typing first.
+- "Column 'X' is String, not a date. Set it to a Date type in the Columns and types settings." Re-open the file and set the column type to a Date format, or add Set to Number / date typing first.
 - "Cutoff Date must be in YYYY-MM-DD format (e.g., 2026-10-31)". Type the date with four-digit year first.
 
 ## 10. Limits and assumptions

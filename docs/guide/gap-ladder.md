@@ -28,12 +28,12 @@ Lays out the bank's inflows (assets) and outflows (liabilities) by maturity buck
 ## 5. Step by step
 
 1. Open the asset and liability tabs.
-2. Choose Banking ▾ → "Liquidity gap ladder…" (under "Treasury & ALM"; or Ctrl+K and type "gap").
-3. In "Liquidity gap ladder" set the first line: the "Tab", "Counts as" (Asset / inflow, Liability / outflow, or Side column (A / L)), the "Side column" if you chose that, the "Amount" and the "Maturity date". Click "Add tab" for each further tab and set its line the same way.
-4. Choose "Bucket preset:" and type "Cutoff date (YYYY-MM-DD):".
-5. Leave "Treat a blank maturity as sight" ticked for current and savings accounts, or untick it to put them in the preset's long bucket.
-6. Optional: tick "Apply behaviour profile", choose the file made in the Behaviour profile tool, and choose the "Product" column of each line. The volatile part of each profiled deposit then goes in the first bucket and its core part in the bucket that holds its average maturity (see behaviour-profile.md). Unticked, the ladder is as it was.
-6b. Optional liquidity stress: with the behaviour profile applied, tick "Stress: early withdrawal (TDRR)". For each term-deposit product of the profile (a product with no category and a TDRR above 0), its TDRR × its balance moves from its maturity bucket to the first bucket, and the tab's name ends "(stressed)". A term deposit of 1,000 in the 1–3 months bucket with a TDRR of 10% then has 100 in the first bucket and 900 in 1–3 months; unticked, 1,000 stays in 1–3 months.
+2. Choose Data ▸ Analyse ▸ Treasury & ALM ▸ "Liquidity gap ladder…" (or Ctrl+K and type "gap").
+3. For the first line set the "Tab", "Counts as" (Asset / inflow, Liability / outflow, or Side column (A / L)), the "Side column" if you chose that, the "Amount" and the "Maturity date". Click "+ Add tab" for each further tab.
+4. Choose the "Buckets" preset and type the "Cutoff date (YYYY-MM-DD)".
+5. Leave "A blank maturity counts as sight" ticked for current and savings accounts; unticked, they go to the longest bucket.
+6. Optional: tick "Apply a behaviour profile", choose the "Behaviour profile" file and the "Product" column of each line. The volatile part of each profiled deposit goes in the first bucket and its core part in the bucket of its average maturity (see behaviour-profile.md).
+6b. Optional liquidity stress: with the profile applied, tick "Stress: early withdrawal (TDRR)". For each term-deposit product of the profile (no category, TDRR above 0), TDRR × balance moves from its bucket to the first bucket, and the tab name ends "(stressed)". A deposit of 1,000 in 1–3 months with a TDRR of 10% has 100 in the first bucket and 900 in 1–3 months.
 7. Read the note under the settings: it says whether a limits file was found for the preset.
 8. Click "Build gap ladder". The ladder opens in a new tab "Gap ladder (preset)". Limits are read when the tab is built: build again after you change the file.
 
@@ -115,7 +115,7 @@ Test: `guide_gap_ladder`
 - "Gap ladder: add at least one tab (assets or liabilities)." Add a line for a tab.
 - "Type the cutoff date as YYYY-MM-DD (for example 2026-10-31)." in the dialog; "Cutoff Date must be in YYYY-MM-DD format" from the bucketer.
 - "Gap ladder: the amount column 'X' is String, not a number. Set it to a number in the schema first."
-- "Column 'X' is String, not a date. Set it to a Date type in the Schema & Ingestion settings." for the maturity column.
+- "Column 'X' is String, not a date. Set it to a Date type in the Columns and types settings." for the maturity column.
 - "Side column 'X' has values that are neither asset nor liability: … Use A/ASSET for assets and L/LIABILITY/DEPOSIT/BORROWING for liabilities."
 - "The gap limits file … has a limit for 'X', which is not a bucket of the preset 'Y'." / "has two limits for 'X'." / "is not valid". Fix the file; bucket names must be written exactly as the bucketer writes them.
 - "Gap ladder: total assets are 0, so the limits (percent of total assets) cannot be checked. Add an asset tab with amounts."
@@ -124,7 +124,7 @@ Test: `guide_gap_ladder`
 ## 10. Limits and assumptions
 
 - Without "Apply behaviour profile" a deposit with no maturity date is placed wholly in the sight bucket (or the long bucket), which overstates the early outflows. With it, only the split of non-maturity deposits (volatile part in the first bucket, core part at its average maturity) changes.
-- The gap ladder has no loan prepayment (CPR), by decision: a CPR in the behaviour profile changes nothing here. A TDRR changes the ladder only when "Stress: early withdrawal (TDRR)" is ticked (it is a stress, not the base case); otherwise every term deposit stays in the bucket of its contractual maturity. With the stress on, the profile must have at least one term deposit with a TDRR above 0, or the ladder is refused. Assets are never stressed, and the total outflow does not change: the money only moves to the first bucket. Use Banking ▸ Treasury & ALM ▸ "IRRBB cash-flow ladder" (or "IRRBB (six scenarios)") when you need them.
+- The gap ladder has no loan prepayment (CPR), by decision: a CPR in the behaviour profile changes nothing here. A TDRR changes the ladder only when "Stress: early withdrawal (TDRR)" is ticked (it is a stress, not the base case); otherwise every term deposit stays in the bucket of its contractual maturity. With the stress on, the profile must have at least one term deposit with a TDRR above 0, or the ladder is refused. Assets are never stressed, and the total outflow does not change: the money only moves to the first bucket. Use Data ▸ Analyse ▸ Treasury & ALM ▸  "IRRBB cash-flow ladder" (or "IRRBB (six scenarios)") when you need them.
 - Contractual maturity only; no prepayment, rollover or off-balance-sheet items unless you add them as rows.
 - One currency at a time: filter the tabs first.
 - The limits are minimum cumulative gaps as a percentage of total assets; other limit types are not checked.

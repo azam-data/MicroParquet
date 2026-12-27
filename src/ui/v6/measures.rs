@@ -61,8 +61,8 @@ pub mod words {
     pub const NEEDS_TABLE: &str = "Open a table first: a formula measure is worked out on the open table.";
     pub const READ_ONLY: &str = "Viewer mode is read-only. Switch to Author mode to edit.";
     pub const MODEL_VALUE_TIP: &str = "A column, ratio or plan measure is worked out for the period of the pivot or KPI card it is in.";
-    pub const MODEL_NAME_TIP: &str = "Rename it in Model \u{25b8} Measures, where its calculation is.";
-    pub const KIND_FOLLOWS: &str = "The kind follows the calculation (Model \u{25b8} Measures).";
+    pub const MODEL_NAME_TIP: &str = "Rename it with Ctrl+K \u{25b8} Model measures, where its calculation is.";
+    pub const KIND_FOLLOWS: &str = "The kind follows the calculation (Ctrl+K \u{25b8} Model measures).";
     pub const WORKING: &str = "Working out on the whole table\u{2026}";
     pub const NO_MEASURES: &str = "No measures yet. Press + New and write a formula, such as SUM(Balance).";
     pub const NO_HITS: &str = "No measure matches the search.";

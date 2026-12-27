@@ -2813,7 +2813,7 @@ pub fn import_pdf_publication(
         tried_ids.join(", ")
     };
     bail!(
-        "No PDF recipe matched '{}'. Tried recipes: [{}]. Open it with Home > Open PDF publication and use 'Inspect layout (advanced)' to see its text positions for a new recipe.",
+        "No PDF recipe matched '{}'. Tried recipes: [{}]. Open it with Home \u{25b8} PDF publication and use 'Inspect layout (advanced)' to see its text positions for a new recipe.",
         pdf_path.display(),
         tried_str
     )

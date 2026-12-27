@@ -132,7 +132,7 @@ fn w0_every_part_as_an_expression_equals_the_part_of_each_date_and_a_blank_stays
 #[test]
 fn w0_a_text_or_number_column_is_refused_with_the_message() {
     let e = check_date_column("Open Date", &DataType::String).expect_err("text is refused");
-    assert_eq!(e.to_string(), "'Open Date' is text. Set it to Date in Schema & Ingestion (D/M/Y) first.");
+    assert_eq!(e.to_string(), "'Open Date' is text. Set it to Date in Columns and types (D/M/Y) first.");
     assert!(check_date_column("Balance", &DataType::Float64).is_err());
     assert!(check_date_column("Open Date", &DataType::Date).is_ok());
     assert!(check_date_column("Open Time", &DataType::Datetime(TimeUnit::Milliseconds, None)).is_ok());

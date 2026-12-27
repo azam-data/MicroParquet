@@ -393,7 +393,7 @@ impl MicroParquetApp {
                 ui.label(egui::RichText::new(e).size(theme::TEXT_SMALL).color(tk.danger));
             }
             ui.label(egui::RichText::new(format!("Folder: {}", dir.display())).size(theme::TEXT_SMALL).color(tk.muted));
-            ui.label(egui::RichText::new("Once, from a USB stick: copy a model file (.gguf, 1 to 3 GB) and the unzipped llama.cpp program folder (it holds llama-server.exe) into this folder. See Help ▸ Assistant set-up in the guide book. The model runs on this PC only.").size(theme::TEXT_SMALL).color(tk.muted));
+            ui.label(egui::RichText::new("Once, from a USB stick: copy a model file (.gguf, 1 to 3 GB) and the unzipped llama.cpp program folder (it holds llama-server.exe) into this folder. See the Assistant note in the guide book. The model runs on this PC only.").size(theme::TEXT_SMALL).color(tk.muted));
             ui.horizontal_wrapped(|ui| {
                 if ui.small_button("Check again").clicked() {
                     let _ = std::fs::create_dir_all(&dir);

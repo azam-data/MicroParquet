@@ -1444,7 +1444,7 @@ pub fn with_linked_columns(df: DataFrame, data_tab: &str, columns: &[String]) ->
     }
     let Some(ctx) = crate::model::scope() else {
         let c = wanted[0];
-        bail!("The formula reads '{}', a column of a linked table. Links between tables are part of a project's model: save the tabs as a project and link them in Model \u{25b8} Links first.", linked_text(c));
+        bail!("The formula reads '{}', a column of a linked table. Links between tables are part of a project's model: save the tabs as a project and link them with Ctrl+K \u{25b8} Model links first.", linked_text(c));
     };
     let mut wants: Vec<crate::model::LookupWant> = Vec::new();
     for c in wanted {
@@ -1463,9 +1463,9 @@ pub fn with_linked_columns(df: DataFrame, data_tab: &str, columns: &[String]) ->
         let Some(sl) = found.first().copied() else {
             let linked: Vec<String> = ctx.links.iter().filter(|l| data_tab.is_empty() || l.link.data_tab == data_tab).filter_map(|l| l.lookup.as_ref().map(|t| format!("'{}'", t.title))).collect();
             if linked.is_empty() {
-                bail!("The formula reads {}, but this table has no links. Link it to '{}' in Model \u{25b8} Links first.", linked_text(c), table);
+                bail!("The formula reads {}, but this table has no links. Link it to '{}' with Ctrl+K \u{25b8} Model links first.", linked_text(c), table);
             }
-            bail!("The formula reads {}, but this table is not linked to '{}' (it is linked to {}). Add the link in Model \u{25b8} Links, or check the table's name.", linked_text(c), table, linked.join(", "));
+            bail!("The formula reads {}, but this table is not linked to '{}' (it is linked to {}). Add the link with Ctrl+K \u{25b8} Model links, or check the table's name.", linked_text(c), table, linked.join(", "));
         };
         let link_name = crate::model::link_name("this table", table);
         wants.push(crate::model::LookupWant {

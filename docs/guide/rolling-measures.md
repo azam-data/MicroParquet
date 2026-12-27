@@ -13,7 +13,7 @@ Adds two more windows to the time choices of a pivot, chart or KPI card: **Rolli
 ## 3. How to use it
 
 1. Link the date column and set the as-of date ([Shared calendar](model-calendar.md)).
-2. In the Pivot dialog, on a value of a date-linked tab, press **Time** on its chip. Under **Window** choose Period, MTD, QTD or YTD; under **Rolling** choose Rolling 3M or Rolling 12M; under **Average** choose None, 3, 6 or 12. In the chart studio the same choices are under the aggregation ("Moving average").
+2. On the Pivots page, on a value of a date-linked tab, press **Time** on its chip. Under **Window** choose Period, MTD, QTD or YTD; under **Rolling** choose Rolling 3M or Rolling 12M; under **Average** choose None, 3, 6 or 12. In the chart studio the same choices are under the aggregation ("Moving average").
 3. Put a Calendar field that names one month (Month-Year) in Rows or Columns, so each row is a month.
 4. KPI cards take a window, an average and the 12-month sparkline in their settings.
 

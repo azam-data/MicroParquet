@@ -11,10 +11,10 @@ Gives a calculation a name that every pivot and chart of its tab can use. A **ba
 
 ## 3. How to use it
 
-1. **Model ▸ Measures… ▸ Measures**, then **Add base measure**: a name, the tab, the aggregation, the column, the **Sign** (Minus turns a credit-negative trial balance around), and any number of filters (equals, is not, contains) on a column, a lookup field or a Calendar field.
+1. Press Ctrl+K, choose **Model measures…**, section **Measures**, then **Add base measure**: a name, the tab, the aggregation, the column, the **Sign** (Minus turns a credit-negative trial balance around), and any number of filters (equals, is not, contains) on a column, a lookup field or a Calendar field.
 2. **Add ratio**: a name, the tab, the numerator and denominator (each a signed list of base measures of that tab), the **Day count** if it is a rate (Actual/365, Actual/360, Actual/Actual; or "Not annualised (a plain share)") and the format (percent or number).
 3. **Annualising** multiplies the numerator by year days over the days of the window (capped at the as-of date). It works on flows and period amounts only. Year days are 365, 360, or the days of the fiscal year the window ends in (365 or 366).
-4. In the Pivot dialog the tab's measures are in the group **Measures ›** of the field list, for Values only. In the chart studio they are in the Value list under "Measures". A pivot on another tab does not list them.
+4. On the Pivots page the tab's measures are in the group **Measures ›** of the field list, for Values only. In the chart studio they are in the Value list under "Measures". A pivot on another tab does not list them.
 5. **Edit** a measure to change it. Its **name can be changed**: every ratio, pivot step (also saved ones), chart value and chart tab follows, with the same numbers. Its tab can't be changed; add a new measure and remove the old one.
 6. **Remove** is refused while a ratio, pivot or chart uses the measure; the message lists them.
 7. **Show rows** on the number of a measure is greyed, with the reason as its tooltip: "This number combines several filtered series. Use Show rows on a column value instead."

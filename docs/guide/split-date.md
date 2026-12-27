@@ -2,7 +2,7 @@
 
 ## 1. What it does
 
-Adds one column for each part of a date: the year, the quarter, the month, "Jan 2026", the day name and so on. The new columns are ordinary columns, so you can filter, sort, pivot and chart on them. A blank date gives blank parts: never "Unknown", never 0 and never a made-up date. The step keeps the calendar it was made with (the week start and the first month of the fiscal year), so a saved macro gives the same columns next month even if you later change View ▸ Calendar….
+Adds one column for each part of a date: the year, the quarter, the month, "Jan 2026", the day name and so on. The new columns are ordinary columns, so you can filter, sort, pivot and chart on them. A blank date gives blank parts: never "Unknown", never 0 and never a made-up date. The step keeps the calendar it was made with (the week start and the first month of the fiscal year), so a saved macro gives the same columns next month even if you later change Settings ▸ Calendar.
 
 ## 2. When to use it
 
@@ -13,12 +13,12 @@ Adds one column for each part of a date: the year, the quarter, the month, "Jan 
 
 ## 3. How to use it
 
-1. Open the tab. The date column must be a Date or Datetime. If it is text, set it to Date (D/M/Y) in Schema & Ingestion first.
-2. Choose Edit ▸ "Split date…" (or Ctrl+K and type "split date"). In the Column panel, a Date column also has a "Split date…" button.
+1. Open the table. The date column must be a Date or Datetime. If it is text, set it to Date (D/M/Y) in Columns and types first.
+2. Choose Data ▸ Transform ▸ "Split date" (or Ctrl+K and type "split date"). In the Column panel, a Date column also has a "Split date…" button.
 3. Pick the "Date column". Text columns are listed under "Not dates" and refused.
 4. Tick the parts. The default ticks are Year, Quarter, Month, Month-Year and Day name. The other nine are Year-Quarter, Month number, Week of year, Week starting, Day of month, Date, Fiscal year, Fiscal quarter and Fiscal month.
 5. Check "Names start with": the new columns are called "<prefix> <Part>", for example "Open Date Year". The prefix starts as the column's name.
-6. Look at the preview (five rows of the page you are on) and the line "Week starts Saturday · Fiscal year from January".
+6. The window reminds you that the step keeps the calendar it was made with (week start and fiscal year).
 7. Click "Add 5 columns". The Steps panel shows "Split date: Open Date → 5 columns". To change it later, edit the step and click "Save step".
 
 ![The Split date dialog](img/split-date-dialog.png)
@@ -40,7 +40,7 @@ A pivot of "Open Date Month" lists Jan, Feb, Mar … in calendar order, and "Ope
 
 ## 5. What it refuses and why
 
-- "'Open Date' is text. Set it to Date in Schema & Ingestion (D/M/Y) first." Nothing is guessed from text, because 03/04 is 3 April in one bank file and 4 March in another.
+- "'Open Date' is text. Set it to Date in Columns and types (D/M/Y) first." Nothing is guessed from text, because 03/04 is 3 April in one bank file and 4 March in another.
 - "'Balance' is a number, not a date. …" The same fix: set the column to Date.
 - "Split date: a column 'Open Date Year' already exists. Change the prefix in the Split date dialog, or rename that column first." A new column never overwrites one.
 - No part ticked: "Split date: tick at least one part (Year, Quarter, Month …)." The step does not run.
@@ -57,4 +57,4 @@ The step is written into the Python script as columns made by a small function t
 
 ## 8. Related tools
 
-[Calendar settings](calendar-settings.md) · [Date grouping](date-grouping.md) · [Pivot table](pivot.md) · [Filter](filter.md) · [Custom sort lists](custom-sort-lists.md) (the Calendar order) · [Schema & Ingestion](schema-ingestion.md)
+[Calendar settings](calendar-settings.md) · [Date grouping](date-grouping.md) · [Pivot table](pivot.md) · [Filter](filter.md) · [Custom sort lists](custom-sort-lists.md) (the Calendar order) · [Columns and types](schema-ingestion.md)

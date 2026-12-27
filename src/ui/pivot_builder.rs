@@ -1117,7 +1117,7 @@ impl MicroParquetApp {
                 let key = "Measures \u{203a}".to_string();
                 let open = !q.is_empty() || self.pivot_builder.expanded.contains(&key);
                 let text = format!("{}  {}", if open { theme::ph::CARET_DOWN } else { theme::ph::CARET_RIGHT }, key);
-                let r = ui.add(egui::Button::new(egui::RichText::new(text).size(theme::TEXT_LABEL).color(tk.muted)).frame(false)).on_hover_text("The measures of this tab (Model \u{25b8} Measures\u{2026}) and the formula measures of the project. They go to Values.");
+                let r = ui.add(egui::Button::new(egui::RichText::new(text).size(theme::TEXT_LABEL).color(tk.muted)).frame(false)).on_hover_text("The measures of this tab (Ctrl+K \u{25b8} Model measures) and the formula measures of the project. They go to Values.");
                 rects.expanders.push((key.clone(), r.rect));
                 if r.clicked() {
                     if self.pivot_builder.expanded.contains(&key) {

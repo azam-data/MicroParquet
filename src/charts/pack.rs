@@ -101,7 +101,7 @@ pub fn build_item_charts(df: &DataFrame, chart: &PackChart, charts_dir: &Path, c
         PackChart::Template { template } => {
             let t = Template::from_id(template).ok_or_else(|| anyhow!("the template '{}' is not one of the banking templates.", template))?;
             if t == Template::YieldCurves {
-                bail!("the yield-curves template reads the curve store, not an item's table. Chart it from the Charts menu.");
+                bail!("the yield-curves template reads the curve store, not an item's table. Chart it with + New Visual \u{25b8} All charts \u{25b8} Banking templates.");
             }
             let sc = scale.scale();
             let ctx = Ctx { divisor: sc.map(|s| s.divisor).unwrap_or(1.0), suffix: sc.map(|s| s.suffix.to_string()).unwrap_or_default(), decimals, dq_green: dq.map(|d| d.0), dq_amber: dq.map(|d| d.1) };

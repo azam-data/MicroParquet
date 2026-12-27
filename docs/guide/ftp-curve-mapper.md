@@ -13,7 +13,7 @@ Gives each deposit or loan a funds-transfer-pricing (FTP) benchmark rate from a 
 ## 3. Before you start
 
 - Open the extract with the open date and maturity date typed as Dates, and the rate as a number in percent.
-- Have the treasury curve ready: either type its points in the dialog (tenor in days, FTP rate in percent), or save dated curves in Banking ▾ → "Yield curves (dated FTP curves)…". The built-in sample curve is only a starting point; replace it with the bank's own.
+- Have the treasury curve ready: either type its points in the dialog (tenor in days, FTP rate in percent), or save dated curves in Data ▸ Analyse ▸ Treasury & ALM ▸ "Yield curves (dated FTP curves)…". The built-in sample curve is only a starting point; replace it with the bank's own.
 - Decide whether the book is liabilities (deposits, borrowings) or assets.
 
 ## 4. Columns you need
@@ -29,17 +29,17 @@ Gives each deposit or loan a funds-transfer-pricing (FTP) benchmark rate from a 
 
 ## 5. Step by step
 
-1. Open the tab, then choose Banking ▾ → "FTP yield curve mapper…" (Ctrl+K: "ftp").
-2. In "Automated FTP Yield Curve Tenor Mapper" pick "Open Date:", "Maturity Date:", "Balance Col:" and "Int Rate Col:".
-3. Tick "Liability Book (Deposits/Borrowings: Spread = FTP Rate - Account Rate)" for deposits and borrowings; leave it unticked for loans.
-4. Under "Yield curve:" choose where the curve comes from:
-   - "Stored curves (origination date)": every deal is priced on the curve of its origination date (the latest curve on or before its open date). Tick "Use the earliest curve for older deals" if some deals are older than your oldest curve. The dialog opens on this choice when the folder portable_data/curves has curve files.
-   - "Stored curve on or before one date:" and type the date (YYYY-MM-DD): every deal is priced on the latest curve dated on or before that date.
-   - Under the two stored choices, "Currency:" (BDT by default): only stored curves in that currency are used. Curves in other currencies are skipped, and the status bar lists them.
-   - "Ad-hoc curve (typed below)": edit "Tenor Days:" and "FTP %:" in the list that follows. The dialog opens on this choice when there are no curve files, and an older step that used a typed curve keeps it when you edit it.
-5. The line under the choices says how many curves the store has; "Yield curves…" opens the manager to add or change them.
-6. Choose "Rate between tenor points:" Linear (the default for a new step) or next point up.
-7. Click "Map FTP Rates & Compute Margin".
+1. Open the tab, then choose Data ▸ Analyse ▸ Treasury & ALM ▸ "FTP yield curve mapper…" (Ctrl+K: "ftp").
+2. In the window "FTP yield curve mapper" pick "Open date", "Maturity date", "Balance" and "Interest rate".
+3. Under "The rows are" choose "Deposits and borrowings" (spread = FTP rate − account rate) or "Loans and investments" (spread = account rate − FTP rate).
+4. Under "Yield curve" choose where the curve comes from:
+   - "Of each deal's open date": every deal is priced on the latest curve on or before its open date. Tick "Use the earliest curve for older deals" if some deals are older than your oldest curve.
+   - "Of one date": type "Curve on or before (YYYY-MM-DD)".
+   - For stored curves pick the "Currency"; only curves in that currency are used.
+   - "Typed here": fill "Tenor (days)" and "FTP rate (%)".
+5. "Yield curves…" opens the manager to add or change curves.
+6. Choose the "Rate between two points of the curve": linear (the default) or next point up.
+7. Click "Add FTP rates".
 
 ## 6. What you get
 
@@ -98,7 +98,7 @@ Test: `guide_ftp_curve_mapper`
 - "The FTP curve has no points. Add at least one tenor point."
 - "The FTP curve has two points at N days (a% and b%). Keep one rate per tenor."
 - "The FTP curve point at N days has no valid rate."
-- "FTP: N deal(s) were opened before the earliest yield curve (2026-01-01), the oldest on D. Add an earlier curve in Banking > Yield curves, or use the earliest curve for older deals." Add a curve dated on or before the oldest deal, or tick the option.
+- "FTP: N deal(s) were opened before the earliest yield curve (2026-01-01), the oldest on D. Add an earlier curve in Data ▸ Analyse ▸ Treasury & ALM ▸ Yield curves, or use the earliest curve for older deals." Add a curve dated on or before the oldest deal, or tick the option.
 - "FTP: no yield curve is dated on or before D; the earliest is E." (fixed date). Choose a later date or add an earlier curve.
 - "FTP: the curve date 'X' is not a date. Write it as YYYY-MM-DD."
 - "There are no yield curves in portable_data/curves." Add one in Yield curves.

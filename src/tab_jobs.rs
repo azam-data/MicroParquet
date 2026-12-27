@@ -896,7 +896,7 @@ pub fn export_tabs_xlsx(
 #[cfg(feature = "banking")]
 pub fn export_cl1_xlsx(source: &TabSource, temp_dir: &Path, out_path: &Path, num_format: NumberDisplayFormat, decimals: usize, ctx: &JobCtx) -> Result<ExportOutcome> {
     let TabSource::Cl1Summary { template, .. } = source else {
-        anyhow::bail!("Open a CL-1 summary tab first (Banking \u{25b8} Loans & credit \u{25b8} CL-1 summary), then export it.");
+        anyhow::bail!("Open a CL-1 summary tab first (Data \u{25b8} Analyse \u{25b8} Loans & credit \u{25b8} CL-1 summary), then export it.");
     };
     ctx.set_progress(format!("Writing {}\u{2026}", display_name(out_path)), None);
     let df = compile_tab_lazy(source, &[], temp_dir)?.collect()?;
