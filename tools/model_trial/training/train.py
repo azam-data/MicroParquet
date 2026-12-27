@@ -203,9 +203,17 @@ def train(a):
         for g in opt.param_groups:
             g["lr"] = rate
         for ids, learn in group:
-            loss = loss_of(model, ids, learn, device)
-            recent.append(loss.item())
-            scaler.scale(loss / len(group)).backward()
+            try:
+                loss = loss_of(model, ids, learn, device)
+                scaler.scale(loss / len(group)).backward()
+                recent.append(loss.item())
+            except torch.OutOfMemoryError:
+                loss = None
+                torch.cuda.empty_cache()
+                state["too_big"] = state.get("too_big", 0) + 1
+                say(f"An example of {len(ids)} tokens did not fit the card and is left out.")
+                if state["too_big"] > 40:
+                    raise SystemExit("Too many examples do not fit the card. Send the lines above.")
         scaler.unscale_(opt)
         size = torch.nn.utils.clip_grad_norm_(parts, 1.0)
         if scaler.is_enabled():
@@ -228,7 +236,7 @@ def train(a):
             if cuda:
                 say(f"The card's memory in use at most: {torch.cuda.max_memory_allocated() / 2**30:.1f} GB.")
         if here % (25 * GROUP) == 0:
-            mean = sum(recent) / len(recent)
+            mean = sum(recent) / max(1, len(recent))
             recent = []
             state["log"].append([state["done"], round(mean, 4)])
             left = (state["total"] - state["done"]) * (time.time() - timed) / (here - 2 * GROUP) / 60
