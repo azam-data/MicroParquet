@@ -172,7 +172,10 @@ fn ui7_one_settings_dialog_holds_units_and_calendar_choices_and_opens_the_as_of_
         for s in SettingsSection::ALL {
             assert!(list.iter().any(|(n, _)| n == s.label()), "{what}: the list has '{}'", s.label());
         }
-        assert!(p.boxes.iter().any(|(t, _)| t == "Money shown in"), "{what}: it opens on Units & numbers");
+        assert!(p.boxes.iter().any(|(t, _)| t == "Zoom now"), "{what}: it opens on Display, as in the prototype");
+        click_name(&mut rig, &list, "Units");
+        let p = rig.draw(3);
+        assert!(p.boxes.iter().any(|(t, _)| t == "Money shown in"), "{what}: Units has the money unit");
         // Calendar: the fiscal year and the week start are chosen here, and apply at once
         click_name(&mut rig, &list, "Calendar");
         rig.draw(3);

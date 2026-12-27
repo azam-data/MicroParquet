@@ -12,7 +12,7 @@ A panel at the right edge of every view (Report, Dashboard, Data, Model) that an
 
 ## 3. How to use it
 
-1. Click **Ask AI** at the foot of the rail, or press F1. The same keys close it.
+1. Click **Ask AI** at the foot of the rail, or press F1. The same keys close it. It is also in Settings ▸ Tools & help.
 2. Type a question in your own words and press Enter.
 3. Read the answer. Click a line under "Sections used" to read that section in the panel; "Whole note" shows every section of the note.
 4. "Calculate the NIM for 4,500 Cr at 9.5%" is not answered with a number. Ask "how is the NIM calculated" for the method, and run the tool on your data for the figure.

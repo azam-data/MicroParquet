@@ -16,7 +16,7 @@ Ctrl+C, or Data ▸ Share ▸ Copy table, puts the rows on the page on the clipb
 
 ## Size of the screen
 
-Ctrl+= , Ctrl+- and Ctrl+0 change the size of everything. So does the "App" zoom in the status bar, and Settings ▸ Display. The Data grid has its own zoom under Data ▸ View.
+Ctrl+= , Ctrl+- and Ctrl+0 change the size of everything. So does the "App" zoom in the status bar, and Settings (the gear at the top right) ▸ Display. The Data grid has its own zoom under Data ▸ View.
 
 ## Money, rates and dates
 

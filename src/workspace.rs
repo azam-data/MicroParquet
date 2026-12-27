@@ -136,12 +136,12 @@ pub fn workflow_of(id: CommandId) -> &'static str {
 pub const PROJECT_MENU_LABEL: &str = "Projects";
 /// What the Projects menu lists, in order; a line separates the groups.
 pub const PROJECT_MENU: &[&[CommandId]] = &[
-    &[CommandId::ProjectNew, CommandId::ProjectOpen, CommandId::ProjectRecent, CommandId::ProjectSave, CommandId::ProjectSaveAs, CommandId::ProjectClose, CommandId::ProjectNextMonth],
+    &[CommandId::ProjectNew, CommandId::ProjectOpen, CommandId::ProjectRecent, CommandId::ProjectSave, CommandId::ProjectSaveAs, CommandId::ProjectViewerCopy, CommandId::ProjectClose, CommandId::ProjectNextMonth],
     &[CommandId::DirectConvert],
     &[CommandId::Quit],
 ];
 
-/// v6 S1: the commands of the top bar: the Projects menu, Save, Undo and Redo, the theme and the settings menu.
+/// v6 S1: the commands of the top bar: the Projects menu, Save, Undo and Redo, the theme and Settings.
 pub fn shell_top_bar_commands() -> Vec<CommandId> {
     let mut v: Vec<CommandId> = PROJECT_MENU.concat();
     v.extend([CommandId::ProjectSave, CommandId::Undo, CommandId::Redo, CommandId::ToggleTheme, CommandId::Settings, CommandId::About]);
@@ -168,8 +168,8 @@ pub const GO_COMMANDS: [CommandId; 10] = [
     CommandId::GoSlides,
 ];
 
-/// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar and
-/// settings menu, the rail, and the Settings dialog (the units, zoom and display commands that never had a button).
+/// R7: every command a person reaches in the new shell without Ctrl+K: the page toolbars and their menus, the top bar,
+/// the rail, and the Settings dialog (the units, zoom and display commands that never had a button).
 pub fn shell_reachable_commands() -> Vec<CommandId> {
     let mut v: Vec<CommandId> = shell_top_bar_commands();
     v.extend(GO_COMMANDS);
@@ -210,8 +210,8 @@ pub const SETTINGS_ONLY: &[CommandId] = &[
 /// The list on the left of the Settings dialog.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum SettingsSection {
-    Display,
     #[default]
+    Display,
     Units,
     Calendar,
     AsOf,
@@ -220,11 +220,13 @@ pub enum SettingsSection {
     Toolbar,
     /// v6 S3: which program this is (read-only: the edition is chosen when the app is built).
     Edition,
+    /// Assistant, Python packages and Design kit (they were in the gear's menu until 27 Dec).
+    Tools,
     About,
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 9] = [
+    pub const ALL: [SettingsSection; 10] = [
         SettingsSection::Display,
         SettingsSection::Units,
         SettingsSection::Calendar,
@@ -233,6 +235,7 @@ impl SettingsSection {
         SettingsSection::SortLists,
         SettingsSection::Toolbar,
         SettingsSection::Edition,
+        SettingsSection::Tools,
         SettingsSection::About,
     ];
 
@@ -246,6 +249,7 @@ impl SettingsSection {
             SettingsSection::SortLists => "Sort lists",
             SettingsSection::Toolbar => "Toolbar & panels",
             SettingsSection::Edition => "Edition",
+            SettingsSection::Tools => "Tools & help",
             SettingsSection::About => "About",
         }
     }
