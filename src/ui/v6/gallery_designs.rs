@@ -136,8 +136,12 @@ impl MicroParquetApp {
                     self.pick_table(ui.ctx(), g, v);
                 }
             });
+            // on the next line where it has no room: a part that is wider than the list widens the cards with it
+            let word = text(ui, words::ONLY_FITS, theme::DG_LABEL, egui::FontFamily::Proportional, m.c.text2, f32::INFINITY, theme::DG_LINE).size().x;
+            if ui.available_size_before_wrap().x < theme::CHECK_BOX + theme::CHECK_GAP + word.ceil() {
+                ui.end_row();
+            }
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = theme::DG_LABEL_GAP;
                 let b = crate::ui::kit::controls::checkbox(ui, &mut g.only_fits, egui::RichText::new(words::ONLY_FITS).size(theme::DG_LABEL).color(m.c.text2));
                 room.rects.push((words::ONLY_FITS.into(), b.rect));
             });
@@ -398,8 +402,22 @@ impl MicroParquetApp {
                 c.id = id;
             }),
             Some(Replaces::Card(id)) => self.design_card_change(&id, chart),
-            None if dashboard => self.design_to_dashboard(chart),
-            None => self.design_to_visuals(chart),
+            None => {
+                if dashboard { self.design_to_dashboard(chart) } else { self.design_to_visuals(chart) }?;
+                self.drop_blank_visual();
+                Ok(())
+            }
+        }
+    }
+
+    /// "+ New Visual", then "More charts…": the design takes the place of the visual that asked, if nothing was put on it yet.
+    fn drop_blank_visual(&mut self) {
+        use micro_parquet::charts::visual::{missing, Missing};
+        let Some(id) = self.shell6.visuals_page.gallery_for.take() else { return };
+        if self.visual_spec(id).as_ref().and_then(missing) == Some(Missing::All) {
+            if let Some(i) = self.tab_position(id) {
+                self.close_tab_by_user(i);
+            }
         }
     }
 }

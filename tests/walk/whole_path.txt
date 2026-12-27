@@ -66,8 +66,6 @@ page Pivots
 tap Send to Dashboard
 page Visuals
 tap + New Visual
-tap All charts
-tap Use this chart
 tap Search fields…
 type Region
 drag Region => Drop field or click X…

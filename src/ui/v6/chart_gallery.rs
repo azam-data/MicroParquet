@@ -389,11 +389,7 @@ impl MicroParquetApp {
         match item {
             Item::Chart(id) => {
                 let Some(card) = card_by_id(id) else { return };
-                if self.shell6.gallery.new_visual && self.shell6.visuals_page.gallery_for.is_none() {
-                    self.new_visual_of(card);
-                } else {
-                    self.chart_use_card(card);
-                }
+                self.chart_use_card(card);
             }
             Item::Form(kind) => {
                 self.shell6.charts_abc.selected = kind;

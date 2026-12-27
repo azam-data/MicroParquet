@@ -4,7 +4,7 @@ Project format 29 (a chart keeps its design). Asked for by the owner on 26 and 2
 the user's own columns, all 38 designs and 8 whole pages in this release. The approved sample is the "Design gallery sample" artifact.
 
 One window with four tabs: **Designs** (38), **Whole pages** (8), **All charts** (the old chart gallery) and **Recipes** (the old recipe window).
-It opens from Visuals ▸ + New Visual, Dashboard ▸ Templates ▸ Ready-made pages / Ready-made charts, and Ctrl+K ▸ Design gallery.
+It opens from Visuals ▸ More charts… (Build tab), Dashboard ▸ Templates ▸ Ready-made pages / Ready-made charts, and Ctrl+K ▸ Design gallery.
 
 ## How a design works
 - The engine (`src/designs/data.rs`) reads and totals the columns with Polars, from every row the table keeps after its steps. The drawing and the
@@ -28,7 +28,9 @@ It opens from Visuals ▸ + New Visual, Dashboard ▸ Templates ▸ Ready-made p
 ## Not the same as the sample
 - The blue look is pale blue cards with dark blue text, not the sample's royal blue with white text: the owner found that harsh and picked this
   one of three (27 Dec 2026). Look ▸ Pale blue.
-- + New Visual opens the gallery, where a plain chart takes two more clicks: All charts ▸ Use this chart.
+- + New Visual makes a plain chart to fill, as before the gallery; More charts… on its Build tab opens the gallery, on Designs (owner, 27 Dec 2026,
+  after using the first build: the bar, line and donut were hard to find under All charts). This takes back the earlier choice that + New Visual opens
+  the gallery. A design that is added from there takes the place of the new visual if nothing was put on it yet.
 - The window has the app's own window corner, shadow and close button, so it moves and closes like every other window. A click outside does not close it.
 - No light/dark button in the window's head: the app's own is in the top bar.
 - No "New" filter and no "new" marks: in the first release that has them, all the designs are new.
@@ -36,6 +38,14 @@ It opens from Visuals ▸ + New Visual, Dashboard ▸ Templates ▸ Ready-made p
 - The Templates menu keeps the app's own page layouts under the two new lines, in place of "Empty layouts…".
 - Send to Report and Send to Slides stand beside Send to Dashboard; the sample had only the last.
 - Text is drawn by egui, so letter edges differ slightly from a browser's.
+
+## Corrected after the owner's check (27 Dec 2026)
+- **Value ridges / Rate ridges**: the tallest ridge lost its top when it stood on the first line. The first line now stands as low as the ridges need.
+  Every other design was drawn with uneven numbers at three sizes, and those that reached past
+  their room were corrected too: Rate bubbles, Bond timeline, the cash tide, Maturity wall, Limits on one line and District spikes. Words are moved in
+  from the edge in every design. `no_design_is_cut_off_whatever_its_numbers_are` keeps it so.
+- Stub proofs: with the old ridge height that test fails (17.8 points cut); without the line break `nothing_on_the_left_is_cut_at_its_right_edge` fails.
+- **The gallery's left side** was cut on a screen of 1280 points: "Only what fits it" did not go to the next line, and made the cards wider than the list.
 
 ## Limits
 - The district map knows Bangladesh's districts only.

@@ -452,7 +452,7 @@ fn prepare_inner(t: Template, df: &DataFrame, ctx: &Ctx) -> Result<Prepared> {
         Template::RateProfile => rate_profile(df),
         Template::BehaviourProfile => behaviour(df),
         Template::DataQuality => data_quality(df, ctx),
-        Template::YieldCurves => bail!("Yield curves are charted from the curve store: use Visuals Studio \u{25b8} + New Visual \u{25b8} All charts \u{25b8} Banking templates \u{25b8} Yield curves."),
+        Template::YieldCurves => bail!("Yield curves are charted from the curve store: use Visuals Studio \u{25b8} + New Visual \u{25b8} More charts\u{2026} \u{25b8} All charts \u{25b8} Banking templates \u{25b8} Yield curves."),
     }
 }
 

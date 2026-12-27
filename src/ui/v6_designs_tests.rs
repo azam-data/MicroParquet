@@ -5,6 +5,7 @@ use super::v6_t4_tests::{rig, shot};
 use super::v6_v1_tests::pump;
 use crate::app::ActiveToolModal;
 use crate::ui::render_tests_p4::Rig;
+use crate::ui::theme;
 use crate::ui::v6::design_view::words as view;
 use crate::ui::v6::gallery::{words, GalleryTab};
 use crate::ui::v6::gallery_parts::words as parts;
@@ -233,6 +234,64 @@ fn every_tab_opens_and_the_full_size_picture_closes_first() {
     assert_eq!(r.app.active_tool, ActiveToolModal::None);
 }
 
+/// The owner's finds of 27 Dec 2026. "+ New Visual" makes a plain chart; the gallery opens from its "More charts…", and a design taken
+/// from there does not leave the empty chart behind.
+#[test]
+fn new_visual_is_a_plain_chart_and_more_charts_opens_the_gallery() {
+    use crate::ui::v6::visuals::VisAct;
+    use crate::ui::v6::visuals_inspector::InsAct;
+    let mut r = open("designs_more", &["accounts"], false);
+    let ctx = r.ctx.clone();
+    r.app.apply_visual_act(&ctx, None, VisAct::NewVisual);
+    r.draw(3);
+    assert_eq!(r.app.active_tool, ActiveToolModal::None, "no window");
+    let made = r.app.visual_entries().last().expect("a new visual").id;
+    let more = |r: &mut Rig, id: u64| {
+        r.app.apply_visual_act(&ctx, Some(id), VisAct::Inspector(InsAct::MoreCharts));
+        r.draw(3);
+        settle(r);
+    };
+    more(&mut r, made);
+    assert_eq!((r.app.active_tool, r.app.shell6.gallery.tab), (ActiveToolModal::ChartGallery, GalleryTab::Designs));
+    pick(&mut r, "wall");
+    settle(&mut r);
+    press(&mut r, words::TO_VISUALS);
+    settle(&mut r);
+    assert!(r.app.design_shown().is_some_and(|d| d.title == named("wall")), "{}", r.app.status_message);
+    assert!(!r.app.visual_entries().iter().any(|e| e.id == made), "the design took its place");
+    // a visual with fields on it stays
+    let kept = super::v6_t4_tests::new_visual(&mut r);
+    super::v6_u2_tests::fill_visual(&mut r.app, kept, "Branch", "Balance");
+    r.draw(2);
+    more(&mut r, kept);
+    pick(&mut r, "hundred");
+    settle(&mut r);
+    press(&mut r, words::TO_VISUALS);
+    settle(&mut r);
+    assert!(r.app.visual_entries().iter().any(|e| e.id == kept));
+}
+
+/// The owner's screen (1920 pixels at 150%): the bar and the cards of every tab keep inside the list on the left.
+#[test]
+fn nothing_on_the_left_is_cut_at_its_right_edge() {
+    let mut r = open("designs_left", &["accounts"], false);
+    for (w, h) in [(1280.0, 672.0), (1100.0, 700.0), (1536.0, 864.0), (1920.0, 1008.0)] {
+        r.input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h)));
+        r.draw(3);
+        for tab in [GalleryTab::Designs, GalleryTab::Pages, GalleryTab::Charts, GalleryTab::Recipes] {
+            gallery(&mut r, tab);
+            let win = r.app.chart_gallery.rects.window.expect("the window");
+            let left = (win.width() * theme::DG_LEFT).max(theme::DG_LEFT_MIN).min(win.width() * 0.6);
+            let edge = win.left() + left - theme::DG_SIDE;
+            let on_left: Vec<_> = r.app.shell6.gallery.rects.iter().filter(|(_, x)| x.left() < edge && x.top() > win.top() + theme::DG_HEAD_H && x.bottom() < win.bottom() - 50.0).collect();
+            assert!(on_left.len() > 2, "{tab:?} at {w}: {on_left:?}");
+            for (name, x) in on_left {
+                assert!(x.right() <= edge + 1.5, "{tab:?} at {w}: '{name}' ends at {} and the list at {edge}", x.right());
+            }
+        }
+    }
+}
+
 /// Pictures of every new screen.
 #[test]
 fn designs_write_the_pictures() {
@@ -249,6 +308,16 @@ fn designs_write_the_pictures() {
             settle(r);
             shot(r, py, &out.join(format!("{name}-{mode}.png")), dark);
         };
+        // the owner's screen: 1920 pixels at 150%
+        let whole = r.input.screen_rect;
+        r.input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 672.0)));
+        gallery(&mut r, GalleryTab::Designs);
+        save(&mut r, "owner-gallery");
+        esc(&mut r);
+        super::v6_t4_tests::new_visual(&mut r);
+        save(&mut r, "owner-new-visual");
+        r.input.screen_rect = whole;
+        r.draw(2);
         for (tab, name) in [(GalleryTab::Pages, "pages"), (GalleryTab::Charts, "charts"), (GalleryTab::Recipes, "recipes"), (GalleryTab::Designs, "designs")] {
             gallery(&mut r, tab);
             save(&mut r, name);
