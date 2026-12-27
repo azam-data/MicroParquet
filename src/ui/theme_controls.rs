@@ -133,12 +133,18 @@ pub const XS_H: f32 = 21.0;
 
 /// A small button (`pv-btn pv-btn-xs`).
 pub fn xs_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    ui.scope(|ui| {
-        ui.spacing_mut().button_padding = XS_PAD;
-        ui.spacing_mut().interact_size.y = XS_H;
-        ui.add(egui::Button::new(egui::RichText::new(text).size(XS_PT)).corner_radius(XS_RADIUS))
-    })
-    .inner
+    xs_button_if(ui, text, true)
+}
+
+/// `xs_button`, greyed when not `enabled`.
+pub fn xs_button_if(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
+    // (added to `ui` itself, not to a scope inside it, so that a row of them wraps button by button)
+    let usual = ui.spacing().clone();
+    ui.spacing_mut().button_padding = XS_PAD;
+    ui.spacing_mut().interact_size.y = XS_H;
+    let r = ui.add_enabled(enabled, egui::Button::new(egui::RichText::new(text).size(XS_PT)).corner_radius(XS_RADIUS).wrap_mode(egui::TextWrapMode::Extend));
+    *ui.spacing_mut() = usual;
+    r
 }
 
 // ---- the Columns and types dialog (`openSchemaDialog`)

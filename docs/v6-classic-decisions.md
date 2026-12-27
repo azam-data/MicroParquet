@@ -23,7 +23,7 @@ toolbar buttons is passed over.
 - A pivot made from the Data page opens on the Pivots page.
 
 ## The 4 old builders
-All still work, and are to be restyled next.
+All still work. They were restyled after this (`docs/v6-old-builders-decisions.md`).
 | Window | Opens from |
 |---|---|
 | Chart window | The chart gallery, and Data > View > Chart panel |

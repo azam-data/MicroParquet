@@ -1630,10 +1630,11 @@ pub(crate) fn show_field(rig: &mut Rig, name: &str) -> egui::Rect {
         let screen = rig.ctx.content_rect();
         let (lo, hi) = (screen.top() + 90.0, screen.bottom() - 45.0);
         let found = rig.app.chart.rects.fields.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
+        // (at least a point: the wheel does not carry a smaller one)
         let delta = match found {
             Some(r) if r.top() >= lo && r.bottom() <= hi => return r,
-            Some(r) if r.bottom() > hi => -(r.bottom() - hi).min(200.0),
-            Some(r) => (lo - r.top()).min(200.0),
+            Some(r) if r.bottom() > hi => -(r.bottom() - hi).clamp(1.0, 200.0),
+            Some(r) => (lo - r.top()).clamp(1.0, 200.0),
             None => -200.0,
         };
         let x = rig.app.chart.rects.controls.map(|c| c.center().x).unwrap_or(screen.right() - 100.0);

@@ -266,6 +266,8 @@ mod v6_nick_tests;
 #[cfg(test)]
 mod v6_wg_tests;
 #[cfg(test)]
+mod v6_ob_tests;
+#[cfg(test)]
 mod v6_split_tests;
 #[cfg(test)]
 mod v6_t5_tests;
@@ -334,6 +336,7 @@ mod tests;
 pub mod theme;
 pub mod theme_dashboard;
 pub mod theme_controls;
+pub mod theme_builders;
 pub mod theme_datapage;
 pub mod theme_dialog;
 pub mod theme_kpis;

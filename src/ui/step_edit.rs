@@ -602,7 +602,7 @@ impl MicroParquetApp {
                     .inner_margin(theme::MARGIN_EDIT_BANNER)
                     .show(ui, |ui| {
                         ui.label(theme::semibold(format!(
-                            "Editing step {} '{}': the modal's main button saves it in place; the steps after it are checked again.",
+                            "Editing step {} '{}': the window's main button saves it in place; the steps after it are checked again.",
                             ed.index + 1,
                             label
                         )));

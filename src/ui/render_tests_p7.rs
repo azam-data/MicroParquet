@@ -392,12 +392,12 @@ fn c1_the_table_toggle_and_open_as_chart_tab_work_when_their_real_rects_are_clic
         let what = rig.what.clone();
         rig.draw(10);
         assert!(rig.app.chart.rects.plot.is_some(), "{what}: the chart is drawn");
-        // Table toggle: the chart's data as a table (headers painted), then back
+        // the Chart / Table switch: the chart's data as a table (headers painted), then back
         rig.click(field(&rig, "Table").center());
         assert!(rig.app.chart.show_table, "{what}: the Table toggle was clicked");
         let p = rig.draw(3);
         assert!(p.boxes.iter().any(|(t, _)| t == "Term Period") && p.boxes.iter().any(|(t, _)| t == "Rows"), "{what}: the table has its headers: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).take(40).collect::<Vec<_>>());
-        rig.click(field(&rig, "Table").center());
+        rig.click(field(&rig, "Chart").center());
         assert!(!rig.app.chart.show_table, "{what}: back to the chart");
         rig.draw(3);
         // Open as chart tab: a second tab that fills the main area with the chart

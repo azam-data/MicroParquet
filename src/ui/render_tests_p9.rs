@@ -532,7 +532,7 @@ fn p1_the_pop_out_button_and_the_windows_header_fit_and_nothing_overlaps_at_thre
         let pop = button(&rig, "Pop out").unwrap_or_else(|| panic!("{what}: Pop out"));
         assert!(inside(pop, r.header.expand2(egui::vec2(0.0, 6.0))), "{what}: Pop out {pop:?} is in the header {:?}", r.header);
         assert!(r.header.right() - pop.right() < 16.0, "{what}: at the right edge of the header: {pop:?} {:?}", r.header);
-        let tab = p.boxes.iter().find(|(t, b)| t == "Deposits" && inside(*b, r.header)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab's name is in the header"));
+        let tab = p.boxes.iter().find(|(t, b)| t == "Deposits" && b.center().y > r.window.top() && b.center().y < r.window.top() + theme::DIALOG_HEADER_H && inside(*b, r.window)).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the tab's name is in the header"));
         assert!(tab.right() <= pop.left() + 0.5, "{what}: the tab's name {tab:?} is left of Pop out {pop:?}");
         let texts = crate::ui::render_tests_p8::dialog_texts(&mut rig, &p, r.window);
         assert_no_overlap(&texts, &what);
@@ -813,15 +813,15 @@ fn p2_the_dialog_chooses_the_layout_and_the_blank_line_and_the_tab_draws_bold_pa
             add_to(&mut place, &mut rig, "Branch", "Rows", &what);
             add_to(&mut place, &mut rig, "Balance", "Values", &what);
             place.draw(&mut rig, 4);
-            // the Layout box is in the dialog, Side by side, and no blank-line option yet
+            // the Layout switch is in the dialog, Side by side, and no blank-line option yet
             let title = format!("{}  Pivot table", theme::ph::TABLE);
             let r = assert_dialog_fits(&rig.ctx, &title, &what);
             let g = rig.app.pivot_builder.rects.clone();
-            assert!(g.layout_combo.is_positive() && inside(g.layout_combo, r.window), "{what}: the Layout box {:?} is in the dialog {:?}", g.layout_combo, r.window);
+            assert!(g.layout_choices.len() == 2 && g.layout_choices.iter().all(|c| inside(*c, r.window)), "{what}: the Layout switch {:?} is in the dialog {:?}", g.layout_choices, r.window);
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::SideBySide, "{what}: the default is today's layout");
             assert!(!g.blank_line.is_positive(), "{what}: no blank-line option for Side by side");
             // Nested (Excel style), by real clicks
-            pick_in_combo(&mut rig, g.layout_combo, "Nested (Excel style)", &what);
+            click_rect(&mut rig, g.layout_choices[1]);
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::Nested { blank_line_after_group: false }, "{what}");
             let p = rig.draw(4);
             let r = assert_dialog_fits(&rig.ctx, &title, &what);
@@ -837,12 +837,12 @@ fn p2_the_dialog_chooses_the_layout_and_the_blank_line_and_the_tab_draws_bold_pa
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::Nested { blank_line_after_group: true }, "{what}: the blank-line option is on");
             // back to Side by side: the option goes; then Nested again with the option off, then on
             let g = rig.app.pivot_builder.rects.clone();
-            pick_in_combo(&mut rig, g.layout_combo, "Side by side", &what);
+            click_rect(&mut rig, g.layout_choices[0]);
             rig.draw(3);
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::SideBySide, "{what}");
             assert!(!rig.app.pivot_builder.rects.blank_line.is_positive(), "{what}: the option is gone with Side by side");
             let g = rig.app.pivot_builder.rects.clone();
-            pick_in_combo(&mut rig, g.layout_combo, "Nested (Excel style)", &what);
+            click_rect(&mut rig, g.layout_choices[1]);
             rig.draw(3);
             let g = rig.app.pivot_builder.rects.clone();
             click_rect(&mut rig, g.blank_line);
@@ -1061,14 +1061,6 @@ fn p2_with_steps_after_the_pivot_the_tab_shows_the_flat_table_and_says_so_at_thr
     }
 }
 
-/// Picks `item` in the combo box `combo` of the place the builder is drawn in, by real clicks.
-fn pick_in_place(place: &mut Place, rig: &mut Rig, combo: egui::Rect, item: &str, what: &str) {
-    let p = place.click(rig, combo);
-    let at = last_box(&p, item, combo.top()).unwrap_or_else(|| panic!("{what}: '{item}' in the list"));
-    place.click(rig, at);
-    place.draw(rig, 3);
-}
-
 #[test]
 fn p2_the_pop_out_builder_chooses_the_layout_too_and_apply_makes_the_step_the_docked_dialog_makes() {
     for (ppp, w, h) in SIZES3 {
@@ -1081,8 +1073,9 @@ fn p2_the_pop_out_builder_chooses_the_layout_too_and_apply_makes_the_step_the_do
         for (f, a) in [("Product", "Rows"), ("Branch", "Rows"), ("Balance", "Values")] {
             add_to(&mut pl, &mut docked, f, a, &what);
         }
-        let combo = docked.app.pivot_builder.rects.layout_combo;
-        pick_in_place(&mut pl, &mut docked, combo, "Nested (Excel style)", &what);
+        let nested = docked.app.pivot_builder.rects.layout_choices[1];
+        pl.click(&mut docked, nested);
+        docked.draw(3);
         let blank = docked.app.pivot_builder.rects.blank_line;
         click_rect(&mut docked, blank);
         docked.draw(3);
@@ -1104,18 +1097,18 @@ fn p2_the_pop_out_builder_chooses_the_layout_too_and_apply_makes_the_step_the_do
             place.draw(&mut rig, 4);
             let screen2 = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(pw, ph));
             let g = rig.app.pivot_builder.rects.clone();
-            assert!(g.layout_combo.is_positive() && inside(g.layout_combo, screen2), "{what}: the Layout box {:?} is in the window", g.layout_combo);
-            pick_in_place(&mut place, &mut rig, g.layout_combo, "Nested (Excel style)", &what);
+            assert!(g.layout_choices.len() == 2 && g.layout_choices.iter().all(|c| inside(*c, screen2)), "{what}: the Layout switch {:?} is in the window", g.layout_choices);
+            place.click(&mut rig, g.layout_choices[1]);
             let g = rig.app.pivot_builder.rects.clone();
             assert!(g.blank_line.is_positive() && inside(g.blank_line, screen2), "{what}: the blank-line option {:?} is in the window", g.blank_line);
             place.click(&mut rig, g.blank_line);
             place.draw(&mut rig, 3);
             assert_eq!(rig.app.pivot_builder.spec.layout, PivotLayout::Nested { blank_line_after_group: true }, "{what}");
-            // the header: the layout controls, the tab's name and Dock, none over another
+            // the header: the tab's name and Dock, none over another
             let p = place.draw(&mut rig, 3);
             let g = rig.app.pivot_builder.rects.clone();
             let dock = button(&rig, "Dock").expect("Dock");
-            assert!(g.blank_line.right() <= dock.left() + 0.5, "{what}: the controls {:?} are left of Dock {dock:?}", g.blank_line);
+            assert!(g.blank_line.top() > dock.bottom(), "{what}: the options {:?} are under the header {dock:?}", g.blank_line);
             let header = egui::Rect::from_min_max(screen2.min, egui::pos2(screen2.right(), g.body.top()));
             let area = p.glyphs.iter().filter(|(_, b)| inside(*b, header)).cloned().collect::<Vec<_>>();
             assert_no_overlap(&area, &what);
@@ -1198,7 +1191,7 @@ fn p2_the_dialogs_preview_shows_the_nested_view_the_tab_shows_docked_and_in_the_
                 // Nested, by a real click: the preview becomes the Nested view, the rest is as it was
                 let spec_before = rig.app.pivot_builder.spec.clone();
                 let g = place.rects(&rig);
-                pick_in_place(&mut place, &mut rig, g.layout_combo, "Nested (Excel style)", &what);
+                place.click(&mut rig, g.layout_choices[1]);
                 let p = wait_in(&mut place, &mut rig, "the Nested preview", &|r| is_nested_preview(r, false));
                 let mut after = rig.app.pivot_builder.spec.clone();
                 after.layout = spec_before.layout;
@@ -1230,10 +1223,10 @@ fn p2_the_dialogs_preview_shows_the_nested_view_the_tab_shows_docked_and_in_the_
                 wait_in(&mut place, &mut rig, "the blank lines", &|r| is_nested_preview(r, true));
                 // Side by side again, then Nested with the option kept
                 let g = place.rects(&rig);
-                pick_in_place(&mut place, &mut rig, g.layout_combo, "Side by side", &what);
+                place.click(&mut rig, g.layout_choices[0]);
                 wait_in(&mut place, &mut rig, "the flat preview again", &|r| r.app.pivot_builder.preview_nested.is_none() && matches!(r.app.pivot_builder.preview, Some(Ok(_))) && r.app.pivot_builder.spec.layout == PivotLayout::SideBySide);
                 let g = place.rects(&rig);
-                pick_in_place(&mut place, &mut rig, g.layout_combo, "Nested (Excel style)", &what);
+                place.click(&mut rig, g.layout_choices[1]);
                 let g = place.rects(&rig);
                 place.click(&mut rig, g.blank_line);
                 wait_in(&mut place, &mut rig, "the Nested preview again", &|r| is_nested_preview(r, true));
@@ -1310,8 +1303,9 @@ fn p2_pictures_of_the_layout_in_the_dialog_and_of_the_nested_tab() {
         for (f, a) in [("Bank", "Rows"), ("CL status", "Rows"), ("Balance", "Values")] {
             add_to(&mut place, &mut rig, f, a, &what);
         }
-        let combo = rig.app.pivot_builder.rects.layout_combo;
-        pick_in_place(&mut place, &mut rig, combo, "Nested (Excel style)", &what);
+        let nested = rig.app.pivot_builder.rects.layout_choices[1];
+        place.click(&mut rig, nested);
+        rig.draw(3);
         let blank = rig.app.pivot_builder.rects.blank_line;
         click_rect(&mut rig, blank);
         rig.draw(6);
@@ -1941,7 +1935,8 @@ fn m1_the_pivot_field_list_expands_a_link_and_lookup_fields_go_to_rows_values_an
             let g = place.rects(&rig);
             for f in ["Branch master \u{b7} Code", "Branch master \u{b7} Region"] {
                 let r = g.field_rows.iter().find(|(n, _)| n == f).map(|(_, r)| *r).unwrap_or_else(|| panic!("{what}: '{f}' in {:?}", g.field_rows));
-                assert!(r.top() > expander.top(), "{what}: '{f}' is under its link");
+                let link = g.expanders.iter().find(|(n, _)| n == "Branch master \u{203a}").map(|(_, r)| *r).expect("the open link");
+                assert!(r.top() > link.top(), "{what}: '{f}' is under its link");
                 assert!(inside(r, g.fields_list), "{what}: '{f}' {r:?} is in the list {:?}", g.fields_list);
                 assert!(g.field_menus.iter().any(|(n, m)| n == f && inside(*m, r.expand(1.0))), "{what}: '{f}' has its Add to menu");
             }
