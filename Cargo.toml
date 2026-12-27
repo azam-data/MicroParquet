@@ -68,6 +68,8 @@ features = [
 # The same Polars 0.43.1 with one line corrected: large Parquet files were read wrongly (vendor/README.md).
 [patch.crates-io]
 polars-io = { path = "vendor/polars-io" }
+# Polars SQL 0.43.1 with HAVING and ORDER BY on totals corrected (vendor/README.md).
+polars-sql = { path = "vendor/polars-sql" }
 
 [profile.release]
 opt-level = "z"
