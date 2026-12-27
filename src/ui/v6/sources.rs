@@ -351,6 +351,10 @@ impl MicroParquetApp {
                     }
                     kit::note(ui, format!("Worked out again from the new files: {}", worked.join(" \u{00b7} ")));
                 }
+                if let Some(t) = micro_parquet::model_calendar::fixed_note(&self.project.model.as_of) {
+                    let l = ui.scope(|ui| kit::strip(ui, kit::Tone::Look, &t));
+                    rects.push(("As-of date is fixed".to_string(), l.response.rect));
+                }
                 if let Some(n) = self.split_check_lines().filter(|n| *n > 0) {
                     kit::strip(ui, kit::Tone::Look, &super::split_tables::check_says(n));
                 }

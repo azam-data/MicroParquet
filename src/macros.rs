@@ -812,7 +812,7 @@ pub fn generate_python_polars_code(
                 if *keep_matching {
                     py.push_str(&format!("lf = lf.filter({})\n\n", cond_py));
                 } else {
-                    py.push_str(&format!("lf = lf.filter(~({}))\n\n", cond_py));
+                    py.push_str(&format!("lf = lf.filter(~({}).fill_null(False))\n\n", cond_py));
                 }
             }
             TransformStep::Skipped { .. } => {
@@ -1001,19 +1001,19 @@ pub fn generate_python_polars_code(
                                 _ => format!("pl.col(\"{a}\") {sym} pl.col(\"{b}\")"),
                             }
                         } else if !r.values.is_empty() && matches!(r.op, FilterOp::Eq | FilterOp::NotEq | FilterOp::InList | FilterOp::NotInList) {
-                            py_values_expr(&r.col_name, &r.values, false, matches!(r.op, FilterOp::NotEq | FilterOp::NotInList))
+                            py_values_expr(&r.col_name, &r.values, false, matches!(r.op, FilterOp::NotEq | FilterOp::NotInList)) + py_keep_blanks(r.op == FilterOp::NotInList)
                         } else {
                             py_filter_expr(&r.col_name, r.op, &r.compare_val)
                         };
                         let out = if *output_as_float {
-                            r.output_val.clone()
+                            py_number(new_col, &r.output_val)?
                         } else {
                             format!("pl.lit(\"{}\")", r.output_val)
                         };
                         push(&mut chain, cond, out);
                     }
                     let fb = if *output_as_float {
-                        fallback.clone()
+                        py_number(new_col, fallback)?
                     } else {
                         format!("pl.lit(\"{}\")", fallback)
                     };
@@ -1326,7 +1326,7 @@ fn py_condition_expr(c: &FilterCondition) -> String {
     let name = &c.column;
     if c.uses_values() {
         let negate = matches!(c.op, CondOp::NotEquals | CondOp::NotInList);
-        return py_values_expr(name, &c.values, c.or_blank, negate);
+        return py_values_expr(name, &c.values, c.or_blank, negate) + py_keep_blanks(c.op == CondOp::NotInList && !c.or_blank);
     }
     let lit_of = |v: &str| {
         let t = v.trim();
@@ -1363,6 +1363,16 @@ fn py_condition_expr(c: &FilterCondition) -> String {
             n = name
         ),
     }
+}
+
+/// A number a conditional column gives, as the step reads it.
+fn py_number(new_col: &str, text: &str) -> Result<String> {
+    Ok(crate::engine::number_result(new_col, text)?.map_or("pl.lit(None)".to_string(), |v| format!("{v:?}")))
+}
+
+/// "Not in list" keeps a blank row, as the app does.
+fn py_keep_blanks(keep: bool) -> &'static str {
+    if keep { ".fill_null(True)" } else { "" }
 }
 
 /// Python for a condition on picked values (the helper `_mp_in_values` reads the column's type).
@@ -1420,11 +1430,12 @@ fn py_filter_expr(col_name: &str, op: FilterOp, val: &str) -> String {
     match op {
         FilterOp::NotInList => {
             let items: Vec<String> = trimmed.split(',').map(|s| format!("\"{}\"", s.trim())).collect();
-            format!("~pl.col(\"{}\").is_in([{}])", col_name, items.join(", "))
+            // a blank is not in the list, so its row stays
+            format!("~pl.col(\"{}\").is_in([{}]).fill_null(False)", col_name, items.join(", "))
         }
         FilterOp::IsNull => format!("pl.col(\"{}\").is_null()", col_name),
         FilterOp::IsNotNull => format!("pl.col(\"{}\").is_not_null()", col_name),
-        FilterOp::Contains => format!("pl.col(\"{}\").str.contains(\"{}\")", col_name, trimmed),
+        FilterOp::Contains => format!("pl.col(\"{}\").cast(pl.Utf8).str.contains(\"{}\", literal=True)", col_name, py_escape(trimmed)),
         FilterOp::StartsWith => {
             format!("pl.col(\"{}\").str.starts_with(\"{}\")", col_name, trimmed)
         }

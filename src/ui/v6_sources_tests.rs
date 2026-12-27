@@ -132,6 +132,13 @@ fn sources_update_all_moves_to_next_months_files_works_everything_out_again_and_
     for want in ["Loans rows before: 3", "Loans rows now: 4", "Loans total before: 60.00", "Loans total now: 100.00", w::SAVE_AS] {
         assert!(names.iter().any(|n| n.as_str() == want), "{want}: {names:?}");
     }
+    // an as-of date typed for last month is said; one that follows the data is not
+    assert!(!names.iter().any(|n| *n == "As-of date is fixed"));
+    r.app.project.model.as_of = micro_parquet::model::AsOf::Date("2026-11-30".into());
+    r.draw(2);
+    assert!(r.app.shell6.next_month_rects.iter().any(|(n, _)| n == "As-of date is fixed"));
+    r.app.project.model.as_of = Default::default();
+    r.draw(2);
     // not saved: last month's project file is as it was, and the app says the project has changes
     assert!(r.app.project_unsaved(), "marked unsaved");
     assert_eq!(std::fs::read_to_string(&pfile).expect("text"), saved_text, "last month's project file is untouched");

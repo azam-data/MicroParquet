@@ -821,15 +821,15 @@ impl MicroParquetApp {
                     match std::fs::read_to_string(&p)
                         .map_err(|e| anyhow::anyhow!(e))
                         .and_then(|html| micro_parquet::connectors::read_html_tables(&html))
+                        .map(micro_parquet::connectors::largest_table)
                     {
-                        Ok(mut tables) if !tables.is_empty() => {
-                            let tbl = tables.remove(0);
+                        Ok(Some((tbl, n))) => {
                             let label = p.file_stem().and_then(|s| s.to_str()).unwrap_or("html_table").to_string();
                             let warnings = tbl.warnings;
                             if let Err(e) = self.open_in_memory_df_with_source(&label, tbl.df, Some(p.clone()), None) {
                                 self.status_message = e;
                             } else {
-                                let msg = format!("Loaded HTML table from {}.", p.display());
+                                let msg = if n > 1 { format!("Loaded the largest of the {n} tables in {}.", p.display()) } else { format!("Loaded HTML table from {}.", p.display()) };
                                 self.shell6.connector_status = Some(msg.clone());
                                 self.status_message = msg;
                                 if !warnings.is_empty() {
@@ -840,7 +840,7 @@ impl MicroParquetApp {
                                 }
                             }
                         }
-                        Ok(_) => self.status_message = "No HTML <table> found in file.".to_string(),
+                        Ok(None) => self.status_message = "No HTML <table> found in file.".to_string(),
                         Err(e) => self.status_message = format!("HTML import failed: {e}"),
                     }
                 }
@@ -861,6 +861,10 @@ impl MicroParquetApp {
                                 let msg = format!("Appended {} file(s) from {}.", rep.files_loaded.len(), dir.display());
                                 self.shell6.connector_status = Some(msg.clone());
                                 self.status_message = msg;
+                                // a file that could not be read is missing from the table, so it is said
+                                if !rep.warnings.is_empty() {
+                                    self.import_warnings_modal = Some(crate::app::ImportWarningsModal { source_label: label, warnings: rep.warnings });
+                                }
                             }
                         }
                         Err(e) => self.status_message = format!("Folder append failed: {e}"),

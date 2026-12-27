@@ -20,6 +20,7 @@ pub mod batch;
 pub mod column_profile;
 pub mod column_stats;
 pub mod commands;
+pub mod csv_copies;
 #[cfg(feature = "banking")]
 pub mod curves;
 pub mod dashboard;

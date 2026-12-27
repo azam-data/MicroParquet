@@ -39,4 +39,15 @@ each marked "Changed from 0.43.1".
 
 **The correction.** Totals in `HAVING` and `ORDER BY` are worked out per group, as hidden columns. `tests/v6_sql_totals.rs` fails without it.
 
+## `polars-expr`
+
+The published `polars-expr` 0.43.1 (MIT, `polars-expr/LICENSE`) with one correction in `src/expressions/aggregation.rs` (`finalize`, the
+average), marked "Changed from 0.43.1". (`src/lib.rs` also hides the library's own compiler warnings.)
+
+**The fault.** With few groups in many rows, Polars averages in parts and joins them. A group with only blanks then gave 0 / 0 = NaN, where
+every other way of grouping gives a blank. NaN counts as larger than any number, so `HAVING AVG(Rate) > 0` and a filter "greater than" kept such
+a group, and a descending sort put it on top.
+
+**The correction.** No values, no average: blank. `tests/v6_review.rs` (`the_average_of_a_group_with_only_blanks_is_blank`) fails without it.
+
 **When Polars is upgraded:** delete this folder and the `[patch.crates-io]` lines in `Cargo.toml`, and keep the tests.

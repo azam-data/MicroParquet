@@ -20,6 +20,8 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use crate::stack::stack_lazy;
+use crate::csv_copies::{count_unquoted, transcode_windows_1252};
+pub use crate::csv_copies::{decode_windows_1252, heal_broken_csv_file};
 pub use crate::stack::column_orders;
 
 /// First rows of a CSV as text, read with the separator, title-line skip and encoding that
@@ -162,7 +164,7 @@ pub(crate) fn infer_safe_column_type(col_name: &str, series: &Series) -> ColData
     };
 
     let mut non_empty = 0;
-    let mut has_leading_zero = false;
+    let mut is_code = false;
     let mut all_float = true;
     let mut all_mdy_date = true;
     let mut all_dmy_date = true;
@@ -181,11 +183,9 @@ pub(crate) fn infer_safe_column_type(col_name: &str, series: &Series) -> ColData
         }
         non_empty += 1;
 
-        if trimmed.len() > 1
-            && trimmed.starts_with('0')
-            && trimmed.bytes().all(|b| b.is_ascii_digit())
-        {
-            has_leading_zero = true;
+        // an account number or a code: a number would lose its zeros, or its last digits (16 and more)
+        if trimmed.bytes().all(|b| b.is_ascii_digit()) && (trimmed.len() > 15 || trimmed.len() > 1 && trimmed.starts_with('0')) {
+            is_code = true;
         }
 
         // Any sign convention will do here: only "is this a number" matters.
@@ -226,7 +226,7 @@ pub(crate) fn infer_safe_column_type(col_name: &str, series: &Series) -> ColData
     if all_mdy_date {
         return ColDataType::DateMDY;
     }
-    if has_leading_zero {
+    if is_code {
         return ColDataType::Utf8;
     }
     if all_float {
@@ -1043,7 +1043,7 @@ fn report_bytes(what: &str, read: u64, total: u64) {
 
 /// One loop over a file: reports the bytes read (at most every 256 KB and at the end) and, when
 /// dropped, that the loop is finished (so no percentage stays on screen).
-struct ByteLoop {
+pub(crate) struct ByteLoop {
     what: &'static str,
     total: u64,
     read: u64,
@@ -1053,13 +1053,18 @@ struct ByteLoop {
 impl ByteLoop {
     const STEP: u64 = 256 * 1024;
 
-    fn new(what: &'static str, path: &Path) -> Self {
+    pub(crate) fn new(what: &'static str, path: &Path) -> Self {
         let total = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         report_bytes(what, 0, total);
         Self { what, total, read: 0, last_reported: 0 }
     }
 
-    fn add(&mut self, n: usize) {
+    /// The loop has read `seen` bytes in all.
+    pub(crate) fn reach(&mut self, seen: u64) {
+        self.add(seen.saturating_sub(self.read) as usize);
+    }
+
+    pub(crate) fn add(&mut self, n: usize) {
         self.read += n as u64;
         if self.read - self.last_reported >= Self::STEP || self.read >= self.total {
             self.last_reported = self.read;
@@ -1075,9 +1080,9 @@ impl Drop for ByteLoop {
 }
 
 /// A reader that counts the bytes taken from the file it wraps.
-struct CountingReader<R> {
-    inner: R,
-    counter: std::rc::Rc<std::cell::Cell<u64>>,
+pub(crate) struct CountingReader<R> {
+    pub(crate) inner: R,
+    pub(crate) counter: std::rc::Rc<std::cell::Cell<u64>>,
 }
 
 impl<R: Read> Read for CountingReader<R> {
@@ -1086,70 +1091,6 @@ impl<R: Read> Read for CountingReader<R> {
         self.counter.set(self.counter.get() + n as u64);
         Ok(n)
     }
-}
-
-/// Joins physical lines until each record has as many unquoted separators as the header.
-/// The first `skip_rows` lines (titles above the header) are dropped.
-pub fn heal_broken_csv_file(
-    input_path: &Path,
-    temp_dir: &Path,
-    separator: u8,
-    skip_rows: usize,
-) -> Result<PathBuf> {
-    let healed_path = temp_dir.join(format!(
-        "healed_{}",
-        input_path.file_name().unwrap_or_default().to_string_lossy()
-    ));
-    let counter = std::rc::Rc::new(std::cell::Cell::new(0u64));
-    let reader = BufReader::new(CountingReader { inner: File::open(input_path)?, counter: counter.clone() });
-    let mut writer = BufWriter::new(File::create(&healed_path)?);
-    let sep = separator as char;
-    let mut progress = ByteLoop::new("Healing broken lines", input_path);
-
-    let mut lines = reader.lines().skip(skip_rows);
-    let Some(Ok(header)) = lines.next() else {
-        anyhow::bail!("CSV file is empty");
-    };
-    let expected = count_unquoted(&header, sep);
-    writeln!(writer, "{}", header)?;
-
-    let mut pending_line = String::new();
-    for line_res in lines {
-        let line = line_res?;
-        // bytes the reader has taken from the file so far
-        let seen = counter.get();
-        progress.add(seen.saturating_sub(progress.read) as usize);
-        if pending_line.is_empty() {
-            pending_line = line;
-        } else {
-            pending_line.push(' ');
-            pending_line.push_str(line.trim());
-        }
-
-        if count_unquoted(&pending_line, sep) >= expected {
-            writeln!(writer, "{}", pending_line)?;
-            pending_line.clear();
-        }
-    }
-    if !pending_line.is_empty() {
-        writeln!(writer, "{}", pending_line)?;
-    }
-    progress.add(counter.get().saturating_sub(progress.read) as usize);
-    writer.flush()?;
-    Ok(healed_path)
-}
-
-fn count_unquoted(s: &str, sep: char) -> usize {
-    let mut in_quotes = false;
-    let mut count = 0;
-    for c in s.chars() {
-        if c == '"' {
-            in_quotes = !in_quotes;
-        } else if c == sep && !in_quotes {
-            count += 1;
-        }
-    }
-    count
 }
 
 /// The separator as a byte: tab, or one plain keyboard character that is not the double quote.
@@ -1180,49 +1121,6 @@ fn decode_line(raw: &[u8], encoding: CsvTextEncoding) -> String {
         CsvTextEncoding::Utf8 => String::from_utf8_lossy(raw).into_owned(),
         CsvTextEncoding::Windows1252 => decode_windows_1252(raw),
     }
-}
-
-/// Windows-1252 to text: 0x00-0x7F and 0xA0-0xFF are the same code points; 0x80-0x9F use the
-/// Windows-1252 table (the five unassigned bytes map to the C1 code point of the same value).
-pub fn decode_windows_1252(bytes: &[u8]) -> String {
-    const HIGH: [u32; 32] = [
-        0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-        0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-        0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
-    ];
-    bytes
-        .iter()
-        .map(|&b| match b {
-            0x80..=0x9F => char::from_u32(HIGH[(b - 0x80) as usize]).unwrap_or('\u{FFFD}'),
-            _ => b as char,
-        })
-        .collect()
-}
-
-/// Writes a Windows-1252 file as UTF-8 into the temp folder and returns the copy's path.
-fn transcode_windows_1252(input_path: &Path, temp_dir: &Path) -> Result<PathBuf> {
-    let out_path = temp_dir.join(format!(
-        "utf8_{}",
-        input_path.file_name().unwrap_or_default().to_string_lossy()
-    ));
-    let mut reader = BufReader::new(
-        File::open(input_path).with_context(|| format!("Failed to open {:?}", input_path))?,
-    );
-    let mut writer = BufWriter::new(
-        File::create(&out_path).with_context(|| format!("Failed to create {:?}", out_path))?,
-    );
-    let mut buf = vec![0u8; 64 * 1024];
-    let mut progress = ByteLoop::new("Converting the file's encoding", input_path);
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        writer.write_all(decode_windows_1252(&buf[..n]).as_bytes())?;
-        progress.add(n);
-    }
-    writer.flush()?;
-    Ok(out_path)
 }
 
 /// Removes a UTF-8 byte-order mark left on the first column name.
@@ -2059,7 +1957,16 @@ pub fn adapt_schema_to_parquet(
                 c.source_dtype = "String".into();
                 columns.push(c);
             }
-            Some(_) => {}
+            Some(dt) => {
+                // the type is the file's own, but a mask, a new name, a turned sign or "leave out" still counts
+                let mut c = ColumnSchemaConfig { source_dtype: parquet_type_label(dt), ..c.clone() };
+                if c.pii_mask == PiiMaskMode::None {
+                    c.dtype = parquet_native_type(&c.source_dtype).unwrap_or(ColDataType::Utf8);
+                }
+                if parquet_needs_conversion(&c) || c.drop || c.reverse_sign || c.treat_as.is_some() || c.final_name() != c.name {
+                    columns.push(c);
+                }
+            }
         }
     }
     Ok((
@@ -2708,8 +2615,9 @@ pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<L
                 .collect_schema()
                 .context("Could not read the column types for this filter")?;
             let cond = build_filter_expr(column, *operator, value, &schema)?;
-            let final_cond = if *keep_matching { cond } else { cond.not() };
-            Ok(lf.filter(final_cond))
+            // An unknown test (a blank against a value) is "does not match", as in a filter group: the row is not taken out.
+            let matches = cond.fill_null(lit(false));
+            Ok(lf.filter(if *keep_matching { matches } else { matches.not() }))
         }
         TransformStep::ConditionalColumn {
             new_col,
@@ -2729,10 +2637,10 @@ pub(crate) fn apply_single_step(lf: LazyFrame, step: &TransformStep) -> Result<L
                 BlankRule::FallThrough => None,
                 BlankRule::Result(text) => Some(blank_result_expr(new_col, text, *output_as_float)?),
             };
-            let mut expr: Expr = parse_val_expr(fallback, *output_as_float);
+            let mut expr: Expr = result_expr(new_col, fallback, *output_as_float)?;
             for r in rules.iter().rev() {
                 let c = build_rule_expr(r, &schema)?;
-                let o = parse_val_expr(&r.output_val, *output_as_float);
+                let o = result_expr(new_col, &r.output_val, *output_as_float)?;
                 expr = when(c).then(o).otherwise(expr);
                 // a blank on either side gives the blank result before the rule can decide
                 if let (Some(value), Some(blank)) = (&blank_value, rule_blank_expr(r, &schema)?) {
@@ -3145,19 +3053,12 @@ fn build_filter_expr(col_name: &str, op: FilterOp, raw_val: &str, schema: &Schem
         FilterOp::Contains => c
             .cast(DataType::String)
             .str()
-            .contains(lit(trimmed), false),
+            .contains_literal(lit(trimmed)),
         FilterOp::StartsWith => c.cast(DataType::String).str().starts_with(lit(trimmed)),
         FilterOp::InList => {
-            let items: Vec<String> = trimmed
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            let mut expr = lit(false);
-            for item in items {
-                expr = expr.or(c.clone().cast(DataType::String).eq(lit(item)));
-            }
-            expr
+            let items: Vec<String> = trimmed.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+            let dtype = schema.get(col_name).ok_or_else(|| anyhow::anyhow!("Column '{}' was not found. Check the column chosen in this filter.", col_name))?;
+            if items.is_empty() { lit(false) } else { typed_values_in(col_name, &items, dtype)? }
         }
         FilterOp::NotInList => {
             // a typed list is the old "In List" turned round; a blank row ("" or null) is not in the
@@ -3300,6 +3201,9 @@ fn typed_operand(col_name: &str, trimmed: &str, schema: &Schema) -> Result<(Expr
     })?;
     if dtype.is_string() || dtype.is_categorical() {
         Ok((c.cast(DataType::String), lit(trimmed.to_string())))
+    } else if let (true, Ok(whole)) = (dtype.is_integer() && *dtype != DataType::UInt64, trimmed.parse::<i64>()) {
+        // whole numbers never go through f64: 17-digit account numbers stay apart
+        Ok((c.cast(DataType::Int64), lit(whole)))
     } else if dtype.is_numeric() {
         let num = trimmed.parse::<f64>().map_err(|_| {
             anyhow::anyhow!(
@@ -3493,6 +3397,7 @@ fn build_rule_expr(r: &CondRule, schema: &Schema) -> Result<Expr> {
         ),
     };
     let (l, rr) = match kind {
+        CompareKind::Number if [ld, rd].iter().all(|d| d.is_integer() && **d != DataType::UInt64) => (col(ln).cast(DataType::Int64), col(rn).cast(DataType::Int64)),
         CompareKind::Number => (col(ln).cast(DataType::Float64), col(rn).cast(DataType::Float64)),
         CompareKind::Date => (col(ln).cast(DataType::Date), col(rn).cast(DataType::Date)),
         CompareKind::Text => (col(ln).cast(DataType::String), col(rn).cast(DataType::String)),
@@ -3516,13 +3421,23 @@ fn build_rule_expr(r: &CondRule, schema: &Schema) -> Result<Expr> {
     })
 }
 
-fn parse_val_expr(val: &str, as_float: bool) -> Expr {
-    if as_float {
-        let num = val.trim().parse::<f64>().unwrap_or(0.0);
-        lit(num)
-    } else {
-        lit(val.to_string())
+/// The number a result of a numeric conditional column stands for; `None` when it is left empty.
+pub(crate) fn number_result(new_col: &str, text: &str) -> Result<Option<f64>> {
+    if text.trim().is_empty() {
+        return Ok(None);
     }
+    match text.trim().replace(',', "").parse::<f64>() {
+        Ok(v) if v.is_finite() => Ok(Some(v)),
+        _ => anyhow::bail!("The result '{}' is not a number, but column '{}' is numeric. Enter a number, or leave it empty for a blank.", text.trim(), new_col),
+    }
+}
+
+/// The result of a rule, or of "otherwise".
+fn result_expr(new_col: &str, text: &str, as_float: bool) -> Result<Expr> {
+    if !as_float {
+        return Ok(lit(text.to_string()));
+    }
+    Ok(number_result(new_col, text)?.map_or(lit(NULL).cast(DataType::Float64), lit))
 }
 
 fn apply_groupby_pivot(
@@ -3590,7 +3505,8 @@ fn apply_groupby_pivot(
     if let Some(sc) = sort_by_col {
         out_lf = out_lf.sort(
             [sc],
-            SortMultipleOptions::default().with_order_descending(true),
+            // a blank is never among the top
+            SortMultipleOptions::default().with_order_descending(true).with_nulls_last(true),
         );
     }
 

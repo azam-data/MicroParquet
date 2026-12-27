@@ -75,13 +75,68 @@ pub enum DateFormatGuess {
 // ----------------------------------------------------------------------------- XML / Entity helpers
 
 fn unescape_xml(s: &str) -> String {
-    s.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&#39;", "'")
-        .replace("&nbsp;", " ")
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let known = rest.find(';').filter(|e| *e <= 10).and_then(|e| {
+            let c = match &rest[1..e] {
+                "amp" => '&',
+                "lt" => '<',
+                "gt" => '>',
+                "quot" => '"',
+                "apos" => '\'',
+                "nbsp" => ' ',
+                n => {
+                    let n = n.strip_prefix('#')?;
+                    let code = match n.strip_prefix(['x', 'X']) {
+                        Some(h) => u32::from_str_radix(h, 16).ok()?,
+                        None => n.parse().ok()?,
+                    };
+                    if code == 0xA0 { ' ' } else { char::from_u32(code)? }
+                }
+            };
+            Some((c, e + 1))
+        });
+        let (c, taken) = known.unwrap_or(('&', 1));
+        out.push(c);
+        rest = &rest[taken..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The number a text from outside stands for, or `None` when it has to stay text: an account number or a code with a zero in
+/// front or more digits than a number keeps, a word such as "nan", a code such as "1E5", and "1,2", which is no way to write a number.
+fn plain_number(text: &str) -> Option<f64> {
+    let t = text.trim();
+    let body = t.strip_prefix(['-', '+']).unwrap_or(t);
+    let (whole, part) = body.split_once('.').unwrap_or((body, ""));
+    let groups: Vec<&str> = whole.split(',').collect();
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if !groups.iter().all(|g| digits(g)) || !digits(part) || (whole.is_empty() && part.is_empty()) {
+        return None;
+    }
+    // 1,234,567 and 12,34,567
+    if let [first, middle @ .., last] = groups.as_slice() {
+        if !(1..=3).contains(&first.len()) || last.len() != 3 || middle.iter().any(|g| !(2..=3).contains(&g.len())) {
+            return None;
+        }
+    }
+    let whole = whole.replace(',', "");
+    if (whole.len() > 1 && whole.starts_with('0')) || (part.is_empty() && whole.len() > 15) {
+        return None;
+    }
+    t.replace(',', "").parse::<f64>().ok()
+}
+
+fn cell_of(text: &str) -> RawCell {
+    match plain_number(text) {
+        _ if text.trim().is_empty() => RawCell::Empty,
+        Some(v) => RawCell::Number(v),
+        None => RawCell::Text(text.to_string()),
+    }
 }
 
 fn attr_val<'a>(tag: &'a str, key: &str) -> Option<&'a str> {
@@ -112,24 +167,42 @@ fn read_zip_text(zip: &mut ::zip::ZipArchive<std::fs::File>, name: &str) -> Opti
     Some(s)
 }
 
+/// The text of a cell or of a shared string: all its `<t>` parts, one after the other.
+fn xml_texts(block: &str) -> String {
+    let mut text = String::new();
+    let mut b = block;
+    while let Some(at) = b.find("<t") {
+        b = &b[at + 2..];
+        // <t>, <t xml:space="preserve"> and <t/>, not another tag that starts with a t
+        if !b.starts_with(['>', '/', ' ', '\n', '\r', '\t']) {
+            continue;
+        }
+        let Some(gt) = b.find('>') else { break };
+        let empty = b[..gt].ends_with('/');
+        b = &b[gt + 1..];
+        if !empty {
+            let Some(end) = b.find("</t>") else { break };
+            text.push_str(&unescape_xml(&b[..end]));
+            b = &b[end + 4..];
+        }
+    }
+    text.replace("_x000D_", "\r")
+}
+
 fn parse_shared_strings(xml: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = xml;
     while let Some(si_start) = rest.find("<si") {
         let after_si = &rest[si_start..];
-        let Some(si_end) = after_si.find("</si>") else { break };
-        let block = &after_si[..si_end];
-        let mut text = String::new();
-        let mut b = block;
-        while let Some(t_start) = b.find("<t") {
-            let after_t = &b[t_start..];
-            let Some(gt) = after_t.find('>') else { break };
-            let content = &after_t[gt + 1..];
-            let Some(t_end) = content.find("</t>") else { break };
-            text.push_str(&unescape_xml(&content[..t_end]));
-            b = &content[t_end + 4..];
+        let Some(gt) = after_si.find('>') else { break };
+        // an empty text may be written <si/>: it counts, or every later text would move up by one
+        if after_si[..gt].ends_with('/') {
+            out.push(String::new());
+            rest = &after_si[gt + 1..];
+            continue;
         }
-        out.push(text);
+        let Some(si_end) = after_si.find("</si>") else { break };
+        out.push(xml_texts(&after_si[gt + 1..si_end.max(gt + 1)]));
         rest = &after_si[si_end + 5..];
     }
     out
@@ -253,7 +326,7 @@ fn build_dataframe_from_rows(headers: &[String], data_rows: &[Vec<RawCell>], war
                     if t.is_empty() {
                         continue;
                     }
-                    if t.replace(',', "").parse::<f64>().is_ok() {
+                    if plain_number(t).is_some() {
                         text_num_count += 1;
                     } else {
                         pure_text_count += 1;
@@ -391,26 +464,18 @@ pub fn read_xlsx_sheet(path: &Path, sheet_name: Option<&str>) -> Result<ImportTa
             let style_idx = attr_val(open_tag, "s").and_then(|v| v.parse::<usize>().ok());
             let temporal_kind = style_idx.and_then(|si| temporal_styles.get(&si).copied());
             let parsed = if ctype == "inlineStr" {
-                if let Some(ts) = cell_body.find("<t") {
-                    let at = &cell_body[ts..];
-                    if let (Some(gt), Some(te)) = (at.find('>'), at.find("</t>")) {
-                        RawCell::Text(unescape_xml(&at[gt + 1..te]))
-                    } else {
-                        RawCell::Empty
-                    }
-                } else {
-                    RawCell::Empty
-                }
+                RawCell::Text(xml_texts(cell_body))
             } else if let Some(vs) = cell_body.find("<v>") {
                 let av = &cell_body[vs + 3..];
                 let raw_v = av.find("</v>").map(|e| &av[..e]).unwrap_or("");
                 match ctype {
-                    "s" => raw_v
-                        .parse::<usize>()
-                        .ok()
-                        .and_then(|i| shared.get(i))
-                        .map(|s| RawCell::Text(s.clone()))
-                        .unwrap_or(RawCell::Empty),
+                    "s" => match raw_v.trim().parse::<usize>().ok().and_then(|i| shared.get(i)) {
+                        Some(s) => RawCell::Text(s.clone()),
+                        None => bail!(
+                            "The text of cell {cell_ref} in sheet '{}' is missing from the workbook. Open it in Excel, save it again and import it then.",
+                            chosen.name
+                        ),
+                    },
                     "str" => RawCell::Text(unescape_xml(raw_v)),
                     "b" => RawCell::Bool(raw_v == "1"),
                     "e" => {
@@ -512,11 +577,12 @@ fn flatten_json_value(prefix: &str, val: &JsonValue, out: &mut BTreeMap<String, 
             out.insert(prefix.to_string(), RawCell::Bool(*b));
         }
         JsonValue::Number(n) => {
-            if let Some(f) = n.as_f64() {
-                out.insert(prefix.to_string(), RawCell::Number(f));
-            } else {
-                out.insert(prefix.to_string(), RawCell::Text(n.to_string()));
-            }
+            // a whole number with more digits than a decimal number keeps (an account number) stays as it is written
+            let exact = !(n.is_i64() || n.is_u64()) || n.to_string().trim_start_matches('-').len() <= 15;
+            match n.as_f64().filter(|_| exact) {
+                Some(f) => out.insert(prefix.to_string(), RawCell::Number(f)),
+                None => out.insert(prefix.to_string(), RawCell::Text(n.to_string())),
+            };
         }
         JsonValue::String(s) => {
             out.insert(prefix.to_string(), RawCell::Text(s.clone()));
@@ -606,79 +672,83 @@ pub fn read_ndjson_file(path: &Path) -> Result<ImportTable> {
 
 fn strip_html_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    let mut in_tag = false;
-    for ch in s.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
+    let mut rest = s;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        if rest.get(..2).is_some_and(|t| t.eq_ignore_ascii_case("br")) {
+            out.push(' ');
         }
+        rest = rest.find('>').map_or("", |gt| &rest[gt + 1..]);
     }
+    out.push_str(rest);
     unescape_xml(&out).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn find_tag_ci(haystack: &str, needle_lower: &str, from: usize) -> Option<usize> {
-    let lower = haystack.to_ascii_lowercase();
-    lower[from..].find(needle_lower).map(|p| from + p)
+/// The first of `tags` in `lower` from `from` on, else its end.
+fn first_tag(lower: &str, tags: &[&str], from: usize) -> usize {
+    tags.iter().filter_map(|t| lower[from..].find(t)).min().map_or(lower.len(), |p| from + p)
 }
 
-/// Extracts every `<table>` from an HTML document into typed `ImportTable`s.
+/// How many columns (or rows) a cell takes: `colspan="2"`, `rowspan=2`.
+fn span_of(tag: &str, key: &str) -> usize {
+    let after = tag.find(key).map(|p| tag[p + key.len()..].trim_start()).and_then(|t| t.strip_prefix('='));
+    let digits: String = after.unwrap_or("").trim_start().trim_start_matches(['"', '\'']).chars().take_while(char::is_ascii_digit).collect();
+    digits.parse::<usize>().unwrap_or(1).clamp(1, 1_000)
+}
+
+/// Extracts every `<table>` from an HTML document into typed `ImportTable`s. A cell over several columns or rows has its text in
+/// the first one and leaves the others empty, so the cells after it stay under their own heading.
 pub fn read_html_tables(html: &str) -> Result<Vec<ImportTable>> {
+    // the same text with small letters, made once: the places in both are the same
+    let lower = html.to_ascii_lowercase();
     let mut tables = Vec::new();
     let mut pos = 0usize;
-    while let Some(ts) = find_tag_ci(html, "<table", pos) {
-        let Some(te) = find_tag_ci(html, "</table>", ts) else { break };
+    while let Some(ts) = lower[pos..].find("<table").map(|p| pos + p) {
+        let te = first_tag(&lower, &["</table"], ts);
+        let low = &lower[ts..te];
         let block = &html[ts..te];
         let mut parsed_rows: Vec<Vec<String>> = Vec::new();
-        let mut rpos = 0usize;
-        while let Some(rs) = find_tag_ci(block, "<tr", rpos) {
-            let Some(re) = find_tag_ci(block, "</tr>", rs) else { break };
-            let rblock = &block[rs..re];
-            let mut cells = Vec::new();
-            let mut cpos = 0usize;
-            while cpos < rblock.len() {
-                let next_th = find_tag_ci(rblock, "<th", cpos);
-                let next_td = find_tag_ci(rblock, "<td", cpos);
-                let (cs, close_tag) = match (next_th, next_td) {
-                    (Some(a), Some(b)) if a < b => (a, "</th>"),
-                    (Some(a), None) => (a, "</th>"),
-                    (_, Some(b)) => (b, "</td>"),
-                    (None, None) => break,
-                };
-                let Some(gt) = rblock[cs..].find('>') else { break };
-                let content_start = cs + gt + 1;
-                let Some(ce) = find_tag_ci(rblock, close_tag, content_start) else { break };
-                cells.push(strip_html_tags(&rblock[content_start..ce]));
-                cpos = ce + close_tag.len();
+        // for each column: how many more rows a cell above it covers
+        let mut covered: Vec<usize> = Vec::new();
+        let mut at = first_tag(low, &["<tr"], 0);
+        while at < low.len() {
+            // the closing tags may be left out
+            let row_end = first_tag(low, &["</tr", "<tr"], at + 3);
+            let row = &low[..row_end];
+            let mut cells: Vec<String> = Vec::new();
+            let mut c = first_tag(row, &["<td", "<th"], at + 3);
+            while c < row.len() {
+                let Some(gt) = row[c..].find('>').map(|p| c + p) else { break };
+                let end = first_tag(row, &["</td", "</th", "<td", "<th"], gt + 1);
+                while covered.get(cells.len()).is_some_and(|n| *n > 0) {
+                    covered[cells.len()] -= 1;
+                    cells.push(String::new());
+                }
+                let (wide, high) = (span_of(&row[c..gt], "colspan"), span_of(&row[c..gt], "rowspan"));
+                for k in 0..wide {
+                    if covered.len() <= cells.len() {
+                        covered.resize(cells.len() + 1, 0);
+                    }
+                    covered[cells.len()] = high - 1;
+                    cells.push(if k == 0 { strip_html_tags(&block[gt + 1..end]) } else { String::new() });
+                }
+                c = first_tag(row, &["<td", "<th"], end);
             }
             if !cells.is_empty() {
+                for n in covered.iter_mut().skip(cells.len()) {
+                    *n = n.saturating_sub(1);
+                }
                 parsed_rows.push(cells);
             }
-            rpos = re + 5;
+            at = first_tag(low, &["<tr"], row_end);
         }
 
         if !parsed_rows.is_empty() {
             let max_c = parsed_rows.iter().map(|r| r.len()).max().unwrap_or(0);
             let mut headers = parsed_rows[0].clone();
             headers.resize(max_c, String::new());
-            let data_rows: Vec<Vec<RawCell>> = parsed_rows[1..]
-                .iter()
-                .map(|r| {
-                    (0..max_c)
-                        .map(|ci| {
-                            let s = r.get(ci).map(|x| x.as_str()).unwrap_or("").trim();
-                            if s.is_empty() {
-                                RawCell::Empty
-                            } else if let Ok(v) = s.replace(',', "").parse::<f64>() {
-                                RawCell::Number(v)
-                            } else {
-                                RawCell::Text(s.to_string())
-                            }
-                        })
-                        .collect()
-                })
-                .collect();
+            let data_rows: Vec<Vec<RawCell>> = parsed_rows[1..].iter().map(|r| r.iter().map(|c| cell_of(c)).collect()).collect();
             let mut warnings = Vec::new();
             let df = build_dataframe_from_rows(&headers, &data_rows, &mut warnings)?;
             tables.push(ImportTable {
@@ -688,68 +758,76 @@ pub fn read_html_tables(html: &str) -> Result<Vec<ImportTable>> {
                 warnings,
             });
         }
-        pos = te + 8;
+        pos = te;
+        if pos < lower.len() {
+            pos += "</table".len();
+        }
     }
     Ok(tables)
 }
 
 // ----------------------------------------------------------------------------- Clipboard paste
 
-fn split_delimited_line(line: &str, delim: char) -> Vec<String> {
-    let mut fields = Vec::new();
-    let mut cur = String::new();
-    let mut in_quotes = false;
-    let mut chars = line.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '"' {
-            if in_quotes && chars.peek() == Some(&'"') {
-                cur.push('"');
-                chars.next();
-            } else {
-                in_quotes = !in_quotes;
-            }
-        } else if ch == delim && !in_quotes {
-            fields.push(cur.trim().to_string());
-            cur.clear();
-        } else {
-            cur.push(ch);
+/// The cells of a pasted text. Quotes hold a cell together only when they are around the whole cell, as Excel writes a cell with a
+/// line break or the separator in it; a quote inside a cell (5" pipe) is part of its text.
+fn split_pasted(text: &str, delim: char) -> Vec<Vec<String>> {
+    let mut rows: Vec<Vec<String>> = vec![Vec::new()];
+    let mut rest = text;
+    loop {
+        let (cell, after) = quoted_cell(rest, delim).unwrap_or_else(|| {
+            let end = rest.find([delim, '\n']).unwrap_or(rest.len());
+            (rest[..end].trim().to_string(), &rest[end..])
+        });
+        if let Some(row) = rows.last_mut() {
+            row.push(cell);
         }
+        let mut next = after.chars();
+        match next.next() {
+            None => break,
+            Some('\n') => rows.push(Vec::new()),
+            Some(_) => {}
+        }
+        rest = next.as_str();
     }
-    fields.push(cur.trim().to_string());
-    fields
+    rows.retain(|r| r.iter().any(|c| !c.is_empty()));
+    rows
+}
+
+/// The cell in quotes at the start of `rest` ("" is one quote) and what follows it; `None` when the cell is not in quotes.
+fn quoted_cell(rest: &str, delim: char) -> Option<(String, &str)> {
+    let mut left = rest.strip_prefix('"')?;
+    let mut cell = String::new();
+    loop {
+        let q = left.find('"')?;
+        cell.push_str(&left[..q]);
+        left = &left[q + 1..];
+        if let Some(more) = left.strip_prefix('"') {
+            cell.push('"');
+            left = more;
+            continue;
+        }
+        let left = left.trim_start_matches([' ', '\r']);
+        return (left.is_empty() || left.starts_with([delim, '\n'])).then(|| (cell.trim().to_string(), left));
+    }
 }
 
 /// Parses tabular text copied from Excel, Google Sheets, or a CSV/pipe table.
 pub fn parse_clipboard_table(text: &str) -> Result<ImportTable> {
-    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
-    if lines.is_empty() {
+    let Some(first) = text.lines().find(|l| !l.trim().is_empty()) else {
         bail!("Clipboard text is empty");
-    }
-    let first = lines[0];
+    };
     let delim = ['\t', ',', ';', '|']
         .into_iter()
         .max_by_key(|&d| first.matches(d).count())
         .filter(|&d| first.matches(d).count() > 0)
         .unwrap_or('\t');
 
-    let headers = split_delimited_line(first, delim);
-    let data_rows: Vec<Vec<RawCell>> = lines[1..]
-        .iter()
-        .map(|line| {
-            split_delimited_line(line, delim)
-                .into_iter()
-                .map(|cell| {
-                    if cell.is_empty() {
-                        RawCell::Empty
-                    } else if let Ok(v) = cell.replace(',', "").parse::<f64>() {
-                        RawCell::Number(v)
-                    } else {
-                        RawCell::Text(cell)
-                    }
-                })
-                .collect()
-        })
-        .collect();
+    let mut rows = split_pasted(text, delim).into_iter();
+    let headers = rows.next().unwrap_or_default();
+    let data_rows: Vec<Vec<RawCell>> = rows.map(|r| r.iter().map(|c| cell_of(c)).collect()).collect();
+    if let Some(n) = data_rows.iter().position(|r| r.iter().skip(headers.len()).any(|c| !c.is_empty())) {
+        bail!("Row {} of the pasted text has more cells than the first row, which names the columns. Copy the table again with its heading row.", n + 1);
+    }
 
     let mut warnings = Vec::new();
     let df = build_dataframe_from_rows(&headers, &data_rows, &mut warnings)?;
@@ -763,6 +841,61 @@ pub fn parse_clipboard_table(text: &str) -> Result<ImportTable> {
 
 // ----------------------------------------------------------------------------- Folder append
 
+const SOURCE_FILE: &str = "_source_file";
+
+/// A CSV of a folder, every column as text, read with its own separator, title lines and encoding.
+fn read_csv_as_text(path: &Path) -> Result<DataFrame> {
+    let mut config = crate::engine::auto_detect_smart_schema(path)?;
+    for c in config.columns.iter_mut() {
+        c.dtype = crate::models::ColDataType::Utf8;
+    }
+    let temp = std::env::temp_dir().join(format!("{}_folder_{}", crate::edition::APP_NAME.to_lowercase(), std::process::id()));
+    std::fs::create_dir_all(&temp).with_context(|| format!("The folder {} could not be made", temp.display()))?;
+    let df = crate::engine::build_lazy_pipeline(path, false, &config, &temp).and_then(|lf| Ok(lf.collect()?));
+    let _ = std::fs::remove_dir_all(&temp);
+    df
+}
+
+/// Makes a column of the CSV files a number column when every value in all of them is a plain number, so that one file's account
+/// numbers never lose their zeros and all files agree.
+fn number_csv_columns(frames: &mut [DataFrame], from_csv: &[usize]) -> Result<()> {
+    let mut names: Vec<String> = Vec::new();
+    for i in from_csv {
+        for n in frames[*i].get_column_names() {
+            if n.as_str() != SOURCE_FILE && !names.iter().any(|m| m == n.as_str()) {
+                names.push(n.to_string());
+            }
+        }
+    }
+    for name in names {
+        let (mut any, mut numbers) = (false, true);
+        for i in from_csv {
+            let Ok(c) = frames[*i].column(&name) else { continue };
+            for v in c.str()?.into_iter().flatten().filter(|v| !v.trim().is_empty()) {
+                any = true;
+                numbers &= plain_number(v).is_some();
+            }
+        }
+        let others = |t: &DataType| frames.iter().enumerate().any(|(i, f)| !from_csv.contains(&i) && f.column(&name).is_ok_and(|c| c.dtype() == t));
+        // a column with no value at all takes the type it has in the other files
+        if (any && !numbers) || (!any && !others(&DataType::Float64)) {
+            continue;
+        }
+        for i in from_csv {
+            let Ok(c) = frames[*i].column(&name) else { continue };
+            let values: Vec<Option<f64>> = c.str()?.into_iter().map(|v| v.and_then(plain_number)).collect();
+            frames[*i].with_column(Series::new(name.as_str().into(), values))?;
+        }
+    }
+    Ok(())
+}
+
+/// The table a page is opened for: the one with the most cells, and how many tables there are.
+pub fn largest_table(tables: Vec<ImportTable>) -> Option<(ImportTable, usize)> {
+    let n = tables.len();
+    tables.into_iter().rev().max_by_key(|t| t.df.height() * t.df.width()).map(|t| (t, n))
+}
+
 /// Walks `dir` deterministically, loads supported files (`.csv`, `.parquet`, `.xlsx`, `.json`, `.ndjson`),
 /// attaches a `_source_file` column, and diagonally concatenates them into one `DataFrame`.
 pub fn append_folder_tables(dir: &Path) -> Result<FolderAppendReport> {
@@ -775,6 +908,7 @@ pub fn append_folder_tables(dir: &Path) -> Result<FolderAppendReport> {
     paths.sort();
 
     let mut frames: Vec<DataFrame> = Vec::new();
+    let mut from_csv: Vec<usize> = Vec::new();
     let mut files_loaded = Vec::new();
     let mut warnings = Vec::new();
 
@@ -782,11 +916,7 @@ pub fn append_folder_tables(dir: &Path) -> Result<FolderAppendReport> {
         let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
         let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let loaded: Result<DataFrame> = match ext.as_str() {
-            "csv" => CsvReadOptions::default()
-                .with_has_header(true)
-                .try_into_reader_with_file_path(Some(p.clone()))
-                .and_then(|r| r.finish())
-                .map_err(|e| anyhow!("{e}")),
+            "csv" => read_csv_as_text(&p).inspect(|_| from_csv.push(frames.len())),
             "parquet" => std::fs::File::open(&p)
                 .map_err(|e| anyhow!("{e}"))
                 .and_then(|f| ParquetReader::new(f).finish().map_err(|e| anyhow!("{e}"))),
@@ -807,7 +937,7 @@ pub fn append_folder_tables(dir: &Path) -> Result<FolderAppendReport> {
 
         match loaded {
             Ok(mut df) => {
-                let src_col = Series::new("_source_file".into(), vec![fname.as_str(); df.height()]);
+                let src_col = Series::new(SOURCE_FILE.into(), vec![fname.as_str(); df.height()]);
                 let _ = df.with_column(src_col);
                 frames.push(df);
                 files_loaded.push(fname);
@@ -825,6 +955,7 @@ pub fn append_folder_tables(dir: &Path) -> Result<FolderAppendReport> {
         bail!("No supported data files found in {}", dir.display());
     }
 
+    number_csv_columns(&mut frames, &from_csv)?;
     let lfs: Vec<LazyFrame> = frames.into_iter().map(|d| d.lazy()).collect();
     let combined = concat(
         lfs,
@@ -989,7 +1120,9 @@ fn classify_custom_numfmt(raw_code: &str) -> Option<ExcelTemporalKind> {
 fn parse_temporal_style_indices(styles_xml: &str) -> HashMap<usize, ExcelTemporalKind> {
     let mut custom_temporal_ids: HashMap<u32, ExcelTemporalKind> = HashMap::new();
     let mut rest = styles_xml;
-    while let Some(pos) = rest.find("<numFmt ") {
+    // the formats of conditional formatting come later in the file, with numbers of their own
+    let end_of_formats = styles_xml.find("</numFmts>").unwrap_or(styles_xml.len());
+    while let Some(pos) = rest.find("<numFmt ").filter(|p| styles_xml.len() - rest.len() + p < end_of_formats) {
         let after = &rest[pos..];
         let Some(end) = after.find('>') else { break };
         let tag = &after[..end + 1];
