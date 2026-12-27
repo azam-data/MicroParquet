@@ -41,8 +41,8 @@ Test: `m1_a_pivot_by_a_lookup_field_equals_the_join_tools_pivot_with_no_match_ho
 
 - A lookup can't have links of its own: "'Branch master' is a lookup; a lookup can't have links of its own".
 - A second link between the same two tabs, a chart tab or a placeholder tab.
-- A key pair of different types: "'Branch Code' is text in 'Accounts' and a number in 'Branch master'. Set both to text in Schema & Ingestion first."
-- A broken link (duplicate or blank lookup keys): its fields are greyed and a saved pivot shows the reason instead of numbers: "'Branch master' has 3 duplicate keys. Open Model ▸ Key check to see them."
+- A key pair of different types: "'Branch Code' is text in 'Accounts' and a number in 'Branch master'. Set both to text in Columns and types first."
+- A broken link (duplicate or blank lookup keys): its fields are greyed and a saved pivot shows the reason instead of numbers: "'Branch master' has 3 duplicate keys. Press Ctrl+K and open Model key check to see them."
 - A step that uses a lookup field, run outside a project: "This step uses the model of a project (link 'Accounts → Branch master'). Open the project to run it."
 
 ## 6. Python export

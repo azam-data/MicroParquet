@@ -24,7 +24,7 @@ Money is shown in the unit and currency you choose ([Units and currency](units-a
 
 ## Data and analysis
 
-- [Schema & Ingestion (types, Dr/Cr, masking)](schema-ingestion.md): how a file is read when you open it.
+- [Columns and types (types, Dr/Cr, masking)](schema-ingestion.md): how a file is read when you open it.
 - [Stack](stack.md): several files of the same layout, one under the other.
 - [Join](join.md): add columns from one tab to another by a key.
 - [Filter](filter.md): keep or remove rows by conditions.

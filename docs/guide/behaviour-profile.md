@@ -31,9 +31,9 @@ Works out how much of each current and savings (non-maturity) deposit product is
 2. Choose the "History tab" and its "Date", "Product" and "Balance" columns, then click "Read history". One line appears for each product.
 3. Set "Look-back (months)" (120 is the guideline's 10 years), "z" (2.33) and the "Profile date (YYYY-MM-DD)" (the file's name; it starts as the last month-end). Type the "Source" of the study.
 4. For each product choose a "Category" (Retail transactional, Retail non-transactional, Wholesale), type its "Average maturity (years)" and choose the "Method": Historical minimum, Volatility, or Typed (then type the "Typed core %").
-5. Type "CPR %" for loans and "TDRR %" for term deposits (blank = 0). A product that has neither a history nor a category only carries its CPR and TDRR: use "Add product" for it.
+5. Type "CPR %" for loans and "TDRR %" for term deposits (blank = 0). A product with neither a history nor a category only carries its CPR and TDRR: use "+ Add product".
 6. Read the "Core %" and "Months" columns and the messages under the table. Click "Save profile" ("Replace profile" when that date's file exists).
-7. In the liquidity gap ladder tick "Apply behaviour profile", choose the file and each line's product column. The IRRBB tools have a "Behaviour profile" choice too.
+7. In the liquidity gap ladder tick "Apply a behaviour profile", choose the file and each line's product column. The IRRBB tools have a "Behaviour profile" choice too.
 
 ## 6. What you get
 

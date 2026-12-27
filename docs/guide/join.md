@@ -26,11 +26,11 @@ Adds columns from one open tab to another by matching one or more key columns (f
 
 1. Open both tabs.
 2. Choose Data ▸ Home ▸ "Merge (Join)" (Ctrl+K: "join").
-3. In "SQL-Style Multi-Tab Joiner" choose "Left Tab:" and "Right Tab:".
-4. Type "Join Key Column(s) (e.g. Actnum):".
-5. Choose "Join Type:".
+3. In the window "Merge (Join)" choose "Left table" and "Right table".
+4. Under "Key column(s), a comma between" type the shared column, or click one listed under "In both tables".
+5. Choose "Rows to keep".
 6. Tick "Keep first row per key" only if the right side may repeat a key and the first row is acceptable.
-7. Click "Execute Join into New Tab". The tab is titled "Join(left+right)".
+7. Click "Merge into a new table". The new tab is titled "Join(left+right)".
 
 ## 6. What you get
 

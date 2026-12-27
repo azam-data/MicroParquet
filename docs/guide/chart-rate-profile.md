@@ -55,7 +55,7 @@ The title the template writes (a fixed rule, no AI): **62.5% of balances sit at 
 
 ## 9. Common messages and fixes
 
-- "Rate profile: the tab has no rate-band column. Add one with Banking ▸ Rate profile (rate bands) first." (the screen is Data ▸ Analyse ▸ Treasury & ALM ▸ Rate profile)
+- "Rate profile: the tab has no rate-band column. Add one with Data ▸ Analyse ▸ Treasury & ALM ▸ Rate profile first."
 
 ## 10. Limits and assumptions
 

@@ -12,7 +12,7 @@ Checks a tab against a set of rules and gives each rule a pass percentage (rows 
 
 ## 3. Before you start
 
-- Open the file in a tab and set its schema (Schema & Ingestion), so that dates are dates and amounts are numbers. The type rule reads the schema's own failures.
+- Open the file in a tab and set its schema (Columns and types), so that dates are dates and amounts are numbers. The type rule reads the schema's own failures.
 - Every rule, the type rule included, is measured on the tab's data as loaded from its file (with the schema's renames and types), before any step of the tab. Filters and other steps of the tab do not apply; the dialog says so. To check filtered rows, save them to a file and open that.
 - The first time, the app writes a sample rule set (`portable_data/dq_rules/sample.json`, marked sample). Change the rules and the thresholds to the bank's own and save them under a new name; untick "sample" by editing the file only when you are sure.
 
@@ -29,8 +29,8 @@ Checks a tab against a set of rules and gives each rule a pass percentage (rows 
 
 1. Open the tab to check. MicroParquet: Data ▸ Analyse ▸ Data checks ▸ "Data-quality scorecard…". Pivotry: Data ▸ View ▸ Quick Analytics ▸ "Data-quality scorecard…" (Ctrl+K: "data quality").
 2. Open a saved rule set ("Open a rule set") or build one: choose a "Kind", the column or columns, the limits, and choose "Add rule". "Remove" deletes a rule.
-3. Set "Green from" and "Amber from" (for example 98 and 95). Below Amber is Red. Both are required in the rules file (`green_min` and `amber_min`): a file without them is refused, naming the file and the field, and no default is assumed.
-4. Name the rule set and choose "Save rule set" (`portable_data/dq_rules/<name>.json`).
+3. "Open a rule set" that was saved, or build one under "Add a rule": choose a "Kind", the column or columns and the limits, then "Add rule". "Remove" deletes a rule.
+4. Set "Green from (%)" and "Amber from (%)" (for example 98 and 95). Below Amber is Red. Both are required in the rules file (`green_min` and `amber_min`): a file without them is refused, naming the file and the field.
 5. Choose "Run checks". The result lists each rule with the rows checked, the rows failing, the pass percentage and, at the end, the overall score and its colour.
 6. "Open scorecard as tab" puts the scorecard in a tab (export it, or use it as a report-pack item). Under each failing rule, "Open failing rows as tab" lists all of its failing rows with their row number.
 
@@ -80,7 +80,7 @@ Test: `guide_data_quality_scorecard`
 
 ## 9. Common messages and fixes
 
-- "The rule 'Rate is from 0 to 30': the column 'Rate' is str, not a number." Set the column's type in Schema & Ingestion.
+- "The rule 'Rate is from 0 to 30': the column 'Rate' is str, not a number." Set the column's type in Columns and types.
 - "There is no column 'X' in the table." The tab does not have it (it may have been renamed): choose the column again.
 - "The rule … compares a date ('Maturity') with a number …" Choose two columns of the same kind.
 - "Type validity reads the file's own columns": the type rule's column is not a column of the source after renames.

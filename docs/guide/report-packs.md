@@ -13,7 +13,7 @@ Turns a monthly report into a file. A pack names the input files it needs (slots
 ## 3. Before you start
 
 - Open this month's files (or last month's) in tabs and make each table once: schema, steps, then the result tabs you want (gap ladder, CL-1, pivot).
-- Save the schema with "Save Schema Template" if the file's columns have a fixed layout (see [Schema & Ingestion](schema-ingestion.md)).
+- Save the schema with "Save Schema Template" if the file's columns have a fixed layout (see [Columns and types](schema-ingestion.md)).
 - The tools of the items need their rule files in `portable_data` (see each tool's guide). A sample file is marked on the Cover.
 
 ## 4. Columns you need
@@ -28,10 +28,10 @@ Turns a monthly report into a file. A pack names the input files it needs (slots
 
 1. MicroParquet: Data ▸ Analyse ▸ Reports ▸ "Report packs: build and run…". Pivotry: Data ▸ View ▸ Quick Analytics ▸ "Report packs: build and run…". (Ctrl+K: "Report packs").
 2. Open a file's tab and choose "Add input slot from open tab". The slot keeps the tab's schema and steps; rename it (for example Loans).
-3. Open a result tab (a tool's result or a pivot) and choose "Add item from result tab". The item reads the slots whose tabs it was made from. "Add its table as an item" on a slot row adds the slot's own table.
-4. Rename items and sheets, and move them with the arrows. Tick "Also write a PDF" if you want one; choose the money scale and decimals.
+3. Open a result tab (a tool's result or a pivot) and choose "Add item from result tab". The item reads the slots whose tabs it was made from. "Add as sheet" on a slot row adds the slot's own table.
+4. Rename items and sheets, and move them up or down. Tick "Also write a PDF" if you want one; choose "Money in" and "Decimal places".
 5. Type a name and choose "Save pack" (`portable_data/packs/<name>.json`).
-6. To run: choose a file for each slot, type the cutoff date and, if you like, the workbook's name, then "Run pack". The status bar shows the item being made.
+6. To run: choose a file for each slot, type the "Cutoff date (YYYY-MM-DD)", choose the workbook, then "Run pack".
 7. From the command line: `MicroParquet --headless --pack monthly --slot Loans=loans_oct.csv --slot Deposits=deposits_oct.csv --cutoff 2026-10-31 --export-xlsx out.xlsx` gives the same workbook.
 
 ## 6. What you get

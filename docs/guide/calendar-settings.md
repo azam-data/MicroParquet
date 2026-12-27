@@ -54,7 +54,7 @@ The first two rows use a Saturday week, the last a Monday week.
 
 ## 5. What it refuses and why
 
-- A fiscal start month outside 1 to 12 (a hand-edited `settings.json`): "The fiscal year start month is 13. It must be 1 (January) to 12 (December). Set it again in View ▸ Calendar…" (the screen is Settings ▸ Calendar). It is never rounded to a nearby month.
+- A fiscal start month outside 1 to 12 (a hand-edited `settings.json`): "The fiscal year start month is 13. It must be 1 (January) to 12 (December). Set it again in Settings ▸ Calendar." It is never rounded to a nearby month.
 - Changing the calendar does not rewrite old results: a step, pivot, chart or filter made earlier keeps the calendar it copied, so a saved macro or project gives the numbers it gave before. To use the new calendar on an old step, edit the step and save it.
 
 ## 6. Python export

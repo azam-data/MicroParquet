@@ -25,10 +25,10 @@ Joins several files of the same layout one under the other (for example twelve m
 ## 5. Step by step
 
 1. Choose Data ▸ Home ▸ "Stack files…", or Home ▸ "Stack / merge files" (Ctrl+K: "stack").
-2. In "Vertical Multi-File Merger / Stacker" click "Add Files to Stack..." and pick the files; "Clear List" empties the list.
-3. Tick "Append 'Source_File' Column to identify origin month/file" if you want it.
-4. Choose how types are decided: "Each file's own detected types (types must agree)", "Apply one schema to every file: the first file's", or "Apply one schema to every file: saved .schema.json" (then "Pick..." the file).
-5. Click "Stack & Open as Unified Tab". The tab is titled "Stacked (N files)".
+2. In the window "Stack / merge several files" click "Add files…" and pick the files; "Clear list" empties the list.
+3. Tick "Add a column Source_File that says where each row came from" if you want it.
+4. Choose "Column types": each file's own detected types (they must agree), the first file's schema for every file, or a saved .schema.json (then "Pick…").
+5. Click "Stack". The tab is titled "Stacked (N files)".
 
 ## 6. What you get
 

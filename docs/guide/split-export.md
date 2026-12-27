@@ -25,11 +25,11 @@ Writes one file per value of a column (for example one Excel or CSV file per bra
 
 ## 5. Step by step
 
-1. Open the tab and choose Export ▾ → "Split export by column…" (Ctrl+K: "split").
-2. In "Smart Partitioned Split Exporter" choose "Partition / Split Column:".
-3. Choose the format (Parquet, CSV or Excel).
-4. Click "Select Output Folder & Split Now..." and pick the folder.
-5. Watch the status bar; open the folder when it says the split is done.
+1. Open the table and choose Data ▸ Share ▸ Export tabs ▸ "Split export: a file per value of a column…" (Ctrl+K: "split").
+2. In the window "Split export" choose the column under "One file for each value of".
+3. Choose the "File type" (Parquet, CSV or Excel).
+4. Click "Choose folder and split…" and pick the folder.
+5. A split_manifest.csv is written too, with each file's rows and total.
 
 ## 6. What you get
 

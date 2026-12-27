@@ -29,9 +29,9 @@ Summarises the loan book for the Bangladesh Bank CL-1 return: one row for each l
 ## 5. Step by step
 
 1. Open the loan tab (with the Provision step applied). Choose Data ▸ Analyse ▸ Loans & credit ▸  "CL-1 summary…" (Ctrl+K: "cl-1").
-2. Read the "Sample parameters" line: the template is a sample until you replace it.
-3. Under "Loan category" choose "Same for every row:" and a category, or "From the column:" and the column.
-4. Choose the "Grade column", then the column for each measure ("Outstanding", "Base for provision", "Provision required").
+2. The window says if the template is still a sample.
+3. Under "Loan category" choose "The same for every row" and a category, or "From a column".
+4. Choose the "Grade column", then the column for each measure (outstanding, base for provision, provision required).
 5. Click "Build CL-1 summary". The tab "CL-1 summary" opens.
 6. With that tab open, choose Data ▸ Share ▸ Export table ▸ "CL-1 workbook (Excel)" (Ctrl+K: "cl-1 excel"). The sheet is laid out by the template, in the number scale chosen in the "Units" menu.
 

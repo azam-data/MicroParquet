@@ -37,7 +37,7 @@ The unmatched keys of the accounts, such as an XX99 with no product row, do not 
 
 ## 5. What it refuses and why
 
-- Duplicate or blank keys in the lookup make the link Broken: a lookup field could not say which row is meant, so no number is given. The message says what to open: "'Product master' has 1 duplicate key. Open Model ▸ Key check to see it."
+- Duplicate or blank keys in the lookup make the link Broken: a lookup field could not say which row is meant, so no number is given. The message says what to open: "'Product master' has 1 duplicate key. Press Ctrl+K and open Model key check to see it."
 - A link whose column is gone says which column and which tab.
 - A tab changed since the link was made says so instead of guessing.
 

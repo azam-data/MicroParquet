@@ -13,7 +13,7 @@ The pivot dialog can leave the app window and open in a window of its own, which
 ## 3. How to use it
 
 1. New pivots are built on the Pivots page. This window is the older pivot builder, which opens when you right-click a pivot's tab on the Pivots page and choose **Re-run with changes**.
-2. Click **Pop out** in the title row (the line with the tab's name). The window opens, titled "Pivot builder – <tab>". The app window shows a note, "The pivot builder is in its own window", with a **Dock** button. The dialog is never drawn twice.
+2. Click **Pop out** in the title row (the line with the tab's name). The window opens, titled "Pivot builder — <tab>". The app window shows a note, "The pivot builder is in its own window", with a **Dock** button. The dialog is never drawn twice.
 3. Build the pivot in the window: Rows, Columns, Values, Filters, Layout, Scale. The preview updates as in the docked dialog.
 4. Press **Create pivot tab** (or Apply, when you edit a step) to make the step, or **Cancel**. Esc is Cancel, unless a list or a text box has it.
 5. **Dock**, or the window's close button, puts the builder back in the app window exactly as it was, unapplied changes included.

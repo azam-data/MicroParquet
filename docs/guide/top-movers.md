@@ -13,8 +13,8 @@ For each month in a tab with a date column and a balance, lists the lines (accou
 
 1. Open one long tab with a date column, a balance and a line column (the Phase 9 shape: one file with all dates).
 2. MicroParquet: Data ▸ Analyse ▸ Reports ▸ **Top movers…**. Pivotry: Data ▸ View ▸ Quick Analytics ▸ **Top movers…**. (Ctrl+K: "Top movers"). The dialog guesses the Date, Balance and Line columns; confirm or change them. A **Second line column (optional)** adds a second key.
-3. Set **Movers per month** (10 by default) and **Latest months** (12 by default; 0 lists every month).
-4. **Compare with**: Start of the year (the default: the year-end balance of the year before), Previous month, or Same month last year.
+3. Set "Movers per month" (10 by default) and "Latest months (0 = all)" (12 by default).
+4. "Compare each month with": the start of the year (default: the year-end balance of the year before), the previous month, or the same month last year.
 5. Choose **Show top movers**. The result is a normal tab: chart it, pivot it, export it.
 
 ## 4. Example

@@ -32,10 +32,10 @@ Runs the six interest-rate shock scenarios of the Bangladesh Bank IRRBB guidelin
 ## 5. Step by step
 
 1. Open the tabs. Choose Data ▸ Analyse ▸ Treasury & ALM ▸  "IRRBB (six scenarios): ΔEVE and ΔNII…" (or Ctrl+K and type "irrbb").
-2. In the top rows type the "Cutoff date (YYYY-MM-DD)" and the "Tier 1 capital (BDT)", and choose the "Cash-flow mode".
-3. Choose "Curve rates are": "Annual compounding (converted with ln(1 + y))" (the default) or "Continuous".
-4. Tick "Post-shock floor (%)" only if you want the shocked rate never below a floor (the guideline sets none). Choose a "Behaviour profile" and a "Beta file (ΔNII)" if you use them; tick "ΔNII rate floor (%)" to stop falls in loan rates at a floor.
-5. Fill the card of each tab (the roles and columns) and use "Add tab" for more. A red line at the top says what is missing. A yellow "Sample parameters" line means the shock file is marked sample.
+2. Type the "Cutoff date (YYYY-MM-DD)" and "Tier 1 capital", and choose the "Cash-flow mode".
+3. Under "Curve rates are" choose annual compounding (converted with ln(1 + y), the default) or continuous.
+4. Tick "A shocked rate does not fall below a floor" only if you want one (the guideline sets none). Choose a "Behaviour profile" and a "Beta file (for ΔNII)" if you use them. "The ΔNII rate does not fall below a floor" stops loan rates falling under a floor.
+5. For each tab set the columns, and use "+ Add tab" for more. The window says what is missing, and warns while the shock file is a sample.
 6. Click "Run IRRBB". Two tabs open: "IRRBB cash flows" and "IRRBB results". To send both to one Excel workbook, use Data ▸ Share ▸ Export tabs ▸ "Excel workbook, a sheet per tab" and tick both.
 
 ## 6. What you get

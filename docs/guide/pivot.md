@@ -14,7 +14,7 @@ Summarises a table the way Excel's pivot does: the Rows you pick go down the sid
 ## 3. Before you start
 
 - Open the extract and add the steps that prepare it (types, Maturity bucketer, Rate profile, Filter).
-- Amounts and rates must be numbers (Schema & Ingestion). Rates are in percent.
+- Amounts and rates must be numbers (Columns and types). Rates are in percent.
 - Pin the control column (Balance) in the status bar if you want rates to default to a weighted average.
 
 ## 4. Columns you need

@@ -12,7 +12,7 @@ Adds a **target** to a chart or a KPI card with red, amber and green zones. The 
 ## 3. How to use it
 
 1. For a **chart**: Analytics panel (see [Forecasting](forecasting.md), step 3) ▸ card **Target and bands** ▸ "Add a target to this chart". Set **Target** and its unit, **Good is** (Up for income and deposits, Down for cost and NPL), **Green within** and **Amber within** (percent of the target; amber is 10% by default), a **Line label**, and "Show the red, amber and green zones".
-2. For a **KPI card** on a dashboard: select the card, **Target with red, amber, green**. Choose **Target from** "A number" or a budget / target measure, type the value (in the card's unit), the green margin and the amber margin, and the visual: Number, Bullet or Gauge ([KPI cards](dashboard-kpi-cards.md)).
+2. For a **KPI card**: open the **KPI cards** page and select the card. Under "Red / amber / green" choose "From the measure's targets" or "Custom for this card". For a custom one set "Good direction", "Target (in the card's unit)", "Green within (% of target)" and "Amber within (% of target)" ([KPI cards](dashboard-kpi-cards.md)).
 3. Charts draw a neutral target line and three tinted bands on column, bar, line and area charts.
 
 ## 4. Example

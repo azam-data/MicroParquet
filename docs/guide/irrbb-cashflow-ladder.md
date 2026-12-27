@@ -24,7 +24,7 @@ Turns each loan and deposit of the book into dated cash flows from the cutoff da
 | Outstanding amount | Yes | Number, not negative | 1,000,000.00 | The side decides the sign. A negative amount stops the run. |
 | Maturity date | Yes | Date | 2031-04-30 | May be blank for a liability whose product is a non-maturity deposit in the selected behaviour profile. Any other blank maturity stops the run, unless you tick "Treat blank maturity as O/N". |
 | Rate (%) | With interest | Number | 9.5 | Not needed in "Principal only". |
-| Rate type | No | Text: Fixed, Floating | Floating | "If no column" gives the default. |
+| Rate type | No | Text: Fixed, Floating | Floating | "Rate type default" gives the value. |
 | Next repricing date | Floating rows | Date | 2026-11-30 | The earlier of this and the maturity is used. A date on or before the cutoff puts the row in O/N, principal only. |
 | Repayment type | No | Text: Bullet, Equal instalment, Equal principal | Equal instalment | Default Bullet. |
 | Frequency | No | Text: Monthly, Quarterly, Half-yearly, Annual, At maturity | Monthly | Default At maturity. |
@@ -34,11 +34,11 @@ Turns each loan and deposit of the book into dated cash flows from the cutoff da
 ## 5. Step by step
 
 1. Open the tabs. Choose Data ▸ Analyse ▸ Treasury & ALM ▸ "IRRBB cash-flow ladder…" (or Ctrl+K and type "irrbb").
-2. In the top rows type the "Cutoff date (YYYY-MM-DD)" and choose the "Cash-flow mode", the "Scenario" (Base unless you want the behavioural effect of a shock) and the "Behaviour profile" ("(none)" for contractual cash flows only).
-3. Tick "Treat blank maturity as O/N" (next to "Behaviour profile") only if rows with no maturity date should go in O/N instead of stopping the run. It is off by default.
-4. In the card "Tab 1" choose the "Tab", what it "Counts as", and its columns: "Outstanding amount", "Maturity date" and the optional roles. A column set to "(none)" uses the value in "If no column".
-5. Click "Add tab" for each further tab and fill its card.
-6. Read the red line at the top if the button is grey; it names what is missing.
+2. Type the "Cutoff date (YYYY-MM-DD)" and choose the "Cash-flow mode", the "Scenario" (Base unless you want the behavioural effect of a shock) and the "Behaviour profile" (none for contractual cash flows only).
+3. Tick "A blank maturity counts as O/N" only if rows with no maturity date should go in O/N instead of stopping the run. It is off by default.
+4. For the first line set the "Tab", what it "Counts as", "Outstanding amount", "Maturity date" and the other columns. Where a column is not set, give its default (for example "Currency default").
+5. Click "+ Add tab" for each further tab.
+6. If the button is grey, the window says what is missing.
 7. Click "Build cash-flow ladder". The result opens in the tab "IRRBB cash-flow ladder".
 
 ## 6. What you get
@@ -107,7 +107,7 @@ Test: `guide_irrbb_cashflow_ladder`
 - "… the outstanding amount in 'X' is negative (use positive amounts; the side decides the sign)". Use positive balances.
 - "Cash flows: choose the rate column, or switch the cash-flow mode to Principal only." and "choose the product column, which the behaviour profile is read against."
 - "Choose the … column." / "Type the cutoff date as YYYY-MM-DD" in red at the top of the dialog: fix it and the button turns on.
-- "Column 'X' is Y, not a date. Set it to a Date type in the Schema & Ingestion settings."
+- "Column 'X' is Y, not a date. Set it to a Date type in the Columns and types settings."
 
 ## 10. Limits and assumptions
 

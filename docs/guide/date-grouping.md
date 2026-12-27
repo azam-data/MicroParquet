@@ -41,7 +41,7 @@ Do not add the three months of one deposit: the 100.00 held at the end of Januar
 
 ## 5. What it refuses and why
 
-- A text column: "'Open Date' is text. Set it to Date in Schema & Ingestion (D/M/Y) first."
+- A text column: "'Open Date' is text. Set it to Date in Columns and types (D/M/Y) first."
 - A table that already has a column called "Open Date · Month": "the table already has a column called … Rename that column, or use it instead of the date field."
 - A date column that is no longer there (a step before removed it): "the date column 'Open Date' … was not found. Remove the field or pick another column."
 

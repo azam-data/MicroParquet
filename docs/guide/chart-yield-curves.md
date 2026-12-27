@@ -56,8 +56,8 @@ The title the template writes (a fixed rule, no AI): **The curve rose by 80 bp a
 
 ## 9. Common messages and fixes
 
-- "Yield curves: the curve store has no curve. Import or type a curve in Banking ▸ Yield curves first." (the screen is Data ▸ Analyse ▸ Treasury & ALM ▸ Yield curves)
-- "Yield curves are charted from the curve store: use Charts ▸ New chart ▸ Banking templates ▸ Yield curves." (from "Chart this result": open the card under + New Visual instead)
+- "Yield curves: the curve store has no curve. Import or type a curve in Data ▸ Analyse ▸ Treasury & ALM ▸ Yield curves first."
+- "Yield curves are charted from the curve store: use Visuals Studio ▸ + New Visual ▸ All charts ▸ Banking templates ▸ Yield curves."
 
 ## 10. Limits and assumptions
 

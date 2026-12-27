@@ -26,10 +26,10 @@ Converts every CSV in a folder tree to Parquet (or every Parquet to CSV) and wri
 ## 5. Step by step
 
 1. Choose Data ▸ Home ▸ "Batch…", or Home ▸ "Batch folder converter" (Ctrl+K: "batch").
-2. In "Recursive Folder-Tree Mirror Batch Converter" click "1. Input Root Folder..." and "2. Output Root Folder...".
-3. Choose "CSV -> Parquet" or "Parquet -> CSV".
-4. Choose "Smart Safe Auto-Detect (Locks Leading Zeros to Utf8)" or "Apply Saved .schema.json Template" and "Pick .schema.json...".
-5. Click "Start Mirror Batch". Progress and Cancel are in the status bar.
+2. In the window "Batch folder converter" choose the "Source folder" and the "Target folder (mirrors sub-folders)".
+3. Under "Files to convert" choose "CSV → Parquet" or "Parquet → CSV".
+4. Under "Column types" choose "Detect the types (codes with leading zeros stay text)" or "Use a saved column set-up (.schema.json)" and pick the file.
+5. Click "Convert". Progress and Cancel are in the status bar.
 6. When it finishes read the summary: converted, companion files copied, errors, size before and after. Open `batch_log.csv` in the output folder.
 
 ## 6. What you get

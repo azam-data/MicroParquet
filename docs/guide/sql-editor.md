@@ -21,7 +21,7 @@ A full-screen editor (Data ▸ View ▸ "SQL Editor") where you write a query on
 | Column role | Required? | Type the app needs | Example values | Notes |
 | --- | --- | --- | --- | --- |
 | Columns named in the query | Yes | Any | Branch, Balance | A name that is not in the table stops the query with a message. |
-| Amount columns you sum | No | Number | 1,234.50 | Text columns do not add up: set the type in Schema & Ingestion first. |
+| Amount columns you sum | No | Number | 1,234.50 | Text columns do not add up: set the type in Columns and types first. |
 
 ## 5. Step by step
 

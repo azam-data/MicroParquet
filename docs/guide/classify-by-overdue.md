@@ -32,10 +32,10 @@ Gives every loan the classification grade its overdue period earns under Banglad
 
 1. Open the loan tab. Choose Data ▸ Analyse ▸ Loans & credit ▸  "Classify by overdue…" (Ctrl+K: "classify" or "overdue").
 2. Type the "Cutoff date (YYYY-MM-DD)".
-3. Under "Loan category" choose "Same for every row:" and a category, or "From the column:" and the column.
-4. Under "Overdue period" choose "Overdue-since date column:" or "Days-past-due column:" and the column.
-5. Tick "Override grade column (the worse grade wins):" and choose the column if you have one. Tick "Overdue amount column (an amount above 0 needs a date):" and choose it to catch overdue loans whose date is missing.
-6. Read the red line under the date if the button is grey. Click "Classify by overdue". The step is added; the status bar always says how many rows were treated as not overdue because the date was blank (even 0) and how many overrides were worse (used) or better (ignored).
+3. Under "Loan category" choose "The same for every row" and a category, or "From a column".
+4. Under "How long a loan is overdue" choose "From an overdue-since date" or "From days past due", and the column.
+5. Tick "A grade given by hand counts when it is worse" and choose the column if you have one. Tick "Check: an overdue amount above 0 needs a date" and choose the column, to catch overdue loans with no date.
+6. If the button is grey, the window says why. Click "Classify by overdue". The step is added; the status bar says how many rows were treated as not overdue because the date was blank.
 
 ## 6. What you get
 
@@ -81,7 +81,7 @@ Test: `guide_classify_by_overdue`
 - "Classify by overdue: the overdue-since date is after the cutoff … on N row(s); the first 5 values of Account_No: …" The date is later than the cutoff date: fix the data or the cutoff.
 - "… the overdue amount in 'X' is above 0 but the overdue date (or days past due) is blank …" Fill the date for those accounts (the first 5 are named).
 - "… the days past due in 'X' is negative / is not a whole number of days / is above 36,500 (about 100 years) …", "… the overdue-since date in 'X' is outside the calendar …" Fix the data.
-- "… is String, not a date" / "… not a number." Set the column type in Schema & Ingestion.
+- "… is String, not a date" / "… not a number." Set the column type in Columns and types.
 - "There is no cl_overdue file dated on or before the cutoff …" The cutoff is before 1 April 2025, or the folder has no file; add one.
 - "The rule file … must grow", "… is not one of STD-0, …" The rule file is edited wrongly; fix it or delete it to get the built-in copy back.
 - "… already has a column 'CL_Final'" Remove the earlier step that made it.

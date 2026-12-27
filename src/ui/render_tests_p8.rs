@@ -3184,7 +3184,7 @@ pub(crate) fn styled(rig: &mut Rig, dark: bool) {
 /// Writes `docs/guide/img/<name>[-dark].png`: the part `crop` (in points) of the frame as it is drawn now.
 pub(crate) fn shoot(rig: &mut Rig, name: &str, dark: bool, crop: egui::Rect) {
     rig.step(vec![egui::Event::PointerMoved(egui::pos2(2.0, 2.0))]);
-    rig.draw(3);
+    for _ in 0..6 { rig.input.time = Some(rig.ctx.input(|i| i.time) + 0.5); rig.draw(1); } // let a window finish fading in
     shoot_held(rig, name, dark, crop);
 }
 
