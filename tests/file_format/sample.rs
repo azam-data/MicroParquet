@@ -17,6 +17,7 @@ use micro_parquet::saved_code::{CodeCell, CodeKind, SavedCode};
 use micro_parquet::charts::data::ChartData;
 use micro_parquet::slides::content::{KpiText, Line, SlideData, TableText};
 use micro_parquet::slides::*;
+use micro_parquet::split_tables::{MasterSpec, SplitPart, SplitSpec};
 use micro_parquet::steps_lang;
 use micro_parquet::tool_runs::*;
 use serde_json::json;
@@ -289,12 +290,23 @@ pub fn runs(banking: bool) -> Vec<ToolRun> {
     let names: &[&str] = if banking {
         &["repricing_gap", "gap_ladder", "irrbb_ladder", "irrbb_six", "cl_migration", "mudaraba", "cl1_summary", "liquidity", "ecl_summary"]
     } else {
-        &["calendar", "mom_variance", "dq_scorecard", "top_movers", "period_reconcile", "join", "stack", "pivot_tab"]
+        &["calendar", "mom_variance", "dq_scorecard", "top_movers", "period_reconcile", "join", "stack", "split", "pivot_tab"]
     };
     let mut v: Vec<ToolRun> = names.iter().map(|t| serde_json::from_value(json!({ "tool": t })).unwrap_or_else(|e| panic!("{t}: {e}"))).collect();
     if !banking {
         v.push(ToolRun::Join(JoinRun { left: "loans".into(), right: "branches".into(), keys: vec!["Branch".into()], right_cols_to_keep: vec!["Region".into()], ..Default::default() }));
         v.push(ToolRun::PivotTab(PivotTabRun { source: "loans".into(), pivot: Some(TransformStep::from_pivot_spec(pivot())) }));
+        let master = MasterSpec { name: "Branch master".into(), keys: vec!["Branch".into()], columns: vec!["Region".into()] };
+        for part in [SplitPart::Main, SplitPart::Master(0), SplitPart::Check] {
+            v.push(ToolRun::Split(SplitRun {
+                files: vec![StackFileRun { path: "/data/loans.csv".into(), is_parquet: false, config: config() }],
+                stacked: true,
+                include_source_col: true,
+                steps: steps(false),
+                spec: SplitSpec { masters: vec![master.clone()] },
+                part,
+            }));
+        }
     }
     v
 }

@@ -106,7 +106,10 @@ impl MicroParquetApp {
                         self.drop_pending_export();
                         self.status_message = format!("Export stopped: could not check the Text columns: {}", msg);
                     }
-                    JobKind::Load => self.status_message = format!("Pipeline error: {}", msg),
+                    JobKind::Load => {
+                        self.status_message = format!("Pipeline error: {}", msg);
+                        self.split_table_failed(r.key.scope, &msg);
+                    }
                     JobKind::PivotPreview => self.pivot_preview_failed(msg),
                     JobKind::PivotValues => {
                         if self.sort_lists.fill_wait.take().is_some() {
@@ -378,6 +381,7 @@ impl MicroParquetApp {
                 self.submit_step_counts(self.active_tab);
                 self.submit_nested(self.active_tab);
                 self.notebook_table_ready(opened);
+                self.split_table_ready(opened);
                 // a visual whose closed table was reopened from it stays the one on screen
                 let visual = before.filter(|id| self.chart_tabs.get(id).is_some_and(|i| i.source_tab == Some(opened)));
                 if let Some(i) = visual.and_then(|id| self.tab_position(id)) {

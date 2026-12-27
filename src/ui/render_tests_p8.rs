@@ -1168,7 +1168,7 @@ fn w5_the_step_commands_are_greyed_on_a_chart_tab_in_the_edit_menu_and_ctrl_k_by
         let p = rig.draw(3);
         let row = text_box(&p, "Split date\u{2026}").unwrap_or_else(|| panic!("{what}: the Split date row: {:?}", p.boxes.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>()));
         let short = micro_parquet::commands::CHART_TAB_STEP_REASON;
-        let why = text_box(&p, short).unwrap_or_else(|| panic!("{what}: the short reason {short:?} on the row"));
+        let why = p.boxes.iter().find(|(t, b)| t == short && b.top() < row.bottom() && b.bottom() > row.top()).map(|(_, b)| *b).unwrap_or_else(|| panic!("{what}: the short reason {short:?} on the row"));
         assert!(row.right() <= why.left() + 0.5 || row.bottom() <= why.top() || why.bottom() <= row.top(), "{what}: the title {row:?} and the reason {why:?} do not overlap");
         let area = rig.ctx.memory(|m| m.area_rect(egui::Id::unique("command_palette"))).expect("the search was drawn");
         assert!(inside(row, area) && inside(why, area), "{what}: the row is inside the search {area:?}");

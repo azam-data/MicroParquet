@@ -56,6 +56,7 @@ pub(crate) struct Drawn {
     pub rows_before: usize,
     pub rows_after: usize,
     pub new_columns: usize,
+    notes: Vec<String>,
 }
 
 /// The open window's preview: what was asked last and what came back.
@@ -127,6 +128,9 @@ impl PreviewView {
         match &self.drawn {
             Some(Ok(d)) => {
                 strip(ui, if d.rows_after == 0 { Tone::Look } else { Tone::Good }, &says(d));
+                for n in &d.notes {
+                    strip(ui, Tone::Look, n);
+                }
                 ui.add_space(theme::AC_PREVIEW_GAP - ui.spacing().item_spacing.y);
                 sheet::table(ui, &d.cells, &ink);
             }
@@ -193,6 +197,7 @@ impl MicroParquetApp {
         let what = match &outcome {
             Outcome::Step(s) => format!("{s:?}"),
             Outcome::Table(t) | Outcome::Result(t) => format!("{t:?}"),
+            Outcome::Master(m) => format!("{m:?}"),
             Outcome::Files { column } => format!("files {column}"),
         };
         let key = format!("{} {} {steps:?} {what}", tab.id, std::mem::discriminant(&self.active_tool).clone().hash_text());
@@ -246,7 +251,7 @@ impl MicroParquetApp {
             rows.push(columns.iter().map(|c| grid_cell_text(c, i, formats, self.num_format, self.global_decimals).unwrap_or_else(|| "(blank)".to_string())).collect());
         }
         let numeric = columns.iter().map(|c| c.dtype().is_numeric()).collect();
-        Drawn { cells: sheet::Preview { rows, numeric, new_from }, rows_before: s.rows_before, rows_after: s.rows_after, new_columns: s.new_columns.len() }
+        Drawn { cells: sheet::Preview { rows, numeric, new_from }, rows_before: s.rows_before, rows_after: s.rows_after, new_columns: s.new_columns.len(), notes: s.notes.clone() }
     }
 
     /// `Table: x`, beside a window's title.

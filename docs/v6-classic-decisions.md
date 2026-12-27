@@ -3,7 +3,7 @@
 Asked for by the owner on 22 and 26 Dec 2026. MicroParquet had a switch ("Switch to Classic layout") back to the menu bar and tab strip from
 before v6. It is gone, with its code. Both apps now have one layout. The prototype's Settings lists "Classic layout"; the owner's choice wins.
 
-The project file format is unchanged (26). Settings files of older versions still open: the layout switch was never saved, and the list of hidden
+The project file format is unchanged. Settings files of older versions still open: the layout switch was never saved, and the list of hidden
 toolbar buttons is passed over.
 
 ## What could only be reached from Classic, and where it is now

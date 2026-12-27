@@ -13,6 +13,7 @@ impl TabSource {
         match self {
             TabSource::SingleFile { config, .. } => from(config),
             TabSource::VerticalStack { files, .. } => files.iter().find_map(|(_, _, c)| from(c)),
+            TabSource::SplitTable { base, .. } => base.file_name_of(final_name),
             _ => None,
         }
     }
@@ -159,6 +160,14 @@ pub enum TabSource {
         curr_steps: Vec<TransformStep>,
         spec: crate::banking::ClMigrationSpec,
     },
+    /// One table of "Split into master tables": the main table, a master or the split check, worked out from the rows of `base`
+    /// (a file or stacked files) after `steps`.
+    SplitTable {
+        base: Box<TabSource>,
+        steps: Vec<TransformStep>,
+        spec: crate::split_tables::SplitSpec,
+        part: crate::split_tables::SplitPart,
+    },
     /// A tab of a project that could not be opened (Phase 8 W4): no rows, nothing to export. The reason is
     /// shown in the main area; the project keeps the tab's recipe, so saving the project again does not lose it.
     Unavailable { reason: String },
@@ -205,6 +214,7 @@ impl TabSource {
             | TabSource::Liquidity { source, .. }
             | TabSource::MudarabaPool { source, .. } => source.add_files(out),
             TabSource::DqScorecard { source, .. } | TabSource::TopMovers { source, .. } => source.add_files(out),
+            TabSource::SplitTable { base, .. } => base.add_files(out),
             TabSource::Unavailable { .. } | TabSource::Calendar { .. } => {}
         }
     }

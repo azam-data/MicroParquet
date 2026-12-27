@@ -68,6 +68,7 @@ pub fn home_view(id: CommandId) -> Option<View> {
         | I::DirectConvert
         | I::Batch
         | I::Stack
+        | I::SplitTables
         | I::SaveMacro
         | I::LoadMacro
         | I::LoadMacroNewTab
