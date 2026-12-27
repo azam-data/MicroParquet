@@ -34,6 +34,12 @@ def say(*x):
     print(*x, flush=True)
 
 
+def read_tools(folder):
+    """The tools in the order llama-server writes them, so that the model reads in training exactly what it reads in use."""
+    tools = json.loads((Path(folder) / "tools.json").read_text(encoding="utf-8"))
+    return [{"type": t["type"], "function": {k: t["function"][k] for k in ("name", "description", "parameters")}} for t in tools]
+
+
 def lesson_text(tokenizer, tools, messages):
     plain = [{k: v for k, v in m.items() if k != "learn"} for m in messages]
     return tokenizer.apply_chat_template(plain, tools=tools, tokenize=False, enable_thinking=False)
@@ -132,7 +138,7 @@ def train(a):
         say(f"Training is finished already: {state['done']} examples.")
         return
     tokenizer = AutoTokenizer.from_pretrained(a.model)
-    tools = json.loads((Path(a.lessons) / "tools.json").read_text())
+    tools = read_tools(a.lessons)
     lines = (Path(a.lessons) / "lessons.jsonl").read_text(encoding="utf-8").splitlines()
     examples = [encode(tokenizer, tools, json.loads(l)["messages"]) for l in lines]
     long = sum(len(e[0]) > LONGEST for e in examples)
