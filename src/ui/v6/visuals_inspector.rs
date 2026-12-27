@@ -102,6 +102,7 @@ pub(crate) mod words {
     pub const TABLE: &str = "Table";
     pub const TABLE_TIP: &str = "Table visual: a pivot shown as a formatted table (opens the Pivots page)";
     pub const MORE: &str = "More charts\u{2026}";
+    pub const MORE_TIP: &str = "Ready-made designs, whole pages, every other chart and the recipes";
     pub const X_WELL: &str = "X-Axis / Drill Hierarchy";
     pub const LEFT_WELL: &str = "Left Y-Axis (Primary Values)";
     pub const RIGHT_WELL: &str = "Right Y-Axis (Combo Line)";
@@ -265,7 +266,7 @@ impl MicroParquetApp {
             let bh = 2.0 * theme::VIS_TYPE_PAD_Y + line_h(theme::VIS_TYPE_TEXT) + 2.0;
             let (r, _) = ui.allocate_exact_size(egui::vec2(w, bh), egui::Sense::hover());
             let hw = (w - theme::VIS_TYPE_GAP) / 2.0;
-            for (i, (text, act, tip)) in [(format!("{} {}", theme::ph::TABLE, words::TABLE), InsAct::Table, words::TABLE_TIP), (words::MORE.to_string(), InsAct::MoreCharts, "All charts, grouped by the question they answer")].into_iter().enumerate() {
+            for (i, (text, act, tip)) in [(format!("{} {}", theme::ph::TABLE, words::TABLE), InsAct::Table, words::TABLE_TIP), (words::MORE.to_string(), InsAct::MoreCharts, words::MORE_TIP)].into_iter().enumerate() {
                 let b = egui::Rect::from_min_size(egui::pos2(r.left() + i as f32 * (hw + theme::VIS_TYPE_GAP), r.top()), egui::vec2(hw, bh));
                 let resp = ui.interact(b, ui.scope_id().with(("vis_more", i)), egui::Sense::click());
                 let accent = i == 1;
@@ -502,7 +503,7 @@ impl MicroParquetApp {
             }
             InsAct::Table => self.activate_panel6(micro_parquet::shell6::Panel6::Pivots),
             InsAct::MoreCharts => {
-                self.open_chart_gallery();
+                self.open_gallery(super::gallery::GalleryTab::Designs);
                 self.shell6.visuals_page.gallery_for = Some(id);
             }
             InsAct::Colour(name) => self.open_colour_picker(crate::ui::colour_picker::PickTarget::ChartTab(id), &name),

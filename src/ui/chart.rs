@@ -1182,7 +1182,7 @@ impl MicroParquetApp {
                 [] => {
                     self.chart_attach_tab();
                     self.open_chart_builder();
-                    self.status_message = "No banking template fits this tab, so the studio is open on it. + New Visual \u{25b8} All charts \u{25b8} Banking templates lists them.".to_string();
+                    self.status_message = "No banking template fits this tab, so the studio is open on it. + New Visual \u{25b8} More charts\u{2026} \u{25b8} All charts \u{25b8} Banking templates lists them.".to_string();
                 }
                 _ => self.open_chart_gallery(),
             }

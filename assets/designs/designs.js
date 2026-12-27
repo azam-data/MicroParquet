@@ -293,10 +293,12 @@ D.wall = {
         on = b === d.w;
       s += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${m ? 2.4 : on ? 6 : 4.5}" fill="${on ? P.bad : P.ink}" stroke="${P.bg}" stroke-width="${m ? 1 : 2}"${tip(`${b.k} · running gap ${cr(b.cum)}`)}/>`;
       if (!m) {
-        const lab = sg(b.cum);
+        const lab = sg(b.cum),
+          lw = tw(lab) + 10,
+          lx = p[0] + 9 + lw > W ? p[0] - 9 - lw : p[0] + 9;
         s +=
-          `<rect x="${f1(p[0] + 9)}" y="${f1(p[1] - 9)}" width="${tw(lab) + 10}" height="18" rx="9" fill="${on ? P.bad : P.bg}"${on ? '' : ` stroke="${P.grid}"`}/>` +
-          T(p[0] + 14 + tw(lab) / 2, p[1] + 4, lab, { a: 'middle', w: 700, c: on ? P.bg : P.ink });
+          `<rect x="${f1(lx)}" y="${f1(p[1] - 9)}" width="${lw}" height="18" rx="9" fill="${on ? P.bad : P.bg}"${on ? '' : ` stroke="${P.grid}"`}/>` +
+          T(lx + lw / 2, p[1] + 4, lab, { a: 'middle', w: 700, c: on ? P.bg : P.ink });
       }
     });
     if (!m)
@@ -583,7 +585,9 @@ D.ridges = {
       rr = m ? 4 : 52,
       b = m ? 4 : 24,
       n = d.G.length,
-      st = (H - b) / (n + 1.4),
+      // how many steps the first line stands down: two, or as many as the ridges need to keep their tops (2.3 steps is the tallest)
+      up = Math.max(2, ...d.G.map((q, i) => (Math.max(...q.c) / d.pk) * 2.3 + 0.08 - i)),
+      st = (H - b) / (n - 0.6 + up),
       hh = st * 2.3,
       X = (v) => l + ((v - d.x0) / (d.x1 - d.x0)) * (W - l - rr),
       g = gid();
@@ -593,7 +597,7 @@ D.ridges = {
       for (let v = Math.ceil(d.x0 / sv) * sv; v <= d.x1; v += sv)
         s += `<path d="M${f1(X(v))} 8V${H - b}" stroke="${P.grid}"/>` + T(X(v), H - 7, +v.toFixed(2) + '%', { c: P.mut, a: 'middle' });
     d.G.forEach((q, i) => {
-      const y = st * (i + 2),
+      const y = st * (i + up),
         p = q.c.map((v, j) => [l + (j / 120) * (W - l - rr), y - (v / d.pk) * hh]),
         k = Math.round(((q.m - d.x0) / (d.x1 - d.x0)) * 120),
         top = y - (q.c[k] / d.pk) * hh;
@@ -635,12 +639,14 @@ D.swarm = {
     let k = Math.sqrt(((W - 2 * l) * (H - t - b) * 0.3) / (3.1416 * d.q.reduce((s, q) => s + q.v, 0))),
       pl,
       s = '';
-    for (let go = 0; go < 7; go++) {
+    // smaller until all of them are inside; the smallest bubbles shrink too once the large ones have not made room enough
+    for (let go = 0; go < 24; go++) {
       pl = [];
       let out = 0;
-      const gr = m ? 0.5 : 1;
+      const few = go < 7 ? 1 : Math.pow(0.86, go - 6),
+        gr = (m ? 0.5 : 1) * few;
       for (const q of d.q) {
-        const r = Math.max(m ? 0.8 : 1.8, k * Math.sqrt(q.v)),
+        const r = Math.max((m ? 0.8 : 1.8) * few, k * Math.sqrt(q.v)),
           x = X(q.x),
           near = pl.filter((p) => Math.abs(p[0] - x) < p[2] + r + gr),
           c = [cy];
@@ -651,7 +657,7 @@ D.swarm = {
         c.sort((a, z) => Math.abs(a - cy) - Math.abs(z - cy));
         const y = c.find((y) => near.every((p) => (p[0] - x) ** 2 + (p[1] - y) ** 2 >= (p[2] + r + gr) ** 2 - 0.1)) ?? cy;
         pl.push([x, y, r, q]);
-        if (y - r < t || y + r > H - b) out++;
+        if (y - r < t || y + r > H - b || x - r < 0 || x + r > W) out++;
       }
       if (!out) break;
       k *= 0.86;
@@ -944,14 +950,16 @@ D.map = {
     const wide = W / H > 1.15,
       mw = 720,
       mh = 985,
-      tp = m ? 14 : 34,
-      k = Math.min((wide ? W * 0.56 : W) / mw, (H - tp - 4) / mh),
-      ox = (wide ? W * (m ? 0.5 : 0.3) : W / 2) - (k * mw) / 2,
-      oy = tp,
-      g = gid(),
       mx = d.q[0].v,
-      hh = H * 0.36;
-    let s = `<defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.s[0]}"/><stop offset="1" stop-color="${P.s[0]}" stop-opacity=".25"/></linearGradient></defs><g transform="translate(${f1(ox)} ${oy}) scale(${k.toFixed(4)})">`;
+      hh = H * 0.36,
+      size = (top) => Math.min((wide ? W * 0.56 : W) / mw, (H - top - 4) / mh);
+    // the map stands lower where a tall spike in the north needs the room
+    let oy = m ? 14 : 34;
+    for (let go = 0; go < 12; go++) oy = Math.max(oy, ...d.q.filter((q) => q.g).map((q) => (q.v / mx) * hh + 3 - q.g[3] * size(oy)));
+    const k = size(oy),
+      ox = (wide ? W * (m ? 0.5 : 0.3) : W / 2) - (k * mw) / 2,
+      g = gid();
+    let s = `<defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.s[0]}"/><stop offset="1" stop-color="${P.s[0]}" stop-opacity=".25"/></linearGradient></defs><g transform="translate(${f1(ox)} ${f1(oy)}) scale(${k.toFixed(4)})">`;
     const has = new Set(d.q.map((q) => q.k));
     BD_MAP.forEach((b) => (s += `<path d="${b[4]}" fill="${has.has(b[0]) ? P.soft : P.land}" stroke="${P.edge}" stroke-width="${f1((m ? 0.5 : 1) / k)}"/>`));
     s += '</g>';
@@ -1252,7 +1260,7 @@ D.limits = {
       st = (H - t - (m ? 4 : 6)) / n,
       a = d.q.flatMap((x) => [x.h, x.p]),
       lo = Math.min(-8, ...a) * 1.25,
-      hi = Math.max(...a) * 1.05,
+      hi = Math.max(2, ...a) * 1.05,
       X = (v) => l + ((v - lo) / (hi - lo)) * (W - l - rr),
       z = X(0);
     let s = `<rect x="${l}" y="${t}" width="${f1(z - l)}" height="${f1(H - t)}" fill="${P.bad}" opacity=".1"/>`;
@@ -2346,15 +2354,23 @@ D.bonds = {
       rr = 12,
       t = m ? 10 : 14,
       b = m ? 24 : 78,
-      x0 = Math.floor(d.q[0].t),
-      x1 = Math.ceil(d.q.at(-1).t + 0.3),
-      X = (v) => l + ((v - x0) / (x1 - x0)) * (W - l - rr),
-      r0 = Math.min(...d.q.map((q) => q.r)) - 0.8,
-      r1 = Math.max(...d.q.map((q) => q.r)) + 0.8,
-      Y = (v) => t + ((r1 - v) / (r1 - r0)) * (H - t - b),
       mv = Math.max(...d.q.map((q) => q.v)),
-      RM = Math.min(W * 0.045, H * 0.09);
-    let s = '';
+      RM = Math.min(W * 0.045, H * 0.09),
+      big = (q) => RM * Math.sqrt(q.v / mv),
+      lo = Math.min(...d.q.map((q) => q.r)),
+      hi = Math.max(...d.q.map((q) => q.r)),
+      // room over and under the line of rates for the largest bubble
+      pad = Math.max(0.8, ((hi - lo) * RM) / Math.max(1, H - t - b - 2 * RM)),
+      r0 = lo - pad,
+      r1 = hi + pad,
+      Y = (v) => t + ((r1 - v) / (r1 - r0)) * (H - t - b);
+    let x0 = Math.floor(d.q[0].t),
+      x1 = Math.ceil(d.q.at(-1).t + 0.3),
+      s = '';
+    const X = (v) => l + ((v - x0) / (x1 - x0)) * (W - l - rr);
+    // another year at an end where a bubble would reach past the edge
+    for (let go = 0; go < 20 && d.q.some((q) => X(q.t) + big(q) > W - 2); go++) x1++;
+    for (let go = 0; go < 20 && d.q.some((q) => X(q.t) - big(q) < 2); go++) x0--;
     const sv = nice((r1 - r0) / 7);
     if (!m)
       for (let v = Math.ceil(r0 / sv) * sv; v <= r1; v += sv)
@@ -2362,7 +2378,7 @@ D.bonds = {
     const base = H - b;
     s += `<path d="M${l} ${f1(Y(d.a))}H${W - rr}" stroke="${P.ink}" stroke-dasharray="5 4" stroke-width="${m ? 1 : 1.5}"/>`;
     d.q.forEach((q) => {
-      const r = RM * Math.sqrt(q.v / mv),
+      const r = big(q),
         on = Math.floor(q.t) === d.w.y;
       s += `<path d="M${f1(X(q.t))} ${base}V${f1(Y(q.r))}" stroke="${on ? P.hi : P.s[0]}" stroke-width="${m ? 1 : 1.6}" opacity=".5"/><circle cx="${f1(X(q.t))}" cy="${f1(Y(q.r))}" r="${f1(r)}" fill="${on ? P.hi : P.s[0]}" fill-opacity=".85" stroke="${P.bg}" stroke-width="${m ? 0.8 : 2}"${tip(`${q.n} · ${my(q.d)} · ${pc(q.r)} · ${cr(q.v)}`)}/>`;
       if (!m && r > 15) s += T(X(q.t), Y(q.r) + 4, num(q.v).replace('.0', ''), { c: P.bg, w: 700, s: 11.5, a: 'middle' });
@@ -2614,9 +2630,9 @@ D.tide = {
       mx = Math.max(...d.q.flatMap((q) => [q.i, q.o])) * 1.04,
       y0 = t + (H - t - b) / 2,
       k = (H - t - b) / 2 / mx,
-      X = (i) => l + (i / (n - 1)) * (W - l - 4),
       g = gid(),
-      bw = ((W - l) / n) * 0.5;
+      bw = ((W - l) / n) * 0.5,
+      X = (i) => l + (i / (n - 1)) * (W - l - Math.max(4, bw / 2 + 2));
     const up = d.q.map((q, i) => [X(i), y0 - q.i * k]),
       dn = d.q.map((q, i) => [X(i), y0 + q.o * k]);
     let s = `<defs><linearGradient id="${g}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${P.s[0]}" stop-opacity=".75"/><stop offset="1" stop-color="${P.s[0]}" stop-opacity=".12"/></linearGradient><linearGradient id="${g}b" x1="0" x2="0" y1="1" y2="0"><stop offset="0" stop-color="${P.s[2]}" stop-opacity=".75"/><stop offset="1" stop-color="${P.s[2]}" stop-opacity=".12"/></linearGradient></defs>`;

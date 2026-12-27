@@ -80,8 +80,6 @@ pub struct GalleryUi {
     pub page: String,
     /// The plain chart on show, by its place in the list.
     pub chart: usize,
-    /// Opened with "+ New Visual": a plain chart becomes a new visual.
-    pub new_visual: bool,
     /// How many times the window was opened: its lists start at their top each time.
     pub opened: u32,
     pub replaces: Option<Replaces>,
@@ -163,7 +161,6 @@ impl MicroParquetApp {
         g.search.clear();
         g.message = None;
         g.replaces = None;
-        g.new_visual = false;
         g.opened = g.opened.wrapping_add(1);
         g.full = None;
         g.on = None;

@@ -30,6 +30,8 @@ pub struct Picture {
     pub texts: Vec<LText>,
     pub marks: Vec<Mark>,
     pub notes: Vec<String>,
+    /// How far a shape reached past the edge before it was cut there; 0 when nothing was cut.
+    pub past: f32,
 }
 
 #[derive(Deserialize)]
@@ -880,6 +882,12 @@ impl<'a> Pen<'a> {
                 }
             }
         }
+        // a shape with a clip area of its own is meant to be cut
+        if clip.len() == 1 && !prims.is_empty() {
+            let edge = Rect::from_min_size(Pos2::ZERO, self.out.size);
+            let by = (edge.left() - whole.left()).max(edge.top() - whole.top()).max(whole.right() - edge.right()).max(whole.bottom() - edge.bottom());
+            self.out.past = self.out.past.max(by);
+        }
         self.out.prims.extend(prims);
     }
 
@@ -960,7 +968,12 @@ impl<'a> Pen<'a> {
             };
             // the corner where the line of text starts, and the box around it once turned
             let corner = start - down * (BASELINE_EM * pt);
-            let rect = Rect::from_points(&[corner, corner + along * w, corner + down * (LINE_EM * pt), corner + along * w + down * (LINE_EM * pt)]);
+            let mut rect = Rect::from_points(&[corner, corner + along * w, corner + down * (LINE_EM * pt), corner + along * w + down * (LINE_EM * pt)]);
+            if self.design {
+                // a design's words are moved in from the edge, never cut there
+                let room = self.out.size - rect.size();
+                rect = Rect::from_min_size(pos2(rect.left().clamp(0.0, room.x.max(0.0)), rect.top().clamp(0.0, room.y.max(0.0))), rect.size());
+            }
             let angle = if angle.abs() < 1e-3 { 0.0 } else { angle };
             // words over a busy place: a soft box in the page's colour behind them
             if let Some(halo) = n.attrs.get("data-halo").and_then(|h| colour(h)) {

@@ -7,6 +7,17 @@ check: the real Windows app, real Microsoft Office, and your own eyes.
 Use `synthetic_2000_rows.csv`, one Excel file with two sheets, and one PDF table. Keep them off GitHub.
 Projects saved by build 51839135584 or earlier are refused with a plain message. Projects saved by the final build keep opening in every later version.
 
+## Changed since you did the first half (build 52119013936): look at these again
+**Everything you already ticked stays ticked.** Only these parts changed. Use the new build for the rest of the list.
+Projects you saved in build 52119013936 still open.
+
+- [ ] The gear opens Settings at once. Display has the zoom; Tools & help has Assistant, Python packages and Design kit.
+- [ ] Top right shows one mode (Author or Viewer) and one icon (sun or moon). A click on each changes it.
+- [ ] Projects ▾ ▸ Save a viewer copy of the project: the window says the copy holds no data; the copy opens in Viewer mode.
+- [ ] Visuals ▸ + New Visual opens the ordinary chart builder. **More charts…** there opens the design gallery.
+- [ ] Design gallery: the panel at the left is not cut at its right edge.
+- [ ] Design "Value ridges": the top of the tallest ridge is whole. Look also at Rate bubbles, Bond timeline, the cash tide, Maturity wall, Limits on one line and District spikes with your own numbers: nothing is cut.
+
 ## The final build (Pivotry 0.2.0, MicroParquet 1.15.0): 10 minutes
 Checks you already ticked in an earlier build need not be done again. Do these in the final build:
 
@@ -49,9 +60,6 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] The control total in the status bar is the same as in Excel, and the Δ is 0.00.
 - [ ] Open the Excel file: you can choose the sheet.
 - [ ] Paste clipboard: copy a small range in Excel, then press the button.
-- [ ] The gear opens Settings at once. Display has the zoom; Tools & help has Assistant, Python packages and Design kit.
-- [ ] Top right shows one mode (Author or Viewer) and one icon (sun or moon). A click on each changes it.
-- [ ] Projects ▾ ▸ Save a viewer copy of the project: the window says the copy holds no data; the copy opens in Viewer mode.
 
 ## 3. Data page
 - [ ] Heading ▾: filter, sort, change type, fill down. Each adds a step on the right; Ctrl+Z takes it back.
@@ -97,10 +105,10 @@ Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start
 - [ ] Visuals ▸ More charts and maps, row "Rank, spread, share and flow": try each of the 11 on your own table. The numbers are the ones you know; pointing at a dot, bar or arrow shows them.
 - [ ] Fan Chart on a table with at least 6 month-ends: the black line is your own months, the range starts after the last one.
 - [ ] Flow Map with two columns of district or country names: the arrows go the right way, and names that are not on the map are listed below it.
-- [ ] Visuals ▸ + New Visual: pick three designs with your own table. The right columns are picked; compare one total in each with a pivot.
+- [ ] Visuals ▸ + New Visual ▸ More charts…: pick three designs with your own table. The right columns are picked; compare one total in each with a pivot.
 - [ ] Dashboard ▸ Templates ▸ Ready-made pages: add one page, change one card’s column, then export the PDF and the PowerPoint file and open both.
 - [ ] Save as my design, open another project, and use it from the gallery ▸ Mine.
-- [ ] Visuals ▸ + New Visual ▸ Recipes: pick Sankey flow, press Use this recipe, and pick your own From, To and Amount. Compare one total with a pivot.
+- [ ] Visuals ▸ + New Visual ▸ More charts… ▸ Recipes: pick Sankey flow, press Use this recipe, and pick your own From, To and Amount. Compare one total with a pivot.
 - [ ] Chart recipes ▸ Open a recipe file: open one Deneb template from the internet (a .json file). It draws, or says what is missing.
 - [ ] Send a recipe chart to the dashboard and the report, export the PDF and the PowerPoint file, then save and open the project again.
 - [ ] Add one to a dashboard, a report and the slides, then export PDF and PowerPoint. PowerPoint opens the file without a repair message.

@@ -689,10 +689,7 @@ impl MicroParquetApp {
                 self.start_tab_rename(id);
             }
             VisAct::Reopen(id) => self.chart_tab_reopen(id),
-            VisAct::NewVisual => {
-                self.open_gallery(super::gallery::GalleryTab::Designs);
-                self.shell6.gallery.new_visual = true;
-            }
+            VisAct::NewVisual => self.new_visual(),
             VisAct::NewPythonChart => self.open_python_chart_editor(None),
             VisAct::EditPython => {
                 if active.is_some_and(|id| self.visual_spec(id).is_some_and(|s| s.python.is_some())) {
@@ -793,15 +790,6 @@ impl MicroParquetApp {
 
     /// "+ New Visual": a blank column chart of the open table, as a chart tab linked to that table.
     pub(crate) fn new_visual(&mut self) {
-        self.new_visual_with(|_| {});
-    }
-
-    /// The same, already the chart of a card of the gallery.
-    pub(crate) fn new_visual_of(&mut self, card: &micro_parquet::charts::gallery::Card) {
-        self.new_visual_with(|s| micro_parquet::charts::gallery::apply_card(s, card));
-    }
-
-    fn new_visual_with(&mut self, set: impl FnOnce(&mut ChartSpec)) {
         if self.shell6.mode.is_read_only() {
             self.status_message = words::READ_ONLY.to_string();
             return;
@@ -814,7 +802,6 @@ impl MicroParquetApp {
         // prototype's `dataLabels: true`); the ones with no room are left out and counted
         let mut spec = ChartSpec { by_value: true, ..Default::default() };
         spec.labels.mode = micro_parquet::charts::spec::LabelMode::All;
-        set(&mut spec);
         let title = format!("Visual {}", self.chart_tabs.len() + 1);
         match self.visual_create(idx, title.clone(), spec) {
             Ok(_) => {

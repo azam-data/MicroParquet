@@ -14,7 +14,7 @@ The first public release of Pivotry: offline BI for people who outgrew Excel piv
 - **Split into master tables.** Branch, GL, customer and product names of a big file go to small linked tables, with a list of IDs that have two names.
 - **Sources and next month.** Give next month's files once: every table, pivot, chart and report is worked out again, and you see each table's rows and total before and now.
 - **More charts.** 11 new ones (Lollipop, Dot Plot, Spine, Bump, Surplus and Deficit, Fan Chart, Dot Strip, Beeswarm, Marimekko, Arc and Flow Map), with offline maps of the 64 districts of Bangladesh and the countries of the world.
-- **Design gallery.** 38 ready-made designs and 8 whole pages that fill themselves with your own columns.
+- **Design gallery.** 38 ready-made designs and 8 whole pages that fill themselves with your own columns. Open it from Visuals ▸ + New Visual ▸ More charts…, or Dashboard ▸ Templates.
 - **Chart recipes.** 16 ready-made ones (Sankey, violin, heatmap and more), or open your own Vega or Vega-Lite file, as in Deneb for Power BI. They are drawn offline and can't open files or use the internet.
 - **Written steps.** Every change is also a line of text that can be checked, edited, undone and replayed on another file.
 - **Your own currency.** Units are plain names (Thousand, Lakh, Million, Crore). A currency shows only if you type one.
