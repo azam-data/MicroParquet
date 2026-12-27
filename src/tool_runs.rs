@@ -976,7 +976,7 @@ pub fn save_run(dir: &Path, name: &str, run: &ToolRun) -> Result<PathBuf> {
 pub fn save_run_with(dir: &Path, name: &str, run: &ToolRun, sources: Vec<SourceId>, files: Vec<FileHash>) -> Result<PathBuf> {
     let path = run_path(dir, name)?;
     std::fs::create_dir_all(dir).with_context(|| format!("Could not create the folder {}", dir.display()))?;
-    let saved = SavedRun { name: run_file_stem(name)?, app_version: env!("CARGO_PKG_VERSION").to_string(), run: run.clone(), sources, files };
+    let saved = SavedRun { name: run_file_stem(name)?, app_version: crate::edition::APP_VERSION.to_string(), run: run.clone(), sources, files };
     let text = crate::file_format::write_stamped(&saved)?;
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
     std::fs::write(&tmp, text).with_context(|| format!("Could not write the run {}", path.display()))?;

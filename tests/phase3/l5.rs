@@ -106,7 +106,7 @@ fn l5_dir_is_writable_checks_by_writing() {
 
 #[test]
 fn l5_one_version_number_everywhere() {
-    assert_eq!(env!("CARGO_PKG_VERSION"), "1.14.0");
+    assert_eq!(env!("CARGO_PKG_VERSION"), "1.15.0");
     let d = dir("ver");
     let p = d.join("m.pivlog");
     let recipe = MacroRecipe {
@@ -125,7 +125,7 @@ fn l5_one_version_number_everywhere() {
     assert_eq!(micro_parquet::steps_lang::log::load_recipe_file(&p).unwrap().name, "v", "the format does not stop the file loading");
     // the Python export header names the same version
     let py = generate_python_polars_code(Path::new("x.csv"), false, &IngestionConfig::default(), &[], None).unwrap();
-    assert!(py.contains(&format!("MicroParquet v{}", env!("CARGO_PKG_VERSION"))), "{}", &py[..200.min(py.len())]);
+    assert!(py.contains(&format!("{} v{}", micro_parquet::edition::APP_NAME, micro_parquet::edition::APP_VERSION)), "{}", &py[..200.min(py.len())]);
     // no stale version strings left in the sources
     for f in ["src/main.rs", "src/macros.rs", "src/ui/buckets.rs", "src/ui/columns.rs", "src/ui/steps.rs"] {
         let t = std::fs::read_to_string(f).unwrap();

@@ -6,7 +6,9 @@ on:
       python:
         description: 'Full Python 3.12 version for the embeddable build'
         default: '3.12.8'
+  workflow_call: # a release tag builds the pack for its release page (main.yml)
   push:
+    branches: ['**']
     paths:
       - 'tools/python_pack/**'
       - '.github/workflows/python-pack.yml'

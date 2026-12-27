@@ -109,7 +109,7 @@ fn p2_the_monthly_pack_gives_a_cover_and_three_sheets_and_the_cover_hashes_match
     let at = |s: &str, n: &str| (0..r.cover.height()).find(|i| section[*i].as_deref() == Some(s) && (n.is_empty() || name[*i].as_deref() == Some(n))).unwrap_or_else(|| panic!("cover row {s} {n}"));
     assert_eq!(name[at("Pack", "")].as_deref(), Some("monthly"));
     assert_eq!(name[at("Run time", "")].as_deref(), Some("2026-11-18 09:00:00"));
-    assert_eq!(name[at("App version", "")].as_deref(), Some(env!("CARGO_PKG_VERSION")));
+    assert_eq!(name[at("App version", "")].as_deref(), Some(micro_parquet::edition::APP_VERSION));
     assert_eq!(name[at("Cutoff date", "")].as_deref(), Some("2026-10-31"));
     for (slot, file, n) in [("Loans", &rig.loans, "3"), ("Deposits", &rig.deposits, "3")] {
         let i = at("Input", slot);

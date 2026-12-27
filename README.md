@@ -4,7 +4,7 @@ A small, fast, portable desktop workstation for CSV and Parquet files, built for
 
 MicroParquet opens core-banking extracts of millions of rows on an ordinary laptop. You clean and shape them with recorded steps, then run the calculations behind ALCO packs and Bangladesh Bank returns: liquidity gaps, IRRBB, LCR/NSFR, loan classification and provisioning, IFRS 9 ECL, FTP and month-on-month variance. It is a single executable. It needs no installation, no database and no internet connection, and nothing leaves the machine.
 
-> **Status:** v1.14.0, fourteen development phases complete (data tools, ALM and risk, charts, a linked model, dashboards and reports, planning and forecasting, and an offline assistant). Outputs feed regulatory work, so the rule is to **fail loudly**. A blank, unreadable or unmapped value stops a tool with a message. The app never quietly treats it as zero.
+> **Status:** v1.15.0 (data tools, ALM and risk, charts, a linked model, dashboards, reports and slides, SQL and Python editors, planning and forecasting, and an offline assistant). **Versions 1.6.0 to 1.14.0 can give wrong numbers in some cases:** see the [release notes](docs/release-notes/v1.15.0.md). Outputs feed regulatory work, so the rule is to **fail loudly**. A blank, unreadable or unmapped value stops a tool with a message. The app never quietly treats it as zero.
 >
 > **Looking for the general BI edition?** **MicroParquet** is the banking edition built on the same shared Rust core as **Pivotry** (general-purpose offline BI without the banking modules). See [`README-PIVOTRY.md`](README-PIVOTRY.md).
 
@@ -66,7 +66,7 @@ On first start the app creates a `portable_data` folder next to itself. It holds
 - Mudaraba profit distribution by the weightage / PSR method. The app only calculates: every parameter comes from a dated file that must hold the Shariah Supervisory Committee's approved values.
 
 ### Model, dashboards and planning (Phases 9 to 14)
-- **One window, four views.** Report (pivots and charts), Dashboard, Data (files, steps, single-table tools) and Model. A collapsible side panel and a Ctrl+K search reach every tool.
+- **One window, ten pages.** Home, Data, Model, Measures, Pivots, Visuals, KPIs, Dashboard, Report and Slides. A Ctrl+K search reaches every tool.
 - **A linked model.** Link tabs like tables of a database (branch, product and GL masters; keys of two columns; duplicate keys listed so they can be fixed at source), share one calendar, and measure balances and flows properly: closing, opening and average daily balance, MTD / QTD / YTD, prior period and same period last year, rolling 3 and 12 months, moving averages. Ratios (yield, cost of funds, NIM) take Act/365, Act/360 or Act/Act.
 - **Charts and dashboards.** A chart studio with many forms and banking templates; drill-down and "Show rows" behind any number; dashboards with KPI cards, page filters, cross-filtering, saved views, a grid or free layout and imported page designs; HTML reports with drill-down (a small-file option for email), PowerPoint with real editable charts, and PDF pages.
 - **Plan against actual.** Budget and target tables linked to the data, with actual less plan and % achieved; target bands with red, amber and green zones, bullet and gauge visuals; variance bridge (volume, mix and rate that add up exactly); top movers; chart notes.
@@ -105,7 +105,7 @@ The full list is in Chapter 8 of the guide book.
 
 ```text
 # Replay a saved macro on a file and export
-MicroParquet --headless --macro-file steps.mpq.json --input loans_oct.csv --export-xlsx loans_oct.xlsx
+MicroParquet --headless --macro-file steps.mplog --input loans_oct.csv --export-xlsx loans_oct.xlsx
 
 # Run a report pack
 MicroParquet --headless --pack monthly --slot Loans=loans_oct.csv --slot Deposits=deposits_oct.csv \
@@ -125,7 +125,7 @@ cargo build --release      # first build compiles Polars: 10–20 minutes
 cargo test                 # 1,400+ tests, including headless UI render and click tests
 ```
 
-Never run `cargo clean` unless you need to; the Polars build takes a while. `CLAUDE.md` describes the layout, the rules (no `unwrap` on user data, `#[serde(default)]` on every new field, fail loudly) and the domain conventions.
+Never run `cargo clean` unless you need to; the Polars build takes a while. `CLAUDE.md` describes the layout, the rules (no `unwrap` on user data, saved files keep opening, fail loudly) and the domain conventions.
 
 | Path | Contents |
 | --- | --- |
@@ -136,7 +136,7 @@ Never run `cargo clean` unless you need to; the Polars build takes a while. `CLA
 | `assets/` | Fonts and the built-in BB rule files |
 | `tests/` | Calculation, regression and UI tests |
 
-Built with Rust 2021, [Polars](https://pola.rs) 0.43, [egui/eframe](https://github.com/emilk/egui) 0.29, rust_xlsxwriter and printpdf. Third-party licences are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Built with Rust 2021, [Polars](https://pola.rs) 0.43, [egui/eframe](https://github.com/emilk/egui) 0.38, rust_xlsxwriter and printpdf. Third-party licences are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---
 

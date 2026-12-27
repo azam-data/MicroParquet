@@ -5,7 +5,35 @@ Claude has already walked the whole path in both apps with made-up data and comp
 check: the real Windows app, real Microsoft Office, and your own eyes.
 
 Use `synthetic_2000_rows.csv`, one Excel file with two sheets, and one PDF table. Keep them off GitHub.
-Projects saved by any earlier test build are refused with a plain message. That is expected until the first release.
+Projects saved by build 51839135584 or earlier are refused with a plain message. Projects saved by the final build keep opening in every later version.
+
+## The final build (Pivotry 0.2.0, MicroParquet 1.15.0): 10 minutes
+Checks you already ticked in an earlier build need not be done again. Do these in the final build:
+
+- [ ] Settings ▸ About shows **Pivotry 0.2.0** and **MicroParquet 1.15.0**.
+- [ ] MicroParquet: copy the `portable_data` folder of version 1.14.0 beside the new app and start it. It starts, and your settings, schemas and rule files are there.
+- [ ] MicroParquet: open a project of 1.14.0. It is refused with a plain message, and the old file is unchanged.
+- [ ] Two CSV files with the same name in two folders, both opened with "Heal broken lines": each shows its own rows and total.
+- [ ] Copy a whole project folder, change a number in the copy's CSV, open the copy's project and Refresh: the total is the copy's.
+- [ ] Copy cells with an account number such as 00123 and a 17-digit one from Excel, then Paste clipboard: every digit stays.
+- [ ] Export a Parquet file with decimal amounts to Excel and add them up with SUM: the total is the app's.
+- [ ] Filter "Contains" with a bracket or a dot, for example `(FDR)`: only rows with exactly that text stay.
+- [ ] In a project saved with the final build: save, close, open again. Everything is there.
+
+## New since your last build (run 51839135584): check these first
+Do them in Pivotry. Do the first one and the last two in MicroParquet too. Start new projects: ones saved in that build will not open.
+
+- [ ] **Large file.** Open your biggest file as Parquet (1 million rows or more). The row count and total are the same as from the CSV. Export to CSV and check the total again.
+- [ ] **Old large exports.** If you exported large Parquet files with an earlier MicroParquet, compare their totals with the source. That version could repeat some rows and miss others.
+- [ ] **Units.** Status bar ▸ Units: switch Crore, Lakh, Million. Currency…: type one and see it on screen and in an export.
+- [ ] **SQL and Python editors.** Save, Rename and Delete a saved query. Send a result to a table, pivot and chart. (Python: part 10.)
+- [ ] **SQL totals.** In the SQL editor run `SELECT Branch, SUM(Balance) AS Total FROM self GROUP BY Branch HAVING SUM(Balance) > 1000000 ORDER BY SUM(Balance) DESC` (use your own column names and a limit that drops some branches). Only branches above the limit show, largest first, and each total matches a pivot.
+- [ ] **Old SQL results.** If you used HAVING or ORDER BY on a total in an earlier MicroParquet (1.6.0 to 1.14.0), run it again and compare. It could give wrong rows without saying so.
+- [ ] **11 new charts, recipes and ready-made designs:** the section "More charts".
+- [ ] **Split into master tables:** that section.
+- [ ] **Changed windows.** Group By, Calculated Column, Chart and Pivot table open centred and show a preview.
+- [ ] **MicroParquet, old menus gone.** Find the banking tools under Data ▸ Analyse and run one you use every month.
+- [ ] **Help.** Ask AI: ask how to do two things. The menus it names are there.
 
 ## 1. Start (Windows only)
 - [ ] Unzip and start the app. If Windows SmartScreen blocks it, write down the exact words and stop here on that PC.
@@ -101,7 +129,7 @@ Projects saved by any earlier test build are refused with a plain message. That 
 
 ## 10. Only if you use Python
 - [ ] Without the Python pack, everything above works, and the Python editor says in one line what is missing.
-- [ ] Unzip the Python pack beside the app. Python editor ▸ Run Script gives a result; a Python chart draws.
+- [ ] Unzip the Python pack into the data folder beside the app (`pivotry_data` or `portable_data`); it makes a folder `python` there. Python editor ▸ Run Script gives a result; a Python chart draws.
 - [ ] Python editor: add two cells, run them with Shift+Enter, press Stop on a slow one (`import time; time.sleep(30)`), then Restart Python.
 - [ ] Switch Script / Notebook at the top. In the notebook, send one cell's table to Table, Pivot and Chart, and a picture to a chart.
 - [ ] Notebook ▸ Copy code to Script: only the code comes over, and Run Script gives the same result.
