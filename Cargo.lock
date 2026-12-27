@@ -3450,8 +3450,6 @@ dependencies = [
 [[package]]
 name = "polars-expr"
 version = "0.43.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34e9c0e8c7ba93aac64051b92dc68eac5a0e9543cf44ca784467db2c035821fe"
 dependencies = [
  "ahash",
  "bitflags 2.13.2",

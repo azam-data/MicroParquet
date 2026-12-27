@@ -97,18 +97,19 @@ impl MicroParquetApp {
                 .and_then(|s| s.to_str())
                 .unwrap_or("imported_table")
                 .to_string();
+            let mut of_tables = 1;
             let res = match ext.as_str() {
                 "json" => micro_parquet::connectors::read_json_file(&path).map(|t| (t.df, t.warnings)),
                 "ndjson" | "jsonl" => micro_parquet::connectors::read_ndjson_file(&path).map(|t| (t.df, t.warnings)),
                 _ => std::fs::read_to_string(&path)
                     .map_err(|e| anyhow::anyhow!(e))
                     .and_then(|html| micro_parquet::connectors::read_html_tables(&html))
-                    .and_then(|mut v| {
-                        if v.is_empty() {
-                            anyhow::bail!("No HTML <table> found in {}", path.display())
+                    .and_then(|v| match micro_parquet::connectors::largest_table(v) {
+                        None => anyhow::bail!("No HTML <table> found in {}", path.display()),
+                        Some((t, n)) => {
+                            of_tables = n;
+                            Ok((t.df, t.warnings))
                         }
-                        let t = v.remove(0);
-                        Ok((t.df, t.warnings))
                     }),
             };
             match res {
@@ -120,7 +121,7 @@ impl MicroParquetApp {
                     };
                     match self.open_in_memory_df_with_source(&label, df, Some(path), None) {
                         Ok(_) => {
-                            let msg = format!("Loaded '{label}'{warn_note}.");
+                            let msg = if of_tables > 1 { format!("Loaded '{label}', the largest of {of_tables} tables{warn_note}.") } else { format!("Loaded '{label}'{warn_note}.") };
                             self.shell6.connector_status = Some(msg.clone());
                             self.status_message = msg;
                             if !warnings.is_empty() {

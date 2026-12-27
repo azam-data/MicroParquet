@@ -255,6 +255,12 @@ pub fn status_text(date: NaiveDate, latest: bool) -> String {
     format!("As of {}{}", long_date(date), if latest { " (latest data)" } else { "" })
 }
 
+/// Next month's files are in, but the as-of date was typed for an earlier month: the numbers are still read on that day.
+pub fn fixed_note(as_of: &AsOf) -> Option<String> {
+    let (date, _) = resolve(as_of, &[])?;
+    Some(format!("The as-of date is fixed at {}, so measures are still worked out for that day. To follow the new files, clear or change it under Set up the calendar.", long_date(date)))
+}
+
 /// "Accounts ends 31 Oct 2026; GL TB ends 24 Nov 2026." when the tabs end on different dates; `None` when they agree or there is one.
 pub fn ends_note(ends: &[(String, NaiveDate)]) -> Option<String> {
     let first = ends.first()?.1;

@@ -70,6 +70,8 @@ features = [
 polars-io = { path = "vendor/polars-io" }
 # Polars SQL 0.43.1 with HAVING and ORDER BY on totals corrected (vendor/README.md).
 polars-sql = { path = "vendor/polars-sql" }
+# Polars expressions 0.43.1: the average of a group with only blanks is blank, not NaN (vendor/README.md).
+polars-expr = { path = "vendor/polars-expr" }
 
 [profile.release]
 opt-level = "z"

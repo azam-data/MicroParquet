@@ -482,6 +482,19 @@ pub fn write_xlsx_tabs_nested(
                         Ok(AnyValue::String(s)) => {
                             worksheet.write_string(xls_row, xls_col, s)?;
                         }
+                        // decimals of a Parquet file and the small whole-number types: numbers in Excel too, never text SUM passes over
+                        Ok(other) if series.dtype().is_numeric() || matches!(series.dtype(), DataType::Decimal(..)) => {
+                            let text = other.to_string();
+                            let exact = text.chars().filter(char::is_ascii_digit).skip_while(|c| *c == '0').count() <= 15;
+                            match other.try_extract::<f64>() {
+                                Ok(v) if exact && matches!(other, AnyValue::Decimal(..)) => worksheet.write_number_with_format(xls_row, xls_col, v, &num_fmt)?,
+                                Ok(v) if exact => worksheet.write_number(xls_row, xls_col, v)?,
+                                _ => {
+                                    note_text_column(&mut report, &raw_title, series.name().as_str());
+                                    worksheet.write_string(xls_row, xls_col, text)?
+                                }
+                            };
+                        }
                         Ok(other) => {
                             worksheet.write_string(xls_row, xls_col, format!("{}", other))?;
                         }

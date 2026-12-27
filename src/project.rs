@@ -651,14 +651,11 @@ fn source_files_of(tab: &ProjectTab) -> Vec<&SourceFile> {
     }
 }
 
-/// Where a saved file is now: the saved path, else the path relative to the project folder.
+/// Where a saved file is now: the path relative to the project folder, else the saved path. The relative one comes first, so a
+/// folder copied for the next month (or for a colleague) reads its own files, never the ones of the folder it was copied from.
 pub fn locate(file: &FileRef, project_dir: &Path, relinks: &BTreeMap<String, PathBuf>) -> (PathBuf, bool) {
     if let Some(p) = relinks.get(&file.path) {
         return (p.clone(), true);
-    }
-    let saved = PathBuf::from(&file.path);
-    if saved.is_file() {
-        return (saved, false);
     }
     if !file.rel_path.is_empty() {
         let rel = absolute(&project_dir.join(&file.rel_path));
@@ -666,7 +663,7 @@ pub fn locate(file: &FileRef, project_dir: &Path, relinks: &BTreeMap<String, Pat
             return (rel, false);
         }
     }
-    (saved, false)
+    (PathBuf::from(&file.path), false)
 }
 
 /// Reads the column names of `path` the way the tab reads it and checks that every column the project saved for it is
