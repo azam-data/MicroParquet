@@ -1,8 +1,10 @@
-//! The local-model trial (session 1 of the plan): 100 made-up requests put to an untrained model, graded by the app's own
+//! The local-model trial (session 1 of the plan): 150 made-up requests put to an untrained model, graded by the app's own
 //! reader and engine. A tool for the trial only: it is not part of either app. How to run it: tools/model_trial/README.md.
 
 mod chat;
+mod forgive;
 mod grade;
+mod guard;
 mod report;
 mod tables;
 mod tasks;
@@ -54,6 +56,10 @@ fn check() -> anyhow::Result<()> {
                 println!("{} graded as the answer to {}: {}", o.id, t.id, d.unwrap_or_else(|| "right, but it is another request".into()));
             }
         }
+    }
+    for p in forgive::problems() {
+        bad += 1;
+        println!("{p}");
     }
     if let Some(t) = tasks.first() {
         println!("{} requests, {} with a right answer, {} where it should ask. The model reads about {} characters first.", tasks.len(), done.len(), tasks.iter().filter(|t| t.answer.is_empty()).count(), chat::prompt_size(&world, t)?);

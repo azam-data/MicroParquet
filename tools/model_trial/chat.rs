@@ -1,6 +1,6 @@
 //! One request put to the model: what it is told, the three tools it has, and what it did with them.
 
-use crate::grade::difference;
+use crate::grade::{difference, right_numbers};
 use crate::tasks::Task;
 use crate::world::{Outcome, Pages, World};
 use anyhow::{bail, Context};
@@ -29,6 +29,8 @@ pub enum End {
     Right,
     /// Right after the app sent an error back.
     RightAfterFix,
+    /// The numbers are right, but a name or a setting that does not change them is not as asked.
+    OtherName,
     /// The app took the commands but they do something else: the dangerous kind.
     Wrong,
     /// It asked the person although the request was clear. Safe, but no help.
@@ -62,7 +64,7 @@ const RULES: &str = "You work inside a data app. A person asks for something and
 How to work:
 1. Look up the commands you need with look_up. It gives each command's arguments and an example. Do not guess arguments.
 2. Send your commands with submit, one command per line, in the order they run. If the app answers with an error, fix it and submit again.
-3. If the request can't be done with the tables and columns you have, or could mean very different things, use ask_user. Do not guess. If the request is clear, do not ask.
+3. Use ask_user, and send no commands, when a needed fact is missing: the request names something no column holds, uses a word such as good or big without saying what counts, compares with a period the table does not have, or wants something a data app can't do. Never put another column in its place and never invent a rule. Otherwise do not ask: names, columns and values that are given are enough.
 Always answer with one of the three tools.
 
 A command is a full line with its arguments in brackets, never just a name. For the request \"round Fee to 2 decimals and drop the repeated rows\" you would call look_up with [\"Table.Round\", \"Table.Distinct\"], read the answer, then call submit with:
@@ -72,12 +74,29 @@ Table.Distinct(Prev, [])
 Rules:
 - Table., Text., Check. and Bank. commands change the rows and columns of the open table. Their first argument is always the word Prev without quotes, on every line. Use them unless the person asks for a measure, pivot, chart, KPI card or a change to the model.
 - Model., Measure., Pivot., Visual. and Kpi. commands do not start with Prev. They leave the rows alone.
-- Do only what was asked. Use the names the person gives.
+- Do only what was asked, all of it, and nothing more. If the request has two parts, such as sort and keep the first 5, send a command for each.
+- Use the names the person gives, letter for letter, for new columns, measures, pivots and charts.
+- To remove, delete or leave out rows, keep the others: NotEquals, or keep_matching = false.
+- When columns are moved, Table.SelectColumns lists every column of the table in the new order. A column left out is lost.
 - Column names are exact, with the same capitals.
 - An average interest rate is always weighted by the balance, never a plain average.
 - An Edit command replaces every setting: repeat the settings that stay the same.
-- In Table.Sql the open table is called self. Any total by group that needs its own column names is easiest with Table.Sql.
-- A formula in a measure names the table: SUM(Table[Column]). Functions: SUM, AVG, MIN, MAX, COUNT, WAVG(Table[Rate], Table[Weight]), DIVIDE(a, b), CALCULATE(formula, Table[Column] = \"value\"). Another measure is written [Name].
+- In Table.Sql the open table is called self. Totals by group as a table with named columns: use Table.Sql, with AS for each name. Table.Pivot names its columns itself, such as Sum of Fee, and adds a total row.
+- A pivot, chart or measure that gets a name of its own goes on its page: Pivot.Add, Visual.Add, Measure.Add, not Table.Pivot. For these, rows can be limited with their filters.
+- In a measure, leave kind out unless the person names one.
+- A formula in a measure names the table, for example SUM(Fees[Fee]) for a table called Fees. Functions: SUM, AVG, MIN, MAX, COUNT, WAVG(Fees[Rate], Fees[Weight]), DIVIDE(a, b), CALCULATE(formula, Fees[City] = \"Paris\"). Another measure is written [Name].
+
+How common commands look, for a table Fees with the columns City, Fee and Due:
+Table.Filter(Prev, [{column = \"Fee\", op = \"Gte\", value = \"500\"}, {column = \"City\", op = \"Equals\", value = \"Paris\"}])
+Table.Filter(Prev, [{column = \"City\", op = \"InList\", values = [\"Paris\", \"Rome\"]}])
+Table.Filter(Prev, [{column = \"Due\", op = \"IsNotBlank\"}])
+Table.Sort(Prev, [{column = \"Fee\", descending = true}])
+Table.KeepRows(Prev, \"Top\", 0, 5)
+Table.AddColumn(Prev, \"Fee_K\", \"Fee / 1000\")
+Table.Sql(Prev, \"SELECT City, SUM(Fee) AS Total, COUNT(*) AS N FROM self GROUP BY City\")
+Measure.Add(\"Total Fee\", \"SUM(Fees[Fee])\")
+Pivot.Add(\"Fees by city\", \"Fees\", rows = [\"City\"], values = [{field = \"Fee\", agg = \"Sum\"}])
+Visual.Add(\"Fee chart\", \"Fees\", category = \"City\", value = \"Fee\", agg = \"Sum\")
 ";
 
 /// Pages a look-up names but this trial's project does not have.
@@ -232,7 +251,7 @@ pub fn ask(world: &World, port: u16, task: &Task) -> anyhow::Result<Record> {
                                 None => (r.end, r.note) = (End::Wrong, "it should have asked".into()),
                                 Some(w) => match difference(world, task, &got, w)? {
                                     None => (r.end, r.note) = (if r.sent.len() == 1 { End::Right } else { End::RightAfterFix }, String::new()),
-                                    Some(d) => (r.end, r.note) = (End::Wrong, d),
+                                    Some(d) => (r.end, r.note) = (if right_numbers(world, task, &got, w)? { End::OtherName } else { End::Wrong }, d),
                                 },
                             }
                             break 'turns;

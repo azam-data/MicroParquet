@@ -185,6 +185,9 @@ impl World {
 
     /// Reads and runs `text` on the open table `table`, starting from `start`. An error is the app's own message.
     pub fn submit(&self, table: &str, start: &Pages, text: &str) -> anyhow::Result<Outcome> {
+        let columns: Vec<String> = self.frame(table)?.get_column_names().iter().map(|c| c.to_string()).collect();
+        let text = &crate::forgive::tidy(text, table, &columns);
+        crate::guard::plain_average(text, &columns)?;
         let calls = syntax::read_calls(text)?;
         if calls.is_empty() {
             anyhow::bail!("There is no command in the text.");
@@ -202,7 +205,16 @@ impl World {
                 lines.push(c.line);
             }
         }
-        let frame = self.run(&self.table(table)?.source, &steps, &lines)?;
+        let frame = self.run(&self.table(table)?.source, &steps, &lines).map_err(|e| {
+            let e = format!("{e:#}");
+            let help = if e.contains("does not exist at this step") || e.contains("not found") { format!(" The columns of {table} are {}, plus those your own steps add.", columns.join(", ")) } else { String::new() };
+            anyhow::anyhow!("{e}{help}")
+        })?;
+        for m in &pages.measures.model {
+            if !start.measures.model.contains(m) {
+                crate::guard::parts_exist(m, &pages.measures, &self.by_key(m.tab()).and_then(|t| self.frame(t.name)).unwrap_or_default())?;
+            }
+        }
         let checks = steps.iter().map(steps_lang::write_step).filter(|s| s.starts_with("Check.")).collect();
         Ok(Outcome { steps: steps.len(), checks, frame, pages })
     }

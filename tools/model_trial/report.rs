@@ -13,6 +13,9 @@ fn is_right(r: &Record) -> bool {
     matches!(r.end, End::Right | End::RightAfterFix)
 }
 
+/// Requests from here on were added after the first run, so nothing was tuned to them.
+const FIRST_NEW: usize = 101;
+
 fn middle(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v.get(v.len() / 2).copied().unwrap_or(0.0)
@@ -36,6 +39,13 @@ pub fn write(folder: &Path) -> anyhow::Result<()> {
     };
     row("Requests answered", &|r| r.len().to_string());
     row("**Right in all**", &|r| format!("**{}**", percent(r.iter().filter(|x| is_right(x)).count(), r.len())));
+    row("Right numbers, other name or setting", &|r| r.iter().filter(|x| x.end == End::OtherName).count().to_string());
+    let part = |r: &[Record], new: bool| {
+        let of: Vec<&Record> = r.iter().filter(|x| (x.id >= FIRST_NEW) == new).collect();
+        format!("{} of {}", of.iter().filter(|x| is_right(x)).count(), of.len())
+    };
+    row("Right in the 100 requests of the first run", &|r| part(r, false));
+    row("Right in the 50 new requests", &|r| part(r, true));
     let ends = [("Right the first time", End::Right), ("Right after the app sent an error", End::RightAfterFix), ("Wrong, and the app took it", End::Wrong), ("Asked when it need not", End::AskedNeedlessly), ("Gave up (nothing changed)", End::GaveUp)];
     for (title, end) in ends {
         row(title, &|r| r.iter().filter(|x| x.end == end).count().to_string());

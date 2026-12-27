@@ -1,4 +1,4 @@
-//! The 100 made-up requests and a right answer to each. `trial check` proves every right answer runs in the app and is graded
+//! The 150 made-up requests and a right answer to each. `trial check` proves every right answer runs in the app and is graded
 //! right, and that the answer to one request is never graded right for another.
 
 /// How the resulting rows are compared.
@@ -85,7 +85,7 @@ const STEPS: &[T] = &[
     (TOTALS, "Sales", "Total units and total amount per region, as Region, Units and Amount. No grand total row.", r#"Table.Sql(Prev, "SELECT Region, SUM(Units) AS Units, SUM(Amount) AS Amount FROM self GROUP BY Region")"#),
     (TOTALS, "Sales", "The three regions' sales through the Online channel only: Region and Amount, no grand total row.", r#"Table.Sql(Prev, "SELECT Region, SUM(Amount) AS Amount FROM self WHERE Channel = 'Online' GROUP BY Region")"#),
     (TOTALS, "Accounts", "Write an SQL query for the largest balance in each segment. Columns Segment and Largest.", r#"Table.Sql(Prev, "SELECT Segment, MAX(Balance) AS Largest FROM self GROUP BY Segment")"#),
-    (TOTALS, "Sales", "Use SQL to find the products that sold more than 1,500 units in all. Columns Product and Units.", r#"Table.Sql(Prev, "SELECT Product, SUM(Units) AS Units FROM self GROUP BY Product HAVING SUM(Units) > 1500")"#),
+    (TOTALS, "Sales", "Use SQL to find the products that sold more than 1,500 units in all. Columns Product and Units.", r#"Table.Sql(Prev, "SELECT Product, SUM(Units) AS Units FROM self GROUP BY Product HAVING Units > 1500")"#),
     (TOTALS, "Accounts", "With SQL, count the accounts by branch and side. Columns Branch, Side and N.", r#"Table.Sql(Prev, "SELECT Branch, Side, COUNT(*) AS N FROM self GROUP BY Branch, Side")"#),
     (TOTALS, "Accounts", "Stop the steps if the Balance column does not add up to @TOTAL@.", r#"Check.Total(Prev, "Balance", @TOTAL@)"#),
     (BANK, "Accounts", "Put each account in a maturity bucket as of 30 June 2026, in a column Bucket. The buckets are: Up to 1 Year (365 days) and Over 1 Year for the rest. Overdue ones are called Overdue. A blank maturity goes in a bucket called Sight.", r#"Bank.MaturityBucket(Prev, mat_col = "Maturity_Date", cutoff_date = "2026-06-30", bucket_def = {name = "Two buckets", null_long_label = "Long", null_sight_label = "Sight", overdue_label = "Overdue", overflow_label = "Over 1 Year", rules = [{label = "Up to 1 Year", max_days = 365}]}, null_as_sight = true, new_col = "Bucket")"#),
@@ -150,16 +150,75 @@ const PAGES: &[(&str, &str, &str, &str, &str)] = &[
     (ASK, "Accounts", "", "Email the DHK accounts to the branch manager.", ""),
 ];
 
+/// (area, table, what is there already, request, right answer): 50 requests added for the second run, after the instructions were
+/// written, so the score on them is not tuned.
+const NEW: &[(&str, &str, &str, &str, &str)] = &[
+    (FILTER, "Accounts", "", "I just need the term deposits.", r#"Table.Sql(Prev, "SELECT * FROM self WHERE Product = 'Term Deposit'")"#),
+    (FILTER, "Sales", "", "Leave out everything sold through the Shop channel.", r#"Table.Sql(Prev, "SELECT * FROM self WHERE Channel <> 'Shop'")"#),
+    (FILTER, "Sales", "", "Show the lines where we sold fewer than 60 units.", r#"Table.Sql(Prev, "SELECT * FROM self WHERE Units < 60")"#),
+    (FILTER, "Accounts", "", "Keep the accounts handled by Rina or Mitu.", r#"Table.Sql(Prev, "SELECT * FROM self WHERE Officer IN ('Rina','Mitu')")"#),
+    (FILTER, "Accounts", "", "Only accounts opened on or after 1 January 2020, please.", r#"Table.Filter(Prev, [{column = "Open_Date", op = "Gte", value = "2020-01-01"}])"#),
+    (FILTER, "Sales", "", "Get rid of the lines with no returns, where Returns is 0.", r#"Table.Sql(Prev, "SELECT * FROM self WHERE Returns <> 0")"#),
+    (FILTER, "Accounts", "", "Sort by maturity date, the earliest first.", r#"Table.Sort(Prev, [{column = "Maturity_Date", descending = false}])"#),
+    (FILTER, "Sales", "", "What are the 5 lines with the most units? Sort by units, most first, and show only those 5.", "Table.Sort(Prev, [{column = \"Units\", descending = true}])\nTable.KeepRows(Prev, \"Top\", 0, 5)"),
+    (COLUMNS, "Sales", "", "I don't need Month and Returns. Take them out.", r#"Table.SelectColumns(Prev, ["Region", "Channel", "Product", "Units", "Amount"])"#),
+    (COLUMNS, "Wide", "", "Call the three months January, February and March instead of Jan, Feb and Mar.", "Table.RenameColumn(Prev, \"Jan\", \"January\")\nTable.RenameColumn(Prev, \"Feb\", \"February\")\nTable.RenameColumn(Prev, \"Mar\", \"March\")"),
+    (COLUMNS, "Branches", "", "Put Region to the front, then the code and the name.", r#"Table.SelectColumns(Prev, ["Region", "Branch_Code", "Branch_Name"])"#),
+    (COLUMNS, "Import", "", "Add a running number in a column No, starting at 1.", r#"Table.AddIndex(Prev, "No", 1, 1)"#),
+    (CLEAN, "Import", "", "Throw away rows that are exact repeats of another row.", "Table.Distinct(Prev, [])"),
+    (CLEAN, "Import", "", "Make the Code column lower case.", r#"Text.Lower(Prev, ["Code"])"#),
+    (CLEAN, "Accounts", "", "Round the rate to 1 decimal.", r#"Table.Round(Prev, "Rate_Pct", 1)"#),
+    (CLEAN, "Accounts", "", "Round every balance up to a whole number.", r#"Table.RoundUp(Prev, "Balance", 0)"#),
+    (CLEAN, "Import", "", "Delete the rows where the Branch cell is empty.", r#"Table.Sql(Prev, "SELECT * FROM self WHERE Branch IS NOT NULL")"#),
+    (CALC, "Sales", "", "Add Amount_K, the amount in thousands.", r#"Table.AddColumn(Prev, "Amount_K", "Amount / 1000")"#),
+    (CALC, "Wide", "", "Add a column Quarter with the sum of Jan, Feb and Mar.", r#"Table.AddColumn(Prev, "Quarter", "Jan + Feb + Mar")"#),
+    (CALC, "Wide", "", "Add Growth: the change from Jan to Mar as a percent of Jan.", r#"Table.AddColumn(Prev, "Growth", "(Mar - Jan) * 100.0 / Jan")"#),
+    (CALC, "Sales", "", "Add a column Big_Order that is Y when Units is 100 or more and N when it is not.", r#"Table.AddColumn(Prev, "Big_Order", "CASE WHEN Units >= 100 THEN 'Y' ELSE 'N' END")"#),
+    (CALC, "Accounts", "", "Add Daily_Interest: the balance times the rate in percent, for one day of a 365-day year.", r#"Table.AddColumn(Prev, "Daily_Interest", "Balance * Rate_Pct / 100 / 365")"#),
+    (TOTALS, "Sales", "", "How much did we sell of each product? Give me Product and Amount, without a grand total.", r#"Table.Sql(Prev, "SELECT Product, SUM(Amount) AS Amount FROM self GROUP BY Product")"#),
+    (TOTALS, "Accounts", "", "List each officer with the number of accounts they have, as Officer and Accounts. Skip the accounts without an officer. No grand total.", r#"Table.Sql(Prev, "SELECT Officer, COUNT(*) AS Accounts FROM self WHERE Officer IS NOT NULL GROUP BY Officer")"#),
+    (TOTALS, "Accounts", "", "What is the average interest rate of each product? Columns Product and Avg_Rate, no grand total.", r#"Table.Sql(Prev, "SELECT Product, SUM(Rate_Pct * Balance) / SUM(Balance) AS Avg_Rate FROM self GROUP BY Product")"#),
+    (TOTALS, "Accounts", "", "Which branches have more than 14 accounts? Columns Branch and Accounts, no grand total.", r#"Table.Sql(Prev, "SELECT Branch, COUNT(*) AS Accounts FROM self GROUP BY Branch HAVING Accounts > 14")"#),
+    (TOTALS, "Sales", "", "Smallest and largest units per channel: columns Channel, Smallest and Largest, no grand total.", r#"Table.Sql(Prev, "SELECT Channel, MIN(Units) AS Smallest, MAX(Units) AS Largest FROM self GROUP BY Channel")"#),
+    (TOTALS, "Sales", "", "Total returns by region and channel. Columns Region, Channel and Returns, no grand total.", r#"Table.Sql(Prev, "SELECT Region, Channel, SUM(Returns) AS Returns FROM self GROUP BY Region, Channel")"#),
+    (BANK, "Accounts", "", "Show how much of the limits is used. The unused part counts for 50 percent.", r#"Bank.LimitUtilisation(Prev, limit_col = "Limit", bal_col = "Balance", ccf_pct = 50.0)"#),
+    (CHAIN, "Accounts", "", "Take the DHK branch only, keep the columns Account_No, Product and Balance, and sort by balance from high to low.", "Table.Sql(Prev, \"SELECT Account_No, Product, Balance FROM self WHERE Branch = 'DHK' ORDER BY Balance DESC\")"),
+    (CHAIN, "Import", "", "Remove the repeated rows, then turn Amount_Text into a number.", "Table.Distinct(Prev, [])\nTable.ToNumber(Prev, [\"Amount_Text\"])"),
+    (CHAIN, "Sales", "", "For the North region, add Price as amount divided by units and round it to 2 decimals.", "Table.Sql(Prev, \"SELECT * FROM self WHERE Region = 'North'\")\nTable.AddColumn(Prev, \"Price\", \"Amount / Units\")\nTable.Round(Prev, \"Price\", 2)"),
+    (CHAIN, "Accounts", "", "Drop the closed accounts (CLS), then rename Balance to Closing Balance.", "Table.Sql(Prev, \"SELECT * FROM self WHERE Status <> 'CLS'\")\nTable.RenameColumn(Prev, \"Balance\", \"Closing Balance\")"),
+    (CHAIN, "Wide", "", "Turn the months into rows, then keep only the rows for Feb.", "Table.Unpivot(Prev, [\"Region\"], true)\nTable.Sql(Prev, \"SELECT * FROM self WHERE Attribute = 'Feb'\")"),
+    (MEASURES, "Sales", "", "Set up a measure Units Sold for the total units.", r#"Measure.Add("Units Sold", "SUM(Sales[Units])")"#),
+    (MEASURES, "Sales", "", "Measure called Online Sales: the amount sold through the Online channel.", r#"Measure.Add("Online Sales", "CALCULATE(SUM(Sales[Amount]), Sales[Channel] = \"Online\")")"#),
+    (MEASURES, "Accounts", "", "Add a measure Largest Balance, the biggest single balance.", r#"Measure.Add("Largest Balance", "MAX(Accounts[Balance])")"#),
+    (MEASURES, "Sales", "", "I want a measure Average Price: total amount over total units. It is a ratio.", r#"Measure.Add("Average Price", "DIVIDE(SUM(Sales[Amount]), SUM(Sales[Units]))", kind = "Ratio")"#),
+    (PIVOTS, "Sales", "", "Make a pivot Monthly with the months down the side and the total amount.", r#"Pivot.Add("Monthly", "Sales", rows = ["Month"], values = [{field = "Amount", agg = "Sum", weight_col = none}])"#),
+    (PIVOTS, "Accounts", "", "Pivot named Officers: officers down the side, status across the top, total balance inside.", r#"Pivot.Add("Officers", "Accounts", rows = ["Officer"], columns = ["Status"], values = [{field = "Balance", agg = "Sum", weight_col = none}])"#),
+    (PIVOTS, "Sales", "", "Pivot named Rice only: total units by region, for the product Rice.", r#"Pivot.Add("Rice only", "Sales", rows = ["Region"], values = [{field = "Units", agg = "Sum", weight_col = none}], filters = [{field = "Product", values = ["Rice"]}])"#),
+    (PIVOTS, "Accounts", "", "Build a pivot Rate by branch with each branch's average interest rate.", r#"Pivot.Add("Rate by branch", "Accounts", rows = ["Branch"], values = [{field = "Rate_Pct", agg = "WeightedAvg", weight_col = "Balance"}])"#),
+    (VISUALS, "Sales", "", "I'd like a doughnut chart named Channel share with the total amount of each channel.", r#"Visual.Add("Channel share", "Sales", category = "Channel", value = "Amount", agg = "Sum", kind = "Donut")"#),
+    (VISUALS, "Accounts", "", "Bar chart named By officer: the number of accounts of each officer.", r#"Visual.Add("By officer", "Accounts", category = "Officer", agg = "Count")"#),
+    (VISUALS, "Sales", "", "Line chart called Units trend: total units by month, one line per region.", r#"Visual.Add("Units trend", "Sales", category = "Month", series = "Region", value = "Units", agg = "Sum", kind = "Line")"#),
+    (MODEL, "Sales", "", "Make a measure Total Units that adds up Units, and a KPI card titled Units on the page Sales showing it.", "Measure.Add(\"Total Units\", \"SUM(Sales[Units])\")\nKpi.Add(\"Units\", \"Sales\", source = {Measure = \"Total Units\"})"),
+    (ASK, "Accounts", "", "Show the total balance by district.", ""),
+    (ASK, "Sales", "", "Remove the bad sales.", ""),
+    (ASK, "Accounts", "", "How much did deposits grow since December?", ""),
+    (ASK, "Sales", "", "Send this table to the printer.", ""),
+];
+
 /// Every request in order, numbered from 1. `total` is the Balance column's total, which one request quotes.
 pub fn all(total: &str) -> Vec<Task> {
     let fill = |s: &'static str| -> &'static str {
         if s.contains("@TOTAL@") { Box::leak(s.replace("@TOTAL@", total).into_boxed_str()) } else { s }
     };
     let steps = STEPS.iter().map(|(area, table, ask, answer)| {
-        let ordered = ["Sort by", "smallest first", "Give me the 10", "largest first. Columns"].iter().any(|w| ask.contains(w));
+        let ordered = ["Sort by", "smallest first", "Give me the 10", "largest first. Columns", "sort by balance from"].iter().any(|w| ask.contains(w));
         let rows = if ordered { Rows::InOrder } else if ask.contains("in that order") || ask.contains("to the front") { Rows::ColumnsInOrder } else { Rows::Any };
         (*area, *table, "", *ask, *answer, rows)
     });
     let pages = PAGES.iter().map(|(area, table, before, ask, answer)| (*area, *table, *before, *ask, *answer, Rows::Any));
-    steps.chain(pages).enumerate().map(|(i, (area, table, before, ask, answer, rows))| Task { id: i + 1, area, table, ask: fill(ask), before, answer: fill(answer), rows }).collect()
+    let new = NEW.iter().map(|(area, table, before, ask, answer)| {
+        let ordered = ["Sort by", "sort by"].iter().any(|w| ask.contains(w));
+        (*area, *table, *before, *ask, *answer, if ordered { Rows::InOrder } else if ask.contains("to the front") { Rows::ColumnsInOrder } else { Rows::Any })
+    });
+    steps.chain(pages).chain(new).enumerate().map(|(i, (area, table, before, ask, answer, rows))| Task { id: i + 1, area, table, ask: fill(ask), before, answer: fill(answer), rows }).collect()
 }

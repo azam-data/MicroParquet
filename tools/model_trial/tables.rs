@@ -91,9 +91,9 @@ pub fn make(dir: &Path) -> anyhow::Result<Vec<Table>> {
         std::fs::write(&path, &text).with_context(|| format!("{} could not be written.", path.display()))?;
         let sample = text.lines().take(5).collect::<Vec<_>>().join("\n");
         let mut source = replay_source(&path, None)?;
-        // the app reads these dates by itself; here they stay text, as when a person sets the column so
+        // the app reads these dates and amounts by itself; here they stay text, as when a person sets the column so
         if let TabSource::SingleFile { config, .. } = &mut source {
-            for c in config.columns.iter_mut().filter(|c| c.name == "Txn_Date") {
+            for c in config.columns.iter_mut().filter(|c| c.name == "Txn_Date" || c.name == "Amount_Text") {
                 c.dtype = ColDataType::Utf8;
             }
         }
